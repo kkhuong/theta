@@ -26,13 +26,13 @@
 use theta_runtime::device::{Class, Context, Decision, Refusals};
 
 pub mod accuracy;
-pub mod reference;
-#[cfg(test)]
-mod tests;
 #[cfg(feature = "gpu-cubecl")]
 pub mod cubecl_backend;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod metal;
+pub mod reference;
+#[cfg(test)]
+mod tests;
 
 /// Words per node in [`Plan::nodes`].
 pub const NODE_STRIDE: usize = 4;
@@ -123,7 +123,9 @@ impl Plan {
 
     /// Decisions in the tree.
     pub fn decisions(&self) -> usize {
-        (0..self.node_count()).filter(|&i| self.nodes[i * NODE_STRIDE] & 0xFF == DECISION).count()
+        (0..self.node_count())
+            .filter(|&i| self.nodes[i * NODE_STRIDE] & 0xFF == DECISION)
+            .count()
     }
 
     /// Every index the kernel will read, checked (before any launch): sizes, children, offsets, end tables.
@@ -140,16 +142,26 @@ impl Plan {
             return bad(format!("stack depth {}", self.dmax));
         }
         if !(1..=MAX_RUNOUTS).contains(&self.runouts) || self.sampling > PRUNED {
-            return bad(format!("{} runouts, sampling {}", self.runouts, self.sampling));
+            return bad(format!(
+                "{} runouts, sampling {}",
+                self.runouts, self.sampling
+            ));
         }
         if self.nodes.len() != n * NODE_STRIDE || n == 0 || n >= (1 << 28) {
             return bad(format!("{} node words", self.nodes.len()));
         }
-        if self.combos.len() != 3 * COMBOS || self.evtab.len() != 131_072 || self.hashoff.len() != 64 {
+        if self.combos.len() != 3 * COMBOS
+            || self.evtab.len() != 131_072
+            || self.hashoff.len() != 64
+        {
             return bad("the combo or evaluator tables have the wrong size".into());
         }
         for c in 0..COMBOS {
-            let (a, b, k) = (self.combos[3 * c], self.combos[3 * c + 1], self.combos[3 * c + 2]);
+            let (a, b, k) = (
+                self.combos[3 * c],
+                self.combos[3 * c + 1],
+                self.combos[3 * c + 2],
+            );
             if a >= 52 || b >= 52 || a == b || k as usize >= CLASSES {
                 return bad(format!("combo {c}"));
             }
@@ -170,8 +182,14 @@ impl Plan {
                         return bad(format!("decision {i}: flags {:#x}", w[0]));
                     }
                     let (kids, reg) = (w[2] as usize, w[3] as usize);
-                    if kids.checked_add(actions).is_none_or(|e| e > self.kids.len()) {
-                        return bad(format!("decision {i}: children {kids}+{actions} of {}", self.kids.len()));
+                    if kids
+                        .checked_add(actions)
+                        .is_none_or(|e| e > self.kids.len())
+                    {
+                        return bad(format!(
+                            "decision {i}: children {kids}+{actions} of {}",
+                            self.kids.len()
+                        ));
                     }
                     if reg != regs {
                         return bad(format!("decision {i}: regrets at {reg}, expected {regs}"));
@@ -188,15 +206,23 @@ impl Plan {
                 }
                 END => {
                     let (k, off, eq) = (w[1] as usize, w[2] as usize, w[3] as usize);
-                    if !(1..=self.seats).contains(&k) || off.checked_add(2 * k).is_none_or(|e| e > self.ends.len()) {
+                    if !(1..=self.seats).contains(&k)
+                        || off.checked_add(2 * k).is_none_or(|e| e > self.ends.len())
+                    {
                         return bad(format!("end {i}: {k} players at {off}"));
                     }
                     let outcomes = 3usize.pow(k as u32 - 1);
-                    if eq.checked_add(outcomes * self.seats).is_none_or(|e| e > self.eq.len()) {
+                    if eq
+                        .checked_add(outcomes * self.seats)
+                        .is_none_or(|e| e > self.eq.len())
+                    {
                         return bad(format!("end {i}: equities at {eq}"));
                     }
-                    let (players, order) = (&self.ends[off..off + k], &self.ends[off + k..off + 2 * k]);
-                    if players.iter().any(|&p| p as usize >= self.seats) || order.iter().any(|&o| o as usize >= k) {
+                    let (players, order) =
+                        (&self.ends[off..off + k], &self.ends[off + k..off + 2 * k]);
+                    if players.iter().any(|&p| p as usize >= self.seats)
+                        || order.iter().any(|&o| o as usize >= k)
+                    {
                         return bad(format!("end {i}: players or order out of range"));
                     }
                     let mut seen = vec![false; k];
@@ -227,7 +253,10 @@ impl Plan {
             }
         }
         if longest > self.dmax {
-            return bad(format!("the tree is {longest} nodes deep, the stack holds {}", self.dmax));
+            return bad(format!(
+                "the tree is {longest} nodes deep, the stack holds {}",
+                self.dmax
+            ));
         }
         Ok(())
     }
@@ -252,8 +281,12 @@ impl Snapshot {
                 plan.node_count()
             ));
         }
-        if self.regrets.iter().any(|r| r.is_nan()) || self.pexp.iter().any(|p| !(0.0..=1.0).contains(p)) {
-            return Err("preflop mc gpu snapshot: a NaN regret or a probability outside [0, 1]".into());
+        if self.regrets.iter().any(|r| r.is_nan())
+            || self.pexp.iter().any(|p| !(0.0..=1.0).contains(p))
+        {
+            return Err(
+                "preflop mc gpu snapshot: a NaN regret or a probability outside [0, 1]".into(),
+            );
         }
         Ok(())
     }
@@ -293,7 +326,9 @@ pub trait Backend {
 /// most once per deal). Returns the entries' start offsets in that order.
 pub fn canonical(plan: &Plan, out: &BatchOut) -> Vec<usize> {
     let stride = plan.stride();
-    let mut order: Vec<usize> = (0..out.entries.len() / stride).map(|e| e * stride).collect();
+    let mut order: Vec<usize> = (0..out.entries.len() / stride)
+        .map(|e| e * stride)
+        .collect();
     order.sort_unstable_by_key(|&at| (out.entries[at], out.entries[at + 1]));
     order
 }
@@ -303,7 +338,10 @@ pub fn refusal(compat: theta_runtime::compat::Compat) -> Option<String> {
     if compat.is_hrc() {
         return Some("HRC's compatibility mode promises HRC's own bits (its sampler, its order); the GPU path is not that".into());
     }
-    if !cfg!(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos"))) {
+    if !cfg!(any(
+        feature = "gpu-cubecl",
+        all(feature = "gpu", target_os = "macos")
+    )) {
         return Some("this build has no preflop Monte Carlo GPU kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into());
     }
     None
@@ -339,7 +377,12 @@ fn warnings_on() -> bool {
 /// The class of a Monte Carlo run, for the tuned device table: `preflop.mc/<players>/preflop/<size>/<payoff>/none/f32`,
 /// the size from the tree's bytes, `payoff` chipev or icm (every tournament model).
 pub fn class(players: usize, tree_bytes: u64, tournament: bool) -> Class {
-    Class::preflop("preflop.mc", players.min(255) as u8, tree_bytes, if tournament { "icm" } else { "chipev" })
+    Class::preflop(
+        "preflop.mc",
+        players.min(255) as u8,
+        tree_bytes,
+        if tournament { "icm" } else { "chipev" },
+    )
 }
 
 /// The device of a Monte Carlo run of `class` in mode `compat`: the shared decision (`requested` as
@@ -347,11 +390,20 @@ pub fn class(players: usize, tree_bytes: u64, tournament: bool) -> Class {
 /// unmeasured class or no file stays on the CPU) with this kernel's refusals; `solver_refusal` is what
 /// [`crate::mc::McSolver::gpu_refusal`] said (`None`: the solver can). No split form: device both is refused with the
 /// reason and auto decides.
-pub fn decide(requested: &str, class: &Class, compat: theta_runtime::compat::Compat, solver_refusal: Option<String>) -> Result<Decision, String> {
-    let why = refusal(compat).or_else(|| solver_refusal.map(|s| format!("this hand is outside the kernel: {s}")));
+pub fn decide(
+    requested: &str,
+    class: &Class,
+    compat: theta_runtime::compat::Compat,
+    solver_refusal: Option<String>,
+) -> Result<Decision, String> {
+    let why = refusal(compat)
+        .or_else(|| solver_refusal.map(|s| format!("this hand is outside the kernel: {s}")));
     let cx = Context {
         gpu_worth_telling: ready().is_ok() && warnings_on(),
-        gpu_built: cfg!(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos"))),
+        gpu_built: cfg!(any(
+            feature = "gpu-cubecl",
+            all(feature = "gpu", target_os = "macos")
+        )),
         warn_on_refusal: !compat.is_hrc(),
         ..Context::default()
     };

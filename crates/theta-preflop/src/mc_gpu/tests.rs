@@ -10,7 +10,9 @@ use crate::mc::McSolver;
 /// A spot's solver and its plan.
 pub(crate) fn plan_of(spot: &accuracy::Spot, runouts: u32) -> (McSolver, Plan) {
     let s = spot.solver(1, runouts);
-    let p = s.gpu_plan().unwrap_or_else(|e| panic!("{}: {e}", spot.name));
+    let p = s
+        .gpu_plan()
+        .unwrap_or_else(|e| panic!("{}: {e}", spot.name));
     (s, p)
 }
 
@@ -59,18 +61,26 @@ fn the_stream_is_uniform_and_distinct_per_deal() {
         }
     }
     let mean = 20_000.0 * 13.0 / 52.0;
-    let chi: f64 = counts.iter().map(|&c| (c as f64 - mean).powi(2) / mean).sum();
+    let chi: f64 = counts
+        .iter()
+        .map(|&c| (c as f64 - mean).powi(2) / mean)
+        .sum();
     assert!(chi < 100.0, "chi-square of 52 cards {chi}");
     let mean = 20_000.0 * 13.0 / 10.0;
-    let chi: f64 = units.iter().map(|&c| (c as f64 - mean).powi(2) / mean).sum();
+    let chi: f64 = units
+        .iter()
+        .map(|&c| (c as f64 - mean).powi(2) / mean)
+        .sum();
     assert!(chi < 40.0, "chi-square of units {chi}");
-    let keys: std::collections::HashSet<u32> = (0..100_000).map(|d| Stream::of_deal([1, 2], d).key).collect();
+    let keys: std::collections::HashSet<u32> = (0..100_000)
+        .map(|d| Stream::of_deal([1, 2], d).key)
+        .collect();
     assert_eq!(keys.len(), 100_000);
     // `below` is exactly the high word of the product.
     let mut s = Stream { key: 5, ctr: 0 };
     for _ in 0..10_000 {
         let before = s;
-        let x = s.next();
+        let x = s.word();
         let mut again = before;
         for n in [1u32, 2, 52, 1326, 65535] {
             let mut t = before;
@@ -85,7 +95,16 @@ fn the_plan_of_every_spot_checks_and_a_damaged_one_does_not() {
     for spot in accuracy::spots(false) {
         let (_, plan) = plan_of(&spot, 8);
         plan.check().unwrap();
-        eprintln!("{}: {} nodes, {} decisions, amax {}, dmax {}, {} regrets, {} equities", spot.name, plan.node_count(), plan.decisions(), plan.amax, plan.dmax, plan.reg_len, plan.eq.len());
+        eprintln!(
+            "{}: {} nodes, {} decisions, amax {}, dmax {}, {} regrets, {} equities",
+            spot.name,
+            plan.node_count(),
+            plan.decisions(),
+            plan.amax,
+            plan.dmax,
+            plan.reg_len,
+            plan.eq.len()
+        );
     }
     let (_, plan) = plan_of(&accuracy::spots(true)[0], 8);
     let damaged = |f: &dyn Fn(&mut Plan)| {
@@ -103,9 +122,14 @@ fn the_plan_of_every_spot_checks_and_a_damaged_one_does_not() {
     damaged(&|p| p.runouts = 17);
     damaged(&|p| p.evtab.pop().map(|_| ()).unwrap_or(()));
     let n = plan.node_count();
-    let end = (0..n).find(|&i| plan.nodes[i * NODE_STRIDE] & 0xFF == END).unwrap();
+    let end = (0..n)
+        .find(|&i| plan.nodes[i * NODE_STRIDE] & 0xFF == END)
+        .unwrap();
     damaged(&|p| p.nodes[end * NODE_STRIDE + 2] = p.ends.len() as u32);
-    let mut snap = Snapshot { regrets: vec![0.0; plan.reg_len], pexp: vec![0.0; n] };
+    let mut snap = Snapshot {
+        regrets: vec![0.0; plan.reg_len],
+        pexp: vec![0.0; n],
+    };
     snap.check(&plan).unwrap();
     snap.regrets[3] = f32::NAN;
     assert!(snap.check(&plan).is_err());
@@ -123,13 +147,23 @@ fn a_launch_of_the_twin_is_well_formed() {
     for spot in accuracy::spots(true) {
         let (mut s, plan) = plan_of(&spot, 8);
         let snap = s.gpu_snapshot_for_tests(&plan);
-        let launch = Launch { key: [3, 4], deals: 2000, capacity: 100_000 };
+        let launch = Launch {
+            key: [3, 4],
+            deals: 2000,
+            capacity: 100_000,
+        };
         let out = Reference.run(&plan, &snap, &launch).unwrap();
         assert_eq!(out.fault, 0, "{}", spot.name);
         let stride = plan.stride();
         let mut keys = std::collections::HashSet::new();
         for e in out.entries.chunks(stride) {
-            assert!(keys.insert((e[0], e[1])), "{}: node {} updated twice by deal {}", spot.name, e[0], e[1]);
+            assert!(
+                keys.insert((e[0], e[1])),
+                "{}: node {} updated twice by deal {}",
+                spot.name,
+                e[0],
+                e[1]
+            );
             let n = (plan.nodes[e[0] as usize * NODE_STRIDE + 1] & 0xFF) as usize;
             let w: Vec<f32> = (0..n).map(|a| f32::from_bits(e[3 + a])).collect();
             assert!(w.iter().all(|&x| x >= 0.0) && w.iter().sum::<f32>() > 0.0);
@@ -151,7 +185,12 @@ fn applying_a_log_counts_every_update() {
     let run = s.run_gpu(&mut Reference, &plan, 3000, 5).unwrap();
     assert_eq!(run.deals, 3000);
     assert_eq!(s.iterations, 3000);
-    let visits: u64 = s.nodes.iter().filter_map(|n| n.decision()).map(|d| d.visits()).sum();
+    let visits: u64 = s
+        .nodes
+        .iter()
+        .filter_map(|n| n.decision())
+        .map(|d| d.visits())
+        .sum();
     assert_eq!(visits, run.entries);
     assert!(s.ev().iter().all(|v| v.is_finite()));
 }
@@ -163,7 +202,12 @@ fn a_seed_gives_the_same_hand_whatever_the_batches_do() {
         let (mut s, plan) = plan_of(spot, 8);
         s.run_gpu(&mut Reference, &plan, 6000, seed).unwrap();
         s.run_gpu(&mut Reference, &plan, 3000, seed).unwrap();
-        s.nodes.iter().filter_map(|n| n.decision()).flat_map(|d| (0..CLASSES).flat_map(|c| d.average(c)).collect::<Vec<_>>()).map(f64::to_bits).collect::<Vec<_>>()
+        s.nodes
+            .iter()
+            .filter_map(|n| n.decision())
+            .flat_map(|d| (0..CLASSES).flat_map(|c| d.average(c)).collect::<Vec<_>>())
+            .map(f64::to_bits)
+            .collect::<Vec<_>>()
     };
     assert_eq!(go(11), go(11));
     assert_ne!(go(11), go(12));
@@ -184,14 +228,25 @@ fn the_twin_is_within_the_cpu_run_to_run_spread() {
         gpu.run_gpu(&mut Reference, &plan, spot.deals, 77).unwrap();
         let (worst, mean_pair) = spread(&cpu);
         let gaps: Vec<_> = cpu.iter().map(|c| gap(&gpu, c)).collect();
-        let mean = |f: fn(&accuracy::Gap) -> f64| gaps.iter().map(f).sum::<f64>() / gaps.len() as f64;
+        let mean =
+            |f: fn(&accuracy::Gap) -> f64| gaps.iter().map(f).sum::<f64>() / gaps.len() as f64;
         let (gev, gst) = (mean(|g| g.ev), mean(|g| g.strategy));
         eprintln!(
             "{}: EV gap gpu-cpu mean {gev:.2e} (cpu pairs: mean {:.2e}, max {:.2e}); strategy gap gpu-cpu mean {gst:.3} (cpu pairs: mean {:.3}, max {:.3})",
             spot.name, mean_pair.ev, worst.ev, mean_pair.strategy, worst.strategy
         );
-        assert!(gev <= worst.ev, "{}: EV gap {gev} past the CPU spread {}", spot.name, worst.ev);
-        assert!(gst <= worst.strategy, "{}: strategy gap {gst} past the CPU spread {}", spot.name, worst.strategy);
+        assert!(
+            gev <= worst.ev,
+            "{}: EV gap {gev} past the CPU spread {}",
+            spot.name,
+            worst.ev
+        );
+        assert!(
+            gst <= worst.strategy,
+            "{}: strategy gap {gst} past the CPU spread {}",
+            spot.name,
+            worst.strategy
+        );
     }
 }
 
@@ -205,12 +260,16 @@ fn explore_batch_caps() {
         s.run_parallel(spot.deals, 2, 1000 + i as u64);
     }
     let (worst, mean_pair) = spread(&cpu);
-    eprintln!("cpu pairs: strategy mean {:.3} max {:.3}; ev mean {:.2e}", mean_pair.strategy, worst.strategy, mean_pair.ev);
+    eprintln!(
+        "cpu pairs: strategy mean {:.3} max {:.3}; ev mean {:.2e}",
+        mean_pair.strategy, worst.strategy, mean_pair.ev
+    );
     for cap in ["1024", "4096", "32768"] {
         std::env::set_var("THETA_MC_GPU_BATCH", cap);
         for seed in [77u64, 78] {
             let (mut gpu, plan) = plan_of(spot, 8);
-            gpu.run_gpu(&mut Reference, &plan, spot.deals, seed).unwrap();
+            gpu.run_gpu(&mut Reference, &plan, spot.deals, seed)
+                .unwrap();
             let gaps: Vec<_> = cpu.iter().map(|c| gap(&gpu, c)).collect();
             let m = gaps.iter().map(|g| g.strategy).sum::<f64>() / 5.0;
             let e = gaps.iter().map(|g| g.ev).sum::<f64>() / 5.0;
@@ -221,9 +280,17 @@ fn explore_batch_caps() {
 
 /// A launch on `backend` and on the twin: the same entries (in the canonical order) and the same EVs, to the bit.
 #[allow(dead_code)]
-pub(crate) fn assert_same_launch(plan: &Plan, snap: &Snapshot, launch: &Launch, backend: &mut dyn Backend, what: &str) {
+pub(crate) fn assert_same_launch(
+    plan: &Plan,
+    snap: &Snapshot,
+    launch: &Launch,
+    backend: &mut dyn Backend,
+    what: &str,
+) {
     let want = run(plan, snap, launch);
-    let got = backend.run(plan, snap, launch).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let got = backend
+        .run(plan, snap, launch)
+        .unwrap_or_else(|e| panic!("{what}: {e}"));
     assert_eq!((got.fault, want.fault), (0, 0), "{what}");
     assert_eq!(got.count, want.count, "{what}: entries");
     let stride = plan.stride();
@@ -232,10 +299,25 @@ pub(crate) fn assert_same_launch(plan: &Plan, snap: &Snapshot, launch: &Launch, 
     for (x, y) in a.iter().zip(&b) {
         // The words past the actions of a decision with fewer than `amax` are never written: compare the used ones.
         let n = (plan.nodes[want.entries[*x] as usize * NODE_STRIDE + 1] & 0xFF) as usize;
-        let (e, f) = (&want.entries[*x..*x + stride], &got.entries[*y..*y + stride]);
+        let (e, f) = (
+            &want.entries[*x..*x + stride],
+            &got.entries[*y..*y + stride],
+        );
         assert_eq!(&e[..3], &f[..3], "{what}");
-        assert_eq!(&e[3..3 + n], &f[3..3 + n], "{what}: node {} deal {} weights", e[0], e[1]);
-        assert_eq!(&e[3 + plan.amax..3 + plan.amax + n], &f[3 + plan.amax..3 + plan.amax + n], "{what}: node {} deal {} values", e[0], e[1]);
+        assert_eq!(
+            &e[3..3 + n],
+            &f[3..3 + n],
+            "{what}: node {} deal {} weights",
+            e[0],
+            e[1]
+        );
+        assert_eq!(
+            &e[3 + plan.amax..3 + plan.amax + n],
+            &f[3 + plan.amax..3 + plan.amax + n],
+            "{what}: node {} deal {} values",
+            e[0],
+            e[1]
+        );
     }
     let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
     assert_eq!(bits(&got.ev), bits(&want.ev), "{what}: EVs");
@@ -263,5 +345,308 @@ impl Backend for Checked<'_> {
         let what = format!("{} launch {}", self.what, self.launches);
         assert_same_launch(plan, snap, launch, self.device, &what);
         Ok(run(plan, snap, launch))
+    }
+}
+
+/// `mc.metal` compiled as C++ against `metal_shim/metal_stdlib` and run for every deal on the CPU: the Metal source's logic
+/// against the twin, bit for bit, on any machine with a C++ compiler (`THETA_CXX`, else `c++`). It checks the source's
+/// arithmetic, order of draws and indexing; it cannot check that Apple's compiler accepts the source.
+pub(crate) struct CppShim {
+    dir: theta_runtime::tempdir::TempDir,
+    exe: Option<(std::path::PathBuf, (usize, usize))>,
+    serial: u64,
+}
+
+impl CppShim {
+    pub(crate) fn new() -> Option<CppShim> {
+        let cxx = std::env::var("THETA_CXX").unwrap_or_else(|_| "c++".into());
+        std::process::Command::new(cxx)
+            .arg("--version")
+            .output()
+            .ok()?;
+        let dir = theta_runtime::tempdir::TempDir::new("mc_shim");
+        Some(CppShim {
+            dir,
+            exe: None,
+            serial: 0,
+        })
+    }
+
+    fn build(&mut self, plan: &Plan) -> Result<(), String> {
+        let shape = (plan.dmax, plan.amax);
+        if self.exe.as_ref().is_some_and(|(_, s)| *s == shape) {
+            return Ok(());
+        }
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/mc_gpu");
+        let exe = self.dir.join(format!("harness_{}_{}", shape.0, shape.1));
+        let cxx = std::env::var("THETA_CXX").unwrap_or_else(|_| "c++".into());
+        let out = std::process::Command::new(cxx)
+            .args(["-std=c++17", "-O2", "-Wno-attributes", "-I"])
+            .arg(src.join("metal_shim"))
+            .arg("-I")
+            .arg(&src)
+            .arg(format!("-DDMAX={}", shape.0))
+            .arg(format!("-DAMAX={}", shape.1))
+            .arg(src.join("metal_shim/harness.cpp"))
+            .arg("-o")
+            .arg(&exe)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(format!(
+                "the Metal source as C++: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+        self.exe = Some((exe, shape));
+        Ok(())
+    }
+}
+
+impl Backend for CppShim {
+    fn name(&self) -> String {
+        "mc.metal compiled as C++ (CPU)".into()
+    }
+
+    fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
+        plan.check()?;
+        self.build(plan)
+    }
+
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
+        plan.check()?;
+        snap.check(plan)?;
+        self.build(plan)?;
+        self.serial += 1;
+        let (input, output) = (
+            self.dir.join(format!("in{}.bin", self.serial)),
+            self.dir.join(format!("out{}.bin", self.serial)),
+        );
+        let mut bytes: Vec<u8> = Vec::new();
+        let mut put = |w: &[u32]| {
+            bytes.extend((w.len() as u32).to_le_bytes());
+            for x in w {
+                bytes.extend(x.to_le_bytes());
+            }
+        };
+        let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<u32>>();
+        for a in [
+            &plan.nodes,
+            &plan.kids,
+            &plan.ends,
+            &bits(&plan.eq),
+            &plan.combos,
+            &plan.evtab,
+            &plan.hashoff,
+            &bits(&snap.regrets),
+            &bits(&snap.pexp),
+        ] {
+            put(a);
+        }
+        for w in [
+            launch.key[0],
+            launch.key[1],
+            launch.deals,
+            launch.capacity,
+            plan.seats as u32,
+            plan.runouts,
+            plan.sampling,
+            plan.stride() as u32,
+            plan.inv_runouts.to_bits(),
+        ] {
+            bytes.extend(w.to_le_bytes());
+        }
+        std::fs::write(&input, bytes).map_err(|e| e.to_string())?;
+        let status = std::process::Command::new(&self.exe.as_ref().expect("built").0)
+            .arg(&input)
+            .arg(&output)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if !status.success() {
+            return Err(format!("the harness failed: {status}"));
+        }
+        let raw = std::fs::read(&output).map_err(|e| e.to_string())?;
+        let w: Vec<u32> = raw
+            .chunks_exact(4)
+            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect();
+        let n_ev = launch.deals as usize * plan.seats;
+        let (count, fault) = (
+            w[0],
+            w[1] | if w[0] > launch.capacity { FAULT_LOG } else { 0 },
+        );
+        let _ = (std::fs::remove_file(&input), std::fs::remove_file(&output));
+        Ok(BatchOut {
+            ev: w[2..2 + n_ev].iter().map(|&b| f32::from_bits(b)).collect(),
+            count,
+            entries: w[2 + n_ev..].to_vec(),
+            fault,
+        })
+    }
+}
+
+#[test]
+fn the_metal_source_run_as_cpp_is_the_twin() {
+    let Some(mut shim) = CppShim::new() else {
+        assert!(
+            std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+            "THETA_GPU_TEST=1 and no C++ compiler"
+        );
+        eprintln!("no C++ compiler; skipping");
+        return;
+    };
+    for spot in accuracy::spots(true) {
+        for runouts in [1, 8] {
+            let (mut s, plan) = plan_of(&spot, runouts);
+            s.run_gpu(&mut Reference, &plan, 3000, 5).unwrap();
+            let snap = s.gpu_snapshot_for_tests(&plan);
+            assert_same_launch(
+                &plan,
+                &snap,
+                &Launch {
+                    key: [9, 21],
+                    deals: 800,
+                    capacity: 100_000,
+                },
+                &mut shim,
+                &spot.name,
+            );
+        }
+    }
+    // Whole runs through the checked backend: every batch of a run, with the regrets moving.
+    let spot = &accuracy::spots(true)[1];
+    let (mut a, plan) = plan_of(spot, 8);
+    let mut checked = Checked {
+        device: &mut shim,
+        what: spot.name.clone(),
+        launches: 0,
+    };
+    a.run_gpu(&mut checked, &plan, 12_000, 3).unwrap();
+    assert!(checked.launches >= 3);
+}
+
+// ---- the suite every device backend runs (CubeCL, Metal): `device_*(&mut backend)` ----
+
+/// A launch of the device and one of the twin on the same snapshot give the same log, entry for entry, and the same EVs to
+/// the bit: after some deals have made the regrets and the exploration probabilities real.
+#[allow(dead_code)]
+pub(crate) fn device_log_is_the_twins(dev: &mut dyn Backend) {
+    for spot in accuracy::spots(true) {
+        for runouts in [1, 8] {
+            let (mut s, plan) = plan_of(&spot, runouts);
+            s.run_gpu(&mut Reference, &plan, 3000, 5).unwrap();
+            let snap = s.gpu_snapshot_for_tests(&plan);
+            dev.prepare(&plan).unwrap();
+            assert_same_launch(
+                &plan,
+                &snap,
+                &Launch {
+                    key: [9, 21],
+                    deals: 1500,
+                    capacity: 200_000,
+                },
+                dev,
+                &spot.name,
+            );
+        }
+    }
+}
+
+/// Every sampling mode.
+#[allow(dead_code)]
+pub(crate) fn device_every_sampling_mode(dev: &mut dyn Backend) {
+    let spot = &accuracy::spots(true)[2];
+    for mode in [PLAIN, EXPLORE, PRUNED] {
+        let (mut s, mut plan) = plan_of(spot, 8);
+        s.run_gpu(&mut Reference, &plan, 3000, 5).unwrap();
+        let mut snap = s.gpu_snapshot_for_tests(&plan);
+        plan.sampling = mode;
+        if mode == PLAIN {
+            snap.pexp.fill(0.0);
+        }
+        dev.prepare(&plan).unwrap();
+        assert_same_launch(
+            &plan,
+            &snap,
+            &Launch {
+                key: [1, 2],
+                deals: 2000,
+                capacity: 200_000,
+            },
+            dev,
+            &format!("mode {mode}"),
+        );
+    }
+}
+
+/// A log that does not fit is reported, not truncated silently.
+#[allow(dead_code)]
+pub(crate) fn device_full_log_is_a_fault(dev: &mut dyn Backend) {
+    let (s, plan) = plan_of(&accuracy::spots(true)[0], 1);
+    let snap = s.gpu_snapshot_for_tests(&plan);
+    dev.prepare(&plan).unwrap();
+    let out = dev
+        .run(
+            &plan,
+            &snap,
+            &Launch {
+                key: [1, 1],
+                deals: 500,
+                capacity: 10,
+            },
+        )
+        .unwrap();
+    assert!(
+        out.fault & FAULT_LOG != 0 && out.count > 10 && out.entries.len() == 10 * plan.stride()
+    );
+}
+
+/// Whole runs: every launch of a run through the checked backend equals the twin's, the hand after the run is the twin's
+/// bit for bit, and (the point) it is within reach of the CPU engine's run-to-run spread (a sanity bound here: the
+/// twin is held to the spread proper with the full deals, `the_twin_is_within_the_cpu_run_to_run_spread`).
+#[allow(dead_code)]
+pub(crate) fn device_runs_are_the_twins(dev: &mut dyn Backend) {
+    for spot in accuracy::spots(true) {
+        let (mut a, plan) = plan_of(&spot, 8);
+        let (mut b, _) = plan_of(&spot, 8);
+        let mut checked = Checked {
+            device: dev,
+            what: spot.name.clone(),
+            launches: 0,
+        };
+        let (ra, rb) = (
+            a.run_gpu(&mut checked, &plan, spot.deals / 4, 31).unwrap(),
+            b.run_gpu(&mut Reference, &plan, spot.deals / 4, 31)
+                .unwrap(),
+        );
+        assert_eq!(
+            (ra.entries, ra.batches),
+            (rb.entries, rb.batches),
+            "{}",
+            spot.name
+        );
+        let g = gap(&a, &b);
+        assert_eq!(
+            (g.ev, g.strategy),
+            (0.0, 0.0),
+            "{}: the device's hand is not the twin's",
+            spot.name
+        );
+        let mut cpu: Vec<McSolver> = (0..4u64).map(|i| spot.solver(100 + i, 8)).collect();
+        for (i, c) in cpu.iter_mut().enumerate() {
+            c.run_parallel(spot.deals / 4, 2, 1000 + i as u64);
+        }
+        let (worst, _) = spread(&cpu);
+        let gaps: Vec<_> = cpu.iter().map(|c| gap(&a, c)).collect();
+        let (gev, gst) = (
+            gaps.iter().map(|g| g.ev).sum::<f64>() / 4.0,
+            gaps.iter().map(|g| g.strategy).sum::<f64>() / 4.0,
+        );
+        eprintln!("{}: device vs cpu EV gap {gev:.2e} (cpu spread {:.2e}), strategy gap {gst:.3} (cpu spread {:.3})", spot.name, worst.ev, worst.strategy);
+        assert!(
+            gev <= 3.0 * worst.ev && gst <= 2.0 * worst.strategy,
+            "{}",
+            spot.name
+        );
     }
 }

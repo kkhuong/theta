@@ -23,7 +23,11 @@ pub struct GpuRun {
 }
 
 pub fn max_batch() -> u64 {
-    std::env::var("THETA_MC_GPU_BATCH").ok().and_then(|v| v.parse::<u64>().ok()).filter(|&b| b >= 64).unwrap_or(MAX_BATCH)
+    std::env::var("THETA_MC_GPU_BATCH")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|&b| b >= 64)
+        .unwrap_or(MAX_BATCH)
 }
 
 impl McSolver {
@@ -33,7 +37,9 @@ impl McSolver {
             return Some("HRC's compatibility mode".into());
         }
         if self.dealer.is_some() {
-            return Some("a calculation that starts after the flop (ranges and a given board)".into());
+            return Some(
+                "a calculation that starts after the flop (ranges and a given board)".into(),
+            );
         }
         if self.realization.is_some() {
             return Some("equity realization at the flop".into());
@@ -42,7 +48,11 @@ impl McSolver {
             return Some("a card abstraction other than the hand classes".into());
         }
         if self.runouts() > g::MAX_RUNOUTS {
-            return Some(format!("{} runouts (at most {})", self.runouts(), g::MAX_RUNOUTS));
+            return Some(format!(
+                "{} runouts (at most {})",
+                self.runouts(),
+                g::MAX_RUNOUTS
+            ));
         }
         if self.setup.players() > g::MAX_SEATS {
             return Some(format!("{} seats", self.setup.players()));
@@ -55,7 +65,10 @@ impl McSolver {
                 if d.is_locked() || d.store.target.is_some() {
                     return Some("node locks or frequency targets".into());
                 }
-                if d.store.kind != StoreKind::BucketSums || d.store.actions != d.children.len() || d.store.buckets() != g::CLASSES {
+                if d.store.kind != StoreKind::BucketSums
+                    || d.store.actions != d.children.len()
+                    || d.store.buckets() != g::CLASSES
+                {
                     return Some(format!("decision {i}: not a plain preflop store"));
                 }
                 if d.children.len() > g::MAX_ACTIONS {
@@ -86,9 +99,16 @@ impl McSolver {
         };
         plan.inv_runouts = 1.0 / plan.runouts as f32;
         for c in 0..crate::hands::NUM_COMBOS {
-            plan.combos.extend([table.high[c] as u32, table.low[c] as u32, table.class[c] as u32]);
+            plan.combos.extend([
+                table.high[c] as u32,
+                table.low[c] as u32,
+                table.class[c] as u32,
+            ]);
         }
-        plan.evtab = crate::eval::seven_card_table().chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        plan.evtab = crate::eval::seven_card_table()
+            .chunks_exact(4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
         plan.hashoff = crate::eval::HASH_OFFSETS.to_vec();
         let mut depth = vec![0usize; self.nodes.len()];
         depth[0] = 1;
@@ -104,7 +124,12 @@ impl McSolver {
                     if d.fold_despite_check {
                         flags |= g::FLAG_FOLD_DESPITE_CHECK;
                     }
-                    plan.nodes.extend([flags, n as u32 | (d.actor as u32) << 8, plan.kids.len() as u32, plan.reg_len as u32]);
+                    plan.nodes.extend([
+                        flags,
+                        n as u32 | (d.actor as u32) << 8,
+                        plan.kids.len() as u32,
+                        plan.reg_len as u32,
+                    ]);
                     for &child in &d.children {
                         plan.kids.push(child as u32);
                         depth[child] = depth[child].max(depth[i] + 1);
@@ -113,7 +138,12 @@ impl McSolver {
                 }
                 NodeKind::End(end) => {
                     let k = end.players.len();
-                    plan.nodes.extend([g::END, k as u32, plan.ends.len() as u32, plan.eq.len() as u32]);
+                    plan.nodes.extend([
+                        g::END,
+                        k as u32,
+                        plan.ends.len() as u32,
+                        plan.eq.len() as u32,
+                    ]);
                     plan.ends.extend(end.players.iter().map(|&p| p as u32));
                     plan.ends.extend(end.order.iter().map(|&o| o as u32));
                     plan.eq.extend(end.equity.iter().map(|&v| v as f32));
@@ -127,7 +157,10 @@ impl McSolver {
 
     /// The regrets of every decision and each node's exploration probability, as the kernel reads them.
     fn gpu_snapshot(&self, plan: &Plan) -> Snapshot {
-        let mut snap = Snapshot { regrets: vec![0.0; plan.reg_len], pexp: vec![0.0; plan.nodes.len() / g::NODE_STRIDE] };
+        let mut snap = Snapshot {
+            regrets: vec![0.0; plan.reg_len],
+            pexp: vec![0.0; plan.nodes.len() / g::NODE_STRIDE],
+        };
         let explore = self.sampling != Sampling::Plain;
         let mut rest = snap.regrets.as_mut_slice();
         let mut jobs: Vec<(&Decision, &mut [f32], &mut f32)> = Vec::new();
@@ -190,7 +223,8 @@ impl McSolver {
                 }
                 let (class, kind) = ((e[2] & 0xFFFF) as usize, e[2] >> 16);
                 let reach = if kind == 0 { 1.0 } else { 0.0 };
-                d.store.update(&mut rng, &buffer, 0, class, 1.0, reach, false);
+                d.store
+                    .update(&mut rng, &buffer, 0, class, 1.0, reach, false);
             }
         });
         order.len() as u64
@@ -200,21 +234,41 @@ impl McSolver {
     /// counterpart of [`Self::run_parallel`]. The result depends on `seed`, the deals and the batch sizes only, not on the
     /// device or its scheduling. An error leaves the solver as it was before the failed batch (the batches before it
     /// stay applied, and are counted).
-    pub fn run_gpu(&mut self, backend: &mut dyn Backend, plan: &Plan, deals: u64, seed: u64) -> Result<GpuRun, String> {
-        let first = self.nodes.iter().find_map(Node::decision).map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
+    pub fn run_gpu(
+        &mut self,
+        backend: &mut dyn Backend,
+        plan: &Plan,
+        deals: u64,
+        seed: u64,
+    ) -> Result<GpuRun, String> {
+        let first = self
+            .nodes
+            .iter()
+            .find_map(Node::decision)
+            .map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
         let done = self.warm_up + self.iterations + first;
-        let seed = if done == 0 { seed } else { seed ^ Rng::for_worker(done, u64::MAX).next_long() };
-        let mut keys = Rng::for_worker(seed, 0x6770_75);
+        let seed = if done == 0 {
+            seed
+        } else {
+            seed ^ Rng::for_worker(done, u64::MAX).next_long()
+        };
+        let mut keys = Rng::for_worker(seed, 0x0067_7075);
         let (decisions, cap) = (plan.decisions() as u64, max_batch());
         let mut run = GpuRun::default();
         let mut result = Ok(());
         while run.deals < deals {
-            let batch = ((done + run.deals) / 32).clamp(MIN_BATCH.min(cap), cap).min(deals - run.deals);
+            let batch = ((done + run.deals) / 32)
+                .clamp(MIN_BATCH.min(cap), cap)
+                .min(deals - run.deals);
             let key = keys.next_long();
             let snap = self.gpu_snapshot(plan);
             let mut capacity = (batch * 16).min(batch * decisions).max(64);
             let out = loop {
-                let launch = Launch { key: [key as u32, (key >> 32) as u32], deals: batch as u32, capacity: capacity as u32 };
+                let launch = Launch {
+                    key: [key as u32, (key >> 32) as u32],
+                    deals: batch as u32,
+                    capacity: capacity as u32,
+                };
                 let out = match backend.run(plan, &snap, &launch) {
                     Ok(out) => out,
                     Err(e) => {
@@ -222,7 +276,10 @@ impl McSolver {
                         break None;
                     }
                 };
-                if out.fault & g::FAULT_LOG != 0 && out.fault & !g::FAULT_LOG == 0 && capacity < batch * decisions {
+                if out.fault & g::FAULT_LOG != 0
+                    && out.fault & !g::FAULT_LOG == 0
+                    && capacity < batch * decisions
+                {
                     capacity = (capacity * 2).min(batch * decisions);
                     run.regrown += 1;
                     continue;
@@ -235,7 +292,7 @@ impl McSolver {
             };
             let Some(out) = out else { break };
             let order = g::canonical(plan, &out);
-            run.entries += self.gpu_apply(plan, &out, &order, key ^ 0x6170_706c_79);
+            run.entries += self.gpu_apply(plan, &out, &order, key ^ 0x0061_7070_6c79);
             for deal in 0..batch as usize {
                 for (seat, sum) in self.ev_sum.iter_mut().enumerate() {
                     *sum += out.ev[deal * plan.seats + seat] as f64;

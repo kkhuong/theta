@@ -7,6 +7,13 @@
 //! The backend only moves arrays: the plan's tables once ([`Backend::prepare`]), a batch's snapshot per launch, and reads
 //! back the EVs, the entry count with its fault bits and the entries written.
 
+// `#[cube]` code is written as the kernel's operations (`y = y * k`, `!(x > 0.0)`: NaN-aware), not as clippy would have them.
+#![allow(
+    clippy::assign_op_pattern,
+    clippy::neg_cmp_op_on_partial_ord,
+    unused_assignments
+)]
+
 use super::*;
 use cubecl::prelude::*;
 use theta_postflop::gpu_cubecl::{device, CubeBuf, DeviceInfo};
@@ -179,7 +186,14 @@ fn eval7(me: &mut Array<u32>, evtab: &[u32], hashoff: &[u32]) -> u32 {
 
 /// Strength of `seat` on the board whose five cards are at `me[bsrc..]`.
 #[cube]
-fn strength(ctab: &[u32], evtab: &[u32], hashoff: &[u32], me: &mut Array<u32>, seat: u32, bsrc: usize) -> u32 {
+fn strength(
+    ctab: &[u32],
+    evtab: &[u32],
+    hashoff: &[u32],
+    me: &mut Array<u32>,
+    seat: u32,
+    bsrc: usize,
+) -> u32 {
     let h = (me[HANDS + seat as usize] * 3u32) as usize;
     me[C7] = ctab[h];
     me[C7 + 1] = ctab[h + 1];
@@ -213,7 +227,15 @@ fn outcome(ends: &[u32], off: usize, k: u32, me: &mut Array<u32>, so: usize) -> 
 
 /// The outcome of end `node` on the dealt board, evaluating the players' strengths on first need.
 #[cube]
-fn main_outcome(nodes: &[u32], ends: &[u32], ctab: &[u32], evtab: &[u32], hashoff: &[u32], me: &mut Array<u32>, node: u32) -> u32 {
+fn main_outcome(
+    nodes: &[u32],
+    ends: &[u32],
+    ctab: &[u32],
+    evtab: &[u32],
+    hashoff: &[u32],
+    me: &mut Array<u32>,
+    node: u32,
+) -> u32 {
     let nb = (node * 4u32) as usize;
     let k = nodes[nb + 1];
     let off = nodes[nb + 2] as usize;
@@ -305,7 +327,14 @@ fn equity(
 
 /// Regret matching's weights of a decision and their total (`reference::weights`).
 #[cube]
-fn weights(reg: &[f32], base: usize, n: u32, never_first: bool, wv: &mut Array<f32>, wo: usize) -> f32 {
+fn weights(
+    reg: &[f32],
+    base: usize,
+    n: u32,
+    never_first: bool,
+    wv: &mut Array<f32>,
+    wo: usize,
+) -> f32 {
     let mut first = 0u32;
     if never_first {
         first = 1u32;
@@ -353,7 +382,15 @@ fn weights(reg: &[f32], base: usize, n: u32, never_first: bool, wv: &mut Array<f
 
 /// `McSolver::sample` (`reference::sample`).
 #[cube]
-fn sample(me: &mut Array<u32>, wv: &Array<f32>, wo: usize, n: u32, total: f32, pexp: f32, sampling: u32) -> u32 {
+fn sample(
+    me: &mut Array<u32>,
+    wv: &Array<f32>,
+    wo: usize,
+    n: u32,
+    total: f32,
+    pexp: f32,
+    sampling: u32,
+) -> u32 {
     let mut res = 0xFFFF_FFFFu32;
     if sampling != 0u32 {
         let u = unit(me, RNG);
@@ -451,7 +488,9 @@ pub fn walk(
                 fault[0] = fault[0] | 2u32;
                 let mut c = 0u32;
                 while c < 1326u32 && chosen == 0xFFFF_FFFFu32 {
-                    if !has(&mut me, TAKEN, ctab[(3u32 * c) as usize]) && !has(&mut me, TAKEN, ctab[(3u32 * c + 1u32) as usize]) {
+                    if !has(&mut me, TAKEN, ctab[(3u32 * c) as usize])
+                        && !has(&mut me, TAKEN, ctab[(3u32 * c + 1u32) as usize])
+                    {
                         chosen = c;
                     }
                     c += 1u32;
@@ -501,7 +540,22 @@ pub fn walk(
                     r_out = out;
                     ret_kind = 0u32;
                 } else {
-                    ret_val = equity(nodes, ends, eq, ctab, evtab, hashoff, &mut me, &mut fault, node, out, stk[F_PLAYER * d + t], seats, runouts, inv);
+                    ret_val = equity(
+                        nodes,
+                        ends,
+                        eq,
+                        ctab,
+                        evtab,
+                        hashoff,
+                        &mut me,
+                        &mut fault,
+                        node,
+                        out,
+                        stk[F_PLAYER * d + t],
+                        seats,
+                        runouts,
+                        inv,
+                    );
                     ret_kind = 1u32;
                 }
                 returned = true;
@@ -515,7 +569,15 @@ pub fn walk(
                     let base = (nodes[nb + 3] + class * n) as usize;
                     let never_first = (w0 & 512u32) != 0u32;
                     let total = weights(regrets, base, n, never_first, &mut wv, t * amax);
-                    let sampled = sample(&mut me, &wv, t * amax, n, total, pexp[node as usize], sampling);
+                    let sampled = sample(
+                        &mut me,
+                        &wv,
+                        t * amax,
+                        n,
+                        total,
+                        pexp[node as usize],
+                        sampling,
+                    );
                     stk[F_CLASS * d + t] = class;
                     stk[F_SAMPLED * d + t] = sampled;
                     stk[F_A * d + t] = 0u32;
@@ -546,7 +608,8 @@ pub fn walk(
                         log[at + 2] = stk[F_CLASS * d + t] | (kind << 16u32);
                         for a in 0..n {
                             log[at + 3 + a as usize] = u32::reinterpret(wv[t * amax + a as usize]);
-                            log[at + 3 + amax + a as usize] = u32::reinterpret(wv[vo + t * amax + a as usize]);
+                            log[at + 3 + amax + a as usize] =
+                                u32::reinterpret(wv[vo + t * amax + a as usize]);
                         }
                     }
                     if kind == 0u32 {
@@ -603,7 +666,10 @@ pub fn walk(
                             stk[F_ROUT * d + p] = r_out;
                         }
                         let actor = nodes[(pn * 4u32 + 1u32) as usize] >> 8u32;
-                        value = equity(nodes, ends, eq, ctab, evtab, hashoff, &mut me, &mut fault, r_end, r_out, actor, seats, runouts, inv);
+                        value = equity(
+                            nodes, ends, eq, ctab, evtab, hashoff, &mut me, &mut fault, r_end,
+                            r_out, actor, seats, runouts, inv,
+                        );
                     }
                     wv[vo + p * amax + a as usize] = value;
                     stk[F_A * d + p] = a + 1u32;
@@ -616,7 +682,10 @@ pub fn walk(
         for seat in 0..seats {
             let mut e = 0.0f32;
             if !stack_fault {
-                e = equity(nodes, ends, eq, ctab, evtab, hashoff, &mut me, &mut fault, r_end, r_out, seat, seats, runouts, inv);
+                e = equity(
+                    nodes, ends, eq, ctab, evtab, hashoff, &mut me, &mut fault, r_end, r_out, seat,
+                    seats, runouts, inv,
+                );
             }
             out_ev[(deal * seats + seat) as usize] = e;
         }
@@ -629,8 +698,15 @@ pub fn walk(
 /// Runs a closure, a panic of the runtime (a launch or compile failure: CubeCL's `launch` returns nothing) as an error.
 fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
-        let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-        Err(format!("CubeCL: the runtime panicked ({})", msg.lines().next().unwrap_or("no message")))
+        let msg = p
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_default();
+        Err(format!(
+            "CubeCL: the runtime panicked ({})",
+            msg.lines().next().unwrap_or("no message")
+        ))
     })
 }
 
@@ -662,7 +738,11 @@ impl CubeclBackend {
     /// The process's CubeCL device.
     pub fn new() -> Result<Self, String> {
         let (client, info) = device()?;
-        Ok(CubeclBackend { client, info, tables: None })
+        Ok(CubeclBackend {
+            client,
+            info,
+            tables: None,
+        })
     }
 
     pub fn info(&self) -> &DeviceInfo {
@@ -686,7 +766,10 @@ impl Backend for CubeclBackend {
             combos: words(c, &plan.combos),
             evtab: words(c, &plan.evtab),
             hashoff: words(c, &plan.hashoff),
-            shape: Shape { dmax: plan.dmax, amax: plan.amax },
+            shape: Shape {
+                dmax: plan.dmax,
+                amax: plan.amax,
+            },
             serial: plan.serial,
         });
         Ok(())
@@ -702,7 +785,10 @@ impl Backend for CubeclBackend {
         let stride = plan.stride();
         let blocks = launch.deals.div_ceil(64).max(1);
         if blocks > 65_535 {
-            return Err(format!("a launch of {} deals is past the grid's limit", launch.deals));
+            return Err(format!(
+                "a launch of {} deals is past the grid's limit",
+                launch.deals
+            ));
         }
         no_panic(|| {
             let regrets = CubeBuf::from_words(c, snap.regrets.len(), |i| snap.regrets[i].to_bits());
@@ -738,11 +824,32 @@ impl Backend for CubeclBackend {
                 t.shape,
             );
             let head = ctl.read_u32(c, 2)?;
-            let (count, fault) = (head[0], head[1] | if head[0] > launch.capacity { FAULT_LOG } else { 0 });
-            let ev = ev.read_u32(c, launch.deals as usize * plan.seats)?.into_iter().map(f32::from_bits).collect();
+            let (count, fault) = (
+                head[0],
+                head[1]
+                    | if head[0] > launch.capacity {
+                        FAULT_LOG
+                    } else {
+                        0
+                    },
+            );
+            let ev = ev
+                .read_u32(c, launch.deals as usize * plan.seats)?
+                .into_iter()
+                .map(f32::from_bits)
+                .collect();
             let kept = count.min(launch.capacity) as usize * stride;
-            let entries = if kept == 0 { Vec::new() } else { log.read_u32(c, kept)? };
-            Ok(BatchOut { ev, count, entries, fault })
+            let entries = if kept == 0 {
+                Vec::new()
+            } else {
+                log.read_u32(c, kept)?
+            };
+            Ok(BatchOut {
+                ev,
+                count,
+                entries,
+                fault,
+            })
         })
     }
 }

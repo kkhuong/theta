@@ -31,17 +31,23 @@ impl Stream {
     /// The stream of deal `deal` of a launch keyed `key`: distinct for every deal (`mix` is a bijection).
     #[inline]
     pub fn of_deal(key: [u32; 2], deal: u32) -> Stream {
-        Stream { key: mix(key[0] ^ mix(deal ^ key[1])), ctr: 0 }
+        Stream {
+            key: mix(key[0] ^ mix(deal ^ key[1])),
+            ctr: 0,
+        }
     }
 
     /// The deal's second stream (the extra runouts' boards).
     #[inline]
     pub fn second(self) -> Stream {
-        Stream { key: mix(self.key ^ 0xC2B2_AE35), ctr: 0 }
+        Stream {
+            key: mix(self.key ^ 0xC2B2_AE35),
+            ctr: 0,
+        }
     }
 
     #[inline]
-    pub fn next(&mut self) -> u32 {
+    pub fn word(&mut self) -> u32 {
         self.ctr = self.ctr.wrapping_add(0x9E37_79B9);
         mix(self.key ^ mix(self.ctr))
     }
@@ -49,13 +55,13 @@ impl Stream {
     /// Uniform in `[0, 1)` with 24 bits.
     #[inline]
     pub fn unit(&mut self) -> f32 {
-        (self.next() >> 8) as f32 * (1.0 / 16_777_216.0)
+        (self.word() >> 8) as f32 * (1.0 / 16_777_216.0)
     }
 
     /// Uniform in `0..n` for `n < 65536`: the high word of `x * n`, worked out in 32 bits (exactly `x * n >> 32`).
     #[inline]
     pub fn below(&mut self, n: u32) -> u32 {
-        let x = self.next();
+        let x = self.word();
         (((x >> 16) * n) + (((x & 0xFFFF) * n) >> 16)) >> 16
     }
 }
@@ -117,7 +123,11 @@ pub fn eval7(cards: &[u32; 7], evtab: &[u32], hashoff: &[u32]) -> u32 {
     let mut quads = false;
     for r in 0..13u32 {
         let v = cnt[r as usize];
-        let (at, lowword) = if r < 8 { (4 * r, true) } else { (4 * (r - 8), false) };
+        let (at, lowword) = if r < 8 {
+            (4 * r, true)
+        } else {
+            (4 * (r - 8), false)
+        };
         if lowword {
             clo |= v << at;
         } else {
@@ -182,17 +192,34 @@ impl Backend for Reference {
 
 /// A launch: every deal of it, in order.
 pub fn run(plan: &Plan, snap: &Snapshot, launch: &Launch) -> BatchOut {
-    let mut log = Log { entries: Vec::new(), count: 0, capacity: launch.capacity, stride: plan.stride() };
+    let mut log = Log {
+        entries: Vec::new(),
+        count: 0,
+        capacity: launch.capacity,
+        stride: plan.stride(),
+    };
     let mut ev = vec![0f32; launch.deals as usize * plan.seats];
     let mut fault = 0;
     for deal in 0..launch.deals {
         let at = deal as usize * plan.seats;
-        fault |= walk_deal(plan, snap, Stream::of_deal(launch.key, deal), deal, &mut ev[at..at + plan.seats], &mut log);
+        fault |= walk_deal(
+            plan,
+            snap,
+            Stream::of_deal(launch.key, deal),
+            deal,
+            &mut ev[at..at + plan.seats],
+            &mut log,
+        );
     }
     if log.count > log.capacity {
         fault |= FAULT_LOG;
     }
-    BatchOut { ev, count: log.count, entries: log.entries, fault }
+    BatchOut {
+        ev,
+        count: log.count,
+        entries: log.entries,
+        fault,
+    }
 }
 
 /// The per-deal state of the walk.
@@ -214,7 +241,15 @@ impl Walk<'_> {
     /// Strength of `seat` with the hole cards of its combo on `board` (the dealt one or an extra one).
     fn strength(&self, seat: usize, board: &[u32]) -> u32 {
         let c = self.hands[seat] as usize;
-        let cards = [self.plan.combos[3 * c], self.plan.combos[3 * c + 1], board[0], board[1], board[2], board[3], board[4]];
+        let cards = [
+            self.plan.combos[3 * c],
+            self.plan.combos[3 * c + 1],
+            board[0],
+            board[1],
+            board[2],
+            board[3],
+            board[4],
+        ];
         eval7(&cards, &self.plan.evtab, &self.plan.hashoff)
     }
 
@@ -225,12 +260,22 @@ impl Walk<'_> {
         if k < 2 {
             return 0;
         }
-        let (players, order) = (&self.plan.ends[off..off + k], &self.plan.ends[off + k..off + 2 * k]);
+        let (players, order) = (
+            &self.plan.ends[off..off + k],
+            &self.plan.ends[off + k..off + 2 * k],
+        );
         let mut index = 0usize;
         let mut best = str_of(players[order[0] as usize] as usize);
         for i in 1..k {
             let mine = str_of(players[order[i] as usize] as usize);
-            index = index * 3 + if mine > best { 2 } else if mine == best { 1 } else { 0 };
+            index = index * 3
+                + if mine > best {
+                    2
+                } else if mine == best {
+                    1
+                } else {
+                    0
+                };
             if mine > best {
                 best = mine;
             }
@@ -387,7 +432,17 @@ fn sample(plan: &Plan, rng: &mut Stream, pexp: f32, w: &[f32], total: f32) -> us
 }
 
 /// Appends one entry (the kernel: `slot = atomic_add(count, 1)`, written only below the capacity).
-fn push(log: &mut Log, node: usize, deal: u32, class: u32, kind: u32, n: usize, w: &[f32], vals: &[f32]) {
+#[allow(clippy::too_many_arguments)]
+fn push(
+    log: &mut Log,
+    node: usize,
+    deal: u32,
+    class: u32,
+    kind: u32,
+    n: usize,
+    w: &[f32],
+    vals: &[f32],
+) {
     let slot = log.count;
     log.count += 1;
     if slot >= log.capacity {
@@ -407,7 +462,14 @@ fn push(log: &mut Log, node: usize, deal: u32, class: u32, kind: u32, n: usize, 
 }
 
 /// One deal: dealt, walked, logged. Returns the fault bits.
-fn walk_deal(plan: &Plan, snap: &Snapshot, rng: Stream, deal: u32, ev: &mut [f32], log: &mut Log) -> u32 {
+fn walk_deal(
+    plan: &Plan,
+    snap: &Snapshot,
+    rng: Stream,
+    deal: u32,
+    ev: &mut [f32],
+    log: &mut Log,
+) -> u32 {
     let seats = plan.seats;
     let amax = plan.amax;
     let mut fault = 0;
@@ -437,7 +499,10 @@ fn walk_deal(plan: &Plan, snap: &Snapshot, rng: Stream, deal: u32, ev: &mut [f32
         if chosen == NONE {
             fault |= FAULT_DEAL;
             chosen = (0..COMBOS as u32)
-                .find(|&c| !taken.has(plan.combos[3 * c as usize]) && !taken.has(plan.combos[3 * c as usize + 1]))
+                .find(|&c| {
+                    !taken.has(plan.combos[3 * c as usize])
+                        && !taken.has(plan.combos[3 * c as usize + 1])
+                })
                 .unwrap_or(0);
         }
         walk.hands[seat] = chosen;
@@ -496,8 +561,18 @@ fn walk_deal(plan: &Plan, snap: &Snapshot, rng: Stream, deal: u32, ev: &mut [f32
             if st_state[t] == ENTER {
                 let class = class_of(&walk, actor);
                 let base = nw[3] as usize + class as usize * n;
-                let total = weights(&snap.regrets[base..base + n], nw[0] & FLAG_FOLD_DESPITE_CHECK != 0, &mut w[t * amax..t * amax + n]);
-                let sampled = sample(plan, &mut walk.rng, snap.pexp[node], &w[t * amax..t * amax + n], total);
+                let total = weights(
+                    &snap.regrets[base..base + n],
+                    nw[0] & FLAG_FOLD_DESPITE_CHECK != 0,
+                    &mut w[t * amax..t * amax + n],
+                );
+                let sampled = sample(
+                    plan,
+                    &mut walk.rng,
+                    snap.pexp[node],
+                    &w[t * amax..t * amax + n],
+                    total,
+                );
                 st_class[t] = class;
                 st_sampled[t] = sampled;
                 st_a[t] = 0;
@@ -517,7 +592,16 @@ fn walk_deal(plan: &Plan, snap: &Snapshot, rng: Stream, deal: u32, ev: &mut [f32
                 false
             } else if st_a[t] == n {
                 // Done with the actions: the update, and the return.
-                push(log, node, deal, st_class[t], st_kind[t], n, &w[t * amax..t * amax + n], &vals[t * amax..t * amax + n]);
+                push(
+                    log,
+                    node,
+                    deal,
+                    st_class[t],
+                    st_kind[t],
+                    n,
+                    &w[t * amax..t * amax + n],
+                    &vals[t * amax..t * amax + n],
+                );
                 if st_kind[t] == ALL {
                     r_end = st_ren[t];
                     r_out = st_rout[t];
@@ -531,7 +615,9 @@ fn walk_deal(plan: &Plan, snap: &Snapshot, rng: Stream, deal: u32, ev: &mut [f32
                 // The next action's value: a child frame.
                 let a = st_a[t];
                 let (kind, player, own) = if st_kind[t] == ALL {
-                    if a == st_sampled[t] || (a == 0 && nw[0] & FLAG_CHECK_CONTINUES != 0 && walk.rng.unit() < 0.01) {
+                    if a == st_sampled[t]
+                        || (a == 0 && nw[0] & FLAG_CHECK_CONTINUES != 0 && walk.rng.unit() < 0.01)
+                    {
                         (ALL, 0, 0)
                     } else {
                         (ONE, actor, 0)
@@ -574,7 +660,11 @@ fn walk_deal(plan: &Plan, snap: &Snapshot, rng: Stream, deal: u32, ev: &mut [f32
         }
     }
     for (seat, e) in ev.iter_mut().enumerate() {
-        *e = if fault & FAULT_STACK == 0 { walk.equity(r_end, r_out, seat) } else { 0.0 };
+        *e = if fault & FAULT_STACK == 0 {
+            walk.equity(r_end, r_out, seat)
+        } else {
+            0.0
+        };
     }
     fault
 }
