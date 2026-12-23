@@ -114,7 +114,7 @@ pub fn join(d: Df) -> f64 {
 }
 
 /// One flush packed for the kernel: what every backend uploads.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Batch {
     pub heads: Vec<Head>,
     pub idx: Vec<u32>,
@@ -393,6 +393,17 @@ pub fn reference(batch: &Batch, tables: &DfTables) -> Vec<Df> {
     out
 }
 
+/// The twin's results of one task of `batch` (its [`Head::out`] slice), for tests that check a sample of a big batch.
+pub fn reference_task(batch: &Batch, tables: &DfTables, task: usize) -> Vec<Df> {
+    let h = &batch.heads[task];
+    let len = if h.kind == TABLE { N * OUT } else { N * 2 };
+    let mut out = vec![[0.0f32; 2]; batch.out_len];
+    for x in 0..N {
+        task_row(batch, tables, h, x, &mut out);
+    }
+    out[h.out as usize..][..len].to_vec()
+}
+
 /// One thread of the shader: task `h`, class `x`.
 fn task_row(batch: &Batch, tables: &DfTables, h: &Head, x: usize, out: &mut [Df]) {
     let hands = &batch.hands[h.hands as usize..];
@@ -486,49 +497,114 @@ fn warnings_on() -> bool {
     !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"))
 }
 
-/// The class of an enumerated solve: `preflop.nash/<players>/preflop/<size>/<payoff>/none/f32`, the size from the
-/// tree's bytes (`Solver::memory_bytes`), `payoff` chipev or icm (every tournament model).
-pub fn class(players: usize, tree_bytes: usize, tournament: bool) -> Class {
-    Class::preflop(
+/// The tree of an enumerated solve, as its device class names it (extra `tree=`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreeKind {
+    /// [`crate::tree::TreeRules::PushFold`]: every raise is all-in.
+    PushFold,
+    /// Any other rules: raise sizes, limps, flat calls (a raise tree whose sizes all end up all-in still counts here:
+    /// the conservative side).
+    Raise,
+}
+
+impl TreeKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            TreeKind::PushFold => "pushfold",
+            TreeKind::Raise => "raise",
+        }
+    }
+}
+
+/// The class of an enumerated solve: `preflop.nash/<players>/preflop/<size>/<payoff>/<bunching>/f32+alg=<fp|cfrplus>
+/// +tree=<pushfold|raise>`: the size from the tree's bytes (`Solver::memory_bytes`), `payoff` chipev or icm (every
+/// tournament model), bunching `none` or `folded` ([`crate::bunching::Bunching::name`]). The algorithm and the tree are
+/// in the key because they decide whether the GPU is exact ([`exact`]) and how dense the flushes are.
+pub fn class(
+    players: usize,
+    tree_bytes: usize,
+    tournament: bool,
+    tree: TreeKind,
+    algorithm: crate::nash::AlgorithmKind,
+    bunching: crate::bunching::Bunching,
+) -> Class {
+    let mut c = Class::preflop(
         "preflop.nash",
         players.min(255) as u8,
         tree_bytes as u64,
         if tournament { "icm" } else { "chipev" },
-    )
+    );
+    c.bunching = bunching.name().into();
+    c.with_extra(&format!("alg={}", algorithm_name(algorithm)))
+        .with_extra(&format!("tree={}", tree.name()))
 }
+
+/// `fp` or `cfrplus` (a class key's `alg=` extra; `+` separates extras, so not `cfr+`).
+pub fn algorithm_name(algorithm: crate::nash::AlgorithmKind) -> &'static str {
+    match algorithm {
+        crate::nash::AlgorithmKind::FictitiousPlay => "fp",
+        crate::nash::AlgorithmKind::CfrPlus { .. } => "cfrplus",
+    }
+}
+
+/// Whether the GPU gives the CPU's answer (to rounding, within [`SOLVE_EV_TOLERANCE`]) on solves of this algorithm and
+/// tree: CFR+ on any tree (no best response, so no near tie to break), fictitious play on push/fold trees (measured:
+/// strategies identical to the bit, results/preflop_gpu_2026-12-22 and _23). Fictitious play on a raise tree is not:
+/// its best response can break a near tie the other way once the last bits differ (nash6: EVs 6.8e-4 apart after
+/// 100 iterations), so `auto` never chooses the GPU there; `device: "gpu"` still opts in.
+pub fn exact(tree: TreeKind, algorithm: crate::nash::AlgorithmKind) -> bool {
+    matches!(algorithm, crate::nash::AlgorithmKind::CfrPlus { .. }) || tree == TreeKind::PushFold
+}
+
+/// Why `auto` keeps a solve of a class that is not [`exact`] on the CPU.
+pub const NOT_EXACT: &str = "fictitious play on a raise tree: the GPU's rounding can break a near tie the other way, so auto keeps the CPU (device gpu opts in)";
 
 /// The device of an enumerated solve of `class` in mode `compat`: the shared decision with this kernel's refusals
 /// (`requested` as `theta_runtime::device::requested` gives it). No split form: device both is refused with the
-/// reason and auto decides.
+/// reason and auto decides. `exact` ([`exact`]): false keeps `auto` on the CPU whatever the tuning file says
+/// ([`NOT_EXACT`]); an explicit `gpu` / `gpu_only` still runs on the GPU.
+///
+/// The bunching effect is no refusal (since 2026-12-23): it changes only the two-way showdowns, which the CPU updates
+/// during the walk, never in a flush; the flush's three-way tables and triples read the plain three-way table on the
+/// CPU too, so the kernel's inputs are the CPU's (`Solver::use_gpu` checks that no flushed end is bunched).
 pub fn decide(
     requested: &str,
     class: &Class,
     compat: theta_runtime::compat::Compat,
+    exact: bool,
 ) -> Result<Decision, String> {
-    decide_bunched(requested, class, compat, crate::bunching::Bunching::None)
-}
-
-/// Why the kernel refuses a solve with the bunching effect: it reads the plain three-way tables, not the bunched ones.
-pub const BUNCHING_REFUSAL: &str =
-    "bunching: the GPU kernel reads the plain three-way tables, not the bunching effect's: the solve stays on the CPU";
-
-/// [`decide`] for a solve with `bunching`: with the bunching effect on, `gpu` falls back to the CPU (with the reason)
-/// and `gpu_only` is refused ([`BUNCHING_REFUSAL`]).
-pub fn decide_bunched(
-    requested: &str,
-    class: &Class,
-    compat: theta_runtime::compat::Compat,
-    bunching: crate::bunching::Bunching,
-) -> Result<Decision, String> {
-    let why = if bunching != crate::bunching::Bunching::None { Some(BUNCHING_REFUSAL.to_string()) } else { refusal(compat) };
     let cx = Context {
         gpu_worth_telling: ready().is_ok() && warnings_on(),
         gpu_built: cfg!(all(feature = "gpu", target_os = "macos")),
         warn_on_refusal: !compat.is_hrc(),
         ..Context::default()
     };
-    let refusals = Refusals { gpu: why, split: Some("the CPU+GPU split is not on preflop solves (device gpu runs the three-way updates on the GPU)".into()) };
-    theta_runtime::device::decide(requested, class, &refusals, &cx)
+    let refusals = Refusals { gpu: refusal(compat), split: Some("the CPU+GPU split is not on preflop solves (device gpu runs the three-way updates on the GPU)".into()) };
+    let mut d = theta_runtime::device::decide(requested, class, &refusals, &cx)?;
+    // auto chose the GPU (a tuning file says so) for a class where it is not exact: the CPU, with the reason. Only the
+    // auto choice: everything else of the decision is as the shared rule gives it.
+    if d.auto && d.choice.uses_gpu() && !exact {
+        d.choice = theta_runtime::device::Choice::Cpu;
+        d.note = Some(format!("auto chose the CPU: {NOT_EXACT}"));
+        d.source = theta_runtime::device::Source::Refused;
+    }
+    Ok(d)
+}
+
+/// Why the solver refuses the GPU when a flushed end (a three-way showdown or a triple) reads a bunched table: the
+/// kernel reads the plain three-way table only. No end is so today (the bunching effect covers two-way showdowns);
+/// the check keeps it so if three-way bunching comes.
+pub const BUNCHED_FLUSH_REFUSAL: &str =
+    "bunching: a three-way end reads a bunched table and the GPU kernel reads the plain three-way table: the solve stays on the CPU";
+
+/// Flushes with less work than this (class pairs: the changed classes times the present ones of each table task, times
+/// every class for a triple task) run on the CPU: the launch and the copies cost more than the work
+/// (measured, results/preflop_gpu_2026-12-23). `Solver::set_gpu_min_work` changes it per solve.
+pub const GPU_MIN_WORK: u64 = 0;
+
+/// A flush's work in class pairs ([`GPU_MIN_WORK`]).
+pub fn work(batch: &Batch) -> u64 {
+    batch.heads.iter().map(|h| h.n_changed as u64 * if h.kind == TABLE { h.n_present as u64 } else { N as u64 }).sum()
 }
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]

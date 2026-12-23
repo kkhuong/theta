@@ -9,6 +9,11 @@ use crate::betting::HandSetup;
 use crate::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_runtime::compat::Compat;
 
+/// A push/fold fictitious-play class without bunching (the tests' plain class).
+fn pf_class(players: usize, bytes: usize, icm: bool) -> Class {
+    class(players, bytes, icm, TreeKind::PushFold, AlgorithmKind::FictitiousPlay, crate::bunching::Bunching::None)
+}
+
 fn table() -> &'static preflop3::Table {
     preflop3::table(Compat::Fixed).expect("the three-way table is built into the program")
 }
@@ -300,34 +305,34 @@ fn unwritten_or_broken_results_are_refused() {
 fn refusals_and_gpu_only() {
     let _serial = theta_runtime::tuning::device_test_guard();
     assert!(refusal(Compat::Hrc).unwrap().contains("HRC"));
-    let c = class(6, 1 << 20, false);
-    assert_eq!(c.key(), "preflop.nash/6/preflop/small/chipev/none/f32");
+    let c = pf_class(6, 1 << 20, false);
+    assert_eq!(c.key(), "preflop.nash/6/preflop/small/chipev/none/f32+alg=fp+tree=pushfold");
     assert_eq!(
-        class(9, 1 << 20, true).key(),
-        "preflop.nash/9/preflop/small/icm/none/f32"
+        pf_class(9, 1 << 20, true).key(),
+        "preflop.nash/9/preflop/small/icm/none/f32+alg=fp+tree=pushfold"
     );
-    let err = decide("gpu_only", &c, Compat::Hrc).unwrap_err();
+    let err = decide("gpu_only", &c, Compat::Hrc, true).unwrap_err();
     assert!(
         err.starts_with(theta_runtime::device::DEVICE_REFUSED) && err.contains("HRC"),
         "{err}"
     );
     for asked in ["auto", "cpu", "gpu"] {
         assert_eq!(
-            decide(asked, &c, Compat::Hrc).unwrap().choice,
+            decide(asked, &c, Compat::Hrc, true).unwrap().choice,
             theta_runtime::device::Choice::Cpu,
             "{asked}"
         );
     }
     assert!(!matches!(
-        decide("both", &c, Compat::Fixed).unwrap().choice,
+        decide("both", &c, Compat::Fixed, true).unwrap().choice,
         theta_runtime::device::Choice::Both(_)
     ));
     match ready() {
         Ok(()) => assert_eq!(
-            decide("gpu_only", &c, Compat::Fixed).unwrap().choice,
+            decide("gpu_only", &c, Compat::Fixed, true).unwrap().choice,
             theta_runtime::device::Choice::Gpu
         ),
-        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed)
+        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed, true)
             .unwrap_err()
             .contains(&why)),
     }
@@ -344,24 +349,107 @@ fn refusals_and_gpu_only() {
     }
 }
 
-/// The kernel reads the plain three-way tables: with the bunching effect on (the default), `gpu` falls back to the CPU
-/// with the reason and `gpu_only` is refused; the solver refuses too, whatever the caller decided. No Metal needed.
+/// The bunching effect is no refusal: it changes only the two-way showdowns, which the CPU updates in the walk; no
+/// flushed end (three-way showdown, triple) reads a bunched table, so the kernel's inputs are the CPU's. The class
+/// carries it (`folded`). No Metal needed.
 #[test]
-fn bunching_keeps_the_solve_on_the_cpu() {
+fn bunching_is_no_refusal() {
     use crate::bunching::Bunching;
-    use theta_runtime::device::{Choice, DEVICE_REFUSED};
-    let c = class(3, 1 << 20, false);
-    let err = decide_bunched("gpu_only", &c, Compat::Fixed, Bunching::Folded).unwrap_err();
-    assert!(err.starts_with(DEVICE_REFUSED) && err.contains("bunching"), "{err}");
-    for asked in ["auto", "cpu", "gpu"] {
-        assert_eq!(decide_bunched(asked, &c, Compat::Fixed, Bunching::Folded).unwrap().choice, Choice::Cpu, "{asked}");
+    use theta_runtime::device::Choice;
+    let _serial = theta_runtime::tuning::device_test_guard();
+    let c = class(3, 1 << 20, false, TreeKind::PushFold, AlgorithmKind::FictitiousPlay, Bunching::Folded);
+    assert_eq!(c.key(), "preflop.nash/3/preflop/small/chipev/folded/f32+alg=fp+tree=pushfold");
+    match ready() {
+        Ok(()) => assert_eq!(decide("gpu_only", &c, Compat::Fixed, true).unwrap().choice, Choice::Gpu),
+        Err(why) => assert!(decide("gpu_only", &c, Compat::Fixed, true).unwrap_err().contains(&why)),
     }
-    let setup = HandSetup::new(vec![100_000; 3], 10_000, 5_000, 0).with_compat(Compat::Fixed);
-    let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
-    s.set_bunching(Bunching::Folded).unwrap();
-    let err = s.use_gpu(false).unwrap_err();
-    assert!(err.starts_with(DEVICE_REFUSED) && err.contains("bunching"), "{err}");
-    assert!(s.gpu().is_none());
+    for (name, setup, _, model) in bunched_spots_all() {
+        let mut s = Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay).unwrap();
+        s.set_bunching(Bunching::Folded).unwrap();
+        assert!(s.has_bunched_ends(), "{name}: the bunching effect applies to some two-way showdown");
+        assert!(!s.flush_reads_bunched(), "{name}: a flushed end reads a bunched table");
+        assert!(s.gpu_class().key().contains("/folded/"), "{name}");
+        match ready() {
+            Ok(()) => s.use_gpu(true).unwrap(),
+            Err(_) => assert!(s.use_gpu(true).is_err()),
+        }
+    }
+}
+
+/// The class names the tree and the algorithm (a solver's own class follows its rules), and only CFR+ (any tree) and
+/// push/fold trees are exact.
+#[test]
+fn classes_split_by_tree_and_algorithm() {
+    use crate::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
+    let cfr = AlgorithmKind::CfrPlus { seed: 1 };
+    let fp = AlgorithmKind::FictitiousPlay;
+    assert!(exact(TreeKind::PushFold, fp) && exact(TreeKind::PushFold, cfr) && exact(TreeKind::Raise, cfr));
+    assert!(!exact(TreeKind::Raise, fp));
+    let setup = HandSetup::new(vec![250_000; 3], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+    let raise = TreeRules::Simple(SimpleRules {
+        sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
+        ..SimpleRules::default()
+    });
+    for (rules, algorithm, key, is_exact) in [
+        (TreeRules::PushFold, fp, "+alg=fp+tree=pushfold", true),
+        (TreeRules::PushFold, cfr, "+alg=cfrplus+tree=pushfold", true),
+        (raise.clone(), cfr, "+alg=cfrplus+tree=raise", true),
+        (raise.clone(), fp, "+alg=fp+tree=raise", false),
+    ] {
+        let s = Solver::with_rules(setup.clone(), EquityModel::ChipEv { rake: None }, 3, algorithm, &rules, CheckRules::app(false)).unwrap();
+        let k = s.gpu_class().key();
+        assert!(k.starts_with("preflop.nash/3/preflop/") && k.ends_with(key), "{k}");
+        assert_eq!(s.gpu_exact(), is_exact, "{k}");
+        assert_eq!(theta_runtime::device::Class::parse(&k).unwrap().key(), k, "the key reads back");
+    }
+}
+
+/// auto never takes the GPU for fictitious play on a raise tree, even when a tuning file says so; an explicit request
+/// still opts in. For an exact class auto follows the tuning file.
+#[test]
+fn auto_keeps_inexact_classes_on_the_cpu() {
+    use theta_runtime::device::Choice;
+    let _serial = theta_runtime::tuning::device_test_guard();
+    let bunching = crate::bunching::Bunching::Folded;
+    let fp_raise = class(6, 1 << 20, false, TreeKind::Raise, AlgorithmKind::FictitiousPlay, bunching);
+    let cfr_raise = class(6, 1 << 20, false, TreeKind::Raise, AlgorithmKind::CfrPlus { seed: 1 }, bunching);
+    let table = serde_json::json!({ fp_raise.key(): "gpu", cfr_raise.key(): "gpu" });
+    theta_runtime::tuning::with_override("device", table, || {
+        let d = decide("auto", &fp_raise, Compat::Fixed, false).unwrap();
+        assert_eq!(d.choice, Choice::Cpu, "{d:?}");
+        assert!(d.note.as_deref().is_some_and(|n| n.contains("raise tree")), "{d:?}");
+        if ready().is_ok() {
+            assert_eq!(decide("auto", &cfr_raise, Compat::Fixed, true).unwrap().choice, Choice::Gpu);
+            assert_eq!(decide("gpu", &fp_raise, Compat::Fixed, false).unwrap().choice, Choice::Gpu);
+        }
+    });
+}
+
+/// The spots of the bunching tests: (name, setup, iterations, model): chip EV and ICM, BB ante posted first, a regular
+/// ante of 0.125bb from every seat, no ante; 3, 6 and 9 players. Every one has three-way showdowns (flushes) and
+/// two-way showdowns with folders (the bunching effect).
+fn bunched_spots_all() -> Vec<(&'static str, HandSetup, usize, EquityModel)> {
+    use crate::betting::AnteType;
+    let fixed = |stacks: Vec<i64>, ante: i64| HandSetup::new(stacks, 10_000, 5_000, ante).with_compat(Compat::Fixed);
+    let chip = EquityModel::ChipEv { rake: None };
+    let icm = |n: usize| EquityModel::Icm { payouts: [50.0, 30.0, 20.0, 10.0, 5.0][..n.min(5)].to_vec(), bounty: None };
+    let mut chip3 = fixed(vec![100_000, 100_000, 100_000], 10_000);
+    chip3.ante_type = AnteType::BigBlindAnteFirst;
+    let icm3 = fixed(vec![150_000, 90_000, 60_000], 1_250);
+    let mut chip6 = fixed(vec![120_000; 6], 10_000);
+    chip6.ante_type = AnteType::BigBlindAnteFirst;
+    let icm6 = fixed(vec![150_000, 90_000, 60_000, 120_000, 80_000, 100_000], 0);
+    let chip9 = fixed(vec![120_000; 9], 1_250);
+    let mut icm9 = fixed(vec![150_000, 90_000, 60_000, 120_000, 80_000, 100_000, 130_000, 70_000, 110_000], 10_000);
+    icm9.ante_type = AnteType::BigBlindAnteFirst;
+    vec![
+        ("chip3_bbante", chip3, 200, chip.clone()),
+        ("icm3_ante", icm3, 200, icm(3)),
+        ("chip6_bbante", chip6, 40, chip.clone()),
+        ("icm6_noante", icm6, 40, icm(3)),
+        ("chip9_ante", chip9, 20, chip),
+        ("icm9_bbante", icm9, 20, icm(5)),
+    ]
 }
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -472,6 +560,7 @@ fn whole_solves_match_the_cpu() {
             let mut cpu = Solver::new(setup.clone(), model.clone(), 3, algorithm).unwrap();
             let mut gpu = cpu.clone();
             gpu.use_gpu(true).unwrap();
+            gpu.set_gpu_min_work(0);
             cpu.iterate(iterations).unwrap();
             gpu.iterate(iterations).unwrap();
             let state = gpu.gpu().unwrap();
@@ -509,6 +598,7 @@ fn a_gpu_failure_falls_back_or_fails_loudly() {
         // bit.
         let mut s = base.clone();
         s.use_gpu(false).unwrap();
+        s.set_gpu_min_work(0);
         inject(Some((0, fault)));
         s.iterate(20).unwrap();
         inject(None);
@@ -529,6 +619,7 @@ fn a_gpu_failure_falls_back_or_fails_loudly() {
         // gpu_only: an error that names the device.
         let mut s = base.clone();
         s.use_gpu(true).unwrap();
+        s.set_gpu_min_work(0);
         inject(Some((2, fault)));
         let err = s.iterate(20).unwrap_err();
         inject(None);
@@ -635,6 +726,7 @@ fn raise_trees_match_the_cpu() {
         .unwrap();
         let mut gpu = cpu.clone();
         gpu.use_gpu(true).unwrap();
+        gpu.set_gpu_min_work(0);
         cpu.iterate(150).unwrap();
         gpu.iterate(150).unwrap();
         assert!(gpu.gpu().unwrap().batches > 0);
@@ -647,4 +739,119 @@ fn raise_trees_match_the_cpu() {
             );
         }
     }
+}
+
+/// Real flushes of bunched solves (3, 6 and 9 players, chip EV and ICM, every ante structure of the spots; fictitious
+/// play and CFR+): Metal against the twin bit for bit on a sample of each flush's tasks, and the twin against the
+/// engine's f64 tasks within [`AGREEMENT`] of the terms' magnitudes.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+#[cfg_attr(miri, ignore = "Metal")]
+fn bunched_flushes_match_the_twin_bit_for_bit() {
+    use crate::nash::gpu_capture;
+    let _gpu = gpu_tests();
+    if ready().is_err() {
+        eprintln!("no Metal device; skipping");
+        return;
+    }
+    let tables = DfTables::new(table());
+    let (mut checked, mut worst) = (0usize, 0.0f64);
+    for (name, setup, _, model) in bunched_spots_all() {
+        for algorithm in [AlgorithmKind::FictitiousPlay, AlgorithmKind::CfrPlus { seed: 1 }] {
+            let mut s = Solver::new(setup.clone(), model.clone(), 3, algorithm).unwrap();
+            s.set_bunching(crate::bunching::Bunching::Folded).unwrap();
+            s.use_gpu(true).unwrap();
+            s.set_gpu_min_work(0);
+            gpu_capture::start(4);
+            s.iterate(4).unwrap();
+            let flushes = gpu_capture::take();
+            assert!(!flushes.is_empty(), "{name}: flushes on the GPU");
+            for f in &flushes {
+                let n = f.batch.heads.len();
+                // Up to 6 tasks per flush, spread over the batch (the twin is one thread).
+                let picks: Vec<usize> = (0..n.min(6)).map(|i| i * n / n.min(6)).collect();
+                for &t in &picks {
+                    let h = &f.batch.heads[t];
+                    let len = if h.kind == TABLE { N * OUT } else { N * 2 };
+                    let twin = reference_task(&f.batch, &tables, t);
+                    let gpu = &f.raw[h.out as usize..][..len];
+                    let differ = gpu.iter().zip(&twin).filter(|(a, b)| a[0].to_bits() != b[0].to_bits() || a[1].to_bits() != b[1].to_bits()).count();
+                    assert_eq!(differ, 0, "{name} {algorithm:?}: task {t}: {differ} of {len} results differ from the twin");
+                    // The twin against the engine's f64 task: the task packed alone is the captured one (same
+                    // lists, same hands), so the twin's results unpack against it.
+                    let job = [f.jobs[t]];
+                    let sub = Batch::pack(&as_jobs(&f.lists, &job));
+                    sub.check().unwrap();
+                    assert_eq!((sub.heads[0].n_changed, sub.heads[0].n_present), (h.n_changed, h.n_present));
+                    assert_eq!(&sub.hands[..], &f.batch.hands[h.hands as usize..][..sub.hands.len()]);
+                    let got = sub.unpack(&twin).unwrap();
+                    worst = worst.max(worst_gap(&got, &cpu(&f.lists, &job, false), &cpu(&f.lists, &job, true)));
+                    checked += 1;
+                }
+            }
+        }
+    }
+    eprintln!("bunched flushes: {checked} tasks bit for bit; twin vs f64 worst gap {worst:e} of the terms' magnitudes");
+    assert!(worst <= AGREEMENT, "{worst:e}");
+}
+
+/// Whole solves with the bunching effect on (the default), GPU vs CPU: 3, 6 and 9 players, chip EV and ICM, BB ante,
+/// regular ante, no ante; fictitious play and CFR+ on push/fold trees. Every flush on the GPU (no density threshold).
+/// EVs and exploitabilities within [`SOLVE_EV_TOLERANCE`] of the largest EV.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+#[cfg_attr(miri, ignore = "Metal")]
+fn bunched_whole_solves_match_the_cpu() {
+    let _gpu = gpu_tests();
+    if ready().is_err() {
+        eprintln!("no Metal device; skipping");
+        return;
+    }
+    for (name, setup, iterations, model) in bunched_spots_all() {
+        for algorithm in [AlgorithmKind::FictitiousPlay, AlgorithmKind::CfrPlus { seed: 1 }] {
+            let mut cpu = Solver::new(setup.clone(), model.clone(), 3, algorithm).unwrap();
+            cpu.set_bunching(crate::bunching::Bunching::Folded).unwrap();
+            let mut gpu = cpu.clone();
+            gpu.use_gpu(true).unwrap();
+            gpu.set_gpu_min_work(0);
+            cpu.iterate(iterations).unwrap();
+            gpu.iterate(iterations).unwrap();
+            let state = gpu.gpu().unwrap();
+            assert!(state.on && state.failure.is_none() && state.batches > 0 && state.cpu_flushes == 0, "{name}: {state:?}");
+            let (strat, ev, ex) = gaps(&cpu, &gpu);
+            eprintln!("bunched {name} {algorithm:?} {iterations} it: strategy {strat:e}, EV {ev:e}, exploitability {ex:e}");
+            assert!(ev <= SOLVE_EV_TOLERANCE && ex <= SOLVE_EV_TOLERANCE, "{name} {algorithm:?}: EV gap {ev:e}, exploitability gap {ex:e}");
+        }
+    }
+}
+
+/// The density threshold: a flush with less work than `min_work` runs on the CPU. Above every flush's work: the whole
+/// solve is the CPU's, bit for bit, and every flush is counted; at the default: within [`SOLVE_EV_TOLERANCE`].
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+#[cfg_attr(miri, ignore = "Metal")]
+fn sparse_flushes_stay_on_the_cpu() {
+    let _gpu = gpu_tests();
+    if ready().is_err() {
+        return;
+    }
+    let (name, setup, _, model) = bunched_spots_all().remove(2);
+    let mut cpu = Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay).unwrap();
+    cpu.set_bunching(crate::bunching::Bunching::Folded).unwrap();
+    let base = cpu.clone();
+    cpu.iterate(20).unwrap();
+    let mut all_cpu = base.clone();
+    all_cpu.use_gpu(true).unwrap();
+    all_cpu.set_gpu_min_work(u64::MAX);
+    all_cpu.iterate(20).unwrap();
+    let g = all_cpu.gpu().unwrap();
+    assert!(g.batches == 0 && g.cpu_flushes > 0, "{name}: {g:?}");
+    assert_eq!(gaps(&cpu, &all_cpu), (0.0, 0.0, 0.0), "{name}: the CPU's answer");
+    let mut mixed = base.clone();
+    mixed.use_gpu(true).unwrap();
+    assert_eq!(mixed.gpu().unwrap().min_work, GPU_MIN_WORK);
+    mixed.iterate(20).unwrap();
+    let (_, ev, ex) = gaps(&cpu, &mixed);
+    eprintln!("{name}: default threshold {GPU_MIN_WORK}: {:?}; EV gap {ev:e}, exploitability gap {ex:e}", mixed.gpu().unwrap());
+    assert!(ev <= SOLVE_EV_TOLERANCE && ex <= SOLVE_EV_TOLERANCE);
 }

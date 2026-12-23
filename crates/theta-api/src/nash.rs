@@ -272,9 +272,8 @@ pub(crate) fn check_straddle(setup: &HandSetup) -> Result<(), String> {
 pub(crate) fn choose_device(solver: &mut Solver, device: Option<&str>) -> Result<(), String> {
     use theta_preflop::nash_gpu;
     let requested = theta_runtime::device::requested(device);
-    let tournament = !matches!(solver.valuation.model, EquityModel::ChipEv { .. });
-    let class = nash_gpu::class(solver.setup.players(), solver.memory_bytes(), tournament);
-    let d = nash_gpu::decide_bunched(&requested, &class, solver.setup.compat, solver.bunching())?;
+    let class = solver.gpu_class();
+    let d = nash_gpu::decide(&requested, &class, solver.setup.compat, solver.gpu_exact())?;
     if d.choice.uses_gpu() {
         solver.use_gpu(d.strict)?;
     }

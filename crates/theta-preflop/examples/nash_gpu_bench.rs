@@ -12,9 +12,16 @@
 //! 2.2bb / all-in tree, 300 iterations, chip EV: `scripts/bench.sh`'s nash6), `nash6_cfr` (the same, CFR+), `pf6`
 //! (6-max 12bb push/fold, 300 it), `pf6_icm` (the same, ICM 50/30/20), `pf9` (9-max 12bb push/fold, 300 it), `pf9_icm`
 //! (the same, ICM 9-handed 30/20/14/11/9/7/5/4/0), `pf3` (3-handed 10bb push/fold, 2000 it).
+//!
+//! `NASH_GPU_BENCH_BUNCHING=none|folded` (default `folded`, the default of theta's own mode) sets the bunching effect;
+//! the GPU solves use `nash_gpu::GPU_MIN_WORK` unless `NASH_GPU_BENCH_MIN_WORK` is set. With a list there
+//! (`NASH_GPU_BENCH_MIN_WORK=0,3000,10000`), the density sweep instead: per spot the CPU and the GPU at each threshold,
+//! `repeats` rounds interleaved; per threshold the median, the speed-up against the CPU, and the flushes on the GPU and
+//! on the CPU (results/preflop_gpu_2026-12-23).
 
 use std::time::Instant;
 use theta_preflop::betting::{AnteType, HandSetup};
+use theta_preflop::bunching::Bunching;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
 use theta_runtime::compat::Compat;
@@ -66,16 +73,27 @@ fn spot(name: &str) -> (Solver, usize) {
         TreeRules::PushFold
     };
     let check = CheckRules::app(false);
-    (
-        Solver::with_rules(setup, model, 3, algorithm, &rules, check).unwrap(),
-        iterations,
-    )
+    let mut s = Solver::with_rules(setup, model, 3, algorithm, &rules, check).unwrap();
+    let bunching = std::env::var("NASH_GPU_BENCH_BUNCHING").ok().map_or(Bunching::Folded, |b| Bunching::parse(&b).expect("NASH_GPU_BENCH_BUNCHING: none or folded"));
+    s.set_bunching(bunching).unwrap();
+    (s, iterations)
+}
+
+fn min_works() -> Option<Vec<u64>> {
+    let v = std::env::var("NASH_GPU_BENCH_MIN_WORK").ok()?;
+    Some(v.split(',').map(|x| x.trim().parse().expect("NASH_GPU_BENCH_MIN_WORK: numbers")).collect())
 }
 
 fn solve(base: &Solver, iterations: usize, gpu: bool) -> (f64, Solver) {
+    solve_at(base, iterations, gpu.then(|| min_works().map_or(theta_preflop::nash_gpu::GPU_MIN_WORK, |v| v[0])))
+}
+
+/// One solve: the CPU (None) or the GPU with flushes under `min_work` on the CPU.
+fn solve_at(base: &Solver, iterations: usize, min_work: Option<u64>) -> (f64, Solver) {
     let mut s = base.clone();
-    if gpu {
+    if let Some(m) = min_work {
         s.use_gpu(true).unwrap();
+        s.set_gpu_min_work(m);
     }
     let t = Instant::now();
     s.iterate(iterations).unwrap();
@@ -125,6 +143,10 @@ fn main() {
         eprintln!("no GPU: {e}");
         std::process::exit(1);
     }
+    if let Some(thresholds) = min_works().filter(|v| v.len() > 1) {
+        sweep(&names, reps, &thresholds);
+        return;
+    }
     println!("spot\tplayers\titerations\tgpu_cold_s\tcpu_s\tgpu_s\tspeedup\tmax_ev_gap\ttasks_per_iteration\tdensity\tcpu_runs\tgpu_runs");
     let mut md = vec!["| spot | players | iterations | CPU s (median) | GPU s (median) | GPU / CPU speed-up | GPU cold s | max EV gap | tasks / iteration | density |".to_string(), "|---|---|---|---|---|---|---|---|---|---|".to_string()];
     for name in &names {
@@ -164,5 +186,40 @@ fn main() {
     println!();
     for l in md {
         println!("{l}");
+    }
+}
+
+/// The density sweep: per spot, `reps` rounds of the CPU and the GPU at every threshold (in a rotating order).
+fn sweep(names: &[String], reps: usize, thresholds: &[u64]) {
+    println!("spot\tplayers\titerations\tmin_work\tmedian_s\tspeedup_vs_cpu\tgpu_flushes\tcpu_flushes\tpairs_per_gpu_flush\tmax_ev_gap\truns");
+    for name in names {
+        let (base, iterations) = spot(name);
+        let iterations = std::env::var("NASH_GPU_BENCH_ITERATIONS").ok().and_then(|s| s.parse().ok()).unwrap_or(iterations);
+        // Warm-up: the GPU context of this thread, the CPU's tables.
+        let _ = solve_at(&base, iterations.min(20), Some(0));
+        let _ = solve_at(&base, iterations.min(20), None);
+        let modes: Vec<Option<u64>> = std::iter::once(None).chain(thresholds.iter().map(|&m| Some(m))).collect();
+        let mut times = vec![Vec::new(); modes.len()];
+        let mut answers: Vec<Option<Solver>> = vec![None; modes.len()];
+        for rep in 0..reps {
+            for k in 0..modes.len() {
+                let i = (k + rep) % modes.len();
+                let (t, s) = solve_at(&base, iterations, modes[i]);
+                times[i].push(t);
+                answers[i].get_or_insert(s);
+            }
+        }
+        let cpu = median(&mut times[0].clone());
+        for i in 0..modes.len() {
+            let m = median(&mut times[i].clone());
+            let s = answers[i].as_ref().unwrap();
+            let (label, gf, cf, ppf) = match (modes[i], s.gpu()) {
+                (Some(t), Some(g)) => (t.to_string(), g.batches, g.cpu_flushes, g.pairs as f64 / g.batches.max(1) as f64),
+                _ => ("cpu".to_string(), 0, 0, 0.0),
+            };
+            let e = gap(answers[0].as_ref().unwrap(), s);
+            let runs = times[i].iter().map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(",");
+            println!("{name}\t{}\t{iterations}\t{label}\t{m:.3}\t{:.2}\t{gf}\t{cf}\t{ppf:.0}\t{e:.1e}\t{runs}", base.setup.players(), cpu / m);
+        }
     }
 }

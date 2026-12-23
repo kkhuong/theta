@@ -22,8 +22,11 @@
 //!   `E[outcome pairs_rs]` ([`BoardTable`], enumerated by `theta-data gen2-bunch` over every board of every
 //!   matchup). Random folders (`q` the same for every card) give `eps = 0`: no change.
 //!
-//! Three-way showdowns use the separable part only: each live class is weighted by
-//! `prod_j P(j folds | its two cards are dead) / P(j folds)` (no pair terms, no board term).
+//! Three-way showdowns, and two-way showdowns after a third player put chips in, keep the plain
+//! tables (not covered yet: results/pushfold_bunching_2026-12-22 section 4). The planned model for them
+//! is the separable part only: each live class weighted by `prod_j P(j folds | its two cards are dead)
+//! / P(j folds)` ([`single_weights`]; no pair terms, no board term). The preflop GPU kernel relies on
+//! this: it reads the plain three-way table, and `Solver::use_gpu` refuses if a three-way end is bunched.
 //!
 //! The solver normalises the weights per class (`m(a) = sum_b co(a, b) M(a, b) / sum_b co(a, b)`), so a
 //! class reaches every end node as often as without bunching: the folders change only whom it meets
