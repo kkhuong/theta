@@ -74,6 +74,28 @@ fn dead_rivers_are_lossless() {
     assert!(!on.is_isomorphic());
     let e_full = on.exploitability_fast().0;
     assert!((e_full - e_on).abs() < 1e-5 * pot, "expanded {e_full} vs reduced {e_on}");
+    // A lock on a river (here a dead card's own) goes on the full tree: the merged subtree stands for other cards.
+    let mut locked = build(true);
+    let path = "r:0:c:c:8d";
+    let n_act = match locked.walk_path("r:0:c:c:8c").unwrap().node {
+        Node::Action(a) => a.actions.len(),
+        _ => panic!("not a decision"),
+    };
+    let n = locked.t.hands[0].len();
+    let mut st = vec![0.0f32; n_act * n];
+    st[..n].fill(1.0);
+    locked.lock_strategy(path, &st, None).unwrap();
+    assert!(!locked.is_isomorphic() && rivers(&locked.root).1 == 0, "a lock keeps the merged tree");
+    // 16-bit storage: the same answer as its full build.
+    let (mut c_off, mut c_on) = (build(false), build(true));
+    c_off.set_compression(true);
+    c_on.set_compression(true);
+    for _ in 0..60 {
+        c_off.iterate();
+        c_on.iterate();
+    }
+    let (a, b) = (c_off.exploitability_fast().0, c_on.exploitability_fast().0);
+    assert!((a - b).abs() < 1e-5 * pot, "16-bit: {a} vs {b}");
     // Off by default.
     let (cfg, r) = turn();
     let plain = Game::with_options(cfg, [&r[0], &r[1]], BuildOptions::default()).unwrap();
