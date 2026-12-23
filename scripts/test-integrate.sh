@@ -35,19 +35,19 @@ mk() { # BRANCH FILE LINE
   git branch -q "$1" main; git checkout -q "$1"; mkdir -p "$(dirname "$2")"; echo "$3" >> "$2"; git add "$2"
   git commit -qm "theta: $1"; git checkout -q main
 }
-wait_parked() { for i in $(seq 1 60); do [ -f "$S/code/.integrate_parked" ] && return 0; sleep 0.5; done; echo "never parked"; return 1; }
+wait_parked() { for i in $(seq 1 240); do [ -f "$S/code/.integrate_parked" ] && return 0; sleep 0.5; done; echo "never parked"; return 1; }
 fail=0
 check() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; fail=1; fi; }
 
 echo "== scenario 1: full train parked + docs train touching other files: both land, docs first"
 mk full1 theta/crates/x/src/lib.rs 'fn b(){}'
 mk docs1 theta/docs/a.md two
-( bash "$I" --queue full1 > "$S/full1.out" 2>&1; echo "rc=$?" >> "$S/full1.out" ) &
+( FAKE_CI_SECS=30 bash "$I" --queue full1 > "$S/full1.out" 2>&1; echo "rc=$?" >> "$S/full1.out" ) &
 wait_parked
 t0=$SECONDS
-( bash "$I" --queue docs1 > "$S/docs1.out" 2>&1; echo "rc=$?" >> "$S/docs1.out" ) ; t_docs=$((SECONDS - t0))
+( bash "$I" --queue docs1 > "$S/docs1.out" 2>&1; echo "rc=$?" >> "$S/docs1.out" ) ; t_docs=$((SECONDS - t0)); full1_finished=$(grep -c "^rc=" "$S/full1.out")
 wait
-check "docs1 merged while full1 was parked (${t_docs} s, CI 15 s)" "grep -qE 'docs1 +merged, pushed' $S/docs1.out && [ $t_docs -lt 12 ]"
+check "docs1 merged while full1 was parked (${t_docs} s, CI 30 s)" "grep -qE 'docs1 +merged, pushed' $S/docs1.out && [ $full1_finished = 0 ] && [ $t_docs -lt 25 ]"
 check "full1 merged and pushed" "grep -q 'rc=0' $S/full1.out && git -C $S/code merge-base --is-ancestor full1 origin/main"
 check "full1 resumed with main merged in, not re-gated" "grep -q 'merged into the tested train without re-gating' $S/full1.out && [ \$(grep -c '^   PASS  public CI' $S/full1.out) = 1 ]"
 check "docs1's merge is on origin/main before full1's push" "git -C $S/code log --format=%s origin/main | grep -q 'theta: merge main into the train'"
@@ -84,7 +84,7 @@ mk full4 theta/crates/x/src/lib.rs 'fn e(){}'
 FAKE_CI_SECS=60 bash "$I" --train full4 --push > "$S/full4.out" 2>&1 &
 p4=$!
 wait_parked; kill $p4; wait $p4 2>/dev/null
-sleep 1
+for i in $(seq 1 60); do [ -f "$S/code/.integrate_parked" ] || break; sleep 0.5; done
 check "full4 requeued, parked file gone, local main at origin/main" "grep -q '^full4' $S/code/.integrate_queue && [ ! -e $S/code/.integrate_parked ] && [ \$(git -C $S/code rev-parse HEAD) = \$(git -C $S/code rev-parse origin/main) ] && [ ! -e $S/code/.integrate_pending ]"
 
 echo "== scenario 5: four code branches, the third fails a local gate: bisected without CI, the rest gated whole once"
