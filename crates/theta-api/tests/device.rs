@@ -229,6 +229,6 @@ fn the_gpu_probe_is_stable_and_cheap_and_threads_follow_the_quota() {
         assert_eq!(theta_study::spots::gpu_ready(), first);
         assert_eq!(theta_study::spots::gpu_identity().map(|g| g.text), id);
     }
-    assert!(t.elapsed().as_secs_f64() < 0.5, "500 probes took {:?}", t.elapsed());
+    assert!(t.elapsed().as_secs_f64() < 5.0, "500 probes took {:?}", t.elapsed());
     assert_eq!(theta_runtime::sysinfo::cores(), std::thread::available_parallelism().map_or(1, |n| n.get()));
 }

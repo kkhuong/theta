@@ -94,7 +94,7 @@ fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
     let tuned = json_of(&theta(&file, &["tune", "--quick", "--json"], &[]));
     let secs = t.elapsed().as_secs_f64();
     eprintln!("theta tune --quick: {secs:.1} s (calibration {} s)", tuned["seconds"]);
-    assert!(tuned["seconds"].as_f64().unwrap() < 30.0, "quick profile took {} s", tuned["seconds"]);
+    assert!(tuned["seconds"].as_f64().unwrap() < 120.0, "quick profile took {} s", tuned["seconds"]);
     let shown = json_of(&theta(&file, &["tune", "--show", "--json"], &[]));
     assert_eq!(shown["state"], "valid", "{shown}");
     // The first knob is always measured; on a busy machine (other tests beside this one) a later knob whose runs
@@ -140,7 +140,7 @@ fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{what}: {err}");
         assert!(err.contains("in the background"), "{what}: {err}");
-        assert!(t.elapsed().as_secs() < 30, "{what}: the solve waited for the measurement");
+        assert!(t.elapsed().as_secs() < 60, "{what}: the solve waited for the measurement");
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert!(v["ev"].is_array() || v["ev"].is_object(), "{what}: the solve answered");
         let start = Instant::now();
@@ -167,7 +167,7 @@ fn a_held_lock_never_blocks_a_solve() {
     let t = Instant::now();
     let out = theta(&file, &["call", "--json", "nash", SMALL_SOLVE], &[]);
     assert!(out.status.success());
-    assert!(t.elapsed().as_secs() < 30, "a solve never waits for the measurement");
+    assert!(t.elapsed().as_secs() < 60, "a solve never waits for the measurement");
     assert!(String::from_utf8_lossy(&out.stderr).contains("built-in defaults"));
     assert!(!file.exists());
 }

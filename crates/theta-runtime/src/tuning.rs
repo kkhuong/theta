@@ -1246,7 +1246,11 @@ mod tests {
         // Backdated past LOCK_STALE (as a long calibration would be without the heartbeat): the holder touches it again.
         let old = std::time::SystemTime::now() - LOCK_STALE - std::time::Duration::from_secs(60);
         std::fs::OpenOptions::new().write(true).open(&lp).unwrap().set_modified(old).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(600));
+        // Poll (at most 20 s) until the holder's heartbeat has touched it: a slow runner starts the thread late.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while std::fs::metadata(&lp).and_then(|m| m.modified()).is_ok_and(|t| t < old + std::time::Duration::from_secs(30)) && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         assert!(lock_at(&lp, LOCK_HEARTBEAT).is_none(), "a live holder's lock was taken over");
         // A lock another process took over (stale holder): the old holder's drop leaves it in place.
         std::fs::write(&lp, "999999 1 1\n").unwrap();
