@@ -188,6 +188,11 @@ pub struct Solver<'a> {
     cur: Vec<Vec<f64>>,
     delta_r: Vec<Vec<f64>>,
     delta_s: Vec<Vec<f64>>,
+    /// How many times a pass visited each (decision, hand): the strategy-sum delta is divided by it (one add per hand).
+    visits: Vec<Vec<f64>>,
+    /// Entries (decision, action, hand) that the last iteration's pass gave a nonzero regret or strategy-sum increment: the
+    /// engine skips a subtree nobody reaches (README), so step comparisons look at these only.
+    pub touched: Vec<Vec<bool>>,
 }
 
 impl<'a> Solver<'a> {
@@ -208,7 +213,9 @@ impl<'a> Solver<'a> {
             sums: shape.clone(),
             cur: shape.clone(),
             delta_r: shape.clone(),
-            delta_s: shape,
+            delta_s: shape.clone(),
+            visits: shape.clone(),
+            touched: shape.iter().map(|v| vec![false; v.len()]).collect(),
         }
     }
 
@@ -235,6 +242,15 @@ impl<'a> Solver<'a> {
                 }
             }
         }
+    }
+
+    /// Replace the state (regrets and sums per decision, the iteration count): used to compare one step at a time from the
+    /// state the engine reached, so that an exact tie that f32 breaks the other way (a regret that is 0 in f64 and a
+    /// rounding error in f32) cannot grow into a difference.
+    pub fn load(&mut self, regrets: Vec<Vec<f64>>, sums: Vec<Vec<f64>>, iteration: u32) {
+        self.regrets = regrets;
+        self.sums = sums;
+        self.iteration = iteration;
     }
 
     /// The current (last-iterate) strategy as a profile.
@@ -286,7 +302,7 @@ impl<'a> Solver<'a> {
 
     fn pass(&mut self, trav: usize) {
         self.refresh();
-        for v in self.delta_r.iter_mut().chain(self.delta_s.iter_mut()) {
+        for v in self.delta_r.iter_mut().chain(self.delta_s.iter_mut()).chain(self.visits.iter_mut()) {
             v.iter_mut().for_each(|x| *x = 0.0);
         }
         let rg = self.rg;
@@ -296,7 +312,7 @@ impl<'a> Solver<'a> {
                     continue;
                 }
                 let mut board = rg.board.clone();
-                walk(rg, &self.cur, &mut self.delta_r, &mut self.delta_s, trav, 0, &mut board, [h0, h1], [1.0, 1.0], 1.0);
+                walk(rg, &self.cur, &mut self.delta_r, &mut self.delta_s, &mut self.visits, trav, 0, &mut board, [h0, h1], [1.0, 1.0], 1.0);
             }
         }
         // Apply the pass's deltas to the traverser's decisions with the variant's discount.
@@ -320,15 +336,16 @@ impl<'a> Solver<'a> {
                 if lock.as_ref().is_some_and(|(mask, _)| mask[h]) {
                     continue; // a locked hand does not learn
                 }
+                self.touched[i][x] = self.delta_r[i][x] != 0.0 || self.delta_s[i][x] != 0.0;
                 let r = self.regrets[i][x];
                 let mut r2 = r * if r > 0.0 { pos } else { neg } + self.delta_r[i][x];
                 match self.variant {
                     Variant::PlusLinear => {
                         r2 = r2.max(0.0);
-                        self.sums[i][x] += t * self.delta_s[i][x];
+                        self.sums[i][x] += t * self.delta_s[i][x] / self.visits[i][x].max(1.0);
                     }
-                    Variant::Vanilla => self.sums[i][x] += self.delta_s[i][x],
-                    Variant::Dcfr => self.sums[i][x] = self.sums[i][x] * strat + self.delta_s[i][x],
+                    Variant::Vanilla => self.sums[i][x] += self.delta_s[i][x] / self.visits[i][x].max(1.0),
+                    Variant::Dcfr => self.sums[i][x] = self.sums[i][x] * strat + self.delta_s[i][x] / self.visits[i][x].max(1.0),
                 }
                 self.regrets[i][x] = r2;
             }
@@ -350,6 +367,7 @@ fn walk(
     cur: &[Vec<f64>],
     dr: &mut [Vec<f64>],
     ds: &mut [Vec<f64>],
+    vis: &mut [Vec<f64>],
     trav: usize,
     ni: usize,
     board: &mut Vec<u8>,
@@ -367,7 +385,7 @@ fn walk(
                     continue;
                 }
                 board.push(c);
-                v += prob * walk(rg, cur, dr, ds, trav, child, board, h, reach, pc * prob);
+                v += prob * walk(rg, cur, dr, ds, vis, trav, child, board, h, reach, pc * prob);
                 board.pop();
             }
             v
@@ -382,7 +400,7 @@ fn walk(
                 .map(|a| {
                     let mut r2 = reach;
                     r2[q] *= sig(a);
-                    walk(rg, cur, dr, ds, trav, kids[a], board, h, r2, pc)
+                    walk(rg, cur, dr, ds, vis, trav, kids[a], board, h, r2, pc)
                 })
                 .collect();
             if q == trav {
@@ -391,7 +409,8 @@ fn walk(
                 let w = rg.weights[opp][h[opp]] * reach[opp] * pc;
                 for a in 0..k {
                     dr[ni][a * n + hq] += w * (vals[a] - v);
-                    ds[ni][a * n + hq] += reach[trav] * sig(a);
+                    ds[ni][a * n + hq] += rg.weights[trav][h[trav]] * reach[trav] * sig(a);
+                    vis[ni][a * n + hq] += 1.0;
                 }
                 v
             } else {

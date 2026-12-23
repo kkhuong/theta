@@ -7,11 +7,16 @@
 //! Built for tests and the `reference_check` example (feature `reference`); not part of any release binary.
 
 pub mod checks;
+pub mod checks3;
 pub mod eval;
 pub mod game;
+pub mod multi;
+pub mod multi_solve;
 pub mod solve;
 #[cfg(test)]
 mod tests;
 
 pub use game::RefGame;
 pub use solve::{best_response, ev, exploitability, Profile, Solver, Variant};
+pub use multi::{Profile3, RefGame3};
+pub use multi_solve::Solver3;

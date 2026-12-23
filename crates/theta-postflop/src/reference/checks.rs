@@ -214,7 +214,7 @@ impl Spot {
     pub fn apply_lock(&self, g: &mut Game) -> bool {
         let due = match self.lock {
             Lock::None => return false,
-            Lock::FoldAtStart | Lock::BigBetAtStart | Lock::ReproRow => g.iteration == 0,| Lock::BigBetAtStart => g.iteration == 0,
+            Lock::FoldAtStart | Lock::BigBetAtStart | Lock::ReproRow => g.iteration == 0,
             Lock::FoldMidSolve | Lock::BigBetMidSolve => g.iteration == 10,
         };
         if !due {
@@ -389,35 +389,46 @@ pub fn value_agreement(spot: &Spot, target: f64) -> Result<String, String> {
     ))
 }
 
-/// Step agreement (check c): the reference's DCFR and the engine's DCFR walks (`iterate` = `fast::walk`, and
-/// `iterate_reference`), `n` iterations from the start on the same full tree: the largest difference of any regret
-/// (relative to 1 + |regret|) and of any hand's average strategy, over every decision. A decision that neither player
-/// reaches is excluded from the strategy comparison where the engine skips it by design (see the README).
+/// Step agreement (check c): the engine's DCFR walks (`iterate` = `fast::walk`, or `iterate_reference`) against the
+/// reference's DCFR, one iteration at a time: before every iteration the reference takes over the engine's regrets and
+/// strategy sums (so an exact tie that f32 breaks the other way cannot grow), both run the iteration, and the new
+/// regrets and sums are compared. Returns the worst `|difference| / (1 + |engine value|)` over `n` iterations, of the
+/// regrets and of the strategy sums, over every decision of the full tree.
 pub fn step_agreement(spot: &Spot, n: u32, f64_walk: bool) -> (f64, f64) {
     let mut g = spot.game(false);
     let rg = RefGame::from_game(&g).expect("definition");
+    let read = |g: &Game| -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
+        let mut r = vec![vec![]; rg.nodes.len()];
+        let mut s = vec![vec![]; rg.nodes.len()];
+        for (i, node) in rg.nodes.iter().enumerate() {
+            if let super::game::RNode::Act { .. } = node {
+                if let crate::tree::Node::Action(a) = g.walk_path(&rg.paths[i]).expect("path").node {
+                    r[i] = a.regrets.iter().map(|&x| x as f64).collect();
+                    s[i] = a.strat_sum.iter().map(|&x| x as f64).collect();
+                }
+            }
+        }
+        (r, s)
+    };
     let mut s = Solver::new(&rg, Variant::Dcfr);
-    for _ in 0..n {
+    let (mut dr, mut ds) = (0.0f64, 0.0f64);
+    for t in 0..n {
+        let (r0, s0) = read(&g);
+        s.load(r0, s0, t);
         if f64_walk {
             g.iterate_reference();
         } else {
             g.iterate();
         }
         s.iterate();
-    }
-    let avg = s.average();
-    let (mut dr, mut ds) = (0.0f64, 0.0f64);
-    for (i, node) in rg.nodes.iter().enumerate() {
-        if let super::game::RNode::Act { .. } = node {
-            let v = g.walk_path(&rg.paths[i]).expect("path");
-            if let crate::tree::Node::Action(a) = v.node {
-                for (x, &r) in a.regrets.iter().enumerate() {
-                    dr = dr.max((r as f64 - s.regrets[i][x]).abs() / (1.0 + s.regrets[i][x].abs()));
+        let (r1, s1) = read(&g);
+        for i in 0..rg.nodes.len() {
+            for x in 0..r1[i].len() {
+                if !s.touched[i][x] {
+                    continue; // a subtree nobody reached this iteration: the engine does not discount it (README)
                 }
-            }
-            let (_, theirs) = g.strategy_at(&rg.paths[i]).expect("strategy");
-            for (x, &t) in theirs.iter().enumerate() {
-                ds = ds.max((t as f64 - avg.0[i][x]).abs());
+                dr = dr.max((r1[i][x] - s.regrets[i][x]).abs() / (1.0 + r1[i][x].abs()));
+                ds = ds.max((s1[i][x] - s.sums[i][x]).abs() / (1.0 + s1[i][x].abs()));
             }
         }
     }

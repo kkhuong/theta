@@ -155,24 +155,107 @@ fn narrow_low_spr_turns_with_a_locked_first_decision() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Step agreement (check c): the engine's DCFR (`fast::walk` and the f64 walk) against the reference's DCFR, iteration
-/// by iteration from the same start, regrets and average strategies. f32 rounding grows with the iterations (a regret
-/// match flips on tiny positive parts), so the bars loosen with n: measured worst over seeds 1-6 at n = 1, 5, 30 was
-/// regret 3.6e-6, 7.2e-5, 4.3e-3 (relative to 1 + |regret|) and strategy 2e-8, 3.6e-7, 6e-5.
+/// Step agreement (check c): the engine DCFR walks (`fast::walk`, the f64 walk) against the reference DCFR, every iteration from the
+/// engine state (see `step_agreement`); 30 iterations on six rivers.
 #[test]
 fn step_agreement_with_the_engines_dcfr_walks() {
-    let bars = [(1u32, 2e-5, 1e-6), (5, 5e-4, 1e-5), (30, 2e-2, 5e-4)];
     let mut failures = vec![];
     for seed in 1..=6u64 {
         let spot = Spot::random(seed, Street::River, Lock::None);
         for f64_walk in [false, true] {
-            for &(n, rbar, sbar) in &bars {
-                let (dr, ds) = step_agreement(&spot, n, f64_walk);
-                if dr > rbar || ds > sbar {
-                    failures.push(format!("seed {seed} f64 walk {f64_walk} n {n}: regret diff {dr:.2e} (bar {rbar:.0e}), strategy diff {ds:.2e} (bar {sbar:.0e})"));
-                }
+            let (dr, ds) = step_agreement(&spot, 30, f64_walk);
+            eprintln!("seed {seed} f64 walk {f64_walk}: worst step regret diff {dr:.2e}, sum diff {ds:.2e}");
+            if dr > 3e-4 || ds > 1e-5 {
+                failures.push(format!("seed {seed} f64 walk {f64_walk}: regret diff {dr:.2e}, sum diff {ds:.2e} (bars 3e-4, 1e-5)"));
             }
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+mod three {
+    use super::super::checks3::*;
+    use super::super::solve::Variant;
+    use crate::multiway::showdown::Kind;
+    use crate::multiway::solver::Algorithm;
+
+    fn paths() -> Vec<Path3> {
+        let mut v = vec![];
+        for kind in [Kind::Fast, Kind::General] {
+            for algorithm in [Algorithm::Dcfr, Algorithm::CfrPlus, Algorithm::Linear, Algorithm::Vanilla] {
+                v.push(Path3 { algorithm, kind });
+            }
+        }
+        v.push(Path3 { algorithm: Algorithm::DcfrPlus, kind: Kind::Fast });
+        v.push(Path3 { algorithm: Algorithm::PcfrPlus, kind: Kind::Fast });
+        v
+    }
+
+    fn sweep(street: Street3, lock: Lock3, seeds: std::ops::RangeInclusive<u64>, target: f64, max_iters: u32) {
+        let mut failures = vec![];
+        for seed in seeds {
+            let spot = Spot3::random(seed, street, lock);
+            for p in paths() {
+                match run3(&spot, p, target, max_iters) {
+                    Ok(o) => {
+                        eprintln!(
+                            "{street:?} {lock:?} seed {seed} {:<28} iters {:>4} gains ref {:.3?} engine {:.3?}",
+                            p.name(), o.iterations, o.gain_reference, o.gain_engine
+                        );
+                        if let Err(e) = o.verdict(target) {
+                            failures.push(format!("seed {seed}: {e}"));
+                        }
+                    }
+                    Err(e) => eprintln!("seed {seed}: skipped ({e})"),
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    #[test]
+    fn every_3way_algorithm_on_random_rivers() {
+        sweep(Street3::River, Lock3::None, 1..=5, 0.01, 600);
+    }
+
+    #[test]
+    fn every_3way_algorithm_on_rivers_with_a_locked_big_bet() {
+        sweep(Street3::River, Lock3::BigBetAtStart, 11..=12, 0.02, 200);
+        sweep(Street3::River, Lock3::BigBetMidSolve, 21..=22, 0.02, 200);
+    }
+
+    #[test]
+    fn every_3way_algorithm_on_turns() {
+        sweep(Street3::Turn, Lock3::None, 31..=32, 0.02, 400);
+    }
+
+    /// results/multiway_zero_reach_2026-12-23: the free river and the check-lock river, solved by the 3-way solver, must be
+    /// within 0.15 % of the pot for every player after 400 iterations (the old walk stalled at 0.66 % summed).
+    #[test]
+    fn the_multiway_zero_reach_river_converges() {
+        for lock in [Lock3::None, Lock3::CheckAfterOne] {
+            let spot = Spot3::river_repro(lock);
+            let o = run3(&spot, Path3 { algorithm: Algorithm::Dcfr, kind: Kind::Fast }, 0.0015, 400).unwrap();
+            eprintln!("river repro {lock:?}: iters {} reference gains {:.3?} (units, pot {})", o.iterations, o.gain_reference, o.pot);
+            o.verdict(0.0015).unwrap();
+        }
+    }
+
+    /// Plain CFR and DCFR, iteration by iteration against the reference (check c; the engine's 3-way solver offers both).
+    #[test]
+    fn step_agreement_with_the_3way_solver() {
+        let mut failures = vec![];
+        for seed in 1..=4u64 {
+            let spot = Spot3::random(seed, Street3::River, Lock3::None);
+            for variant in [Variant::Vanilla, Variant::Dcfr] {
+                let (dr, ds) = step_agreement3(&spot, 25, variant).unwrap();
+                eprintln!("3-way seed {seed} {variant:?}: worst step regret diff {dr:.2e}, sum diff {ds:.2e}");
+                if dr > 3e-4 || ds > 1e-5 {
+                    failures.push(format!("seed {seed} {variant:?}: regret {dr:.2e}, sum {ds:.2e} (bars 3e-4, 1e-5)"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+}
+
+
