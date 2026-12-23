@@ -354,7 +354,7 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Re
     let NodeKind::Decision { player, pot, invested, board } = spot.node(path)? else {
         return Err(format!("{path} is not a decision"));
     };
-    let actions: Vec<Value> = spot.children(path)?.iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack)).collect();
+    let actions: Vec<Value> = spot.children(path)?.iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack, street_chips(&path))).collect();
     let ways = [a.strategy.is_some(), a.ranges.is_some(), a.frequency.is_some()].iter().filter(|x| **x).count();
     if ways > 1 {
         return Err("give one of strategy, ranges, frequency".into());
@@ -812,7 +812,7 @@ pub fn locks(args: &Value) -> Result<Output, String> {
             .iter()
             .enumerate()
             .map(|(k, c)| {
-                let mut d = describe_action(c, player, pot, invested, spot.tree_stack);
+                let mut d = describe_action(c, player, pot, invested, spot.tree_stack, street_chips(&path));
                 d["frequency"] = strat.get(k).and_then(|r| mean(r, &range, &all)).map(finite).unwrap_or(Value::Null);
                 d
             })
@@ -914,7 +914,7 @@ pub fn incentives(args: &Value) -> Result<Output, String> {
             let NodeKind::Decision { player, pot, invested, .. } = spot.node(&path)? else {
                 return Err(format!("{path} is not a decision"));
             };
-            let actions: Vec<Value> = spot.children(&path)?.iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack)).collect();
+            let actions: Vec<Value> = spot.children(&path)?.iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack, street_chips(&path))).collect();
             let row: Option<Vec<f32>> = match v {
                 None => None,
                 Some(Value::Array(xs)) => {
