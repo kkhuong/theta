@@ -10,7 +10,7 @@ target, no early stop. **Nothing here changes a default; every switch is off.**
 |---|---|---|---|---|---|
 | 1 | **Dead-card rivers**: rivers of one rank that no hand of either range holds, in suits that cannot make a flush, built once (lossless reduction beyond suit isomorphism) | `THETA_DEAD_RIVERS=1` (`tree::Builder::dead_rivers`) | **lossless**: the same EVs, exploitability and iteration counts to every printed digit | narrow ranges only: 4-bet pot 0.55x time, -38 % memory; tight 3-bet pot -31 % memory (time noisy); **library ranges: no dead card, no effect** | **keep, off**; candidate default once the GPU kernels take it (below) |
 | 2 | Near-equivalent rivers (same rank, flush-irrelevant suit, any range): measured as the merged tree would play (each group's first river's strategy copied to the others) | none (measurement, `speed_exp rivers`) | adds 0.13 % (K72), 0.074 % (T96), 0.017 % (A94) of the pot to a 0.05 % solve | 0.44-0.69x river subtrees | **drop**: lossy, over the target on 2 of 3 spots |
-| 3 | Simultaneous updates (speed queue item 3) | `Game::iterate_simultaneous` (nothing calls it) | converges, far slower | A94: 0.80 % of the pot after 380 iterations vs alternating's 0.05 % at 150 | **drop**: no fused walk could pay |
+| 3 | Simultaneous updates (speed queue item 3) | `Game::iterate_simultaneous` (nothing calls it) | converges, far slower | 9x the iterations to 0.5 % on 883; at 2.5x alternating's iterations still 0.46-0.80 % of the pot vs 0.05 % | **drop**: no fused walk could pay |
 | 4 | Warm start from a neighbouring spot (same flop, other stack) at the 0.05 % target, with B&S's g(sigma) | none (existing `warm::transfer_from_neighbour`, `speed_exp neighbour`) | exact (the solve still runs to its own target) | see section 4 | see section 4 |
 | 5 | Speed queue items 1, 2, 4 (FGS free summation order, FGS root-finding, DE-ICM window) | - | - | - | done 2026-12-16 (results/speed_fgs_icm_2026-12-16): 1 and 2 dropped, 4 kept and merged; not re-run |
 
@@ -123,7 +123,7 @@ regret match and tree walk; both terminal evaluations remain). Runs stop at 2.5x
 | spot | alternating: iterations to 1 / 0.5 / 0.3 / 0.1 / 0.05 % | simultaneous |
 |---|---|---|
 | 3bp_a94r | 40 / 60 / 70 / 110 / 150 | 1 % at 330; **0.80 % at 380** (2.5x), 2.15 % at 150 |
-| srp_883r | 90 / 130 / 170 / 320 / 510 | SIMRESULT |
+| srp_883r | 90 / 130 / 170 / 320 / 510 | 1 % at 560, 0.5 % at 1190 (9x), **0.46 % at 1280** (2.5x) |
 | srp_k72r | 90 / 140 / 220 / 800 / 1310 | stopped (2 h under heavy load, 6 GB resident; the snapshot buffer is now one exact allocation) |
 
 Far slower per iteration of progress, as the DCFR paper's alternating schedule suggests; no fused walk can win back
