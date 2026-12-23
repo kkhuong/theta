@@ -47,7 +47,7 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   its crate is `theta-server`).
 - Save every result under `results/` with the exact settings, and log solver comparisons in
   `../poker-coach/player/sims.md` when they matter for play. Always state the ante structure.
-- Python: `snake` / `snakeip` only.
+- Python: on the owner's Mac, `snake` / `snakeip` only (a hook blocks python/pip there). In cloud sessions and on pods, `snake` is not installed: use `python3` / `pip` there (owner, 2026-12-23).
 - **Where code goes** (docs/ARCHITECTURE.md, refactor phase 4): algorithms in an engine (theta-preflop, theta-postflop),
   features in a service (theta-study, theta-play; theta-play never uses theta-api), file formats of other programs in
   a compatibility crate (theta-history, theta-pio, theta-hrc; theta's own saves: theta-save), and only the operation (name, schema, dispatch, JSON) in theta-api.
