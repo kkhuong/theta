@@ -1059,13 +1059,14 @@ relative tests apply), with `spike_guard` and `accuracy_warning` in its result. 
 solve also the copy of the rows back to the CPU) changes nothing in the solve but costs time, and only a check can end
 it. `postflop_solve` still iterates in the plain spacing's chunks (a quarter of the iterations done, 10 to 50), but
 leaves out the checks that cannot be the last: from the Theil–Sen line through the recent checks (log exploitability
-against log iteration) it predicts when the target will be met and checks next part of the way there (60 %, at most
-half the iterations done and 4 chunks ahead); with no clear downward trend it checks every chunk. A solve still stops
+against log iteration) it predicts when the target will be met and checks next part of the way there (55 %, at most
+as many iterations again as done and 6 chunks ahead); with no clear downward trend it checks every chunk. A solve still stops
 only at a check that meets the target, at a chunk boundary the plain spacing also checks, so never earlier than with
 the plain spacing (the same iteration, or a chunk or two later when the trend promised more time than it took). It
 checks anyway at the iteration limit, when the clock runs out, on a cancel and while the spike guard extends, and
 every chunk in the last quarter of a limit when the spike guard is on. A call's own `check_every` and the
-settled-root check keep a check every chunk; `THETA_CHECK_TIMING=fixed` forces it (A/B, goldens). theta-postflop:
+settled-root check keep a check every chunk; `check_timing: "fixed"` (or `THETA_CHECK_TIMING=fixed`) forces it
+(A/B, goldens). theta-postflop:
 `check_timing` (`CheckPlan`).
 
 **Settled-root check** (`"settle"`; 2026-12-18, `results/settled_root_2026-12-18/README.md`). An accuracy target
