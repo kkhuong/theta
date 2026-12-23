@@ -349,10 +349,16 @@ impl McSolver {
         self.rng = worker.rng;
     }
 
-    /// As [`Self::run_branch`], on `threads` threads sharing the regrets.
+    /// As [`Self::run_branch`], on `threads` threads sharing the regrets. A later call on the same node (another
+    /// chunk, another `solve_branch` with the same seed) draws new numbers: the node's update count is mixed into the
+    /// seed. Until 2026-12-22 every call started the threads' generators from `(seed, thread)` only, so a second
+    /// solve_branch with the same seed dealt the branch's hands of the first one again. A node never updated keeps
+    /// the seed.
     pub fn run_branch_parallel(&mut self, branch: &Branch, iterations: u64, threads: usize, seed: u64) {
         let n = self.setup.players();
         let threads = threads.max(1) as u64;
+        let visits = self.nodes[branch.node].decision().map_or(0, |d| d.store.visits.load(std::sync::atomic::Ordering::Relaxed));
+        let seed = if visits == 0 { seed } else { seed ^ Rng::for_worker(visits, u64::MAX).next_long() };
         let this = &*self;
         std::thread::scope(|scope| {
             for t in 0..threads {
@@ -710,4 +716,59 @@ pub fn saved_strategy(kind: u32, actions: usize, values: &[f64], locked: &[(usiz
 /// Where the update counter is among the saved values of a node.
 pub fn saved_prefix(kind: u32, actions: usize) -> usize {
     StoreKind::from_code(kind).map_or(0, |kind| kind.prefix(actions))
+}
+
+#[cfg(test)]
+mod seed_tests {
+    use crate::betting::{ActionKind, HandSetup};
+    use crate::mc::{ClassBuckets, McSolver, Rng, Sampling};
+    use crate::nash::EquityModel;
+    use crate::tree::{BasicPostflop, CheckRules, PostflopRules, SimpleRules, Sizings, TreeRules};
+
+    /// The buckets (hand classes) of the node whose regrets or sums `f` changes: the hands dealt to its player.
+    fn touched(mc: &mut McSolver, node: usize, f: impl FnOnce(&mut McSolver)) -> Vec<usize> {
+        let bits = |mc: &McSolver| mc.nodes[node].decision().unwrap().store.data.iter().map(|c| c.get().to_bits()).collect::<Vec<_>>();
+        let before = bits(mc);
+        f(mc);
+        let after = bits(mc);
+        let store = &mc.nodes[node].decision().unwrap().store;
+        let (header, row) = (store.kind.header(store.actions), store.kind.row(store.actions));
+        let mut buckets: Vec<usize> = (header..before.len()).filter(|&i| before[i] != after[i]).map(|i| (i - header) / row).collect();
+        buckets.dedup();
+        buckets
+    }
+
+    /// Two runs below a node with the same seed deal different hands: the second starts from the node's update count.
+    /// Until 2026-12-22 `run_branch_parallel` seeded its threads from `(seed, thread)` only, so every call (each
+    /// solve_branch with the request's seed, each chunk's seed again in the next request) dealt the same hands: here
+    /// every one-deal run updated the same hand classes at the node.
+    #[test]
+    fn branch_runs_with_one_seed_deal_new_hands() {
+        let setup = HandSetup::new(vec![200_000, 200_000], 10_000, 5_000, 0);
+        let sizes = vec![Some(Sizings::parse("2.5bb").unwrap()), None, None, None];
+        let rules = TreeRules::Simple(SimpleRules { sizes, sb_complete: true, flats: vec![1, 1, 0, 0, 0], ..SimpleRules::default() });
+        let mut mc = McSolver::with_postflop(
+            setup,
+            EquityModel::ChipEv { rake: None },
+            2,
+            &rules,
+            &PostflopRules::Basic(BasicPostflop::default()),
+            CheckRules::default(),
+            Box::new(ClassBuckets),
+            Sampling::Explore,
+            Rng::new([3, 1, 4, 1]),
+        )
+        .unwrap();
+        mc.run(2_000);
+        let node = (0..mc.nodes.len())
+            .find(|&i| {
+                let path = &mc.nodes[i].path;
+                mc.nodes[i].decision().is_some() && path.len() == 1 && path[0].kind == ActionKind::Raise
+            })
+            .expect("the big blind facing a raise");
+        let branch = mc.branch(node).unwrap();
+        let runs: Vec<Vec<usize>> = (0..6).map(|_| touched(&mut mc, node, |mc| mc.run_branch_parallel(&branch, 1, 1, 77))).collect();
+        assert!(runs.iter().all(|r| !r.is_empty()), "every deal updates the node: {runs:?}");
+        assert!(runs.windows(2).any(|w| w[0] != w[1]), "six one-deal runs with seed 77 dealt the same hands: {runs:?}");
+    }
 }

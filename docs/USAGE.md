@@ -659,8 +659,9 @@ at the node, before and after):
   `show_incentives` without `line`, `clear_incentives` with `clear`): a bonus per action in the spot's units (as
   postflop_node's EVs) per unit of the hand's matchup, added to the action's value while solving only (never in the
   EVs reported); an array in action order or an object by action name. It sets them without solving.
-- Pio's `kill_branch` only flags a node (no effect on the solve in hiros' reading of Pio); theta's UPI does the same
-  and the operations have no counterpart. Saves: `.theta` keeps every nodelock (and `held`); `.cfr` keeps none, so
+- Pio's `kill_branch` takes a decision's action out of the solve in every Pio walk of theta's UPI (played at 0); the
+  root and a runout card are refused (not an action). theta's own kernel does not read the flag and the operations
+  have no counterpart. Saves: `.theta` keeps every nodelock (and `held`); `.cfr` keeps none, so
   `dump_tree ... drop_locks` needs no counterpart.
 
 **Exploit tools** (theta's kernel only; ideas from GTOpen, reimplemented; operations in

@@ -136,6 +136,8 @@ A4o A4s K4s K4o Q4s Q4o J4s J4o T4o T4s 94s 94o 84o 84s 74s 74o 64o 64s 54o 54s 
 53o 43o 43s 33 A2s A2o K2s K2o Q2o Q2s J2o J2s T2o T2s 92o 92s 82s 82o 72o 72s \
 62o 62s 52o 52s 42o 42s 32o 32s 22 ";
 const NO_TREE: &str = "missing/incorrect tree";
+/// `kill_branch` on the root or on a runout card: only a decision's action can be taken out of the solve.
+const KILL_NOT_ACTION: &str = "kill_branch takes out a decision's action: the root and a runout card are not one";
 const BAD_ARG: &str = "incorrect or missing argument";
 const TOO_MANY: &str = "This command doesn't accept as many arguments";
 
@@ -3565,8 +3567,10 @@ impl Session {
     /// Further tokens are not read. When the node is a decision's child, every Pio walk (auto, v4_small,
     /// v4_large, pio_cfr, original_pio) plays that action at 0: the decision's strategy is renormalised over
     /// its live actions, the update sees the dead action as worse than every live one, and the reported
-    /// strategy holds 0 for it (`PioGame::dead_actions`). The flag on the root or on a runout is kept and
-    /// read by no walk. theta's own kernel (DCFR) does not read the flag.
+    /// strategy holds 0 for it (`PioGame::dead_actions`). The root and a runout card are not a decision's
+    /// action: refused (`KILL_NOT_ACTION`), nothing flagged. Until 2026-12-22 they answered ok and set a flag no
+    /// walk reads, so the solve went on as if nothing had been asked. theta's own kernel (DCFR) does not read
+    /// the flag.
     fn kill_branch(&mut self, args: &[&str]) -> Result<String, String> {
         let mut slot = self.game_lock();
         if slot.is_none() {
@@ -3581,6 +3585,20 @@ impl Session {
             return Err(RUNNING.into());
         }
         let idx = node_slots(&g.root, path).expect("path checked");
+        let Some((_, parent)) = idx.split_last() else {
+            return Err(KILL_NOT_ACTION.into());
+        };
+        let mut n = &g.root;
+        for &i in parent {
+            n = match n {
+                Node::Action(a) => &a.children[i as usize],
+                Node::Chance(c) => &c.children()[i as usize],
+                _ => unreachable!("node_slots walked this path"),
+            };
+        }
+        if !matches!(n, Node::Action(_)) {
+            return Err(KILL_NOT_ACTION.into());
+        }
         g.set_flag(&idx, FLAG_DEAD);
         Ok("kill_branch ok!".into())
     }
@@ -12679,6 +12697,36 @@ mod tests {
         assert!((one * 44.0 - 0.25).abs() < 1e-6, "{one}");
     }
 
+    /// Through a dealt card the frequency includes the card's probability with card removal (per matchup, 1 / the
+    /// cards neither hand nor the board holds): the cards' frequencies add up to the line that skips the card, for
+    /// ranges whose combos block river cards unevenly. Checked 2026-12-22 (follow-up of audit-pio bug 7): consistent;
+    /// not checked against PioSOLVER itself (no copy here).
+    #[test]
+    fn line_frequencies_add_up_over_the_dealt_cards() {
+        let mut s = Session::new();
+        for l in [
+            "set_algorithm pio_cfr", "set_range OOP AA,QhJh,5c5d,9h8h", "set_range IP KK,QQ,JhTh,6h6s", "set_board AcKd2h4s",
+            "set_pot 100", "set_eff_stack 100", "set_bet_sizes oop,turn,bet,100", "set_bet_sizes oop,river,bet,100",
+        ] {
+            text(s.execute(l));
+        }
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        text(s.execute("go 30 steps"));
+        text(s.execute("wait_for_solver"));
+        let board = ["Ac", "Kd", "2h", "4s"];
+        let cards: Vec<String> = "AKQJT98765432"
+            .chars()
+            .flat_map(|r| "shdc".chars().map(move |u| format!("{r}{u}")))
+            .filter(|c| !board.contains(&c.as_str()))
+            .collect();
+        assert_eq!(cards.len(), 48);
+        for (line, tail) in [("r:0:c:c", ""), ("r:0:c:c:c", ":c"), ("r:0:c:c:b100", ":b100")] {
+            let all = num(&text(s.execute(&format!("calc_global_freq {line}"))));
+            let sum: f64 = cards.iter().map(|c| num(&text(s.execute(&format!("calc_global_freq r:0:c:c:{c}{tail}"))))).sum();
+            assert!((sum - all).abs() < 1e-6 * all.max(1e-9), "{line}: the cards add up to {sum}, the line is {all}");
+        }
+    }
+
     /// Ranges that block each other have no matchup: the frequency is undefined (an error, not a panic).
     #[test]
     fn line_frequency_without_matchups_is_an_error() {
@@ -18240,16 +18288,11 @@ TOTAL: 6
         assert!(!text(s.execute("kill_branch r:0:nope")).contains(RUNNING));
         assert!(text(s.execute("kill_branch r:0")).contains(RUNNING));
         s.gate.finish();
-        assert!(text(s.execute("kill_branch r:0 extra")).starts_with("kill_branch ok!"));
-        assert_eq!(
-            text(s.execute("list_nodes_with_flag_on DEAD_BRANCH 5")),
-            "r:0\n\nTotal: 1\n"
-        );
-        assert!(text(s.execute("kill_branch r:0:c")).starts_with("kill_branch ok!"));
-        let dead = text(s.execute("list_nodes_with_flag_on DEAD_BRANCH 5"));
-        assert!(dead.contains("r:0\n"), "{dead}");
-        assert!(dead.contains("r:0:c\n"), "{dead}");
-        assert!(dead.ends_with("\nTotal: 2\n"), "{dead}");
+        // The root is no decision's action: refused, nothing flagged.
+        assert!(text(s.execute("kill_branch r:0 extra")).contains(KILL_NOT_ACTION));
+        assert_eq!(text(s.execute("list_nodes_with_flag_on DEAD_BRANCH 5")), "\nTotal: 0\n");
+        assert!(text(s.execute("kill_branch r:0:c extra")).starts_with("kill_branch ok!"));
+        assert_eq!(text(s.execute("list_nodes_with_flag_on DEAD_BRANCH 5")), "r:0:c\n\nTotal: 1\n");
     }
 
     fn marked_at(s: &Session, path: &str) -> bool {

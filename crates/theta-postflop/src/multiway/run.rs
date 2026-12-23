@@ -48,12 +48,27 @@ pub struct Outcome {
     pub root_values: Vec<Vec<f32>>,
 }
 
+/// MCCFR's generator at the start of a run on a game `done` iterations in: a fixed seed for a new solve (the same run
+/// repeats), mixed with the count for a run that continues one (a later call, a loaded save), so it draws new numbers.
+/// Until 2026-12-22 every run started from the fixed seed: a continued solve dealt the first run's hands again.
+fn mccfr_seed(done: u32) -> u64 {
+    const SEED: u64 = 0x2545F4914F6CDD1D;
+    if done == 0 {
+        return SEED;
+    }
+    // splitmix64 of the count; xorshift needs a state other than 0.
+    let mut z = SEED ^ u64::from(done).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    (z ^ (z >> 31)).max(1)
+}
+
 /// Run `plan` on `g`. `on_check` sees every measurement as it is made (the caller adds wall and CPU time).
 pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, String> {
     let every = plan.every.max(1);
     let (mut ev, mut gain, mut root_values) = (vec![], vec![], vec![]);
     let mut checked_at = None;
-    let mut rng = 0x2545F4914F6CDD1Du64;
+    let mut rng = mccfr_seed(g.iterations);
     let mut guard = Guard::new(plan.guard, if plan.stop_at_target { plan.target_pct } else { 0.0 });
     let mut cap = plan.iterations;
     // While the guard extends the run: the iteration of the next check (checks twice as close).

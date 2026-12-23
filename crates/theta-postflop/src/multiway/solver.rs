@@ -603,7 +603,7 @@ impl Game {
                         break (d, used);
                     }
                 };
-                es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, &mut next);
+                es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, [1.0; 4], &mut next);
             }
         }
         Ok(())
@@ -1431,7 +1431,16 @@ where
     }
 }
 
-fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &mut dyn FnMut() -> f64) -> f32 {
+/// One external-sampling walk for `trav`. `reach` is each player's probability of the actions sampled for it so far
+/// (the traverser's stays 1: all its actions are walked).
+///
+/// The average strategy: at a decision of another player, the strategy is added divided by the reach of the players
+/// sampled here that are neither the traverser nor the actor. The decision is reached with probability (its player's
+/// own reach) x (theirs) x (the cards'), and the average must weigh each iteration by the player's own reach only:
+/// heads-up there is no third player (the classic unweighted update), with three or four the division takes theirs
+/// out. Until 2026-12-22 it was the unweighted update for any number of players, so a 3-way average was weighted by
+/// the third player's reach at each iteration (a line the third player took more often late counted more).
+fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach: [f32; 4], rng: &mut dyn FnMut() -> f64) -> f32 {
     match node {
         Node::Terminal(t) => {
             let n = ctx.n;
@@ -1449,7 +1458,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
             let free: Vec<usize> = (0..c.cards.len()).filter(|&i| used >> c.cards[i] & 1 == 0).collect();
             let i = free[((rng() * free.len() as f64) as usize).min(free.len() - 1)];
             let card = c.cards[i];
-            es(ctx, &mut c.children[i], trav, deal, used | 1 << card, rng)
+            es(ctx, &mut c.children[i], trav, deal, used | 1 << card, reach, rng)
         }
         Node::Action(a) => {
             let p = a.player;
@@ -1475,7 +1484,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
                 let mut v = [0f32; 16];
                 let mut node_v = 0.0;
                 for i in 0..na {
-                    v[i] = es(ctx, &mut a.children[i], trav, deal, used, rng);
+                    v[i] = es(ctx, &mut a.children[i], trav, deal, used, reach, rng);
                     node_v += sigma[i] * v[i];
                 }
                 for i in 0..na {
@@ -1483,12 +1492,16 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
                 }
                 node_v
             } else {
-                for i in 0..na {
-                    a.strat_sum[i * nh + h] += sigma[i];
+                let others: f32 = (0..ctx.n).filter(|&q| q != p && q != trav).map(|q| reach[q]).product();
+                if others > 0.0 {
+                    for i in 0..na {
+                        a.strat_sum[i * nh + h] += sigma[i] / others;
+                    }
                 }
                 let x = rng() as f32;
                 let mut acc = 0.0;
-                let mut pick = na - 1;
+                // Past the last positive action (rounding: x at or above the sum), that action, never one at 0.
+                let mut pick = (0..na).rev().find(|&i| sigma[i] > 0.0).unwrap_or(na - 1);
                 for i in 0..na {
                     acc += sigma[i];
                     if x < acc {
@@ -1496,7 +1509,9 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
                         break;
                     }
                 }
-                es(ctx, &mut a.children[pick], trav, deal, used, rng)
+                let mut below = reach;
+                below[p] *= sigma[pick];
+                es(ctx, &mut a.children[pick], trav, deal, used, below, rng)
             }
         }
     }
