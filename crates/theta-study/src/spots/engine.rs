@@ -241,6 +241,11 @@ impl Engine {
         self.session.tree_config_mut().chip_unit = unit;
     }
 
+    /// The effective stack for the next `build_tree`, exactly (UPI's `set_eff_stack` reads whole chips).
+    pub fn set_eff_stack_exact(&mut self, stack: f64) {
+        self.session.tree_config_mut().eff_stack = stack;
+    }
+
     /// GTO Wizard's all-in threshold per street (`TreeConfig::allin_commit`) for the next `build_tree`.
     pub fn set_allin_commit(&mut self, share: [f64; 3]) {
         self.session.tree_config_mut().allin_commit = share;

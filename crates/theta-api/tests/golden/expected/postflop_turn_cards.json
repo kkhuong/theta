@@ -116,7 +116,9 @@
               "allin": false,
               "amount": 5.0,
               "to": 5.0,
+              "street_to": 5.0,
               "pct_pot": 50.0,
+              "size": "b50",
               "label": "Bet 5 (50%)",
               "frequency": 0.86095839,
               "ev": 8.978472
