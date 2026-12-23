@@ -1,0 +1,237 @@
+//! The multiway betting tree (2 to 4 players) rebuilt from its documentation (`multiway::tree`'s header, `Caps`,
+//! docs/reference/multiway.md) and compared with the tree the engine built: the bets offered at every decision, who acts
+//! next, when a street or the hand ends, and every terminal's investments and folds. Amounts in units (hundredths of
+//! a chip).
+
+use super::super::multi::{RNode3, RefGame3};
+use crate::multiway::tree::{Act, TreeConfig, UNIT};
+
+#[derive(Clone)]
+struct S {
+    before: Vec<i64>,
+    street: Vec<i64>,
+    folded: Vec<bool>,
+    /// Still owes an action on this street.
+    owes: Vec<bool>,
+    acted: Vec<bool>,
+    cards: usize,
+    bets: u32,
+    /// The largest raise increment of the street.
+    step: i64,
+}
+
+fn left(cfg: &TreeConfig, s: &S, p: usize) -> i64 {
+    cfg.stacks[p] - s.before[p] - s.street[p]
+}
+
+/// The street totals offered to `p`, ascending.
+fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
+    let n = cfg.stacks.len();
+    let high = *s.street.iter().max().unwrap();
+    let facing = high - s.street[p];
+    let behind = left(cfg, s, p);
+    let others: Vec<usize> = (0..n).filter(|&o| o != p && !s.folded[o]).collect();
+    // The most any opponent still in can have on this street.
+    let match_to = others
+        .iter()
+        .map(|&o| s.street[o] + left(cfg, s, o))
+        .max()
+        .unwrap_or(0);
+    if behind <= facing
+        || s.bets >= cfg.cap
+        || match_to <= high
+        || others.iter().all(|&o| left(cfg, s, o) == 0)
+    {
+        return vec![];
+    }
+    let pot: i64 = cfg.pot + s.before.iter().sum::<i64>() + s.street.iter().sum::<i64>();
+    let menu = &cfg.menus[p][s.cards - 3];
+    let all_in = s.street[p] + behind;
+    let top = all_in.min(match_to);
+    let min_to = (high + s.step.max(UNIT)).min(all_in);
+    let share = |pct: f64, of: i64| (pct / 100.0 * of as f64).round() as i64;
+    let wanted: Vec<i64> = if facing == 0 {
+        menu.bet.iter().map(|&x| s.street[p] + share(x, pot)).collect()
+    } else {
+        menu.raise.iter().map(|&x| high + share(x, pot + facing)).collect()
+    };
+    let grid = cfg.round_to.max(1);
+    let mut out: Vec<i64> = wanted
+        .into_iter()
+        .map(|w| {
+            let t = ((w + grid / 2).div_euclid(grid) * grid).max(min_to).min(top);
+            let rest = (all_in - t) as f64;
+            let pot_after = (pot + t - s.street[p]) as f64;
+            if rest < cfg.allin_threshold * pot_after {
+                top
+            } else {
+                t
+            }
+        })
+        .collect();
+    if menu.allin {
+        out.push(top);
+    }
+    let caps = &cfg.caps;
+    if !caps.is_off() && !out.is_empty() {
+        if caps.max_raises.is_some_and(|m| s.bets > m) {
+            return vec![];
+        }
+        let mut most = top;
+        if let Some(m) = caps.max_bet {
+            most = most.min(high + m);
+        }
+        if let Some(m) = caps.max_bet_total {
+            most = most.min(m);
+        }
+        if most < top && most < min_to {
+            return vec![];
+        }
+        let low = min_to.max(high + caps.min_bet.unwrap_or(0));
+        let g = caps.bet_increment.unwrap_or(1).max(1);
+        let lo = (low + g - 1).div_euclid(g) * g;
+        let hi = most.div_euclid(g) * g;
+        out = out
+            .into_iter()
+            .filter_map(|x| {
+                if most == top && x >= top {
+                    Some(top)
+                } else if lo > hi {
+                    None
+                } else {
+                    Some(((x.min(most) + g / 2).div_euclid(g) * g).clamp(lo, hi))
+                }
+            })
+            .collect();
+    }
+    out.retain(|&t| t > high);
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+pub fn check(cfg: &TreeConfig, rg: &RefGame3) -> Result<(), String> {
+    let n = cfg.stacks.len();
+    street(
+        cfg,
+        rg,
+        0,
+        S {
+            before: vec![0; n],
+            street: vec![0; n],
+            folded: vec![false; n],
+            owes: vec![false; n],
+            acted: vec![false; n],
+            cards: cfg.board.len(),
+            bets: 0,
+            step: 0,
+        },
+        "",
+    )
+}
+
+fn terminal(rg: &RefGame3, ni: usize, s: &S, line: &str) -> Result<(), String> {
+    let inv: Vec<i64> = s.before.iter().zip(&s.street).map(|(a, b)| a + b).collect();
+    match &rg.nodes[ni] {
+        RNode3::Term { key } if key.invested == inv && key.folded == s.folded => Ok(()),
+        RNode3::Term { key } => Err(format!(
+            "line '{line}': the hand ends with {:?} in, folds {:?}; expected {inv:?}, {:?}",
+            key.invested, key.folded, s.folded
+        )),
+        _ => Err(format!("line '{line}': the hand should end")),
+    }
+}
+
+fn deal(cfg: &TreeConfig, rg: &RefGame3, ni: usize, s: S, line: &str) -> Result<(), String> {
+    if s.cards == 5 {
+        return terminal(rg, ni, &s, line);
+    }
+    let RNode3::Chance { cards } = &rg.nodes[ni] else {
+        return Err(format!("line '{line}': a card should come"));
+    };
+    if cards.len() != 52 - s.cards {
+        return Err(format!("line '{line}': {} cards can come, expected {}", cards.len(), 52 - s.cards));
+    }
+    for &(c, k) in cards {
+        let mut t = s.clone();
+        for (b, x) in t.before.iter_mut().zip(t.street.iter_mut()) {
+            *b += *x;
+            *x = 0;
+        }
+        t.cards += 1;
+        street(cfg, rg, k, t, &format!("{line}-/{}", crate::cards::card_str(c)))?;
+    }
+    Ok(())
+}
+
+/// A street starts (nothing bet on it yet).
+fn street(cfg: &TreeConfig, rg: &RefGame3, ni: usize, mut s: S, line: &str) -> Result<(), String> {
+    let n = cfg.stacks.len();
+    let able: Vec<bool> = (0..n)
+        .map(|p| !s.folded[p] && left(cfg, &s, p) > 0)
+        .collect();
+    s.bets = 0;
+    s.step = 0;
+    if able.iter().filter(|x| **x).count() <= 1 {
+        return deal(cfg, rg, ni, s, line);
+    }
+    s.owes = able;
+    let first = s.owes.iter().position(|x| *x).unwrap();
+    act(cfg, rg, ni, s, first, line)
+}
+
+fn act(cfg: &TreeConfig, rg: &RefGame3, ni: usize, s: S, p: usize, line: &str) -> Result<(), String> {
+    let n = cfg.stacks.len();
+    let RNode3::Act { player, kids, .. } = &rg.nodes[ni] else {
+        return Err(format!("line '{line}': player {p} should act"));
+    };
+    if *player != p {
+        return Err(format!("line '{line}': player {player} acts, expected {p}"));
+    }
+    let high = *s.street.iter().max().unwrap();
+    let mut want: Vec<Act> = vec![];
+    if cfg.sit_out[p] && !s.acted[p] {
+        want.push(Act::Fold);
+    } else {
+        if s.street[p] < high {
+            want.extend([Act::Fold, Act::Call]);
+        } else {
+            want.push(Act::Check);
+        }
+        want.extend(totals(cfg, &s, p).into_iter().map(Act::Bet));
+    }
+    if rg.actions[ni] != want {
+        return Err(format!(
+            "line '{line}': player {p} is offered {:?}, the documented rules give {want:?}",
+            rg.actions[ni]
+        ));
+    }
+    for (a, &k) in want.iter().zip(kids) {
+        let mut t = s.clone();
+        t.owes[p] = false;
+        t.acted[p] = true;
+        match a {
+            Act::Fold => t.folded[p] = true,
+            Act::Check => {}
+            Act::Call => t.street[p] = high.min(s.street[p] + left(cfg, &s, p)),
+            Act::Bet(x) => {
+                t.street[p] = *x;
+                t.bets += 1;
+                t.step = t.step.max(x - high);
+                for o in 0..n {
+                    t.owes[o] = o != p && !t.folded[o] && left(cfg, &t, o) > 0;
+                }
+            }
+        }
+        let l = format!("{line}-{}", a.token());
+        let live = t.folded.iter().filter(|x| !**x).count();
+        if live == 1 {
+            terminal(rg, k, &t, &l)?;
+        } else if let Some(q) = (1..=n).map(|i| (p + i) % n).find(|&q| t.owes[q]) {
+            act(cfg, rg, k, t, q, &l)?;
+        } else {
+            deal(cfg, rg, k, t, &l)?;
+        }
+    }
+    Ok(())
+}

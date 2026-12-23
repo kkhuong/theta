@@ -231,6 +231,12 @@ impl Game {
                 card_hands[p][b as usize].push(i as u32);
             }
         }
+        // At least one pair of hands without a shared card: else every value is 0 / 0 (as the multiway build refuses).
+        // Stops at the first pair, so only ranges of a few combos are walked at length.
+        let deal = hands[0].iter().any(|&(a, b)| hands[1].iter().any(|&(c, d)| a != c && a != d && b != c && b != d));
+        if !deal {
+            return Err("no deal: the two ranges share all their cards (no hands for both players at once)".into());
+        }
         let suit_perm = [0, 1].map(|p| fast::suit_perms(&hands[p], &weights[p]));
         let sym: [bool; 6] = std::array::from_fn(|k| suit_perm[0][k].is_some() && suit_perm[1][k].is_some());
         let sym = Builder::new(&cfg, &hands).problem_pairs(sym);
@@ -406,6 +412,15 @@ impl Game {
             return;
         }
         self.iterate_dcfr();
+    }
+
+    /// What the predictive variants keep between iterations (`save`).
+    pub(crate) fn predictions(&self) -> Option<&crate::kernel::Aux> {
+        self.kernel.aux.as_ref()
+    }
+
+    pub(crate) fn set_predictions(&mut self, aux: Option<crate::kernel::Aux>) {
+        self.kernel.aux = aux;
     }
 
     /// Apply a restart of the averages a lock change left pending (`restart_pending`); `iterate`
@@ -1054,32 +1069,28 @@ impl Game {
     /// row leaves out blocked hands, `share` when a river deal's subtrees are shared. Both off for other storages
     /// (and `trim` off on a river root, which blocks no hand).
     pub fn compact_levers(&self) -> crate::tree::CompactLevers {
+        // Every river decision until both are found: which hands a row leaves out depends on the river card and on the
+        // player, so one card's first decision says nothing about the others (until 2026-12-23 only the first card was
+        // looked at: a tree whose rivers were built for good read as untrimmed, and its expansion failed).
         fn walk(n: &Node, l: &mut crate::tree::CompactLevers) {
             if l.trim && l.share {
                 return;
             }
             match n {
                 Node::Action(a) => {
-                    if a.packed.as_ref().is_some_and(|p| p.live.is_some()) {
-                        l.trim = true;
-                    }
-                    if a.board.len() < 5 {
-                        a.children.iter().for_each(|c| walk(c, l));
-                    }
+                    l.trim |= a.packed.as_ref().is_some_and(|p| p.live.is_some());
+                    a.children.iter().for_each(|c| walk(c, l));
                 }
                 Node::Chance(c) if c.is_shared() => {
                     l.share = true;
-                    if c.cards.iter().enumerate().any(|(i, _)| matches!(c.child(i), crate::rivers::Child::Shared { run, .. } if run.live.iter().any(Option::is_some))) {
-                        l.trim = true;
-                    }
+                    l.trim |= (0..c.cards.len()).any(|i| matches!(c.child(i), crate::rivers::Child::Shared { run, .. } if run.live.iter().any(Option::is_some)));
                 }
-                Node::Chance(c) => {
-                    if let Some(first) = c.built_children().first() {
-                        walk(first, l);
-                    }
-                }
+                Node::Chance(c) => c.built_children().iter().for_each(|c| walk(c, l)),
                 _ => {}
             }
+        }
+        if !self.is_compact() {
+            return crate::tree::CompactLevers::OFF;
         }
         let mut l = crate::tree::CompactLevers::OFF;
         walk(&self.root, &mut l);

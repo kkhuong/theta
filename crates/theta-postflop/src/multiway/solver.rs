@@ -560,6 +560,10 @@ impl Game {
         if self.ctx.bunching.is_some() {
             return Err("MCCFR does not model bunching: use a full-width algorithm (dcfr)".into());
         }
+        // The sampled walk reads and writes the f32 rows themselves (theta-api refuses both before building).
+        if self.packed || self.last_iterate {
+            return Err("MCCFR needs f32 storage with strategy sums".into());
+        }
         if self.ctx.cfg.iso_swaps.iter().any(|&x| x) {
             return Err("MCCFR needs a tree without suit isomorphism".into());
         }

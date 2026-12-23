@@ -2369,7 +2369,9 @@ impl<'a> Builder<'a> {
         if let Some(by) = caps.min_bet {
             low = low.max(largest + by);
         }
-        if top.is_some_and(|t| t < low.min(all_in) && t != all_in) {
+        // Within the rounding of the sums: a cap and a last increment of 5 chips on totals of 9.29 and 4.29 are 14.29 and
+        // 14.290000000000001 (fractional chips), and the capped raise is legal.
+        if top.is_some_and(|t| t < low.min(all_in) - 1e-9 && t != all_in) {
             top = None;
         }
         let Some(top) = top else {

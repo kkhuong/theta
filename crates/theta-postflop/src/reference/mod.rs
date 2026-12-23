@@ -9,6 +9,7 @@
 pub mod checks;
 pub mod checks3;
 pub mod naive_showdown;
+pub mod fuzz;
 pub mod game;
 #[cfg(all(
     test,

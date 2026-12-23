@@ -136,8 +136,11 @@ impl Game {
             fn free(n: &mut Node) {
                 match n {
                     Node::Action(a) => {
-                        if a.packed.is_none() {
-                            a.strat_sum = crate::arena::Row::new();
+                        match a.packed.as_deref_mut() {
+                            None => a.strat_sum = crate::arena::Row::new(),
+                            // 16-bit rows too: left there, never written again, they read as the answer (uniform).
+                            Some(pk) if !pk.is_fp8() => pk.strat = crate::arena::Row::new(),
+                            Some(_) => {}
                         }
                         a.children.par_iter_mut().for_each(free);
                     }
@@ -165,6 +168,13 @@ impl Game {
                 Node::Action(a) => {
                     if a.packed.is_none() && a.strat_sum.len() != a.regrets.len() {
                         a.strat_sum = arena.row(a.regrets.len());
+                    }
+                    match a.packed.as_deref_mut() {
+                        Some(pk) if !pk.is_fp8() && pk.strat.is_empty() => {
+                            pk.strat = crate::arena::Row::zeros(pk.entries());
+                            pk.strat_scale = 0.0;
+                        }
+                        _ => {}
                     }
                     a.children.iter_mut().for_each(|c| give(c, arena));
                 }
