@@ -100,6 +100,15 @@ jobs:
         run: >-
           cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
           --no-fail-fast --partition hash:${{ matrix.shard }}/3
+      - name: Nightly-only tests (ignored tests named nightly_*; the schedule and on demand, Linux x86_64 and macOS arm64)
+        # Checks too long for every push (theta-pio's gen_pf_tables over every board: about 1,600 CPU seconds). They are
+        # `#[ignore = "nightly: ..."]` with names starting `nightly_`, so every other run skips them (results/test_speed_2026-12-22).
+        if: >-
+          matrix.shard == 1 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          (matrix.platform.name == 'linux-x86_64' || matrix.platform.name == 'macos-arm64')
+        run: >-
+          cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
+          --no-fail-fast --run-ignored only -E 'test(/nightly_/)'
       - name: Doctests
         if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-'))
         run: cargo test --profile fast-test --locked --doc --workspace --exclude theta-check

@@ -662,33 +662,47 @@ fn safe_resolving_exploitability() {
     }
 }
 
-#[test]
-fn off_tree_sizes_get_safe_resolves() {
+/// One re-solve mode per test (independent games, side by side under nextest; as one test it was among the suite's
+/// slowest).
+fn off_tree_sizes_get_safe_resolves(mode: &str) {
     let _dir = dir();
-    for mode in ["resolve", "refined", "unsafe"] {
-        let mut st = settings(60.0, 40);
-        st.resolve = mode.into();
-        let s = run(st, 77, 6, "odd_size");
-        let decisions: Vec<_> = s.hands.iter().chain(s.current.iter()).flat_map(|h| h.human.iter()).collect();
-        let safe = decisions.iter().filter(|d| d.source.contains("safe re-solve")).count();
-        // An off-tree size answered by a safe re-solve is reviewed in the solve it protects, with
-        // the human's size added as the last action (theta's frequency 0).
-        let off = decisions
-            .iter()
-            .filter(|d| d.street > 0 && d.street != 2 && d.chosen == d.actions.len() - 1 && d.actions[d.chosen].frequency == 0.0 && d.chosen_label.starts_with("Bet"))
-            .count();
-        println!("{mode}: {} decisions, {off} off-tree bets answered by safe re-solves, {safe} later decisions read from them", decisions.len());
-        if mode == "unsafe" {
-            assert_eq!(safe, 0);
-        } else {
-            assert!(off > 0, "the policy's off-tree bets went through the gadget");
-        }
-        // Every decision has finite EVs and its chosen action.
-        for d in &decisions {
-            assert!(d.actions.iter().all(|a| a.ev_bb.is_finite()));
-            assert!(d.chosen < d.actions.len());
-        }
+    let mut st = settings(60.0, 40);
+    st.resolve = mode.into();
+    let s = run(st, 77, 6, "odd_size");
+    let decisions: Vec<_> = s.hands.iter().chain(s.current.iter()).flat_map(|h| h.human.iter()).collect();
+    let safe = decisions.iter().filter(|d| d.source.contains("safe re-solve")).count();
+    // An off-tree size answered by a safe re-solve is reviewed in the solve it protects, with
+    // the human's size added as the last action (theta's frequency 0).
+    let off = decisions
+        .iter()
+        .filter(|d| d.street > 0 && d.street != 2 && d.chosen == d.actions.len() - 1 && d.actions[d.chosen].frequency == 0.0 && d.chosen_label.starts_with("Bet"))
+        .count();
+    println!("{mode}: {} decisions, {off} off-tree bets answered by safe re-solves, {safe} later decisions read from them", decisions.len());
+    if mode == "unsafe" {
+        assert_eq!(safe, 0);
+    } else {
+        assert!(off > 0, "the policy's off-tree bets went through the gadget");
     }
+    // Every decision has finite EVs and its chosen action.
+    for d in &decisions {
+        assert!(d.actions.iter().all(|a| a.ev_bb.is_finite()));
+        assert!(d.chosen < d.actions.len());
+    }
+}
+
+#[test]
+fn off_tree_sizes_get_safe_resolves_resolve() {
+    off_tree_sizes_get_safe_resolves("resolve");
+}
+
+#[test]
+fn off_tree_sizes_get_safe_resolves_refined() {
+    off_tree_sizes_get_safe_resolves("refined");
+}
+
+#[test]
+fn off_tree_sizes_get_safe_resolves_unsafe() {
+    off_tree_sizes_get_safe_resolves("unsafe");
 }
 
 // ---------------------------------------------------------------- tournament mode

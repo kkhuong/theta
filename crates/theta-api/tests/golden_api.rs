@@ -3,7 +3,7 @@
 //! The refactor's safety net (docs/REFACTOR_2026-12.md, phase 0): phases 1-6 must leave every
 //! one of them identical.
 //!
-//! Run:      cargo test --release -p theta-api --test golden_api
+//! Run:      cargo test --release -p theta-api --test golden_api   (four shards of consecutive cases, `api_golden_<k>`)
 //! One case: GOLDEN_FILTER=postflop cargo test --release -p theta-api --test golden_api -- --nocapture
 //! Record:   GOLDEN_UPDATE=1 cargo test --release -p theta-api --test golden_api
 //!           (only for a deliberate change of an operation's output, with the owner's OK; see
@@ -342,7 +342,7 @@ fn strings(v: Option<&Value>) -> Vec<String> {
     v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
 
-fn run_case(name: &str, case: &Value) -> (Value, Vec<String>) {
+fn run_case(name: &str, case: &Value) -> Value {
     let guard = TempDir::new(&format!("golden-api-{name}"));
     let tmp = theta_runtime::tempdir::canonical(&guard).unwrap();
     let home = std::env::var("HOME").unwrap_or_default();
@@ -362,7 +362,6 @@ fn run_case(name: &str, case: &Value) -> (Value, Vec<String>) {
     let mut mask = strings(case.get("mask"));
     let text_mask = strings(case.get("text_mask"));
     let mut out = vec![];
-    let mut used = vec![];
     let mut background: BTreeMap<String, std::thread::JoinHandle<Result<theta_api::Output, String>>> = BTreeMap::new();
     for (i, step) in case["steps"].as_array().expect("steps").iter().enumerate() {
         let op = step["op"].as_str().expect("op");
@@ -391,7 +390,7 @@ fn run_case(name: &str, case: &Value) -> (Value, Vec<String>) {
                 assert!(child.wait().unwrap().success(), "{name}: sqlite3 failed");
                 continue;
             }
-            _ => used.push(op.to_string()),
+            _ => {}
         }
         let mut step_mask = mask.clone();
         step_mask.extend(strings(step.get("mask")));
@@ -463,7 +462,7 @@ fn run_case(name: &str, case: &Value) -> (Value, Vec<String>) {
         }
         mask.extend(strings(step.get("mask_after")));
     }
-    (json!({"case": name, "about": case.get("about").cloned().unwrap_or(Value::Null), "steps": out}), used)
+    json!({"case": name, "about": case.get("about").cloned().unwrap_or(Value::Null), "steps": out})
 }
 
 /// The first place where two values differ, as a JSON pointer, with both sides.
@@ -506,7 +505,7 @@ fn env_dir() -> PathBuf {
 
 fn setup_env() -> TempDir {
     let base = TempDir::new("golden-api-env");
-    ENV_DIR.set(base.to_path_buf()).expect("setup_env runs once");
+    ENV_DIR.set(base.to_path_buf()).expect("setup_env runs once per process");
     std::env::set_var("THETA_THREADS", "4");
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
@@ -525,36 +524,61 @@ fn setup_env() -> TempDir {
     base
 }
 
-#[test]
-fn api_golden() {
-    let _base = setup_env();
-    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
-    let filter = std::env::var("GOLDEN_FILTER").ok();
-    let cases_dir = golden_dir().join("cases");
-    let expected_dir = golden_dir().join("expected");
-    std::fs::create_dir_all(&expected_dir).unwrap();
-    let mut names: Vec<String> = std::fs::read_dir(&cases_dir)
+/// The cases in name order.
+fn case_names() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(golden_dir().join("cases"))
         .unwrap()
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".json").map(str::to_string))
         .collect();
     names.sort();
-    let mut covered = std::collections::BTreeSet::new();
+    names
+}
+
+fn read_case(name: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(golden_dir().join("cases").join(format!("{name}.json"))).unwrap())
+        .unwrap_or_else(|e| panic!("case {name}: {e}"))
+}
+
+/// The cases run in [`SHARDS`] tests of consecutive cases (in name order, so related cases such as `models_*` or
+/// `play_*` stay in one), each a process of its own under nextest: side by side they take a quarter of the time the one
+/// test took (the suite's longest, over 6 minutes on a busy Mac). Under `cargo test` (one process) they take turns.
+const SHARDS: usize = 4;
+
+/// The cases of shard `k` (0-based): consecutive, the shards' sizes differing by at most one.
+fn shard_names(k: usize) -> Vec<String> {
+    let names = case_names();
+    let (n, per, extra) = (names.len(), names.len() / SHARDS, names.len() % SHARDS);
+    let start = k * per + k.min(extra);
+    let end = (start + per + usize::from(k < extra)).min(n);
+    names[start..end].to_vec()
+}
+
+/// One shard at a time in a process (the cases set process-wide variables and registries), and its settings once.
+static ONE_SHARD: std::sync::Mutex<Option<TempDir>> = std::sync::Mutex::new(None);
+
+fn api_golden(shard: usize) {
+    let mut env = ONE_SHARD.lock().unwrap_or_else(|e| e.into_inner());
+    if env.is_none() {
+        *env = Some(setup_env());
+    }
+    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
+    let filter = std::env::var("GOLDEN_FILTER").ok();
+    let expected_dir = golden_dir().join("expected");
+    std::fs::create_dir_all(&expected_dir).unwrap();
     let mut bad = vec![];
     let mut times = vec![];
-    for name in &names {
+    for name in &shard_names(shard) {
         if filter.as_ref().is_some_and(|f| !name.contains(f.as_str())) {
             continue;
         }
-        let case: Value = serde_json::from_str(&std::fs::read_to_string(cases_dir.join(format!("{name}.json"))).unwrap())
-            .unwrap_or_else(|e| panic!("case {name}: {e}"));
+        let case = read_case(name);
         let t = Instant::now();
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_case(name, &case)));
-        let Ok((got, used)) = ran else {
+        let Ok(got) = ran else {
             bad.push(format!("{name}: the case did not run (see the panic above)"));
             continue;
         };
         times.push((t.elapsed().as_secs_f64(), name.clone()));
-        covered.extend(used);
         let path = expected_dir.join(format!("{name}.json"));
         let text = serde_json::to_string_pretty(&got).unwrap() + "\n";
         if update {
@@ -575,14 +599,50 @@ fn api_golden() {
     }
     times.sort_by(|a, b| b.0.total_cmp(&a.0));
     let total: f64 = times.iter().map(|t| t.0).sum();
-    eprintln!("api golden: {} cases in {total:.1} s; slowest:", times.len());
+    eprintln!("api golden, shard {shard}: {} cases in {total:.1} s; slowest:", times.len());
     for (s, n) in times.iter().take(8) {
         eprintln!("  {s:7.2} s  {n}");
     }
-    if filter.is_none() {
-        let missing: Vec<&str> =
-            theta_api::operations().iter().map(|o| o.name).filter(|n| !covered.contains(*n)).collect();
-        assert!(missing.is_empty(), "operations without a golden case: {missing:?}");
-    }
     assert!(bad.is_empty(), "{} golden case(s) differ:\n{}", bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn api_golden_0() {
+    api_golden(0);
+}
+
+#[test]
+fn api_golden_1() {
+    api_golden(1);
+}
+
+#[test]
+fn api_golden_2() {
+    api_golden(2);
+}
+
+#[test]
+fn api_golden_3() {
+    api_golden(3);
+}
+
+/// Every case is in exactly one shard.
+#[test]
+fn the_shards_hold_every_case_once() {
+    let all: Vec<String> = (0..SHARDS).flat_map(shard_names).collect();
+    assert_eq!(all, case_names());
+}
+
+/// Every operation has a golden case: a step of some case calls it (the runner's own `$` steps are not operations).
+#[test]
+fn every_operation_has_a_golden_case() {
+    let covered: std::collections::BTreeSet<String> = case_names()
+        .iter()
+        .flat_map(|name| {
+            read_case(name)["steps"].as_array().expect("steps").iter().filter_map(|s| s["op"].as_str().map(str::to_string)).collect::<Vec<_>>()
+        })
+        .filter(|op| !op.starts_with('$'))
+        .collect();
+    let missing: Vec<&str> = theta_api::operations().iter().map(|o| o.name).filter(|n| !covered.contains(*n)).collect();
+    assert!(missing.is_empty(), "operations without a golden case: {missing:?}");
 }

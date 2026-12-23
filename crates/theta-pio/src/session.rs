@@ -20234,8 +20234,9 @@ r:0:As\n"
         }
     }
 
+    /// `gen_pf_tables` without a path, and with one it cannot create (both fail before any board is counted).
     #[test]
-    fn gen_pf_tables_writes_the_holdem_file() {
+    fn gen_pf_tables_refuses_a_missing_or_unwritable_path() {
         let mut bare = Session::new();
         assert!(text(bare.execute("gen_pf_tables")).contains(BAD_ARG));
         assert!(bare.script_abort);
@@ -20252,8 +20253,17 @@ r:0:As\n"
             format!("ERROR: Couldn't open {missing}: {}\n", c_strerror(&io))
         );
         assert!(bare.script_abort);
-        bare.script_abort = false;
+    }
 
+    /// The whole file: every one of the 2,598,960 boards (about 1,600 CPU seconds, a fifth of the suite's CPU on the
+    /// Mac, 2026-12-22), the same bytes as the shipped `pf_tables.dat`. Nightly in CI (`ci.yml`, "Nightly-only tests":
+    /// `--run-ignored only -E 'test(/nightly_/)'`) and by name: `cargo nextest run -p theta-pio --run-ignored only
+    /// -E 'test(/nightly_/)'`. The argument checks above run in every suite.
+    #[test]
+    #[ignore = "nightly: every board, minutes of CPU (ci.yml runs the nightly_ tests on its schedule)"]
+    fn nightly_gen_pf_tables_writes_the_holdem_file() {
+        let mut bare = Session::new();
+        let td = theta_runtime::tempdir::TempDir::new("gen-pf");
         let path_buf = td.join("tables.dat");
         let path = path_buf.to_str().unwrap();
         let _ = std::fs::remove_file(path);
