@@ -270,3 +270,40 @@ fn dead_rivers_with_the_bunching_effect() {
         assert!(board != "Ks7s2s4d" || on.is_isomorphic(), "{board}: clubs and hearts still swap");
     }
 }
+
+/// `attach_from` between a spot whose dead-card rivers a river nodelock built one by one and a fresh merged copy, and
+/// the other way round. Both boards: with a suit swap (c and h on Ks7s2s4d: both sides stay reduced) and without.
+#[test]
+fn attachments_copy_between_merged_and_unmerged_rivers() {
+    for board in ["Ks7s2s4d", "Ks7d2c4h"] {
+        let make = |on: bool| {
+            let (mut cfg, r) = turn();
+            cfg.board = parse_board(board).unwrap();
+            Game::with_dead_rivers(cfg, [&r[0], &r[1]], BuildOptions::default(), on).unwrap()
+        };
+        let lock = |g: &mut Game, path: &str| {
+            let (p, st) = g.strategy_at(path).unwrap();
+            let n = g.t.hands[p].len();
+            let row: Vec<f32> = (0..st.len()).map(|k| 1.0 + ((k % n) * 3 + k / n) as f32 % 4.0).collect();
+            g.lock_strategy(path, &row, None).unwrap();
+        };
+        // A lock on a river: the locked spot is unmerged, the fresh copy merged.
+        // A lock on the turn: the locked spot stays merged, the copy was built without the merge.
+        for (path, copy_on) in [("r:0:c:c:8c", true), ("r:0", false)] {
+            let mut from = make(true);
+            assert!(rivers(&from.root).1 > 0);
+            lock(&mut from, path);
+            let mut to = make(copy_on);
+            to.attach_from(&from).unwrap_or_else(|e| panic!("{board} {path}: {e}"));
+            assert_eq!(from.strategy_at(path).unwrap(), to.strategy_at(path).unwrap(), "{board} {path}: the lock");
+            for _ in 0..40 {
+                from.iterate();
+                to.iterate();
+            }
+            let (a, b) = (from.exploitability_fast().0, to.exploitability_fast().0);
+            assert!((a - b).abs() < 1e-5 * from.cfg.pot, "{board} {path}: exploitability {a} against {b}");
+            let (va, vb) = (from.ev_fast(), to.ev_fast());
+            assert!((0..2).all(|p| (va[p] - vb[p]).abs() < 1e-5 * from.cfg.pot), "{board} {path}: {va:?} against {vb:?}");
+        }
+    }
+}

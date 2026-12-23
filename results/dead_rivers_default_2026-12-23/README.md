@@ -11,7 +11,7 @@ merged with origin/theta-dead-rivers-gpu (b4f6252); the merge had no conflicts.
   (`bytes_isomorphic`, `_compressed`, `_low_memory`, `seconds_per_iteration_isomorphic`, nodes) now count the merged
   tree, exactly as the build walks it. `count_isomorphic_unmerged` (new) is the tree without the merge; the compact
   storage's figures use it (the compact storage does not merge), and so does the estimate of a spot with the bunching
-  effect (`Engine::set_unmerged_estimate`: bunching unmerges after the build). Never below the unmerged count.
+  effect (`Engine::set_unmerged_estimate`: bunching unmerges after the build). For those two the figure stays the unmerged count.
   Test `estimate_counts_the_merged_rivers_and_never_underestimates`: the count equals the built tree's (nodes, entries,
   metadata) and every storage's estimated bytes are >= the built tree's, on a narrow 4-bet pot (34,560 entries merged
   vs 78,300 unmerged; 24.8 vs 25.3 MB with the fixed overhead) and a wide SRP (841,000 both: nothing merges).
@@ -52,3 +52,16 @@ their own test, `tests/dead_rivers_default.rs`.
   here). It does not touch the postflop tree.
 
 Runpod: none used ($0).
+
+## Approval and independent review (2026-12-23)
+
+- **Approval**: the task's brief records it as conditional: on by default "provided there's no risk", and off if an answer changes, a test
+  needs relaxing or a save stops loading. Since then a GPU test bar was relaxed for kernels on f32 sums
+  (`dead_rivers_test_bars_2026-12-23`) and the review found the bug below. Asked again
+  with the relaxed test named, the answer (2026-12-23) was: yes, on by default once it is known to be safe and correct. **The coordinator's checklist for that,
+  before merging (not part of the answer): the tests below green, a second independent review, the CUDA and NVIDIA Vulkan runs, and Metal on the Mac. If one of
+  them shows a wrong answer, `dead_rivers_default()` goes back to off.**
+- **Bug found by the review, fixed**: `postflop_why` on a rare action failed ("the two spots have different trees") after a player model or a
+  river nodelock on narrow ranges: that builds the spot's rivers one by one, while WHY's private copy started merged.
+  `Game::attach_from` now takes either side merged. Tests: `attachments_copy_between_merged_and_unmerged_rivers` (theta-postflop),
+  `why_after_a_player_model_on_narrow_ranges` (theta-api).

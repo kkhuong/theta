@@ -87,7 +87,8 @@ impl Game {
     }
 
     /// Everything attached to `from` (nodelocks, player models, frozen hands, incentives, trust), set on this game
-    /// too, which must be the same tree.
+    /// too, which must be the same tree. Dead-card rivers may be merged on one side only: an attachment on a river
+    /// builds them one by one (`unmerge_dead_rivers`), on this side too then.
     pub fn attach_from(&mut self, from: &Game) -> Result<(), String> {
         fn copy(to: &mut Node, from: &Node) -> bool {
             match (to, from) {
@@ -109,8 +110,9 @@ impl Game {
                     t.children.iter_mut().zip(&f.children).all(|(t, f)| copy(t, f))
                 }
                 (Node::Chance(t), Node::Chance(f)) => {
-                    // A shared river deal (compact storage) holds no attachments.
-                    f.is_shared() || (t.cards == f.cards && t.children_mut().iter_mut().zip(f.children()).all(|(t, f)| copy(t, f)))
+                    // Neither a shared river deal (compact storage) nor one with dead-card rivers merged holds attachments.
+                    let merged = |c: &crate::tree::ChanceNode| c.mirrors.iter().any(|m| m.pair == crate::tree::IDENTITY_PAIR);
+                    f.is_shared() || (merged(f) && !merged(t)) || (t.cards == f.cards && t.children_mut().iter_mut().zip(f.children()).all(|(t, f)| copy(t, f)))
                 }
                 (Node::Action(_) | Node::Chance(_), _) | (_, Node::Action(_) | Node::Chance(_)) => false,
                 _ => true,
@@ -118,9 +120,13 @@ impl Game {
         }
         if !from.reduced {
             self.expand_isomorphic();
+        } else if !from.has_dead_rivers() {
+            self.unmerge_dead_rivers();
         }
         self.unshare_rivers();
-        if self.reduced != from.reduced || !copy(&mut self.root, &from.root) {
+        // Reduced by dead-card rivers alone (no suit swap), `from` stands for the full tree too.
+        let dead_only = from.reduced && !from.t.sym.contains(&true);
+        if (self.reduced != from.reduced && !dead_only) || !copy(&mut self.root, &from.root) {
             return Err("the two spots have different trees".into());
         }
         match from.trust() {

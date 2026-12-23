@@ -283,11 +283,12 @@ fn dead_river_trees_with_a_nodelock_match_the_unmerged_tree() {
 /// A tighter check than the bars, where f32 rounding has not compounded yet: a tight 3-bet pot on Ah9d4c (TT+, AQ+, KQs
 /// vs 99+, AJ+, KQ), flop bets, merged and unmerged, after 1 and 2 iterations on each kernel: exploitability and EVs
 /// within 1e-6 of the pot of each other (measured: equal after 1, about 1e-8 of the pot after 2). Later the f32 runs
-/// drift apart chaotically, merged or not, as each drifts from the CPU (results/dead_rivers_gpu_2026-12-23).
+/// drift apart chaotically, merged or not, as each drifts from the CPU (results/dead_rivers_gpu_2026-12-23). The last
+/// iterate too (its own shader on Metal), where the bar on a finished solve is too wide to see one wrong mirror.
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn dead_river_trees_match_the_unmerged_tree_in_the_first_iterations() {
-    let mk = |dead: bool| {
+    let mk = |dead: bool, li: bool| {
         let mut cfg = TreeConfig {
             board: parse_board("Ah9d4c").unwrap(),
             pot: 1990.0,
@@ -309,23 +310,39 @@ fn dead_river_trees_match_the_unmerged_tree_in_the_first_iterations() {
             compressed: false,
             isomorphic: true,
         };
-        let g = Game::with_dead_rivers(cfg, [&r[0], &r[1]], opts, dead).unwrap();
+        let build = || Game::with_dead_rivers(cfg.clone(), [&r[0], &r[1]], opts, dead).unwrap();
+        let g = if li {
+            let mut g = crate::tree::build_without_sums(build);
+            g.set_kernel_options(LI);
+            g
+        } else {
+            build()
+        };
         assert_eq!(identity_mirrors(&g.root) > 0, dead);
         g
     };
     for (name, run) in gpu_check::kernels() {
-        for n in [1u32, 2] {
-            let (mut x, mut y) = (mk(true), mk(false));
-            run(&mut x, n).unwrap_or_else(|e| panic!("{name}: {e}"));
-            run(&mut y, n).unwrap_or_else(|e| panic!("{name}: {e}"));
+        for (n, li) in [(1u32, false), (2, false), (1, true), (2, true)] {
+            let name = if li { format!("{name} last iterate") } else { name.to_string() };
+            let (mut x, mut y) = (mk(true, li), mk(false, li));
+            for g in [&mut x, &mut y] {
+                g.unpark_last_iterate();
+                g.settle();
+                run(g, n).unwrap_or_else(|e| panic!("{name}: {e}"));
+                g.unpark_last_iterate();
+            }
             let tol = 1e-6 * x.cfg.pot;
             let (ex, ey) = (x.exploitability_fast().0, y.exploitability_fast().0);
             let (vx, vy) = (x.ev_fast(), y.ev_fast());
             eprintln!(
                 "{name}, {n} iterations: merged {ex:.6} unmerged {ey:.6}, EV {vx:?} vs {vy:?}"
             );
+            // The last iterate's best response jumps with one bit of rounding: after 2 iterations, weights nudged by 2^-22
+            // to 2^-20 on the unmerged tree move it by 2.7e-5 to 1.5e-4 of the pot (EVs 1.5e-7), one wrong mirror by 3.3e-4
+            // (EVs 4.5e-5); so its bar is 2e-4 there and the EVs keep 1e-6.
+            let exploit_tol = if li && n == 2 { 2e-4 * x.cfg.pot } else { tol };
             assert!(
-                (ex - ey).abs() < tol,
+                (ex - ey).abs() < exploit_tol,
                 "{name}, {n} iterations: exploitability merged {ex} vs unmerged {ey}"
             );
             assert!(

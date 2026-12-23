@@ -99,8 +99,11 @@ pub(crate) fn kernels() -> Vec<Kernel> {
 pub(crate) fn f32_sums(name: &str, game: &mut Game) -> Option<String> {
     #[cfg(feature = "gpu-cubecl")]
     if name == "cubecl" {
-        let (client, _) = crate::gpu_cubecl::device().ok()?;
-        return crate::gpu_cubecl::CubeclSolver::new(client, game).ok()?.sums_note().map(str::to_string);
+        let (client, info) = crate::gpu_cubecl::device().ok()?;
+        let note = crate::gpu_cubecl::CubeclSolver::new(client, game).ok()?.sums_note().map(str::to_string);
+        // CUDA keeps the split sums: f32 there is a fault to report, not a reason for the looser bar.
+        assert!(note.is_none() || !info.runtime.contains("cuda"), "CubeCL on CUDA fell back to f32 terminal sums: {note:?}");
+        return note;
     }
     None
 }

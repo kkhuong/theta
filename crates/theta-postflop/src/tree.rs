@@ -1816,7 +1816,7 @@ impl<'a> Builder<'a> {
     /// most one card of the suit on the turn board) and that no hand of either range holds are built once; the others
     /// are mirrors with `IDENTITY_PAIR`. Lossless: no hand holds either card, so the two subtrees see the same hands,
     /// reaches and showdown order (a flush is impossible in both suits) and take the same values bit for bit. Not with
-    /// runout rules (menus by card) or the compact storage; the GPU refuses such a tree.
+    /// runout rules (menus by card) or the compact storage. The GPU kernels solve such a tree as it is.
     pub fn dead_rivers(mut self, on: bool) -> Self {
         self.dead = 0;
         if on {
