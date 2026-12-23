@@ -1,12 +1,14 @@
-//! 3-player MCCFR (external sampling): what it averages. A river, chip EV, no ante (the pot is
+//! 3-player MCCFR (external sampling): what it averages and the numbers it draws. A river, chip EV, no ante (the pot is
 //! dead money at the root), every player 1000 chips behind, a 50 % bet.
 
 use std::sync::Arc;
 use theta_postflop::cards::parse_board;
+use theta_postflop::convergence::GuardConfig;
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
+use theta_postflop::multiway::run::{run, Plan};
 use theta_postflop::multiway::showdown::Kind;
-use theta_postflop::multiway::solver::Game;
-use theta_postflop::multiway::tree::{Caps, Node, StreetMenu, TreeConfig};
+use theta_postflop::multiway::solver::{Algorithm, Game};
+use theta_postflop::multiway::tree::{Caps, Lock, Node, StreetMenu, TreeConfig};
 use theta_postflop::range::Range;
 
 struct Chips;
@@ -92,5 +94,64 @@ fn the_average_is_weighted_by_the_players_own_reach() {
     assert!(
         (share - 0.5).abs() < 0.05,
         "player 1's average checks {share:.3} (own reach weighting: 0.5)"
+    );
+}
+
+/// Every decision locked to an even strategy, so what a run adds to the strategy sums depends only on the numbers it
+/// draws. A second run on the same game (after a save is loaded, or the next call) draws new ones. Until 2026-12-22
+/// every run started the generator from the same seed, so the second run dealt the first one's hands again and added
+/// exactly the same sums.
+#[test]
+fn a_later_run_draws_new_numbers() {
+    fn even(n: &mut Node, hands: &[Vec<u16>]) {
+        match n {
+            Node::Action(a) => {
+                let (na, nh) = (a.actions.len(), hands[a.player].len());
+                a.lock = Some(Box::new(Lock {
+                    mask: vec![true; nh],
+                    strategy: vec![1.0 / na as f32; na * nh],
+                }));
+                for c in a.children.iter_mut() {
+                    even(c, hands);
+                }
+            }
+            Node::Chance(c) => c.children.iter_mut().for_each(|c| even(c, hands)),
+            Node::Terminal(_) => {}
+        }
+    }
+    let mut g = game();
+    let hands = g.ctx.hands.clone();
+    even(&mut g.root, &hands);
+    g.algorithm = Algorithm::Mccfr;
+    let plan = |iterations| Plan {
+        iterations,
+        every: 1,
+        target_pct: 0.0,
+        stop_at_target: false,
+        pot: 100.0,
+        mccfr_samples: 200,
+        unlock_at: vec![],
+        guard: GuardConfig::for_last_iterate(false),
+    };
+    let sums = |g: &Game| {
+        let Node::Action(a) = &g.root else {
+            unreachable!()
+        };
+        let Node::Action(b) = &a.children[0] else {
+            unreachable!()
+        };
+        b.strat_sum.to_vec()
+    };
+    run(&mut g, &plan(1), &mut |_| {}).unwrap();
+    let first = sums(&g);
+    run(&mut g, &plan(2), &mut |_| {}).unwrap();
+    let second: Vec<f32> = sums(&g).iter().zip(&first).map(|(b, a)| b - a).collect();
+    assert!(
+        first.iter().any(|&x| x > 0.0),
+        "the first run adds to the sums"
+    );
+    assert_ne!(
+        first, second,
+        "the second run added the first one's sums again (the same deals)"
     );
 }
