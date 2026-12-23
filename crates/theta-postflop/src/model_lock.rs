@@ -404,6 +404,93 @@ mod tests {
         }
     }
 
+    /// Every decision's (player, regrets, strategy sums, lock), in walk order.
+    fn rows_of(g: &Game) -> Vec<(usize, Vec<f32>, Vec<f32>, Option<Vec<f32>>)> {
+        fn go(n: &Node, out: &mut Vec<(usize, Vec<f32>, Vec<f32>, Option<Vec<f32>>)>) {
+            match n {
+                Node::Action(a) => {
+                    out.push((a.player, a.regrets.to_vec(), a.strat_sum.to_vec(), a.strategy_lock().map(|l| l.strategy.clone())));
+                    a.children.iter().for_each(|c| go(c, out));
+                }
+                Node::Chance(c) => c.built_children().iter().for_each(|c| go(c, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        go(&g.root, &mut out);
+        out
+    }
+
+    /// GTOpen's cold-hero restart against a model that leaves the decisions facing a raise free: the hero's regrets
+    /// are all 0, the villain's as they were, every strategy sum 0 except the locked rows, the clock at 0. Solved
+    /// again to 0.5 % of the pot it needs fewer iterations than going on from every regret (the restart before), and
+    /// its hero EV is nearer a long solve's.
+    #[test]
+    fn cold_hero_restart_forgets_only_the_hero() {
+        let partial = |n: &ModelNode, avg: &[f32], _: &[f32]| -> ModelFit<()> {
+            if n.line.iter().filter(|x| x.2 == n.board_len && x.1.starts_with('b')).count() >= 2 {
+                return (None, ());
+            }
+            let (k, nh) = (n.tokens.len(), avg.len() / n.tokens.len());
+            let mut st = avg.to_vec();
+            for h in 0..nh {
+                for i in 1..k {
+                    let x = st[i * nh + h] / 3.0;
+                    st[i * nh + h] -= x;
+                    st[h] += x;
+                }
+            }
+            (Some(st), ())
+        };
+        let prepared = || {
+            let mut g = game("Ks9d5c2h2d", false);
+            for _ in 0..200 {
+                g.iterate();
+            }
+            g.lock_player_with(1, &|_| false, &partial).unwrap();
+            assert!(!g.fully_locked(1));
+            g
+        };
+        let mut cold = prepared();
+        let before = rows_of(&cold);
+        cold.restart_cold_hero(0).unwrap();
+        assert_eq!(cold.iteration, 0);
+        for ((p, r0, _, _), (q, r, ss, lock)) in before.iter().zip(rows_of(&cold)) {
+            assert_eq!(*p, q);
+            if q == 0 {
+                assert!(r.iter().all(|&x| x == 0.0), "a hero regret kept");
+            } else {
+                assert!(r0.iter().zip(&r).all(|(a, b)| a.to_bits() == b.to_bits()), "a villain regret changed");
+            }
+            match lock {
+                Some(l) => assert!(ss.iter().zip(&l).all(|(a, b)| a.to_bits() == b.to_bits()), "a locked row lost"),
+                None => assert!(ss.iter().all(|&x| x == 0.0), "a strategy sum kept"),
+            }
+        }
+        let target = 0.005 * cold.cfg.pot;
+        let solve = |g: &mut Game| {
+            let mut it = 0;
+            while g.exploitability_fast().0 > target && it < 3000 {
+                for _ in 0..10 {
+                    g.iterate();
+                }
+                it += 10;
+            }
+            (it, g.ev_fast()[0])
+        };
+        let mut long = prepared();
+        long.restart_cold_hero(0).unwrap();
+        for _ in 0..3000 {
+            long.iterate();
+        }
+        let truth = long.ev_fast()[0];
+        let (cold_it, cold_ev) = solve(&mut cold);
+        let (warm_it, warm_ev) = solve(&mut prepared());
+        eprintln!("iterations cold {cold_it} warm {warm_it}; hero EV cold {cold_ev} warm {warm_ev} long {truth}");
+        assert!(cold_it <= warm_it, "cold {cold_it} vs warm {warm_it} iterations");
+        assert!((cold_ev - truth).abs() <= (warm_ev - truth).abs() + 1e-3 * cold.cfg.pot, "cold EV {cold_ev}, warm {warm_ev}, long {truth}");
+    }
+
     /// Rows of the wrong length: the first such decision in walk order is the error, on many threads too.
     #[test]
     fn wrong_rows_are_refused_in_walk_order() {

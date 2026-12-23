@@ -489,6 +489,12 @@ hands keep learning. `unlock_strategy(path)` removes it and the hands learn agai
 A lock set or removed after the solve started calls `restart_averaging(10)`: strategy sums are cleared (locked rows
 kept) and the DCFR clock goes back to iteration 10, so the old regrets are forgotten fast but still warm-start the
 solve (test: a mistake locked after 1000 iterations is exploited within 15 iterations).
+Against a player model or a trusted read (theta-study's play as model where the model leaves a decision free, and each
+`postflop_trust` level below 1) the other player starts cold instead: `restart_cold_hero(hero)` (GTOpen's cold-hero
+restart) clears the hero's regrets, every strategy sum (locked rows kept) and the clock (0); the modelled player keeps
+his regrets where he is free (results/cold_hero_2026-12-22). `lock_player_with(player, skip, f)` (play as model) calls
+the model function `f` on every decision of `player` in parallel (each deal's subtree on rayon's threads; `f` returns
+the rows and a note, tallied by the caller in walk order), with the same locks as one thread's walk.
 Two more kinds of lock (theta-pio sets them from Pio's commands) are honoured too: `ActionNode::locked` (whole node
 keeps playing its regret-matched strategy and does not update, as in hiros) and the frozen hands
 (`ActionNode::set_frozen`, one flag per hand of the acting player: a frozen hand keeps playing its regret match while
