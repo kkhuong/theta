@@ -1,0 +1,90 @@
+// theta app: the Fold view's model (simspost.js Insights, third segment "Fold"), no DOM. From postflop_why with the call
+// as target and the fold as base (closes: true, hands: true) it gives what the call gains over the fold, split into
+//   Ahead (value), Catches up (draw), Chops (split), Loses (pays), Loses later (bloat),
+// per combo, per hand class (the 169 grid) and per kind of hand (made hand, else best draw). The parts add to
+// Call - Fold = EV(call) - EV(fold) of the node's own action EVs; `gap` is the largest difference found.
+// Chops is the engine's `split` part (GTOpen 1.56.1's idea, already in postflop_why): no engine change was needed.
+// It is shown only when nonzero somewhere (owner decision 2026-12-23).
+//
+//   foldModel(why, classOf) -> { classes: Map, kinds: [], parts, showChops, gap, maxAbs }
+//   potOdds(pot, toCall) -> share of the pot the call must win
+//   eqrNeeded(odds, eq) -> the call's EQR where Call - Fold = 0
+
+/** The five parts in the order shown, with the postflop_why part each reads. */
+export const FOLD_PARTS = [
+  { key: 'value', label: 'Ahead', tip: 'The opponent piece is behind now and the call gains' },
+  { key: 'draw', label: 'Catches up', tip: 'The piece is ahead now and the call still gains: the hand\'s outs' },
+  { key: 'split', label: 'Chops', tip: 'The opponent holds the same hand and ties split the pot' },
+  { key: 'pays', label: 'Loses', tip: 'The piece is ahead now and at the river: the call pays it' },
+  { key: 'bloat', label: 'Loses later', tip: 'The piece is behind now and outdraws the hand by the river' },
+];
+
+const EPS = 0.005;
+
+function accumulate(into, x) {
+  const w = x.weight;
+  into.combos += w;
+  into.gain += w * (x.gain || 0);
+  into.call += w * (x.frequency || 0);
+  into.fold += w * (x.base_frequency || 0);
+  for (const p of FOLD_PARTS) into.parts[p.key] += w * (x.parts?.[p.key] || 0);
+}
+const blank = () => ({ combos: 0, gain: 0, call: 0, fold: 0, parts: Object.fromEntries(FOLD_PARTS.map((p) => [p.key, 0])) });
+function mean(a) {
+  const w = a.combos;
+  if (!(w > 0)) return null;
+  return { combos: w, gain: a.gain / w, call: a.call / w, fold: a.fold / w, parts: Object.fromEntries(FOLD_PARTS.map((p) => [p.key, a.parts[p.key] / w])) };
+}
+
+/** why: a postflop_why result with hands (closes: true); classOf(combo) -> the 169 class name. */
+export function foldModel(why, classOf) {
+  const hands = (why?.hands || []).filter((x) => x.weight > 0);
+  const byClass = new Map();
+  const byKind = new Map();
+  let gap = 0;
+  let maxAbs = 0;
+  let split = 0;
+  const all = why?.parts?.length ? why.parts : FOLD_PARTS.map((p) => p.key);
+  for (const x of hands) {
+    const c = classOf(x.hand);
+    if (!byClass.has(c)) byClass.set(c, blank());
+    accumulate(byClass.get(c), x);
+    const k = x.kind || 'other';
+    if (!byKind.has(k)) byKind.set(k, blank());
+    accumulate(byKind.get(k), x);
+    // Every part of the answer (a call has the five; the others are 0) must add to the gain.
+    let sum = 0;
+    for (const key of all) sum += x.parts?.[key] || 0;
+    gap = Math.max(gap, Math.abs(sum - (x.gain || 0)));
+    split = Math.max(split, Math.abs(x.parts?.split || 0));
+  }
+  const classes = new Map([...byClass].map(([k, a]) => [k, mean(a)]));
+  for (const v of classes.values()) maxAbs = Math.max(maxAbs, Math.abs(v.gain));
+  // Kinds in the engine's order (strongest hand first) when `lines` has it, else by Call - Fold.
+  const order = (why?.lines || []).map((l) => l.kind);
+  const kinds = [...byKind].map(([kind, a]) => ({ kind, ...mean(a) })).filter((k) => k.combos > 0);
+  kinds.sort((a, b) => {
+    const ia = order.indexOf(a.kind), ib = order.indexOf(b.kind);
+    return ia >= 0 && ib >= 0 ? ia - ib : b.gain - a.gain;
+  });
+  return {
+    classes, kinds, maxAbs, gap: Math.max(gap, Number(why?.check?.max_parts_minus_gain) || 0),
+    showChops: split >= EPS, aside: !!why?.aside, rare: !!(why?.target && why.target.solved === false),
+    parts: FOLD_PARTS.filter((p) => p.key !== 'split' || split >= EPS),
+  };
+}
+
+/** Pot odds of a call: what it costs over the pot after the bet (pot includes the bet). */
+export function potOdds(pot, toCall) {
+  return pot + toCall > 0 ? toCall / (pot + toCall) : null;
+}
+
+/** The EQR where the call breaks even with the fold: pot odds over EQ. */
+export function eqrNeeded(odds, eq) {
+  return odds != null && eq > 0 ? odds / eq : null;
+}
+
+/** The sign of Call - Fold in a word for the tile: the better of the two actions. */
+export function bestOfTwo(gain, eps = 0.005) {
+  return gain > eps ? 'Call' : gain < -eps ? 'Fold' : 'Either';
+}

@@ -12,6 +12,7 @@
 
 import { run } from './api.js';
 import { h, clear, fmt, segmented, store, toast } from './ui.js';
+import { blockerModel, rankCards, gridValue } from './blockersmodel.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}) => {
@@ -327,52 +328,113 @@ export function createStudy({ onFilter } = {}) {
   }
 
   // ---------- blockers ----------
-  // For each card the player to act could hold: how much of the other range it removes, and how the
-  // player's hands holding it play against the whole range (aggressive share), from the node's
-  // per-combo data (postflop_node with hands).
+  // The card grid stays the main view. An action (most aggressive first) drives the colours and the ranking; Show picks
+  // what the grid says: that action's frequency change, its EV change, or how much value the card removes. Click a
+  // card for its panel (EV / EQ / EQR, every action's frequency and EV change, what it blocks by hand class of the
+  // other range) and a row of a ranking to select it. All client side from postflop_node with hands and this tab's
+  // postflop_study data (blockersmodel.js).
   let node = null;
+  let blkAction = null;
+  let blkShow = store.get('study.blkShow', 'freq');
+  let blkCard = null;
+  const pts = (f) => fmt.signed(f * 100, 0);
+  const evd = (v) => (v == null ? '–' : fmt.signed(v, 1));
   function drawBlockers() {
     const hands = (node?.hands || []).filter((x) => x.weight > 0);
     const opp = node?.player === 'OOP' ? 'ip' : 'oop';
     const oppRange = node?.players?.[opp]?.range;
-    if (!hands.length || !Array.isArray(oppRange)) { clear(body, h('p', { class: 'small muted' }, 'Blockers need a decision of a solved spot.')); return; }
-    const aggr = deco.filter((a) => a.kind === 'bet' || a.kind === 'raise' || a.kind === 'allin').map((a) => a.index);
-    const passive = deco.filter((a) => a.kind === 'check' || a.kind === 'call').map((a) => a.index);
-    const fold = deco.filter((a) => a.kind === 'fold').map((a) => a.index);
-    const share = (list) => { let w = 0; const f = [0, 0, 0]; for (const x of list) { w += x.weight; for (const [k, idx] of [[0, aggr], [1, passive], [2, fold]]) for (const i of idx) f[k] += x.weight * (x.strategy?.[i] ?? 0); } return w > 0 ? f.map((v) => v / w) : null; };
-    const base = share(hands);
-    let oppTotal = 0;
-    const oppByCard = new Array(52).fill(0);
-    for (let hi = 1; hi < 52; hi++) for (let lo = 0; lo < hi; lo++) { const r = Number(oppRange[(hi * (hi - 1)) / 2 + lo]) || 0; if (!r) continue; oppTotal += r; oppByCard[hi] += r; oppByCard[lo] += r; }
-    const board = String(node.board || '').match(/[2-9TJQKA][shdc]/gi) || [];
-    const RANKS = 'AKQJT98765432';
-    const cardIdx = (r, sc) => '23456789TJQKA'.indexOf(r) * 4 + 'cdhs'.indexOf(sc);
-    let maxD = 1e-9;
-    const cells = [];
-    for (const r of RANKS) {
-      for (const sc of ['s', 'h', 'd', 'c']) {
-        const card = r + sc;
-        const onBoard = board.some((b) => b[0].toUpperCase() === r && b[1].toLowerCase() === sc);
-        const mine = onBoard ? [] : hands.filter((x) => x.hand.slice(0, 2) === card || x.hand.slice(2, 4) === card);
-        const sh = share(mine);
-        const d = sh && base ? sh[0] - base[0] : null;
-        if (d != null) maxD = Math.max(maxD, Math.abs(d));
-        cells.push({ card, onBoard, sh, d, combos: mine.reduce((a, x) => a + x.weight, 0), removed: oppTotal > 0 ? oppByCard[cardIdx(r, sc)] / oppTotal : 0 });
-      }
-    }
-    const color = (d) => {
-      if (d == null) return null;
-      const t = Math.min(1, Math.abs(d) / maxD);
-      return d >= 0 ? `rgba(176, 87, 74, ${(0.12 + 0.55 * t).toFixed(2)})` : `rgba(165, 201, 162, ${(0.15 + 0.6 * t).toFixed(2)})`;
+    if (!hands.length || !Array.isArray(oppRange) || !deco.length) { clear(body, h('p', { class: 'small muted' }, 'Blockers need a decision of a solved spot.')); return; }
+    const model = blockerModel({ hands, oppRange, oppCurve: data?.players?.[opp]?.curve || [], nActions: deco.length, board: node.board });
+    if (blkAction == null || !deco.some((a) => a.index === blkAction)) blkAction = deco[0].index;
+    const act = deco.find((a) => a.index === blkAction);
+    const byCard = new Map(model.cards.map((c) => [c.card, c]));
+    if (!blkCard || !byCard.get(blkCard) || byCard.get(blkCard).onBoard || !byCard.get(blkCard).combos) blkCard = null;
+    const values = model.cards.map((c) => gridValue(c, blkShow, blkAction)).filter((v) => v != null);
+    const maxV = Math.max(1e-9, ...values.map((v) => Math.abs(v)));
+    const text = (c) => {
+      const v = gridValue(c, blkShow, blkAction);
+      if (v == null) return '';
+      return blkShow === 'ev' ? fmt.signed(v, 1) : blkShow === 'value' ? fmt.pct(v) : pts(v);
     };
+    const color = (c) => {
+      const v = gridValue(c, blkShow, blkAction);
+      if (v == null) return null;
+      const t = Math.min(1, Math.abs(v) / maxV);
+      if (blkShow === 'value') return `rgba(176, 87, 74, ${(0.08 + 0.6 * t).toFixed(2)})`;
+      // more often or more EV: red like the existing grid; less: green
+      return v >= 0 ? `rgba(176, 87, 74, ${(0.12 + 0.55 * t).toFixed(2)})` : `rgba(165, 201, 162, ${(0.15 + 0.6 * t).toFixed(2)})`;
+    };
+    const pick = (card) => { blkCard = card; drawBlockers(); };
+    const tipOf = (c) => {
+      if (c.onBoard) return `${c.card} is on the board`;
+      if (!c.mix) return `No ${node.player} combo holds ${c.card}`;
+      return `Holding ${c.card} (${fmt.combos(c.combos)} combos)\n${deco.map((a) => `${a.label} ${fmt.pct1(c.mix[a.index])} of the time (range ${fmt.pct1(model.range.mix[a.index])})`).join('\n')}\nIt removes ${fmt.pct1(c.removed)} of ${opp.toUpperCase()}'s range.`;
+    };
+    const RANKS_ = 'AKQJT98765432';
     const grid = h('div', { class: 'st-blk', role: 'table', 'aria-label': 'Blockers by card' },
       h('span', { class: 'st-blk-h' }), ['♠', '♥', '♦', '♣'].map((g, i) => h('span', { class: `st-blk-h s-${'shdc'[i]}` }, g)),
-      [...RANKS].flatMap((r, ri) => [h('span', { class: 'st-blk-h' }, r), cells.slice(ri * 4, ri * 4 + 4).map((c) => h('span', {
-        class: `st-blk-c${c.onBoard ? ' board' : ''}`, style: c.d != null ? { background: color(c.d) } : null,
-        title: c.onBoard ? `${c.card} is on the board` : c.sh ? `Holding ${c.card} (${fmt.combos(c.combos)} combos): bets or raises ${fmt.pct1(c.sh[0])} (range ${fmt.pct1(base[0])}), checks or calls ${fmt.pct1(c.sh[1])}${fold.length ? `, folds ${fmt.pct1(c.sh[2])}` : ''}. It removes ${fmt.pct1(c.removed)} of ${opp.toUpperCase()}'s range.` : `No ${node.player} combo holds ${c.card}`,
-      }, c.onBoard ? '·' : c.d == null ? '' : fmt.signed(c.d * 100, 0), h('small', null, c.onBoard ? '' : fmt.pct(c.removed))))]));
-    clear(body, grid,
-      h('p', { class: 'small faint' }, `Each card ${node.player} could hold: the big number is how much more (red) or less (green) often its combos bet or raise than the whole range, in points; the small one is the share of ${opp.toUpperCase()}'s range the card removes. Hover for the full mix.`));
+      [...RANKS_].flatMap((r, ri) => [h('span', { class: 'st-blk-h' }, r), model.cards.slice(ri * 4, ri * 4 + 4).map((c) => {
+        const el = h('span', {
+          class: `st-blk-c${c.onBoard ? ' board' : ''}${c.card === blkCard ? ' sel' : ''}`, style: !c.onBoard && c.mix ? { background: color(c) } : null,
+          title: tipOf(c), tabindex: !c.onBoard && c.mix ? 0 : null,
+        }, c.onBoard ? '·' : text(c), h('small', null, c.onBoard ? '' : c.mix ? fmt.pct(c.removed) : ''));
+        if (!c.onBoard && c.mix) {
+          el.addEventListener('click', () => pick(c.card));
+          el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(c.card); } });
+        }
+        return el;
+      })]));
+
+    const actSeg = h('div', { class: 'row st-bk-ctl' }, h('span', { class: 'small muted' }, 'Action'),
+      segmented(deco.map((a) => [String(a.index), a.label]), String(blkAction), (v) => { blkAction = Number(v); drawBlockers(); }, { label: 'Blockers action', small: true }));
+    const showSeg = h('div', { class: 'row st-bk-ctl' }, h('span', { class: 'small muted' }, 'Show'),
+      segmented([['freq', 'Frequency Δ', 'How much more or less often the combos holding the card take the action, in points'], ['ev', 'EV Δ', 'The action\'s EV for the combos holding the card minus the range\'s, in bb'], ['value', 'Blocks value', 'Share of the other range\'s value hands the card removes']],
+        blkShow, (v) => { blkShow = v; store.set('study.blkShow', v); drawBlockers(); }, { label: 'Blockers grid shows', small: true }));
+    const legend = h('div', { class: 'st-bk-key small muted' }, h('span', null, blkShow === 'value' ? 'removes less' : 'less often'), h('span', { class: 'st-bk-bar', 'aria-hidden': 'true' }), h('span', null, blkShow === 'value' ? 'removes more' : 'more often'));
+
+    // ---- the selected card's panel
+    const cardPanel = () => {
+      const c = blkCard ? byCard.get(blkCard) : null;
+      if (!c) return h('div', { class: 'st-bk-panel muted small' }, `Select a card. Range EV ${fmt.signed(model.range.ev, 2)}bb, EQ ${fmt.pct1(model.range.eq)}.`);
+      const tile = (k, v, tip) => h('div', { class: 'st-bk-tile', title: tip }, h('span', { class: 'small muted' }, k), h('b', { class: 'num' }, v));
+      const actRows = deco.map((a) => h('tr', { class: a.index === blkAction ? 'on' : '' },
+        h('td', null, h('span', { class: 'sw', style: { background: a.color } }), a.label),
+        h('td', { class: 'num' }, fmt.pct(model.range.mix[a.index])), h('td', { class: 'num' }, fmt.pct(c.mix[a.index])),
+        h('td', { class: 'num' }, pts(c.dFreq[a.index])), h('td', { class: 'num' }, evd(c.dEv[a.index]))));
+      const blockRows = c.blocks.map((b) => h('tr', null,
+        h('td', null, h('span', { class: `st-bk-g ${b.group}`, title: b.group === 'value' ? 'Value hands' : b.group === 'bluff' ? 'Bluffs and draws' : 'Showdown hands' }), b.label),
+        h('td', { class: 'num' }, fmt.pct(b.share)), h('td', { class: 'num' }, fmt.pct(b.removed))));
+      return h('div', { class: 'st-bk-panel' },
+        h('div', { class: 'st-bk-t' }, h('b', null, `Card ${c.card}`), h('span', { class: 'small muted' }, `${fmt.combos(c.combos)} combos`)),
+        h('div', { class: 'st-bk-tiles' },
+          tile('EV', `${fmt.signed(c.ev, 2)}bb`, `EV of the combos holding ${c.card}; the range ${fmt.signed(model.range.ev, 2)}bb`),
+          tile('EQ', fmt.pct1(c.eq), `Range ${fmt.pct1(model.range.eq)}`),
+          tile('EQR', c.eqr != null ? fmt.pct(c.eqr) : '–', 'EV over EQ times pot'),
+          tile('Removes', `${fmt.pct(c.valueRemoved)} / ${fmt.pct(c.bluffsRemoved)}`, 'Share of the other range\'s value hands and of its bluffs the card removes')),
+        h('table', { class: 'tbl st-bk-tbl' },
+          h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num', title: 'Share of the range' }, 'Range'), h('th', { class: 'num', title: 'Share of the combos holding the card' }, `With ${c.card}`), h('th', { class: 'num', title: 'Difference in points' }, 'Δ pts'), h('th', { class: 'num', title: 'Difference of the action\'s EV in bb' }, 'EV Δ bb'))),
+          h('tbody', null, actRows)),
+        h('div', { class: 'small muted st-bk-sub' }, `What it blocks, ${opp.toUpperCase()}'s range`),
+        h('table', { class: 'tbl st-bk-tbl' },
+          h('thead', null, h('tr', null, h('th', null, 'Hand class'), h('th', { class: 'num', title: 'Share of the range' }, 'Range'), h('th', { class: 'num', title: 'Share of the class the card removes' }, 'Removed'))),
+          h('tbody', null, blockRows)),
+        h('div', { class: 'row st-bk-tot' }, h('span', { class: 'small muted' }, 'Value removed'), h('b', { class: 'num' }, fmt.pct(c.valueRemoved)), h('span', { class: 'small muted' }, 'Bluffs removed'), h('b', { class: 'num' }, fmt.pct(c.bluffsRemoved))));
+    };
+
+    // ---- the ranking for the chosen action
+    const rankTable = (which, title) => {
+      const rows = rankCards(model, blkAction, which, 8).map((c) => h('tr', { class: c.card === blkCard ? 'on' : '', tabindex: 0, title: `Select ${c.card}` },
+        h('td', null, h('b', { class: `s-${c.card[1]}` }, `${c.card[0]}${{ s: '♠', h: '♥', d: '♦', c: '♣' }[c.card[1]]}`)),
+        h('td', { class: 'num' }, pts(c.dFreq[blkAction])), h('td', { class: 'num' }, evd(c.dEv[blkAction])),
+        h('td', { class: 'num' }, fmt.pct(c.valueRemoved)), h('td', { class: 'num' }, fmt.pct(c.bluffsRemoved))));
+      for (const tr of rows) { const card = tr.title.slice(7); tr.addEventListener('click', () => pick(card)); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(card); }); }
+      return [h('div', { class: 'small muted st-bk-sub' }, title),
+        h('table', { class: 'tbl st-bk-tbl' },
+          h('thead', null, h('tr', null, h('th', null, 'Card'), h('th', { class: 'num', title: 'Frequency change in points' }, 'Δ pts'), h('th', { class: 'num', title: 'EV change in bb' }, 'EV Δ'), h('th', { class: 'num', title: 'Value hands removed' }, 'Value'), h('th', { class: 'num', title: 'Bluffs removed' }, 'Bluffs'))),
+          h('tbody', null, rows))];
+    };
+    clear(body, actSeg, showSeg, grid, legend, cardPanel(),
+      h('div', { class: 'st-bk-rank' }, h('div', { class: 'st-bk-t' }, h('b', null, 'Ranking'), h('span', { class: 'small muted' }, `for ${act.label}`)), rankTable('blockers', 'Best blockers'), rankTable('unblockers', 'Best unblockers')));
   }
 
   let reload = null;
