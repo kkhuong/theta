@@ -608,6 +608,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     let max_active =
         a.max_active.or_else(|| save.settings["engine"]["maxactive"].as_u64().map(|m| m as usize)).unwrap_or(n).clamp(2, n);
     let options = McOptions {
+        device: None,
         iterations: a.iterations.unwrap_or(1_000_000),
         threads: a.threads,
         memory_mb: None,

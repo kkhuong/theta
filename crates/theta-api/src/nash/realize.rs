@@ -159,6 +159,7 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         nodelocks_in_rounds: _, // through `nodelocked_rounds` below
     } = r;
     let McOptions {
+        device: _, // the GPU refuses a hand with realization, so the rounds are the CPU's
         iterations,
         threads,
         sampling,

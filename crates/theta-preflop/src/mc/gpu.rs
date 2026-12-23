@@ -11,6 +11,32 @@ const MAX_BATCH: u64 = 16_384;
 /// Deals of the first batch: later ones grow with the deals already done (`done / 32`).
 const MIN_BATCH: u64 = 1024;
 
+/// The solver's GPU state ([`McSolver::use_gpu`]).
+pub struct GpuPath {
+    plan: std::sync::Arc<Plan>,
+    strict: bool,
+    /// A GPU launch failed during the run and the rest ran on the CPU: why.
+    failure: Option<String>,
+    /// What ran, as the device named itself on the last launch.
+    device: String,
+    /// Deals the GPU ran.
+    deals: u64,
+}
+
+impl GpuPath {
+    pub fn failure(&self) -> Option<&str> {
+        self.failure.as_deref()
+    }
+
+    pub fn device(&self) -> &str {
+        &self.device
+    }
+
+    pub fn deals(&self) -> u64 {
+        self.deals
+    }
+}
+
 /// What a GPU run did.
 #[derive(Clone, Debug, Default)]
 pub struct GpuRun {
@@ -20,6 +46,10 @@ pub struct GpuRun {
     pub entries: u64,
     /// Batches rerun with a bigger log.
     pub regrown: u64,
+    /// Seconds in the snapshot, on the device (launch, wait, read back) and in sorting and applying the log.
+    pub snapshot_s: f64,
+    pub device_s: f64,
+    pub apply_s: f64,
 }
 
 pub fn max_batch() -> u64 {
@@ -77,6 +107,71 @@ impl McSolver {
             }
         }
         None
+    }
+
+    /// The device class of this hand (`preflop.mc/<players>/preflop/<size>/<payoff>/none/f32+tree=<pushfold|raise>`): the
+    /// size from the tree's memory, `tree` pushfold when every decision has two actions.
+    pub fn gpu_class(&self) -> theta_runtime::device::Class {
+        let tournament = !matches!(self.valuation.model, crate::nash::EquityModel::ChipEv { .. });
+        let push = self.nodes.iter().filter_map(Node::decision).all(|d| d.children.len() <= 2);
+        g::class(self.setup.players(), self.allocated_bytes(), tournament).with_extra(&format!("tree={}", if push { "pushfold" } else { "raise" }))
+    }
+
+    /// The deals of this hand from now on on the GPU (the decision is the caller's: `mc_gpu::decide`). `strict`
+    /// (`gpu_only`): a GPU failure is then an error; otherwise the run goes on on the CPU from the failed batch
+    /// ([`GpuPath::failure`] says why). Errors: the GPU refuses this hand (HRC's mode, what [`Self::gpu_refusal`] says), no
+    /// device, no kernel in this build.
+    pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
+        let refuse = |why: String| format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED);
+        if let Some(why) = g::refusal(self.setup.compat) {
+            return Err(refuse(why));
+        }
+        if let Some(why) = self.gpu_refusal() {
+            return Err(refuse(format!("this hand is outside the kernel: {why}")));
+        }
+        g::ready().map_err(refuse)?;
+        let plan = std::sync::Arc::new(self.gpu_plan()?);
+        self.gpu = Some(Box::new(GpuPath { plan, strict, failure: None, device: String::new(), deals: 0 }));
+        Ok(())
+    }
+
+    /// The GPU state (`None`: the deals run on the CPU).
+    pub fn gpu(&self) -> Option<&GpuPath> {
+        self.gpu.as_deref()
+    }
+
+    /// Samples `deals` as the call's device says: on the GPU after [`Self::use_gpu`] (the thread's device), else as
+    /// [`Self::run`] (one thread) or [`Self::run_parallel`]. A GPU failure: an error when strict; otherwise the deals the
+    /// GPU did stay, the rest and every later call run on the CPU, and [`GpuPath::failure`] says why.
+    pub fn sample_deals(&mut self, deals: u64, threads: usize, seed: u64) -> Result<(), String> {
+        let mut left = deals;
+        if let Some(path) = self.gpu.as_ref().filter(|g| g.failure.is_none()) {
+            let (plan, strict) = (path.plan.clone(), path.strict);
+            let mut ran = GpuRun::default();
+            let mut name = String::new();
+            let result = g::with_backend(|b| {
+                name = b.name();
+                let (run, result) = self.run_gpu_partial(b, &plan, deals, seed);
+                ran = run;
+                result
+            });
+            left -= ran.deals;
+            let path = self.gpu.as_mut().expect("set above");
+            path.deals += ran.deals;
+            path.device = name;
+            if let Err(e) = result {
+                if strict {
+                    return Err(e);
+                }
+                path.failure = Some(e);
+            }
+        }
+        match (left, threads) {
+            (0, _) => {}
+            (n, 1) => self.run(n),
+            (n, t) => self.run_parallel(n, t, seed),
+        }
+        Ok(())
     }
 
     /// The kernel's plan for this tree, checked ([`Plan::check`]); errors name what the GPU refuses.
@@ -241,6 +336,18 @@ impl McSolver {
         deals: u64,
         seed: u64,
     ) -> Result<GpuRun, String> {
+        let (run, result) = self.run_gpu_partial(backend, plan, deals, seed);
+        result.map(|()| run)
+    }
+
+    /// [`Self::run_gpu`] that also says how far it got when it fails.
+    pub fn run_gpu_partial(
+        &mut self,
+        backend: &mut dyn Backend,
+        plan: &Plan,
+        deals: u64,
+        seed: u64,
+    ) -> (GpuRun, Result<(), String>) {
         let first = self
             .nodes
             .iter()
@@ -261,7 +368,9 @@ impl McSolver {
                 .clamp(MIN_BATCH.min(cap), cap)
                 .min(deals - run.deals);
             let key = keys.next_long();
+            let t0 = std::time::Instant::now();
             let snap = self.gpu_snapshot(plan);
+            run.snapshot_s += t0.elapsed().as_secs_f64();
             let mut capacity = (batch * 16).min(batch * decisions).max(64);
             let out = loop {
                 let launch = Launch {
@@ -269,8 +378,12 @@ impl McSolver {
                     deals: batch as u32,
                     capacity: capacity as u32,
                 };
+                let t1 = std::time::Instant::now();
                 let out = match backend.run(plan, &snap, &launch) {
-                    Ok(out) => out,
+                    Ok(out) => {
+                        run.device_s += t1.elapsed().as_secs_f64();
+                        out
+                    }
                     Err(e) => {
                         result = Err(e);
                         break None;
@@ -291,6 +404,7 @@ impl McSolver {
                 break Some(out);
             };
             let Some(out) = out else { break };
+            let t2 = std::time::Instant::now();
             let order = g::canonical(plan, &out);
             run.entries += self.gpu_apply(plan, &out, &order, key ^ 0x0061_7070_6c79);
             for deal in 0..batch as usize {
@@ -298,10 +412,11 @@ impl McSolver {
                     *sum += out.ev[deal * plan.seats + seat] as f64;
                 }
             }
+            run.apply_s += t2.elapsed().as_secs_f64();
             run.deals += batch;
             run.batches += 1;
         }
         self.iterations += run.deals;
-        result.map(|()| run)
+        (run, result)
     }
 }

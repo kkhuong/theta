@@ -371,9 +371,6 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         return Err("betting after the flop needs the monte_carlo engine".into());
     }
     if a.engine == EngineArg::MonteCarlo {
-        if a.device.as_deref().is_some_and(|d| d != "auto" && d != "cpu") {
-            return Err("device: the monte_carlo engine runs on the CPU (the GPU runs the enumerated engine's three-way updates)".into());
-        }
         if a.bunching == Some(BunchingArg::None) {
             return Err("bunching: the monte_carlo engine deals every seat a hand, so the bunching effect is always in; \"none\" is for the enumerated engine".into());
         }
@@ -390,6 +387,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
             return Err("plots need the enumerated engine; HRC has them for enumerated hands only".into());
         }
         let options = McOptions {
+            device: a.device.clone(),
             iterations: a.iterations.unwrap_or(1_000_000) as u64,
             threads: a.threads,
             memory_mb: a.memory_mb,

@@ -75,6 +75,7 @@ impl LoadArgs {
     /// Takes what it needs: the sampling, the reset and the runout stay.
     pub(super) fn options(&mut self, pre_hand: Vec<f64>) -> Result<McOptions, String> {
         Ok(McOptions {
+            device: None,
             iterations: self.iterations,
             threads: self.threads,
             memory_mb: None,

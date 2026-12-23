@@ -3,6 +3,8 @@
 use super::*;
 
 pub(super) struct McOptions {
+    /// `device`: auto, cpu, gpu, gpu_only (the deals on the GPU: class `preflop.mc`).
+    pub(super) device: Option<String>,
     pub(super) iterations: u64,
     pub(super) threads: usize,
     /// Refuse a tree above this many MB ([`theta_preflop::resources::check_memory`]).
@@ -765,13 +767,42 @@ impl McOptions {
 /// (`results/mc_cache_2026-12-14.md`); HRC mode always plays one.
 pub(crate) const DEFAULT_RUNOUTS: u32 = 8;
 
-/// Deals `deals` hands as the call's sampling does (its threads and seed).
-fn mc_sample(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64) {
-    match a.threads {
-        _ if deals == 0 => {}
-        1 => solver.run(deals),
-        t => solver.run_parallel(deals, theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t), a.seed),
+/// Deals `deals` hands as the call's sampling does (its threads and seed): on the GPU when the call's device decision
+/// chose it ([`choose_device`]), else on the CPU.
+fn mc_sample(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64) -> Result<(), String> {
+    if deals == 0 {
+        return Ok(());
     }
+    let threads = match a.threads {
+        1 => 1,
+        t => theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t),
+    };
+    solver.sample_deals(deals, threads, a.seed)
+}
+
+/// The device of a Monte Carlo run (class `preflop.mc`: the sampled deals, walks and regret updates' arithmetic on the GPU, the
+/// updates applied by the CPU engine's own store): the shared decision with theta-preflop's refusals. Kept on the solver for
+/// the answer's `run` block, which is written when the device was asked for, the GPU takes part, or the decision has a note
+/// or a warning. Not for a hand that was already sampled (a loaded file keeps the CPU: its counters were made there).
+pub(super) fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
+    use theta_preflop::mc_gpu;
+    let requested = theta_runtime::device::requested(a.device.as_deref());
+    let class = solver.gpu_class();
+    let d = mc_gpu::decide(&requested, &class, solver.setup.compat, solver.gpu_refusal())?;
+    if d.choice.uses_gpu() {
+        solver.use_gpu(d.strict)?;
+    }
+    let mut run = theta_runtime::device::RunDevice::of(&d);
+    if d.choice.uses_gpu() {
+        run.gpu_kernel = Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "metal-mc" } else { "cubecl-mc" }.into());
+    }
+    if let Some(w) = &run.device_warning {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| eprintln!("theta: {w}"));
+    }
+    let shown = requested != "auto" || d.choice.uses_gpu() || run.device_note.is_some() || run.device_warning.is_some();
+    solver.run_device = shown.then_some(run);
+    Ok(())
 }
 
 /// The call's nodelocks: `lock_after` deals, then the frequency locks and the locks, then `reset`. Nothing without a
@@ -781,7 +812,7 @@ pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McS
     if a.locks.is_empty() && a.frequency_locks.is_empty() {
         return Ok(());
     }
-    mc_sample(a, solver, a.lock_after);
+    mc_sample(a, solver, a.lock_after)?;
     for lock in &a.frequency_locks {
         apply_frequency_lock(solver, lock)?;
     }
@@ -814,13 +845,29 @@ pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::
 /// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again.
 fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool) -> Result<Sampled, String> {
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
-    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| mc_sample(a, solver, deals);
+    // The device is decided once, before the first deal; a loaded or already sampled hand stays as it is.
+    if solver.iterations == 0 && solver.gpu().is_none() && solver.run_device.is_none() {
+        choose_device(a, solver)?;
+    }
+    // The closures the branch and step code take cannot fail: the first failure (a strict GPU run's) is kept and ends the
+    // call after them.
+    let failed = std::cell::RefCell::new(None::<String>);
+    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| {
+        if failed.borrow().is_none() {
+            if let Err(e) = mc_sample(a, solver, deals) {
+                *failed.borrow_mut() = Some(e);
+            }
+        }
+    };
     if !nodelocks_on {
         apply_nodelocks(a, &mut *solver)?;
     }
     let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
+    if let Some(e) = failed.take() {
+        return Err(e);
+    }
     if let Some(path) = &a.more.save_viewer {
         theta_save::Save::of_solver(&*solver, settings.clone())?.viewer().write_file(path)?;
     }
@@ -933,6 +980,15 @@ pub(super) fn report_monte_carlo(
     }
     if cancelled {
         value["cancelled"] = json!(true);
+    }
+    if let Some(mut run) = solver.run_device.clone() {
+        if let Some(g) = solver.gpu() {
+            if let Some(why) = g.failure() {
+                run.gpu_failure = Some(json!({"device": "gpu", "error": why}));
+                run.device = "cpu".into();
+            }
+        }
+        value["run"] = run.to_json();
     }
     if let Some(view) = view {
         value["board"] = json!(Board { streets: view.boards.clone() }.to_string_by_street());

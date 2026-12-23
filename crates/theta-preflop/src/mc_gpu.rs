@@ -364,6 +364,27 @@ pub fn backend() -> Result<Box<dyn Backend>, String> {
     Err("this build has no preflop Monte Carlo GPU kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into())
 }
 
+thread_local! {
+    /// The calling thread's device, made on its first launch and kept (Metal's objects are not `Send`; CubeCL's client is
+    /// the process's one). A failed launch drops it: a fresh one next time.
+    static BACKEND: std::cell::RefCell<Option<Box<dyn Backend>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `f` on the calling thread's device ([`backend`], made on first use).
+pub fn with_backend<R>(f: impl FnOnce(&mut dyn Backend) -> Result<R, String>) -> Result<R, String> {
+    BACKEND.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(backend()?);
+        }
+        let r = f(slot.as_mut().expect("made above").as_mut());
+        if r.is_err() {
+            *slot = None;
+        }
+        r
+    })
+}
+
 /// Whether this build and machine have a device for the kernel.
 pub fn ready() -> Result<(), String> {
     backend().map(|_| ())
