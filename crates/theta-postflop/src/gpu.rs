@@ -110,19 +110,26 @@ kernel void down(constant Params &p [[buffer(0)]], device const uint *kind [[buf
     uint q = p.only < 2 ? p.only : gid.x / p.maxh, h = gid.x % p.maxh;
     uint u = parent[v];
     // A terminal below a decision reads its reach from the parent (`term`, `term2`).
-    if (q > 1 || h >= nh(p, q) || (kind[v] >= FOLD && kind[u] == ACTION)) return;
-    float r = reach[roff(p, rslot[u], q) + h];
-    if (kind[u] == ACTION) {
-        if (player[u] == q) r *= strat[soff[u] + edge[v] * nh(p, q) + h];
-    } else {
-        uint c = card[v];
-        uint hc = hands[(q == 0 ? 0 : p.n0) + h];
-        if ((hc & 255) == c || (hc >> 8) == c) r = 0.0f;
+    if (q > 1 || (kind[v] >= FOLD && kind[u] == ACTION)) return;
+    float r = 0.0f;
+    if (h < nh(p, q)) {
+        r = reach[roff(p, rslot[u], q) + h];
+        if (kind[u] == ACTION) {
+            if (player[u] == q) r *= strat[soff[u] + edge[v] * nh(p, q) + h];
+        } else {
+            uint c = card[v];
+            uint hc = hands[(q == 0 ? 0 : p.n0) + h];
+            if ((hc & 255) == c || (hc >> 8) == c) r = 0.0f;
+        }
+        reach[roff(p, rslot[v], q) + h] = r;
     }
-    reach[roff(p, rslot[v], q) + h] = r;
-    // The traverser's opponent reaches the node with some hand: stamped for this pass (`up` updates the traverser's
-    // decisions below stamped nodes only, as the CPU's walk, which returns at a node no opponent hand reaches).
-    if (q != p.trav && r != 0.0f) atomic_store_explicit(&alive[v], p.stamp, memory_order_relaxed);
+    // Some player reaches the node with some hand: stamped for this pass (`up` updates the traverser's decisions
+    // below stamped nodes only, as the CPU's walk, which returns at a node neither player reaches; without opponent
+    // reach the values are 0 but the traverser's decisions below still learn: results/b200_stall_2026-12-23). With
+    // `only` the other player's row is still current (its strategies did not change) and nobody writes it here.
+    uint o = 1 - q;
+    bool some = r != 0.0f || (p.only < 2 && h < nh(p, o) && reach[roff(p, rslot[v], o) + h] != 0.0f);
+    if (some) atomic_store_explicit(&alive[v], p.stamp, memory_order_relaxed);
 }
 
 // Terminal values of the traverser: CHUNKS threads per terminal. Each runs the CPU's sequential
