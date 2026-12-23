@@ -252,21 +252,8 @@ pub(super) fn flop_classes(s: &mut Session) -> Result<(), String> {
     Ok(())
 }
 
-/// The preflop paths' classes (GPU everywhere plan item 9): `preflop.mc/*`, `preflop.nash/*`, `preflop.fgs/*` are the
-/// CPU, not measured (there is no preflop GPU kernel yet). Written so the file carries every path; a kernel's
-/// measurement replaces them with per-class values.
-pub(super) fn preflop_classes(s: &mut Session) {
-    let mut table = Map::new();
-    let mut detail = Map::new();
-    for path in theta_runtime::device::PREFLOP_PATHS {
-        table.insert(format!("{path}/*"), json!("cpu"));
-        detail.insert(format!("{path}/*"), json!({"choice": "cpu", "note": format!("not measured: {}", theta_runtime::device::PREFLOP_NO_KERNEL)}));
-    }
-    merge(s, "device", table, Map::new(), detail);
-}
-
 /// A note on the device table's entry (kept beside its other notes).
-fn note(s: &mut Session, why: &str) {
+pub(super) fn note(s: &mut Session, why: &str) {
     let e = s.knobs.entry("device").or_insert_with(|| json!({"value": null}));
     let mut notes: Vec<Value> = e.get("notes").and_then(Value::as_array).cloned().unwrap_or_default();
     notes.push(json!(why));
@@ -275,7 +262,7 @@ fn note(s: &mut Session, why: &str) {
 
 /// Adds measured classes to the device table (`value`, `costs`, `classes`) and keeps the table in force for what is
 /// measured later.
-fn merge(s: &mut Session, knob: &str, table: Map<String, Value>, costs: Map<String, Value>, detail: Map<String, Value>) {
+pub(super) fn merge(s: &mut Session, knob: &str, table: Map<String, Value>, costs: Map<String, Value>, detail: Map<String, Value>) {
     if table.is_empty() {
         return;
     }

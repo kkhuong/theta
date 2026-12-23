@@ -4392,6 +4392,9 @@ dependencies = [
  "crc32fast",
  "libm",
  "memmap2",
+ "objc2",
+ "objc2-foundation",
+ "objc2-metal",
  "rayon",
  "serde",
  "serde_json",
@@ -4408,6 +4411,8 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "libm",
+ "objc2",
+ "objc2-metal",
  "serde_json",
 ]
 
