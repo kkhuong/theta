@@ -1744,7 +1744,10 @@ fn combine_for_other_player(children: &[&HandEvs], check: Outweigh, path: &str) 
 }
 
 /// `qY.a(qW[])`.
-fn combine_totals(children: &[WeightedEv]) -> Result<WeightedEv, String> {
+/// `check`: as [`combine_for_other_player`]'s, on the totals (strict: 1e-5 absolute). With the bunching effect a
+/// two-way showdown's total is its joint weight under the folders' conditioning, which need not add up with its
+/// siblings' exactly either.
+fn combine_totals(children: &[WeightedEv], check: Outweigh) -> Result<WeightedEv, String> {
     let first = children[0];
     let (mut sum, mut weight) = (0.0, 0.0);
     for child in &children[1..] {
@@ -1755,8 +1758,13 @@ fn combine_totals(children: &[WeightedEv]) -> Result<WeightedEv, String> {
     }
     let excess = weight - first.weight;
     if excess > 0.0 {
+        let allowed = match check {
+            Outweigh::Strict => 1e-5,
+            Outweigh::Loose(fraction) => 1e-5 + fraction * first.weight.abs(),
+            Outweigh::Off => f64::INFINITY,
+        };
         ensure!(
-            !(excess > 1e-5 || weight < -EPS || first.weight < -EPS),
+            !(excess > allowed || weight < -EPS || first.weight < -EPS),
             "children outweigh the node: {weight} > {}",
             first.weight
         );
@@ -2316,7 +2324,7 @@ impl Solver {
             NodeKind::Decision(d) => {
                 let children: Result<Vec<WeightedEv>, String> =
                     d.children.iter().map(|&c| self.total_ev(c, player)).collect();
-                combine_totals(&children?)
+                combine_totals(&children?, Outweigh::of(self.bunching))
             }
         }
     }
@@ -2334,7 +2342,7 @@ impl Solver {
             NodeKind::Decision(d) => {
                 let children: Result<Vec<WeightedEv>, String> =
                     d.children.iter().map(|&c| self.best_response_ev(c, player)).collect();
-                combine_totals(&children?)
+                combine_totals(&children?, Outweigh::of(self.bunching))
             }
         }
     }
