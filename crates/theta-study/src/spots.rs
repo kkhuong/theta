@@ -622,6 +622,8 @@ struct SolveArgs {
     #[serde(default)]
     check_every: Option<u64>,
     #[serde(default)]
+    check_timing: Option<String>,
+    #[serde(default)]
     threads: Option<u32>,
     #[serde(default)]
     memory_mb: Option<f64>,
@@ -810,6 +812,7 @@ pub fn solve_schema() -> Value {
             "accuracy": {"type": "number", "description": "Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
             "max_iterations": {"type": "integer", "description": "Stop after this many iterations. Default: 2000 on a flop, 1200 on a turn or a river."},
             "check_every": {"type": "integer", "description": "Measure exploitability every this many iterations (default: adaptive, 10 to 50)."},
+            "check_timing": {"type": "string", "enum": ["predict", "fixed"], "description": "Without check_every: predict (the default, else THETA_CHECK_TIMING) leaves out the checks before the target the exploitability trend predicts (the same stopping check or a later one, never an earlier one); fixed checks after every chunk of a quarter of the iterations, 10 to 50 (as before 2026-12-22)."},
             "threads": {"type": "integer", "description": "Solver threads; 0 or absent: THETA_THREADS, else every core."},
             "memory_mb": {"type": "number", "description": "Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else the memory available (without swapping) when the tree is built)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, memory_parts {rows, metadata, tables, scratch, base}, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
@@ -1215,7 +1218,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         return Ok((spot, json!({"estimate": estimate})));
     }
     let head_start = head_start(&spot, handle_hint);
-    let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, time_limit, start_at: 0, spike_guard: a.spike_guard, spike_grace: a.spike_grace, settle: a.settle.clone() };
+    let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, check_timing: a.check_timing.clone(), time_limit, start_at: 0, spike_guard: a.spike_guard, spike_grace: a.spike_grace, settle: a.settle.clone() };
     let mut run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
     if !head_start.is_null() {
         run["head_start"] = head_start;
@@ -1338,6 +1341,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "spike_guard", json!(a.spike_guard));
     opt(m, "spike_grace", json!(a.spike_grace));
     opt(m, "settle", json!(a.settle));
+    opt(m, "check_timing", json!(a.check_timing));
     v
 }
 
@@ -1347,7 +1351,8 @@ fn run_solver(spot: &mut Spot, accuracy: f64, max: u64, check_every: Option<u64>
     // The spike guard as the spot's solve set it.
     let (spike_guard, spike_grace) = crate::spike_guard::args_of(&spot.spec);
     let settle = crate::settle::arg_of(&spot.spec);
-    run_solver_with(spot, &RunLimits { accuracy, max, check_every, time_limit: None, start_at: 0, spike_guard, spike_grace, settle }, handle, None)
+    let check_timing = spot.spec.get("check_timing").and_then(Value::as_str).map(str::to_string);
+    run_solver_with(spot, &RunLimits { accuracy, max, check_every, check_timing, time_limit: None, start_at: 0, spike_guard, spike_grace, settle }, handle, None)
 }
 
 /// When a run stops: at `accuracy` % of the pot, after `max` iterations (counted from `start_at`), or after
@@ -1357,6 +1362,8 @@ struct RunLimits {
     accuracy: f64,
     max: u64,
     check_every: Option<u64>,
+    /// `check_timing` ("predict" / "fixed"; None: THETA_CHECK_TIMING, else predict).
+    check_timing: Option<String>,
     time_limit: Option<f64>,
     start_at: u64,
     /// `spike_guard` / `spike_grace` (crate::spike_guard; None: the default of the spot's mode).
@@ -1491,7 +1498,7 @@ fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, 
         return Err(format!("{}{device}: the GPU failed during the solve: {why}", device::DEVICE_REFUSED));
     }
     let lost = started.elapsed();
-    let again = RunLimits { start_at: 0, time_limit: limits.time_limit.map(|t| (t - lost.as_secs_f64()).max(0.0)), settle: limits.settle.clone(), ..*limits };
+    let again = RunLimits { start_at: 0, time_limit: limits.time_limit.map(|t| (t - lost.as_secs_f64()).max(0.0)), settle: limits.settle.clone(), check_timing: limits.check_timing.clone(), ..*limits };
     let note = format!("the GPU failed during the solve ({why}); solved again from the start on the CPU");
     let mut run = match run_solver_loop(spot, &again, handle, memory, Some(note)) {
         Ok(run) => run,
@@ -1507,8 +1514,9 @@ fn after_gpu_failure(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, 
 /// `gpu_failed`: the note of a solve the GPU failed before; this one runs on the CPU.
 fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>, gpu_failed: Option<String>) -> Result<Value, Stopped> {
     use theta_postflop::convergence::{Ending, Guard, Limit, State};
+    use theta_postflop::check_timing::{CheckPlan, CheckTiming};
     use theta_postflop::settle::Settle;
-    let RunLimits { accuracy, max, check_every, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
+    let RunLimits { accuracy, max, check_every, ref check_timing, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
     let control = theta_runtime::control::current();
     // Whether another solve of this process overlaps this one (device::observe_solve learns only from lone solves).
     let ticket = device::SolveTicket::start();
@@ -1527,6 +1535,19 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     // The settled-root check (crate::settle): the target counts only once the first decisions' frequencies settled.
     let mut settle = Settle::new(crate::settle::config(settle.as_ref(), last_iterate)?);
     let tracked: Vec<String> = if settle.on() { tracked_decisions(spot, settle.config.early) } else { vec![] };
+    // When to check (theta_postflop::check_timing): the plain spacing stays the grid of chunks; the plan leaves out
+    // grid points before the predicted target. A call's own `check_every` and the settled-root check (its window
+    // needs the checks) keep every grid point; `check_timing: "fixed"` (or THETA_CHECK_TIMING=fixed) forces it.
+    let own_spacing = check_every.filter(|&c| c > 0);
+    let timing = match check_timing.as_deref() {
+        Some(v) => CheckTiming::parse(Some(v)).map_err(|_| format!("check_timing \"{v}\": predict or fixed"))?,
+        None => CheckTiming::from_env()?,
+    };
+    let timing = if own_spacing.is_some() || settle.on() { CheckTiming::Fixed } else { timing };
+    let mut plan = CheckPlan::new(timing, accuracy.max(0.0));
+    let grid = |done: u64| own_spacing.unwrap_or_else(|| (done / 4).clamp(10, 50));
+    // Iterations past the last check (the results are then those of the last check).
+    let mut stale = false;
     let mut stopped_early = false;
     let mut target_at: Option<u64> = None;
     // Per check: [iterations, ms since the start, ms spent iterating (the checks' exploitability walks left out)].
@@ -1591,7 +1612,15 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
                 break;
             }
         }
-        let chunk = guard.spacing(check_every.filter(|&c| c > 0).unwrap_or_else(|| (done / 4).clamp(10, 50))).min(cap - done);
+        let chunk = guard.spacing(grid(done)).min(cap - done);
+        let after = done + chunk;
+        // The spike guard needs dense checks before a limit: the last quarter of the iteration or the time limit.
+        if guard.config.on && (after.saturating_mul(4) >= cap.saturating_mul(3) || clock.is_some_and(|t| started.elapsed().as_secs_f64() >= 0.75 * t)) {
+            plan.dense();
+        }
+        // A check at the limit, while the guard extends, and where the plan says (a cancel or the clock running out
+        // during the chunk also make it one, below).
+        let planned = after >= cap || guard.extending() || plan.due(after, after + guard.spacing(grid(after)));
         if est.is_none() {
             // The estimate is in the first progress report, before any iteration.
             est = memory.clone();
@@ -1601,7 +1630,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         let step = if let Some(b) = both.as_mut() {
             spot.engine.both_iterate(b, chunk)
         } else if let Some(g) = gpu.as_mut() {
-            spot.engine.gpu_iterate(g, chunk)
+            spot.engine.gpu_iterate(g, chunk, planned)
         } else if spot.fast {
             spot.engine.fast_iterate(chunk, spot.threads)
         } else {
@@ -1613,6 +1642,21 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         } else {
             step?;
         }
+        let check = planned || control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) || clock.is_some_and(|t| started.elapsed().as_secs_f64() >= t);
+        if !check {
+            // Not a check: the next chunk (the progress report keeps the last check's numbers).
+            done = after;
+            stale = true;
+            report(done, cap, &results, false, false, &est, &guard, &settle, None);
+            continue;
+        }
+        if !planned {
+            // The GPU's rows into the game for the check (the chunk left them on the GPU; both syncs every chunk).
+            if let Some(g) = gpu.as_mut() {
+                spot.engine.gpu_sync(g).map_err(Stopped::GpuFailed)?;
+            }
+        }
+        stale = false;
         results = spot_results(spot)?;
         // The CPU's own check of the strategy the GPU left: a number, or the rows hold something that is none.
         if (gpu.is_some() || both.is_some()) && !(results.exploitability.is_finite() && results.ev.iter().all(|x| x.is_finite())) {
@@ -1621,8 +1665,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         // Once per check: a NaN or an infinity ends the solve with an error, never with a result.
         let v = [results.ev[0], results.ev[1], results.mes[0], results.mes[1], results.exploitability, spot.gaps[0], spot.gaps[1]];
         theta_runtime::gains::all_finite("a root value (EVs, best responses, exploitability, gains)", &v)?;
-        done += chunk;
+        done = after;
         let state = guard.record(done, results.exploitability / scale * 100.0);
+        plan.measured(guard.checks(), guard.spacing(grid(done)));
         timeline.push(json!([done, (started.elapsed().as_secs_f64() * 1000.0).round(), iterate_ms.round()]));
         if settle.on() {
             let freqs = tracked.iter().map(|p| decision_frequencies(spot, p)).collect();
@@ -1653,6 +1698,10 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     let both_info = both.as_ref().map(device::both_info);
     if let Some(b) = both.take() {
         spot.engine.both_finish(b).map_err(Stopped::GpuFailed)?;
+    }
+    if stale {
+        // Stopped between checks (a cancel just after a chunk): the answer's numbers are those of its strategy.
+        results = spot_results(spot)?;
     }
     let gr = guard.finish(done, started.elapsed().as_secs_f64(), cancelled);
     let warning = gr.warning.as_ref().map(crate::spike_guard::warning_json);
@@ -1931,6 +1980,7 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
         accuracy,
         max: a.max_iterations.unwrap_or(crate::mode::default_max_iterations(crate::mode::board_cards(&a.board))),
         check_every: a.check_every,
+        check_timing: a.check_timing.clone(),
         time_limit: a.time_limit.filter(|t| *t > 0.0),
         start_at: b.done,
         spike_guard: a.spike_guard,

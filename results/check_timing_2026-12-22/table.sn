@@ -1,0 +1,20 @@
+#!/usr/bin/env snake
+# Before/after table from ab.jsonl (README): per case the fixed and predict runs side by side (the median wall of
+# repeats), checks, stopping iteration, final exploitability, and the loop's time outside iterating per check.
+#   snake table.sn ab.jsonl
+import json, statistics, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+cases = {}
+for r in rows:
+    cases.setdefault((r["spot"], r["target_pct"], r["path"]), {}).setdefault(r["timing"], []).append(r)
+print("| spot | target % | path | wall s fixed → predict | change | checks | stop iteration | final expl. % | ms per check (fixed) |")
+print("|---|---|---|---|---|---|---|---|---|")
+for (spot, tg, path), d in cases.items():
+    if "fixed" not in d or "predict" not in d:
+        continue
+    f, p = d["fixed"], d["predict"]
+    wf, wp = statistics.median(x["wall_s"] for x in f), statistics.median(x["wall_s"] for x in p)
+    f0, p0 = f[-1], p[-1]
+    per = statistics.median(x["rest_ms"] / max(x["checks"], 1) for x in f)
+    n = f"{len(f)}+{len(p)}" if len(f) > 1 or len(p) > 1 else ""
+    print(f"| {spot} | {tg} | {path} | {wf:.2f} → {wp:.2f}{' (' + n + ' runs)' if n else ''} | {100 * (wp / wf - 1):+.0f} % | {f0['checks']} → {p0['checks']} | {f0['iterations']} → {p0['iterations']} | {f0['exploitability_pct']:.4f} → {p0['exploitability_pct']:.4f} | {per:.0f} |")
