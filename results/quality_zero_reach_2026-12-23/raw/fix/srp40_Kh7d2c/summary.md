@@ -1,0 +1,7 @@
+# Quality suite run
+
+platform macos-aarch64, timing noisy, repeats 1, threads 4
+
+| spot | group | exploitability | iterations | solve s (median) | spread | peak MB |
+|---|---|---|---|---|---|---|
+| srp40_Kh7d2c | srp40 | 0.4033 | 150.0 | 205.27 | - | 1644 |
