@@ -66,6 +66,13 @@ let msg = null;
 try { M.requestOf({ ...form, model: 'icm' }, st); } catch (e) { msg = e.message; }
 eq('request: icm refused', /chip EV/.test(msg), true);
 eq('state: streets before the board are dropped', M.cleanState({ streets: ['flop', 'turn'] }, 'Ks7d2cJh').streets, ['turn']);
+const run = { preset: 'gtow_hu_60_3bp', menu: { bets: ['b33', 'b66'], raises: ['r50'] } };
+const preset = { ...M.defaultState('Ks9s4d2c7h'), preset: 'gtow_hu_60_3bp' };
+eq('menu: a preset shows every size of its own run', M.menuOf(preset, run), { bets: [33, 66], raises: [50] });
+eq('menu: unknown before its run', M.menuOf({ ...preset, preset: 'gtow_simple' }, run), null);
+eq('menu: Theta shows its own list', M.menuOf({ ...preset, preset: 'theta' }, run), { bets: M.THETA_BETS, raises: M.THETA_RAISES });
+eq('menu: a size without a fixed chip gets one', M.chipsOf(M.RAISE_MENU, [50]), [33, 50, 55, 75, 83, 100, 120, 150]);
+eq('state: a custom menu keeps such a size', M.cleanState({ custom: true, preset: 'custom', bets: [66, 33], raises: [50, 'x'] }).raises, [50]);
 const neg = M.buildResult({ chosen: [], ev_lost: { oop_bb: -0.0004, ip_bb: -0.098, oop_pct_pot: -0.02, ip_pct_pot: -0.49 } }, {}).players;
 eq('a gain reads with the minus sign, and no minus zero', neg.map((x) => [x.lost, x.lostPot]), [['0bb', '0.0%'], ['−0.098bb', '−0.5%']]);
 eq('state: max sizes clamped', [M.cleanState({ maxBets: 9, maxRaises: 0 }).maxBets, M.cleanState({ maxBets: 9, maxRaises: 0 }).maxRaises], [3, 1]);

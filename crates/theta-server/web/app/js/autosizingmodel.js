@@ -5,6 +5,7 @@
 //   PRESETS, BET_MENU, RAISE_MENU          the preset list (operation preset + pot_type) and the size chips
 //   defaultState(board)                    the screen's settings on a fresh page
 //   requestOf(form, state, limits)         { spot, ...settings } for the operation, or throws a short message
+//   menuOf(state, run), chipsOf(fixed, sizes)   the sizes the menu shows, and the chips to draw
 //   sizeKey(label), sizeText(label)        "b75" / "allin" as the operation writes them, as the screen does ("All-in")
 //   buildResult(result, ctx)               the operation's JSON as the screen draws it: stat strip, chosen sizes table
 //                                          (rows with chips and range bar), dropped sizes, EV by player, facts, gaps
@@ -68,9 +69,10 @@ export function cleanState(saved, board = '') {
   s.streets = STREETS.filter((x, i) => i >= first && (s.streets || []).includes(x));
   if (!s.streets.length) s.streets = [STREETS[first]];
   if (!PRESETS.some((p) => p.id === s.preset)) s.preset = 'theta';
-  const keep = (list, menu) => (Array.isArray(list) ? menu.filter((x) => list.includes(x)) : []);
-  s.bets = keep(s.bets, BET_MENU);
-  s.raises = keep(s.raises, RAISE_MENU);
+  // Any plain size, not only the chips' own: a preset's menu turned custom can hold others (b66, r50).
+  const keep = (list) => (Array.isArray(list) ? [...new Set(list.filter((x) => Number.isFinite(x) && x > 0 && x <= 1000))].sort((a, b) => a - b) : []);
+  s.bets = keep(s.bets);
+  s.raises = keep(s.raises);
   const n = (x, fallback) => Math.min(3, Math.max(1, Math.round(Number(x)) || fallback));
   s.maxBets = n(s.maxBets, 2);
   s.maxRaises = n(s.maxRaises, 1);
@@ -78,6 +80,20 @@ export function cleanState(saved, board = '') {
   s.custom = s.custom === true || s.preset === 'custom';
   return s;
 }
+
+/**
+ * The sizes the menu shows: the custom menu, a preset's own last run (`run`: { preset, menu } with menu as buildResult
+ * gives it), Theta's own list, or null (another preset's sizes are known only after its run).
+ */
+export function menuOf(state, run) {
+  if (state.custom) return { bets: state.bets, raises: state.raises };
+  const sizes = (list) => list.map((x) => sizeKey(x).pct).filter((x) => x > 0 && Number.isFinite(x)).sort((a, b) => a - b);
+  if (run?.menu && run.preset === state.preset) return { bets: sizes(run.menu.bets), raises: sizes(run.menu.raises) };
+  return state.preset === 'theta' ? { bets: THETA_BETS, raises: THETA_RAISES } : null;
+}
+
+/** The chips to draw: the fixed ones and any other size in the menu, ascending. */
+export const chipsOf = (fixed, sizes = []) => [...new Set([...fixed, ...sizes])].sort((a, b) => a - b);
 
 /**
  * The operation's arguments. `form` is the Postflop page's saved form (board, pot, stack, ranges, bets of the later

@@ -7,7 +7,7 @@ import { h, clear, store, kv, runJob, progressBar, toast } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { limitArgs } from './postflopform.js';
 import {
-  PRESETS, BET_MENU, RAISE_MENU, THETA_BETS, THETA_RAISES, STREETS, streetLabel, boardStreet, defaultState, cleanState, requestOf, buildResult,
+  PRESETS, BET_MENU, RAISE_MENU, menuOf, chipsOf, STREETS, streetLabel, boardStreet, defaultState, cleanState, requestOf, buildResult,
 } from './autosizingmodel.js';
 
 const STATE_KEY = 'autosizing.state';
@@ -65,19 +65,13 @@ export function autoSizingPage() {
     state.preset = 'custom';
     preset.value = 'custom';
   }
-  /** The sizes the chips show: the custom menu, a preset's own last run, Theta's own list; another preset's is known only after its run. */
-  function menuNow() {
-    if (state.custom) return { bets: state.bets, raises: state.raises };
-    if (result?.preset === state.preset) return { bets: BET_MENU.filter((x) => result.menu.bets.includes(`b${x}`)), raises: RAISE_MENU.filter((x) => result.menu.raises.includes(`r${x}`)) };
-    return state.preset === 'theta' ? { bets: THETA_BETS, raises: THETA_RAISES } : null;
-  }
   function drawMenu() {
     const dim = !state.custom;
-    const now = menuNow();
+    const now = menuOf(state, result);
     const tip = !dim ? null : now ? 'The preset\'s menu. Click to edit as a custom menu.' : 'The preset\'s sizes show after a run. Click to start a custom menu.';
     const row = (title, key, menu, letter) => [
       h('div', { class: 'small muted' }, title),
-      h('div', { class: 'as-chips' }, menu.map((v) => chip(`${letter}${v}`, !!now?.[key].includes(v), tip, () => {
+      h('div', { class: 'as-chips' }, chipsOf(menu, now?.[key]).map((v) => chip(`${letter}${v}`, !!now?.[key].includes(v), tip, () => {
         if (dim) { state.bets = [...(now?.bets || [])]; state.raises = [...(now?.raises || [])]; toCustom(); }
         const i = state[key].indexOf(v);
         if (i >= 0) state[key].splice(i, 1); else { state[key].push(v); state[key].sort((a, b) => a - b); }
