@@ -24,3 +24,6 @@ results/format_2026-12-14/*.theta
 # PDFs are built into pdf/ by scripts/build-pdfs.sh; a build next to the .tex is a stray copy
 docs/architecture/*.pdf
 docs/paper/*.pdf
+
+# Python bytecode from the check scripts (scripts/check_unsafe.py and friends).
+__pycache__/
