@@ -140,8 +140,8 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
     the plain table. Details and the check against an
     independent Monte Carlo and GTO Wizard: [solver reference](reference/solver.md), "The bunching effect", and
     `results/pushfold_bunching_2026-12-22/`.
-  - **Cost:** the folders' tables follow the strategies, so they are rebuilt before every iteration; see the
-    results folder for the timings.
+  - **Cost:** the folders' tables follow the strategies; they are rebuilt whenever a folder's range moved by more
+    than 0.2 % in some hand class. Timings in the results folder.
 - **Fast mode** (`mode: "fast"`, `--mode fast`): 150 iterations instead of 300 (Monte Carlo 250,000 deals), and
   the result says how exploitable it is (`accuracy`); §15 "Fast mode and Default mode".
 - **Raise/call/limp trees:** `tree: {"type": "simple", "preflop_sizes": ["2.2bb", "3x", "all-in"]}`, HRC's general
