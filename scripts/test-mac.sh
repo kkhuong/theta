@@ -31,6 +31,7 @@ cd "$THETA"
 target=${CARGO_TARGET_DIR:-$THETA/target}
 
 "$THETA/scripts/bench.sh" wait || true
+bash "$THETA/scripts/check-nextest-groups.sh" || exit 1   # a group filter naming no test would match nothing
 nx=(cargo nextest run --profile mac --cargo-profile fast-test --workspace)
 run=(--no-fail-fast)   # nextest refuses --no-fail-fast with --no-run
 [ -n "$threads" ] && run+=(--test-threads "$threads")
