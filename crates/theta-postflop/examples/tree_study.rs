@@ -27,6 +27,7 @@
 
 use std::collections::HashMap;
 use std::io::Write;
+use std::sync::Mutex;
 use std::time::Instant;
 
 use serde_json::{json, Value};
@@ -690,7 +691,7 @@ fn run(args: &[String]) {
         let mut loss = [0.0f64; 2];
         let mut info = vec![];
         for p in 0..2 {
-            let mut tr = Translator {
+            let tr = Translator {
                 s: &s,
                 pot0: pot,
                 stack0: spot.stack_bb * BB,
@@ -700,26 +701,31 @@ fn run(args: &[String]) {
                 trace: false,
             };
             let nh = f.t.hands[p].len();
+            // The model function is called from the walk's threads (`lock_player_with` walks the deals in parallel): the
+            // translator (its cache and counts) behind a lock.
+            let shared = Mutex::new(tr);
             let locked = f
-                .lock_player_with(p, &|_| false, &mut |n, _avg, _reach| match tr
-                    .rows(n.path, p, &n.tokens, nh)
-                {
-                    Ok(r) => {
-                        tr.mapped += 1;
-                        Some(r)
-                    }
-                    Err(why) => {
-                        if tr.fallbacks < 3 {
-                            eprintln!("  left at the reference strategy: {} ({why})", n.path);
+                .lock_player_with(p, &|_| false, &|n, _avg, _reach| {
+                    let mut tr = shared.lock().unwrap();
+                    match tr.rows(n.path, p, &n.tokens, nh) {
+                        Ok(r) => {
+                            tr.mapped += 1;
+                            (Some(r), ())
                         }
-                        tr.fallbacks += 1;
-                        None
+                        Err(why) => {
+                            if tr.fallbacks < 3 {
+                                eprintln!("  left at the reference strategy: {} ({why})", n.path);
+                            }
+                            tr.fallbacks += 1;
+                            (None, ())
+                        }
                     }
                 })
                 .unwrap();
+            let tr = shared.into_inner().unwrap();
             let (_, br) = f.exploitability_fast();
             loss[p] = br[1 - p] - f_br[1 - p];
-            info.push(json!({"player": if p == 0 { "OOP" } else { "IP" }, "decisions_locked": locked.len(), "translated": tr.mapped,
+            info.push(json!({"player": if p == 0 { "OOP" } else { "IP" }, "decisions_locked": locked.locked.len(), "translated": tr.mapped,
                              "left_at_reference_strategy": tr.fallbacks, "opponent_br_chips": br[1 - p]}));
             // Back to F's own strategy: locks off, F's numbers from the snapshot (a fresh build if the locks expanded the
             // suit-isomorphic tree).
