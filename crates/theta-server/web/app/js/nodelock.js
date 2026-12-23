@@ -9,7 +9,7 @@
 
 import { run } from './api.js';
 import { CLASS_NAMES, RANKS, cellClass } from './range.js';
-import { h, clear, fmt, button, icon, ICONS } from './ui.js';
+import { h, clear, fmt, button, icon, ICONS, kv } from './ui.js';
 import { fillByEv } from './postflop.js';
 
 const SUIT_ORDER = 'shdc';
@@ -171,7 +171,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
   const left = h('section', { class: 'nl-col nl-left', 'aria-label': 'Nodelock settings' });
   const centre = h('section', { class: 'nl-col nl-centre', 'aria-label': 'Range' });
   const right = h('section', { class: 'nl-right', 'aria-label': 'Result' });
-  dlg.append(h('header', null, h('h2', null, `Nodelock ${who}`), h('span', { class: 'small muted' }, `${node.board} · pot ${fmt.bb(node.pot)} bb`),
+  dlg.append(h('header', null, h('h2', null, `Nodelock ${who}`), h('span', { class: 'small muted' }, kv(['Board', node.board], ['Pot', `${fmt.bb(node.pot)} bb`])),
     h('span', { style: { flex: '1' } }), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: () => close() }, icon(ICONS.close))),
   h('div', { class: 'nl-body' }, left, centre, right));
   document.body.append(dlg);
@@ -364,7 +364,7 @@ export function openNodelock({ handle, path, node, deco, accuracyPct, runLock, o
     const partial = d.kind === 'partial';
     const mix = partial && d.locked_mix ? (d.actions || []).map((a, i) => ({ ...a, frequency: d.locked_mix[i] })) : d.actions || [];
     const hands = partial ? (d.hands ? d.hands.map(comboText).join(' ') : `${d.hands_locked} hands`) : 'all hands';
-    return [hands, ...mix.filter((a) => a.frequency > 0.0005).map((a) => `${actName(a)} ${fmt.pct(a.frequency)}`)].join(' · ');
+    return [hands, ...mix.filter((a) => a.frequency > 0.0005).map((a) => `${actName(a)} ${fmt.pct(a.frequency)}`)].join(', ');
   }
 
   function drawRight() {

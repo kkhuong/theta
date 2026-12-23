@@ -143,7 +143,7 @@ setInterval(async () => {
   try {
     const s = await fetch(new URL('../../api/server', import.meta.url)).then((r) => r.json());
     const gb = (b) => `${(b / 1e9).toFixed(1)} GB`;
-    memEl.textContent = `${gb(s.memory.process)} used · ${gb(s.memory.available)} free`;
+    memEl.textContent = `${gb(s.memory.process)} used, ${gb(s.memory.available)} free`;
   } catch { memEl.textContent = ''; }
 }, 2000);
 
@@ -161,7 +161,7 @@ async function route() {
   routeId = page;
   for (const [k, a] of Object.entries(links)) { if (k === PAGES[page].section) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   drawCrumbs();
-  document.title = page ? `${PAGES[page].title} · theta` : 'theta';
+  document.title = page ? `${PAGES[page].title} - theta` : 'theta';
   clear(main, h('div', { class: 'empty' }, h('p', { class: 'muted' }, 'Loading…')));
   try {
     const p = await PAGES[page].load();

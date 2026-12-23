@@ -40,7 +40,7 @@
 
 import { decorate } from './actions.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonCombo, rangeText, rangeCombos, classMeans } from './range.js';
-import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store } from './ui.js';
+import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, kv } from './ui.js';
 import { run } from './api.js';
 import { fitGrid } from './fit.js';
 
@@ -217,7 +217,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   function stats() {
     let combos = 0;
     for (let k = 0; k < 169; k++) combos += weightOf(k) * combosIn(k);
-    statsEl.textContent = combos > 0 ? `${fmt.combos(combos)} combos · ${fmt.pct1(combos / 1326)} of hands` : 'empty';
+    statsEl.textContent = combos > 0 ? `${fmt.combos(combos)} combos, ${fmt.pct1(combos / 1326)} of hands` : 'empty';
   }
 
   // ---------- legend ----------
@@ -654,7 +654,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     });
     hideBlockTip();
     clear(detailEl, head, eqLine, extra, table,
-      h('div', { class: 'hd-sec' }, 'Combos', h('span', { class: 'muted' }, perCombo ? ' · weight and EV of each' : ' · preflop: every combo of a class plays alike')),
+      h('div', { class: 'hd-sec' }, 'Combos', h('span', { class: 'muted' }, perCombo ? ' (weight and EV of each)' : ' (preflop: every combo of a class plays alike)')),
       h('div', { class: `cbs cbs-${n}` }, combos));
   }
 
@@ -672,7 +672,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     if (x.ev != null) rows.push(['EV of the hand', fmt.num(x.ev, 2)]);
     if (x.eq != null) rows.push(['EQ', fmt.pct1(x.eq)]);
     clear(blockTip,
-      h('div', { class: 'cb-tip-h' }, h('span', { class: 'sw', style: { background: a.color } }), h('b', null, a.label), h('span', { class: 'muted' }, ' · '), cardsText(hand)),
+      h('div', { class: 'cb-tip-h' }, h('span', { class: 'sw', style: { background: a.color } }), h('b', null, a.label), ' ', cardsText(hand)),
       h('table', null, h('tbody', null, rows.map(([k, v]) => h('tr', null, h('td', { class: 'muted' }, k), h('td', { class: 'num' }, v))))));
     const rc = seg.getBoundingClientRect();
     blockTip.hidden = false;
@@ -693,9 +693,9 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     if (c.eq == null && !(withEqr && c.eqr != null) && c.chip == null) return null;
     const tip = `EQ: equity against the other range here (share of the pot at a check-down).${withEqr ? ' EQR: EV as a share of the pot / (EQ x P), P the pot as GTO Wizard counts it (facing a bet, without the bet still to call); 100% realises exactly its equity.' : ''}`;
     return h('div', { class: 'hd-eq small', title: data.eqrNote && withEqr ? `${tip} ${data.eqrNote}` : tip },
-      [c.chip != null ? h('span', { class: 'num' }, `chip EV ${fmt.signed(c.chip, 2)} bb`) : null,
+      kv(...[c.chip != null ? h('span', { class: 'num' }, `chip EV ${fmt.signed(c.chip, 2)} bb`) : null,
         c.eq != null ? h('span', { class: 'num' }, `EQ ${fmt.pct1(c.eq)}`) : null,
-        withEqr ? h('span', { class: 'num' }, `EQR ${c.eqr != null ? fmt.pct(c.eqr) : '–'}`) : null].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])));
+        withEqr ? h('span', { class: 'num' }, `EQR ${c.eqr != null ? fmt.pct(c.eqr) : '–'}`) : null].filter(Boolean)));
   }
 
   // ---------- copy / paste ----------

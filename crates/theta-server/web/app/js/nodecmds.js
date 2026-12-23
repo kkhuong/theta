@@ -216,7 +216,7 @@ export function nodeMenuItems(page, path, ai) {
   const needsBoard = mc && postflop(d) && !page.board?.();
   const m = mod();
   return [
-    { group: `${d.seats[d.node.player] || ''} · ${a}` },
+    { group: `${d.seats[d.node.player] || ''}, ${a}` },
     { label: 'Copy range', keys: `${m}C`, run: run(() => COMMANDS.copyRange(page, path, ai)) },
     { label: 'Paste range…', keys: `${m}V`, disabled: needsBoard, run: run(() => COMMANDS.pasteRange(page, path, ai)) },
     { label: 'Copy strategy', keys: `${m}⇧C`, run: run(() => COMMANDS.copyStrategy(page, path)) },

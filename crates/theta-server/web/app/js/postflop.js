@@ -21,7 +21,7 @@ import { decorate } from './actions.js';
 import { createRangeViewer, cardsText, parseRangeFull, importRange } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, combosIn, classMeans, comboRangeText, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { openRangeEditor } from './editor.js';
-import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS } from './ui.js';
+import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv } from './ui.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
@@ -168,7 +168,7 @@ export function postflopPage() {
         const p = await parseRangeFull(f[who]);
         weights = p.combos || expandClasses(p.classes);
         let c = 0; for (const x of weights) c += x;
-        info.textContent = `${label} · ${fmt.combos(c)} combos`;
+        info.textContent = `${label}, ${fmt.combos(c)} combos`;
         txt.textContent = p.notation || f[who];
         drawMini(mini, classMeans(weights));
       } catch (e) { info.textContent = `${label}: ${e.message}`; info.className = 'small err'; }
@@ -272,7 +272,7 @@ export function postflopPage() {
         stale.form(args);
         memInfo = await treeMemory(args);
         memEl.className = `small ${memInfo.mb > memInfo.availableMb * 0.7 ? 'err' : 'muted'}`;
-        memEl.textContent = `Tree ≈ ${fmtMb(memInfo.mb)}${memInfo.availableMb ? ` · ${fmtMb(memInfo.availableMb)} free on this machine` : ''}`;
+        memEl.textContent = `Tree ≈ ${fmtMb(memInfo.mb)}${memInfo.availableMb ? `, ${fmtMb(memInfo.availableMb)} free on this machine` : ''}`;
       } catch (e) { memInfo = null; memEl.textContent = ''; }
     }, 500);
   }
@@ -289,7 +289,7 @@ export function postflopPage() {
       const r = await runJob('postflop_solve', { ...args, estimate_only: true }).promise;
       const e = r.estimate || {};
       const range = Array.isArray(e.est_seconds_range) ? ` (${fmtSec(e.est_seconds_range[0])}–${fmtSec(e.est_seconds_range[1])})` : '';
-      estEl.textContent = `About ${fmtSec(e.est_seconds)}${range} for ~${fmt.num(e.est_iterations, 0)} iterations on ${e.threads || 'all'} threads · ${fmtMb((e.memory_bytes || 0) / 1e6)}${e.fits_in_memory === false ? ' · does NOT fit in memory' : ''}`;
+      estEl.textContent = `About ${fmtSec(e.est_seconds)}${range} for ~${fmt.num(e.est_iterations, 0)} iterations on ${e.threads || 'all'} threads, ${fmtMb((e.memory_bytes || 0) / 1e6)}${e.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
     } catch (err) {
       estEl.textContent = /estimate_only|unknown field/.test(err.message) ? 'This server cannot estimate the time yet (no estimate_only); memory is shown above.' : err.message;
     } finally { estBtn.disabled = false; }
@@ -331,7 +331,7 @@ export function postflopPage() {
           title: fits ? 'This is a big tree' : 'This tree does not fit in memory',
           body: [h('dl', { class: 'kv' },
             h('dt', null, 'Tree'), h('dd', null, fmtMb(memInfo.mb)),
-            memInfo.storage !== 'f32' ? [h('dt', null, 'Storage'), h('dd', null, `${memInfo.storage} · ${fmtMb(memInfo.storageMb)}`)] : null,
+            memInfo.storage !== 'f32' ? [h('dt', null, 'Storage'), h('dd', null, `${memInfo.storage}, ${fmtMb(memInfo.storageMb)}`)] : null,
             h('dt', null, 'Free memory'), h('dd', null, memInfo.availableMb ? fmtMb(memInfo.availableMb) : 'unknown'),
             h('dt', null, 'Threads'), h('dd', null, args.threads ? String(args.threads) : 'all cores')),
           h('p', { class: 'small muted' }, fits ? 'The time is estimated once the first iterations are done and shown with the progress.' : 'Running it would make the machine swap. Use fewer bet sizes, a lower cap, or narrower ranges.')],
@@ -400,7 +400,7 @@ export function postflopPage() {
   function unstableBadge(r) {
     const w = r?.accuracy_warning || r?.run?.accuracy_warning;
     if (!w) return null;
-    const tip = `Final ${fmt.num(w.exploitability_pct, 2)}% · Best ${fmt.num(w.best_exploitability_pct, 2)}% (it ${fmt.num(w.best_iteration, 0)}) · Grace +${fmt.num(w.grace_iterations, 0)} it, ${fmt.num(w.grace_seconds, 1)} s`;
+    const tip = `Final ${fmt.num(w.exploitability_pct, 2)}%\nBest ${fmt.num(w.best_exploitability_pct, 2)}% (it ${fmt.num(w.best_iteration, 0)})\nGrace +${fmt.num(w.grace_iterations, 0)} it, ${fmt.num(w.grace_seconds, 1)} s`;
     return h('span', { class: 'pill warn', title: tip }, 'Unstable');
   }
 
@@ -409,7 +409,7 @@ export function postflopPage() {
   function unsettledBadge(r) {
     const w = r?.settle_warning || r?.run?.settle_warning;
     if (!w) return null;
-    const tip = `Moved ${w.movement_pp == null ? '–' : fmt.num(w.movement_pp, 1)} pts · Band ${fmt.num(w.band_pp, 1)} pts · ${fmt.num(w.iterations, 0)} it`;
+    const tip = `Moved ${w.movement_pp == null ? '–' : fmt.num(w.movement_pp, 1)} pts\nBand ${fmt.num(w.band_pp, 1)} pts\n${fmt.num(w.iterations, 0)} it`;
     return h('span', { class: 'pill warn', title: tip }, 'Unsettled');
   }
 
@@ -419,10 +419,10 @@ export function postflopPage() {
     const run = r?.run;
     if (!run) return null;
     const note = run.device_note || '';
-    if (run.device === 'gpu') return h('span', { class: 'pill accent', title: [run.gpu_kernel ? `Kernel ${run.gpu_kernel}` : '', note].filter(Boolean).join(' · ') }, 'GPU');
-    if (run.device === 'both') return h('span', { class: 'pill accent', title: `GPU share ${fmt.num(run.gpu_share, 2)}${note ? ' · ' + note : ''}` }, 'CPU+GPU');
-    if (run.device_warning) return h('span', { class: 'pill warn', title: run.device_warning }, 'CPU · GPU unavailable');
-    if (note.startsWith('CPU while the GPU is being measured')) return h('span', { class: 'pill', title: note }, 'CPU · GPU being measured');
+    if (run.device === 'gpu') return h('span', { class: 'pill accent', title: [run.gpu_kernel ? `Kernel ${run.gpu_kernel}` : '', note].filter(Boolean).join('\n') }, 'GPU');
+    if (run.device === 'both') return h('span', { class: 'pill accent', title: `GPU share ${fmt.num(run.gpu_share, 2)}${note ? '\n' + note : ''}` }, 'CPU+GPU');
+    if (run.device_warning) return h('span', { class: 'pill warn', title: run.device_warning }, 'CPU, GPU unavailable');
+    if (note.startsWith('CPU while the GPU is being measured')) return h('span', { class: 'pill', title: note }, 'CPU, GPU being measured');
     if (note.startsWith('CPU: measured')) return h('span', { class: 'pill', title: note }, 'CPU');
     return null;
   }
@@ -468,7 +468,7 @@ export function postflopPage() {
         h('td', null, sp.operation === 'postflop_solve' ? button('Open', () => { closeDialog(); openPackSpot(sp.args); }, { kind: 'ghost sm', title: 'Fill the spot form with this spot and solve it (instant when ready)' }) : h('span', { class: 'small muted', title: 'A preflop spot: solve it on the Preflop page' }, 'preflop'))));
       clear(body,
         h('p', { class: 'small' }, p.description || ''),
-        h('p', { class: 'small muted' }, `${p.ready} of ${p.spots} spots ready · ${fmtMb((p.disk_bytes || 0) / 1e6)} in the solve cache · ${p.ante || ''}`),
+        h('p', { class: 'small muted' }, `${p.ready} of ${p.spots} spots ready, ${fmtMb((p.disk_bytes || 0) / 1e6)} in the solve cache, ${p.ante || ''}`),
         h('div', { class: 'row' },
           button('Run pack (overnight)', () => { closeDialog(); runPack(name); }, { kind: 'primary sm', title: 'Solve every spot not ready yet, exactly, into the solve cache (a job: progress, Stop)' }),
           button('Clear', async () => { await run('fast_pack', { action: 'clear', pack: name }); draw(name); }, { kind: 'ghost sm', title: 'Remove this pack\'s answers from the solve cache' })),
@@ -487,7 +487,7 @@ export function postflopPage() {
     const started = Date.now();
     setBusy(true);
     pb.set(null, `Fast pack ${name}…`);
-    job = runJob('fast_pack', { action: 'run', pack: name }, (p) => { pb.set(p.fraction ?? null, `${p.status || ''} · ${fmtSec((Date.now() - started) / 1000)}`); });
+    job = runJob('fast_pack', { action: 'run', pack: name }, (p) => { pb.set(p.fraction ?? null, `${p.status || ''}, ${fmtSec((Date.now() - started) / 1000)}`); });
     try {
       const r = await job.promise;
       toast(`${name}: ${r.ready} of ${r.spots} spots ready${r.failed?.length ? `, ${r.failed.length} failed` : ''}${r.cancelled ? ' (stopped)' : ''}`);
@@ -508,11 +508,11 @@ export function postflopPage() {
     const elapsed = (Date.now() - started) / 1000;
     const est = p.estimate;
     let t = p.status || '';
-    if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable · ${fmt.num(p.iterations, 0)} it`;
-    if (p.spike_guard) t += ` · spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
-    t += ` · ${fmtSec(elapsed)}`;
+    if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable, ${fmt.num(p.iterations, 0)} it`;
+    if (p.spike_guard) t += `, spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
+    t += `, ${fmtSec(elapsed)}`;
     if (est?.est_seconds) t += ` of ~${fmtSec(est.est_seconds)}`;
-    if (est?.memory_bytes) t += ` · ${fmtMb(est.memory_bytes / 1e6)}`;
+    if (est?.memory_bytes) t += `, ${fmtMb(est.memory_bytes / 1e6)}`;
     // Progress toward the accuracy target (log scale), else iterations.
     let frac = p.fraction ?? null;
     // Fast: the server's target (the mode's x-fast.accuracy_pct, 1.5); Default: the form's.
@@ -717,7 +717,7 @@ export function postflopPage() {
     clear(actsEl, deco.map((a, i) => {
       const b = h('button', { type: 'button', class: 'act-btn', title: `${a.label} (${i + 1})` },
         h('span', { class: 'ab-c', style: { background: a.color } }),
-        h('span', { class: 'ab-t' }, h('span', { class: 'ab-l' }, a.label), h('span', { class: 'ab-f' }, `${fmt.pct1(a.frequency)}${a.ev != null ? ` · EV ${fmt.num(a.ev, 2)}` : ''}`)),
+        h('span', { class: 'ab-t' }, h('span', { class: 'ab-l' }, a.label), h('span', { class: 'ab-f' }, kv(fmt.pct1(a.frequency), a.ev != null ? ['EV', fmt.num(a.ev, 2)] : null))),
         i < 9 ? h('kbd', null, String(i + 1)) : null);
       b.addEventListener('click', () => go(`${path}:${a.token}`));
       return b;
@@ -739,7 +739,7 @@ export function postflopPage() {
       if (!combos.has(name)) combos.set(name, []);
       combos.get(name).push({ hand: canonCombo(x.hand), w: x.weight, s: x.strategy, ev: x.ev, eq: x.equity, eqr: x.eqr, chip: x.chip_ev, aev: x.action_ev });
     }
-    rv.setTitle(`${node.player} strategy${study.filter ? ` · ${study.filter.label}` : ''}`);
+    rv.setTitle(`${node.player} strategy${study.filter ? `, ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
     rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', evUnits: evUnitsOf(), ...eqrExtras() });
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)'], ['ladder', 'Ladder', 'Exploit ladder: a leak locked in steps, each solved again (X)']], view, (v) => setView(v), { label: 'Grid view', small: true });
@@ -819,11 +819,11 @@ export function postflopPage() {
         const v = node.players?.[opp]?.class_values?.[CLASS_NAMES[k]];
         if (!v) return h('div', { class: 'hd-eq opp small' }, `${opp.toUpperCase()}: not in range`);
         return h('div', { class: 'hd-eq opp small', title: `${opp.toUpperCase()} with ${CLASS_NAMES[k]} at this node (not to act). ${EQR_HELP}` },
-          [h('b', null, `${opp.toUpperCase()} ${CLASS_NAMES[k]}`),
+          kv(...[h('b', null, `${opp.toUpperCase()} ${CLASS_NAMES[k]}`),
             h('span', { class: 'num' }, `EV ${fmt.signed(v.ev, 2)} ${unit}`),
             v.chip_ev !== undefined ? h('span', { class: 'num' }, `chip EV ${fmt.signed(v.chip_ev, 2)} bb`) : null,
             h('span', { class: 'num' }, `EQ ${fmt.pct1(v.eq)}`),
-            nodeHasEqr() ? h('span', { class: 'num' }, `EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}`) : null].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])));
+            nodeHasEqr() ? h('span', { class: 'num' }, `EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}`) : null].filter(Boolean)));
       },
     };
   }
@@ -863,14 +863,14 @@ export function postflopPage() {
           h('dt', null, 'Gain a hand'), h('dd', null, `${fmt.signed(t.gain, 3)} ${unitOf()}`))) };
     }
     const filterKind = whyPreview ?? whyPin;
-    rv.setTitle(`${node.player}: why ${r.target?.label || 'bet'}${filterKind ? ` · ${filterKind}` : ''}`);
+    rv.setTitle(`${node.player}: why ${r.target?.label || 'bet'}${filterKind ? `, ${filterKind}` : ''}`);
     rv.set({ ...withEq(whyView(r, filterKind)), unit: unitOf(), ...eqrExtras() });
     const targets = deco.filter((a) => a.kind === 'bet' || a.kind === 'raise' || a.kind === 'allin').map((a) => ({ index: a.index, label: a.label, token: a.token }));
     return { panel: whyPanel(r, {
       pinned: whyPin,
       targets,
       onTarget: (t) => { whyTarget = t.token; draw(); },
-      onPreview: (k) => { whyPreview = k; const c = viewCache.get(viewKey()); if (c && !c.loading && !c.error) { rv.setTitle(`${node.player}: why ${c.target?.label || 'bet'}${(k ?? whyPin) ? ` · ${k ?? whyPin}` : ''}`); rv.set({ ...withEq(whyView(c, whyPreview ?? whyPin)), unit: unitOf(), ...eqrExtras() }); } },
+      onPreview: (k) => { whyPreview = k; const c = viewCache.get(viewKey()); if (c && !c.loading && !c.error) { rv.setTitle(`${node.player}: why ${c.target?.label || 'bet'}${(k ?? whyPin) ? `, ${k ?? whyPin}` : ''}`); rv.set({ ...withEq(whyView(c, whyPreview ?? whyPin)), unit: unitOf(), ...eqrExtras() }); } },
       onPin: (k) => { whyPin = k; whyPreview = null; draw(); },
     }) };
   }
@@ -1166,8 +1166,8 @@ export function postflopPage() {
     const eq = v.eq ?? p.equity;
     const unit = unitOf();
     const chip = v.chip_ev !== undefined ? ` (chip EV ${fmt.num(v.chip_ev, 2)} bb)` : '';
-    const eqr = nodeHasEqr() ? ` · EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}` : '';
-    return `EV ${fmt.num(ev, 2)} ${unit}${chip} · EQ ${fmt.pct1(eq)}${eqr}`;
+    const eqr = nodeHasEqr() ? `, EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}` : '';
+    return `EV ${fmt.num(ev, 2)} ${unit}${chip}, EQ ${fmt.pct1(eq)}${eqr}`;
   }
 
   function lockSection(deco) {

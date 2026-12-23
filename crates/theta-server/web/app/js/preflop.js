@@ -23,7 +23,7 @@ import * as solver from './solve.js';
 import { decorate } from './actions.js';
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, combosIn, rangeText, expandClasses } from './range.js';
-import { h, clear, fmt, field, num, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS, runJob } from './ui.js';
+import { h, clear, fmt, field, num, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS, runJob, kv } from './ui.js';
 import { setStatus, setCrumbs } from './main.js';
 import { noteTournament } from './simsstore.js';
 import { openTrainer, preflopDeal } from './trainer.js';
@@ -76,7 +76,7 @@ export function preflopPage() {
         if (seq !== memSeq) return;
         const gb = (b) => (b >= 1e9 ? `${fmt.num(b / 1e9, 1)} GB` : `${fmt.num(b / 1e6, 0)} MB`);
         memEl.className = `small pf-mem${m.ram.fits ? ' muted' : ' bad'}`;
-        memEl.textContent = `Memory: needs about ${gb(m.ram.needed_bytes)} of RAM${m.ram.total_bytes ? ` (of ${gb(m.ram.total_bytes)}${m.ram.available_bytes ? `, ${gb(m.ram.available_bytes)} free` : ''})` : ''}${m.ram.fits ? '' : ': does NOT fit'} · GPU memory: none (solves on the CPU)`;
+        memEl.textContent = `Memory: needs about ${gb(m.ram.needed_bytes)} of RAM${m.ram.total_bytes ? ` (of ${gb(m.ram.total_bytes)}${m.ram.available_bytes ? `, ${gb(m.ram.available_bytes)} free` : ''})` : ''}${m.ram.fits ? '' : ': does NOT fit'}. GPU memory: none (solves on the CPU)`;
         memEl.title = `${m.why_cpu}. GPU: ${m.gpu.name || 'none'}${m.gpu.unified_memory ? ' (unified memory: shares the RAM)' : ''}.`;
       } catch (e) { if (seq === memSeq) { memEl.textContent = ''; memEl.title = ''; } }
       if (seq === memSeq) stale.form(await formSpotArgs());
@@ -300,8 +300,8 @@ export function preflopPage() {
     const elapsed = (Date.now() - (run.started || Date.now())) / 1000;
     let t = p.status || `${fmt.pct(f)}`;
     const ci = p.ci ?? null;
-    if (ci != null && Number.isFinite(ci)) t += ` · CI ${fmt.num(ci, 2)}${run.userTarget && run.spot.targetCi ? ` (target ${fmt.num(run.spot.targetCi, 1)})` : ''}`;
-    t += ` · ${secs(elapsed)}`;
+    if (ci != null && Number.isFinite(ci)) t += `, CI ${fmt.num(ci, 2)}${run.userTarget && run.spot.targetCi ? ` (target ${fmt.num(run.spot.targetCi, 1)})` : ''}`;
+    t += `, ${secs(elapsed)}`;
     if (p.deals_per_second > 0 && total > p.deals) t += `, ~${secs((total - p.deals) / p.deals_per_second)} left`;
     else if (f > 0.02 && f < 1) t += `, ~${secs(elapsed * (1 - f) / f)} left`;
     return { f, t };
@@ -325,7 +325,7 @@ export function preflopPage() {
     const ex = r.exploitability;
     const its = `${fmt.num(run.iterations ?? r.iterations, 0)} iterations`;
     // The study mode's accuracy (Fast / Default), as the server words it.
-    const mode = r.accuracy?.text ? `${r.mode === 'fast' ? 'Fast' : 'Default'}: ${r.accuracy.text} · ` : '';
+    const mode = r.accuracy?.text ? `${r.mode === 'fast' ? 'Fast' : 'Default'}: ${r.accuracy.text}, ` : '';
     if (!Array.isArray(ex) || !ex.length) return mode + its;
     const max = Math.max(...ex);
     return `${mode}${its}, largest exploitability ${fmt.num(max, max < 0.01 ? 4 : 3)} ${r.unit?.symbol || ''}${run.cancelled ? ', stopped early' : ''}`;
@@ -501,7 +501,7 @@ export function preflopPage() {
         b.addEventListener('contextmenu', (e) => { e.preventDefault(); openNodeMenu(st.node.path, st.taken, e); });
         // ▾: the other actions of that decision, to take another line from there.
         const more = h('button', { type: 'button', class: 'ln-more', 'aria-label': `Other actions of ${who} here`, title: 'Take another action here', 'aria-haspopup': 'menu' }, '▾');
-        more.addEventListener('click', () => popupMenu(more, (sd?.deco || []).map((x) => ({ label: `${x.label} · ${fmt.pct1(x.frequency)}`, disabled: x.index === st.taken, run: () => goChild(st.node.path, x) }))));
+        more.addEventListener('click', () => popupMenu(more, (sd?.deco || []).map((x) => ({ label: `${x.label} ${fmt.pct1(x.frequency)}`, disabled: x.index === st.taken, run: () => goChild(st.node.path, x) }))));
         lineEl.append(h('span', { class: 'ln-group' }, b, more));
       }
     }
@@ -530,7 +530,7 @@ export function preflopPage() {
       const rangeTxt = na.range_text || na.range || '';
       const b = h('button', { type: 'button', class: `act-btn${na.locked ? ' locked' : ''}`, title: `${a.label}: ${goes ? `go to the next decision (${i + 1})` : 'the hand ends here'}${rangeTxt ? `\nRange: ${rangeTxt}` : ''}${na.locked ? '\nLocked' : ''}${poolText(spot, a.ev) ? `\nEV: ${poolText(spot, a.ev)}` : ''}` },
         h('span', { class: 'ab-c', style: { background: a.color } }),
-        h('span', { class: 'ab-t' }, h('span', { class: 'ab-l' }, a.label, na.locked ? icon(ICONS.lock, 11) : null), h('span', { class: 'ab-f' }, `${fmt.pct1(a.frequency)}${a.ev != null ? ` · EV ${fmt.signed(a.ev, 2)}` : ''}`)),
+        h('span', { class: 'ab-t' }, h('span', { class: 'ab-l' }, a.label, na.locked ? icon(ICONS.lock, 11) : null), h('span', { class: 'ab-f' }, kv(fmt.pct1(a.frequency), a.ev != null ? ['EV', fmt.signed(a.ev, 2)] : null))),
         i < 9 ? h('kbd', null, String(i + 1)) : null);
       b.addEventListener('click', () => take(a));
       b.addEventListener('contextmenu', (e) => { e.preventDefault(); openNodeMenu(path, a.index, e); });
@@ -796,7 +796,7 @@ export function preflopPage() {
       h('summary', { class: 'sec-t' }, 'Hand settings'),
       h('dl', { class: 'kv small' },
         h('dt', null, 'Players'), h('dd', null, String(a.stacks.length)),
-        h('dt', null, 'Stacks (bb)'), h('dd', null, `min ${fmt.bb(Math.min(...bbs))} · avg ${fmt.bb(avg)} · max ${fmt.bb(Math.max(...bbs))}`),
+        h('dt', null, 'Stacks (bb)'), h('dd', null, kv(['Min', fmt.bb(Math.min(...bbs))], ['Avg', fmt.bb(avg)], ['Max', fmt.bb(Math.max(...bbs))])),
         h('dt', null, 'Blinds'), h('dd', null, `${fmt.num(a.small_blind, 0)} / ${fmt.num(a.big_blind, 0)}${a.straddle && a.straddle !== 'off' ? `, straddle ${a.straddle}` : ''}${a.splash > 0 ? `, splash ${fmt.num(a.splash / a.big_blind, 2)} bb` : ''}${a.skip_sb ? ', no small blind' : ''}`),
         h('dt', null, 'Ante'), h('dd', null, ante),
         h('dt', null, 'Equity model'), h('dd', null, `${model}${a.equity?.payouts ? `, payouts ${a.equity.payouts.slice(0, 6).join(' / ')}${a.equity.payouts.length > 6 ? ' …' : ''}` : ''}${a.equity?.bounty ? `, bounties (${a.equity.bounty.type})` : ''}${a.equity?.rake ? ', raked' : ''}`),
@@ -1273,5 +1273,5 @@ function eqSummary(node) {
   if (!e || e.range?.eq == null) return e?.note ? h('span', { class: 'faint', title: e.note }, 'EQ –') : null;
   const showEqr = preflopEqrShown() && e.eqr != null;
   const tip = `EQ: all-in equity against the ${e.opponents?.length === 2 ? 'two other players\' ranges' : 'other player\'s range'} here.${showEqr ? ' EQR (theta\'s own preflop extension; GTO Wizard has none) = EV as a share of the pot / (EQ x pot), chip EV only.' : ''}${e.note && showEqr ? ` ${e.note}` : ''}`;
-  return h('span', { title: tip }, 'EQ ', h('b', null, fmt.pct1(e.range.eq)), showEqr ? (e.range.eqr != null ? [' · EQR ', h('b', null, fmt.pct(e.range.eqr))] : ' · EQR –') : null);
+  return h('span', { title: tip }, 'EQ ', h('b', null, fmt.pct1(e.range.eq)), showEqr ? (e.range.eqr != null ? [' EQR ', h('b', null, fmt.pct(e.range.eqr))] : ' EQR –') : null);
 }

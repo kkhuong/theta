@@ -253,7 +253,7 @@ export function submitLabel(st, unit, big) {
   if (!st.ok) return st.word === 'Raise to' ? 'Raise' : 'Bet';
   const a = amount(st.to_bb, unit, big);
   if (st.allin) return `All-in ${a}`;
-  return `${st.word} ${a}${st.name && st.word === 'Bet' ? ` · ${st.name}` : ''}`;
+  return `${st.word} ${a}${st.name && st.word === 'Bet' ? ` (${st.name})` : ''}`;
 }
 
 /** A size typed in the field (bb or chips, separators allowed) as chips, or NaN. */
