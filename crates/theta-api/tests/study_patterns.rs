@@ -70,6 +70,9 @@ fn class<'a>(v: &'a Value, name: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("no class {name}"))
 }
 
+/// A flop solved directly: the flop, its weight, OOP's root node and IP's node after OOP checks.
+type Direct<'a> = (&'a str, f64, Value, Value);
+
 fn close(x: &Value, want: f64, what: &str) {
     let got = x.as_f64().unwrap_or_else(|| panic!("{what}: {x}"));
     assert!((got - want).abs() < 2e-4, "{what}: {got} vs {want}");
@@ -106,7 +109,7 @@ fn flop_level_groups_and_weights_the_direct_solves() {
     );
 
     // Aggregation against the solves: by flop weight; EQR as Σ w EQ EQR / Σ w EQ at the root (one pot).
-    let mut direct = Vec::new();
+    let mut direct: Vec<Direct> = Vec::new();
     for (k, (flop, w)) in FLOPS.iter().enumerate() {
         let h = format!("pat-flop-{k}");
         let root = solve(flop, &h)["root"].clone();
@@ -124,12 +127,9 @@ fn flop_level_groups_and_weights_the_direct_solves() {
         } else {
             class(&v, name)
         };
-        let sel: Vec<&(&str, f64, Value, Value)> =
-            direct.iter().filter(|d| members.contains(&d.0)).collect();
+        let sel: Vec<&Direct> = direct.iter().filter(|d| members.contains(&d.0)).collect();
         let wsum: f64 = sel.iter().map(|d| d.1).sum();
-        let mean = |f: &dyn Fn(&(&str, f64, Value, Value)) -> f64| {
-            sel.iter().map(|d| d.1 * f(d)).sum::<f64>() / wsum
-        };
+        let mean = |f: &dyn Fn(&Direct) -> f64| sel.iter().map(|d| d.1 * f(d)).sum::<f64>() / wsum;
         for key in ["check", "b33", "b75"] {
             close(
                 &row["oop"][key],
