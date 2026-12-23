@@ -30,18 +30,38 @@ fn triple_changes_match_reference() {
     };
     for (case, zeros) in [0.0, 0.3, 0.9, 0.99].into_iter().enumerate() {
         let seed = case as u64 * 10;
-        let delta: Vec<f64> = numbers(seed + 1, N, zeros).iter().enumerate().map(|(i, v)| if i % 3 == 0 { -v } else { *v }).collect();
+        let delta: Vec<f64> = numbers(seed + 1, N, zeros)
+            .iter()
+            .enumerate()
+            .map(|(i, v)| if i % 3 == 0 { -v } else { *v })
+            .collect();
         let reach_c = numbers(seed + 2, N, zeros);
         let reach_d = numbers(seed + 3, N, zeros);
         let start_c = numbers(seed + 4, N, 0.0);
         let start_d = numbers(seed + 5, N, 0.0);
         let (mut wc, mut wd, mut total) = (start_c.clone(), start_d.clone(), 0.25);
-        triple_changes(&delta, &reach_c, &reach_d, &mut wc, &mut wd, &mut total, frequency);
+        triple_changes(
+            &delta, &reach_c, &reach_d, &mut wc, &mut wd, &mut total, frequency,
+        );
         let (mut rc, mut rd, mut rtotal) = (start_c, start_d, 0.25);
-        triple_changes_reference(&delta, &reach_c, &reach_d, &mut rc, &mut rd, &mut rtotal, frequency);
+        triple_changes_reference(
+            &delta,
+            &reach_c,
+            &reach_d,
+            &mut rc,
+            &mut rd,
+            &mut rtotal,
+            frequency,
+        );
         assert_eq!(total.to_bits(), rtotal.to_bits(), "total, zeros {zeros}");
-        assert!(wc.iter().zip(&rc).all(|(a, b)| a.to_bits() == b.to_bits()), "weight_c, zeros {zeros}");
-        assert!(wd.iter().zip(&rd).all(|(a, b)| a.to_bits() == b.to_bits()), "weight_d, zeros {zeros}");
+        assert!(
+            wc.iter().zip(&rc).all(|(a, b)| a.to_bits() == b.to_bits()),
+            "weight_c, zeros {zeros}"
+        );
+        assert!(
+            wd.iter().zip(&rd).all(|(a, b)| a.to_bits() == b.to_bits()),
+            "weight_d, zeros {zeros}"
+        );
     }
 }
 
@@ -54,18 +74,27 @@ fn table_rows_match_add_results() {
     };
     for (case, zeros) in [0.0, 0.5, 0.95].into_iter().enumerate() {
         let seed = 100 + case as u64 * 10;
-        let delta: Vec<f64> = numbers(seed + 1, N, zeros).iter().enumerate().map(|(i, v)| if i % 2 == 0 { -v } else { *v }).collect();
+        let delta: Vec<f64> = numbers(seed + 1, N, zeros)
+            .iter()
+            .enumerate()
+            .map(|(i, v)| if i % 2 == 0 { -v } else { *v })
+            .collect();
         let other = numbers(seed + 2, N, zeros);
         let mut got = vec![[0.0f64; 13]; N];
         table_rows(&delta, &other, 0, &mut got, table);
-        for x in 0..N {
+        for (x, row) in got.iter().enumerate() {
             let mut want = [0.0f64; 13];
             for a in (0..N).filter(|&a| delta[a] != 0.0) {
                 for b in (0..N).filter(|&b| other[b] != 0.0) {
                     table.add_results(a, x, b, &mut want, delta[a] * other[b]);
                 }
             }
-            assert!(want.iter().zip(&got[x]).all(|(a, b)| a.to_bits() == b.to_bits()), "row {x}, zeros {zeros}");
+            assert!(
+                want.iter()
+                    .zip(row)
+                    .all(|(a, b)| a.to_bits() == b.to_bits()),
+                "row {x}, zeros {zeros}"
+            );
         }
     }
 }
