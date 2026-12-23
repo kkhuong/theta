@@ -91,6 +91,9 @@ impl PioGame {
                 suit_iso,
             );
         }
+        if game.iteration >= V4_ANCHOR_FROM {
+            v4_show_anchor(&game.t, &mut game.root, pio, &dead, false);
+        }
     }
 
     /// `count` steps of the one-thread `v4_small` loop at `steps`.
@@ -132,6 +135,9 @@ impl PioGame {
                 v4_walk(&game.t, node, pio, &dead, trav, rt, ro, t, rake, iso);
             }
         }
+        if start.saturating_add(count) >= V4_ANCHOR_FROM {
+            v4_show_anchor(&game.t, node_steps_mut(&mut game.root, steps), pio, &dead, false);
+        }
     }
 
     /// `count` steps of `0x140198530` at `steps`.
@@ -171,6 +177,9 @@ impl PioGame {
                 let node = node_steps_mut(&mut game.root, steps);
                 v4l_walk(&game.t, node, pio, &dead, trav, rt, ro, t, rake, false, iso);
             }
+        }
+        if start.saturating_add(count) >= V4_ANCHOR_FROM {
+            v4_show_anchor(&game.t, node_steps_mut(&mut game.root, steps), pio, &dead, true);
         }
     }
 
@@ -324,6 +333,9 @@ impl PioGame {
                 false,
                 suit_iso,
             );
+        }
+        if game.iteration >= V4_ANCHOR_FROM {
+            v4_show_anchor(&game.t, &mut game.root, pio, &dead, true);
         }
     }
 
@@ -805,5 +817,88 @@ pub(crate) fn penalise_dead(vals: &mut [Vec<f64>], dead: &[bool]) {
                 v[h] = lo - gap;
             }
         }
+    }
+}
+
+/// From this iteration on the v4 walks' anchor is their average (`v4_slots` / `v4l_slots`: it starts at the front at
+/// t = 30, then takes `6 / t` of each new front).
+pub(crate) const V4_ANCHOR_FROM: u32 = 30;
+
+/// What the v4 walks (`auto` / `v4_small`, `v4_large`) show as a decision's strategy (`strat_sum`, read by
+/// `calc_results`, `show_strategy`, `calc_ev`, the .cfr saves): the anchor, their running average, once it is live
+/// (iteration 30 on). Showing the front (the last iterate, which the walk plays) left the answer 0.7-2.5 % of the pot
+/// from the equilibrium however long it ran (audit-pio bug 3; tests/audit_pio.rs `walks_converge_on_a_river`).
+/// Locked decisions and combo-locked hands keep the rows their lock wrote; a dead action shows 0.
+pub(crate) fn v4_show_anchor(g: &Tables, node: &mut Node, pio: &PioNodes, dead: &DeadActions, large: bool) {
+    match node {
+        Node::Action(a) => {
+            let n_act = a.actions.len();
+            let n = g.hands[a.player].len();
+            if !a.locked && a.strat_sum.len() == n_act * n && ((2..=16).contains(&n_act) || (large && n_act > 16)) {
+                let slot = pio.slot(a.id);
+                let mask = slot.as_ref().and_then(|p| p.combo_lock.as_deref());
+                let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+                let width = hand_width(&a.board) as usize;
+                let hands = &g.hands[a.player];
+                let lane_ok = |h: usize| {
+                    let combo = combo_index(hands[h].0, hands[h].1);
+                    let lane = strength.as_ref().map(|pos| pos[combo] as usize).unwrap_or(combo);
+                    lane < width && !v4_hand_frozen(mask, hands, h, strength.as_ref())
+                };
+                let mut shown = false;
+                if large {
+                    if let Some(row) = slot.as_ref().and_then(|p| p.v4_large.as_ref()).filter(|r| r.planes.len() == (3 * n_act - 2) * n) {
+                        let at = (2 * n_act - 1) * n;
+                        for h in (0..n).filter(|&h| lane_ok(h)) {
+                            let mut sum = 0.0f32;
+                            for k in 0..n_act - 1 {
+                                let v = row.planes[at + k * n + h];
+                                a.strat_sum[k * n + h] = v;
+                                sum += v;
+                            }
+                            a.strat_sum[(n_act - 1) * n + h] = (1.0 - sum).max(0.0);
+                        }
+                        shown = true;
+                    }
+                } else if let Some(row) = slot.as_ref().and_then(|p| p.v4.as_ref()) {
+                    let n_word = n_act - 1;
+                    if row.anchor_word.len() == n_word * n && row.anchor_byte.len() == n {
+                        let mut out = [0.0f32; 16];
+                        for h in (0..n).filter(|&h| lane_ok(h)) {
+                            if n_act == 2 {
+                                let (w0, w1) = decode_pair(row.anchor_word[h], row.anchor_byte[h]);
+                                out[0] = w0;
+                                out[1] = w1;
+                            } else {
+                                let mut words = [0u16; 15];
+                                for k in 0..n_word {
+                                    words[k] = row.anchor_word[k * n + h];
+                                }
+                                decode_wide(&words[..n_word], row.anchor_byte[h], &mut out[..n_act]);
+                            }
+                            for k in 0..n_act {
+                                a.strat_sum[k * n + h] = out[k];
+                            }
+                        }
+                        shown = true;
+                    }
+                }
+                drop(slot);
+                if shown {
+                    if let Some(m) = dead_mask(dead, a.id, n_act) {
+                        mask_dead_rows(&mut a.strat_sum, m, n);
+                    }
+                }
+            }
+            for c in a.children.iter_mut() {
+                v4_show_anchor(g, c, pio, dead, large);
+            }
+        }
+        Node::Chance(c) => {
+            for ch in c.children_mut().iter_mut() {
+                v4_show_anchor(g, ch, pio, dead, large);
+            }
+        }
+        _ => {}
     }
 }

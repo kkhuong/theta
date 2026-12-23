@@ -5,6 +5,7 @@
 #
 #   scripts/ci-branch.sh REF [--name NAME] [--prefix PREFIX] [--timeout MINUTES] [--keep]
 #
+# 0. scripts/pre-ci.sh on REF (the cheap CI checks); a failure refuses the push (exit 1; PRE_CI_SKIP="reason" overrides, logged);
 # 1. `git subtree split --prefix=theta REF` in ~/Code (theta/ of REF as the mirror's history);
 # 2. scripts/secret-scan.sh on the commits the mirror's main does not have (nothing is published if it finds one);
 # 3. pushes the split to the mirror (remote mirror-theta) as branch `ci/NAME` (default: the split's short hash);
@@ -41,6 +42,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$ref" ] || { sed -n '2,/^set /p' "$0" | grep '^#'; exit 2; }
+# Every cheap CI check first (scripts/pre-ci.sh: file sizes, arch, unsafe registry, home paths, secrets): a failure here would
+# fail CI too, after an hour. Exit 1 = fix the branch. Emergency override: PRE_CI_SKIP="reason" (logged).
+"$CODE/theta/scripts/pre-ci.sh" --ref "$ref" --no-ops || { echo "ci-branch: refused by scripts/pre-ci.sh, nothing pushed" >&2; exit 1; }
 unavailable() { echo "ci-branch: CI unavailable: $*" >&2; exit 3; }
 command -v gh > /dev/null || unavailable "no gh"
 git -C "$CODE" remote get-url "$MIRROR" > /dev/null 2>&1 || unavailable "no remote $MIRROR"
