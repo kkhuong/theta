@@ -1,0 +1,7 @@
+gpu-vs-cpu icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.00093 GPU 0.00098, EV gap 0.00208, frequencies 0.228 points
+gpu-vs-cpu tournament icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.00015 GPU 0.00015, EV gap 0.00000, frequencies 0.000 points
+gpu-vs-cpu icm Ks 7d 2c 5h on cubecl: exploitability CPU 0.00102 GPU 0.00100, EV gap 0.00142, frequencies 0.181 points
+gpu-vs-cpu tournament icm Ks 7d 2c 5h on cubecl: exploitability CPU 0.00014 GPU 0.00013, EV gap 0.00001, frequencies 0.027 points
+gpu-vs-cpu bounty river on cubecl: exploitability CPU 0.01105 GPU 0.01105, EV gap 0.00000, frequencies 0.000 points
+test gpu_check::tests::utility_tables_against_the_cpu ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 242 filtered out; finished in 54.84s

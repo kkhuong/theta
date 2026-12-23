@@ -89,3 +89,50 @@ fn postflop_icm_matches_its_former_recursion() {
     assert_eq!(a[0], b[0]);
     assert_eq!(a[3], b[3]);
 }
+
+/// Any field size (`mtt_de::equities_with_busted`): up to 10 players the subset recursion's bits, from 11 to 15 DE-ICM
+/// within 1e-11 of the prize pool of it, zero stacks at the table and elsewhere included; a field of 60 against HRC's
+/// exact integral.
+#[test]
+fn fields_of_any_size_with_busted_players() {
+    use theta_payout::mtt_de::{equities_with_busted, SUBSETS_UP_TO};
+    let mut x = 77u64;
+    let mut next = || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for n in 2..=15usize {
+        for case in 0..12 {
+            let others: Vec<f64> = (2..n).map(|_| if next() < 0.1 { 0.0 } else { (next() * 400.0).round() + 1.0 }).collect();
+            let (a, b) = ((next() * 100.0).round() + 1.0, (next() * 100.0).round() + 1.0);
+            let mut tables = vec![vec![a, b], vec![a + b, 0.0], vec![0.0, a + b]];
+            // Chips left by rounding count as busted. (With another player busted the two share their places' prizes, which
+            // the subset recursion does not see: it ranks the crumb above a zero.)
+            if others.iter().all(|&s| s > 0.0) {
+                tables.push(vec![a + b - 1e-13, 1e-13]);
+            }
+            let payouts: Vec<f64> = (0..1 + case % n).map(|k| 10.0 / (k + 1) as f64).collect();
+            let got = equities_with_busted(&payouts, &tables, &others).unwrap();
+            for (t, e) in tables.iter().zip(&got) {
+                let want = icm_with_busted(&[&t[..], &others[..]].concat(), &payouts);
+                assert_eq!(e.len(), 2);
+                for p in 0..2 {
+                    if n <= SUBSETS_UP_TO {
+                        assert_eq!(e[p].to_bits(), want[p].to_bits(), "{n} players {t:?}");
+                    } else {
+                        assert!((e[p] - want[p]).abs() < 1e-11 * payouts.iter().sum::<f64>(), "{n} players {t:?} {others:?} {payouts:?}: {} vs {}", e[p], want[p]);
+                    }
+                }
+            }
+        }
+    }
+    let others: Vec<f64> = (0..60).map(|k| 20.0 + (k * 29 % 90) as f64).collect();
+    let payouts: Vec<f64> = (0..12).map(|k| 1.0 / (k + 1) as f64).collect();
+    let e = &equities_with_busted(&payouts, &[vec![35.0, 80.0]], &others).unwrap()[0];
+    let hrc = theta_payout::mtt::equities(&payouts, &[35.0, 80.0], &others).unwrap();
+    assert!((0..2).all(|p| (e[p] - hrc[p]).abs() < 1e-6), "{e:?} vs {hrc:?}");
+    assert!(equities_with_busted(&[], &[vec![1.0, 2.0]], &others).is_err());
+    assert!(equities_with_busted(&payouts, &[vec![1.0, f64::NAN]], &others).is_err());
+}

@@ -593,6 +593,51 @@ fn times(from: &[f64], q: f64, p: f64, to: &mut [f64]) {
     }
 }
 
+/// Up to this many players left (busted ones counted) [`equities_with_busted`] uses plain ICM's subset recursion
+/// ([`crate::equity::icm_with_busted`]), whose cost doubles with every player; above it, DE-ICM.
+pub const SUBSETS_UP_TO: usize = 10;
+
+/// ICM of many end states of one hand in a field of any size, where stacks may be zero (postflop's terminals: the two
+/// players in the pot are the `tables`, everyone else at any table is `others`). Players with nothing left finish below
+/// every live player and share those places' prizes equally, as in [`crate::equity::icm_with_busted`], whose numbers these
+/// are, to the last bit, up to [`SUBSETS_UP_TO`] players.
+pub fn equities_with_busted(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Result<Vec<Vec<f64>>, String> {
+    if payouts.is_empty() {
+        return Err("at least one prize is required".into());
+    }
+    if tables.iter().flatten().chain(others).any(|s| !s.is_finite()) || payouts.iter().any(|p| !p.is_finite()) {
+        return Err("stacks and prizes must be finite".into());
+    }
+    let small = |t: &Vec<f64>| t.len() + others.len() <= SUBSETS_UP_TO;
+    // Chips left over by rounding are no stack: DE-ICM's quadrature is not made for a player with 1e-13 of a blind.
+    let all: f64 = others.iter().sum();
+    let live = |s: f64, t: &[f64]| s > 1e-9 * (all + t.iter().sum::<f64>()) / (t.len() + others.len()) as f64;
+    // The live stacks of each table above the size limit.
+    let mut asked: Vec<Vec<f64>> = vec![];
+    for t in tables.iter().filter(|t| !small(t)) {
+        if others.iter().any(|&s| s > 0.0 && !live(s, t)) {
+            return Err("a stack is below a billionth of the average".into());
+        }
+        asked.push(t.iter().copied().filter(|&s| live(s, t)).collect());
+    }
+    let field: Vec<f64> = others.iter().copied().filter(|&s| s > 0.0).collect();
+    let mut solved = equities_many(payouts, &asked, &field)?.into_iter();
+    Ok(tables
+        .iter()
+        .map(|t| {
+            if small(t) {
+                let mut e = crate::equity::icm_with_busted(&[t, others].concat(), payouts);
+                e.truncate(t.len());
+                return e;
+            }
+            let mut alive = solved.next().expect("one answer per table").into_iter();
+            let (left, all) = (alive.len() + field.len(), t.len() + others.len());
+            let share = (left..all).map(|k| payouts.get(k).copied().unwrap_or(0.0)).sum::<f64>() / (all - left).max(1) as f64;
+            t.iter().map(|&s| if live(s, t) { alive.next().expect("one value per live player") } else { share }).collect()
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

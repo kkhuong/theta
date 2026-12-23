@@ -167,6 +167,27 @@ impl TerminalTable {
     }
 }
 
+impl crate::Game {
+    /// ICM payoffs: OOP and IP start with `start` behind, `others` are the fixed stacks of everyone else still in the
+    /// tournament, at this table or any other (field sizes in the thousands are fine), `payouts[k]` is the prize for
+    /// place `k` (0 = first). Values are $ equity (payout units). Up to 10 players left the subset recursion, above it
+    /// DE-ICM, the same model (`theta_payout::mtt_de::equities_with_busted`).
+    pub fn set_icm(&mut self, start: [f64; 2], others: &[f64], payouts: &[f64]) -> Result<(), String> {
+        if payouts.is_empty() {
+            return Err("ICM needs at least one payout".into());
+        }
+        // All end states at once: DE-ICM works the field out once and the ends side by side.
+        let ends: Vec<Vec<f64>> = self.terminals(start).iter().flat_map(|t| t.stacks.map(|s| s.to_vec())).collect();
+        let values = theta_payout::mtt_de::equities_with_busted(payouts, &ends, others)?;
+        // `set_terminal_values` asks in the order of `terminals`.
+        let mut at = values.chunks_exact(3);
+        self.set_terminal_values(start, |_| {
+            let v = at.next().expect("one value per terminal");
+            [0, 1].map(|p| [v[0][p], v[1][p], v[2][p]])
+        })
+    }
+}
+
 /// Malmuth-Harville ICM: each player's expected payout. `payouts[k]` is the prize for place `k` (0 = first);
 /// missing places pay 0. Players with a zero stack finish below every live player and share those places' prizes
 /// equally. theta-payout's ICM (refactor phase 1).

@@ -940,22 +940,6 @@ impl Game {
         Ok(())
     }
 
-    /// ICM (Malmuth-Harville) payoffs: OOP and IP start with `start` behind, `others` are the
-    /// fixed stacks of everyone else still in the tournament, `payouts[k]` is the prize for place
-    /// `k` (0 = first). Values are $ equity (payout units).
-    pub fn set_icm(&mut self, start: [f64; 2], others: &[f64], payouts: &[f64]) -> Result<(), String> {
-        if payouts.is_empty() {
-            return Err("ICM needs at least one payout".into());
-        }
-        let others = others.to_vec();
-        let payouts = payouts.to_vec();
-        self.set_utility(start, move |p, fin| {
-            let mut stacks = vec![fin[0], fin[1]];
-            stacks.extend_from_slice(&others);
-            crate::payoff::icm_equity(&stacks, &payouts)[p]
-        })
-    }
-
     /// 16-bit storage of regrets and strategy sums (postflop-solver's compression): halves the
     /// solver's memory (`storage_bytes`). While on, only `iterate` and the `*_fast` readers work
     /// on the tree (`regrets` / `strat_sum` are empty); turn it off before any other reader

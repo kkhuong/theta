@@ -331,6 +331,16 @@ mod tests {
                 g
             };
             all_kernels(&format!("icm {board}"), &icm, 300, Bar::F32, &[]);
+            // A field of 120, 18 paid: DE-ICM's table (2026-12-23).
+            let field: Vec<f64> = (0..118).map(|k| 40.0 + (k * 53 % 300) as f64).collect();
+            let prizes: Vec<f64> = (0..18).map(|k| 100.0 / (k + 2) as f64).collect();
+            let mtt = || {
+                let mut g = river_or_turn(board);
+                g.rake_fraction = 0.0;
+                g.set_icm([150.0, 220.0], &field, &prizes).unwrap();
+                g
+            };
+            all_kernels(&format!("tournament icm {board}"), &mtt, 300, Bar::F32, &[]);
         }
         let bounty = || {
             let mut g = river_or_turn("Ks 7d 2c 5h 9s");

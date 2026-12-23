@@ -65,8 +65,8 @@ pub fn solve_flop_evs(
 }
 
 /// Tournament payouts for [`solve_flop_evs_icm`]: the two players' stacks behind at the flop
-/// (out of position first; at least the effective stack), everyone else's stack and the payouts,
-/// all in big blinds / prize units.
+/// (out of position first; at least the effective stack), everyone else's stack (at this table or any
+/// other: the whole field left) and the payouts, all in big blinds / prize units.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlopIcm {
     pub behind: [f64; 2],
@@ -75,13 +75,13 @@ pub struct FlopIcm {
 }
 
 impl FlopIcm {
-    /// Player `p`'s ICM value when `winner` takes the pot and `extra` more chips from the other.
+    /// Player `p`'s ICM value when `winner` takes the pot and `extra` more chips from the other. Panics on stacks or
+    /// payouts that are not numbers, or no payouts (a solve refuses them first, `Game::set_icm`).
     fn value(&self, pot: f64, p: usize, winner: usize, extra: f64) -> f64 {
         let mut stacks = vec![self.behind[0], self.behind[1]];
         stacks[winner] += pot + extra;
         stacks[1 - winner] -= extra;
-        stacks.extend_from_slice(&self.others);
-        crate::payoff::icm_equity(&stacks, &self.payouts)[p]
+        theta_payout::mtt_de::equities_with_busted(&self.payouts, &[stacks], &self.others).expect("the tournament's stacks and payouts")[0][p]
     }
 
     /// What winning the pot is worth over losing it, per player ($).
@@ -855,6 +855,49 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A field of 180 with 27 paid: the engine's payoff table and the labels' units pay DE-ICM's values (a busted player
+    /// gets the place below everyone left), and a solve converges on each player's own swing.
+    #[test]
+    fn icm_of_a_big_field_solves_with_tournament_icm() {
+        let others: Vec<f64> = (0..178).map(|k| 5.0 + (k * 37 % 60) as f64).collect();
+        for (left, what) in [(178, "far from the money"), (26, "the bubble")] {
+            let others = others[..left].to_vec();
+            let payouts: Vec<f64> = (0..27).map(|k| 1.0 / (k + 3) as f64).collect();
+            let icm = FlopIcm { behind: [20.0, 32.0], others: others.clone(), payouts: payouts.clone() };
+            let (pot, eff) = (6.0, 20.0);
+            let mut game = Game::new(
+                TreeConfig { sizes: sizes(&bets()), board: crate::cards::parse_board("Kh7d2c").unwrap(), pot, eff_stack: eff, cap: 1, ..Default::default() },
+                [&Range::parse("AA,72o").unwrap(), &Range::parse("KK,QJs").unwrap()],
+            )
+            .unwrap();
+            game.set_icm(icm.behind, &others, &payouts).unwrap();
+            let table = game.payoff.clone().unwrap();
+            let de = |t: &[f64]| theta_payout::mtt_de::equities(&payouts, t, &others).unwrap();
+            let (mut busts, mut plain) = (0, 0);
+            for t in game.terminals(icm.behind) {
+                let crate::payoff::TerminalKind::Showdown = t.kind else { continue };
+                // OOP loses: IP has its chips and the pot.
+                let [oop, ip] = t.stacks[1];
+                let v = [table.showdown(0, t.pot, t.invested)[1], table.showdown(1, t.pot, t.invested)[0]];
+                let want = if oop < 1e-9 {
+                    busts += 1;
+                    [payouts.get(left + 1).copied().unwrap_or(0.0), de(&[ip])[0]]
+                } else {
+                    plain += 1;
+                    let e = de(&[oop, ip]);
+                    [e[0], e[1]]
+                };
+                assert!((0..2).all(|p| (v[p] - want[p]).abs() < 1e-12), "{what}: {v:?} vs {want:?}");
+            }
+            assert!(busts > 0 && plain > 0);
+            let ranges: Vec<f32> = (0..1326).map(|i| if i % 7 == 0 { 1.0 } else { 0.0 }).collect();
+            let r = solve_flop_evs_icm("Kh7d2c", pot, eff, &bets(), [&ranges, &ranges], 1.0, 2000, &icm).unwrap();
+            assert!(r.iterations < 2000 && r.exploitability <= 0.01 * pot + 1e-12, "{what}: {} after {}", r.exploitability, r.iterations);
+        }
+        let bad = FlopIcm { behind: [20.0, 32.0], others: vec![f64::NAN; 40], payouts: vec![1.0] };
+        assert!(solve_flop_evs_icm("Kh7d2c", 6.0, 20.0, &bets(), [&vec![1.0; 1326], &vec![1.0; 1326]], 1.0, 10, &bad).is_err());
     }
 
     /// A curve read off the ICM formula at many points pays what `set_icm` pays: the two solves
