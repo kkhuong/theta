@@ -100,9 +100,16 @@ stalled.
 CFR variants on b80+b200 before the fix (400 iterations): DCFR 6.73 % (IP 23.48), linear 5.71 % (IP 19.71), DCFR+
 0.064 % (converged).
 
-TIMING_PLACEHOLDER
+Cost (noisy: load 15-18, timings under `nice -n 19` beside a merge train; 4 threads, fast-test profile, b80+b200,
+same binary build apart from the fix, runs interleaved): 100 iterations old 11 s and 12 s, fixed 13 s and 12 s; 200
+iterations old 23 s and 20 s, fixed 25 s and 21 s. About 5-10 % more time per iteration (the traverser's decisions in
+subtrees the opponent left are updated again; terminals there are still skipped). Per accuracy it is a large win
+wherever the old rule stalled (old 6.77 % at 200 iterations, fixed 0.114 %).
 
-GPU_PLACEHOLDER
+GPU: the Metal level kernel (`gpu.rs`), the Metal subtree kernel (`gpu_subtree.rs`) and the CPU+GPU split
+(`gpu_split.rs`) were changed to the same rule and pass their agreement tests against the CPU kernel (below). The
+CubeCL kernel (`gpu_cubecl.rs`) was changed the same way and compile-checked (`--features gpu-cubecl`; no new
+warnings), but its tests were not run tonight.
 
 ## Tests
 
@@ -118,4 +125,23 @@ GPU_PLACEHOLDER
   `dump=PATH;PATH` menus; `show=PATH;..` average and current strategies; `vals=PATH` each child's value under the
   averages and the best response).
 
-TESTS_PLACEHOLDER
+Run on 2026-12-23 (Mac, fast-test profile, `nice -n 19` through gate.sh, 4 test threads):
+
+- `cargo test -p theta-postflop --tests --no-fail-fast` (default features: lib 179 passed, 3 ignored; every
+  integration test file, including convergence_histories, warm_start, warm_resolve, nodelock_best_response, oracle,
+  invariants, spike_guard, zero_opponent_reach): 0 failed.
+- `cargo test -p theta-postflop --features gpu --lib -- gpu rnr fast:: solver:: variants` (Metal on the M3 Pro):
+  153 passed, 0 failed, 13 ignored (measurements and experiments). Includes gpu (27), gpu_subtree (14), gpu_split (4),
+  gpu_lock_tests (10), gpu_check (5), gpu_kernel (3), gpu_multiway* (24), realize's GPU-vs-CPU flop solve.
+- `cargo check -p theta-postflop --features gpu-cubecl --lib`: compiles; warnings only on older lines.
+- `scripts/pre-ci.sh --ref theta-b200-stall --no-ops`: goldens ok; fmt warnings only on files changed on the base
+  branch; clippy clean after merging the base branch's tree_study fix.
+
+## Not done
+
+- The 3-way solver's walk (`multiway/solver.rs` `cfr`, and `gpu_multiway.metal`'s `alive`) skips any node where some
+  opponent has no reach, the traverser's own decisions included: the same class of bug. Not changed tonight (needs its
+  own reproduction and its GPU twin changed with it).
+- CubeCL kernel tests (`--features gpu-cubecl`) not run.
+- tree_study's reference tree can take b200 back (`RICH_FLOP`), and the quality suite can get a stall spot
+  (b80+b200 on 3bp100_co_btn_t84r: 0.114 % at 200 iterations now, 6.77 % before): left to the quality-suite work.
