@@ -95,9 +95,8 @@ fn numbers(v: &Value, pointer: &str) -> Vec<(String, f64)> {
 fn defaults(op: &str) -> (&'static str, &'static str, &'static str, Vec<&'static str>) {
     match op {
         "postflop_solve" => ("/exploitability_pct", "one", "/run/iterations", vec!["/game_value", "/root/actions/*/frequency"]),
-        "postflop_lock" | "postflop_resolve" => {
-            ("/results/exploitability_pct", "one", "/run/iterations", vec!["/results/game_value"])
-        }
+        "postflop_lock" => ("/after/exploitability_pct", "one", "/run/iterations", vec!["/after/game_value"]),
+        "postflop_resolve" => ("/results/exploitability_pct", "one", "/run/iterations", vec!["/results/game_value"]),
         "postflop_solve_multiway" => ("/players/*/best_response_gain_pct_pot", "max", "/iterations", vec!["/players/*/ev", "/nodes/0/frequencies"]),
         "nash" => ("/exploitability", "max", "/iterations", vec!["/ev", "/nodes/0/actions/*/frequency"]),
         _ => ("/exploitability_pct", "one", "/iterations", vec![]),

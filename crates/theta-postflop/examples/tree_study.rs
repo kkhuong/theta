@@ -92,12 +92,17 @@ const TREES: &[(&str, &[f64])] = &[
     ("b33_b75", &[33.0, 75.0]),
     ("b33_b150", &[33.0, 150.0]),
     ("b25_b100", &[25.0, 100.0]),
+    ("b200", &[200.0]),
+    ("b150", &[150.0]),
 ];
 
 /// The aggressor's flop bets of the tree named `name`: "full", one of TREES, or "drop_N".
 fn tree(name: &str) -> Result<Vec<f64>, String> {
     if name == "full" {
         return Ok(RICH_FLOP.to_vec());
+    }
+    if let Some(list) = name.strip_prefix("s:") {
+        return list.split(',').map(|x| x.parse::<f64>().map_err(|_| format!("bad size {x}"))).collect();
     }
     if let Some(x) = name.strip_prefix("drop_") {
         let x: f64 = x.parse().map_err(|_| format!("bad tree {name}"))?;
@@ -278,16 +283,16 @@ impl Translator<'_> {
         Some(c)
     }
 
-    fn rows(&mut self, path: &str, player: usize, f_tokens: &[String], nh: usize) -> Option<Vec<f32>> {
-        let toks = theta_postflop::tree::path_tokens(path).ok()?;
+    fn rows(&mut self, path: &str, player: usize, f_tokens: &[String], nh: usize) -> Result<Vec<f32>, String> {
+        let toks = theta_postflop::tree::path_tokens(path)?;
         let (mut sf, mut ss) = (St::start(self.pot0), St::start(self.pot0));
         let mut s_path = String::from("r:0");
         for t in &toks {
             if is_action(t) {
                 let want = sf.kind(t, self.pot0, self.stack0);
-                let cands = self.s_children(&s_path)?;
+                let cands = self.s_children(&s_path).ok_or_else(|| format!("no node {s_path} in S"))?;
                 let kinds: Vec<Kind> = cands.iter().map(|c| ss.kind(c, self.pot0, self.stack0)).collect();
-                let i = nearest(want, &kinds)?;
+                let i = nearest(want, &kinds).ok_or_else(|| format!("{s_path}: nothing like {t} among {cands:?}"))?;
                 sf.apply(t);
                 ss.apply(&cands[i]);
                 s_path.push(':');
@@ -299,20 +304,20 @@ impl Translator<'_> {
                 s_path.push_str(t);
             }
         }
-        let (p, srow) = self.s.strategy_at(&s_path).ok()?;
+        let (p, srow) = self.s.strategy_at(&s_path)?;
         if p != player {
-            return None;
+            return Err(format!("{s_path} is the other player's decision"));
         }
-        let s_tokens = self.s_children(&s_path)?;
+        let s_tokens = self.s_children(&s_path).ok_or("no children")?;
         let f_kinds: Vec<Kind> = f_tokens.iter().map(|c| sf.kind(c, self.pot0, self.stack0)).collect();
         let mut out = vec![0f32; f_tokens.len() * nh];
         for (j, st) in s_tokens.iter().enumerate() {
-            let k = nearest(ss.kind(st, self.pot0, self.stack0), &f_kinds)?;
+            let k = nearest(ss.kind(st, self.pot0, self.stack0), &f_kinds).ok_or_else(|| format!("{s_path}: {st} has no match in {f_tokens:?}"))?;
             for h in 0..nh {
                 out[k * nh + h] += srow[j * nh + h];
             }
         }
-        Some(out)
+        Ok(out)
     }
 }
 
@@ -445,13 +450,19 @@ fn run(args: &[String]) {
             let nh = f.t.hands[p].len();
             let locked = f
                 .lock_player_with(p, &|_| false, &mut |n, _avg, _reach| {
-                    let r = tr.rows(n.path, p, &n.tokens, nh);
-                    if r.is_some() {
-                        tr.mapped += 1;
-                    } else {
-                        tr.fallbacks += 1;
+                    match tr.rows(n.path, p, &n.tokens, nh) {
+                        Ok(r) => {
+                            tr.mapped += 1;
+                            Some(r)
+                        }
+                        Err(why) => {
+                            if tr.fallbacks < 3 {
+                                eprintln!("  left at the reference strategy: {} ({why})", n.path);
+                            }
+                            tr.fallbacks += 1;
+                            None
+                        }
                     }
-                    r
                 })
                 .unwrap();
             let (_, br) = f.exploitability_fast();
