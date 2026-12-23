@@ -425,6 +425,10 @@ not depend on the machine.
     split to the remote `mirror-theta`; it skips at once when `theta/` is unchanged. A mirror failure does not undo
     the merge (the summary says `FAIL  mirror`); the next push retries. Don't push to `mirror-theta` by hand; read
     the CI runs with `gh run list -R kkhuong/theta`.
+  - **No user name in paths**: public files use paths relative to the repository, else `~/...` or `$HOME`.
+    `scripts/path-scan.sh` fails every train and `scripts/ci-branch.sh` when a change adds `/Users/<name>/` or
+    `/home/<name>/` (also in raw logs and JSON: change the prefix before committing); generic example names and the
+    two files that keep a real path are listed in the script.
   - **Tiers by risk** (decided 2026-12-17; by what a change can break since 2026-12-20, so that testing goes where the
     risk is): the diff to be pushed (origin/main..result) picks the gates, the highest tier of
     any file wins, and the run prints the tier and the file that decided it (`--tier docs|scripts|web|code|full|full-local`

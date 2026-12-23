@@ -18,7 +18,7 @@
 # minutes): for iterating on that kernel without the whole CI. --prefix setup pushes `setup/NAME`, which runs only
 # setup.yml (scripts/setup.sh and setup.ps1 in containers and on the runners, plus the gpu-wgpu feature's build cost).
 # --prefix perf pushes `perf/NAME`, which runs only perf.yml (the speed-regression check on four OSes, ~10 minutes).
-# --prefix kani pushes `kani/NAME`, which runs only kani.yml (the Kani proofs of the unsafe code, ~15-20 minutes).
+# --prefix kani pushes `kani/NAME`, which runs only kani.yml (every Kani proof of the unsafe code, ~5 minutes).
 #
 # Exit 0: the run succeeded (skipped jobs are fine), or every job that failed also failed in main's latest finished
 # run ("known failure on main", printed). 1: a new failure (the failing jobs are listed; logs:
@@ -26,7 +26,7 @@
 # scan refused, the push failed, no run started within 10 minutes, or it did not end within the timeout, default 150
 # minutes): integrate.sh then falls back to the local suite.
 set -uo pipefail
-CODE=${INTEGRATE_CODE:-/Users/kkhuong/Code}
+CODE=${INTEGRATE_CODE:-$HOME/Code}
 REPO=kkhuong/theta
 MIRROR=mirror-theta
 ref=; name=; prefix=ci; timeout=150; keep=0
@@ -52,6 +52,10 @@ git -C "$CODE" fetch -q "$MIRROR" main 2>/dev/null || true
 range=$split
 git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main" > /dev/null && range="refs/remotes/$MIRROR/main..$split"
 "$CODE/theta/scripts/secret-scan.sh" "$range" || unavailable "scripts/secret-scan.sh refused $range"
+# No home folder with a user name in what is new to the mirror (exit 1: the branch must be fixed).
+if [ -x "$CODE/theta/scripts/path-scan.sh" ] && git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main" > /dev/null; then
+  (cd "$CODE" && "$CODE/theta/scripts/path-scan.sh" "refs/remotes/$MIRROR/main" "$split") || { echo "ci-branch: refused, nothing pushed" >&2; exit 1; }
+fi
 case $prefix in ci|gpu|setup|perf|kani) ;; *) echo "ci-branch: --prefix ci, gpu, setup, perf or kani" >&2; exit 2 ;; esac
 git -C "$CODE" push -q -f "$MIRROR" "$split:refs/heads/$prefix/$name" || unavailable "push to $MIRROR $prefix/$name failed"
 echo "ci-branch: pushed $(git -C "$CODE" rev-parse --short "$split") as $prefix/$name; waiting for its run"

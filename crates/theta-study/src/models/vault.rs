@@ -1,4 +1,4 @@
-//! A player model from VAULT, Kevin's hand database (`~/Code/hand-vault`; the SQLite file
+//! A player model from VAULT, the owner's hand database (`~/Code/hand-vault`; the SQLite file
 //! `~/Library/Application Support/Hand Vault/hand-vault.db`, table `hands`: one row per hand with
 //! the whole hand as JSON). Study only: no HUD, no overlay, no site connector.
 //!
@@ -21,7 +21,7 @@ pub fn schema() -> Value {
         "properties": {
             "db": {"type": "string", "description": "VAULT's database (default: VAULT_DB, else ~/Library/Application Support/Hand Vault/hand-vault.db)."},
             "player": {"type": "string", "description": "One player's name as the site writes it. Leave out for the population."},
-            "include_hero": {"type": "boolean", "default": false, "description": "Population: count the hero (Kevin) too."},
+            "include_hero": {"type": "boolean", "default": false, "description": "Population: count the hero too."},
             "site": {"type": "string", "description": "acr, gg, ... (the hand's site)."},
             "format": {"type": "string", "description": "mtt or cash."},
             "tour_type": {"type": "string", "description": "NORMAL, SAT, PKO, MBPKO ... (VAULT's tournament type)."},

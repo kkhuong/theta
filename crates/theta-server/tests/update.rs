@@ -10,6 +10,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -46,6 +47,10 @@ fn sh(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
+/// Set by `settled` once it has seen the build step that names a crate (set before the fake build waits); the fake build waits for it, so a slow runner's polls
+/// cannot miss a build that ends within one poll (the nightly x86 failure of 2026-12-21).
+static BUILDING_SEEN: AtomicBool = AtomicBool::new(false);
+
 /// Waits until `GET /api/update` is no longer "updating"; returns what it says then, and the steps seen.
 fn settled(addr: SocketAddr) -> (Value, Vec<String>) {
     let started = Instant::now();
@@ -57,6 +62,9 @@ fn settled(addr: SocketAddr) -> (Value, Vec<String>) {
             return (status, steps);
         }
         let step = status["step"].as_str().unwrap_or("").to_string();
+        if step.starts_with("Building… ") {
+            BUILDING_SEEN.store(true, Ordering::SeqCst);
+        }
         if steps.last() != Some(&step) {
             steps.push(step);
         }
@@ -107,6 +115,11 @@ fn the_update_endpoints() {
         let fails = Arc::clone(&build_fails);
         move |_, line| {
             line("   Compiling theta-preflop v0.1.0 (/somewhere)");
+            // Wait until the test has seen the step this line set (at most 30 s).
+            let started = Instant::now();
+            while !BUILDING_SEEN.swap(false, Ordering::SeqCst) && started.elapsed() < Duration::from_secs(30) {
+                std::thread::sleep(Duration::from_millis(2));
+            }
             std::thread::sleep(Duration::from_millis(60));
             fails.lock().unwrap().clone().map_or(Ok(()), Err)
         }

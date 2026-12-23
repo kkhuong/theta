@@ -6,8 +6,8 @@
 # combo takes its weight from the fixtures that have it, and they agree there), so every flop gets the whole
 # preflop range. Usage: snake spot.sn OUT.json [accuracy] [max_iterations] [KEY=JSON ...] (each merged into the spot;
 # a value that is not JSON is taken as text, e.g. board=Ks7d2c; null removes the key).
-import json, sys
-FX = '/Users/kkhuong/code-wt-theta-b/theta/fixtures/gtow/postflop_lib_8max_40bb_btn_bb_%s.json'
+import os, json, sys
+FX = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../fixtures/gtow/postflop_lib_8max_40bb_btn_bb_%s.json')
 SIX = ['Ks7d2c', 'Ah9d4c', 'Qs8s3s', 'QsQd5c', 'Th9h6c', '6d5c4h']
 
 def ranges():

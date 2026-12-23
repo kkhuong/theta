@@ -3,8 +3,8 @@
 #   ab_b.sh exp1 | exp3
 # BASE: main's theta code + the bench tooling; exp1-bin: + experiment 1 (exp1_sum_order.patch); exp3-bin: + the DE-ICM window.
 set -u
-T=/Users/kkhuong/Code/.theta-target-b
-THETA=/Users/kkhuong/code-wt-theta-b/theta
+T=$HOME/Code/.theta-target-b
+THETA=$HOME/code-wt-theta-b/theta
 R=$THETA/results/speed_fgs_icm_2026-12-16
 case $1 in
   exp1) exec "$THETA/scripts/bench.sh" ab "$T/base-bin" "$T/exp1-bin" "$R/exp1_ab" --reps 5 \

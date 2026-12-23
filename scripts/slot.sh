@@ -20,10 +20,10 @@
 # is seeded as a copy-on-write clone of main's with theta's own crates cleaned, so only theta's crates rebuild.
 set -euo pipefail
 
-CODE=/Users/kkhuong/Code
+CODE=$HOME/Code
 die() { echo "slot.sh: $*" >&2; exit 1; }
 
-slot_path() { if [ "$1" = main ]; then echo "$CODE"; else echo "/Users/kkhuong/code-wt-theta-$1"; fi; }
+slot_path() { if [ "$1" = main ]; then echo "$CODE"; else echo "$HOME/code-wt-theta-$1"; fi; }
 slot_target() { if [ "$1" = main ]; then echo "$CODE/.theta-target"; else echo "$CODE/.theta-target-$1"; fi; }
 
 # theta's workspace crates, from Cargo.toml's members.
