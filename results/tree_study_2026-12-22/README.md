@@ -6,10 +6,11 @@ solves. Program: `crates/theta-postflop/examples/tree_study.rs` (`tree_study lis
 
 ## Method
 
-- **Reference tree F.** The preflop aggressor's first flop bet is offered at b20 b25 b33 b50 b70 b75 b80 b100 b150 b200
-  (the owner asked for b20/b25, common in 3-bet pots and recent sims, and b70/b80, which other tools offer). The other
-  player has no flop lead when OOP (it checks to the raiser and may check-raise to 60 % of the pot after calling),
-  and a b33 stab after a check when IP. Flop raises: one size (60 % of the pot after calling) and all-in; a re-raise
+- **Reference tree F.** The preflop aggressor's first flop bet is offered at b20 b25 b33 b50 b70 b75 b80 b100 b150
+  (the owner asked for b20/b25, common in 3-bet pots and recent sims, and b70/b80, which other tools offer; b200 is left
+  out for now, see "Found: b200 stalls the solve"). The other player has no flop lead when OOP (it checks to the raiser
+  and may check-raise to 60 % of the pot after calling), and a b33 stab after a check when IP. Flop raises: one size (60 %
+  of the pot after calling) and all-in; a re-raise
   is all-in only. Turn and river: b75 and all-in for both players; raises are all-in only.
 - **Simplified trees S** change only the aggressor's flop sizes (every other part of the tree is the same as F): one size
   (b20, b25, b33, b50, b75), two sizes (b20+b75, b25+b75, b33+b75, b33+b150, b25+b100), and "drop one" trees (F without one
@@ -44,4 +45,29 @@ VALIDATION
 
 ## Not run on the Mac: the SRP spots (pod job)
 
-POD
+The 100bb and 40bb single-raised pots need reference trees of 5-9 GB (f32; about half with `--low-memory`, f32 regrets
+without strategy sums, the last iterate as the answer), more than the shared 18 GB Mac could hold beside the other jobs
+on 2026-12-22. Estimates (`tree_study estimate SPOT full`, isomorphic tree):
+
+| spot | hands OOP/IP | reference tree f32 | one-size tree f32 |
+|---|---|---|---|
+| srp100_btn_bb_k72r | 432 / 333 | 8.95 GB | 1.40 GB |
+| srp100_co_btn_q64r | 251 / 207 | 5.05 GB | 0.86 GB |
+| srp40_btn_bb_k72r | 491 / 429 | 7.82 GB | 1.45 GB |
+| 3bp100_bb_btn_a94r | 107 / 108 | 1.33 GB | 0.37 GB |
+| 3bp100_co_btn_t84r | 95 / 92 | 1.37 GB | 0.35 GB |
+
+(Measured with b200 in the reference tree; without it about 10 % less.) Pod job: one CPU pod with 32 GB+ RAM and 16+
+cores, from the repository at this branch:
+
+    cargo build --release -p theta-postflop --example tree_study
+    T=b20,b25,b33,b50,b75,b20_b75,b25_b75,b33_b75,b33_b150,b25_b100,drop_20,drop_25,drop_33,drop_50,drop_70,drop_75,drop_80,drop_100,drop_150
+    for s in srp100_btn_bb_k72r srp100_btn_bb_a83r srp100_btn_bb_t98tt srp100_btn_bb_554r srp100_co_btn_q64r \
+             srp100_co_btn_j95tt srp40_btn_bb_k72r srp40_btn_bb_865tt; do
+      RAYON_NUM_THREADS=16 target/release/examples/tree_study run $s results/tree_study_2026-12-22/raw --trees self,$T --accuracy 0.3
+    done
+
+Expected: about 9 GB peak per SRP spot (reference tree plus one simplified tree); the reference solve about 1.3 s per
+iteration on 4 Apple cores by the estimate, a few hundred iterations to 0.3 % of the pot, so roughly 5-10 minutes per
+reference solve on 16 cores and 1-2 hours per spot with the drop-one trees (each nearly the reference's size). Run one
+spot per pod process; two at once on a 64 GB pod.

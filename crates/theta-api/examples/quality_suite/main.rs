@@ -41,7 +41,10 @@ fn spots_file() -> PathBuf {
 fn load_spots() -> Vec<Value> {
     let text = std::fs::read_to_string(spots_file()).expect("spots.json");
     let v: Value = serde_json::from_str(&text).expect("spots.json is JSON");
-    v["spots"].as_array().expect("spots.json: {\"spots\": [...]}").clone()
+    v["spots"]
+        .as_array()
+        .expect("spots.json: {\"spots\": [...]}")
+        .clone()
 }
 
 /// Values at a JSON pointer where a `*` part stands for every element of an array (or value of an object).
@@ -76,8 +79,13 @@ fn numbers(v: &Value, pointer: &str) -> Vec<(String, f64)> {
     fn flat(v: &Value, path: String, out: &mut Vec<(String, f64)>) {
         match v {
             Value::Number(n) => out.push((path, n.as_f64().unwrap_or(f64::NAN))),
-            Value::Array(a) => a.iter().enumerate().for_each(|(i, x)| flat(x, format!("{path}/{i}"), out)),
-            Value::Object(o) => o.iter().for_each(|(k, x)| flat(x, format!("{path}/{k}"), out)),
+            Value::Array(a) => a
+                .iter()
+                .enumerate()
+                .for_each(|(i, x)| flat(x, format!("{path}/{i}"), out)),
+            Value::Object(o) => o
+                .iter()
+                .for_each(|(k, x)| flat(x, format!("{path}/{k}"), out)),
             _ => {}
         }
     }
@@ -85,7 +93,15 @@ fn numbers(v: &Value, pointer: &str) -> Vec<(String, f64)> {
     select(v, pointer, &mut sel);
     let mut out = vec![];
     for (i, x) in sel.iter().enumerate() {
-        flat(x, if sel.len() > 1 { format!("{pointer}#{i}") } else { pointer.to_string() }, &mut out);
+        flat(
+            x,
+            if sel.len() > 1 {
+                format!("{pointer}#{i}")
+            } else {
+                pointer.to_string()
+            },
+            &mut out,
+        );
     }
     out
 }
@@ -94,11 +110,36 @@ fn numbers(v: &Value, pointer: &str) -> Vec<(String, f64)> {
 /// fingerprint pointers).
 fn defaults(op: &str) -> (&'static str, &'static str, &'static str, Vec<&'static str>) {
     match op {
-        "postflop_solve" => ("/exploitability_pct", "one", "/run/iterations", vec!["/game_value", "/root/actions/*/frequency"]),
-        "postflop_lock" => ("/after/exploitability_pct", "one", "/run/iterations", vec!["/after/game_value"]),
-        "postflop_resolve" => ("/results/exploitability_pct", "one", "/run/iterations", vec!["/results/game_value"]),
-        "postflop_solve_multiway" => ("/players/*/best_response_gain_pct_pot", "max", "/iterations", vec!["/players/*/ev", "/nodes/0/frequencies"]),
-        "nash" => ("/exploitability", "max", "/iterations", vec!["/ev", "/nodes/0/actions/*/frequency"]),
+        "postflop_solve" => (
+            "/exploitability_pct",
+            "one",
+            "/run/iterations",
+            vec!["/game_value", "/root/actions/*/frequency"],
+        ),
+        "postflop_lock" => (
+            "/after/exploitability_pct",
+            "one",
+            "/run/iterations",
+            vec!["/after/game_value"],
+        ),
+        "postflop_resolve" => (
+            "/results/exploitability_pct",
+            "one",
+            "/run/iterations",
+            vec!["/results/game_value"],
+        ),
+        "postflop_solve_multiway" => (
+            "/players/*/best_response_gain_pct_pot",
+            "max",
+            "/iterations",
+            vec!["/players/*/ev", "/nodes/0/frequencies"],
+        ),
+        "nash" => (
+            "/exploitability",
+            "max",
+            "/iterations",
+            vec!["/ev", "/nodes/0/actions/*/frequency"],
+        ),
         _ => ("/exploitability_pct", "one", "/iterations", vec![]),
     }
 }
@@ -106,9 +147,17 @@ fn defaults(op: &str) -> (&'static str, &'static str, &'static str, Vec<&'static
 /// Replaces `{name}` strings with values kept by earlier steps.
 fn substitute(v: &Value, kept: &Map<String, Value>) -> Value {
     match v {
-        Value::String(s) if s.starts_with('{') && s.ends_with('}') && kept.contains_key(&s[1..s.len() - 1]) => kept[&s[1..s.len() - 1]].clone(),
+        Value::String(s)
+            if s.starts_with('{') && s.ends_with('}') && kept.contains_key(&s[1..s.len() - 1]) =>
+        {
+            kept[&s[1..s.len() - 1]].clone()
+        }
         Value::Array(a) => Value::Array(a.iter().map(|x| substitute(x, kept)).collect()),
-        Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), substitute(x, kept))).collect()),
+        Value::Object(o) => Value::Object(
+            o.iter()
+                .map(|(k, x)| (k.clone(), substitute(x, kept)))
+                .collect(),
+        ),
         _ => v.clone(),
     }
 }
@@ -116,9 +165,15 @@ fn substitute(v: &Value, kept: &Map<String, Value>) -> Value {
 /// One spot in this process: its steps in order, the measured step timed; prints one JSON line.
 fn one(name: &str) {
     let spots = load_spots();
-    let spot = spots.iter().find(|s| s["name"] == name).unwrap_or_else(|| panic!("no spot {name}"));
+    let spot = spots
+        .iter()
+        .find(|s| s["name"] == name)
+        .unwrap_or_else(|| panic!("no spot {name}"));
     let steps = spot["steps"].as_array().expect("steps");
-    let measure = spot["measure"].as_u64().map(|x| x as usize).unwrap_or(steps.len() - 1);
+    let measure = spot["measure"]
+        .as_u64()
+        .map(|x| x as usize)
+        .unwrap_or(steps.len() - 1);
     let mut kept = Map::new();
     let mut row = json!({"name": name, "group": spot["group"]});
     for (i, step) in steps.iter().enumerate() {
@@ -137,7 +192,12 @@ fn one(name: &str) {
         };
         if let Some(keep) = step["keep"].as_object() {
             for (k, p) in keep {
-                kept.insert(k.clone(), out.pointer(p.as_str().unwrap_or("")).cloned().unwrap_or(Value::Null));
+                kept.insert(
+                    k.clone(),
+                    out.pointer(p.as_str().unwrap_or(""))
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
             }
         }
         if i == measure {
@@ -150,7 +210,10 @@ fn one(name: &str) {
                 _ => ex.first().copied().unwrap_or(f64::NAN),
             };
             let fps: Vec<String> = match spot["fingerprint"].as_array() {
-                Some(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+                Some(a) => a
+                    .iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect(),
                 None => fp.iter().map(|s| s.to_string()).collect(),
             };
             let mut fpm = Map::new();
@@ -161,9 +224,16 @@ fn one(name: &str) {
             }
             row["op"] = json!(op);
             row["exploitability"] = json!(expl);
-            row["exploitability_unit"] = json!(if op == "nash" { "chips (largest player's gain)" } else { "% of the pot" });
+            row["exploitability_unit"] = json!(if op == "nash" {
+                "chips (largest player's gain)"
+            } else {
+                "% of the pot"
+            });
             row["target"] = spot["target"].clone();
-            row["iterations"] = numbers(&out, ip).first().map(|x| json!(x.1)).unwrap_or(Value::Null);
+            row["iterations"] = numbers(&out, ip)
+                .first()
+                .map(|x| json!(x.1))
+                .unwrap_or(Value::Null);
             row["solve_s"] = json!(secs);
             row["fingerprint"] = Value::Object(fpm);
         }
@@ -178,7 +248,11 @@ fn median(v: &mut [f64]) -> f64 {
     }
     v.sort_by(|a, b| a.total_cmp(b));
     let n = v.len();
-    if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
+    if n % 2 == 1 {
+        v[n / 2]
+    } else {
+        (v[n / 2 - 1] + v[n / 2]) / 2.0
+    }
 }
 
 fn platform() -> String {
@@ -188,7 +262,8 @@ fn platform() -> String {
 fn run(args: &[String]) {
     let out_dir = PathBuf::from(&args[0]);
     std::fs::create_dir_all(&out_dir).unwrap();
-    let (mut only, mut group, mut reps): (Option<Vec<String>>, Option<String>, usize) = (None, None, 1);
+    let (mut only, mut group, mut reps): (Option<Vec<String>>, Option<String>, usize) =
+        (None, None, 1);
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -199,13 +274,18 @@ fn run(args: &[String]) {
         }
         i += 2;
     }
-    let quiet = std::env::var_os("BENCH_LOCK_OWNER").is_some() && std::env::var_os("BENCH_NOISY").is_none() && std::env::var_os("CI").is_none();
+    let quiet = std::env::var_os("BENCH_LOCK_OWNER").is_some()
+        && std::env::var_os("BENCH_NOISY").is_none()
+        && std::env::var_os("CI").is_none();
     let timing = if quiet { "quiet" } else { "noisy" };
     let tmp = theta_runtime::tempdir::TempDir::new("quality-suite");
     let exe = std::env::current_exe().unwrap();
     let spots: Vec<Value> = load_spots()
         .into_iter()
-        .filter(|s| only.as_ref().is_none_or(|o| o.iter().any(|n| s["name"] == n.as_str())))
+        .filter(|s| {
+            only.as_ref()
+                .is_none_or(|o| o.iter().any(|n| s["name"] == n.as_str()))
+        })
         .filter(|s| group.as_ref().is_none_or(|g| s["group"] == g.as_str()))
         .collect();
     let results = out_dir.join("results.jsonl");
@@ -240,8 +320,14 @@ fn run(args: &[String]) {
             eprintln!(
                 "{name:28} {:>9} expl {:>10} it {:>6} {:7.2}s {}",
                 s["group"].as_str().unwrap_or(""),
-                row["exploitability"].as_f64().map(|x| format!("{x:.4}")).unwrap_or("-".into()),
-                row["iterations"].as_f64().map(|x| format!("{x}")).unwrap_or("-".into()),
+                row["exploitability"]
+                    .as_f64()
+                    .map(|x| format!("{x:.4}"))
+                    .unwrap_or("-".into()),
+                row["iterations"]
+                    .as_f64()
+                    .map(|x| format!("{x}"))
+                    .unwrap_or("-".into()),
                 row["solve_s"].as_f64().unwrap_or(f64::NAN),
                 row["error"].as_str().unwrap_or("")
             );
@@ -259,48 +345,83 @@ fn run(args: &[String]) {
         let first = &rows[0];
         let mut times: Vec<f64> = rows.iter().filter_map(|r| r["solve_s"].as_f64()).collect();
         let spread = if times.len() > 1 {
-            let (lo, hi) = (times.iter().copied().fold(f64::MAX, f64::min), times.iter().copied().fold(0.0, f64::max));
+            let (lo, hi) = (
+                times.iter().copied().fold(f64::MAX, f64::min),
+                times.iter().copied().fold(0.0, f64::max),
+            );
             (hi - lo) / median(&mut times.clone())
         } else {
             f64::NAN
         };
-        let mut mem: Vec<f64> = rows.iter().filter_map(|r| r["peak_rss_bytes"].as_f64()).collect();
+        let mut mem: Vec<f64> = rows
+            .iter()
+            .filter_map(|r| r["peak_rss_bytes"].as_f64())
+            .collect();
         let med = median(&mut times);
         let mut s = first.clone();
         s["solve_s"] = json!(med);
-        s["solve_s_all"] = json!(rows.iter().filter_map(|r| r["solve_s"].as_f64()).collect::<Vec<_>>());
-        s["time_spread"] = if spread.is_finite() { json!(spread) } else { Value::Null };
+        s["solve_s_all"] = json!(rows
+            .iter()
+            .filter_map(|r| r["solve_s"].as_f64())
+            .collect::<Vec<_>>());
+        s["time_spread"] = if spread.is_finite() {
+            json!(spread)
+        } else {
+            Value::Null
+        };
         s["peak_rss_bytes"] = json!(median(&mut mem));
         s.as_object_mut().unwrap().remove("rep");
         s.as_object_mut().unwrap().remove("wall_s");
         md.push_str(&format!(
             "| {name} | {} | {} | {} | {:.2} | {} | {:.0} |\n",
             first["group"].as_str().unwrap_or(""),
-            first["exploitability"].as_f64().map(|x| format!("{x:.4}")).unwrap_or_else(|| format!("FAILED: {}", first["error"].as_str().unwrap_or(""))),
+            first["exploitability"]
+                .as_f64()
+                .map(|x| format!("{x:.4}"))
+                .unwrap_or_else(|| format!("FAILED: {}", first["error"].as_str().unwrap_or(""))),
             first["iterations"],
             med,
-            if spread.is_finite() { format!("{:.1} %", spread * 100.0) } else { "-".into() },
+            if spread.is_finite() {
+                format!("{:.1} %", spread * 100.0)
+            } else {
+                "-".into()
+            },
             s["peak_rss_bytes"].as_f64().unwrap_or(0.0) / 1e6
         ));
         summary.insert(name.clone(), s);
     }
     let doc = json!({"platform": platform(), "timing": timing, "repeats": reps, "spots": summary});
-    std::fs::write(out_dir.join("summary.json"), serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+    std::fs::write(
+        out_dir.join("summary.json"),
+        serde_json::to_string_pretty(&doc).unwrap(),
+    )
+    .unwrap();
     std::fs::write(out_dir.join("summary.md"), md).unwrap();
 }
 
 /// Problems of `new` against `base` for one spot.
-fn judge(base: &Value, new: &Value, cross: bool, same_platform: bool, both_quiet: bool) -> Vec<String> {
+fn judge(
+    base: &Value,
+    new: &Value,
+    cross: bool,
+    same_platform: bool,
+    both_quiet: bool,
+) -> Vec<String> {
     let mut why = vec![];
     if let Some(e) = new["error"].as_str() {
         return vec![format!("FAILED {e}")];
     }
     let (rel, abs) = if cross { (0.10, 0.01) } else { (0.02, 0.002) };
-    let (be, ne) = (base["exploitability"].as_f64().unwrap_or(f64::NAN), new["exploitability"].as_f64().unwrap_or(f64::NAN));
+    let (be, ne) = (
+        base["exploitability"].as_f64().unwrap_or(f64::NAN),
+        new["exploitability"].as_f64().unwrap_or(f64::NAN),
+    );
     if !ne.is_finite() {
         why.push(format!("ACCURACY exploitability is {ne}"));
     } else if be.is_finite() && ne > be * (1.0 + rel) + abs {
-        why.push(format!("ACCURACY exploitability {ne:.5} > baseline {be:.5}"));
+        why.push(format!(
+            "ACCURACY exploitability {ne:.5} > baseline {be:.5}"
+        ));
     }
     if let (Some(bi), Some(ni)) = (base["iterations"].as_f64(), new["iterations"].as_f64()) {
         if ni > bi + (bi * 0.1).max(20.0) {
@@ -314,26 +435,42 @@ fn judge(base: &Value, new: &Value, cross: bool, same_platform: bool, both_quiet
     let mut moved = vec![];
     for (k, b) in bf {
         match (b.as_f64(), nf.get(k).and_then(Value::as_f64)) {
-            (Some(b), Some(n)) if (n - b).abs() > fa + fr * b.abs() => moved.push(format!("{k} {b:.5} -> {n:.5}")),
+            (Some(b), Some(n)) if (n - b).abs() > fa + fr * b.abs() => {
+                moved.push(format!("{k} {b:.5} -> {n:.5}"))
+            }
             (Some(_), None) => moved.push(format!("{k} missing")),
             _ => {}
         }
     }
     if !moved.is_empty() {
-        why.push(format!("ANSWER {} moved: {}", moved.len(), moved.into_iter().take(4).collect::<Vec<_>>().join("; ")));
+        why.push(format!(
+            "ANSWER {} moved: {}",
+            moved.len(),
+            moved.into_iter().take(4).collect::<Vec<_>>().join("; ")
+        ));
     }
     if both_quiet && same_platform {
         if let (Some(bt), Some(nt)) = (base["solve_s"].as_f64(), new["solve_s"].as_f64()) {
             let band = (3.0 * base["time_spread"].as_f64().unwrap_or(0.0)).max(0.05);
             if nt > bt * (1.0 + band) {
-                why.push(format!("SPEED {nt:.2}s > baseline {bt:.2}s + {:.0} % band", band * 100.0));
+                why.push(format!(
+                    "SPEED {nt:.2}s > baseline {bt:.2}s + {:.0} % band",
+                    band * 100.0
+                ));
             }
         }
     }
     if same_platform {
-        if let (Some(bm), Some(nm)) = (base["peak_rss_bytes"].as_f64(), new["peak_rss_bytes"].as_f64()) {
+        if let (Some(bm), Some(nm)) = (
+            base["peak_rss_bytes"].as_f64(),
+            new["peak_rss_bytes"].as_f64(),
+        ) {
             if bm > 0.0 && nm > bm * 1.05 + 32e6 {
-                why.push(format!("MEMORY {:.0} MB > baseline {:.0} MB", nm / 1e6, bm / 1e6));
+                why.push(format!(
+                    "MEMORY {:.0} MB > baseline {:.0} MB",
+                    nm / 1e6,
+                    bm / 1e6
+                ));
             }
         }
     }
@@ -341,21 +478,36 @@ fn judge(base: &Value, new: &Value, cross: bool, same_platform: bool, both_quiet
 }
 
 fn compare(args: &[String]) -> i32 {
-    let base: Value = serde_json::from_str(&std::fs::read_to_string(&args[0]).expect("baseline")).expect("baseline JSON");
-    let new: Value = serde_json::from_str(&std::fs::read_to_string(Path::new(&args[1]).join("summary.json")).expect("summary.json")).expect("summary JSON");
+    let base: Value = serde_json::from_str(&std::fs::read_to_string(&args[0]).expect("baseline"))
+        .expect("baseline JSON");
+    let new: Value = serde_json::from_str(
+        &std::fs::read_to_string(Path::new(&args[1]).join("summary.json")).expect("summary.json"),
+    )
+    .expect("summary JSON");
     let same_platform = base["platform"] == new["platform"];
     let cross = args.iter().any(|a| a == "--cross-platform") || !same_platform;
     let both_quiet = base["timing"] == "quiet" && new["timing"] == "quiet";
     let empty = Map::new();
-    let (bs, ns) = (base["spots"].as_object().unwrap_or(&empty), new["spots"].as_object().unwrap_or(&empty));
+    let (bs, ns) = (
+        base["spots"].as_object().unwrap_or(&empty),
+        new["spots"].as_object().unwrap_or(&empty),
+    );
     println!(
         "baseline {} ({}), new {} ({}){}{}",
         base["platform"].as_str().unwrap_or("?"),
         base["timing"].as_str().unwrap_or("?"),
         new["platform"].as_str().unwrap_or("?"),
         new["timing"].as_str().unwrap_or("?"),
-        if cross { "; cross-platform tolerances" } else { "" },
-        if both_quiet && same_platform { "" } else { "; times reported, not judged (noisy or another platform)" }
+        if cross {
+            "; cross-platform tolerances"
+        } else {
+            ""
+        },
+        if both_quiet && same_platform {
+            ""
+        } else {
+            "; times reported, not judged (noisy or another platform)"
+        }
     );
     println!("| spot | exploitability base -> new | iterations | solve s base -> new | verdict |\n|---|---|---|---|---|");
     let mut flagged = 0;
@@ -376,13 +528,24 @@ fn compare(args: &[String]) -> i32 {
             n["iterations"],
             b["solve_s"].as_f64().unwrap_or(f64::NAN),
             n["solve_s"].as_f64().unwrap_or(f64::NAN),
-            if why.is_empty() { "ok".to_string() } else { why.join("; ") }
+            if why.is_empty() {
+                "ok".to_string()
+            } else {
+                why.join("; ")
+            }
         );
     }
     let missing: Vec<&String> = bs.keys().filter(|k| !ns.contains_key(*k)).collect();
     if !missing.is_empty() && !args.iter().any(|a| a == "--subset") {
         flagged += missing.len();
-        println!("MISSING in the new run: {}", missing.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "));
+        println!(
+            "MISSING in the new run: {}",
+            missing
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
     }
     println!("{flagged} spot(s) flagged");
     i32::from(flagged > 0)
@@ -393,7 +556,12 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("list") => {
             for s in load_spots() {
-                println!("{:28} {:10} {}", s["name"].as_str().unwrap_or(""), s["group"].as_str().unwrap_or(""), s["about"].as_str().unwrap_or(""));
+                println!(
+                    "{:28} {:10} {}",
+                    s["name"].as_str().unwrap_or(""),
+                    s["group"].as_str().unwrap_or(""),
+                    s["about"].as_str().unwrap_or("")
+                );
             }
         }
         Some("one") => one(&args[1]),
