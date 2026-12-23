@@ -25,6 +25,22 @@ showdown after a raise-then-fold has the third player as a folder with at least 
 was built from is the product of those actions' frequencies within the refresh tolerance; the solve stays
 finite).
 
+How much it moves (`examples/bunching_timing.rs general`, raw `raise_tree_3handed_15bb.jsonl`): 3-handed, 15bb
+each, no ante, chip EV, General rules (theta's default sizes), 300 iterations, two separate solves (`none`,
+`folded`), so the numbers include the change of the equilibrium ranges, not the model alone. The tree has three
+such ends (BTN raises, the SB calls or jams, the BB jams or calls, one of the first two folds). Each player's EV
+moves by at most 0.003bb; at those ends the largest change of a single class's EV is 0.8-1.6bb (thinly reached
+classes dominate the maximum). The bunched solve's exploitability is 0.0007-0.003bb per player.
+
+### A bug found on the way: totals with bunching in raise trees
+
+`Solver::ev`, best responses and exploitability combine totals with HRC's strict check that a decision's children
+do not outweigh it (1e-5 absolute). Bunched two-way showdowns' joint weights break it by a few per cent, so on raise
+trees with three or more players and bunching on (the default) these calls returned an error ("children outweigh
+the node: 0.0536 > 0.0519", 3-handed 15bb General tree, theta-batch-1222e). Push/fold trees stayed inside the strict
+bound. The totals now take the same loose bound as the per-class weights (`Outweigh::Loose(0.5)`); bunching off keeps
+the strict one. Test: `nash::bunching_tests::raise_tree_totals_with_bunching`.
+
 ## (a) Three-way showdowns: checked against a Monte Carlo, left off
 
 Spot: 8-max, 20bb, chip EV, ante 0.125bb from every player taken from the stack (so 20bb behind after posting),
@@ -94,3 +110,4 @@ does not change this number; the added time is the folders' two-way tables. Raw:
     cargo run --profile fast-test -p theta-preflop --example bunching_equity3 -- 1500000 300   # MC_THREADS=6 RANGES_OUT=...
     cargo run --profile fast-test -p theta-preflop --example bunching_equity3 -- 0 300         # the models only
     cargo run --profile fast-test -p theta-preflop --example bunching_timing -- 9 300 5
+    cargo run --profile fast-test -p theta-preflop --example bunching_timing -- general
