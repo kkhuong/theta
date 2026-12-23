@@ -281,3 +281,41 @@ fn neighbours_of_the_kept_sizes() {
         ]
     );
 }
+
+/// Facing a bet with every size dropped, the sizes' share goes to the call, never the fold; first to act, to the check.
+#[test]
+fn a_dropped_size_with_nothing_kept_goes_to_the_call() {
+    let facing = [
+        Action::Fold,
+        Action::Call,
+        Action::Bet(30.0),
+        Action::Bet(100.0),
+    ];
+    assert_eq!(passive_action(&facing), 1);
+    assert_eq!(passive_action(&[Action::Check, Action::Bet(10.0)]), 0);
+    // Two hands, actions fold / call / r55 / all-in, action-major.
+    let seen = Seen {
+        slot: Slot {
+            street: 2,
+            player: 1,
+            kind: Kind::Raise,
+        },
+        sizes: vec![None, None, Some(Size::Pct(55.0)), Some(Size::AllIn)],
+        allin_pct: 200.0,
+        passive: passive_action(&facing),
+        weight: 1.0,
+        avg: vec![0.1, 0.2, 0.3, 0.4, 0.2, 0.1, 0.4, 0.3],
+        reach: vec![1.0, 1.0],
+    };
+    let row = reduced_row(&seen, 2, &[Size::Pct(55.0), Size::AllIn]);
+    let want = [0.1, 0.2, 0.9, 0.8, 0.0, 0.0, 0.0, 0.0];
+    for (g, w) in row.iter().zip(want) {
+        assert!((g - w).abs() < 1e-6, "{row:?}");
+    }
+    // One size kept: the other's share goes to it.
+    let row = reduced_row(&seen, 2, &[Size::Pct(55.0)]);
+    assert!(
+        (row[6] - 0.6).abs() < 1e-6 && (row[7] - 0.4).abs() < 1e-6 && row[0] == 0.1,
+        "{row:?}"
+    );
+}

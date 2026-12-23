@@ -331,6 +331,8 @@ struct Seen {
     sizes: Vec<Option<Size>>,
     /// The all-in's % of the pot at this decision.
     allin_pct: f64,
+    /// The check or call: where a removed size's share goes when no size is kept (never the fold).
+    passive: usize,
     /// Chance of reaching it (cards) x both players' reach mass.
     weight: f64,
     /// The acting player's average strategy (action-major) and reach per hand.
@@ -471,6 +473,7 @@ fn walk_seen(
                     slot,
                     sizes,
                     allin_pct,
+                    passive: passive_action(&a.actions),
                     weight: w,
                     avg: avg.clone(),
                     reach: reach[p].clone(),
@@ -590,15 +593,21 @@ fn walk_write(
 
 /// `seen`'s strategy with the sizes in `removed` taken out: each hand's share of a removed size goes to the nearest
 /// kept size on the % scale (check or call where the decision keeps none).
+/// The check (first to act) or the call (facing a bet) of a decision.
+fn passive_action(actions: &[Action]) -> usize {
+    actions
+        .iter()
+        .position(|a| matches!(a, Action::Check | Action::Call))
+        .unwrap_or(0)
+}
+
 fn reduced_row(seen: &Seen, nh: usize, removed: &[Size]) -> Vec<f32> {
     let k = seen.sizes.len();
     let mut row = seen.avg.clone();
     let kept: Vec<usize> = (0..k)
         .filter(|&i| seen.sizes[i].is_some_and(|s| !removed.contains(&s)))
         .collect();
-    let passive = (0..k)
-        .find(|&i| seen.sizes[i].is_none() && k > 1)
-        .unwrap_or(0);
+    let passive = seen.passive;
     for j in 0..k {
         let Some(s) = seen.sizes[j] else { continue };
         if !removed.contains(&s) {
