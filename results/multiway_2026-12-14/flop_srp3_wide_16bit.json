@@ -1,0 +1,38 @@
+{
+ "board": "Ks 8d 4c",
+ "pot": 9,
+ "players": [
+  {
+   "name": "BB",
+   "stack": 97.5,
+   "range": "88,77,44,22,K8s,K7s,K4s,K2s,87s,76s,65s,54s,A8s,A4s,98s,T9s,K9o,K8o,Q8s,J8s,T8s,86s,75s,64s,53s,A2s-A5s"
+  },
+  {
+   "name": "CO",
+   "stack": 97.5,
+   "range": "KK,AA,AK,KQs,KJs,KTs,QQ,JJ,TT,99,88,AQs,AJs,ATs,A5s,A4s,T9s,98s,87s,KQo,AQo"
+  },
+  {
+   "name": "BTN",
+   "stack": 97.5,
+   "range": "99-22,KTs,KQo,AJs,ATs,76s,T9s,QJs,JTs,98s,87s,65s,A9s,A8s,A7s,A6s"
+  }
+ ],
+ "bets": {
+  "bet": [
+   50
+  ],
+  "raise": [],
+  "allin": false
+ },
+ "cap": 1,
+ "round_to": 0.1,
+ "iterations": 40,
+ "check_every": 20,
+ "target_exploitability": 0.5,
+ "memory_limit_mb": 2000,
+ "detail_depth": 0,
+ "note": "wider flop ranges (~110 combos each: the hands that continue on Ks8d4c), one bet size 50%, no raises, 16-bit storage, 6 threads",
+ "compress": true,
+ "threads": 6
+}

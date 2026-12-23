@@ -1,0 +1,2772 @@
+{
+  "case": "play_session",
+  "about": "Play vs theta: a stored session, hands played by policies, review, state, end",
+  "steps": [
+    {
+      "op": "play_new",
+      "json": {
+        "session": "<masked>",
+        "seed": 7,
+        "settings": {
+          "stack_bb": 30.0,
+          "ante": "live",
+          "ante_bb": 0.0,
+          "ante_type": "none",
+          "ante_mode": "from_stack",
+          "time_ms": "<masked>",
+          "iterations": 30,
+          "first_button": "human",
+          "duplicate": false,
+          "resolve": "resolve",
+          "tournament": null,
+          "ante_played": {
+            "ante_bb": 1.0,
+            "ante_type": "bb",
+            "on_top": false,
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
+          }
+        },
+        "hand": {
+          "number": 1,
+          "button": "you",
+          "street": "preflop",
+          "board": [],
+          "your_cards": [
+            "2h",
+            "8c"
+          ],
+          "theta_cards": null,
+          "pot_bb": 2.5,
+          "start_pot_bb": 2.5,
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
+          "stacks_bb": {
+            "you": 29.5,
+            "theta": 28.0
+          },
+          "bets_bb": {
+            "you": 0.5,
+            "theta": 1.0
+          },
+          "to_act": "you",
+          "legal": {
+            "fold": true,
+            "check": false,
+            "call": 100,
+            "call_bb": 0.5,
+            "raise": {
+              "min": 400,
+              "max": 5800,
+              "min_bb": 2.0,
+              "max_bb": 29.0,
+              "is_bet": false
+            },
+            "presets": [
+              {
+                "label": "2x",
+                "to": 400,
+                "to_bb": 2.0
+              },
+              {
+                "label": "2.5x",
+                "to": 500,
+                "to_bb": 2.5
+              },
+              {
+                "label": "3x",
+                "to": 600,
+                "to_bb": 3.0
+              },
+              {
+                "label": "All-in",
+                "to": 5800,
+                "to_bb": 29.0
+              }
+            ]
+          },
+          "log": [
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "small_blind",
+              "amount_bb": 0.5,
+              "to_bb": 0.5,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "big_blind",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
+              "allin": false
+            }
+          ],
+          "theta_decisions": [],
+          "finished": false,
+          "result": null,
+          "settings_structure": {
+            "stack": 6000,
+            "small_blind": 100,
+            "big_blind": 200,
+            "ante": 200,
+            "ante_type": "bb"
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
+        },
+        "stats": {
+          "hands": 0,
+          "net_bb": 0.0,
+          "net_chips": 0,
+          "bb_per_100": 0.0,
+          "bb_per_100_ci95": 0.0,
+          "allin_ev_bb": 0.0,
+          "allin_ev_bb_per_100": 0.0,
+          "allin_ev_bb_per_100_ci95": 0.0,
+          "decisions": 0,
+          "unsettled_decisions": 0,
+          "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
+          "ev_loss_bb_per_100": 0.0,
+          "biggest_mistakes": [],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 0,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 0,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 0,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 0,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        },
+        "ended": false,
+        "tournament": null
+      },
+      "text": [
+        "Hand 1 (you on the button), preflop  pot 2.5bb",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
+        "Board: -",
+        "You: 2h 8c  stack 29.5bb  in 0.5bb   theta: ?? ??  stack 28.0bb  in 1.0bb",
+        "Your move: f(old), c (call 0.5bb), b <bb> (raise to 2.0-29.0bb), a (all-in)",
+        "Session: 0 hands, you +0.0 bb/100 (+-0.0), all-in EV +0.0 bb/100, your EV loss -0.00bb"
+      ]
+    },
+    {
+      "op": "play_act",
+      "json": {
+        "session": "<masked>",
+        "seed": 7,
+        "settings": {
+          "stack_bb": 30.0,
+          "ante": "live",
+          "ante_bb": 0.0,
+          "ante_type": "none",
+          "ante_mode": "from_stack",
+          "time_ms": "<masked>",
+          "iterations": 30,
+          "first_button": "human",
+          "duplicate": false,
+          "resolve": "resolve",
+          "tournament": null,
+          "ante_played": {
+            "ante_bb": 1.0,
+            "ante_type": "bb",
+            "on_top": false,
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
+          }
+        },
+        "hand": {
+          "number": 1,
+          "button": "you",
+          "street": "flop",
+          "board": [
+            "6d",
+            "Kd",
+            "As"
+          ],
+          "your_cards": [
+            "2h",
+            "8c"
+          ],
+          "theta_cards": null,
+          "pot_bb": 4.0,
+          "start_pot_bb": 2.5,
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
+          "stacks_bb": {
+            "you": 29.0,
+            "theta": 27.0
+          },
+          "bets_bb": {
+            "you": 0.0,
+            "theta": 1.0
+          },
+          "to_act": "you",
+          "legal": {
+            "fold": true,
+            "check": false,
+            "call": 200,
+            "call_bb": 1.0,
+            "raise": {
+              "min": 400,
+              "max": 5600,
+              "min_bb": 2.0,
+              "max_bb": 28.0,
+              "is_bet": false
+            },
+            "presets": [
+              {
+                "label": "Min",
+                "to": 400,
+                "to_bb": 2.0
+              },
+              {
+                "label": "Pot",
+                "to": 1200,
+                "to_bb": 6.0
+              },
+              {
+                "label": "All-in",
+                "to": 5600,
+                "to_bb": 28.0
+              }
+            ]
+          },
+          "log": [
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "small_blind",
+              "amount_bb": 0.5,
+              "to_bb": 0.5,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "big_blind",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "call",
+              "amount_bb": 0.5,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "check",
+              "amount_bb": 0.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "flop",
+              "kind": "bet",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            }
+          ],
+          "theta_decisions": [
+            {
+              "street": "preflop",
+              "action": "Check",
+              "ms": "<masked>"
+            },
+            {
+              "street": "flop",
+              "action": "Bet 1bb",
+              "ms": "<masked>"
+            }
+          ],
+          "finished": false,
+          "result": null,
+          "settings_structure": {
+            "stack": 6000,
+            "small_blind": 100,
+            "big_blind": 200,
+            "ante": 200,
+            "ante_type": "bb"
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
+        },
+        "stats": {
+          "hands": 0,
+          "net_bb": 0.0,
+          "net_chips": 0,
+          "bb_per_100": 0.0,
+          "bb_per_100_ci95": 0.0,
+          "allin_ev_bb": 0.0,
+          "allin_ev_bb_per_100": 0.0,
+          "allin_ev_bb_per_100_ci95": 0.0,
+          "decisions": 1,
+          "unsettled_decisions": 0,
+          "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
+          "ev_loss_bb_per_100": 0.0,
+          "biggest_mistakes": [],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 2.1,
+              "answers": 0,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 0,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 0,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        },
+        "ended": false,
+        "tournament": null
+      },
+      "text": [
+        "Hand 1 (you on the button), flop  pot 4.0bb",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
+        "Board: 6d Kd As",
+        "You: 2h 8c  stack 29.0bb  in 0.0bb   theta: ?? ??  stack 27.0bb  in 1.0bb",
+        "Your move: f(old), c (call 1bb), b <bb> (raise to 2.0-28.0bb), a (all-in)",
+        "Session: 0 hands, you +0.0 bb/100 (+-0.0), all-in EV +0.0 bb/100, your EV loss 0.00bb"
+      ]
+    },
+    {
+      "op": "play_act",
+      "json": {
+        "session": "<masked>",
+        "seed": 7,
+        "settings": {
+          "stack_bb": 30.0,
+          "ante": "live",
+          "ante_bb": 0.0,
+          "ante_type": "none",
+          "ante_mode": "from_stack",
+          "time_ms": "<masked>",
+          "iterations": 30,
+          "first_button": "human",
+          "duplicate": false,
+          "resolve": "resolve",
+          "tournament": null,
+          "ante_played": {
+            "ante_bb": 1.0,
+            "ante_type": "bb",
+            "on_top": false,
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
+          }
+        },
+        "hand": {
+          "number": 1,
+          "button": "you",
+          "street": "river",
+          "board": [
+            "6d",
+            "Kd",
+            "As",
+            "9h",
+            "9s"
+          ],
+          "your_cards": [
+            "2h",
+            "8c"
+          ],
+          "theta_cards": [
+            "2c",
+            "5s"
+          ],
+          "pot_bb": 10.0,
+          "start_pot_bb": 2.5,
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
+          "stacks_bb": {
+            "you": 35.5,
+            "theta": 24.5
+          },
+          "bets_bb": {
+            "you": 0.0,
+            "theta": 0.0
+          },
+          "to_act": null,
+          "legal": null,
+          "log": [
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "small_blind",
+              "amount_bb": 0.5,
+              "to_bb": 0.5,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "big_blind",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "call",
+              "amount_bb": 0.5,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "check",
+              "amount_bb": 0.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "flop",
+              "kind": "bet",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "flop",
+              "kind": "call",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "turn",
+              "kind": "bet",
+              "amount_bb": 2.5,
+              "to_bb": 2.5,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "turn",
+              "kind": "call",
+              "amount_bb": 2.5,
+              "to_bb": 2.5,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "river",
+              "kind": "check",
+              "amount_bb": 0.0,
+              "to_bb": 0.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "river",
+              "kind": "check",
+              "amount_bb": 0.0,
+              "to_bb": 0.0,
+              "allin": false
+            }
+          ],
+          "theta_decisions": [
+            {
+              "street": "preflop",
+              "action": "Check",
+              "ms": "<masked>"
+            },
+            {
+              "street": "flop",
+              "action": "Bet 1bb",
+              "ms": "<masked>"
+            },
+            {
+              "street": "turn",
+              "action": "Bet 2.5bb",
+              "ms": "<masked>"
+            },
+            {
+              "street": "river",
+              "action": "Check",
+              "ms": "<masked>"
+            }
+          ],
+          "finished": true,
+          "result": {
+            "net_bb": 5.5,
+            "allin_ev_bb": 5.5,
+            "allin_equity": null,
+            "showdown": true
+          },
+          "settings_structure": {
+            "stack": 6000,
+            "small_blind": 100,
+            "big_blind": 200,
+            "ante": 200,
+            "ante_type": "bb"
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
+        },
+        "stats": {
+          "hands": 1,
+          "net_bb": 5.5,
+          "net_chips": 1100,
+          "bb_per_100": 550.0,
+          "bb_per_100_ci95": null,
+          "allin_ev_bb": 5.5,
+          "allin_ev_bb_per_100": 550.0,
+          "allin_ev_bb_per_100_ci95": null,
+          "decisions": 4,
+          "unsettled_decisions": 3,
+          "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
+          "ev_loss_bb_per_100": 0.0,
+          "biggest_mistakes": [],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 2.1,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 3.88,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 1.37,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        },
+        "ended": false,
+        "tournament": null
+      },
+      "text": [
+        "Hand 1 (you on the button), river  pot 10.0bb",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
+        "Board: 6d Kd As 9h 9s",
+        "You: 2h 8c  stack 35.5bb  in 0.0bb   theta: 2c 5s  stack 24.5bb  in 0.0bb",
+        "Hand over: you +5.50bb (all-in EV +5.50bb)",
+        "Session: 1 hands, you +550.0 bb/100 (+-0.0), all-in EV +550.0 bb/100, your EV loss 0.00bb"
+      ]
+    },
+    {
+      "op": "play_act",
+      "json": {
+        "session": "<masked>",
+        "seed": 7,
+        "settings": {
+          "stack_bb": 30.0,
+          "ante": "live",
+          "ante_bb": 0.0,
+          "ante_type": "none",
+          "ante_mode": "from_stack",
+          "time_ms": "<masked>",
+          "iterations": 30,
+          "first_button": "human",
+          "duplicate": false,
+          "resolve": "resolve",
+          "tournament": null,
+          "ante_played": {
+            "ante_bb": 1.0,
+            "ante_type": "bb",
+            "on_top": false,
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
+          }
+        },
+        "hand": {
+          "number": 2,
+          "button": "theta",
+          "street": "preflop",
+          "board": [],
+          "your_cards": [
+            "3s",
+            "Kh"
+          ],
+          "theta_cards": null,
+          "pot_bb": 31.0,
+          "start_pot_bb": 2.5,
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
+          "stacks_bb": {
+            "you": 28.0,
+            "theta": 1.0
+          },
+          "bets_bb": {
+            "you": 1.0,
+            "theta": 29.0
+          },
+          "to_act": "you",
+          "legal": {
+            "fold": true,
+            "check": false,
+            "call": 5600,
+            "call_bb": 28.0,
+            "raise": null,
+            "presets": []
+          },
+          "log": [
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "small_blind",
+              "amount_bb": 0.5,
+              "to_bb": 0.5,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "big_blind",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "raise",
+              "amount_bb": 28.5,
+              "to_bb": 29.0,
+              "allin": false
+            }
+          ],
+          "theta_decisions": [
+            {
+              "street": "preflop",
+              "action": "All-in 29bb",
+              "ms": "<masked>"
+            }
+          ],
+          "finished": false,
+          "result": null,
+          "settings_structure": {
+            "stack": 6000,
+            "small_blind": 100,
+            "big_blind": 200,
+            "ante": 200,
+            "ante_type": "bb"
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
+        },
+        "stats": {
+          "hands": 1,
+          "net_bb": 5.5,
+          "net_chips": 1100,
+          "bb_per_100": 550.0,
+          "bb_per_100_ci95": null,
+          "allin_ev_bb": 5.5,
+          "allin_ev_bb_per_100": 550.0,
+          "allin_ev_bb_per_100_ci95": null,
+          "decisions": 4,
+          "unsettled_decisions": 3,
+          "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
+          "ev_loss_bb_per_100": 0.0,
+          "biggest_mistakes": [],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 2.1,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 3.88,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 1.37,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        },
+        "ended": false,
+        "tournament": null
+      },
+      "text": [
+        "Hand 2 (theta on the button), preflop  pot 31.0bb",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
+        "Board: -",
+        "You: 3s Kh  stack 28.0bb  in 1.0bb   theta: ?? ??  stack 1.0bb  in 29.0bb",
+        "Your move: f(old), c (call 28bb)",
+        "Session: 1 hands, you +550.0 bb/100 (+-0.0), all-in EV +550.0 bb/100, your EV loss 0.00bb"
+      ]
+    },
+    {
+      "op": "play_act",
+      "json": {
+        "session": "<masked>",
+        "seed": 7,
+        "settings": {
+          "stack_bb": 30.0,
+          "ante": "live",
+          "ante_bb": 0.0,
+          "ante_type": "none",
+          "ante_mode": "from_stack",
+          "time_ms": "<masked>",
+          "iterations": 30,
+          "first_button": "human",
+          "duplicate": false,
+          "resolve": "resolve",
+          "tournament": null,
+          "ante_played": {
+            "ante_bb": 1.0,
+            "ante_type": "bb",
+            "on_top": false,
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
+          }
+        },
+        "hand": {
+          "number": 2,
+          "button": "theta",
+          "street": "river",
+          "board": [
+            "Ad",
+            "2d",
+            "Qc",
+            "9h",
+            "Ah"
+          ],
+          "your_cards": [
+            "3s",
+            "Kh"
+          ],
+          "theta_cards": [
+            "9d",
+            "Ac"
+          ],
+          "pot_bb": 59.0,
+          "start_pot_bb": 2.5,
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
+          "stacks_bb": {
+            "you": 0.0,
+            "theta": 60.0
+          },
+          "bets_bb": {
+            "you": 0.0,
+            "theta": 0.0
+          },
+          "to_act": null,
+          "legal": null,
+          "log": [
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "small_blind",
+              "amount_bb": 0.5,
+              "to_bb": 0.5,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "big_blind",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "raise",
+              "amount_bb": 28.5,
+              "to_bb": 29.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "call",
+              "amount_bb": 28.0,
+              "to_bb": 29.0,
+              "allin": true
+            }
+          ],
+          "theta_decisions": [
+            {
+              "street": "preflop",
+              "action": "All-in 29bb",
+              "ms": "<masked>"
+            }
+          ],
+          "finished": true,
+          "result": {
+            "net_bb": -30.0,
+            "allin_ev_bb": -8.50274572,
+            "allin_equity": 0.364360242,
+            "showdown": true
+          },
+          "settings_structure": {
+            "stack": 6000,
+            "small_blind": 100,
+            "big_blind": 200,
+            "ante": 200,
+            "ante_type": "bb"
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
+        },
+        "stats": {
+          "hands": 2,
+          "net_bb": -24.5,
+          "net_chips": -4900,
+          "bb_per_100": -1225.0,
+          "bb_per_100_ci95": 3479.0,
+          "allin_ev_bb": -3.00274572,
+          "allin_ev_bb_per_100": -150.137286,
+          "allin_ev_bb_per_100_ci95": 1372.26908,
+          "decisions": 5,
+          "unsettled_decisions": 3,
+          "ev_loss_bb": 4.98444397,
+          "ev_loss_chips": 996.888794,
+          "ev_loss_bb_per_100": 249.222198,
+          "biggest_mistakes": [
+            {
+              "hand": 2,
+              "street": 0,
+              "combo": "Kh3s",
+              "line": "theta raises to 29bb",
+              "chosen": "Call 28bb",
+              "best": "Fold",
+              "loss_bb": 4.98444397
+            }
+          ],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 2,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 2.1,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 3.88,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 1.37,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        },
+        "ended": false,
+        "tournament": null
+      },
+      "text": [
+        "Hand 2 (theta on the button), river  pot 59.0bb",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
+        "Board: Ad 2d Qc 9h Ah",
+        "You: 3s Kh  stack 0.0bb  in 0.0bb   theta: 9d Ac  stack 60.0bb  in 0.0bb",
+        "Hand over: you -30.00bb (all-in EV -8.50bb)",
+        "Session: 2 hands, you -1225.0 bb/100 (+-3479.0), all-in EV -150.1 bb/100, your EV loss 4.98bb"
+      ]
+    },
+    {
+      "op": "play_act",
+      "json": {
+        "session": "<masked>",
+        "seed": 7,
+        "settings": {
+          "stack_bb": 30.0,
+          "ante": "live",
+          "ante_bb": 0.0,
+          "ante_type": "none",
+          "ante_mode": "from_stack",
+          "time_ms": "<masked>",
+          "iterations": 30,
+          "first_button": "human",
+          "duplicate": false,
+          "resolve": "resolve",
+          "tournament": null,
+          "ante_played": {
+            "ante_bb": 1.0,
+            "ante_type": "bb",
+            "on_top": false,
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
+          }
+        },
+        "hand": {
+          "number": 3,
+          "button": "you",
+          "street": "preflop",
+          "board": [],
+          "your_cards": [
+            "Qc",
+            "3h"
+          ],
+          "theta_cards": null,
+          "pot_bb": 2.5,
+          "start_pot_bb": 2.5,
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
+          "stacks_bb": {
+            "you": 29.5,
+            "theta": 28.0
+          },
+          "bets_bb": {
+            "you": 0.5,
+            "theta": 1.0
+          },
+          "to_act": "you",
+          "legal": {
+            "fold": true,
+            "check": false,
+            "call": 100,
+            "call_bb": 0.5,
+            "raise": {
+              "min": 400,
+              "max": 5800,
+              "min_bb": 2.0,
+              "max_bb": 29.0,
+              "is_bet": false
+            },
+            "presets": [
+              {
+                "label": "2x",
+                "to": 400,
+                "to_bb": 2.0
+              },
+              {
+                "label": "2.5x",
+                "to": 500,
+                "to_bb": 2.5
+              },
+              {
+                "label": "3x",
+                "to": 600,
+                "to_bb": 3.0
+              },
+              {
+                "label": "All-in",
+                "to": 5800,
+                "to_bb": 29.0
+              }
+            ]
+          },
+          "log": [
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "small_blind",
+              "amount_bb": 0.5,
+              "to_bb": 0.5,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "big_blind",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
+              "allin": false
+            }
+          ],
+          "theta_decisions": [],
+          "finished": false,
+          "result": null,
+          "settings_structure": {
+            "stack": 6000,
+            "small_blind": 100,
+            "big_blind": 200,
+            "ante": 200,
+            "ante_type": "bb"
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
+        },
+        "stats": {
+          "hands": 2,
+          "net_bb": -24.5,
+          "net_chips": -4900,
+          "bb_per_100": -1225.0,
+          "bb_per_100_ci95": 3479.0,
+          "allin_ev_bb": -3.00274572,
+          "allin_ev_bb_per_100": -150.137286,
+          "allin_ev_bb_per_100_ci95": 1372.26908,
+          "decisions": 5,
+          "unsettled_decisions": 3,
+          "ev_loss_bb": 4.98444397,
+          "ev_loss_chips": 996.888794,
+          "ev_loss_bb_per_100": 249.222198,
+          "biggest_mistakes": [
+            {
+              "hand": 2,
+              "street": 0,
+              "combo": "Kh3s",
+              "line": "theta raises to 29bb",
+              "chosen": "Call 28bb",
+              "best": "Fold",
+              "loss_bb": 4.98444397
+            }
+          ],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 2,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 2.1,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 3.88,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 1.37,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        },
+        "ended": false,
+        "tournament": null
+      },
+      "text": [
+        "Hand 3 (you on the button), preflop  pot 2.5bb",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
+        "Board: -",
+        "You: Qc 3h  stack 29.5bb  in 0.5bb   theta: ?? ??  stack 28.0bb  in 1.0bb",
+        "Your move: f(old), c (call 0.5bb), b <bb> (raise to 2.0-29.0bb), a (all-in)",
+        "Session: 2 hands, you -1225.0 bb/100 (+-3479.0), all-in EV -150.1 bb/100, your EV loss 4.98bb"
+      ]
+    },
+    {
+      "op": "play_act",
+      "json": {
+        "session": "<masked>",
+        "seed": 7,
+        "settings": {
+          "stack_bb": 30.0,
+          "ante": "live",
+          "ante_bb": 0.0,
+          "ante_type": "none",
+          "ante_mode": "from_stack",
+          "time_ms": "<masked>",
+          "iterations": 30,
+          "first_button": "human",
+          "duplicate": false,
+          "resolve": "resolve",
+          "tournament": null,
+          "ante_played": {
+            "ante_bb": 1.0,
+            "ante_type": "bb",
+            "on_top": false,
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
+          }
+        },
+        "hand": {
+          "number": 3,
+          "button": "you",
+          "street": "flop",
+          "board": [
+            "Td",
+            "Ah",
+            "6c"
+          ],
+          "your_cards": [
+            "Qc",
+            "3h"
+          ],
+          "theta_cards": null,
+          "pot_bb": 6.4,
+          "start_pot_bb": 2.5,
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
+          "stacks_bb": {
+            "you": 33.7,
+            "theta": 26.3
+          },
+          "bets_bb": {
+            "you": 3.33,
+            "theta": 0.0
+          },
+          "to_act": null,
+          "legal": null,
+          "log": [
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "small_blind",
+              "amount_bb": 0.5,
+              "to_bb": 0.5,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "big_blind",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "raise",
+              "amount_bb": 2.2,
+              "to_bb": 2.7,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "call",
+              "amount_bb": 1.7,
+              "to_bb": 2.7,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "flop",
+              "kind": "check",
+              "amount_bb": 0.0,
+              "to_bb": 0.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "flop",
+              "kind": "bet",
+              "amount_bb": 3.33,
+              "to_bb": 3.33,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "flop",
+              "kind": "fold",
+              "amount_bb": 0.0,
+              "to_bb": 0.0,
+              "allin": false
+            }
+          ],
+          "theta_decisions": [
+            {
+              "street": "preflop",
+              "action": "Call 1.7bb",
+              "ms": "<masked>"
+            },
+            {
+              "street": "flop",
+              "action": "Check",
+              "ms": "<masked>"
+            },
+            {
+              "street": "flop",
+              "action": "Fold",
+              "ms": "<masked>"
+            }
+          ],
+          "finished": true,
+          "result": {
+            "net_bb": 3.7,
+            "allin_ev_bb": 3.7,
+            "allin_equity": null,
+            "showdown": false
+          },
+          "settings_structure": {
+            "stack": 6000,
+            "small_blind": 100,
+            "big_blind": 200,
+            "ante": 200,
+            "ante_type": "bb"
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
+        },
+        "stats": {
+          "hands": 3,
+          "net_bb": -20.8,
+          "net_chips": -4160,
+          "bb_per_100": -693.333333,
+          "bb_per_100_ci95": 2262.82639,
+          "allin_ev_bb": 0.697254284,
+          "allin_ev_bb_per_100": 23.2418095,
+          "allin_ev_bb_per_100_ci95": 862.083039,
+          "decisions": 7,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
+          "ev_loss_bb_per_100": 172.009023,
+          "biggest_mistakes": [
+            {
+              "hand": 2,
+              "street": 0,
+              "combo": "Kh3s",
+              "line": "theta raises to 29bb",
+              "chosen": "Call 28bb",
+              "best": "Fold",
+              "loss_bb": 4.98444397
+            },
+            {
+              "hand": 3,
+              "street": 0,
+              "combo": "Qc3h",
+              "line": "start",
+              "chosen": "Raise to 2.7bb",
+              "best": "Call 0.5bb",
+              "loss_bb": 0.175826721
+            }
+          ],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 3,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 3,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 0.7,
+              "answers": 2,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 3.88,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 1.37,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        },
+        "ended": false,
+        "tournament": null
+      },
+      "text": [
+        "Hand 3 (you on the button), flop  pot 6.4bb",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
+        "Board: Td Ah 6c",
+        "You: Qc 3h  stack 33.7bb  in 3.33bb   theta: ?? ??  stack 26.3bb  in 0.0bb",
+        "Hand over: you +3.70bb (all-in EV +3.70bb)",
+        "Session: 3 hands, you -693.3 bb/100 (+-2262.8), all-in EV +23.2 bb/100, your EV loss 5.16bb"
+      ]
+    },
+    {
+      "op": "play_state",
+      "json": {
+        "session": "<masked>",
+        "seed": 7,
+        "settings": {
+          "stack_bb": 30.0,
+          "ante": "live",
+          "ante_bb": 0.0,
+          "ante_type": "none",
+          "ante_mode": "from_stack",
+          "time_ms": "<masked>",
+          "iterations": 30,
+          "first_button": "human",
+          "duplicate": false,
+          "resolve": "resolve",
+          "tournament": null,
+          "ante_played": {
+            "ante_bb": 1.0,
+            "ante_type": "bb",
+            "on_top": false,
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
+          }
+        },
+        "hand": {
+          "number": 3,
+          "button": "you",
+          "street": "flop",
+          "board": [
+            "Td",
+            "Ah",
+            "6c"
+          ],
+          "your_cards": [
+            "Qc",
+            "3h"
+          ],
+          "theta_cards": null,
+          "pot_bb": 6.4,
+          "start_pot_bb": 2.5,
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
+          "stacks_bb": {
+            "you": 33.7,
+            "theta": 26.3
+          },
+          "bets_bb": {
+            "you": 3.33,
+            "theta": 0.0
+          },
+          "to_act": null,
+          "legal": null,
+          "log": [
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "small_blind",
+              "amount_bb": 0.5,
+              "to_bb": 0.5,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "big_blind",
+              "amount_bb": 1.0,
+              "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "raise",
+              "amount_bb": 2.2,
+              "to_bb": 2.7,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "call",
+              "amount_bb": 1.7,
+              "to_bb": 2.7,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "flop",
+              "kind": "check",
+              "amount_bb": 0.0,
+              "to_bb": 0.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "flop",
+              "kind": "bet",
+              "amount_bb": 3.33,
+              "to_bb": 3.33,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "flop",
+              "kind": "fold",
+              "amount_bb": 0.0,
+              "to_bb": 0.0,
+              "allin": false
+            }
+          ],
+          "theta_decisions": [
+            {
+              "street": "preflop",
+              "action": "Call 1.7bb",
+              "ms": "<masked>"
+            },
+            {
+              "street": "flop",
+              "action": "Check",
+              "ms": "<masked>"
+            },
+            {
+              "street": "flop",
+              "action": "Fold",
+              "ms": "<masked>"
+            }
+          ],
+          "finished": true,
+          "result": {
+            "net_bb": 3.7,
+            "allin_ev_bb": 3.7,
+            "allin_equity": null,
+            "showdown": false
+          },
+          "settings_structure": {
+            "stack": 6000,
+            "small_blind": 100,
+            "big_blind": 200,
+            "ante": 200,
+            "ante_type": "bb"
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
+        },
+        "stats": {
+          "hands": 3,
+          "net_bb": -20.8,
+          "net_chips": -4160,
+          "bb_per_100": -693.333333,
+          "bb_per_100_ci95": 2262.82639,
+          "allin_ev_bb": 0.697254284,
+          "allin_ev_bb_per_100": 23.2418095,
+          "allin_ev_bb_per_100_ci95": 862.083039,
+          "decisions": 7,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
+          "ev_loss_bb_per_100": 172.009023,
+          "biggest_mistakes": [
+            {
+              "hand": 2,
+              "street": 0,
+              "combo": "Kh3s",
+              "line": "theta raises to 29bb",
+              "chosen": "Call 28bb",
+              "best": "Fold",
+              "loss_bb": 4.98444397
+            },
+            {
+              "hand": 3,
+              "street": 0,
+              "combo": "Qc3h",
+              "line": "start",
+              "chosen": "Raise to 2.7bb",
+              "best": "Call 0.5bb",
+              "loss_bb": 0.175826721
+            }
+          ],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 3,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 3,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 0.7,
+              "answers": 2,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 3.88,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 1.37,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        },
+        "ended": false,
+        "tournament": null
+      },
+      "text": [
+        "Hand 3 (you on the button), flop  pot 6.4bb",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
+        "Board: Td Ah 6c",
+        "You: Qc 3h  stack 33.7bb  in 3.33bb   theta: ?? ??  stack 26.3bb  in 0.0bb",
+        "Hand over: you +3.70bb (all-in EV +3.70bb)",
+        "Session: 3 hands, you -693.3 bb/100 (+-2262.8), all-in EV +23.2 bb/100, your EV loss 5.16bb"
+      ]
+    },
+    {
+      "op": "play_review",
+      "json": {
+        "session": "<masked>",
+        "hand": 1,
+        "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
+        "level": 1,
+        "big_blind": 200,
+        "finished": true,
+        "your_cards": [
+          "2h",
+          "8c"
+        ],
+        "theta_cards": [
+          "2c",
+          "5s"
+        ],
+        "board": [
+          "6d",
+          "Kd",
+          "As",
+          "9h",
+          "9s"
+        ],
+        "result": {
+          "net_bb": 5.5,
+          "allin_ev_bb": 5.5,
+          "allin_equity": null,
+          "showdown": true
+        },
+        "decisions": [
+          {
+            "hand": 1,
+            "street": 0,
+            "line": "start",
+            "pot_bb": 2.5,
+            "to_call_bb": 0.5,
+            "street_bet_bb": 0.5,
+            "combo": "8c2h",
+            "class": "82o",
+            "actions": [
+              {
+                "action": "Fold",
+                "frequency": 0.0000162131364,
+                "ev_bb": 0.0
+              },
+              {
+                "action": "Call 0.5bb",
+                "frequency": 0.999982297,
+                "ev_bb": 0.355799484
+              },
+              {
+                "action": "Raise to 2.5bb",
+                "frequency": 1.32666128e-6,
+                "ev_bb": -0.186862946
+              },
+              {
+                "action": "All-in 29bb",
+                "frequency": 9.30509216e-8,
+                "ev_bb": -0.630862694
+              }
+            ],
+            "chosen": 1,
+            "chosen_label": "Call 0.5bb",
+            "moves": [
+              {
+                "type": "fold"
+              },
+              {
+                "type": "call"
+              },
+              {
+                "type": "raise_to",
+                "to": 500
+              },
+              {
+                "type": "raise_to",
+                "to": 5800
+              }
+            ],
+            "mapped": false,
+            "best": 1,
+            "ev_loss_bb": 0.0,
+            "counted_loss_bb": 0.0,
+            "verdict": "best",
+            "settled": true,
+            "source": "blueprint",
+            "grid": {
+              "$array_len": 169,
+              "$sha": "dea86d380c727cbe",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": {
+                    "class": "22",
+                    "weight": 1.0,
+                    "strategy": [
+                      0.0,
+                      0.0,
+                      0.0,
+                      1.0
+                    ]
+                  }
+                },
+                {
+                  "i": 1,
+                  "v": {
+                    "class": "32o",
+                    "weight": 1.0,
+                    "strategy": [
+                      0.0,
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  }
+                },
+                {
+                  "i": 84,
+                  "v": {
+                    "class": "88",
+                    "weight": 1.0,
+                    "strategy": [
+                      0.0,
+                      0.998,
+                      0.002,
+                      0.0
+                    ]
+                  }
+                },
+                {
+                  "i": 168,
+                  "v": {
+                    "class": "AA",
+                    "weight": 1.0,
+                    "strategy": [
+                      0.0,
+                      0.986,
+                      0.014,
+                      0.0
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "hand": 1,
+            "street": 1,
+            "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb",
+            "pot_bb": 4.0,
+            "to_call_bb": 1.0,
+            "street_bet_bb": 0.0,
+            "combo": "8c2h",
+            "class": "82o",
+            "actions": [
+              {
+                "action": "Fold",
+                "frequency": 0.0861230269,
+                "ev_bb": 0.0
+              },
+              {
+                "action": "Call 1bb",
+                "frequency": 0.847713828,
+                "ev_bb": 0.124681911
+              },
+              {
+                "action": "Raise to 4bb",
+                "frequency": 0.0510034934,
+                "ev_bb": -0.306483707
+              },
+              {
+                "action": "All-in 28bb",
+                "frequency": 0.0151596358,
+                "ev_bb": -0.430082855
+              }
+            ],
+            "chosen": 1,
+            "chosen_label": "Call 1bb",
+            "moves": [
+              {
+                "type": "fold"
+              },
+              {
+                "type": "call"
+              },
+              {
+                "type": "raise_to",
+                "to": 800
+              },
+              {
+                "type": "raise_to",
+                "to": 5600
+              }
+            ],
+            "mapped": false,
+            "best": 1,
+            "ev_loss_bb": 0.0,
+            "counted_loss_bb": 0.0,
+            "verdict": "unsettled",
+            "settled": false,
+            "movement_pp": 50.55,
+            "source": "flop (depth-limited)",
+            "grid": {
+              "$array_len": 169,
+              "$sha": "5606929bfd8a65b4",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": {
+                    "class": "22",
+                    "weight": 0.001,
+                    "strategy": [
+                      0.0,
+                      0.757,
+                      0.102,
+                      0.141
+                    ]
+                  }
+                },
+                {
+                  "i": 1,
+                  "v": {
+                    "class": "32o",
+                    "weight": 1.0,
+                    "strategy": [
+                      0.205,
+                      0.412,
+                      0.254,
+                      0.128
+                    ]
+                  }
+                },
+                {
+                  "i": 84,
+                  "v": {
+                    "class": "88",
+                    "weight": 0.998,
+                    "strategy": [
+                      0.0,
+                      0.16,
+                      0.816,
+                      0.024
+                    ]
+                  }
+                },
+                {
+                  "i": 168,
+                  "v": {
+                    "class": "AA",
+                    "weight": 0.986,
+                    "strategy": [
+                      0.0,
+                      0.0,
+                      0.107,
+                      0.893
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "hand": 1,
+            "street": 2,
+            "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
+            "pot_bb": 7.5,
+            "to_call_bb": 2.5,
+            "street_bet_bb": 0.0,
+            "combo": "8c2h",
+            "class": "82o",
+            "actions": [
+              {
+                "action": "Fold",
+                "frequency": 0.959266305,
+                "ev_bb": 0.0
+              },
+              {
+                "action": "Call 2.5bb",
+                "frequency": 0.0000264410464,
+                "ev_bb": -3.68616123
+              },
+              {
+                "action": "Raise to 8.5bb",
+                "frequency": 0.0405637361,
+                "ev_bb": -1.40545703
+              },
+              {
+                "action": "All-in 27bb",
+                "frequency": 0.000143520083,
+                "ev_bb": -4.1693368
+              }
+            ],
+            "chosen": 1,
+            "chosen_label": "Call 2.5bb",
+            "moves": [
+              {
+                "type": "fold"
+              },
+              {
+                "type": "call"
+              },
+              {
+                "type": "raise_to",
+                "to": 1700
+              },
+              {
+                "type": "raise_to",
+                "to": 5400
+              }
+            ],
+            "mapped": false,
+            "best": 0,
+            "ev_loss_bb": 0.0,
+            "counted_loss_bb": 0.0,
+            "verdict": "unsettled",
+            "settled": false,
+            "movement_pp": 22.87,
+            "source": "turn (exact)",
+            "grid": {
+              "$array_len": 169,
+              "$sha": "c66358d6c85d2ff2",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": {
+                    "class": "22",
+                    "weight": 0.001,
+                    "strategy": [
+                      0.055,
+                      0.944,
+                      0.001,
+                      0.001
+                    ]
+                  }
+                },
+                {
+                  "i": 1,
+                  "v": {
+                    "class": "32o",
+                    "weight": 0.415,
+                    "strategy": [
+                      0.964,
+                      0.0,
+                      0.036,
+                      0.0
+                    ]
+                  }
+                },
+                {
+                  "i": 84,
+                  "v": {
+                    "class": "88",
+                    "weight": 0.161,
+                    "strategy": [
+                      0.0,
+                      0.986,
+                      0.01,
+                      0.003
+                    ]
+                  }
+                },
+                {
+                  "i": 168,
+                  "v": {
+                    "class": "AA",
+                    "weight": 0.001,
+                    "strategy": [
+                      0.0,
+                      0.144,
+                      0.854,
+                      0.001
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "hand": 1,
+            "street": 3,
+            "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
+            "pot_bb": 10.0,
+            "to_call_bb": 0.0,
+            "street_bet_bb": 0.0,
+            "combo": "8c2h",
+            "class": "82o",
+            "actions": [
+              {
+                "action": "Check",
+                "frequency": 0.0195644572,
+                "ev_bb": 0.849413793
+              },
+              {
+                "action": "Bet 3.3bb",
+                "frequency": 0.00780826528,
+                "ev_bb": 0.144570824
+              },
+              {
+                "action": "Bet 7.5bb",
+                "frequency": 0.0514012203,
+                "ev_bb": 1.48141707
+              },
+              {
+                "action": "Bet 15bb",
+                "frequency": 0.24625738,
+                "ev_bb": 1.95051297
+              },
+              {
+                "action": "All-in 24.5bb",
+                "frequency": 0.67496866,
+                "ev_bb": 2.25099005
+              }
+            ],
+            "chosen": 0,
+            "chosen_label": "Check",
+            "moves": [
+              {
+                "type": "check"
+              },
+              {
+                "type": "raise_to",
+                "to": 660
+              },
+              {
+                "type": "raise_to",
+                "to": 1500
+              },
+              {
+                "type": "raise_to",
+                "to": 3000
+              },
+              {
+                "type": "raise_to",
+                "to": 4900
+              }
+            ],
+            "mapped": false,
+            "best": 4,
+            "ev_loss_bb": 0.0,
+            "counted_loss_bb": 0.0,
+            "verdict": "unsettled",
+            "settled": false,
+            "movement_pp": 28.95,
+            "source": "river (exact)",
+            "grid": {
+              "$array_len": 169,
+              "$sha": "fdc09b1652a99fdd",
+              "$sample": [
+                {
+                  "i": 0,
+                  "v": {
+                    "class": "22",
+                    "weight": 0.001,
+                    "strategy": [
+                      0.994,
+                      0.001,
+                      0.002,
+                      0.0,
+                      0.002
+                    ]
+                  }
+                },
+                {
+                  "i": 1,
+                  "v": {
+                    "class": "32o",
+                    "weight": 0.001,
+                    "strategy": [
+                      0.004,
+                      0.01,
+                      0.058,
+                      0.193,
+                      0.735
+                    ]
+                  }
+                },
+                {
+                  "i": 84,
+                  "v": {
+                    "class": "88",
+                    "weight": 0.174,
+                    "strategy": [
+                      0.019,
+                      0.04,
+                      0.433,
+                      0.418,
+                      0.091
+                    ]
+                  }
+                },
+                {
+                  "i": 168,
+                  "v": {
+                    "class": "AA",
+                    "weight": 0.001,
+                    "strategy": [
+                      0.0,
+                      0.014,
+                      0.043,
+                      0.315,
+                      0.628
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "theta_decisions": [
+          {
+            "street": 0,
+            "actions": [
+              "Check",
+              "Raise to 3.5bb",
+              "All-in 29bb"
+            ],
+            "strategy": [
+              0.999973893,
+              8.88873637e-6,
+              0.0000172087603
+            ],
+            "chosen": "Check",
+            "ms": "<masked>"
+          },
+          {
+            "street": 1,
+            "actions": [
+              "Check",
+              "Bet 1bb",
+              "Bet 2.2bb",
+              "All-in 28bb"
+            ],
+            "strategy": [
+              0.914253771,
+              0.0786448792,
+              0.0070749335,
+              0.0000264410337
+            ],
+            "chosen": "Bet 1bb",
+            "ms": "<masked>"
+          },
+          {
+            "street": 2,
+            "actions": [
+              "Check",
+              "Bet 2.5bb",
+              "Bet 5bb",
+              "All-in 27bb"
+            ],
+            "strategy": [
+              0.205907539,
+              0.411447018,
+              0.338449538,
+              0.0441959091
+            ],
+            "chosen": "Bet 2.5bb",
+            "ms": "<masked>"
+          },
+          {
+            "street": 3,
+            "actions": [
+              "Check",
+              "Bet 3.3bb",
+              "Bet 7.5bb",
+              "Bet 15bb",
+              "All-in 24.5bb"
+            ],
+            "strategy": [
+              0.528840363,
+              0.183981612,
+              0.248387948,
+              0.0234926436,
+              0.0152973905
+            ],
+            "chosen": "Check",
+            "ms": "<masked>"
+          }
+        ],
+        "history": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (6000 in chips)\nSeat 2: theta (6000 in chips)\nHero: posts small blind 100\ntheta: posts big blind 200\ntheta: posts the ante 200\n*** HOLE CARDS ***\nDealt to Hero [2h 8c]\nDealt to theta [2c 5s]\nHero: calls 100\ntheta: checks\n*** FLOP *** [6d Kd As]\ntheta: bets 200\nHero: calls 200\n*** TURN *** [6d Kd As] [9h]\ntheta: bets 500\nHero: calls 500\n*** RIVER *** [6d Kd As 9h] [9s]\ntheta: checks\nHero: checks\n*** SHOW DOWN ***\ntheta: shows [2c 5s]\nHero: shows [2h 8c]\nHero collected 2000 from pot\n*** SUMMARY ***\nTotal pot 2000 | Rake 0\nAnte setting: live ante: 1bb big-blind ante (posted after the blind), from the stack\nBoard [6d Kd As 9h 9s]\nSeat 1: Hero (button) (small blind) showed [2h 8c] and won (2000)\nSeat 2: theta (big blind) showed [2c 5s] and lost\n"
+      },
+      "text": [
+        "Hand 1 (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
+        "  preflop 8c2h [start]: you Call 0.5bb (best; EV loss 0.00bb)",
+        "      Fold               theta   0.0%  EV -0.00bb",
+        "      Call 0.5bb         theta 100.0%  EV +0.36bb",
+        "      Raise to 2.5bb     theta   0.0%  EV -0.19bb",
+        "      All-in 29bb        theta   0.0%  EV -0.63bb",
+        "  flop 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb]: you Call 1bb (unsettled solve: not graded)",
+        "      Fold               theta   8.6%  EV -0.00bb",
+        "      Call 1bb           theta  84.8%  EV +0.12bb",
+        "      Raise to 4bb       theta   5.1%  EV -0.31bb",
+        "      All-in 28bb        theta   1.5%  EV -0.43bb",
+        "  turn 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb]: you Call 2.5bb (unsettled solve: not graded)",
+        "      Fold               theta  95.9%  EV -0.00bb",
+        "      Call 2.5bb         theta   0.0%  EV -3.69bb",
+        "      Raise to 8.5bb     theta   4.1%  EV -1.41bb",
+        "      All-in 27bb        theta   0.0%  EV -4.17bb",
+        "  river 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks]: you Check (unsettled solve: not graded)",
+        "      Check              theta   2.0%  EV +0.85bb",
+        "      Bet 3.3bb          theta   0.8%  EV +0.14bb",
+        "      Bet 7.5bb          theta   5.1%  EV +1.48bb",
+        "      Bet 15bb           theta  24.6%  EV +1.95bb",
+        "      All-in 24.5bb      theta  67.5%  EV +2.25bb",
+        "  result +5.50bb, all-in EV +5.50bb",
+        "",
+        "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC",
+        "Table 'N 1' 2-max Seat #1 is the button",
+        "Seat 1: Hero (6000 in chips)",
+        "Seat 2: theta (6000 in chips)",
+        "Hero: posts small blind 100",
+        "theta: posts big blind 200",
+        "theta: posts the ante 200",
+        "*** HOLE CARDS ***",
+        "Dealt to Hero [2h 8c]",
+        "Dealt to theta [2c 5s]",
+        "Hero: calls 100",
+        "theta: checks",
+        "*** FLOP *** [6d Kd As]",
+        "theta: bets 200",
+        "Hero: calls 200",
+        "*** TURN *** [6d Kd As] [9h]",
+        "theta: bets 500",
+        "Hero: calls 500",
+        "*** RIVER *** [6d Kd As 9h] [9s]",
+        "theta: checks",
+        "Hero: checks",
+        "*** SHOW DOWN ***",
+        "theta: shows [2c 5s]",
+        "Hero: shows [2h 8c]",
+        "Hero collected 2000 from pot",
+        "*** SUMMARY ***",
+        "Total pot 2000 | Rake 0",
+        "Ante setting: live ante: 1bb big-blind ante (posted after the blind), from the stack",
+        "Board [6d Kd As 9h 9s]",
+        "Seat 1: Hero (button) (small blind) showed [2h 8c] and won (2000)",
+        "Seat 2: theta (big blind) showed [2c 5s] and lost"
+      ]
+    },
+    {
+      "op": "play_review",
+      "json": {
+        "session": "<masked>",
+        "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
+        "stats": {
+          "hands": 3,
+          "net_bb": -20.8,
+          "net_chips": -4160,
+          "bb_per_100": -693.333333,
+          "bb_per_100_ci95": 2262.82639,
+          "allin_ev_bb": 0.697254284,
+          "allin_ev_bb_per_100": 23.2418095,
+          "allin_ev_bb_per_100_ci95": 862.083039,
+          "decisions": 7,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
+          "ev_loss_bb_per_100": 172.009023,
+          "biggest_mistakes": [
+            {
+              "hand": 2,
+              "street": 0,
+              "combo": "Kh3s",
+              "line": "theta raises to 29bb",
+              "chosen": "Call 28bb",
+              "best": "Fold",
+              "loss_bb": 4.98444397
+            },
+            {
+              "hand": 3,
+              "street": 0,
+              "combo": "Qc3h",
+              "line": "start",
+              "chosen": "Raise to 2.7bb",
+              "best": "Call 0.5bb",
+              "loss_bb": 0.175826721
+            }
+          ],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 3,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 3,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 0.7,
+              "answers": 2,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 3.88,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 1.37,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        },
+        "hands": [
+          {
+            "hand": 1,
+            "big_blind": 200,
+            "net_bb": 5.5,
+            "allin_ev_bb": 5.5,
+            "ev_loss_bb": 0.0,
+            "your_cards": [
+              "2h",
+              "8c"
+            ]
+          },
+          {
+            "hand": 2,
+            "big_blind": 200,
+            "net_bb": -30.0,
+            "allin_ev_bb": -8.50274572,
+            "ev_loss_bb": 4.98444397,
+            "your_cards": [
+              "3s",
+              "Kh"
+            ]
+          },
+          {
+            "hand": 3,
+            "big_blind": 200,
+            "net_bb": 3.7,
+            "allin_ev_bb": 3.7,
+            "ev_loss_bb": 0.175826721,
+            "your_cards": [
+              "Qc",
+              "3h"
+            ]
+          }
+        ],
+        "history": {
+          "$string_len": 2489,
+          "$sha": "b7fccc14c52902c2",
+          "$head": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (6000 in chips)\nSeat 2: theta (6000 in chips)\nHero: posts small blind 100\ntheta: posts big blind 200\ntheta: posts the ante 200\n*** HOLE CARDS ***\nDealt "
+        }
+      },
+      "text": {
+        "$json_text": {
+          "hands": 3,
+          "net_bb": -20.8,
+          "net_chips": -4160,
+          "bb_per_100": -693.333333,
+          "bb_per_100_ci95": 2262.82639,
+          "allin_ev_bb": 0.697254284,
+          "allin_ev_bb_per_100": 23.2418095,
+          "allin_ev_bb_per_100_ci95": 862.083039,
+          "decisions": 7,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
+          "ev_loss_bb_per_100": 172.009023,
+          "biggest_mistakes": [
+            {
+              "hand": 2,
+              "street": 0,
+              "combo": "Kh3s",
+              "line": "theta raises to 29bb",
+              "chosen": "Call 28bb",
+              "best": "Fold",
+              "loss_bb": 4.98444397
+            },
+            {
+              "hand": 3,
+              "street": 0,
+              "combo": "Qc3h",
+              "line": "start",
+              "chosen": "Raise to 2.7bb",
+              "best": "Call 0.5bb",
+              "loss_bb": 0.175826721
+            }
+          ],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 3,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 3,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 0.7,
+              "answers": 2,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 3.88,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 1.37,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        }
+      }
+    },
+    {
+      "op": "play_act",
+      "error": "the hand is over: deal the next one"
+    },
+    {
+      "op": "play_end",
+      "json": {
+        "session": "<masked>",
+        "ended": true,
+        "stats": {
+          "hands": 3,
+          "net_bb": -20.8,
+          "net_chips": -4160,
+          "bb_per_100": -693.333333,
+          "bb_per_100_ci95": 2262.82639,
+          "allin_ev_bb": 0.697254284,
+          "allin_ev_bb_per_100": 23.2418095,
+          "allin_ev_bb_per_100_ci95": 862.083039,
+          "decisions": 7,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
+          "ev_loss_bb_per_100": 172.009023,
+          "biggest_mistakes": [
+            {
+              "hand": 2,
+              "street": 0,
+              "combo": "Kh3s",
+              "line": "theta raises to 29bb",
+              "chosen": "Call 28bb",
+              "best": "Fold",
+              "loss_bb": 4.98444397
+            },
+            {
+              "hand": 3,
+              "street": 0,
+              "combo": "Qc3h",
+              "line": "start",
+              "chosen": "Raise to 2.7bb",
+              "best": "Call 0.5bb",
+              "loss_bb": 0.175826721
+            }
+          ],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 3,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 3,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 0.7,
+              "answers": 2,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 3.88,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 1.37,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        },
+        "deleted": true
+      },
+      "text": {
+        "$json_text": {
+          "hands": 3,
+          "net_bb": -20.8,
+          "net_chips": -4160,
+          "bb_per_100": -693.333333,
+          "bb_per_100_ci95": 2262.82639,
+          "allin_ev_bb": 0.697254284,
+          "allin_ev_bb_per_100": 23.2418095,
+          "allin_ev_bb_per_100_ci95": 862.083039,
+          "decisions": 7,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_chips": 1032.05414,
+          "ev_loss_bb_per_100": 172.009023,
+          "biggest_mistakes": [
+            {
+              "hand": 2,
+              "street": 0,
+              "combo": "Kh3s",
+              "line": "theta raises to 29bb",
+              "chosen": "Call 28bb",
+              "best": "Fold",
+              "loss_bb": 4.98444397
+            },
+            {
+              "hand": 3,
+              "street": 0,
+              "combo": "Qc3h",
+              "line": "start",
+              "chosen": "Raise to 2.7bb",
+              "best": "Call 0.5bb",
+              "loss_bb": 0.175826721
+            }
+          ],
+          "theta_thinking": {
+            "preflop": {
+              "solves": 0,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 0,
+              "median_exploitability_pct": 0.0,
+              "answers": 3,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "flop": {
+              "solves": 3,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 0.7,
+              "answers": 2,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "turn": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 3.88,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            },
+            "river": {
+              "solves": 1,
+              "median_ms": "<masked>",
+              "p95_ms": "<masked>",
+              "median_iterations": 30,
+              "median_exploitability_pct": 1.37,
+              "answers": 1,
+              "answer_median_ms": "<masked>",
+              "answer_p95_ms": "<masked>"
+            }
+          },
+          "tournament": null,
+          "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+        }
+      }
+    },
+    {
+      "op": "play_state",
+      "error": "no session \"nobody\""
+    }
+  ]
+}

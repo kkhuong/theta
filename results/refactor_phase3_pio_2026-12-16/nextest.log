@@ -1,0 +1,78 @@
+   Compiling theta-postflop v0.1.0 (~/code-wt-theta-a/theta/crates/theta-postflop)
+   Compiling postflop-solver v0.1.0 (https://github.com/b-inary/postflop-solver?rev=9d1509fe5077d019825f833eed04b16d342dfda1#9d1509fe)
+   Compiling theta-update v0.1.0 (~/code-wt-theta-a/theta/crates/theta-update)
+   Compiling theta-save v0.1.0 (~/code-wt-theta-a/theta/crates/theta-save)
+   Compiling theta-script v0.1.0 (~/code-wt-theta-a/theta/crates/theta-script)
+   Compiling theta-library v0.1.0 (~/code-wt-theta-a/theta/crates/theta-library)
+   Compiling theta-pio v0.1.0 (~/code-wt-theta-a/theta/crates/theta-pio)
+   Compiling theta-preflop v0.1.0 (~/code-wt-theta-a/theta/crates/theta-preflop)
+   Compiling theta-check v0.1.0 (~/code-wt-theta-a/theta/crates/theta-check)
+   Compiling theta-api v0.1.0 (~/code-wt-theta-a/theta/crates/theta-api)
+   Compiling theta-data v0.1.0 (~/code-wt-theta-a/theta/crates/theta-data)
+   Compiling theta-server v0.1.0 (~/code-wt-theta-a/theta/crates/theta-server)
+   Compiling theta-cards v0.1.0 (~/code-wt-theta-a/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (~/code-wt-theta-a/theta/crates/theta-payout)
+   Compiling theta-runtime v0.1.0 (~/code-wt-theta-a/theta/crates/theta-runtime)
+   Compiling theta-cli v0.1.0 (~/code-wt-theta-a/theta/crates/theta-cli)
+warning: unused variable: `c`
+   --> crates/theta-api/tests/play.rs:312:9
+    |
+312 |     let c = |s: &str| theta_postflop::cards::parse_card(s).unwrap();
+    |         ^ help: if this is intentional, prefix it with an underscore: `_c`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `theta-api` (test "play") generated 1 warning (run `cargo fix --test "play" -p theta-api` to apply 1 suggestion)
+    Finished `fast-test` profile [optimized] target(s) in 1m 33s
+────────────
+ Nextest run ID 5a2cc094-8e3f-4166-a87d-7f3055684d9b with nextest profile: fast-test
+    Starting 1110 tests across 124 binaries (14 tests skipped)
+        FAIL [  66.885s] ( 187/1110) theta-api::golden_api api_golden
+────────────
+     Summary [ 860.876s] 1110 tests run: 1109 passed (5 slow), 1 failed, 14 skipped
+        FAIL [  66.885s] ( 187/1110) theta-api::golden_api api_golden
+  stdout ───
+
+    running 1 test
+    test api_golden has been running for over 60 seconds
+    test api_golden ... FAILED
+
+    failures:
+
+    failures:
+        api_golden
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 66.84s
+
+  stderr ───
+      slow step: my_hands step 0 (my_hands) 3.2 s
+      slow step: play_session step 1 (play_act) 2.7 s
+      slow step: play_session step 6 (play_act) 4.0 s
+      slow step: play_tournament step 4 (play_act) 2.5 s
+      slow step: postflop_report step 0 (postflop_report) 4.0 s
+      slow step: postflop_report step 1 (postflop_report) 2.7 s
+      slow step: postflop_report step 2 (postflop_report) 6.1 s
+      slow step: postflop_report step 3 (postflop_report) 2.8 s
+      slow step: postflop_report step 5 (postflop_best_size) 6.6 s
+      slow step: postflop_report step 6 (postflop_best_size) 8.4 s
+      slow step: postflop_report_queue step 3 (report_queue) 4.5 s
+    SOLVER: started
+    SOLVER: stopped (required number of steps done)
+    api golden: 52 cases in 65.9 s; slowest:
+        30.70 s  postflop_report
+         8.32 s  play_session
+         4.90 s  postflop_turn_cards
+         4.51 s  postflop_report_queue
+         3.23 s  my_hands
+         2.72 s  play_tournament
+         2.43 s  hand_files
+         1.45 s  tree_preview_raise_sizes
+
+    thread 'api_golden' (76146913) panicked at crates/theta-api/tests/golden_api.rs:553:5:
+    1 golden case(s) differ:
+    gui_misc_args: /steps/11/json/sql: got "select gamenumber, handtimestamp + interval ' 0 hours' as handtimestamp, tourneynumber, handhistory, pokersite_id from handhistories where pokersite_id in (0,1,2,4,9,12,17,19,20,22,24) and tourneynumber != '' and date(handtimestamp)<='2026-12-18' order by handtimestamp desc ", want "select gamenumber, handtimestamp + interval ' 0 hours' as handtimestamp, tourneynumber, handhistory, pokersite_id from handhistories where pokersite_id in (0,1,2,4,9,12,17,19,20,22,24) and tourneynumber != '' and date(handtimestamp)<='2026-12-17' order by handtimestamp desc "
+        (whole output: /var/folders/db/5xj0p2593lb2yjd5f3brkdkm0000gn/T/theta_golden_api_gui_misc_args.got.json)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+error: test run failed
+nextest exit 100

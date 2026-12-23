@@ -1,0 +1,56 @@
+realization round 1: spot 1/8 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.1162: R 1.003/0.992 (139.7s, 1.22% pot)
+realization round 1: spot 2/8 [F, F, F, F, F, F, C0.5, R2.8, C1.8] pot 6.64bb spr 2.57 freq 0.0152: R 0.694/1.151 (95.7s, 1.51% pot)
+realization round 1: spot 3/8 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0169: R 1.128/0.764 (178.7s, 1.26% pot)
+realization round 1: spot 4/8 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0449: R 1.133/0.750 (132.6s, 1.68% pot)
+realization round 1: spot 5/8 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0371: R 1.139/0.728 (150.7s, 1.63% pot)
+realization round 1: spot 6/8 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0348: R 1.134/0.732 (135.9s, 1.65% pot)
+realization round 1: spot 7/8 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0342: R 1.136/0.722 (130.2s, 1.69% pot)
+realization round 1: spot 8/8 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0324: R 1.139/0.711 (139.1s, 1.58% pot)
+realization round 2: spot 1/30 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.0681: R 0.924/1.084 (126.6s, 1.27% pot)
+realization round 2: spot 2/30 [F, F, F, F, F, F, C0.5, R2.8, C1.8] pot 6.64bb spr 2.57 freq 0.0167: R 1.003/0.983 (79.1s, 1.26% pot)
+realization round 2: spot 3/30 [F, F, F, F, F, F, R2.8, C1.8] pot 6.64bb spr 2.57 freq 0.0036: R 0.947/1.043 (84.0s, 1.38% pot)
+realization round 2: spot 4/30 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0292: R 1.150/0.786 (107.8s, 1.57% pot)
+realization round 2: spot 5/30 [F, F, F, F, F, R2, C1.5, F] pot 6.04bb spr 2.96 freq 0.0059: R 0.970/1.027 (121.2s, 1.49% pot)
+realization round 2: spot 6/30 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0409: R 1.172/0.706 (156.0s, 1.49% pot)
+realization round 2: spot 7/30 [F, F, F, F, R2, F, C1.5, F] pot 6.04bb spr 2.96 freq 0.0024: R 1.067/0.918 (142.7s, 1.59% pot)
+realization round 2: spot 8/30 [F, F, F, F, R2, C2, F, F] pot 6.54bb spr 2.73 freq 0.0115: R 0.939/1.069 (110.6s, 1.23% pot)
+realization round 2: spot 9/30 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0321: R 1.180/0.678 (120.4s, 1.66% pot)
+realization round 2: spot 10/30 [F, F, F, R2, F, F, C1.5, F] pot 6.04bb spr 2.96 freq 0.0022: R 1.110/0.846 (85.3s, 1.62% pot)
+realization round 2: spot 11/30 [F, F, F, R2, F, C2, F, F] pot 6.54bb spr 2.73 freq 0.0109: R 1.006/0.986 (75.4s, 1.13% pot)
+realization round 2: spot 12/30 [F, F, F, R2, C2, F, F, F] pot 6.54bb spr 2.73 freq 0.0076: R 0.916/1.090 (113.2s, 1.36% pot)
+realization round 2: spot 13/30 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0298: R 1.181/0.667 (103.0s, 1.74% pot)
+realization round 2: spot 14/30 [F, F, R2, F, F, F, C1.5, F] pot 6.04bb spr 2.96 freq 0.0022: R 1.120/0.823 (69.0s, 1.62% pot)
+realization round 2: spot 15/30 [F, F, R2, F, F, C2, F, F] pot 6.54bb spr 2.73 freq 0.0106: R 1.022/0.960 (72.6s, 1.11% pot)
+realization round 2: spot 16/30 [F, F, R2, F, C2, F, F, F] pot 6.54bb spr 2.73 freq 0.0065: R 0.960/1.042 (92.7s, 1.25% pot)
+realization round 2: spot 17/30 [F, F, R2, C2, F, F, F, F] pot 6.54bb spr 2.73 freq 0.0048: R 0.911/1.093 (81.7s, 1.29% pot)
+realization round 2: spot 18/30 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0292: R 1.178/0.665 (112.7s, 1.64% pot)
+realization round 2: spot 19/30 [F, R2, F, F, F, F, C1.5, F] pot 6.04bb spr 2.96 freq 0.0030: R 1.116/0.828 (76.2s, 1.62% pot)
+realization round 2: spot 20/30 [F, R2, F, F, F, C2, F, F] pot 6.54bb spr 2.73 freq 0.0120: R 1.029/0.948 (75.8s, 1.10% pot)
+realization round 2: spot 21/30 [F, R2, F, F, C2, F, F, F] pot 6.54bb spr 2.73 freq 0.0069: R 0.946/1.058 (79.9s, 1.25% pot)
+realization round 2: spot 22/30 [F, R2, F, C2, F, F, F, F] pot 6.54bb spr 2.73 freq 0.0043: R 0.922/1.082 (98.1s, 1.31% pot)
+realization round 2: spot 23/30 [F, R2, C2, F, F, F, F, F] pot 6.54bb spr 2.73 freq 0.0036: R 0.914/1.082 (82.2s, 1.43% pot)
+realization round 2: spot 24/30 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0269: R 1.177/0.658 (130.1s, 1.54% pot)
+realization round 2: spot 25/30 [R2, F, F, F, F, F, C1.5, F] pot 6.04bb spr 2.96 freq 0.0030: R 1.131/0.794 (81.9s, 1.68% pot)
+realization round 2: spot 26/30 [R2, F, F, F, F, C2, F, F] pot 6.54bb spr 2.73 freq 0.0104: R 1.028/0.948 (85.2s, 1.12% pot)
+realization round 2: spot 27/30 [R2, F, F, F, C2, F, F, F] pot 6.54bb spr 2.73 freq 0.0060: R 0.984/1.007 (82.3s, 1.13% pot)
+realization round 2: spot 28/30 [R2, F, F, C2, F, F, F, F] pot 6.54bb spr 2.73 freq 0.0037: R 0.934/1.070 (81.8s, 1.35% pot)
+realization round 2: spot 29/30 [R2, F, C2, F, F, F, F, F] pot 6.54bb spr 2.73 freq 0.0036: R 0.940/1.056 (98.4s, 1.40% pot)
+realization round 2: spot 30/30 [R2, C2, F, F, F, F, F, F] pot 6.54bb spr 2.73 freq 0.0029: R 0.925/1.063 (82.7s, 1.54% pot)
+     4140.32 real     31569.18 user       162.43 sys
+          4280041472  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             3144637  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  52  voluntary context switches
+            19048042  involuntary context switches
+     291584386485190  instructions retired
+      83420127437425  cycles elapsed
+          4437626480  peak memory footprint

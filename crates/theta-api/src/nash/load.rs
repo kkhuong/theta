@@ -1,0 +1,177 @@
+//! The `load` operation: a saved hand, shown and optionally solved further.
+
+use super::*;
+
+/// Arguments of the `load` operation.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoadArgs {
+    pub(super) path: String,
+    #[serde(default)]
+    pub(super) iterations: u64,
+    #[serde(default)]
+    pub(super) threads: usize,
+    #[serde(default)]
+    pub(super) sampling: SamplingArg,
+    #[serde(default)]
+    pub(super) rng_state: Option<[u64; 4]>,
+    #[serde(default = "default_seed")]
+    pub(super) seed: u64,
+    #[serde(default)]
+    pub(super) full: bool,
+    #[serde(default)]
+    pub(super) save: Option<String>,
+    /// Return the file as it is instead of a solver's view of it.
+    #[serde(default)]
+    pub(super) raw: bool,
+    /// Before any sampling: HRC's Reset Strategies (`sums`) or Reset Regret (`all`).
+    #[serde(default)]
+    pub(super) reset: ResetArg,
+    /// More about every decision: `evs`, `reach`, `locks`.
+    #[serde(default)]
+    pub(super) detail: Vec<detail::DetailArg>,
+    /// Show the results in one of HRC's display units.
+    #[serde(default)]
+    pub(super) display: Option<String>,
+    /// Only these decisions of the tree in the result (`selection`).
+    #[serde(default)]
+    pub(super) nodes: Option<selection::NodesArg>,
+    /// What is done to the hand after its first run.
+    #[serde(default)]
+    pub(super) steps: Vec<session::Step>,
+    /// A postflop calculation: later board cards to show its strategies on.
+    #[serde(default)]
+    pub(super) runout: Option<String>,
+    /// Return this node only, read through the file's index.
+    #[serde(default)]
+    pub(super) node: Option<usize>,
+    /// With `nodes`: read only the decisions shown, through the file's index.
+    #[serde(default)]
+    pub(super) lazy: bool,
+    /// After the sampling, give a decision a new action with a tree below it.
+    #[serde(default)]
+    pub(super) add_branch: Option<branch::AddBranchArgs>,
+    /// Then sample below one decision only.
+    #[serde(default)]
+    pub(super) solve_branch: Option<branch::SolveBranchArgs>,
+    /// Stop sampling once HRC's convergence indicator is below this.
+    #[serde(default)]
+    pub(super) target_ci: Option<f64>,
+    /// Deals between two estimates of the indicator (0: every 15 seconds).
+    #[serde(default)]
+    pub(super) ci_interval: u64,
+    /// Also write a viewer save (`.hrcv`) to this file.
+    #[serde(default)]
+    pub(super) save_viewer: Option<String>,
+    /// Export a preflop decision's range as HRC's range view does.
+    #[serde(default)]
+    pub(super) export: Option<crate::library::ExportArgs>,
+}
+
+
+
+impl LoadArgs {
+    /// The options of the run `load` does; `pre_hand` is the file's equity before the hand.
+    /// Takes what it needs: the sampling, the reset and the runout stay.
+    pub(super) fn options(&mut self, pre_hand: Vec<f64>) -> Result<McOptions, String> {
+        Ok(McOptions {
+            iterations: self.iterations,
+            threads: self.threads,
+            memory_mb: None,
+            sampling: self.sampling,
+            runouts: None,
+            rng_state: self.rng_state,
+            seed: self.seed,
+            max_active: None,
+            check: CheckRules::default(),
+            full: self.full,
+            save: self.save.take(),
+            abstraction: AbstractionArg::Unset,
+            locks: Vec::new(),
+            frequency_locks: Vec::new(),
+            lock_after: 0,
+            reset: ResetArg::None,
+            subtree: None,
+            more: branch::MoreOptions::new(
+                self.add_branch.take(),
+                self.solve_branch.take(),
+                self.target_ci,
+                self.ci_interval,
+                self.save_viewer.take(),
+                None,
+            )?,
+            export: self.export.take(),
+            estimate_only: None,
+            view: detail::ViewOptions {
+                detail: std::mem::take(&mut self.detail),
+                display: self.display.take(),
+                nodes: self.nodes.take(),
+                pre_hand: Some(pre_hand),
+                steps: std::mem::take(&mut self.steps),
+            },
+            realize: None,
+        })
+    }
+}
+
+/// The `load` operation: a saved hand, shown and optionally solved further.
+pub fn load(a: LoadArgs) -> Result<Output, String> {
+    use theta_save::{Body, Save};
+    let _building = crate::control::building();
+    if let Some(id) = a.node {
+        return branch::one_node(&a.path, id);
+    }
+    if a.lazy {
+        let file = lazy::open(&a)?;
+        let mut a = a;
+        let options = a.options(file.equities("eqpre"))?;
+        return lazy::view(file, &options);
+    }
+    let save = Save::read_file(&a.path)?;
+    if a.raw {
+        let nodes: Vec<Value> = save
+            .nodes
+            .iter()
+            .map(|node| {
+                let actions = format_path(&node.actions);
+                match &node.body {
+                    Body::Decision { street, player, children, data } => json!({
+                        "type": "decision", "parent": node.parent, "actions": actions, "street": street,
+                        "player": player, "children": children,
+                        "data": data.as_ref().map(|d| json!({
+                            "kind": d.kind, "buckets": d.buckets, "values": d.values,
+                            "locked": d.locked.iter().map(|(action, f)| json!({"action": action, "frequencies": f})).collect::<Vec<_>>(),
+                        })),
+                    }),
+                    Body::End { data } => json!({
+                        "type": "end", "parent": node.parent, "actions": actions,
+                        "data": data.as_ref().map(|d| json!({"rows": d.rows, "values": d.values})),
+                    }),
+                }
+            })
+            .collect();
+        let text = format!("{} nodes
+{}", nodes.len(), serde_json::to_string_pretty(&save.settings).unwrap_or_default());
+        return Ok(Output { json: json!({"settings": save.settings, "state": save.state, "nodes": nodes}), text });
+    }
+    let mut a = a;
+    let options = a.options(save.equities("eqpre"))?;
+    if !save.is_complete() {
+        return branch::view(&save, &options);
+    }
+    let (abstraction, set) = abstraction_of(&save.settings)?;
+    let mut solver = save.solver(abstraction, mc_sampling(a.sampling), mc_rng(&options)?)?;
+    if options.samples() && (a.reset != ResetArg::All || save.settings["engine"]["flopvalues"].is_object()) {
+        realize::refuse_without_flop_values(&save.settings, &solver)?;
+    }
+    // `SampleDealsJob`: the resets come before any sampling.
+    session::reset_all(&mut solver, a.reset);
+    let view = match (set, solver.subtree()) {
+        (Some(set), Some(subtree)) => Some(SubtreeView::new(set, subtree, a.runout.as_deref())?),
+        _ => None,
+    };
+    // Until something is sampled now, what the file's last run found is the best there is.
+    let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(save.equities("eqpost")), view.as_ref())?;
+    out.json["settings"] = save.settings.clone();
+    Ok(out)
+}

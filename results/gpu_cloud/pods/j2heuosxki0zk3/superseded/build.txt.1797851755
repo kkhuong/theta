@@ -1,0 +1,8 @@
+error: failed to load manifest for workspace member `/opt/theta/crates/theta-runtime`
+referenced by workspace at `/opt/theta/Cargo.toml`
+
+Caused by:
+  failed to read `/opt/theta/crates/theta-runtime/Cargo.toml`
+
+Caused by:
+  No such file or directory (os error 2)

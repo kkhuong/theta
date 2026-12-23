@@ -1,0 +1,27 @@
+   Compiling theta-preflop v0.1.0 (~/code-wt-theta-a/theta/crates/theta-preflop)
+   Compiling theta-update v0.1.0 (~/code-wt-theta-a/theta/crates/theta-update)
+   Compiling theta-check v0.1.0 (~/code-wt-theta-a/theta/crates/theta-check)
+   Compiling theta-pio v0.1.0 (~/code-wt-theta-a/theta/crates/theta-pio)
+   Compiling theta-payout v0.1.0 (~/code-wt-theta-a/theta/crates/theta-payout)
+   Compiling theta-library v0.1.0 (~/code-wt-theta-a/theta/crates/theta-library)
+   Compiling theta-script v0.1.0 (~/code-wt-theta-a/theta/crates/theta-script)
+   Compiling theta-save v0.1.0 (~/code-wt-theta-a/theta/crates/theta-save)
+   Compiling theta-api v0.1.0 (~/code-wt-theta-a/theta/crates/theta-api)
+   Compiling theta-data v0.1.0 (~/code-wt-theta-a/theta/crates/theta-data)
+   Compiling theta-server v0.1.0 (~/code-wt-theta-a/theta/crates/theta-server)
+warning: unused variable: `c`
+   --> crates/theta-api/tests/play.rs:312:9
+    |
+312 |     let c = |s: &str| theta_postflop::cards::parse_card(s).unwrap();
+    |         ^ help: if this is intentional, prefix it with an underscore: `_c`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling theta-cli v0.1.0 (~/code-wt-theta-a/theta/crates/theta-cli)
+warning: `theta-api` (test "play") generated 1 warning (run `cargo fix --test "play" -p theta-api` to apply 1 suggestion)
+    Finished `fast-test` profile [optimized] target(s) in 1m 25s
+────────────
+ Nextest run ID 090c59ca-1264-4fc5-ae62-7337e4ac02ab with nextest profile: fast-test
+    Starting 1116 tests across 124 binaries (14 tests skipped)
+────────────
+     Summary [ 668.292s] 1116 tests run: 1116 passed (2 slow), 14 skipped

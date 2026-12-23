@@ -1,0 +1,118 @@
+{
+ "about": "Play vs theta: a stored session, hands played by policies, review, state, end",
+ "steps": [
+  {
+   "op": "play_new",
+   "args": {
+    "stack_bb": 30,
+    "seed": 7,
+    "iterations": 30,
+    "ante": "live"
+   },
+   "keep": {
+    "sid": "/session"
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{sid}",
+    "auto": "theta"
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{sid}",
+    "auto": "call"
+   },
+   "until": {
+    "pointer": "/hand/finished",
+    "equals": true
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{sid}",
+    "action": "deal"
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{sid}",
+    "auto": "raise_pot"
+   },
+   "until": {
+    "pointer": "/hand/finished",
+    "equals": true
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{sid}",
+    "action": "deal"
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{sid}",
+    "auto": "odd_size"
+   },
+   "until": {
+    "pointer": "/hand/finished",
+    "equals": true
+   }
+  },
+  {
+   "op": "play_state",
+   "args": {
+    "session": "{sid}"
+   }
+  },
+  {
+   "op": "play_review",
+   "args": {
+    "session": "{sid}",
+    "hand": 1
+   }
+  },
+  {
+   "op": "play_review",
+   "args": {
+    "session": "{sid}"
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{sid}",
+    "action": "fold"
+   },
+   "error": true
+  },
+  {
+   "op": "play_end",
+   "args": {
+    "session": "{sid}",
+    "delete": true
+   }
+  },
+  {
+   "op": "play_state",
+   "args": {
+    "session": "nobody"
+   },
+   "error": true
+  }
+ ],
+ "scrub_clock": true,
+ "mask": [
+  "id",
+  "path",
+  "file"
+ ]
+}

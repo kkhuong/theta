@@ -1,0 +1,620 @@
+   Compiling theta-core v0.1.0 (crates/theta-core)
+   Compiling theta-postflop v0.1.0 (crates/theta-postflop)
+   Compiling bitflags v2.13.2
+   Compiling nix v0.32.0
+   Compiling zip v9.9.0
+   Compiling theta-upi v0.1.0 (crates/theta-upi)
+   Compiling theta-multiway v0.1.0 (crates/theta-multiway)
+   Compiling theta-save v0.1.0 (crates/theta-save)
+   Compiling theta-realize v0.1.0 (crates/theta-realize)
+   Compiling theta-script v0.1.0 (crates/theta-script)
+   Compiling theta-library v0.1.0 (crates/theta-library)
+   Compiling theta-api v0.1.0 (crates/theta-api)
+   Compiling theta-server v0.1.0 (crates/theta-server)
+warning: function `f` is never used
+  --> crates/theta-api/tests/gpu.rs:11:4
+   |
+11 | fn f(v: &Value) -> f64 {
+   |    ^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `agree` is never used
+  --> crates/theta-api/tests/gpu.rs:27:4
+   |
+27 | fn agree(board: &str, iterations: u64) {
+   |    ^^^^^
+
+warning: `theta-api` (test "gpu") generated 2 warnings
+    Finished `release` profile [optimized] target(s) in 19m 44s
+     Running unittests src/lib.rs (target-finish/release/deps/theta_api-b371e6d80cdd04ad)
+
+running 60 tests
+test cash::tests::presets_fill_postflop_arguments ... ok
+test gui::bubble::tests::texts ... ok
+test cash::tests::presets_fill_the_arguments ... ok
+test gui::mttstacks::tests::generate_and_warn ... ok
+test gui::library::tests::a_ranges_library_on_disk ... ok
+test gui::library::tests::several_structures_are_exported_under_a_name ... ok
+test library::tests::libraries_on_disk ... ok
+test nash::branch::tests::actions ... ok
+test library::tests::structure_from_prizes_and_json ... ok
+test nash::branch::tests::java_rounding ... ok
+test nash::caps::tests::arguments_and_settings ... ok
+test library::tests::export_of_a_solved_hand ... ok
+test nash::files::tests::names ... ok
+test nash::fgsdepth::tests::rules ... ok
+test cache::tests::same_arguments_hit_with_the_same_json ... ok
+test nash::caps::tests::hand_config_both_directions ... ok
+test nash::files::tests::rename_and_duplicate ... ok
+test nash::handconfig::tests::notation ... ok
+test nash::handconfig::tests::round_trip ... ok
+test cache::tests::a_changed_result_argument_misses ... ok
+test nash::live::mc::tests::a_failed_run_leaves_the_hand_as_it_was ... ok
+test cache::tests::a_corrupt_entry_is_ignored ... ok
+test cache::tests::a_new_version_or_build_misses ... ok
+test cache::tests::ranges_and_ignored_fields_are_normalised ... ok
+test cache::tests::least_recently_used_entries_are_evicted ... ok
+test nash::plots::tests::node_plots ... ok
+test cash::tests::presets_are_valid ... ok
+test nash::selection::tests::names_that_reach_no_decision_are_reported ... ok
+test nash::session::tests::detail_display_and_steps ... ok
+test nash::session::tests::monte_carlo_steps ... ok
+test nash::session::tests::range_ev_operations ... ok
+test nash::tests::seats ... ok
+test nash::treeschema::tests::defaults_are_the_rules_defaults ... ok
+test postflop::icm::tests::chip_ev_icm_and_bounties ... ok
+test postflop::tests::bet_lines ... ok
+test postflop::tests::classes ... ok
+test postflop_study::tests::categories_operation_and_range_breakdown ... ok
+test postflop_study::tests::grading_rules ... ok
+test nash::selection::tests::lazy_load_equals_load ... ok
+test postflop_study::tests::study_node_quiz ... ok
+test postflop_study::tests::textures ... ok
+test tests::every_operation_is_callable_and_described ... ok
+test tests::import_hands_feeds_nash ... ok
+test tests::nash_heads_up ... ok
+test nash::selection::tests::enumerated_parts_equal_the_whole ... ok
+test tests::nash_options ... ok
+test tests::simple_operations ... ok
+test tools::tests::equity_of_three ... ok
+test tools::tests::pio_export_of_a_nash_hand ... ok
+test tools::tests::range_fill ... ok
+test postflop_study::tests::report_over_two_flops ... ok
+test tests::nash_subtree ... ok
+test nash::selection::tests::monte_carlo_parts_equal_the_whole ... ok
+test nash::live::mc::tests::looks_during_a_run_change_nothing has been running for over 60 seconds
+test nash::live::mc::tests::random_runs_equal_the_working_file has been running for over 60 seconds
+test nash::live::mc::tests::working_file_and_limits has been running for over 60 seconds
+test nash::live::selection_tests::live_parts_equal_the_whole has been running for over 60 seconds
+test nash::live::tests::arguments_and_limits has been running for over 60 seconds
+test nash::live::tests::random_sessions_equal_their_replay has been running for over 60 seconds
+test nash::live::tests::snapshots_and_cancel has been running for over 60 seconds
+test nash::live::mc::tests::random_runs_equal_the_working_file ... ok
+test nash::live::mc::tests::looks_during_a_run_change_nothing ... ok
+test nash::live::mc::tests::working_file_and_limits ... ok
+test nash::live::selection_tests::live_parts_equal_the_whole ... ok
+test nash::live::tests::arguments_and_limits ... ok
+test nash::live::tests::random_sessions_equal_their_replay ... ok
+test nash::live::tests::snapshots_and_cancel ... ok
+
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 111.81s
+
+     Running tests/branch.rs (target-finish/release/deps/branch-74298759dc4244eb)
+
+running 4 tests
+test branch_options ... ok
+test postflop_calculation_from_a_decision ... ok
+test viewer_save_views ... ok
+test viewer_save ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+
+     Running tests/branch_frequency_lock_fixed.rs (target-finish/release/deps/branch_frequency_lock_fixed-709de351e9fd9a0a)
+
+running 1 test
+test a_frequency_lock_is_set_again_after_add_branch ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/bunching.rs (target-finish/release/deps/bunching-e24dbf21b08d5699)
+
+running 1 test
+test equals_hrc ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bunching_fixed.rs (target-finish/release/deps/bunching_fixed-61fdf18d020092b2)
+
+running 3 tests
+test a_longer_line ... ok
+test counter_counts_the_samples ... ok
+test every_player_holds_cards ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cancel.rs (target-finish/release/deps/cancel-2a38caece0434ddd)
+
+running 4 tests
+test a_sampling_that_is_stopped_keeps_its_result ... ok
+test building_a_monte_carlo_tree_can_be_stopped ... ok
+test loading_a_hand_can_be_stopped ... ok
+test the_enumerated_engine_can_be_stopped_before_it_iterates ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests/fgs_depth.rs (target-finish/release/deps/fgs_depth-90bb10646525f153)
+
+running 2 tests
+test depths_from_0_to_20 ... ok
+test a_deep_simulation_can_be_stopped ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.12s
+
+     Running tests/fixed_river_suits.rs (target-finish/release/deps/fixed_river_suits-a5e97ef4320574d8)
+
+running 1 test
+test files_keep_the_river_rule_they_were_solved_with ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.29s
+
+     Running tests/gpu.rs (target-finish/release/deps/gpu-3c855a4da9d2e8d0)
+
+running 1 test
+test gpu_without_the_feature_falls_back ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/json_export.rs (target-finish/release/deps/json_export-5bacd8c950a310ab)
+
+running 4 tests
+test archive_and_arguments ... ok
+test equals_hrc ... ok
+test viewer_save_equals_hrc ... ok
+test enumerated_hand_equals_hrc ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.39s
+
+     Running tests/json_export_fixed.rs (target-finish/release/deps/json_export_fixed-4783f6e1a617d00e)
+
+running 3 tests
+test hands_never_dealt_have_no_ev ... ok
+test evs_in_the_display_asked_for ... ok
+test decision_after_the_flop_needs_its_board ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/linestats.rs (target-finish/release/deps/linestats-c45880c56a09a362)
+
+running 4 tests
+test a_preflop_decision_on_a_fixed_flop ... ok
+test a_river_decision_of_a_postflop_calculation_saved_by_hrc ... ok
+test numbers_and_refusals ... ok
+test sampling_until_stopped_can_be_paused_and_resumed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.16s
+
+     Running tests/mc_export.rs (target-finish/release/deps/mc_export-b6659f89734ec2e9)
+
+running 2 tests
+test exports_of_a_seeded_run ... ok
+test what_cannot_be_exported ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/native_saves.rs (target-finish/release/deps/native_saves-9a1a3811a664462e)
+
+running 3 tests
+test monte_carlo_hand_as_theta ... ok
+test multiway_game_as_theta ... ok
+test postflop_spot_as_theta_and_cfr ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+
+     Running tests/pio.rs (target-finish/release/deps/pio-fc7b3b1abcc2e77d)
+
+running 3 tests
+test one_node ... ok
+test viewer_save_equals_hrc ... ok
+test exports_equal_hrc ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/postflop_bunching.rs (target-finish/release/deps/postflop_bunching-5babecd81bf7bd05)
+
+running 5 tests
+test from_a_saved_preflop_hand ... ok
+test refusals ... ok
+test random_folding_ranges_change_nothing ... ok
+test multiway_with_bunching ... ok
+test default_table_btn_vs_bb ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.88s
+
+     Running tests/postflop_calc_locks.rs (target-finish/release/deps/postflop_calc_locks-da36e0f39a055878)
+
+running 3 tests
+test a_decision_on_a_later_street_takes_the_cards_after_the_board ... ok
+test save_and_load_keep_the_lock ... ok
+test a_range_lock_holds_through_sampling_and_is_what_is_shown ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.14s
+
+     Running tests/postflop_export.rs (target-finish/release/deps/postflop_export-592cf32f98ac7370)
+
+running 2 tests
+test whole_hand_with_a_board ... ok
+test postflop_calculation ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s
+
+     Running tests/postflop_locks.rs (target-finish/release/deps/postflop_locks-343a83e92855f706)
+
+running 3 tests
+test locks_after_the_flop_are_saved_and_loaded ... ok
+test a_lock_by_class_holds_through_sampling_and_unlock_restores_it ... ok
+test a_range_is_mapped_onto_the_buckets_through_a_board ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.58s
+
+     Running tests/postflop_solver.rs (target-finish/release/deps/postflop_solver-0a11df8ee9b8a5cf)
+
+running 15 tests
+test icm_units_and_rounding ... ok
+test hrc_ranges_and_accuracy_stop ... ok
+test estimate_first ... ok
+test gtow_ranges ... ok
+test cash_presets_equity_models_and_satellites ... ok
+test save_load_and_upi ... ok
+test multiway_through_the_api ... ok
+test river_solve_matches_theta_upi ... ok
+test tournament_payoffs ... ok
+test nash_satellite_is_icm_with_flat_seats ... ok
+test lock_forms_compare_and_list ... ok
+test nash_monte_carlo_estimate_has_time ... ok
+test turn_spot_chance_nodes_and_lock ... ok
+test isomorphic_two_tone_turn_matches_the_full_tree_and_saves ... ok
+test isomorphic_monotone_flop_matches_the_full_tree ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.86s
+
+     Running tests/progress.rs (target-finish/release/deps/progress-5c60aac17f5efe46)
+
+running 9 tests
+test tree_size_of_saved_hands_and_frequency_locks ... ok
+test the_estimate_has_a_limit_that_can_be_moved ... ok
+test the_preview_counts_the_nodes_of_the_tree_that_is_built ... ok
+test tree_size_as_hrc_estimates_it ... ok
+test jobs_run_in_the_background ... ok
+test a_run_can_be_stopped ... ok
+test progress_of_a_run_with_a_target ... ok
+test lookup_tables_are_reported_apart ... ok
+test own_bytes_are_predicted_to_the_byte ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.65s
+
+     Running tests/range_warnings.rs (target-finish/release/deps/range_warnings-6222c13bd828ce38)
+
+running 1 test
+test operations_return_range_warnings ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/reference.rs (target-finish/release/deps/reference-9a54e0044beee747)
+
+running 2 tests
+test operations_md_is_up_to_date ... FAILED
+test every_operation_has_a_section ... ok
+
+failures:
+
+---- operations_md_is_up_to_date stdout ----
+
+thread 'operations_md_is_up_to_date' (50276825) panicked at crates/theta-api/tests/reference.rs:8:5:
+docs/operations.md differs from the operations' schemas; regenerate it:
+  cargo build --release && target/release/theta ops --markdown > docs/operations.md
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    operations_md_is_up_to_date
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p theta-api --test reference`
+     Running tests/satellite.rs (target-finish/release/deps/satellite-69bfbabac8b4229b)
+
+running 3 tests
+test milestone_refuses_bad_arguments ... ok
+test satellite_shorthand_is_flat_icm ... ok
+test milestone_satellite ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.87s
+
+     Running tests/selfplay.rs (target-finish/release/deps/selfplay-0125610395f1f8cc)
+
+running 8 tests
+test a_file_saved_by_hrc ... ok
+test after_a_selected_sequence ... ok
+test progressive_knockout_with_side_pots ... ok
+test on_a_fixed_board ... ok
+test archive ... ok
+test where_hands_cannot_start ... ok
+test a_postflop_calculation_saved_by_hrc ... ok
+test raked_cash_game_with_postflop_play ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running tests/selfplay_fixed.rs (target-finish/release/deps/selfplay_fixed-dfa8293f6b0e451e)
+
+running 1 test
+test written_hands_read_back_and_balance ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+     Running tests/threads.rs (target-finish/release/deps/threads-e6d275c4f500ecd1)
+
+running 4 tests
+test speed_by_threads ... ignored
+test bunching_on_several_threads_estimates_the_same ... ok
+test hand_histories_are_the_same_on_any_number_of_threads ... ok
+test line_stats_on_several_threads_estimates_the_same ... ok
+
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 4.01s
+
+     Running tests/tracker.rs (target-finish/release/deps/tracker-daa67ee12786c401)
+
+running 1 test
+test tracker_import_matches_hrc ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/tracker_blank_fixed.rs (target-finish/release/deps/tracker_blank_fixed-e274de845c34acd4)
+
+running 1 test
+test blank_date_and_tournament_dates ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/viewer.rs (target-finish/release/deps/viewer-8a487daef024b1ec)
+
+running 2 tests
+test bunching_on_a_viewer_save ... ok
+test postflop_calculation_from_a_viewer_save ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.38s
+
+     Running unittests src/lib.rs (target-finish/release/deps/theta_multiway-5917a7be66996374)
+
+running 5 tests
+test cards::tests::board ... ok
+test cards::tests::order ... ok
+test range::tests::grid ... ok
+test range::tests::counts ... ok
+test range::tests::weights_list ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bunching.rs (target-finish/release/deps/bunching-1e796087bde825e6)
+
+running 2 tests
+test random_folds_are_the_identity ... ok
+test river_checkdown_matches_the_definition ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.04s
+
+     Running tests/correctness.rs (target-finish/release/deps/correctness-e6d9442d7bdec2e3)
+
+running 20 tests
+test estimate_and_memory_limit ... ok
+test heads_up_equals_theta_postflop ... ok
+test all_in_preflop_player ... ok
+test pko_covering_player_calls_wider ... ok
+test folded_third_player_equals_heads_up_theta_postflop ... ok
+test schema_lists_every_top_level_key ... ok
+test side_pots ... ok
+test icm_sums_to_prize_pool ... ok
+test fast_and_general_match_brute_force_chip_ev_side_pots ... ok
+test washington_caps ... ok
+test lock_check_equals_no_bets ... ok
+test line_reports ... ok
+test rake_whole_pot_up_to_cap ... ok
+test four_way_evaluator_matches_brute_force ... ok
+test general_matches_brute_force_icm_and_pko ... ok
+test compressed_storage_close_to_f32 ... ok
+test four_way_river ... ok
+test isomorphism_same_values ... ok
+test tiny_river_solve_matches_brute_force_solve ... ok
+test turn_solve_matches_brute_force ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.05s
+
+     Running tests/save.rs (target-finish/release/deps/save-37f6de9aff73bda7)
+
+running 6 tests
+test a_file_of_other_settings_is_refused ... ok
+test strategy16_is_close ... ok
+test locked_river_reloads_identically ... ok
+test f32_river_reloads_identically ... ok
+test packed_river_reloads_identically ... ok
+test isomorphic_turn_reloads_identically_and_solves_on ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.08s
+
+     Running unittests src/lib.rs (target-finish/release/deps/theta_save-c0e593e0a8fda900)
+
+running 6 tests
+test format::tests::actions_round_trip ... ok
+test format::tests::bare_nan ... ok
+test edit::tests::conversion_and_reset ... ok
+test settings::tests::stepped_prizes ... ok
+test settings::tests::hands_round_trip ... ok
+test format::tests::files_round_trip ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/hrc_file.rs (target-finish/release/deps/hrc_file-33dc3b98db8938db)
+
+running 2 tests
+test reads_what_hrc_wrote ... ok
+test continues_a_postflop_calculation_hrc_saved ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/native.rs (target-finish/release/deps/native-1c389ed155f23bf0)
+
+running 3 tests
+test strategy16_keeps_the_strategies ... ok
+test hrcz_to_theta_to_hrcz_is_identical ... ok
+test files_by_extension_and_content ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/viewer.rs (target-finish/release/deps/viewer-9e80cfe7ed13b521)
+
+running 3 tests
+test makes_a_viewer_save ... ok
+test reads_a_viewer_save_hrc_wrote ... ok
+test reads_the_older_index ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target-finish/release/deps/theta_server-7fe57317c1ff120b)
+
+running 13 tests
+test files::tests::decodes_query_strings ... ok
+test files::tests::upload_names_stay_in_their_directory ... ok
+test system::tests::reads_proc_and_vm_stat ... ok
+test mcp::tests::notifications_and_responses_get_no_reply ... ok
+test mcp::tests::malformed_messages_are_reported ... ok
+test mcp::tests::negotiates_the_protocol_version ... ok
+test http::tests::host_names_are_read_without_port ... ok
+test http::tests::only_known_hosts_are_allowed ... ok
+test http::tests::every_web_file_is_embedded ... FAILED
+test tests::a_panicking_operation_is_an_internal_failure ... ok
+test mcp::tests::batches_are_answered_together ... ok
+test mcp::tests::concurrent_tool_calls_all_answer ... ok
+test system::tests::reports_this_process ... ok
+
+failures:
+
+---- http::tests::every_web_file_is_embedded stdout ----
+
+thread 'http::tests::every_web_file_is_embedded' (50291527) panicked at crates/theta-server/src/http.rs:866:9:
+assertion `left == right` failed: web/ and the ASSETS table differ
+  left: ["app/app.css", "app/index.html", "app/js/actions.js", "app/js/editor.js", "app/js/files.js", "app/js/home.js", "app/js/main.js", "app/js/postflop.js", "app/js/preflop.js", "app/js/range.js", "app/js/rangeviewer.js", "app/js/report.js", "app/js/sidebyside.js", "app/js/study.js", "app/js/trainer.js", "app/js/ui.js", "favicon.svg", "handmenu.css", "index.html", "js/README.md", "js/api.js", "js/commands.js", "js/desktop.js", "js/detail.js", "js/dom.js", "js/files.js", "js/hand.js", "js/jobs.js", "js/live.js", "js/main.js", "js/mclive.js", "js/memory.js", "js/rangeview.js", "js/shell.js", "js/state.js", "js/ui-choice.js", "js/update.js", "js/views/hand-branch.js", "js/views/hand-dock.js", "js/views/hand-editor.js", "js/views/hand-exports.js", "js/views/hand-graph.js", "js/views/hand-history.js", "js/views/hand-panels.js", "js/views/hand-postflop.js", "js/views/hand-range.js", "js/views/hand-tree.js", "js/views/help.js", "js/views/hm-common.js", "js/views/home.js", "js/views/import.js", "js/views/library-manager.js", "js/views/node-commands.js", "js/views/node-details.js", "js/views/node-menu.js", "js/views/preferences.js", "js/views/range-editor.js", "js/views/run-dialog.js", "js/views/tool-bubble.js", "js/views/tool-console.js", "js/views/tool-icm.js", "js/views/tool-ranges.js", "js/views/tools.js", "js/views/tracker-import.js", "js/views/viewer.js", "js/views/wizard-basic.js", "js/views/wizard-betting.js", "js/views/wizard-mtt.js", "js/views/wizard-settings.js", "js/views/wizard.js", "js/visible.js", "js/widgets/cards.js", "js/widgets/chart.js", "js/widgets/filepicker.js", "js/widgets/grid.js", "js/widgets/gridcanvas.js", "js/widgets/menu.js", "js/widgets/modal.js", "js/widgets/rangewarn.js", "js/widgets/schema-form.js", "js/widgets/tabs.js", "js/widgets/toast.js", "js/widgets/tree.js", "js/workspace.js", "lab/index.html", "lab/js/app.js", "lab/js/board.js", "lab/js/dynamic.js", "lab/js/dynamicui.js", "lab/js/icons.js", "lab/js/library.js", "lab/js/plan.js", "lab/js/viewer.js", "lab/lab.css", "layout.css", "postflop/index.html", "postflop/js/postflop.js", "postflop/postflop.css", "studio/index.html", "studio/js/app.js", "studio/js/cash.js", "studio/js/files.js", "studio/js/hgrid.js", "studio/js/icm.js", "studio/js/learn.js", "studio/js/ranges.js", "studio/js/recent.js", "studio/js/results.js", "studio/js/review.js", "studio/js/solve.js", "studio/js/spot.js", "studio/js/theme.js", "studio/js/ui.js", "studio/studio.css", "style.css", "tools.css", "update.css"]
+ right: ["app/app.css", "app/index.html", "app/js/actions.js", "app/js/editor.js", "app/js/home.js", "app/js/main.js", "app/js/postflop.js", "app/js/preflop.js", "app/js/range.js", "app/js/rangeviewer.js", "app/js/report.js", "app/js/sidebyside.js", "app/js/study.js", "app/js/trainer.js", "app/js/ui.js", "favicon.svg", "handmenu.css", "index.html", "js/README.md", "js/api.js", "js/commands.js", "js/desktop.js", "js/detail.js", "js/dom.js", "js/files.js", "js/hand.js", "js/jobs.js", "js/live.js", "js/main.js", "js/mclive.js", "js/memory.js", "js/rangeview.js", "js/shell.js", "js/state.js", "js/ui-choice.js", "js/update.js", "js/views/hand-branch.js", "js/views/hand-dock.js", "js/views/hand-editor.js", "js/views/hand-exports.js", "js/views/hand-graph.js", "js/views/hand-history.js", "js/views/hand-panels.js", "js/views/hand-postflop.js", "js/views/hand-range.js", "js/views/hand-tree.js", "js/views/help.js", "js/views/hm-common.js", "js/views/home.js", "js/views/import.js", "js/views/library-manager.js", "js/views/node-commands.js", "js/views/node-details.js", "js/views/node-menu.js", "js/views/preferences.js", "js/views/range-editor.js", "js/views/run-dialog.js", "js/views/tool-bubble.js", "js/views/tool-console.js", "js/views/tool-icm.js", "js/views/tool-ranges.js", "js/views/tools.js", "js/views/tracker-import.js", "js/views/viewer.js", "js/views/wizard-basic.js", "js/views/wizard-betting.js", "js/views/wizard-mtt.js", "js/views/wizard-settings.js", "js/views/wizard.js", "js/visible.js", "js/widgets/cards.js", "js/widgets/chart.js", "js/widgets/filepicker.js", "js/widgets/grid.js", "js/widgets/gridcanvas.js", "js/widgets/menu.js", "js/widgets/modal.js", "js/widgets/rangewarn.js", "js/widgets/schema-form.js", "js/widgets/tabs.js", "js/widgets/toast.js", "js/widgets/tree.js", "js/workspace.js", "lab/index.html", "lab/js/app.js", "lab/js/board.js", "lab/js/dynamic.js", "lab/js/dynamicui.js", "lab/js/icons.js", "lab/js/library.js", "lab/js/plan.js", "lab/js/viewer.js", "lab/lab.css", "layout.css", "postflop/index.html", "postflop/js/postflop.js", "postflop/postflop.css", "studio/index.html", "studio/js/app.js", "studio/js/cash.js", "studio/js/files.js", "studio/js/hgrid.js", "studio/js/icm.js", "studio/js/learn.js", "studio/js/ranges.js", "studio/js/recent.js", "studio/js/results.js", "studio/js/review.js", "studio/js/solve.js", "studio/js/spot.js", "studio/js/theme.js", "studio/js/ui.js", "studio/studio.css", "style.css", "tools.css", "update.css"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    http::tests::every_web_file_is_embedded
+
+test result: FAILED. 12 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `-p theta-server --lib`
+     Running unittests src/main.rs (target-finish/release/deps/theta_server-516c346ff28a6dca)
+
+running 1 test
+test tests::reads_the_http_options ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/confine.rs (target-finish/release/deps/confine-1139928f2b003f79)
+
+running 1 test
+test every_file_of_the_server_is_inside_its_root ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/http.rs (target-finish/release/deps/http-0db3a677ebc1bf43)
+
+running 24 tests
+test expect_continue ... ok
+test lists_the_operations_of_the_api_crate ... ok
+test a_connection_serves_several_requests ... ok
+test file_endpoints_list_read_and_write ... ok
+test malformed_and_unsupported_requests ... ok
+test live_monte_carlo_hands_take_runs ... ok
+test refuses_posts_from_other_origins ... ok
+test allow_host_adds_names ... ok
+test hands_are_saved_loaded_renamed_and_duplicated ... ok
+test reports_errors_as_json ... ok
+test jobs_report_progress_and_can_be_cancelled ... ok
+test serves_studio_and_every_module_it_imports ... ok
+test results_can_be_limited_to_some_decisions ... ok
+test runs_operations ... ok
+test serves_the_gui ... ok
+test stops_when_dropped ... ok
+test refuses_api_requests_addressed_to_unknown_hosts ... ok
+test enumerated_jobs_report_iterations_and_can_be_cancelled ... ok
+test simultaneous_connections_are_all_served ... ok
+test requests_do_not_block_each_other ... ok
+test live_steps_with_a_bad_view_change_nothing ... ok
+test live_sessions_keep_the_hand ... ok
+test jobs_can_be_cancelled_while_they_build ... ok
+test http_compat_option_sets_the_mode ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.26s
+
+     Running tests/mcp.rs (target-finish/release/deps/mcp-f8fadd666188a13c)
+
+running 3 tests
+test errors ... ok
+test initialize_list_and_call ... ok
+test a_long_call_does_not_block_the_connection ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.18s
+
+     Running tests/postflop.rs (target-finish/release/deps/postflop-6eecb10480baf0ba)
+
+running 2 tests
+test mcp_lists_and_runs_postflop_tools ... ok
+test http_solve_as_a_job_then_read_nodes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/shutdown.rs (target-finish/release/deps/shutdown-7d4cb7cbe99de26d)
+
+running 4 tests
+test the_restart_after_an_update_writes_first ... ok
+test sigint_writes_the_hands_with_changes ... ok
+test sigterm_writes_the_hands_with_changes ... ok
+test a_running_hand_is_written_too ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/update.rs (target-finish/release/deps/update-90ab4fa10ce5fafb)
+
+running 1 test
+test the_update_endpoints ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.32s
+
+   Doc-tests theta_api
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests theta_multiway
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests theta_save
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests theta_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: 2 targets failed:
+    `-p theta-api --test reference`
+    `-p theta-server --lib`

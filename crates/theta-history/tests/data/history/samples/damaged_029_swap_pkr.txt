@@ -1,0 +1,126 @@
+Table #123456789 - Sit & Go 12345
+Starting Hand #2071234567
+Start time of hand: 14 Oct 2009 17:25:13
+Last Hand #2071234566
+Game Type: HOLD'EM
+Limit Type: NO LIMIT
+Table Type: TOURNAMENT
+Money Type: TOURNAMENT CHIPS
+Tournament Buy-in: $5.00+$0.50
+Tournament Runners: 6
+Blinds are now 25 / 50
+Button is at seat 4
+Seat 1: alpha - 1,500
+Seat 4: Hero - 1,450
+Seat 5: bravo - 435
+Seat 8: Charlie B - 2,615
+Moving Button to seat 4
+Posting Blinds
+bravo posts small blind (25)
+Charlie B posts big blind (50)
+alpha posts ante of 5
+Hero posts ante of 5
+bravo posts ante of 5
+Charlie B posts ante of 5
+Shuffling Deck
+Dealing Cards
+Dealing [Ah][Kd] to Hero
+alpha folds
+Hero raises to 150
+bravo calls 405 (all-in)
+Charlie B calls 380
+Hero calls 280
+Dealing Flop [2c 7d 9h]
+Money Type: TOURNAMENT CHIPS
+Hero bets 800
+Charlie B folds
+Dealing Turn [2c 7d 9h] [Ks]
+Dealing River [2c 7d 9h Ks] [3s]
+Showing Hands
+Hero shows [Ah][Kd]
+bravo shows [Qc][Qd]
+Hero wins 1,310 chips from the main pot with a pair of Kings
+End of Hand #2071234567
+Seat 1: alpha - 1,495
+Seat 4: Hero - 2,305
+
+Starting Hand #2071234600
+Table #123456789 - Sit & Go 12345
+Start time of hand: 14 Oct 2009 17:27:00
+Last Hand #2071234567
+Game Type: HOLD'EM
+Limit Type: NO LIMIT
+Table Type: TOURNAMENT
+Money Type: Tournament chips
+Blinds are now 25 / 50
+Button is at seat 4
+Seat 1: alpha - 1,495
+Seat 4: Hero - 2,305
+Seat 8: Charlie B - 2,200
+Moving Button to seat 8
+Posting Blinds
+Hero posts big blind (50)
+Dealing Cards
+Dealing [7s][7c] to Hero
+Charlie B raises to 2,200 (all-in)
+alpha folds
+Hero calls 2,150
+Dealing Flop [7h 2d Kc]
+Dealing Turn [7h 2d Kc] [4s]
+Dealing River [7h 2d Kc 4s] [4d]
+End of Hand #2071234600
+
+Starting Hand #2071234700
+Start time of hand: 15 OCTOBER 2009 08:00:00
+Last Hand n/a
+Game Type: HOLD'EM
+Limit Type: NO LIMIT
+Table Type: TOURNAMENT
+Charlie B checks
+Tournament Buy-in: €1,000.00+€50.00
+Blinds are now 1,000 / 2,000
+Button is at seat 2
+Seat 1: Hero - 25,500
+Seat 2: zed - 14,500
+Moving Button to seat 1
+Posting Blinds
+Hero posts small blind (1,000)
+zed posts big blind (2,000)
+Dealing Cards
+Dealing [Qs][Jd] to Hero
+Hero raises to 25,500 (all-in)
+zed folds
+End of Hand #2071234700
+
+Starting Hand #2071234800
+Start time of hand: 15 Oct 2009 08:01:00
+Last Hand #2071234700
+Game Type: HOLD'EM
+Limit Type: NO LIMIT
+Table Type: TOURNAMENT
+Money Type: TOURNAMENT CHIPS
+Blinds are now 1,000 / 2,000
+Button is at seat 1
+Seat 1: Hero - 27,500
+Seat 2: zed - 12,500
+Moving Button to seat 5
+Posting Blinds
+Dealing Cards
+Dealing [2s][3d] to Hero
+Hero folds
+End of Hand #2071234800
+
+Starting Hand #2071234900
+Start time of hand: 15 Oct 2009 08:02:00
+Last Hand #2071234800
+Game Type: HOLD'EM
+Limit Type: NO LIMIT
+Table Type: RING
+Money Type: REAL MONEY
+Blinds are now 1 / 2
+Button is at seat 1
+Seat 1: Hero - 200
+Seat 2: zed - 200
+Moving Button to seat 2
+Dealing Cards
+End of Hand #2071234900

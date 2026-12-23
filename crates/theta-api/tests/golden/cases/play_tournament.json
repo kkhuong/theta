@@ -1,0 +1,101 @@
+{
+ "about": "Play vs theta: a hyper heads-up freezeout, pause / resume, hands to the end of a level",
+ "steps": [
+  {
+   "op": "play_new",
+   "args": {
+    "seed": 5,
+    "iterations": 20,
+    "tournament": {
+     "preset": "hyper",
+     "level_hands": 2
+    }
+   },
+   "keep": {
+    "tid": "/session"
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{tid}",
+    "action": "pause"
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{tid}",
+    "action": "call"
+   },
+   "error": true
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{tid}",
+    "action": "resume"
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{tid}",
+    "auto": "call"
+   },
+   "until": {
+    "pointer": "/hand/finished",
+    "equals": true
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{tid}",
+    "action": "deal"
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{tid}",
+    "auto": "theta"
+   },
+   "until": {
+    "pointer": "/hand/finished",
+    "equals": true
+   }
+  },
+  {
+   "op": "play_act",
+   "args": {
+    "session": "{tid}",
+    "action": "deal"
+   }
+  },
+  {
+   "op": "play_state",
+   "args": {
+    "session": "{tid}"
+   }
+  },
+  {
+   "op": "play_end",
+   "args": {
+    "session": "{tid}",
+    "delete": true
+   }
+  }
+ ],
+ "scrub_clock": true,
+ "mask": [
+  "id",
+  "path",
+  "file",
+  "clock",
+  "remaining_s",
+  "level_ends_in",
+  "time_left",
+  "elapsed_in_level"
+ ]
+}

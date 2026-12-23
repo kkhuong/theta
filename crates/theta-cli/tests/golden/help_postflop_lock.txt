@@ -1,0 +1,36 @@
+$ theta postflop lock --help
+exit: 0
+--- stdout
+Lock a decision of a saved tree and solve again; --save writes the result
+
+Usage: theta postflop lock [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  
+
+Options:
+      --json
+          Print a JSON object instead of text
+      --line <LINE>
+          [default: ""]
+      --no-tune
+          Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --strategy <STRATEGY>
+          Frequencies per "all", class or hand, as JSON: '{"all":[0,1],"AA":[1,0]}'. Absent: as solved
+      --accuracy <ACCURACY>
+          [default: 0.5]
+      --max-iterations <MAX_ITERATIONS>
+          Iterations of each solve at most (default 2000 on a flop, 1200 on a turn or river)
+      --resolve
+          Solve the saved spot again from its settings before locking (exact)
+      --earlier <EARLIER>
+          Earlier play kept as solved: none (the whole hand re-solves), line, player or streets (Pio's lock_up_to)
+      --all-runouts
+          The same nodelock on every turn and river card (Pio's lock_line)
+      --partial
+          Nodelock only the hands named in --strategy (Pio's combo_lock_node)
+      --save <SAVE>
+          
+  -h, --help
+          Print help
+--- stderr

@@ -1,0 +1,80 @@
+GAME #3513216519: Texas Hold'em NL Tournament 2014-01-05 12:21:31/GMT
+Table Arcadia, 2, 123456789-1 (Tournament: Twister Buy-In: $5+$0.50)
+Seat 1: alpha (1,500 in chips)
+Seat 2: Hero (1,450 in chips) DEALER
+Seat 5: bravo (435 in chips)
+Seat 8: Charlie B (2,615 in chips)
+alpha: Post Ante 5
+Hero: Post Ante 5
+bravo: Post Ante 5
+Charlie B: Post Ante 5
+bravo: Post SB 25
+Charlie B: Post BB 50
+*** HOLE CARDS ***
+Dealt to Hero [HA DK]
+alpha: Fold
+Hero: Raise (NF) 150
+bravo: Call Allin 405
+Charlie B: Call 380
+Hero: Call 280
+*** FLOP *** [C2 D7 H10]
+Charlie B: Check
+Hero: Bet 800
+Charlie B: Fold
+*** TURN *** [SK]
+*** RIVER *** [S3]
+*** SUMMARY ***
+Total pot 1,310 Rake 0
+Hero: Shows [HA DK]
+
+GAME #3513216600: Texas Hold'em NL Tournament 2014-01-05 15:23:00/GMT
+Table Arcadia, 2, 123456789-1 (Tournament: Twister Buy-In: $5+$0.50)
+Seat 1: alpha (1,495 in chips)
+Seat 2: Hero (2,305 in chips)
+Seat 8: Charlie B (2,200 in chips) DEALER
+Hero: Post BB 50
+*** HOLE CARDS ***
+Dealt to Hero [S7 C7]
+Charlie B: Raise (NF) Allin 2,200
+alpha: Fold
+Hero: Call 2,150
+*** FLOP *** [H7 D2 CK]
+*** TURN *** [S4]
+*** RIVER *** [D4]
+*** SUMMARY ***
+Total pot 4,400 Rake 0
+
+GAME #3513216700: Texas Hold'em NL Tournament 01-06-2014 08:00:00/CET
+Table Size 2
+Table Final, 2, 987-654 (Tournament: Sunday Big One Buy-In: €100+€9)
+Seat 1: Hero (€25,500.50) DEALER
+Seat 2: zed (€14,500)
+Hero: Post SB €1,000
+zed: Post BB €2,000
+*** HOLE CARDS ***
+Dealt to Hero [SQ DJ]
+Hero: Raise (NF) €25,500.50
+zed: Fold
+*** SUMMARY ***
+Total pot €4,000 Rake 0
+
+GAME #3513216800: Texas Hold'em NL Tournament 01-06-2014 08:01:00/CET
+Table Final, 2, 987-654 (Tournament: Sunday Big One Buy-In: €100+€9)
+Seat 1: Hero (€27,500.50)
+Seat 2: zed (€12,500)
+*** HOLE CARDS ***
+Dealt to Hero [S2 D3]
+Hero: Fold
+*** SUMMARY ***
+
+GAME #3513216900: Texas Hold'em NL Tournament 01-06-2014 08:02:00/CET
+Table Final, 2, 987-654 (Tournament: Sunday Big One Buy-In: €100+€9)
+Seat 1: Hero (€27,500.50)
+Seat 2: zed (€12,500) DEALER
+
+zed: Post SB €1,000
+Hero: Post BB €2,000
+*** HOLE CARDS ***
+Dealt to Hero [S2 D3]
+zed: Call
+*** SUMMARY ***

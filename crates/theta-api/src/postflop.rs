@@ -1,0 +1,195 @@
+//! Heads-up postflop through the API: the sessions themselves (open spots, solve, nodes, locks, save / load, UPI, the
+//! exploit tools, play as model) are theta-study's `spots` (refactor phase 6); theta-api lists the operations,
+//! dispatches them and keeps the 3-player mode's JSON (`multiway`).
+
+/// `postflop_solve_multiway`'s JSON over theta-postflop's 3-player mode (was theta-multiway's `json.rs`).
+pub mod multiway;
+mod exploit;
+pub(crate) use exploit::{call as exploit_call, operations as exploit_operations};
+pub(crate) use theta_study::spots::as_model;
+
+use crate::Output;
+use serde::Deserialize;
+use serde_json::{json, Value};
+pub use theta_study::spots::{set_path_guard, PathGuard};
+pub(crate) use theta_study::spots::{
+    close_schema, gpu_ready, gpu_unready_reason, incentives_schema, load_schema, lock_schema, locks_schema, node_schema, save_schema, solve_schema, upi_schema,
+    with_cash,
+};
+use theta_study::spots as hu;
+
+// The heads-up operations: theta-study's, wrapped in theta-api's `Output`.
+pub(crate) fn solve(args: &Value) -> Result<Output, String> {
+    hu::solve(args).map(Output::from)
+}
+pub(crate) fn node(args: &Value) -> Result<Output, String> {
+    hu::node(args).map(Output::from)
+}
+pub(crate) fn lock(args: &Value) -> Result<Output, String> {
+    hu::lock(args).map(Output::from)
+}
+pub(crate) fn locks(args: &Value) -> Result<Output, String> {
+    hu::locks(args).map(Output::from)
+}
+pub(crate) fn incentives(args: &Value) -> Result<Output, String> {
+    hu::incentives(args).map(Output::from)
+}
+pub(crate) fn save(args: &Value) -> Result<Output, String> {
+    hu::save(args).map(Output::from)
+}
+pub(crate) fn load(args: &Value) -> Result<Output, String> {
+    hu::load(args).map(Output::from)
+}
+pub(crate) fn close(args: &Value) -> Result<Output, String> {
+    hu::close(args).map(Output::from)
+}
+pub(crate) fn upi(args: &Value) -> Result<Output, String> {
+    hu::upi(args).map(Output::from)
+}
+
+// ---------------------------------------------------------------- multiway
+
+pub(crate) fn multiway_schema() -> Value {
+    json!({
+        "type": "object", "required": ["board", "pot", "players"],
+        // Pinned text (golden_cli ops_json, docs/operations.md); updated in refactor phase 4 with the owner's OK.
+        "description": "The 3-player mode's JSON (docs/reference/multiway.md, \"Input\"); the keys below are the main ones.",
+        "properties": {
+            "board": {"type": "string", "description": "3 to 5 cards."},
+            "pot": {"type": "number", "description": "Chips in the pot at the start."},
+            "players": {"type": "array", "items": {"type": "object"}, "description": "In postflop action order: {name, stack, range, bets?, invested?, seat?}."},
+            "bets": {"type": "object", "description": "{bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river."},
+            "cap": {"type": "integer"}, "allin_threshold": {"type": "number"},
+            "caps": {"type": "object", "description": "max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet."},
+            "rake": {"type": "object", "description": "{fraction, cap}"},
+            "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills rake and caps."},
+            "bunching": {"type": "object", "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting). Always the marginal model (each hand's weight; no cross terms between the live hands)."},
+            "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
+            "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
+            "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
+            "locks": {"type": "array", "items": {"type": "object"}, "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]"},
+            "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
+            "memory_limit_mb": {"type": "number", "description": "Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available)."},
+            "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core."},
+            "save": {"type": "string", "description": "After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it."},
+            "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing."},
+        }
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MultiwayLoadArgs {
+    file: String,
+    #[serde(default)]
+    iterations: Option<u64>,
+    #[serde(default)]
+    target_exploitability: Option<f64>,
+    #[serde(default)]
+    check_every: Option<u64>,
+    #[serde(default)]
+    lines: Option<Vec<String>>,
+    #[serde(default)]
+    hand_evs: Option<bool>,
+    #[serde(default)]
+    detail_depth: Option<u64>,
+    #[serde(default)]
+    threads: Option<u64>,
+    #[serde(default)]
+    memory_limit_mb: Option<f64>,
+    #[serde(default)]
+    save: Option<String>,
+    #[serde(default)]
+    save_precision: Option<String>,
+}
+
+pub(crate) fn multiway_load_schema() -> Value {
+    json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
+        "file": {"type": "string", "description": "A multiway .theta file (postflop_solve_multiway with save)."},
+        "iterations": {"type": "integer", "default": 0, "description": "More iterations after the saved ones (0: read the saved solution as it is)."},
+        "target_exploitability": {"type": "number", "description": "With iterations: stop when every player's gain is at most this % of the pot (default: the saved setting)."},
+        "check_every": {"type": "integer"},
+        "lines": {"type": "array", "items": {"type": "string"}, "description": "Full reports of these decisions (as postflop_solve_multiway)."},
+        "hand_evs": {"type": "boolean"}, "detail_depth": {"type": "integer"}, "threads": {"type": "integer"},
+        "memory_limit_mb": {"type": "number"},
+        "save": {"type": "string", "description": "Write the game again (after the new iterations) to this .theta file."},
+        "save_precision": {"enum": ["f32", "strategy16"]},
+    }})
+}
+
+/// `postflop_load_multiway`: rebuild the game from the arguments in the file, install its
+/// numbers, optionally solve on, and report as `postflop_solve_multiway`.
+pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
+    let a: MultiwayLoadArgs = crate::parse(args)?;
+    let index = theta_postflop::multiway::save::Index::read_file(&a.file)?;
+    let mut spot = index.settings().clone();
+    if !spot.is_object() {
+        return Err(format!("{}: the file has no settings", a.file));
+    }
+    let m = spot.as_object_mut().unwrap();
+    m.insert("load".into(), json!(a.file));
+    m.insert("iterations".into(), json!(index.iteration() as u64 + a.iterations.unwrap_or(0)));
+    let mut put = |k: &str, v: Value| {
+        if !v.is_null() {
+            m.insert(k.into(), v);
+        } else if k == "save" || k == "save_precision" {
+            m.remove(k);
+        }
+    };
+    put("target_exploitability", json!(a.target_exploitability));
+    put("check_every", json!(a.check_every));
+    put("lines", json!(a.lines));
+    put("hand_evs", json!(a.hand_evs));
+    put("detail_depth", json!(a.detail_depth));
+    put("threads", json!(a.threads));
+    put("memory_limit_mb", json!(a.memory_limit_mb));
+    put("save", json!(a.save));
+    put("save_precision", json!(a.save_precision));
+    let mut out = multiway(&spot)?;
+    out.json["file"] = json!(a.file);
+    out.json["spot"] = index.settings().clone();
+    out.text = serde_json::to_string_pretty(&out.json).unwrap_or_default();
+    Ok(out)
+}
+
+pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
+    if !args.is_object() {
+        return Err("invalid arguments: an object".into());
+    }
+    for k in ["board", "pot", "players"] {
+        if args.get(k).is_none() {
+            return Err(format!("invalid arguments: missing field `{k}`"));
+        }
+    }
+    // Files the arguments name, read once: the solve and the save's settings see the same content.
+    let args = &theta_study::inputs::resolve("postflop_solve_multiway", args)?;
+    let mut a = with_cash(args)?;
+    if a.get("save").is_some_and(|s| !s.is_null()) {
+        // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
+        // rebuilds the game from them.
+        let mut settings = args.clone();
+        for k in ["save", "save_precision", "save_settings", "load", "estimate_only"] {
+            settings.as_object_mut().unwrap().remove(k);
+        }
+        a["save_settings"] = settings;
+    }
+    a.as_object_mut().unwrap().remove("cash");
+    let bunching = a.as_object_mut().unwrap().remove("bunching").filter(|b| !b.is_null());
+    let out = match bunching {
+        None => multiway::solve(a)?,
+        Some(b) => {
+            let board = a["board"].as_str().ok_or("board: a string")?.to_string();
+            let (tables, info) = crate::postflop_bunching::build(&b, &board, true)?;
+            let k = tables.folded();
+            let setup = move |g: &mut theta_postflop::multiway::Game| -> Result<(), String> {
+                g.set_bunching(k, &|m| tables.rho_mask(m));
+                Ok(())
+            };
+            let mut out = multiway::solve_with(a, Some(&setup))?;
+            out["bunching"] = info;
+            out
+        }
+    };
+    let text = serde_json::to_string_pretty(&out).unwrap_or_default();
+    Ok(Output { json: out, text })
+}

@@ -1,0 +1,1 @@
+GREEN 2026-12-14 batched FGS (breadth first, remembered thresholds, lane ICM) and lane ICM/DE-ICM: bit-identical to classic (tests/fgs_batch.rs, HRC fixtures in HRC mode, theta-core suite); FGS depth 1 3-3.7x, depth 2 1.8-2.5x, depth 3 1.75x, MTT ICM 1000 others 2.1x; GPU rejected (f32 changes strategies); results/batch_2026-12-14.md

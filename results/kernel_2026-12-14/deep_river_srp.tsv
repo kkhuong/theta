@@ -1,0 +1,9 @@
+spot	config	it_0.5	s_0.5	it_0.3	s_0.3	pruned_share	terminals_per_it	reps
+river_srp	dcfr	105	0.0095	165	0.0157	0.000	0	1
+river_srp	dcfr-pf	95	0.0118	145	0.0164	0.000	0	1
+river_srp	linear	200	0.0172	300	0.0250	0.000	0	1
+river_srp	dcfr+	105	0.0095	160	0.0151	0.000	0	1
+river_srp	pcfr+	320	0.0365	505	0.0577	0.000	0	1
+river_srp	pdcfr+	255	0.0313	450	0.0524	0.000	0	1
+river_srp	dcfr/prune	230	0.0170	290	0.0209	0.243	27	1
+river_srp	dcfr/prune:r5	125	0.0108	195	0.0175	0.215	30	1

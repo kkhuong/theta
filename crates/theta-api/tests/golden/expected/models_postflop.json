@@ -1,0 +1,1986 @@
+{
+  "case": "models_postflop",
+  "about": "postflop_play_as_model (profile and preset, off) on a river, no ante",
+  "steps": [
+    {
+      "op": "postflop_solve",
+      "json": {
+        "game_value": {
+          "oop": 10.0329912,
+          "ip": 9.96700825
+        },
+        "best_response": {
+          "oop": 10.0752728,
+          "ip": 9.99928005
+        },
+        "exploitability": 0.0372764451,
+        "exploitability_pct": 0.186382226,
+        "gain": {
+          "oop": 0.0422816453,
+          "ip": 0.0322718096
+        },
+        "units": "chips",
+        "pot_value": 20.0,
+        "algorithm": "theta",
+        "iterations": 77,
+        "isomorphic": false,
+        "handle": "g-model",
+        "pot": 20.0,
+        "stack": 40.0,
+        "board": "Ks9d5c2h2d",
+        "tree": {
+          "nodes": 27.0,
+          "memory_mb": 0.1,
+          "isomorphic": false
+        },
+        "run": {
+          "iterations": 77,
+          "total_iterations": 77,
+          "elapsed_ms": "<masked>",
+          "target_exploitability_pct": 0.2,
+          "converged": true,
+          "cancelled": false,
+          "estimate": {
+            "memory_bytes": 13951886,
+            "memory_bytes_compressed": 13926938,
+            "isomorphic": true,
+            "memory_bytes_full_tree": 13951886,
+            "low_memory": false,
+            "available_memory": "<masked>",
+            "ram_bytes": "<masked>",
+            "memory_limit": 4294967296,
+            "fits_in_memory": true,
+            "threads": "<masked>",
+            "nodes": 27,
+            "hands": [
+              253,
+              236
+            ],
+            "seconds_per_iteration": "<masked>",
+            "est_iterations": "<masked>",
+            "est_seconds": "<masked>",
+            "est_seconds_range": "<masked>",
+            "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it; with the compact levers (compact_levers, only when the tree does not fit without them) the river rows without the hands the turn and river cards block) + the node metadata (counted exactly; with the levers, one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + 13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
+            "storage": "f32",
+            "storage_reason": "auto: 14 MB fits the 4295 MB memory limit",
+            "memory_parts": {
+              "rows": 50856,
+              "metadata": 2400,
+              "tables": 8016,
+              "scratch": 259072,
+              "base": 13631542
+            },
+            "device": "cpu"
+          },
+          "device": "cpu",
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 5.29984569
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 1.64012349
+            },
+            {
+              "iteration": 30,
+              "exploitability_pct": 0.767797328
+            },
+            {
+              "iteration": 40,
+              "exploitability_pct": 0.467685747
+            },
+            {
+              "iteration": 50,
+              "exploitability_pct": 0.330204345
+            },
+            {
+              "iteration": 62,
+              "exploitability_pct": 0.236827325
+            },
+            {
+              "iteration": 77,
+              "exploitability_pct": 0.186382226
+            }
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
+        },
+        "root": {
+          "path": "r:0",
+          "line": [],
+          "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 20.0,
+            "ip": 20.0
+          },
+          "type": "decision",
+          "player": "OOP",
+          "board": "Ks9d5c2h2d",
+          "pot": 20.0,
+          "pot_value": 20.0,
+          "invested": {
+            "oop": 0.0,
+            "ip": 0.0
+          },
+          "to_call": 0.0,
+          "locked": false,
+          "actions": [
+            {
+              "token": "c",
+              "action": "check",
+              "label": "Check",
+              "frequency": 0.714322978,
+              "ev": 8.77729272
+            },
+            {
+              "token": "b10",
+              "action": "bet",
+              "allin": false,
+              "amount": 10.0,
+              "to": 10.0,
+              "pct_pot": 50.0,
+              "label": "Bet 10 (50%)",
+              "frequency": 0.212697995,
+              "ev": 13.1532106
+            },
+            {
+              "token": "b20",
+              "action": "bet",
+              "allin": false,
+              "amount": 20.0,
+              "to": 20.0,
+              "pct_pot": 100.0,
+              "label": "Bet 20 (100%)",
+              "frequency": 0.0729790158,
+              "ev": 13.2038518
+            }
+          ],
+          "grid": {
+            "AA": {
+              "combos": 6.0,
+              "strategy": [
+                0.98643285,
+                0.000724541722,
+                0.012842576
+              ],
+              "ev": 27.9019597,
+              "equity": 0.943850279,
+              "action_ev": [
+                27.9220759,
+                26.240843,
+                26.4505001
+              ],
+              "eqr": 1.47809246
+            },
+            "AKs": {
+              "combos": 3.0,
+              "strategy": [
+                0.509608746,
+                0.319710463,
+                0.170680806
+              ],
+              "ev": 23.8663862,
+              "equity": 0.927835047,
+              "action_ev": [
+                23.8539809,
+                23.9363941,
+                23.7722878
+              ],
+              "eqr": 1.28613304
+            },
+            "AQs": {
+              "combos": 4.0,
+              "strategy": [
+                0.999529362,
+                0.000268951466,
+                0.00020166926
+              ],
+              "ev": 4.52628003,
+              "equity": 0.366161615,
+              "action_ev": [
+                4.52790103,
+                0.505475701,
+                1.8534292
+              ],
+              "eqr": 0.618071344
+            },
+            "AJs": {
+              "combos": 4.0,
+              "strategy": [
+                0.99947834,
+                0.00038564307,
+                0.000135969603
+              ],
+              "ev": 3.16735804,
+              "equity": 0.291237116,
+              "action_ev": [
+                3.16933998,
+                -1.11568775,
+                0.747417149
+              ],
+              "eqr": 0.543776508
+            },
+            "ATs": {
+              "combos": 4.0,
+              "strategy": [
+                0.997801065,
+                0.00127142505,
+                0.000927467132
+              ],
+              "ev": 2.06108489,
+              "equity": 0.248717949,
+              "action_ev": [
+                2.06319634,
+                1.01221836,
+                1.2273185
+              ],
+              "eqr": 0.414341808
+            },
+            "A9s": {
+              "combos": 3.0,
+              "strategy": [
+                0.926480114,
+                0.0729030445,
+                0.00061687018
+              ],
+              "ev": 9.85021255,
+              "equity": 0.618811905,
+              "action_ev": [
+                9.85631069,
+                9.78807051,
+                8.03500775
+              ],
+              "eqr": 0.795897143
+            },
+            "A8s": {
+              "combos": 4.0,
+              "strategy": [
+                0.923271596,
+                0.0201892462,
+                0.0565390997
+              ],
+              "ev": 0.910791221,
+              "equity": 0.193627447,
+              "action_ev": [
+                0.92082443,
+                0.679395301,
+                0.829579947
+              ],
+              "eqr": 0.235191662
+            },
+            "AKo": {
+              "combos": 9.0,
+              "strategy": [
+                0.509608746,
+                0.319710463,
+                0.170680806
+              ],
+              "ev": 23.8663862,
+              "equity": 0.927835047,
+              "action_ev": [
+                23.8539809,
+                23.9363941,
+                23.7722878
+              ],
+              "eqr": 1.28613304
+            },
+            "KK": {
+              "combos": 3.0,
+              "strategy": [
+                0.00273241126,
+                0.958940387,
+                0.0383271277
+              ],
+              "ev": 29.9673239,
+              "equity": 0.99502486,
+              "action_ev": [
+                28.2681652,
+                29.9919808,
+                29.4716065
+              ],
+              "eqr": 1.50585805
+            },
+            "KQs": {
+              "combos": 3.0,
+              "strategy": [
+                0.550532937,
+                0.221108645,
+                0.228358388
+              ],
+              "ev": 19.7865094,
+              "equity": 0.878048778,
+              "action_ev": [
+                19.8602664,
+                19.7133129,
+                19.6795691
+              ],
+              "eqr": 1.12673179
+            },
+            "KJs": {
+              "combos": 3.0,
+              "strategy": [
+                0.210018024,
+                0.277777404,
+                0.512204587
+              ],
+              "ev": 17.3252111,
+              "equity": 0.835820913,
+              "action_ev": [
+                17.2573459,
+                17.3493898,
+                17.3399247
+              ],
+              "eqr": 1.03641886
+            },
+            "KTs": {
+              "combos": 3.0,
+              "strategy": [
+                0.22777763,
+                0.766524374,
+                0.00569797354
+              ],
+              "ev": 15.5656867,
+              "equity": 0.797029674,
+              "action_ev": [
+                15.4916194,
+                15.5938637,
+                14.7360627
+              ],
+              "eqr": 0.976481001
+            },
+            "K9s": {
+              "combos": 2.0,
+              "strategy": [
+                0.498841316,
+                0.451360703,
+                0.0497979
+              ],
+              "ev": 25.2343602,
+              "equity": 0.942307711,
+              "action_ev": [
+                25.1780136,
+                25.3111882,
+                25.1024859
+              ],
+              "eqr": 1.33896603
+            },
+            "AQo": {
+              "combos": 12.0,
+              "strategy": [
+                0.999529362,
+                0.000268951466,
+                0.00020166926
+              ],
+              "ev": 4.52628003,
+              "equity": 0.366161615,
+              "action_ev": [
+                4.52790103,
+                0.505475701,
+                1.8534292
+              ],
+              "eqr": 0.618071344
+            },
+            "KQo": {
+              "combos": 9.0,
+              "strategy": [
+                0.550532937,
+                0.221108645,
+                0.228358388
+              ],
+              "ev": 19.7865094,
+              "equity": 0.878048778,
+              "action_ev": [
+                19.8602664,
+                19.7133129,
+                19.6795691
+              ],
+              "eqr": 1.12673179
+            },
+            "QQ": {
+              "combos": 6.0,
+              "strategy": [
+                0.0125273569,
+                0.981415153,
+                0.00605749711
+              ],
+              "ev": 12.8134451,
+              "equity": 0.720095694,
+              "action_ev": [
+                12.1859128,
+                12.8321954,
+                11.0733651
+              ],
+              "eqr": 0.889704328
+            },
+            "QJs": {
+              "combos": 4.0,
+              "strategy": [
+                0.394014448,
+                0.370354056,
+                0.235631496
+              ],
+              "ev": 0.255990497,
+              "equity": 0.100000001,
+              "action_ev": [
+                0.236827668,
+                0.293083142,
+                0.229733481
+              ],
+              "eqr": 0.127995247
+            },
+            "AJo": {
+              "combos": 12.0,
+              "strategy": [
+                0.99947834,
+                0.00038564307,
+                0.000135969603
+              ],
+              "ev": 3.16735804,
+              "equity": 0.291237116,
+              "action_ev": [
+                3.16933998,
+                -1.11568775,
+                0.747417149
+              ],
+              "eqr": 0.543776508
+            },
+            "KJo": {
+              "combos": 9.0,
+              "strategy": [
+                0.210018024,
+                0.277777404,
+                0.512204587
+              ],
+              "ev": 17.3252111,
+              "equity": 0.835820913,
+              "action_ev": [
+                17.2573459,
+                17.3493898,
+                17.3399247
+              ],
+              "eqr": 1.03641886
+            },
+            "QJo": {
+              "combos": 12.0,
+              "strategy": [
+                0.394014448,
+                0.370354056,
+                0.235631496
+              ],
+              "ev": 0.255990497,
+              "equity": 0.100000001,
+              "action_ev": [
+                0.236827668,
+                0.293083142,
+                0.229733481
+              ],
+              "eqr": 0.127995247
+            },
+            "JJ": {
+              "combos": 6.0,
+              "strategy": [
+                0.150447413,
+                0.847515821,
+                0.00203679688
+              ],
+              "ev": 11.6032024,
+              "equity": 0.679104507,
+              "action_ev": [
+                11.4972522,
+                11.6261391,
+                9.88498856
+              ],
+              "eqr": 0.854301679
+            },
+            "JTs": {
+              "combos": 4.0,
+              "strategy": [
+                0.451231152,
+                0.451434135,
+                0.0973347351
+              ],
+              "ev": 0.0683863449,
+              "equity": 0.0420792066,
+              "action_ev": [
+                0.0537837685,
+                0.088463112,
+                0.0429668257
+              ],
+              "eqr": 0.0812590712
+            },
+            "ATo": {
+              "combos": 12.0,
+              "strategy": [
+                0.997801065,
+                0.00127142505,
+                0.000927467132
+              ],
+              "ev": 2.06108489,
+              "equity": 0.248717949,
+              "action_ev": [
+                2.06319634,
+                1.01221836,
+                1.2273185
+              ],
+              "eqr": 0.414341808
+            },
+            "KTo": {
+              "combos": 9.0,
+              "strategy": [
+                0.22777763,
+                0.766524374,
+                0.00569797354
+              ],
+              "ev": 15.5656867,
+              "equity": 0.797029674,
+              "action_ev": [
+                15.4916194,
+                15.5938637,
+                14.7360627
+              ],
+              "eqr": 0.976481001
+            },
+            "JTo": {
+              "combos": 12.0,
+              "strategy": [
+                0.451231152,
+                0.451434135,
+                0.0973347351
+              ],
+              "ev": 0.0683863449,
+              "equity": 0.0420792066,
+              "action_ev": [
+                0.0537837685,
+                0.088463112,
+                0.0429668257
+              ],
+              "eqr": 0.0812590712
+            },
+            "TT": {
+              "combos": 6.0,
+              "strategy": [
+                0.693751812,
+                0.303639233,
+                0.00260895374
+              ],
+              "ev": 10.3517707,
+              "equity": 0.652709365,
+              "action_ev": [
+                10.365152,
+                10.3291638,
+                9.42470536
+              ],
+              "eqr": 0.79298469
+            },
+            "T9s": {
+              "combos": 3.0,
+              "strategy": [
+                0.96978575,
+                0.0297693498,
+                0.000444910344
+              ],
+              "ev": 9.0490445,
+              "equity": 0.59523809,
+              "action_ev": [
+                9.05397986,
+                8.92889511,
+                6.33158886
+              ],
+              "eqr": 0.760119745
+            },
+            "A9o": {
+              "combos": 9.0,
+              "strategy": [
+                0.926480114,
+                0.0729030445,
+                0.00061687018
+              ],
+              "ev": 9.85021255,
+              "equity": 0.618811905,
+              "action_ev": [
+                9.85631069,
+                9.78807051,
+                8.03500775
+              ],
+              "eqr": 0.795897143
+            },
+            "K9o": {
+              "combos": 7.0,
+              "strategy": [
+                0.498841316,
+                0.451360703,
+                0.0497979
+              ],
+              "ev": 25.2343602,
+              "equity": 0.942307711,
+              "action_ev": [
+                25.1780136,
+                25.3111882,
+                25.1024859
+              ],
+              "eqr": 1.33896603
+            },
+            "T9o": {
+              "combos": 9.0,
+              "strategy": [
+                0.96978575,
+                0.0297693498,
+                0.000444910344
+              ],
+              "ev": 9.0490445,
+              "equity": 0.59523809,
+              "action_ev": [
+                9.05397986,
+                8.92889511,
+                6.33158886
+              ],
+              "eqr": 0.760119745
+            },
+            "99": {
+              "combos": 3.0,
+              "strategy": [
+                0.99429208,
+                0.00200793426,
+                0.00369996531
+              ],
+              "ev": 31.3769176,
+              "equity": 0.981566846,
+              "action_ev": [
+                31.3842498,
+                30.0446128,
+                30.1297233
+              ],
+              "eqr": 1.59830773
+            },
+            "98s": {
+              "combos": 3.0,
+              "strategy": [
+                0.984503388,
+                0.0150974886,
+                0.000399159151
+              ],
+              "ev": 8.65519067,
+              "equity": 0.577981651,
+              "action_ev": [
+                8.65904229,
+                8.47273873,
+                6.05683454
+              ],
+              "eqr": 0.748742686
+            },
+            "A8o": {
+              "combos": 12.0,
+              "strategy": [
+                0.923271596,
+                0.0201892462,
+                0.0565390997
+              ],
+              "ev": 0.910791221,
+              "equity": 0.193627447,
+              "action_ev": [
+                0.92082443,
+                0.679395301,
+                0.829579947
+              ],
+              "eqr": 0.235191662
+            },
+            "98o": {
+              "combos": 9.0,
+              "strategy": [
+                0.984503388,
+                0.0150974886,
+                0.000399159151
+              ],
+              "ev": 8.65519067,
+              "equity": 0.577981651,
+              "action_ev": [
+                8.65904229,
+                8.47273873,
+                6.05683454
+              ],
+              "eqr": 0.748742686
+            },
+            "88": {
+              "combos": 6.0,
+              "strategy": [
+                0.999192595,
+                0.000519994705,
+                0.000287452131
+              ],
+              "ev": 7.60454989,
+              "equity": 0.518099546,
+              "action_ev": [
+                7.60708597,
+                4.63669359,
+                4.15671648
+              ],
+              "eqr": 0.733888877
+            },
+            "77": {
+              "combos": 6.0,
+              "strategy": [
+                0.999288559,
+                0.000442919234,
+                0.000268514646
+              ],
+              "ev": 7.4323299,
+              "equity": 0.50873363,
+              "action_ev": [
+                7.43453724,
+                4.44856024,
+                4.14127122
+              ],
+              "eqr": 0.730473617
+            },
+            "66": {
+              "combos": 6.0,
+              "strategy": [
+                0.99938345,
+                0.00038561062,
+                0.000230870282
+              ],
+              "ev": 6.90339806,
+              "equity": 0.487012982,
+              "action_ev": [
+                6.90541504,
+                3.68506605,
+                3.548034
+              ],
+              "eqr": 0.708748874
+            },
+            "55": {
+              "combos": 3.0,
+              "strategy": [
+                0.853600264,
+                0.0296134185,
+                0.116786294
+              ],
+              "ev": 29.3332437,
+              "equity": 0.969957054,
+              "action_ev": [
+                29.3536439,
+                29.2227866,
+                29.2121519
+              ],
+              "eqr": 1.51208982
+            },
+            "44": {
+              "combos": 6.0,
+              "strategy": [
+                0.999454021,
+                0.000336648081,
+                0.000209303354
+              ],
+              "ev": 6.38231974,
+              "equity": 0.461038947,
+              "action_ev": [
+                6.38423663,
+                2.82812815,
+                2.9481809
+              ],
+              "eqr": 0.692167091
+            },
+            "33": {
+              "combos": 6.0,
+              "strategy": [
+                0.999493897,
+                0.000314054982,
+                0.000192060645
+              ],
+              "ev": 5.86260418,
+              "equity": 0.435064942,
+              "action_ev": [
+                5.86447515,
+                1.99769474,
+                2.44725639
+              ],
+              "eqr": 0.673761963
+            },
+            "22": {
+              "combos": 1.0,
+              "strategy": [
+                0.852741003,
+                0.0297527108,
+                0.117506281
+              ],
+              "ev": 32.5728086,
+              "equity": 1.0,
+              "action_ev": [
+                32.59316,
+                32.4632931,
+                32.4528496
+              ],
+              "eqr": 1.62864043
+            }
+          },
+          "players": {
+            "oop": {
+              "combos": 253.0,
+              "ev": 10.032991,
+              "equity": 0.528346458,
+              "grid": {
+                "AA": 6.0,
+                "AKs": 3.0,
+                "AQs": 4.0,
+                "AJs": 4.0,
+                "ATs": 4.0,
+                "A9s": 3.0,
+                "A8s": 4.0,
+                "AKo": 9.0,
+                "KK": 3.0,
+                "KQs": 3.0,
+                "KJs": 3.0,
+                "KTs": 3.0,
+                "K9s": 2.0,
+                "AQo": 12.0,
+                "KQo": 9.0,
+                "QQ": 6.0,
+                "QJs": 4.0,
+                "AJo": 12.0,
+                "KJo": 9.0,
+                "QJo": 12.0,
+                "JJ": 6.0,
+                "JTs": 4.0,
+                "ATo": 12.0,
+                "KTo": 9.0,
+                "JTo": 12.0,
+                "TT": 6.0,
+                "T9s": 3.0,
+                "A9o": 9.0,
+                "K9o": 7.0,
+                "T9o": 9.0,
+                "99": 3.0,
+                "98s": 3.0,
+                "A8o": 12.0,
+                "98o": 9.0,
+                "88": 6.0,
+                "77": 6.0,
+                "66": 6.0,
+                "55": 3.0,
+                "44": 6.0,
+                "33": 6.0,
+                "22": 1.0
+              },
+              "values": {
+                "ev": 10.032991,
+                "eq": 0.528346458,
+                "eqr": 0.94947083
+              }
+            },
+            "ip": {
+              "combos": 236.0,
+              "ev": 9.96700837,
+              "equity": 0.471653543,
+              "grid": {
+                "AA": 6.0,
+                "AKs": 3.0,
+                "AQs": 4.0,
+                "AJs": 4.0,
+                "ATs": 4.0,
+                "A9s": 3.0,
+                "A8s": 4.0,
+                "AKo": 9.0,
+                "KK": 3.0,
+                "KQs": 3.0,
+                "KJs": 3.0,
+                "KTs": 3.0,
+                "AQo": 12.0,
+                "KQo": 9.0,
+                "QQ": 6.0,
+                "QJs": 4.0,
+                "AJo": 12.0,
+                "KJo": 9.0,
+                "QJo": 12.0,
+                "JJ": 6.0,
+                "JTs": 4.0,
+                "ATo": 12.0,
+                "KTo": 9.0,
+                "JTo": 12.0,
+                "TT": 6.0,
+                "T9s": 3.0,
+                "A9o": 9.0,
+                "T9o": 9.0,
+                "99": 3.0,
+                "A8o": 12.0,
+                "88": 6.0,
+                "87s": 4.0,
+                "77": 6.0,
+                "66": 6.0,
+                "55": 3.0,
+                "44": 6.0,
+                "33": 6.0,
+                "22": 1.0
+              },
+              "values": {
+                "ev": 9.96700837,
+                "eq": 0.471653543,
+                "eqr": 1.05660272
+              }
+            }
+          }
+        }
+      },
+      "text": [
+        "g-model: Ks9d5c2h2d pot 20 stack 40",
+        "EV OOP 10.033  IP 9.967 chips  exploitable for 0.0373 chips (0.186% of the pot) after 77 iterations",
+        "",
+        "r:0",
+        "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
+        "  Check                  71.4%   EV 8.777",
+        "  Bet 10 (50%)           21.3%   EV 13.153",
+        "  Bet 20 (100%)           7.3%   EV 13.204",
+        "OOP 253.0 combos, EV 10.033, equity 0.528   IP 236.0 combos, EV 9.967, equity 0.472",
+        "EQR (EV as a share of the pot / (equity x P)): OOP 94.9% (P 20)   IP 105.7% (P 20)"
+      ]
+    },
+    {
+      "op": "postflop_play_as_model",
+      "json": {
+        "handle": "g-model",
+        "model": {
+          "player": "IP",
+          "player_index": 1,
+          "model": "inline",
+          "kind": "custom",
+          "decisions": 3,
+          "free": 2,
+          "aggressor": null,
+          "by_kind": {
+            "facing a bet": 2,
+            "stab": 1
+          },
+          "evidence": {
+            "river.stab": {
+              "value": 0.9,
+              "evidence": "estimated",
+              "n": null
+            },
+            "river.raise_vs_bet": {
+              "value": 0.0,
+              "evidence": "estimated",
+              "n": null
+            },
+            "river.fold_to_bet": {
+              "value": 0.2,
+              "evidence": "estimated",
+              "n": null
+            }
+          }
+        },
+        "run": {
+          "iterations": 62,
+          "total_iterations": 72,
+          "elapsed_ms": "<masked>",
+          "target_exploitability_pct": 0.2,
+          "converged": true,
+          "cancelled": false,
+          "estimate": null,
+          "device": "cpu",
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 3.64104271
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 1.3231236
+            },
+            {
+              "iteration": 30,
+              "exploitability_pct": 0.669178293
+            },
+            {
+              "iteration": 40,
+              "exploitability_pct": 0.429698009
+            },
+            {
+              "iteration": 50,
+              "exploitability_pct": 0.280624063
+            },
+            {
+              "iteration": 62,
+              "exploitability_pct": 0.178394767
+            }
+          ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>",
+          "exact_best_response": false,
+          "exact_best_response_refused": "the other player has decisions no lock fixes"
+        },
+        "results": {
+          "game_value": {
+            "oop": 14.9859729,
+            "ip": 5.01402629
+          },
+          "best_response": {
+            "oop": 15.0363378,
+            "ip": 5.03502009
+          },
+          "exploitability": 0.0356789534,
+          "exploitability_pct": 0.178394767,
+          "gain": {
+            "oop": 0.050364938,
+            "ip": 0.0209938057
+          },
+          "units": "chips",
+          "pot_value": 20.0,
+          "algorithm": "theta",
+          "iterations": 72,
+          "isomorphic": false
+        }
+      },
+      "text": [
+        "IP plays as inline: 3 decisions locked, 2 left free (no number); solved again"
+      ]
+    },
+    {
+      "op": "postflop_node",
+      "json": {
+        "path": "r:0:c",
+        "line": [
+          "OOP Check"
+        ],
+        "ev_units": "chips",
+        "eqr_pot": {
+          "oop": 20.0,
+          "ip": 20.0
+        },
+        "type": "decision",
+        "player": "IP",
+        "board": "Ks9d5c2h2d",
+        "pot": 20.0,
+        "pot_value": 20.0,
+        "invested": {
+          "oop": 0.0,
+          "ip": 0.0
+        },
+        "to_call": 0.0,
+        "locked": false,
+        "actions": [
+          {
+            "token": "c",
+            "action": "check",
+            "label": "Check",
+            "frequency": 0.1,
+            "ev": 5.94947946
+          },
+          {
+            "token": "b10",
+            "action": "bet",
+            "allin": false,
+            "amount": 10.0,
+            "to": 10.0,
+            "pct_pot": 50.0,
+            "label": "Bet 10 (50%)",
+            "frequency": 0.0,
+            "ev": null
+          },
+          {
+            "token": "b20",
+            "action": "bet",
+            "allin": false,
+            "amount": 20.0,
+            "to": 20.0,
+            "pct_pot": 100.0,
+            "label": "Bet 20 (100%)",
+            "frequency": 0.899999994,
+            "ev": 1.30142332
+          }
+        ],
+        "grid": {
+          "AA": {
+            "combos": 6.0,
+            "strategy": [
+              3.83273317e-7,
+              0.0,
+              0.999999642
+            ],
+            "ev": 37.5655938,
+            "equity": 0.936552048,
+            "action_ev": [
+              18.7310413,
+              null,
+              37.5656
+            ],
+            "eqr": 2.00552622
+          },
+          "AKs": {
+            "combos": 3.0,
+            "strategy": [
+              3.91370662e-7,
+              0.0,
+              0.999999583
+            ],
+            "ev": 30.1248337,
+            "equity": 0.873240471,
+            "action_ev": [
+              17.4648102,
+              null,
+              30.1248394
+            ],
+            "eqr": 1.72488763
+          },
+          "AQs": {
+            "combos": 4.0,
+            "strategy": [
+              0.18072103,
+              0.0,
+              0.819278955
+            ],
+            "ev": -10.0718544,
+            "equity": 0.240147591,
+            "action_ev": [
+              4.80295184,
+              null,
+              -13.3530206
+            ],
+            "eqr": -2.09701341
+          },
+          "AJs": {
+            "combos": 4.0,
+            "strategy": [
+              0.180813938,
+              0.0,
+              0.819186032
+            ],
+            "ev": -10.7192485,
+            "equity": 0.221057087,
+            "action_ev": [
+              4.42114188,
+              null,
+              -14.061095
+            ],
+            "eqr": -2.42454306
+          },
+          "ATs": {
+            "combos": 4.0,
+            "strategy": [
+              0.178118989,
+              0.0,
+              0.821880996
+            ],
+            "ev": -10.171854,
+            "equity": 0.23641634,
+            "action_ev": [
+              4.72832682,
+              null,
+              -13.4010385
+            ],
+            "eqr": -2.15125868
+          },
+          "A9s": {
+            "combos": 3.0,
+            "strategy": [
+              0.163806006,
+              0.0,
+              0.836193979
+            ],
+            "ev": 2.56166356,
+            "equity": 0.493270338,
+            "action_ev": [
+              9.86540618,
+              null,
+              1.1308988
+            ],
+            "eqr": 0.25966122
+          },
+          "A8s": {
+            "combos": 4.0,
+            "strategy": [
+              0.160521135,
+              0.0,
+              0.83947885
+            ],
+            "ev": -10.2430671,
+            "equity": 0.209443972,
+            "action_ev": [
+              4.18887918,
+              null,
+              -13.0026751
+            ],
+            "eqr": -2.44530005
+          },
+          "AKo": {
+            "combos": 9.0,
+            "strategy": [
+              3.91370662e-7,
+              0.0,
+              0.999999583
+            ],
+            "ev": 30.1248337,
+            "equity": 0.873240471,
+            "action_ev": [
+              17.4648102,
+              null,
+              30.1248394
+            ],
+            "eqr": 1.72488763
+          },
+          "KK": {
+            "combos": 3.0,
+            "strategy": [
+              3.94069758e-7,
+              0.0,
+              0.999999583
+            ],
+            "ev": 40.9106835,
+            "equity": 0.993333876,
+            "action_ev": [
+              19.8666784,
+              null,
+              40.9106928
+            ],
+            "eqr": 2.05926147
+          },
+          "KQs": {
+            "combos": 3.0,
+            "strategy": [
+              4.70454506e-6,
+              0.0,
+              0.999995291
+            ],
+            "ev": 24.2172411,
+            "equity": 0.807667851,
+            "action_ev": [
+              16.153356,
+              null,
+              24.2172792
+            ],
+            "eqr": 1.49920794
+          },
+          "KJs": {
+            "combos": 3.0,
+            "strategy": [
+              0.0000175657951,
+              0.0,
+              0.999982417
+            ],
+            "ev": 19.1829526,
+            "equity": 0.752085865,
+            "action_ev": [
+              15.0417181,
+              null,
+              19.1830257
+            ],
+            "eqr": 1.27531666
+          },
+          "KTs": {
+            "combos": 3.0,
+            "strategy": [
+              0.0000412963527,
+              0.0,
+              0.999958694
+            ],
+            "ev": 14.8329305,
+            "equity": 0.702290773,
+            "action_ev": [
+              14.045815,
+              null,
+              14.8329631
+            ],
+            "eqr": 1.05603911
+          },
+          "AQo": {
+            "combos": 12.0,
+            "strategy": [
+              0.18072103,
+              0.0,
+              0.819278955
+            ],
+            "ev": -10.0718544,
+            "equity": 0.240147591,
+            "action_ev": [
+              4.80295184,
+              null,
+              -13.3530206
+            ],
+            "eqr": -2.09701341
+          },
+          "KQo": {
+            "combos": 9.0,
+            "strategy": [
+              4.70454506e-6,
+              0.0,
+              0.999995291
+            ],
+            "ev": 24.2172411,
+            "equity": 0.807667851,
+            "action_ev": [
+              16.153356,
+              null,
+              24.2172792
+            ],
+            "eqr": 1.49920794
+          },
+          "QQ": {
+            "combos": 6.0,
+            "strategy": [
+              0.089875564,
+              0.0,
+              0.910124421
+            ],
+            "ev": 8.85517487,
+            "equity": 0.608490467,
+            "action_ev": [
+              12.1698098,
+              null,
+              8.52785199
+            ],
+            "eqr": 0.727634643
+          },
+          "QJs": {
+            "combos": 4.0,
+            "strategy": [
+              0.0380926989,
+              0.0,
+              0.961907327
+            ],
+            "ev": -13.6923595,
+            "equity": 0.0965995565,
+            "action_ev": [
+              1.93199121,
+              null,
+              -14.3111024
+            ],
+            "eqr": -7.08717515
+          },
+          "AJo": {
+            "combos": 12.0,
+            "strategy": [
+              0.180813938,
+              0.0,
+              0.819186032
+            ],
+            "ev": -10.7192485,
+            "equity": 0.221057087,
+            "action_ev": [
+              4.42114188,
+              null,
+              -14.061095
+            ],
+            "eqr": -2.42454306
+          },
+          "KJo": {
+            "combos": 9.0,
+            "strategy": [
+              0.0000175657951,
+              0.0,
+              0.999982417
+            ],
+            "ev": 19.1829526,
+            "equity": 0.752085865,
+            "action_ev": [
+              15.0417181,
+              null,
+              19.1830257
+            ],
+            "eqr": 1.27531666
+          },
+          "QJo": {
+            "combos": 12.0,
+            "strategy": [
+              0.0380926989,
+              0.0,
+              0.961907327
+            ],
+            "ev": -13.6923595,
+            "equity": 0.0965995565,
+            "action_ev": [
+              1.93199121,
+              null,
+              -14.3111024
+            ],
+            "eqr": -7.08717515
+          },
+          "JJ": {
+            "combos": 6.0,
+            "strategy": [
+              0.0737211406,
+              0.0,
+              0.92627883
+            ],
+            "ev": 6.35237671,
+            "equity": 0.554235041,
+            "action_ev": [
+              11.0847011,
+              null,
+              5.97573833
+            ],
+            "eqr": 0.573076064
+          },
+          "JTs": {
+            "combos": 4.0,
+            "strategy": [
+              0.0226789843,
+              0.0,
+              0.977321029
+            ],
+            "ev": -14.0160898,
+            "equity": 0.0269766394,
+            "action_ev": [
+              0.53953277,
+              null,
+              -14.3538566
+            ],
+            "eqr": -25.9781984
+          },
+          "ATo": {
+            "combos": 12.0,
+            "strategy": [
+              0.178118989,
+              0.0,
+              0.821880996
+            ],
+            "ev": -10.171854,
+            "equity": 0.23641634,
+            "action_ev": [
+              4.72832682,
+              null,
+              -13.4010385
+            ],
+            "eqr": -2.15125868
+          },
+          "KTo": {
+            "combos": 9.0,
+            "strategy": [
+              0.0000412963527,
+              0.0,
+              0.999958694
+            ],
+            "ev": 14.8329305,
+            "equity": 0.702290773,
+            "action_ev": [
+              14.045815,
+              null,
+              14.8329631
+            ],
+            "eqr": 1.05603911
+          },
+          "JTo": {
+            "combos": 12.0,
+            "strategy": [
+              0.0226789843,
+              0.0,
+              0.977321029
+            ],
+            "ev": -14.0160898,
+            "equity": 0.0269766394,
+            "action_ev": [
+              0.53953277,
+              null,
+              -14.3538566
+            ],
+            "eqr": -25.9781984
+          },
+          "TT": {
+            "combos": 6.0,
+            "strategy": [
+              0.146665186,
+              0.0,
+              0.853334785
+            ],
+            "ev": 4.05959211,
+            "equity": 0.522319078,
+            "action_ev": [
+              10.4463825,
+              null,
+              2.9618756
+            ],
+            "eqr": 0.388612275
+          },
+          "T9s": {
+            "combos": 3.0,
+            "strategy": [
+              0.181011632,
+              0.0,
+              0.818988383
+            ],
+            "ev": -1.50194437,
+            "equity": 0.418160558,
+            "action_ev": [
+              8.36321172,
+              null,
+              -3.68232692
+            ],
+            "eqr": -0.179589435
+          },
+          "A9o": {
+            "combos": 9.0,
+            "strategy": [
+              0.163806006,
+              0.0,
+              0.836193979
+            ],
+            "ev": 2.56166356,
+            "equity": 0.493270338,
+            "action_ev": [
+              9.86540618,
+              null,
+              1.1308988
+            ],
+            "eqr": 0.25966122
+          },
+          "T9o": {
+            "combos": 9.0,
+            "strategy": [
+              0.181011632,
+              0.0,
+              0.818988383
+            ],
+            "ev": -1.50194437,
+            "equity": 0.418160558,
+            "action_ev": [
+              8.36321172,
+              null,
+              -3.68232692
+            ],
+            "eqr": -0.179589435
+          },
+          "99": {
+            "combos": 3.0,
+            "strategy": [
+              3.84622865e-7,
+              0.0,
+              0.999999642
+            ],
+            "ev": 42.0649213,
+            "equity": 0.974757969,
+            "action_ev": [
+              19.4951601,
+              null,
+              42.0649289
+            ],
+            "eqr": 2.15771108
+          },
+          "A8o": {
+            "combos": 12.0,
+            "strategy": [
+              0.160521135,
+              0.0,
+              0.83947885
+            ],
+            "ev": -10.2430671,
+            "equity": 0.209443972,
+            "action_ev": [
+              4.18887918,
+              null,
+              -13.0026751
+            ],
+            "eqr": -2.44530005
+          },
+          "88": {
+            "combos": 6.0,
+            "strategy": [
+              0.181083679,
+              0.0,
+              0.818916321
+            ],
+            "ev": -6.44444013,
+            "equity": 0.306955934,
+            "action_ev": [
+              6.13911861,
+              null,
+              -9.22699197
+            ],
+            "eqr": -1.04973376
+          },
+          "87s": {
+            "combos": 4.0,
+            "strategy": [
+              0.0000897507343,
+              0.0,
+              0.999910235
+            ],
+            "ev": -13.0761388,
+            "equity": 0.0,
+            "action_ev": [
+              0.0,
+              null,
+              -13.0773127
+            ],
+            "eqr": null
+          },
+          "77": {
+            "combos": 6.0,
+            "strategy": [
+              0.181078061,
+              0.0,
+              0.818921924
+            ],
+            "ev": -7.76750652,
+            "equity": 0.294993401,
+            "action_ev": [
+              5.89986764,
+              null,
+              -10.7896038
+            ],
+            "eqr": -1.31655598
+          },
+          "66": {
+            "combos": 6.0,
+            "strategy": [
+              0.179779083,
+              0.0,
+              0.820220947
+            ],
+            "ev": -9.32882681,
+            "equity": 0.266037643,
+            "action_ev": [
+              5.32075318,
+              null,
+              -12.539776
+            ],
+            "eqr": -1.75329076
+          },
+          "55": {
+            "combos": 3.0,
+            "strategy": [
+              3.95250623e-7,
+              0.0,
+              0.999999583
+            ],
+            "ev": 40.7825622,
+            "equity": 0.962786734,
+            "action_ev": [
+              19.2557349,
+              null,
+              40.7825716
+            ],
+            "eqr": 2.11794371
+          },
+          "44": {
+            "combos": 6.0,
+            "strategy": [
+              0.181062445,
+              0.0,
+              0.81893754
+            ],
+            "ev": -9.72414044,
+            "equity": 0.255384207,
+            "action_ev": [
+              5.10768406,
+              null,
+              -13.0033729
+            ],
+            "eqr": -1.90382572
+          },
+          "33": {
+            "combos": 6.0,
+            "strategy": [
+              0.181052715,
+              0.0,
+              0.818947315
+            ],
+            "ev": -9.76574211,
+            "equity": 0.254348159,
+            "action_ev": [
+              5.08696297,
+              null,
+              -13.0493749
+            ],
+            "eqr": -1.91975876
+          },
+          "22": {
+            "combos": 1.0,
+            "strategy": [
+              3.80742904e-7,
+              0.0,
+              0.999999642
+            ],
+            "ev": 44.6670408,
+            "equity": 1.0,
+            "action_ev": [
+              20.0,
+              null,
+              44.6670492
+            ],
+            "eqr": 2.23335204
+          }
+        },
+        "players": {
+          "oop": {
+            "combos": 190.937729,
+            "ev": 18.5877073,
+            "equity": 0.587333015,
+            "grid": {
+              "AA": 6.0,
+              "AKs": 2.9973523,
+              "AQs": 0.0368718319,
+              "AJs": 0.034826912,
+              "ATs": 0.634753287,
+              "A9s": 2.99979776,
+              "A8s": 3.57185984,
+              "AKo": 8.99205691,
+              "KK": 2.99390012,
+              "KQs": 2.99907196,
+              "KJs": 2.99248606,
+              "KTs": 2.99363798,
+              "K9s": 1.99801648,
+              "AQo": 0.110615496,
+              "KQo": 8.99721587,
+              "QQ": 5.86804104,
+              "QJs": 3.90368915,
+              "AJo": 0.104480736,
+              "KJo": 8.97745818,
+              "QJo": 11.7110674,
+              "JJ": 5.73983753,
+              "JTs": 3.95484424,
+              "ATo": 1.90425986,
+              "KTo": 8.98091394,
+              "JTo": 11.8645327,
+              "TT": 5.46252787,
+              "T9s": 2.92829704,
+              "A9o": 8.99939328,
+              "K9o": 6.99305767,
+              "T9o": 8.78489113,
+              "99": 3.0,
+              "98s": 2.96829808,
+              "A8o": 10.7155795,
+              "98o": 8.90489423,
+              "88": 5.49113345,
+              "77": 5.29267681,
+              "66": 5.44858611,
+              "55": 2.99966365,
+              "44": 0.528747439,
+              "33": 0.058508411,
+              "22": 0.999887168
+            },
+            "values": {
+              "ev": 18.5877073,
+              "eq": 0.587333015,
+              "eqr": 1.5823823
+            }
+          },
+          "ip": {
+            "combos": 236.0,
+            "ev": 1.41229216,
+            "equity": 0.412666983,
+            "grid": {
+              "AA": 6.0,
+              "AKs": 3.0,
+              "AQs": 4.0,
+              "AJs": 4.0,
+              "ATs": 4.0,
+              "A9s": 3.0,
+              "A8s": 4.0,
+              "AKo": 9.0,
+              "KK": 3.0,
+              "KQs": 3.0,
+              "KJs": 3.0,
+              "KTs": 3.0,
+              "AQo": 12.0,
+              "KQo": 9.0,
+              "QQ": 6.0,
+              "QJs": 4.0,
+              "AJo": 12.0,
+              "KJo": 9.0,
+              "QJo": 12.0,
+              "JJ": 6.0,
+              "JTs": 4.0,
+              "ATo": 12.0,
+              "KTo": 9.0,
+              "JTo": 12.0,
+              "TT": 6.0,
+              "T9s": 3.0,
+              "A9o": 9.0,
+              "T9o": 9.0,
+              "99": 3.0,
+              "A8o": 12.0,
+              "88": 6.0,
+              "87s": 4.0,
+              "77": 6.0,
+              "66": 6.0,
+              "55": 3.0,
+              "44": 6.0,
+              "33": 6.0,
+              "22": 1.0
+            },
+            "values": {
+              "ev": 1.41229216,
+              "eq": 0.412666983,
+              "eqr": 0.171117659
+            }
+          }
+        },
+        "handle": "g-model",
+        "results": {
+          "game_value": {
+            "oop": 14.9859729,
+            "ip": 5.01402629
+          },
+          "best_response": {
+            "oop": 15.0363378,
+            "ip": 5.03502009
+          },
+          "exploitability": 0.0356789534,
+          "exploitability_pct": 0.178394767,
+          "gain": {
+            "oop": 0.050364938,
+            "ip": 0.0209938057
+          },
+          "units": "chips",
+          "pot_value": 20.0,
+          "algorithm": "theta",
+          "iterations": 72,
+          "isomorphic": false
+        }
+      },
+      "text": [
+        "r:0:c  (OOP Check)",
+        "IP to act on Ks9d5c2h2d, pot 20, to call 0",
+        "  Check                  10.0%   EV 5.949",
+        "  Bet 10 (50%)            0.0%   EV -",
+        "  Bet 20 (100%)          90.0%   EV 1.301",
+        "OOP 190.9 combos, EV 18.588, equity 0.587   IP 236.0 combos, EV 1.412, equity 0.413",
+        "EQR (EV as a share of the pot / (equity x P)): OOP 158.2% (P 20)   IP 17.1% (P 20)"
+      ]
+    },
+    {
+      "op": "postflop_play_as_model",
+      "json": {
+        "handle": "g-model",
+        "removed": 3,
+        "run": {
+          "iterations": 0,
+          "total_iterations": 72,
+          "elapsed_ms": "<masked>",
+          "target_exploitability_pct": 0.5,
+          "converged": false,
+          "cancelled": false,
+          "estimate": null,
+          "device": "cpu",
+          "device_note": null,
+          "checks": [],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>"
+        },
+        "results": {
+          "game_value": {
+            "oop": 14.9859729,
+            "ip": 5.01402629
+          },
+          "best_response": {
+            "oop": 15.0363378,
+            "ip": 15.5858019
+          },
+          "exploitability": 5.31106988,
+          "exploitability_pct": 26.5553494,
+          "gain": {
+            "oop": 0.050364938,
+            "ip": 10.5717757
+          },
+          "units": "chips",
+          "pot_value": 20.0,
+          "algorithm": "theta",
+          "iterations": 72,
+          "isomorphic": false
+        }
+      },
+      "text": [
+        "model off: 3 decisions unlocked"
+      ]
+    },
+    {
+      "op": "postflop_play_as_model",
+      "json": {
+        "handle": "g-model",
+        "model": {
+          "player": "OOP",
+          "player_index": 0,
+          "model": "station",
+          "kind": "preset",
+          "decisions": 5,
+          "free": 0,
+          "aggressor": "IP",
+          "by_kind": {
+            "lead": 1,
+            "facing a bet": 2,
+            "facing a raise": 2
+          },
+          "evidence": {
+            "river.lead": {
+              "value": 0.15,
+              "evidence": "estimated",
+              "n": null
+            },
+            "river.raise_vs_bet": {
+              "value": 0.05,
+              "evidence": "estimated",
+              "n": null
+            },
+            "river.fold_to_bet": {
+              "value": 0.33,
+              "evidence": "estimated",
+              "n": null
+            },
+            "river.reraise": {
+              "value": 0.02,
+              "evidence": "estimated",
+              "n": null
+            },
+            "river.fold_to_raise": {
+              "value": 0.3,
+              "evidence": "estimated",
+              "n": null
+            }
+          }
+        },
+        "run": {
+          "iterations": 0,
+          "total_iterations": 72,
+          "elapsed_ms": "<masked>",
+          "target_exploitability_pct": 0.5,
+          "converged": true,
+          "exploitability_pct": -1.46521888e-7,
+          "cancelled": false,
+          "device": "cpu",
+          "exact_best_response": true
+        },
+        "results": {
+          "game_value": {
+            "oop": 5.32652196,
+            "ip": 14.673478
+          },
+          "best_response": {
+            "oop": 5.32652196,
+            "ip": 14.673478
+          },
+          "exploitability": -2.93043776e-8,
+          "exploitability_pct": -1.46521888e-7,
+          "gain": {
+            "oop": 0.0,
+            "ip": 0.0
+          },
+          "units": "chips",
+          "pot_value": 20.0,
+          "algorithm": "theta",
+          "iterations": 72,
+          "isomorphic": false
+        }
+      },
+      "text": [
+        "OOP plays as station: 5 decisions locked, 0 left free (no number); solved again"
+      ]
+    },
+    {
+      "op": "postflop_play_as_model",
+      "error": "no player model \"nobody-such\" (presets: station, nit, maniac, reg; saved: g1, g2, myreg)"
+    },
+    {
+      "op": "postflop_close",
+      "json": {
+        "closed": [
+          "g-model"
+        ],
+        "open": []
+      },
+      "text": [
+        "closed: g-model",
+        "open: "
+      ]
+    }
+  ]
+}

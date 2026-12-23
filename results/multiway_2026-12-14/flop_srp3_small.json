@@ -1,0 +1,7 @@
+{"board": "Ks 8d 4c", "pot": 9,
+ "players": [{"name": "BB", "stack": 97.5, "range": "88,44,K8s,K4s,87s,65s,A8s,98s,K9o,Q8s"},
+             {"name": "CO", "stack": 97.5, "range": "KK,AK,KQs,KJs,QQ,JJ,AQs,A5s,T9s"},
+             {"name": "BTN", "stack": 97.5, "range": "99,88,KTs,KQo,AJs,76s,T9s,QJs"}],
+ "bets": {"bet": [50], "raise": [], "allin": false}, "cap": 1, "round_to": 0.1,
+ "iterations": 40, "check_every": 20, "target_exploitability": 0.5, "memory_limit_mb": 2000, "detail_depth": 0,
+ "note": "narrow ranges (each player's most frequent hand types on this flop), one bet size 50% pot, no raises"}

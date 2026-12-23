@@ -1,0 +1,7 @@
+who,street,bets,top sizes (b% pot : share of bets)
+Humans,flop,2587,b50:25% b75:9% b30:7% b33:6% b32:5% b25:5% b40:3% b35:3%
+Humans,turn,1782,b75:21% b50:13% b100:5% b33:4% b67:3% b80:2% b150:2% b40:2%
+Humans,river,1423,b75:17% b50:12% b100:8% b33:3% b67:2% b40:2% b30:2% b25:2%
+Pluribus,flop,570,b50:67% b100:19% b25:9% b200:5% b24:0%
+Pluribus,turn,365,b50:36% b25:32% b100:16% b150:8% b200:6% b75:2% b22:0% b93:0%
+Pluribus,river,262,b50:45% b75:16% b100:16% b150:10% b200:5% b300:3% b72:1% b52:0%

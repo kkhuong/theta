@@ -1,0 +1,78 @@
+Game started at: 2015/1/5 12:30:45
+Game ID: 123456789 30/60 $5 Freezeout - On Demand, Table 3 (Hold'em)
+
+Seat 2 is the button
+Seat 1: alpha (1500).
+Seat 2: Hero (2940).
+Seat 5: bravo (435).
+Seat 8: Charlie B (5555).
+Player alpha ante (6)
+Player Hero ante (6)
+Player bravo ante (6)
+Player Charlie B ante (6)
+Player bravo has small blind (30)
+Player Charlie B has big blind (60)
+Player alpha received a card.
+Player alpha received a card.
+Player Hero received card: [Ah]
+Player Hero received card: [Kd]
+Player bravo received a card.
+Player bravo received a card.
+Player alpha folds
+Player Hero raises (180)
+Player bravo allin  (429)
+Player Charlie B calls (369)
+Player Hero calls (249)
+*** FLOP ***: [2c 7d 10h]
+Player Charlie B checks
+Player Hero bets 800
+Player Charlie B folds
+Uncalled bet (800) returned to Hero
+*** TURN ***: [2c 7d 10h] [Ks]
+*** RIVER ***: [2c 7d 10h Ks] [3s]
+------ Summary ------
+Pot: 1311. Rake 0
+Board: [2c 7d 10h Ks 3s]
+*Player Hero shows: One pair of Ks [Ah Kd]. Bets: 435. Collects: 1311. Wins: 876.
+Player bravo shows: One pair of Qs [Qc Qd]. Bets: 435. Collects: 0. Loses: 435.
+Game ended at: 2015/1/5 12:31:50
+
+Game started at: 2015/1/5 12:32:0
+Game ID: 123456800 30/60 $5 Freezeout - On Demand, Table 3 (Hold'em)
+
+Seat 8 is the button
+Seat 1: alpha (1494).
+Seat 2: Hero (3816).
+Seat 8: Charlie B (5120).
+Player alpha ante (6)
+Player Hero ante (6)
+Player Charlie B ante (6)
+Player Hero has big blind (60)
+Player Hero received card: [7s]
+Player Hero received card: [7c]
+Player Charlie B allin  (5114)
+Player alpha folds
+Player Hero calls (3750)
+*** FLOP ***: [7h 2d Kc]
+*** TURN ***: [7h 2d Kc] [4s]
+*** RIVER ***: [7h 2d Kc 4s] [4d]
+------ Summary ------
+Pot: 7638. Rake 0
+Game ended at: 2015/1/5 12:33:10
+
+Game started at: 2015/1/6 8:0:0 Tournament#7654399
+Game ID: 123456900 1000/2000 Sunday Special, Table 1 (Hold'em)
+
+Seat 1 is the button
+Seat 1: Hero (25500).
+Seat 2: zed (14500).
+Player Hero has small blind (1000)
+Player zed has big blind (2000)
+Player Hero received card: [Qs]
+Player Hero received card: [10d]
+Player Hero allin  (25500)
+Player zed folds
+------ Summary ------
+Pot: 4000. Rake 0
+Game ended at: 2015/1/6 8:0:40
+

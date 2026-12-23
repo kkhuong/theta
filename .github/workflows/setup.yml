@@ -1,0 +1,166 @@
+# The one-command setup (scripts/setup.sh, scripts/setup.ps1; docs/PLATFORMS.md "Setup"): the package logic of every
+# Linux family in its own container (dry runs for each GPU vendor, then real installs of the Vulkan loader and Mesa's
+# software driver, and NVIDIA's libraries extracted from the driver's installer on Ubuntu), a real setup on the Ubuntu
+# runner (lavapipe as the GPU: install, build with gpu-cubecl, a solve that must run on the GPU) and on the Windows
+# runner (DXC download and checksum, build, a solve on WARP), and a dry run on macOS. Called by ci.yml on every push
+# it runs; a push to setup/** (`scripts/ci-branch.sh REF --prefix setup`) runs it alone, plus the cost of the
+# gpu-cubecl feature (clean release builds with and without it; results/setup_2026-12-19 measured the retired gpu-wgpu).
+name: setup
+
+on:
+  push:
+    branches: ["setup/**"]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  THETA_COMPAT: hrc
+
+jobs:
+  packages:
+    name: setup packages ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "ubuntu:24.04", "fedora:41", "archlinux:latest", "opensuse/tumbleweed:latest", "alpine:3.21"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dry runs for each GPU (nothing installed; the plan names the right packages)
+        shell: sh
+        run: |
+          set -e
+          for gpu in none amd intel "nvidia:595.112.13:NVIDIA L4"; do
+            for c in 0 1; do
+              echo "=== THETA_SETUP_GPU=$gpu THETA_SETUP_CONTAINER=$c"
+              THETA_SETUP_GPU="$gpu" THETA_SETUP_CONTAINER=$c sh scripts/setup.sh --dry-run --deps-only > out.txt 2>&1 || { cat out.txt; exit 1; }
+              cat out.txt
+              case $gpu in
+                none) grep -q 'gpu path   none' out.txt ;;
+                amd|intel) grep -qE 'Mesa Vulkan driver.*would install|Mesa Vulkan driver.*already' out.txt ;;
+                nvidia*) if [ -f /etc/alpine-release ]; then grep -q 'musl' out.txt;
+                         elif [ $c = 1 ]; then grep -q 'NVIDIA-Linux-x86_64-595.112.13.run' out.txt;
+                         else grep -q 'NVIDIA 595.112.13 user-space Vulkan package' out.txt; fi ;;
+              esac
+            done
+          done
+          rm out.txt
+      - name: Real install, --gpu without a GPU (the Vulkan loader, vulkaninfo, Mesa's software driver)
+        shell: sh
+        run: |
+          sh scripts/setup.sh --deps-only --yes --gpu | tee out.txt
+          grep -qiE 'vulkan .*llvmpipe' out.txt
+          sh scripts/setup.sh --deps-only --yes --gpu | tee out.txt   # again: nothing new
+          grep -q 'installed  nothing new' out.txt
+          rm out.txt
+      - name: Real install for an AMD GPU (Mesa RADV); no GPU here, so it must say the GPU path is not active (exit 3)
+        shell: sh
+        run: |
+          rc=0; THETA_SETUP_GPU=amd sh scripts/setup.sh --deps-only --yes > out.txt 2>&1 || rc=$?
+          cat out.txt; rm out.txt
+          [ $rc = 3 ]
+      - name: NVIDIA in a container, driver 595.112.13 (Runpod's L4), the libraries from NVIDIA's installer
+        if: matrix.image == 'ubuntu:24.04'
+        shell: sh
+        run: |
+          rc=0; THETA_SETUP_GPU="nvidia:595.112.13:NVIDIA L4" THETA_SETUP_CONTAINER=1 sh scripts/setup.sh --deps-only --yes > out.txt 2>&1 || rc=$?
+          cat out.txt; rm out.txt
+          [ $rc = 3 ]   # no NVIDIA GPU here: Vulkan cannot see one
+          ldconfig -p | grep -E 'libGLX_nvidia.so.0|libnvidia-glvkspirv'
+          cat /usr/share/vulkan/icd.d/nvidia_icd.json
+
+  real:
+    name: setup ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-lavapipe
+            os: ubuntu-24.04
+            backend: vulkan
+          - name: windows-warp
+            os: windows-2025
+            backend: dx12
+          - name: macos-dry-run
+            os: macos-15
+            backend: metal
+    env:
+      WGPU_BACKEND: ${{ matrix.backend }}
+    steps:
+      - name: Keep LF line endings (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        if: runner.os != 'macOS'
+        with:
+          shared-key: setup-${{ matrix.name }}
+      - name: Dry run
+        if: runner.os != 'Windows'
+        run: sh scripts/setup.sh --dry-run
+      - name: Dry run (Windows)
+        if: runner.os == 'Windows'
+        run: powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -DryRun
+      - name: Setup for real (lavapipe as the GPU), then a solve that must run on it
+        if: runner.os == 'Linux'
+        run: |
+          sh scripts/setup.sh --yes --gpu --profile fast-test | tee out.txt
+          grep -q 'gpu path   ACTIVE' out.txt
+          sh scripts/setup.sh --yes --gpu --profile fast-test | tee out.txt   # again: nothing new, same answer
+          grep -q 'installed  nothing new' out.txt && grep -q 'gpu path   ACTIVE' out.txt
+      - name: Setup for real (WARP as the GPU, DXC downloaded and checked), then a solve that must run on it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -Yes -Gpu -CargoProfile fast-test | Tee-Object -FilePath out.txt
+          if (-not (Select-String -Path out.txt -Pattern 'gpu path   ACTIVE' -Quiet)) { exit 1 }
+          if (-not (Test-Path target\fast-test\dxcompiler.dll)) { exit 1 }
+
+  # The cost of gpu-cubecl (should it be a default feature?): clean release builds of theta and theta-website without and
+  # with it, wall time and binary size. Only on setup/** pushes.
+  feature-cost:
+    name: gpu-cubecl cost ${{ matrix.os }}
+    if: startsWith(github.ref, 'refs/heads/setup/')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Fetch the crates
+        run: cargo fetch --locked
+      - name: Clean release builds without and with gpu-cubecl (the shipped profile, fat LTO)
+        shell: bash
+        run: |
+          ext=; [ "$RUNNER_OS" = Windows ] && ext=.exe
+          for f in none gpu-cubecl; do
+            feat=; [ $f = none ] || feat="--features theta-cli/$f,theta-server/$f"
+            s=$(date +%s)
+            CARGO_TARGET_DIR=t-$f cargo build --release --locked -p theta-cli -p theta-server $feat
+            e=$(( $(date +%s) - s ))
+            echo "$RUNNER_OS $f build_s=$e theta_bytes=$(wc -c < t-$f/release/theta$ext) website_bytes=$(wc -c < t-$f/release/theta-website$ext)" | tee -a cost.txt
+          done
+          # What setup adds by default: the copy tuned for this processor and its same-bits check (portable build done).
+          s=$(date +%s)
+          if [ "$RUNNER_OS" = Windows ]; then
+            dir=$(CARGO_TARGET_DIR=t-gpu-cubecl THETA_FEATURES=theta-cli/gpu-cubecl,theta-server/gpu-cubecl powershell -ExecutionPolicy Bypass -File scripts/build-native.ps1 | tail -1)
+          else
+            dir=$(CARGO_TARGET_DIR=t-gpu-cubecl THETA_FEATURES=theta-cli/gpu-cubecl,theta-server/gpu-cubecl bash scripts/build-native.sh | tail -1)
+          fi
+          e=$(( $(date +%s) - s ))
+          echo "$RUNNER_OS native-extra build_and_check_s=$e chosen=$dir" | tee -a cost.txt
+          cat cost.txt >> "$GITHUB_STEP_SUMMARY"

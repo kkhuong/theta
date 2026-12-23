@@ -1,0 +1,64 @@
+[package]
+name = "theta-postflop"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[dependencies]
+theta-cards = { path = "../theta-cards" }
+theta-payout = { path = "../theta-payout" }
+theta-runtime = { path = "../theta-runtime" }
+rayon = "1"
+# The native save (src/save.rs): zstd chunks and a JSON description.
+zstd = "0.12"
+serde_json = "1"
+# f32 rows as bytes for CubeCL's buffers, without a copy (`gpu-cubecl`).
+bytemuck = { version = "1", optional = true }
+# The CubeCL subtree kernel (`gpu_cubecl`, feature `gpu-cubecl`; results/gpu_cubecl_2026-12-20): one Rust kernel source
+# that CubeCL compiles to MSL, WGSL, SPIR-V or CUDA at run time; the GPU path off macOS since 2026-12-20. Off by default.
+# Pinned (alpha: breaking changes between minors).
+cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std"] }
+
+[target.'cfg(unix)'.dependencies]
+# Arena blocks are mapped from the OS (src/arena.rs).
+libc = "0.2"
+
+[features]
+# Metal (Apple GPU) prototype of the DCFR loop (`gpu` module, macOS only). Off by default:
+# Linux and Windows builds never see these dependencies.
+gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal"]
+# (The CUDA / HIP runtime layer `gpu_rt`, feature `gpu-rt`, was removed 2026-12-22: never run on real hardware and no
+# solver used it; CubeCL's CUDA runtime is Theta's CUDA path.)
+# (The hand-written WGSL kernel, feature `gpu-wgpu`, was retired 2026-12-22: Theta's GPU paths are native Metal on the
+# Mac and CubeCL everywhere else. CubeCL's own wgpu runtime below stays.)
+# The CubeCL kernel (results/gpu_cubecl_2026-12-20): the subtree walk written once in Rust (`#[cube]`), run through
+# CubeCL's wgpu runtime (WGSL; `-msl` native MSL on Metal, `-spirv` SPIR-V on Vulkan), its native Metal runtime
+# (`gpu-cubecl-metal`) or its CUDA runtime (`gpu-cubecl-cuda`). Off by default; `gpu_kernel` routes `device: "gpu"` to it
+# off macOS (the owner 2026-12-20; on a Mac with THETA_GPU_KERNEL=cubecl).
+gpu-cubecl = ["dep:cubecl", "cubecl/wgpu", "dep:bytemuck"]
+gpu-cubecl-msl = ["gpu-cubecl", "cubecl/wgpu-msl"]
+gpu-cubecl-spirv = ["gpu-cubecl", "cubecl/wgpu-spirv"]
+gpu-cubecl-metal = ["gpu-cubecl", "cubecl/metal-native"]
+gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda"]
+# The safe variant of every `unsafe` fast path (the unsafe gate, safety/unsafe_sites.toml): bounds-checked showdown
+# sweep, arena rows and node lists in their own heap blocks. Same answers, bit for bit; slower or bigger, which is
+# why the default build does not use it. `cargo test --features theta-postflop/checked-kernels` runs the suite on it.
+checked-kernels = []
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSString", "NSError"] }
+objc2-metal = { version = "0.3.2", optional = true, default-features = false, features = ["std", "MTLAllocation", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDevice", "MTLLibrary", "MTLResource", "MTLTypes", "block2"] }
+
+[[example]]
+name = "gpu_bench"
+required-features = ["gpu"]
+
+[[example]]
+name = "cubecl_bench"
+required-features = ["gpu-cubecl"]
+
+[lints.rust]
+# Kani proof harnesses (`#[cfg(kani)]`, the unsafe gate: safety/unsafe_sites.toml).
+# `theta_asan`: AddressSanitizer builds (scripts/unsafe-checks.sh) take every arena block from the allocator.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(theta_asan)'] }

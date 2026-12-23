@@ -1,0 +1,14 @@
+[0s] 2 players, sweep 1: largest change $1458.21
+[0s] 2 players, sweep 2: largest change $18.93
+[176s] 3 players, sweep 1: largest change $70066.33
+[704s] 3 players, sweep 2: largest change $27823.45
+[843s] 3 players, sweep 3: largest change $4304.33
+[875s] 3 players, sweep 4: largest change $3342.41
+[925s] 3 players, sweep 5: largest change $3763.33
+[990s] 3 players, sweep 6: largest change $2369.42
+[1040s] 3 players, sweep 7: largest change $386.40
+[1076s] 3 players, sweep 8: largest change $1015.47
+[1099s] 3 players, sweep 9: largest change $1866.16
+[1101s] 3 players, sweep 10: largest change $409.36
+[1101s] 3 players, sweep 11: largest change $5.26
+report Report { grids: [(2, 44, 2, 18.93437645531958, 206.54271360771963, 0.028254667), (3, 946, 11, 5.261436478147516, 249.45820652830298, 1100.881864708)] }

@@ -1,0 +1,10 @@
+date: 2026-12-16 21:14:48 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: 8ad91d6
+bin: ~/Code/.theta-target-a/release
+reps: 1
+cases: k72r
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from ~/Code/.theta-target-a/final/k72r/raw/warm (tables_cold: an empty directory)
+load at start: { 12.64 14.00 21.28 }
+load at end: { 15.53 14.41 20.47 }

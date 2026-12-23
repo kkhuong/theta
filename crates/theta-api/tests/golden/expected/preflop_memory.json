@@ -1,0 +1,170 @@
+{
+  "case": "preflop_memory",
+  "about": "preflop_memory: enumerated 3-way and a Monte Carlo game (no ante)",
+  "steps": [
+    {
+      "op": "preflop_memory",
+      "json": {
+        "engine": "enumerated",
+        "ram": "<masked>",
+        "gpu": "<masked>",
+        "solve_on": "cpu",
+        "why_cpu": "<masked>",
+        "tree": {
+          "decisions": 6,
+          "actions": 13,
+          "ends": 7,
+          "method": "decisions, actions and end nodes counted (tree_preview), priced per node: 4 rows of 169 doubles per action, reach and outcome rows per end; plus the equity tables"
+        }
+      },
+      "text": [
+        "<masked line>"
+      ]
+    },
+    {
+      "op": "preflop_memory",
+      "json": {
+        "engine": "monte_carlo",
+        "ram": "<masked>",
+        "gpu": "<masked>",
+        "solve_on": "cpu",
+        "why_cpu": "<masked>",
+        "tree": {
+          "decisions": 4,
+          "ends": 5,
+          "method": "the tree is counted, not built (nash estimate_only): bytes as this program holds them, and the run's lookup tables"
+        }
+      },
+      "text": [
+        "<masked line>"
+      ]
+    },
+    {
+      "op": "nash",
+      "json": {
+        "engine": "monte_carlo",
+        "estimate_only": true,
+        "memory": {
+          "decisions": 4,
+          "bytes": 31036,
+          "size": "0.00GB",
+          "streets": {
+            "preflop": {
+              "decisions": 4,
+              "bytes": 29508,
+              "size": "0.00GB"
+            },
+            "flop": {
+              "decisions": 0,
+              "bytes": 0,
+              "size": "0.00GB"
+            },
+            "turn": {
+              "decisions": 0,
+              "bytes": 0,
+              "size": "0.00GB"
+            },
+            "river": {
+              "decisions": 0,
+              "bytes": 0,
+              "size": "0.00GB"
+            }
+          },
+          "ends": {
+            "nodes": 5,
+            "bytes": 1528,
+            "size": "0.00GB"
+          },
+          "own": {
+            "bytes": 30752,
+            "size": "30.0 KB",
+            "streets": {
+              "preflop": {
+                "bytes": 28688,
+                "size": "28.0 KB"
+              },
+              "flop": {
+                "bytes": 0,
+                "size": "0 B"
+              },
+              "turn": {
+                "bytes": 0,
+                "size": "0 B"
+              },
+              "river": {
+                "bytes": 0,
+                "size": "0 B"
+              }
+            },
+            "ends": {
+              "bytes": 2064,
+              "size": "2.02 KB"
+            },
+            "path_bytes": 336,
+            "measured": false
+          },
+          "tables": {
+            "bytes": 546288,
+            "size": "533 KB",
+            "parts": [
+              {
+                "name": "hand evaluator",
+                "bytes": 524288,
+                "size": "512 KB"
+              },
+              {
+                "name": "hand combinations",
+                "bytes": 22000,
+                "size": "21.5 KB"
+              }
+            ]
+          },
+          "total": {
+            "bytes": 577040,
+            "size": "564 KB"
+          }
+        },
+        "estimate": {
+          "memory_bytes": 577040,
+          "ram_bytes": "<masked>",
+          "memory_limit": 4294967296,
+          "fits_in_memory": true,
+          "threads": "<masked>",
+          "iterations": 1000000,
+          "est_seconds": "<masked>",
+          "est_seconds_range": "<masked>",
+          "method": "dealt hands / about 175k deals per CPU-second (measured on a heads-up 20bb Monte Carlo tree with postflop play, M3 Pro), x players / 2, threads at 55% efficiency, x speed_scale (this machine's measured speed against that model, theta tune; 1 untuned); rough: a third to three times",
+          "speed_scale": 1.0
+        }
+      },
+      "text": [
+        "Memory this program needs: 564 KB (30.0 KB tree + 533 KB lookup tables)",
+        "Tree: 30.0 KB, 4 decisions, 5 end nodes",
+        "\tPreflop: 28.0 KB, 4 decisions",
+        "\tFlop: 0 B, 0 decisions",
+        "\tTurn: 0 B, 0 decisions",
+        "\tRiver: 0 B, 0 decisions",
+        "\tEnd nodes: 2.02 KB",
+        "Lookup tables (shared by all runs of a process): 533 KB",
+        "\thand evaluator: 512 KB",
+        "\thand combinations: 21.5 KB",
+        "",
+        "HRC's estimate of the same tree, for reference:",
+        "Total Nodes: 4",
+        "Total Tree Size: 0.00GB",
+        "Preflop:",
+        "\t0.00GB, 4 nodes",
+        "Flop:",
+        "\t0.00GB, 0 nodes",
+        "Turn:",
+        "\t0.00GB, 0 nodes",
+        "River:",
+        "\t0.00GB, 0 nodes",
+        "",
+        "Equity Caches:",
+        "\t0.00GB",
+        "Time: about 2 s (1 to 6 s) for 1000000 hands on 4 threads (rough)"
+      ]
+    }
+  ]
+}

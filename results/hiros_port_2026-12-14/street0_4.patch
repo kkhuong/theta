@@ -1,0 +1,442 @@
+--- a/theta/crates/theta-upi/src/street0.rs	2026-12-14 18:08:44
++++ b/theta/crates/theta-upi/src/street0.rs	2026-12-14 16:26:47
+@@ -5,7 +5,8 @@
+ //! positive multiple of 25. Lanes `169..1325` of each strategy slot are a
+ //! model: those lanes are not written by an instruction read here, and a
+ //! later pass does not replay stack bytes a child return left in them.
+-//! Lanes `0..167` of `fold_class_mean` stay an exact divide.
++//! Lanes `0..167` of `fold_class_mean` are the unfused `vrcpps` step.
++//! Lane 168 is `vdivss`.
+ 
+ use theta_postflop::cards::{combo_cards, NUM_COMBOS};
+ 
+@@ -62,6 +63,9 @@
+ }
+ 
+ /// `dest[class[i]] += src[i]`, then divide by the class count.
++///
++/// Lanes `0..167` are `sum * (y + y - y * (count * y))` with
++/// `y = vrcpps(count)` (`0x1400b7919`). Lane 168 is `vdivss` (`0x1400b7ad5`).
+ pub fn fold_class_mean(src: &[f32]) -> [f32; CLASSES] {
+     let mut sums = [0f32; CLASSES];
+     let mut counts = [0f32; CLASSES];
+@@ -70,9 +74,11 @@
+         sums[class] += w;
+         counts[class] += 1.0;
+     }
+-    for i in 0..CLASSES {
+-        sums[i] /= counts[i];
++    for i in 0..CLASSES - 1 {
++        sums[i] = theta_postflop::rcp_unfused_scale(sums[i], counts[i]);
+     }
++    let last = CLASSES - 1;
++    sums[last] /= counts[last];
+     sums
+ }
+ 
+@@ -580,6 +586,128 @@
+         let sb = u32::from(b.pot[0]) + u32::from(b.pot[1]);
+         sb.cmp(&sa)
+     });
++}
++
++/// `0x1400311f0`. Clears `mask` on this node, then on each child.
++///
++/// Bits `0x2000004` after that clear stop the descent. A type-2 node whose
++/// street byte is 3 calls `0x1402ca500`; the worker `0x140031880` clears the
++/// same bits, so this walk does those stores in order.
++pub fn clear_lock_mask(node: &mut crate::preflop::PfNode, mask: u64) {
++    node.flags &= !mask;
++    if node.flags & 0x200_0004 != 0 {
++        return;
++    }
++    let n = usize::from(node.nchild);
++    if let Some(kids) = node.kids.as_mut() {
++        for child in kids.iter_mut().take(n) {
++            clear_lock_mask(child, mask);
++        }
++    }
++}
++
++/// `0x1400319c0`. A street byte above `limit` returns with no store and no
++/// children. A type of 0 or 1 clears bit 7 and sets bit 0, then calls
++/// `0x14013ed30`. A built street-0 node has neither bit 30 nor bit 31, so
++/// that call stores nothing. The walk then visits `nchild` children. The
++/// success `ret` does not clear `eax`. `0x1400c1a80` only prints the
++/// isomorphic-hands log and is not this store.
++pub fn lock_to_street(node: &mut crate::preflop::PfNode, limit: u8) {
++    if node.street > limit {
++        return;
++    }
++    if node.ty <= 1 {
++        node.flags = (node.flags & !0x80) | 1;
++    }
++    let n = usize::from(node.nchild);
++    if let Some(kids) = node.kids.as_mut() {
++        for child in kids.iter_mut().take(n) {
++            lock_to_street(child, limit);
++        }
++    }
++}
++
++/// `0x140041bd0` / `0x140041190` on a street-0 tree. `steps` are the tokens
++/// after `r:0`. An empty list locks this node. A type of 0 or 1 follows the
++/// child token. A type above 1 with steps left does not store. Lock clears
++/// bit 7 and sets bit 0, then calls `0x14013ed30`, which stores nothing when
++/// bits 30 and 31 are clear. Unlock is `andb $0x7e`.
++pub fn lock_line_steps(node: &mut crate::preflop::PfNode, steps: &[&str], lock: bool) -> bool {
++    if steps.is_empty() {
++        if lock {
++            node.flags = (node.flags & !0x80) | 1;
++        } else {
++            node.flags &= !0x81;
++        }
++        return true;
++    }
++    if node.ty > 1 {
++        return false;
++    }
++    let i = {
++        let Some(kids) = node.kids.as_ref() else {
++            return false;
++        };
++        let n = usize::from(node.nchild).min(kids.len());
++        let Some(i) = (0..n).find(|&i| child_token(node, &kids[i]) == steps[0]) else {
++            return false;
++        };
++        i
++    };
++    let child = &mut node.kids.as_mut().unwrap()[i];
++    lock_line_steps(child, &steps[1..], lock)
++}
++
++/// Street 0 of `set_equal_strats` (`0x14013e4dd` through `0x140029d90`).
++///
++/// A type 0 or 1 node with more than one child and a nonzero width stores
++/// `strategy_rows`. Type 1, or a last child `last_child_below` accepts, uses
++/// the lane-0 split. Bit 0 restores the row already stored (`0x140139180`).
++/// Bit 7 is the mask blend at `0x14013d790` and is not this store. A type-4
++/// node is not refilled; after its children it clears bit 3. A type-2 node
++/// with bit 2 set does not walk its children.
++pub fn refill_equal(node: &mut crate::preflop::PfNode) {
++    match node.ty {
++        0 | 1 => {
++            let n = usize::from(node.nchild);
++            let kids_ok = node.kids.as_ref().is_some_and(|kids| kids.len() >= n);
++            if n > 1 && node.width > 0 && kids_ok && node.flags & (1 | 0x80) == 0 {
++                let split = node.ty == 1
++                    || node
++                        .kids
++                        .as_ref()
++                        .and_then(|kids| kids.get(n - 1))
++                        .is_some_and(|child| last_child_below(node.ty, child.pot[0], child.pot[1]));
++                node.strat = strategy_rows(n, usize::from(node.width), split);
++            }
++            if let Some(kids) = node.kids.as_mut() {
++                for child in kids.iter_mut().take(n) {
++                    refill_equal(child);
++                }
++            }
++        }
++        2 => {
++            if node.flags & 4 != 0 {
++                return;
++            }
++            let n = usize::from(node.nchild);
++            if let Some(kids) = node.kids.as_mut() {
++                for child in kids.iter_mut().take(n) {
++                    refill_equal(child);
++                }
++            }
++        }
++        4 => {
++            let n = usize::from(node.nchild);
++            if let Some(kids) = node.kids.as_mut() {
++                for child in kids.iter_mut().take(n) {
++                    refill_equal(child);
++                }
++            }
++            node.flags &= !8;
++        }
++        _ => {}
++    }
+ }
+ 
+ fn init_strategy(node: &mut crate::preflop::PfNode) {
+@@ -719,6 +847,20 @@
+     g2: [f32; CLASSES],
+ }
+ 
++/// Type-4 return at `0x14012f0dd`. Lanes `0..167` store
++/// `rcp_unfused_scale(g1, g2)` and `g2 * player_mean`. Lane 168 stores
++/// `g1 / g2` and the same product (`vdivss` at `0x14012f2fe`).
++fn scale_type4_return(g1: &mut [f32; CLASSES], g2: &mut [f32; CLASSES], player_mean: &[f32; CLASSES]) {
++    let orig = *g2;
++    for i in 0..CLASSES - 1 {
++        g1[i] = theta_postflop::rcp_unfused_scale(g1[i], orig[i]);
++        g2[i] = orig[i] * player_mean[i];
++    }
++    let last = CLASSES - 1;
++    g1[last] /= orig[last];
++    g2[last] = orig[last] * player_mean[last];
++}
++
+ fn zero_tail_mean(prefix: &[f32]) -> [f32; CLASSES] {
+     let mut src = [0f32; NUM_COMBOS];
+     let n = prefix.len().min(CLASSES);
+@@ -774,6 +916,24 @@
+     Some(node)
+ }
+ 
++/// Mutable twin of `node_at`.
++pub fn node_at_mut<'a>(
++    root: &'a mut crate::preflop::PfNode,
++    steps: &[&str],
++) -> Option<&'a mut crate::preflop::PfNode> {
++    let mut node = root.kids.as_mut()?.first_mut()?;
++    for step in steps {
++        let token = *step;
++        let i = {
++            let kids = node.kids.as_ref()?;
++            let n = usize::from(node.nchild).min(kids.len());
++            (0..n).find(|&i| child_token(node, &kids[i]) == token)?
++        };
++        node = node.kids.as_mut()?.get_mut(i)?;
++    }
++    Some(node)
++}
++
+ fn walk(
+     node: &mut crate::preflop::PfNode,
+     fifth: &[f32; CLASSES],
+@@ -791,12 +951,17 @@
+         if child.ty == 4 {
+             return None;
+         }
+-        let fifth = if player == 0 {
+-            fold_class_mean(ip)
++        let (player_mean, fifth) = if player == 0 {
++            (fold_class_mean(oop), fold_class_mean(ip))
+         } else {
+-            fold_class_mean(oop)
++            (fold_class_mean(ip), fold_class_mean(oop))
+         };
+-        return walk(child, &fifth, oop, ip, player, step, plane);
++        let mut ret = walk(child, &fifth, oop, ip, player, step, plane)?;
++        // `0x14012f0dd`: group 1 takes the unfused `vrcpps` step on group 2
++        // for lanes `0..167`, and `vdivss` on lane 168. Group 2 is multiplied
++        // by the player class mean (`0x14012f107`, `0x14012f2f6`).
++        scale_type4_return(&mut ret.g1, &mut ret.g2, &player_mean);
++        return Some(ret);
+     }
+     if node.ty == 3 {
+         if node.street != 0 || node.flags & 0x1000 != 0 {
+@@ -814,7 +979,10 @@
+     if node.ty > 1 || node.street != 0 {
+         return None;
+     }
+-    const BLOCKED: u64 = 1 | 0x80 | 0x1000 | 0x2000 | 0x8000 | 0x4000_0000 | 0x8000_0000;
++    // Bit 0 is tested after the children (`andl $1` at `0x14012fe7f`).
++    // Clear jumps to the smoother. Set takes `0x14013d6c0`, `0x140139180`,
++    // and `0x14013d6e0`, which put the entry rows back.
++    const BLOCKED: u64 = 0x80 | 0x1000 | 0x2000 | 0x8000 | 0x4000_0000 | 0x8000_0000;
+     if node.flags & BLOCKED != 0 {
+         return None;
+     }
+@@ -855,7 +1023,7 @@
+         child_g1.extend_from_slice(&ret.g1);
+         child_g2.extend_from_slice(&ret.g2);
+     }
+-    if acting && n > 1 {
++    if acting && n > 1 && node.flags & 1 == 0 {
+         if strat.len() < 2 * CLASSES {
+             return None;
+         }
+@@ -915,11 +1083,72 @@
+         let mut src = vec![0f32; NUM_COMBOS];
+         src[hand("AsAh")] = 1.0;
+         let mean = fold_class_mean(&src);
+-        assert_eq!(mean[0], 1.0 / 6.0);
++        let scaled = theta_postflop::rcp_unfused_scale(1.0, 6.0);
++        assert_eq!(mean[0].to_bits(), scaled.to_bits());
++        assert_ne!(mean[0].to_bits(), (1.0f32 / 6.0).to_bits());
+         assert!(mean[1..].iter().all(|&v| v == 0.0));
++        let mut deuces = vec![0f32; NUM_COMBOS];
++        deuces[hand("2s2h")] = 1.0;
++        let pair = fold_class_mean(&deuces);
++        assert_eq!(pio_class(hand("2s2h")), 168);
++        assert_eq!(pair[168].to_bits(), (1.0f32 / 6.0).to_bits());
++        assert!(pair[..168].iter().all(|&v| v == 0.0));
+     }
+ 
+     #[test]
++    fn type4_return_scales_the_child_groups() {
++        let mut g1 = [0f32; CLASSES];
++        let mut g2 = [0f32; CLASSES];
++        let mut mean = [0f32; CLASSES];
++        g1[0] = 3.0;
++        g2[0] = 6.0;
++        mean[0] = 0.5;
++        g1[168] = 3.0;
++        g2[168] = 6.0;
++        mean[168] = 0.5;
++        scale_type4_return(&mut g1, &mut g2, &mean);
++        assert_eq!(g1[0].to_bits(), theta_postflop::rcp_unfused_scale(3.0, 6.0).to_bits());
++        assert_ne!(g1[0].to_bits(), (3.0f32 / 6.0).to_bits());
++        assert_eq!(g2[0], 3.0);
++        assert_eq!(g1[168].to_bits(), (3.0f32 / 6.0).to_bits());
++        assert_eq!(g2[168], 3.0);
++
++        let mut root = crate::preflop::alloc_type4([50, 100, 0, 0, 0, 0, 0, 0, 0]);
++        let mut child = crate::preflop::alloc_type4([50, 100, 0, 0, 0, 0, 0, 0, 0]);
++        child.ty = 3;
++        child.nchild = 0;
++        child.width = 0;
++        root.kids = Some(vec![child]);
++        let ones_range = vec![1f32; NUM_COMBOS];
++        let plane = vec![[0f64; CLASSES]; CLASSES];
++        let player_mean = fold_class_mean(&ones_range);
++        let fifth = fold_class_mean(&ones_range);
++        let ones = [1f32; CLASSES];
++        let (_arg3, arg4) = matchup_products(&ones, &fifth, &plane);
++        assert_ne!(arg4[0], 0.0);
++        assert_ne!(arg4[168], 0.0);
++        let g1_before = terminal_unequal(0, 50, 100, 0, 0, &arg4);
++        let ret = walk(
++            &mut root,
++            &[0.0; CLASSES],
++            &ones_range,
++            &ones_range,
++            0,
++            0.2,
++            &plane,
++        )
++        .unwrap();
++        assert_ne!(player_mean[0].to_bits(), 1.0f32.to_bits());
++        assert_eq!(ret.g2[0].to_bits(), (arg4[0] * player_mean[0]).to_bits());
++        assert_eq!(
++            ret.g1[0].to_bits(),
++            theta_postflop::rcp_unfused_scale(g1_before[0], arg4[0]).to_bits()
++        );
++        assert_eq!(ret.g1[168].to_bits(), (g1_before[168] / arg4[168]).to_bits());
++        assert_eq!(ret.g2[168].to_bits(), (arg4[168] * player_mean[168]).to_bits());
++    }
++
++    #[test]
+     fn card_removal_of_six_aces_counts_the_kings() {
+         let mut dotted = [0f32; CLASSES];
+         dotted[0] = 1.0;
+@@ -1122,7 +1351,9 @@
+         let plane = derived_plane(&raw).unwrap();
+         let ones_range = vec![1f32; NUM_COMBOS];
+         let mean = fold_class_mean(&ones_range);
+-        assert!(mean.iter().all(|&v| v == 1.0));
++        assert_eq!(mean[0].to_bits(), theta_postflop::rcp_unfused_scale(6.0, 6.0).to_bits());
++        assert_ne!(mean[0].to_bits(), 1.0f32.to_bits());
++        assert_eq!(mean[168], 1.0);
+         let ones = [1f32; CLASSES];
+         let (arg3, arg4) = matchup_products(&ones, &ones, &plane);
+         assert_eq!(arg4[0], 7350.0);
+@@ -1217,7 +1448,9 @@
+         let plane = derived_plane(&raw).unwrap();
+         let ones_range = vec![1f32; NUM_COMBOS];
+         let mean = fold_class_mean(&ones_range);
+-        assert!(mean.iter().all(|&v| v == 1.0));
++        assert_eq!(mean[0].to_bits(), theta_postflop::rcp_unfused_scale(6.0, 6.0).to_bits());
++        assert_ne!(mean[0].to_bits(), 1.0f32.to_bits());
++        assert_eq!(mean[168], 1.0);
+         let ones = [1f32; CLASSES];
+         let (arg3, arg4) = matchup_products(&ones, &ones, &plane);
+         let call_g1 = terminal_equal(100, 0, 0, &arg3, &arg4);
+@@ -1517,5 +1750,91 @@
+         finish_street0(&mut off, 2);
+         assert_eq!(off.flags & 0x2000, 0);
+         assert_eq!(off.flags & 0x20, 0x20);
++    }
++
++    /// Bit 0 is tested after the children. The set edge does not run the
++    /// smoother, and the three copies leave the entry rows. Bit 7 still
++    /// returns before that walk.
++    #[test]
++    fn locked_decision_keeps_the_entry_rows() {
++        let Some(plane) = load_plane() else {
++            return;
++        };
++        let mut schematic = crate::preflop::alloc_type4([50, 100, 0, 0, 0, 0, 0, 0, 0]);
++        assert_eq!(crate::preflop::insert(&mut schematic, &[100], 400), 0);
++        let build = |schematic: &crate::preflop::PfNode| {
++            let mut root = crate::preflop::alloc_type4([50, 100, 0, 0, 0, 0, 0, 0, 0]);
++            crate::preflop::clone_schematic(&mut root, schematic);
++            finish_street0(&mut root, 0);
++            root
++        };
++        let ones = vec![1f32; NUM_COMBOS];
++        let mut locked = Street0Tree {
++            root: build(&schematic),
++            oop: ones.clone(),
++            ip: ones.clone(),
++            iter: 0,
++            step: 0.0,
++        };
++        let init = locked.root.kids.as_ref().unwrap()[0].strat.clone();
++        locked.root.kids.as_mut().unwrap()[0].flags |= 0x80;
++        assert!(super::walk(
++            &mut locked.root,
++            &[0.0; CLASSES],
++            &locked.oop,
++            &locked.ip,
++            0,
++            0.2,
++            &plane
++        )
++        .is_none());
++        assert_eq!(locked.root.kids.as_ref().unwrap()[0].strat, init);
++
++        locked.root.kids.as_mut().unwrap()[0].flags = 1;
++        assert!(super::walk(
++            &mut locked.root,
++            &[0.0; CLASSES],
++            &locked.oop,
++            &locked.ip,
++            0,
++            0.2,
++            &plane
++        )
++        .is_some());
++        assert_eq!(locked.root.kids.as_ref().unwrap()[0].strat, init);
++        assert!(super::walk(
++            &mut locked.root,
++            &[0.0; CLASSES],
++            &locked.oop,
++            &locked.ip,
++            1,
++            0.2,
++            &plane
++        )
++        .is_some());
++        assert_eq!(locked.root.kids.as_ref().unwrap()[0].strat, init);
++
++        let mut open = Street0Tree {
++            root: build(&schematic),
++            oop: ones.clone(),
++            ip: ones,
++            iter: 0,
++            step: 0.0,
++        };
++        assert!(super::walk(&mut open.root, &[0.0; CLASSES], &open.oop, &open.ip, 0, 0.2, &plane).is_some());
++        let moved = open.root.kids.as_ref().unwrap()[0].strat.clone();
++        assert_ne!(moved, init);
++        locked.root.kids.as_mut().unwrap()[0].flags &= !1;
++        assert!(super::walk(
++            &mut locked.root,
++            &[0.0; CLASSES],
++            &locked.oop,
++            &locked.ip,
++            0,
++            0.2,
++            &plane
++        )
++        .is_some());
++        assert_eq!(locked.root.kids.as_ref().unwrap()[0].strat, moved);
+     }
+ }

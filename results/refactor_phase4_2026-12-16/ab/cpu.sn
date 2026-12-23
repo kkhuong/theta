@@ -1,0 +1,20 @@
+# CPU time (user + sys) medians per case, old (main) vs new (phase 4), every repeat of both rounds; concurrent
+# cases: the sum of the processes of a round. Wall time moves with the other agents' load, CPU much less.
+import csv, statistics as st
+def load(who):
+    out = {}
+    for r in (1, 2):
+        per = {}
+        for x in csv.DictReader(open(f"{who}_{r}/runs.tsv"), delimiter="\t"):
+            if x["proc"] not in ("0",) and x["case"].startswith("conc"):
+                continue
+            per.setdefault((x["case"], x["rep"]), []).append(float(x["cpu_s"]))
+        for (case, _), v in per.items():
+            out.setdefault(case, []).append(sum(v))
+    return out
+o, n = load("old"), load("new")
+print("| case | main CPU s | phase 4 CPU s | CPU |")
+print("|---|---|---|---|")
+for c in o:
+    a, b = st.median(o[c]), st.median(n[c])
+    print(f"| {c} | {a:.3f} | {b:.3f} | {100 * (b / a - 1):+.1f} % |" if a > 0 else f"| {c} | {a:.3f} | {b:.3f} | - |")

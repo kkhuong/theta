@@ -1,0 +1,8 @@
+[package]
+name = "pfcheck"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+postflop-solver = { path = "../../../vendor/postflop-solver", default-features = false, features = ["rayon"] }
+[profile.release]
+codegen-units = 16

@@ -1,0 +1,60 @@
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1621:19
+     |
+1621 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1631:19
+     |
+1629 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1630 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1631 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1643 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1665:15
+     |
+1665 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:282:15
+    |
+282 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib) generated 4 warnings
+   Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
+   Compiling theta-api v0.1.0 (/opt/theta/crates/theta-api)
+   Compiling theta-cli v0.1.0 (/opt/theta/crates/theta-cli)
+    Finished `fast-test` profile [optimized] target(s) in 23.77s
+     Running tests/golden_api.rs (/root/tgt/fast-test/build/theta-api/6b4b07141d7581c9/out/golden_api-6b4b07141d7581c9)
+
+running 1 test
+test api_golden has been running for over 60 seconds
+test api_golden ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 103.85s
+
+     Running tests/reference.rs (/root/tgt/fast-test/build/theta-api/1482a048c566bb9c/out/reference-1482a048c566bb9c)
+
+running 2 tests
+test operations_md_is_up_to_date ... ok
+test every_operation_has_a_section ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/golden_cli.rs (/root/tgt/fast-test/build/theta-cli/f564153f67f892d0/out/golden_cli-f564153f67f892d0)
+
+running 1 test
+test cli_golden ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.18s
+

@@ -1,0 +1,43 @@
+theta
+theta is licensed under the GNU Affero General Public License v3.0 or later (LICENSE).
+
+This file lists third-party work that theta's source contains or is built on. The outside projects are kept as
+read-only clones under vendor/ (git-ignored, never shipped). theta's policy (CLAUDE.md): ideas are re-implemented in
+theta's own design and credited; code is copied only where it fits theta's layout cleanly, and every copied file
+names its source path, commit and licence in its header and is listed here.
+
+-------------------------------------------------------------------------------
+postflop-solver
+  https://github.com/b-inary/postflop-solver, rev 9d1509f, by Wataru Inariba
+  Licence: GNU Affero General Public License v3.0 or later
+  Code: techniques and code adapted into the postflop kernel (compressed storage, isomorphic chance nodes,
+  bunching, sorted-strength showdown, the restructured DCFR walk). Files with credit headers:
+    crates/theta-postflop/src/fast.rs, kernel.rs, solver.rs, tree.rs,
+    crates/theta-postflop/src/multiway/solver.rs, multiway/tree.rs,
+    crates/theta-cards/src/bunching.rs, crates/theta-api/src/postflop.rs,
+    crates/theta-check (comparison harness).
+
+-------------------------------------------------------------------------------
+robopoker
+  https://github.com/krukah/robopoker
+  Licence: MIT
+  Ideas only (MCCFR, card abstraction); no code copied.
+
+-------------------------------------------------------------------------------
+GTOpen
+  https://github.com/MatthewPDingle/GTOpen, at 37c699d07 (v1.55.4; vendor/GTOpen holds 24a4c3758, v1.49.0), by MatthewPDingle
+  Licence: Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
+  Ideas re-implemented in theta's design (credited in the file headers and in results/gtopen_2026-12-14,
+  results/gtopen2_2026-12-16, results/gtopen3_2026-12-17, results/gtopen_port_2026-12-20 and results/practice_2026-12-22). Copied code: none.
+
+-------------------------------------------------------------------------------
+DirectX Shader Compiler (DXC), Microsoft
+  https://github.com/microsoft/DirectXShaderCompiler, release v1.8.2502 (dxc_2025_02_20.zip)
+  Not in theta's repository. scripts/setup.ps1 (Windows) downloads Microsoft's release archive, checks its SHA-256 and
+  the DLLs', and copies dxcompiler.dll and dxil.dll next to the built programs with DXC's licence files
+  (dxc-LICENSE-MS.txt, dxc-LICENSE-MIT.txt, dxc-LICENSE-LLVM.txt): wgpu's DX12 backend needs them to compile the
+  portable GPU kernel (docs/PLATFORMS.md, "Setup").
+  Licences: dxcompiler.dll, LLVM Release License (University of Illinois/NCSA) and MIT; dxil.dll, Microsoft's
+  licence (LICENSE-MS.txt), whose "Distributable Code" section allows distributing it with an application that adds
+  significant functionality, under the conditions listed there. A theta package that bundles the two DLLs must ship
+  those licence files with them.

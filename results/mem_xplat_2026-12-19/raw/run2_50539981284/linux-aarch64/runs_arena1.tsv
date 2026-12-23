@@ -1,0 +1,7 @@
+label	os	arch	cores	spot	storage	status	iterations	threads	estimate_bytes	peak_bytes	peak_over_estimate	estimate_only_peak_bytes	wall_s	solve_s	exploitability_pct	theta_total_bytes	theta_available_bytes	os_available_bytes	os_available_source	os_available_after_bytes
+linux-aarch64-arena1	Linux	aarch64	4	river	compact	ok	100	4	14288886	30892032	2.162	22499328	0.040	0.031	0.3095	16715808768	15492984832	15492784128	free -b available	15492771840
+linux-aarch64-arena1	Linux	aarch64	4	river	f32	ok	100	4	14467066	32403456	2.2398	22499328	0.032	0.023	0.3324	16715808768	15490748416	15490543616	free -b available	15490547712
+linux-aarch64-arena1	Linux	aarch64	4	turn	compact	ok	20	4	56939066	84332544	1.4811	22499328	1.793	1.64	27.0305	16715808768	15477567488	15477366784	free -b available	15477567488
+linux-aarch64-arena1	Linux	aarch64	4	turn	f32	ok	20	4	210331146	235667456	1.1205	22368256	1.426	1.255	10.6063	16715808768	15738785792	15738785792	free -b available	15738785792
+linux-aarch64-arena1	Linux	aarch64	4	flop_small	compact	ok	4	4	426720576	459157504	1.076	24526848	8.354	6.071	104.1377	16715808768	15694249984	15694049280	free -b available	15694249984
+linux-aarch64-arena1	Linux	aarch64	4	flop_small	f32	ok	4	4	2581594112	2615627776	1.0132	24526848	7.923	5.467	124.5757	16715808768	15714873344	15714672640	free -b available	15714873344
