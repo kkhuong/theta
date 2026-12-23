@@ -1769,12 +1769,23 @@ fn combine_totals(children: &[WeightedEv], check: Outweigh) -> Result<WeightedEv
             Outweigh::Loose(fraction) => excess > 1e-5 + fraction * first.weight.abs() || negative,
             Outweigh::Off => false,
         };
-        ensure!(!broken, "children outweigh the node: {weight} > {}", first.weight);
+        ensure!(
+            !broken,
+            "children outweigh the node: {weight} > {}",
+            first.weight
+        );
     } else {
         sum += first.ev * (first.weight - weight);
         weight = first.weight;
     }
-    Ok(if weight > EPS { WeightedEv { ev: sum / weight, weight } } else { WeightedEv::NONE })
+    Ok(if weight > EPS {
+        WeightedEv {
+            ev: sum / weight,
+            weight,
+        }
+    } else {
+        WeightedEv::NONE
+    })
 }
 
 impl EquityModel {
@@ -2928,7 +2939,8 @@ mod outweigh_tests {
     #[test]
     fn bunched_totals_allow_the_loose_excess() {
         use crate::tree::{SimpleRules, Sizings};
-        let mut setup = HandSetup::new(vec![250_000; 6], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+        let mut setup =
+            HandSetup::new(vec![250_000; 6], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
         setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
         let rules = TreeRules::Simple(SimpleRules {
             sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
@@ -2936,7 +2948,8 @@ mod outweigh_tests {
         });
         let model = EquityModel::ChipEv { rake: None };
         let algorithm = AlgorithmKind::CfrPlus { seed: 1 };
-        let mut s = Solver::with_rules(setup, model, 3, algorithm, &rules, CheckRules::app(false)).unwrap();
+        let mut s =
+            Solver::with_rules(setup, model, 3, algorithm, &rules, CheckRules::app(false)).unwrap();
         s.set_bunching(Bunching::Folded).unwrap();
         s.iterate(40).unwrap();
         for p in 0..6 {
