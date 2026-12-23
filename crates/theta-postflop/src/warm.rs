@@ -8,6 +8,10 @@
 //! Measured, it does not pay (0.72-1.26x a cold solve's time through `postflop_solve`, median 1.03x): no solve calls
 //! it; it stays for tree edits and further warm-start experiments (`examples/warm_bench.rs`).
 //!
+//! [`carry`] is the other use, measured to pay (results/warm_resolve_2026-12-22, after GTOpen 1.62): the re-solve of
+//! an edited spot (stacks, bet sizes) starts from the regrets of the solve it replaces; [`edit_refusal`] says where it
+//! may (theta-study's `postflop_solve` under the same handle).
+//!
 //! The mapping (regret transfer, Brown & Sandholm AAAI 2014; [`Method::Strategy`] is their strategy-based warm start,
 //! "Strategy-based warm starting for regret minimization in games", AAAI 2016):
 //! - The two trees are walked together. A fine decision has a coarse counterpart when the actions on its path map to
@@ -327,6 +331,9 @@ struct Ctx<'a> {
     split: bool,
     strategy: bool,
     as_regrets: bool,
+    /// [`carry`]: a shared coarse action's share scales only the positive regrets (what speaks for it), and the
+    /// numbers below it are not scaled (GTOpen 1.62's edit head start).
+    pos_share: bool,
 }
 
 /// Decisions in `n`'s subtree (the cold part's count).
@@ -389,8 +396,14 @@ fn walk(fine: &mut Node, coarse: Option<&Node>, sc: Scales, ctx: &Ctx, depth: us
                 let share = if ctx.split { 1.0 / group[j] as f32 } else { 1.0 };
                 shares[i] = share;
                 let (kr, ks) = (share * sc.reg[p], share * sc.sum[p]);
-                for (d, &x) in r[i * n..(i + 1) * n].iter_mut().zip(&src_r[j * n..(j + 1) * n]) {
-                    *d = x * kr;
+                if ctx.pos_share {
+                    for (d, &x) in r[i * n..(i + 1) * n].iter_mut().zip(&src_r[j * n..(j + 1) * n]) {
+                        *d = x * if x > 0.0 { kr } else { sc.reg[p] };
+                    }
+                } else {
+                    for (d, &x) in r[i * n..(i + 1) * n].iter_mut().zip(&src_r[j * n..(j + 1) * n]) {
+                        *d = x * kr;
+                    }
                 }
                 if let (Some(s), Some(src)) = (s.as_mut(), src_s.as_ref()) {
                     for (d, &x) in s[i * n..(i + 1) * n].iter_mut().zip(&src[j * n..(j + 1) * n]) {
@@ -411,7 +424,7 @@ fn walk(fine: &mut Node, coarse: Option<&Node>, sc: Scales, ctx: &Ctx, depth: us
                 .iter()
                 .map(|&share| {
                     let mut c = sc;
-                    if share > 0.0 && share < 1.0 {
+                    if share > 0.0 && share < 1.0 && !ctx.pos_share {
                         c.reg[o] *= share;
                         c.sum[p] *= share;
                     }
@@ -561,6 +574,7 @@ fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbo
         split: opts.split,
         strategy,
         as_regrets,
+        pos_share: false,
     };
     if strategy {
         // The mapped answer as the regrets (scales 1: a strategy is not weighted by reach), then one iteration at the
@@ -586,6 +600,108 @@ fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbo
         actions_cold: get(&counts.cold),
         entries: get(&counts.entries),
         iteration: fine.iteration,
+    })
+}
+
+/// The DCFR clock a re-solve of an edited spot starts at (GTOpen 1.62's `WARM_CLOCK`).
+pub const EDIT_CLOCK: u32 = 20;
+
+/// The new spot's stack-to-pot ratio as a share of the old one's that a head start accepts (GTOpen 1.62's
+/// `DEPTH_REACH`: a much shallower tree solves so fast that the head start costs what it saves; a much deeper one
+/// plays too differently).
+pub const EDIT_DEPTH_REACH: std::ops::RangeInclusive<f64> = 2.0 / 3.0..=2.0;
+
+/// Why the solved `old` game is no head start for the edited `new` one (None: [`carry`] may run). Measured in
+/// results/warm_resolve_2026-12-22 for f32 DCFR trees with stack and bet-size edits in chip EV (ICM measured and
+/// refused: no reliable gain). Another rake and anything else is refused, so a head start never runs where it was not measured: an
+/// unsolved or barely solved old game (fewer than [`EDIT_CLOCK`] iterations), another board, other ranges, a
+/// nodelock or a trusted read on the old game (its regrets answer a locked game), tournament payoffs or bunching on
+/// either, 16-bit or compact storage, another or a last-iterate kernel, a new game already iterated, or a
+/// stack-to-pot ratio outside [`EDIT_DEPTH_REACH`] of the old one.
+pub fn edit_refusal(old: &Game, new: &Game) -> Option<String> {
+    let spr = |g: &Game| g.cfg.eff_stack / g.cfg.pot;
+    let ko = old.kernel_options();
+    let why = if old.iteration < EDIT_CLOCK {
+        "the old spot was barely solved"
+    } else if new.iteration != 0 {
+        "the new spot has started solving"
+    } else if old.cfg.board != new.cfg.board {
+        "another board"
+    } else if old.t.hands != new.t.hands || old.t.weights != new.t.weights {
+        "other ranges"
+    } else if !old.strategy_locks().is_empty() || old.trust().is_some() {
+        "the old spot has nodelocks or a trusted read"
+    } else if old.payoff.is_some() || new.payoff.is_some() {
+        // ICM / tournament payoffs: measured, no gain on half the stack edits (1.00-1.08x the cold iterations)
+        "tournament payoffs (measured: no reliable gain)"
+    } else if old.bunching().is_some() || new.bunching().is_some() {
+        "bunching (not measured)"
+    } else if old.rake_fraction != new.rake_fraction || old.rake_cap != new.rake_cap || old.rake_folds != new.rake_folds {
+        "another rake (not measured)"
+    } else if ko != new.kernel_options() || ko != crate::kernel::KernelOptions::default() {
+        "not the default DCFR kernel on both"
+    } else if old.is_compressed() || new.is_compressed() || old.is_compact() || new.is_compact() {
+        "not f32 storage on both (16-bit and compact were not measured)"
+    } else if !(old.cfg.pot > 0.0 && new.cfg.pot > 0.0 && EDIT_DEPTH_REACH.contains(&(spr(new) / spr(old).max(1e-9)))) {
+        "the stack-to-pot ratio moved too far"
+    } else {
+        return None;
+    };
+    Some(why.to_string())
+}
+
+/// A head start for the re-solve of an edited spot (GTOpen 1.62, `warm.rs` `carry_regrets`; results/warm_resolve_2026-12-22):
+/// `old` is the solved spot before the edit, `new` the edited one, built and not iterated yet. The same board and
+/// ranges; the pot, the stacks and the bet sizes may differ. The trees are walked together as in [`transfer`]
+/// (fold / check / call alike, all-in with all-in, a bet with the nearest size); only the regrets are carried, in
+/// the pot's units (scaled by `new` pot / `old` pot), new sizes that start from one old size share its positive
+/// regret; no strategy sums (the average starts empty); the DCFR clock starts at `clock`.
+pub fn carry(old: &mut Game, new: &mut Game, clock: u32) -> Result<WarmReport, String> {
+    if new.iteration != 0 {
+        return Err("a head start needs a game that has not iterated yet".into());
+    }
+    if old.iteration == 0 {
+        return Err("the old game has not been solved".into());
+    }
+    if old.cfg.board != new.cfg.board {
+        return Err("the two games are of different boards".into());
+    }
+    if old.t.hands != new.t.hands || old.t.weights != new.t.weights {
+        return Err("the two games have different ranges".into());
+    }
+    if !(old.cfg.pot > 0.0 && new.cfg.pot > 0.0) {
+        return Err("a pot is not positive".into());
+    }
+    old.unshare_rivers();
+    new.unshare_rivers();
+    old.unpark_last_iterate();
+    new.unpark_last_iterate();
+    if old.is_isomorphic() && !new.is_isomorphic() {
+        old.expand_isomorphic();
+    }
+    let unit = (new.cfg.pot / old.cfg.pot) as f32;
+    let counts = Counts::default();
+    let ctx = Ctx {
+        hands: [new.t.hands[0].len(), new.t.hands[1].len()],
+        eff: [new.cfg.eff_stack, old.cfg.eff_stack],
+        sums: false,
+        counts: &counts,
+        split: true,
+        strategy: false,
+        as_regrets: false,
+        pos_share: true,
+    };
+    walk(&mut new.root, Some(&old.root), Scales { reg: [unit; 2], sum: [0.0; 2] }, &ctx, 0);
+    new.iteration = clock;
+    let get = |x: &AtomicU64| x.load(Ordering::Relaxed);
+    Ok(WarmReport {
+        decisions: get(&counts.decisions),
+        mapped: get(&counts.mapped),
+        actions_same: get(&counts.same),
+        actions_near: get(&counts.near),
+        actions_cold: get(&counts.cold),
+        entries: get(&counts.entries),
+        iteration: new.iteration,
     })
 }
 
