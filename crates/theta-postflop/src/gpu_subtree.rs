@@ -22,8 +22,8 @@
 //! value row per unit root and top node: bounded by the batch of units, not by the tree's rows.
 //!
 //! Same rules as the CPU walk, so the answers agree with it to f32 noise (`tests::subtree_matches_the_cpu_kernel*`):
-//! a node that is not the traverser's decision and that no opponent hand reaches is worth 0 and is not walked (no
-//! update below it); regret matching `max(R, 0) / sum`, uniform if none; DCFR `R = R * (R > 0 ? pos : neg) + (c - v)`,
+//! a node that is not the traverser's decision and that no opponent hand reaches is worth 0, and is not walked (no
+//! update below it) when the traverser does not reach it either; regret matching `max(R, 0) / sum`, uniform if none; DCFR `R = R * (R > 0 ? pos : neg) + (c - v)`,
 //! `S = S * gamma + reach * s`; DCFR+ last iterate `R = max(R * pos + (c - v), 0)`. f32 (the CPU's terminal sums are
 //! f64): compiled with fast math off. Kept beside `crate::gpu` (the reference); used only where measured faster.
 //!
@@ -536,8 +536,9 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
     uint kind = vn.kp & 15u;
     bool travdec = kind == ACTION && ((vn.kp >> 8) & 15u) == c.t;
     // A node that is not the traverser's decision and that no opponent hand reaches is worth 0 (a terminal needs no
-    // check: no opponent reach gives a total of 0 and the CPU's zeros).
-    if (!travdec && kind < FOLD && !any_reach(c, ro)) return zero_row();
+    // check: no opponent reach gives a total of 0 and the CPU's zeros). It is still walked while the traverser reaches
+    // it: its decisions below learn (the CPU's `fast::zero_opponent`, results/b200_stall_2026-12-23).
+    if (!travdec && kind < FOLD && !any_reach(c, ro) && !any_reach(c, rt)) return zero_row();
     if (c.top && v != c.s0 && (vn.kp & 0x1000u)) {
         // A unit root in the top walk: its value row, prefetched into the sweep rows (`walk`) when it fits.
         uint li = vn.aux;
@@ -781,7 +782,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
         ro.x[q] = h < c.no ? weights[c.ooff + h] : 0.0f;
     }
     // A unit: the reaches along the path from the root (the CPU's rule: a node above that is not the traverser's
-    // decision and that no opponent hand reaches stops the walk, and the unit is worth 0).
+    // decision and that neither player reaches stops the walk, and the unit is worth 0).
     bool cut = false;
     if (!c.top && du > 0) {
         uint path[DMAX];
@@ -792,7 +793,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
             GNode an = nodes[path[i]];
             uint ak = an.kp & 15u;
             bool atrav = ak == ACTION && ((an.kp >> 8) & 15u) == c.t;
-            if (!atrav && !any_reach(c, ro)) { cut = true; break; }
+            if (!atrav && !any_reach(c, ro) && !any_reach(c, rt)) { cut = true; break; }
             GNode cn = nodes[path[i + 1]];
             uint e = cn.de >> 16;
             if (ak == ACTION) {

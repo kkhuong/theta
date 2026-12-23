@@ -18,7 +18,7 @@
 use rayon::prelude::*;
 
 use super::super::rnr::Alt;
-use super::{average_into, average_of, chance_sum, fold_terminal, regret_match_into, showdown_terminal, Buf, Discount, Pay, Tables};
+use super::{average_into, average_of, chance_sum, fold_terminal, no_reach, regret_match_into, showdown_terminal, Buf, Discount, Pay, Tables};
 use crate::tree::Node;
 
 /// The opponent reach of `trav` at a terminal: the two blocks summed (`k = 2`) or the one.
@@ -91,8 +91,10 @@ fn current(a: &crate::tree::ActionNode, n: usize, with_lock: bool) -> Buf {
 /// holds the read's reach, then the free villain's.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero: usize, reach_t: &[f32], reach_o: &[f32], d: Discount, pay: Pay<'_>, out: &mut [f32]) {
+    // Worth 0 without opponent reach, but walked on while we reach it ourselves: our decisions below still learn
+    // (`fast::zero_opponent`, results/b200_stall_2026-12-23).
     let pruned = !matches!(node, Node::Action(a) if a.player == hero);
-    if pruned && reach_o.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+    if pruned && no_reach(reach_o) && no_reach(reach_t) {
         out.fill(0.0);
         return;
     }
@@ -219,8 +221,9 @@ fn learn(regrets: &mut [f32], strat_sum: &mut [f32], mask: Option<&[bool]>, cfv:
 /// his decisions; the hero plays the game's current strategy.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villain: usize, reach_t: &[f32], reach_o: &[f32], d: Discount, pay: Pay<'_>, out: &mut [f32]) {
+    // As `hero_walk`: walked on while we reach it ourselves (results/b200_stall_2026-12-23).
     let pruned = !matches!(node, Node::Action(a) if a.player == villain);
-    if pruned && reach_o.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+    if pruned && no_reach(reach_o) && no_reach(reach_t) {
         out.fill(0.0);
         return;
     }
