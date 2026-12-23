@@ -1760,6 +1760,8 @@ fn chance_rows_sum(g: &Tables, trav: usize, ch: &crate::tree::ChanceNode, rows: 
 /// (`fast::walk`, the discounts of that iteration) or the last-iterate mode (`variants::walk_last_iterate`: the game's
 /// kernel options, no pruning), exactly as `iterate` walks that subtree; terminals pay as the game's (chips with
 /// rake or its payoff table).
+// Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
+#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
 pub(crate) struct UnitWalker {
     payoff: Option<std::sync::Arc<crate::payoff::TerminalTable>>,
     rake: Rake,
@@ -1768,6 +1770,8 @@ pub(crate) struct UnitWalker {
     li: Option<crate::kernel::Kernel>,
 }
 
+// Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
+#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
 impl UnitWalker {
     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
@@ -1804,6 +1808,8 @@ struct Discount {
 
 /// DCFR's discounts of iteration `t` (1-based): positive regrets, negative regrets, strategy sums (the GPU split's top
 /// walk, `crate::gpu_split`, applies them as `fast::walk` does).
+// Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
+#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
 pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
     let d = Discount::at(t);
     (d.pos, d.neg, d.strat)
