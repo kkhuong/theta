@@ -111,6 +111,11 @@ fn refuses_a_file_name_that_is_a_path() {
 }
 
 const KEY: &str = "4444444444444444444444444444444444444444444444444444444444444444";
+const OLD_KEY: &str = "5555555555555555555555555555555555555555555555555555555555555555";
+
+fn public() -> String {
+    theta_update::code::public_key_of(KEY).unwrap()
+}
 
 struct Shop {
     temp: Temp,
@@ -128,7 +133,7 @@ fn shop(name: &str, version: u64) -> Shop {
     clone(&github, &author);
     write(
         &author.join("release.json"),
-        &serde_json::json!({"versionUrl": "https://example.test/pie-rs-version.txt", "versionRepo": text(&public), "versionKey": KEY}).to_string(),
+        &serde_json::json!({"versionUrl": "https://example.test/pie-rs-version.txt", "versionRepo": text(&public), "legacyVersionFile": "pie-rs-version-old.txt", "legacyVersionKey": OLD_KEY}).to_string(),
     );
     write(&author.join("version.txt"), &format!("{version}\n"));
     std::fs::create_dir_all(author.join(".githooks")).unwrap();
@@ -159,12 +164,14 @@ impl Shop {
                 self.online()
             },
             step: &mut |s| steps.push(s.to_string()),
+            signing_key: KEY,
+            public_key: &public(),
         })
     }
 
     fn published(&self) -> theta_update::Release {
         match self.online().unwrap() {
-            Fetched::Text(text) => open(&text, KEY).expect("opens with the key"),
+            Fetched::Text(text) => open(&text, &public()).expect("signed with the key"),
             Fetched::Missing => panic!("nothing published"),
         }
     }
@@ -188,12 +195,17 @@ fn ship_commits_pushes_and_then_publishes_a_version_higher_than_the_last() {
     assert_eq!((published.version, published.title.as_str()), (2, "Bounties in the replayer"));
     assert!(published.at.ends_with('Z') && published.at.len() == 24, "{}", published.at);
     assert_eq!(sh(&shop.public, &["rev-list", "--count", "main"]), "1");
+    // TRANSITION (until 2027-03-31): the old sealed file is written next to it for old installs,
+    // and the new program refuses it.
+    let old = sh(&shop.public, &["show", "main:pie-rs-version-old.txt"]);
+    assert!(!old.is_empty() && !old.starts_with("theta1."));
+    assert_eq!(open(&old, &public()), None);
 
     // An install sees it and pulls it.
     let install = shop.temp.path("install");
     sh(&shop.temp.0, &["clone", "--quiet", text(&shop.github), text(&install)]);
     sh(&install, &["reset", "--quiet", "--hard", "HEAD~1"]);
-    let mut updater = Updater::new(&install, "x", KEY);
+    let mut updater = Updater::new(&install, "x", public());
     updater.fetch = Box::new({
         let public = shop.public.clone();
         move |_| Ok(Fetched::Text(sh(&public, &["show", "main:pie-rs-version.txt"])))

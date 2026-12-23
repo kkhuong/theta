@@ -71,16 +71,27 @@ inline float dither16(ulong seed, uint i) {
     ulong z = (seed + ulong(i) * 0x9E3779B97F4A7C15ul) * 0xD1B54A32D192ED03ul;
     return float(uint(z >> 40)) * (1.0f / 16777216.0f);
 }
-inline short code16r(float y, float f, ulong seed, uint e, bool stoch) {
+// tree.rs's `sr16_exact` (`THETA_EXACT_DITHER`): floor(x f + u) with x f's remainder from `fma` (exact on the GPU's
+// fused multiply-add) and the step decided with exact f32 operations: the CPU's bits.
+inline float sr16x(float x, float f, float u) {
+    #pragma clang fp contract(off)
+    float y = x * f;
+    float r = fma(x, f, -y);
+    float fl = floor(y);
+    float fr = y - fl;
+    float d = fr - (1.0f - u);
+    return fl + (d >= -r ? 1.0f : 0.0f) - ((fr == 0.0f && u < -r) ? 1.0f : 0.0f);
+}
+inline short code16r(float y, float f, ulong seed, uint e, bool stoch, bool exact) {
     #pragma clang fp contract(off)
     float u = y * f;
-    float c = stoch ? floor(u + dither16(seed, e)) : round(u);
+    float c = stoch ? (exact ? sr16x(y, f, dither16(seed, e)) : floor(u + dither16(seed, e))) : round(u);
     return short(clamp(c, -32768.0f, 32767.0f));
 }
-inline ushort code16s(float z, float f, ulong seed, uint e, bool stoch) {
+inline ushort code16s(float z, float f, ulong seed, uint e, bool stoch, bool exact) {
     #pragma clang fp contract(off)
     float u = z * f;
-    float c = stoch ? floor(u + dither16(seed, e)) : round(u);
+    float c = stoch ? (exact ? sr16x(z, f, dither16(seed, e)) : floor(u + dither16(seed, e))) : round(u);
     return ushort(clamp(c, 0.0f, 65535.0f));
 }
 "#;
@@ -498,8 +509,8 @@ inline void encode16(thread Ctx &c, GNode n, uint na, uint np, float y[AMAX][HPT
         if (h >= np) continue;
         for (uint a = 0; a < na; a++) {
             uint e = a * np + h;
-            rw[e] = code16r(y[a][q], er, kr, e, STOCH == 1);
-            sw[e] = code16s(z[a][q], es, ks, e, STOCH != 0);
+            rw[e] = code16r(y[a][q], er, kr, e, STOCH == 1, EXACT16 != 0);
+            sw[e] = code16s(z[a][q], es, ks, e, STOCH != 0, EXACT16 != 0);
         }
     }
     if (c.lid == 0) { c.sc16[n.aux] = sr; c.ss16[n.aux] = ss; }
@@ -984,13 +995,14 @@ impl SubtreeSolver {
                 nb,
                 sweep,
                 format!(
-                    "#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define LOCKS {}\n#define R16ROWS {}\n#define STOCH {}\n",
+                    "#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define LOCKS {}\n#define R16ROWS {}\n#define STOCH {}\n#define EXACT16 {}\n",
                     units.len(),
                     r8rows as u32,
                     mirrors as u32,
                     !plan.lk.is_empty() as u32,
                     r16rows as u32,
-                    crate::tree::stochastic_mode()
+                    crate::tree::stochastic_mode(),
+                    crate::tree::exact_dither() as u32
                 )
                     + &SHADER.replacen("using namespace metal;\n", &format!("using namespace metal;\n{}{}", crate::gpu::FP8_METAL, FP16_METAL), 1)
             );
@@ -2090,8 +2102,8 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
     float es = ss > 0.0f ? 65535.0f / ss : 0.0f;
     ulong kr = seed16(sr, x[0], x[d.y - 1]), ks = seed16(ss, x[0], x[d.y - 1]);
     for (uint i = 0; i < d.y; i++) {
-        rw[d.x + i] = code16r(x[i], er, kr, i, (flags & 1u) != 0);
-        sw[d.x + i] = code16s(x[i], es, ks, i, (flags & 2u) != 0);
+        rw[d.x + i] = code16r(x[i], er, kr, i, (flags & 1u) != 0, (flags & 4u) != 0);
+        sw[d.x + i] = code16s(x[i], es, ks, i, (flags & 2u) != 0, (flags & 4u) != 0);
     }
     sc[2 * row] = sr;
     sc[2 * row + 1] = ss;
@@ -2184,7 +2196,8 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
         }
         rows.push(vec![0.0; 50]);
         let mut entries = 0;
-        for flags in 0..4u32 {
+        // flags 4..8: the same with `THETA_EXACT_DITHER`'s rounding (`tree::sr16_exact`).
+        for flags in 0..8u32 {
             let (mr, mw, ms) = metal16(&rows, flags);
             let mut at = 0;
             for (i, r) in rows.iter().enumerate() {
@@ -2197,7 +2210,9 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
                 // The CPU's other modes, from its own helpers.
                 let stoch = |scale: f32, f: f32, lo: f32, hi: f32| -> Vec<f32> {
                     let seed = crate::tree::dither_seed(scale, r);
-                    r.iter().enumerate().map(|(k, &v)| (v * f + crate::tree::dither(seed, k)).floor().clamp(lo, hi)).collect()
+                    let u = |k| crate::tree::dither(seed, k);
+                    let c = |k, v: f32| if flags & 4 != 0 { crate::tree::sr16_exact(v, f, u(k)) } else { (v * f + u(k)).floor() };
+                    r.iter().enumerate().map(|(k, &v)| c(k, v).clamp(lo, hi)).collect()
                 };
                 let near = |f: f32, lo: f32, hi: f32| -> Vec<f32> { r.iter().map(|&v| (v * f).round().clamp(lo, hi)).collect() };
                 let (sr, ss) = (pk.regret_scale, pk.strat_scale);
