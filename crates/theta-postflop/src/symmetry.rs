@@ -56,11 +56,14 @@ impl Game {
         if !self.reduced {
             return Ok(());
         }
-        // A dead-card river's subtree stands for other cards too (`Builder::dead_rivers`): anything attached goes on
-        // the full tree.
-        if has_dead_rivers(&self.root) {
-            self.expand_isomorphic();
-            return Ok(());
+        // A dead-card river's subtree stands for other cards too (`Builder::dead_rivers`): anything attached on a river
+        // goes on the rivers built one by one (`unmerge_dead_rivers`). Above the rivers the merge stays exact: every
+        // merged river is reached from the same turn decision, which the attachment changes alike for all of them.
+        if has_dead_rivers(&self.root) && self.walk_path(path)?.board.len() == 5 {
+            self.unmerge_dead_rivers();
+            if !self.reduced {
+                return Ok(());
+            }
         }
         let at = self.walk_path(path)?;
         let Node::Action(a) = at.node else {
@@ -90,9 +93,10 @@ impl Game {
                 _ => true,
             }
         }
+        // Something attached on a river with dead-card rivers merged (`attach_at`).
         fn attached(n: &Node) -> bool {
             match n {
-                Node::Action(a) => a.extra.is_some() || a.children.iter().any(attached),
+                Node::Action(a) => (a.extra.is_some() && a.board.len() == 5) || a.children.iter().any(attached),
                 Node::Chance(c) => c.built_children().iter().any(attached),
                 _ => false,
             }

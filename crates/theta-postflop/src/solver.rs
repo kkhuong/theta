@@ -296,9 +296,23 @@ impl Game {
     /// regrets and strategy: same results, the full tree's memory. Called by the Pio walks,
     /// `install_exploitative` and `lock_strategy`; a no-op on a full tree.
     pub fn expand_isomorphic(&mut self) {
-        if !self.reduced {
-            return;
+        if self.reduced {
+            self.rebuild_from_reduced(None);
         }
+    }
+
+    /// The reduced tree without its dead-card rivers (`Builder::dead_rivers`): each merged river built again with its
+    /// twin's rows (the identity: the same numbers), the suit-isomorphic mirrors kept. For what tells such rivers apart
+    /// (the bunching effect: the folded players' card removal differs between them). A no-op without dead rivers.
+    pub fn unmerge_dead_rivers(&mut self) {
+        if self.has_dead_rivers() {
+            self.rebuild_from_reduced(Some(self.t.sym));
+        }
+    }
+
+    /// The tree built again from the settings (`iso`: suit isomorphism on these pairs, never dead-card rivers; `None`:
+    /// the full tree), every row copied from the reduced tree (`fast::expand`).
+    fn rebuild_from_reduced(&mut self, iso: Option<[bool; 6]>) {
         let compressed = self.is_compressed();
         let compact = self.is_compact();
         // The game's own river rows (with or without the blocked hands) on the full tree too.
@@ -318,13 +332,14 @@ impl Game {
                 .compressed(compressed)
                 .compact(compact)
                 .levers(crate::tree::CompactLevers { trim, share: false })
+                .isomorphic(iso)
                 .build()
         };
         let mut full = if no_sums { crate::tree::build_without_sums(build) } else { build() };
         fast::expand(&self.t, &mut self.root, &mut full);
         self.root = full;
         self.stamp = next_stamp();
-        self.reduced = false;
+        self.reduced = has_mirrors(&self.root);
         if parked {
             self.park_last_iterate();
         }
@@ -781,6 +796,8 @@ impl Game {
                 ));
             }
         }
+        // Dead-card rivers are alike only without it (`unmerge_dead_rivers`).
+        self.unmerge_dead_rivers();
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
         self.t.bunching = Some(std::sync::Arc::new(gb));
         if self.iteration > 0 {

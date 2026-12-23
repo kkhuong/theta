@@ -64,7 +64,10 @@ fn a_merged_tree_writes_and_reads_the_same_cfr() {
     // The 16-bit strategies of the two solves: the same (the merge is exact; f64 sums in another order may move a
     // last bit, which 16 bits hide).
     let differ = a.iter().zip(&b).filter(|(x, y)| x != y).count();
-    assert_eq!(differ, 0, "{differ} bytes differ between the merged and unmerged solve's files");
+    assert_eq!(
+        differ, 0,
+        "{differ} bytes differ between the merged and unmerged solve's files"
+    );
     // Loaded back into a full-tree session: the merged solve's file reads as the unmerged one's.
     let load = |f: &std::path::Path| {
         let mut s = Session::new();
@@ -72,7 +75,10 @@ fn a_merged_tree_writes_and_reads_the_same_cfr() {
         assert!(run(&mut s, "build_tree").starts_with("build_tree ok"));
         let r = run(&mut s, &format!("load_tree {}", f.display()));
         assert!(r.starts_with("load_tree ok"), "{r}");
-        (run(&mut s, "calc_results"), run(&mut s, "show_strategy r:0:c:c:8d"))
+        (
+            run(&mut s, "calc_results"),
+            run(&mut s, "show_strategy r:0:c:c:8d"),
+        )
     };
     assert_eq!(load(&fa), load(&fb));
     let _ = std::fs::remove_dir_all(&d);
