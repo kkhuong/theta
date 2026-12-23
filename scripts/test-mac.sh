@@ -31,8 +31,9 @@ cd "$THETA"
 target=${CARGO_TARGET_DIR:-$THETA/target}
 
 "$THETA/scripts/bench.sh" wait || true
-nx=(cargo nextest run --profile mac --cargo-profile fast-test --workspace --no-fail-fast)
-[ -n "$threads" ] && nx+=(--test-threads "$threads")
+nx=(cargo nextest run --profile mac --cargo-profile fast-test --workspace)
+run=(--no-fail-fast)   # nextest refuses --no-fail-fast with --no-run
+[ -n "$threads" ] && run+=(--test-threads "$threads")
 
 now() { date +%s; }
 t0=$(now)
@@ -41,7 +42,7 @@ t1=$(now)
 started=$(mktemp "${TMPDIR:-/tmp}/test-mac.XXXXXX"); trap 'rm -f "$started"' EXIT
 status=$build
 if [ $build = 0 ]; then
-  "${nx[@]}" ${extra[@]+"${extra[@]}"}; status=$?
+  "${nx[@]}" "${run[@]}" ${extra[@]+"${extra[@]}"}; status=$?
 fi
 t2=$(now)
 docs=skipped
