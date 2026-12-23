@@ -21,7 +21,7 @@ fn built(mut g: Game, units: Option<usize>, tg: usize) -> Built {
     let order = subtree_plan::preorder(&g);
     let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li).unwrap();
     let hpt = plan.maxh.div_ceil(tg);
-    let shape = shape_of(&plan, bun.is_some(), tg, hpt, 2, false, 0, false);
+    let shape = shape_of(&plan, bun.is_some(), tg, hpt, 2, false, 0, false, false);
     let fp8 = if shape.r16 { plan.fp16_len } else { plan.fp8_len.div_ceil(2) }.max(1);
     let sc8 = if shape.r16 { 2 * plan.sc16.len() } else { plan.sc8.len() }.max(1);
     let bmat = bun.as_ref().map_or(1, |b| b.mats.len());

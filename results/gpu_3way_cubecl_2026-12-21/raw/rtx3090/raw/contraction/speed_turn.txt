@@ -1,0 +1,6 @@
+turn oldprod: 0.0334 s per iter
+turn fixed: 0.0338 s per iter
+turn oldprod: 0.0337 s per iter
+turn fixed: 0.0337 s per iter
+turn oldprod: 0.0336 s per iter
+turn fixed: 0.0339 s per iter

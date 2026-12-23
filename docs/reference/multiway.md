@@ -326,6 +326,15 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
   as well as f32: max gain 0.26% vs 0.29% of the pot after 250 iterations, EVs within 0.006 bb), or f32
   (`"compress": false`). MCCFR needs f32 (its default is `"auto"`).
 
+## GPU
+
+`"device": "gpu"` (docs/USAGE.md section 10) runs the 3-player chip-EV solve on the Apple GPU. In theta-postflop:
+`gpu_multiway_plan` (the host plan: the tree as flat tables, the pass order behind the `Dispatch` trait, the solve loop
+behind `Solver3`; no GPU code), `gpu_multiway` + `gpu_multiway.metal` (the Metal backend), `gpu_df.metal` (the
+double-float header), `gpu_multiway_route` (device choice and the CPU fallback) and `gpu_multiway_check` (the tests'
+comparisons, generic over the backend). Terminals with at most two hands live use a cheaper formula than those with
+three. `cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- label` times it.
+
 ## Limits
 
 - Memory: 8 bytes per (action, hand) at every decision (4 with `compress`) plus small per-river tables. The solver estimates

@@ -1631,6 +1631,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `estimate_only` | boolean |  | `false` | Size and time first, nothing allocated. |
 | `memory_limit_mb` | number |  |  | Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available). |
 | `threads` | integer |  |  | 0 or absent: THETA_THREADS, else every core. |
+| `device` | "cpu" \| "gpu" \| "gpu_only" \| "auto" |  |  | Where the solve iterates (absent: the CPU). gpu: a 3-player chip-EV solve on the Apple GPU (a theta built with --features gpu, macOS); what it does not run (locks, bunching, tournament payoffs, mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: the GPU for the trees it measured faster on. |
 | `save` | string |  |  | After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it. |
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |

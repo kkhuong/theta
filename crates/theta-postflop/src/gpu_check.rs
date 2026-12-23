@@ -158,7 +158,7 @@ pub(crate) fn gpu_vs_cpu(class: &str, make: &dyn Fn() -> Game, cpu: &mut Game, r
 }
 
 /// The `gpu-vs-cpu` line, and the JSON line in `THETA_GPU_GAP_LOG`.
-fn report(class: &str, kernel: &str, g: &Gap, ok: bool) {
+pub(crate) fn report(class: &str, kernel: &str, g: &Gap, ok: bool) {
     let rf = g.ref_freq.map_or("null".to_string(), |x| format!("{x:.4}"));
     eprintln!(
         "gpu-vs-cpu {class} on {kernel}: exploitability CPU {:.5} GPU {:.5}, EV gap {:.5}, frequencies {:.3} points (reference {rf}){}",
@@ -279,7 +279,7 @@ mod tests {
     #[cfg_attr(miri, ignore = "GPU")]
     fn river_f32_and_16bit_against_the_cpu() {
         all_kernels("river-f32", &|| river(false, false), 200, Bar::F32, &[]);
-        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit")]);
+        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit"), ("cubecl", "CubeCL on WARP")]);
     }
 
     /// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,

@@ -85,12 +85,30 @@ pub struct Shape {
     /// `THETA_STOCHASTIC_ROUNDING`'s mode for the 16-bit rows (`tree::stochastic_mode`: 0 nearest, 1 all, 2 the sums),
     /// plus 4 with `THETA_EXACT_DITHER` (`tree::sr16_exact`).
     pub stoch: u32,
+    /// The split terminal sums (`sweep`): every mass a pair (hi, lo), the workgroup rows sized for both halves.
+    pub split: bool,
     /// A suit-isomorphic (reduced) tree kept reduced (2026-12-22, the WGSL kernel's `MRSIZE > 1`, ported before its
     /// retirement): a traverser's decision reads its children's values through the hands' orbits under the swaps its
     /// board keeps (`Plan::orb`), and a chance node adds the left-out cards' values as its representatives' with the
     /// traverser's suits swapped (`Plan::mir`, `Plan::perm`), through one more row of workgroup memory (`Wg::mr`).
     pub mr: bool,
 }
+
+impl Shape {
+    /// Floats from a sweep row's hi half (the sorted row, the card segments) to its lo half.
+    fn lo_at(&self) -> usize {
+        3 * self.maxh + 53
+    }
+
+    /// Halves of a mass: 2 with `split`.
+    fn halves(&self) -> usize {
+        1 + self.split as usize
+    }
+}
+
+/// The terminal sweep.
+mod sweep;
+use sweep::sweep as terminal_sweep;
 
 /// An 8-bit row's left-out hand (`Plan::lt8`) and a row that keeps every hand (`Plan::lo8`).
 const NONE32: u32 = 0xFFFF_FFFF;
@@ -566,17 +584,6 @@ fn holds(hc: u32, card: u32) -> bool {
     (hc & 255) == card || (hc >> 8) == card
 }
 
-#[cube]
-fn prefix_s(wg: &mut Wg, sb: usize, i: usize, k1: usize) -> f32 {
-    let ch = i / k1;
-    let gi = ch / 32;
-    let mut acc = 0.0f32;
-    for g in 0..gi {
-        acc += wg.g[g];
-    }
-    wg.w[sb + i] + wg.t1[ch] + acc
-}
-
 /// Word k of this thread's hand q's `oh` entry: from the registers (`which` 0: the fold layout, 1: the unit's showdown
 /// layout), else device memory.
 #[cube]
@@ -622,290 +629,6 @@ fn segb(tab: &[u32], lays: &Lays, which: u32, sgb: usize, seg: usize, #[comptime
         b = tab[sgb + seg + 1];
     }
     (a as usize, b as usize)
-}
-
-/// A terminal's values for the traverser's hands (the WGSL kernel's `sweep`). The fold layout and the unit's showdown
-/// layout come from registers and the coefficients from the cube's cache (the native Metal kernel's design).
-#[cube]
-#[allow(clippy::too_many_arguments)]
-fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, lc: u32, aux: u32, kind: u32, ro: &Array<f32>, out: &mut Array<f32>, #[comptime] s: Shape) {
-    let rb = c.tb * s.sweep;
-    let sb = rb + s.maxh;
-    let cb = sb + s.maxh + 1;
-    let l = (lc & 0xFFFFFF) as usize;
-    let co = c.co as usize;
-    let ct = c.ct as usize;
-    let sgb = c.off_seg + (l * 2 + co) * 54;
-    let mut which = 2u32;
-    let mut ohb = 0usize;
-    let mut thb = 0usize;
-    let mut ns = 0usize;
-    if l == 0 {
-        which = 0u32;
-        ns = lays.l0.ns as usize;
-    } else if l as u32 == c.lh {
-        which = 1u32;
-        ns = lays.lh.ns as usize;
-    } else {
-        ohb = c.off_oh + tab[c.off_loff + (l * 2 + co) * 2] as usize * 2;
-        thb = c.off_th + tab[c.off_loff + (l * 2 + ct) * 2 + 1] as usize * 5;
-        ns = tab[sgb + 53] as usize;
-    }
-    let mut cf0 = 0.0f32;
-    let mut cf1 = 0.0f32;
-    let mut cf2 = 0.0f32;
-    let mut cf3 = 0.0f32;
-    if c.cached {
-        let ci = (v - c.s0) as usize * 4;
-        cf0 = wg.cf[ci];
-        cf1 = wg.cf[ci + 1];
-        cf2 = wg.cf[ci + 2];
-        cf3 = wg.cf[ci + 3];
-    } else {
-        let ci = c.off_coef + (aux as usize * 2 + ct) * 4;
-        cf0 = f32::reinterpret(tab[ci]);
-        cf1 = f32::reinterpret(tab[ci + 1]);
-        cf2 = f32::reinterpret(tab[ci + 2]);
-        cf3 = f32::reinterpret(tab[ci + 3]);
-    }
-    if comptime!(s.nb == 1) {
-        sync_cube();
-    }
-    #[unroll]
-    for q in 0..s.hpt {
-        let j = c.lid + q * s.tg;
-        if j < c.no {
-            let x = ro[q];
-            wg.w[rb + j] = x;
-            let w0 = ow(tab, lays, which, ohb, j, q, 0usize);
-            let ps = w0 & 0xFFFF;
-            let c0 = w0 >> 16;
-            if ps != NONE {
-                wg.w[sb + ps as usize] = x;
-            }
-            if c0 != NONE {
-                wg.w[cb + c0 as usize] = x;
-                wg.w[cb + (ow(tab, lays, which, ohb, j, q, 1usize) & 0xFFFF) as usize] = x;
-            }
-        }
-    }
-    sync_cube();
-    let mut total = 0.0f32;
-    let mut k1 = 1usize;
-    let mut pre = 0.0f32;
-    if comptime!(s.plane) {
-        // The native Metal kernel's sweep: one chunk of the sorted row per plane, exclusive prefix by plane scans,
-        // the chunk's total in t1; card segments one per plane at a time, each segment's total in the slot after it.
-        let sg = c.lid / 32;
-        let ln = c.lid % 32;
-        k1 = (ns + s.nsg - 1) / s.nsg;
-        {
-            let a0 = sg * k1;
-            let a1 = min(ns, a0 + k1);
-            let mut carry = 0.0f32;
-            let mut b = a0;
-            while b < a1 {
-                let i = b + ln;
-                let mut x = 0.0f32;
-                if i < a1 {
-                    x = wg.w[sb + i];
-                }
-                let ex = plane_exclusive_sum(x);
-                if i < a1 {
-                    wg.w[sb + i] = carry + ex;
-                }
-                carry += plane_sum(x);
-                b += 32;
-            }
-            if ln == 0 {
-                wg.t1[sg] = carry;
-            }
-        }
-        #[unroll]
-        for k in 0..s.ncb {
-            let seg = sg + k * s.nsg;
-            if seg < 52 {
-                let (c0, c1n) = segb(tab, lays, which, sgb, seg, k);
-                let c1 = c1n - 1;
-                let mut carry = 0.0f32;
-                let mut b = c0;
-                while b < c1 {
-                    let i = b + ln;
-                    let mut y = 0.0f32;
-                    if i < c1 {
-                        y = wg.w[cb + i];
-                    }
-                    let ex = plane_exclusive_sum(y);
-                    if i < c1 {
-                        wg.w[cb + i] = carry + ex;
-                    }
-                    carry += plane_sum(y);
-                    b += 32;
-                }
-                if ln == 0 {
-                    wg.w[cb + c1] = carry;
-                }
-            }
-        }
-        sync_cube();
-        let mut stv = 0.0f32;
-        if ln < s.nsg {
-            stv = wg.t1[ln];
-        }
-        pre = plane_exclusive_sum(stv);
-        total = plane_sum(stv);
-    } else {
-        k1 = max((ns + s.tg - 1) / s.tg, 1usize);
-        {
-            let a0 = min(c.lid * k1, ns);
-            let a1 = min(a0 + k1, ns);
-            let mut carry = 0.0f32;
-            for i in a0..a1 {
-                let x = wg.w[sb + i];
-                wg.w[sb + i] = carry;
-                carry += x;
-            }
-            wg.t1[c.lid] = carry;
-        }
-        let mut j = c.lid;
-        while j < s.nct {
-            let sg = j / s.parts;
-            let part = j % s.parts;
-            let c0 = tab[sgb + sg] as usize;
-            let c1 = tab[sgb + sg + 1] as usize - 1;
-            let pl = (c1 - c0 + s.parts - 1) / s.parts;
-            let a0 = min(c0 + part * pl, c1);
-            let a1 = min(a0 + pl, c1);
-            let mut carry = 0.0f32;
-            for i in a0..a1 {
-                let x = wg.w[cb + i];
-                wg.w[cb + i] = carry;
-                carry += x;
-            }
-            wg.ctot[j] = carry;
-            j += s.tg;
-        }
-        sync_cube();
-        if c.lid < s.ng {
-            let a0 = c.lid * 32;
-            let a1 = min(a0 + 32, s.tg);
-            let mut carry = 0.0f32;
-            for i in a0..a1 {
-                let x = wg.t1[i];
-                wg.t1[i] = carry;
-                carry += x;
-            }
-            wg.g[c.lid] = carry;
-        }
-        let mut j = c.lid;
-        while j < s.nct {
-            let sg = j / s.parts;
-            let part = j % s.parts;
-            let c0 = tab[sgb + sg] as usize;
-            let c1 = tab[sgb + sg + 1] as usize - 1;
-            let pl = (c1 - c0 + s.parts - 1) / s.parts;
-            let a0 = min(c0 + part * pl, c1);
-            let a1 = min(a0 + pl, c1);
-            let mut off = 0.0f32;
-            for k in sg * s.parts..j {
-                off += wg.ctot[k];
-            }
-            if part > 0 {
-                for i in a0..a1 {
-                    wg.w[cb + i] += off;
-                }
-            }
-            if part == s.parts - 1 {
-                wg.w[cb + c1] = off + wg.ctot[j];
-            }
-            j += s.tg;
-        }
-        sync_cube();
-        for g in 0..s.ng {
-            total += wg.g[g];
-        }
-
-    }
-    let mut plo = Array::<f32>::new(s.hpt);
-    let mut phi = Array::<f32>::new(s.hpt);
-    if comptime!(s.plane) {
-        #[unroll]
-        for q in 0..s.hpt {
-            let h = c.lid + q * s.tg;
-            let mut klo = 0u32;
-            let mut khi = 0u32;
-            if h < c.nt && kind != FOLD {
-                let t0 = tw(tab, lays, which, thb, h, q, 0usize);
-                let lo = (t0 & 0xFFFF) as usize;
-                let hi = (t0 >> 16) as usize;
-                if lo < ns {
-                    klo = (lo / k1) as u32;
-                }
-                if hi < ns {
-                    khi = (hi / k1) as u32;
-                }
-            }
-            plo[q] = plane_shuffle(pre, klo);
-            phi[q] = plane_shuffle(pre, khi);
-        }
-    }
-    #[unroll]
-    for q in 0..s.hpt {
-        let h = c.lid + q * s.tg;
-        let mut v = 0.0f32;
-        if h < c.nt && total != 0.0 {
-            let t0 = tw(tab, lays, which, thb, h, q, 0usize);
-            let t1 = tw(tab, lays, which, thb, h, q, 1usize);
-            let t2 = tw(tab, lays, which, thb, h, q, 2usize);
-            let t3 = tw(tab, lays, which, thb, h, q, 3usize);
-            let t4 = tw(tab, lays, which, thb, h, q, 4usize);
-            let lo = t0 & 0xFFFF;
-            let hi = t0 >> 16;
-            let ena = (t2 & 0xFFFF) as usize;
-            let enb = (t3 >> 16) as usize;
-            let same = i32::reinterpret(t4 << 16) >> 16;
-            if kind == FOLD || lo != NONE {
-                let mut back = 0.0f32;
-                if same >= 0 {
-                    back = wg.w[rb + same as usize];
-                }
-                let matched = total - wg.w[cb + ena] - wg.w[cb + enb] + back;
-                if kind == FOLD {
-                    v = cf0 * matched;
-                } else {
-                    let lta = (t1 & 0xFFFF) as usize;
-                    let lea = (t1 >> 16) as usize;
-                    let ltb = (t2 >> 16) as usize;
-                    let leb = (t3 & 0xFFFF) as usize;
-                    let mut wlo = total;
-                    let mut whi = total;
-                    if comptime!(s.plane) {
-                        // (the shuffles run below, outside the hand's branch, in uniform control flow)
-                        if (lo as usize) < ns {
-                            wlo = wg.w[sb + lo as usize] + plo[q];
-                        }
-                        if (hi as usize) < ns {
-                            whi = wg.w[sb + hi as usize] + phi[q];
-                        }
-                    } else {
-                        if (lo as usize) < ns {
-                            wlo = prefix_s(wg, sb, lo as usize, k1);
-                        }
-                        if (hi as usize) < ns {
-                            whi = prefix_s(wg, sb, hi as usize, k1);
-                        }
-                    }
-                    let wv = wlo - wg.w[cb + lta] - wg.w[cb + ltb];
-                    let upto = whi - wg.w[cb + lea] - wg.w[cb + leb] + back;
-                    v = cf1 * wv + cf2 * (matched - upto) + cf3 * matched;
-                }
-            }
-        }
-        out[q] = v;
-    }
-    if comptime!(s.nb == 2) {
-        c.tb ^= 1;
-    }
 }
 
 /// Regret-matching denominators of the decision at `roff` (`na` actions, `np` hands) for this thread's hands.
@@ -1391,7 +1114,7 @@ fn visit(
                 let mat = nd(tab, c, wg, v, 2usize);
                 sweep_bx(tab, bmat, c, wg, v, lc, aux, mat, kind, ro, out, s);
             } else {
-                sweep(tab, c, wg, lays, v, lc, aux, kind, ro, out, s);
+                terminal_sweep(tab, c, wg, lays, v, lc, aux, kind, ro, out, s);
             }
         } else {
             let na = (kp >> 16) as usize;
@@ -1657,9 +1380,9 @@ fn walk(
     let lid = UNIT_POS as usize;
     let mut wg = Wg {
         w: Shared::<[f32]>::new_slice(s.nb * s.sweep),
-        t1: Shared::<[f32]>::new_slice(s.tg),
-        g: Shared::<[f32]>::new_slice(s.ng),
-        ctot: Shared::<[f32]>::new_slice(s.nct),
+        t1: Shared::<[f32]>::new_slice(comptime!(s.tg * s.halves())),
+        g: Shared::<[f32]>::new_slice(comptime!(s.ng * s.halves())),
+        ctot: Shared::<[f32]>::new_slice(comptime!(s.nct * s.halves())),
         flags: Shared::<[Atomic<u32>]>::new_slice(3usize),
         tn: Shared::<[u32]>::new_slice(comptime!(max(s.ncap * 8, 1))),
         cf: Shared::<[f32]>::new_slice(comptime!(max(s.ncap * 4, 1))),
@@ -1723,7 +1446,7 @@ fn walk(
         // Tests: garbage in all of workgroup memory first (`Shape::poison`).
         let mut i = lid;
         while i < s.nb * s.sweep {
-            wg.w[i] = f32::new(1.0e30);
+            wg.w[i] = f32::new(1.0e30_f32);
             i += s.tg;
         }
         i = lid;
@@ -1733,17 +1456,24 @@ fn walk(
         }
         i = lid;
         while i < comptime!(max(s.ncap * 4, 1)) {
-            wg.cf[i] = f32::new(1.0e30);
+            wg.cf[i] = f32::new(1.0e30_f32);
             i += s.tg;
         }
         i = lid;
-        while i < s.nct {
-            wg.ctot[i] = f32::new(1.0e30);
+        // Both halves of the split sums' rows (`Shape::halves`).
+        while i < comptime!(s.nct * s.halves()) {
+            wg.ctot[i] = f32::new(1.0e30_f32);
             i += s.tg;
         }
-        wg.t1[lid] = f32::new(1.0e30);
-        if lid < s.ng {
-            wg.g[lid] = f32::new(1.0e30);
+        i = lid;
+        while i < comptime!(s.tg * s.halves()) {
+            wg.t1[i] = f32::new(1.0e30_f32);
+            i += s.tg;
+        }
+        i = lid;
+        while i < comptime!(s.ng * s.halves()) {
+            wg.g[i] = f32::new(1.0e30_f32);
+            i += s.tg;
         }
         sync_cube();
     }
@@ -1900,9 +1630,15 @@ fn walk(
     }
 }
 
+/// Floats of one set of sweep rows: the opponent's reach row, the sorted row, the card segments (both halves if split).
+fn sweep_floats(maxh: usize, split: bool) -> usize {
+    maxh + (1 + split as usize) * (3 * maxh + 53)
+}
+
 /// Workgroup memory bytes of the kernel (as the WGSL kernel counts them).
-fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize, mirrors: bool) -> usize {
-    [nb * (4 * maxh + 53), tg, tg.div_ceil(32), 52 * parts, 3, 4, if mirrors { maxh } else { 1 }].iter().map(|&n| (4 * n).div_ceil(16) * 16).sum()
+fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize, split: bool, mirrors: bool) -> usize {
+    let k = 1 + split as usize;
+    [nb * sweep_floats(maxh, split), k * tg, k * tg.div_ceil(32), k * 52 * parts, 3, 4, if mirrors { maxh } else { 1 }].iter().map(|&n| (4 * n).div_ceil(16) * 16).sum()
 }
 
 /// The one table of u32 words the kernel reads (the WGSL kernel's layout: a header with each table's offset, words 0
@@ -1998,9 +1734,11 @@ pub struct Variant {
     /// Workgroup memory to plan for, at most the device's (tests: a smaller device's shape, mixed cached and
     /// uncached units).
     pub wg_limit: Option<usize>,
+    /// The f32 terminal sums even where the split ones could run (tests, A/Bs).
+    pub f32_sums: bool,
     /// `Shape::poison` (tests).
     pub poison: bool,
-    /// CubeCL's unchecked launch (None: `THETA_CUBECL_UNCHECKED=1`); only for a plan that passes `bounds::check`.
+    /// CubeCL's unchecked launch (None: `THETA_CUBECL_UNCHECKED=1`); only for a plan that passes `bounds::check`, on f32 sums.
     pub unchecked: Option<bool>,
     /// Bytes of one upload or readback chunk of the f32 rows (tests; None: [`CHUNK`]).
     pub chunk: Option<usize>,
@@ -2090,6 +1828,8 @@ pub struct CubeclSolver {
     plan: Plan,
     shape: Shape,
     iteration: u32,
+    /// Why the terminal sums are plain f32 on this device (`None`: they are split).
+    sums_note: Option<String>,
     /// `THETA_CUBECL_UNCHECKED=1` (or `Variant::unchecked`) and a plan that passed `bounds::check`: CubeCL's unchecked
     /// launch (no bounds checks in the kernel). Off by default (the owner's call, results/gpu_cubecl_unchecked_2026-12-22).
     unchecked: bool,
@@ -2257,6 +1997,46 @@ impl DeviceInfo {
     }
 }
 
+/// A device buffer of four-byte elements with its length, for the CubeCL kernels. The fields are private and the only
+/// constructor uploads exactly `len` elements, so the length [`CubeBuf::arg`] states is always the buffer's own.
+pub(crate) struct CubeBuf {
+    h: cubecl::server::Handle,
+    len: usize,
+}
+
+impl CubeBuf {
+    /// Uploads the words `f(0) .. f(n - 1)` (one zero word for `n` = 0), written straight into the upload's bytes.
+    pub(crate) fn from_words(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
+        use rayon::prelude::*;
+        let len = n.max(1);
+        let mut bytes = vec![0u8; len * 4];
+        bytes[..n * 4].par_chunks_mut(1 << 20).enumerate().for_each(|(c, out)| {
+            for (i, w) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                *w = f((c << 18) + i).to_le_bytes();
+            }
+        });
+        CubeBuf { h: client.create(cubecl::bytes::Bytes::from_bytes_vec(bytes)), len }
+    }
+
+    /// Elements (at least 1).
+    pub(crate) fn len(&self) -> usize {
+        self.len
+    }
+
+    /// The whole buffer, as f32.
+    pub(crate) fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
+        let bytes = client.read_one(self.h.clone()).map_err(|e| format!("CubeCL: {e:?}"))?;
+        Ok(bytes.as_chunks::<4>().0.iter().map(|&c| f32::from_le_bytes(c)).collect())
+    }
+
+    /// The buffer as a launch argument.
+    pub(crate) fn arg(&self) -> BufferArg {
+        // SAFETY: `from_words` made the handle from exactly `len` four-byte elements, nothing resizes it, and the
+        // fields are private.
+        unsafe { BufferArg::from_raw_parts(self.h.clone(), self.len) }
+    }
+}
+
 /// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime
 /// (feature `gpu-cubecl-metal`), else its wgpu runtime; elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
 /// starts, else wgpu (Vulkan, DX12) on a device Theta requests with no optional features (`wgpu_client_minimal`).
@@ -2358,6 +2138,16 @@ fn is_warp(client: &Client) -> bool {
 }
 
 impl CubeclSolver {
+    /// Why this solve's terminal sums are plain f32 (`None`: the split sums run).
+    /// Whether the terminal sums are split (double-float) rather than f32 (`sums_note` says why not).
+    pub fn split_sums(&self) -> bool {
+        self.sums_note.is_none()
+    }
+
+    pub fn sums_note(&self) -> Option<&str> {
+        self.sums_note.as_deref()
+    }
+
     /// Flatten `game` onto the client's device: chip EV or a utility table, node locks, exact bunching, in f32 storage
     /// with or without strategy sums, compact storage (last iterate) or 16-bit storage (without bunching or locks).
     /// Everything else is refused with the reason (`subtree_plan::prepare_full`).
@@ -2379,6 +2169,12 @@ impl CubeclSolver {
         let keep_reduced = game.bunching().is_none() && !game.is_compressed();
         let li = subtree_plan::prepare_full(game, true, true, keep_reduced, true)?;
         let mirrors = game.is_isomorphic();
+        // An open bug: on WARP (Windows' software D3D12 adapter), 16-bit storage solves 47 points of frequency away from
+        // the CPU since the split sums' kernel changes (GPU CI 51074117589 and 51176964601), with or without the probe;
+        // f32 storage there, and 16-bit on Metal, lavapipe and wgpu on Metal, match. Refused until it is found.
+        if game.is_compressed() && is_warp(&client) {
+            return Err("CubeCL on WARP: 16-bit storage gives wrong values there (an open bug), the CPU solves it".to_string());
+        }
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();
         let max_tg = (props.hardware.max_units_per_cube as usize).min(1024) / 32 * 32;
@@ -2403,8 +2199,25 @@ impl CubeclSolver {
         // give the uncached bits on every shape, with workgroup memory poisoned too (results/gpu_cubecl_2026-12-20).
         let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1")) && !is_warp(&client);
         let per_node = if cache { 48 } else { 0 };
-        let nb = if workgroup_bytes(maxh, tg, 2, parts, mirrors) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
-        let need = workgroup_bytes(maxh, tg, nb, parts, mirrors);
+        // The split sums where both halves fit and the device's arithmetic passes the probe; else the f32 sums, and why.
+        let wide = workgroup_bytes(maxh, tg, 1, parts, true, mirrors);
+        let sums_note = if !subtree_plan::split_sums() || variant.f32_sums {
+            Some("f32 terminal sums asked for".to_string())
+        } else if game.bunching().is_some() {
+            // Exact bunching's terminals (`sweep_bx`) do not use the split rows: they would only cost memory.
+            Some("f32 terminal sums: exact bunching's terminals have no split sums".to_string())
+        } else if wide > wg_limit {
+            Some(format!("f32 terminal sums: the split ones need {wide} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"))
+        } else if is_warp(&client) {
+            // WARP's compiler breaks the double-float products (its probe fails there): not offered, and the probe's
+            // kernel not run on a software adapter with a history of miscompiles (the cache below).
+            Some("f32 terminal sums: WARP (Windows' software D3D12 adapter) breaks double-float products".to_string())
+        } else {
+            crate::gpu_df_cube::df_refusal(&client).map(|why| format!("f32 terminal sums: {why}"))
+        };
+        let split = sums_note.is_none();
+        let nb = if workgroup_bytes(maxh, tg, 2, parts, split, mirrors) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
+        let need = workgroup_bytes(maxh, tg, nb, parts, split, mirrors);
         if need > wg_limit {
             return Err(format!("CubeCL: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"));
         }
@@ -2414,7 +2227,7 @@ impl CubeclSolver {
         let cap = if ncap > 0 { ncap } else { usize::MAX };
         let (plan, bun) = plan_of(game, &order, units, cap, li)?;
         debug_assert_eq!(plan.maxh, maxh);
-        let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison);
+        let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).
         let w16 = if shape.r16 { vec![] } else { plan.gather_fp8(&order) };
@@ -2438,7 +2251,12 @@ impl CubeclSolver {
         // The unchecked launch only for a plan whose every index is in range (`bounds::check`); any other plan runs
         // checked, saying why (a debug build stops: a plan that fails is a planner bug).
         let want_unchecked = variant.unchecked.unwrap_or_else(|| std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1"));
-        let unchecked = want_unchecked && {
+        // `bounds::check` proves the f32 sweep's workgroup indices only: the split sums' lo halves are not covered, so
+        // they always run checked.
+        if want_unchecked && shape.split {
+            eprintln!("theta: the CubeCL kernel runs bounds-checked: the unchecked launch is not proven for the split sums");
+        }
+        let unchecked = want_unchecked && !shape.split && {
             match check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len())) {
                 Ok(()) => true,
                 Err(e) => {
@@ -2472,7 +2290,7 @@ impl CubeclSolver {
         let sc8 = client.create_from_slice(&bytes_f32(&sc8));
         let bmat = client.create_from_slice(&bytes_f32(&mats));
         drop(mats);
-        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, proof, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
+        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, proof, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
     }
 
     pub fn cut(&self) -> &Cut {

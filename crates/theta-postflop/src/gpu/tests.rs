@@ -112,6 +112,47 @@ fn fused_regret_matching_gives_the_same_bits() {
     }
 }
 
+/// Profiling (a command buffer per phase) changes no bit and times every phase.
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn gpu_profile_gives_the_same_bits() {
+    if !GpuSolver::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    fn bits(n: &Node, out: &mut Vec<u32>) {
+        match n {
+            Node::Action(a) => {
+                out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                a.children.iter().for_each(|c| bits(c, out));
+            }
+            Node::Chance(c) => c.children().iter().for_each(|c| bits(c, out)),
+            _ => {}
+        }
+    }
+    let run = |profile: bool| {
+        let mut cfg = TreeConfig { board: parse_board("Ks 7d 2c 5h").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![50.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = Range::parse("AA,KK,77,AK,KQ,QJ,T9s,A5s").unwrap();
+        let mut g = Game::new(cfg, [&r, &r]).unwrap();
+        let mut gpu = GpuSolver::new(&mut g).unwrap();
+        gpu.set_profile(profile);
+        gpu.iterate(3).unwrap();
+        gpu.write_back(&mut g);
+        let mut b = vec![];
+        bits(&g.root, &mut b);
+        (b, gpu.profile())
+    };
+    let ((plain, none), (profiled, times)) = (run(false), run(true));
+    assert!(none.is_none() && plain == profiled && !plain.is_empty());
+    assert!(times.unwrap().iter().all(|t| t.is_finite() && *t > 0.0), "{times:?}");
+}
+
 /// The GPU loop tracks the CPU's fast DCFR: same exploitability and EV to float noise, on a
 /// turn tree (chance node, all-in runouts) with rake.
 #[test]
@@ -972,4 +1013,195 @@ fn gpu_working_bytes_bound_the_solver() {
             assert!(want >= got && want < got * 16 / 10, "{board}: estimate {want}, solver {got}");
         }
     }
+}
+
+// ------------------------------------------------------------ the split terminal sums (gpu_split_sums.metal)
+
+/// One threadgroup of 32 lanes per case: the masses `x` summed as `term_ps` does (the split, then the hardware's
+/// exclusive prefix sum), and `SPAY` on `pay` (cf, w, l, m). Out per lane: the prefix (hi, lo) and the payoff.
+const SPLIT_PROBE: &str = r#"
+kernel void split_probe(constant uint &n [[buffer(0)]], device const float *x [[buffer(1)]], device const float *pay [[buffer(2)]], device float *out [[buffer(3)]],
+                        uint tg [[threadgroup_position_in_grid]], uint sg [[simdgroup_index_in_threadgroup]],
+                        uint ln [[thread_index_in_simdgroup]]) {
+    threadgroup float MS[1];
+    uint i = tg * 32 + ln;
+    float mine = x[i];
+    SPLIT_MASS(MS, sg, ln, mine);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float sigma = SPLIT_SIGMA(MS, 1);
+    SF pre = simd_prefix_exclusive_sum(SPLIT(SF(mine), sigma));
+    device const float *q = pay + 10 * i;
+    out[3 * i] = pre.x;
+    out[3 * i + 1] = pre.y;
+    out[3 * i + 2] = SPAY(float4(q[0], q[1], q[2], q[3]), SF(q[4], q[5]), SF(q[6], q[7]), SF(q[8], q[9]));
+}
+// gpu_df.metal's products of x[0] with itself: operator*, mulf, and 1 + the f32 product, each (hi, lo).
+kernel void df_products(constant uint &n [[buffer(0)]], device const float *x [[buffer(1)]], device float *out [[buffer(3)]], uint i [[thread_position_in_grid]]) {
+    if (i != 0) return;
+    float y = x[0];
+    R a = rv(y) * rv(y), b = mulf(rv(y), y), c = rv(1.0f) + rv(y * y);
+    out[0] = a.hi; out[1] = a.lo; out[2] = b.hi; out[3] = b.lo; out[4] = c.hi; out[5] = c.lo;
+}
+"#;
+
+/// `kernel` of the probe source over `x.len() / 32` groups of 32 threads; three floats out per mass.
+fn split_probe(kernel: &str, x: &[f32], pay: &[[f32; 10]]) -> Vec<f32> {
+    let dev = MTLCreateSystemDefaultDevice().expect("Metal device");
+    let opts = MTLCompileOptions::new();
+    #[allow(deprecated)]
+    opts.setFastMathEnabled(false);
+    let src = format!("#define XSUM 1\n{SPLIT_METAL}\n{SPLIT_PROBE}");
+    let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&src), Some(&opts)).expect("shader");
+    let f = lib.newFunctionWithName(&NSString::from_str(kernel)).expect("probe kernel");
+    let pipe = dev.newComputePipelineStateWithFunction_error(&f).expect("pipeline");
+    let flat: Vec<f32> = pay.iter().flatten().copied().collect();
+    let (xb, pb) = (Shared::new(&dev, x).unwrap(), Shared::new(&dev, &flat).unwrap());
+    let mut ob = Shared::<f32>::zeros(&dev, x.len() * 3).unwrap();
+    let queue = dev.newCommandQueue().unwrap();
+    // The safe layer (gpu_submit reads the command's status); the kernels read at most one mass and ten payoff floats
+    // and write at most three floats per lane of `x.len() / 32` groups of 32, the buffers' lengths.
+    let mut pass = Pass::new(&queue).unwrap();
+    pass.bind(&pipe, &[x.len() as u32], &[&xb, &pb, &ob]);
+    pass.groups(x.len() / 32, 32);
+    pass.finish().unwrap();
+    ob.view().to_vec()
+}
+
+/// The split sums keep what they promise on this GPU and compiler: the prefix sums right to 2^-36 of the total mass
+/// and a near-balanced payoff right to 2^-42 of its largest product, both far below plain f32 (which must fail the
+/// same bounds here, so the test can see a compiler that cancels sigma or fuses a product into a sum).
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn split_sums_keep_their_precision() {
+    if !GpuSolver::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    let mut s = 0x2545_F491_4F6C_DD1Du64;
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let cases = 512;
+    let (mut x, mut pay) = (vec![], vec![]);
+    for c in 0..cases {
+        let scale = 2f64.powi(c % 60 - 40);
+        for _ in 0..32 {
+            // Weights of one size, or spread over 26 binades.
+            let spread = if c % 2 == 0 { 0 } else { (rnd() * 26.0) as i32 };
+            x.push((scale * rnd() * 2f64.powi(-spread)) as f32);
+            // Win and loss masses whose products nearly cancel, and a small matched term.
+            let mut pair = |v: f64| [v as f32, (v * (rnd() - 0.5) * 2f64.powi(-24)) as f32];
+            let (w, l, m) = (pair(scale * 0.7), pair(scale * 0.9), pair(scale * 0.8));
+            let (w, l) = ([w[0] * (0.5 + rnd() as f32), w[1]], [l[0] * (0.5 + rnd() as f32), l[1]]);
+            let win = (100.0 * (0.5 + rnd())) as f32;
+            pay.push([0.0, win, -win * w[0] / l[0], (1e-6 * rnd()) as f32, w[0], w[1], l[0], l[1], m[0], m[1]]);
+        }
+    }
+    let out = split_probe("split_probe", &x, &pay);
+    let (mut worst, mut worst_f32) = ([0f64; 2], [0f64; 2]);
+    for c in 0..cases as usize {
+        let row = &x[32 * c..32 * (c + 1)];
+        let total: f64 = row.iter().map(|&v| v as f64).sum();
+        let (mut exact, mut plain) = (0f64, 0f32);
+        for (k, &v) in row.iter().enumerate() {
+            let i = 32 * c + k;
+            let got = out[3 * i] as f64 + out[3 * i + 1] as f64;
+            worst[0] = worst[0].max((got - exact).abs() / total);
+            worst_f32[0] = worst_f32[0].max((plain as f64 - exact).abs() / total);
+            exact += v as f64;
+            plain += v;
+            let q = pay[i];
+            let term = |a: usize, hi: usize| q[a] as f64 * (q[hi] as f64 + q[hi + 1] as f64);
+            let (a, b, m) = (term(1, 4), term(2, 6), term(3, 8));
+            let (want, big) = (a + b + m, a.abs().max(b.abs()));
+            // The f32 result's own rounding is allowed for: 2^-23 of the value.
+            let off = |v: f32| ((v as f64 - want).abs() - want.abs() * 2f64.powi(-23)).max(0.0) / big;
+            worst[1] = worst[1].max(off(out[3 * i + 2]));
+            worst_f32[1] = worst_f32[1].max(off(q[1] * q[4] + q[2] * q[6] + q[3] * q[8]));
+        }
+    }
+    eprintln!("split sums: prefix 2^{:.1} (f32 2^{:.1}), payoff 2^{:.1} (f32 2^{:.1})", worst[0].log2(), worst_f32[0].log2(), worst[1].log2(), worst_f32[1].log2());
+    let bound = [2f64.powi(-36), 2f64.powi(-42)];
+    for k in 0..2 {
+        assert!(worst[k] <= bound[k], "{}: {:e} over {:e}", ["prefix", "payoff"][k], worst[k], bound[k]);
+        assert!(worst_f32[k] > 100.0 * bound[k], "the test cannot tell f32 from the split: {:e}", worst_f32[k]);
+    }
+}
+
+/// gpu_df.metal's double-float products against the canary every GPU backend shares (`gpu_df_check`).
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn metal_df_products_are_exact() {
+    if !GpuSolver::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    crate::gpu_df_check::check_df_products(|y| {
+        let o = split_probe("df_products", &[y; 32], &[[0.0; 10]; 32]);
+        Ok(crate::gpu_df_check::Products { mul: (o[0], o[1]), mulf: (o[2], o[3]), sum_of_product: (o[4], o[5]) })
+    });
+}
+
+/// The safe layer's guards: a pass dropped by a panic while encoding neither aborts the process nor runs anything,
+/// and a dispatch without a pipeline, too many buffers or empty parameters panic before they reach Metal.
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn pass_guards() {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    let Some(dev) = MTLCreateSystemDefaultDevice() else {
+        eprintln!("no Metal device: skipped");
+        return;
+    };
+    let src = "kernel void one(constant uint &n [[buffer(0)]], device float *out [[buffer(1)]], uint i [[thread_position_in_grid]]) { out[i] = float(n); }";
+    let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&format!("#include <metal_stdlib>\nusing namespace metal;\n{src}")), None).unwrap();
+    let pipe = dev.newComputePipelineStateWithFunction_error(&lib.newFunctionWithName(&NSString::from_str("one")).unwrap()).unwrap();
+    let queue = dev.newCommandQueue().unwrap();
+    let mut out = Shared::<f32>::zeros(&dev, 8).unwrap();
+    let fails = |f: &dyn Fn(&mut Pass)| catch_unwind(AssertUnwindSafe(|| f(&mut Pass::new(&queue).unwrap()))).is_err();
+    assert!(fails(&|p| p.threads(8, 1, 8)), "no pipeline");
+    assert!(fails(&|p| p.bind(&pipe, &[], &[])), "no parameters");
+    assert!(fails(&|p| p.bind(&pipe, &[0; 1025], &[])), "over 4096 bytes of parameters");
+    {
+        let many: Vec<&dyn Bind> = (0..31).map(|_| &out as &dyn Bind).collect();
+        let r = catch_unwind(AssertUnwindSafe(|| Pass::new(&queue).unwrap().bind(&pipe, &[7], &many)));
+        assert!(r.is_err(), "31 buffers");
+        // Encoded, then a panic: nothing runs.
+        let r = catch_unwind(AssertUnwindSafe(|| {
+            let mut p = Pass::new(&queue).unwrap();
+            p.bind(&pipe, &[7], &[&out]);
+            p.threads(8, 1, 8);
+            panic!("while encoding");
+        }));
+        assert!(r.is_err());
+    }
+    assert_eq!(out.view(), [0.0; 8]);
+    // A command the device fails is an error (gpu_submit reads its status), from `finish` and from `cut`.
+    use crate::gpu_fault::{inject, Fault};
+    for fault in [Fault::Error, Fault::LateError] {
+        inject(Some((0, fault)));
+        let mut p = Pass::new(&queue).unwrap();
+        p.bind(&pipe, &[5], &[&out]);
+        p.threads(8, 1, 8);
+        assert!(p.finish().unwrap_err().contains("injected"), "{fault:?}");
+        inject(Some((0, fault)));
+        let mut p = Pass::new(&queue).unwrap();
+        p.bind(&pipe, &[5], &[&out]);
+        p.threads(8, 1, 8);
+        assert!(p.cut().unwrap_err().contains("injected"), "{fault:?}");
+        assert!(catch_unwind(AssertUnwindSafe(|| p.threads(8, 1, 8))).is_err(), "a pass whose cut failed takes no commands");
+    }
+    assert_eq!(inject(None), None);
+    out.view().fill(0.0);
+    let mut p = Pass::new(&queue).unwrap();
+    p.bind(&pipe, &[7], &[&out]);
+    p.threads(8, 1, 1 << 20);
+    p.threads(0, 1, 8);
+    assert!(p.cut().unwrap() >= 0.0);
+    p.bind(&pipe, &[7], &[&out]);
+    p.threads(8, 1, 8);
+    p.finish().unwrap();
+    assert_eq!(out.view(), [7.0; 8]);
 }

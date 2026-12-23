@@ -39,6 +39,9 @@ pub(crate) mod gpu_submit;
 /// Built with every kernel family: Metal and CubeCL.
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 pub mod gpu_fault;
+/// The split terminal sums' acceptance test (a hand whose compatible mass turns tiny inside the tree), every GPU kernel.
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod df_accept_tests;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
@@ -58,12 +61,30 @@ pub mod subtree_plan;
 /// The subtree kernel written once in CubeCL (feature `gpu-cubecl`): the GPU path off macOS (results/gpu_cubecl_2026-12-20).
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_cubecl;
+/// What a device's double-float arithmetic must return (sums and products), shared by the GPU backends.
+#[cfg(any(feature = "gpu", feature = "gpu-cubecl", test))]
+pub mod gpu_df_check;
+/// Double-float arithmetic for CubeCL kernels (feature `gpu-cubecl`; the Metal twin is `gpu_df.metal`).
+#[cfg(feature = "gpu-cubecl")]
+pub mod gpu_df_cube;
+/// The 3-player kernels in CubeCL (feature `gpu-cubecl`) over the native Metal 3-way solver's host plan (2026-12-21).
+#[cfg(feature = "gpu-cubecl")]
+pub mod gpu_multiway_cubecl;
 /// Node locks on the GPU kernels against the CPU (Metal, CubeCL; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_lock_tests;
 /// Tests: the shared GPU-vs-CPU comparison (every kernel against a CPU solve, gaps per class; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_check;
+/// The 3-player GPU solve's host plan, backend-free (flattening, tables, pass order; Metal and CubeCL; 2026-12-21).
+pub mod gpu_multiway_route;
+pub mod gpu_multiway_plan;
+/// 3-player postflop DCFR on Metal (chip EV; results/gpu_3way_2026-12-21).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub mod gpu_multiway;
+/// Tests: the 3-way GPU kernels against the CPU engine (every terminal, solves), backend-agnostic (Metal, CubeCL).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+pub(crate) mod gpu_multiway_check;
 /// Tests: injected GPU failures on every kernel (`gpu_fault`; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_fault_tests;

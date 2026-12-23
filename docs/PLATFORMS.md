@@ -620,6 +620,15 @@ section 9):
   device (`batch.device`) is measured on a 4-flop report. Without a GPU path, or off macOS until the cross-platform
   kernel exists and was measured, both and gpu fall back to the CPU with the reason, and auto stays on the CPU.
 
+### 3-player solves on the GPU (Metal, 2026-12-21)
+
+`postflop_solve_multiway` with `"device": "gpu"` runs 3-player chip-EV spots on a native Metal kernel of its own
+(`gpu_multiway`, feature `gpu`, macOS). Regrets, strategy sums, strategies, reach and value rows are GPU buffers in f32,
+separate from the game's storage: a 16-bit game needs six to seven times its state in GPU memory (a label tree: 445 MB, 3.0 GB), and a spot over half the
+GPU's recommended working set solves on the CPU with the reason. The library is compiled with fast math off, which the
+double-float sums need; the kernel therefore does not run through wgpu on Metal. Off the Mac the CubeCL version runs
+the same spots ("3-player solves" under "GPU kernels off the Mac: CubeCL" below). `results/gpu_3way_2026-12-21/README.md`.
+
 ### GPU runtime for Linux and Windows (CUDA, HIP): removed 2026-12-22
 
 theta-postflop's `gpu_rt` module (feature `gpu-rt`, 2026-12-16, after GTOpen PR #220's idea: CUDA driver API + NVRTC
@@ -697,6 +706,25 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **Setup** (`scripts/setup.sh`, `setup.ps1`) builds `gpu-cubecl` (alone since the WGSL kernel's retirement,
   2026-12-22), since CI's `gpu cubecl` job passed on lavapipe and WARP (2026-12-20). `gpu-cubecl-cuda` with an
   NVIDIA driver comes after the NVIDIA session (its bundled-LLVM build is untested on user machines).
+
+**3-player solves** (`gpu_multiway_cubecl`, 2026-12-21, results/gpu_3way_cubecl_2026-12-21; design:
+[gpu_multiway](design/gpu_multiway_2026-12-21.md)). The Metal kernel's host plan, solve loop, checks and router
+(`gpu_multiway_plan`, `gpu_multiway_check`, `gpu_multiway_route`) with the kernels written in `#[cube]`:
+- **CUDA is the only runtime off the Mac that has solved with it.** The terminal sums are double-float (two f32,
+  `gpu_df_cube`), which breaks where a compiler reorders or fuses f32 arithmetic. Before a solve the device computes a
+  sum and products that f32 cannot hold (`df_refusal`, cases in `gpu_df_check`); one that gets them wrong is refused
+  and the CPU solves, with the reason in the returned note. wgpu fails on NVIDIA's Vulkan driver (RTX 3090) and on
+  Metal. AMD and Intel cards: untested; decided by the probe at run time.
+- **Products**: CUDA fuses `*` with a later `-`, so a double-float product must form its rounded part with
+  `fma(a, b, 0)`, never `a * b`.
+- **`auto`** takes CUDA from 10,000 decisions (`auto_min_decisions`): a river ran slower than on the CPU, a turn of
+  10,410 decisions 3.6x faster (RTX 3090 against 6 threads of a Ryzen 7 5800X).
+- **Untested on CUDA** (2026-12-21): the router's current CubeCL arms, and spots where the second opponent has the
+  larger range.
+- **Tables that differ from Metal's on purpose**: a rank table per river context (where each strength starts and ends
+  in each card's hands) replaces a binary search per hand and card, and the walk over every hand is cut in 32 chunks.
+- **Env**: `THETA_GPU3_DF=0` sums in compensated f32 (a comparison, not a mode to use). On a Mac the tests run on
+  CubeCL's native Metal runtime (`gpu-cubecl-metal`).
 
 **Bounds checks, per backend** (the decision; implemented on branch theta-cubecl-unchecked after the WGSL kernel's
 plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, same table layout):

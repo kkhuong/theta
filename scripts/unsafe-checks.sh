@@ -164,7 +164,8 @@ for f in "${files[@]}"; do
     crates/theta-postflop/src/gpu.rs)
       # Metal: macOS only (the module is cfg(target_os = "macos")); Linux has nothing to run.
       [ "$(uname -s)" = Darwin ] || { echo "skipping $f (Metal, macOS only)"; continue; }
-      todo+=("theta-postflop|gpu||gpu::") ;;
+      # gpu.rs's safe layer (Shared, Pass, Bind) is the 3-way kernel's: its tests too (gpu_multiway, _check, _plan).
+      todo+=("theta-postflop|gpu||gpu:: gpu_multiway") ;;
     crates/theta-postflop/src/gpu_subtree.rs)
       # The subtree-major Metal kernel and its routing (gpu_kernel): macOS only, as gpu.rs.
       [ "$(uname -s)" = Darwin ] || { echo "skipping $f (Metal, macOS only)"; continue; }

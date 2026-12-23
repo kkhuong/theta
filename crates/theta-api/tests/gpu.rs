@@ -246,6 +246,108 @@ fn gpu_without_the_feature_falls_back() {
     assert!(r["run"]["device_note"].as_str().unwrap().contains("--features gpu"), "{}", r["run"]);
 }
 
+/// postflop_solve_multiway's `device`: the 3-way GPU kernel within the contract of the CPU on a small river; what it
+/// does not run (here two players) solves on the CPU with the reason, and is an error under gpu_only.
+#[test]
+fn multiway_device() {
+    let spot = |device: &str| {
+        json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": 60, "check_every": 60, "target_exploitability": 0, "threads": 4, "device": device,
+            "players": [{"name": "SB", "stack": 40, "range": "AA,KK,88,AK,KQ,KJ,QJ,JT,T9s"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,76s,A8s,QJ,JT,44"},
+                {"name": "BTN", "stack": 40, "range": "AK,AQ,K9s,88,77,JT,T9s,A5s"}],
+            "bets": {"bet": [50], "raise": [100], "allin": true}})
+    };
+    let cpu = call("postflop_solve_multiway", spot("cpu"));
+    assert_eq!(cpu["run"]["device"], "cpu", "{}", cpu["run"]);
+    assert!(cpu["run"]["device_note"].is_null());
+    let r = call("postflop_solve_multiway", spot("gpu"));
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    let has_gpu = theta_postflop::gpu_multiway::GpuMultiway::available();
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    let has_gpu = false;
+    if has_gpu {
+        assert_eq!(r["run"]["device"], "gpu", "{}", r["run"]);
+        assert_eq!(r["run"]["gpu_kernel"], "metal");
+        for p in 0..3 {
+            let (a, b) = (f(&cpu["players"][p]["ev"]), f(&r["players"][p]["ev"]));
+            assert!((a - b).abs() < 0.002 * 9.0, "player {p}: EV {a} on the CPU, {b} on the GPU");
+        }
+        // `auto`: a tree this small stays on the CPU, with the reason.
+        let r = call("postflop_solve_multiway", spot("auto"));
+        assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
+        assert!(r["run"]["device_note"].as_str().is_some_and(|n| n.contains("auto:")), "{}", r["run"]);
+        let mut two = spot("gpu");
+        two["players"].as_array_mut().unwrap().pop();
+        let r = call("postflop_solve_multiway", two.clone());
+        assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
+        assert!(r["run"]["device_note"].as_str().is_some_and(|n| !n.is_empty()), "{}", r["run"]);
+        two["device"] = json!("gpu_only");
+        let e = theta_api::call("postflop_solve_multiway", &two).unwrap_err().to_string();
+        assert!(e.contains("gpu_only refused"), "{e}");
+    } else {
+        assert!(r["run"]["device_note"].as_str().is_some_and(|n| !n.is_empty()), "{}", r["run"]);
+    }
+    assert!(theta_api::call("postflop_solve_multiway", &spot("fast")).is_err());
+}
+
+/// The 3-way GPU failing at its first step, midway, at an exploitability check or when its rows are copied back: device
+/// gpu gives the CPU's own answer to the bit (the game built again, solved from the start) and says so; gpu_only is an
+/// error.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn multiway_gpu_failure_is_solved_again_on_the_cpu() {
+    use theta_postflop::gpu_fault::{inject, Fault::*};
+    if !theta_postflop::gpu_multiway::GpuMultiway::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    let spot = |device: &str| {
+        json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": 20, "check_every": 10, "target_exploitability": 0, "threads": 2, "device": device,
+            "players": [{"name": "SB", "stack": 40, "range": "AA,KK,AK,KQ,QJ"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,44,A8s"},
+                {"name": "BTN", "stack": 40, "range": "AK,AQ,88,T9s,JT"}],
+            "bets": {"bet": [50], "raise": [100], "allin": true}})
+    };
+    let cpu = call("postflop_solve_multiway", spot("cpu"));
+    // Steps: one command buffer an iteration; a check is six (EV and best response, a pass per traverser).
+    for (skip, fault) in [(0, Error), (0, Silent), (5, LateError), (5, Silent), (10, Error), (12, Silent), (0, CopyBack)] {
+        let what = format!("{fault:?} after {skip}");
+        inject(Some((skip, fault)));
+        let r = call("postflop_solve_multiway", spot("gpu"));
+        assert_eq!(inject(None), None, "{what}: the failure was never reached");
+        let run = &r["run"];
+        assert_eq!((&run["device"], &run["gpu_failure"]["device"]), (&json!("cpu"), &json!("gpu")), "{what}: {run}");
+        assert!(run["device_note"].as_str().is_some_and(|n| n.contains("the GPU failed during the solve") && n.contains("solved again from the start")), "{what}: {run}");
+        for k in ["players", "iterations", "convergence"] {
+            if k == "convergence" {
+                let it = |v: &Value| v.as_array().unwrap().iter().map(|c| (c["iteration"].clone(), c["max_gain"].clone())).collect::<Vec<_>>();
+                assert_eq!(it(&r[k]), it(&cpu[k]), "{what}: {k}");
+            } else {
+                assert_eq!(r[k], cpu[k], "{what}: {k}");
+            }
+        }
+    }
+    inject(Some((3, Silent)));
+    let e = theta_api::call("postflop_solve_multiway", &spot("gpu_only")).unwrap_err().to_string();
+    inject(None);
+    assert!(e.contains("gpu_only refused: the GPU failed during the solve") && e.contains("never written"), "{e}");
+}
+
+/// The device's note and the spike guard's warning are separate fields: a 3-way solve the GPU refuses that also stops
+/// on a spike reports both. (The last iterate of a small river checked every iteration spikes within a few tries.)
+#[test]
+fn multiway_device_note_beside_accuracy_warning() {
+    let found = (10..200).step_by(3).find_map(|iterations| {
+        let r = call("postflop_solve_multiway", json!({"board": "Ks8d4c7h2s", "pot": 9, "iterations": iterations, "check_every": 1,
+            "target_exploitability": 0, "threads": 2, "low_memory": true, "spike_grace": 0, "device": "gpu", "evaluator": "general",
+            "players": [{"name": "SB", "stack": 40, "range": "AA,KK,AK,KQ"}, {"name": "BB", "stack": 40, "range": "KQ,KT,87s,44"}, {"name": "BTN", "stack": 40, "range": "AK,AQ,88,T9s"}],
+            "bets": {"bet": [50], "raise": [], "allin": true}}));
+        assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
+        assert!(r["run"]["device_note"].as_str().is_some_and(|n| n.contains("evaluator")), "{}", r["run"]);
+        r.get("accuracy_warning").is_some_and(Value::is_object).then_some(r)
+    });
+    let r = found.expect("no spike in any of the runs");
+    assert!(r["run"]["device_note"].is_string() && r["accuracy_warning"].is_object(), "{r}");
+}
+
 /// Solves `args` with the GPU failing `skip` steps into it.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 fn failing(skip: u32, fault: theta_postflop::gpu_fault::Fault, args: &Value) -> Result<Value, String> {

@@ -1,0 +1,112 @@
+lock taken 06:01:44
+== river subtree=0 sums=split
+prefix-sum layouts 38 KB
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2154 ms/iteration (build 326 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5612; board Kh7d2c5s9h
+== river subtree=0 sums=f32
+prefix-sum layouts 38 KB
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1899 ms/iteration (build 103 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5614; board Kh7d2c5s9h
+== river subtree=1 sums=split
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 176 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1712 ms/iteration (build 389 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0362 %; OOP EV CPU NaN, GPU 378.5604; board Kh7d2c5s9h
+== river subtree=1 sums=f32
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1390 ms/iteration (build 352 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5615; board Kh7d2c5s9h
+== river_wide subtree=0 sums=split
+prefix-sum layouts 118 KB
+river_wide plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2011 ms/iteration (build 263 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== river_wide subtree=0 sums=f32
+prefix-sum layouts 118 KB
+river_wide plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1175 ms/iteration (build 100 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== river_wide subtree=1 sums=split
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 19 }, 544 threads
+river_wide plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2428 ms/iteration (build 607 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== river_wide subtree=1 sums=f32
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 299 }, 544 threads
+river_wide plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2314 ms/iteration (build 504 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== turn subtree=0 sums=split
+prefix-sum layouts 1007 KB
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.4559 ms/iteration (build 287 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1137 %; OOP EV CPU NaN, GPU 321.5816; board Kh7d2c5s
+== turn subtree=0 sums=f32
+prefix-sum layouts 1007 KB
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.1131 ms/iteration (build 130 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1114 %; OOP EV CPU NaN, GPU 321.5927; board Kh7d2c5s
+== turn subtree=1 sums=split
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 144 }, 448 threads
+turn plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 3.5428 ms/iteration (build 653 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.1110 %; OOP EV CPU NaN, GPU 321.5933; board Kh7d2c5s
+== turn subtree=1 sums=f32
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0331 ms/iteration (build 577 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.1139 %; OOP EV CPU NaN, GPU 321.5835; board Kh7d2c5s
+EXIT 0
+lock taken 06:02:00
+== river subtree=0 sums=split
+prefix-sum layouts 38 KB
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1459 ms/iteration (build 28 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5612; board Kh7d2c5s9h
+== river subtree=0 sums=f32
+prefix-sum layouts 38 KB
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0859 ms/iteration (build 29 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5614; board Kh7d2c5s9h
+== river subtree=1 sums=split
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 176 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0729 ms/iteration (build 31 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0362 %; OOP EV CPU NaN, GPU 378.5604; board Kh7d2c5s9h
+== river subtree=1 sums=f32
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0724 ms/iteration (build 28 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5615; board Kh7d2c5s9h
+== river_wide subtree=0 sums=split
+prefix-sum layouts 118 KB
+river_wide plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1558 ms/iteration (build 31 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== river_wide subtree=0 sums=f32
+prefix-sum layouts 118 KB
+river_wide plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2252 ms/iteration (build 34 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== river_wide subtree=1 sums=split
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 19 }, 544 threads
+river_wide plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2425 ms/iteration (build 30 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== river_wide subtree=1 sums=f32
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 299 }, 544 threads
+river_wide plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1383 ms/iteration (build 29 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== turn subtree=0 sums=split
+prefix-sum layouts 1007 KB
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.3848 ms/iteration (build 39 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1137 %; OOP EV CPU NaN, GPU 321.5816; board Kh7d2c5s
+== turn subtree=0 sums=f32
+prefix-sum layouts 1007 KB
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.0718 ms/iteration (build 45 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1114 %; OOP EV CPU NaN, GPU 321.5927; board Kh7d2c5s
+== turn subtree=1 sums=split
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 144 }, 448 threads
+turn plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 3.4993 ms/iteration (build 37 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.1110 %; OOP EV CPU NaN, GPU 321.5933; board Kh7d2c5s
+== turn subtree=1 sums=f32
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 3.0239 ms/iteration (build 33 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.1139 %; OOP EV CPU NaN, GPU 321.5835; board Kh7d2c5s
+lock taken 06:02:04
+== river subtree=0 sums=split
+prefix-sum layouts 38 KB
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0884 ms/iteration (build 32 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5612; board Kh7d2c5s9h
+== river subtree=0 sums=f32
+prefix-sum layouts 38 KB
+river plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1014 ms/iteration (build 28 ms, 167 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5614; board Kh7d2c5s9h
+== river subtree=1 sums=split
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 176 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.0843 ms/iteration (build 27 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0362 %; OOP EV CPU NaN, GPU 378.5604; board Kh7d2c5s9h
+== river subtree=1 sums=f32
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 391 }, 416 threads
+river plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1030 ms/iteration (build 28 ms, 78 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0360 %; OOP EV CPU NaN, GPU 378.5615; board Kh7d2c5s9h
+== river_wide subtree=0 sums=split
+prefix-sum layouts 118 KB
+river_wide plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2599 ms/iteration (build 29 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== river_wide subtree=0 sums=f32
+prefix-sum layouts 118 KB
+river_wide plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2120 ms/iteration (build 32 ms, 496 KB, 0 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== river_wide subtree=1 sums=split
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 19 }, 544 threads
+river_wide plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.2102 ms/iteration (build 33 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== river_wide subtree=1 sums=f32
+cut Cut { nodes: 33, units: 7, top: 2, largest: 4, terminals: 21, cache: 299 }, 544 threads
+river_wide plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 0.1278 ms/iteration (build 27 ms, 226 KB, 7 units); mean gain CPU NaN % pot, GPU 0.0595 %; OOP EV CPU NaN, GPU 467.7525; board Kh7d2c5s9h
+== turn subtree=0 sums=split
+prefix-sum layouts 1007 KB
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.3651 ms/iteration (build 36 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1137 %; OOP EV CPU NaN, GPU 321.5816; board Kh7d2c5s
+== turn subtree=0 sums=f32
+prefix-sum layouts 1007 KB
+turn plain f32 levels: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.0773 ms/iteration (build 40 ms, 30633 KB, 0 units); mean gain CPU NaN % pot, GPU 0.1114 %; OOP EV CPU NaN, GPU 321.5927; board Kh7d2c5s
+== turn subtree=1 sums=split
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 144 }, 448 threads
+turn plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 3.4979 ms/iteration (build 35 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.1110 %; OOP EV CPU NaN, GPU 321.5933; board Kh7d2c5s
+== turn subtree=1 sums=f32
+cut Cut { nodes: 7089, units: 250, top: 11, largest: 49, terminals: 4570, cache: 373 }, 448 threads
+turn plain f32 subtree: 200 iterations; CPU NaN ms/iteration (11 threads); GPU 2.9833 ms/iteration (build 37 ms, 1835 KB, 250 units); mean gain CPU NaN % pot, GPU 0.1139 %; OOP EV CPU NaN, GPU 321.5835; board Kh7d2c5s

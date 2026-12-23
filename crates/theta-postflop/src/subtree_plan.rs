@@ -415,6 +415,28 @@ thread_local! {
     pub(crate) static GUARD_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// Whether the GPU kernels may use the split terminal sums: yes, unless `THETA_GPU_SUMS=f32` (the A/B's old sums).
+pub(crate) fn split_sums() -> bool {
+    std::env::var("THETA_GPU_SUMS").map_or(true, |v| v != "f32")
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: [`split_sums_required`] without the environment.
+    pub(crate) static REQUIRE_SPLIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `THETA_GPU_SUMS=split`: a GPU kernel that would run with f32 terminal sums refuses the game instead (the CPU solves
+/// it, or `gpu_only` errors). For training labels: the f32 sums cancel where a hand's compatible opponent mass turns
+/// tiny inside the tree, which no root check sees (results/gpu_df_2026-12-21, "Acceptance").
+pub fn split_sums_required() -> bool {
+    #[cfg(test)]
+    if REQUIRE_SPLIT.with(|r| r.get()) {
+        return true;
+    }
+    std::env::var("THETA_GPU_SUMS").is_ok_and(|v| v == "split")
+}
+
 /// Below this share of the opponent's range left compatible with one of a player's hands at the root, the GPU's f32
 /// terminal sums are refused ([`tiny_compatible_mass`]).
 pub const MIN_COMPATIBLE_SHARE: f64 = 1e-3;
@@ -426,6 +448,12 @@ pub const MIN_COMPATIBLE_SHARE: f64 = 1e-3;
 /// hand in a player's range (weight > 0) keeps under [`MIN_COMPATIBLE_SHARE`] of the opponent's total weight at the
 /// root: the solve then runs on the CPU. A heuristic: it looks at the root's ranges only (a tiny compatible mass can
 /// also arise deeper in the tree, from the strategies), until the GPU sums are double-float.
+///
+/// It cannot catch the interior case: there the tiny mass is the opponent's range times its strategy on the way,
+/// which exists only once the solve runs and moves every iteration (a nodelock or a near-pure line makes it). Checking
+/// every node every iteration would cost what the GPU saves. Split sums fix the cause instead; where a kernel keeps f32
+/// (CubeCL with a range too wide for its workgroup memory, exact bunching), `run.gpu_sums` says "f32" and
+/// `THETA_GPU_SUMS=split` refuses the kernel ([`split_sums_required`]).
 pub fn tiny_compatible_mass(game: &Game) -> Option<String> {
     #[cfg(test)]
     if GUARD_OFF.with(|g| g.get()) {

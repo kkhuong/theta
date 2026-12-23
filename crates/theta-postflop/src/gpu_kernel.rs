@@ -349,8 +349,47 @@ impl GpuRun {
         Self::start_with(game, family()?)
     }
 
+    /// Which terminal sums the kernel uses: "split" (double-float) or "f32".
+    pub fn sums(&self) -> &'static str {
+        let split = match &self.inner {
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            Inner::Subtree(s) => s.split_sums(),
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            Inner::BreadthFirst(s) => s.split_sums(),
+            #[cfg(feature = "gpu-cubecl")]
+            Inner::Cubecl(s) => s.split_sums(),
+        };
+        if split { "split" } else { "f32" }
+    }
+
+    /// Every start goes through here: the sums used go into the note and the log, and `THETA_GPU_SUMS=split` refuses
+    /// a kernel on f32 sums.
+    fn sums_checked(run: Result<GpuRun, String>) -> Result<GpuRun, String> {
+        let mut run = run?;
+        let sums = run.sums();
+        let why = match &run.inner {
+            #[cfg(feature = "gpu-cubecl")]
+            Inner::Cubecl(s) => s.sums_note().map(str::to_string),
+            #[allow(unreachable_patterns)]
+            _ => None,
+        };
+        if sums == "f32" {
+            let why = why.unwrap_or_else(|| "f32 terminal sums (asked for, or exact bunching)".to_string());
+            if crate::subtree_plan::split_sums_required() {
+                return Err(format!("{why}; split sums required (THETA_GPU_SUMS=split)"));
+            }
+            eprintln!("theta gpu: {:?} kernel, {why}", run.kernel());
+            run.note = Some(match run.note.take() { Some(n) => format!("{n}; {why}"), None => why });
+        }
+        Ok(run)
+    }
+
     /// [`start`](GpuRun::start) on the given family's kernel (tests, benchmarks).
     pub fn start_with(game: &mut Game, family: Family) -> Result<GpuRun, String> {
+        Self::sums_checked(Self::start_family(game, family))
+    }
+
+    fn start_family(game: &mut Game, family: Family) -> Result<GpuRun, String> {
         match family {
             #[cfg(all(feature = "gpu", target_os = "macos"))]
             Family::Metal => Self::start_metal(game),
@@ -415,6 +454,11 @@ impl GpuRun {
         };
         let why = match refusal.clone() {
             None => match SubtreeSolver::new(game) {
+                // Split sums required and the range too wide for them beside the subtree kernel's rows: the
+                // breadth-first kernel has them at any width.
+                Ok(s) if crate::subtree_plan::split_sums_required() && !s.split_sums() => {
+                    "the subtree kernel has f32 terminal sums only for this range (split sums required)".to_string()
+                }
                 Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: note.take(), failed: None }),
                 Err(e) => e,
             },
@@ -425,7 +469,7 @@ impl GpuRun {
             Err(e) => {
                 // Preferred for speed but refused: the subtree kernel, when it takes the game and was not tried yet.
                 if refusal.is_some() && subtree_unsupported(game).is_none() {
-                    if let Ok(s) = SubtreeSolver::new(game) {
+                    if let Ok(s) = SubtreeSolver::new(game).map_err(drop).and_then(|s| if crate::subtree_plan::split_sums_required() && !s.split_sums() { Err(()) } else { Ok(s) }) {
                         return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: Some(format!("subtree GPU kernel: the breadth-first kernel refused: {e}")), failed: None });
                     }
                 }
