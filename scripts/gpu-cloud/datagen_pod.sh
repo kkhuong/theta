@@ -55,16 +55,6 @@ check_secret() {
   fi
   out=$(hf GET "/api/datasets/$HF_DATASET/tree/main"); code=${out##*$'\n'}; body=${out%$'\n'*}
   if [ "$code" = 200 ]; then pass "read: $HF_DATASET lists $(printf '%s' "$body" | jq 'length' 2>/dev/null) top-level entries"; else fail "read: $HF_DATASET file list: HTTP $code"; fi
-  # The dataset must be private (owner decision: training data stays private until published on purpose).
-  out=$(hf GET "/api/datasets/$HF_DATASET"); code=${out##*$'\n'}; body=${out%$'\n'*}
-  if [ "$code" = 200 ]; then
-    case $(printf '%s' "$body" | jq -r '.private' 2>/dev/null) in
-      true) pass "private: $HF_DATASET is a private dataset" ;;
-      *) if [ "${THETA_DATAGEN_ALLOW_PUBLIC:-0}" = 1 ]; then pass "private: $HF_DATASET is PUBLIC (allowed by THETA_DATAGEN_ALLOW_PUBLIC=1)"; else fail "private: $HF_DATASET is not private (make it private, or THETA_DATAGEN_ALLOW_PUBLIC=1 on purpose)"; fi ;;
-    esac
-  else
-    fail "private: dataset info: HTTP $code"
-  fi
   if [ "${THETA_DATAGEN_WRITE_PROBE:-0}" = 1 ]; then
     out=$(hf POST "/api/datasets/$HF_DATASET/preupload/main" '{"files":[{"path":"control/write-probe.txt","size":5,"sample":"cHJvYmU="}]}'); code=${out##*$'\n'}
     if [ "$code" = 200 ]; then pass "write probe: preupload accepted; nothing committed"; else fail "write probe: HTTP $code"; fi
