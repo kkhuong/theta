@@ -147,7 +147,8 @@
             "eqr": {
               "oop": 1.2583,
               "ip": 0.4363
-            }
+            },
+            "same_as": "all"
           },
           {
             "class": "rainbow",
@@ -240,7 +241,8 @@
             "eqr": {
               "oop": 1.2583,
               "ip": 0.4363
-            }
+            },
+            "same_as": "all"
           },
           {
             "class": "K-high rainbow",
@@ -271,7 +273,8 @@
             "eqr": {
               "oop": 1.2327,
               "ip": 0.4133
-            }
+            },
+            "same_as": "rainbow"
           },
           {
             "class": "K-high two-tone",
@@ -333,7 +336,8 @@
             "eqr": {
               "oop": 1.3246,
               "ip": 0.5497
-            }
+            },
+            "same_as": "low"
           },
           {
             "class": "K-high disconnected",
@@ -364,7 +368,8 @@
             "eqr": {
               "oop": 1.2404,
               "ip": 0.3797
-            }
+            },
+            "same_as": "K-high"
           },
           {
             "class": "low disconnected",
@@ -395,7 +400,8 @@
             "eqr": {
               "oop": 1.3246,
               "ip": 0.5497
-            }
+            },
+            "same_as": "low"
           },
           {
             "class": "rainbow disconnected",
@@ -426,7 +432,8 @@
             "eqr": {
               "oop": 1.2327,
               "ip": 0.4133
-            }
+            },
+            "same_as": "rainbow"
           },
           {
             "class": "two-tone disconnected",
@@ -457,7 +464,8 @@
             "eqr": {
               "oop": 1.2861,
               "ip": 0.4553
-            }
+            },
+            "same_as": "two-tone"
           }
         ],
         "patterns": [
@@ -476,42 +484,6 @@
           {
             "player": "OOP",
             "decision": "OOP's first flop action",
-            "action": "bet",
-            "class": "two-tone disconnected",
-            "by": "suits+connected",
-            "frequency": 0.7814,
-            "overall": 0.7158,
-            "diff": 0.0656,
-            "flops": 2,
-            "text": "OOP bets (any size) 78% of the time on two-tone disconnected flops (72% on all flops; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first flop action",
-            "action": "check",
-            "class": "two-tone",
-            "by": "suits",
-            "frequency": 0.2186,
-            "overall": 0.2841,
-            "diff": -0.0655,
-            "flops": 2,
-            "text": "OOP checks 22% of the time on two-tone flops (28% on all flops; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first flop action",
-            "action": "check",
-            "class": "two-tone disconnected",
-            "by": "suits+connected",
-            "frequency": 0.2186,
-            "overall": 0.2841,
-            "diff": -0.0655,
-            "flops": 2,
-            "text": "OOP checks 22% of the time on two-tone disconnected flops (28% on all flops; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first flop action",
             "action": "b75",
             "class": "two-tone",
             "by": "suits",
@@ -520,18 +492,6 @@
             "diff": 0.0382,
             "flops": 2,
             "text": "OOP bets b75 42% of the time on two-tone flops (39% on all flops; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first flop action",
-            "action": "b75",
-            "class": "two-tone disconnected",
-            "by": "suits+connected",
-            "frequency": 0.4234,
-            "overall": 0.3852,
-            "diff": 0.0382,
-            "flops": 2,
-            "text": "OOP bets b75 42% of the time on two-tone disconnected flops (39% on all flops; 2 flops)"
           },
           {
             "player": "IP",
@@ -549,66 +509,6 @@
             "player": "IP",
             "decision": "IP's flop action after OOP checks",
             "action": "bet",
-            "class": "K-high disconnected",
-            "by": "high+connected",
-            "frequency": 0.1572,
-            "overall": 0.1909,
-            "diff": -0.0337,
-            "flops": 2,
-            "text": "IP (after OOP checks) bets (any size) 16% of the time on K-high disconnected flops (19% on all flops; 2 flops)"
-          },
-          {
-            "player": "IP",
-            "decision": "IP's flop action after OOP checks",
-            "action": "check",
-            "class": "K-high",
-            "by": "high",
-            "frequency": 0.8428,
-            "overall": 0.8092,
-            "diff": 0.0336,
-            "flops": 2,
-            "text": "IP (after OOP checks) checks 84% of the time on K-high flops (81% on all flops; 2 flops)"
-          },
-          {
-            "player": "IP",
-            "decision": "IP's flop action after OOP checks",
-            "action": "check",
-            "class": "K-high disconnected",
-            "by": "high+connected",
-            "frequency": 0.8428,
-            "overall": 0.8092,
-            "diff": 0.0336,
-            "flops": 2,
-            "text": "IP (after OOP checks) checks 84% of the time on K-high disconnected flops (81% on all flops; 2 flops)"
-          },
-          {
-            "player": "IP",
-            "decision": "IP's flop action after OOP checks",
-            "action": "check",
-            "class": "two-tone",
-            "by": "suits",
-            "frequency": 0.7761,
-            "overall": 0.8092,
-            "diff": -0.0331,
-            "flops": 2,
-            "text": "IP (after OOP checks) checks 78% of the time on two-tone flops (81% on all flops; 2 flops)"
-          },
-          {
-            "player": "IP",
-            "decision": "IP's flop action after OOP checks",
-            "action": "check",
-            "class": "two-tone disconnected",
-            "by": "suits+connected",
-            "frequency": 0.7761,
-            "overall": 0.8092,
-            "diff": -0.0331,
-            "flops": 2,
-            "text": "IP (after OOP checks) checks 78% of the time on two-tone disconnected flops (81% on all flops; 2 flops)"
-          },
-          {
-            "player": "IP",
-            "decision": "IP's flop action after OOP checks",
-            "action": "bet",
             "class": "two-tone",
             "by": "suits",
             "frequency": 0.2239,
@@ -616,42 +516,6 @@
             "diff": 0.033,
             "flops": 2,
             "text": "IP (after OOP checks) bets (any size) 22% of the time on two-tone flops (19% on all flops; 2 flops)"
-          },
-          {
-            "player": "IP",
-            "decision": "IP's flop action after OOP checks",
-            "action": "bet",
-            "class": "two-tone disconnected",
-            "by": "suits+connected",
-            "frequency": 0.2239,
-            "overall": 0.1909,
-            "diff": 0.033,
-            "flops": 2,
-            "text": "IP (after OOP checks) bets (any size) 22% of the time on two-tone disconnected flops (19% on all flops; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first flop action",
-            "action": "check",
-            "class": "K-high",
-            "by": "high",
-            "frequency": 0.3164,
-            "overall": 0.2841,
-            "diff": 0.0323,
-            "flops": 2,
-            "text": "OOP checks 32% of the time on K-high flops (28% on all flops; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first flop action",
-            "action": "check",
-            "class": "K-high disconnected",
-            "by": "high+connected",
-            "frequency": 0.3164,
-            "overall": 0.2841,
-            "diff": 0.0323,
-            "flops": 2,
-            "text": "OOP checks 32% of the time on K-high disconnected flops (28% on all flops; 2 flops)"
           },
           {
             "player": "OOP",
@@ -668,18 +532,6 @@
           {
             "player": "OOP",
             "decision": "OOP's first flop action",
-            "action": "bet",
-            "class": "K-high disconnected",
-            "by": "high+connected",
-            "frequency": 0.6836,
-            "overall": 0.7158,
-            "diff": -0.0322,
-            "flops": 2,
-            "text": "OOP bets (any size) 68% of the time on K-high disconnected flops (72% on all flops; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first flop action",
             "action": "b33",
             "class": "two-tone",
             "by": "suits",
@@ -692,18 +544,6 @@
           {
             "player": "OOP",
             "decision": "OOP's first flop action",
-            "action": "b33",
-            "class": "two-tone disconnected",
-            "by": "suits+connected",
-            "frequency": 0.358,
-            "overall": 0.3306,
-            "diff": 0.0274,
-            "flops": 2,
-            "text": "OOP bets b33 36% of the time on two-tone disconnected flops (33% on all flops; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first flop action",
             "action": "b75",
             "class": "K-high",
             "by": "high",
@@ -712,18 +552,6 @@
             "diff": -0.0254,
             "flops": 2,
             "text": "OOP bets b75 36% of the time on K-high flops (39% on all flops; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first flop action",
-            "action": "b75",
-            "class": "K-high disconnected",
-            "by": "high+connected",
-            "frequency": 0.3598,
-            "overall": 0.3852,
-            "diff": -0.0254,
-            "flops": 2,
-            "text": "OOP bets b75 36% of the time on K-high disconnected flops (39% on all flops; 2 flops)"
           }
         ],
         "flop_rows": [
@@ -873,22 +701,15 @@
         "class                    flops share | OOP    x  b33  b75 | IP after x    x  b33  b75 | EQR OOP   IP",
         "all                      3  100% |       28   33   39 |              81    9   10 |     126   44",
         "K-high                   2   75% |       32   32   36 |              84    7    8 |     124   38",
-        "unpaired                 3  100% |       28   33   39 |              81    9   10 |     126   44",
         "two-tone                 2   50% |       22   36   42 |              78   10   12 |     129   46",
-        "disconnected             3  100% |       28   33   39 |              81    9   10 |     126   44",
-        "K-high disconnected      2   75% |       32   32   36 |              84    7    8 |     124   38",
-        "two-tone disconnected    2   50% |       22   36   42 |              78   10   12 |     129   46",
         "Patterns:",
         "  OOP bets (any size) 78% of the time on two-tone flops (72% on all flops; 2 flops)",
-        "  OOP bets (any size) 78% of the time on two-tone disconnected flops (72% on all flops; 2 flops)",
-        "  OOP checks 22% of the time on two-tone flops (28% on all flops; 2 flops)",
-        "  OOP checks 22% of the time on two-tone disconnected flops (28% on all flops; 2 flops)",
         "  OOP bets b75 42% of the time on two-tone flops (39% on all flops; 2 flops)",
-        "  OOP bets b75 42% of the time on two-tone disconnected flops (39% on all flops; 2 flops)",
         "  IP (after OOP checks) bets (any size) 16% of the time on K-high flops (19% on all flops; 2 flops)",
-        "  IP (after OOP checks) bets (any size) 16% of the time on K-high disconnected flops (19% on all flops; 2 flops)",
-        "  IP (after OOP checks) checks 84% of the time on K-high flops (81% on all flops; 2 flops)",
-        "  IP (after OOP checks) checks 84% of the time on K-high disconnected flops (81% on all flops; 2 flops)"
+        "  IP (after OOP checks) bets (any size) 22% of the time on two-tone flops (19% on all flops; 2 flops)",
+        "  OOP bets (any size) 68% of the time on K-high flops (72% on all flops; 2 flops)",
+        "  OOP bets b33 36% of the time on two-tone flops (33% on all flops; 2 flops)",
+        "  OOP bets b75 36% of the time on K-high flops (39% on all flops; 2 flops)"
       ]
     },
     {
@@ -965,61 +786,32 @@
         },
         "classes": [
           {
-            "class": "pairs_lower",
+            "class": "overcard",
             "by": "card",
             "flops": 2,
-            "points": 12,
-            "share": 0.1272,
+            "points": 8,
+            "share": 0.0696,
             "oop": {
-              "check": 0.5938,
-              "b75": 0.4062,
-              "bet": 0.4062
+              "check": 0.5699,
+              "b75": 0.4301,
+              "bet": 0.4301
             },
             "ip": {
-              "check": 0.7996,
-              "b75": 0.2004,
-              "bet": 0.2004
+              "check": 0.8063,
+              "b75": 0.1937,
+              "bet": 0.1937
             },
             "ev": {
-              "oop": 8.6641,
-              "ip": 1.3359
+              "oop": 8.5393,
+              "ip": 1.4607
             },
             "eq": {
-              "oop": 0.8093,
-              "ip": 0.1907
+              "oop": 0.7834,
+              "ip": 0.2166
             },
             "eqr": {
-              "oop": 1.0706,
-              "ip": 0.7005
-            }
-          },
-          {
-            "class": "blank",
-            "by": "card",
-            "flops": 2,
-            "points": 45,
-            "share": 0.57,
-            "oop": {
-              "check": 0.5342,
-              "b75": 0.4658,
-              "bet": 0.4658
-            },
-            "ip": {
-              "check": 0.7784,
-              "b75": 0.2216,
-              "bet": 0.2216
-            },
-            "ev": {
-              "oop": 8.39,
-              "ip": 1.61
-            },
-            "eq": {
-              "oop": 0.7839,
-              "ip": 0.2161
-            },
-            "eqr": {
-              "oop": 1.0703,
-              "ip": 0.745
+              "oop": 1.09,
+              "ip": 0.6745
             }
           },
           {
@@ -1052,32 +844,32 @@
             }
           },
           {
-            "class": "overcard",
+            "class": "pairs_lower",
             "by": "card",
             "flops": 2,
-            "points": 8,
-            "share": 0.0696,
+            "points": 12,
+            "share": 0.1272,
             "oop": {
-              "check": 0.5699,
-              "b75": 0.4301,
-              "bet": 0.4301
+              "check": 0.5938,
+              "b75": 0.4062,
+              "bet": 0.4062
             },
             "ip": {
-              "check": 0.8063,
-              "b75": 0.1937,
-              "bet": 0.1937
+              "check": 0.7996,
+              "b75": 0.2004,
+              "bet": 0.2004
             },
             "ev": {
-              "oop": 8.5393,
-              "ip": 1.4607
+              "oop": 8.6641,
+              "ip": 1.3359
             },
             "eq": {
-              "oop": 0.7834,
-              "ip": 0.2166
+              "oop": 0.8093,
+              "ip": 0.1907
             },
             "eqr": {
-              "oop": 1.09,
-              "ip": 0.6745
+              "oop": 1.0706,
+              "ip": 0.7005
             }
           },
           {
@@ -1137,21 +929,38 @@
               "oop": 1.0792,
               "ip": 0.773
             }
+          },
+          {
+            "class": "blank",
+            "by": "card",
+            "flops": 2,
+            "points": 45,
+            "share": 0.57,
+            "oop": {
+              "check": 0.5342,
+              "b75": 0.4658,
+              "bet": 0.4658
+            },
+            "ip": {
+              "check": 0.7784,
+              "b75": 0.2216,
+              "bet": 0.2216
+            },
+            "ev": {
+              "oop": 8.39,
+              "ip": 1.61
+            },
+            "eq": {
+              "oop": 0.7839,
+              "ip": 0.2161
+            },
+            "eqr": {
+              "oop": 1.0703,
+              "ip": 0.745
+            }
           }
         ],
         "patterns": [
-          {
-            "player": "OOP",
-            "decision": "OOP's first turn action",
-            "action": "check",
-            "class": "pairs_lower",
-            "by": "card",
-            "frequency": 0.5938,
-            "overall": 0.5202,
-            "diff": 0.0736,
-            "flops": 2,
-            "text": "OOP checks 59% of the time on lower-pairing turn cards (52% on all turn cards; 2 flops)"
-          },
           {
             "player": "OOP",
             "decision": "OOP's first turn action",
@@ -1163,18 +972,6 @@
             "diff": -0.0736,
             "flops": 2,
             "text": "OOP bets b75 41% of the time on lower-pairing turn cards (48% on all turn cards; 2 flops)"
-          },
-          {
-            "player": "OOP",
-            "decision": "OOP's first turn action",
-            "action": "check",
-            "class": "pairs_top",
-            "by": "card",
-            "frequency": 0.5716,
-            "overall": 0.5202,
-            "diff": 0.0514,
-            "flops": 2,
-            "text": "OOP checks 57% of the time on top-pairing turn cards (52% on all turn cards; 2 flops)"
           },
           {
             "player": "OOP",
@@ -1201,30 +998,6 @@
             "text": "OOP bets b75 43% of the time on overcard turn cards (48% on all turn cards; 2 flops)"
           },
           {
-            "player": "OOP",
-            "decision": "OOP's first turn action",
-            "action": "check",
-            "class": "overcard",
-            "by": "card",
-            "frequency": 0.5699,
-            "overall": 0.5202,
-            "diff": 0.0497,
-            "flops": 2,
-            "text": "OOP checks 57% of the time on overcard turn cards (52% on all turn cards; 2 flops)"
-          },
-          {
-            "player": "IP",
-            "decision": "IP's turn action after OOP checks",
-            "action": "check",
-            "class": "overcard",
-            "by": "card",
-            "frequency": 0.8063,
-            "overall": 0.7716,
-            "diff": 0.0347,
-            "flops": 2,
-            "text": "IP (after OOP checks) checks 81% of the time on overcard turn cards (77% on all turn cards; 2 flops)"
-          },
-          {
             "player": "IP",
             "decision": "IP's turn action after OOP checks",
             "action": "b75",
@@ -1235,18 +1008,6 @@
             "diff": -0.0347,
             "flops": 2,
             "text": "IP (after OOP checks) bets b75 19% of the time on overcard turn cards (23% on all turn cards; 2 flops)"
-          },
-          {
-            "player": "IP",
-            "decision": "IP's turn action after OOP checks",
-            "action": "check",
-            "class": "pairs_lower",
-            "by": "card",
-            "frequency": 0.7996,
-            "overall": 0.7716,
-            "diff": 0.028,
-            "flops": 2,
-            "text": "IP (after OOP checks) checks 80% of the time on lower-pairing turn cards (77% on all turn cards; 2 flops)"
           },
           {
             "player": "IP",
@@ -1300,20 +1061,15 @@
         "Turn patterns on K-high flops (2 of 2 in the class) after check, check",
         "class                    flops share | OOP    x  b75 | IP after x    x  b75 | EQR OOP   IP",
         "all                      2  100% |       52   48 |              77   23 |     107   74",
+        "overcard                 2    7% |       57   43 |              81   19 |     109   67",
+        "pairs_top                2    4% |       57   43 |              76   24 |     108   67",
         "pairs_lower              2   13% |       59   41 |              80   20 |     107   70",
         "blank                    2   57% |       53   47 |              78   22 |     107   74",
-        "pairs_top                2    4% |       57   43 |              76   24 |     108   67",
-        "overcard                 2    7% |       57   43 |              81   19 |     109   67",
         "Patterns:",
-        "  OOP checks 59% of the time on lower-pairing turn cards (52% on all turn cards; 2 flops)",
         "  OOP bets b75 41% of the time on lower-pairing turn cards (48% on all turn cards; 2 flops)",
-        "  OOP checks 57% of the time on top-pairing turn cards (52% on all turn cards; 2 flops)",
         "  OOP bets b75 43% of the time on top-pairing turn cards (48% on all turn cards; 2 flops)",
         "  OOP bets b75 43% of the time on overcard turn cards (48% on all turn cards; 2 flops)",
-        "  OOP checks 57% of the time on overcard turn cards (52% on all turn cards; 2 flops)",
-        "  IP (after OOP checks) checks 81% of the time on overcard turn cards (77% on all turn cards; 2 flops)",
         "  IP (after OOP checks) bets b75 19% of the time on overcard turn cards (23% on all turn cards; 2 flops)",
-        "  IP (after OOP checks) checks 80% of the time on lower-pairing turn cards (77% on all turn cards; 2 flops)",
         "  IP (after OOP checks) bets b75 20% of the time on lower-pairing turn cards (23% on all turn cards; 2 flops)"
       ]
     },
@@ -1375,6 +1131,31 @@
           }
         },
         "classes": [
+          {
+            "class": "pairs_top",
+            "by": "card",
+            "flops": 1,
+            "points": 3,
+            "share": 0.0515,
+            "oop": {
+              "check": 1.0
+            },
+            "ip": {
+              "check": 1.0
+            },
+            "ev": {
+              "oop": 9.3007,
+              "ip": 0.6993
+            },
+            "eq": {
+              "oop": 0.9301,
+              "ip": 0.0699
+            },
+            "eqr": {
+              "oop": 1.0,
+              "ip": 1.0
+            }
+          },
           {
             "class": "pairs_lower",
             "by": "card",
@@ -1474,31 +1255,6 @@
               "oop": 1.0,
               "ip": 1.0
             }
-          },
-          {
-            "class": "pairs_top",
-            "by": "card",
-            "flops": 1,
-            "points": 3,
-            "share": 0.0515,
-            "oop": {
-              "check": 1.0
-            },
-            "ip": {
-              "check": 1.0
-            },
-            "ev": {
-              "oop": 9.3007,
-              "ip": 0.6993
-            },
-            "eq": {
-              "oop": 0.9301,
-              "ip": 0.0699
-            },
-            "eqr": {
-              "oop": 1.0,
-              "ip": 1.0
-            }
           }
         ],
         "patterns": [],
@@ -1543,11 +1299,11 @@
         "River patterns on K-high flops (1 of 2 in the class) after check, check, overcard turn cards, then check, check",
         "class                    flops share | OOP    x | IP after x    x | EQR OOP   IP",
         "all                      1  100% |      100 |             100 |     100  100",
+        "pairs_top                1    5% |      100 |             100 |     100  100",
         "pairs_lower              1   17% |      100 |             100 |     100  100",
         "flush                    1   23% |      100 |             100 |     100  100",
         "straight                 1   52% |      100 |             100 |     100  100",
-        "blank                    1   20% |      100 |             100 |     100  100",
-        "pairs_top                1    5% |      100 |             100 |     100  100"
+        "blank                    1   20% |      100 |             100 |     100  100"
       ]
     },
     {
