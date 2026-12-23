@@ -360,7 +360,9 @@ fn bunching_keeps_the_solve_on_the_cpu() {
     let mut s = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
     s.set_bunching(Bunching::Folded).unwrap();
     let err = s.use_gpu(false).unwrap_err();
-    assert!(err.starts_with(DEVICE_REFUSED) && err.contains("bunching"), "{err}");
+    // A build without the preflop kernel refuses for that reason first.
+    let reason_first = refusal(Compat::Fixed).is_some();
+    assert!(err.starts_with(DEVICE_REFUSED) && (err.contains("bunching") || reason_first), "{err}");
     assert!(s.gpu().is_none());
 }
 
