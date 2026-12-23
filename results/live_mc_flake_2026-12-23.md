@@ -1,11 +1,11 @@
 # Live MC test flake: `random_runs_equal_the_working_file_0` (2026-12-23)
 
-Status: **not reproduced, cause not proven, no code change made.** Written up for the owner (the task said to stop
-rather than relax the test). Nothing here loosens a tolerance, cuts iterations or skips a case.
+Status: **not reproduced, cause not proven, no code change made.** Written up
+rather than relaxing the test. Nothing here loosens a tolerance, cuts iterations or skips a case.
 
 ## Report
 
-On the owner's Mac (M3 Pro, 11 cores), `cargo test --profile fast-test -p theta-api -p theta-preflop
+On a Mac (M3 Pro, 11 cores), `cargo test --profile fast-test -p theta-api -p theta-preflop
 --features theta-api/gpu,theta-preflop/gpu` failed `nash::live::mc::tests::random_runs_equal_the_working_file_0`
 ("the results differ at ...", `same`, mc_tests.rs ~168) in 2 of 2 full runs; alone it passed 3 of 3. The `live/` code is
 identical on origin/main (d96a1bd8).
@@ -37,26 +37,25 @@ No mutation check (nothing was fixed).
   instrumented runs show the test never calls `solve_flop` or `plan_flops`.
 - **Auto-tuning during the run.** `.cargo/config.toml` sets `THETA_TUNE=off` for cargo-run tests.
 
-## Most likely cause (a hypothesis, not tested: needs the Mac)
+## The GPU does not explain it
 
-Only the Mac run had the `gpu` features, and the failure needs them or 11 cores, neither available here. With
-`THETA_TUNE=off` the `postflop.device` default is "the GPU only with exact bunching" (`theta-runtime/src/tuning.rs`,
-knob `postflop.device`; `device` knob: "the CPU for every class not measured"). The test's heads-up postflop hands
-(`random_hand`: `postflop` + `subtree`, and `subtree_from` in `readers_agree`) solve postflop trees. On the Mac with
-`gpu` such a solve may run on the Metal kernel (f32, atomics). Live and file paths each solve separately, and a GPU solve
-need not be bit-identical between two runs (the knob text promises agreement within bounds, not bits), more so under
-load. If so the failure is case (b): the comparison demands bit equality of a result that is only deterministic on the
-CPU path.
+An earlier version of this note guessed that postflop solves on the Metal kernel differ between two runs. The code rules that
+out: the Monte Carlo engine has no GPU path (`crates/theta-api/src/nash/live/mc.rs` and `montecarlo.rs` name no device; the
+device choice in `nash.rs` belongs to the enumerated engine), the test's `postflop` and `subtree` hands are preflop-engine
+calculations with card abstractions, and the only GPU user near them, realization flops (`nash/realize.rs`), is never called
+by this test (see above). The cause is **unknown**. What only the Mac run had: 11 cores, an arm64 build, and the `gpu`
+features compiled in.
 
-## What the owner can do to settle it (about two minutes on the Mac)
+## What would settle it (on the Mac)
 
-1. Re-run the failing command and keep the panic text: `first_difference` prints the path (`.nodes[i]...`) and both
-   values. A difference inside a postflop/subtree answer points at the GPU; one in a preflop node would not.
-2. Re-run it with `THETA_DEVICE=cpu` (the `postflop.device` environment override). If 0 failures in about 20 loaded runs, the
-   cause is the device choice, and the fix is to make the test deterministic by pinning the CPU for the exact
-   comparison, e.g. `theta_runtime::tuning::with_override("postflop.device", json!("cpu"), ...)` around the run in
-   `random_runs_equal_the_working_file`, with a separate GPU-agreement check within the documented bounds. That
-   changes what the test checks (bit equality only on the CPU path), which is why it needs the owner's approval; I did not
-   do it unverified.
-3. If it still fails on the CPU, run with `THETA_LIVE_MC_SEED` unset and capture which hand/run (`what` in the panic) it
-   is, and send that.
+1. Run the failing command at least twice and keep the whole panic text: `first_difference` prints the path
+   (`.nodes[i]...`) and both values, and `what` names the hand, the run and its `rng_state`.
+2. Replay that hand and `rng_state` alone. A failure that then repeats is a real difference between the live and the file path;
+   one that needs the full suite running points at state shared between tests.
+3. Run it without the `gpu` features too. `THETA_DEVICE=cpu` is not expected to change anything.
+
+## Independent review (2026-12-23)
+
+Reviewed at 66d67e32e by a session that did not write it. Found: the most likely cause given was wrong (section "The GPU
+does not explain it" replaces it) and the steps built on it would not have tested the failure (replaced). Write-up only, no code.
+`theta-cloud-small-fixes-1223` reached the same conclusion on its own and makes the test name the CPU as a safeguard.
