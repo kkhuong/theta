@@ -2490,7 +2490,8 @@ dd.im-v-mistake { color: var(--danger); }
 .panel-box > header { display: flex; align-items: center; gap: var(--s2); padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .panel-box > header h3 { margin: 0; font-size: var(--fs); font-weight: 600; }
 .as-bar { display: flex; align-items: center; gap: var(--s3); padding: 8px 12px; flex-wrap: nowrap; }
-.as-bar .pb { width: 160px; }
+.as-bar .pb { width: 320px; }
+.as-bar .pb-track { min-width: 100px; }
 .as-check { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-s); }
 .as-body { padding: 12px; display: grid; gap: 4px; }
 .as-body.flush { padding: 0; overflow-x: auto; }
@@ -2515,12 +2516,33 @@ dd.im-v-mistake { color: var(--danger); }
 .as-table th { font-weight: 600; font-size: var(--fs-s); color: var(--text-2); text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
 .as-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .as-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.as-sz { display: inline-flex; gap: 5px; padding: 1px 6px; margin-right: 3px; border-radius: 3px; font: 600 var(--fs-s) var(--mono); white-space: nowrap; }
+.as-sz { display: inline-flex; gap: 5px; padding: 1px 6px; border-radius: 3px; font: 600 var(--fs-s) var(--mono); white-space: nowrap; }
 .as-sz em { font-style: normal; font-weight: 500; opacity: 0.9; }
-.as-rb { display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--surface-2); min-width: 220px; }
+.as-szs { display: flex; flex-wrap: wrap; gap: 3px; }
+.as-rb { display: flex; height: 14px; border-radius: 3px; overflow: hidden; background: var(--surface-2); min-width: 160px; }
+.as-rb + .as-szs { margin-top: 4px; }
+.as-what, .as-menu { white-space: nowrap; }
+.as-table th.grp { text-align: center; border-bottom: 0; }
 .as-rb i { display: block; height: 100%; }
 .as-drop details summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-s); padding: 4px 0; }
 .as-drop table { width: 100%; border-collapse: collapse; }
 .as-drop td { padding: 3px 4px; border-bottom: 1px solid var(--line); }
-.as-empty { padding: var(--s4); }
+.as-spot { display: flex; align-items: center; gap: var(--s3); padding: 12px; }
 .as-bar select { max-width: 260px; }
+@media (max-width: 1100px) { .as-bar { flex-wrap: wrap; } }
+@media (max-width: 900px) { .as-wrap { grid-template-columns: minmax(0, 1fr); } .as-main { order: -1; } }
+/* A phone: each table row is a small card, its numbers three to a line with their names. */
+@media (max-width: 640px) {
+  .as-page { padding: var(--s2); }
+  .as-bar { gap: var(--s2); }
+  .as-bar select, .as-bar .pb { width: 100%; max-width: none; }
+  .as-table thead { display: none; }
+  .as-table, .as-table tbody { display: block; }
+  .as-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .as-table td { border: 0; padding: 0; }
+  .as-table .as-street, .as-table .as-what, .as-table .as-menu, .as-table .as-wide { grid-column: 1 / -1; }
+  .as-table .as-street, .as-table .as-what { font-weight: 600; }
+  .as-table td.num { display: flex; justify-content: space-between; gap: 6px; }
+  .as-table td.num.none { display: none; }
+  .as-table td.num::before { content: attr(data-l); color: var(--text-3); font-size: var(--fs-s); }
+}

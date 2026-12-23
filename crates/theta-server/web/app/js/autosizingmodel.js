@@ -6,10 +6,13 @@
 //   defaultState(board)                    the screen's settings on a fresh page
 //   requestOf(form, state, limits)         { spot, ...settings } for the operation, or throws a short message
 //   sizeKey(label), sizeText(label)        "b75" / "allin" as the operation writes them, as the screen does ("All-in")
+//   progressOf(progress, seconds)          a progress report as the bar draws it: { fraction, label }
 //   buildResult(result, ctx)               the operation's JSON as the screen draws it: stat strip, chosen sizes table
-//                                          (rows with chips and range bar), dropped sizes, EV by player, facts, gaps
+//                                          (rows with chips and range bar), first decisions (the split of actions with
+//                                          the full menu and with the chosen sizes), dropped sizes, EV / EQ / EQR by
+//                                          player, facts
 //
-// Only fields the operation returns are drawn; a cell the answer cannot fill is left out (`gaps` names them).
+// Only fields the operation returns are drawn; a cell the answer cannot fill is left out.
 
 import { pct, orderActions } from './simsmodel.js';
 
@@ -60,6 +63,20 @@ export function defaultState(board = '') {
   };
 }
 
+/**
+ * The size menu as its chips: { bets, raises }, each [{ v, on }]. The custom menu is the settings' own; a preset's is the
+ * menu of its last run (`run`: { preset, menu } of buildResult), Theta's known before one; another preset's sizes are
+ * not known until it has run, so none is on.
+ */
+export function menuChips(state, run = null) {
+  const sizes = (labels) => labels.map((l) => sizeKey(l).pct);
+  const now = state.custom ? { bets: state.bets, raises: state.raises }
+    : run?.preset === state.preset ? { bets: sizes(run.menu.bets), raises: sizes(run.menu.raises) }
+      : state.preset === 'theta' ? { bets: THETA_BETS, raises: THETA_RAISES } : { bets: [], raises: [] };
+  const row = (menu, on) => [...new Set([...menu, ...on])].sort((a, b) => a - b).map((v) => ({ v, on: on.includes(v) }));
+  return { bets: row(BET_MENU, now.bets), raises: row(RAISE_MENU, now.raises) };
+}
+
 /** Clamps saved settings to what the screen accepts (a stale or hand-edited store). */
 export function cleanState(saved, board = '') {
   const d = defaultState(board);
@@ -68,9 +85,10 @@ export function cleanState(saved, board = '') {
   s.streets = STREETS.filter((x, i) => i >= first && (s.streets || []).includes(x));
   if (!s.streets.length) s.streets = [STREETS[first]];
   if (!PRESETS.some((p) => p.id === s.preset)) s.preset = 'theta';
-  const keep = (list, menu) => (Array.isArray(list) ? menu.filter((x) => list.includes(x)) : []);
-  s.bets = keep(s.bets, BET_MENU);
-  s.raises = keep(s.raises, RAISE_MENU);
+  // Any size, not only the chips' own: a custom menu can start from a preset's (b55, b83).
+  const keep = (list) => (Array.isArray(list) ? [...new Set(list.filter((x) => num(x) > 0 && x <= 1000))].sort((a, b) => a - b) : []);
+  s.bets = keep(s.bets);
+  s.raises = keep(s.raises);
   const n = (x, fallback) => Math.min(3, Math.max(1, Math.round(Number(x)) || fallback));
   s.maxBets = n(s.maxBets, 2);
   s.maxRaises = n(s.maxRaises, 1);
@@ -94,6 +112,10 @@ export function requestOf(form, state, limits = {}) {
   const spot = { board, pot: Number(form.pot), stack: Number(form.stack), oop_range: form.oop, ip_range: form.ip, bets, cap: Math.round(form.cap) || 3, ...limits };
   delete spot.equity;
   delete spot.table;
+  // Blank fields leave the operation's own defaults.
+  if (Number(form.accuracy) > 0) spot.accuracy = Number(form.accuracy);
+  if (Number(form.maxIterations) > 0) spot.max_iterations = Math.round(Number(form.maxIterations));
+  if (Number(form.threads) > 0) spot.threads = Math.round(Number(form.threads));
   const s = cleanState(state, board);
   const p = PRESETS.find((x) => x.id === s.preset);
   const req = { spot, streets: s.streets, max_bets: s.maxBets, max_raises: s.maxRaises, single: s.single, bb: 1 };
@@ -108,6 +130,18 @@ export function requestOf(form, state, limits = {}) {
   return req;
 }
 
+// ---------- progress ----------
+
+/** "Flop bets 1/2, 0.84%, 12 s": the stage, its round, the exploitability so far and the time; the bar is the whole run. */
+export function progressOf(p, secs) {
+  const time = `${Math.round(secs)} s`;
+  const a = p?.auto_sizing;
+  if (!a) return { fraction: null, label: time };
+  const stage = a.street ? `${streetLabel(a.street)} ${a.stage} ${a.round}/${a.rounds}` : 'Chosen sizes';
+  const at = a.part === 'measure' ? 'EV lost' : num(p.exploitability_pct) != null && p.iterations > 0 ? pctPot(p.exploitability_pct) : null;
+  return { fraction: num(a.fraction), label: [stage, at, time].filter(Boolean).join(', ') };
+}
+
 // ---------- the answer ----------
 
 /** "b75" → { kind: 'bet', pct: 75 }, "r33" → raise, "allin" → { kind: 'allin' }. */
@@ -116,8 +150,17 @@ export function sizeKey(label) {
   const m = /^([br])(\d+(?:\.\d+)?)$/.exec(String(label));
   return m ? { kind: m[1] === 'b' ? 'bet' : 'raise', pct: Number(m[2]) } : { kind: 'bet', pct: 0 };
 }
-/** The size as the screen writes it: "b75", "r33", "All-in". */
-export const sizeText = (label) => (label === 'allin' ? 'All-in' : String(label));
+/** The size as the screen writes it: "b75", "r33", "All-in", "Check". */
+export const sizeText = (label) => (label === 'allin' ? 'All-in' : PASSIVE.includes(label) ? cap(label) : String(label));
+const PASSIVE = ['check', 'call', 'fold'];
+
+/** { b33: 0.44, check: 0.38 } as chips, most aggressive first: text, share, colour, and the bar's width. */
+function splitOf(shares) {
+  return orderActions(Object.entries(shares).filter(([, f]) => num(f) != null).map(([label, f]) => {
+    const k = PASSIVE.includes(label) ? { kind: label } : sizeKey(label);
+    return { label, kind: k.kind, size: k.pct, use: f };
+  })).map((a) => ({ label: a.label, text: sizeText(a.label), use: a.use, useText: `${pct(a.use, 0)} of the time`, color: a.color, ink: a.ink, width: a.use * 100 }));
+}
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const KIND_WORD = { bet: 'bet', donk: 'donk', raise: 'raise' };
@@ -132,10 +175,11 @@ export function nodes(n) {
   if (n >= 1e4) return `${Math.round(n / 1e3)}k`;
   return String(Math.round(n));
 }
-const pctPot = (x, d = 2) => (num(x) == null ? null : `${Math.abs(x) < 0.005 ? '0.00' : x.toFixed(d)}%`);
+/** A % of the pot: "0.37%", "−0.6%"; what rounds to nothing has no sign. */
+const pctPot = (x, d = 2) => (num(x) == null ? null : `${Number(x.toFixed(d)) < 0 ? '−' : ''}${Math.abs(x).toFixed(d)}%`);
 /** Chip EVs to three decimals (the operation rounds to three): 3.524bb, 0.021bb. */
 const bb3 = (x) => `${x < 0 ? '−' : ''}${Math.abs(x).toFixed(3).replace(/\.?0+$/, '')}bb`;
-const seconds = (s) => (num(s) == null ? null : `${Math.round(s)} s`);
+const seconds = (s) => (num(s) == null ? null : s < 0.05 ? '<0.1 s' : `${s < 9.95 ? s.toFixed(1) : Math.round(s)} s`);
 
 /** The last round of the last stage that chose this slot: its measured nodelocked loss and dropped sizes. */
 function roundSlot(result, name) {
@@ -149,6 +193,12 @@ function roundSlot(result, name) {
   return null;
 }
 
+/** A spot as labelled values: { board, pot, stack }. */
+export function spotFacts(ctx) {
+  const size = (x) => (Number(x) > 0 ? bb3(Number(x)) : null);
+  return [['Board', ctx.board || null], ['Pot', size(ctx.pot)], ['Eff', size(ctx.stack)]].filter(([, v]) => v);
+}
+
 /**
  * The operation's JSON as the tables draw it. ctx: { pos: { oop, ip }, board, pot, stack } (the form at the time of the
  * run). Rows come in the operation's order (street, player, kind); sizes and the range bar most aggressive first.
@@ -157,7 +207,6 @@ export function buildResult(result, ctx = {}) {
   const pos = { OOP: ctx.pos?.oop || 'OOP', IP: ctx.pos?.ip || 'IP' };
   const rich = result.rich || {};
   const simple = result.simplified || {};
-  const gaps = new Set();
 
   const stat = (value, label, tip) => (value == null ? null : { value, label, tip });
   const strip = [
@@ -167,7 +216,9 @@ export function buildResult(result, ctx = {}) {
     stat(seconds(result.seconds), 'Time', 'Time of the whole run'),
   ].filter(Boolean);
 
-  const chosen = (result.chosen || []).map((c, i) => ({ c, i }));
+  // A decision nobody gets to (a raise where every bet is all-in) has no split: no row. Answers from before `split` keep theirs.
+  const splits = (result.chosen || []).some((c) => c.split);
+  const chosen = (result.chosen || []).filter((c) => c.split || !splits).map((c, i) => ({ c, i }));
   const order = (c) => STREETS.indexOf(c.street);
   chosen.sort((a, b) => order(a.c) - order(b.c) || a.i - b.i);
   const rows = [];
@@ -189,10 +240,11 @@ export function buildResult(result, ctx = {}) {
       color: a.color,
       ink: a.ink,
     }));
-    if (!hasUse) gaps.add('Use of each size');
-    const total = sizes.reduce((t, s) => t + (s.use || 0), 0);
-    const bar = sizes.filter((s) => s.use != null && s.use > 0).map((s) => ({ label: s.text, width: s.use * 100, color: s.color }));
-    const rest = hasUse ? Math.max(0, 1 - total) : null;
+    // The whole split; the colours of the sizes are the chips'.
+    const split = c.split ? splitOf(c.split) : [];
+    const passive = split.filter((a) => PASSIVE.includes(a.label));
+    const bar = [...sizes.filter((s) => s.use > 0).map((s) => ({ label: s.text, width: s.use * 100, color: s.color, useText: s.useText })),
+      ...passive.filter((a) => a.use > 0).map((a) => ({ label: a.text, width: a.width, color: a.color, useText: a.useText }))];
     const slot = roundSlot(result, slotName(c));
     const loss = slot && num(slot.nodelocked_loss_bb) != null ? { bb: slot.nodelocked_loss_bb, pot: num(slot.nodelocked_loss_pct_pot) } : null;
     rows.push({
@@ -203,9 +255,8 @@ export function buildResult(result, ctx = {}) {
       player: c.player,
       decision: `${pos[c.player]} ${KIND_WORD[kindKey] || kindKey}`,
       sizes,
+      passive,
       bar,
-      rest,
-      restText: rest == null ? null : `${pct(rest, 0)} of the time check, call or fold`,
       evLost: loss ? bb3(loss.bb) : null,
       evLostPot: loss && loss.pot != null ? pctPot(loss.pot, 1) : null,
     });
@@ -220,12 +271,27 @@ export function buildResult(result, ctx = {}) {
           .map((d) => ({ label: d.size, text: sizeText(d.size), evLost: bb3(d.ev_lost_bb), why: d.why || null })),
       });
     }
-    if (!loss) gaps.add('EV lost per decision');
   }
   // A slot's dropped list with no sizes is not shown.
   const droppedShown = dropped.filter((d) => d.sizes.length);
 
+  // The first decisions (the root, and the in-position player's after a check), full menu against chosen sizes.
+  const at = (solve, path) => (solve.decisions || []).find((d) => d.path === path) || null;
+  const decisionName = (d) => (d.path === 'r:0' ? `${pos[d.player]} first to act` : `${pos[d.player]} after a check`);
+  const splitAt = (d) => (d ? splitOf(Object.fromEntries(d.actions.map((a) => [a.size, a.frequency]))) : []);
+  const decisions = (simple.decisions || []).map((d) => ({
+    title: decisionName(d),
+    path: d.path,
+    menus: [{ name: 'Full menu', actions: splitAt(at(rich, d.path)) }, { name: 'Chosen', actions: splitAt(d) }],
+  }));
+
   const lost = result.ev_lost || {};
+  const pct1 = (x) => (num(x) == null ? null : pct(x, 1));
+  const values = (path, who) => {
+    const k = who.toLowerCase();
+    const [f, c] = [at(rich, path)?.[k], at(simple, path)?.[k]];
+    return { eqFull: pct1(f?.eq), eq: pct1(c?.eq), eqrFull: pct1(f?.eqr), eqr: pct1(c?.eqr), evFull: num(f?.ev_bb) == null ? null : bb3(f.ev_bb), ev: num(c?.ev_bb) == null ? null : bb3(c.ev_bb) };
+  };
   const players = ['OOP', 'IP'].map((who) => {
     const k = who.toLowerCase();
     const e = (o, f) => (num(o?.[`${k}_${f}`]));
@@ -233,6 +299,7 @@ export function buildResult(result, ctx = {}) {
     const ch = e(simple.ev, 'bb');
     const l = e(lost, 'bb');
     return {
+      ...values('r:0', who),
       player: pos[who],
       who,
       full: full == null ? null : bb3(full),
@@ -242,30 +309,28 @@ export function buildResult(result, ctx = {}) {
     };
   });
 
-  const facts = [
-    ['Board', ctx.board || null],
-    ['Pot', num(ctx.pot) != null ? bb3(ctx.pot) : null],
-    ['Eff', num(ctx.stack) != null ? bb3(ctx.stack) : null],
-    ['Model', result.settings?.units === 'chip EV' ? 'Chip EV' : null],
-  ].filter(([, v]) => v);
+  // After a check the two solves get there with different ranges, so EVs are shown side by side and no loss is drawn.
+  const after = (simple.decisions || []).filter((d) => d.path !== 'r:0').map((d) => ({
+    title: decisionName(d),
+    players: ['OOP', 'IP'].map((who) => ({ player: pos[who], ...values(d.path, who) })),
+  }));
 
-  // What the mockup shows and the operation does not return.
-  gaps.add('Check, call and fold shares of the range bar');
-  gaps.add('EQ and EQR per player');
-  gaps.add('Ante');
+  const facts = [...spotFacts(ctx), ['Model', result.settings?.units === 'chip EV' ? 'Chip EV' : null]].filter(([, v]) => v);
+
   const menus = result.settings?.menus || [];
   return {
     strip,
     facts,
     rows,
     dropped: droppedShown,
+    decisions,
     players,
+    after,
     handle: result.handle || null,
     streets: result.settings?.streets || [],
     menu: {
       bets: [...new Set(menus.flatMap((m) => [...(m.bets || []), ...(m.leads || [])]).filter((x) => x !== 'allin'))],
       raises: [...new Set(menus.flatMap((m) => m.raises || []).filter((x) => x !== 'allin'))],
     },
-    gaps: [...gaps],
   };
 }

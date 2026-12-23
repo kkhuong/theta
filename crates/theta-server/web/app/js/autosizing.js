@@ -1,13 +1,15 @@
 // theta app: the Auto sizes screen (Sims > Postflop > Auto sizes), the front end of `postflop_auto_sizing`. The spot is the
 // Postflop page's saved form. A settings bar (preset, streets, progress, Run), a left column (size menu, max sizes,
-// dropped sizes) and on the right the stat strip, the chosen sizes table and EV by player. Numbers and short labels only;
-// definitions are tooltips. The model (request, table building) is autosizingmodel.js.
+// dropped sizes) and on the right the stat strip, the chosen sizes table, the first decisions (how the range splits with
+// the full menu and with the chosen sizes) and EV, EQ and EQR by player. Numbers and short labels only; definitions are
+// tooltips. The model (request, table building) is autosizingmodel.js.
 
 import { h, clear, store, kv, runJob, progressBar, toast } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { limitArgs } from './postflopform.js';
+import { pct } from './simsmodel.js';
 import {
-  PRESETS, BET_MENU, RAISE_MENU, STREETS, streetLabel, boardStreet, defaultState, cleanState, requestOf, buildResult,
+  PRESETS, STREETS, menuChips, streetLabel, boardStreet, cleanState, requestOf, buildResult, progressOf, spotFacts,
 } from './autosizingmodel.js';
 
 const STATE_KEY = 'autosizing.state';
@@ -67,20 +69,18 @@ export function autoSizingPage() {
   }
   function drawMenu() {
     const dim = !state.custom;
-    // A preset shows the menu of its last run; before one, the chips that custom would start from.
-    const shown = dim && result?.menu?.bets.length ? result.menu : null;
-    const on = (list, label, v) => (shown ? shown[label].includes(`${label === 'bets' ? 'b' : 'r'}${v}`) : list.includes(v));
-    const row = (title, key, menu, letter) => [
+    const chips = menuChips(state, result);
+    const row = (title, key, letter) => [
       h('div', { class: 'small muted' }, title),
-      h('div', { class: 'as-chips' }, menu.map((v) => chip(`${letter}${v}`, on(state[key], key, v), dim, () => {
-        if (dim) { if (shown) { state.bets = BET_MENU.filter((x) => shown.bets.includes(`b${x}`)); state.raises = RAISE_MENU.filter((x) => shown.raises.includes(`r${x}`)); } toCustom(); }
-        const i = state[key].indexOf(v);
-        if (i >= 0) state[key].splice(i, 1); else { state[key].push(v); state[key].sort((a, b) => a - b); }
+      h('div', { class: 'as-chips' }, chips[key].map(({ v, on }) => chip(`${letter}${v}`, on, dim, () => {
+        // A click on a preset's menu makes it a custom one, from the sizes shown.
+        if (dim) { for (const k of ['bets', 'raises']) state[k] = chips[k].filter((c) => c.on).map((c) => c.v); toCustom(); }
+        state[key] = on ? state[key].filter((x) => x !== v) : [...state[key], v].sort((a, b) => a - b);
         save();
         drawMenu();
       }))),
     ];
-    clear(menuBody, row('Bets', 'bets', BET_MENU, 'b'), row('Raises', 'raises', RAISE_MENU, 'r'));
+    clear(menuBody, row('Bets', 'bets', 'b'), row('Raises', 'raises', 'r'));
   }
   function drawMax() {
     const cell = (street, key) => {
@@ -121,36 +121,57 @@ export function autoSizingPage() {
   const chosenHead = h('span', { class: 'kv-row small' });
   const chosenBody = h('div', { class: 'as-body flush' });
   const playersBody = h('div', { class: 'as-body flush' });
-  const gapsEl = h('p', { class: 'small faint', hidden: true });
+  const decisionsBody = h('div', { class: 'as-body flush' });
   const chosenPanel = panel('Chosen sizes', null, chosenBody, chosenHead);
-  const playersPanel = panel('EV by player', null, playersBody);
-  const right = h('div', { class: 'as-col as-right' }, strip, chosenPanel, playersPanel, gapsEl);
+  const decisionsPanel = panel('First decisions', { text: '% of the time', tip: 'How often each action is taken by the range of the player to act' }, decisionsBody);
+  const playersPanel = panel('EV, EQ, EQR', null, playersBody);
+  const right = h('div', { class: 'as-col as-right' }, strip, chosenPanel, decisionsPanel, playersPanel);
   right.hidden = true;
-  const empty = h('p', { class: 'muted as-empty' }, 'Run to choose sizes for this spot.');
+  // Before a run: the spot it would solve, or the way to one.
+  const empty = h('section', { class: 'panel-box as-spot' }, form.board
+    ? kv([['Players', `${pos.oop} vs ${pos.ip}`], ...spotFacts(form)])
+    : [h('span', { class: 'muted' }, 'No spot'), h('a', { class: 'btn', href: '#/postflop' }, 'Set up a spot')]);
+  runBtn.disabled = !form.board;
 
   function drawResult() {
     const r = result.built;
     clear(strip, r.strip.map((s) => h('div', { class: 'as-stat', title: s.tip }, h('b', null, s.value), h('span', null, s.label))),
       r.handle ? h('button', { type: 'button', class: 'btn as-open', title: 'The simplified solve on the Sims screen', onclick: () => openSolve(r.handle) }, 'Open solve') : null);
     clear(chosenHead, kv(r.facts));
-    const th = (t, tip, cls) => h('th', { class: cls || null, title: tip || null }, t);
+    const th = (t, tip, cls, span) => h('th', { class: cls || null, title: tip || null, colspan: span || null }, t);
+    // A number cell; `l` names it on a phone, where a row is a small card.
+    const td = (l, text, cls = 'num') => h('td', { class: text ? cls : `${cls} none`, 'data-l': l }, text || '');
+    const chipOf = (s, text) => h('span', { class: 'as-sz', style: { background: s.color, color: s.ink }, title: s.useText }, s.text, text ? [' ', h('em', null, text)] : null);
+    const barOf = (parts) => h('div', { class: 'as-rb' }, parts.filter((b) => b.width > 0).map((b) => h('i', { style: { width: `${b.width}%`, background: b.color }, title: `${b.label} ${b.useText}` })));
     clear(chosenBody, h('table', { class: 'as-table' },
-      h('thead', null, h('tr', null, th('Street'), th('Decision'), th('Sizes', 'Size and how often it is used'), th('Range', 'How the range splits: sizes most aggressive first'),
+      h('thead', null, h('tr', null, th('Street'), th('Decision'), th('Actions', 'Each action and how often it is taken'), th('Range', 'How the range splits, most aggressive first'),
         th('EV lost', 'EV the player loses when the dropped sizes are removed (nodelocked, opponent best-responds)', 'num'), th('% of pot', null, 'num'))),
-      h('tbody', null, r.rows.map((row) => {
-        const rowEl = h('tr', { class: row.first ? 'as-first' : null },
-          row.first ? h('td', { rowspan: String(r.rows.filter((x) => x.street === row.street).length) }, row.streetText) : null,
-          h('td', null, row.decision),
-          h('td', null, row.sizes.map((s) => h('span', { class: 'as-sz', style: { background: s.color, color: s.ink }, title: 'Share of the range taking this size' }, s.text, s.useText ? [' ', h('em', null, s.useText)] : null))),
-          h('td', null, row.sizes.every((s) => s.use == null) ? null : h('div', { class: 'as-rb', title: row.restText || null },
-            row.bar.map((b) => h('i', { style: { width: `${b.width}%`, background: b.color }, title: b.label })))),
-          h('td', { class: 'num' }, row.evLost || ''), h('td', { class: 'num' }, row.evLostPot || ''));
-        return rowEl;
-      }))));
-    clear(playersBody, h('table', { class: 'as-table' },
-      h('thead', null, h('tr', null, th('Player'), th('EV, full menu', null, 'num'), th('EV, chosen', null, 'num'), th('EV lost', null, 'num'), th('% of pot', null, 'num'))),
-      h('tbody', null, r.players.map((p) => h('tr', null, h('td', null, p.player), h('td', { class: 'num' }, p.full || ''), h('td', { class: 'num' }, p.chosen || ''), h('td', { class: 'num' }, p.lost || ''), h('td', { class: 'num' }, p.lostPot || ''))))));
-    gapsEl.hidden = true; // the cells the answer cannot fill are left out; docs/USAGE.md lists them
+      h('tbody', null, r.rows.map((row) => h('tr', { class: row.first ? 'as-first' : null },
+        row.first ? h('td', { rowspan: String(r.rows.filter((x) => x.street === row.street).length), class: 'as-street' }, row.streetText) : null,
+        h('td', { class: 'as-what' }, row.decision),
+        h('td', { class: 'as-wide' }, h('div', { class: 'as-szs' }, [...row.sizes, ...row.passive].map((s) => chipOf(s, s.useText)))),
+        h('td', { class: 'as-wide' }, row.bar.length ? barOf(row.bar) : null),
+        td('EV lost', row.evLost), td('% of pot', row.evLostPot))))));
+    clear(decisionsBody, h('table', { class: 'as-table' },
+      h('thead', null, h('tr', null, th('Decision'), th('Menu'), th('Actions'))),
+      h('tbody', null, r.decisions.map((d) => d.menus.map((m, i) => h('tr', { class: i ? null : 'as-first' },
+        i ? null : h('td', { rowspan: '2', class: 'as-what' }, d.title),
+        h('td', { class: 'as-menu' }, m.name),
+        h('td', { class: 'as-wide' }, m.actions.length
+          ? [barOf(m.actions.map((a) => ({ ...a, label: a.text }))), h('div', { class: 'as-szs' }, m.actions.map((a) => chipOf(a, pct(a.use))))]
+          : h('span', { class: 'muted', title: 'No hands get here' }, 'No hands'))))))));
+    const line = (first, p, span) => h('tr', { class: first ? 'as-first' : null },
+      first ? h('td', { rowspan: String(span), class: 'as-what' }, first) : null, h('td', { class: 'as-menu' }, p.player),
+      td('EV, full menu', p.full || p.evFull), td('EV, chosen', p.chosen || p.ev), td('EQ, full menu', p.eqFull), td('EQ, chosen', p.eq),
+      td('EQR, full menu', p.eqrFull), td('EQR, chosen', p.eqr), td('EV lost', p.lost), td('% of pot', p.lostPot));
+    const [full, chosen] = [() => th('Full', 'With the full menu', 'num'), () => th('Chosen', 'With the chosen sizes', 'num')];
+    clear(playersBody, h('table', { class: 'as-table as-values' },
+      h('thead', null,
+        h('tr', null, th(''), th(''), th('EV', 'Share of the pot the range wins, in bb', 'grp', 2), th('EQ', 'Equity against the opponent\'s range', 'grp', 2),
+          th('EQR', 'Equity realisation: EV over EQ x pot', 'grp', 2), th('EV lost', 'EV with the full menu minus EV with the chosen sizes', 'grp', 2)),
+        h('tr', null, th('Decision'), th('Player'), full(), chosen(), full(), chosen(), full(), chosen(), th('bb', null, 'num'), th('% of pot', null, 'num'))),
+      h('tbody', null, r.players.map((p, i) => line(i ? null : r.decisions[0]?.title || 'First decision', p, 2)),
+        r.after.map((a) => a.players.map((p, i) => line(i ? null : a.title, p, 2))))));
     dropPanel.hidden = !r.dropped.length;
     drawDropped();
     drawMenu();
@@ -173,16 +194,19 @@ export function autoSizingPage() {
     let req;
     try { req = requestOf(form, state, limitArgs(form)); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
     const started = Date.now();
+    const ranPreset = state.preset;
     runBtn.textContent = 'Stop';
     pb.el.hidden = false;
-    pb.set(null, '0 s');
+    pb.set(null, 'Starting');
     setStatus('Auto sizes running');
-    const tick = setInterval(() => pb.set(null, `${Math.round((Date.now() - started) / 1000)} s`), 1000);
-    job = runJob('postflop_auto_sizing', req, null);
+    let last = null;
+    const show = () => { const p = progressOf(last, (Date.now() - started) / 1000); pb.set(p.fraction, p.label); pb.el.title = last?.status || ''; };
+    const tick = setInterval(show, 1000);
+    job = runJob('postflop_auto_sizing', req, (p) => { last = p; show(); });
     try {
       const r = await job.promise;
       ran = { board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack };
-      result = { raw: r, built: buildResult(r, { pos, board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack }), menu: null };
+      result = { raw: r, built: buildResult(r, { pos, board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack }), preset: ranPreset };
       result.menu = result.built.menu;
       empty.hidden = true;
       right.hidden = false;
@@ -201,7 +225,6 @@ export function autoSizingPage() {
 
   drawMenu();
   drawMax();
-  const note = form.board ? null : h('p', { class: 'muted as-empty' }, 'Set up a spot on the Postflop page first.');
-  const el = h('div', { class: 'as-page' }, bar, err, h('div', { class: 'as-wrap' }, left, h('div', { class: 'as-col' }, right, empty, note)));
+  const el = h('div', { class: 'as-page' }, bar, err, h('div', { class: 'as-wrap' }, left, h('div', { class: 'as-col as-main' }, right, empty)));
   return { el, dispose: () => { job?.cancel(); setStatus(); } };
 }
