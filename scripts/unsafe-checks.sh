@@ -8,18 +8,20 @@
 #                                              base (default origin/main): what scripts/integrate.sh runs
 #   scripts/unsafe-checks.sh --all            every module with unsafe sites (Miri and ASan; Kani only with --kani)
 #   scripts/unsafe-checks.sh --kani           every Kani harness (the light ones; --kani-heavy adds the heavy ones)
+#   scripts/unsafe-checks.sh --kani-group G   the Kani harnesses of group G (a job of CI's `kani` matrix)
 #   scripts/unsafe-checks.sh --asan-suite     the whole workspace's tests under AddressSanitizer (but theta-check,
 #                                              which needs the network): the phase-end run
-#   options: --miri-only, --asan-only, --kani-only, --no-kani, --kani-heavy
+#   options: --miri-only, --asan-only, --kani-only, --no-kani, --kani-heavy, --kani-group G
 #
-# Kani (`cargo kani -p CRATE --harness NAME`, target folder $CARGO_TARGET_DIR/kani): one run per harness of the
+# Kani (`cargo kani -Z stubbing -p CRATE --harness NAME`, -Z stubbing for the sweep scans' `#[kani::stub]`s; target
+# folder $CARGO_TARGET_DIR/kani): one run per harness of the
 # KANI_HARNESSES table below whose file is among the files checked (--changed, FILE...) or all of them (--kani),
 # each under its own timeout (KANI_TIMEOUT minutes, default 20; the run counts as failed when it expires) and, on
 # this machine, under the shared benchmark lock (scripts/bench.sh lock) so it never overlaps a timing run (not in CI,
-# where CI=true). The heavy harnesses (memory or time out of reach for CBMC on the 18 GB Mac, results/
-# unsafe_gate_2026-12-17: arena and sweep, until they are split smaller) run only with --kani-heavy. Without Kani
-# installed (~/.kani, `cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup`) the Kani runs are
-# skipped with a notice, not failed.
+# where CI=true). A heavy harness (over a minute on CI's runner, up to 8: results/unsafe_gate_2026-12-17) runs only
+# with --kani-heavy; CI (kani.yml) passes it. Without Kani installed
+# (~/.kani, `cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup`) the Kani runs are skipped
+# with a notice, not failed (in CI, CI=true, they fail). Each run's summary line ends with its time in seconds.
 #
 # Needs the nightly toolchain with Miri (`rustup toolchain install nightly --component miri`). Builds go to
 # $CARGO_TARGET_DIR/miri (Miri's own) and $CARGO_TARGET_DIR/asan (nightly, -Zsanitizer=address, --cfg theta_asan:
@@ -33,15 +35,40 @@ export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
 TARGET=${CARGO_TARGET_DIR:-$THETA/target}
 HOST=$(rustc -vV | sed -n 's/^host: //p')
 PY=$(command -v snake || command -v python3)
-miri=1; asan=1; kani=1; kani_heavy=0; mode=files; base=origin/main; files=()
+miri=1; asan=1; kani=1; kani_heavy=0; kani_group=; mode=files; base=origin/main; files=()
 KANI_TIMEOUT=${KANI_TIMEOUT:-20}
-# Kani harnesses: name|crate|file (from theta/)|heavy (1: only with --kani-heavy). Keep in step with the `#[kani::proof]`
-# functions and the `kani` fields of safety/unsafe_sites.toml, and with the matrix of the `kani` job in ci.yml.
+# Kani harnesses: name|crate|file (from theta/)|heavy (1: locally only with --kani-heavy: over a minute on CI, so
+# not in integrate.sh's --changed runs on the Mac; CI runs every harness)|group (a CI job of ci.yml's `kani`
+# matrix, .github/workflows/kani.yml, runs one group: --kani-group). Keep in step with the `#[kani::proof]` functions
+# and the `kani` fields of safety/unsafe_sites.toml. Split 2026-12-22 into harnesses that each prove one property over
+# a small bounded input (what each proves and its bounds: the doc comments of the `proofs` modules of arena.rs and
+# sweep.rs); the four end-to-end harnesses before them ran out of memory on the Mac or past 60 minutes on CI.
 KANI_HARNESSES=(
-  "arena_rows_stay_in_their_block|theta-postflop|crates/theta-postflop/src/arena.rs|1"
-  "node_places_are_aligned_and_in_their_chunk|theta-postflop|crates/theta-postflop/src/arena.rs|1"
-  "sweep_scans_stay_in_bounds|theta-postflop|crates/theta-postflop/src/sweep.rs|1"
-  "sweep_card_sums_stay_in_bounds|theta-postflop|crates/theta-postflop/src/sweep.rs|1"
+  "arena_row_stays_in_its_block|theta-postflop|crates/theta-postflop/src/arena.rs|0|arena"
+  "arena_rows_do_not_overlap|theta-postflop|crates/theta-postflop/src/arena.rs|1|arena"
+  "arena_spill_block_holds_its_row|theta-postflop|crates/theta-postflop/src/arena.rs|0|arena"
+  "node_boxes_are_aligned_and_in_their_chunk|theta-postflop|crates/theta-postflop/src/arena.rs|0|node-arena"
+  "node_seq_is_aligned_and_in_its_chunk|theta-postflop|crates/theta-postflop/src/arena.rs|1|node-arena"
+  "sweep_add_stays_in_bounds|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-reads"
+  "sweep_minus_cards_stays_in_bounds|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-reads"
+  "sweep_scans_stay_in_bounds_1v1|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
+  "sweep_scans_stay_in_bounds_1v2|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
+  "sweep_scans_stay_in_bounds_1v3|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-scans"
+  "sweep_scans_stay_in_bounds_2v1|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_scans_stay_in_bounds_2v2|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_scans_stay_in_bounds_2v3|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_scans_stay_in_bounds_3v1|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_scans_stay_in_bounds_3v2|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_scans_stay_in_bounds_3v3|theta-postflop|crates/theta-postflop/src/sweep.rs|1|sweep-scans"
+  "sweep_values_stay_in_bounds_1v1|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
+  "sweep_values_stay_in_bounds_1v2|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
+  "sweep_values_stay_in_bounds_1v3|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
+  "sweep_values_stay_in_bounds_2v1|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
+  "sweep_values_stay_in_bounds_2v2|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
+  "sweep_values_stay_in_bounds_2v3|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
+  "sweep_values_stay_in_bounds_3v1|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
+  "sweep_values_stay_in_bounds_3v2|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
+  "sweep_values_stay_in_bounds_3v3|theta-postflop|crates/theta-postflop/src/sweep.rs|0|sweep-values"
 )
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -50,6 +77,7 @@ while [ $# -gt 0 ]; do
     --kani-only) miri=0; asan=0 ;;
     --no-kani) kani=0 ;;
     --kani-heavy) kani_heavy=1 ;;
+    --kani-group) kani_group=$2; mode=kani; miri=0; asan=0; shift ;;
     --kani) mode=kani; miri=0; asan=0 ;;
     --all) mode=all; kani=0 ;;
     --asan-suite) mode=suite; kani=0 ;;
@@ -92,24 +120,32 @@ kani_run() { # name crate
     my $st = $?; alarm 0;
     if ($to) { print STDERR "kani: timed out after ", $t / 60, " min\n"; exit 124; }
     exit($st >> 8);' $((KANI_TIMEOUT * 60)) \
-    env CARGO_TARGET_DIR="$TARGET/kani" cargo kani -p "$crate" --harness "$name"
+    env CARGO_TARGET_DIR="$TARGET/kani" cargo kani -Z stubbing -p "$crate" --harness "$name"
 }
 # Runs the harnesses of the KANI_HARNESSES table that match: all (mode kani) or those whose file is in "$@".
 kani_pass() {
   [ $kani = 1 ] || return 0
-  local entry name crate file heavy f hit skipped=()
+  local entry name crate file heavy group f hit hits=0 skipped=()
   if ! kani_available; then
+    if [ -n "${CI:-}" ]; then summary+=("FAIL  kani: not installed"); rc=1; return 0; fi
     echo "notice: Kani is not installed (~/.kani, cargo-kani): Kani runs skipped (cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup)"
     return 0
   fi
   for entry in "${KANI_HARNESSES[@]}"; do
-    IFS='|' read -r name crate file heavy <<< "$entry"
+    IFS='|' read -r name crate file heavy group <<< "$entry"
+    [ -z "$kani_group" ] || [ "$group" = "$kani_group" ] || continue
     hit=0
     if [ $mode = kani ]; then hit=1; else for f in "$@"; do [ "${f#theta/}" = "$file" ] && hit=1; done; fi
     [ $hit = 1 ] || continue
     if [ "$heavy" = 1 ] && [ $kani_heavy = 0 ]; then skipped+=("$name"); continue; fi
+    local t0=$SECONDS
     run "kani $name (timeout ${KANI_TIMEOUT} min)" kani_run "$name" "$crate"
+    summary[${#summary[@]}-1]="${summary[${#summary[@]}-1]} ($((SECONDS - t0)) s)"
+    hits=$((hits + 1))
   done
+  if [ -n "$kani_group" ] && [ "${hits:-0}" = 0 ] && [ ${#skipped[@]} -eq 0 ]; then
+    summary+=("FAIL  kani group $kani_group: no such group"); rc=1
+  fi
   [ ${#skipped[@]} -eq 0 ] || echo "notice: heavy Kani harnesses not run (--kani-heavy): ${skipped[*]}"
 }
 

@@ -1586,42 +1586,102 @@ mod tests {
 }
 
 /// Kani proofs of the bump allocators (safety/unsafe_sites.toml; `cargo kani -p theta-postflop --harness NAME`,
-/// results/unsafe_gate_2026-12-17). Under Kani every block comes from the global allocator (`mapped_from_os`), whose
-/// every byte Kani tracks: a row or a place outside its block, or two overlapping rows, fails the proof.
+/// results/unsafe_gate_2026-12-17, split 2026-12-22). Under Kani every block comes from the global allocator
+/// (`mapped_from_os`), whose every byte Kani tracks: a row or a place outside its block, or two overlapping rows, fails
+/// the proof, and so does a read of a place never written.
+///
+/// Split from two larger harnesses (2026-12-17) that ran out of memory or time: the row arena's spill block is
+/// 2^20 entries, so `arena_rows_*` use `Arena::with_block_limit` (blocks of at most 4 entries: the same `row` code,
+/// the further block of the limit's size) and only `arena_spill_block_holds_its_row` takes the real 2^20-entry spill;
+/// the node arena's harnesses each place one kind of value after a 1-byte one (to misalign the next offset).
 #[cfg(kani)]
 mod proofs {
     use super::*;
 
-    /// Any capacity up to 4 and any two row lengths up to 3 (spilling into further blocks included): each row is inside its block,
-    /// rows do not overlap, and writing every entry of every row and reading it back through `Deref` stays in
-    /// bounds.
+    /// One row: any first-block capacity up to 4, block limit 1-4 and row length up to the limit (a row longer than
+    /// the room left opens a further block): the row has its length, lies inside its block, and writing every entry
+    /// and reading it back through `DerefMut` / `Deref` stays in bounds.
     #[kani::proof]
-    #[kani::unwind(9)]
-    fn arena_rows_stay_in_their_block() {
-        let cap: usize = kani::any();
-        kani::assume(cap <= 4);
-        let mut a = Arena::<u16>::with_capacity(cap);
-        let mut rows = Vec::new();
-        for k in 0..2u16 {
-            let n: usize = kani::any();
-            kani::assume(n <= 3);
-            let mut r = a.row(n);
-            r.iter_mut().for_each(|x| *x = k + 1);
-            rows.push(r);
+    #[kani::unwind(6)]
+    fn arena_row_stays_in_its_block() {
+        let (cap, limit, n): (usize, usize, usize) = (kani::any(), kani::any(), kani::any());
+        kani::assume(cap <= 4 && (1..=4).contains(&limit) && n <= limit);
+        let mut a = Arena::<u16>::with_block_limit(cap, limit);
+        let mut r = a.row(n);
+        assert_eq!(r.len(), n);
+        r.iter_mut().for_each(|x| *x = 7);
+        assert!(r.iter().all(|&x| x == 7));
+        if let Some((_, off)) = r.placement() {
+            assert!(off + r.len() <= r.block_len());
         }
-        for (k, r) in rows.iter().enumerate() {
-            assert!(r.iter().all(|&x| x == k as u16 + 1), "a row was overwritten by another");
+    }
+
+    /// Two rows of one arena (capacity up to 4, block limit 1-4, lengths up to the limit; the second may spill into a
+    /// further block): each inside its block, and writing one never changes the other (no overlap).
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn arena_rows_do_not_overlap() {
+        let (cap, limit, n0, n1): (usize, usize, usize, usize) = (kani::any(), kani::any(), kani::any(), kani::any());
+        kani::assume(cap <= 4 && (1..=4).contains(&limit) && n0 <= limit && n1 <= limit);
+        let mut a = Arena::<u16>::with_block_limit(cap, limit);
+        let mut r0 = a.row(n0);
+        r0.iter_mut().for_each(|x| *x = 1);
+        let mut r1 = a.row(n1);
+        r1.iter_mut().for_each(|x| *x = 2);
+        assert!(r0.iter().all(|&x| x == 1), "a row was overwritten by another");
+        assert!(r1.iter().all(|&x| x == 2));
+        for r in [&r0, &r1] {
             if let Some((_, off)) = r.placement() {
                 assert!(off + r.len() <= r.block_len());
             }
         }
     }
 
-    /// Any capacity and a mix of value types (alignments 1, 4, 8) and counts: every place is aligned for its type and
-    /// inside its chunk, and the values read back.
+    /// The real spill: an arena of capacity 0-2 (`with_capacity`, no block limit) and a row of 1-3 entries that does
+    /// not fit, so it gets a further block of `Arena::SPILL` (2^20) entries, the page-aligned layout: inside it, its
+    /// entries written and read back.
     #[kani::proof]
     #[kani::unwind(6)]
-    fn node_places_are_aligned_and_in_their_chunk() {
+    fn arena_spill_block_holds_its_row() {
+        let (cap, n): (usize, usize) = (kani::any(), kani::any());
+        kani::assume(cap <= 2 && n > cap && n <= 3);
+        let mut a = Arena::<u16>::with_capacity(cap);
+        let mut r = a.row(n);
+        assert_eq!((r.len(), r.block_len()), (n, Arena::<u16>::SPILL));
+        r.iter_mut().for_each(|x| *x = 7);
+        assert!(r.iter().all(|&x| x == 7));
+        if let Some((_, off)) = r.placement() {
+            assert!(off + r.len() <= r.block_len());
+        }
+    }
+
+    /// Single values: any chunk capacity up to 64 bytes (0: the first value opens a spill chunk; a small one may spill
+    /// on the second or third), a `u8`, then a `u32` and a `u64` (alignments 4 and 8 after an odd offset): each place
+    /// aligned for its type and inside its chunk, and the values read back.
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn node_boxes_are_aligned_and_in_their_chunk() {
+        let cap: usize = kani::any();
+        kani::assume(cap <= 64);
+        let mut a = NodeArena::with_capacity(cap);
+        let v: u8 = kani::any();
+        let x = a.boxed(v);
+        let y = a.boxed(7u32);
+        let z = a.boxed(9u64);
+        if let Some((base, off)) = y.placement() {
+            assert!((base + off) % 4 == 0 && off + 4 <= y.chunk_bytes().unwrap());
+        }
+        if let Some((base, off)) = z.placement() {
+            assert!((base + off) % 8 == 0 && off + 8 <= z.chunk_bytes().unwrap());
+        }
+        assert!(*x == v && *y == 7 && *z == 9);
+    }
+
+    /// A list: any chunk capacity up to 64 bytes, a `u8`, then a list of 0-3 `u64`s: the list aligned for `u64` and
+    /// inside its chunk, and its values read back.
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn node_seq_is_aligned_and_in_its_chunk() {
         let cap: usize = kani::any();
         kani::assume(cap <= 64);
         let mut a = NodeArena::with_capacity(cap);
@@ -1629,16 +1689,12 @@ mod proofs {
         let n: usize = kani::any();
         kani::assume(n <= 3);
         let s = a.seq((0..n).map(|i| i as u64 * 3));
-        let y = a.boxed(7u32);
+        assert_eq!(s.len(), n);
         if let Some((base, off)) = s.placement() {
             assert!((base + off) % std::mem::align_of::<u64>() == 0);
             assert!(off + n * 8 <= s.chunk_bytes().unwrap());
         }
-        if let Some((base, off)) = y.placement() {
-            assert!((base + off) % 4 == 0 && off + 4 <= y.chunk_bytes().unwrap());
-        }
         assert!(s.iter().enumerate().all(|(i, &v)| v == i as u64 * 3));
-        assert!(*y == 7);
         let _ = *x;
     }
 }

@@ -82,6 +82,49 @@ memory or time on this machine even at tiny bounds. The harnesses stay in the co
 machine or a later Kani; the entries' `kani` fields say "none" with this reason, and Miri on the random-operation
 differential tests, ASan and the per-read `debug_assert!`s carry the proof. Kani is not run by integrate.sh.
 
+### Split into small harnesses (2026-12-22)
+
+On GitHub's ubuntu-24.04 runner (4 CPUs, 16 GB) the weekly run of 2026-12-21 timed out at 60 minutes on both sweep
+harnesses. The four were replaced by 25 harnesses that each prove one property over a small concrete input (the doc
+comments of the `proofs` modules in arena.rs and sweep.rs say what each proves and its bounds); together they cover
+what the four claimed. Kani moved to `.github/workflows/kani.yml` (called by ci.yml's `kani` job with the same
+triggers; `scripts/ci-branch.sh REF --prefix kani` runs it alone), one job per group of `scripts/unsafe-checks.sh`
+(`--kani-group G --kani-heavy`), each harness under 15 minutes; a failure fails the workflow (no group is
+`continue-on-error` any more). "Heavy" now means only that a harness takes over a minute on CI: the 8 such run on the
+Mac only with `--kani-heavy`, never in integrate.sh's `--changed` runs.
+
+What made the old ones slow, and the fixes:
+- **Symbolic sizes** (hand counts, vector lengths built with `push` in loops of symbolic length): every harness now
+  takes concrete sizes (`MvT`: exactly M of our hands and T of theirs, M, T in 1..=3, both seats).
+- **The 2^20-entry spill block** of the row arena: the row harnesses use `Arena::with_block_limit` (blocks of at most
+  4 entries, the same `row` code); one harness keeps the real spill (`arena_spill_block_holds_its_row`).
+- **Floating point**: Kani checks every float addition for NaN, so float work that reaches no index still costs
+  (1.2 M SAT variables for the smallest scan harness). `showdown_into`'s parts became functions of their own (`add`,
+  `minus_cards`, `values_into`, inlined, no change in behaviour) and are proved apart: the helpers for any finite
+  numbers, the values pass with fixed sums. The scan harnesses replace the three with stubs (`#[kani::stub]`, so Kani
+  runs with `-Z stubbing`) that assert the precondition each is proved under and do no float work.
+- **Symbolic strengths on both sides**: with 2 or more of our hands the sweep's group bounds into our list were
+  symbolic and 2v1 ran past 15 minutes even without floats. Our strengths are now fixed per tie pattern (every
+  pattern of 1-3 hands: 2,4,6 / 2,2,4 / 2,4,4 / 2,2,2 ...) and the opponent's range over 1..=7, which still gives
+  every order of their hands relative to ours (the sweep only compares strengths).
+- A gap in the old proof: `sweep_scans_stay_in_bounds` ran with every reach 0, so `cum` stayed 0 and `showdown_into`
+  returned before its last loop: the `same`, `reach_o` and `out` reads it claimed were never checked by it (only by
+  `sweep_card_sums_stay_in_bounds`, up to 2 hands, which never finished). `sweep_values_stay_in_bounds_*` now prove
+  them.
+
+| Group | Harnesses | Each on CI (run 51187233293, compile and proof) |
+|---|---|---|
+| arena | `arena_row_stays_in_its_block`, `arena_rows_do_not_overlap`, `arena_spill_block_holds_its_row` | 21 s, 96 s, 10 s |
+| node-arena | `node_boxes_are_aligned_and_in_their_chunk`, `node_seq_is_aligned_and_in_its_chunk` | 34 s, 93 s |
+| sweep-reads | `sweep_add_stays_in_bounds`, `sweep_minus_cards_stays_in_bounds` | 23 s, 6 s |
+| sweep-scans | `sweep_scans_stay_in_bounds_MvT`, M, T in 1..=3 | 1vT 31-50 s, 2vT 74-119 s, 3vT 342-456 s (whole job about 26 min) |
+| sweep-values | `sweep_values_stay_in_bounds_MvT`, M, T in 1..=3 | 5-17 s each |
+
+All 25 passed in run 51187233293 (2026-12-22, 27 minutes with the queue; the longest harness 7.6 minutes). The first
+CI run (51009998764) also caught the helper harnesses' first form: Kani's NaN check failed on `inf - inf`
+with unconstrained floats (not a bounds failure; real reaches and sums are finite, so the inputs are now assumed
+finite). On this Mac Kani is still not run (disk and memory are shared with other agents); CI proves it.
+
 ## Miri
 
 `scripts/unsafe-checks.sh --all --miri-only` (nightly 2026-12-16, aarch64-apple-darwin), log [miri.log](miri.log):
