@@ -65,8 +65,13 @@ def mw(name, about, board, pot, players, bets, it, tgt):
 P3 = lambda st: [{"name": "BB", "stack": st, "range": "99-22,A9s-A2s,KTs-K6s,QTs-Q8s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,ATo-A8o,KTo+,QTo+,JTo"},
                  {"name": "CO", "stack": st, "range": "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,97s+,87s,76s,ATo+,KJo+,QJo"},
                  {"name": "BTN", "stack": st, "range": "22-JJ,A2s-AJs,K9s-KQs,Q9s+,J9s+,T8s+,97s+,86s+,76s,65s,AJo-AQo,KJo+"}]
-mw("3way_flop_Kh7d2c", "3 players to the flop: CO open, BTN and BB call, 100bb, flop b50 only", "Kh7d2c", 80, P3(970), {"bet": [50], "raise": [], "allin": True}, 400, 1.0)
-mw("3way_flop_Th9h8c", "3 players to the flop, wet board, b50", "Th9h8c", 80, P3(970), {"bet": [50], "raise": [], "allin": True}, 400, 1.0)
+# The flop spots use narrower ranges and a looser target: with P3's ranges one flop solve ran over 30 minutes on 4
+# threads (2026-12-22, loaded Mac) without finishing.
+P3N = lambda st: [{"name": "BB", "stack": st, "range": "99-55,A9s-A5s,KTs-K9s,QTs+,JTs,T9s,98s,87s,76s,ATo,KJo+"},
+                  {"name": "CO", "stack": st, "range": "88+,ATs+,KTs+,QTs+,JTs,T9s,AJo+,KQo"},
+                  {"name": "BTN", "stack": st, "range": "22-JJ,A9s-AJs,KTs-KQs,QTs+,JTs,T9s,98s,AJo-AQo,KQo"}]
+mw("3way_flop_Kh7d2c", "3 players to the flop: CO open, BTN and BB call, 100bb, flop b50 only, narrow ranges", "Kh7d2c", 80, P3N(970), {"bet": [50], "raise": [], "allin": True}, 200, 2.0)
+mw("3way_flop_Th9h8c", "3 players to the flop, wet board, b50, narrow ranges", "Th9h8c", 80, P3N(970), {"bet": [50], "raise": [], "allin": True}, 200, 2.0)
 mw("3way_turn_Kh7d2c5s", "3 players to the turn, b33/b75", "Kh7d2c5s", 80, P3(970), {"bet": [33, 75], "raise": [], "allin": True}, 600, 0.5)
 mw("3way_river_Kh7d2c5s9h", "3 players to the river, b50/b100, raise 100", "Kh7d2c5s9h", 80, P3(970), {"bet": [50, 100], "raise": [100], "allin": True}, 1500, 0.3)
 # Nodelocked: solve, then nodelock and solve again (the measured step).

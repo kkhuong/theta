@@ -1323,8 +1323,8 @@
   {
    "name": "3way_flop_Kh7d2c",
    "group": "3way",
-   "about": "3 players to the flop: CO open, BTN and BB call, 100bb, flop b50 only; ante: none",
-   "target": 1.0,
+   "about": "3 players to the flop: CO open, BTN and BB call, 100bb, flop b50 only, narrow ranges; ante: none",
+   "target": 2.0,
    "steps": [
     {
      "op": "postflop_solve_multiway",
@@ -1335,17 +1335,17 @@
        {
         "name": "BB",
         "stack": 970,
-        "range": "99-22,A9s-A2s,KTs-K6s,QTs-Q8s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,ATo-A8o,KTo+,QTo+,JTo"
+        "range": "99-55,A9s-A5s,KTs-K9s,QTs+,JTs,T9s,98s,87s,76s,ATo,KJo+"
        },
        {
         "name": "CO",
         "stack": 970,
-        "range": "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,97s+,87s,76s,ATo+,KJo+,QJo"
+        "range": "88+,ATs+,KTs+,QTs+,JTs,T9s,AJo+,KQo"
        },
        {
         "name": "BTN",
         "stack": 970,
-        "range": "22-JJ,A2s-AJs,K9s-KQs,Q9s+,J9s+,T8s+,97s+,86s+,76s,65s,AJo-AQo,KJo+"
+        "range": "22-JJ,A9s-AJs,KTs-KQs,QTs+,JTs,T9s,98s,AJo-AQo,KQo"
        }
       ],
       "bets": {
@@ -1355,8 +1355,8 @@
        "raise": [],
        "allin": true
       },
-      "iterations": 400,
-      "target_exploitability": 1.0,
+      "iterations": 200,
+      "target_exploitability": 2.0,
       "threads": 4,
       "cache": false
      }
@@ -1366,8 +1366,8 @@
   {
    "name": "3way_flop_Th9h8c",
    "group": "3way",
-   "about": "3 players to the flop, wet board, b50; ante: none",
-   "target": 1.0,
+   "about": "3 players to the flop, wet board, b50, narrow ranges; ante: none",
+   "target": 2.0,
    "steps": [
     {
      "op": "postflop_solve_multiway",
@@ -1378,17 +1378,17 @@
        {
         "name": "BB",
         "stack": 970,
-        "range": "99-22,A9s-A2s,KTs-K6s,QTs-Q8s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,ATo-A8o,KTo+,QTo+,JTo"
+        "range": "99-55,A9s-A5s,KTs-K9s,QTs+,JTs,T9s,98s,87s,76s,ATo,KJo+"
        },
        {
         "name": "CO",
         "stack": 970,
-        "range": "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,97s+,87s,76s,ATo+,KJo+,QJo"
+        "range": "88+,ATs+,KTs+,QTs+,JTs,T9s,AJo+,KQo"
        },
        {
         "name": "BTN",
         "stack": 970,
-        "range": "22-JJ,A2s-AJs,K9s-KQs,Q9s+,J9s+,T8s+,97s+,86s+,76s,65s,AJo-AQo,KJo+"
+        "range": "22-JJ,A9s-AJs,KTs-KQs,QTs+,JTs,T9s,98s,AJo-AQo,KQo"
        }
       ],
       "bets": {
@@ -1398,8 +1398,8 @@
        "raise": [],
        "allin": true
       },
-      "iterations": 400,
-      "target_exploitability": 1.0,
+      "iterations": 200,
+      "target_exploitability": 2.0,
       "threads": 4,
       "cache": false
      }
