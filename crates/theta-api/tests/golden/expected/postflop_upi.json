@@ -1002,7 +1002,7 @@
             }
           }
         ],
-        "handle": "pf3",
+        "handle": "<masked>",
         "errors": 0
       },
       "text": [
@@ -1024,12 +1024,12 @@
       "json": {
         "closed": [
           "g-upi",
-          "pf3"
+          "<masked>"
         ],
         "open": []
       },
       "text": [
-        "closed: g-upi, pf3",
+        "<masked line>",
         "open: "
       ]
     }
