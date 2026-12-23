@@ -55,7 +55,7 @@ struct Spot {
     stack_bb: f64,
     oop: &'static str,
     ip: &'static str,
-    /// The preflop aggressor (0 OOP, 1 IP): his flop bet menu is what the trees vary.
+    /// The preflop aggressor (0 OOP, 1 IP): their flop bet menu is what the trees vary.
     agg: usize,
 }
 
@@ -115,8 +115,8 @@ fn tree(name: &str) -> Result<Vec<f64>, String> {
     Ok(t.1.to_vec())
 }
 
-/// Both players' menus: the aggressor's flop bets as given; the other player has no flop lead when he is OOP (he
-/// checks to the raiser; check-raise to 60 % only) and a b33 stab after a check when he is IP; turn and river b75 and
+/// Both players' menus: the aggressor's flop bets as given; the other player has no flop lead when OOP (it
+/// checks to the raiser; check-raise to 60 % only) and a b33 stab after a check when IP; turn and river b75 and
 /// all-in for both, raises all-in only.
 fn config(spot: &Spot, agg_flop: &[f64]) -> TreeConfig {
     let later = StreetSizes { bet: LATER.to_vec(), raise: vec![], reraise: vec![], donk: None, allin: true };

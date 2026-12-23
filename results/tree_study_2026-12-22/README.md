@@ -8,14 +8,14 @@ solves. Program: `crates/theta-postflop/examples/tree_study.rs` (`tree_study lis
 
 - **Reference tree F.** The preflop aggressor's first flop bet is offered at b20 b25 b33 b50 b70 b75 b80 b100 b150 b200
   (the owner asked for b20/b25, common in 3-bet pots and recent sims, and b70/b80, which other tools offer). The other
-  player has no flop lead when he is OOP (he checks to the raiser and may check-raise to 60 % of the pot after calling),
-  and a b33 stab after a check when he is IP. Flop raises: one size (60 % of the pot after calling) and all-in; a re-raise
+  player has no flop lead when OOP (it checks to the raiser and may check-raise to 60 % of the pot after calling),
+  and a b33 stab after a check when IP. Flop raises: one size (60 % of the pot after calling) and all-in; a re-raise
   is all-in only. Turn and river: b75 and all-in for both players; raises are all-in only.
 - **Simplified trees S** change only the aggressor's flop sizes (every other part of the tree is the same as F): one size
   (b20, b25, b33, b50, b75), two sizes (b20+b75, b25+b75, b33+b75, b33+b150, b25+b100), and "drop one" trees (F without one
   size, `drop_N`), which show what each single size is worth.
 - **Measuring the loss (nodelock and best response).** F and each S are solved to the same accuracy. For each player, S's
-  strategy for that player is nodelocked into F at every one of his decisions on every runout, and the other player's best
+  strategy for that player is nodelocked into F at every one of that player's decisions on every runout, and the other player's best
   response in F is computed exactly (one walk, no solving). Where the other player uses a size S does not have, the
   nodelocked player answers as S answers the nearest size S has (action translation: nearest by size as a share of the
   pot after calling; all-in to all-in), which is how a player who studied the simplified tree would play. The player's EV
