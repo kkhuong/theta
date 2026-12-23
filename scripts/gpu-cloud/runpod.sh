@@ -276,7 +276,8 @@ LAUNCHED=""
 # --code: the newest commit of this checkout's main (THETA_CODE_BASE, default origin/main) under HEAD whose theta/
 # tree is a commit of the public mirror (GitHub's API, read only, no key), and the patch from it to HEAD (committed
 # work only), credential-scanned first (scripts/secret-scan.sh BASE..HEAD). A patch over 256 KB is refused: push the
-# branch with scripts/ci-branch.sh and pass --commit instead.
+# branch with scripts/ci-branch.sh and pass --commit instead. THETA_CODE_EXCLUDE=results leaves a path out of the patch (the pod
+# needs code, not results text; with THETA_CODE_MIRROR_PAIR a cloud session passes the pair it matched by hand).
 resolve_code() {
   local base_ref=${THETA_CODE_BASE:-origin/main} mb c tree map
   # THETA_CODE_MIRROR_PAIR=<checkout commit>:<mirror commit>: the pair is known already (a cloud session cannot read
@@ -297,7 +298,7 @@ resolve_code() {
     [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
   fi
   "$THETA/scripts/secret-scan.sh" "$c..HEAD" >&2 || die "--code: the credential scan refused $c..HEAD: nothing was sent"
-  PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' | gzip -9 | base64 | tr -d '\n')
+  PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' ${THETA_CODE_EXCLUDE:+":(exclude)$THETA_CODE_EXCLUDE"} | gzip -9 | base64 | tr -d '\n')
   if [ ${#PATCH_B64} -gt 262144 ]; then
     # Too big for the pod's environment: an ssh box takes it over ssh once ready (`push_patch`); a script pod cannot.
     [ "$SSH" = 1 ] || die "--code: the patch is ${#PATCH_B64} bytes base64 (over 256 KB): push the branch with ci-branch.sh and pass --commit"
