@@ -61,11 +61,16 @@ memory and disk):
   So b200 alone is fine and every size but b200 is fine; the combination stalls. The reference tree now leaves b200 out,
   and the stall is reported as a solver issue to investigate (the quality suite should get a spot for it once explained).
   Not yet known whether the cause is the tree or the solver.
-- **Self check** (`--trees self`) is built into the program; its run on the 3-bet pots was queued behind the gate and is
-  in the raw files if it finished.
-- An earlier check that re-solved F as S found nonzero "losses" (OOP 0.03 bb, IP 0.80 bb) with about 11,800 decisions
-  per player falling back to the reference strategy; that run used the stalled b200 tree, so the IP number is mostly F's
-  own gap. The fallback reasons are now printed (first three) to finish this check.
+- **Self check** (`--trees self`: F's own solved strategy nodelocked into F) caught a bug in the program's action
+  translation. On 3bp100_co_btn_t84r it "lost" 0.34 bb (OOP) and 0.52 bb (IP) instead of 0, with turn and river decisions
+  falling back to the reference strategy. Cause: the `b<to>` tokens in a path count the chips put in since the flop
+  (all streets), but the translator reset each player's chips at every new card, so turn and river bets were measured
+  against the wrong pot. Fixed 2026-12-22 (`St` keeps the totals since the flop). `tree_study translate SPOT TREE PATH`
+  prints each step of the mapping; on the line above every action now maps to itself (b58 → b58, b233 → b233, river
+  b714 → b714). The first 3-bet-pot results, from before the fix, were thrown away. The rerun, self check first, is
+  queued for after tonight's merge train.
+- With b200 out, the reference tree converges normally: 3bp100_co_btn_t84r reached 0.246 % of the pot in 200 iterations
+  (309 s on 4 threads with the machine loaded, 1.14 GB).
 
 ## Not run on the Mac: the SRP spots (pod job)
 

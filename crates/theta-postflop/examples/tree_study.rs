@@ -5,6 +5,7 @@
 //!   cargo run --release -p theta-postflop --example tree_study -- estimate SPOT [TREE]
 //!   cargo run --release -p theta-postflop --example tree_study -- run SPOT OUT_DIR [--trees a,b] [--accuracy PCT]
 //!   cargo run --release -p theta-postflop --example tree_study -- probe SPOT TREE ITERS   # convergence check
+//!   cargo run --release -p theta-postflop --example tree_study -- translate SPOT TREE PATH   # action translation check
 //!
 //! TREE: full, a preset (`list`), drop_N (full without bN) or s:N,N,.. (the aggressor's flop sizes).
 //!
@@ -368,7 +369,9 @@ impl St {
             actor: 0,
         }
     }
-    fn kind(&self, tok: &str, pot0: f64, stack0: f64) -> Kind {
+    /// `b<to>` tokens are chips invested since the root (all streets), so `inv` is never reset: a card only hands the
+    /// first action of the new street to OOP.
+    fn kind(&self, tok: &str, stack0: f64) -> Kind {
         match tok {
             "f" => Kind::Fold,
             "c" => Kind::Call,
@@ -378,18 +381,15 @@ impl St {
                 let after_call =
                     self.pot + self.inv[0] + self.inv[1] + (self.inv[op] - self.inv[me]).max(0.0);
                 let frac = (to - self.inv[op]) / after_call;
-                let behind = stack0 - (self.pot - pot0) / 2.0 - to;
                 Kind::Bet {
                     frac,
-                    allin: behind < 0.5,
+                    allin: stack0 - to < 0.5,
                 }
             }
         }
     }
     fn apply(&mut self, tok: &str) {
         if !is_action(tok) {
-            self.pot += self.inv[0] + self.inv[1];
-            self.inv = [0.0; 2];
             self.actor = 0;
             return;
         }
@@ -442,6 +442,7 @@ struct Translator<'a> {
     children: HashMap<String, Vec<String>>,
     fallbacks: usize,
     mapped: usize,
+    trace: bool,
 }
 
 impl Translator<'_> {
@@ -466,16 +467,19 @@ impl Translator<'_> {
         let mut s_path = String::from("r:0");
         for t in &toks {
             if is_action(t) {
-                let want = sf.kind(t, self.pot0, self.stack0);
+                let want = sf.kind(t, self.stack0);
                 let cands = self
                     .s_children(&s_path)
                     .ok_or_else(|| format!("no node {s_path} in S"))?;
-                let kinds: Vec<Kind> = cands
-                    .iter()
-                    .map(|c| ss.kind(c, self.pot0, self.stack0))
-                    .collect();
+                let kinds: Vec<Kind> = cands.iter().map(|c| ss.kind(c, self.stack0)).collect();
                 let i = nearest(want, &kinds)
                     .ok_or_else(|| format!("{s_path}: nothing like {t} among {cands:?}"))?;
+                if self.trace {
+                    println!(
+                        "{s_path}: {t} {want:?} -> {} among {cands:?} {kinds:?}",
+                        cands[i]
+                    );
+                }
                 sf.apply(t);
                 ss.apply(&cands[i]);
                 s_path.push(':');
@@ -492,13 +496,10 @@ impl Translator<'_> {
             return Err(format!("{s_path} is the other player's decision"));
         }
         let s_tokens = self.s_children(&s_path).ok_or("no children")?;
-        let f_kinds: Vec<Kind> = f_tokens
-            .iter()
-            .map(|c| sf.kind(c, self.pot0, self.stack0))
-            .collect();
+        let f_kinds: Vec<Kind> = f_tokens.iter().map(|c| sf.kind(c, self.stack0)).collect();
         let mut out = vec![0f32; f_tokens.len() * nh];
         for (j, st) in s_tokens.iter().enumerate() {
-            let k = nearest(ss.kind(st, self.pot0, self.stack0), &f_kinds)
+            let k = nearest(ss.kind(st, self.stack0), &f_kinds)
                 .ok_or_else(|| format!("{s_path}: {st} has no match in {f_tokens:?}"))?;
             for h in 0..nh {
                 out[k * nh + h] += srow[j * nh + h];
@@ -570,6 +571,24 @@ fn main() {
             );
         }
         Some("run") => run(&args[1..]),
+        Some("translate") => {
+            // translate SPOT TREE PATH: how F's line PATH maps into TREE (a check of the action translation).
+            let spot = spot_of(&args[1]);
+            let s = build(spot, &tree(&args[2]).unwrap(), false);
+            println!("cfg pot {} stack {} allin_threshold {}", s.cfg.pot, s.cfg.eff_stack, s.cfg.allin_threshold);
+            let path = &args[3];
+            let mut tr = Translator {
+                s: &s,
+                pot0: spot.pot_bb * BB,
+                stack0: spot.stack_bb * BB,
+                children: HashMap::new(),
+                fallbacks: 0,
+                mapped: 0,
+                trace: true,
+            };
+            let toks = s.children_at(path).unwrap_or_default();
+            println!("{:?}", tr.rows(path, 0, &toks, 1).map(|r| r.len()));
+        }
         Some("probe") => {
             // probe SPOT TREE ITERS: exploitability every 50 iterations (a convergence check).
             let spot = spot_of(&args[1]);
@@ -586,7 +605,7 @@ fn main() {
                 }
             }
         }
-        _ => eprintln!("usage: tree_study list | estimate SPOT [TREE] | run SPOT OUT_DIR [--trees a,b] [--accuracy PCT] [--max-iters N] [--low-memory]"),
+        _ => eprintln!("usage: tree_study list | estimate SPOT [TREE] | run SPOT OUT_DIR [--trees a,b] [--accuracy PCT] [--max-iters N] [--low-memory] | probe SPOT TREE ITERS | translate SPOT TREE PATH"),
     }
 }
 
@@ -678,6 +697,7 @@ fn run(args: &[String]) {
                 children: HashMap::new(),
                 fallbacks: 0,
                 mapped: 0,
+                trace: false,
             };
             let nh = f.t.hands[p].len();
             let locked = f
