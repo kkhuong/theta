@@ -394,6 +394,8 @@ jobs:
         run: bash scripts/path-scan.sh --self-test
       - name: The merge train's parking scenarios (scripts/test-integrate.sh, fake gates, about 90 s)
         run: bash scripts/test-integrate.sh
+      - name: unsafe-checks.sh's Kani step at any hour (scripts/test-unsafe-checks.sh, a fake cargo-kani, seconds)
+        run: bash scripts/test-unsafe-checks.sh
       - run: cargo fmt --all --check
         continue-on-error: true # the merged crates are not formatted alike yet
       - run: cargo clippy --release --locked --workspace -- -D clippy::correctness

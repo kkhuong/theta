@@ -645,7 +645,10 @@ not depend on the machine.
   content of every module with unsafe sites (`check_unsafe.py files`), the check scripts, both manifests, Cargo.lock
   and the toolchains (stable, nightly, cargo-kani); a train with the same hash logs "unsafe heavy: cached pass for
   HASH" and skips them. `INTEGRATE_UNSAFE_CACHE=off` always runs them; deleting the file clears the cache
-  (`scripts/test-integrate.sh` scenario 8 tests it). check-arch group 8 (`scripts/check_unsafe.py`, `scripts/kani_plan.py check`) runs in the `test`
+  (`scripts/test-integrate.sh` scenario 8 tests it). Kani takes the plain benchmark lock (`bench.sh lock`), never
+  the timing lock (`lock --quiet`, refused outside the night window: every harness failed "not run" in a daytime
+  train on 2026-12-22); `scripts/test-unsafe-checks.sh` (CI's lint job) runs the step outside the window with a fake
+  cargo-kani. check-arch group 8 (`scripts/check_unsafe.py`, `scripts/kani_plan.py check`) runs in the `test`
   job's check-arch step. Keep the harness list in step across the unsafe_sites.toml `kani` fields and
   `safety/kani_harnesses.toml`.
 
