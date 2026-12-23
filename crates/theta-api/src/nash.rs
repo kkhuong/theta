@@ -333,6 +333,9 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         return Err("betting after the flop needs the monte_carlo engine".into());
     }
     if a.engine == EngineArg::MonteCarlo {
+        if a.bunching == Some(BunchingArg::None) {
+            return Err("bunching: the monte_carlo engine deals every seat a hand, so the bunching effect is always in; \"none\" is for the enumerated engine".into());
+        }
         if a.trace > 0 {
             return Err("trace needs the enumerated engine".into());
         }
@@ -408,9 +411,11 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
             "engine": {"type": "enumerated", "maxactive": a.max_active.unwrap_or(3)},
         })
     };
+    let bunching = a.bunching.map_or_else(|| theta_preflop::bunching::Bunching::default_for(setup.compat), BunchingArg::engine);
     let solver = Solver::with_rules(setup, model, a.max_active.unwrap_or(3), algorithm, &rules, check);
     rules_error(script.as_deref())?;
     let mut solver = solver?;
+    solver.set_bunching(bunching)?;
     crate::control::building_done();
 
     // HRC's workflow: solve, lock ranges, then re-run from a fresh step size.
@@ -527,7 +532,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     detail::mark_rare_exact(solver, &mut nodes, &seats);
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "exploitability": exploit,
-        "iterations": solver.iterations, "nodes": nodes,
+        "iterations": solver.iterations, "bunching": solver.bunching().name(), "nodes": nodes,
     });
     if let Some(chosen) = &chosen {
         value["selection"] = chosen.json(&*solver);

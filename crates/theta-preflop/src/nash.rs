@@ -26,6 +26,7 @@ use crate::betting::{end_states, format_path, Action, ActionKind, Compat, EndSta
 use crate::hands::{class_weight, NUM_CLASSES};
 use crate::preflop3::{self, Order};
 use crate::tree::{CheckNode, CheckRules, PostflopRules, TreeRules};
+use crate::bunching::{self as bunch, Bunching};
 use crate::{equity, fgs, preflop};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -606,6 +607,23 @@ pub struct End {
     /// Set when three players put chips in but at most two are left: their
     /// ranges still interact through card removal.
     triple: Option<Triple>,
+    /// The bunching effect ([`crate::bunching`]): set on two-way showdowns with folders when the solve
+    /// models it.
+    bunch: Option<Box<EndBunch>>,
+}
+
+/// A two-way showdown's bunching effect: who folded on the way, and the matchup table their fold
+/// ranges give (from the strategies as they were at the last refresh, [`Solver::refresh_bunching`]).
+#[derive(Debug, Clone)]
+struct EndBunch {
+    /// `(decision node, child)` of each fold on the path by a player not in the showdown.
+    folders: Vec<(usize, usize)>,
+    /// The folders' fold ranges the table was built from.
+    folds: Vec<Hands>,
+    /// [`bunch::TwoWay::table`]: `(a * N + b) * 3 + outcome`, from class `a`'s side.
+    table: Arc<Vec<f64>>,
+    /// [`bunch::TwoWay::norm`]: each class's weights are divided by it.
+    norm: Arc<Vec<f64>>,
 }
 
 /// Reach and card-removal weights of three players who all put chips in,
@@ -1404,7 +1422,13 @@ impl End {
     /// `rm.a(int, double[])`.
     fn update_two_way(&mut self, local: usize, delta: &[f64], compat: Compat) -> Result<(), String> {
         let other = 1 - local;
-        let results = two_way(compat);
+        // The bunching effect: the folders' table; each class's own weights are divided by its
+        // `norm` (the totals keep the joint weights).
+        let bunched = self.bunch.as_ref().map(|b| (b.table.clone(), b.norm.clone()));
+        let results: &[f64] = match &bunched {
+            Some((table, _)) => table,
+            None => two_way(compat),
+        };
         let mut against = vec![[0.0f64; 3]; N];
         for h in 0..N {
             if delta[h] != 0.0 {
@@ -1422,15 +1446,35 @@ impl End {
         for o in 0..N {
             self.reach[local][o] += delta[o];
             let reach = self.reach[other][o];
+            let norm = bunched.as_ref().map(|(_, n)| n[o]);
             for k in 0..3 {
                 let v = against[o][map[k]];
-                self.table[other][o * 3 + k] += v;
+                match norm {
+                    Some(n) => self.table[other][o * 3 + k] += v / n,
+                    None => self.table[other][o * 3 + k] += v,
+                }
                 let change = reach * v;
                 self.outcome_total[k] += change;
                 self.total += change;
             }
         }
         self.check_totals()
+    }
+
+    /// Recomputes a two-way showdown's tables and totals from its players' reach (after its
+    /// bunching table changed).
+    fn rebuild_two_way(&mut self, compat: Compat) -> Result<(), String> {
+        debug_assert_eq!(self.kind, EndKind::Showdown2);
+        let reach0 = std::mem::replace(&mut self.reach[0], vec![0.0; N]);
+        let reach1 = std::mem::replace(&mut self.reach[1], vec![0.0; N]);
+        for t in self.table.iter_mut() {
+            t.iter_mut().for_each(|v| *v = 0.0);
+        }
+        self.outcome_total.iter_mut().for_each(|v| *v = 0.0);
+        self.total = 0.0;
+        // Player 1 first (player 0's reach is still zero: no totals), then player 0 against it.
+        self.update_two_way(1, &reach1, compat)?;
+        self.update_two_way(0, &reach0, compat)
     }
 
     /// `rn.a(int, double[])`: immediate three-way update, used at setup.
@@ -1594,6 +1638,8 @@ pub struct Solver {
     rnr: Option<rnr::Rnr>,
     /// Free text a front end keeps with the hand (theta-api: the player models of the solve, as JSON).
     pub note: Option<String>,
+    /// The bunching effect ([`crate::bunching`]); [`Solver::set_bunching`].
+    bunching: Bunching,
 }
 
 /// The first child holds everything not going to the other children
@@ -1723,7 +1769,17 @@ impl Solver {
             preflop3::table(setup.compat)?;
         }
         let mut solver =
-            Solver { setup, valuation, nodes, algorithm: Algorithm::new(algorithm), tasks: Vec::new(), iterations: 0, rnr: None, note: None };
+            Solver {
+                setup,
+                valuation,
+                nodes,
+                algorithm: Algorithm::new(algorithm),
+                tasks: Vec::new(),
+                iterations: 0,
+                rnr: None,
+                note: None,
+                bunching: Bunching::None,
+            };
         let ones: Vec<Hands> = vec![vec![1.0; N]; n];
         solver.initialise(0, &ones)?;
         Ok(solver)
@@ -1838,6 +1894,7 @@ impl Solver {
     pub fn iterate(&mut self, count: usize) -> Result<(), String> {
         let (slots, reach_slots) = (self.ev_slots(), self.reach_slots());
         for _ in 0..count {
+            self.refresh_bunching()?;
             self.compute_evs(0, &vec![false; slots])?;
             self.update(0, &vec![None; reach_slots])?;
             self.algorithm.advance();
@@ -1875,6 +1932,9 @@ impl Solver {
             results.push(self.compute_evs(child, &below)?);
         }
         let path = self.nodes[index].path_string();
+        // With the bunching effect a node's children are conditioned on different folders, so their
+        // weights need not add up exactly: the check is HRC's bookkeeping, not the model's.
+        let strict = self.bunching == Bunching::None;
         let NodeKind::Decision(d) = &mut self.nodes[index].kind else { unreachable!() };
         d.child_evs = results.iter().map(|r| r[actor].clone()).collect();
         if let (Some(s), Some(r)) = (free, d.rnr.as_mut()) {
@@ -1893,7 +1953,7 @@ impl Solver {
                 // The free type's own continuation values.
                 own_evs_of(d.rnr.as_ref().map_or(&d.strategy, |r| &r.free), &evs)
             } else {
-                combine_for_other_player(&evs, true, &path)?
+                combine_for_other_player(&evs, strict, &path)?
             }));
         }
         Ok(out)
@@ -2094,7 +2154,7 @@ impl Solver {
         }
         let refs: Vec<&HandEvs> = evs.iter().collect();
         if d.actor != player {
-            return combine_for_other_player(&refs, !best_response, &node.path_string());
+            return combine_for_other_player(&refs, !best_response && self.bunching == Bunching::None, &node.path_string());
         }
         if !best_response {
             return Ok(own_evs(d, &refs));
@@ -2350,10 +2410,135 @@ impl Solver {
                     if let Some(t) = &e.triple {
                         bytes += t.players.capacity() * 8 + hands(&t.reach) + hands(&t.weight);
                     }
+                    if let Some(b) = &e.bunch {
+                        bytes += (b.table.capacity() + b.norm.capacity()) * 8 + hands(&b.folds) + b.folders.capacity() * 16;
+                    }
                 }
             }
         }
         bytes
+    }
+
+    /// Whether the solve models the bunching effect.
+    pub fn bunching(&self) -> Bunching {
+        self.bunching
+    }
+
+    /// Turns the bunching effect on or off ([`crate::bunching`]). On: every two-way showdown that
+    /// players folded on the way to weights its matchups by the folders' fold ranges, which follow the
+    /// strategies being solved (refreshed before every iteration; nodelocked folders keep theirs).
+    /// Three-way showdowns, and two-way showdowns after a third player put chips in and folded, keep
+    /// the plain tables.
+    pub fn set_bunching(&mut self, bunching: Bunching) -> Result<(), String> {
+        if bunching == Bunching::Folded {
+            bunch::BoardTable::get()?;
+        }
+        self.bunching = bunching;
+        let compat = self.setup.compat;
+        let folders: Vec<Option<Vec<(usize, usize)>>> =
+            (0..self.nodes.len()).map(|i| if bunching == Bunching::Folded { self.folders_of(i) } else { None }).collect();
+        for (index, folders) in folders.into_iter().enumerate() {
+            let NodeKind::End(end) = &mut self.nodes[index].kind else { continue };
+            let had = end.bunch.take().is_some();
+            match folders {
+                Some(folders) if !folders.is_empty() => {
+                    end.bunch = Some(Box::new(EndBunch {
+                        folders,
+                        folds: Vec::new(),
+                        table: Arc::new(Vec::new()),
+                        norm: Arc::new(Vec::new()),
+                    }));
+                }
+                _ if had => end.rebuild_two_way(compat)?,
+                _ => {}
+            }
+        }
+        self.refresh_bunching()
+    }
+
+    /// The folds on the way to a two-way showdown that the bunching effect applies to: `(decision,
+    /// child)` for every fold by a player not in the showdown. `None` for other nodes.
+    fn folders_of(&self, index: usize) -> Option<Vec<(usize, usize)>> {
+        let node = &self.nodes[index];
+        let NodeKind::End(end) = &node.kind else { return None };
+        if end.kind != EndKind::Showdown2 || end.triple.is_some() {
+            return None;
+        }
+        let mut folders = Vec::new();
+        let mut at = index;
+        while let Some((parent, position)) = self.nodes[at].parent {
+            if let NodeKind::Decision(d) = &self.nodes[parent].kind {
+                let fold = self.nodes[at].edge.first().is_some_and(|a| a.kind == ActionKind::Fold && a.player as usize == d.actor);
+                if fold && !node.players.contains(&d.actor) {
+                    folders.push((parent, position));
+                }
+            }
+            at = parent;
+        }
+        folders.reverse();
+        Some(folders)
+    }
+
+    /// Rebuilds the bunching tables of the two-way showdowns whose folders' fold ranges changed since
+    /// the last refresh, on [`crate::resources::threads`] threads (each table on one thread, so the
+    /// numbers do not depend on the thread count).
+    fn refresh_bunching(&mut self) -> Result<(), String> {
+        if self.bunching != Bunching::Folded {
+            return Ok(());
+        }
+        let compat = self.setup.compat;
+        let mut jobs: Vec<(usize, Vec<Hands>)> = Vec::new();
+        for (index, node) in self.nodes.iter().enumerate() {
+            let NodeKind::End(End { bunch: Some(b), .. }) = &node.kind else { continue };
+            let folds: Vec<Hands> = b
+                .folders
+                .iter()
+                .map(|&(d, child)| match &self.nodes[d].kind {
+                    NodeKind::Decision(d) => d.strategy[child].clone(),
+                    NodeKind::End(_) => unreachable!("a folder's node is a decision"),
+                })
+                .collect();
+            if b.table.is_empty() || folds != b.folds {
+                jobs.push((index, folds));
+            }
+        }
+        if jobs.is_empty() {
+            return Ok(());
+        }
+        let board = bunch::BoardTable::get()?;
+        let results = two_way(compat);
+        let build = |folds: &[Hands]| {
+            let models: Vec<bunch::FolderModel> = folds.iter().map(|f| bunch::FolderModel::new(f)).collect();
+            bunch::two_way(results, &models, board)
+        };
+        let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(jobs.len());
+        let built: Vec<bunch::TwoWay> = if threads <= 1 {
+            jobs.iter().map(|(_, folds)| build(folds)).collect()
+        } else {
+            let next = AtomicUsize::new(0);
+            let slots: Vec<Mutex<Option<bunch::TwoWay>>> = jobs.iter().map(|_| Mutex::new(None)).collect();
+            std::thread::scope(|scope| {
+                for _ in 0..threads {
+                    scope.spawn(|| {
+                        crate::resources::as_worker(|| loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some((_, folds)) = jobs.get(i) else { break };
+                            *slots[i].lock().unwrap() = Some(build(folds));
+                        })
+                    });
+                }
+            });
+            slots.into_iter().map(|s| s.into_inner().unwrap().expect("every table was built")).collect()
+        };
+        for ((index, folds), two) in jobs.into_iter().zip(built) {
+            let NodeKind::End(end) = &mut self.nodes[index].kind else { unreachable!() };
+            let b = end.bunch.as_mut().expect("job for a bunched end");
+            b.folds = folds;
+            b.table = Arc::new(two.table);
+            b.norm = Arc::new(two.norm);
+            end.rebuild_two_way(compat)?;
+        }
+        Ok(())
     }
 
     /// Number of distinct end states, as HRC counts them.
@@ -2488,6 +2673,7 @@ fn build(
                 table,
                 outcome_total: if showdown { vec![0.0; k] } else { Vec::new() },
                 triple,
+                bunch: None,
             }),
             players,
         });
