@@ -1620,6 +1620,8 @@ mod proofs {
     /// further block): each inside its block, and writing one never changes the other (no overlap).
     #[kani::proof]
     #[kani::unwind(6)]
+    // MiniSat: 23 s on CI against CaDiCaL's 94 and Kissat's 63 (results/kani_speed_2026-12-22).
+    #[kani::solver(minisat)]
     fn arena_rows_do_not_overlap() {
         let (cap, limit, n0, n1): (usize, usize, usize, usize) = (kani::any(), kani::any(), kani::any(), kani::any());
         kani::assume(cap <= 4 && (1..=4).contains(&limit) && n0 <= limit && n1 <= limit);
@@ -1677,17 +1679,14 @@ mod proofs {
         assert!(*x == v && *y == 7 && *z == 9);
     }
 
-    /// A list: any chunk capacity up to 64 bytes, a `u8`, then a list of 0-3 `u64`s: the list aligned for `u64` and
-    /// inside its chunk, and its values read back.
-    #[kani::proof]
-    #[kani::unwind(6)]
-    fn node_seq_is_aligned_and_in_its_chunk() {
+    /// A list: any chunk capacity up to 64 bytes, a `u8`, then a list of `n` `u64`s: the list aligned for `u64` and
+    /// inside its chunk, and its values read back. One harness per length 0-3 (split 2026-12-22 from one with a
+    /// symbolic length: 84 s on CI, nearly all of it in the SAT solver; results/kani_speed_2026-12-22).
+    fn node_seq(n: usize) {
         let cap: usize = kani::any();
         kani::assume(cap <= 64);
         let mut a = NodeArena::with_capacity(cap);
         let x = a.boxed(kani::any::<u8>());
-        let n: usize = kani::any();
-        kani::assume(n <= 3);
         let s = a.seq((0..n).map(|i| i as u64 * 3));
         assert_eq!(s.len(), n);
         if let Some((base, off)) = s.placement() {
@@ -1696,5 +1695,29 @@ mod proofs {
         }
         assert!(s.iter().enumerate().all(|(i, &v)| v == i as u64 * 3));
         let _ = *x;
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn node_seq_is_aligned_and_in_its_chunk_0() {
+        node_seq(0);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn node_seq_is_aligned_and_in_its_chunk_1() {
+        node_seq(1);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn node_seq_is_aligned_and_in_its_chunk_2() {
+        node_seq(2);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn node_seq_is_aligned_and_in_its_chunk_3() {
+        node_seq(3);
     }
 }

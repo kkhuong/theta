@@ -17,7 +17,8 @@
 #   7 programs    a program name that disagrees with programs.toml (scripts/rename-programs.sh --check)
 #   8 unsafe-gate every `unsafe` site listed in safety/unsafe_sites.toml with its SAFETY note, safe variant,
 #                 differential test, Miri / Kani proof or reason and AddressSanitizer coverage, or still on the
-#                 burn-down list (safety/burndown.txt, which may only shrink): scripts/check_unsafe.py
+#                 burn-down list (safety/burndown.txt, which may only shrink): scripts/check_unsafe.py; and every
+#                 Kani harness listed in safety/kani_harnesses.toml with code that exists: scripts/kani_plan.py check
 #   9 gpu-wait    a Metal command buffer committed or waited for outside theta-postflop's gpu_submit.rs, which reads its
 #                 status and error (`waitUntilCompleted` returns for a failed command too)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
@@ -351,6 +352,12 @@ else
   printf '%s\n' "$gate_out" | sed 's/^unsafe gate:/  unsafe gate:/' >> "$REPORT"
   N_GATE=$(printf '%s\n' "$gate_out" | grep -c '^  \[ \]' || true)
   if ! printf '%s\n' "$gate_out" | grep -q '^unsafe gate:'; then
+    N_GATE=$((N_GATE + 1))
+  fi
+  kani_out=$("$PY" scripts/kani_plan.py check 2>&1)
+  printf '%s\n' "$kani_out" | sed 's/^kani plan:/  kani plan:/' >> "$REPORT"
+  N_GATE=$((N_GATE + $(printf '%s\n' "$kani_out" | grep -c '^  \[ \]' || true)))
+  if ! printf '%s\n' "$kani_out" | grep -q '^kani plan:'; then
     N_GATE=$((N_GATE + 1))
   fi
 fi

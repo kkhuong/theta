@@ -607,25 +607,35 @@ not depend on the machine.
   tree build) are marked the same way. **AddressSanitizer**: `scripts/unsafe-checks.sh --asan-only FILE` per module,
   `--asan-suite` for the whole workspace (nightly, `-Zsanitizer=address`, and `--cfg theta_asan` so the arenas take
   their blocks from the allocator, which ASan tracks, instead of mapping them; at phase ends).
-  **Kani** (CBMC, bounded model checking; `scripts/unsafe-checks.sh --kani`): one run per harness in the
-  `KANI_HARNESSES` table of that script (the `#[kani::proof]` functions of theta-postflop: arena.rs, sweep.rs), each
-  under its own timeout (`KANI_TIMEOUT` minutes, default 20) and, locally, inside `scripts/bench.sh lock` so it never
-  overlaps a timing run. `--changed` / FILE runs only the harnesses of the touched files; `--kani-group G` one group
-  (a CI job). Since 2026-12-22 there are 25 small harnesses, each one property over a small concrete input (the
-  `proofs` modules' doc comments; results/unsafe_gate_2026-12-17, "Split into small harnesses"); those over a minute
-  on CI are **heavy** (heavy 1): locally only with `--kani-heavy`, never in integrate.sh. A new harness: one property,
-  concrete sizes, stubs (`#[kani::stub]`, `-Z stubbing`) for helpers proved apart, no symbolic floats that reach no
-  index (Kani checks every float addition for NaN).
+  **Kani** (CBMC, bounded model checking; `scripts/unsafe-checks.sh --kani`): the harnesses (the `#[kani::proof]` /
+  `#[kani::proof_for_contract]` functions of theta-postflop: arena.rs, sweep.rs) are listed in
+  `safety/kani_harnesses.toml` with the code each one covers and its CI time; `scripts/kani_plan.py` reads it. All of
+  a crate's selected harnesses run in one `cargo kani -Z stubbing -Z function-contracts` (one build), `KANI_JOBS`
+  provers at a time (`--kani-jobs`, default 2), each under its own timeout (`KANI_TIMEOUT` minutes, default 20) and,
+  locally, inside `scripts/bench.sh lock` so it never overlaps a timing run. `--changed BASE` runs only the harnesses
+  whose covered code changed (by item: a function, impl, struct, module; comments and doc comments do not count), FILE
+  those covering the file, `--kani-harness NAME` the ones named. Those over a minute on CI are **heavy**: locally only
+  with `--kani-heavy`, never in integrate.sh. The sweep helpers `add` and `minus_cards` carry Kani function
+  contracts (`requires` / `modifies`), proved by `proof_for_contract` harnesses and used by the scan harnesses in
+  place of the bodies (`stub_verified`); `values_into` has one precondition predicate that its proofs assume and its
+  `#[kani::stub]` asserts (a `modifies` on a slice made its contract proof 50 times slower in Kani 0.68). The scans
+  are one harness per tie pattern and seat (58 harnesses in all, results/kani_speed_2026-12-22). A new harness: one
+  property, concrete sizes, contracts (or a stub that asserts the proved precondition) for helpers proved apart, no symbolic floats that reach no index (Kani checks every float addition for NaN), and an
+  entry in `safety/kani_harnesses.toml` with what it covers (`scripts/kani_plan.py check`, check-arch group 8, fails
+  on a harness missing from it; after every CI run `kani_plan.py reach` fails when a harness runs code it does not
+  cover). Symbolic execution, not the SAT solver, is most of a slow harness's time: split it (smaller inputs, one
+  case per harness) before trying solvers.
   **Where the heavy checks run** (decided 2026-12-17): locally as above, and in CI (`.github/workflows/ci.yml`, which
   runs on the public mirror after a release push): the `unsafe-checks` job (nightly with Miri; ubuntu-24.04 and
   macos-15; `scripts/unsafe-checks.sh --all` = Miri and per-module ASan on every push to main, the Monday schedule and
   workflow_dispatch; the whole-suite `--asan-suite` on the schedule and workflow_dispatch only; the Metal module only
-  on macOS) and the `kani` job (`.github/workflows/kani.yml`: ubuntu-24.04, Kani 0.68.0 pinned, one job per group of
-  `KANI_HARNESSES`, every harness, 15 min each; the Monday schedule, workflow_dispatch, and a pull request that touches
-  a file with unsafe sites; `scripts/ci-branch.sh REF --prefix kani` runs it alone, about 25 minutes). A failure fails
-  the workflow. check-arch group 8 (`scripts/check_unsafe.py`) runs in the `test` job's check-arch step, unchanged.
-  Keep the harness list in step across the toml's `kani` fields and `KANI_HARNESSES` (with its group, which must be a
-  group of kani.yml's matrix).
+  on macOS) and the `kani` job (`.github/workflows/kani.yml`: ubuntu-24.04, Kani 0.68.0 pinned; a plan job picks
+  the harnesses and spreads them by measured time over up to 6 jobs of 4 provers, 15 min per harness: every harness
+  on the Monday schedule, workflow_dispatch and a push to kani/** (`scripts/ci-branch.sh REF --prefix kani`); only
+  the harnesses whose covered code changed on a pull request and on main's push, after the merge). A failure fails
+  the workflow. check-arch group 8 (`scripts/check_unsafe.py`, `scripts/kani_plan.py check`) runs in the `test`
+  job's check-arch step. Keep the harness list in step across the unsafe_sites.toml `kani` fields and
+  `safety/kani_harnesses.toml`.
 
 ### Reference packs: an opt-in, local-only test (2026-12-20)
 

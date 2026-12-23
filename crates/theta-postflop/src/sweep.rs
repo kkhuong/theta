@@ -105,12 +105,16 @@ pub(super) fn showdown_into(g: &Tables, t: &Showdown, trav: usize, reach_o: &[f3
     values_into(valid, same, reach_o, &wu, cum, &card, cw, cl, cm, out);
 }
 
-/// Adds opponent item `it`'s reach to `cum` and to its two cards' sums. The caller's precondition (checked by the
-/// `debug_assert!` here in every test run; asserted by the stub in the Kani harnesses `sweep_scans_stay_in_bounds_*`):
-/// `it.index < reach_o.len()` and both cards below 64 (real cards are below 52). Under it, every access is in bounds
-/// for any reach, sum and card sums (Kani: `sweep_add_stays_in_bounds`).
+/// Adds opponent item `it`'s reach to `cum` and to its two cards' sums. The caller's precondition, its Kani contract
+/// (`requires`; checked by the `debug_assert!` here in every test run): `it.index < reach_o.len()` and both cards
+/// below 64 (real cards are below 52). Under it, every access is in bounds for any finite reach, sum and card sums,
+/// and only `cum` and `card` are written (`modifies`; Kani: `sweep_add_stays_in_bounds`, the contract's proof). The
+/// scan harnesses `sweep_scans_stay_in_bounds_*` use the proved contract in place of the body (`stub_verified`): each
+/// call asserts the precondition, then `cum` and `card` take any values.
 #[inline(always)]
 #[cfg_attr(feature = "checked-kernels", allow(dead_code))]
+#[cfg_attr(kani, kani::requires((it.index as usize) < reach_o.len() && it.cards[0] < 64 && it.cards[1] < 64))]
+#[cfg_attr(kani, kani::modifies(cum, card))]
 fn add(reach_o: &[f32], it: &ShowItem, cum: &mut f64, card: &mut [f64; 64]) {
     debug_assert!((it.index as usize) < reach_o.len() && it.cards[0] < 64 && it.cards[1] < 64);
     // SAFETY: `it` is an opponent item: its index is below the opponent's hand count, which is
@@ -126,11 +130,12 @@ fn add(reach_o: &[f32], it: &ShowItem, cum: &mut f64, card: &mut [f64; 64]) {
     }
 }
 
-/// `cum` minus the card sums of `it`'s two cards. Precondition: both cards below 64 (checked by the `debug_assert!`
-/// in every test run and the Kani sweep harnesses); under it the reads are in bounds (Kani:
-/// `sweep_minus_cards_stays_in_bounds`).
+/// `cum` minus the card sums of `it`'s two cards. Precondition, its Kani contract (`requires`; checked by the
+/// `debug_assert!` in every test run): both cards below 64; under it the reads are in bounds and nothing is written
+/// (Kani: `sweep_minus_cards_stays_in_bounds`, the contract's proof; the scan harnesses use the contract).
 #[inline(always)]
 #[cfg_attr(feature = "checked-kernels", allow(dead_code))]
+#[cfg_attr(kani, kani::requires(it.cards[0] < 64 && it.cards[1] < 64))]
 fn minus_cards(cum: f64, card: &[f64; 64], it: &ShowItem) -> f64 {
     debug_assert!(it.cards[0] < 64 && it.cards[1] < 64);
     // SAFETY: cards are below 52 and `card` has 64 slots.
@@ -144,7 +149,10 @@ fn minus_cards(cum: f64, card: &[f64; 64], it: &ShowItem) -> f64 {
 /// function (inlined) so Kani can prove it apart from the scans (`sweep_values_stay_in_bounds_*`). Preconditions,
 /// all established by `showdown_into` (its asserts, and `Showdown::items` / `Tables::same` as built): `wu.len() ==
 /// 2 * valid.len()`, `same.len() == out.len()`, each item's `index` below `out.len()` and its cards below 64, each
-/// `same` entry -1 or below `reach_o.len()`.
+/// `same` entry -1 or below `reach_o.len()`. Kani: `proofs::values_pre` states them once; `sweep_values_stay_in_bounds_*`
+/// prove this function for every input that satisfies it, and the scan harnesses replace it by a stub that asserts it.
+/// Not a Kani function contract, as `add` and `minus_cards` are: Kani 0.68's write-set check of a `modifies(out)` on
+/// a slice made each proof 50 times slower (38.6 M clauses against 0.25 M; results/kani_speed_2026-12-22).
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 #[cfg_attr(feature = "checked-kernels", allow(dead_code))]
@@ -258,28 +266,35 @@ pub(super) fn showdown_into_checked(g: &Tables, t: &Showdown, trav: usize, reach
     }
 }
 
-/// Kani proofs of the unchecked reads (safety/unsafe_sites.toml; `cargo kani -p theta-postflop --harness NAME`,
-/// results/unsafe_gate_2026-12-17, split 2026-12-22): for every showdown table that satisfies `Showdown::items`'
-/// invariants (sentinel strengths 0 and u32::MAX around ascending real strengths, indices below the hand count, cards
-/// below 52, `same` -1 or an opponent index), no read or write of `showdown_into` leaves its slice. Kani checks every
-/// pointer access (an index one past the end fails the proof) and every `debug_assert!` (Kani builds have debug
-/// assertions on).
+/// Kani proofs of the unchecked reads (safety/unsafe_sites.toml; safety/kani_harnesses.toml lists each harness with
+/// the code it covers; `scripts/unsafe-checks.sh --kani-harness NAME`, results/unsafe_gate_2026-12-17, split
+/// 2026-12-22, contracts and the per-pattern scans results/kani_speed_2026-12-22): for every showdown table that
+/// satisfies `Showdown::items`' invariants (sentinel strengths 0 and u32::MAX around ascending real strengths, indices
+/// below the hand count, cards below 52, `same` -1 or an opponent index), no read or write of `showdown_into` leaves
+/// its slice. Kani checks every pointer access (an index one past the end fails the proof) and every `debug_assert!`
+/// (Kani builds have debug assertions on).
 ///
 /// The proof is split by function so each part stays small for CBMC (the end-to-end harnesses of 2026-12-17, with
-/// symbolic hand counts, vectors and floats, ran past 60 minutes on CI's runner). Together:
-/// - `sweep_add_stays_in_bounds`, `sweep_minus_cards_stays_in_bounds`: [`add`] and [`minus_cards`] stay in bounds for
-///   any finite reach, sums and card sums (Kani's NaN checks need finite inputs), given their precondition (index below `reach_o.len()`, cards below 64), for any
-///   opponent hand count up to 4 (the index bound is what matters; the count only sizes the slice).
-/// - `sweep_scans_stay_in_bounds_MvT`: [`showdown_into`] itself (the two scans over the opponent's items, `wu`'s
-///   writes, the tail loop) for exactly M of our hands and T of theirs (M, T in 1..=3), both seats, symbolic
-///   opponent strengths against every tie pattern of ours (see `scans`), symbolic indices and cards, with `add`,
-///   `minus_cards` and `values_into` stubbed (`#[kani::stub]`) by
-///   functions that assert the precondition each is proved under and do no float work: so every call's precondition
-///   holds, on every path (the stub of `add` leaves `cum` 0 or not, so both the early return and `values_into` are
-///   reached). Kani runs these with `-Z stubbing`.
-/// - `sweep_values_stay_in_bounds_MvT`: [`values_into`] for exactly M of our items and T opponent hands, symbolic
-///   indices, cards and `same` entries, with the preconditions `showdown_into` establishes (`wu` of 2 M entries,
-///   `same` and `out` of M). Its values do not affect any index, so the sums are fixed numbers.
+/// symbolic hand counts, vectors and floats, ran past 60 minutes on CI's runner). [`add`] and [`minus_cards`] carry
+/// Kani function contracts (`requires`: the precondition; `modifies`: what they may write), so Kani runs with
+/// `-Z function-contracts` (and `-Z stubbing`); [`values_into`]'s precondition is one predicate, `values_pre`, that
+/// its proofs assume and its stub asserts. Together:
+/// - `sweep_add_stays_in_bounds`, `sweep_minus_cards_stays_in_bounds` (`proof_for_contract`): [`add`] and
+///   [`minus_cards`] meet their contracts (every access in bounds, only `cum` and `card` written) for any finite
+///   reach, sums and card sums (Kani's NaN checks need finite inputs) and any opponent hand count up to 4 (the index
+///   bound is what matters; the count only sizes the slice).
+/// - `sweep_values_stay_in_bounds_MvT`: [`values_into`] stays in bounds for every input of exactly M of our items and
+///   T opponent hands (M, T in 1..=3) that satisfies `values_pre` (symbolic indices, cards and `same` entries). Its
+///   values do not affect any index, so the sums are fixed numbers.
+/// - `sweep_scans_stay_in_bounds_*`: [`showdown_into`] itself (the two scans over the opponent's items, `wu`'s
+///   writes, the tail loop) for exactly M of our hands and T of theirs (M, T in 1..=3), symbolic opponent strengths
+///   against one tie pattern of ours (see `scans`), symbolic indices and cards, with `add` and `minus_cards` replaced
+///   by their proved contracts (`stub_verified`: every call asserts the precondition, then what the function may
+///   write takes any value, so `cum` is 0 or not and both the early return and `values_into` are reached) and
+///   `values_into` by `values_into_stub` (`#[kani::stub]`: asserts `values_pre`); no float work is done. One harness per tie pattern and seat for M >= 2 (`_2v3_24_seat1`: our
+///   strengths 2, 4, the traverser in seat 1); for M = 1 one harness takes both seats. Split 2026-12-22 from one
+///   harness per M and T (all patterns, both seats: up to 7.6 minutes on CI; symbolic execution, not the SAT solver,
+///   took most of it), so the parts run in parallel; together they prove what the nine did.
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -331,7 +346,9 @@ mod proofs {
     /// traverser `trav`. Our strengths are fixed (even numbers 2, 4, 6, one tie pattern per call) and the opponent's
     /// range over 1..=7: the sweep only compares strengths, so every order of the opponent's hands relative to ours
     /// (below, tied, between, above) is covered, while our groups of equal strength, and so the sweep's indices into
-    /// our list, are concrete for CBMC (with symbolic strengths on both sides 2v1 ran past 15 minutes).
+    /// our list, are concrete for CBMC (with symbolic strengths on both sides 2v1 ran past 15 minutes). The tie
+    /// patterns of 1-3 hands: 2 / 2,4 and 2,2 / 2,4,6, 2,2,4, 2,4,4 and 2,2,2 (every pattern of equal and unequal
+    /// neighbours), each in both seats: the harnesses below take every one.
     fn scans(mine: &[u32], theirs: usize, trav: usize) {
         let m = mine.len();
         let mut n = [0; 2];
@@ -342,80 +359,48 @@ mod proofs {
         let opp = vec![None; theirs];
         let items = if trav == 0 { [side(&ours), side(&opp)] } else { [side(&opp), side(&ours)] };
         let t = Showdown { strength: [vec![], vec![]], order: [vec![], vec![]], items };
-        // Reaches are never read for their value here (the stubs): zeros.
+        // Reaches are never read for their value here (the contracts and the stub stand in for the float work): zeros.
         let zeros = [0.0f32; 3];
         let reach_o = &zeros[..theirs];
         let mut out = vec![0.0f32; m];
         showdown_into(&g, &t, trav, reach_o, 1.0, -1.0, 0.5, &mut out, None);
     }
 
-    /// Every tie pattern of `m` of our hands (1-3), both seats.
-    fn scans_both(m: usize, theirs: usize) {
-        let patterns: &[&[u32]] = match m {
-            1 => &[&[2]],
-            2 => &[&[2, 4], &[2, 2]],
-            _ => &[&[2, 4, 6], &[2, 2, 4], &[2, 4, 4], &[2, 2, 2]],
-        };
-        for mine in patterns {
-            scans(mine, theirs, 0);
-            scans(mine, theirs, 1);
-        }
+    /// [`values_into`]'s precondition (see there), as `showdown_into` establishes it: what its proofs assume and its
+    /// stub in the scan harnesses asserts.
+    fn values_pre(valid: &[ShowItem], same: &[i32], reach_o: &[f32], wu: &[f64], out: &[f32]) -> bool {
+        wu.len() == 2 * valid.len()
+            && same.len() == out.len()
+            && valid.iter().all(|it| (it.index as usize) < out.len() && it.cards[0] < 64 && it.cards[1] < 64)
+            && same.iter().all(|&sm| sm >= -1 && (sm as i64) < reach_o.len() as i64)
     }
 
-    // Stubs for the scan harnesses (`#[kani::stub]`, `-Z stubbing`): each checks the precondition the real function
-    // is proved under (its own harness) and does no float work, which kept CBMC past 15 minutes with 2 or more of our
-    // hands (1.2 M variables for 1v1). `add` leaves `cum` either 0 or not, so both ends of `showdown_into` are taken.
-    fn add_stub(reach_o: &[f32], it: &ShowItem, cum: &mut f64, _card: &mut [f64; 64]) {
-        assert!((it.index as usize) < reach_o.len() && it.cards[0] < 64 && it.cards[1] < 64);
-        *cum = if kani::any() { 0.0 } else { 1.0 };
-    }
-
-    fn minus_cards_stub(_cum: f64, _card: &[f64; 64], it: &ShowItem) -> f64 {
-        assert!(it.cards[0] < 64 && it.cards[1] < 64);
-        0.0
-    }
-
-    #[allow(clippy::too_many_arguments)]
+    /// The scan harnesses' `values_into`: its precondition, and no float work.
+    #[allow(clippy::too_many_arguments, dead_code)] // dead_code: used only through `#[kani::stub]`, which rustc does not see
     fn values_into_stub(valid: &[ShowItem], same: &[i32], reach_o: &[f32], wu: &[f64], _cum: f64, _card: &[f64; 64], _cw: f64, _cl: f64, _cm: f64, out: &mut [f32]) {
-        assert!(wu.len() == 2 * valid.len() && same.len() == out.len());
-        for it in valid {
-            assert!((it.index as usize) < out.len() && it.cards[0] < 64 && it.cards[1] < 64);
-        }
-        for &sm in same {
-            assert!(sm >= -1 && (sm as i64) < reach_o.len() as i64);
-        }
+        assert!(values_pre(valid, same, reach_o, wu, out));
     }
 
-    /// `values_into` for exactly `mine` of our items and `theirs` opponent hands.
-    fn values(mine: usize, theirs: usize) {
-        let valid: Vec<ShowItem> = (0..mine)
-            .map(|_| {
-                let it = ShowItem { strength: kani::any(), index: kani::any(), cards: kani::any() };
-                kani::assume((it.index as usize) < mine && it.cards[0] < 52 && it.cards[1] < 52);
-                it
-            })
-            .collect();
-        let same: Vec<i32> = (0..mine)
-            .map(|_| {
-                let s: i32 = kani::any();
-                kani::assume(s >= -1 && (s as i64) < theirs as i64);
-                s
-            })
-            .collect();
-        let reach_o = vec![1.0f32; theirs];
-        let wu = vec![0.0f64; 2 * mine];
+    /// `values_into` for every input of exactly `M` of our items and `T` opponent hands (`W` = 2 M entries of `wu`)
+    /// that satisfies `values_pre`: every slice an array of exactly its length, so a read past one leaves its object
+    /// (Kani fails the proof).
+    fn values<const M: usize, const T: usize, const W: usize>() {
+        let valid: [ShowItem; M] = core::array::from_fn(|_| ShowItem { strength: kani::any(), index: kani::any(), cards: kani::any() });
+        let same: [i32; M] = core::array::from_fn(|_| kani::any());
+        let reach_o = [1.0f32; T];
+        let wu = [0.0f64; W];
         let card = [0.0f64; 64];
-        let mut out = vec![0.0f32; mine];
+        let mut out = [0.0f32; M];
+        kani::assume(values_pre(&valid, &same, &reach_o, &wu, &out));
         values_into(&valid, &same, &reach_o, &wu, 1.0, &card, 1.0, -1.0, 0.5, &mut out);
     }
 
-    #[kani::proof]
+    #[kani::proof_for_contract(super::add)]
     fn sweep_add_stays_in_bounds() {
         let reach: [f32; 4] = kani::any();
         let len: usize = kani::any();
         kani::assume(len <= 4);
         let it = ShowItem { strength: kani::any(), index: kani::any(), cards: kani::any() };
-        kani::assume((it.index as usize) < len && it.cards[0] < 64 && it.cards[1] < 64);
         let mut cum: f64 = kani::any();
         let mut card: [f64; 64] = kani::any();
         // Finite numbers (real reaches and their sums are): Kani also checks that no NaN comes out (inf - inf).
@@ -423,135 +408,377 @@ mod proofs {
         add(&reach[..len], &it, &mut cum, &mut card);
     }
 
-    #[kani::proof]
+    #[kani::proof_for_contract(super::minus_cards)]
     fn sweep_minus_cards_stays_in_bounds() {
         let it = ShowItem { strength: kani::any(), index: kani::any(), cards: kani::any() };
-        kani::assume(it.cards[0] < 64 && it.cards[1] < 64);
         let card: [f64; 64] = kani::any();
         let cum: f64 = kani::any();
         kani::assume(cum.is_finite() && card.iter().all(|c| c.is_finite()));
         let _ = minus_cards(cum, &card, &it);
     }
 
-    // The scans, M of our hands vs T of theirs (unwind max(M, T) + 2: no loop runs more than max(M, T) + 1 times, and
-    // Kani fails the proof if one would).
-    #[kani::proof]
-    #[kani::unwind(3)]
-    #[kani::stub(super::add, add_stub)]
-    #[kani::stub(super::minus_cards, minus_cards_stub)]
-    #[kani::stub(super::values_into, values_into_stub)]
-    fn sweep_scans_stay_in_bounds_1v1() {
-        scans_both(1, 1);
-    }
-    #[kani::proof]
-    #[kani::unwind(4)]
-    #[kani::stub(super::add, add_stub)]
-    #[kani::stub(super::minus_cards, minus_cards_stub)]
-    #[kani::stub(super::values_into, values_into_stub)]
-    fn sweep_scans_stay_in_bounds_1v2() {
-        scans_both(1, 2);
-    }
-    #[kani::proof]
-    #[kani::unwind(5)]
-    #[kani::stub(super::add, add_stub)]
-    #[kani::stub(super::minus_cards, minus_cards_stub)]
-    #[kani::stub(super::values_into, values_into_stub)]
-    fn sweep_scans_stay_in_bounds_1v3() {
-        scans_both(1, 3);
-    }
-    #[kani::proof]
-    #[kani::unwind(4)]
-    #[kani::stub(super::add, add_stub)]
-    #[kani::stub(super::minus_cards, minus_cards_stub)]
-    #[kani::stub(super::values_into, values_into_stub)]
-    fn sweep_scans_stay_in_bounds_2v1() {
-        scans_both(2, 1);
-    }
-    #[kani::proof]
-    #[kani::unwind(4)]
-    #[kani::stub(super::add, add_stub)]
-    #[kani::stub(super::minus_cards, minus_cards_stub)]
-    #[kani::stub(super::values_into, values_into_stub)]
-    fn sweep_scans_stay_in_bounds_2v2() {
-        scans_both(2, 2);
-    }
-    #[kani::proof]
-    #[kani::unwind(5)]
-    #[kani::stub(super::add, add_stub)]
-    #[kani::stub(super::minus_cards, minus_cards_stub)]
-    #[kani::stub(super::values_into, values_into_stub)]
-    fn sweep_scans_stay_in_bounds_2v3() {
-        scans_both(2, 3);
-    }
-    #[kani::proof]
-    #[kani::unwind(5)]
-    #[kani::stub(super::add, add_stub)]
-    #[kani::stub(super::minus_cards, minus_cards_stub)]
-    #[kani::stub(super::values_into, values_into_stub)]
-    fn sweep_scans_stay_in_bounds_3v1() {
-        scans_both(3, 1);
-    }
-    #[kani::proof]
-    #[kani::unwind(5)]
-    #[kani::stub(super::add, add_stub)]
-    #[kani::stub(super::minus_cards, minus_cards_stub)]
-    #[kani::stub(super::values_into, values_into_stub)]
-    fn sweep_scans_stay_in_bounds_3v2() {
-        scans_both(3, 2);
-    }
-    #[kani::proof]
-    #[kani::unwind(5)]
-    #[kani::stub(super::add, add_stub)]
-    #[kani::stub(super::minus_cards, minus_cards_stub)]
-    #[kani::stub(super::values_into, values_into_stub)]
-    fn sweep_scans_stay_in_bounds_3v3() {
-        scans_both(3, 3);
-    }
-
     // The values pass, M of our items vs T opponent hands.
     #[kani::proof]
     #[kani::unwind(8)]
     fn sweep_values_stay_in_bounds_1v1() {
-        values(1, 1);
+        values::<1, 1, 2>();
     }
     #[kani::proof]
     #[kani::unwind(8)]
     fn sweep_values_stay_in_bounds_1v2() {
-        values(1, 2);
+        values::<1, 2, 2>();
     }
     #[kani::proof]
     #[kani::unwind(8)]
     fn sweep_values_stay_in_bounds_1v3() {
-        values(1, 3);
+        values::<1, 3, 2>();
     }
     #[kani::proof]
     #[kani::unwind(8)]
     fn sweep_values_stay_in_bounds_2v1() {
-        values(2, 1);
+        values::<2, 1, 4>();
     }
     #[kani::proof]
     #[kani::unwind(8)]
     fn sweep_values_stay_in_bounds_2v2() {
-        values(2, 2);
+        values::<2, 2, 4>();
     }
     #[kani::proof]
     #[kani::unwind(8)]
     fn sweep_values_stay_in_bounds_2v3() {
-        values(2, 3);
+        values::<2, 3, 4>();
     }
     #[kani::proof]
     #[kani::unwind(8)]
     fn sweep_values_stay_in_bounds_3v1() {
-        values(3, 1);
+        values::<3, 1, 6>();
     }
     #[kani::proof]
     #[kani::unwind(8)]
     fn sweep_values_stay_in_bounds_3v2() {
-        values(3, 2);
+        values::<3, 2, 6>();
     }
     #[kani::proof]
     #[kani::unwind(8)]
     fn sweep_values_stay_in_bounds_3v3() {
-        values(3, 3);
+        values::<3, 3, 6>();
+    }
+
+    // The scans: M of our hands vs T of theirs, one tie pattern and seat each for M >= 2 (unwind max(M, T) + 2: no
+    // loop runs more than max(M, T) + 1 times, and Kani fails the proof if one would).
+    #[kani::proof]
+    #[kani::unwind(3)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_1v1() {
+        scans(&[2], 1, 0);
+        scans(&[2], 1, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(4)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_1v2() {
+        scans(&[2], 2, 0);
+        scans(&[2], 2, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_1v3() {
+        scans(&[2], 3, 0);
+        scans(&[2], 3, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(4)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v1_24_seat0() {
+        scans(&[2, 4], 1, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(4)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v1_24_seat1() {
+        scans(&[2, 4], 1, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(4)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v1_22_seat0() {
+        scans(&[2, 2], 1, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(4)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v1_22_seat1() {
+        scans(&[2, 2], 1, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(4)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v2_24_seat0() {
+        scans(&[2, 4], 2, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(4)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v2_24_seat1() {
+        scans(&[2, 4], 2, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(4)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v2_22_seat0() {
+        scans(&[2, 2], 2, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(4)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v2_22_seat1() {
+        scans(&[2, 2], 2, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v3_24_seat0() {
+        scans(&[2, 4], 3, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v3_24_seat1() {
+        scans(&[2, 4], 3, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v3_22_seat0() {
+        scans(&[2, 2], 3, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_2v3_22_seat1() {
+        scans(&[2, 2], 3, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v1_246_seat0() {
+        scans(&[2, 4, 6], 1, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v1_246_seat1() {
+        scans(&[2, 4, 6], 1, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v1_224_seat0() {
+        scans(&[2, 2, 4], 1, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v1_224_seat1() {
+        scans(&[2, 2, 4], 1, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v1_244_seat0() {
+        scans(&[2, 4, 4], 1, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v1_244_seat1() {
+        scans(&[2, 4, 4], 1, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v1_222_seat0() {
+        scans(&[2, 2, 2], 1, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v1_222_seat1() {
+        scans(&[2, 2, 2], 1, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v2_246_seat0() {
+        scans(&[2, 4, 6], 2, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v2_246_seat1() {
+        scans(&[2, 4, 6], 2, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v2_224_seat0() {
+        scans(&[2, 2, 4], 2, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v2_224_seat1() {
+        scans(&[2, 2, 4], 2, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v2_244_seat0() {
+        scans(&[2, 4, 4], 2, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v2_244_seat1() {
+        scans(&[2, 4, 4], 2, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v2_222_seat0() {
+        scans(&[2, 2, 2], 2, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v2_222_seat1() {
+        scans(&[2, 2, 2], 2, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v3_246_seat0() {
+        scans(&[2, 4, 6], 3, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v3_246_seat1() {
+        scans(&[2, 4, 6], 3, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v3_224_seat0() {
+        scans(&[2, 2, 4], 3, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v3_224_seat1() {
+        scans(&[2, 2, 4], 3, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v3_244_seat0() {
+        scans(&[2, 4, 4], 3, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v3_244_seat1() {
+        scans(&[2, 4, 4], 3, 1);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v3_222_seat0() {
+        scans(&[2, 2, 2], 3, 0);
+    }
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::stub_verified(super::add)]
+    #[kani::stub_verified(super::minus_cards)]
+    #[kani::stub(super::values_into, values_into_stub)]
+    fn sweep_scans_stay_in_bounds_3v3_222_seat1() {
+        scans(&[2, 2, 2], 3, 1);
     }
 }
