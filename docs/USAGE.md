@@ -933,7 +933,36 @@ below the pot share by what the line put in. A small tree and a low `accuracy` k
     theta --json call postflop_patterns '{"spot":{...},"flops":"quick","standard_sizes":true,"level":"turn","flop_class":"A-high"}'
     theta --json call postflop_patterns '{"spot":{...},"flops":"quick","standard_sizes":true,"level":"river","flop_class":"A-high","turn_class":"blank"}'
 
-EXAMPLE_PLACEHOLDER
+The text answer, on a small test spot (pot 10, stack 20, small ranges, b33 and b75, a few iterations; the golden
+case `postflop_patterns`), three flops: Kh7d2c twice the weight of Kc9c5d and 9h8h4c. Flop level:
+
+    Flop patterns: 3 flops (OOP: first action; IP: after OOP checks; % of the time)
+    class                    flops share | OOP    x  b33  b75 | IP     x  b33  b75 | EQR  OOP   IP
+    all                          3  100% |       28   33   39 |       81    9   10 |      126   44
+    K-high                       2   75% |       32   32   36 |       84    7    8 |      124   38
+    two-tone                     2   50% |       22   36   42 |       78   10   12 |      129   46
+    Patterns:
+      OOP bets (any size) 78% of the time on two-tone flops (72% on all flops; 2 flops)
+      OOP bets b75 42% of the time on two-tone flops (39% on all flops; 2 flops)
+      IP (after OOP checks) bets (any size) 16% of the time on K-high flops (19% on all flops; 2 flops)
+
+Turn level on the K-high flops after `"check, check"`:
+
+    Turn patterns on K-high flops (2 of 2 in the class) after check, check
+    class                    flops share | OOP    x  b75 | IP     x  b75 | EQR  OOP   IP
+    all                          2  100% |       52   48 |       77   23 |      107   74
+    overcard                     2    7% |       57   43 |       81   19 |      109   67
+    pairs_top                    2    4% |       57   43 |       76   24 |      108   67
+    pairs_lower                  2   13% |       59   41 |       80   20 |      107   70
+    blank                        2   57% |       53   47 |       78   22 |      107   74
+    Patterns:
+      OOP bets b75 41% of the time on lower-pairing turn cards (48% on all turn cards; 2 flops)
+      IP (after OOP checks) bets b75 19% of the time on overcard turn cards (23% on all turn cards; 2 flops)
+
+`share` is the class's part of the flops (by weight), or of the turn cards (by the combos that reach them). A class
+holding exactly the flops of another (say "low" and "disconnected" on one flop set) is marked `same_as` in the JSON
+and left out of the table and the patterns. Requests for a real spot (SRP BTN vs BB, 40bb, GTO Wizard ranges) are in
+`results/study_patterns_2026-12-22/`.
 
 **Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes by the file's extension:
 - `.theta` (or no extension): theta's own save. The settings (board, ranges, sizes, rake, caps, payoffs) are inside
