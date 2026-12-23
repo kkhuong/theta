@@ -51,3 +51,15 @@ fn the_reference_converges_and_the_engine_agrees_on_its_strategy() {
     eprintln!("engine solve: reference BR {mine}, engine {theirs}");
     assert!((mine - theirs).abs() < 1e-3 * 100.0, "{mine} vs {theirs}");
 }
+
+use super::checks::*;
+
+#[test]
+fn random_river_spots_agree_on_the_fast_walk() {
+    for seed in 1..=6u64 {
+        let spot = Spot::random(seed, Street::River, Lock::None);
+        let o = run_walk(&spot, Walk::FastDcfr, 0.0005, 1200);
+        eprintln!("seed {seed}: ref {:.6} eng {:.6} fast {:.6} iters {} pot {}", o.reference, o.engine, o.engine_fast, o.iterations, o.pot);
+        o.verdict(0.0005).unwrap();
+    }
+}

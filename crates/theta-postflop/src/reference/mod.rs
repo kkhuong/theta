@@ -6,6 +6,7 @@
 //! No pruning, no skipping of any node for any reach, no SIMD, no `unsafe`, no isomorphism, no chance sampling, f64.
 //! Built for tests and the `reference_check` example (feature `reference`); not part of any release binary.
 
+pub mod checks;
 pub mod eval;
 pub mod game;
 pub mod solve;
