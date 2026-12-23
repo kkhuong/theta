@@ -219,10 +219,13 @@ pub fn lock_model(
 
 /// What the fit did at one decision (`lock_model`'s note): outside the streets asked for, no number for it (left
 /// free), or locked (its kind's label, and the model's numbers it used: key, (value, evidence, n)).
+/// A model number used for a lock: (value, evidence, hands it came from).
+type Used = Option<(f64, String, Option<u64>)>;
+
 enum Tally {
     Skipped,
     Free,
-    Locked { label: &'static str, street: &'static str, numbers: [(&'static str, Option<(f64, String, Option<u64>)>); 2] },
+    Locked { label: &'static str, street: &'static str, numbers: [(&'static str, Used); 2] },
 }
 
 /// Removes the model's locks of player `p` (the paths `keep` names stay); how many decisions were unlocked.
