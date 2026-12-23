@@ -1,10 +1,10 @@
-//! Strategy sums below pruned subtrees on the GPU kernels (results/nodelock_unreached_2026-12-23). The locked spot of
+//! Strategy sums below pruned subtrees on the GPU kernels (results/zero_reach_fix_2026-12-23). The locked spot of
 //! tests/nodelock_unreached.rs: a narrow 4-bet pot on Ks7d2c4h (pot 4,400, 3,000 behind, no ante: the pot is dead money
 //! at the root), OOP's whole turn range nodelocked to a mixed row at `r:0`; facing the locked 2,904 bet no IP hand
-//! calls, so the river after bet-call is pruned for OOP. The CPU (`fast::sums_only`), the Metal subtree kernel and the
-//! CubeCL kernel (`sums`) add OOP's own reach x current strategy to its sums there; before, all three left the uniform
-//! start and read 128.7 chips of exploitability (2.9 % of the pot). Metal breadth-first (whose f32 call frequency stayed
-//! a hair above 0) keeps them too below the nodes it skips (`alive`).
+//! calls, so no IP hand reaches the river after bet-call. Every walk now keeps updating OOP's decisions there
+//! (results/b200_stall_2026-12-23); before, the CPU, the Metal subtree kernel and the CubeCL kernel left them at the
+//! uniform start and read 128.7 chips of exploitability (2.9 % of the pot). Metal breadth-first (whose f32 call
+//! frequency stayed a hair above 0) read 0.07.
 
 use crate::cards::parse_board;
 use crate::gpu_check::{self, Bar};
