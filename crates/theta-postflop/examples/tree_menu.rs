@@ -119,7 +119,7 @@ fn menu(name: &str) -> Menu {
         "S_AI" => m(&[], &[], &[], &[]),
         o if o.starts_with("x:") => {
             // x:25,33/75/75[/raise] flop/turn/river bets
-            let parts: Vec<Vec<f64>> = o[2..].split('/').map(|p| p.split(',').filter(|s| !s.is_empty()).map(|s| s.parse().unwrap()).collect()).collect();
+            let parts: Vec<Vec<f64>> = o[2..].split('/').map(|p| p.split(['+', ',']).filter(|s| !s.is_empty()).map(|s| s.parse().unwrap()).collect()).collect();
             m(&parts[0], &parts[1], &parts[2], &[60.0])
         }
         other => panic!("unknown tree {other}"),
@@ -317,9 +317,8 @@ fn runouts(board: &[u8]) -> Vec<(&'static str, u8)> {
     let with = |c: u8| { let mut b = board.to_vec(); b.push(c); b };
     let pairs = |c: u8| board.iter().any(|&b| rank_of(b) == rank_of(c));
     let mut out = vec![];
-    let blank = live.iter().copied().filter(|&c| !pairs(c) && straight_level(&with(c)) <= s0 && suit_level(&with(c)) <= f0 && suit_level(&with(c)) == suit_level(board).min(f0))
-        .min_by_key(|&c| (rank_of(c), suit_of(c)));
-    let blank = blank.or_else(|| live.iter().copied().filter(|&c| !pairs(c) && straight_level(&with(c)) <= s0).min_by_key(|&c| (rank_of(c), suit_of(c))));
+    // blank: the least connected, non-pairing card (fewest straight and flush possibilities), lowest rank
+    let blank = live.iter().copied().filter(|&c| !pairs(c)).min_by_key(|&c| (straight_level(&with(c)), suit_level(&with(c)), rank_of(c), suit_of(c)));
     if let Some(c) = blank { out.push(("blank", c)); }
     let fl = live.iter().copied().filter(|&c| !pairs(c)).max_by_key(|&c| (suit_level(&with(c)), rank_of(c), 3 - suit_of(c)));
     if let Some(c) = fl { out.push(("flush", c)); }
@@ -345,12 +344,12 @@ fn sub(args: &[String]) {
     let only: Option<String> = opt(args, "--only"); // "turn" or "river"
     let mut out = std::fs::OpenOptions::new().create(true).append(true)
         .open(out_dir.join(format!("sub_{}.jsonl", spot.name))).unwrap();
-    // Pots: the flop is bet b33 and called (turn root), then the turn is bet b75 and called (river root).
+    // Pots: the flop is bet b33 and called (turn root); the river root is the same pot after the turn is checked through.
     let flop = parse_board(spot.board).unwrap();
     
     let (p0, s0) = (spot.pot_bb, spot.stack_bb);
     let (p1, s1) = (p0 * (1.0 + 0.66), s0 - 0.33 * p0);
-    let (p2, s2) = (p1 * (1.0 + 1.5), s1 - 0.75 * p1);
+    
     let turns = runouts(&flop);
     let mut jobs: Vec<(String, &'static str, String, f64, f64)> = vec![]; // (root, label, board, pot, stack)
     let str_of = |b: &[u8]| b.iter().map(|&c| card_str(c)).collect::<String>();
@@ -364,7 +363,7 @@ fn sub(args: &[String]) {
         let tb = { let mut b = flop.clone(); b.push(turns[0].1); b };
         for (l, c) in runouts(&tb) {
             let mut b = tb.clone(); b.push(c);
-            jobs.push(("river".into(), l, str_of(&b), p2, s2));
+            jobs.push(("river".into(), l, str_of(&b), p1, s1)); // river root: flop b33 called, turn checked through
         }
     }
     for (root, label, board, pot_bb, stack_bb) in jobs {
