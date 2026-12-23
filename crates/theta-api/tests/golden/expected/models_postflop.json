@@ -999,6 +999,7 @@
           ],
           "check_times": "<masked>",
           "iterate_ms": "<masked>",
+          "cold_restart": true,
           "exact_best_response": false,
           "exact_best_response_refused": "the other player has decisions no lock fixes"
         },
