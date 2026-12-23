@@ -15,12 +15,12 @@
 //!   combos (`S - sum s(d) + sum phi(d, d')`, [`FolderModel`]). The folders are independent of each other
 //!   (two folders may hold the same card): the error of that is second order (each folder's hand is
 //!   only a little away from random), see `results/pushfold_bunching_2026-12-22/`.
-//! - **The board** (first order in the removed cards): the folders hold each card of rank `r` with
-//!   probability `q_r` (from their fold ranges), and the outcome probabilities of the matchup move by
-//!   `sum_r q_r S_r(a, b)`, where `S_r` is the exact change when one card of rank `r` leaves the deck
-//!   ([`BoardTable`], enumerated by `theta-data gen2-bunch` over every board of every matchup). Random
-//!   folders (`q` the same for every card) give exactly no change, because the changes of all the cards
-//!   sum to zero.
+//! - **The board** (second order): the folders hold each card of rank `r` with probability `q_r` (from
+//!   their fold ranges), so a board is dealt with weight `prod over its cards (1 - q_rank)`. Written as
+//!   `mean * (1 + eps_r)` per card, the outcome probabilities are `E[outcome * prod (1 + eps)]` over their
+//!   total, expanded to second order in `eps`: the matchup's board rank moments `E[outcome n_r]` and
+//!   `E[outcome pairs_rs]` ([`BoardTable`], enumerated by `theta-data gen2-bunch` over every board of every
+//!   matchup). Random folders (`q` the same for every card) give `eps = 0`: no change.
 //!
 //! Three-way showdowns use the separable part only: each live class is weighted by
 //! `prod_j P(j folds | its two cards are dead) / P(j folds)` (no pair terms, no board term).
@@ -85,17 +85,22 @@ fn pair_index(i: usize, j: usize) -> usize {
 // ---------------------------------------------------------------------------------------------------
 
 const MAGIC: &[u8; 8] = b"THBUNCH2";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
+/// Rank pairs `r <= s`.
+const RANK_PAIRS: usize = RANKS * (RANKS + 1) / 2;
+/// Moments per class pair and outcome: the 13 ranks, then the 91 rank pairs.
+const BINS: usize = RANKS + RANK_PAIRS;
 
 /// `theta-data gen2-bunch`'s numbers as the file `data/bunch2.tbn`: the magic, a version, the record,
-/// rank and outcome counts (u32 LE), then a zstd frame of the f32 LE values, record by record, rank by
-/// rank, outcome by outcome (tie, the higher class wins, the lower class wins).
+/// moment and outcome counts (u32 LE), then a zstd frame of the f32 LE values, record by record, moment by
+/// moment (`E[outcome n_r]` for the 13 ranks, then `E[outcome pairs_rs]` for the 91 rank pairs `r <= s`
+/// in the order `s (s + 1) / 2 + r`), outcome by outcome (tie, the higher class wins, the lower wins).
 pub fn encode_board_table(values: &[f32]) -> Vec<u8> {
-    assert_eq!(values.len(), PAIRS * RANKS * 3, "a board table has {PAIRS} x 13 x 3 values");
+    assert_eq!(values.len(), PAIRS * BINS * 3, "a board table has {PAIRS} x {BINS} x 3 values");
     let raw: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
     let mut out = Vec::with_capacity(raw.len() / 2 + 24);
     out.extend_from_slice(MAGIC);
-    for v in [VERSION, PAIRS as u32, RANKS as u32, 3] {
+    for v in [VERSION, PAIRS as u32, BINS as u32, 3] {
         out.extend_from_slice(&v.to_le_bytes());
     }
     out.extend_from_slice(&zstd::encode_all(&raw[..], 19).expect("zstd in memory"));
@@ -108,12 +113,12 @@ pub fn decode_board_table(bytes: &[u8]) -> Result<Vec<f32>, String> {
         return Err("not a theta bunching board table (THBUNCH2)".into());
     }
     let word = |i: usize| u32::from_le_bytes(bytes[8 + 4 * i..12 + 4 * i].try_into().unwrap());
-    if word(0) != VERSION || word(1) as usize != PAIRS || word(2) as usize != RANKS || word(3) != 3 {
+    if word(0) != VERSION || word(1) as usize != PAIRS || word(2) as usize != BINS || word(3) != 3 {
         return Err(format!("bunching board table: unexpected header {} {} {} {}", word(0), word(1), word(2), word(3)));
     }
     let raw = zstd::decode_all(&bytes[24..]).map_err(|e| format!("bunching board table: {e}"))?;
-    if raw.len() != PAIRS * RANKS * 3 * 4 {
-        return Err(format!("bunching board table: {} bytes of values, expected {}", raw.len(), PAIRS * RANKS * 3 * 4));
+    if raw.len() != PAIRS * BINS * 3 * 4 {
+        return Err(format!("bunching board table: {} bytes of values, expected {}", raw.len(), PAIRS * BINS * 3 * 4));
     }
     let values: Vec<f32> = raw.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
     if values.iter().any(|v| !v.is_finite()) {
@@ -136,15 +141,15 @@ impl BoardTable {
         T.get_or_init(|| decode_board_table(BOARD_DATA).map(|values| BoardTable { values })).as_ref().map_err(Clone::clone)
     }
 
-    /// `S_r(a, b)` for each rank: the change in `[tie, a wins, b wins]` (probabilities), summed over the
-    /// cards of rank `r` left in the deck.
+    /// The board's rank moments of the matchup `a` against `b`, outcomes from `a`'s side `[tie, a wins,
+    /// b wins]`: 13 ranks, then 91 rank pairs (file format above).
     #[inline]
-    pub fn of(&self, a: usize, b: usize) -> [[f32; 3]; RANKS] {
+    pub fn of(&self, a: usize, b: usize) -> [[f32; 3]; BINS] {
         let (i, j, swap) = if a >= b { (a, b, false) } else { (b, a, true) };
-        let base = pair_index(i, j) * RANKS * 3;
-        let mut out = [[0f32; 3]; RANKS];
-        for (r, o) in out.iter_mut().enumerate() {
-            let v = &self.values[base + r * 3..base + r * 3 + 3];
+        let base = pair_index(i, j) * BINS * 3;
+        let mut out = [[0f32; 3]; BINS];
+        for (m, o) in out.iter_mut().enumerate() {
+            let v = &self.values[base + m * 3..base + m * 3 + 3];
             *o = if swap { [v[0], v[2], v[1]] } else { [v[0], v[1], v[2]] };
         }
         out
@@ -334,6 +339,20 @@ pub fn removed_per_card(folders: &[FolderModel]) -> [f64; RANKS] {
     q
 }
 
+/// Each card stays in the deck with probability `1 - q[rank]`; a board's weight is the product over its
+/// cards. Relative to the mean, `1 - q[r] = mean * (1 + eps[r])`: `eps` is what the board moments are
+/// weighted with (all zero for random folders).
+pub fn board_weights(q: &[f64; RANKS]) -> [f64; RANKS] {
+    let mean = q.iter().map(|v| 1.0 - v).sum::<f64>() / RANKS as f64;
+    let mut eps = [0.0; RANKS];
+    if mean > 0.0 {
+        for (e, v) in eps.iter_mut().zip(q) {
+            *e = (1.0 - v) / mean - 1.0;
+        }
+    }
+    eps
+}
+
 /// The bunched two-way table of one showdown: `table[(a * N + b) * 3 + k]` is the weight of classes
 /// `a` and `b` meeting there with outcome `k` (tie, `a` wins, `b` wins), and `norm[a]` the factor that
 /// makes the weights of `a` sum to what they are without bunching (the solver divides by it).
@@ -345,8 +364,13 @@ pub struct TwoWay {
 /// Builds [`TwoWay`] from the plain two-way table (`results[(a * N + b) * 3 + k]`, the engine's
 /// `two_way`), the folders, and the board table.
 pub fn two_way(results: &[f64], folders: &[FolderModel], board: &BoardTable) -> TwoWay {
+    two_way_parts(results, folders, Some(board))
+}
+
+/// [`two_way`] with or without the board part (`None`: only who meets whom; for the checks).
+pub fn two_way_parts(results: &[f64], folders: &[FolderModel], board: Option<&BoardTable>) -> TwoWay {
     let pairs = pair_weights(folders);
-    let q = removed_per_card(folders);
+    let eps = board_weights(&removed_per_card(folders));
     let mut table = vec![0.0; N * N * 3];
     // First the unordered pairs, then the mirror.
     let mut grand = 0.0;
@@ -358,16 +382,31 @@ pub fn two_way(results: &[f64], folders: &[FolderModel], board: &BoardTable) -> 
             if frequency <= 0.0 {
                 continue;
             }
-            let s = board.of(a, b);
-            let mut shift = [0.0f64; 3];
-            for (rank, row) in s.iter().enumerate() {
+            let mut out = [r[0], r[1], r[2]];
+            if let Some(board) = board {
+                // E[outcome * prod over board cards (1 + eps_rank)] to second order, over its total.
+                let moments = board.of(a, b);
+                let mut n = [0.0f64; 3];
                 for k in 0..3 {
-                    shift[k] += q[rank] * row[k] as f64;
+                    n[k] = r[k] / frequency;
                 }
-            }
-            let mut out = [0.0f64; 3];
-            for k in 0..3 {
-                out[k] = (r[k] + frequency * shift[k]).max(0.0);
+                for (rank, row) in moments[..RANKS].iter().enumerate() {
+                    for k in 0..3 {
+                        n[k] += eps[rank] * row[k] as f64;
+                    }
+                }
+                for s_rank in 0..RANKS {
+                    for r_rank in 0..=s_rank {
+                        let e = eps[r_rank] * eps[s_rank];
+                        let row = &moments[RANKS + s_rank * (s_rank + 1) / 2 + r_rank];
+                        for k in 0..3 {
+                            n[k] += e * row[k] as f64;
+                        }
+                    }
+                }
+                for k in 0..3 {
+                    out[k] = frequency * n[k].max(0.0);
+                }
             }
             // Keep the pair's frequency: the board moves outcomes, not how often the hands meet.
             let sum: f64 = out.iter().sum();
@@ -425,6 +464,7 @@ pub fn single_weights(folders: &[FolderModel]) -> Vec<f64> {
 mod tests {
     use super::*;
     use crate::hands::class_index;
+    use crate::preflop;
 
     /// Brute force `P(folds | D) / P(folds)` for one folder over its 1326 combos.
     fn brute_ratio(fold: &[f64], dead: u64) -> f64 {
@@ -505,19 +545,24 @@ mod tests {
         assert!(single_weights(&models).iter().all(|&m| (m - 1.0).abs() < 1e-12));
     }
 
-    /// The board table's changes sum to zero over the ranks (removing a random card changes nothing).
+    /// The board moments agree with the two-way table: the ranks on a board add up to 5 cards and 10
+    /// pairs of cards, so `sum_r E[o n_r] = 5 P(o)` and `sum_rs E[o pairs_rs] = 10 P(o)`.
     #[test]
-    fn board_table_sums_to_zero() {
-        let Ok(board) = BoardTable::get() else { panic!("board table built in") };
-        for (a, b) in [(0, 0), (168, 0), (100, 37), (14 * 8, 12 * 13 + 11)] {
-            let s = board.of(a, b);
+    fn board_moments_match_the_two_way_table() {
+        let board = BoardTable::get().expect("board table built in");
+        for (a, b) in [(0, 0), (168, 0), (100, 37), (14 * 8, 12 * 13 + 11), (12 * 14, 12 * 13 + 3)] {
+            let m = preflop::matchup(a, b, theta_runtime::compat::Compat::Fixed);
+            let p = [m.tie / m.frequency(), m.win / m.frequency(), m.lose / m.frequency()];
+            let moments = board.of(a, b);
             for k in 0..3 {
-                let sum: f64 = s.iter().map(|r| r[k] as f64).sum();
-                assert!(sum.abs() < 1e-6, "pair {a} {b} outcome {k}: {sum}");
+                let first: f64 = moments[..RANKS].iter().map(|r| r[k] as f64).sum();
+                let second: f64 = moments[RANKS..].iter().map(|r| r[k] as f64).sum();
+                assert!((first - 5.0 * p[k]).abs() < 1e-5, "pair {a} {b} outcome {k}: {first} vs {}", 5.0 * p[k]);
+                assert!((second - 10.0 * p[k]).abs() < 1e-5, "pair {a} {b} outcome {k}: {second} vs {}", 10.0 * p[k]);
             }
             let swapped = board.of(b, a);
-            for r in 0..RANKS {
-                assert_eq!([s[r][0], s[r][2], s[r][1]], swapped[r]);
+            for r in 0..BINS {
+                assert_eq!([moments[r][0], moments[r][2], moments[r][1]], swapped[r]);
             }
         }
     }
