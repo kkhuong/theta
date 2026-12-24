@@ -162,8 +162,69 @@ pub fn range(
 
 /// A folding range of a few hand classes (the engine asks for suit-symmetric ones).
 pub fn folded(r: &mut Rng, flop: &[u8]) -> FoldedRange {
+    let classes = 3 + r.below(8);
+    folded_of(r, flop, classes)
+}
+
+/// Seeds from here on are edge cases (`Spec2::edge`, `Spec3::edge`): the kind is the seed modulo `EDGES`.
+pub const EDGE: u64 = 1 << 40;
+pub const EDGES: u64 = 7;
+pub const EDGE_NAMES: [&str; EDGES as usize] =
+    ["3 to 7 folded, counted", "4 to 7 folded, sampled", "flop", "ICM extremes", "odd ranges", "0 or 1 iterations", "long, reduced by suits"];
+
+/// Deals sampled for the weights of an edge spot (the product: 4,000,000).
+pub const SAMPLES: u64 = 20_000;
+
+/// Ranges at the edges: one combo each, a range the board blocks, ranges that share most cards, a board that plays.
+pub fn odd_ranges(r: &mut Rng, board: &mut Vec<u8>, players: usize) -> (Vec<Vec<(u8, u8, f32)>>, &'static str) {
+    let n = board.len();
+    match r.below(4) {
+        0 => ((0..players).map(|_| range(r, board, 1, false, false)[..].iter().copied().filter(|h| !board.contains(&h.0) && !board.contains(&h.1)).collect()).collect(), "one combo each"),
+        1 => {
+            let mut v: Vec<Vec<(u8, u8, f32)>> = (0..players).map(|_| range(r, board, 3, false, false)).collect();
+            let (p, c) = (r.below(players), board[r.below(n)]);
+            v[p] = (0..52u8).filter(|x| *x != c).take(5).map(|x| (x.max(c), x.min(c), 1.0)).collect();
+            (v, "one range blocked by the board")
+        }
+        2 => {
+            // Hands out of six or seven cards only.
+            let mut live: Vec<u8> = vec![];
+            while live.len() < 2 * players + 2 {
+                let c = r.below(52) as u8;
+                if !board.contains(&c) && !live.contains(&c) {
+                    live.push(c);
+                }
+            }
+            let v = (0..players)
+                .map(|_| {
+                    let mut out = vec![];
+                    for i in 0..live.len() {
+                        for j in 0..i {
+                            if r.chance(0.5) {
+                                out.push((live[i].max(live[j]), live[i].min(live[j]), *r.pick(&WEIGHTS)));
+                            }
+                        }
+                    }
+                    if out.is_empty() {
+                        out.push((live[0].max(live[1]), live[0].min(live[1]), 1.0));
+                    }
+                    out
+                })
+                .collect();
+            (v, "ranges out of the same few cards")
+        }
+        _ => {
+            // Kings four times and an ace: every hand plays the board. Before the river, the four kings.
+            *board = vec![44, 45, 46, 47, 48 + r.below(4) as u8];
+            board.truncate(n);
+            ((0..players).map(|_| range(r, board, 3, false, false)).collect(), "the board plays")
+        }
+    }
+}
+
+pub fn folded_of(r: &mut Rng, flop: &[u8], classes: usize) -> FoldedRange {
     let mut out: FoldedRange = vec![];
-    for _ in 0..3 + r.below(8) {
+    for _ in 0..classes {
         let w = *r.pick(&[1.0f64, 1.0, 0.5, 0.25]);
         for (a, b) in class(r, true) {
             let (a, b) = (a.max(b), a.min(b));

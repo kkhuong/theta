@@ -175,8 +175,148 @@ fn trim(cfg: &mut TreeConfig, r: &mut Rng) {
     }
 }
 
+/// Groups of `k` counted exactly, or (0) sampled deals.
+pub(super) fn counting(k: usize) -> Counting {
+    if k == 0 { Counting::Sampled(gen::SAMPLES) } else { Counting::Groups(k) }
+}
+
+/// The folded ranges as the engine takes them.
+pub(super) fn engine_ranges(f: &[FoldedRange]) -> Vec<Range> {
+    f.iter()
+        .map(|f| {
+            let mut v = vec![0.0f32; 1326];
+            for &(a, b, w) in f {
+                v[crate::cards::combo_index(a, b)] = w as f32;
+            }
+            Range(v)
+        })
+        .collect()
+}
+
+/// The reference's weights: the folded hands listed, or for sampled deals the engine's own.
+pub(super) fn listed(f: &[FoldedRange], board: &[u8], group: usize, method: BunchingMethod) -> Rc<Folded> {
+    if group > 0 {
+        return Rc::new(Folded::new(f, board, group));
+    }
+    match Bunching::build(&engine_ranges(f), board, method, counting(0)) {
+        Ok(b) => Rc::new(Folded::given(board, Box::new(move |m| b.rho_mask(m)))),
+        // The game refuses the same ranges.
+        Err(_) => Rc::new(Folded::given(board, Box::new(|_| 1.0))),
+    }
+}
+
+/// Sampled folded hands on a tree reduced by suits: the sampled weights of suit twins differ until `theta-bunching-suit-twins`
+/// is merged (a known bug, its fix in review). Set to true then: the search solves reduced trees with them too.
+pub const SAMPLED_TWINS_ALIKE: bool = false;
+
 impl Spec2 {
+    /// `random`, or from seed `gen::EDGE` on an edge case.
     pub fn random(seed: u64) -> Spec2 {
+        if seed >= gen::EDGE {
+            return Spec2::edge(seed);
+        }
+        Spec2::plain(seed)
+    }
+
+    /// A random spot pushed to one of `gen::EDGE_NAMES`.
+    fn edge(seed: u64) -> Spec2 {
+        let mut s = Spec2::plain(seed);
+        let mut r = gen::rng(seed, 40);
+        let r = &mut r;
+        let folded = |r: &mut Rng, board: &[u8], n: usize, classes: usize| -> Vec<FoldedRange> {
+            (0..n).map(|_| { let k = 1 + r.below(classes); gen::folded_of(r, &board[..3], k) }).collect()
+        };
+        match seed % gen::EDGES {
+            0 => {
+                let (n, group) = (3 + r.below(5), 1 + r.below(3));
+                let method = *r.pick(&[Method::Exact, Method::Separable, Method::Marginal]);
+                s.folded = Some((folded(r, &s.cfg.board, n, if group == 3 { 2 } else { 6 }), method, group));
+            }
+            1 => {
+                let n = 4 + r.below(4);
+                let method = *r.pick(&[Method::Separable, Method::Marginal]);
+                s.folded = Some((folded(r, &s.cfg.board, n, 6), method, 0));
+                if !SAMPLED_TWINS_ALIKE {
+                    (s.iso, s.fast_iso) = (false, false);
+                    if s.extra == Extra::IsoTwin {
+                        s.extra = Extra::Threads;
+                    }
+                }
+            }
+            2 => s.flop(r),
+            3 => {
+                let e = s.cfg.eff_stack;
+                let start = *r.pick(&[[e, e * 50.0], [e * 50.0, e], [e, e], [e * 2.0, e * 100.0]]);
+                let others = r.pick(&[vec![], vec![e * 0.01], vec![e * 1000.0], vec![e * 0.01, e * 200.0, e], vec![0.0]]).clone();
+                let payouts = r.pick(&[vec![100.0], vec![30.0; 3], vec![50.0, 0.0], vec![50.0, 30.0, 0.0, 0.0], vec![90.0, 70.0, 50.0, 30.0, 20.0, 10.0, 5.0, 5.0], vec![0.0, 0.0]]).clone();
+                let bounty = *r.pick(&[[0.0; 2], [0.0, 1000.0], [25.0, 25.0]]);
+                s.money = Money::Icm { start, others, payouts, bounty };
+                s.folded = None;
+            }
+            4 => {
+                let (v, kind) = gen::odd_ranges(r, &mut s.cfg.board, 2);
+                let mut v = v.into_iter();
+                (s.ranges, s.board_kind) = ([v.next().unwrap(), v.next().unwrap()], kind);
+                s.folded = None;
+            }
+            5 => {
+                s.iterations = r.below(2) as u32;
+                s.steps = if s.iterations == 1 { vec![0] } else { vec![] };
+                s.locks.clear();
+                s.extra = *r.pick(&[Extra::Save, Extra::Save, Extra::Threads, Extra::Expand, Extra::IsoTwin, Extra::None]);
+            }
+            _ => {
+                if r.chance(0.25) {
+                    s.flop(r);
+                } else {
+                    s.cfg.board = gen::board(r, 4).0;
+                }
+                s.ranges = [0, 1].map(|_| { let n = 1 + r.below(8); gen::range(r, &s.cfg.board, n, true, s.cfg.board.len() == 4) });
+                for p in 0..2 {
+                    for st in 0..3 {
+                        s.cfg.sizes[p][st] = street_sizes(r, true);
+                    }
+                }
+                trim(&mut s.cfg, r);
+                (s.iso, s.fast_iso, s.prune, s.locks) = (true, false, false, vec![]);
+                s.iterations = *r.pick(&[300, 1000]);
+                s.steps = vec![s.iterations - 1];
+                s.extra = *r.pick(&[Extra::None, Extra::Expand, Extra::Save]);
+                if s.folded.is_some() || r.chance(0.3) {
+                    let n = 1 + r.below(7);
+                    let method = *r.pick(&[Method::Exact, Method::Separable, Method::Marginal]);
+                    s.folded = Some((folded(r, &s.cfg.board, n, 6), method, 1));
+                }
+            }
+        }
+        s
+    }
+
+    /// A flop with bets on every street the size allows, 0.1 to 15 pots behind, one to three classes or combos a range.
+    fn flop(&mut self, r: &mut Rng) {
+        (self.cfg.board, self.board_kind) = gen::board(r, 3);
+        let symmetric = r.chance(0.6);
+        self.ranges = [0, 1].map(|_| { let n = 1 + r.below(3); gen::range(r, &self.cfg.board, n, symmetric, false) });
+        self.cfg.pot = 100.0;
+        self.cfg.eff_stack = *r.pick(&[10.0, 50.0, 100.0, 300.0, 700.0, 1500.0]);
+        self.cfg.chip_unit = 0.01;
+        self.cfg.caps = Default::default();
+        self.cfg.cap = 1 + r.below(2) as u32;
+        for p in 0..2 {
+            self.cfg.sizes[p] = [street_sizes(r, true), Default::default(), Default::default()];
+        }
+        if r.chance(0.3) {
+            self.cfg.sizes[r.below(2)][1] = street_sizes(r, true);
+        }
+        trim(&mut self.cfg, r);
+        self.money = Money::Chips;
+        self.folded = None;
+        self.locks.clear();
+        self.iterations = *r.pick(&[3, 12]);
+        self.steps = vec![self.iterations - 1];
+    }
+
+    fn plain(seed: u64) -> Spec2 {
         let mut r = gen::rng(seed, 2);
         let len = match r.below(100) {
             0..=1 => 3,
@@ -497,22 +637,13 @@ impl Spec2 {
             }
         }
         if let Some((ranges, method, group)) = &self.folded {
-            let folded: Vec<Range> = ranges
-                .iter()
-                .map(|f| {
-                    let mut v = vec![0.0f32; 1326];
-                    for &(a, b, w) in f {
-                        v[crate::cards::combo_index(a, b)] = w as f32;
-                    }
-                    Range(v)
-                })
-                .collect();
+            let folded = engine_ranges(ranges);
             let m = match method {
                 Method::Exact => BunchingMethod::Exact,
                 Method::Separable => BunchingMethod::Separable,
                 Method::Marginal => BunchingMethod::Marginal,
             };
-            let b = Bunching::build(&folded, &self.cfg.board, m, Counting::Groups(*group))?;
+            let b = Bunching::build(&folded, &self.cfg.board, m, counting(*group))?;
             g.set_bunching(&b)?;
         }
         g.set_fast_isomorphism(self.fast_iso);
@@ -573,7 +704,10 @@ impl Spec2 {
     pub(super) fn brute(&self) -> Option<Rc<Folded>> {
         self.folded
             .as_ref()
-            .map(|(r, _, g)| Rc::new(Folded::new(r, &self.cfg.board, *g)))
+            .map(|(r, m, g)| {
+                let m = if *m == Method::Separable { BunchingMethod::Separable } else { BunchingMethod::Marginal };
+                listed(r, &self.cfg.board, *g, m)
+            })
     }
 
     /// The locks due after `it` iterations, set and removed.
@@ -1268,6 +1402,9 @@ fn run_inner(spec: &Spec2) -> Report {
         r.fail("tree", e);
     }
     let street = ["flop", "turn", "river"][spec.cfg.board.len() - 3];
+    if spec.seed >= gen::EDGE {
+        r.tally.count(format!("edge: {}", gen::EDGE_NAMES[(spec.seed % gen::EDGES) as usize]));
+    }
     r.tally.count(format!("2 players {street}"));
     r.tally
         .count(format!("2 players board {}", spec.board_kind));

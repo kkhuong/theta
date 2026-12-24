@@ -7,12 +7,11 @@ use super::super::solve::Variant;
 use super::gen;
 use super::model::{icm, Folded, FoldedRange, Method};
 use super::Report;
-use crate::bunching::{Bunching, BunchingMethod, Counting};
+use crate::bunching::{Bunching, BunchingMethod};
 use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
 use crate::multiway::showdown::Kind;
 use crate::multiway::solver::{Algorithm, Game};
 use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
-use crate::range::Range;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -93,8 +92,133 @@ fn units(x: f64) -> i64 {
     (x * UNIT as f64).round() as i64
 }
 
+/// Suit twins kept equal by the 3-way solver. False on this branch: they drift apart on reduced trees, fast under tournament
+/// payoffs (HANDOFF "BUG ON MAIN", 2026-12-24), fixed on `theta-3way-icm-baseline`. Set to true when that branch is merged: the
+/// allowance in `step` goes (seed 52317 is that bug seen early), and long reduced solves must have the gain they report.
+pub const TWINS_TIED: bool = false;
+
 impl Spec3 {
+    /// `plain`, or from seed `gen::EDGE` on an edge case.
     pub fn random(seed: u64) -> Spec3 {
+        if seed >= gen::EDGE {
+            return Spec3::edge(seed);
+        }
+        Spec3::plain(seed)
+    }
+
+    /// A random spot pushed to one of `gen::EDGE_NAMES`.
+    fn edge(seed: u64) -> Spec3 {
+        let mut s = Spec3::plain(seed);
+        let mut r = gen::rng(seed, 41);
+        let r = &mut r;
+        let n = s.cfg.stacks.len();
+        // `lo` to `lo + span - 1` folded players.
+        let folded = |r: &mut Rng, board: &[u8], lo: usize, span: usize| -> Vec<FoldedRange> {
+            let k = lo + r.below(span);
+            (0..k).map(|_| { let c = 1 + r.below(6); gen::folded_of(r, &board[..3], c) }).collect()
+        };
+        match seed % gen::EDGES {
+            0 => s.folded = Some((folded(r, &s.cfg.board, 3, 4), 1 + r.below(2))),
+            1 => {
+                s.folded = Some((folded(r, &s.cfg.board, 4, 3), 0));
+                if !super::spot2::SAMPLED_TWINS_ALIKE {
+                    s.cfg.iso_swaps = [false; 6];
+                    if s.extra == Extra3::IsoTwin {
+                        s.extra = Extra3::Threads;
+                    }
+                }
+            }
+            2 => s.reboard(r, 3, 2),
+            3 => {
+                let deep = s.cfg.pot * 3;
+                for p in 0..n {
+                    s.cfg.stacks[p] = match r.below(5) {
+                        0 => 0,
+                        1 => 1,
+                        2 => deep * 100,
+                        _ => deep,
+                    };
+                }
+                let seats = n + s.out.0.len() + s.out.1.len();
+                let payouts = r.pick(&[vec![100.0], vec![30.0; 4], vec![50.0, 0.0], vec![50.0, 30.0, 0.0, 0.0, 0.0], vec![90.0, 70.0, 50.0, 30.0, 20.0, 10.0, 5.0, 5.0, 2.0], vec![0.0; 3]]).clone();
+                let bounty = (0..seats).map(|_| *r.pick(&[0.0, 0.0, 25.0, 1000.0])).collect();
+                s.prizes = Some(Prizes { payouts, bounty });
+                s.folded = None;
+                s.trim(r);
+            }
+            4 => {
+                let (v, kind) = gen::odd_ranges(r, &mut s.cfg.board, n);
+                (s.ranges, s.board_kind, s.folded) = (v, kind, None);
+            }
+            5 => {
+                s.iterations = r.below(2) as u32;
+                s.steps = if s.iterations == 1 { vec![0] } else { vec![] };
+                s.locks.clear();
+                s.extra = *r.pick(&[Extra3::Save, Extra3::Save, Extra3::Threads, Extra3::IsoTwin, Extra3::None]);
+            }
+            _ => {
+                let len = if r.chance(0.2) && n < 4 { 3 } else { 4 };
+                s.reboard(r, len, 3);
+                s.cfg.iso_swaps = [true; 6];
+                if s.algorithm == Algorithm::Mccfr {
+                    s.algorithm = Algorithm::Dcfr;
+                }
+                s.kind = Kind::Fast;
+                // Longer only once the twins are tied: they drift, and the reported gain with them.
+                s.iterations = if TWINS_TIED { *r.pick(&[300, 1000]) } else { 12 };
+                s.steps = vec![s.iterations - 1];
+                s.extra = *r.pick(&[Extra3::None, Extra3::Save]);
+                if r.chance(0.3) {
+                    s.folded = Some((folded(r, &s.cfg.board, 1, 5), 1));
+                }
+            }
+        }
+        s
+    }
+
+    /// Another board of `len` cards, whole hand classes as ranges, small menus, 0.1 to 15 pots behind.
+    fn reboard(&mut self, r: &mut Rng, len: usize, classes: usize) {
+        (self.cfg.board, self.board_kind) = gen::board(r, len);
+        let n = self.cfg.stacks.len();
+        self.ranges = (0..n).map(|_| { let k = 1 + r.below(classes); gen::range(r, &self.cfg.board, k, true, false) }).collect();
+        self.cfg.stacks = (0..n).map(|_| (self.cfg.pot as f64 * *r.pick(&[0.1, 0.5, 1.0, 3.0, 7.0, 15.0])) as i64).collect();
+        self.cfg.menus = (0..n)
+            .map(|_| {
+                std::array::from_fn(|st| {
+                    if len == 3 && st > 0 {
+                        return StreetMenu::default();
+                    }
+                    StreetMenu { bet: r.pick(&[vec![50.0], vec![100.0], vec![]]).clone(), raise: if r.chance(0.3) { vec![60.0] } else { vec![] }, allin: r.chance(0.3) }
+                })
+            })
+            .collect();
+        self.folded = None;
+        self.locks.clear();
+        self.iterations = 3;
+        self.steps = vec![2];
+        self.trim(r);
+    }
+
+    /// Smaller menus until the reference can walk the tree.
+    fn trim(&mut self, r: &mut Rng) {
+        let n = self.cfg.stacks.len();
+        let limit = [30000, 1500, 150][self.cfg.board.len() - 3] / if n == 4 { 2 } else { 1 };
+        while crate::multiway::tree::build(&self.cfg, limit).is_err() {
+            let m = &mut self.cfg.menus[r.below(n)][r.below(3)];
+            match r.below(4) {
+                0 => m.allin = false,
+                1 => {
+                    m.bet.pop();
+                }
+                2 => {
+                    m.raise.pop();
+                }
+                _ => self.cfg.cap = self.cfg.cap.saturating_sub(1).max(1),
+            }
+        }
+    }
+
+    fn plain(seed: u64) -> Spec3 {
         use super::spot2::LockKind;
         let mut r = gen::rng(seed, 3);
         let n = match r.below(20) {
@@ -410,22 +534,13 @@ impl Spec3 {
             g.set_last_iterate();
         }
         if let Some((ranges, group)) = &self.folded {
-            let folded: Vec<Range> = ranges
-                .iter()
-                .map(|f| {
-                    let mut v = vec![0.0f32; 1326];
-                    for &(a, b, w) in f {
-                        v[crate::cards::combo_index(a, b)] = w as f32;
-                    }
-                    Range(v)
-                })
-                .collect();
+            let folded = super::spot2::engine_ranges(ranges);
             let b = Bunching::build(
                 &folded,
                 &self.cfg.board,
                 // The tables up to six dead cards: the turn, the river and one hand need four.
                 BunchingMethod::Marginal,
-                Counting::Groups(*group),
+                super::spot2::counting(*group),
             )?;
             g.set_bunching(folded.len(), &|m| b.rho_mask(m));
         }
@@ -811,7 +926,7 @@ pub(super) fn step(
                 if !g.last_iterate {
                     let (mine, theirs) = (s.sums[i][x], after.sums[i][x]);
                     let mut bar = loose * 2e-6 * (1.0 + mine.abs()) + 1.01 * after.step[i][1];
-                    if rg.lines[i].is_none() {
+                    if rg.lines[i].is_none() && !TWINS_TIED {
                         // A left-out card's row is its twin's, reached by the twin hand (seed 52317).
                         bar += twins;
                     }
@@ -1004,7 +1119,7 @@ fn run_inner(spec: &Spec3) -> Report {
     let brute = spec
         .folded
         .as_ref()
-        .map(|(f, k)| Rc::new(Folded::new(f, &spec.cfg.board, *k)));
+        .map(|(f, k)| super::spot2::listed(f, &spec.cfg.board, *k, BunchingMethod::Marginal));
     let (mut rg, _) = match spec.reference(&g, brute.clone()) {
         Ok(x) => x,
         Err(e) => {
@@ -1022,6 +1137,9 @@ fn run_inner(spec: &Spec3) -> Report {
     }
     let n = rg.n;
     let street = ["flop", "turn", "river"][spec.cfg.board.len() - 3];
+    if spec.seed >= gen::EDGE {
+        r.tally.count(format!("edge: {}", gen::EDGE_NAMES[(spec.seed % gen::EDGES) as usize]));
+    }
     r.tally.count(format!("{n} players (multiway) {street}"));
     r.tally.count(format!("multiway board {}", spec.board_kind));
     r.tally

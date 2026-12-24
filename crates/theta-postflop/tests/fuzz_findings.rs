@@ -230,3 +230,29 @@ fn iro_prm_plus_learns_below_lines_the_opponent_left() {
     let pct = 100.0 * g.exploitability_fast().0 / 4400.0;
     assert!(pct < 0.05, "{pct:.3} % of the pot after 1000 iterations");
 }
+
+/// Edge seed 7: two folded players who always hold two aces each leave no ace for the river. Those boards weigh 0; they
+/// were divided by, and every EV of the game was NaN (marginal and separable weights, 2-way and 3-way).
+#[test]
+fn a_river_the_folded_hands_rule_out_weighs_nothing() {
+    use theta_postflop::bunching::{Bunching, BunchingMethod, Counting};
+    let aces = Range::parse("AA").unwrap();
+    for method in [BunchingMethod::Marginal, BunchingMethod::Separable, BunchingMethod::Exact] {
+        for counting in [Counting::Groups(2), Counting::Sampled(20_000)] {
+            if method == BunchingMethod::Exact && counting != Counting::Groups(2) {
+                continue;
+            }
+            let cfg = config("KcJd7s2h", 100.0, 100.0, 1);
+            let b = Bunching::build(&[aces.clone(), aces.clone()], &cfg.board, method, counting).unwrap();
+            let mut g = Game::new(cfg, [&combos("KsQs,Ts9s"), &combos("QdTd,7c7h")]).unwrap();
+            g.set_bunching(&b).unwrap();
+            for _ in 0..5 {
+                g.iterate();
+            }
+            let ev = g.ev_fast();
+            // The exact weights of the rivers add up to the turn's; the two approximations' only nearly.
+            let bar = if method == BunchingMethod::Exact { 1e-2 } else { 0.5 };
+            assert!((ev[0] + ev[1] - 100.0).abs() < bar, "{method:?} {counting:?}: {ev:?}");
+        }
+    }
+}

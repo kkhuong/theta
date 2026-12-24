@@ -59,6 +59,9 @@ pub struct Folded {
     groups: Vec<(usize, Vec<(u64, f64)>)>,
     flop: u64,
     memo: RefCell<HashMap<u64, f64>>,
+    /// Weights taken from the engine instead of counted: sampled deals have no listing to match to the last digit, so the
+    /// search checks what the solve does with them.
+    given: Option<Box<dyn Fn(u64) -> f64>>,
 }
 
 impl Folded {
@@ -96,7 +99,13 @@ impl Folded {
             groups,
             flop,
             memo: Default::default(),
+            given: None,
         }
+    }
+
+    pub fn given(flop: &[u8], rho: Box<dyn Fn(u64) -> f64>) -> Folded {
+        let flop = flop[..3].iter().fold(0u64, |m, &c| m | 1 << c);
+        Folded { groups: vec![], flop, memo: Default::default(), given: Some(rho) }
     }
 
     /// Chance that the folded players hold none of `dead`, relative to the same chance for random folded hands (1 when
@@ -105,6 +114,9 @@ impl Folded {
         let d = dead & !self.flop;
         if let Some(&x) = self.memo.borrow().get(&d) {
             return x;
+        }
+        if let Some(f) = &self.given {
+            return f(d);
         }
         let j = d.count_ones() as usize;
         let pairs = |n: usize| (n * (n - 1) / 2) as f64;
@@ -131,6 +143,10 @@ impl Folded {
             return self.rho(hands.iter().fold(b, |m, &h| m | hm(h)));
         }
         let rb = self.rho(b);
+        // A board or a hand the folded players rule out never comes.
+        if rb <= 0.0 || hands.iter().any(|&h| self.rho(b | hm(h)) <= 0.0) {
+            return 0.0;
+        }
         let mut w = rb;
         for &h in hands {
             w *= self.rho(b | hm(h)) / rb;

@@ -27,6 +27,12 @@ pub(crate) enum BoardWeights {
     ExactRiver { ord: [Vec<u32>; 2], st: [Vec<u32>; 2], m: Vec<f32> },
 }
 
+/// `a / b`, and 0 where `b` is: a board or hand the folded players' cards rule out (narrow folding ranges that must hold
+/// the card) weighs nothing. 0 / 0 made every value of the game NaN until 2026-12-24.
+pub(crate) fn ratio(a: f64, b: f64) -> f64 {
+    if b > 0.0 { a / b } else { 0.0 }
+}
+
 /// Every board of a game with its weights.
 pub struct GameBunching {
     pub(crate) boards: HashMap<u64, BoardWeights>,
@@ -87,7 +93,7 @@ impl GameBunching {
                         let mut s = [0.0f64; NUM_CARDS];
                         for (x, sx) in s.iter_mut().enumerate() {
                             if bm & 1 << x == 0 {
-                                *sx = b.rho_mask(dead | 1 << x) / rb;
+                                *sx = ratio(b.rho_mask(dead | 1 << x), rb);
                             }
                         }
                         let mut k = vec![0.0f64; NUM_CARDS * NUM_CARDS];
@@ -99,7 +105,7 @@ impl GameBunching {
                                 if bm & 1 << y != 0 {
                                     continue;
                                 }
-                                let v = b.rho_mask(dead | 1 << x | 1 << y) / (rb * s[x] * s[y]) - 1.0;
+                                let v = ratio(b.rho_mask(dead | 1 << x | 1 << y), rb * (s[x] * s[y])) - 1.0;
                                 k[x * NUM_CARDS + y] = v;
                                 k[y * NUM_CARDS + x] = v;
                             }

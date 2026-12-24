@@ -26,6 +26,9 @@ fn main() {
     let players = get("--players", "all");
     let from: u64 = get("--from", "0").parse().unwrap();
     let to: u64 = get("--to", "2000").parse().unwrap();
+    // `--edge 1`: the edge cases (`gen::EDGE_NAMES`), whose seeds start at `gen::EDGE`.
+    let shift = if get("--edge", "0") == "1" { theta_postflop::reference::fuzz::gen::EDGE } else { 0 };
+    let (from, to) = (from + shift, to + shift);
     let seconds: f64 = get("--seconds", "600").parse().unwrap();
     let max_shrink: usize = get("--shrink", "5").parse().unwrap();
     if let Ok(k) = get("--slow", "").parse::<u64>() {
