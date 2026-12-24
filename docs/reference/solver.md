@@ -1468,7 +1468,7 @@ reads a left-out card through its mirror with `fast::twin_child`, so either tree
 another tree (board, ranges, pots, menus, cards) whichever side is merged. Details and measurements:
 results/dead_rivers_gpu_2026-12-23.
 
-## Suit twins in the compact storage (2026-12-24)
+## Suit twins (2026-12-24)
 
 A suit-isomorphic tree reads a left-out card through its twin with the hands' suits swapped, which is exact only while
 suit twins play alike at the decisions above the deal. The compact storage's 8-bit river rows round by hand index, so
@@ -1478,6 +1478,7 @@ kernel (`Game::iterate`, `iterate_with`, so `solve_with` too) now gives twins th
 sums at the flop and turn decisions of such a tree (`Game::tie_suit_twins`, no measurable time), in every
 `cfr_variant`, with and without the memory levers, and in `compact_avg`. 16-bit storage had the same fault only with its
 regrets rounded at random (`THETA_STOCHASTIC_ROUNDING=1`, not the default) and is tied there too. The GPU kernels already
-did this in every storage; f32, low_memory and default 16-bit solves on the CPU were not affected
-(`tests/suit_twins_2way.rs` judges every storage on the full tree). A compact save made before may understate its
-exploitability the same way: solve it again.
+did this in every storage. Later the same day the CPU took it over for every storage: separable bunching weights part f32 twins
+often, and without bunching or with marginal weights they part rarely, with the same result (`Game::reads_through_twins`;
+`results/2way_bunching_baseline_2026-12-24`; `tests/suit_twins_2way.rs` and `tests/bunching_baseline_2way.rs` judge the storages
+on the full tree). A compact save made before, or one with separable bunching, may understate its exploitability: solve it again.

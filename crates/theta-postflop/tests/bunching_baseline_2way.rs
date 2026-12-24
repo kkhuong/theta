@@ -617,11 +617,12 @@ fn nudge(g: &mut Game) {
     go(&g.t, &mut g.root);
 }
 
-/// With separable bunching a solve on a suit-reduced tree reports the gain its answer has on the full tree. The separable sweep
-/// gives suit twins values a rounding error apart now and then, and the solve amplifies it: before 2026-12-24 nothing tied f32
-/// twins, and the first spot reported 0.008 % of the pot's worth where it gave up 0.13 %.
+/// A solve on a suit-reduced tree reports the gain its answer has on the full tree, with every kind of bunching weights and
+/// without. The sweeps give suit twins values a rounding error apart now and then (separable weights often, the others rarely),
+/// and the solve amplifies it: before 2026-12-24 nothing tied f32 twins, and the first spot reported 0.008 % of the pot's worth
+/// where it gave up 0.13 %.
 #[test]
-fn separable_twins_stay_tied() {
+fn suit_twins_stay_tied() {
     let ordinary = Twins {
         board: "8s6s5s2s",
         small: true,
@@ -671,6 +672,32 @@ fn separable_twins_stay_tied() {
             model: "chips",
             lock: true,
             ..two_tone
+        },
+        // Without bunching, untied: 0.70 / 5.12.
+        Twins {
+            method: None,
+            nudged: true,
+            ..ordinary
+        },
+        // The last iterate (low_memory).
+        Twins {
+            method: None,
+            last: true,
+            stack: 60.0,
+            model: "chips",
+            ..two_tone
+        },
+        // 0.006 / 0.045
+        Twins {
+            method: Some(BunchingMethod::Marginal),
+            nudged: true,
+            ..ordinary
+        },
+        // 0.010 / 0.078
+        Twins {
+            method: Some(BunchingMethod::Exact),
+            nudged: true,
+            ..ordinary
         },
     ];
     spots.into_par_iter().for_each(|t| t.check(Game::iterate));
