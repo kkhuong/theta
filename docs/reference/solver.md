@@ -229,8 +229,9 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
 - **Weights.** The solver divides each class's weights by `m(a) = sum_b co(a, b) M(a, b) / sum_b co(a, b)`: a class
   reaches each end node as often as without the bunching effect, and the folders change only whom it meets there
   and what the board brings. The end node's total keeps the joint weights. Children of a decision are then
-  conditioned on different folders, so HRC's bookkeeping check that a decision's children do not outweigh it is
-  not applied with the bunching effect on.
+  conditioned on different folders, so HRC's bookkeeping check that a decision's children do not outweigh it
+  is loose with the bunching effect on: half the node's weight more, plus a small absolute amount, because at nodes
+  reached once in 100,000 hands the conditioning moves more than half (until 2026-12-24 raise trees could be given up for it).
 - **Refresh.** The folders' tables follow the strategies: before every iteration each set of folders whose ranges
   moved by more than 0.002 in some class since its table was built gets a new table (in parallel; each table on
   one thread, so the numbers do not depend on the thread count), shared by every showdown with those folders, which
