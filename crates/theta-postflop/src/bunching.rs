@@ -99,7 +99,8 @@ impl GameBunching {
                                 if bm & 1 << y != 0 {
                                     continue;
                                 }
-                                let v = b.rho_mask(dead | 1 << x | 1 << y) / (rb * s[x] * s[y]) - 1.0;
+                                // `s[x] * s[y]` first: the same bits for a suit twin, whose cards may come in the other order.
+                                let v = b.rho_mask(dead | 1 << x | 1 << y) / (rb * (s[x] * s[y])) - 1.0;
                                 k[x * NUM_CARDS + y] = v;
                                 k[y * NUM_CARDS + x] = v;
                             }
@@ -673,5 +674,67 @@ mod tests {
             ev.push(g.ev_fast()[0]);
         }
         assert!((ev[0] - ev[1]).abs() < 0.05, "{ev:?}");
+    }
+
+    /// A reduced tree is exact with sampled counts: per board, twin hands and card pairs weigh the same to the bit, and
+    /// the answer written out on the full tree has the reported gain (before 2026-12-24 the sampling noise of the
+    /// left-out cards came on top: 20,000 deals here, so it shows).
+    #[test]
+    fn a_reduced_tree_reports_its_true_gain_with_sampled_counts() {
+        for (board, method) in [("Qs7s2h5s", BunchingMethod::Marginal), ("Kh5d5hKd", BunchingMethod::Separable), ("Qh7h5h2c", BunchingMethod::Marginal)] {
+            let mut g = game(board, &[75.0], BB, BTN);
+            assert!(g.is_isomorphic(), "{board}");
+            let b = Bunching::build(&folds(6), &g.cfg.board, method, Counting::Sampled(20_000)).unwrap();
+            g.set_bunching(&b).unwrap();
+            for _ in 0..30 {
+                g.iterate();
+            }
+            let (said, ev) = (g.exploitability_fast().0, g.ev_fast());
+            g.expand_isomorphic();
+            let (gain, full) = (g.exploitability_fast().0, g.ev_fast());
+            assert!((said - gain).abs() < 1e-4, "{board} {method:?}: reported {said}, on the full tree {gain}");
+            assert!((ev[0] - full[0]).abs() < 1e-4 && (ev[1] - full[1]).abs() < 1e-4, "{board} {method:?}: {ev:?} vs {full:?}");
+        }
+    }
+
+    /// The per-board weights themselves: every suit swap that takes one board of the game into another takes the weights
+    /// of its hands and card pairs along, to the bit.
+    #[test]
+    fn twin_boards_have_the_same_weights() {
+        let mut g = game("KhKd5h", &[], BB, BTN);
+        let b = Bunching::build(&folds(6), &g.cfg.board, BunchingMethod::Separable, Counting::Sampled(20_000)).unwrap();
+        g.set_bunching(&b).unwrap();
+        let flop = flop_mask(b.flop());
+        let w = g.bunching().unwrap();
+        let mut seen = 0;
+        for (&bm, x) in &w.boards {
+            for sw in crate::tree::SUIT_PAIRS {
+                let to = |c: Card| c - c % 4 + if c % 4 == sw.0 { sw.1 } else if c % 4 == sw.1 { sw.0 } else { c % 4 };
+                let other = (0..52u8).filter(|&c| bm >> c & 1 == 1).fold(0u64, |m, c| m | 1 << to(c));
+                if other & flop != flop {
+                    continue;
+                }
+                let (BoardWeights::Separable { rb, q, k }, BoardWeights::Separable { rb: rb2, q: q2, k: k2 }) = (x, w.at(other)) else { panic!() };
+                assert_eq!(rb.to_bits(), rb2.to_bits());
+                for p in 0..2 {
+                    for (h, &(a, c)) in g.t.hands[p].iter().enumerate() {
+                        if bm & (1 << a | 1 << c) != 0 {
+                            continue; // on the board: weight 0, and its twin may lie on the flop
+                        }
+                        let (y, z) = (to(a), to(c));
+                        let t = g.t.hands[p].iter().position(|&u| u == (y, z) || u == (z, y)).unwrap();
+                        assert_eq!(q[p][h].to_bits(), q2[p][t].to_bits(), "board {bm:x}, hand {a} {c}");
+                    }
+                }
+                for a in 0..52u8 {
+                    for c in 0..52u8 {
+                        let at = |x: Card, y: Card| x as usize * NUM_CARDS + y as usize;
+                        assert_eq!(k[at(a, c)].to_bits(), k2[at(to(a), to(c))].to_bits(), "board {bm:x}, cards {a} {c}");
+                    }
+                }
+                seen += 1;
+            }
+        }
+        assert!(seen > 1000, "{seen} twins");
     }
 }
