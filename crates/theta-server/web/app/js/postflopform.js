@@ -118,14 +118,14 @@ export function potKind(f) {
 const CHART_DEPTHS = [10, 15, 20, 25, 30, 40, 50, 60, 80, 100];
 export const chartDepth = (bb) => CHART_DEPTHS.reduce((a, b) => (Math.abs(b - bb) < Math.abs(a - bb) ? b : a));
 
-/** The folded seats of a table and those of them whose cards stay random (put chips in, or behind a 3-bet), as the server's rule. */
-function chartSeats({ in_pot, players, dead_sb, raiser, three_bettor, left_out = [] }) {
+/** The folded seats of a table and those of them whose cards stay random (put chips in, behind a 3-bet, or the BB of an unraised pot), as the server's rule. */
+function chartSeats({ in_pot, players, dead_sb, raiser, three_bettor, limped, left_out = [] }) {
   const at = (s) => SEATS.indexOf(s);
   const first = Math.min(...in_pot.map(at));
   const n = players || (first === 0 ? 9 : 8);
   const folded = SEATS.slice(-n - (dead_sb ? 1 : 0)).filter((s) => !in_pot.includes(s) && !(dead_sb && s === 'SB'));
   const opener = raiser ? at(raiser) : first;
-  const random = folded.filter((s) => left_out.includes(s) || s === raiser || s === three_bettor || (three_bettor && opener < at(three_bettor) && at(s) > at(three_bettor)));
+  const random = folded.filter((s) => left_out.includes(s) || s === raiser || s === three_bettor || (s === 'BB' && limped && !raiser) || (three_bettor && opener < at(three_bettor) && at(s) > at(three_bettor)));
   return { n, known: folded.filter((s) => !random.includes(s)), random };
 }
 
@@ -139,7 +139,7 @@ export function foldsText(f) {
   if (from === 'line' && !b.default) return `Folded: ${(b.folded || []).map((x) => x.seat).join(' ')}. Preflop line${b.read_from?.line ? ` ${b.read_from.line}` : ''}`;
   if (from === 'charts' && seatsAsk(f)) return 'Who folded is not known';
   const pot = [...livePositions(f)].sort((x, y) => SEATS.indexOf(x) - SEATS.indexOf(y));
-  const line = b || { in_pot: pot, players: dealtOf(f), dead_sb: deadSb(f), ...(potKind(f) === '3bet' ? { three_bettor: pot.at(-1) } : {}) };
+  const line = b || { in_pot: pot, players: dealtOf(f), dead_sb: deadSb(f), ...(potKind(f) === '3bet' ? { three_bettor: pot.at(-1) } : {}), limped: potKind(f) === 'limped' };
   if (line.players === 2) return 'Nobody folded: two players dealt in';
   const { n, known, random } = chartSeats(line);
   if (!known.length) return random.length ? `Off: the charts do not know what ${random.join(' ')} folded` : 'Nobody folded';

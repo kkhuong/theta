@@ -124,5 +124,12 @@ eq('a file by API: whole chips, no all-in unless it says so', [plainFile.roundTo
 const deadForm = M.spotForm(null, { ...BASE, players: [PLAYERS[0], { ...PLAYERS[1], pos: 'HJ' }, { ...PLAYERS[2], pos: 'CO' }], model: 'icm', payouts: '50, 30, 20', table: '20, 45, 30, 20', deadSb: true });
 const deadSent = M.requestOf(deadForm);
 eq('a dead small blind opened', M.requestOf(M.spotForm(null, M.requestFields(deadSent).fields)), deadSent);
+for (const method of ['separable', 'exact']) {
+  const asked = M.requestFields(api({ bunching: { ...MODELS.bunching[1].bunching, method } }));
+  eq(`${method} bunching in a file: marginal, and said`, [asked.fields.bunching, asked.note], ['auto', `bunching is marginal with three or more players (the file asks for ${method})`]);
+}
+eq('marginal bunching in a file: nothing to say', M.requestFields(MODELS.bunching[1]).note, null);
+const limped = form({ pot: 3, bunching: 'auto', folded: null, players: [{ ...PLAYERS[0], pos: 'SB' }, PLAYERS[1], PLAYERS[2]] });
+eq('an unraised pot without the BB: its cards stay random', P.foldsText(limped).replace(/\d+bb/, 'bb'), 'Folded: U8 U7 LJ HJ. 8-max charts, bb. Random cards: BB');
 eq('ranges to nodelock', M.strategyRanges(n), { b20: 'AA:0.5', c: 'AA:0.5', f: '' });
 done();

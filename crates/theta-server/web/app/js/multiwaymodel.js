@@ -116,14 +116,18 @@ export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
   delete model.oopPos; delete model.ipPos;
   const street = (s) => menuText(a.bets?.[s] || (a.bets?.bet ? a.bets : null));
   const rake = a.rake || a.equity?.rake;
+  const folds = bunchingFields(a.bunching, a.seats);
+  const method = ['separable', 'exact'].includes(folds.bunching) ? folds.bunching : null;
+  // The 3-way solver has the marginal method only, whatever was asked.
+  if (method) folds.bunching = 'auto';
   return {
-    note: note || (known ? null : 'the players\' positions are not in the file'),
+    note: [note || (known ? null : 'the players\' positions are not in the file'), method && `bunching is marginal with three or more players (the file asks for ${method})`].filter(Boolean).join('; ') || null,
     fields: {
       board: String(a.board).replace(/\s+/g, ''), pot: inBb(a.pot, bigBlind),
       players: a.players.map((p, i) => ({ pos: pos[i], stack: inBb(p.stack, bigBlind), range: p.range, put: p.invested != null ? inBb(p.invested, bigBlind) : '' })),
       bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? 4,
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap ? inBb(rake.cap, bigBlind) : '',
-      ...bunchingFields(a.bunching, a.seats), posGuess: !known,
+      ...folds, posGuess: !known,
       locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
       // Without a unit of its own the solver bets whole chips.
       ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? 1 }, bigBlind), ...model, seated: true,

@@ -228,6 +228,8 @@ fn seats_of_every_table_and_pot() {
     compat::set(Compat::Fixed);
     assert_eq!(spot(350.0, json!({}))["limped"], true);
     assert!(spot(550.0, json!({})).get("limped").is_none());
+    // Nobody folds the BB to a limp: in such a pot without it, its cards stay random (it was an error, "no 'first BB'").
+    assert_eq!(folded(300.0, 1800.0, json!({"oop": "SB", "ip": "BTN", "players": 4})), (json!(["CO"]), json!(["BB"]), Value::Null));
     // A seat with chips in that folded, a dead small blind.
     assert_eq!(folded(2500.0, 3000.0, json!({"oop": "BB", "ip": "BTN", "raiser": "HJ", "left_out": ["HJ"], "players": 6})), (json!(["LJ", "CO", "SB"]), json!(["HJ"]), Value::Null));
     assert_eq!(folded(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "players": 5, "dead_sb": true})).0, json!(["LJ", "HJ", "CO"]));

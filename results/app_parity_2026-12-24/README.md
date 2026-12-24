@@ -141,3 +141,7 @@ Fixed there:
 4. Nine players and a dead small blind: the solver refused the seats ("seats.players: 2 to 8").
 5. The Continuation button stood 37 px outside the preflop pane at 1440 px; "Stack before the flop" outside the postflop pane at 1100 px.
 6. The page test of Auto sizes read the page before the run had started.
+
+## Found by the whole suite and fixed
+1. A limped pot without the BB in it could not be solved with the default bunching ("the 10bb table has no 'first BB'"), 2-way or 3-way. Nobody folds the BB to a limp, so its cards stay random now, and the form's line says so.
+2. A 3-way file that asked for exact or separable bunching opened without a word. The 3-way solver always counts it as marginal: the page says it when the file is opened.

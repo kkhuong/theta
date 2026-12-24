@@ -326,9 +326,9 @@ impl Line {
 
     /// Whether the charts have the range a folded seat folded: not one that put chips in first, and none behind a 3-bettor
     /// (those fold nearly every hand, close to random cards; the charts' folds to an open there are worse than none:
-    /// results/bunching_default_2026-12-24, the review).
+    /// results/bunching_default_2026-12-24, the review). Nor the BB in an unraised pot: it had nothing to fold to before the flop.
     fn charted(&self, s: usize) -> bool {
-        !self.left_out.contains(&s) && self.raiser != Some(s) && self.three_bettor != Some(s) && self.behind_3bet(s).is_none()
+        !self.left_out.contains(&s) && self.raiser != Some(s) && self.three_bettor != Some(s) && self.behind_3bet(s).is_none() && !(s == 8 && self.raiser.is_none())
     }
 
     /// The 3-bettor a seat first acted behind. (A limper that 3-bets, or the blinds' 3-bet of a late open: nobody first acts behind it.)
