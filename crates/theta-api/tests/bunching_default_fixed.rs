@@ -199,6 +199,69 @@ fn seats_turn_bunching_on() {
     assert!(resolved(pio).unwrap()["reason"].as_str().unwrap().contains("Pio"));
 }
 
+/// A method the caller names beside the seats is the caller's: `marginal` is then not turned into exact on narrow folds. Without
+/// one, or with the caller's own `by_default`, it is the program's.
+#[test]
+fn a_method_named_beside_the_seats_stays() {
+    compat::set(Compat::Fixed);
+    let with = |b: Value| {
+        let mut a = seated(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "big_blind": 100}));
+        a["bunching"] = b;
+        theta_study::inputs::resolve("postflop_solve", &a).unwrap()["bunching"].clone()
+    };
+    let own = |b: &Value| b["by_default"] == true;
+    for m in ["marginal", "separable", "exact"] {
+        let b = with(json!({"method": m}));
+        assert!(!own(&b) && b["method"] == m && b["default"] == "8max", "{b}");
+    }
+    for b in [Value::Null, json!({"counting": {"samples": 100_000}}), json!({"method": "marginal", "by_default": true})] {
+        let b = with(b);
+        assert!(own(&b) && b["method"] == "marginal" && b["default"] == "8max", "{b}");
+    }
+}
+
+/// Resolving resolved arguments changes nothing, whatever says who folded (HRC mode: tests/postflop_bunching.rs).
+#[test]
+fn resolving_twice_changes_nothing() {
+    compat::set(Compat::Fixed);
+    let file = small_tree();
+    let gtow = |line: &str, actor: &str| json!({"gtow": {"file": file.path, "line": line, "actor": actor}});
+    let seats = json!({"oop": "BB", "ip": "BTN", "big_blind": 100});
+    let folded = json!({"folded": [{"seat": "HJ", "range": "KK"}, {"seat": "CO", "range": gtow("F", "BTN")}]});
+    let charts = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20});
+    let of_line = json!({"from_gtow": {"file": file.path, "line": "F-R2-F-C"}});
+    let mut spots = vec![];
+    for bunching in [Value::Null, json!("none"), json!({"method": "none"}), json!({"method": "none", "reason": "a reason"}), json!({"method": "marginal"}), json!({"method": "exact"}),
+        json!({"counting": "exact"}), folded, charts, of_line, json!("nobody folded")] {
+        for seats in [Value::Null, seats.clone(), json!({"oop": "BB", "ip": "SB", "players": 2, "depth_bb": 20}), json!({"oop": "BB", "ip": "CO", "depth_bb": 20, "pot_type": "limped"})] {
+            for named in [false, true] {
+                let mut a = river();
+                (a["bunching"], a["seats"]) = (bunching.clone(), seats.clone());
+                if named {
+                    (a["oop_range"], a["ip_range"]) = (gtow("F-R2-F-C", "BB"), gtow("F-R2-F-C", "BTN"));
+                }
+                spots.push(a);
+            }
+        }
+    }
+    let mut on = 0;
+    for a in &spots {
+        let players = ["SB", "BB", "BTN"].map(|s| json!({"name": s, "stack": 1800, "range": "QQ+,AK"}));
+        let mut three = json!({"board": "Kh7d2c5s9h", "pot": 750, "players": players});
+        three["bunching"] = a["bunching"].clone();
+        if !a["seats"].is_null() {
+            three["seats"] = json!({"in_pot": ["SB", "BB", "BTN"], "depth_bb": 20});
+        }
+        for (op, args) in [("postflop_solve", a.clone()), ("postflop_report", json!({"spot": a})), ("postflop_patterns", json!({"spot": a})), ("postflop_solve_multiway", three)] {
+            // (A method alone, with nothing that says who folded, is an error of the solve; it resolves all the same or not at all.)
+            let Ok(once) = theta_study::inputs::resolve(op, &args) else { continue };
+            assert_eq!(theta_study::inputs::resolve(op, &once).unwrap(), once, "{op}: {args}");
+            on += usize::from([&once["bunching"], &once["spot"]["bunching"]].iter().any(|b| b["by_default"] == true));
+        }
+    }
+    assert!(on > 50, "{on} with the default on");
+}
+
 /// The folded seats for tables of 2 to 9 players and each kind of pot.
 #[test]
 fn seats_of_every_table_and_pot() {
@@ -458,4 +521,70 @@ fn narrow_folds_are_warned_of() {
     let wide = "22-JJ,A2s-AJs,K5s+,Q7s+,J8s+,T8s+,97s+,87s,76s,65s,A8o-AQo,KTo+,QTo+,JTo";
     let b = three([wide, wide, "22+,A2s+,K9s+,Q9s+,J9s+,T9s,98s,87s,ATo+,KJo+,QJo"], json!({"default": "8max", "in_pot": ["SB", "BB", "BTN"], "depth_bb": 20}));
     assert!(b["misdealt_share"].as_f64().unwrap() > 0.0 && b.get("warning").is_none(), "{b}");
+}
+
+/// A turn on every default at once: the seats' folds, t^4 averages, suit twins read through each other (hearts and diamonds
+/// are alike on this board); solved, nodelocked, saved, opened and edited, in chips and under ICM. BB against BTN, 8 players,
+/// 20bb deep, pot 5.5bb, chips of a hundredth of the big blind, no ante. Against t^2 and against the tree written out.
+#[test]
+fn a_default_turn_with_the_seats_folds() {
+    let dir = theta_runtime::tempdir::TempDir::new("bunching-turn");
+    let f = |v: &Value| v.as_f64().unwrap_or_else(|| panic!("no number: {v}"));
+    for icm in [false, true] {
+        let spot = |handle: &str, bet: &str, more: Value| {
+            // (`players`: under ICM the tournament table's four stacks would name a table of four.)
+            let mut a = seated(550.0, 600.0, json!({"oop": "BB", "ip": "BTN", "big_blind": 100, "depth_bb": 20, "players": 8}));
+            (a["board"], a["accuracy"], a["max_iterations"]) = (json!("Ks7s2c4c"), json!(0.1), json!(3000));
+            (a["oop_range"], a["ip_range"]) = (json!("77-44,A9s-A7s,A5s,K9s-K7s,QJs,JTs,98s,K9o"), json!("TT-77,A7s+,K9s+,QTs+,JTs,AJo+,KJo+"));
+            a["bets"] = json!({"turn": {"bet": bet, "raise": "a"}, "river": {"bet": "66,a", "raise": "a"}});
+            (a["handle"], a["device"], a["cache"]) = (json!(format!("{handle}-{icm}")), json!("cpu"), json!(false));
+            if icm {
+                a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
+                a["table"] = json!({"stacks": [600, 900], "other_stacks": [500, 1200]});
+            }
+            for (k, v) in more.as_object().unwrap() {
+                a[k] = v.clone();
+            }
+            a
+        };
+        let file = dir.path().join(format!("turn-{icm}.theta")).to_string_lossy().into_owned();
+        let auto = call("postflop_solve", spot("dt-auto", "66", json!({"save": file})));
+        let run = &auto["run"];
+        assert_eq!((&run["cfr_variant"], &run["bunching"]["method"], &run["bunching"]["folded"]), (&json!("dcfr-g4"), &json!("marginal"), &json!(["U8", "U7", "LJ", "HJ", "CO", "SB"])), "icm {icm}");
+        // Accuracy 0.1 % of the pot (under ICM of what it is worth): two such answers are at most twice that apart.
+        let worth = f(&auto["exploitability"]) / f(&auto["exploitability_pct"]).max(1e-12) * 100.0;
+        let near = |a: &Value, b: &Value, what: &str| {
+            for p in ["oop", "ip"] {
+                let gap = (f(&a["game_value"][p]) - f(&b["game_value"][p])).abs();
+                assert!(gap <= 0.002 * worth + 1e-9, "icm {icm}, {what}, {p}: {} and {}", a["game_value"], b["game_value"]);
+            }
+        };
+        let squared = call("postflop_solve", spot("dt-squared", "66", json!({"cfr_variant": "dcfr"})));
+        let full = call("postflop_solve", spot("dt-full", "66", json!({"isomorphic": false})));
+        near(&auto, &squared, "t^2");
+        near(&auto, &full, "the tree written out");
+        let off = call("postflop_solve", spot("dt-off", "66", json!({"bunching": "none"})));
+        assert!((f(&auto["game_value"]["oop"]) - f(&off["game_value"]["oop"])).abs() > 0.002 * worth, "icm {icm}: the folds change nothing here");
+        let lock = |handle: &str| {
+            let r = call("postflop_lock", json!({"handle": format!("{handle}-{icm}"), "line": "", "frequency": {"action": "Check", "frequency": 0.4}, "accuracy": 0.1, "max_iterations": 3000}));
+            r["after"].clone()
+        };
+        let locked = lock("dt-auto");
+        near(&locked, &lock("dt-squared"), "nodelocked, t^2");
+        near(&locked, &lock("dt-full"), "nodelocked, the tree written out");
+        // The save holds the averages before the nodelock, its folds and its weight.
+        let back = call("postflop_load", json!({"file": file, "handle": format!("dt-back-{icm}")}));
+        for p in ["oop", "ip"] {
+            let gap = (f(&back["game_value"][p]) - f(&auto["game_value"][p])).abs();
+            assert!(gap <= 1e-6 * worth, "icm {icm}, opened again, {p}: {} and {}", back["game_value"], auto["game_value"]);
+        }
+        if !icm {
+            // Another bet size starts from the solved turn: the same folds, the same marginal weights.
+            let warm = call("postflop_solve", spot("dt-squared", "66", json!({})));
+            assert!(warm["run"]["head_start"]["refused"].is_string(), "from a nodelocked spot: {}", warm["run"]["head_start"]);
+            let edited = call("postflop_solve", spot("dt-squared", "50", json!({})));
+            assert!(edited["run"]["head_start"].get("refused").is_none() && edited["run"]["head_start"]["from"].is_string(), "{}", edited["run"]["head_start"]);
+            near(&edited, &call("postflop_solve", spot("dt-cold", "50", json!({"cfr_variant": "dcfr"}))), "edited");
+        }
+    }
 }

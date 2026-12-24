@@ -309,6 +309,33 @@ fn saves_keep_their_method() {
     assert!((f(&solved["game_value"]["oop"]) - f(&back["game_value"]["oop"])).abs() < 0.02);
 }
 
+/// Resolved arguments resolved again are the same arguments, and the same solve (the solve cache, a report and a save resolve them
+/// once more): in HRC mode the second time turned the bunching off (OOP's EV 90.4 for 71.2 with KK folded on Kh7d2c). A flop and a river
+/// solve, and a flop report.
+#[test]
+fn arguments_resolved_twice_keep_the_folds() {
+    assert!(theta_preflop::compat::hrc());
+    let folds = json!({"folded": [{"seat": "HJ", "range": "KK"}]});
+    let spot = json!({"pot": 100, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "threads": 2, "max_iterations": 60, "accuracy": 0,
+        "bets": {"flop": {"bet": "a"}, "turn": {"bet": "a"}, "river": {"bet": "75", "raise": "a"}}, "bunching": folds});
+    let on = |board: &str| {
+        let mut a = spot.clone();
+        a["board"] = json!(board);
+        a
+    };
+    let report = json!({"spot": spot, "flops": ["Kh7d2c"], "refresh": true, "lead_raise": ""});
+    for (op, args) in [("postflop_solve", on("Kh7d2c")), ("postflop_solve", on("Kh7d2c5s9h")), ("postflop_report", report)] {
+        let once = theta_study::inputs::resolve(op, &args).unwrap();
+        assert_eq!(theta_study::inputs::resolve(op, &once).unwrap(), once, "{op}");
+        let (given, again) = (call(op, args), call(op, once));
+        let used = |r: &Value| [&r["bunching"], &r["run"]["bunching"]].into_iter().find(|b| b.is_object()).unwrap()["method"].clone();
+        assert_eq!((used(&given), used(&again)), (json!("marginal"), json!("marginal")), "{op}");
+        let ev = |r: &Value| if op == "postflop_report" { r["flops"][0]["oop"]["ev"].clone() } else { r["game_value"]["oop"].clone() };
+        assert!(ev(&given).is_number(), "{given}");
+        assert_eq!(ev(&given), ev(&again), "{op}");
+    }
+}
+
 /// The solve cache's key holds the method a call is solved with, also when the call leaves it out.
 #[test]
 fn the_resolved_arguments_name_the_method() {

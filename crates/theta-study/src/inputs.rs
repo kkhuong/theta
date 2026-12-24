@@ -44,6 +44,10 @@ pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
         if let Some(mut b) = bunching::from_ranges(spot).or(seats) {
             if let Some(b) = b.as_object_mut() {
                 b.extend(spot["bunching"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())));
+                // The folds are Theta's reading of the seats; a method the caller names is the caller's (`bunching::narrow`).
+                if spot["bunching"]["method"].is_string() && spot["bunching"]["by_default"] != true {
+                    b.shift_remove("by_default");
+                }
             }
             spot["bunching"] = b;
         }

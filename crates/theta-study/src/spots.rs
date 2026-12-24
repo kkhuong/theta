@@ -639,6 +639,9 @@ struct SolveArgs {
     algorithm: Option<String>,
     #[serde(default)]
     isomorphic: Option<bool>,
+    /// Not an input: the settings of a save, solved with the bunching method they name (no switch to exact, `bunching::narrow`).
+    #[serde(skip)]
+    saved: bool,
     /// Not an input: a native save's dead-card river setting, forced on the rebuilt tree (`load_native`).
     #[serde(skip)]
     dead_rivers: Option<bool>,
@@ -967,7 +970,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         _ => &est.count,
     };
     let board_len = board.split_whitespace().collect::<String>().len() / 2;
-    let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, variant: a.cfr_variant.as_deref().filter(|v| *v != "auto") };
+    let beside = bunching.map_or(Ok(0), |b| bunching::held_bytes(b, est.hands, board_len))?;
+    let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, variant: a.cfr_variant.as_deref().filter(|v| *v != "auto"), beside };
     let storage::Plan { storage, bytes: need_bytes, reason: storage_reason, levers, levers_reason, lock_bytes } = storage::plan(&est, isomorphic, board_len, ask, limit_mb)?;
     let compact_avg = storage == Storage::CompactAvg;
     // The compact tree, with sums (compact_avg) or without.
@@ -1002,6 +1006,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     estimate["storage"] = json!(storage.name());
     estimate["storage_reason"] = json!(storage_reason);
     estimate["memory_parts"] = storage::parts(count_of(compact), est.hands, board_len, est.threads, storage, levers, low_memory, lock_bytes);
+    if beside > 0 {
+        estimate["memory_parts"]["bunching"] = json!(beside);
+    }
     if compact {
         estimate["memory_bytes_compact"] = json!(need_bytes);
         estimate["compact_levers"] = json!(levers.name());
@@ -1034,12 +1041,17 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         ));
     }
     // Folds too narrow for the cheap bunching method: `bunching::narrow` says so, and decides what to solve with instead.
-    let narrow = bunching.map(|b| bunching::narrow_of(b, &a.board, &mut e)).transpose()?.flatten();
-    if let Some((n, instead)) = narrow.as_ref().zip(bunching).and_then(|(n, b)| Some((n, n.instead(b)?))) {
-        // Where exact cannot run (its weights over the memory limit, say) the cheap method does, with the warning.
-        if let Ok((spot, mut info)) = build_and_solve(&SolveArgs { bunching: Some(instead), ..a.clone() }, handle_hint) {
-            info["run"]["bunching"]["why_exact"] = json!(n.why_exact());
-            return Ok((spot, info));
+    let mut narrow = bunching.map(|b| bunching::narrow_of(b, &a.board, &mut e)).transpose()?.flatten();
+    if let Some((n, b)) = narrow.as_mut().zip(bunching).filter(|_| !a.saved) {
+        if let Some(instead) = n.instead(b) {
+            // Where exact cannot run (its weights over the memory limit, say) the cheap method does, with the warning.
+            match build_and_solve(&SolveArgs { bunching: Some(instead), ..a.clone() }, handle_hint) {
+                Ok((spot, mut info)) => {
+                    info["run"]["bunching"]["why_exact"] = json!(n.why_exact());
+                    return Ok((spot, info));
+                }
+                Err(why) => n.refused = Some(why),
+            }
         }
     }
     let mut kernel = kernel_options(a, compact)?;
@@ -2669,11 +2681,11 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
     if resolve_again {
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
-        let a: SolveArgs = crate::parse(&spec)?;
+        let a = SolveArgs { saved: true, ..crate::parse(&spec)? };
         return Ok(build_and_solve(&a, None)?.0);
     }
     let mut a: SolveArgs = crate::parse(&spec)?;
-    a.build_only = true;
+    (a.build_only, a.saved) = (true, true);
     a.isomorphic = Some(index.meta["isomorphic"].as_bool().unwrap_or(true));
     // Built as it was saved (a file from before dead-card rivers, or saved without them, has none).
     a.dead_rivers = Some(index.dead_rivers());
@@ -2702,7 +2714,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
         bunching::of_a_save(&mut spec);
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
-        let a: SolveArgs = crate::parse(&spec)?;
+        let a = SolveArgs { saved: true, ..crate::parse(&spec)? };
         return Ok(build_and_solve(&a, None)?.0);
     }
     let mut e = Engine::new();

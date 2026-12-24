@@ -60,7 +60,7 @@ pub fn schema() -> Value {
                                             "action": {"type": "integer", "description": "One of its actions (the node below it), as the bunching operation's --action."}},
                              "description": "The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line)."},
             "reason": {"type": "string", "description": "With method none: why it is off, when that was not the user's choice (kept in the spot and shown in the answer)."},
-            "by_default": {"type": "boolean", "description": "The method is the program's choice, not the user's (theta fills it in where no method is named): 2-way turns and rivers with folds too narrow for marginal are then solved with exact. From a calling program also: off in HRC mode (which promises HRC's numbers)."},
+            "by_default": {"type": "boolean", "description": "The method is the program's choice, not the user's (theta fills it in where no method is named): 2-way turns and rivers with folds too narrow for marginal are then solved with exact (a method you name stays). From a calling program also: off in HRC mode (which promises HRC's numbers)."},
             "read_from": {"type": "object", "description": "In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept)."},
             "method": {"type": "string", "enum": ["marginal", "separable", "exact", "none"], "description": "marginal (default): each hand's own weight, \
                        ~1.1x the time per iteration on GPUs and on Apple silicon; on other CPUs 1.35x on flops, 1.8x on turns and 2.2x on rivers (solves without have a faster river walk there), all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between \
@@ -600,6 +600,17 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
 /// pot in 99 spots of 100, above it the error is about as large as the share.
 const NARROW_SHARE: f64 = 0.005;
 
+/// The same on a flop whose folded ranges the user typed (or read from a file one by one): of 50 random spots with a share of 0.2 to 0.5 %
+/// some had EVs off by up to 1.17 % of the pot. The charts' folds and those of a preflop line stay at [`NARROW_SHARE`]: with them marginal
+/// was within 0.06 % of the pot of exact on flops.
+const NARROW_SHARE_TYPED_FLOP: f64 = 0.002;
+
+/// Whether a resolved `bunching` lists its folded ranges by hand: not the charts' (`default`), nor a line's (`from_gtow`,
+/// `from_preflop`, which [`resolve`] turns into `folded` with `read_from`).
+fn typed(v: &Value) -> bool {
+    v.get("folded").is_some() && !v["read_from"].is_object()
+}
+
 /// What a solve does whose folds are too narrow for the marginal method. **The one place to change**:
 /// `Exact` solves a 2-way turn or river with `exact` instead, and warns on a flop (too slow) and in 3-way pots (none there).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -617,6 +628,10 @@ pub struct Narrow {
     players: usize,
     /// Cards on the board.
     cards: usize,
+    /// [`typed`] folds.
+    typed: bool,
+    /// Why `exact`, to be used by itself here, could not run.
+    pub refused: Option<String>,
 }
 
 /// The measure for a resolved `bunching` and the live ranges (1326 weights each); None: another method, or none. The tables it counts
@@ -630,7 +645,7 @@ pub fn narrow(v: &Value, board: &str, live: &[Vec<f32>]) -> Result<Option<Narrow
         live.iter().map(|w| w.iter().enumerate().filter(|x| *x.1 > 0.0).map(|(i, &x)| (theta_postflop::cards::combo_cards(i), x)).collect()).collect();
     let cards = parse_board(board)?;
     let lists: Vec<&[((u8, u8), f32)]> = hands.iter().map(Vec::as_slice).collect();
-    Ok(Some(Narrow { share: misdealt_share(&tables, &cards, &lists), players: live.len(), cards: cards.len() }))
+    Ok(Some(Narrow { share: misdealt_share(&tables, &cards, &lists), players: live.len(), cards: cards.len(), typed: typed(v), refused: None }))
 }
 
 /// A player's range as the engine has it (1326 weights, theta's combo order), before the tree is built.
@@ -662,7 +677,8 @@ pub(super) fn set(v: &Value, board: &str, e: &mut super::Engine, estimate: &mut 
 
 impl Narrow {
     fn over(&self) -> bool {
-        self.share > NARROW_SHARE * (self.players * (self.players - 1) / 2) as f64
+        let limit = if self.typed && self.cards == 3 { NARROW_SHARE_TYPED_FLOP } else { NARROW_SHARE };
+        self.share > limit * (self.players * (self.players - 1) / 2) as f64
     }
 
     /// The `bunching` to solve with in place of `v` ([`ON_NARROW`]); None: `v` as it is.
@@ -688,6 +704,11 @@ impl Narrow {
     /// Writes the measure into the run report's `bunching`, and the warning where the method is unsure.
     pub fn report(&self, used: &mut Value) {
         used["misdealt_share"] = json!((self.share * 1e5).round() / 1e5);
+        // Exact by itself was to run and could not.
+        if let Some(why) = &self.refused {
+            // (A refusal over memory ends with the whole estimate.)
+            used["why_not_exact"] = json!(why.split(" Estimate: ").next());
+        }
         if self.over() {
             used["warning"] = json!(self.text());
             used["exploitability"] = json!("against the approximate model, not the true deals");
@@ -702,6 +723,7 @@ impl Narrow {
     fn text(&self) -> String {
         let about = self.about();
         let then = match (self.players, self.cards) {
+            _ if self.refused.is_some() => "; method \"exact\" could not run here",
             (2, 3) => "; method \"exact\" is right, but slow from a flop",
             (2, _) => "; use method \"exact\"",
             _ => " (3 and more players have no exact method)",
@@ -754,6 +776,13 @@ pub fn used_text(used: &Value) -> Option<String> {
 pub(super) fn run_text(used: &Value) -> String {
     let warning = used["warning"].as_str().map(|w| format!("warning: {w}"));
     [used_text(used), warning, used["why_exact"].as_str().map(String::from)].into_iter().flatten().map(|l| format!("\n{l}")).collect()
+}
+
+/// What a solve's memory holds of a resolved `bunching` beside its tree: the weights on every board and the folded players'
+/// tables. (Building the tables takes more for a moment, before the tree exists.)
+pub(super) fn held_bytes(v: &Value, hands: [usize; 2], board_len: usize) -> Result<u64, String> {
+    let e = theta_postflop::bunching::estimate_game(folded(v)?.0.len(), method(v)?.ok_or("bunching is off")?, hands, board_len);
+    Ok(e.weight_bytes + e.tables.kept_bytes)
 }
 
 /// What bunching will cost (`estimate`), from the folded players' count and the method.
@@ -864,6 +893,24 @@ mod narrow_tests {
         assert!(!wide.over() && used.get("warning").is_none() && used["misdealt_share"].as_f64().unwrap() > 0.0, "{}", wide.share);
         let three = measure("KK", river, &["AK,88", "KQ,66", "JJ,TT"]);
         assert!(three.over() && three.text().contains("no exact method"), "{}", three.text());
+    }
+
+    /// Typed folds on a flop are held to a stricter share than the charts' and a line's; on a turn or river all are alike.
+    #[test]
+    fn typed_folds_on_a_flop_are_warned_of_sooner() {
+        let typed_of = |b: Value| typed(&b);
+        let list = json!([{"seat": "HJ", "range": "KK"}]);
+        assert!(typed_of(json!({"folded": list})));
+        assert!(!typed_of(json!({"folded": list, "read_from": {"source": "from_gtow", "line": "F-R2-F-C"}})));
+        assert!(!typed_of(json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "read_from": {"source": "seats"}})));
+        assert!(!typed_of(json!({"from_gtow": {"file": "x", "line": "F"}})));
+        let over = |share: f64, players: usize, cards: usize, typed: bool| Narrow { share, players, cards, typed, refused: None }.over();
+        let between = (NARROW_SHARE_TYPED_FLOP + NARROW_SHARE) / 2.0;
+        assert!(over(between, 2, 3, true) && !over(between, 2, 3, false));
+        assert!(!over(between, 2, 4, true) && !over(between, 2, 5, true));
+        assert!(!over(NARROW_SHARE_TYPED_FLOP * 0.9, 2, 3, true) && over(NARROW_SHARE * 1.1, 2, 3, false) && over(NARROW_SHARE * 1.1, 2, 5, true));
+        // Three players: three pairs.
+        assert!(!over(NARROW_SHARE_TYPED_FLOP * 2.0, 3, 3, true) && over(NARROW_SHARE_TYPED_FLOP * 3.1, 3, 3, true));
     }
 
     /// The switch to exact, when it is thrown: 2-way turns and rivers only, only where the folds are narrow.

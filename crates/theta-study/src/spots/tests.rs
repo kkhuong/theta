@@ -229,6 +229,45 @@ fn a_solve_that_a_model_builds_out_is_counted_built_out() {
     }
 }
 
+/// Bunching, on by default where the folds are known, builds the tree without dead-card rivers at once (put on a merged tree
+/// it held both trees) and is counted so. Turned off, or with nobody folded, the tree is merged and counted merged.
+#[test]
+fn bunching_builds_the_rivers_out_at_once_and_off_keeps_them_merged() {
+    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+        return;
+    }
+    let solve = |bunching: Value, dead: Option<bool>| {
+        let mut a: SolveArgs = crate::parse(&json!({
+            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
+            "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "66", "raise": "a"}}, "bunching": bunching,
+            "device": "cpu", "threads": 1, "max_iterations": 20, "accuracy": 0.0,
+        }))
+        .unwrap();
+        a.dead_rivers = dead;
+        let mut setup = Engine::new();
+        set_up_tree(&mut setup, &a, true).unwrap();
+        let (_, counted) = build_and_solve(&SolveArgs { estimate_only: true, ..a.clone() }, None).unwrap();
+        let bytes = counted["estimate"]["memory_bytes"].as_u64().unwrap();
+        let mut spot = build_and_solve(&a, None).unwrap().0;
+        let ev = spot_results(&mut spot).unwrap().ev;
+        (setup.builds_dead_rivers(), spot.engine.game(|g| g.has_dead_rivers()).unwrap(), bytes, ev)
+    };
+    let on = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+,KTs+,ATo+"}], "method": "marginal"});
+    let (built, holds, bytes, ev) = solve(on.clone(), None);
+    assert!(!built && !holds, "the merged tree was built first");
+    // The same tree, and so the same answer, as one merged first and built out by the weights.
+    let (_, held_after, _, merged_first) = solve(on, Some(true));
+    assert!(!held_after);
+    assert_eq!(ev, merged_first);
+    let (_, _, plain, _) = solve(Value::Null, None);
+    assert!(plain < bytes, "nothing merges here");
+    for off in [json!("none"), json!({"method": "none"}), bunching::none_because(bunching::NOBODY)] {
+        let (built, holds, now, _) = solve(off.clone(), None);
+        assert!(built && holds, "{off}");
+        assert_eq!(now, plain, "{off}");
+    }
+}
+
 /// `cfr_variant` "auto" is no variant's name: on a turn it is t^4 with sums, and dcfr+ in the compact storages, asked for or
 /// chosen for a model. A named variant that lets regrets go below 0 keeps them out.
 #[test]

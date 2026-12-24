@@ -87,8 +87,9 @@ The EV error is about the share itself in 95 spots of 100, whatever the payouts.
 
 **What Theta does**: over 0.5 % for each pair of players in the pot (1.5 % 3-way) the answer, the text, reports, My Hands and the app say that the cheap method can be off by about that much,
 and that the exploitability is against the approximate model. With the folds Theta gives by itself this never happened; it takes folds typed by hand or read from a file. One
-place decides (`ON_NARROW` in `spots/bunching.rs`): set to `Exact`, 2-way turns and rivers over the limit are solved with `exact` and flops and 3-way pots still warn.
-Tested, off: a default for the owner.
+place decides (`ON_NARROW` in `spots/bunching.rs`): set to `Exact` (the owner's choice, on), 2-way turns and rivers over the limit are solved with `exact` and flops and 3-way pots still warn.
+On a flop with folded ranges typed by hand the limit is 0.2 % (`NARROW_SHARE_TYPED_FLOP`): of 50 random typed spots between 0.2 and 0.5 % some were off by up to 1.17 % of the pot (EV) and hid a gain
+of up to 1.24 %. With the charts' folds marginal was within 0.06 % of the pot of exact on flops (both from the independent reading of this branch).
 
 **What `exact` costs** (`bunching_exact_time.rs`, 4-core x86, six folded seats, time per iteration against no bunching; counting first takes about 2 s):
 

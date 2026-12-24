@@ -16,12 +16,13 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
     let isomorphic = fast && a.isomorphic.unwrap_or(true);
     e.set_isomorphic_build(isomorphic);
     // Dead-card rivers: as the device asked for allows, or as the save being opened has them (its rows only fit that
-    // tree; a kernel that does not take them builds them out when it starts, so the estimate counts that tree. So do
-    // bunching and a player model put on afterwards (`storage::After`), which build them out too). For a model the tree is
-    // built without the merge at once: its nodelocks would build the rivers out beside the merged tree, both held at the same time.
-    let merges = device::merges_dead_rivers(&device::requested_device(a.device.as_deref())) && storage::after() == storage::After::Any;
+    // tree; a kernel that does not take them builds them out when it starts, so the estimate counts that tree). With
+    // bunching (on by default where the folds are known) and for a player model put on afterwards (`storage::After`) the
+    // tree is built without the merge at once: both build the rivers out beside the merged tree, the two held at the same time.
+    let bunching = a.bunching.as_ref().is_some_and(|b| !matches!(bunching::method(b), Ok(None)));
+    let merges = device::merges_dead_rivers(&device::requested_device(a.device.as_deref())) && storage::after() == storage::After::Any && !bunching;
     e.set_dead_rivers(Some(a.dead_rivers.unwrap_or(merges)));
-    e.set_unmerged_estimate(!merges || a.bunching.as_ref().is_some_and(|b| !b.is_null()));
+    e.set_unmerged_estimate(!merges);
     e.set_defer_v4_payload(fast);
     // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
     if !rounding_warnings(a)?.is_empty() {

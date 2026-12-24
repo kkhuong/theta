@@ -222,8 +222,10 @@ impl Cache {
                 return Err(e);
             }
         };
-        // A run stopped before its end (a cancelled job) is not the answer to the question: not kept.
-        if out.json["cancelled"] == json!(true) || out.json["run"]["cancelled"] == json!(true) {
+        // A run stopped before its end (a cancelled job) is not the answer to the question: not kept. Nor is one with the cheap
+        // bunching method where exact was refused (a memory limit): the same question gets exact where there is room.
+        let second_best = out.json["run"]["bunching"].get("why_not_exact").is_some();
+        if second_best || out.json["cancelled"] == json!(true) || out.json["run"]["cancelled"] == json!(true) {
             if let Some(path) = &injected {
                 let _ = std::fs::remove_file(path);
                 if let Some(m) = out.json.as_object_mut() {
