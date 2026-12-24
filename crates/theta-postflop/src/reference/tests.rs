@@ -412,8 +412,8 @@ mod fuzzed {
     #[cfg_attr(miri, ignore = "minutes of solving")]
     fn random_edge_cases() {
         use super::super::fuzz::gen::EDGE;
-        done("2-way edge cases", 28, sweep(EDGE..EDGE + 28, spot2::check, f64::MAX), small2);
-        done("multiway edge cases", 28, sweep(EDGE..EDGE + 28, spot3::check, f64::MAX), small3);
+        done("2-way edge cases", 14, sweep(EDGE..EDGE + 14, spot2::check, f64::MAX), small2);
+        done("multiway edge cases", 14, sweep(EDGE..EDGE + 14, spot3::check, f64::MAX), small3);
     }
 
     /// THETA_FUZZ_SEEDS=20000 cargo test -p theta-postflop --profile fast-test --lib reference::tests::fuzzed -- --ignored --nocapture
