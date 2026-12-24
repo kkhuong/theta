@@ -22,6 +22,8 @@ import { bb, pct } from './simsmodel.js';
 import { preflopNode, preflopEnd, preflopStrip, evScale, pressureRows, pressureColor, lastEdge } from './simspremodel.js';
 import { blindsText } from './tourney.js';
 import { compute as bubbleData } from './bubble.js';
+import { usedPreflop } from './usedmodel.js';
+import { showUsedRows } from './usedsettings.js';
 
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
 const lastStep = (path) => { const t = path.slice(1, -1).split(/,\s*(?![^[]*\])/); return t[t.length - 1] || null; };
@@ -149,7 +151,7 @@ export function preflopSims({ edit, classic, flop }) {
     stepOf: (path) => lastStep(path),
     node: (path) => nodeAt(path),
     strip: (line, cur) => preflopStrip(line, { cur, names, stacks }),
-    spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg }),
+    spot: () => ({ title, sub, sub2: blinds, tag: tournament ? 'ICM' : 'cEV', tagTip: tournament ? 'ICM solve' : 'Chip EV solve', tagEl: modelSeg?.el || modelSeg, used: async () => { try { showUsedRows(usedPreflop(solver.solvedWith((await solver.view('[]')).result))); } catch (e) { toast(e.message, 'error'); } } }),
     edit,
     onNode: (nd) => store.set('preflop.simPath', nd.path),
     cardTools: (nd) => (nd?.type === 'decision' ? [

@@ -36,7 +36,9 @@ fn every_operation_and_argument_has_a_place_in_the_app_or_a_reason() {
 #[test]
 fn a_missing_line_a_false_place_and_an_old_name_fail() {
     let without: String = TABLE.lines().filter(|l| !l.starts_with("postflop_solve.pot\t")).map(|l| format!("{l}\n")).collect();
+    let without_value: String = TABLE.lines().filter(|l| !l.starts_with("library_spots.kind=vs_5bet\t")).map(|l| format!("{l}\n")).collect();
     let cases = [
+        (without_value, "library_spots.kind: the app never sends its value \"vs_5bet\""),
         (without, "postflop_solve.pot: no line"),
         (TABLE.replace("postflop_solve.pot\tapp\tpostflop.js", "postflop_solve.pot\tapp\tpostflop.js#no_such_word"), "does not send \"no_such_word\""),
         (format!("{TABLE}postflop_solve.gone\tout\tx\n"), "postflop_solve.gone: in the table, not in the schema"),

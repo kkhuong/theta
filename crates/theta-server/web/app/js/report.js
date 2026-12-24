@@ -12,28 +12,33 @@
 // outlives this dialog and a restart); Standard report sizes (the shared report bet menu). Tree: GTO Wizard's
 // library flop menu (sizes "gtow", the default), the standard sizes, or the Setup form's.
 //
-//   openReport({ spot, onPick(flop) })
+//   openReport({ spot, onPick(flop), pos })    pos { oop, ip } the positions, if known
 //   reportPrefs(), reportArgs(spot, pref, flops)   the saved report settings and a report's arguments from them
 //                                                 (the Sims report page, simsreport.js, runs its reports with them)
 
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast } from './ui.js';
 import { run as call } from './api.js';
+import { advancedSection } from './advanced.js';
+import { isChanged } from './advancedmodel.js';
+import { REPORT_GROUPS, addBestSize, addReport, forPositions, reportSettings } from './reportsettings.js';
+import { openPatterns } from './patterns.js';
 import { REASONS, COSTS } from './exploit.js';
 
 /** Finished reports of this page visit, for Compare (newest first). */
 const DONE = [];
 
 /** The saved report settings (flop set, the tree's bet menu, accuracy, iteration cap, WHY). */
-export function reportPrefs() {
+export function reportPrefs(pos) {
   const pref = store.get('report.settings', { flops: 'quick', sizes: 'gtow', accuracy: 1.5 });
   // The iteration cap: 0 = auto (each flop solves until its first decisions settle; the server's safety cap). A new key, so
   // the old saved 300 does not carry over.
   if (pref.cap == null) pref.cap = 0;
+  pref.more ??= {};
   // The tree's bet menu: 'gtow' (GTO Wizard's library flop menu, the default since 2026-12-19), 'standard' or 'spot'
   // (the Setup form's sizes). A new key: the old Standard checkbox does not carry over.
   if (!['gtow', 'standard', 'spot'].includes(pref.sizes)) pref.sizes = 'gtow';
-  return pref;
+  return forPositions(pref, pos);
 }
 
 /** postflop_report's arguments for a spot and the settings; the settle check stays on (the report default). */
@@ -44,11 +49,11 @@ export function reportArgs(spot, pref, flops = pref.flops) {
   if (Math.round(pref.cap) > 0) s.max_iterations = Math.round(pref.cap);
   delete s.threads;
   delete s.settle;
-  return { spot: s, flops, ...(pref.sizes !== 'spot' ? { sizes: pref.sizes } : {}), ...(pref.why ? { why: true } : {}) };
+  return addReport({ spot: s, flops, ...(pref.sizes !== 'spot' ? { sizes: pref.sizes } : {}), ...(pref.why ? { why: true } : {}) }, pref.more, pref.sizes);
 }
 
-export function openReport({ spot, onPick }) {
-  const pref = reportPrefs();
+export function openReport({ spot, onPick, pos = {} }) {
+  const pref = reportPrefs(pos);
   const d = h('dialog', { class: 'dlg', style: { width: 'min(1080px, calc(100vw - 32px))' } });
   const bodyEl = h('div', { class: 'dlg-body rp' });
   let job = null;
@@ -64,7 +69,7 @@ export function openReport({ spot, onPick }) {
   d.showModal();
 
   const flopsSel = select([['quick', 'Quick: 13 flops, one per texture'], ['flops44', '44 flops standing for all 22100'], ['subset47', '47 flops (a subset of the 1755)'], ['subset95', '95 flops'], ['subset184', '184 flops'], ['flops1755', 'All 1755 distinct flops (long)']], pref.flops, (v) => { pref.flops = v; saveP(); });
-  const treeSel = select([['gtow', 'GTO Wizard sizes'], ['standard', 'Standard report sizes'], ['spot', 'Setup form sizes']], pref.sizes, (v) => { pref.sizes = v; saveP(); });
+  const treeSel = select([['gtow', 'GTO Wizard sizes'], ['standard', 'Standard report sizes'], ['spot', 'Setup form sizes']], pref.sizes, (v) => { pref.sizes = v; saveP(); adv?.refresh(); });
   treeSel.title = 'GTO Wizard sizes: OOP b33 / all-in; IP after a check b20 / b33 / b55 / b83 / b125 / all-in; raises 33 / 55 % / all-in; turn and river b75 / all-in. Standard: flop b33 / b75, turn and river b75, no raises. Setup form: the sizes of the Setup form.';
   const accIn = num(pref.accuracy, { min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
   const itIn = num(pref.cap, { min: 0, step: 100, onInput: (v) => { pref.cap = v; saveP(); } });
@@ -81,6 +86,18 @@ export function openReport({ spot, onPick }) {
   whyBox.addEventListener('change', () => { pref.why = whyBox.checked; saveP(); });
   const sizeBtn = h('button', { type: 'button', class: 'btn', title: 'Solve every flop once per candidate size of OOP\'s first bet (25, 33, 50, 75, 125%): the best size per flop and the sizes the solves cannot separate' }, 'Best size…');
   sizeBtn.addEventListener('click', () => bestSize());
+  const patBtn = h('button', { type: 'button', class: 'btn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card' }, 'Patterns…');
+  patBtn.addEventListener('click', () => { try { openPatterns({ args: args(), pos }); } catch (e) { toast(e.message, 'error'); } });
+  // The Advanced section (reportsettings.js): what differs from the defaults is in `pref.more`, so the Sims report page has it too.
+  let adv = null;
+  const advBox = h('div');
+  const drawAdv = (models) => {
+    const list = reportSettings({ models, pos });
+    adv = advancedSection({ id: 'report', settings: list, groups: REPORT_GROUPS, form: () => ({ ...pref.more, sizes: pref.sizes }), onChange: (k, v) => { pref.more[k] = v; if (!isChanged(list.find((s) => s.key === k), pref.more)) delete pref.more[k]; saveP(); } });
+    clear(advBox, adv.el);
+  };
+  drawAdv(pref.more.villain ? [{ name: pref.more.villain }] : []);
+  call('model_list', {}).then((r) => drawAdv(r.models || []), () => {});
   let groupBy = store.get('report.groupBy', 'texture');
   let compareWith = null;
   runBtn.addEventListener('click', () => start());
@@ -103,8 +120,9 @@ export function openReport({ spot, onPick }) {
     h('p', { class: 'small muted' }, `Pot ${fmt.bb(spot.pot)} bb, stack ${fmt.bb(spot.stack)} bb, the ranges and model of the postflop form. Each flop is solved in turn with all threads; one tree in memory at a time.`),
     h('div', { class: 'grid4 rp-form' }, field('Flops', flopsSel), field('Tree', treeSel), field('Accuracy (% pot)', accIn), field('Max iterations (0 auto)', itIn)),
     h('label', { class: 'chk small', title: 'On every flop, also split why each kind of hand bets (value, bluff, denial, draw) at OOP\'s first decision and IP\'s after a check; adds a split per flop' }, whyBox, ' Explain the bets (WHY)'),
+    advBox,
     h('p', { class: 'small muted' }, `New report: pot ${fmt.bb(spot.pot)} bb, stack ${fmt.bb(spot.stack)} bb (the Setup spot). `, takesEl),
-    h('div', { class: 'row', style: { alignItems: 'center' } }, estBtn, runBtn, sizeBtn, stopBtn, estEl),
+    h('div', { class: 'row', style: { alignItems: 'center' } }, estBtn, runBtn, sizeBtn, patBtn, stopBtn, estEl),
     pb.el, queueEl, results);
   takes();
   watchQueue();
@@ -176,10 +194,11 @@ export function openReport({ spot, onPick }) {
 
   async function bestSize() {
     if (job) return;
-    const a = args();
+    let best;
+    try { const a = args(); best = addBestSize({ spot: a.spot, flops: a.flops, ...(a.sizes ? { size_menu: a.sizes } : {}) }, pref.more); } catch (e) { toast(e.message, 'error'); return; }
     runBtn.disabled = true; estBtn.disabled = true; sizeBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
     pb.set(0, 'Best size: starting…');
-    job = runJob('postflop_best_size', { spot: a.spot, flops: a.flops, ...(a.sizes ? { size_menu: a.sizes } : {}) }, (p) => pb.set(p.fraction ?? null, p.status || ''));
+    job = runJob('postflop_best_size', best, (p) => pb.set(p.fraction ?? null, p.status || ''));
     try {
       const r = await job.promise;
       const sizes = r.sizes || [];
@@ -267,6 +286,7 @@ export function openReport({ spot, onPick }) {
     const csvBtn = h('button', { type: 'button', class: 'btn sm ghost' }, icon(ICONS.download), h('span', null, 'CSV'));
     csvBtn.addEventListener('click', () => exportCsv(rows, oopKeys, ipKeys, freq));
     clear(results,
+      r.villain_model ? h('p', { class: 'note' }, modelLine(r.villain_model)) : null,
       agg?.in_short ? inShort(agg.in_short, (flop) => { onPick?.(flop); close(); }) : null,
       h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, h('div', null, legend(dOop, 'OOP'), legend(dIp, 'IP after a check')), csvBtn),
       agg ? h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
@@ -352,6 +372,12 @@ function compareTable(a, b) {
     h('div', { class: 'rp-scroll' }, h('table', { class: 'tbl rp-tbl' },
       h('thead', null, h('tr', null, h('th', null, 'Flop'), h('th', { class: 'num' }, 'OOP bets'), h('th', { class: 'num' }, 'other'), h('th', { class: 'num' }, 'pts'), h('th', { class: 'num' }, 'IP bets'), h('th', { class: 'num' }, 'other'), h('th', { class: 'num' }, 'pts'), h('th', { class: 'num', title: 'OOP\'s EV as a share of the pot, other minus this' }, 'OOP EV % pot'))),
       h('tbody', null, rows)))];
+}
+
+/** "IP plays as nit; OOP trusts the read 50%": whose strategy the report's numbers are against. */
+export function modelLine(m) {
+  const other = m.player === 'oop' ? 'IP' : 'OOP';
+  return `${String(m.player).toUpperCase()} plays as ${m.model}; ${other} ${m.trust == null || m.trust >= 1 ? 'takes the read as true' : `trusts the read ${fmt.pct(m.trust)}`}.`;
 }
 
 function textureText(t) {

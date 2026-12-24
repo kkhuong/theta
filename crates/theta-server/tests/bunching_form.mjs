@@ -60,6 +60,7 @@ eq('a fresh form knows', [P.asksFolds(P.freshForm()), P.foldsText(P.freshForm())
 const backForm = (bunching, seats) => P.spotForm(null, P.solveSpotFields({ board: 'Kh7d2c', pot: 550, stack: 1800, oop_range: 'AA', ip_range: 'KK', bets: {}, cap: 2, bunching, seats }, 100).fields);
 const back = (bunching, seats) => P.bunchingArg(backForm(bunching, seats));
 eq('back: marginal', back({ ...folds, method: 'marginal' }), { ...folds, method: 'marginal', by_default: true });
+eq('back: exact by the server itself is On', back({ ...folds, method: 'exact', by_default: true }), { ...folds, method: 'marginal', by_default: true });
 eq('back: separable', back({ ...folds, method: 'separable' }), { ...folds, method: 'separable' });
 eq('back: off', back('none'), 'none');
 eq('back: nobody folded', back('nobody folded'), 'nobody folded');
@@ -83,7 +84,7 @@ eq('badge: marginal', P.bunchingLabel({ run: { bunching: { method: 'marginal', f
 eq('badge: positions missing', P.bunchingLabel({ run: { bunching: { method: 'none', reason: 'who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching' } } }).tip, 'Folded cards random: who folded before the flop is not known: choose the positions');
 { const b = P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['HJ'], warning: 'the cheap method can be off' } } }); eq('badge: narrow folds', [b.label, b.warning, b.tip.split('\n')[0]], ['Bunching, unsure', 'the cheap method can be off', 'the cheap method can be off']); }
 eq('badge: a seat left out', P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['LJ'], left_out: ['HJ'], source: 'default', depth_bb: 40 } } }).tip, 'Folded LJ\nRandom cards HJ\n8-max charts, 40bb');
-eq('badge: separable', P.bunchingLabel({ run: { bunching: { method: 'separable', folded: ['SB'] } } }).label, 'Bunching, separable');
+eq('badge: separable', P.bunchingLabel({ run: { bunching: { method: 'separable', folded: ['SB'] } } }).label, 'Bunching, more exact');
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 // What the form sends, for the Rust side to resolve (bunching_form.rs): name, folded seats expected, request.

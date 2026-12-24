@@ -1,7 +1,7 @@
 // The Postflop form's payout models, bunching and Advanced section on the page (js/payoutform.js, bunchingform.js,
 // advanced.js): the seats, the question about the folds, what is changed and what is greyed out, the solve's "Solved with".
 export async function before() {
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 6, stack: 20, preset: null, bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2, oop: 'AA-TT,AKs-ATs,AKo', ip: 'QQ-88,AQs-ATs,KQs', oopPos: 'BB', ipPos: 'CO', accuracyV: 3 }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 6, stack: 20, preset: null, bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2, oop: 'AA-TT,AKs-ATs,AKo', ip: 'QQ-88,AQs-ATs,KQs', oopPos: 'BB', ipPos: 'CO', accuracyV: 3, posGuess: true }));
   localStorage.setItem('theta.postflop.simView', 'false');
 }
 export default async function (t) {
@@ -42,7 +42,7 @@ export default async function (t) {
   // Solve: the form asks who folded, and solves with it.
   $('.solve-bar .btn.primary').click();
   await t.until(() => $('dialog'), 5000);
-  t.check('asks who folded', /Who folded/.test($('dialog').textContent) && /U8 U7 LJ HJ BTN SB/.test($('dialog').textContent), $('dialog')?.textContent);
+  t.check('asks who folded', /Who folded/.test($('dialog').textContent) && /Folded: HJ BTN SB. 5-handed/.test($('dialog').textContent), $('dialog')?.textContent);
   [...document.querySelectorAll('dialog button')].find((b) => b.textContent === 'Solve with these folds').click();
   await t.until(() => $('.used') || !$('.solve-bar .err').hidden, 30000);
   const used = $('.used')?.textContent || $('.solve-bar .err').textContent;

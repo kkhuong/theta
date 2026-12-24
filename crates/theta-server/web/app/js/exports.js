@@ -300,6 +300,8 @@ export async function handHistories(ctx) {
   const format = select([['tournament', 'Tournament'], ['cash', 'Cash game']], raked ? 'cash' : 'tournament', null, { label: 'History format' });
   const prefix = text('HRC|', { label: 'Player prefix', mono: true });
   const postfix = text('', { label: 'Player postfix', mono: true });
+  const firstHand = num('', { min: 1, step: 1, label: 'First hand number', placeholder: 'from the clock' });
+  const date = text('', { label: 'Date in the headers', mono: true, placeholder: '2026/01/02 03:04:05 UTC' });
   const preview = h('p', { class: 'small muted mono' });
   const drawPreview = () => { preview.textContent = `Players: ${seats.map((s) => `${prefix.value}${s}${postfix.value}`).join(', ')}`; };
   prefix.addEventListener('input', drawPreview);
@@ -315,6 +317,12 @@ export async function handHistories(ctx) {
   const argsOf = (hands) => {
     if (/[\t\n\v\f\r]/.test(prefix.value + postfix.value)) throw new Error('Prefix and postfix must not contain tabs or line breaks.');
     const args = { path: handPathOf(ctx), hands, format: format.value, prefix: prefix.value, postfix: postfix.value };
+    if (firstHand.value !== '') {
+      const x = Number(firstHand.value);
+      if (!Number.isSafeInteger(x) || x < 1) throw new Error('First hand number: a whole number of at least 1, or blank.');
+      args.first_hand = x;
+    }
+    if (date.value.trim()) args.date = date.value.trim();
     if (filter.value === 'before') args.from = nodeRef(ctx.path);
     if (filter.value === 'after') {
       const a = d.acts[Number(actSel.value)];
@@ -335,7 +343,7 @@ export async function handHistories(ctx) {
     body: [h('p', { class: 'small muted' }, 'Hands are dealt and every player follows the solved strategy for his cards; they are written as PokerStars hand histories, text files in a zip.'),
       field('Filter', filter), fAct, field('Board', board.el, fixed ? 'The postflop calculation\'s board; the turn or river can be added.' : 'Optional: every hand gets these cards, the rest is dealt.'),
       h('div', { class: 'grid3' }, field('Total hands', total), field('Hands per file', batch, '500 to 50,000'), field('History format', format)),
-      h('div', { class: 'grid2' }, field('Player prefix', prefix), field('Player postfix', postfix)), preview, out.el, h('div', { class: 'row' }, sample), pb.el, summary],
+      h('div', { class: 'grid2' }, field('Player prefix', prefix), field('Player postfix', postfix)), h('div', { class: 'grid2' }, field('First hand number', firstHand, 'blank: from the clock'), field('Date in the headers', date, 'blank: now')), preview, out.el, h('div', { class: 'row' }, sample), pb.el, summary],
     buttons: [['Close', null], ['Generate', async () => {
       const hands = Number(total.value);
       const size = Number(batch.value);

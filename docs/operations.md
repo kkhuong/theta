@@ -664,6 +664,7 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `iterations` | integer |  | `0` | Deals to sample on top of what the file has. |
 | `threads` | integer |  | `0` | 1 gives a repeatable run, 0 uses every core. |
 | `sampling` | "plain" \| "explore" \| "pruned" |  | `"pruned"` |  |
+| `runouts` | integer |  |  | As for nash: boards each showdown is valued over. The file does not keep it, so a hand solved with another number is sampled on with the default 8 unless it is given again. |
 | `rng_state` | array of integer |  |  |  |
 | `seed` | integer |  | `1` |  |
 | `full` | boolean |  | `false` | As for nash. |
@@ -1409,7 +1410,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `from_gtow` | object |  |  |  |
 | `from_preflop` | object |  |  | The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line). |
 | `reason` | string |  |  | With method none: why it is off, when that was not the user's choice (kept in the spot and shown in the answer). |
-| `by_default` | boolean |  |  | The calling program's default, not the user's choice: off in HRC mode (which promises HRC's numbers). |
+| `by_default` | boolean |  |  | The method is the program's choice, not the user's (theta fills it in where no method is named): 2-way turns and rivers with folds too narrow for marginal are then solved with exact. From a calling program also: off in HRC mode (which promises HRC's numbers). |
 | `read_from` | object |  |  | In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept). |
 | `method` | "marginal" \| "separable" \| "exact" \| "none" |  |  | marginal (default): each hand's own weight, ~1.1x the time per iteration on GPUs and on Apple silicon; on other CPUs 1.35x on flops, 1.8x on turns and 2.2x on rivers (solves without have a faster river walk there), all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, right whatever the folds, 10-100x the time (more with wider ranges), CPU and GPU; none: off. Multiway is always marginal. |
 | `counting` | any |  |  | "auto" (default: exact up to 3 folded players, sampled deals beyond: 500,000 for marginal, 4 M for separable and multiway), "exact" (exact groups of 3, independent of each other), {"groups": 1..3} or {"samples": n}. |

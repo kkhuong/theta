@@ -80,10 +80,10 @@ export function multiwayPage() {
     const rows = f.players.map((p, i) => h('div', { class: 'mw-player', 'data-arg': 'players' },
       h('div', { class: 'row' },
         field(['Acts first', 'Second', 'Third', 'Fourth'][i], select(POSITIONS.map((x) => [x, x]), p.pos, (v) => { movePlayer(p, v); }, { label: `Position of player ${i + 1}` })),
-        tournament ? null : field('Stack behind (bb)', num(p.stack, { min: 0, step: 0.5, label: `Stack of the ${p.pos}`, onInput: (v) => { p.stack = v; save(); } })),
+        tournament ? null : field('Stack behind (bb)', num(p.stack, { min: 0, step: 0.5, label: `Stack of the ${p.pos}`, onInput: (v) => { change(() => { p.stack = v; }); } })),
         tournament ? field('Put in before (bb)', num(p.put, { min: 0, step: 0.5, label: `Put in before the flop by the ${p.pos}`, placeholder: fmt.num(Number(f.pot) / f.players.length, 2), title: 'For bounties and the next hands: the stack at the start of the hand. Blank: an equal share of the pot', onInput: (v) => { p.put = v ?? ''; save(); } })) : null),
       rangeInput(p, 'range', p.pos, save, (src) => { takeRange(f, p, src); redraw(); })));
-    const count = select([[3, '3 players'], [4, '4 players (much slower)']], f.players.length, (v) => {
+    const count = select([[3, '3 players'], [4, '4 players']], f.players.length, (v) => {
       if (Number(v) === 4 && f.players.length === 3) {
         const free = POSITIONS.find((x) => !f.live.includes(x) && seatOf(x, isTournament(f) ? numbersIn(f.table).length : 8, f.deadSb) >= 0);
         f.players.push({ ...structuredClone(f.players.at(-1)), pos: free, put: '' });
@@ -92,7 +92,8 @@ export function multiwayPage() {
       movePositions(f);
       redraw();
     }, { label: 'Players in the pot' });
-    return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Players in the pot', count), rows);
+    return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Players in the pot', count),
+      f.players.length === 4 ? h('p', { class: 'small muted' }, 'Four players: much slower than three.') : null, rows);
   }
   /** Another position for a player: two that would share one swap. The table's stacks stay with the seats. */
   function movePlayer(p, pos) {
@@ -121,14 +122,29 @@ export function multiwayPage() {
       h('span', { class: 'small mono', style: { flex: 1 } }, `${l.player} ${l.line ? `after ${l.line}` : 'first decision'}`), button('Remove', () => { f.locks.splice(i, 1); redraw(); }, { kind: 'ghost sm' }))));
   }
 
+  /** The pot or the stacks change: the charts' depth goes along (postflopform.js). */
+  function change(edit) {
+    edit();
+    save();
+    drawBunching();
+  }
+  // Drawn again on its own, so the field being typed in keeps the focus.
+  let bunchEl = null;
+  function drawBunching() {
+    const next = bunchingSection({ f, save, redraw, multiway: true });
+    if (bunchEl?.isConnected) bunchEl.replaceWith(next);
+    bunchEl = next;
+    return next;
+  }
+
   function drawForm() {
     clear(formBody, h('div', { 'data-arg': 'board' }, boardPicker(f, save)), playersSection(),
-      h('div', { class: 'sec', 'data-arg': 'pot' }, field('Pot (bb)', num(f.pot, { min: 0, step: 0.5, label: 'Pot', onInput: (v) => { f.pot = v; save(); } }))),
-      bunchingSection({ f, save, redraw, multiway: true }), sizesSection(), locksSection(),
+      h('div', { class: 'sec', 'data-arg': 'pot' }, field('Pot (bb)', num(f.pot, { min: 0, step: 0.5, label: 'Pot', onInput: (v) => { change(() => { f.pot = v; }); } }))),
+      drawBunching(), sizesSection(), locksSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
         h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } })), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
-        payoutSection({ f, save: () => { M.settle(f); save(); }, redraw, models: M.MODELS, target: false })),
+        payoutSection({ f, save: () => change(() => M.settle(f)), redraw, models: M.MODELS, target: false })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'How much any one player could still gain by changing alone' }, 'Accuracy'),
         h('div', { class: 'grid3' }, field('% of pot', num(f.accuracy, { min: 0.001, step: 0.1, placeholder: isTournament(f) ? 'not used' : '0.3', disabled: isTournament(f), label: 'Accuracy', onInput: (v) => { f.accuracy = v ?? ''; save(); } }), isTournament(f) ? 'tournament payouts: all iterations are run' : null),
           field('Max iterations', num(f.iterations, { min: 1, step: 100, placeholder: '1000', label: 'Max iterations', onInput: (v) => { f.iterations = v ?? ''; save(); } })),
@@ -235,7 +251,29 @@ export function multiwayPage() {
         h('li', null, 'One bet size a street keeps the tree small. A river takes a second, a turn seconds to minutes, a flop minutes to hours.'), h('li', null, 'Solve. The result opens on the Sims screen.'))));
       return;
     }
-    clear(middle, h('div', { class: 'empty' }, h('h3', null, 'Solved'), usedList(used(), true), h('p', null, button('Sims screen', () => showSims(), { kind: 'primary' }))));
+    clear(middle, h('div', { class: 'empty' }, h('h3', null, 'Solved'), usedList(used(), true), h('p', { class: 'row' }, button('Sims screen', () => showSims(), { kind: 'primary' }), button('Solve further…', () => further(), { title: 'More iterations on this solution, or a lower target' }))));
+  }
+
+  /** More iterations on the solved spot: the saved game goes on (postflop_load_multiway). */
+  async function further() {
+    if (!solved || job) return;
+    const its = num(300, { min: 1, step: 100, label: 'More iterations' });
+    const target = num('', { min: 0.01, step: 0.1, label: 'Target', placeholder: 'as before' });
+    const ok = await dialog({ title: 'Solve further', body: h('div', { class: 'grid2' }, field('More iterations, at most', its), field('Stop at (% of the pot)', target)), buttons: [['Cancel', null], ['Solve', true, 'primary']] });
+    if (!ok) return;
+    const old = solved;
+    let ask;
+    try { ask = M.furtherArgs(old.file, its.value, target.value); } catch (e) { toast(e.message, 'error'); return; }
+    busy(true);
+    pb.set(null, 'Reading the solution…');
+    try {
+      const file = joinPath((await fs.info()).work, `3way-${Date.now()}.theta`);
+      job = runJob('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file }, (p) => pb.set(p.fraction ?? null, p.status || (p.iterations != null ? `${fmt.num(p.iterations, 0)} it` : '')));
+      const r = await job.promise;
+      forget();
+      open(r, old.args, file, old.question);
+      if (!old.question) solved.work = true;
+    } catch (e) { formError(e); } finally { job = null; busy(false); }
   }
 
   // ---------- reading decisions from the file ----------
@@ -299,7 +337,7 @@ export function multiwayPage() {
   /** Every player at this decision: what is left, the range that is here, the EV; and what he could gain alone. */
   function playersPanel(n, ev) {
     const { result: r, ctx } = solved;
-    return h('div', null, h('div', { class: 'sm-ph' }, h('h2', null, 'Players'), h('span', { class: 'sm-psub' }, 'EV from here on')),
+    return h('div', null, h('div', { class: 'sm-ph' }, h('h2', null, 'Players'), h('span', { class: 'sm-psub' }, 'EV since the first decision')),
       h('table', { class: 'sm-tbl' }, h('thead', null, h('tr', null, ['Player', 'Behind', 'Combos', 'EV', 'Gain'].map((t, i) => h('th', { title: i === 4 ? 'At the first decision: what this player would win by changing alone, the others as solved' : null }, t)))),
         h('tbody', null, ctx.players.map((p, i) => {
           const v = n.values[`p${i}`];

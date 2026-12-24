@@ -17,7 +17,8 @@ export function menuOf(bet, raise, what) {
   const num = (x) => { const v = Number(x); if (!(v > 0)) throw Object.assign(new Error(`${what}: "${x}" is no size: % of the pot, or "a" for all-in.`), { arg: 'bets' }); return v; };
   return { bet: parts[0].filter((x) => x !== 'a').map(num), raise: parts[1].filter((x) => x !== 'a').map(num), allin: parts.some((p) => p.includes('a')) };
 }
-export const menuText = (m) => [[...(m?.bet || []), ...(m?.allin === false ? [] : ['a'])].join(','), [...(m?.raise || []), ...(m?.allin === false ? [] : ['a'])].join(',')];
+/** The reverse; a menu that does not say all-in has none, as the solver reads it. */
+export const menuText = (m) => [m?.bet, m?.raise].map((x) => [].concat(x ?? [], m?.allin ? ['a'] : []).join(','));
 
 export const MULTIWAY_SETTINGS = [
   { key: 'ownSizes', arg: 'players.bets', group: 'tree', label: 'Sizes of one player', kind: 'grid', def: '',
@@ -40,10 +41,10 @@ export const MULTIWAY_SETTINGS = [
       (args.players || []).forEach((p, i) => { for (const [street, m] of Object.entries(p.bets || {})) { const [b, r] = menuText(m); (out[`${i}bet`] ??= {})[street] = b; (out[`${i}raise`] ??= {})[street] = r; } });
       return out;
     } },
-  { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in when little is left', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
+  { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in if less than this stays behind', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
     help: 'A bet that leaves less than this behind is all-in instead. Makes the tree smaller' },
   { key: 'maxBet', arg: 'caps.max_bet', group: 'tree', label: 'Max bet', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'none', help: 'Live cap on one bet or raise' },
-  { key: 'maxBetTotal', arg: 'caps.max_bet_total', group: 'tree', label: 'Most in a street', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'no cap', help: 'Live cap: the most one player can put in on a street' },
+  { key: 'maxBetTotal', arg: 'caps.max_bet_total', group: 'tree', label: 'Most per player on a street', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'no cap', help: 'Live cap: the most one player can put in on a street' },
   { key: 'maxRaises', arg: 'caps.max_raises_per_street', group: 'tree', label: 'Raises a street', kind: 'num', def: '', min: 0, max: 20, int: true, defText: () => 'none', help: 'After the first bet; fewer make the tree smaller' },
   { key: 'increment', arg: 'caps.bet_increment', group: 'tree', label: 'Bet step', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'any size', help: 'Bets are multiples of this' },
   { key: 'minBet', arg: 'caps.min_bet', group: 'tree', label: 'Min bet', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'none', help: 'The smallest bet and raise' },
@@ -66,6 +67,6 @@ export const MULTIWAY_SETTINGS = [
     options: [['dcfr', 'DCFR'], ['dcfr-pf', 'DCFR, postflop-solver\'s'], ['cfr+', 'CFR+'], ['dcfr+', 'DCFR+'], ['pcfr+', 'PCFR+'], ['sapcfr+', 'SAPCFR+'], ['apcfr+', 'APCFR+'], ['apdcfr+', 'APDCFR+'], ['linear', 'Linear'], ['vanilla', 'CFR'], ['mccfr', 'Sampled deals (MCCFR)', 'Deals cards at random: starts on trees too big for the others, never as accurate']],
     help: 'How iterations are weighted. The default was the fastest measured' },
   { key: 'samples', arg: 'mccfr_samples', group: 'how', label: 'Deals an iteration', kind: 'num', def: '', min: 100, max: 1e8, int: true, how: true, defText: () => '10,000', off: (f) => (f.algorithm !== 'mccfr' ? 'only with sampled deals' : ''), help: 'Per player; more are slower and steadier' },
-  { key: 'isomorphic', arg: 'isomorphism', group: 'how', label: 'Equal suits once', kind: 'select', def: 'on', how: true, options: onOff('On', 'Off'), ...bool('isomorphism'),
+  { key: 'isomorphic', arg: 'isomorphism', group: 'how', label: 'Merge equal suits', kind: 'select', def: 'on', how: true, options: onOff('On', 'Off'), ...bool('isomorphism'),
     off: (f) => (cards(f) === 5 ? 'a river has no cards to come' : f.locks?.length ? 'nodelocks need every card' : sampled(f)), help: 'Cards that differ only by suit are solved once. Off: the same answer, more memory' },
 ];

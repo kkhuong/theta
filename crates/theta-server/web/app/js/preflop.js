@@ -21,6 +21,10 @@ import { seatLabels } from './spot.js';
 import { createSpotForm } from './spotform.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import * as solver from './solve.js';
+import { notSampledOn } from './preflopsettings.js';
+import { showArg } from './advanced.js';
+import { usedPreflop } from './usedmodel.js';
+import { showUsedRows } from './usedsettings.js';
 import { decorate } from './actions.js';
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, combosIn, rangeText, expandClasses } from './range.js';
@@ -99,7 +103,9 @@ export function preflopPage() {
   // Exact after a Fast answer: the same spot solved again in Default mode (settings.js studyMode).
   const exactBtn = button('Exact', () => { const run = solver.current; if (run) solver.solve({ ...run.spot, mode: 'default' }); }, { kind: 'sm', title: 'Solve this hand again in Default mode (the full iterations or samples)' });
   exactBtn.hidden = true;
-  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, exactBtn), staleEl);
+  const usedBtn = button('Solved with', () => { const x = solver.solvedWith(last?.result); if (x) showUsedRows(usedPreflop(x)); }, { kind: 'ghost sm', title: 'Engine, accuracy, payouts, bunching, device and the changed settings of the hand on screen' });
+  usedBtn.hidden = true;
+  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, usedBtn, exactBtn), staleEl);
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved hand: theta (.theta), HRC (.hrcz, .hrcv) or a hand config (.json); a postflop tree opens on the Postflop page (⌘/Ctrl+O)', onclick: () => openSaved() }, 'Open…'),
@@ -141,6 +147,7 @@ export function preflopPage() {
     } catch (e) {
       formErr.textContent = e.message;
       formErr.hidden = false;
+      if (e.arg) showArg(e.arg);
     }
   }
 
@@ -182,8 +189,9 @@ export function preflopPage() {
   async function runOptions() {
     const run = solver.current;
     if (!run || solver.busy()) return;
+    if (notSampledOn(run.spot.args)) { toast(notSampledOn(run.spot.args)); return; }
     if (run.spot.engine === 'monte_carlo') {
-      const o = { samples: 10_000_000, custom: '', targetCi: '', reset: 'none', sampling: 'pruned', ...store.get('preflop.runOpts', {}) };
+      const o = { samples: 10_000_000, custom: '', targetCi: '', reset: 'none', ...store.get('preflop.runOpts', {}), sampling: run.spot.args.sampling || 'pruned' };
       const samplesSel = select([[2_000_000, '+2 million'], [10_000_000, '+10 million'], [50_000_000, '+50 million'], [0, 'Other…']], o.samples, null, { label: 'Samples' });
       const custom = num(o.custom, { min: 1000, step: 1000, label: 'Samples (other)' });
       const ci = num(o.targetCi, { min: 0, step: 0.1, label: 'Target CI' });
@@ -210,7 +218,7 @@ export function preflopPage() {
       solver.cont(samples, Number(ci.value) > 0 ? Number(ci.value) : null, { reset: reset.value, sampling: sampling.value });
       return;
     }
-    const o = { iterations: 300, algorithm: 'fictitious_play', seed: 1, ...store.get('preflop.enumOpts', {}) };
+    const o = { iterations: 300, ...store.get('preflop.enumOpts', {}), algorithm: run.spot.args.algorithm || 'fictitious_play', seed: run.spot.args.seed ?? 1 };
     let how = 'continue';
     const its = num(o.iterations, { min: 1, step: 50, label: 'Iterations' });
     const alg = select([['fictitious_play', 'Fictitious play (HRC)'], ['cfr_plus', 'CFR+']], o.algorithm, null, { label: 'Algorithm' });
@@ -290,11 +298,12 @@ export function preflopPage() {
     clear(sideBody, h('p', { class: 'muted small' }, 'The hand you hover, the players\' ranges and node locks show here once a spot is solved.'));
     convEl.textContent = '';
     optsBtn.hidden = true;
+    usedBtn.hidden = true;
   }
 
   function progressText(run) {
     const p = run.progress;
-    if (run.state === 'starting' || run.state === 'building') return { f: null, t: run.loading ? 'Reading the hand…' : 'Building the tree…' };
+    if (run.state === 'starting' || run.state === 'building') return { f: null, t: run.loading ? 'Reading the hand…' : run.valuing ? 'Solving, with the values of the flops…' : 'Building the tree…' };
     if (!p) return { f: null, t: 'Solving…' };
     const total = run.stopAt || p.total;
     const f = p.fraction ?? (total ? (p.deals ?? p.iterations ?? 0) / total : null);
@@ -340,6 +349,7 @@ export function preflopPage() {
     stopBtn.hidden = !busy;
     pb.el.hidden = !busy;
     optsBtn.hidden = busy || !run || (!run.session && !run.file);
+    usedBtn.hidden = optsBtn.hidden || !last;
     if (!busy) planEl.hidden = true;
     if (busy) {
       const { f, t } = progressText(run);

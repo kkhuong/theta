@@ -10,7 +10,7 @@ equity.hero	app	postflop.js
 equity.villain	app	equitytool.js
 equity.third	app	equitytool.js
 equity.by_hand	app	equitytool.js
-icm	app	autosizingmodel.js#icm
+icm	app	icm.js
 icm.stacks	app	postflopform.js
 icm.payouts	app	icm.js
 eval	out	hand strength as a number: the hand categories and the equity tool show it
@@ -26,14 +26,14 @@ nash.splash	app	spot.js
 nash.skip_sb	app	spot.js
 nash.moving_button	app	spot.js
 nash.equity	app	spot.js
-nash.equity.model	part	spot.js | chip EV, ICM, tournament ICM and FGS: no satellite model of its own (flat prizes stand in), no continuation
+nash.equity.model	app	spot.js
 nash.equity.rake	app	spotform.js
 nash.equity.rake.fraction	app	cash.js
 nash.equity.rake.cap	app	spot.js
 nash.equity.rake.type	app	spot.js
-nash.equity.seats	todo	satellite with bubble cash or a target stack (milestone)
-nash.equity.seat_value	todo	satellite with bubble cash or a target stack (milestone)
-nash.equity.extra	todo	satellite with bubble cash or a target stack (milestone)
+nash.equity.seats	app	spot.js
+nash.equity.seat_value	app	spot.js
+nash.equity.extra	app	spot.js
 nash.equity.other_stacks	app	spot.js
 nash.equity.bounty	app	spot.js
 nash.equity.bounty.type	app	spot.js
@@ -41,13 +41,13 @@ nash.equity.bounty.amount	app	spot.js
 nash.equity.bounty.bounties	app	spot.js
 nash.equity.bounty.factor	app	spot.js
 nash.equity.other_bounty	app	spot.js
-nash.equity.milestone	todo	satellite with bubble cash or a target stack (milestone)
-nash.equity.milestone.*	todo	satellite with bubble cash or a target stack (milestone)
+nash.equity.milestone	app	spot.js
+nash.equity.milestone.target	app	spot.js
 nash.equity.payouts	app	spot.js
-nash.equity.method	todo	how the tournament ICM is computed
-nash.equity.players	todo	the continuation model
-nash.equity.steps	todo	the continuation model
-nash.equity.max_active	todo	the continuation model
+nash.equity.method	app	preflopsettings.js
+nash.equity.players	out	the continuation model is not taken further (the owner's decision, 2026-12-24): its own numbers are only kept from an opened spot; FGS suits most tables
+nash.equity.steps	out	the continuation model is not taken further (the owner's decision, 2026-12-24): its own numbers are only kept from an opened spot; FGS suits most tables
+nash.equity.max_active	out	the continuation model is not taken further (the owner's decision, 2026-12-24): its own numbers are only kept from an opened spot; FGS suits most tables
 nash.equity.depth	app	spot.js
 nash.equity.depth_3way	app	spot.js
 nash.equity.depth_rules	app	spot.js
@@ -61,12 +61,12 @@ nash.tree.type	app	spot.js
 nash.tree.source	app	treeform.js
 nash.tree.settings	app	spot.js
 nash.tree.max_bet	app	spot.js
-nash.tree.max_bet_total	todo	most a player may put in on a street (live caps)
+nash.tree.max_bet_total	app	preflopsettings.js#max_bet_total
 nash.tree.max_raises_per_street	app	spot.js
 nash.tree.bet_increment	app	spot.js
 nash.tree.min_bet	app	spot.js
 nash.tree.postflop_max_bet	app	spot.js
-nash.tree.postflop_max_bet_total	todo	most a player may put in on a street (live caps)
+nash.tree.postflop_max_bet_total	app	preflopsettings.js
 nash.tree.postflop_max_raises_per_street	app	spot.js
 nash.tree.postflop_bet_increment	app	spot.js
 nash.tree.postflop_min_bet	app	spot.js
@@ -110,7 +110,7 @@ nash.postflop.postflop_allow_donk_prev_aggression	app	treeform.js
 nash.postflop.postflop_add_allin_spr	app	cash.js
 nash.postflop.postflop_max_bets_per_street	app	treeform.js
 nash.postflop.postflop_max_bet	app	spot.js
-nash.postflop.postflop_max_bet_total	todo	most a player may put in on a street (live caps)
+nash.postflop.postflop_max_bet_total	app	preflopsettings.js
 nash.postflop.postflop_max_raises_per_street	app	spot.js
 nash.postflop.postflop_bet_increment	app	spot.js
 nash.postflop.postflop_min_bet	app	spot.js
@@ -127,24 +127,30 @@ nash.postflop.postflop_river_donk	app	treeform.js#postflop_allow_donk
 nash.postflop.postflop_low_spr_threshold	app	treeform.js#postflop_allow_donk
 nash.postflop.postflop_low_spr_bet	app	treeform.js#postflop_allow_donk
 nash.postflop.postflop_low_spr_raise	app	treeform.js#postflop_allow_donk
-nash.postflop.flops	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.rounds	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.round_iterations	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.bets	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.bets.*	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.target_pct	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.max_iterations	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.min_frequency	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.floor	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.max_spots	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.damping	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.smooth	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.average	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.three_way	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.tournament	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.nodelocks_in_rounds	todo	preflop with exact postflop values (realization, leaf net)
+nash.postflop.flops	app	preflopsettings.js
+nash.postflop.rounds	app	preflopsettings.js#rounds
+nash.postflop.round_iterations	app	preflopsettings.js#round_iterations
+nash.postflop.bets	app	preflopsettings.js#bets
+nash.postflop.bets.flop	app	preflopsettings.js
+nash.postflop.bets.turn	app	preflopsettings.js
+nash.postflop.bets.river	app	preflopsettings.js
+nash.postflop.bets.raise	app	preflopsettings.js
+nash.postflop.bets.donk	app	preflopsettings.js
+nash.postflop.bets.allin	app	preflopsettings.js
+nash.postflop.bets.cap	app	preflopsettings.js#cap
+nash.postflop.target_pct	app	preflopsettings.js#target_pct
+nash.postflop.max_iterations	app	preflopsettings.js#max_iterations
+nash.postflop.min_frequency	app	preflopsettings.js#min_frequency
+nash.postflop.floor	app	preflopsettings.js#floor
+nash.postflop.max_spots	app	preflopsettings.js#max_spots
+nash.postflop.damping	app	preflopsettings.js#damping
+nash.postflop.smooth	app	preflopsettings.js#smooth
+nash.postflop.average	app	preflopsettings.js
+nash.postflop.three_way	app	preflopsettings.js
+nash.postflop.tournament	app	preflopsettings.js
+nash.postflop.nodelocks_in_rounds	out	the app nodelocks the solved hand, and one with flop values cannot be sampled on
 nash.postflop.cache_dir	out	the solves of the flops are kept in the theta folder
-nash.postflop.icm	todo	preflop with exact postflop values (realization, leaf net)
+nash.postflop.icm	app	preflopsettings.js
 nash.locks	out	nodelocks are set on the solved hand, as steps
 nash.locks[].*	out	nodelocks are set on the solved hand, as steps
 nash.models	app	preflop.js
@@ -152,20 +158,20 @@ nash.models.seats	app	spot.js
 nash.models.hero	app	preflop.js
 nash.models.trust	app	preflop.js
 nash.models.dir	out	the models folder is fixed in the app
-nash.models.equilibrium_iterations	todo	iterations of the solve that ranks the hands of a player model
+nash.models.equilibrium_iterations	app	models.js
 nash.lock_after	out	nodelocks are set on the solved hand, as steps
 nash.engine	app	spot.js
 nash.iterations	app	spot.js
 nash.threads	app	solve.js
-nash.memory_mb	todo	memory limit of a Monte Carlo tree
-nash.sampling	part	preflop.js#sampling | only in Run options after a solve, not in the setup
-nash.runouts	todo	Monte Carlo: boards per showdown
+nash.memory_mb	app	preflopsettings.js
+nash.sampling	app	preflopsettings.js
+nash.runouts	app	preflopsettings.js
 nash.rng_state	out	only to repeat a run bit for bit
-nash.algorithm	part	preflop.js#algorithm | only in Run options after a solve, not in the setup
-nash.seed	part	preflop.js#seed | only in Run options, for CFR+
-nash.device	todo	CPU or GPU
+nash.algorithm	app	preflopsettings.js
+nash.seed	app	preflopsettings.js
+nash.device	app	preflopsettings.js
 nash.max_active	app	spot.js
-nash.bunching	todo	bunching of the enumerated engine
+nash.bunching	app	preflopsettings.js
 nash.check_nodes	app	spot.js
 nash.abstraction	app	spot.js
 nash.frequency_locks	out	nodelocks are set on the solved hand, as steps
@@ -255,12 +261,12 @@ nash.plots	app	handtools.js
 nash.plots[].type	app	spot.js
 nash.plots[].node	app	solve.js
 nash.plots[].action	app	solve.js
-nash.plots[].response_node	todo	plots against another node of the tree
-nash.plots[].response_action	todo	plots against another node of the tree
-nash.plots[].equity_node	todo	plots against another node of the tree
-nash.plots[].equity_action	todo	plots against another node of the tree
+nash.plots[].response_node	app	plots.js
+nash.plots[].response_action	app	plots.js
+nash.plots[].equity_node	app	plots.js
+nash.plots[].equity_action	app	plots.js
 nash.plots[].hands	app	solve.js
-nash.cache	todo	answer from the solve cache, or solve again
+nash.cache	out	the app solves in live hands, which never answer from the solve cache
 nash.mode	app	solve.js
 convert	app	solve.js#convert
 convert.input	app	solve.js
@@ -273,8 +279,9 @@ load.path	app	handkit.js
 load.iterations	app	solve.js
 load.threads	app	solve.js
 load.sampling	app	solve.js
+load.runouts	app	solve.js
 load.rng_state	out	only to repeat a run bit for bit
-load.seed	out	only to repeat a run bit for bit
+load.seed	app	solve.js
 load.full	out	for scripts: the app asks for the decision on screen
 load.save	app	handtools.js
 load.raw	out	for scripts: the app asks for the decision on screen
@@ -387,9 +394,9 @@ hand_histories.output	app	exports.js
 hand_histories.seed	out	only to repeat a run bit for bit
 hand_histories.threads	out	Settings has the thread count for every run
 hand_histories.rng_state	out	only to repeat a run bit for bit
-hand_histories.first_hand	todo	first hand number and date of the written hands
+hand_histories.first_hand	app	exports.js
 hand_histories.tournament	app	exports.js
-hand_histories.date	todo	first hand number and date of the written hands
+hand_histories.date	app	exports.js
 hand_histories.from	app	exports.js
 hand_histories.board	app	exports.js
 pio_export	app	solve.js#pio_export
@@ -467,7 +474,11 @@ postflop_solve.pot	app	postflop.js
 postflop_solve.stack	app	postflop.js
 postflop_solve.oop_range	app	postflop.js
 postflop_solve.oop_range.gtow	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
-postflop_solve.oop_range.gtow.*	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
+postflop_solve.oop_range.gtow.actor	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
+postflop_solve.oop_range.gtow.combos	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
+postflop_solve.oop_range.gtow.file	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
+postflop_solve.oop_range.gtow.line	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
+postflop_solve.oop_range.gtow.text	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
 postflop_solve.oop_range.combos	out	the form sends range text with every combo
 postflop_solve.ip_range	app	postflop.js
 postflop_solve.bets	app	postflop.js
@@ -518,6 +529,7 @@ postflop_solve.bunching.folded	app	postflopform.js
 postflop_solve.bunching.folded[].seat	app	postflopform.js#lineFolds
 postflop_solve.bunching.folded[].range	app	postflopform.js#lineFolds
 postflop_solve.bunching.default	app	postflopform.js
+postflop_solve.bunching.default=8max	out	the forms send the seats, and the server takes these charts
 postflop_solve.bunching.players	out	the form sends seats.players; a hand's own line keeps its players
 postflop_solve.bunching.raiser	out	a hand's line (My Hands), kept when it is opened; typed spots say it with seats
 postflop_solve.bunching.limped	out	a hand's line (My Hands), kept when it is opened; typed spots say it with seats
@@ -538,7 +550,7 @@ postflop_solve.gpu_share	app	postflopsettings.js
 postflop_solve.cash	app	postflopform.js#cashGame
 postflop_solve.accuracy	app	postflop.js
 postflop_solve.max_iterations	app	postflop.js
-postflop_solve.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_solve.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_solve.check_timing	out	the check interval changes only the speed of the solve; the server picks it
 postflop_solve.threads	app	postflop.js
 postflop_solve.memory_mb	app	postflopsettings.js
@@ -555,7 +567,9 @@ postflop_solve.hands	out	the grid asks postflop_node for the hands
 postflop_solve.equity	app	payouts.js
 postflop_solve.equity.model	app	payouts.js
 postflop_solve.equity.rake	out	the rake fields send the same as rake
-postflop_solve.equity.rake.*	out	the rake fields send the same as rake
+postflop_solve.equity.rake.cap	out	the rake fields send the same as rake
+postflop_solve.equity.rake.fraction	out	the rake fields send the same as rake
+postflop_solve.equity.rake.type	out	the rake fields send the same as rake
 postflop_solve.equity.seats	app	payouts.js
 postflop_solve.equity.seat_value	app	payouts.js
 postflop_solve.equity.extra	app	payouts.js
@@ -588,7 +602,9 @@ postflop_solve.save_precision	out	Save writes the file, with its precision (post
 postflop_solve.spike_guard	app	postflopsettings.js
 postflop_solve.spike_grace	app	postflopsettings.js
 postflop_solve.settle	app	postflopsettings.js
-postflop_solve.settle.*	out	the window of the check, for experiments: the band, the floor and the first iteration are there
+postflop_solve.settle.checks	out	the window of the check, for experiments: the band, the floor and the first iteration are there
+postflop_solve.settle.smooth	out	the window of the check, for experiments: the band, the floor and the first iteration are there
+postflop_solve.settle.span	out	the window of the check, for experiments: the band, the floor and the first iteration are there
 postflop_solve.cache	app	postflopsettings.js
 postflop_solve.allin_commit.flop	app	postflopsettings.js#allin_commit
 postflop_solve.allin_commit.turn	app	postflopsettings.js#allin_commit
@@ -652,7 +668,7 @@ postflop_lock.partial	app	nodelock.js
 postflop_lock.unlock	app	postflop.js
 postflop_lock.accuracy	app	postflop.js
 postflop_lock.max_iterations	app	postflop.js
-postflop_lock.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_lock.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_lock.hands	app	postflop.js
 postflop_lock.freeze_line	app	postflop.js
 postflop_lock.earlier	app	postflop.js
@@ -664,8 +680,12 @@ postflop_lock.fit	app	postflop.js
 postflop_locks	app	nodelock.js#postflop_locks
 postflop_locks.handle	app	nodelock.js
 postflop_locks.combos	out	the chips name the nodelock; its decision shows the hands
-postflop_incentives	todo	a bonus per action at a decision, without a nodelock
-postflop_incentives.*	todo	a bonus per action at a decision, without a nodelock
+postflop_incentives	app	incentives.js
+postflop_incentives.handle	app	incentives.js
+postflop_incentives.line	app	incentives.js
+postflop_incentives.incentives	app	incentives.js
+postflop_incentives.all_runouts	app	incentives.js
+postflop_incentives.clear	app	incentives.js
 postflop_save	app	postflop.js#postflop_save
 postflop_save.handle	app	postflop.js
 postflop_save.save	app	postflop.js
@@ -673,7 +693,7 @@ postflop_save.precision	app	postflop.js
 postflop_load	app	postflop.js#postflop_load
 postflop_load.file	app	postflop.js
 postflop_load.handle	out	the page keeps one open spot
-postflop_load.resolve	todo	solve a rounded file again for the exact tree
+postflop_load.resolve	out	Re-solve on the opened spot goes on to the accuracy, also from a rounded file
 postflop_load.hands	out	the grid asks postflop_node for the hands
 postflop_close	app	postflop.js#postflop_close
 postflop_close.handle	app	postflop.js
@@ -722,9 +742,9 @@ postflop_load_multiway.hand_evs	app	multiway.js
 postflop_load_multiway.detail_depth	app	multiway.js
 postflop_load_multiway.save	app	multiway.js
 postflop_load_multiway.save_precision	app	multiway.js
-postflop_load_multiway.iterations	todo	solve a saved 3-way spot further
-postflop_load_multiway.target_exploitability	todo	solve a saved 3-way spot further
-postflop_load_multiway.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_load_multiway.iterations	app	multiwaymodel.js
+postflop_load_multiway.target_exploitability	app	multiwaymodel.js
+postflop_load_multiway.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_load_multiway.threads	out	reading a decision is quick
 postflop_load_multiway.memory_limit_mb	out	the file was solved on this computer or is refused by the server
 gtow_range	app	rangeviewer.js#gtow_range
@@ -827,6 +847,7 @@ library_spots.stage	out	the page filters the list it has
 library_spots.players	app	simslibrary.js
 library_spots.depth	app	simslibrary.js
 library_spots.kind	app	simslibrary.js
+library_spots.kind=vs_5bet	out	no library spot of the app faces a 5-bet
 library_spots.sources	app	simslibrary.js
 library_spots.favourites_only	out	the page filters the list it has
 library_spots.on_disk_only	out	the page filters the list it has
@@ -850,7 +871,7 @@ postflop_study.handle	app	simspost.js
 postflop_study.file	out	the page studies the open spot
 postflop_study.line	app	simspost.js
 postflop_study.buckets	app	nodelock.js
-postflop_study.nut_equity	todo	what counts as the nuts, and how fine the equity curve is
+postflop_study.nut_equity	app	study.js
 postflop_study.curve	out	100 points are enough for the screen
 postflop_quiz	out	the quiz deals and grades from the node on screen (quiz.js words: study.js)
 postflop_quiz.*	out	the quiz deals and grades from the node on screen (quiz.js words: study.js)
@@ -859,16 +880,20 @@ postflop_report.spot	app	report.js
 postflop_report.flops	app	report.js
 postflop_report.limit	out	the flop set says how many
 postflop_report.estimate_only	app	report.js
-postflop_report.refresh	todo	solve again instead of the saved answer
+postflop_report.refresh	app	reportsettings.js
 postflop_report.why	app	report.js
 postflop_report.threads	out	Settings has the thread count for every run
-postflop_report.device	todo	report on the GPU, or CPU and GPU together
-postflop_report.villain_model	todo	report against a player model, with trust
-postflop_report.villain_model.*	todo	report against a player model, with trust
-postflop_report.lead_raise	todo	IP's raise against a flop lead
+postflop_report.device	app	reportsettings.js#device
+postflop_report.villain_model	app	reportsettings.js#villain_model
+postflop_report.villain_model.model	app	reportsettings.js#model
+postflop_report.villain_model.player	app	reportsettings.js#player
+postflop_report.villain_model.aggressor	app	reportsettings.js#aggressor
+postflop_report.villain_model.trust	app	reportsettings.js#trust
+postflop_report.villain_model.dir	out	the models folder is fixed in the app
+postflop_report.lead_raise	app	reportsettings.js
 postflop_report.standard_sizes	out	the tree choice sends sizes
 postflop_report.sizes	app	report.js
-postflop_report.cache	todo	solve again instead of the saved answer
+postflop_report.cache	app	reportsettings.js
 my_hands	app	myhands.js#my_hands
 my_hands.text	app	myhands.js
 my_hands.path	app	main.js
@@ -876,12 +901,12 @@ my_hands.payouts	app	myhands.js
 my_hands.max_push_bb	app	myhands.js
 my_hands.postflop	app	myhands.js
 my_hands.max_postflop	app	myhands.js
-my_hands.accuracy	todo	accuracy and iterations of the postflop solves
-my_hands.max_iterations	todo	accuracy and iterations of the postflop solves
-my_hands.ranges	todo	the flop ranges assumed for each role
+my_hands.accuracy	app	pagesettings.js#accuracy
+my_hands.max_iterations	app	pagesettings.js#max_iterations
+my_hands.ranges	app	pagesettings.js
 my_hands.threads	out	Settings has the thread count for every run
-my_hands.bunching	todo	the folds of the hand, or none
-my_hands.why	todo	grade without the explanations (faster)
+my_hands.bunching	app	pagesettings.js#bunching
+my_hands.why	app	pagesettings.js#why
 my_hands.postflop_icm	app	myhands.js
 practice_round	app	practice.js#practice_round
 practice_round.review	app	practice.js
@@ -890,7 +915,7 @@ practice_round.leak	app	practice.js
 practice_round.hands	app	practice.js
 practice_round.mix_right	app	practicemodel.js
 practice_round.close_only	app	practicemodel.js
-practice_round.close_bb	todo	how close a close decision is
+practice_round.close_bb	app	practicemodel.js
 practice_round.only	app	practice.js
 practice_round.seed	app	practice.js
 practice_grade	app	practice.js#practice_grade
@@ -902,9 +927,9 @@ postflop_best_size	app	report.js#postflop_best_size
 postflop_best_size.spot	app	report.js
 postflop_best_size.flops	app	report.js
 postflop_best_size.limit	out	the flop set says how many
-postflop_best_size.sizes	todo	candidate sizes of your own
-postflop_best_size.player	todo	IP's bet after a check, not OOP's first bet only
-postflop_best_size.refine	todo	also between the best size and its neighbours
+postflop_best_size.sizes	app	reportsettings.js
+postflop_best_size.player	app	reportsettings.js#player
+postflop_best_size.refine	app	reportsettings.js
 postflop_best_size.threads	out	Settings has the thread count for every run
 postflop_best_size.size_menu	app	report.js
 postflop_auto_sizing	app	autosizing.js#postflop_auto_sizing
@@ -915,18 +940,36 @@ postflop_auto_sizing.pot_type	app	autosizingmodel.js
 postflop_auto_sizing.bets	app	autosizing.js
 postflop_auto_sizing.raises	app	autosizing.js
 postflop_auto_sizing.single	app	autosizing.js
-postflop_auto_sizing.allin	todo	all-in as a choice, rounds, raises, small sizes dropped
+postflop_auto_sizing.allin	app	pagesettings.js#allin
 postflop_auto_sizing.max_bets	app	autosizingmodel.js
 postflop_auto_sizing.max_raises	app	autosizingmodel.js
-postflop_auto_sizing.rounds	todo	all-in as a choice, rounds, raises, small sizes dropped
+postflop_auto_sizing.rounds	app	pagesettings.js#rounds
 postflop_auto_sizing.accuracy	out	the form's accuracy and iterations go with the spot
 postflop_auto_sizing.max_iterations	out	the form's accuracy and iterations go with the spot
 postflop_auto_sizing.bb	app	autosizing.js
-postflop_auto_sizing.min_use	todo	all-in as a choice, rounds, raises, small sizes dropped
+postflop_auto_sizing.min_use	app	pagesettings.js#min_use
 postflop_auto_sizing.handle	out	the chosen tree opens under a new name
-postflop_auto_sizing.choose_raises	todo	all-in as a choice, rounds, raises, small sizes dropped
-postflop_patterns	todo	patterns by flop, turn and river class over many flops
-postflop_patterns.*	todo	patterns by flop, turn and river class over many flops
+postflop_auto_sizing.choose_raises	app	pagesettings.js#choose_raises
+postflop_patterns	app	patterns.js
+postflop_patterns.spot	app	patternsmodel.js#spot
+postflop_patterns.flops	app	patternsmodel.js#flops
+postflop_patterns.limit	out	the flop set says how many
+postflop_patterns.sizes	app	patternsmodel.js#sizes
+postflop_patterns.standard_sizes	out	sizes standard says the same
+postflop_patterns.lead_raise	app	patternsmodel.js#lead_raise
+postflop_patterns.device	app	patternsmodel.js#device
+postflop_patterns.threads	out	threads are set for the whole app (Settings)
+postflop_patterns.refresh	app	patternsmodel.js#refresh
+postflop_patterns.level	app	patternsmodel.js#level
+postflop_patterns.flop_class	app	patternsmodel.js#flop_class
+postflop_patterns.line	app	patternsmodel.js#line
+postflop_patterns.turn_class	app	patternsmodel.js#turn_class
+postflop_patterns.turn_line	app	patternsmodel.js#turn_line
+postflop_patterns.max_flops	app	patternsmodel.js#max_flops
+postflop_patterns.max_turn_cards	app	patternsmodel.js#max_turn_cards
+postflop_patterns.min_flops	app	patternsmodel.js#min_flops
+postflop_patterns.flop_rows	out	the report itself lists every flop
+postflop_patterns.cache	app	patternsmodel.js#cache
 report_queue	app	simsreport.js#report_queue
 report_queue.action	app	simsreport.js
 report_queue.args	app	simsreport.js
@@ -960,8 +1003,11 @@ postflop_turn_cards.handle	app	simsreport.js
 postflop_turn_cards.file	out	a file is opened first
 postflop_turn_cards.line	app	simsreport.js
 postflop_turn_cards.after	app	simsreport.js
-tune	todo	measure this computer and show what auto picks (Settings)
-tune.*	todo	measure this computer and show what auto picks (Settings)
+tune	app	tunesection.js
+tune.profile	app	tunesection.js
+tune.show	app	tunesection.js
+tune.reset	app	tunesection.js
+tune.save	out	the app keeps what it measures; a trial run is for scripts
 postflop_exploit	app	postflop.js#postflop_exploit
 postflop_exploit.handle	app	postflop.js
 postflop_exploit.line	app	postflop.js
@@ -974,13 +1020,13 @@ postflop_trust.trust	app	postflop.js
 postflop_trust.sweep	app	postflop.js
 postflop_trust.accuracy	app	postflop.js
 postflop_trust.max_iterations	app	postflop.js
-postflop_trust.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_trust.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_trust.threads	out	Settings has the thread count for every run
 postflop_resolve	app	postflop.js#postflop_resolve
 postflop_resolve.handle	app	postflop.js
 postflop_resolve.accuracy	app	postflop.js
 postflop_resolve.max_iterations	app	postflop.js
-postflop_resolve.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_resolve.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_why	app	postflop.js#postflop_why
 postflop_why.handle	app	postflop.js
 postflop_why.line	app	postflop.js
@@ -1007,7 +1053,7 @@ postflop_ladders.handle	app	postflop.js
 postflop_ladders.index	app	postflop.js
 postflop_ladders.format	app	postflop.js
 postflop_ladders.file	out	a file is opened first
-postflop_ladders.remove	todo	take a saved ladder away
+postflop_ladders.remove	app	postflop.js
 play_new	app	play.js#play_new
 play_new.stack_bb	app	playmodel.js
 play_new.ante	app	play.js
@@ -1015,11 +1061,11 @@ play_new.ante_bb	app	playmodel.js
 play_new.ante_type	app	play.js
 play_new.ante_mode	app	playmodel.js
 play_new.time_ms	app	playmodel.js
-play_new.iterations	todo	fixed iterations instead of time; how a new size is answered
-play_new.first_button	todo	the first button, and each deck twice with the cards swapped
-play_new.duplicate	todo	the first button, and each deck twice with the cards swapped
+play_new.iterations	app	pagesettings.js#iterations
+play_new.first_button	app	pagesettings.js#first_button
+play_new.duplicate	app	pagesettings.js#duplicate
 play_new.seed	app	playmodel.js
-play_new.resolve	todo	fixed iterations instead of time; how a new size is answered
+play_new.resolve	app	pagesettings.js#resolve
 play_new.tournament	app	playmodel.js
 play_new.tournament.preset	out	the form sends the levels it shows
 play_new.tournament.starting_stack	app	playmodel.js
@@ -1069,7 +1115,7 @@ model_delete.dir	out	the models folder is fixed in the app
 model_from_vault	app	models.js#model_from_vault
 model_from_vault.db	out	the tracker database of Settings
 model_from_vault.player	app	models.js
-model_from_vault.include_hero	todo	the player's own hands too
+model_from_vault.include_hero	app	pagesettings.js#include_hero
 model_from_vault.site	app	models.js
 model_from_vault.format	app	models.js
 model_from_vault.tour_type	app	models.js
@@ -1078,9 +1124,9 @@ model_from_vault.max_players	app	models.js
 model_from_vault.min_bb	app	models.js
 model_from_vault.max_bb	app	models.js
 model_from_vault.since	app	models.js
-model_from_vault.until	todo	until a date
+model_from_vault.until	app	pagesettings.js#until
 model_from_vault.min_n	app	models.js
-model_from_vault.corrections	todo	raise corrections measured with the player
+model_from_vault.corrections	app	pagesettings.js#corrections
 model_from_vault.save	app	models.js
 model_from_vault.overwrite	app	models.js
 model_from_vault.description	app	models.js
@@ -1094,9 +1140,9 @@ postflop_play_as_model.handle	app	models.js
 postflop_play_as_model.model	app	models.js
 postflop_play_as_model.player	app	models.js
 postflop_play_as_model.aggressor	app	models.js
-postflop_play_as_model.streets	todo	only some streets; accuracy of the solve
+postflop_play_as_model.streets	app	pagesettings.js#streets
 postflop_play_as_model.off	app	models.js
-postflop_play_as_model.accuracy	todo	only some streets; accuracy of the solve
-postflop_play_as_model.max_iterations	todo	only some streets; accuracy of the solve
-postflop_play_as_model.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_play_as_model.accuracy	app	pagesettings.js#accuracy
+postflop_play_as_model.max_iterations	app	pagesettings.js#max_iterations
+postflop_play_as_model.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_play_as_model.dir	out	the models folder is fixed in the app

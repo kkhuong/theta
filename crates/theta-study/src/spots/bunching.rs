@@ -60,7 +60,7 @@ pub fn schema() -> Value {
                                             "action": {"type": "integer", "description": "One of its actions (the node below it), as the bunching operation's --action."}},
                              "description": "The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line)."},
             "reason": {"type": "string", "description": "With method none: why it is off, when that was not the user's choice (kept in the spot and shown in the answer)."},
-            "by_default": {"type": "boolean", "description": "The calling program's default, not the user's choice: off in HRC mode (which promises HRC's numbers)."},
+            "by_default": {"type": "boolean", "description": "The method is the program's choice, not the user's (theta fills it in where no method is named): 2-way turns and rivers with folds too narrow for marginal are then solved with exact. From a calling program also: off in HRC mode (which promises HRC's numbers)."},
             "read_from": {"type": "object", "description": "In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept)."},
             "method": {"type": "string", "enum": ["marginal", "separable", "exact", "none"], "description": "marginal (default): each hand's own weight, \
                        ~1.1x the time per iteration on GPUs and on Apple silicon; on other CPUs 1.35x on flops, 1.8x on turns and 2.2x on rivers (solves without have a faster river walk there), all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between \
@@ -233,6 +233,8 @@ pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
         }
         return Ok(());
     };
+    // The program's choice of method, not the user's: none named, or the calling program says so.
+    let own = v["by_default"] == true || v.get("method").is_none_or(Value::is_null);
     if v.as_object_mut().and_then(|o| o.shift_remove("by_default")) == Some(json!(true)) && theta_preflop::compat::hrc() {
         *v = json!("none");
         return Ok(());
@@ -244,6 +246,9 @@ pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
         return Ok(());
     }
     v["method"] = json!(method_name(m));
+    if own {
+        v["by_default"] = json!(true);
+    }
     if m == BunchingMethod::Marginal && v.get("counting").is_none() {
         v["counting"] = json!("auto");
     }
@@ -326,9 +331,9 @@ impl Line {
 
     /// Whether the charts have the range a folded seat folded: not one that put chips in first, and none behind a 3-bettor
     /// (those fold nearly every hand, close to random cards; the charts' folds to an open there are worse than none:
-    /// results/bunching_default_2026-12-24, the review).
+    /// results/bunching_default_2026-12-24, the review). Nor the BB in an unraised pot: it had nothing to fold to before the flop.
     fn charted(&self, s: usize) -> bool {
-        !self.left_out.contains(&s) && self.raiser != Some(s) && self.three_bettor != Some(s) && self.behind_3bet(s).is_none()
+        !self.left_out.contains(&s) && self.raiser != Some(s) && self.three_bettor != Some(s) && self.behind_3bet(s).is_none() && !(s == 8 && self.raiser.is_none())
     }
 
     /// The 3-bettor a seat first acted behind. (A limper that 3-bets, or the blinds' 3-bet of a late open: nobody first acts behind it.)
@@ -579,15 +584,16 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
 /// pot in 99 spots of 100, above it the error is about as large as the share.
 const NARROW_SHARE: f64 = 0.005;
 
-/// What a solve does whose folds are too narrow for the marginal method. **The one place to change** when they should be solved
-/// another way: `Exact` solves a 2-way turn or river with `exact` instead, and warns on a flop (too slow) and in 3-way pots (none there).
+/// What a solve does whose folds are too narrow for the marginal method. **The one place to change**:
+/// `Exact` solves a 2-way turn or river with `exact` instead, and warns on a flop (too slow) and in 3-way pots (none there).
 #[derive(Clone, Copy, PartialEq, Debug)]
 #[allow(dead_code)]
 enum OnNarrow {
     Warn,
     Exact,
 }
-const ON_NARROW: OnNarrow = OnNarrow::Warn;
+/// (The owner, 2026-12-24: exact by itself on rivers and turns, a warning only on flops.)
+const ON_NARROW: OnNarrow = OnNarrow::Exact;
 
 /// How far a solve with the marginal method can be trusted ([`narrow`]).
 pub struct Narrow {
@@ -611,6 +617,32 @@ pub fn narrow(v: &Value, board: &str, live: &[Vec<f32>]) -> Result<Option<Narrow
     Ok(Some(Narrow { share: misdealt_share(&tables, &cards, &lists), players: live.len(), cards: cards.len() }))
 }
 
+/// A player's range as the engine has it (1326 weights, theta's combo order), before the tree is built.
+fn live_range(e: &mut super::Engine, who: &str) -> Result<Vec<f32>, String> {
+    let text = e.cmd(&format!("show_range {who}"))?;
+    let w: Vec<f32> = text.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+    if w.len() == super::NUM_COMBOS { Ok(w) } else { Err(format!("the {who} range: {} weights", w.len())) }
+}
+
+/// [`narrow`] for a 2-way spot whose ranges are set in the engine.
+pub(super) fn narrow_of(v: &Value, board: &str, e: &mut super::Engine) -> Result<Option<Narrow>, String> {
+    let live = [live_range(e, "OOP")?, live_range(e, "IP")?];
+    narrow(v, board, &live)
+}
+
+/// Sets the weights of a resolved `bunching` in the engine; `estimate` (its cost) becomes the whole report on them.
+pub(super) fn set(v: &Value, board: &str, e: &mut super::Engine, estimate: &mut Value) -> Result<(), String> {
+    let (tables, mut info) = build(v, board, false)?;
+    e.set_bunching(&tables)?;
+    if let (Some(i), Some(m)) = (info.as_object_mut(), estimate.as_object()) {
+        for (k, v) in m {
+            i.entry(k.clone()).or_insert(v.clone());
+        }
+    }
+    *estimate = info;
+    Ok(())
+}
+
 impl Narrow {
     fn over(&self) -> bool {
         self.share > NARROW_SHARE * (self.players * (self.players - 1) / 2) as f64
@@ -622,12 +654,18 @@ impl Narrow {
     }
 
     fn instead_by(&self, v: &Value, on: OnNarrow) -> Option<Value> {
-        (on == OnNarrow::Exact && self.over() && self.players == 2 && self.cards > 3).then(|| {
+        // `marginal` by the user's own word stays (`resolve` keeps `by_default` on the others).
+        (on == OnNarrow::Exact && v["by_default"] == true && self.over() && self.players == 2 && self.cards > 3).then(|| {
             let mut v = v.clone();
             v["method"] = json!("exact");
             v["counting"] = json!("auto");
             v
         })
+    }
+
+    /// Why a solve took `exact` by itself ([`Narrow::instead`]).
+    pub fn why_exact(&self) -> String {
+        format!("exact by itself: the folded players hold cards that the players in the pot need, and the cheap method would be off here by about {} % of the pot", self.about())
     }
 
     /// Writes the measure into the run report's `bunching`, and the warning where the method is unsure.
@@ -639,9 +677,13 @@ impl Narrow {
         }
     }
 
-    fn text(&self) -> String {
+    fn about(&self) -> String {
         let pct = self.share * 100.0;
-        let about = if pct >= 10.0 { format!("{pct:.0}") } else { format!("{pct:.1}") };
+        if pct >= 10.0 { format!("{pct:.0}") } else { format!("{pct:.1}") }
+    }
+
+    fn text(&self) -> String {
+        let about = self.about();
         let then = match (self.players, self.cards) {
             (2, 3) => "; method \"exact\" is right, but slow from a flop",
             (2, _) => "; use method \"exact\"",
@@ -689,6 +731,12 @@ pub fn used_text(used: &Value) -> Option<String> {
             Some(format!("bunching: {m}, folded {}{}", seats.join(" "), if out.is_empty() { String::new() } else { format!(" (random cards: {})", out.join(" ")) }))
         }
     }
+}
+
+/// A solve's lines of text on bunching: [`used_text`], the warning, and why it took exact by itself.
+pub(super) fn run_text(used: &Value) -> String {
+    let warning = used["warning"].as_str().map(|w| format!("warning: {w}"));
+    [used_text(used), warning, used["why_exact"].as_str().map(String::from)].into_iter().flatten().map(|l| format!("\n{l}")).collect()
 }
 
 /// What bunching will cost (`estimate`), from the folded players' count and the method.
@@ -804,7 +852,7 @@ mod narrow_tests {
     /// The switch to exact, when it is thrown: 2-way turns and rivers only, only where the folds are narrow.
     #[test]
     fn the_switch_is_one_place() {
-        let v = json!({"folded": [{"seat": "HJ", "range": "KK"}], "method": "marginal", "counting": "auto"});
+        let v = json!({"folded": [{"seat": "HJ", "range": "KK"}], "method": "marginal", "counting": "auto", "by_default": true});
         let by = |board: &str, live: &[&str], on| measure("KK", board, live).instead_by(&v, on).map(|v| v["method"].clone());
         let two = ["AK,88", "KQ,66"];
         assert_eq!(by("Kh7d2c5s9h", &two, OnNarrow::Exact), Some(json!("exact")));
@@ -813,5 +861,10 @@ mod narrow_tests {
         assert_eq!(by("Kh7d2c5s9h", &["AK,88", "KQ,66", "JJ"], OnNarrow::Exact), None);
         assert_eq!(by("Kh7d2c5s9h", &["88", "66"], OnNarrow::Exact), None);
         assert_eq!(by("Kh7d2c5s9h", &two, OnNarrow::Warn), None);
+        // Marginal by the user's own word stays.
+        let mut mine = v.clone();
+        mine.as_object_mut().unwrap().remove("by_default");
+        assert_eq!(measure("KK", "Kh7d2c5s9h", &two).instead(&mine), None);
+        assert!(measure("KK", "Kh7d2c5s9h", &two).instead(&v).is_some());
     }
 }

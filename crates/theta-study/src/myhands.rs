@@ -549,7 +549,7 @@ fn charts_of_line(h: &Value, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<
         return Err("a player before the charts' first seat (U9)");
     };
     let stack = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0) / h["big_blind"].as_f64().unwrap_or(1.0);
-    let mut out = json!({"default": "8max", "players": n.min(9 - dead as usize), "in_pot": [a, b], "depth_bb": r3(stack(oop).min(stack(ip))), "method": "marginal"});
+    let mut out = json!({"default": "8max", "players": n.min(9 - dead as usize), "in_pot": [a, b], "depth_bb": r3(stack(oop).min(stack(ip)))});
     if dead {
         out["dead_sb"] = json!(true);
     }

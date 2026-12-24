@@ -2591,8 +2591,8 @@ dd.im-v-mistake { color: var(--danger); }
 
 /* ---------- settings: the Advanced section, the payout form, bunching (advanced.js, payoutform.js, bunchingform.js) ---------- */
 .adv > summary .pill { margin-left: 4px; }
-.adv-top { display: flex; gap: var(--s2); align-items: center; }
-.adv-top input { flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 4px 7px; min-height: 28px; }
+.adv-top { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.adv-top input { flex: 1 1 120px; min-width: 0; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 4px 7px; min-height: 28px; }
 .adv-g { border: 0; border-top: 1px solid var(--line); margin: 0; padding: var(--s2) 0 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s2); align-items: start; }
 .adv-g[hidden] { display: none !important; }
 .adv-g legend { float: left; width: 100%; grid-column: 1 / -1; padding: 0; font-size: var(--fs-s); font-weight: 600; color: var(--text-2); }
@@ -2610,10 +2610,15 @@ dd.im-v-mistake { color: var(--danger); }
 .adv-grid td input { min-width: 44px; padding: 3px 5px; }
 .fld-h.err { color: var(--danger); }
 .warn-text { color: #8a5a00; }
+.bf-file > *, .pane-l .grid2 > *, .pane-l .grid3 > * { min-width: 0; }
+.pane-l .grid2 input, .pane-l .grid3 input { max-width: 100%; }
+.pane-l .seg { flex-wrap: wrap; }
+.bf-file input { width: 100%; }
 .bf-line { margin: 0; }
 .bf-ask { display: flex; flex-direction: column; gap: var(--s2); }
 .po-seats { display: flex; flex-direction: column; gap: var(--s2); }
-.po-seats .tbl input { width: 100%; max-width: 110px; }
+.po-seats .tbl input { width: 100%; min-width: 66px; max-width: 110px; padding-left: 5px; padding-right: 3px; }
+.po-seats .tbl td, .po-seats .tbl th { padding-left: 4px; padding-right: 4px; }
 .po-seats tr.in th { color: var(--accent); }
 .po-seats .check { align-self: flex-end; min-height: 28px; }
 .used { flex-basis: 100%; }
@@ -2627,3 +2632,8 @@ dd.im-v-mistake { color: var(--danger); }
 }
 .mw-player { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); }
 .mw-player:first-of-type { border-top: 0; }
+
+/* Patterns of the flop report (patterns.js) */
+.pt-crumbs { align-items: center; gap: 4px; flex-wrap: wrap; }
+.pt-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.pt-all td { font-weight: 600; }

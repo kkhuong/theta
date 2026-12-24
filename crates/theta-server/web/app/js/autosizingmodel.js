@@ -16,6 +16,8 @@
 // Only fields the operation returns are drawn; a cell the answer cannot fill is left out.
 
 import { pct, orderActions } from './simsmodel.js';
+import { changedOf } from './advancedmodel.js';
+import { POSTFLOP_SETTINGS } from './postflopsettings.js';
 
 /** The preset menu: the operation's `preset` and `pot_type`. "custom" sends the chips as `bets` / `raises`. */
 export const PRESETS = [
@@ -100,13 +102,13 @@ export const chipsOf = (fixed, sizes = []) => [...new Set([...fixed, ...sizes])]
 
 /**
  * The operation's arguments. `form` is the Postflop page's saved form (board, pot, stack, ranges, bets of the later
- * streets, cap), `limits` its rake, bet limits, seats and bunching (postflopform.js limitArgs, foldArgs). Chip EV only: an ICM form throws.
+ * streets, cap), `limits` its rake, bet limits, seats and bunching (postflopform.js limitArgs, foldArgs). Chip EV only: a form with another payout model throws.
  */
 export function requestOf(form, state, limits = {}) {
   const board = String(form?.board || '').replace(/\s+/g, '');
   if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Error('Pick 3 to 5 board cards on the Postflop page.');
   if (!(Number(form.pot) > 0) || !(Number(form.stack) > 0)) throw new Error('Enter the pot and the effective stack on the Postflop page.');
-  if (form.model === 'icm') throw new Error('Auto sizes measures chip EV: set the model to cEV on the Postflop page.');
+  if (form.model && form.model !== 'chip') throw new Error('Auto sizes measures chip EV: set the payout model to Chip EV on the Postflop page.');
   const n = board.length / 2;
   const bets = {};
   for (const st of STREETS.slice(n - 3)) bets[st] = { bet: String(form.bets?.[st]?.[0] || ''), raise: String(form.bets?.[st]?.[1] || '') };
@@ -130,6 +132,9 @@ export function requestOf(form, state, limits = {}) {
   }
   return req;
 }
+
+/** The Postflop form's Advanced settings that count there and that Auto sizes does not take: their names. */
+export const unusedSettings = (form) => changedOf(POSTFLOP_SETTINGS, form).map((s) => s.label);
 
 // ---------- progress ----------
 

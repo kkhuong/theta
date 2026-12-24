@@ -15,7 +15,9 @@
 import { run } from './api.js';
 import { h, clear, fmt, segmented, button, toast, kv } from './ui.js';
 import { quickParts } from './tourneyform.js';
+import { preflopAdvanced } from './preflopadvanced.js';
 import {
+  contextOfForm,
   blindsText, parseBlinds, stages, prizeAt, nextJump, payoutBands, leftToSlider, sliderToLeft, placesPaid, modelOf,
   tableChips, fieldChips, seatLabels,
 } from './tourney.js';
@@ -38,7 +40,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
   let barSlot = null;
   const live = { hero: null, chart: null, icm: null, blinds: null };
 
-  const onChange = () => { form.save(); refreshLive(); };
+  const onChange = () => { form.save(); refreshLive(); live.advanced?.refresh(); };
 
   function draw() {
     const f = form.qForm;
@@ -104,6 +106,11 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       h('table', { class: 'ts-seats' }, h('thead', null, h('tr', null, h('th', null, 'Seat'), h('th', null, 'Player'), h('th', null, 'Stack'))), h('tbody', null, seatRows)),
       h('div', { class: 'ts-field' }, h('h3', null, 'Other tables'), ...p.fieldRows));
 
+    // ---------- the settings of the solve ----------
+    f.more ??= {};
+    live.advanced = preflopAdvanced({ more: () => f.more, context: () => contextOfForm(f), units: { unit: 'bb', chips: Number(f.bb) || 1 }, onChange: () => form.save(), quick: true });
+    const advanced = h('section', { class: 'ts-card ts-adv', 'aria-label': 'Advanced settings' }, live.advanced.el);
+
     // ---------- live ICM ----------
     live.icm = h('aside', { class: 'ts-card ts-icm', 'aria-label': 'ICM equity' });
 
@@ -127,7 +134,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       live.hero,
       h('div', { class: 'ts-grid' },
         h('div', { class: 'ts-col' }, tournament, payouts),
-        h('div', { class: 'ts-col' }, table),
+        h('div', { class: 'ts-col' }, table, advanced),
         h('div', { class: 'ts-col ts-col-side' }, live.icm)),
       bar);
     refreshLive(true);

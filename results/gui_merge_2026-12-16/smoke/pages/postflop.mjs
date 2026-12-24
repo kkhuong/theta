@@ -22,12 +22,12 @@ export default async function (t) {
   check('combo table EQ / EV / EQR', ['EQ', 'EV', 'EQR'].every((x) => heads.includes(x)), heads.join(' '));
   check('combo table EQR numbers', [...(comboTbl?.querySelectorAll('tbody tr') || [])].some((tr) => /\d%$/.test(tr.children[heads.indexOf('EQR')]?.textContent || '')));
   const rangeLines = () => $$('.pane-r .ranges-row p').map((p) => p.textContent);
-  check('ranges EV · EQ · EQR', rangeLines().filter((x) => /EV .* · EQ .*% · EQR \d/.test(x)).length === 2, rangeLines().join(' | '));
+  check('ranges EV · EQ · EQR', rangeLines().filter((x) => /EV .*, EQ .*%, EQR \d/.test(x)).length === 2, rangeLines().join(' | '));
   // From the grid's first cell (AA) two steps down the diagonal: QQ, in both ranges.
   for (const k of ['ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowRight', 'Enter']) key(k, {}, $('.center .rv-canvas'));
   await sleep(300);
   check('hand panel EQ and EQR', /EQ \d.*EQR/.test(text('.pane-r .hd-eq')), text('.pane-r .rv-detail').slice(0, 160));
-  check('hand panel: the other player', /^IP QQ · EV [+−]?\d.* · EQ \d.* · EQR \d/.test(text('.pane-r .hd-eq.opp')), text('.pane-r .hd-eq.opp'));
+  check('hand panel: the other player', /^IP QQ\s*EV [+−]?\d.*EQ \d.*EQR \d/.test(text('.pane-r .hd-eq.opp')), text('.pane-r .hd-eq.opp'));
   const disp = $('.center .rv-display');
   check('EQR display', [...(disp?.options || [])].some((o) => o.value === 'eqr'));
   if (disp) { disp.value = 'eqr'; disp.dispatchEvent(new t.w.Event('change')); disp.value = 'strategy'; disp.dispatchEvent(new t.w.Event('change')); }
@@ -37,7 +37,7 @@ export default async function (t) {
   check('walk', /›/.test(text('.line')), text('.line'));
   key('Home', {}, document.body);
   await sleep(1200);
-  click('Lock as is');
+  click('Nodelock as is');
   check('lock before/after', await until(() => /Before/.test(text('.pane-r')), 60000), text('.pane-r').slice(0, 100));
 
   // A turn spot: the chance node and the deck.
@@ -78,5 +78,5 @@ export default async function (t) {
   const icmHeads = [...(icmTbl?.querySelectorAll('thead th') || [])].map((x) => x.textContent);
   check('ICM combo table: EV $, Chip EV, EQR', ['EV $', 'Chip EV', 'EQR'].every((x) => icmHeads.includes(x)), icmHeads.join(' '));
   const icmRanges = $$('.pane-r .ranges-row p').map((p) => p.textContent);
-  check('ICM ranges: chip EV and EQR', icmRanges.some((x) => /chip EV .* bb\) · EQ .* · EQR \d/.test(x)), icmRanges.join(' | '));
+  check('ICM ranges: chip EV and EQR', icmRanges.some((x) => /chip EV .* bb\), EQ .*, EQR \d/.test(x)), icmRanges.join(' | '));
 }

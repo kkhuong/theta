@@ -1,6 +1,7 @@
 // The cash game page: chip EV with rake, live presets (Washington 1-3 and 3-5-10 with a
 // straddle), and the bet caps of a capped game when the server has them.
 
+import { applySettings } from './preflopsettings.js';
 import { capSettings, seatLabels, setCap } from './spot.js';
 import { betArgs, defaultBet } from './treeform.js';
 import { cashFields, capChips } from './cashgames.js';
@@ -18,12 +19,22 @@ export const CASH_PRESETS = {
 
 export function defaultCashForm() {
   const f = CASH_PRESETS.wa13.form;
-  return { preset: 'wa13', ...f, stacks: Array(f.players).fill(f.stack), engine: 'preflop', iterations: 150, samples: 10_000_000, geo: 66, targetCi: '', name: CASH_PRESETS.wa13.title, adv: {}, bet: defaultBet() };
+  return { preset: 'wa13', ...f, stacks: Array(f.players).fill(f.stack), engine: 'preflop', iterations: 150, samples: 10_000_000, geo: 66, targetCi: '', name: CASH_PRESETS.wa13.title, adv: {}, more: {}, bet: defaultBet() };
 }
 
 function applyCashPreset(id) {
   const p = CASH_PRESETS[id];
   return { ...defaultCashForm(), ...p.form, preset: id, stacks: Array(p.form.players).fill(p.form.stack), name: p.title };
+}
+
+/** A cap as a number; null for a blank one, which is no cap (not a cap of 0, which the server refuses). */
+const capOf = (x) => (x == null || String(x).trim() === '' ? null : Number(x));
+
+/** What the Advanced settings' reasons need to know of the form (preflopsettings.js contextOf, before there is a request). */
+export function contextOfForm(form) {
+  const mc = form.engine === 'full';
+  const script = form.bet?.tree === 'script';
+  return { mc, tree: script ? 'script' : 'full', post: !mc || script ? 'off' : !form.bet || form.bet.post === 'quick' ? 'basic' : form.bet.post, chip: true, field: false };
 }
 
 export async function argsOf(form, caps) {
@@ -60,11 +71,11 @@ export async function argsOf(form, caps) {
   else { args.tree = b.tree; if (b.tree.type === 'script') delete args.postflop; }
   if (b.postflop) args.postflop = b.postflop;
   for (const k of ['abstraction', 'max_active', 'check_nodes']) if (b[k] !== undefined && !(k === 'check_nodes' && b[k] === 'auto')) args[k] = b[k];
-  if (caps.max_bet) setCap(args, caps.max_bet, Number(form.maxBet));
-  if (caps.max_raises) setCap(args, caps.max_raises, Math.round(Number(form.maxRaises)));
-  if (caps.bet_increment) setCap(args, caps.bet_increment, Number(form.increment));
-  if (caps.min_bet) setCap(args, caps.min_bet, Number(form.minBet));
-  return args;
+  if (caps.max_bet) setCap(args, caps.max_bet, capOf(form.maxBet));
+  if (caps.max_raises) setCap(args, caps.max_raises, capOf(form.maxRaises) == null ? null : Math.round(Number(form.maxRaises)));
+  if (caps.bet_increment) setCap(args, caps.bet_increment, capOf(form.increment));
+  if (caps.min_bet) setCap(args, caps.min_bet, capOf(form.minBet));
+  return applySettings(args, mc ? 'monte_carlo' : 'enumerated', form.more, { unit: '$', chips: 1 });
 }
 
 // ---------- the advanced tree ----------

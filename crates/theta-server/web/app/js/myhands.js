@@ -17,6 +17,8 @@
 // the call's own words), and ODDS (`odds`: pot odds, equity, the call's EQR, call minus fold, MDF, the folds a
 // bluff needs), computed by my_hands from the solve; the page only draws them.
 
+import { pageAdvanced } from './pageadvanced.js';
+import { MY_HANDS_SETTINGS } from './pagesettings.js';
 import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv } from './ui.js';
 import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
@@ -63,6 +65,8 @@ function played(text) {
 export function myHandsPage() {
   const pref = { payouts: '', maxPush: 15, postflop: true, postflopIcm: true, maxPost: 12, ...store.get('myhands.settings', {}) };
   const save = () => store.set('myhands.settings', pref);
+  pref.more ??= {};
+  const adv = pageAdvanced({ id: 'myhands', settings: MY_HANDS_SETTINGS, more: pref.more, form: () => ({ postflop: pref.postflop }), save });
   let textValue = '';
   let fileName = '';
   let result = null;
@@ -114,7 +118,7 @@ export function myHandsPage() {
   const stopBtn = button('Stop', () => job?.cancel(), {});
   stopBtn.hidden = true;
   const postBox = h('input', { type: 'checkbox', checked: pref.postflop });
-  postBox.addEventListener('change', () => { pref.postflop = postBox.checked; save(); });
+  postBox.addEventListener('change', () => { pref.postflop = postBox.checked; save(); adv.refresh(); });
   // With payouts the server grades postflop under ICM (my_hands postflop_icm, on by default); off: chip EV.
   const icmBox = h('input', { type: 'checkbox', checked: pref.postflopIcm !== false });
   icmBox.addEventListener('change', () => { pref.postflopIcm = icmBox.checked; save(); });
@@ -129,6 +133,7 @@ export function myHandsPage() {
         h('label', { class: 'chk small', title: 'With payouts, each flop is solved under ICM with the hand\'s stacks, and postflop losses are prize money (shown in big blinds at what the pot is worth). Off: postflop in chip EV.' }, icmBox, ' Postflop under ICM (with payouts)'),
         h('p', { class: 'small faint' }, 'Preflop: push, call and overcall decisions of short stacks against push/fold Nash. Postflop: heads-up pots, each flop solved with a small tree; the ranges are assumed from the preflop line (top shares by position), not solved.'))),
     h('div', { class: 'solve-bar' }, err, pb.el, h('div', { class: 'row' }, runBtn, stopBtn)));
+  left.querySelector('.pane-body').append(h('div', { class: 'sec' }, adv.el));
 
   async function review() {
     if (job) return;
@@ -140,6 +145,7 @@ export function myHandsPage() {
       args.payouts = payouts;
       if (pref.postflopIcm === false) args.postflop_icm = false;
     }
+    try { adv.send(args); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
     runBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
     pb.set(null, 'Reading the hands and solving…');
     job = runJob('my_hands', args, (p) => pb.set(p.fraction ?? null, p.status || 'Solving…'));
@@ -483,10 +489,10 @@ export function myHandsPage() {
       }
     } catch { /* no estimate: the review's own sizes */ }
     const pos = (i) => (i != null && POSITIONS.includes(r.positions?.[i]) ? r.positions[i] : null);
-    const { fields } = solveSpotFields(s, bb);
+    const { fields, note: model } = solveSpotFields(s, bb);
     store.set('postflop.form', spotForm(store.get('postflop.form', {}), { ...fields, bets, cap: Math.max(2, s.cap || 2), oopPos: fields.oopPos ?? pos(d.open.oop), ipPos: fields.ipPos ?? pos(d.open.ip) }));
     handoff.postflop = null;
-    toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed; bet sizing: ${note}). Solve it to study it.`);
+    toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed; bet sizing: ${note}${model ? `; set up in ${model}` : ''}). Solve it to study it.`);
     location.hash = '#/postflop';
   }
 

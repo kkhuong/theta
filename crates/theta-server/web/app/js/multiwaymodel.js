@@ -101,7 +101,7 @@ export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
   const n = a.table_stacks?.length;
   const live = a.players.map((p) => p.seat);
   // The last to act after the flop sits right before the big blind only after a dead small blind.
-  const deadSb = n > 2 && live.at(-1) === n - 2;
+  const deadSb = n > 2 && (live.at(-1) === n - 2 || !!a.seats?.dead_sb);
   const names = a.players.map((p, i) => (POSITIONS.includes(p.name) ? p.name : p.name === 'BU' ? 'BTN' : n ? positionOf(live[i], n, deadSb) : null));
   const known = names.every(Boolean);
   const free = ['BB', 'CO', 'BTN', 'HJ'];
@@ -116,16 +116,21 @@ export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
   delete model.oopPos; delete model.ipPos;
   const street = (s) => menuText(a.bets?.[s] || (a.bets?.bet ? a.bets : null));
   const rake = a.rake || a.equity?.rake;
+  const folds = bunchingFields(a.bunching, a.seats);
+  const method = ['separable', 'exact'].includes(folds.bunching) ? folds.bunching : null;
+  // The 3-way solver has the marginal method only, whatever was asked.
+  if (method) folds.bunching = 'auto';
   return {
-    note: note || (known ? null : 'the players\' positions are not in the file'),
+    note: [note || (known ? null : 'the players\' positions are not in the file'), method && `bunching is marginal with three or more players (the file asks for ${method})`].filter(Boolean).join('; ') || null,
     fields: {
       board: String(a.board).replace(/\s+/g, ''), pot: inBb(a.pot, bigBlind),
       players: a.players.map((p, i) => ({ pos: pos[i], stack: inBb(p.stack, bigBlind), range: p.range, put: p.invested != null ? inBb(p.invested, bigBlind) : '' })),
       bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? 4,
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap ? inBb(rake.cap, bigBlind) : '',
-      ...bunchingFields(a.bunching, a.seats), posGuess: !known,
+      ...folds, posGuess: !known,
       locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
-      ...readSettings(MULTIWAY_SETTINGS, a, bigBlind), ...model, seated: true,
+      // Without a unit of its own the solver bets whole chips.
+      ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? 1 }, bigBlind), ...model, seated: true,
     },
   };
 }
@@ -232,10 +237,20 @@ export function multiwayNode(raw, ctx) {
   out.values = Object.fromEntries(ctx.players.map((p, j) => [key(j), { ev: raw.ev?.[j] ?? null, combos: raw.range_combos?.[j] ?? null, folded: s.folded[j] }]));
   return out;
 }
-/** A decision's strategy as nodelock ranges per action ("AA,AKs:0.45"), to change and lock: { token: text }. */
+/** A decision's strategy as nodelock ranges per action ("AA,AKs:0.45,AhKd:0.2"), to change and lock: { token: text }. A class whose
+ *  suits play differently is written combo by combo: its average would be another strategy. */
 export function strategyRanges(node) {
   const out = {};
-  for (const a of node.actions) out[a.token] = Object.values(node.cells).filter((c) => c.strategy[a.index] > 0.0005).map((c) => { const x = Math.round(c.strategy[a.index] * 1000) / 1000; return x >= 0.999 ? c.cls : `${c.cls}:${x}`; }).join(',');
+  const part = (name, v) => { const x = Math.round(v * 1000) / 1000; return x < 0.001 ? '' : x >= 0.999 ? name : `${name}:${x}`; };
+  const byClass = {};
+  for (const x of node.hands || []) (byClass[x.cls] ??= []).push(x);
+  for (const a of node.actions) {
+    out[a.token] = Object.values(node.cells).flatMap((c) => {
+      const suits = byClass[c.cls] || [];
+      const one = suits.every((x) => Math.abs(x.strategy[a.index] - suits[0].strategy[a.index]) < 0.002);
+      return one ? part(c.cls, c.strategy[a.index]) : suits.map((x) => part(x.combo, x.strategy[a.index]));
+    }).filter(Boolean).join(',');
+  }
   return out;
 }
 
@@ -245,4 +260,16 @@ export function gainsText(r) {
   const pct = gains.every((g) => g[1] != null);
   const most = gains.reduce((a, b) => ((pct ? b[1] : b[2]) > (pct ? a[1] : a[2]) ? b : a), gains[0]);
   return most ? `nobody gains more than ${pct ? `${most[1].toPrecision(2)} % of the pot` : `${most[2].toPrecision(2)} in prizes`} alone` : '';
+}
+
+/** postflop_load_multiway's arguments to go on with a saved solution; `target` blank: the one it was solved with. */
+export function furtherArgs(file, iterations, target = '') {
+  const n = Number(iterations);
+  if (!Number.isInteger(n) || n < 1) throw new Error('More iterations: a whole number of at least 1.');
+  const out = { file, iterations: n };
+  if (String(target ?? '').trim() !== '') {
+    if (!(Number(target) > 0)) throw new Error('Stop at: a percentage of the pot above 0, or blank.');
+    out.target_exploitability = Number(target);
+  }
+  return out;
 }

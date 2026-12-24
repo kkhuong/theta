@@ -34,6 +34,7 @@ import { ladderPanel } from './ladder.js';
 import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { openNodelock } from './nodelock.js';
+import { bonusText, listBonuses, openBonus } from './incentives.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange } from './postflopform.js';
@@ -138,11 +139,26 @@ export function postflopPage() {
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
 
-  /** The folds follow the two positions (postflopform.js). */
   /** A range taken from a preflop solve: its seat and the line's folds come along (postflopform.js). */
   const take = (who) => (src) => { takeRange(f, who, src); save(); drawForm(); };
 
+  /** The folds follow the two positions (postflopform.js). */
   function movePos() { movePositions(f); save(); drawForm(); }
+
+  /** The pot or the effective stack: the charts' depth goes along (the server works it out from them). */
+  function putStacks(part) {
+    Object.assign(f, part);
+    save();
+    drawBunching();
+  }
+  // Drawn again on its own, so the field being typed in keeps the focus.
+  let bunchEl = null;
+  function drawBunching() {
+    const next = bunchingSection({ f, save, redraw: drawForm });
+    if (bunchEl?.isConnected) bunchEl.replaceWith(next);
+    bunchEl = next;
+    return next;
+  }
 
   /** A mistake in the form: its text by the Solve button, and the field it is about opened (advanced.js showArg). */
   function formError(e) {
@@ -173,10 +189,10 @@ export function postflopPage() {
           field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
           field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
-        h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => { f.pot = v; save(); } })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => { f.stack = v; save(); } }))),
+        h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => putStacks({ pot: v }) })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => putStacks({ stack: v }) }))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput(f, 'oop', 'OOP', save, take('oop')), rangeInput(f, 'ip', 'IP', save, take('ip'))),
-      bunchingSection({ f, save, redraw: drawForm }),
+      drawBunching(),
       sizesSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
@@ -196,6 +212,7 @@ export function postflopPage() {
     const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
     if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Error('Pick 3 to 5 board cards.');
     if (!(f.pot > 0) || !(f.stack > 0)) throw new Error('Enter the pot and the effective stack.');
+    for (const [k, who] of [['oop', f.oopPos], ['ip', f.ipPos]]) if (!String(f[k] || '').trim()) throw Object.assign(new Error(`Enter the range of the ${who}.`), { arg: `${k}_range` });
     const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
@@ -273,7 +290,8 @@ export function postflopPage() {
     let args;
     try { args = argsOf(); } catch (e) { formError(e); return; }
     if (!await foldsKnown() || job) return;
-    args = argsOf();
+    // The positions may have changed with the answer: a seat the payout model's table does not have is said here.
+    try { args = argsOf(); } catch (e) { formError(e); return; }
     // Ask before a big tree.
     try {
       memInfo = await treeMemory(args);
@@ -879,6 +897,13 @@ export function postflopPage() {
       onRun: (s) => { ladderSetup = s; store.set('postflop.ladderSetup', s); runLadder(); },
       onPick: (c) => pickStep(c),
       onReply: (i) => { ladder.reply = i; draw(); },
+      onRemove: ladder.savedIndex == null ? null : async () => {
+        const base = ladder.base?.handle || handle;
+        try { await run('postflop_ladders', { handle: base, index: ladder.savedIndex, remove: true }); } catch (e) { toast(e.message, 'error'); return; }
+        await ladderBack();
+        ladder.record = null; ladder.savedIndex = null; ladder.loadedFor = null; ladder.picked = 'theory';
+        draw();
+      },
       onExport: (format) => exportLadder(format),
       onSaved: async (i) => {
         const base = ladder.base?.handle || handle;
@@ -1149,8 +1174,12 @@ export function postflopPage() {
         button('Set frequencies…', () => lockFrequencies(deco), { kind: 'sm', title: 'e.g. c-bet 80%: hands chosen by EV' }),
         button('Paint an action…', () => lockPaint(deco), { kind: 'sm', title: 'Paint the combos that take an action with the range editor' }),
         sel != null ? button(`Set ${CLASS_NAMES[sel]}…`, () => lockHand(deco, CLASS_NAMES[sel]), { kind: 'sm' }) : null,
+        button('Bonus…', () => openBonus({ handle, path, actions: deco, laterStreet: String(node.board || '').length > 6 || path.split(':').length > 2, solve: resolveAgain }), { kind: 'sm', title: 'A bonus in bb on an action while solving: the range takes it more, without a fixed frequency' }),
         button('Exploit…', () => setView('ladder'), { kind: 'sm', title: 'Exploit ladder: lock a leak in steps (+5, +10, +20 points) and solve each again (X)' }),
         node.locked ? button('Unlock', () => doLock({ unlock: true }), { kind: 'sm danger' }) : null));
+    const bonus = h('p', { class: 'small', hidden: true });
+    s.append(bonus);
+    if (/^theta/.test(solveInfo?.algorithm || 'theta')) listBonuses(handle).then((l) => { bonus.textContent = l.length ? `${bonusText(l)}: not an equilibrium of the game itself.` : ''; bonus.hidden = !l.length; }, () => {});
     if (lockCompare) {
       const b = lockCompare.before?.game_value || {};
       const a = lockCompare.after?.game_value || {};
@@ -1338,6 +1367,8 @@ export function postflopPage() {
       treeAuto = null;
       markTree(false);
       if (r.spot) {
+        // How the tree was built (also off where no two suits are alike), not a setting: it would stay for the next spots.
+        delete r.spot.isomorphic;
         const { fields, note } = solveSpotFields(r.spot);
         f = spotForm(f, fields);
         store.set('postflop.form', f);
@@ -1423,7 +1454,7 @@ export function postflopPage() {
       },
       onSave: () => saveReport(),
     });
-    openReport({ spot, onPick: (flop) => { f.board = flop; save(); drawForm(); toast(`Board ${flop}: solve it for the full tree`); } });
+    openReport({ spot, pos: { oop: f.oopPos, ip: f.ipPos }, onPick: (flop) => { f.board = flop; save(); drawForm(); toast(`Board ${flop}: solve it for the full tree`); } });
   }
   async function openSavedReport(path) {
     setStatus(`Opening ${path}…`);

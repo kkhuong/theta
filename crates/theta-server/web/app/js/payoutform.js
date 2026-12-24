@@ -5,7 +5,7 @@
 //   payoutSection({ f, save, redraw })   the section's nodes; f is edited in place
 import { run } from './api.js';
 import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
-import { ANTES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, resizeTable, seatOf, standing, tableSize } from './payouts.js';
+import { ANTES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, listTheSeats, resizeTable, seatOf, standing, tableSize, unusedText } from './payouts.js';
 
 export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]), target = true }) {
   const where = h('span', { class: 'small muted', role: 'status' });
@@ -17,9 +17,12 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   const check = (label, k, name, title) => arg(name, h('label', { class: 'check', title }, h('input', { type: 'checkbox', checked: !!f[k], onchange: (e) => { f[k] = e.target.checked; save(); redraw(); } }), label));
 
   const model = arg('equity.model', select(MODELS.filter((m) => models.includes(m[0])).map(([v, l]) => [v, l]), f.model, (v) => {
+    // The next hands are played from the seats: a table of the stacks known so far, to correct. It stays by seat after.
+    if (playsOn(f)) f.seated = true;
+    // The 3-way form: a table from an earlier spot is not this one's. Chip EV has the players' own stacks.
+    const own = f.live && !isTournament(f) && isTournament({ model: v }) && f.players.some((p) => numbersIn(f.table)[seatOf(p.pos, numbersIn(f.table).length, f.deadSb)] !== Number(p.stack));
     f.model = v;
-    // The next hands are played from the seats: a table of the stacks known so far, to correct.
-    if (bySeat(f) && !numbersIn(f.table).length) seatTheStacks(f);
+    if (own || (bySeat(f) && (!f.seated || !numbersIn(f.table).length))) { seatTheStacks(f); f.seated = true; }
     save(); redraw();
   }, { label: 'Payout model' }));
   const tip = MODELS.find((m) => m[0] === f.model)?.[2];
@@ -27,6 +30,7 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   if (!isTournament(f)) return [head];
   note();
   const out = [head, where];
+  if (unusedText(f)) out.push(h('p', { class: 'small warn-text', role: 'status' }, unusedText(f)));
   const milestone = f.model === 'satellite' && String(f.satTarget ?? '').trim() !== '';
 
   if (f.model === 'satellite') {
@@ -41,8 +45,10 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   else out.push(h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Stacks behind (bb)'),
     segmented([['list', 'As a list'], ['seat', 'By seat']], seated ? 'seat' : 'list', (v) => {
       if (playsOn(f) && v === 'list') { toast('The next hands are played from the seats.'); redraw(); return; }
+      // The stacks (and bounties) go along: each stays with its player.
+      if (v === 'list' && !listTheSeats(f)) { toast(`There is no ${f.oopPos} and ${f.ipPos} at a table of ${tableSize(f)}.`, 'error'); redraw(); return; }
+      if (v === 'seat') seatTheStacks(f);
       f.seated = v === 'seat';
-      if (f.seated && !numbersIn(f.table).length) seatTheStacks(f);
       save(); redraw();
     }, { label: 'Stacks', small: true })));
   if (seated) out.push(seatTable({ f, save, redraw, note, arg }));
@@ -60,25 +66,25 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
     }
     if (f.bountyMode === 'pko') {
       if (!seated) out.push(tf('Bounties', 'bounties', 'equity.bounty.bounties', { hint: `in this order: ${bountySeats(f).join(', ')}` }));
-      out.push(h('div', { class: 'grid2' }, nf('Paid at once (%)', 'pkoFactor', 'equity.bounty.factor', { min: 1, max: 100, hint: 'the rest goes on the winner\'s head' }),
-        numbersIn(f.fieldStacks).length && !playsOn(f) ? nf('Average elsewhere', 'otherBounty', 'equity.other_bounty', { min: 0, hint: 'at the other tables' }) : h('span')));
+      out.push(h('div', { class: 'grid2' }, nf('Share of the bounty won in cash (%)', 'pkoFactor', 'equity.bounty.factor', { min: 1, max: 100, hint: 'the rest goes on the winner\'s head' }),
+        numbersIn(f.fieldStacks).length && !playsOn(f) ? nf('Average bounty at the other tables', 'otherBounty', 'equity.other_bounty', { min: 0 }) : h('span')));
     }
   }
 
   // ---------- the next hands ----------
   if (playsOn(f)) {
-    out.push(h('div', { class: 'grid2' }, nf('Small blind (bb)', 'sb', 'table.small_blind', { min: 0, max: 1, step: 0.1 }), nf('Ante (bb)', 'ante', 'table.ante', { min: 0, step: 0.125, placeholder: 'none' })),
-      arg('table.ante_type', field('Ante from', select(ANTES, f.anteType || 'regular', set('anteType'), { label: 'Ante from' }))),
+    out.push(h('div', { class: 'grid2' }, nf('Small blind (bb)', 'sb', 'table.small_blind', { min: 0, max: 1, step: 0.1 }), nf(String(f.anteType || 'regular') === 'regular' ? 'Ante per player (bb)' : 'Big blind ante (bb)', 'ante', 'table.ante', { min: 0, step: 0.125, placeholder: 'none' })),
+      arg('table.ante_type', field('Ante from', select(ANTES, f.anteType || 'regular', (v) => { f.anteType = v; save(); redraw(); }, { label: 'Ante from' }))),
     check('Moving button', 'movingButton', 'table.moving_button', 'After a bust-out the button moves to a player still in; off: the dead button rule'));
   }
   if (f.model === 'fgs') {
-    out.push(h('div', { class: 'grid2' }, tf('Hands ahead', 'fgsDepth', 'equity.depth', { placeholder: 'automatic', hint: 'each one takes several times longer' }), nf('In 3-way pots', 'fgsDepth3', 'equity.depth_3way', { min: 0, step: 1, placeholder: '1' })),
+    out.push(h('div', { class: 'grid2' }, tf('Future hands counted', 'fgsDepth', 'equity.depth', { placeholder: 'automatic', hint: 'each one takes several times longer' }), nf('In 3-way pots', 'fgsDepth3', 'equity.depth_3way', { min: 0, step: 1, placeholder: '1' })),
       h('details', { class: 'sec-more', open: String(f.nextAt ?? '') !== '' || null, 'data-arg': 'equity.next_level' }, h('summary', null, 'Blinds go up'),
-        h('div', { class: 'sec-more-b' }, h('div', { class: 'grid4' }, nf('From hand', 'nextAt', 'equity.next_level.at_depth', { min: 1, step: 1 }), nf('SB (bb)', 'nextSb', 'equity.next_level.small_blind', { min: 0 }), nf('BB (bb)', 'nextBb', 'equity.next_level.big_blind', { min: 0 }), nf('Ante (bb)', 'nextAnte', 'equity.next_level.ante', { min: 0 })),
+        h('div', { class: 'sec-more-b' }, h('div', { class: 'grid4' }, nf('Blinds go up in (hands)', 'nextAt', 'equity.next_level.at_depth', { min: 1, step: 1 }), nf('SB (bb)', 'nextSb', 'equity.next_level.small_blind', { min: 0 }), nf('BB (bb)', 'nextBb', 'equity.next_level.big_blind', { min: 0 }), nf('Ante (bb)', 'nextAnte', 'equity.next_level.ante', { min: 0 })),
           h('small', { class: 'fld-h' }, 'in today\'s big blinds'))));
   }
   if (f.model === 'continuation') {
-    out.push(h('div', { class: 'grid3' }, nf('Players solved', 'contPlayers', 'equity.players', { min: 2, max: 4, step: 1, placeholder: '3', hint: 'more left: ICM; 4 takes far longer' }), nf('Grid steps', 'contSteps', 'equity.steps', { min: 6, step: 1, placeholder: '60', hint: 'finer: longer' }), nf('Players in a pot', 'contPot', 'equity.max_active', { min: 2, max: 4, step: 1, placeholder: '2', hint: '3: about 10 times longer' })));
+    out.push(h('div', { class: 'grid3' }, nf('Solve exactly from (players left)', 'contPlayers', 'equity.players', { min: 2, max: 4, step: 1, placeholder: '3', hint: 'more left: ICM; 4 takes far longer' }), nf('Stack grid (steps)', 'contSteps', 'equity.steps', { min: 6, step: 1, placeholder: '60', hint: 'finer: longer' }), nf('Players in a pot', 'contPot', 'equity.max_active', { min: 2, max: 3, step: 1, placeholder: '2', hint: '3: about 10 times longer' })));
   }
   return out;
 }
@@ -95,6 +101,13 @@ export function seatTheStacks(f) {
   while (n < 9 && live.some((p) => seatOf(p, n, f.deadSb) < 0)) n++;
   const xs = Array(n).fill(null);
   live.forEach((p, i) => { const s = seatOf(p, n, f.deadSb); if (s >= 0 && back(p) >= 0) xs[s] = own[i]; });
+  // Bounties in the list's order (OOP, IP, the others) go to the seats of their players.
+  const heads = numbersIn(f.bounties);
+  const two = live.map((p) => seatOf(p, n, f.deadSb));
+  if (!f.live && heads.length === n && others.length === n - 2) {
+    const rest = heads.slice(2);
+    f.bounties = xs.map((_, i) => (two.includes(i) ? heads[two.indexOf(i)] : rest.shift())).join(', ');
+  }
   for (let i = 0; i < n; i++) if (xs[i] == null) xs[i] = others.shift() ?? (Number(f.stack) || Math.max(...own));
   f.table = xs.join(', ');
 }
@@ -147,6 +160,6 @@ function fieldPart({ f, save, redraw, note, arg, nf }) {
   return h('details', { class: 'sec-more', open: xs.length ? true : null, 'data-arg': 'equity.other_stacks' }, h('summary', null, 'Other tables ', h('span', { class: 'small muted' }, sum)),
     h('div', { class: 'sec-more-b' }, h('div', { class: 'row' }, nf('Players left', 'fieldLeft', 'equity.other_stacks', { min: 3, step: 1 }), nf('Average (bb)', 'fieldAvg', 'equity.other_stacks', { min: 0 }), make),
       field('Their stacks (bb)', area, 'the pot of this hand counts for the two players'),
-      f.model === 'icm' && xs.length ? arg('equity.method', field('Computed', select([['auto', 'Automatic'], ['de', 'Exact (DE-ICM)'], ['hrc', 'As HRC']], f.mttMethod || 'auto', (v) => { f.mttMethod = v; save(); }, { label: 'Tournament ICM computed' }), 'as HRC: an approximation from 100 players elsewhere')) : null,
+      f.model === 'icm' && xs.length ? arg('equity.method', field('ICM method', select([['auto', 'Automatic'], ['de', 'Exact (DE-ICM)'], ['hrc', 'As HRC']], f.mttMethod || 'auto', (v) => { f.mttMethod = v; save(); }, { label: 'Tournament ICM computed' }), 'as HRC: an approximation from 100 players elsewhere')) : null,
       xs.length ? button('No other tables', () => { f.fieldStacks = ''; save(); redraw(); }, { kind: 'ghost sm' }) : null));
 }

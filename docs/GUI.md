@@ -284,7 +284,12 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   the title "N unsettled"; a turn or river report carries its solve's verdict (Unsettled, or Not checked for a solve
   run without the check). The flop report's set (N solved, 13, 44, 95, 184, 1,755) and Solve N flops run it through
   report_queue with the report settings (the settle check stays on), the rows filling in as flops finish, Stop;
-  Settings… opens the report dialog (accuracy, sizes, Insights, best size, compare, CSV). Turn report: two
+  Settings… opens the report dialog (accuracy, sizes, Insights, best size, compare, CSV, and an Advanced section from
+  `reportsettings.js`: a player model for one of the two with trust, IP's raise against a lead, device, solve again, and whose bet and
+  which sizes Best size compares; both ways to run a report use them, and a report against a model carries "Against nit").
+  Patterns… (`patterns.js`, model `patternsmodel.js`, operation postflop_patterns): where each player bets most and least, in
+  sentences, and a table by kind of flop; a kind opens its turn cards, a kind of turn card its river cards.
+  Turn report: two
   postflop_turn_cards reads (after "" and the check); river report: postflop_node at every river card and after its
   check (six at a time). Save Report writes the flop report with every turn and river report read
   (postflop_report_save `turn` / `river`); opening the file shows the report page (on the Sims screen when the
@@ -327,6 +332,16 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   two positions say who is in the hand), small blind, ante and who posts it, hands ahead (blank: automatic), moving button and
   dead small blind. A preflop FGS spot that reaches the flop fills them, seats included;
   one with a straddle becomes chip EV with a note, as the form has no straddle for the next hands.
+  **Payouts and Advanced in the three setups** (2026-12-24, `preflopadvanced.js` on `preflopsettings.js`): the Tournament form has
+  Chip EV, ICM, FGS, Satellite (seats, what one is worth, bubble cash, a target stack that wins a seat) and Continuation (a choice without settings; FGS
+  suits most tables). *Advanced*
+  is the section of the Postflop page (below) with the preflop settings: Algorithm (fictitious play or CFR+; Monte Carlo's sampling and
+  boards per showdown; the seed; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
+  settings, which show once one of the two is chosen), Betting tree (live caps on what goes in), Payouts (how a field's ICM is
+  computed), Where it runs. The Quick MTT form shows only what counts for an exact push or fold solve. What is changed is kept with the
+  form (`more`), goes with the spot, and comes back from its nash arguments. A hand solved with exact flop solves or the leaf net is
+  solved in one go: its flop values are not kept, so Run options and nodelocks refuse it and say so. **Solved with** (beside Run
+  options and on the Sims spot card): engine, accuracy, payouts, bunching, what follows the flop, device, the changed settings.
 - **Postflop setup**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
@@ -356,7 +371,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   changed ("2 changed"); a changed setting has *Default* beside it, the section *Back to defaults*. Each has one line: what it does, what
   it costs; the field shows its default. A setting without effect here, or refused with another one, is disabled and its line says why
   ("Not used: tournament payouts need Theta's algorithm"). Every field has the API's name as `data-arg`; `showArg("equity.payouts")`
-  opens and focuses it, which a mistake in the form does. A new setting is one entry in the list.
+  opens and focuses it, which a mistake in the form does. A new setting is one entry in the list. A setting that only details another
+  one (`under`) stays out of sight until that one is chosen; the search finds it.
   **Solved with** (`usedsettings.js` on `usedmodel.js`), under the accuracy line and on the Sims spot card: accuracy and iterations,
   payouts, bunching, device, storage, algorithm, and the other settings changed.
   Under Solve the accuracy line: "Fast · accurate to 1.4 % of the pot" (or Default), the simpler tree when Fast used
@@ -570,6 +586,18 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   range (ranked by EV when the editor was given EVs, with Filter by edge ⌘E and an EV view of the grid), range
   warnings, and Manage… for the saved-ranges library (categories, rename, copy / cut / paste, move, import, export,
   another library file).
+
+## Advanced sections of the smaller pages (2026-12-24)
+
+`pageadvanced.js` draws the lists of `pagesettings.js` as the Postflop page's Advanced section; what is changed is kept with the page's
+own settings. **Auto sizes**: the all-in as a size like the others, raises fixed, rounds, sizes dropped below a use. **My hands**:
+accuracy and iterations of the flops, bunching, no explanations (faster), the flop ranges by role. **Play**: the first button, each deck
+twice with the cards swapped, fixed iterations, how a size Theta did not expect is answered. **Play as model**: streets, accuracy,
+iterations. **A model from VAULT**: until a day, your own hands, corrections by raise size.
+Beside them: **Bonus…** in the nodelock box (`incentives.js`, postflop_incentives: a bonus in bb on an action while solving; the box says
+when a spot has one), **Within (bb)** for Practice's close hands, **Remove** on a ladder, the first hand number and date of self-play
+histories, **Nutted, equity from** in Study, **Solve further…** on a 3-way spot, and Settings > **This computer** (`tunesection.js`, tune:
+what was measured, every automatic choice and where it comes from, Measure, Forget).
 
 ## What the app covers (2026-12-24)
 
