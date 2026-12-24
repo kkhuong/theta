@@ -1,0 +1,26 @@
+// A stand-in for Metal's <metal_stdlib> so that `mc.metal` compiles as C++ (`mc_gpu::tests::the_metal_source_run_as_cpp_is_the_twin`):
+// the address-space keywords vanish, atomics are std::atomic, `as_type` is a memcpy. It checks the kernel's logic against
+// the twin on any machine with a C++ compiler; it does not check that Apple's compiler accepts the source (only a Mac does).
+#pragma once
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+
+#define kernel
+#define device
+#define constant const
+#define thread
+
+typedef unsigned int uint;
+namespace metal {}
+using namespace std;
+typedef std::atomic<unsigned> atomic_uint;
+
+template <class T, class U>
+static inline T as_type(U u) {
+    static_assert(sizeof(T) == sizeof(U), "as_type");
+    T t;
+    std::memcpy(&t, &u, sizeof t);
+    return t;
+}

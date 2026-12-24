@@ -742,8 +742,10 @@ impl Worker {
         hand.solver.set_sampling(mc_sampling(a.sampling));
         let McHand { solver, settings, settings_text, state, set } = hand;
         // A run with later parts (locks, a branch, steps) can fail after it changed the hand: the
-        // hand as it was is kept, in memory as its save file would hold it, to go back to.
-        let snapshot = if options.has_later_parts() { Some(Save::of_solver(solver, settings.clone())?) } else { None };
+        // hand as it was is kept, in memory as its save file would hold it, to go back to. So can a run that must
+        // stay on the GPU (gpu_only), in any of its deals.
+        let can_fail = options.has_later_parts() || theta_runtime::device::requested(options.device.as_deref()) == "gpu_only";
+        let snapshot = if can_fail { Some(Save::of_solver(solver, settings.clone())?) } else { None };
         let started = Instant::now();
         self.changed = true;
         session::reset_all(solver, a.reset);

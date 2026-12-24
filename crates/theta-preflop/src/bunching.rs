@@ -26,7 +26,9 @@
 //! chips in and then folded included (their range is then the product of their actions' frequencies: the raise
 //! or call, then the fold). Three-way showdowns keep the plain three-way table: the models tried (a pairwise fit
 //! of the board shift, per deal or per class) missed an independent Monte Carlo by up to 0.004 equity per class at
-//! the cost a solver can afford (`results/bunching_3way_2026-12-22/`).
+//! the cost a solver can afford (`results/bunching_3way_2026-12-22/`). The preflop GPU kernel relies on this: it
+//! reads the plain three-way table only, and a solve with a bunched end that has three-way updates stays on the CPU
+//! (`Solver::gpu_refusal`).
 //!
 //! The solver normalises the weights per class (`m(a) = sum_b co(a, b) M(a, b) / sum_b co(a, b)`), so a
 //! class reaches every end node as often as without bunching: the folders change only whom it meets

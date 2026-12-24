@@ -1,0 +1,577 @@
+//! The Monte Carlo engine's deals on the GPU (`crate::mc_gpu`): the solver's side. It builds the kernel's plan from the
+//! tree ([`McSolver::gpu_plan`], with the refusals), snapshots the regrets of a batch, and applies the kernel's log with
+//! the engine's own [`Store::update`] ([`McSolver::run_gpu`]).
+
+use super::*;
+use crate::mc_gpu::{self as g, Backend, BatchOut, Launch, Plan, Snapshot};
+use rayon::prelude::*;
+
+/// Deals of a batch at most (`THETA_MC_GPU_BATCH`).
+const MAX_BATCH: u64 = 16_384;
+/// Deals of the first batch: later ones grow with the deals already done (`done / 32`).
+const MIN_BATCH: u64 = 1024;
+
+/// The solver's GPU state ([`McSolver::use_gpu`]).
+pub struct GpuPath {
+    plan: std::sync::Arc<Plan>,
+    strict: bool,
+    /// A GPU launch failed during the run and the rest ran on the CPU: why.
+    failure: Option<String>,
+    /// Some deals ran on the CPU because the hand was outside the kernel by then (a lock put on, a branch solve): the first
+    /// reason. Not a failure: the next deals are checked again.
+    refused: Option<String>,
+    /// What ran, as the device named itself on the last launch.
+    device: String,
+    /// Deals the GPU ran.
+    deals: u64,
+}
+
+impl GpuPath {
+    pub fn failure(&self) -> Option<&str> {
+        self.failure.as_deref()
+    }
+
+    /// Why some of the deals ran on the CPU although nothing failed.
+    pub fn refused(&self) -> Option<&str> {
+        self.refused.as_deref()
+    }
+
+    pub fn device(&self) -> &str {
+        &self.device
+    }
+
+    pub fn deals(&self) -> u64 {
+        self.deals
+    }
+
+    /// The serial of the plan the last deals ran on ([`Plan::serial`]).
+    pub fn plan_serial(&self) -> u64 {
+        self.plan.serial
+    }
+}
+
+/// A refusal of [`McSolver::gpu_refusal`] or [`Plan::check`], as the answers say it.
+fn outside(why: String) -> String {
+    format!("this hand is outside the kernel: {why}")
+}
+
+/// What a GPU run did.
+#[derive(Clone, Debug, Default)]
+pub struct GpuRun {
+    pub deals: u64,
+    pub batches: u64,
+    /// Log entries applied.
+    pub entries: u64,
+    /// Batches rerun with a bigger log.
+    pub regrown: u64,
+    /// Seconds in the snapshot, on the device (launch, wait, read back) and in sorting and applying the log.
+    pub snapshot_s: f64,
+    pub device_s: f64,
+    pub apply_s: f64,
+}
+
+pub fn max_batch() -> u64 {
+    std::env::var("THETA_MC_GPU_BATCH")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|&b| b >= 64)
+        .unwrap_or(MAX_BATCH)
+}
+
+impl McSolver {
+    /// Why this solver's deals cannot run on the GPU (`None`: they can, as far as the plan's own limits).
+    pub fn gpu_refusal(&self) -> Option<String> {
+        if self.setup.compat.is_hrc() {
+            return Some("HRC's compatibility mode".into());
+        }
+        if self.dealer.is_some() {
+            return Some(
+                "a calculation that starts after the flop (ranges and a given board)".into(),
+            );
+        }
+        if self.realization.is_some() {
+            return Some("equity realization at the flop".into());
+        }
+        if !self.abstraction.by_class() {
+            return Some("a card abstraction other than the hand classes".into());
+        }
+        if self.runouts() > g::MAX_RUNOUTS {
+            return Some(format!(
+                "{} runouts (at most {})",
+                self.runouts(),
+                g::MAX_RUNOUTS
+            ));
+        }
+        if self.setup.players() > g::MAX_SEATS {
+            return Some(format!("{} seats", self.setup.players()));
+        }
+        for (i, node) in self.nodes.iter().enumerate() {
+            if let NodeKind::Decision(d) = &node.kind {
+                if d.street != 0 {
+                    return Some("betting after the flop".into());
+                }
+                if d.is_locked() || d.store.target.is_some() {
+                    return Some("node locks or frequency targets".into());
+                }
+                if d.store.kind != StoreKind::BucketSums
+                    || d.store.actions != d.children.len()
+                    || d.store.buckets() != g::CLASSES
+                {
+                    return Some(format!("decision {i}: not a plain preflop store"));
+                }
+                if d.children.len() > g::MAX_ACTIONS {
+                    return Some(format!("decision {i}: {} actions", d.children.len()));
+                }
+            }
+        }
+        None
+    }
+
+    /// The device class of this hand (`preflop.mc/<players>/preflop/<size>/<payoff>/none/f32+tree=<pushfold|raise>`): the
+    /// size from the tree's memory, `tree` pushfold when every decision has two actions.
+    pub fn gpu_class(&self) -> theta_runtime::device::Class {
+        let tournament = !matches!(
+            self.valuation.model,
+            crate::nash::EquityModel::ChipEv { .. }
+        );
+        let push = self
+            .nodes
+            .iter()
+            .filter_map(Node::decision)
+            .all(|d| d.children.len() <= 2);
+        g::class(self.setup.players(), self.allocated_bytes(), tournament)
+            .with_extra(&format!("tree={}", if push { "pushfold" } else { "raise" }))
+    }
+
+    /// The device of this hand's sampling (class [`Self::gpu_class`]): the shared decision with this engine's refusals
+    /// (`requested` as `theta_runtime::device::requested` gives it), [`Self::use_gpu`] when it chose the GPU. `call`: what
+    /// the caller knows of the coming deals that keeps them on the CPU (nodelocks to come, a CPU generator's state). A
+    /// chosen GPU that cannot start (no device, a plan past the kernel's limits) is one more refusal and is decided
+    /// again: the CPU with the reason, an error only under gpu_only. Kept on [`Self::run_device`] for the answer's `run`
+    /// block, which is written when the device was asked for, the GPU takes part, or the decision has a note or a warning.
+    pub fn choose_device(&mut self, requested: &str, call: Option<String>) -> Result<(), String> {
+        self.forget_device();
+        let class = self.gpu_class();
+        let why = self.gpu_refusal().map(outside).or(call);
+        let mut d = g::decide(requested, &class, self.setup.compat, why)?;
+        if d.choice.uses_gpu() {
+            if let Err(why) = self.start_gpu(d.strict) {
+                d = g::decide(requested, &class, self.setup.compat, Some(why))?;
+            }
+        }
+        let run = theta_runtime::device::RunDevice::of(&d);
+        if let Some(w) = &run.device_warning {
+            static ONCE: std::sync::Once = std::sync::Once::new();
+            ONCE.call_once(|| eprintln!("theta: {w}"));
+        }
+        let shown = requested != "auto"
+            || d.choice.uses_gpu()
+            || run.device_note.is_some()
+            || run.device_warning.is_some();
+        self.run_device = shown.then_some(run);
+        Ok(())
+    }
+
+    /// No device chosen: the deals run on the CPU and the answer has no `run` block.
+    pub fn forget_device(&mut self) {
+        self.gpu = None;
+        self.run_device = None;
+    }
+
+    /// The answer's `run` block: the decision and what became of it. The device is the GPU only when it ran every deal of
+    /// the hand's samplings; a failure mid-run and deals the kernel refused say why the CPU ran the rest.
+    pub fn run_block(&self) -> Option<serde_json::Value> {
+        let mut run = self.run_device.clone()?;
+        if let Some(gpu) = self.gpu() {
+            if gpu.deals > 0 {
+                run.gpu_kernel = Some(g::kernel_name(&gpu.device).into());
+            }
+            if let Some(why) = gpu.failure() {
+                run.gpu_failure = Some(serde_json::json!({"device": "gpu", "error": why}));
+                run.device = "cpu".into();
+            }
+            if let Some(why) = gpu.refused() {
+                let note = match gpu.deals {
+                    0 => format!("solved on the CPU: {why}"),
+                    n => format!("the GPU ran {n} deals, the CPU the others: {why}"),
+                };
+                run.device = "cpu".into();
+                run.device_note = Some(match run.device_note.take() {
+                    Some(first) => format!("{first}; {note}"),
+                    None => note,
+                });
+            }
+        }
+        Some(run.to_json())
+    }
+
+    /// The deals of this hand from now on on the GPU (the decision is the caller's: `mc_gpu::decide`). `strict`
+    /// (`gpu_only`): a GPU failure is then an error; otherwise the run goes on on the CPU from the failed batch
+    /// ([`GpuPath::failure`] says why). Errors: the GPU refuses this hand (HRC's mode, what [`Self::gpu_refusal`] says), no
+    /// device, no kernel in this build.
+    pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
+        self.start_gpu(strict)
+            .map_err(|why| format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED))
+    }
+
+    /// [`Self::use_gpu`] with the bare reason as the error.
+    fn start_gpu(&mut self, strict: bool) -> Result<(), String> {
+        if let Some(why) = g::refusal(self.setup.compat) {
+            return Err(why);
+        }
+        let plan = std::sync::Arc::new(self.gpu_plan().map_err(outside)?);
+        g::ready()?;
+        self.gpu = Some(Box::new(GpuPath {
+            plan,
+            strict,
+            failure: None,
+            refused: None,
+            device: String::new(),
+            deals: 0,
+        }));
+        Ok(())
+    }
+
+    /// The GPU state (`None`: the deals run on the CPU).
+    pub fn gpu(&self) -> Option<&GpuPath> {
+        self.gpu.as_deref()
+    }
+
+    /// The next deals run on the CPU although the GPU was chosen, because of `why` (the caller runs them, or
+    /// [`Self::sample_deals`] does): an error under gpu_only, else kept for the answer ([`GpuPath::refused`]). Nothing
+    /// without a GPU in use.
+    pub fn leave_gpu(&mut self, why: String) -> Result<(), String> {
+        let Some(path) = self.gpu.as_mut().filter(|g| g.failure.is_none()) else {
+            return Ok(());
+        };
+        if path.strict {
+            return Err(format!(
+                "{}gpu_only: {why}",
+                theta_runtime::device::DEVICE_REFUSED
+            ));
+        }
+        path.refused.get_or_insert(why);
+        Ok(())
+    }
+
+    /// The plan of the next deals, `None`: they run on the CPU. Between two samplings anything may have changed the hand
+    /// (a nodelock, a frequency target, an added branch, a pruned action, other runouts), so the refusals and the plan are
+    /// worked out again every time; the plan in use stays (with its upload) while its tables are the same.
+    fn plan_of_next_deals(&mut self) -> Result<Option<std::sync::Arc<Plan>>, String> {
+        let Some(old) = self
+            .gpu
+            .as_ref()
+            .filter(|g| g.failure.is_none())
+            .map(|g| g.plan.clone())
+        else {
+            return Ok(None);
+        };
+        match self.gpu_plan() {
+            Ok(new) if new.same_tables(&old) => Ok(Some(old)),
+            Ok(new) => {
+                let new = std::sync::Arc::new(new);
+                self.gpu.as_mut().expect("in use").plan = new.clone();
+                Ok(Some(new))
+            }
+            Err(why) => self.leave_gpu(outside(why)).map(|()| None),
+        }
+    }
+
+    /// Samples `deals` as the call's device says: on the GPU after [`Self::use_gpu`] (the thread's device), else as
+    /// [`Self::run`] (`threads` `None`: the hand's own generator, one thread) or [`Self::run_parallel`]. The hand is checked
+    /// against the kernel before every call ([`Self::leave_gpu`] when it is outside by now). A GPU failure: an error when
+    /// strict; otherwise the deals the GPU did stay, the rest and every later call run on the CPU, and
+    /// [`GpuPath::failure`] says why.
+    pub fn sample_deals(
+        &mut self,
+        deals: u64,
+        threads: Option<usize>,
+        seed: u64,
+    ) -> Result<(), String> {
+        if deals == 0 {
+            return Ok(());
+        }
+        let mut left = deals;
+        if let Some(plan) = self.plan_of_next_deals()? {
+            let mut ran = GpuRun::default();
+            let mut name = String::new();
+            let result = g::with_backend(|b| {
+                name = b.name();
+                let (run, result) = self.run_gpu_partial(b, &plan, deals, seed);
+                ran = run;
+                result
+            });
+            left -= ran.deals;
+            let path = self.gpu.as_mut().expect("set above");
+            path.deals += ran.deals;
+            path.device = name;
+            if let Err(e) = result {
+                if path.strict {
+                    return Err(e);
+                }
+                path.failure = Some(e);
+            }
+        }
+        match (left, threads) {
+            (0, _) => {}
+            (n, None) => self.run(n),
+            (n, Some(t)) => self.run_parallel(n, t, seed),
+        }
+        Ok(())
+    }
+
+    /// The kernel's plan for this tree, checked ([`Plan::check`]); errors name what the GPU refuses.
+    pub fn gpu_plan(&self) -> Result<Plan, String> {
+        if let Some(why) = self.gpu_refusal() {
+            return Err(why);
+        }
+        let seats = self.setup.players();
+        let table = combos();
+        let mut plan = Plan {
+            serial: Plan::next_serial(),
+            seats,
+            runouts: self.runouts(),
+            sampling: match self.sampling {
+                Sampling::Plain => g::PLAIN,
+                Sampling::Explore => g::EXPLORE,
+                Sampling::Pruned => g::PRUNED,
+            },
+            ..Plan::default()
+        };
+        plan.inv_runouts = 1.0 / plan.runouts as f32;
+        for c in 0..crate::hands::NUM_COMBOS {
+            plan.combos.extend([
+                table.high[c] as u32,
+                table.low[c] as u32,
+                table.class[c] as u32,
+            ]);
+        }
+        plan.evtab = crate::eval::seven_card_table()
+            .chunks_exact(4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect();
+        plan.hashoff = crate::eval::HASH_OFFSETS.to_vec();
+        let mut depth = vec![0usize; self.nodes.len()];
+        depth[0] = 1;
+        for (i, node) in self.nodes.iter().enumerate() {
+            match &node.kind {
+                NodeKind::Decision(d) => {
+                    let n = d.children.len();
+                    plan.amax = plan.amax.max(n);
+                    let mut flags = g::DECISION;
+                    if d.check_continues {
+                        flags |= g::FLAG_CHECK_CONTINUES;
+                    }
+                    if d.fold_despite_check {
+                        flags |= g::FLAG_FOLD_DESPITE_CHECK;
+                    }
+                    plan.nodes.extend([
+                        flags,
+                        n as u32 | (d.actor as u32) << 8,
+                        plan.kids.len() as u32,
+                        plan.reg_len as u32,
+                    ]);
+                    for &child in &d.children {
+                        plan.kids.push(child as u32);
+                        depth[child] = depth[child].max(depth[i] + 1);
+                    }
+                    plan.reg_len += g::CLASSES * n;
+                }
+                NodeKind::End(end) => {
+                    let k = end.players.len();
+                    plan.nodes.extend([
+                        g::END,
+                        k as u32,
+                        plan.ends.len() as u32,
+                        plan.eq.len() as u32,
+                    ]);
+                    plan.ends.extend(end.players.iter().map(|&p| p as u32));
+                    plan.ends.extend(end.order.iter().map(|&o| o as u32));
+                    plan.eq.extend(end.equity.iter().map(|&v| v as f32));
+                }
+            }
+        }
+        plan.dmax = depth.iter().copied().max().unwrap_or(1).max(2);
+        plan.check()?;
+        Ok(plan)
+    }
+
+    /// The regrets of every decision and each node's exploration probability, as the kernel reads them.
+    fn gpu_snapshot(&self, plan: &Plan) -> Snapshot {
+        let mut snap = Snapshot {
+            regrets: vec![0.0; plan.reg_len],
+            pexp: vec![0.0; plan.nodes.len() / g::NODE_STRIDE],
+        };
+        let explore = self.sampling != Sampling::Plain;
+        let mut rest = snap.regrets.as_mut_slice();
+        let mut jobs: Vec<(&Decision, &mut [f32], &mut f32)> = Vec::new();
+        for (node, p) in self.nodes.iter().zip(snap.pexp.iter_mut()) {
+            if let NodeKind::Decision(d) = &node.kind {
+                let (mine, tail) = rest.split_at_mut(g::CLASSES * d.children.len());
+                rest = tail;
+                jobs.push((d, mine, p));
+            }
+        }
+        jobs.into_par_iter().for_each(|(d, out, p)| {
+            let n = d.children.len();
+            for class in 0..g::CLASSES {
+                let base = d.store.regrets(class);
+                for a in 0..n {
+                    // Values below f32's normal range are zero for the kernel: GPUs may flush denormals, the twin must not differ.
+                    let r = d.store.data[base + a].get() as f32;
+                    out[class * n + a] = if r.abs() < f32::MIN_POSITIVE { 0.0 } else { r };
+                }
+            }
+            if explore {
+                *p = (1.0 / (d.store.data[0].get() + 10000.0).sqrt()) as f32;
+            }
+        });
+        snap
+    }
+
+    /// [`Self::gpu_snapshot`], for the tests of `mc_gpu`.
+    #[cfg(test)]
+    pub(crate) fn gpu_snapshot_for_tests(&self, plan: &Plan) -> Snapshot {
+        self.gpu_snapshot(plan)
+    }
+
+    /// Applies one launch's log: entries in `(node, deal)` order, each node's by one thread, with [`Store::update`].
+    fn gpu_apply(&self, plan: &Plan, out: &BatchOut, order: &[usize], seed: u64) -> u64 {
+        let stride = plan.stride();
+        let amax = plan.amax;
+        let node_of = |at: usize| out.entries[at] as usize;
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        let mut start = 0;
+        for i in 1..=order.len() {
+            if i == order.len() || node_of(order[i]) != node_of(order[start]) {
+                runs.push((start, i));
+                start = i;
+            }
+        }
+        debug_assert!(order.iter().all(|&at| at + stride <= out.entries.len()));
+        runs.par_iter().for_each(|&(from, to)| {
+            let node = node_of(order[from]);
+            let d = self.decision_at(node);
+            let n = d.children.len();
+            let mut rng = Rng::for_worker(seed, node as u64);
+            let mut buffer = vec![0f64; 2 * n];
+            for &at in &order[from..to] {
+                let e = &out.entries[at..at + stride];
+                let total: f64 = (0..n).map(|a| f32::from_bits(e[3 + a]) as f64).sum();
+                for a in 0..n {
+                    buffer[a] = f32::from_bits(e[3 + a]) as f64 / total;
+                    buffer[n + a] = f32::from_bits(e[3 + amax + a]) as f64;
+                }
+                let (class, kind) = ((e[2] & 0xFFFF) as usize, e[2] >> 16);
+                let reach = if kind == 0 { 1.0 } else { 0.0 };
+                d.store
+                    .update(&mut rng, &buffer, 0, class, 1.0, reach, false);
+            }
+        });
+        order.len() as u64
+    }
+
+    /// Runs `deals` sampled deals on `backend` (one batch at a time against a snapshot; see [`crate::mc_gpu`]): the
+    /// counterpart of [`Self::run_parallel`]. The result depends on `seed`, the deals and the batch sizes only, not on the
+    /// device or its scheduling. An error leaves the solver as it was before the failed batch (the batches before it
+    /// stay applied, and are counted).
+    pub fn run_gpu(
+        &mut self,
+        backend: &mut dyn Backend,
+        plan: &Plan,
+        deals: u64,
+        seed: u64,
+    ) -> Result<GpuRun, String> {
+        let (run, result) = self.run_gpu_partial(backend, plan, deals, seed);
+        result.map(|()| run)
+    }
+
+    /// [`Self::run_gpu`] that also says how far it got when it fails.
+    pub fn run_gpu_partial(
+        &mut self,
+        backend: &mut dyn Backend,
+        plan: &Plan,
+        deals: u64,
+        seed: u64,
+    ) -> (GpuRun, Result<(), String>) {
+        // The deals this hand has seen: the first decision counts every one, those of a hand read from its file too; the
+        // solver's own count stays when a reset cleared the decisions'. The larger, not the sum: a deal counts in both.
+        let first = self
+            .nodes
+            .iter()
+            .find_map(Node::decision)
+            .map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
+        let done = first.max(self.warm_up + self.iterations);
+        let seed = if done == 0 {
+            seed
+        } else {
+            seed ^ Rng::for_worker(done, u64::MAX).next_long()
+        };
+        let mut keys = Rng::for_worker(seed, 0x0067_7075);
+        let (decisions, cap) = (plan.decisions() as u64, max_batch());
+        let mut run = GpuRun::default();
+        let mut result = Ok(());
+        while run.deals < deals {
+            let batch = ((done + run.deals) / 32)
+                .clamp(MIN_BATCH.min(cap), cap)
+                .min(deals - run.deals);
+            let key = keys.next_long();
+            let t0 = std::time::Instant::now();
+            let snap = self.gpu_snapshot(plan);
+            run.snapshot_s += t0.elapsed().as_secs_f64();
+            let mut capacity = (batch * 16).min(batch * decisions).max(64);
+            let out = loop {
+                let launch = Launch {
+                    key: [key as u32, (key >> 32) as u32],
+                    deals: batch as u32,
+                    capacity: capacity as u32,
+                };
+                let t1 = std::time::Instant::now();
+                let out = match backend.run(plan, &snap, &launch) {
+                    Ok(out) => {
+                        run.device_s += t1.elapsed().as_secs_f64();
+                        out
+                    }
+                    Err(e) => {
+                        result = Err(e);
+                        break None;
+                    }
+                };
+                if out.fault & g::FAULT_LOG != 0
+                    && out.fault & !g::FAULT_LOG == 0
+                    && capacity < batch * decisions
+                {
+                    capacity = (capacity * 2).min(batch * decisions);
+                    run.regrown += 1;
+                    continue;
+                }
+                if out.fault != 0 {
+                    result = Err(format!("the preflop Monte Carlo kernel faulted (flags {:#x}: 1 stack, 2 dealing, 4 log)", out.fault));
+                    break None;
+                }
+                break Some(out);
+            };
+            let Some(out) = out else { break };
+            let t2 = std::time::Instant::now();
+            // Nothing of a launch is applied before all of it is checked.
+            let order = match g::check_out(plan, batch as u32, &out) {
+                Ok(order) => order,
+                Err(e) => {
+                    result = Err(e);
+                    break;
+                }
+            };
+            run.entries += self.gpu_apply(plan, &out, &order, key ^ 0x0061_7070_6c79);
+            for deal in 0..batch as usize {
+                for (seat, sum) in self.ev_sum.iter_mut().enumerate() {
+                    *sum += out.ev[deal * plan.seats + seat] as f64;
+                }
+            }
+            run.apply_s += t2.elapsed().as_secs_f64();
+            run.deals += batch;
+            run.batches += 1;
+        }
+        self.iterations += run.deals;
+        (run, result)
+    }
+}

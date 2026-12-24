@@ -34,6 +34,8 @@ use crate::tree::{CheckRules, PostflopRules, TreeRules};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod boardlock;
+mod gpu;
+pub use gpu::{GpuPath, GpuRun};
 mod branch;
 /// The "Bunching" tab of HRC's node dialog: theta-cards' panel over this engine's actions and generator.
 pub mod bunching {
@@ -1420,6 +1422,10 @@ pub struct McSolver {
     runouts: u32,
     /// Street of the last decision before each end, while more than one runout is played.
     end_street: Vec<u8>,
+    /// The deals on the GPU ([`McSolver::use_gpu`]; `None`: the CPU).
+    gpu: Option<Box<gpu::GpuPath>>,
+    /// What the device decision was, for the answer's `run` block (set by the caller that decided).
+    pub run_device: Option<theta_runtime::device::RunDevice>,
 }
 
 /// The stores of a whole hand: [`StoreKind::BucketSums`] preflop,
@@ -1480,7 +1486,7 @@ impl McSolver {
             return Err("nobody has a decision in this hand".into());
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() };
+            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None };
         Ok((solver, map))
     }
 
@@ -1632,7 +1638,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err("nobody has a decision in this hand".into());
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() })
+        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None })
     }
 
     /// Runs `iterations` sampled deals on the calling thread. With the same

@@ -1,0 +1,176 @@
+warning: unused field `version` in `workspace.package`
+ --> Cargo.toml:7:1
+  |
+7 | version = "0.1.0"
+  | ^^^^^^^
+  |
+  = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.version`
+warning: unused field `edition` in `workspace.package`
+ --> Cargo.toml:8:1
+  |
+8 | edition = "2021"
+  | ^^^^^^^
+  |
+help: consider removing the field `workspace.package.edition`
+warning: workspace (manifest) generated 2 warnings
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:361:17
+    |
+361 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+380 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:500:17
+    |
+500 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+504 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:591:17
+    |
+591 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+597 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:605:17
+    |
+605 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+611 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:619:17
+    |
+619 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+628 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:620:17
+    |
+620 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+629 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:781:17
+    |
+781 |     let mut x = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+789 |         x = regrets[roff + k * np + h];
+    |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:948:19
+    |
+948 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+960 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:949:19
+    |
+949 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+961 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:950:19
+    |
+950 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+962 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:951:19
+    |
+951 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+963 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: `theta-postflop` (lib) generated 11 warnings
+    Finished `release` profile [optimized] target(s) in 3m 10s
+     Running unittests src/lib.rs (/root/theta-target/release/build/theta-preflop/fb459b49d5fe551e/out/theta_preflop-fb459b49d5fe551e)
+
+running 14 tests
+test mc_gpu::cubecl_backend::tests::a_full_log_is_a_fault ... preflop mc kernel on CubeCL wgpu-vulkan: NVIDIA L4
+ok
+test mc_gpu::cubecl_backend::tests::a_run_on_the_kernel_is_the_twins_and_the_cpus_spread ... preflop mc kernel on CubeCL wgpu-vulkan: NVIDIA L4
+chip3_push_bba1: device vs cpu EV gap 2.11e-3 (cpu spread 3.93e-3), strategy gap 0.158 (cpu spread 0.189)
+icm3_push_reg0125: device vs cpu EV gap 3.84e-4 (cpu spread 7.96e-4), strategy gap 0.151 (cpu spread 0.163)
+chip3_raise_bba1_top: device vs cpu EV gap 8.21e-4 (cpu spread 1.83e-3), strategy gap 0.285 (cpu spread 0.281)
+chip6_push_bba1: device vs cpu EV gap 2.13e-3 (cpu spread 5.87e-3), strategy gap 0.189 (cpu spread 0.188)
+icm6_push_reg0125: device vs cpu EV gap 1.18e-3 (cpu spread 1.56e-3), strategy gap 0.217 (cpu spread 0.226)
+chip9_push_reg0125: device vs cpu EV gap 2.68e-3 (cpu spread 3.64e-3), strategy gap 0.182 (cpu spread 0.179)
+icm9_push_bba1: device vs cpu EV gap 1.18e-3 (cpu spread 1.69e-3), strategy gap 0.199 (cpu spread 0.203)
+ok
+test mc_gpu::cubecl_backend::tests::debug_one_deal ... ignored
+test mc_gpu::cubecl_backend::tests::every_sampling_mode_matches_the_twin ... preflop mc kernel on CubeCL wgpu-vulkan: NVIDIA L4
+ok
+test mc_gpu::cubecl_backend::tests::the_log_is_the_twins ... preflop mc kernel on CubeCL wgpu-vulkan: NVIDIA L4
+ok
+test mc_gpu::tests::a_launch_of_the_twin_is_well_formed ... ok
+test mc_gpu::tests::a_seed_gives_the_same_hand_whatever_the_batches_do ... ok
+test mc_gpu::tests::applying_a_log_counts_every_update ... ok
+test mc_gpu::tests::eval7_is_the_cpu_evaluator ... ok
+test mc_gpu::tests::explore_batch_caps ... ignored
+test mc_gpu::tests::the_metal_source_run_as_cpp_is_the_twin ... ok
+test mc_gpu::tests::the_plan_of_every_spot_checks_and_a_damaged_one_does_not ... chip3_push_bba1: 13 nodes, 6 decisions, amax 2, dmax 4, 2028 regrets, 63 equities
+icm3_push_reg0125: 13 nodes, 6 decisions, amax 2, dmax 4, 2028 regrets, 63 equities
+chip3_raise_bba1_top: 61 nodes, 24 decisions, amax 4, dmax 7, 10140 regrets, 363 equities
+chip3_push_reg0125_top: 13 nodes, 6 decisions, amax 2, dmax 4, 2028 regrets, 63 equities
+icm3_raise_bba1: 49 nodes, 20 decisions, amax 3, dmax 7, 8112 regrets, 315 equities
+chip6_push_bba1: 125 nodes, 62 decisions, amax 2, dmax 7, 20956 regrets, 8190 equities
+icm6_push_reg0125: 125 nodes, 62 decisions, amax 2, dmax 7, 20956 regrets, 8190 equities
+chip6_push_reg0125_top: 125 nodes, 62 decisions, amax 2, dmax 7, 20956 regrets, 8190 equities
+chip6_raise_bba1: 483 nodes, 214 decisions, amax 4, dmax 10, 81458 regrets, 7482 equities
+icm6_raise_reg0125: 471 nodes, 211 decisions, amax 4, dmax 10, 79430 regrets, 7272 equities
+chip9_push_reg0125: 1021 nodes, 510 decisions, amax 2, dmax 10, 172380 regrets, 786429 equities
+icm9_push_bba1: 1021 nodes, 510 decisions, amax 2, dmax 10, 172380 regrets, 786429 equities
+chip9_push_bba1_top: 1021 nodes, 510 decisions, amax 2, dmax 10, 172380 regrets, 786429 equities
+icm9_push_reg0125_top: 1021 nodes, 510 decisions, amax 2, dmax 10, 172380 regrets, 786429 equities
+ok
+test mc_gpu::tests::the_stream_is_uniform_and_distinct_per_deal ... ok
+test mc_gpu::tests::the_twin_is_within_the_cpu_run_to_run_spread ... chip3_push_bba1: EV gap gpu-cpu mean 1.18e-3 (cpu pairs: mean 6.09e-4, max 9.61e-4); strategy gap gpu-cpu mean 0.098 (cpu pairs: mean 0.099, max 0.115)
+
+thread 'mc_gpu::tests::the_twin_is_within_the_cpu_run_to_run_spread' (14467) panicked at crates/theta-preflop/src/mc_gpu/tests.rs:238:9:
+chip3_push_bba1: EV gap 0.0011797978880807242 past the CPU spread 0.0009605506889149387
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    mc_gpu::tests::the_twin_is_within_the_cpu_run_to_run_spread
+
+test result: FAILED. 11 passed; 1 failed; 2 ignored; 0 measured; 120 filtered out; finished in 52.52s
+
+error: test failed, to rerun pass `-p theta-preflop --lib`

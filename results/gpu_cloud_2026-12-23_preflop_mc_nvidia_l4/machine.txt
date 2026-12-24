@@ -1,0 +1,13 @@
+date_utc: 2026-12-23T17:15:30Z
+theta_commit: unknown
+gpu: NVIDIA L4
+runpod_pod_id: iphb2cflvvy4y0
+cpus: 128
+cpu_model: AMD EPYC 7702 64-Core Processor
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds_bench: 346
+build_seconds_tests: 234
+tests_wgpu_exit: 101
+tests_cuda_exit: 0
+bench_cuda_exit: 0
+bench_wgpu_exit: 0
