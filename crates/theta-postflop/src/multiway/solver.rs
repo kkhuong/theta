@@ -1325,11 +1325,14 @@ fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f3
 /// `values` in both modes at once: `avg` = `values(.., Mode::Avg, ..)`, `best` = `values(.., Mode::Best, ..)`, with
 /// the same operations in the same order on each (the opponents' reaches, so every terminal's value, do not depend
 /// on the mode: each terminal is evaluated once and its values serve both).
-fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], avg: &mut [f32], best: &mut [f32], board: u64) {
+pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], avg: &mut [f32], best: &mut [f32], board: u64) {
     if opponents_empty(reach, trav) {
         avg.fill(0.0);
         best.fill(0.0);
         return;
+    }
+    if super::river::in_phases(ctx, node, board) {
+        return super::river::values_both(ctx, node, trav, reach, avg, best, board);
     }
     match node {
         Node::Terminal(t) => {
@@ -1375,22 +1378,41 @@ fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], avg: &mu
                 }
                 (va, vb)
             });
+            let (ra, rb): (Vec<Vec<f32>>, Vec<Vec<f32>>) = results.into_iter().unzip();
+            let (ra, rb) = (ra.concat(), rb.concat());
             if p == trav {
-                for h in 0..nh {
-                    avg[h] = (0..na).map(|i| strat[i * nh + h] * results[i].0[h]).sum();
-                    best[h] = (0..na).map(|i| results[i].1[h]).fold(f32::NEG_INFINITY, f32::max);
-                }
+                both_own(a, &strat, (&ra, &rb), avg, best);
             } else {
-                avg.fill(0.0);
-                best.fill(0.0);
-                for (va, vb) in results {
-                    for (o, x) in avg.iter_mut().zip(va) {
-                        *o += x;
-                    }
-                    for (o, x) in best.iter_mut().zip(vb) {
-                        *o += x;
-                    }
-                }
+                both_theirs((&ra, &rb), avg, best);
+            }
+        }
+    }
+}
+
+/// `values_both` at the traverser's decision `_a`, from its action rows (average values, best-response values): the
+/// average strategy `strat`, and the best action. The one place a decision's best response is taken for
+/// `exploitability`, on every street (`river::values_both` calls it too).
+pub(super) fn both_own(_a: &ActionNode, strat: &[f32], rows: (&[f32], &[f32]), avg: &mut [f32], best: &mut [f32]) {
+    let nh = avg.len();
+    avg.fill(-0.0); // where `Iterator::sum` of f32 starts
+    best.fill(f32::NEG_INFINITY);
+    for ((va, vb), st) in rows.0.chunks_exact(nh).zip(rows.1.chunks_exact(nh)).zip(strat.chunks_exact(nh)) {
+        for ((o, &x), &p) in avg.iter_mut().zip(va).zip(st) {
+            *o += p * x;
+        }
+        for (o, &x) in best.iter_mut().zip(vb) {
+            *o = o.max(x);
+        }
+    }
+}
+
+/// `values_both` at an opponent's decision: the sums of the action rows.
+pub(super) fn both_theirs(rows: (&[f32], &[f32]), avg: &mut [f32], best: &mut [f32]) {
+    for (rows, out) in [(rows.0, avg), (rows.1, best)] {
+        out.fill(0.0);
+        for row in rows.chunks_exact(out.len()) {
+            for (o, &x) in out.iter_mut().zip(row) {
+                *o += x;
             }
         }
     }
