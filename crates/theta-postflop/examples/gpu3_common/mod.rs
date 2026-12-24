@@ -1,5 +1,8 @@
 //! The 3-player bench spots (river, river_growing, river_big, turn_mid, turn, flop, label, label_wide), shared by the GPU benches so that every backend
-//! times the same trees. Chip EV, no ante (postflop; the dead money is in the pot).
+//! times the same trees. No ante (postflop; the dead money is in the pot). Chip EV, or with PAYS=icm | pko | mtt a tournament
+//! payoff (results/3way_icm_gpu_2026-12-24): icm: payouts 40/25/15/10/6/4 with stacks of 20, 45 and 110 out of the hand; pko:
+//! the same with progressive bounties of 12/4/7/5/5/9, half paid out; mtt: ICM of 21 players elsewhere (15 to 210 chips),
+//! payouts 250 to 15 for 15 places.
 
 use std::sync::Arc;
 use theta_postflop::cards::parse_board;
@@ -15,6 +18,34 @@ impl EndValue for ChipEv {
     }
     fn chip_ev(&self) -> bool {
         true
+    }
+}
+
+const PAYOUTS: [f64; 6] = [40.0, 25.0, 15.0, 10.0, 6.0, 4.0];
+const OUT: [f64; 3] = [20.0, 45.0, 110.0];
+const FIELD: [f64; 21] =
+    [15.0, 22.0, 31.0, 34.0, 40.0, 41.0, 47.0, 52.0, 55.0, 60.0, 66.0, 71.0, 75.0, 80.0, 88.0, 95.0, 104.0, 120.0, 131.0, 150.0, 210.0];
+const FIELD_PAYOUTS: [f64; 15] = [250.0, 170.0, 120.0, 90.0, 70.0, 55.0, 45.0, 36.0, 30.0, 26.0, 23.0, 20.0, 18.0, 16.0, 15.0];
+
+/// ICM of the table (`pko`: with progressive bounties) or, with a field, of the tournament. `0`: every seat's start stack.
+struct Tournament(Vec<i64>, &'static str);
+impl EndValue for Tournament {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+        if self.1 == "mtt" {
+            let left: Vec<f64> = end.stacks.iter().filter(|&&s| s > 0).map(|&s| s as f64 / UNIT as f64).collect();
+            let mut eq = theta_payout::mtt_de::equities(&FIELD_PAYOUTS, &left, &FIELD)?.into_iter();
+            return Ok(end.stacks.iter().map(|&s| if s > 0 { eq.next().unwrap() } else { 0.0 }).collect());
+        }
+        let mut v = theta_payout::equity::icm_end(&PAYOUTS, &self.0, &end.stacks, true, false);
+        if self.1 == "pko" {
+            let b = theta_payout::bounty::Bounty::Progressive { bounties: vec![12.0, 4.0, 7.0, 5.0, 5.0, 9.0], factor: 0.5 };
+            let (paid, kept) = b.awards(&end.busted_by);
+            v.iter_mut().zip(paid.iter().zip(&kept)).for_each(|(v, (p, k))| *v += p + 0.5 * k);
+        }
+        Ok(v)
+    }
+    fn chip_ev(&self) -> bool {
+        false
     }
 }
 
@@ -93,6 +124,19 @@ pub fn game(class: &str) -> Game {
         iso_swaps: [true; 6],
     };
     let ranges: Vec<Vec<f32>> = (0..3).map(|p| if class == "turn_iso" { symmetric_range(p as u64 + 1, dens[p]) } else { range(p as u64 + 1, dens[p]) }).collect();
-    let payoff = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: st, pot: u(pot), rake: None, baseline: stacks.to_vec() };
+    let pays = std::env::var("PAYS").unwrap_or_default();
+    let (value, behind, baseline): (Arc<dyn EndValue>, Vec<i64>, Vec<f64>) = match pays.as_str() {
+        "" | "chips" => (Arc::new(ChipEv), st, stacks.to_vec()),
+        "icm" | "pko" | "mtt" => {
+            let mut all = st;
+            if pays != "mtt" {
+                all.extend(OUT.iter().map(|&s| u(s)));
+            }
+            let kind = if pays == "icm" { "icm" } else if pays == "pko" { "pko" } else { "mtt" };
+            (Arc::new(Tournament(all.clone(), kind)), all, vec![0.0; 3])
+        }
+        _ => panic!("PAYS: chips | icm | pko | mtt"),
+    };
+    let payoff = PayoffModel { value, seat: vec![0, 1, 2], behind, pot: u(pot), rake: None, baseline };
     Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 12 << 30, Some(compress)).unwrap()
 }

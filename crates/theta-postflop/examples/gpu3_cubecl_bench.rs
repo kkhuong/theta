@@ -11,7 +11,8 @@
 //! order), CPU1=0 skips the one-thread timing, CPU=0 every CPU timing, THETA_GPU3_DF=0 the f32 terminal sums,
 //! SOLVE=N whole solves instead: N iterations from a new game with set-up, write-back and the final exploitability
 //! check, on the GPU and on every core, with both largest gains (the accuracy reached), TG=term,down,hand cube widths, PROFILE=1 per-kernel times (a sync around every launch: slower), BOARD=... another
-//! board. Chip EV, no ante (postflop; the dead money is in the pot).
+//! board, PAYS=icm|pko|mtt a tournament payoff (gpu3_common), HASH=1 a hash of the state after the timed iterations.
+//! Chip EV without PAYS, no ante (postflop; the dead money is in the pot).
 
 use gpu3_common::game;
 use std::time::Instant;
@@ -90,6 +91,18 @@ fn race(class: &str, n: u32) {
     );
 }
 
+/// The device's regrets and strategy sums, bit for bit (chip EV must not change with the tournament payoffs built).
+fn state_hash(s: &mut GpuMultiwayCubecl, class: &str) -> u64 {
+    use theta_postflop::gpu_multiway_plan as plan;
+    let mut g = game(class);
+    s.write_back(&mut g).unwrap();
+    let p = plan::build(&g).unwrap();
+    let mut r = vec![0f32; p.state_len as usize];
+    let mut q = r.clone();
+    plan::gather_state(&g, &p, &mut r, &mut q);
+    r.iter().chain(&q).fold(0xcbf2_9ce4_8422_2325, |h, x| (h ^ x.to_bits() as u64).wrapping_mul(0x100_0000_01b3))
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let class = args.get(1).map(String::as_str).unwrap_or("turn");
@@ -143,6 +156,9 @@ fn main() {
         s.iterate(1).unwrap();
     }
     println!("gpu: {:.6} s per iteration, one iteration a call", t.elapsed().as_secs_f64() / gpu_iters as f64);
+    if env("HASH").as_deref() == Some("1") {
+        println!("state hash after {} iterations: {:016x}", 2 * gpu_iters + 1, state_hash(&mut s, class));
+    }
     if env("PROFILE").as_deref() == Some("1") {
         let t = Instant::now();
         theta_postflop::gpu_multiway_plan::build(&g).unwrap();
@@ -150,10 +166,10 @@ fn main() {
         s.set_profile(true);
         s.iterate(1).unwrap();
         let pr = s.profile().unwrap();
-        let tot = pr.rm + pr.down + pr.term + pr.up;
+        let tot = pr.rm + pr.down + pr.term + pr.pairs + pr.up;
         println!(
-            "gpu profile (1 iteration): rm {:.6} s, down {:.6} s, term {:.6} s, up {:.6} s; total {:.6} s in {} launches",
-            pr.rm, pr.down, pr.term, pr.up, tot, pr.dispatches
+            "gpu profile (1 iteration): rm {:.6} s, down {:.6} s, term {:.6} s, pairs {:.6} s, up {:.6} s; total {:.6} s in {} launches",
+            pr.rm, pr.down, pr.term, pr.pairs, pr.up, tot, pr.dispatches
         );
         s.set_profile(false);
     }

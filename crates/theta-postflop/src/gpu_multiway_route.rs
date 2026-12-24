@@ -64,6 +64,13 @@ pub struct Routed {
     pub gpu_failure: Option<String>,
 }
 
+/// `auto` keeps payoffs that are not chip EV (ICM, bounties, FGS) on the CPU: `auto_min_decisions` was measured on chip
+/// EV, and taking the GPU for them is a default the owner sets (results/3way_icm_gpu_2026-12-24).
+fn auto_declines_payoffs(game: &Game) -> Option<String> {
+    crate::gpu_multiway_plan::any_pairs(game)
+        .then(|| "auto: 3-way solves under ICM, bounties or FGS are not taken to the GPU by auto (device gpu runs them there)".into())
+}
+
 /// Why `auto` keeps a tree of `decisions` on the CPU rather than on `backend` (`None`: it measured faster there).
 fn auto_declines(decisions: usize, backend: &str, min: Option<usize>) -> Option<String> {
     match min {
@@ -175,7 +182,10 @@ pub fn solve(
         // A refusal first: it says more than the size does.
         Device::Auto => match gpu_refusal(game).or_else(|| auto_declines(game.action_nodes, backend(), auto_min_decisions(backend()))) {
             Some(why) => Err(Some(why)),
-            None => start(game).map_err(Some),
+            None => match auto_declines_payoffs(game) {
+                None => start(game).map_err(Some),
+                why => Err(why),
+            },
         },
         _ => start(game).map_err(Some),
     };
@@ -204,12 +214,61 @@ pub fn solve(
 mod tests {
     use super::*;
 
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    #[test]
+    #[cfg_attr(miri, ignore = "builds a river: too slow under Miri")]
+    fn auto_keeps_tournament_payoffs_on_the_cpu() {
+        use crate::{gpu_multiway_check::river_wide, gpu_multiway_pays::river_icm};
+        assert!(auto_declines_payoffs(&river_wide().game(false)).is_none());
+        let g = river_icm().game(false);
+        assert!(auto_declines_payoffs(&g).unwrap().contains("ICM"));
+        assert_eq!(crate::gpu_multiway_plan::unsupported(&g), None);
+    }
+
     #[test]
     fn auto_needs_a_measured_minimum() {
         assert!(auto_declines(1 << 30, "metal", None).unwrap().contains("not measured"));
         assert!(auto_declines(65, "metal", Some(66)).unwrap().contains("under the 66"));
         assert!(auto_declines(66, "metal", Some(66)).is_none());
         assert_eq!(auto_min_decisions("a backend nobody measured"), None);
+    }
+
+    /// Bunching, under ICM and in chips: every way to the GPU refuses it before it asks for a device, and the answer is the CPU's with
+    /// the weights in it (they move it), never a GPU's without them.
+    #[cfg(feature = "gpu-cubecl")]
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU drivers cannot run under Miri")]
+    fn bunching_is_never_solved_without_its_weights() {
+        use crate::{gpu_multiway_check::river_wide, gpu_multiway_pays::river_icm};
+        // Folded hands with fewer aces and kings than random ones.
+        let rho = |dead: u64| 1.0 / (1.0 + (dead >> 44).count_ones() as f64);
+        let guard = crate::convergence::GuardConfig::for_last_iterate(false);
+        let p = Plan { iterations: 20, every: 20, target_pct: 0.0, stop_at_target: false, pot: 12.0, mccfr_samples: 0, unlock_at: vec![], guard };
+        for (name, spot) in [("ICM", river_icm as fn() -> crate::gpu_multiway_check::Spot), ("chips", river_wide)] {
+            let make = |bunched: bool| {
+                let mut g = spot().game(false);
+                if bunched {
+                    g.set_bunching(3, &rho);
+                }
+                g
+            };
+            let run = |bunched: bool, device: Device| solve(&mut make(bunched), &p, device, &mut || Ok(make(bunched)), &mut |_| {});
+            let (cpu, plain) = (run(true, Device::Cpu).unwrap(), run(false, Device::Cpu).unwrap());
+            assert_ne!(cpu.outcome.ev, plain.outcome.ev, "{name}: the weights should move this spot");
+            for device in [Device::Gpu, Device::Auto] {
+                let r = run(true, device).unwrap();
+                assert!(r.backend == "cpu" && r.note.as_deref().unwrap().contains("bunching"), "{name} {device:?}: {} {:?}", r.backend, r.note);
+                assert_eq!(r.outcome.ev, cpu.outcome.ev, "{name} {device:?}");
+            }
+            assert!(run(true, Device::GpuOnly).err().unwrap().contains("bunching"), "{name}");
+            let g = make(true);
+            assert!(start(&g).err().unwrap().contains("bunching"), "{name}");
+            assert!(crate::gpu_multiway_plan::build(&g).err().unwrap().contains("bunching"), "{name}: the plan every kernel is built from");
+            if let Ok((client, _)) = crate::gpu_cubecl::device() {
+                let built = crate::gpu_multiway_cubecl::GpuMultiwayCubecl::with_options(client, &g, false);
+                assert!(built.err().unwrap().contains("bunching"), "{name}: the kernel itself");
+            }
+        }
     }
 
     /// `gpu` runs on this build's backend, `auto` there from its measured minimum; a game it refuses, or no device,

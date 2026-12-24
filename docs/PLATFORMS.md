@@ -635,7 +635,8 @@ section 9):
 
 ### 3-player solves on the GPU (Metal, 2026-12-21)
 
-`postflop_solve_multiway` with `"device": "gpu"` runs 3-player chip-EV spots on a native Metal kernel of its own
+`postflop_solve_multiway` with `"device": "gpu"` runs 3-player spots, chip EV and (2026-12-24, not yet run on a Mac:
+`results/3way_icm_gpu_2026-12-24`) every tournament payoff, on a native Metal kernel of its own
 (`gpu_multiway`, feature `gpu`, macOS). Regrets, strategy sums, strategies, reach and value rows are GPU buffers in f32,
 separate from the game's storage: a 16-bit game needs six to seven times its state in GPU memory (a label tree: 445 MB, 3.0 GB), and a spot over half the
 GPU's recommended working set solves on the CPU with the reason. The library is compiled with fast math off, which the
@@ -769,6 +770,8 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **`auto`** takes CUDA from 10,000 decisions (`auto_min_decisions`): a river ran slower than on the CPU, a turn of
   10,410 decisions 3.6x faster (RTX 3090 against 6 threads of a Ryzen 7 5800X). Rivers have become faster since (next
   item); the minimum was not changed.
+  Chip EV only: ICM, bounties and FGS stay on
+  the CPU under `auto` whatever was measured (`results/3way_icm_gpu_2026-12-24`), until the owner changes it.
 - **Terminals of a pass at once** (2026-12-24, `Plan3::fused`, results/gpu_speed_2026-12-24): where every terminal's value
   row fits in 128 MB (rivers, small turns) they are launched together before the walk up instead of depth by depth, and a
   launch of fewer terminals than the card has multiprocessors runs 512 units a cube. The bits are the same.
@@ -776,8 +779,10 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   396 MB, so a tree that would pass half the GPU's working set runs depth by depth instead). The solve loop also waits for the device only
   at a check, not after every iteration (Metal: still every iteration, a command buffer each).
 - **The plan is checked on every runtime** (2026-12-24, `gpu_multiway_cubecl::bounds`; CubeCL checks nothing on CUDA): every index the 3-way
-  kernels compute (rows, lists, children, payoffs, card segments, rank table, terminal tables) is proven in range on the
+  kernels compute (rows, lists, children, payoffs, card segments, rank table, terminal tables, suit twins, the pairs of opponents' hands) is proven in range on the
   host before the first launch; a plan that fails is refused with the reason and the CPU solves.
+- **ICM, bounties, FGS** (2026-12-24): one more kernel, `pairs` (`gpu_multiway_cubecl/pairs.rs`), after the terminals' own;
+  a chip-EV solve never launches it.
 - **Untested on CUDA** (2026-12-21): the router's current CubeCL arms, and spots where the second opponent has the
   larger range.
 - **Tables that differ from Metal's on purpose**: a rank table per river context (where each strength starts and ends

@@ -126,6 +126,23 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
     makes.push(("reduced turn".into(), Box::new(|| plan_bounds::iso("Kh 9h 5d 2d", false))));
     makes.push(("dead-card rivers, turn".into(), Box::new(|| crate::gpu_dead_rivers_tests::dead_game("Ks 7d 2c 4h", false, true))));
     makes.push(("dead-card rivers, flop, low_memory".into(), Box::new(|| crate::gpu_dead_rivers_tests::dead_game("Ks 7d 2c", true, true))));
+    // The averages weighted by t^3 and t^4 (t^4 is the default on turns since 2026-12-24); with 16-bit rows; with locks and
+    // dead-card rivers together.
+    let weigh = |mut g: Game, v: crate::kernel::CfrVariant| {
+        g.set_kernel_options(crate::kernel::KernelOptions { variant: v, ..Default::default() });
+        g
+    };
+    use crate::kernel::CfrVariant::{DcfrG3, DcfrG4};
+    makes.push(("turn, t^3".into(), Box::new(move || weigh(game("Ks 7d 2c 5h", &[33.0, 75.0], 2, false), DcfrG3))));
+    makes.push(("turn, t^4".into(), Box::new(move || weigh(game("Ks 7d 2c 5h", &[33.0, 75.0], 2, false), DcfrG4))));
+    makes.push(("turn, t^4, 16-bit".into(), Box::new(move || weigh(game16("Ks 7d 2c 5h", 1.0), DcfrG4))));
+    makes.push(("dead-card rivers, turn, locked, t^4".into(), Box::new(move || {
+        let mut g = crate::gpu_dead_rivers_tests::dead_game("Ks 7d 2c 4h", false, true);
+        let (_, mut st) = g.strategy_at("r:0").unwrap();
+        st.iter_mut().enumerate().for_each(|(i, x)| *x = 1.0 + (i % 3) as f32);
+        g.lock_strategy("r:0", &st, None).unwrap();
+        weigh(g, DcfrG4)
+    })));
     makes.push(("bunched river".into(), Box::new(|| plan_bounds::bunched("Ks 7d 2c 5h 9s", false))));
     if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
         makes.truncate(2);
@@ -535,6 +552,74 @@ fn seeds_of(g: &Game, x: &Node, y: &Node, path: String, out: &mut Vec<String>) {
         }
         _ => {}
     }
+}
+
+/// The averaging weight (t^2, t^3, t^4) in both walks: from the CPU's own state after some iterations, one more on each side gives
+/// the CPU's strategy sums, on a turn. A walk that kept another weight's factor would miss them by far more than the bar.
+fn averaging_suite<R: Runtime<Device: Default>>() {
+    use crate::kernel::{CfrVariant, KernelOptions};
+    if !gpu_or_skip::<R>() {
+        return;
+    }
+    let make = |variant: CfrVariant, at: u32| {
+        let mut g = game("Ks 7d 2c 5h", &[50.0], 2, false);
+        g.set_kernel_options(KernelOptions { variant, ..Default::default() });
+        (0..at).for_each(|_| g.iterate());
+        g
+    };
+    let sums = |g: &Game| {
+        let (mut st, mut v) = (vec![&g.root], vec![]);
+        while let Some(n) = st.pop() {
+            match n {
+                Node::Action(a) => {
+                    v.extend_from_slice(&a.strat_sum);
+                    st.extend(a.children.iter());
+                }
+                Node::Chance(c) => st.extend(c.children().iter()),
+                _ => {}
+            }
+        }
+        v
+    };
+    let apart = |a: &[f32], b: &[f32]| a.iter().zip(b).fold(0.0f32, |m, (x, y)| m.max((x - y).abs())) / a.iter().fold(0.0f32, |m, x| m.max(*x));
+    for variant in [CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
+        for at in [1, 4, 12] {
+            let want = sums(&make(variant, at + 1));
+            for flat in [false, true] {
+                let mut g = make(variant, at);
+                let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, Variant { flat: Some(flat), ..Default::default() }).unwrap();
+                s.iterate(1).unwrap();
+                s.finish(&mut g).unwrap();
+                let gap = apart(&want, &sums(&g));
+                eprintln!("{} after {at}, flat {flat}: sums {gap:.1e} apart", variant.name());
+                assert!(gap < 1e-5, "{} after {at}, flat {flat}: {gap}", variant.name());
+            }
+        }
+    }
+    // The bar tells the weights apart.
+    let (two, four) = (sums(&make(CfrVariant::Dcfr, 13)), sums(&make(CfrVariant::DcfrG4, 13)));
+    assert!(apart(&two, &four) > 1e-2, "t^2 and t^4 look the same here");
+}
+
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgpu_averaging_matches_the_cpu() {
+    averaging_suite::<cubecl::wgpu::WgpuRuntime>();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_metal_averaging_matches_the_cpu() {
+    averaging_suite::<cubecl::metal::MetalRuntime>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_cuda_averaging_matches_the_cpu() {
+    averaging_suite::<cubecl::cuda::CudaRuntime>();
 }
 
 /// Diagnostic, not a check: the bunching suite's spot iteration by iteration, exploitability (the CPU's best response) of

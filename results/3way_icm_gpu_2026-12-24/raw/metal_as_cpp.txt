@@ -1,0 +1,52 @@
+    Finished `fast-test` profile [optimized] target(s) in 49.01s
+     Running unittests src/lib.rs (target/fast-test/deps/theta_postflop-9605d74b323a3aa7)
+
+running 1 test
+test gpu_multiway_pays::gpu3_dump_for_the_metal_twin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 253 filtered out; finished in 2.55s
+
+river_icm: 75 terminals, worst 1.18e-07 of the terminal's largest value (DF 1, 1 threads)
+river_pko: 75 terminals, worst 1.18e-07 of the terminal's largest value (DF 1, 1 threads)
+river_any: 77 terminals, worst 9.05e-07 of the terminal's largest value (DF 1, 1 threads)
+river_stress_any: 74 terminals, worst 5.12e-07 of the terminal's largest value (DF 1, 1 threads)
+river_ties: 77 terminals, worst 1.08e-06 of the terminal's largest value (DF 1, 1 threads)
+river_all_tie: 75 terminals, worst 1.37e-07 of the terminal's largest value (DF 1, 1 threads)
+river_tiny: 77 terminals, worst 8.03e-07 of the terminal's largest value (DF 1, 1 threads)
+turn_mtt: 96 terminals, worst 1.18e-07 of the terminal's largest value (DF 1, 1 threads)
+turn_iso_icm: 96 terminals, worst 1.18e-07 of the terminal's largest value (DF 1, 1 threads)
+flop_pko: 96 terminals, worst 1.15e-07 of the terminal's largest value (DF 1, 1 threads)
+PASS: worst 3.60e-07 (a third for the random payoffs), bar 1e-06
+river_icm: 75 terminals, worst 1.18e-07 of the terminal's largest value (DF 1, 7 threads)
+river_pko: 75 terminals, worst 1.18e-07 of the terminal's largest value (DF 1, 7 threads)
+river_any: 77 terminals, worst 9.05e-07 of the terminal's largest value (DF 1, 7 threads)
+river_stress_any: 74 terminals, worst 5.12e-07 of the terminal's largest value (DF 1, 7 threads)
+river_ties: 77 terminals, worst 1.08e-06 of the terminal's largest value (DF 1, 7 threads)
+river_all_tie: 75 terminals, worst 1.37e-07 of the terminal's largest value (DF 1, 7 threads)
+river_tiny: 77 terminals, worst 8.03e-07 of the terminal's largest value (DF 1, 7 threads)
+turn_mtt: 96 terminals, worst 1.18e-07 of the terminal's largest value (DF 1, 7 threads)
+turn_iso_icm: 96 terminals, worst 1.18e-07 of the terminal's largest value (DF 1, 7 threads)
+flop_pko: 96 terminals, worst 1.15e-07 of the terminal's largest value (DF 1, 7 threads)
+PASS: worst 3.60e-07 (a third for the random payoffs), bar 1e-06
+river_icm: 75 terminals, worst 3.67e-07 of the terminal's largest value (DF 0, 1 threads)
+river_pko: 75 terminals, worst 3.39e-07 of the terminal's largest value (DF 0, 1 threads)
+river_any: 77 terminals, worst 4.37e-06 of the terminal's largest value (DF 0, 1 threads)
+river_stress_any: 74 terminals, worst 3.46e-06 of the terminal's largest value (DF 0, 1 threads)
+river_ties: 77 terminals, worst 4.02e-06 of the terminal's largest value (DF 0, 1 threads)
+river_all_tie: 75 terminals, worst 3.71e-07 of the terminal's largest value (DF 0, 1 threads)
+river_tiny: 77 terminals, worst 2.94e-06 of the terminal's largest value (DF 0, 1 threads)
+turn_mtt: 96 terminals, worst 2.59e-07 of the terminal's largest value (DF 0, 1 threads)
+turn_iso_icm: 96 terminals, worst 2.52e-07 of the terminal's largest value (DF 0, 1 threads)
+flop_pko: 96 terminals, worst 2.28e-07 of the terminal's largest value (DF 0, 1 threads)
+PASS: worst 1.46e-06 (a third for the random payoffs), bar 3e-05
+river_icm: 75 terminals, worst 3.67e-07 of the terminal's largest value (DF 0, 7 threads)
+river_pko: 75 terminals, worst 3.39e-07 of the terminal's largest value (DF 0, 7 threads)
+river_any: 77 terminals, worst 4.37e-06 of the terminal's largest value (DF 0, 7 threads)
+river_stress_any: 74 terminals, worst 3.46e-06 of the terminal's largest value (DF 0, 7 threads)
+river_ties: 77 terminals, worst 4.02e-06 of the terminal's largest value (DF 0, 7 threads)
+river_all_tie: 75 terminals, worst 3.71e-07 of the terminal's largest value (DF 0, 7 threads)
+river_tiny: 77 terminals, worst 2.94e-06 of the terminal's largest value (DF 0, 7 threads)
+turn_mtt: 96 terminals, worst 2.59e-07 of the terminal's largest value (DF 0, 7 threads)
+turn_iso_icm: 96 terminals, worst 2.52e-07 of the terminal's largest value (DF 0, 7 threads)
+flop_pko: 96 terminals, worst 2.28e-07 of the terminal's largest value (DF 0, 7 threads)
+PASS: worst 1.46e-06 (a third for the random payoffs), bar 3e-05

@@ -1,0 +1,9 @@
+5a3e6703d031fe5307a01c7e14c3ef7df4cad651c88320f412d005caaf6d8d21  ./exit_status.txt
+e9089c1998bce8b31276daa2bdb4a0d995ee18df68f3a5fe351d55ce158e4319  ./machine.txt
+8ae001b9d9423737f964157cbc4ce904aedd243ee462e0de31decd8be845325d  ./raw/nvidia-smi.txt
+b9667ef3fce604be99c67e80020f6bc862043359b8ab22a835e82cc831b4c10f  ./raw/tests_api.txt
+ce38b984d85ce5829021ca4052ab396adfe31ac762f3c0a0aef477ad1cd3cff7  ./raw/tests_cuda.txt
+1e8d9cc7c53716bb101b83a4a763908abdd9343391d9b6617469c5e6bfea9c55  ./raw/vulkan_diag.txt
+dae61c5e109d5abd4685a3120a76f909eb38c0b98edf14b31c18a1a7a9e27174  ./raw/vulkan_setup.txt
+2eed64ae5538af3358359ab07a6b145811b22afdf85c4046c32e174493caa0de  ./raw/vulkaninfo.txt
+f831ce5ca4b253c389f241ece2ab532f5776a63cf136218e646c14b2ed83b45b  ./summary.txt

@@ -19,10 +19,14 @@
 //!   `hand | strength << 16`, each card's hands (card 52: all) in strength order; `cstr[cx * 1326 + combo]`
 //!   strengths; `utab[(pay * 3 + trav) * 10 ..]` the traverser's payoff by the opponents' classes (weaker, tied,
 //!   stronger; `[x * 3 + z]`, then the largest |payoff|).
+//! - **Payoffs that depend on who beats whom among the opponents** (ICM, bounties, FGS): `utab` holds the part by class
+//!   ([`split_payoff`]) and `ptab[(pay * 3 + trav) * 5 ..]` what the ordered pairs of opponents' hands add; the terminals
+//!   that have such a part for a traverser are in the lists `pair`, and `Dispatch::pairs` adds it to the value rows `term`
+//!   and `term3` wrote (results/3way_icm_gpu_2026-12-24). Chip EV has none: the same passes, kernels and buffers as before.
 
 use crate::cards::Card;
 use crate::multiway::payoff::code_of;
-use crate::multiway::showdown::Terminal;
+use crate::multiway::showdown::Route;
 use crate::multiway::solver::{Algorithm, Game};
 use crate::multiway::tree::{ActionNode, Node};
 
@@ -179,6 +183,11 @@ pub struct Plan3 {
     pub algorithm: Option<Algorithm>,
     /// The terminal kernel's sums in double-float (two f32 per value; the default) rather than compensated f32.
     pub df: bool,
+    /// Per traverser and depth, the terminals (ranges into `list`) whose payoff for that traverser depends on the
+    /// opponents' order (`split_payoff`).
+    pub pair: [Vec<(u32, u32)>; 3],
+    /// `[(pay * 3 + trav) * PAIR_WORDS ..]`: `split_payoff`'s second part.
+    pub ptab: Vec<f32>,
 }
 
 impl Plan3 {
@@ -203,6 +212,16 @@ impl Plan3 {
     /// Floats of one terminal's 159 totals.
     pub fn total_floats(&self) -> usize {
         TABLE_LANES * self.words()
+    }
+
+    /// The largest number of terminals `Dispatch::pairs` can get at once (0: chip EV, it is never called).
+    pub fn pair_terminals(&self) -> u32 {
+        self.pair.iter().flatten().map(|&(a, b)| b - a).max().unwrap_or(0)
+    }
+
+    /// The list entry of node `v` in traverser `trav`'s `pair` lists (tests: one terminal alone).
+    pub fn pair_entry(&self, v: u32, trav: u32) -> Option<u32> {
+        self.pair[trav as usize].iter().flat_map(|&(a, b)| a..b).find(|&i| self.list[i as usize] == v)
     }
 
     /// Base parameters of a pass.
@@ -242,8 +261,6 @@ impl Plan3 {
 }
 
 /// Why the GPU does not take this game (`None`: it does). The CPU solves the others (`run.device_note`).
-// TODO(after theta-3way-speed merges): read `game.ctx.routes[pay * 3 + trav]` (Route::Sweep{u} / TwoWay{om} give the
-// class cells; Semi / General = not chip EV) instead of calling Terminal::separable here and re-deriving by_class.
 pub fn unsupported(game: &Game) -> Option<String> {
     let ctx = &game.ctx;
     if ctx.n != 3 {
@@ -281,33 +298,7 @@ pub fn unsupported(game: &Game) -> Option<String> {
         }
     }
     walk(&game.root, &mut why);
-    if why.is_some() {
-        return why;
-    }
-    // Chip EV (side pots, rake): every terminal's payoff depends only on the traverser's comparison with each
-    // opponent. ICM, bounties, FGS: CPU.
-    for (pay, (table, folded)) in ctx.payoffs.iter().zip(&ctx.folded).enumerate() {
-        for trav in 0..3 {
-            let refs: [&[f32]; 3] = [&[], &[], &[]];
-            let t = Terminal {
-                trav,
-                hands: &ctx.hands,
-                strength: &ctx.zero_strength,
-                n_strength: 1,
-                reach: &refs,
-                table,
-                folded,
-                board: ctx.board_mask,
-                order: None,
-            };
-            if !t.separable() {
-                return Some(format!(
-                    "payoff {pay}: not chip EV (ICM, bounties, FGS: who beats whom among the opponents matters); the 3-way GPU kernel has chip EV only"
-                ));
-            }
-        }
-    }
-    None
+    why
 }
 
 /// The traverser's payoff by the classes of opponents j, k (the players other than `trav`, in order) relative to its
@@ -328,6 +319,69 @@ pub fn by_class(table: &[f32], folded: &[bool], trav: usize) -> [f32; 10] {
     }
     u[9] = u[..9].iter().fold(0f32, |m, x| m.max(x.abs()));
     u
+}
+
+/// Entries of `ptab` per (payoff, traverser).
+pub const PAIR_WORDS: usize = 5;
+
+/// Whether the traverser's payoff depends on who beats whom among its opponents (the CPU's `semi` and `folded_showdown`
+/// evaluators; `Terminal::separable`): ICM, bounties, FGS.
+pub fn needs_pairs(game: &Game, pay: usize, trav: usize) -> bool {
+    matches!(game.ctx.routes[pay * 3 + trav], Route::Semi { .. } | Route::Folded { .. } | Route::General)
+}
+
+/// Whether any terminal of the game has such a payoff (`auto` keeps those games on the CPU, `gpu_multiway_route`).
+pub fn any_pairs(game: &Game) -> bool {
+    (0..game.ctx.payoffs.len()).any(|pay| (0..3).any(|trav| needs_pairs(game, pay, trav)))
+}
+
+/// Any payoff of the traverser as a part by class (`by_class`'s layout, for `term` and `term3`) plus four weights on the
+/// masses of ordered pairs of opponents' hands (b of the first opponent, c of the second, disjoint and avoiding h):
+///
+///   payoff(h, b, c) = u[class b][class c] + w[0] [c < b < h] + w[1] [c = b < h] + w[2] [c < b] + w[3] [c = b]
+///
+/// The order of b and c matters only when both are on the same side of h, or when the traverser has folded. With a and b
+/// both stronger than h ("WW") written as every pair, less those both weaker ("LL"), less the cells between, whose
+/// payoffs absorb the difference, no mass of WW is needed (the CPU's `semi`). `w[4]` is the largest |weight or cell|,
+/// for the snap of the sum; `u[9]` is 0 so that the class part is not snapped alone.
+pub fn split_payoff(table: &[f32], folded: &[bool], trav: usize) -> ([f32; 10], [f32; PAIR_WORDS]) {
+    let opp: Vec<usize> = (0..3).filter(|&p| p != trav).collect();
+    let at = |b: u32, c: u32| -> f64 {
+        let mut s = [None; 3];
+        s[trav] = (!folded[trav]).then_some(3);
+        s[opp[0]] = (!folded[opp[0]]).then_some(b);
+        s[opp[1]] = (!folded[opp[1]]).then_some(c);
+        table[code_of(&s) * 3 + trav] as f64
+    };
+    let (mut u, w);
+    if folded[trav] {
+        // Only the opponents' order: the payoff for b < c, and what b > c and b = c add to it.
+        u = [[at(1, 2); 3]; 3];
+        w = [0.0, 0.0, at(2, 1) - at(1, 2), at(1, 1) - at(1, 2)];
+    } else {
+        // h is 3; one opponent weaker 1, tied 3, stronger 5; both on one side: 1 and 2, 4 and 5 (b < c in the cell).
+        let rep = [1, 3, 5];
+        u = std::array::from_fn(|x| {
+            std::array::from_fn(|z| match (x, z) {
+                (0, 0) => at(1, 2),
+                (2, 2) => at(4, 5),
+                _ => at(rep[x], rep[z]),
+            })
+        });
+        let (ll_gt, ll_eq) = (at(2, 1) - u[0][0], at(1, 1) - u[0][0]);
+        let (ww_gt, ww_eq) = (at(5, 4) - u[2][2], at(4, 4) - u[2][2]);
+        u[2][0] -= ww_gt;
+        u[2][1] -= ww_gt;
+        u[1][0] -= ww_gt;
+        u[1][1] -= ww_eq;
+        w = [ll_gt - ww_gt, ll_eq - ww_eq, ww_gt, ww_eq];
+    }
+    let top = u.iter().flatten().chain(&w).fold(0f64, |m, x| m.max(x.abs()));
+    let mut cells = [0f32; 10];
+    for (c, x) in cells.iter_mut().zip(u.iter().flatten()) {
+        *c = *x as f32;
+    }
+    (cells, [w[0] as f32, w[1] as f32, w[2] as f32, w[3] as f32, top as f32])
 }
 
 /// The discount schedule of iteration `t` (1-based), exactly as the CPU's `Game::iterate` computes it in f32:
@@ -363,27 +417,55 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
     build_with(game, std::env::var("THETA_GPU3_FUSE").map_or(true, |v| v != "0"))
 }
 
-/// `build` for a GPU that holds `working_set` bytes, of which a solve takes at most half, and the terminal tables a launch keeps
-/// in flight (at most `scratch` bytes). Terminals at once take more memory (a turn: 396 against 209 MB): a tree too large
-/// for that is planned depth by depth before it is refused.
+/// What a solve keeps on native Metal beside the plan: terminal tables a launch keeps in flight, terminals of one `pairs` launch
+/// (tournament payoffs), the floats of the table buffer both use, and the bytes of every buffer together.
 #[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
-pub(crate) fn build_within(game: &Game, df: bool, scratch: usize, working_set: u64) -> Result<(Plan3, u32), String> {
-    let sized = |mut p: Plan3| {
-        p.df = df;
-        let per_slot = ((p.term_table_floats() + p.total_floats()) * 4).max(1);
-        let terms = p.term.iter().chain(p.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
+pub(crate) struct Room {
+    pub slots: u32,
+    pub pair_slots: u32,
+    pub tab_floats: usize,
+    pub need: u64,
+}
+
+#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
+impl Plan3 {
+    /// The room for this plan with at most `scratch` bytes of tables in flight.
+    pub(crate) fn room(&self, scratch: usize) -> Room {
+        let per_slot = ((self.term_table_floats() + self.total_floats()) * 4).max(1);
+        let terms = self.term.iter().chain(self.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (scratch / per_slot).clamp(1, terms).min(65535) as u32;
-        let need = p.bytes(slots as usize);
-        (p, slots, need)
+        // `pairs`' slot: four prefix tables, 212 totals, four values per hand (the shader's layout).
+        let pair_floats = (4 * self.tabg as usize + 212 + 4 * self.maxn as usize) * self.words();
+        let pair_slots = (scratch / (pair_floats * 4)).max(1).min(self.pair_terminals() as usize).min(65535) as u32;
+        let own = slots as usize * self.term_table_floats();
+        let tab_floats = own.max(pair_slots as usize * pair_floats).max(1);
+        Room { slots, pair_slots, tab_floats, need: self.bytes(slots as usize) + 4 * (tab_floats - own) as u64 }
+    }
+}
+
+/// Why a solve of `need` bytes is refused on a GPU that holds `working_set`.
+#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
+pub(crate) fn too_large(need: u64, working_set: u64) -> String {
+    format!("the 3-way GPU solve needs {} MB of GPU memory, over half the GPU's working set ({} MB)", need >> 20, working_set >> 20)
+}
+
+/// `build` for a GPU that holds `working_set` bytes, of which a solve takes at most half ([`Plan3::room`]). Terminals at once take
+/// more memory (a turn: 396 against 209 MB): a tree too large for that is planned depth by depth before it is refused.
+#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
+pub(crate) fn build_within(game: &Game, df: bool, scratch: usize, working_set: u64) -> Result<Plan3, String> {
+    let with = |mut p: Plan3| {
+        p.df = df;
+        let need = p.room(scratch).need;
+        (p, need)
     };
-    let (mut p, mut slots, mut need) = sized(build(game)?);
+    let (mut p, mut need) = with(build(game)?);
     if need > working_set / 2 && p.fused.is_some() {
-        (p, slots, need) = sized(build_with(game, false)?);
+        (p, need) = with(build_with(game, false)?);
     }
     if need > working_set / 2 {
-        return Err(format!("the 3-way GPU solve needs {} MB of GPU memory, over half the GPU's working set ({} MB)", need >> 20, working_set >> 20));
+        return Err(too_large(need, working_set));
     }
-    Ok((p, slots))
+    Ok(p)
 }
 
 /// `build`, with the terminals of a pass valued at once where their rows fit ([`Plan3::fused`]) or always by depth.
@@ -575,15 +657,26 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
     for q in 0..3u32 {
         p.tie_q[q as usize] = range(&mut list, p.decisions.iter().copied().filter(|v| tied(v) && p.player[*v as usize] == q));
     }
+    for d in 0..=maxd {
+        for trav in 0..3 {
+            let ids: Vec<u32> = (p.levels[d].0..p.levels[d].1)
+                .filter(|&i| p.kind[i as usize] == TERM && needs_pairs(game, tinfo[i as usize].0 as usize, trav))
+                .collect();
+            p.pair[trav].push(range(&mut list, ids.into_iter()));
+        }
+    }
     p.tpay = list.iter().map(|&v| tinfo[v as usize].0).collect();
     for i in p.tie_all.0..p.tie_q[2].1 {
         p.tpay[i as usize] = (18 + set_of[list[i as usize] as usize]) * maxn;
     }
     p.tctx = list.iter().map(|&v| tinfo[v as usize].1).collect();
     p.list = list;
-    for (table, folded) in ctx.payoffs.iter().zip(&ctx.folded) {
+    for (pay, (table, folded)) in ctx.payoffs.iter().zip(&ctx.folded).enumerate() {
         for trav in 0..3 {
-            p.utab.extend_from_slice(&by_class(table, folded, trav));
+            let (cells, weights) =
+                if needs_pairs(game, pay, trav) { split_payoff(table, folded, trav) } else { (by_class(table, folded, trav), [0.0; PAIR_WORDS]) };
+            p.utab.extend_from_slice(&cells);
+            p.ptab.extend_from_slice(&weights);
         }
     }
     // Hands.
@@ -780,6 +873,11 @@ pub trait Dispatch {
     fn term3(&mut self, p: &Params) {
         self.term(p)
     }
+    /// What the order of the opponents' hands adds to the value rows of terminals `term` or `term3` has just written
+    /// (`Plan3::pair`, `ptab`), for at most `pair_slots()` of them. Never called for chip EV.
+    fn pairs(&mut self, p: &Params);
+    /// Tables of `pairs` in flight.
+    fn pair_slots(&self) -> u32;
     /// Values (and with mode 0 the updates) of one depth's decisions and chance nodes (one thread per node and hand).
     fn up(&mut self, p: &Params);
 }
@@ -841,6 +939,12 @@ fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u
         if plan.fused.is_none() {
             terminals(d, false, (lo, mid));
             terminals(d, true, (mid, hi));
+        }
+        let (mut at, end) = plan.pair[base.trav as usize][depth];
+        while at < end {
+            let c = (end - at).min(d.pair_slots().max(1));
+            d.pairs(&with(base, (at, at + c)));
+            at += c;
         }
         let r = plan.up[depth];
         if r.1 > r.0 {
@@ -918,13 +1022,38 @@ pub fn largest_gain(ev: &[f64], gain: &[f64]) -> Result<f64, String> {
     Ok(gain.iter().cloned().fold(0.0, f64::max))
 }
 
+/// What the starting pot is worth in the payoff's own unit (chips, or $ under a tournament model) and the largest
+/// |payoff|: the scales of `agree`. The pot's worth is the least any showdown puts at stake: over the payoffs with
+/// two hands or more live, the smallest of the players' largest payoff differences.
+pub(crate) fn stakes(game: &Game) -> (f64, f64) {
+    let ctx = &game.ctx;
+    let (mut worth, mut top) = (f64::INFINITY, 0f64);
+    for (table, folded) in ctx.payoffs.iter().zip(&ctx.folded) {
+        let mut span = [(f64::INFINITY, f64::NEG_INFINITY); 3];
+        // Every weak order of three hands (codes that cannot occur hold 0 and are not read).
+        for o in 0..27u32 {
+            let s: [Option<u32>; 3] = std::array::from_fn(|p| (!folded[p]).then_some(o / 3u32.pow(p as u32) % 3));
+            for (p, (lo, hi)) in span.iter_mut().enumerate() {
+                let x = table[code_of(&s) * 3 + p] as f64;
+                (*lo, *hi) = (lo.min(x), hi.max(x));
+                top = top.max(x.abs());
+            }
+        }
+        if folded.iter().filter(|f| !**f).count() >= 2 {
+            worth = worth.min(span.iter().map(|(lo, hi)| hi - lo).fold(0.0, f64::max));
+        }
+    }
+    (if worth.is_finite() { worth } else { 0.0 }, top)
+}
+
 /// The backend's largest gain against the CPU's of the same strategies: f32 sums and 16-bit write-back move it a
-/// little, a failed GPU command by any amount. More than twice the backend's plus 0.5 % of the pot is an error.
-fn agree(gpu: f64, cpu: f64, pot: f64, iteration: u32) -> Result<(), String> {
-    if cpu <= 2.0 * gpu + 0.005 * pot {
+/// little, a failed GPU command by any amount. More than twice the backend's plus 0.5 % of the pot (`stakes`: its worth
+/// in the payoff's unit, chips or $; at least the f32 noise of the largest payoff) is an error.
+pub(crate) fn agree(gpu: f64, cpu: f64, (pot, top): (f64, f64), iteration: u32) -> Result<(), String> {
+    if cpu <= 2.0 * gpu + (0.005 * pot).max(1e-6 * top) {
         return Ok(());
     }
-    let pct = |x: f64| 100.0 * x / pot;
+    let pct = |x: f64| 100.0 * x / pot.max(1e-6 * top);
     Err(format!(
         "the 3-way GPU solve is wrong at iteration {iteration}: it measured a largest gain of {:.3} % of the pot, the CPU {:.3} %",
         pct(gpu),
@@ -979,7 +1108,7 @@ pub fn run<S: Solver3 + ?Sized>(
                 s.write_back(game)?;
                 (ev, gain) = game.exploitability();
                 worst = largest_gain(&ev, &gain)?;
-                agree(0.0, worst, plan.pot, it)?;
+                agree(0.0, worst, stakes(game), it)?;
             }
             let pct = 100.0 * worst / plan.pot;
             on_check(&Check { iteration: it, max_gain: worst, max_gain_pct_pot: pct });
@@ -1004,7 +1133,7 @@ pub fn run<S: Solver3 + ?Sized>(
         (ev, gain) = game.exploitability();
         let worst = largest_gain(&ev, &gain)?;
         if let Some(gpu) = measured {
-            agree(gpu, worst, plan.pot, s.iteration())?;
+            agree(gpu, worst, stakes(game), s.iteration())?;
         }
     }
     // No root values: the backend measured them in f32 (or the CPU did through `exploitability`), so a caller asking
@@ -1021,22 +1150,18 @@ mod tests {
     /// A tree that only fits depth by depth is planned so, not refused; one that fits either way keeps its terminals at once.
     #[test]
     fn a_tree_too_large_for_terminals_at_once_is_planned_by_depth() {
-        let g = crate::gpu_multiway_check::river_growing().game(false);
-        let scratch = 256 << 20;
-        let bytes = |fuse: bool| {
-            let mut p = build_with(&g, fuse).unwrap();
-            p.df = true;
-            let per = (p.term_table_floats() + p.total_floats()) * 4;
-            let terms = p.term.iter().chain(p.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap() as usize;
-            p.bytes((scratch / per).clamp(1, terms))
-        };
-        let (once, by_depth) = (bytes(true), bytes(false));
-        assert!(by_depth < once, "{by_depth} and {once}");
-        let fused = |half: u64| build_within(&g, true, scratch, 2 * half).map(|(p, _)| p.fused.is_some());
-        assert_eq!(fused(once), Ok(true));
-        assert_eq!(fused(once - 1), Ok(false));
-        assert_eq!(fused(by_depth), Ok(false));
-        assert!(fused(by_depth - 1).unwrap_err().contains("over half"));
+        // Chip EV, and a tournament payoff, whose pairs' tables count too.
+        for g in [crate::gpu_multiway_check::river_growing().game(false), crate::gpu_multiway_pays::turn_mtt().game(false)] {
+            let scratch = 256 << 20;
+            let bytes = |fuse: bool| build_with(&g, fuse).unwrap().room(scratch).need;
+            let (once, by_depth) = (bytes(true), bytes(false));
+            assert!(by_depth < once, "{by_depth} and {once}");
+            let fused = |half: u64| build_within(&g, true, scratch, 2 * half).map(|p| p.fused.is_some());
+            assert_eq!(fused(once), Ok(true));
+            assert_eq!(fused(once - 1), Ok(false));
+            assert_eq!(fused(by_depth), Ok(false));
+            assert!(fused(by_depth - 1).unwrap_err().contains("over half"));
+        }
     }
 
     /// "Iterates" without touching the strategy and reports `says` as every EV and gain.
@@ -1059,6 +1184,68 @@ mod tests {
         fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
             game.iterations = self.done;
             Ok(())
+        }
+    }
+
+    /// Writes down what `down_and_up` asks for: (kernel, first entry, count).
+    struct Calls {
+        slots: [u32; 2],
+        got: Vec<(&'static str, u32, u32)>,
+    }
+
+    impl Dispatch for Calls {
+        fn slots(&self) -> u32 {
+            self.slots[0]
+        }
+        fn pair_slots(&self) -> u32 {
+            self.slots[1]
+        }
+        fn rm(&mut self, _: &Params) {}
+        fn avg(&mut self, _: &Params) {}
+        fn down(&mut self, _: &Params) {}
+        fn tie(&mut self, _: &Params) {}
+        fn term(&mut self, p: &Params) {
+            self.got.push(("term", p.lo, p.count));
+        }
+        fn pairs(&mut self, p: &Params) {
+            self.got.push(("pairs", p.lo, p.count));
+        }
+        fn up(&mut self, p: &Params) {
+            self.got.push(("up", p.lo, p.count));
+        }
+    }
+
+    /// However few tables are in flight, every pair terminal gets `pairs` exactly once a pass, after its own class
+    /// kernel (which overwrites the row) and before the values of its depth go up; no call asks for more than the tables.
+    #[test]
+    #[cfg_attr(miri, ignore = "builds a turn: too slow under Miri")]
+    fn pair_terminals_are_added_once_and_in_order_in_any_batches() {
+        let g = crate::gpu_multiway_pays::turn_mtt().game(false);
+        let plan = build(&g).unwrap();
+        assert!(plan.pair_terminals() > 7);
+        for slots in [[1, 1], [5, 3], [2, 7], [1 << 20, 1 << 20]] {
+            for trav in 0..3 {
+                let mut calls = Calls { slots, got: vec![] };
+                down_and_up(&plan, &mut calls, &plan.params(trav), None);
+                let (mut valued, mut added) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+                for (what, lo, count) in calls.got {
+                    for &v in &plan.list[lo as usize..(lo + count) as usize] {
+                        match what {
+                            "term" => assert!(count <= slots[0] && valued.insert(v), "node {v} valued twice"),
+                            "pairs" => assert!(count <= slots[1] && valued.contains(&v) && added.insert(v), "node {v} added twice or too early"),
+                            _ => {
+                                // The children's rows are read now.
+                                for c in plan.fc[v as usize]..plan.fc[v as usize] + plan.nch[v as usize] {
+                                    let due = plan.pair_entry(c, trav).is_some();
+                                    assert!(plan.kind[c as usize] != TERM || (valued.contains(&c) && added.contains(&c) == due), "node {c} read unfinished");
+                                }
+                            }
+                        }
+                    }
+                }
+                let all: usize = plan.pair[trav as usize].iter().map(|r| (r.1 - r.0) as usize).sum();
+                assert_eq!(added.len(), all);
+            }
         }
     }
 

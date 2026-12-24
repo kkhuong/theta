@@ -5,7 +5,7 @@
 //! tables, once a solve.
 //!
 //! What holds by the constants alone: workgroup arrays (`ab`: 159 totals of at most 2 floats in 320; `cs`: 3 x 32 or 2 x 32
-//! chunks), local arrays (classes 0 to 2, cards of 3), the lanes (156 + 96), a terminal table's slot (a launch has at most
+//! chunks; `pairs`: 212 totals and 2 x 32 chunks), local arrays (classes 0 to 2, cards of 3), the lanes (156 + 96), a terminal table's slot (a launch has at most
 //! `slots` cubes: `Dispatch::slots`, `down_and_up`), `down`'s clamp of a cube past the grid's end.
 
 use super::plan::{Plan3, ACTION, CHANCE, NO16, NONE, TERM};
@@ -20,12 +20,14 @@ pub(super) struct Own<'a> {
     /// Floats of the terminal tables; of one value row (`row`, `marks`).
     pub tab: usize,
     pub row: usize,
+    /// Terminals of one `pairs` launch at most.
+    pub pair_slots: usize,
     /// Floats of the regrets, of the sums.
     pub regrets: usize,
     pub ssum: usize,
 }
 
-/// Every index `rm`, `avg`, `down`, `term`, `term2` and `up` compute from `p` is in range, and `tie`. The error names the first
+/// Every index `rm`, `avg`, `down`, `term`, `term2` and `up` compute from `p` is in range, `tie` and `pairs`. The error names the first
 /// violation.
 pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), String> {
     let fail = |what: String| Err(format!("the 3-way kernel's bounds: {what}"));
@@ -144,6 +146,19 @@ pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), String> {
             }
         }
     }
+    // `pairs`: terminals, their payoffs' weights, their boards; four prefix tables and four values a hand in each slot. What it reads of a
+    // board is what the terminals read (below): a hand's rank row in either opponent's table, card segments, strengths of combos.
+    for &(a, b) in p.pair.iter().flatten() {
+        of("pair", (a, b), &|v| p.kind[v] == TERM)?;
+        for i in a as usize..b as usize {
+            if (p.tpay[i] as usize * 3 + 3) * super::plan::PAIR_WORDS > p.ptab.len() || p.tctx[i] as usize >= nctx {
+                return fail(format!("pair terminal {}: payoff {} of {}, board {} of {nctx}", p.list[i], p.tpay[i], p.ptab.len() / (3 * super::plan::PAIR_WORDS), p.tctx[i]));
+            }
+        }
+    }
+    if p.pair_terminals() > 0 && (own.pair_slots == 0 || own.tab < own.pair_slots * super::pairs::slot_values(p.tabg, p.maxn) * p.words()) {
+        return fail(format!("{} floats of tables for the pairs of {} terminals", own.tab, own.pair_slots));
+    }
     // The boards' tables: strengths of every combo; each player's strength groups, card segments and rank rows.
     if p.cstr.len() < nctx * 1326 || own.rank_base.len() < 3 * nctx || own.gstr.len() < p.gstr.len() {
         return fail(format!("{} strengths, {} rank bases, {} groups for {nctx} boards", p.cstr.len(), own.rank_base.len(), own.gstr.len()));
@@ -192,9 +207,41 @@ mod tests {
 
     fn own_check(p: &Plan3, slots: usize) -> Result<(), String> {
         let (rank, rank_base, gstr) = rank_table(p)?;
-        let tab = slots * (p.tabg + 53) as usize * 3 * p.words();
+        let tab = slots * ((p.tabg + 53) as usize * 3).max(super::super::pairs::slot_values(p.tabg, p.maxn)) * p.words();
         let len = p.state_len as usize;
-        check(p, &Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots, tab, row: p.maxn as usize, regrets: len, ssum: len })
+        check(p, &Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots, tab, pair_slots: slots, row: p.maxn as usize, regrets: len, ssum: len })
+    }
+
+    /// The pairs' tables under tournament payoffs: sound ones pass, each broken in one entry is refused.
+    #[test]
+    fn a_3way_pair_out_of_range_is_refused() {
+        let g = crate::gpu_multiway_pays::turn_mtt().game(false);
+        let sound = || plan::build_with(&g, true).unwrap();
+        let p = sound();
+        assert!(p.pair_terminals() > 0, "no pairs in this game");
+        own_check(&p, 7).unwrap();
+        type Break = fn(&mut Plan3, usize);
+        let breaks: [(&str, Break); 5] = [
+            ("a decision among the pairs", |p, i| p.list[i] = 0),
+            ("a node", |p, i| p.list[i] = p.nodes),
+            ("a payoff", |p, i| p.tpay[i] = (p.ptab.len() / 15) as u32),
+            ("a board", |p, i| p.tctx[i] = (p.ctxs.len() / 3) as u32),
+            ("a list's end", |p, _| p.pair[2].last_mut().unwrap().1 = p.list.len() as u32 + 1),
+        ];
+        for (what, f) in breaks {
+            let mut p = sound();
+            let i = p.pair.iter().flatten().find(|r| r.1 > r.0).unwrap().0 as usize;
+            f(&mut p, i);
+            let e = own_check(&p, 7);
+            assert!(e.is_err(), "{what}: not refused");
+            eprintln!("{what}: {}", e.unwrap_err());
+        }
+        // A table one float short, and no slot at all.
+        let (rank, rank_base, gstr) = rank_table(&p).unwrap();
+        let (tab, len) = (7 * super::super::pairs::slot_values(p.tabg, p.maxn) * p.words(), p.state_len as usize);
+        let run = |tab: usize, pair_slots: usize| check(&p, &Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots: 1, tab, pair_slots, row: p.maxn as usize, regrets: len, ssum: len });
+        run(tab, 7).unwrap();
+        assert!(run(tab - 1, 7).is_err() && run(tab, 0).is_err());
     }
 
     /// Suit twins' tables (`tie`): sound ones pass, each broken in one entry is refused.
@@ -261,7 +308,7 @@ mod tests {
             let (rank, rank_base, gstr) = rank_table(&p).unwrap();
             let (tab, len) = (7 * (p.tabg + 53) as usize * 3 * p.words(), p.state_len as usize);
             f(&mut p);
-            let e = check(&p, &Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots: 7, tab, row: p.maxn as usize, regrets: len, ssum: len });
+            let e = check(&p, &Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots: 7, tab, pair_slots: 7, row: p.maxn as usize, regrets: len, ssum: len });
             assert!(e.is_err(), "{what}: not refused");
             eprintln!("{what}: {}", e.unwrap_err());
         }
@@ -269,7 +316,7 @@ mod tests {
         let p = plan::build_with(&games[1], true).unwrap();
         let (rank, rank_base, gstr) = rank_table(&p).unwrap();
         let (tab, len) = (7 * (p.tabg + 53) as usize * 3 * p.words(), p.state_len as usize);
-        let run = |rank: &[u32], rank_base: &[u32], gstr: &[u32], tab: usize, row: usize, regrets: usize| check(&p, &Own { rank, rank_base, gstr, slots: 7, tab, row, regrets, ssum: len });
+        let run = |rank: &[u32], rank_base: &[u32], gstr: &[u32], tab: usize, row: usize, regrets: usize| check(&p, &Own { rank, rank_base, gstr, slots: 7, tab, pair_slots: 7, row, regrets, ssum: len });
         let row = p.maxn as usize;
         run(&rank, &rank_base, &gstr, tab, row, len).unwrap();
         assert!(run(&rank[..rank.len() - 1], &rank_base, &gstr, tab, row, len).is_err());
@@ -296,7 +343,7 @@ mod tests {
             let plan_ms = ms(t);
             let (rank, rank_base, gstr) = rank_table(&p).unwrap();
             let (tab, len) = (7 * (p.tabg + 53) as usize * 3 * p.words(), p.state_len as usize);
-            let own = Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots: 7, tab, row: p.maxn as usize, regrets: len, ssum: len };
+            let own = Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots: 7, tab, pair_slots: 7, row: p.maxn as usize, regrets: len, ssum: len };
             let mut v: Vec<f64> = (0..21)
                 .map(|_| {
                     let t = std::time::Instant::now();
