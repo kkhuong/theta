@@ -34,7 +34,10 @@ for c in $CRATES; do
   sort -u "$tmp/list" | tar -cf - -T - | tar -xf - -C "$tmp/theta"
 done
 # The root files the crates read at compile time.
-tar -cf - version.txt programs.toml | tar -xf - -C "$tmp/theta"
+EXTRA="version.txt programs.toml"
+[ "$API" = 1 ] && EXTRA="$EXTRA $(git ls-files re/bin | tr '\n' ' ')"
+# shellcheck disable=SC2086 # a list of names without spaces
+tar -cf - $EXTRA | tar -xf - -C "$tmp/theta"
 # The manifests name examples the slice does not carry (and does not build): empty stand-ins, so cargo reads them.
 for c in $CRATES; do
   for n in $(sed -n '/^\[\[example\]\]/{n;s/^name = "\(.*\)"/\1/p}' "crates/$c/Cargo.toml"); do

@@ -4,7 +4,7 @@
 //!
 //!     cargo run --release -p theta-preflop --features gpu-cubecl --example mc_gpu_bench -- [--spots small|all]
 //!         [--seeds 6] [--time-deals 1000000] [--no-accuracy] [--no-timing] [--twin] [--runouts 8] [--only NAME]
-//!         [--deals N] [--repeat 3] [--chunk 25000]
+//!         [--deals N] [--device-seeds 1] [--repeat 3] [--chunk 25000]
 //!
 //! The device is `mc_gpu::backend()` (Metal on a Mac with `--features gpu`, else CubeCL); `--twin` runs the safe Rust twin
 //! instead (a CPU run of the same algorithm: what the kernels are checked against). `--deals`: deals of the accuracy runs,
@@ -26,6 +26,7 @@ fn main() {
     let time_deals: u64 = value("--time-deals").and_then(|s| s.parse().ok()).unwrap_or(1_000_000);
     let runouts: u32 = value("--runouts").and_then(|s| s.parse().ok()).unwrap_or(8);
     let accuracy_deals: Option<u64> = value("--deals").and_then(|s| s.parse().ok());
+    let device_seeds: u64 = value("--device-seeds").and_then(|s| s.parse().ok()).unwrap_or(1).max(1);
     let repeat: usize = value("--repeat").and_then(|s| s.parse().ok()).unwrap_or(3).max(1);
     let chunk: Option<u64> = value("--chunk").and_then(|s| s.parse().ok()).filter(|&c| c > 0);
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
@@ -39,17 +40,23 @@ fn main() {
         println!("EV gap: largest seat difference relative to the largest EV; strategy gap: busiest decisions, class-weighted total variation (max over decisions).\n");
         println!("| spot | ante | deals | EV gap device-CPU (mean of runs) | EV gap CPU pairs (mean / max) | strategy gap device-CPU | strategy gap CPU pairs (mean / max) | within |");
         println!("|---|---|---|---|---|---|---|---|");
+        if device_seeds > 1 {
+            println!("| | | | (mean over {device_seeds} device runs) | | | | |");
+        }
         for spot in &spots {
             let deals = accuracy_deals.unwrap_or(spot.deals);
             let mut cpu: Vec<McSolver> = (0..seeds).map(|i| spot.solver(100 + i, runouts)).collect();
             for (i, s) in cpu.iter_mut().enumerate() {
                 s.run_parallel(deals, threads, 1000 + i as u64);
             }
-            let mut gpu = spot.solver(1, runouts);
-            let plan = gpu.gpu_plan().unwrap_or_else(|e| panic!("{}: {e}", spot.name));
-            gpu.run_gpu(backend.as_mut(), &plan, deals, 77).unwrap_or_else(|e| panic!("{}: {e}", spot.name));
             let (worst, mean_pair) = spread(&cpu);
-            let gaps: Vec<_> = cpu.iter().map(|c| gap(&gpu, c)).collect();
+            let mut gaps = Vec::new();
+            for seed in 0..device_seeds {
+                let mut gpu = spot.solver(1, runouts);
+                let plan = gpu.gpu_plan().unwrap_or_else(|e| panic!("{}: {e}", spot.name));
+                gpu.run_gpu(backend.as_mut(), &plan, deals, 77 + seed).unwrap_or_else(|e| panic!("{}: {e}", spot.name));
+                gaps.extend(cpu.iter().map(|c| gap(&gpu, c)));
+            }
             let m = |f: fn(&accuracy::Gap) -> f64| gaps.iter().map(f).sum::<f64>() / gaps.len() as f64;
             let (gev, gst) = (m(|g| g.ev), m(|g| g.strategy));
             let ok = gev <= worst.ev && gst <= worst.strategy;
@@ -72,7 +79,7 @@ fn main() {
 
     if !flag("--no-timing") {
         println!("### Speed: {time_deals} deals per run, medians of {repeat} (first run of the device compiles the kernel and is not timed)\n");
-        println!("| spot | nodes | decisions | CPU 1 thread | CPU {threads} threads | device | device vs 1 thread | device vs {threads} threads | batches (entries) | seconds: snapshot / device / apply |");
+        println!("| spot | nodes | decisions | CPU 1 thread | CPU {threads} threads | device | device vs 1 thread | device vs {threads} threads | batches (entries) | seconds: snapshot / device / apply (of it the check and the sort) |");
         println!("|---|---|---|---|---|---|---|---|---|---|");
         for spot in &spots {
             let rate = |secs: f64| time_deals as f64 / secs / 1e6;
@@ -99,7 +106,7 @@ fn main() {
             let [cpun, dev] = times.map(median);
             let run = &runs[0];
             println!(
-                "| {} | {} | {} | {:.3} Mdeals/s | {:.3} Mdeals/s | {:.3} Mdeals/s | {:.2}x | {:.2}x | {} ({}) | {:.2} / {:.2} / {:.2} |",
+                "| {} | {} | {} | {:.3} Mdeals/s | {:.3} Mdeals/s | {:.3} Mdeals/s | {:.2}x | {:.2}x | {} ({}) | {:.2} / {:.2} / {:.2} ({:.2}) |",
                 spot.name,
                 plan.node_count(),
                 plan.decisions(),
@@ -112,7 +119,8 @@ fn main() {
                 run.entries,
                 run.snapshot_s,
                 run.device_s,
-                run.apply_s
+                run.apply_s,
+                run.check_s
             );
         }
     }

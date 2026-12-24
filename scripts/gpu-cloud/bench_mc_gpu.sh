@@ -9,7 +9,8 @@
 # the twin's, the run is within the CPU's run-to-run spread), then `mc_gpu_bench` on each runtime: accuracy against the CPU
 # runs on every spot (chip EV and ICM, 3, 6 and 9 players, BB ante 1 bb and regular 0.125 bb, from the stack and on top)
 # and speed (CPU one thread, all threads, the device; where the time goes; medians of 3, and cut into chunks of 25,000 deals), one
-# run of 100 million deals against the CPU's, and with a bundle that has theta-api (`make_bundle.sh --api`) its `nash` device tests.
+# run of 100 million deals against the CPU's, and with a bundle that has theta-api (`make_bundle.sh --api`) its `nash` test of
+# the Monte Carlo engine's device (the enumerated engine's need the tables the bundle leaves out).
 #
 # Environment: THETA_BENCH_MINUTES (default 50), THETA_IDLE_MINUTES (10), THETA_BENCH_QUICK=1 (a smoke run).
 set -uo pipefail
@@ -147,15 +148,15 @@ for rt in $RUNTIMES; do
 done
 
 RT=${RUNTIMES%% *}
-say "a long run on CubeCL $RT: 100 million deals against two CPU runs of as many"
-THETA_CUBECL_RUNTIME=$RT "$BENCH" --only chip6_push_bba1 --deals 100000000 --seeds 2 --no-timing > "$OUT/long_$RT.md" 2> "$OUT/raw/long_$RT.err"
+say "a long run on CubeCL $RT: 100 million deals twice against three CPU runs of as many"
+THETA_CUBECL_RUNTIME=$RT "$BENCH" --only chip6_push_bba1 --deals 100000000 --seeds 3 --device-seeds 2 --no-timing > "$OUT/long_$RT.md" 2> "$OUT/raw/long_$RT.err"
 echo "long_exit: $?" >> "$OUT/machine.txt"
 cat "$OUT/long_$RT.md"
 
 if [ -d crates/theta-api ]; then
   say "the nash operation's device tests on CubeCL $RT"
   THETA_CUBECL_RUNTIME=$RT THETA_GPU_TEST=1 THETA_CACHE=off cargo test --profile fast-test -p theta-api --features "$FEATS" --test preflop_gpu -- \
-    --nocapture --test-threads 1 > "$OUT/raw/tests_api_$RT.txt" 2>&1
+    monte_carlo --nocapture --test-threads 1 > "$OUT/raw/tests_api_$RT.txt" 2>&1
   echo "tests_api_exit: $?" >> "$OUT/machine.txt"
   grep -E '^test |test result|panicked|^error' "$OUT/raw/tests_api_$RT.txt" | tee "$OUT/tests_api_${RT}_summary.txt"
 fi

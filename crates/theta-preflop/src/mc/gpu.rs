@@ -70,6 +70,8 @@ pub struct GpuRun {
     pub snapshot_s: f64,
     pub device_s: f64,
     pub apply_s: f64,
+    /// The part of `apply_s` that checks what the launch returned ([`crate::mc_gpu::check_out`], the sort included).
+    pub check_s: f64,
 }
 
 pub fn max_batch() -> u64 {
@@ -573,6 +575,7 @@ impl McSolver {
                     break;
                 }
             };
+            run.check_s += t2.elapsed().as_secs_f64();
             run.entries += self.gpu_apply(plan, &out, &order, key ^ 0x0061_7070_6c79);
             for deal in 0..batch as usize {
                 for (seat, sum) in self.ev_sum.iter_mut().enumerate() {
