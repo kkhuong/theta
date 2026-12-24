@@ -36,8 +36,8 @@ impl Moments {
     }
 }
 
-/// Groups of hand classes: pairs, then suited and offsuit hands by their class number's third.
-const GROUPS: usize = 6;
+/// Groups of hand classes (by class number), and one more of all of them: rare decisions show an error there first.
+const GROUPS: usize = 7;
 
 /// The quantities of one deal: per seat its EV; per decision, group of hand classes and action, what the update adds to
 /// the regret (`ev_a - ev`), the strategy's weight, and that there was an update.
@@ -51,16 +51,18 @@ impl Layout {
         self.seats + nodes * GROUPS * (2 * self.amax + 1)
     }
 
-    fn at(&self, node: usize, class: usize) -> usize {
-        self.seats + (node * GROUPS + class * GROUPS / g::CLASSES) * (2 * self.amax + 1)
+    fn at(&self, node: usize, group: usize) -> usize {
+        self.seats + (node * GROUPS + group) * (2 * self.amax + 1)
     }
 
     fn update(&self, m: &mut Moments, node: usize, class: usize, strategy: &[f64], gains: &[f64]) {
-        let at = self.at(node, class);
-        m.add(at, 1.0);
-        for (a, (p, gain)) in strategy.iter().zip(gains).enumerate() {
-            m.add(at + 1 + a, *p);
-            m.add(at + 1 + self.amax + a, *gain);
+        for group in [class * (GROUPS - 1) / g::CLASSES, GROUPS - 1] {
+            let at = self.at(node, group);
+            m.add(at, 1.0);
+            for (a, (p, gain)) in strategy.iter().zip(gains).enumerate() {
+                m.add(at + 1 + a, *p);
+                m.add(at + 1 + self.amax + a, *gain);
+            }
         }
     }
 }
@@ -179,7 +181,7 @@ fn compare(a: &Moments, b: &Moments, layout: &Layout) -> Distance {
         let row = at
             .checked_sub(layout.seats)
             .map(|i| layout.seats + i / width * width);
-        if row.is_some_and(|r| a.sum[r].min(b.sum[r]) < 1000.0) {
+        if row.is_some_and(|r| a.sum[r].min(b.sum[r]) < 200.0) {
             continue;
         }
         let ((x, vx), (y, vy)) = (a.mean_and_error(at), b.mean_and_error(at));
@@ -206,18 +208,27 @@ fn compare(a: &Moments, b: &Moments, layout: &Layout) -> Distance {
 /// of the test in a hundred (the seeds are fixed, so it either always passes or never does).
 const BAR: f64 = 5.0;
 
-/// On every spot of the kernels' tests, after enough deals to make the strategies real. `THETA_MC_GPU_DEALS`: deals per
-/// side (default 393,216).
+/// On every spot of the kernels' tests, after enough deals to make the strategies real, and on the raise
+/// trees also before any deal: without regrets every line is played, so the deep decisions are reached often and a fold
+/// beside a free check, which must never be played, would show.
+/// `THETA_MC_GPU_DEALS`: deals per side (default 393,216).
 #[test]
 fn the_kernel_samples_what_the_cpu_samples() {
     use rayon::prelude::*;
     let deals = std::env::var("THETA_MC_GPU_DEALS").map_or(393_216, |v| v.parse().unwrap());
-    let all: Vec<(String, Distance)> = (0..accuracy::kernel_spots().len())
+    let mut cases: Vec<(usize, bool)> = (0..accuracy::kernel_spots().len())
+        .map(|i| (i, false))
+        .collect();
+    let raise = |i: &usize| accuracy::kernel_spots()[*i].name.contains("raise");
+    cases.extend((0..cases.len()).filter(raise).map(|i| (i, true)));
+    let all: Vec<(String, Distance)> = cases
         .into_par_iter()
-        .map(|i| {
+        .map(|(i, fresh)| {
             let spot = &accuracy::kernel_spots()[i];
             let mut s = spot.solver(1, 8);
-            s.run_parallel(100_000, 1, 3);
+            if !fresh {
+                s.run_parallel(100_000, 1, 3);
+            }
             for d in s.nodes.iter().filter_map(Node::decision) {
                 d.store.data[0].set(d.visits() as f64);
             }
@@ -229,7 +240,8 @@ fn the_kernel_samples_what_the_cpu_samples() {
             };
             let cpu = cpu_moments(&s, &layout, deals, 21);
             let twin = twin_moments(&plan, &snap, &layout, deals, 22);
-            (spot.name.clone(), compare(&cpu, &twin, &layout))
+            let name = format!("{}{}", spot.name, if fresh { ", no deals yet" } else { "" });
+            (name, compare(&cpu, &twin, &layout))
         })
         .collect();
     for (name, d) in &all {

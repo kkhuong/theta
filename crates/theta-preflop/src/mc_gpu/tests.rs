@@ -631,6 +631,7 @@ fn the_metal_source_run_as_cpp_is_the_twin() {
             );
         }
     }
+    device_full_log_is_a_fault(&mut shim);
     // Whole runs through the checked backend: every batch of a run, with the regrets moving. The even-blinds spot's are
     // long enough for the walks one deal in a hundred takes after its check.
     for (spot, deals) in [

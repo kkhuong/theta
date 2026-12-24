@@ -91,10 +91,27 @@ pub(crate) fn even_blinds_spot() -> Spot {
     }
 }
 
-/// The spots on which every form of the kernel must be the twin: the small [`spots`] and [`even_blinds_spot`].
+/// A deep tree for the kernels' tests: 3-handed at 100 bb, chip EV, BB ante 1 bb posted first, from the stacks, the default
+/// raise tree. A player can decide four times on a line, so the pruned walk's count of own decisions matters, and the
+/// stack of the walk is the deepest of the spots.
+#[cfg(test)]
+pub(crate) fn deep_spot() -> Spot {
+    Spot {
+        name: "chip3_raise_100bb_bba1".into(),
+        setup: setup(&[100.0; 3], 1.0, AnteType::BigBlindAnteFirst, false),
+        model: chip(),
+        max_active: 3,
+        rules: TreeRules::General(Default::default()),
+        deals: 200_000,
+    }
+}
+
+/// The spots on which every form of the kernel must be the twin: the small [`spots`], [`deep_spot`] and
+/// [`even_blinds_spot`].
 #[cfg(test)]
 pub(crate) fn kernel_spots() -> Vec<Spot> {
     let mut v = spots(true);
+    v.push(deep_spot());
     v.push(even_blinds_spot());
     v
 }
