@@ -112,10 +112,48 @@ the GPU builds were not run.
 ## Not covered
 
 - 3-way pots and preflop: `postflop_why` is heads-up postflop only, so there is nothing to check.
-- River cards below a solved flop or turn, and more than one turn card per line.
+- By this checker: river cards below a solved flop or turn, and more than one turn card per line (the review's test covers both).
 - The numbers of flop decisions, and of turns not marked `recompute`: there the hands, ranges, replies, frequencies, gains
   and sums are checked, but the parts are not worked out again.
 - On a flop with interchangeable suits a piece is still a hand and its suit twins together, and "worse" or "better" is judged
   on their joint equity.
-- Reduced (GPU) solves, the private-copy split of a rare line (`aside`), nodelocks, bunching, ICM.
-- The pages were not looked at in a browser; their words are tested in node.
+- Solves made on a GPU. (Nodelocks, private copies, bunching, ICM and the pages in a browser: see the review.)
+
+## Independent review, 2026-12-24
+
+Reviewed: 51a37ec23 against its merge base 2359bb3fa, by an agent that did not write it.
+
+**The engine fix is right.** `crates/theta-postflop/tests/why_brute.rs` works the split out again from its definition, one pair of
+hands at a time, with its own evaluator and its own rule for which suits are interchangeable. 1,504 splits on 260 random spots (206 on
+flops, 440 on turns, 858 on rivers; 134 below a card that breaks a swap, 1,048 with a nodelock by class or by combo; suits weighed
+unalike in half of the ranges; reduced and full trees): none differs by more than 0.2 % of the pot. Seven errors planted in `why.rs`
+were all caught, the old grouping among them. Suit twins counted as one hand on the flop itself move at most 0.4 % of the pot
+from one part to another, never the gain. The same mistake was looked for in every other reader of `suit_perm` and `sym`: they all use `live_pairs` (or
+`iso_mirrors`, which does), or need the starting board only.
+
+**Found and fixed**, each with a test that failed before:
+
+1. The `split` part was left out when a bet or call was named. On ten rivers 355 of 43,080 bets that gain most by splitting the pot
+   were a "folds out worse", "block bet" or "bluff", and 84 calls on rivers and turns a "value call" (a straight that mostly chops). Now "splits the pot".
+2. A river bet that makes the *same* hand fold was "folds out worse": 44 on 9h8d7c6s5h beats none of the hands it folds out. Now
+   "folds out the same hand", and the part is "Folds out worse or same". One golden, 12 KT raises, words only.
+3. The tips called a raise "the bet", and a raise over a smaller raise was compared with a "smaller bet".
+4. My Hands put "Best" by the louder action always: a call that should be a fold read "Best Call (yours) over Fold". Older than this branch.
+5. Under 1100 px the panes of Postflop and My Hands lay over each other, so on a phone the WHY lines could not be read. Older than this branch.
+
+**The checker** has its own cards, evaluator, ranges and split. It shares two rules with the engine by definition, not by code: who is
+"worse" (over half of the all-in equity) and what "the same hand" is. Its gap was the bet's name against the parts (findings 1 and 2);
+it checks that now, and finds the same 34 + 4 noise cases as before and nothing else on the ten rivers and seven turns. 221 planted
+false statements, 221 caught. `pages.mjs` is new: the three pages in Chromium at 390, 900 and 1440 px, the last asking for dark mode (the app is light only).
+
+**Gaps tried on the CPU** (three flops, reduced tree against full tree, parts against the node's EVs): nodelocks by combo, the private
+copy (`aside`) and ICM agree. With exact bunching the trees agree. With separable or marginal bunching they do not quite, because those weights are
+sampled and so not suit-symmetric; the strategies differ as the parts do.
+
+**A bug outside this branch, not fixed here:** with bunching, `postflop_node` shows EVs worked out without the bunching weights
+(`Game::node_ev_weight`). Kh7d2c5s9h, pot 5.5, 18 behind, exact bunching: 2.102 for OOP where the solve's value is 2.082. WHY is right there.
+
+**The 0.5 % cases.** Naming nobody behind a part under 2 % of the split instead of 1 % leaves 28 of 34 on the rivers and 21 of 48 on the
+four flops with interchangeable suits, and drops 2.8 % and 6.1 % of all names, nearly all of them right; 5 % leaves the same 28
+on rivers and drops 8.5 %. Not worth it. What would remove them is naming a kind of hand only when it takes the reply at least 0.5 %
+of the time, the checker's own bar: by definition no true name is lost, and the cost is one more number per name from the engine. Proposed, not done.
