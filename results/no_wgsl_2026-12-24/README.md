@@ -9,7 +9,25 @@ Decided 2026-12-24: WGSL goes on every platform where something better exists. P
 | Vulkan: AMD, Intel, NVIDIA without CUDA | WGSL | **SPIR-V**, or refused with the reason; never WGSL |
 | DX12: Windows without a Vulkan driver, CI's WARP | WGSL | WGSL, **unchanged: a decision is needed** (below) |
 
-The run on a real card (RTX 4090, `raw/`) is in progress; its results go here before review.
+**SPIR-V gives WGSL's answers and is 1.4 to 2.5 times faster** (RTX 4090 through Vulkan, driver 595.112.13, EPYC 75F3). 48 spots, both compilers in
+one process, taking turns, medians of 5 runs. Pot 5.5bb, no ante, chip EV, 2-way, f32 with sums:
+
+| | spots | SPIR-V's time / WGSL's: median | range |
+|---|---|---|---|
+| rivers | 16 | 0.60 | 0.59 to 0.68 |
+| turns | 16 | 0.64 | 0.58 to 0.73 |
+| flops | 16 | 0.52 | 0.40 to 0.67 |
+| rainbow / two-tone / monotone / paired | 12 each | 0.63 / 0.61 / 0.60 / 0.60 | 0.40 to 0.73 |
+| 10 / 25 / 50 / 100bb behind | 12 each | 0.65 / 0.61 / 0.60 / 0.59 | 0.40 to 0.73 |
+
+- **Exactness**: after 60 iterations exploitability and both EVs are the same with both compilers to all 5 decimals (% of the pot) on every
+  spot, so SPIR-V is exactly as close to the CPU as WGSL was: EVs within 0.30 % of the pot, usually under 0.01 %.
+- Examples, ms per iteration, WGSL then SPIR-V: river Kh7d2c5s9h 100bb 0.092, 0.057; turn Kh7d2c5s 100bb 11.7, 7.5; flop Kh7d2c 50bb 16.5, 6.5.
+- The flop trees have one bet size a street and no all-in at 50 and 100bb, so those two stacks are the same tree: 12 different flop spots, not 16.
+- **3-way**: both compilers fail the double-float probe on this card, so 3-way solves never ran on NVIDIA through Vulkan, before or now.
+- Raw: [vulkan_ab.jsonl](../gpu_cloud_2026-12-24_nvidia_geforce_rtx_4090_vulkan_spirv/raw/vulkan_ab.jsonl) and `machine.txt` beside it.
+
+**The test suites on a card** (SPIR-V, RTX A5000): running; the result goes here before review.
 
 ## What changed
 
