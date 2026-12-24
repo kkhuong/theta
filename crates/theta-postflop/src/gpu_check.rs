@@ -362,6 +362,59 @@ mod tests {
         }
     }
 
+    /// Every kernel's last iterate against the CPU's at five stops, 400 to 800 iterations. One stop is a coin toss: now and
+    /// then the last iterate's exploitability jumps for some tens of iterations and falls back, at a place one bit of
+    /// rounding moves (KsKd5h, M3 Pro, 2026-12-24: Metal breadth-first 0.018 at 380 iterations, 0.271 at 400, 0.029 at
+    /// 500, 0.010 at 800; without dead-card rivers the subtree kernel 0.523 at 450, 0.011 at 800). So
+    /// `Bar::LastIterate`'s limit on exploitability holds the median stop, which a passing jump leaves alone and a solve
+    /// that stays wrong does not, and its limits on EVs and frequencies hold every stop.
+    fn last_iterate_median(class: &str, make: &dyn Fn() -> Game) {
+        const STOPS: [u32; 5] = [400, 500, 600, 700, 800];
+        let median = |mut x: Vec<f64>| {
+            assert!(x.iter().all(|v| v.is_finite()), "{class}: {x:?}");
+            x.sort_by(f64::total_cmp);
+            x[x.len() / 2]
+        };
+        let mut done = 0;
+        let mut cpu = make();
+        let pot = cpu.cfg.pot;
+        let mut runs: Vec<_> = kernels()
+            .into_iter()
+            .map(|(name, run)| {
+                let mut g = make();
+                g.unpark_last_iterate();
+                g.settle();
+                (name, run, g, vec![])
+            })
+            .collect();
+        let mut ecs = vec![];
+        for stop in STOPS {
+            for _ in done..stop {
+                cpu.iterate();
+            }
+            let (ec, vc) = (cpu.exploitability_fast().0, cpu.ev_fast());
+            ecs.push(ec);
+            for (name, run, g, egs) in &mut runs {
+                run(g, stop - done).unwrap_or_else(|e| panic!("{class} on {name}: {e}"));
+                g.unpark_last_iterate();
+                assert_eq!(g.iteration, cpu.iteration, "{class} on {name}: iterations");
+                let (eg, vg) = (g.exploitability_fast().0, g.ev_fast());
+                let ev = (0..2).map(|p| (vc[p] - vg[p]).abs()).fold(0.0, f64::max);
+                let freq = freq_gap(&cpu, g);
+                eprintln!("{class} on {name}, {stop} iterations: exploitability CPU {ec:.5} GPU {eg:.5}, EV gap {ev:.5}, frequencies {freq:.3} points");
+                assert!(vg.iter().all(|v| v.is_finite()) && ev < 5e-3 * pot && freq <= 5.0, "{class} on {name}, {stop} iterations: EV gap {ev}, frequencies {freq} points");
+                egs.push(eg);
+            }
+            done = stop;
+        }
+        let ec = median(ecs);
+        for (name, _, _, egs) in runs {
+            let eg = median(egs);
+            eprintln!("{class} on {name}: median exploitability CPU {ec:.5} GPU {eg:.5}");
+            assert!(eg <= 1.5 * ec + 2e-4 * pot, "{class} on {name}: median exploitability CPU {ec} GPU {eg}");
+        }
+    }
+
     /// Payoffs from a utility table, as the WGSL kernel's ICM test (50/30/20, a third stack of 80, rake off), on a
     /// river and a turn; and a bounty-shaped table (chips plus 40 for busting the opponent: not monotone) on a river.
     /// Every kernel against the CPU (WGSL parity before its retirement, 2026-12-22).
@@ -577,7 +630,7 @@ mod tests {
         };
         for &board in boards {
             all_kernels(&format!("reduced {board}"), &|| spot(board, false, true), 40, Bar::F32, &[]);
-            all_kernels(&format!("reduced {board} li"), &|| spot(board, true, true), 400, Bar::LastIterate, &[]);
+            last_iterate_median(&format!("reduced {board} li"), &|| spot(board, true, true));
         }
         // The compact storage (8-bit river rows, the last iterate) on a reduced turn.
         let compact = || {
