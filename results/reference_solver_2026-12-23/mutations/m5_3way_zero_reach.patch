@@ -1,0 +1,13 @@
+diff --git a/theta/crates/theta-postflop/src/multiway/solver.rs b/theta/crates/theta-postflop/src/multiway/solver.rs
+index 4162b083..7bd879c3 100644
+--- a/theta/crates/theta-postflop/src/multiway/solver.rs
++++ b/theta/crates/theta-postflop/src/multiway/solver.rs
+@@ -1061,7 +1061,7 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
+     // results/multiway_zero_reach_2026-12-23. The subtree is skipped only when the traverser does not reach it either.
+     if reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) {
+         out.fill(0.0);
+-        if reach[trav].iter().all(|&x| x == 0.0) {
++        if true {
+             return;
+         }
+         match node {
