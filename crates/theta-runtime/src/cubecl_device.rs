@@ -117,6 +117,8 @@ pub fn pick_adapter(
 
 /// Whether the adapter [`wgpu_client_minimal`] last chose is a CPU (software) adapter by its own kind.
 static WGPU_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Whether that adapter is integrated: its buffers are in the host's memory, as a software adapter's are.
+static WGPU_INTEGRATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "metal", "gl").
 fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
@@ -146,6 +148,10 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     let pick = pick_adapter(&described, want.as_deref(), fallback)?;
     WGPU_SOFTWARE.store(
         described[pick].1 == AdapterKind::Cpu,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    WGPU_INTEGRATED.store(
+        described[pick].1 == AdapterKind::Integrated,
         std::sync::atomic::Ordering::Relaxed,
     );
     let adapter = all.swap_remove(pick);
@@ -179,6 +185,8 @@ pub struct DeviceInfo {
     pub name: String,
     /// A software GPU (Mesa lavapipe / llvmpipe, Microsoft WARP): never faster than the CPU it runs on.
     pub software: bool,
+    /// Its buffers take the host's memory (a software or an integrated GPU), so the copies a run makes count there.
+    pub host_memory: bool,
     /// Why the preferred runtime was not used (CUDA built but its driver did not start): a loud note, never silent.
     pub fallback: Option<String>,
 }
@@ -370,6 +378,9 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                     .any(|s| lower.contains(s))
                         || (r == "wgpu"
                             && WGPU_SOFTWARE.load(std::sync::atomic::Ordering::Relaxed));
+                    let host_memory = software
+                        || (r == "wgpu"
+                            && WGPU_INTEGRATED.load(std::sync::atomic::Ordering::Relaxed));
                     let fallback = (!failed.is_empty()).then(|| failed.join("; "));
                     if let Some(f) = &fallback {
                         eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");
@@ -378,6 +389,7 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                         runtime: label,
                         name,
                         software,
+                        host_memory,
                         fallback,
                     };
                     return Ok((c, info));

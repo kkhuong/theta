@@ -198,6 +198,13 @@ impl Engine {
         self.game(f)
     }
 
+    /// [`Engine::with_game`] on the solve's threads (`threads` as for a solve): for a walk that is parallel inside, which
+    /// would else run on rayon's global pool, all the cores, whatever the spot's threads (a report's two workers).
+    pub fn with_game_on<R: Send>(&self, threads: usize, f: impl FnOnce(&mut Game) -> R + Send) -> Result<R, String> {
+        let pool = self.solve_pool(threads)?;
+        self.game(|g| pool.install(|| f(g)))
+    }
+
     /// `Game::state_fingerprint`: equal numbers, an untouched game.
     pub fn state(&self) -> Result<u64, String> {
         self.game(|g| g.state_fingerprint())
@@ -304,6 +311,12 @@ impl Engine {
     /// their scratch with them.
     pub fn release_pool(&self) {
         *self.pool.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    /// Whether a solve's threads are still kept ([`Engine::release_pool`]).
+    #[cfg(test)]
+    pub fn holds_threads(&self) -> bool {
+        self.pool.lock().unwrap_or_else(|e| e.into_inner()).is_some()
     }
 
     /// `n` iterations of theta's fast DCFR kernel on `threads` threads (0: theta's thread setting,

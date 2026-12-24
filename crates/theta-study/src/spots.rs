@@ -40,7 +40,7 @@ use settled::{decision_frequencies, tracked_decisions};
 
 mod device;
 use device::{choose_device, Device, REQUIRED};
-pub use device::{gpu_build_hint, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
+pub use device::{gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
 
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};
@@ -888,6 +888,44 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     Ok(board)
 }
 
+/// What [`set_up_tree`] settled: the board as set, and whether the build is the suit-isomorphic one.
+struct TreeSetup {
+    board: String,
+    isomorphic: bool,
+}
+
+/// Every setting the tree of `a` is built (or counted) from, in a fresh engine.
+fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<TreeSetup, String> {
+    let board = configure(e, a)?;
+    // theta's kernel builds the suit-isomorphic tree (the Pio algorithms need the full one).
+    let isomorphic = fast && a.isomorphic.unwrap_or(true);
+    e.set_isomorphic_build(isomorphic);
+    // Dead-card rivers: as the device asked for allows, or as the save being opened has them (its rows only fit that
+    // tree; a kernel that does not take them builds them out when it starts, so the estimate counts that tree, and with
+    // bunching, which builds them out too).
+    let merges = device::merges_dead_rivers(&device::requested_device(a.device.as_deref()));
+    e.set_dead_rivers(Some(a.dead_rivers.unwrap_or(merges)));
+    e.set_unmerged_estimate(!merges || a.bunching.as_ref().is_some_and(|b| !b.is_null()));
+    e.set_defer_v4_payload(fast);
+    // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
+    if !rounding_warnings(a)?.is_empty() {
+        e.set_chip_unit(0.01);
+    }
+    apply_caps(e, a);
+    runout::apply(e, a)?;
+    Ok(TreeSetup { board, isomorphic })
+}
+
+/// What a player model on every decision of `player` (0 OOP, 1 IP) adds to the full tree of the solve `args`, counted
+/// without building it (theta-postflop `estimate::model_lock_bytes`).
+pub fn model_lock_bytes(args: &Value, player: usize) -> Result<theta_postflop::estimate::ModelLockBytes, String> {
+    let a: SolveArgs = crate::parse(args)?;
+    let mut e = Engine::new();
+    set_up_tree(&mut e, &a, true)?;
+    let est = e.estimate(1, 1.0)?;
+    Ok(theta_postflop::estimate::model_lock_bytes(&est.count, est.hands, player))
+}
+
 fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Value), String> {
     if !(a.pot > 0.0 && a.pot.is_finite()) || !(a.stack >= 0.0 && a.stack.is_finite()) {
         return Err("pot must be positive and stack at least 0".into());
@@ -913,25 +951,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let mut e = Engine::new();
     let hands = e.hand_order()?;
     let classes = hands.iter().map(|h| class_of(h)).collect();
-    let board = configure(&mut e, a)?;
-    // theta's kernel builds the suit-isomorphic tree (the Pio algorithms need the full one).
-    let isomorphic = fast && a.isomorphic.unwrap_or(true);
-    e.set_isomorphic_build(isomorphic);
-    // Dead-card rivers: as the device asked for allows, or as the save being opened has them (its rows only fit that
-    // tree; a kernel that does not take them builds them out when it starts, so the estimate below counts that tree).
+    let TreeSetup { board, isomorphic } = set_up_tree(&mut e, a, fast)?;
     let requested = device::requested_device(a.device.as_deref());
-    let merges = device::merges_dead_rivers(&requested);
-    e.set_dead_rivers(Some(a.dead_rivers.unwrap_or(merges)));
-    e.set_defer_v4_payload(fast);
-    // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
-    let exact_sizes = !rounding_warnings(a)?.is_empty();
-    if exact_sizes {
-        e.set_chip_unit(0.01);
-    }
-    apply_caps(&mut e, a);
-    runout::apply(&mut e, a)?;
     // Estimate first, from the settings alone: nothing is allocated yet.
-    e.set_unmerged_estimate(bunching.is_some() || !merges);
     let est = e.estimate(threads, accuracy.max(0.01))?;
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
@@ -1416,17 +1438,7 @@ fn fast_question(spec: &Value) -> Value {
 /// Seconds theta's estimate gives a solve of `a` to `accuracy` (the tree is counted, not built).
 fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     let mut e = Engine::new();
-    configure(&mut e, a)?;
-    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-    let isomorphic = fast && a.isomorphic.unwrap_or(true);
-    e.set_isomorphic_build(isomorphic);
-    if !rounding_warnings(a)?.is_empty() {
-        e.set_chip_unit(0.01);
-    }
-    apply_caps(&mut e, a);
-    runout::apply(&mut e, a)?;
-    let merges = device::merges_dead_rivers(&device::requested_device(a.device.as_deref()));
-    e.set_unmerged_estimate(!merges || a.bunching.as_ref().is_some_and(|b| !b.is_null()));
+    let isomorphic = set_up_tree(&mut e, a, a.algorithm.as_deref().is_none_or(|x| x == "theta"))?.isomorphic;
     let est = e.estimate(a.threads.unwrap_or(0) as usize, accuracy.max(0.01))?;
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));

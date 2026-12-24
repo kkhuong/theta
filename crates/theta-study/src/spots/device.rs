@@ -313,6 +313,14 @@ pub fn gpu_identity() -> Option<GpuIdentity> {
     ID.get_or_init(gpu_identity_probe).clone()
 }
 
+/// Whether a GPU run's copies of the tree take the host's memory (theta-postflop `gpu_kernel::copies_in_host_memory`).
+pub fn gpu_copies_in_host_memory() -> bool {
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    return gpu_ready() && theta_postflop::gpu_kernel::copies_in_host_memory();
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+    false
+}
+
 fn gpu_identity_probe() -> Option<GpuIdentity> {
     if !gpu_ready() {
         return None;

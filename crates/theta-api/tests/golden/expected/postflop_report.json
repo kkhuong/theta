@@ -4215,6 +4215,13 @@
                     "n": null
                   }
                 }
+              },
+              "solved_again": {
+                "device": "cpu",
+                "iterations": 0,
+                "exploitability_pct": 0.0,
+                "exact_best_response": true,
+                "note": "the model fixes every decision of its player: the answer is one walk on the CPU, no iterations"
               }
             },
             "device": "cpu",

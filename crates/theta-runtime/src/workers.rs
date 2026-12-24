@@ -170,11 +170,21 @@ pub fn run<R: Send>(
             worker(Worker::Cpu);
         })
     };
+    // A failure the caller's thread injected (tests, `crate::gpu_fault`) is the GPU worker's; what it did not reach
+    // goes back, so the test sees it.
+    let fault = plan.gpu_worker.then(|| crate::gpu_fault::inject(None)).flatten();
     std::thread::scope(|sc| {
-        if plan.gpu_worker {
-            sc.spawn(|| worker(Worker::Gpu));
-        }
+        let gpu = plan.gpu_worker.then(|| {
+            sc.spawn(|| {
+                crate::gpu_fault::inject(fault);
+                worker(Worker::Gpu);
+                crate::gpu_fault::inject(None)
+            })
+        });
         cpu_round();
+        if let Some(left) = gpu.and_then(|g| g.join().unwrap_or_else(|e| std::panic::resume_unwind(e))) {
+            crate::gpu_fault::inject(Some(left));
+        }
     });
     // A job the GPU handed back after the CPU workers had finished.
     if !stopped.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) && !queue.lock().unwrap().is_empty() {

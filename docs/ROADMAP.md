@@ -324,7 +324,8 @@ Not scheduled yet:
     hand-written wgpu/WGSL kernel got no new features and was retired 2026-12-22 (the owner's call: Metal and CubeCL
     only, once both did all it did, each tested against the CPU). A GPU
     path ships only where measured faster than the CPU (`auto` / `theta tune` per tree class).
-    1. Node locks on the GPU (postflop_lock, ladders, as_model; today they re-solve on the CPU). Branch theta-gpu-parity.
+    1. **Done** (2026-12-21): node locks on the GPU (postflop_lock, ladders, as_model); flop reports against a model
+       share their flops between the CPU and the GPU (2026-12-24).
     2. Compact storage and exact bunching on CubeCL (Metal has them). Branch theta-gpu-cubecl-storage.
     3. 16-bit storage on the GPU, native Metal first, then CubeCL: the default storage, so today default solves never
        reach the GPU. The CPU's format and stochastic rounding, bit for bit where the runtime allows. Same branch.
