@@ -160,7 +160,7 @@ impl Game {
     /// One RNR iteration: in the alternating order of `iterate`, the hero's pass against both
     /// villain types, then (at the villain's turn) the read's ordinary pass and the free one's.
     pub(super) fn iterate_rnr(&mut self) {
-        let d = self.next_discount();
+        let d = self.next_discount(self.wanted_averaging());
         let rake = super::Rake { fraction: self.rake_fraction, cap: self.rake_cap };
         let table = self.payoff.clone();
         let kind = match table.as_deref() {

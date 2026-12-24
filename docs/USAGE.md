@@ -1099,10 +1099,13 @@ bounties) with per-player exploitability.
 **CFR variant and pruning** (theta-postflop `Game::set_cfr_variant` / `set_pruning` / `set_kernel_options`, then
 `iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr+` for
 the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
-theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
+theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
 `postflop_solve` parameters `"cfr_variant"` (default `"dcfr"`) and `"prune"` (default false), algorithm `"theta"` only;
 a `"device": "gpu"` solve with either falls back to the CPU with `run.device_note`). The default stays DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
-measured across river, turn and flop spots when deep targets count. `dcfr-pf` (postflop-solver's schedule) needs
+measured across river, turn and flop spots when deep targets count. `dcfr-g3` / `dcfr-g4` (an experiment, also
+`postflop_solve_multiway`'s `algorithm`) weight the average strategy by t^3 / t^4 instead of t^2
+(`results/averaging_weight_fast_2026-12-24`); a solve continued or loaded under another weight starts its averages again, or
+is refused (multiway). `dcfr-pf` (postflop-solver's schedule) needs
 8-12 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; `linear` and `dcfr+` are
 no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. Regret-based pruning (`prune`: skip
 actions no hand plays at the traverser's decisions, revisit everything every 10th iteration) saves 8-16 % of the

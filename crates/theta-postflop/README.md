@@ -92,6 +92,9 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
 
 - `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
   - `dcfr` (default): alpha 1.5, negative regrets x 0.5, gamma 2.
+  - `dcfr-g3`, `dcfr-g4` (an experiment, `results/averaging_weight_fast_2026-12-24`): `dcfr` with gamma 3 or 4, in the
+    same loop. `Game::averaging` is the exponent the strategy sums were built with (also in a save): sums never go on
+    under another one, the averages start again instead (`averaging.rs`).
   - `dcfr-pf`: postflop-solver's schedule (gamma 3, the strategy sum restarted at its iterations 1, 4, 16, 64, ...):
     8-12 % fewer iterations to 0.3 % pot on the river, turn and rainbow flop, but slower below ~0.1 % (turn to
     0.05 %: 375 vs 320 iterations) and it stalls on the polarised river toy (never 0.01 %). An option for quick

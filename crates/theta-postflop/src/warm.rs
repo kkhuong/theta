@@ -589,6 +589,8 @@ fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbo
     } else {
         let w = opts.weight as f32;
         walk(&mut fine.root, Some(&coarse.root), Scales { reg: [w; 2], sum: [w; 2] }, &ctx, 0);
+        // The sums come with the weight they were built with; without them there is nothing to mix.
+        fine.set_averaging(if opts.sums { Some(coarse.averaging()) } else { None });
         fine.iteration = ((opts.weight * coarse.iteration as f64).round() as u32).max(1);
     }
     let get = |x: &AtomicU64| x.load(Ordering::Relaxed);
@@ -693,6 +695,7 @@ pub fn carry(old: &mut Game, new: &mut Game, clock: u32) -> Result<WarmReport, S
     };
     walk(&mut new.root, Some(&old.root), Scales { reg: [unit; 2], sum: [0.0; 2] }, &ctx, 0);
     new.iteration = clock;
+    new.set_averaging(None);
     let get = |x: &AtomicU64| x.load(Ordering::Relaxed);
     Ok(WarmReport {
         decisions: get(&counts.decisions),

@@ -5,6 +5,7 @@
 //! Variants (all with alternating updates and the strategy sum weighted by the player's own
 //! reach, like `Game::iterate`):
 //! - `Dcfr`: Brown & Sandholm 2019, alpha 1.5, beta 0 (negative regrets x 0.5), gamma 2. Default.
+//! - `DcfrG3`, `DcfrG4`: `Dcfr` with gamma 3 or 4 (the averages weighted by t^3 / t^4), in the same loop.
 //! - `DcfrPf`: postflop-solver's schedule: DCFR alpha 1.5, beta 0, gamma 3, with the strategy
 //!   sum restarted at iterations 1, 4, 16, 64, ... (counted from 0, as postflop-solver does).
 //! - `Linear`: linear CFR (DCFR alpha 1, beta 1, gamma 1).
@@ -161,6 +162,16 @@ impl CfrVariant {
                 | CfrVariant::IroPrmPlus
                 | CfrVariant::IregPrmPlus
         )
+    }
+
+    /// The exponent of the averaging weight, for plain DCFR and its two other weights (`crate::solver`'s `averaging.rs`).
+    pub(crate) fn averaging(self) -> Option<u8> {
+        match self {
+            CfrVariant::Dcfr => Some(2),
+            CfrVariant::DcfrG3 => Some(3),
+            CfrVariant::DcfrG4 => Some(4),
+            _ => None,
+        }
     }
 
     /// Whether the variant has only a last iterate (no strategy sums: `IregPrmPlus`).

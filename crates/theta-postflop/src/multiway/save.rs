@@ -523,6 +523,11 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
 /// `"load"`): every decision's shape is checked. Returns the directory.
 pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
     let index = Index::read(r)?;
+    // Sums averaged with t^3 or t^4 go on under that weight only (and none of the others' under those).
+    let (file, here) = (index.meta["algorithm"].as_str().unwrap_or("dcfr"), format!("{:?}", game.algorithm).to_lowercase());
+    if file != here && [file, here.as_str()].iter().any(|a| ["dcfrg3", "dcfrg4"].contains(a)) {
+        return Err(format!("the file was solved with algorithm {file}, this game uses {here}: averages of two weights do not mix"));
+    }
     let records = index.all(r)?;
     let paths: Vec<String> = decisions(&game.root).into_iter().map(|(p, _)| p).collect();
     if paths.len() != records.len() {

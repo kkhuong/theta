@@ -359,6 +359,11 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         "writer": concat!("theta-postflop ", env!("CARGO_PKG_VERSION")),
         "settings": settings,
     });
+    let mut meta = meta;
+    if game.averaging() != crate::solver::averaging::DEFAULT {
+        // Only then: a default solve's file stays byte for byte as before.
+        meta["averaging"] = game.averaging().into();
+    }
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
     let mut dir = Vec::new();
     dir.extend((meta.len() as u32).to_le_bytes());
@@ -728,6 +733,8 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     }
     if let Some(iteration) = index.meta["iteration"].as_u64() {
         game.iteration = iteration as u32;
+        // The sums' averaging weight (none: the default's); `settle` starts the averages again if the game asks for another.
+        game.set_averaging(Some(index.meta["averaging"].as_u64().map_or(crate::solver::averaging::DEFAULT, |g| g as u8)));
     }
     let mut pending: std::collections::VecDeque<Decision> = Default::default();
     let mut next_batch = 0usize;
