@@ -263,3 +263,21 @@ hand. The Mac's check and what to flip: item 4 of the monorepo's `MAC_CHECKS.md`
 Tried with a temporary build in which lavapipe counted as Metal, through the API (cache off; Ks7d2c4h, 200 iterations): 2,085 nodes for `gpu`, `auto` and
 `both`, 1,053 for `cpu` and for `THETA_DEAD_RIVERS=1`, the same exploitability and EVs to every digit. A merged save opened there after 100
 iterations started unmerged and ended on the digits of the solve that never left; the other way round too.
+
+### 4. Checks (4 cores, `fast-test`)
+
+On this branch with main 5b176dfe8 merged in (the zero-reach fix among it):
+
+- The whole workspace under nextest, started in the background: 1,770 of 1,770 pass, `golden_api` and `golden_cli` among them, no golden changed (33 ignored).
+  Doctests pass.
+- lavapipe, `THETA_GPU_TEST_SPOTS=medium`, `gpu.yml`'s first filter set and `dead_rivers::tests`: 37 pass, 1 ignored (`raw/review4_lavapipe_suite.txt`). The new
+  CubeCL twins test: reported and true at most 2e-6 % of the pot apart over f32, low_memory and compact with and without trim
+  (`raw/review4_lavapipe_twins.txt`).
+- Type check for aarch64 macOS with `gpu,gpu-cubecl,gpu-cubecl-metal`, all targets of theta-postflop and theta-study: no errors.
+- `pre-ci.sh` (check-arch strict, both scans, ops, clippy) and `check-docs.sh`: pass.
+- Trial merge with the eleven branches of the 2026-12-24 train and `theta-bunching-suit-twins`: two `use` lines in `solver.rs` (keep both) and the golden `ops_json.txt`
+  (record it again). `suit_twins_2way`, `compact_twins`, `dead_rivers`, `dead_rivers_true_gain`, `dead_rivers_default`, `warm_start`, `warm_resolve`,
+  `symmetry`, `iso_paired`, `runout_menus` and `nodelock_best_response` pass there, with the new river walk on.
+
+Not checked: Metal (never run), CUDA and NVIDIA Vulkan on the merged code (the A40 run had neither the zero-reach fix nor main's later kernel changes), WARP,
+public CI.
