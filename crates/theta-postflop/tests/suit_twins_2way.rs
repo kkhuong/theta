@@ -342,6 +342,10 @@ fn flops_report_what_their_answer_gives_up() {
 #[cfg(feature = "gpu-cubecl")]
 #[test]
 fn gpu_turns_report_what_their_answer_gives_up() {
+    if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
+        eprintln!("THETA_GPU_TEST_SPOTS=small: rivers only, skipped");
+        return;
+    }
     if let Err(e) = theta_postflop::gpu_cubecl::device() {
         assert!(
             std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),

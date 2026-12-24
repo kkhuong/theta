@@ -79,6 +79,10 @@ jobs:
       - name: The CubeCL kernel against the CPU, node locks, and the router
         timeout-minutes: 40
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel gpu_lock_tests gpu_check subtree_plan gpu_fault_tests gpu_dead_rivers_tests --nocapture --test-threads 1
+      # The answer of a suit-reduced CubeCL solve, written out on the full tree (turns: skipped on WARP).
+      - name: Suit twins on the CubeCL kernel
+        timeout-minutes: 15
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --test suit_twins_2way -- gpu_ --nocapture
       # 3-way on CubeCL (2026-12-22): the double-float probe, the failure checks, the router and the small spots (rivers,
       # the stress tree, low-memory steps, suit twins); a runtime whose double-float the probe refuses is skipped with the reason.
       - name: 3-way on the CubeCL kernel against the CPU
