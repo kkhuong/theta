@@ -54,6 +54,22 @@ if [ "${REVIEW_PART:-1}" = 2 ]; then
   for b in Kh7d2c 6c5d4h 9h8h5d Ah9h5h KsKd5h 7c7d7h; do for st in 500 2000 8000; do
     STACK=$st timeout 200 "$NEW/gpu_accuracy" "$b/f32/plain/iso" >> "$OUT/accuracy_flops_stacks.jsonl" 2>> "$OUT/accuracy_errors.txt"
   done; done
+  unset MENU ITERS
+  # Suit twins on trees solved in full (a full tree; exact bunching, which expands a reduced one): this kernel, then one hand a
+  # thread on the old walk, whose bits are the kernel's before this work.
+  say "suit twins on full trees"
+  for b in KsKd5h2c Ah9h5h2h Kh9h5d2d; do for c in f32/plain/full f32/bunch/iso; do
+    CPU=0 "$NEW/gpu_accuracy" "$b/$c" >> "$OUT/twins_new.jsonl" 2>> "$OUT/accuracy_errors.txt"
+    CPU=0 THETA_CUBECL_FLAT=0 THETA_CUBECL_TG=1024 "$NEW/gpu_accuracy" "$b/$c" >> "$OUT/twins_old_walk.jsonl" 2>> "$OUT/accuracy_errors.txt"
+  done; done
+  # A game too big for what is free, then a small one in the same process: a clear error, then a normal solve.
+  say "too little memory"
+  gcc -O1 -o /root/gpu_fill "$THETA/scripts/gpu-cloud/gpu_fill.c" -ldl
+  /root/gpu_fill 1200 > "$OUT/memory_short.txt" 2>&1 & F=$!
+  sleep 4
+  CPU=0 ITERS=20 timeout 200 "$NEW/gpu_accuracy" Kh7d2c/f32/plain/full Kh7d2c5s9h/f32/plain/full >> "$OUT/memory_short.txt" 2>&1
+  kill $F
+  cut -c1-600 "$OUT/memory_short.txt"
   exit 0
 fi
 say "before / after, CUDA"

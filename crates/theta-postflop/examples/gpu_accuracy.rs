@@ -65,9 +65,12 @@ fn gain(g: &Game) -> f64 {
     if g.payoff.is_some() { 1000.0 * e } else { 100.0 * e / g.cfg.pot }
 }
 
-/// The largest difference between twin hands' average strategies at any f32 decision whose board keeps the swap.
-fn twins(g: &Game) -> f32 {
+/// Twin hands' average strategies at every f32 decision whose board keeps the swap: the largest difference (often a hand that
+/// hardly gets there), and the mean difference weighted by how much each hand gets there (its strategy sums; not for a
+/// game without them).
+fn twins(g: &Game) -> (f32, f64) {
     let mut worst = 0.0f32;
+    let (mut sum, mut mass) = (0.0f64, 0.0f64);
     let mut st = vec![&g.root];
     while let Some(n) = st.pop() {
         match n {
@@ -83,7 +86,11 @@ fn twins(g: &Game) -> f32 {
                     for (k, _) in live.iter().enumerate().filter(|x| *x.1) {
                         let Some(pm) = g.t.suit_perm[a.player].get(k).and_then(|x| x.as_ref()) else { continue };
                         for (h, &tw) in pm.iter().enumerate() {
-                            (0..na).for_each(|x| worst = worst.max((p(h, x) - p(tw as usize, x)).abs()));
+                            let d = (0..na).map(|x| (p(h, x) - p(tw as usize, x)).abs()).fold(0.0, f32::max);
+                            worst = worst.max(d);
+                            let w: f64 = (0..na).map(|b| row[b * hands + h].max(0.0) as f64).sum();
+                            sum += w * d as f64;
+                            mass += w;
                         }
                     }
                 }
@@ -93,7 +100,7 @@ fn twins(g: &Game) -> f32 {
             _ => {}
         }
     }
-    worst
+    (worst, if mass > 0.0 { sum / mass } else { 0.0 })
 }
 
 fn main() {
@@ -107,7 +114,14 @@ fn main() {
             }
             let t0 = std::time::Instant::now();
             let mut g = game(board, storage, payoff, tree == "iso");
-            let mut s = on_gpu.then(|| CubeclSolver::new(device().unwrap().0, &mut g).unwrap_or_else(|e| panic!("{case}: {e}")));
+            let mut s = match on_gpu.then(|| CubeclSolver::new(device().unwrap().0, &mut g)).transpose() {
+                Ok(s) => s,
+                // The next case runs all the same (a game too big for the card must not spoil a smaller one after it).
+                Err(e) => {
+                    println!("{{\"case\":\"{case}\",\"on\":\"gpu\",\"error\":{e:?}}}");
+                    continue;
+                }
+            };
             let kernel = s.as_ref().map_or("cpu".into(), |s| format!("flat {} hpt {} walks {:?} {}", s.shape().flat, s.shape().hpt, s.cut().walks, s.checks()));
             let (mut e, mut done) = (vec![], 0);
             for &n in &at {
@@ -129,12 +143,14 @@ fn main() {
             let reduced = g.is_isomorphic();
             g.expand_isomorphic();
             let full = gain(&g);
+            let tw = twins(&g);
             println!(
-                "{{\"case\":\"{case}\",\"stack\":{},\"on\":\"{}\",\"kernel\":\"{kernel}\",\"iters\":{at:?},\"pct\":[{}],\"reduced\":{reduced},\"true_pct\":{full:.4},\"twins\":{:.6},\"secs\":{:.1}}}",
+                "{{\"case\":\"{case}\",\"stack\":{},\"on\":\"{}\",\"kernel\":\"{kernel}\",\"iters\":{at:?},\"pct\":[{}],\"reduced\":{reduced},\"true_pct\":{full:.4},\"twins\":{:.6},\"twins_mean\":{:.7},\"secs\":{:.1}}}",
                 g.cfg.eff_stack,
                 if on_gpu { "gpu" } else { "cpu" },
                 e.join(","),
-                twins(&g),
+                tw.0,
+                tw.1,
                 t0.elapsed().as_secs_f64()
             );
         }

@@ -1468,7 +1468,7 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
 }
 
 fn sync(client: &Client) -> Result<(), String> {
-    block_on(client.sync()).map_err(|e| format!("CubeCL: {e:?}"))
+    block_on(client.sync()).map_err(|e| crate::gpu_cubecl::device_error(&e))
 }
 
 /// `f`, with a panic of the runtime (a launch or compile failure: CubeCL's `launch` returns nothing) as an error.
@@ -1605,6 +1605,8 @@ impl GpuMultiwayCubecl {
             row: zeros(c, maxn),
             marks: up_f32(c, &vec![crate::gpu_fault::UNWRITTEN; maxn]),
         };
+        // As the 2-way solver: a buffer without room is an error of the set-up, with what the game needs.
+        sync(&client).map_err(|e| format!("{e}; this game needs {} MB there", p.bytes(slots as usize) >> 20))?;
         Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [256, 128, 64], wide, split: true, profile: None })
     }
 

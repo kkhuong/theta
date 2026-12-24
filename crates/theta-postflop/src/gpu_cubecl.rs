@@ -1929,7 +1929,7 @@ fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2]
                 }
                 to.into_par_iter().for_each(|(dst, x)| dst.copy_from_slice(x));
                 client.write(&span(h, lo, n, entries), cubecl::bytes::Bytes::from_elems(v));
-                block_on(client.sync()).map_err(|e| format!("CubeCL: {e:?}"))?;
+                block_on(client.sync()).map_err(|e| device_error(&e))?;
             }
             lo += n;
         }
@@ -2100,7 +2100,7 @@ impl CubeBuf {
 
     /// The whole buffer, as f32.
     pub(crate) fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
-        let bytes = client.read_one(self.h.clone()).map_err(|e| format!("CubeCL: {e:?}"))?;
+        let bytes = client.read_one(self.h.clone()).map_err(|e| device_error(&e))?;
         Ok(bytes.as_chunks::<4>().0.iter().map(|&c| f32::from_le_bytes(c)).collect())
     }
 
@@ -2193,6 +2193,19 @@ fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
         let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
         Err(format!("CubeCL: the runtime panicked ({})", msg.lines().next().unwrap_or("no message")))
     })
+}
+
+/// A runtime's error in one line. CubeCL lists every launch skipped after the first failure (thousands of lines on a flop);
+/// the cause is what a reader needs: too little device memory is said as such.
+pub(crate) fn device_error(e: &dyn std::fmt::Debug) -> String {
+    let all = format!("{e:?}");
+    let line = all.lines().flat_map(|l| l.split("\\n")).map(str::trim).find(|l| l.contains("out of device memory")).or_else(|| all.lines().next()).unwrap_or("");
+    let cut: String = line.chars().take(300).collect();
+    if line.contains("out of device memory") {
+        format!("CubeCL: not enough memory on the GPU ({cut})")
+    } else {
+        format!("CubeCL: {cut}")
+    }
 }
 
 /// Polls a future that the runtimes resolve without an executor.
@@ -2382,6 +2395,8 @@ impl CubeclSolver {
         let sc8 = client.create_from_slice(&bytes_f32(&sc8));
         let bmat = client.create_from_slice(&bytes_f32(&mats));
         drop(mats);
+        // A buffer the device had no room for shows here, before any iteration (the runtime reports it at the next wait).
+        block_on(client.sync()).map_err(|e| format!("{}; this game needs {} MB there", device_error(&e), (4 * (tab.len() + entries + ssum_len + vrow_len + fp8_len + sc8_len + bmat_len)) >> 20))?;
         Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
     }
 
@@ -2451,7 +2466,7 @@ impl CubeclSolver {
             if !matches!(fault, Some(Fault::Error | Fault::Silent)) {
                 self.launch(count);
             }
-            block_on(self.client.sync()).map_err(|e| format!("CubeCL: {e:?}"))?;
+            block_on(self.client.sync()).map_err(|e| device_error(&e))?;
             if matches!(fault, Some(Fault::Error | Fault::LateError)) {
                 return Err(format!("CubeCL: {INJECTED}"));
             }
@@ -2562,7 +2577,7 @@ impl CubeclSolver {
 
     /// One buffer's bytes (CubeCL's read; the device's error, if any, as a string).
     fn read(&self, h: &Handle) -> Result<impl std::ops::Deref<Target = [u8]>, String> {
-        self.client.read_one(h.clone()).map_err(|e| format!("CubeCL: {e:?}"))
+        self.client.read_one(h.clone()).map_err(|e| device_error(&e))
     }
 
     /// The f32 rows (the regrets and / or the sums) chunk by chunk (`CHUNK`), straight from the device into the game's
