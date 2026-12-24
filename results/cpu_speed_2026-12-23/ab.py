@@ -3,6 +3,8 @@
 
     ab.py BASE_BIN NEW_BIN ROUNDS THREADS OUT.jsonl CASE ...      CASE = kind:board:storage:iterations:checks
 
+A build is a path, or "VARIABLE=VALUE PATH" to set a variable for it (THETA_RIVER_PHASES=0 / 1: two walks of one build).
+
 Each round runs both builds, a fresh process each, the first alternating. Prints a Markdown row per case: the median
 seconds of the iterations and of the checks, the median (lowest-highest) of the paired ratios new / base, and whether
 every run of both builds gave the same fingerprint. Appends every run to OUT.jsonl."""
@@ -22,6 +24,8 @@ for case in sys.argv[6:]:
         order = [("base", base), ("new", new)]
         for name, binary in order if r % 2 == 0 else order[::-1]:
             env = dict(os.environ, RAYON_NUM_THREADS=threads)
+            *variables, binary = binary.split(" ")
+            env.update(v.split("=", 1) for v in variables)
             text = subprocess.run([binary, kind, board, storage, its, checks], env=env, capture_output=True, text=True, check=True).stdout
             row = dict(json.loads(text), build=name, round=r, threads=int(threads))
             runs[name].append(row)

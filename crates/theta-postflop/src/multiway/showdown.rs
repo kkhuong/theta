@@ -1668,6 +1668,52 @@ mod tests {
         *state
     }
 
+    /// Every kernel `route` picks, with its payoffs in the `Route`, against brute force on random payoff tables (as under
+    /// ICM: no structure to lean on): three in, one opponent folded, the traverser folded; each traverser.
+    #[test]
+    fn routed_kernels_give_the_brute_values() {
+        let cc = combo_cards_table();
+        let mut s = 0x51a3_77c1_u64;
+        let mut seen = [false; 4];
+        for case in 0..60 {
+            let mut cards = vec![];
+            while cards.len() < 5 {
+                let c = (rng(&mut s) % 52) as u8;
+                if !cards.contains(&c) {
+                    cards.push(c);
+                }
+            }
+            let board = cards.iter().fold(0u64, |m, &c| m | 1 << c);
+            let (strength, n_strength) = crate::multiway::solver::river_strengths(&cards);
+            let hands: Vec<Vec<u16>> = (0..3)
+                .map(|_| (0..1326u16).filter(|&c| (1u64 << cc[c as usize].0 | 1 << cc[c as usize].1) & board == 0 && rng(&mut s) % 100 < 4).collect())
+                .collect();
+            let reach: Vec<Vec<f32>> = hands.iter().map(|h| h.iter().map(|_| (rng(&mut s) % 5) as f32 / 4.0).collect()).collect();
+            let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
+            let table: Vec<f32> = (0..crate::multiway::payoff::codes(3) * 3).map(|_| (rng(&mut s) % 2000) as f32 / 10.0 - 100.0).collect();
+            for folded in [[false; 3], [true, false, false], [false, true, false], [false, false, true]] {
+                let t = Terminal { trav: case % 3, hands: &hands, strength: &strength, n_strength, reach: &refs, table: &table, folded: &folded, board, order: None };
+                let mut want = vec![0.0; hands[case % 3].len()];
+                t.eval(Kind::Brute, &mut want);
+                let size = want.iter().fold(1.0f32, |m, x| m.max(x.abs()));
+                for kind in [Kind::Fast, Kind::General] {
+                    seen[match t.route(kind) {
+                        Route::Semi { .. } => 0,
+                        Route::Folded { .. } => 1,
+                        Route::TwoWay { .. } => 2,
+                        _ => 3,
+                    }] = true;
+                    let mut got = vec![0.0; want.len()];
+                    t.eval(kind, &mut got);
+                    for (g, w) in got.iter().zip(&want) {
+                        assert!((g - w).abs() <= 1e-5 * size, "{kind:?} {:?}, folded {folded:?}, traverser {}: {g} against {w}", t.route(kind), t.trav);
+                    }
+                }
+            }
+        }
+        assert!(seen[0] && seen[1], "the ICM kernels were not used: {seen:?}");
+    }
+
     /// `sweep_u` (row entries carry the other opponent's reach and the combo's strength) gives the same bits as
     /// the plain loops it replaced, on random rivers, ranges (zeros included), reaches and payoffs.
     #[test]

@@ -1046,7 +1046,7 @@ pub(super) fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
 /// Values of `trav` at `node` into `out`, updating its regrets and strategy sums. River subtrees go through
 /// `river::cfr` (the same bits).
 fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
-    if super::river::in_phases(ctx, node, board) && !reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) {
+    if super::river::in_phases(ctx, node, board) && !reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) && super::river::fits(node) {
         return super::river::cfr(ctx, node, trav, reach, out, d, board);
     }
     cfr_node(ctx, node, trav, reach, out, d, board)
@@ -1331,7 +1331,7 @@ pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>
         best.fill(0.0);
         return;
     }
-    if super::river::in_phases(ctx, node, board) {
+    if super::river::in_phases(ctx, node, board) && super::river::fits(node) {
         return super::river::values_both(ctx, node, trav, reach, avg, best, board);
     }
     match node {
