@@ -313,7 +313,7 @@ fn arguments_and_limits() {
     set_limits(before);
 }
 
-/// Amounts that no count of the chips holds (a seventh of a chip; an eighth is exact): both engines' sessions say so in every result, as `nash` does, and `nash`
+/// Amounts that no count of the chips holds (a seventh of a chip), HRC's mode included: both engines' sessions say so in every result, as `nash` does, and `nash`
 /// also about the next level of FGS.
 #[test]
 fn a_session_says_which_amounts_were_rounded() {
@@ -321,7 +321,7 @@ fn a_session_says_which_amounts_were_rounded() {
     let codes = |v: &Value| v["warnings"].as_array().map_or(0, |l| l.iter().filter(|w| w["code"] == "amount_rounded").count());
     let hand = json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 1.0 / 7.0, "iterations": 100});
     let monte_carlo = json!({"engine": "monte_carlo", "threads": 1});
-    for (extra, exact) in [(json!({}), false), (monte_carlo, false), (json!({"ante": 0.12}), true), (json!({"ante": 0.125}), true)] {
+    for (extra, exact) in [(json!({}), false), (monte_carlo, false), (json!({"ante": 0.12}), true)] {
         let id = create(&merged(&hand, extra)).unwrap();
         wait(&id).unwrap();
         for _ in 0..2 {

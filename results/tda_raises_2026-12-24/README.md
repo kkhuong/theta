@@ -8,7 +8,11 @@ Decided by the owner on 2026-12-24, to be easy to undo. It answers question 3 of
 - **For good:** revert the commits of `git log --oneline --grep "short all-ins by the TDA rules"`, newest first, in one call: `git revert ID ID` with the ids as it lists them (the change, a correction of
   this note, the review's fix and its tests, the author's addition to it). They hold the whole change: code, tests, docs, this note.
 
-Both were tried: the revert gives the code of before to the letter. With the switch off six tests fail, because they describe the TDA rules (the revert takes them back too):
+  **Since the merge of 2026-12-24 (`results/merge_2026-12-24c`)** the revert stops at one line of code and at tests: in `theta-api/src/nash/args.rs` (`start_actions`) take `"R" if pos.can_raise()` and
+  `pos.raise_to(setup.grain.units(chips))` (the amounts are counted per hand now); in `betting.rs` and `multiway/tree.rs` drop the conflicting tests, all of them this rule's; delete `theta-postflop/tests/multiway_tda_raises.rs`;
+  and in `theta-api/tests/merged_pairs.rs` write `true` for `!theta_runtime::rules::TDA_RAISES`. The switch needs none of that.
+
+Both were tried on the branch: the revert gives the code of before to the letter. With the switch off six tests fail, because they describe the TDA rules (the revert takes them back too):
 `raises_made_by_hrcs_rule_are_replayed_as_they_are`, `short_all_ins_reopen_only_for_who_faces_a_full_raise`, `one_short_all_in_does_not_reopen` and `the_tda_examples` (theta-preflop, `betting.rs`), `short_all_ins_reopen_by_what_a_player_faces`
 (theta-postflop, `multiway/tree.rs`), `what_hrcs_rule_made_still_opens` (theta-api, `tests/tda_files.rs`). The long Monte Carlo search fails as well, as its reference (`fuzz/chips.rs`) follows the TDA; the quick searches pass either way.
 
