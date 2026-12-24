@@ -574,6 +574,45 @@
 191	half pot behind	QdJs7c	4bet pot	0.5	33 75, raise 60	nodelock	dcfr	30	35	65	0.054613
 191	half pot behind	QdJs7c	4bet pot	0.5	33 75, raise 60	nodelock	dcfr-g3	25	30	60	0.054613
 191	half pot behind	QdJs7c	4bet pot	0.5	33 75, raise 60	nodelock	dcfr-g4	25	30	60	0.054613
+192	monotone extra	9c3c5c	wide v wide	4	33 75, raise 60	plain	dcfr	160	205	400	0.324012
+192	monotone extra	9c3c5c	wide v wide	4	33 75, raise 60	plain	dcfr-g3	150	185	340	0.324012
+192	monotone extra	9c3c5c	wide v wide	4	33 75, raise 60	plain	dcfr-g4	145	175	335	0.324012
+193	monotone extra	Qd8d4d	wide v narrow	8	33 75 125	plain	dcfr	220	325	630	0.373075
+193	monotone extra	Qd8d4d	wide v narrow	8	33 75 125	plain	dcfr-g3	205	310	590	0.373075
+193	monotone extra	Qd8d4d	wide v narrow	8	33 75 125	plain	dcfr-g4	205	310	590	0.373075
+194	monotone extra	QcAc3c	capped v wide	15	33 75 125	plain	dcfr	440	615	1330	0.240446
+194	monotone extra	QcAc3c	capped v wide	15	33 75 125	plain	dcfr-g3	420	580	1240	0.240446
+194	monotone extra	QcAc3c	capped v wide	15	33 75 125	plain	dcfr-g4	420	570	1210	0.240446
+195	monotone extra	8s2s5s	narrow	1	50 100, donk 33	rake	dcfr	55	70	115	0.008303
+195	monotone extra	8s2s5s	narrow	1	50 100, donk 33	rake	dcfr-g3	50	65	105	0.008303
+195	monotone extra	8s2s5s	narrow	1	50 100, donk 33	rake	dcfr-g4	50	65	105	0.008303
+196	monotone extra	6s2sJs	3bet pot	2	33 75	icm	dcfr	140	185	315	0.041581
+196	monotone extra	6s2sJs	3bet pot	2	33 75	icm	dcfr-g3	125	165	280	0.041581
+196	monotone extra	6s2sJs	3bet pot	2	33 75	icm	dcfr-g4	120	160	275	0.041581
+197	monotone extra	Kh4h3h	polar v condensed	4	33 75	nodelock	dcfr	115	150	265	0.028329
+197	monotone extra	Kh4h3h	polar v condensed	4	33 75	nodelock	dcfr-g3	105	135	240	0.028329
+197	monotone extra	Kh4h3h	polar v condensed	4	33 75	nodelock	dcfr-g4	105	130	240	0.028329
+198	monotone extra	5c6cQc	condensed v polar	8	33 75	16bit	dcfr	160	215	430	0.068931
+198	monotone extra	5c6cQc	condensed v polar	8	33 75	16bit	dcfr-g3	150	205	410	0.068931
+198	monotone extra	5c6cQc	condensed v polar	8	33 75	16bit	dcfr-g4	150	205	410	0.068931
+199	monotone extra	Kd2d9d	4bet pot	15	33 75, raise 60	plain	dcfr	290	380	850	0.103963
+199	monotone extra	Kd2d9d	4bet pot	15	33 75, raise 60	plain	dcfr-g3	265	345	810	0.103963
+199	monotone extra	Kd2d9d	4bet pot	15	33 75, raise 60	plain	dcfr-g4	255	335	810	0.103963
+200	monotone extra	Kd6d8d	wide v wide	1	33 75 125	plain	dcfr	50	65	105	0.092843
+200	monotone extra	Kd6d8d	wide v wide	1	33 75 125	plain	dcfr-g3	45	55	95	0.092843
+200	monotone extra	Kd6d8d	wide v wide	1	33 75 125	plain	dcfr-g4	45	55	90	0.092843
+201	monotone extra	4h3h8h	wide v narrow	2	33 75	rake	dcfr	85	110	185	0.118806
+201	monotone extra	4h3h8h	wide v narrow	2	33 75	rake	dcfr-g3	80	100	165	0.118806
+201	monotone extra	4h3h8h	wide v narrow	2	33 75	rake	dcfr-g4	75	95	165	0.118806
+202	monotone extra	AsTs8s	capped v wide	4	33 75	icm	dcfr	185	270	560	0.091285
+202	monotone extra	AsTs8s	capped v wide	4	33 75	icm	dcfr-g3	155	255	530	0.091285
+202	monotone extra	AsTs8s	capped v wide	4	33 75	icm	dcfr-g4	150	250	520	0.091285
+203	monotone extra	8h7h4h	narrow	8	33 75	nodelock	dcfr	210	265	430	0.215744
+203	monotone extra	8h7h4h	narrow	8	33 75	nodelock	dcfr-g3	195	245	400	0.215744
+203	monotone extra	8h7h4h	narrow	8	33 75	nodelock	dcfr-g4	190	235	400	0.215744
+204	monotone extra	2sJsKs	3bet pot	15	33 75 125	16bit	dcfr	285	380	890	0.290029
+204	monotone extra	2sJsKs	3bet pot	15	33 75 125	16bit	dcfr-g3	270	360	990	0.290029
+204	monotone extra	2sJsKs	3bet pot	15	33 75 125	16bit	dcfr-g4	270	370	1010	0.290029
 205	monotone extra	QdKd9d	polar v condensed	1	33 75 125	plain	dcfr	65	80	140	0.044310
 205	monotone extra	QdKd9d	polar v condensed	1	33 75 125	plain	dcfr-g3	60	75	125	0.044310
 205	monotone extra	QdKd9d	polar v condensed	1	33 75 125	plain	dcfr-g4	55	75	125	0.044310
@@ -583,6 +622,12 @@
 207	monotone extra	Jh7hTh	4bet pot	4	33 75	plain	dcfr	170	230	395	0.132542
 207	monotone extra	Jh7hTh	4bet pot	4	33 75	plain	dcfr-g3	160	215	360	0.132542
 207	monotone extra	Jh7hTh	4bet pot	4	33 75	plain	dcfr-g4	160	210	350	0.132542
+208	monotone extra	QdKd7d	wide v wide	8	33 75, raise 60	icm	dcfr	205	260	430	0.590246
+208	monotone extra	QdKd7d	wide v wide	8	33 75, raise 60	icm	dcfr-g3	195	235	385	0.590246
+208	monotone extra	QdKd7d	wide v wide	8	33 75, raise 60	icm	dcfr-g4	190	230	375	0.590246
+209	monotone extra	Ks2sAs	wide v narrow	15	33 75 125	nodelock	dcfr	225	310	560	0.403849
+209	monotone extra	Ks2sAs	wide v narrow	15	33 75 125	nodelock	dcfr-g3	205	295	540	0.403849
+209	monotone extra	Ks2sAs	wide v narrow	15	33 75 125	nodelock	dcfr-g4	200	265	550	0.403849
 210	monotone extra	9c2c5c	capped v wide	1	50 100, donk 33	16bit	dcfr	45	55	95	0.107325
 210	monotone extra	9c2c5c	capped v wide	1	50 100, donk 33	16bit	dcfr-g3	40	50	85	0.107325
 210	monotone extra	9c2c5c	capped v wide	1	50 100, donk 33	16bit	dcfr-g4	40	50	85	0.107325
@@ -595,6 +640,9 @@
 213	monotone extra	5hQhJh	polar v condensed	8	50 100, donk 33	plain	dcfr	230	305	510	0.140461
 213	monotone extra	5hQhJh	polar v condensed	8	50 100, donk 33	plain	dcfr-g3	210	285	460	0.140461
 213	monotone extra	5hQhJh	polar v condensed	8	50 100, donk 33	plain	dcfr-g4	205	280	450	0.140461
+214	monotone extra	Ah8h5h	condensed v polar	15	33 75 125	rake	dcfr	270	365	690	0.089025
+214	monotone extra	Ah8h5h	condensed v polar	15	33 75 125	rake	dcfr-g3	250	350	675	0.089025
+214	monotone extra	Ah8h5h	condensed v polar	15	33 75 125	rake	dcfr-g4	245	355	690	0.089025
 215	monotone extra	2s7sQs	4bet pot	1	33 75 125	icm	dcfr	90	115	230	0.054408
 215	monotone extra	2s7sQs	4bet pot	1	33 75 125	icm	dcfr-g3	85	105	205	0.054408
 215	monotone extra	2s7sQs	4bet pot	1	33 75 125	icm	dcfr-g4	80	110	200	0.054408

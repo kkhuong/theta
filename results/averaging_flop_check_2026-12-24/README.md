@@ -94,7 +94,7 @@ One pot or more behind; time saved, and spots over 10 % slower, at 0.3 % / 0.1 %
 | 10 | 22 | 6.1 / 6.1 % | 0 / 1 | 9.4 / 6.7 % | 0 / 1 |
 | 15 | 17 | 5.4 / 8.2 % | 0 / 0 | 4.5 / 8.9 % | 0 / 1 |
 
-The 24 extra monotone flops: 8 had finished at 15:06 UTC, the quicker ones, 1 to 8 pots behind: t^4 saves 8.7 / 12.1 % and none is slower. The other 16 are still running and change no verdict.
+The 24 extra monotone flops, in no verdict (all done 16:29 UTC, after the result above): t^4 saves 9.0 / 5.8 % and t^3 6.7 / 5.3 %; with either, none is over 10 % slower at 0.3 % and one is at 0.1 %: 2sJsKs, 3-bet pot, 15 pots behind, 16-bit storage, 890 / 990 / 1010.
 
 **On the solver's own checks** (`node grid.mjs`; a check every 10 to 50 iterations, so a small gain can vanish): from one pot behind t^4 saves 9.9 / 8.1 %, with 1 / 3 spots over 10 % slower. About half the spots (78 / 71 of 156) stop at the same check as with t^2. This rounds each stop up to the next check; it is not a run of the solver's loop.
 
