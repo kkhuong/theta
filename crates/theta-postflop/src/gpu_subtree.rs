@@ -462,8 +462,8 @@ inline void encode8(thread Ctx &c, GNode n, uint na, uint np, thread const Keep 
         #pragma unroll
         for (uint a = 0; a < AMAX; a++) {
             if (a < na) {
-                float x = y[a][q] * inv;
-                code[a] = enc8(x, bits8(seed, x));
+                uint e = a * kk.k + j;
+                code[a] = enc8(y[a][q] * inv, bits8(seed, e));
                 any |= code[a];
                 if (y[a][q] > best) { best = y[a][q]; arg = a; }
             }

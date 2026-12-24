@@ -700,9 +700,9 @@ pub(crate) const FP8_METAL: &str = r#"
 inline uint code8(device const ushort *w, uint e) { return (uint(w[e >> 1]) >> (8 * (e & 1))) & 255u; }
 inline float dec8(uint c, float s) { return c == 0 ? 0.0f : as_type<float>((1791u + c) << 19) * s; }
 
-// fp8::bits: 32 random bits of the value x (in scale units) from the row's seed and x's upper bits (fp8::KEY).
-inline uint bits8(ulong seed, float x) {
-    uint z = uint(seed) ^ ((as_type<uint>(x) >> 10) * 0x9E3779B9u);
+// fp8::bits: 32 random bits of entry e from the row's seed.
+inline uint bits8(ulong seed, uint e) {
+    uint z = uint(seed) ^ (e * 0x9E3779B9u);
     z = (z ^ (z >> 16)) * 0x85EBCA6Bu;
     z = (z ^ (z >> 13)) * 0xC2B2AE35u;
     return z ^ (z >> 16);
@@ -824,7 +824,7 @@ void encode_row(S src, uint len, uint n, device ushort *w, device float *scale_o
         for (uint a = 0; a < na; a++) {
             uint e = a * n + h;
             float y = src(e);
-            any |= enc8(y * inv, bits8(seed, y * inv));
+            any |= enc8(y * inv, bits8(seed, e));
             if (y > best) { best = y; arg = a; }
         }
         fix[h] = (any == 0 && arg != 255) ? uchar(arg + 1) : uchar(0);
@@ -836,8 +836,7 @@ void encode_row(S src, uint len, uint n, device ushort *w, device float *scale_o
             uint e = 2 * j + k;
             if (e >= len) break;
             uint a = e / n, h = e - a * n;
-            float x = src(e) * inv;
-            c[k] = enc8(x, bits8(seed, x));
+            c[k] = enc8(src(e) * inv, bits8(seed, e));
             if (uint(fix[h]) == a + 1) c[k] |= 1u;
         }
         w[j] = ushort(c[0] | (c[1] << 8));

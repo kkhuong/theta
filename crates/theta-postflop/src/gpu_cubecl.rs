@@ -259,11 +259,10 @@ fn seed8(scale: f32, first: f32, last: f32, len: u32) -> u32 {
     pl ^ ((pl >> 27u32) | (h2 << 5u32))
 }
 
-/// crate::fp8's `bits`: 32 random bits of the value `x` (in scale units) from the row's seed and `x`'s upper bits
-/// (`fp8::KEY`).
+/// crate::fp8's `bits`: 32 random bits of entry `e` from the row's seed.
 #[cube]
-fn bits8(seed: u32, x: f32) -> u32 {
-    let mut z = seed ^ ((u32::reinterpret(x) >> 10u32) * 0x9E37_79B9u32);
+fn bits8(seed: u32, e: u32) -> u32 {
+    let mut z = seed ^ (e * 0x9E37_79B9u32);
     z = (z ^ (z >> 16u32)) * 0x85EB_CA6Bu32;
     z = (z ^ (z >> 13u32)) * 0xC2B2_AE35u32;
     z ^ (z >> 16u32)
@@ -911,7 +910,7 @@ fn encode8(fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, wg: &mut Wg, k
                 let y = buf[a * s.hpt + q];
                 let mut x = 0u32;
                 if ok {
-                    x = enc8(y * inv, bits8(seed, y * inv));
+                    x = enc8(y * inv, bits8(seed, a as u32 * kk.k + j));
                 }
                 code[a] = x;
                 any |= x;
