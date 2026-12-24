@@ -296,18 +296,19 @@ The switch stays: `false` takes native Metal out again.
 
 ### 4. Checks (4 cores, `fast-test`)
 
-On this branch with main 5b176dfe8 merged in (the zero-reach fix among it):
+On this branch with main 6b9cdc1f1 merged in (the 2026-12-24 train), commit ac09057ea:
 
-- The whole workspace under nextest, started in the background: 1,770 of 1,770 pass, `golden_api` and `golden_cli` among them, no golden changed (33 ignored).
-  Doctests pass.
-- lavapipe, `THETA_GPU_TEST_SPOTS=medium`, `gpu.yml`'s first filter set and `dead_rivers::tests`: 37 pass, 1 ignored (`raw/review4_lavapipe_suite.txt`). The new
-  CubeCL twins test: reported and true at most 2e-6 % of the pot apart over f32, low_memory and compact with and without trim
-  (`raw/review4_lavapipe_twins.txt`).
-- Type check for aarch64 macOS with `gpu,gpu-cubecl,gpu-cubecl-metal`, all targets of theta-postflop and theta-study: no errors.
-- `pre-ci.sh` (check-arch strict, both scans, ops, clippy) and `check-docs.sh`: pass.
-- Trial merge with the eleven branches of the 2026-12-24 train and `theta-bunching-suit-twins`: two `use` lines in `solver.rs` (keep both) and the golden `ops_json.txt`
-  (record it again). `suit_twins_2way`, `compact_twins`, `dead_rivers`, `dead_rivers_true_gain`, `dead_rivers_default`, `warm_start`, `warm_resolve`,
-  `symmetry`, `iso_paired`, `runout_menus` and `nodelock_best_response` pass there, with the new river walk on.
+- The whole workspace under nextest: 1,825 of 1,825 pass (34 ignored), `golden_api` and `golden_cli` among them. One golden recorded again, `ops_json.txt`:
+  against main's only the text of `postflop_solve`'s `isomorphic` changes. Doctests pass.
+- lavapipe, `THETA_GPU_TEST_SPOTS=medium`, `gpu.yml`'s first filter set and `dead_rivers::tests`: 41 pass, 1 ignored (`raw/review4_lavapipe_suite.txt`). The CubeCL
+  twins test: reported and true at most 2e-6 % of the pot apart (`raw/review4_lavapipe_twins.txt`).
+- `pre-ci.sh` (check-arch strict, both scans, ops, clippy) and `check-docs.sh`: pass. Type check for aarch64 macOS with all GPU features, before this merge:
+  no errors, no warnings.
+- The merge: two `use` lines in `solver.rs`, both kept, and the golden above.
+- Trial merge of `theta-3way-icm-baseline` c3a4134f7 on top: one conflict, the golden `postflop_multiway.json`, which that branch has with main itself. Recorded again,
+  only its memory figures move. Its own tests and this branch's twins, dead-river and symmetry tests pass there, and the multiway goldens.
 
-Not checked: Metal with the constant on (the kernels it turns on are the ones that passed), CUDA and NVIDIA Vulkan on the merged code (the A40 run had neither the zero-reach fix nor main's later kernel changes), WARP,
-public CI.
+Not checked: Metal with the constant on (the kernels it turns on are the ones that passed) and Metal on this last merge, CUDA and NVIDIA Vulkan on the merged code
+(the A40 run was before the zero-reach fix), WARP, public CI.
+
+**Verdict: READY.** On by default on every device.
