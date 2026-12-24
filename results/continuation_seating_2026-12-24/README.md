@@ -70,3 +70,20 @@ Checks (Linux x86-64, CPU, `fast-test`): theta-preflop, theta-study, theta-cli, 
 failure, no golden moved. `check-docs.sh`, `check-arch.sh --strict`, both scans clean; no compiler warning, no clippy one on changed lines. The other packages were not run.
 
 **An independent review of this part is owed.**
+
+### Review of the dead small blind (2026-12-24)
+
+By the agent that wrote the seating fix this builds on, and not this change; 6eac6a6d read in full against 3597513b2, which was read too (a test, two lines of text: right). **The code is right and needed no change.**
+
+- **Which hands:** with a dead button the big blind moves to the next player in and the small blind to the chair of the old big blind, so it is dead exactly when the big blind busted and three or more are left. Every way
+  of busting at tables of 3 to 7 checked on chairs against the rule in `equity::next_hand`: same seats, same dead small blinds. The small blind or the button busting, or a short big blind who survives, leaves none.
+- **The finished table:** a dead hand leads to a normal one or to fewer players, so one solve is enough. The states with fewer players are solved after their own sweeps end and before the next count starts.
+- **Bits:** old program against new: 2 players (with and without a dead small blind), 3 players (ante from everybody; big blind ante with a moving button) and 4 with a moving button: every number of the answer the same.
+- **Cost:** 4-handed preflop (1500, 2000, 900, 1100, ante 12 from everybody, 45 steps, 4 cores): 315 -> 326 s, one run each. The extra solve starts on one of the threads that value the ends and has that thread only,
+  while the others wait. At 4 % not worth changing. Like the table itself it does not stop on a cancel.
+- **A larger case:** with a big blind ante of 100 and the big blind down to 300 (1500, 2000, 900, 300; 16 steps) EVs move by up to 0.07 of 100, against 0.0008 to 0.007 without such a short big blind.
+- **New test**, `only_a_busted_big_blind_leaves_a_dead_small_blind`: nine kinds of end at tables of 3 to 5, ante from everybody and from the big blind, four players left with a dead small blind included (not covered before).
+- **Planted errors**, all caught: the flag dropped between hands (by the new test and by `fgs_table`, not by the older unit test), the state solved with a posted blind, the state solved before the table converged.
+
+**The reviewer's commit (this section, one test) has not been read by anyone else.** Run: the continuation tests of theta-preflop and theta-api, clippy on theta-preflop (nothing on changed lines). The other suites are the author's
+(above). Not run: macOS, Windows.

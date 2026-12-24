@@ -551,4 +551,63 @@ mod tests {
         // Two players have no dead small blind.
         assert_eq!(table.value_dead(&[500_000, 700_000], 1).unwrap(), table.value(&[500_000, 700_000]));
     }
+
+    /// Which ends lead to a dead small blind, at tables of three to five with an ante from everybody or from the big blind: the end is
+    /// worth the table's value of the next hand, with the seats and the small blind the rules of play give (written out by hand), to
+    /// the last bit. The hands with a dead small blind are also solved here on their own.
+    #[test]
+    fn only_a_busted_big_blind_leaves_a_dead_small_blind() {
+        use crate::nash::Valuation;
+        for (ante, ante_type) in [(6_000, AnteType::Regular), (60_000, AnteType::BigBlindBlindFirst)] {
+            let mut setup = HandSetup::new(vec![240_000; 5], 60_000, 30_000, ante).with_compat(Compat::Fixed);
+            setup.ante_type = ante_type;
+            let spec = Options { players: 4, steps: 8, max_active: 2 }.spec(&[50.0, 30.0, 20.0], 1_200_000, &setup).unwrap();
+            let table = Arc::new(Table::build(spec.clone(), 4, &mut |_, _, _| {}).unwrap());
+            let model = EquityModel::Continuation { payouts: spec.payouts.clone(), options: Default::default(), table: Handle(Some(table.clone())) };
+            // (what, chips left in units of 150,000, the big blind last; the next hand's seats; nobody posts its small blind)
+            type Case = (&'static str, &'static [i64], &'static [usize], bool);
+            let cases: &[Case] = &[
+                ("5 left 4, big blind busts", &[2, 1, 3, 2, 0], &[1, 2, 3, 0], true),
+                ("5 left 4, small blind busts", &[2, 1, 3, 0, 2], &[1, 2, 4, 0], false),
+                ("5 left 3, both blinds bust", &[2, 1, 5, 0, 0], &[1, 2, 0], true),
+                ("4 left 3, big blind busts", &[3, 1, 4, 0], &[1, 2, 0], true),
+                ("4 left 3, small blind busts", &[3, 1, 0, 4], &[1, 3, 0], false),
+                ("4 left 3, button busts", &[3, 0, 1, 4], &[2, 3, 0], false),
+                ("4, a short big blind lives", &[3, 2, 2, 1], &[1, 2, 3, 0], false),
+                ("4 left 2, both blinds bust", &[3, 5, 0, 0], &[1, 0], false),
+                ("3 left 2, big blind busts", &[3, 5, 0], &[1, 0], false),
+            ];
+            for &(what, left, seats, dead) in cases {
+                let stacks: Vec<i64> = left.iter().map(|&x| x * 150_000).collect();
+                // One who busts had a unit from the winner, so the total is that of the table.
+                let busted = left.iter().filter(|&&x| x == 0).count() as i64;
+                let winner = (0..left.len()).max_by_key(|&i| left[i]).unwrap();
+                let mut hand = setup.clone();
+                hand.stacks = stacks.iter().enumerate().map(|(i, &x)| if x == 0 { 150_000 } else if i == winner { x - busted * 150_000 } else { x }).collect();
+                let end = crate::betting::EndState {
+                    busted_by: left.iter().map(|&x| (x == 0).then(|| vec![winner])).collect(),
+                    stacks: stacks.clone(),
+                    split: false,
+                    contestants: 2,
+                };
+                let got = Valuation::new(model.clone(), &hand).unwrap().end(&hand, &end).unwrap();
+                let next: Vec<i64> = seats.iter().map(|&s| stacks[s]).collect();
+                let (live, no_small_blind) = (table.value(&next).unwrap(), table.value_dead(&next, 2).unwrap().unwrap());
+                let survivors: Vec<f64> = seats.iter().map(|&s| got[s]).collect();
+                assert_eq!(survivors, if dead { &no_small_blind[..] } else { &live[..] }, "{what}, {ante_type:?}");
+                assert_eq!(live != no_small_blind, seats.len() > 2, "{what}: the two are different hands");
+                if dead {
+                    let mut hand = setup.clone();
+                    (hand.stacks, hand.skip_sb) = (next, true);
+                    let mut solver = Solver::new(hand, model.clone(), 2, AlgorithmKind::FictitiousPlay).unwrap();
+                    solver.iterate(1500).unwrap();
+                    for (p, v) in survivors.iter().enumerate() {
+                        let own = solver.ev(p).unwrap();
+                        assert!((v - own).abs() < 0.12, "{what}, {ante_type:?}: player {p} has {v}, on its own {own}");
+                    }
+                }
+                assert!((got.iter().sum::<f64>() - 100.0).abs() < 1e-6, "{what}: {got:?}");
+            }
+        }
+    }
 }
