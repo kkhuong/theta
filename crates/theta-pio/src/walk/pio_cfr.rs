@@ -555,7 +555,7 @@ pub(crate) fn pio_cfr_newton_lane(width: usize, lane: usize) -> bool {
 /// `1 - sum` of the fronts on both tails.
 // The arguments are separate inputs of one routine; a struct would only rename them.
 #[allow(clippy::too_many_arguments)]
-// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+// Pio's compare as read, in the same form as `pack_prob`.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn pio_cfr_hand(
     old: &[f32],
