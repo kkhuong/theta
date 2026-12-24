@@ -1,6 +1,6 @@
 # Errors a person can use (2026-12-24)
 
-Branch `theta-clear-errors`, on `theta-bunching-default` 6701c16d2 with main d352e2042 merged in. No solve's numbers change. CPU only; no rented machine.
+Branch `theta-clear-errors`, on `theta-bunching-default` 6701c16d2 with main d352e2042 merged in. No solve's numbers change but one: a nodelock on a range written "AK-A8" (section 2). CPU only; no rented machine.
 
 ## 1. Spots in which no hands can be dealt
 
@@ -36,11 +36,23 @@ server now gives `code` (stable, 28 of them), `plain` (what is wrong), `fix` (wh
   by their text, and the server's one JSON writer joins the one whose text is in the answer's error. The same text is the same fault, so requests
   running side by side cannot mix them up. A fault that is gone, or an error without one, is answered as before. The alternative, an
   error type through every signature, would touch thousands of lines in every engine that other branches are changing now.
+- **Errors read later** (a failed job, a live session and its last steps, a finished report): the fault is found when the error is made and kept with it
+  (`fault::Told`). Looked up when read, a job got the explanation of a later one with the same text, or none after 256 others (found in the review).
 - **The app:** `js/problem.js` (no DOM, tested in node) and `showProblem` / `problemEl` / `toast` in `js/ui.js`: the sentence, what to do, the field
   outlined, scrolled into view and unmarked at the next edit, the text behind "Details". A control has its argument's API name as `data-arg`
   (`named()`; agreed with `theta-app-parity`), and `field` is that name; a closed section around it opens. No screen looks into an error's text any
   more; `tests/problems.rs` fails when one does. The memory line of the Postflop form read its number out of an
   error's text: it asks for an estimate now.
+
+### Ranges with a typo
+
+HRC's reader takes what it can: under three quarters of a text it gives up, otherwise it drops the rest. So "AA,8zz" was refused and "AK,QQ,8zz"
+solved without the 8zz. A solve refuses both now, naming the part: both ranges of a 2-way spot, a 3-way pot's, the folded players', locked ranges and strategies
+before the flop (`range_warn::unread`, `range::parse_whole`). HRC mode still solves with the rest, as HRC does. One thing players do write was among the parts dropped: "AK-A8", which Pio reads as suited and
+offsuit. The 2-way ranges had it right; a nodelock, a folded range or a preflop lock written so left those hands out without a word. It is
+read as Pio does now (not in HRC mode); two goldens held the old reading and were recorded again in a commit of their own. Read as before: Pio's text, everything theta's
+own writers give (a test), `[50]..[/50]` groups, `@50`, weights of 0, quotes around a text, a percentage alone. Tools that only look at a range keep
+`range_warnings`. Tests: `theta-api/tests/range_typos.rs`, `theta-cards` `what_is_not_read`.
 
 ## 3. What people meet, the likeliest first
 
@@ -49,7 +61,7 @@ Provoked in the running app (Chromium), not only read. "Before" is what the app 
 | # | What happened | Before | Now (field marked) |
 |---|---|---|---|
 | 1 | A piece of a range cannot be read | the IP range "top 20%" is neither Pio nor HRC notation: set_range bad hand 'top 20%' | IP's range has "top 20%", which is not a hand or a range. Write hands like AA, AKs, A5s+ or 22-66 ... (range) |
-| 2 | A piece of a range is skipped ("8zz" beside good hands) | **nothing**: solved without it | Part of a range was not read, so this solve left it out. Check that range in the editor and solve again. |
+| 2 | A piece of a range cannot be read beside good hands ("AK,QQ,8zz") | **nothing**: solved without it | As row 1: refused before the solve, naming "8zz". (range) |
 | 3 | An empty range | the OOP range is empty | OOP's range is empty. Add hands to it, or paste a range. (range) |
 | 4 | No hand left on the board | OOP's range is empty | OOP has no hands left: every hand in the range uses a card of the board. ... (range) |
 | 5 | No two or three hands can be dealt | "... is NaN, not a finite number" | The two players can never both have a hand here: every hand of OOP shares a card with every hand of IP. ... (both ranges, or bunching) |
@@ -70,7 +82,7 @@ Provoked in the running app (Chromium), not only read. "Before" is what the app 
 | 20 | A file from another version | .../newer.theta: a .theta file of another version | This file was saved by a newer version of Theta, and this one cannot read it. Update Theta, then open it again. |
 | 21 | A file with a 3-way pot | A multiway game: open it with postflop_load_multiway (theta call, MCP or HTTP); ... | This file holds a pot with three or more players. The app has no page for these yet. |
 | 22 | A solved spot, hand or match that is gone (restart) | no postflop spot "pf6" is open (open: pf3); no session "p0fecb0cd5242" on every click | The solved spot is no longer open. Solve it again, or open its saved file.; This match is no longer there. (Play goes back to its start) |
-| 23 | A GPU asked for and missing | device refused: gpu: this theta was built without the GPU (cargo build ... | This solve may only run on a GPU, and Theta cannot use one here. Let Theta choose the device, or use the CPU: the answer is the same, only slower. |
+| 23 | A GPU asked for and missing | device refused: gpu: this theta was built without the GPU (cargo build ... | This solve may only run on a GPU, and Theta cannot use one here. Let Theta choose the device, or use the CPU: the answer is the same, only slower. Where THETA_DEVICE is set to gpu_only: "Use the CPU, or start Theta without the setting THETA_DEVICE: ..." |
 | 24 | FGS on a postflop spot without the seating | the fgs model needs the seating: give 'table_stacks' ... | This model plays the next hands too, so it has to know who sits where, and a postflop spot does not say. Solve the spot with ICM, or solve the hand from preflop with FGS: there the seats are known. |
 | 25 | A preset player model changed or its name taken | "nit" is a preset: save under another name (model_copy from nit) | "nit" is one of Theta's own models and cannot be changed. Copy it and edit the copy. |
 | 26 | Theta is not running; an answer that is none; a bug | Cannot reach the server. Is theta-website still running?; The server answered 502 without JSON.; internal error in "postflop_solve": index out of bounds ... | Theta is not answering. ...; Something went wrong inside Theta. This is a bug, not your settings. Try again. ... |
@@ -113,6 +125,8 @@ stays light. Settings: river Kh7d2c5s9h, pot 6bb, 97bb behind, AK,QQ,88 against 
 - After the reviewer's commits, the reports that leave flops out and `data-arg`: 1,853 tests, 1,852 passed, 34 skipped. The one failure expected the
   older text ("cannot come") for two folded players on AA with an ace on the board, which now says that the folded ranges cannot all be dealt; updated, it passes.
   The page smoke then: 16 failed checks on 6 pages, each an old wording the check looks for; `hands` passes.
+- With the review's second round (errors read later, ranges with a typo): the whole workspace again, 1,858 tests, 1,857 passed; the one failure was the golden of the
+  "AK-A8" nodelock. After that change and a running report's note on flops left out: every crate but theta-postflop, 1,448 of 1,448.
 - `golden_*`: no recorded answer or error text changed by items 1 to 3. The merge of main re-recorded three goldens in its own commit.
 - The page smoke (`results/gui_merge_2026-12-16/smoke`): the same 22 failed checks on 8 pages with and without this branch (old wordings such as "Lock as is", and `hands`,
   which finds no hands here); the other pages pass.

@@ -76,7 +76,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
                 .ok_or_else(|| format!("the decision has no action \"{label}\""))?
         }
     };
-    let range = theta_preflop::range::parse_range(&lock.range, theta_preflop::compat::mode()).ok_or("a locked range is not a valid range")?;
+    let range = theta_preflop::range::parse_whole(&lock.range, theta_preflop::compat::mode()).map_err(|e| format!("a locked range: {e}"))?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
 }
@@ -439,7 +439,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         return Err("add_branch, solve_branch, target_ci and save_viewer need the monte_carlo engine".into());
     }
     if a.estimate_only {
-        return Err("estimate_only needs the monte_carlo engine".into());
+        return Err(theta_runtime::fault::said::estimate().text("estimate_only needs the monte_carlo engine"));
     }
     let iterations = a.iterations.unwrap_or(300);
     // What HRC keeps as the settings of such a hand (`HandSetupWizard.m1222_a`).

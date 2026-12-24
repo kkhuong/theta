@@ -36,12 +36,12 @@ pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
                 h.trim(),
                 w.trim()
                     .parse::<f64>()
-                    .map_err(|_| format!("bad weight in {item:?}"))?,
+                    .map_err(|_| theta_runtime::fault::said::range_part(item).text(format!("bad weight in {item:?}")))?,
             ),
             None => (item, 1.0),
         };
         if !(0.0..=1.0).contains(&weight) {
-            return Err(format!("weight out of 0..1 in {item:?}"));
+            return Err(theta_runtime::fault::said::range_part(item).text(format!("weight out of 0..1 in {item:?}")));
         }
         if hand.len() == 4 {
             if let (Some(a), Some(b)) = (parse_card(&hand[..2]), parse_card(&hand[2..])) {
@@ -51,6 +51,9 @@ pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
                     continue;
                 }
             }
+        }
+        if let Some(part) = theta_preflop::range_warn::unread(hand, theta_preflop::compat::mode()) {
+            return Err(theta_runtime::fault::said::range_part(&part).text(format!("not a hand or range: {hand:?}")));
         }
         let classes = parse_range(hand, theta_preflop::compat::mode())
             .ok_or_else(|| theta_runtime::fault::said::range_part(hand).text(format!("not a hand or range: {hand:?}")))?;

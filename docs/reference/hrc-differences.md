@@ -71,7 +71,8 @@ What theta does wrong or lacks. The rest of this section is differences from HRC
   UTF-8, UTF-16 with a byte-order mark, and otherwise Windows-1252.
 - **The range parser** is a faithful port and so ignores much of what it cannot read instead of
   rejecting it; what it ignored is reported as `range_warnings` (see "Not ported" above the hand
-  histories), not refused.
+  histories), not refused. Outside HRC mode a solve refuses such a range (`range_warn::unread`,
+  2026-12-24): solving without the hand would answer another question without a word.
 - **Structures and saved ranges, JSON reading.** HRC reads these files with Gson in lenient
   mode; the port wants strict JSON. A number given as a string must be plain decimal (`"NaN"`,
   hexadecimal and the like are refused), a name given as a number is rewritten (`1.50` becomes
@@ -537,6 +538,8 @@ postflop calculation the port made with it.
   decimals, is that share of all hands, the best first in the order of `sklansky.range` and the
   class at the boundary in part (as the range editor's percent field fills it); above 100% it
   is still nothing. Either way `range_warnings` says what was read as nothing.
+- **`AK-A8` in a range** (`range.rs`, 2026-12-24). HRC reads `AKs-A8s` and `AKo-A8o` but drops `AK-A8` without a word. Now it is both,
+  as Pio reads it (theta's postflop ranges did already; a nodelock written so left those hands out).
 - **Libraries** (`organize.rs`, `gui/library.rs`, `organize_fixed.rs`). HRC: "Import Ranges"
   means to call a nameless folder "Imported" but compares the name with `==` (never true), and
   its message speaks of "Custom/Imported" whatever the folder is called; "Import Structures"

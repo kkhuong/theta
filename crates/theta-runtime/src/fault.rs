@@ -4,7 +4,7 @@
 //! arguments, storages or files. The command line, MCP and saved answers keep that text as it is. A [`Fault`] says the
 //! same for a person at the app: a stable [`Code`], the argument at fault (`field`), one plain sentence and one on what
 //! to do. It is made where the error is ([`Fault::text`], which gives the text back) and joined to the answer at the
-//! server's edge ([`annotate`]), so nothing in between has to carry it: an error passes through many layers that only
+//! server's edge ([`annotate`]), or where an error is kept to be read later ([`Told`]), so nothing in between has to carry it: an error passes through many layers that only
 //! know texts, some of which put a context in front of it (a flop of a report).
 //!
 //! The faults made last are kept by their text ([`KEPT`]). [`of`] finds the one whose text is in an answer's error. The
@@ -178,7 +178,7 @@ pub fn of(error: &str) -> Option<Fault> {
     made.or_else(|| {
         if error.contains(crate::interrupt::STOPPED) {
             Some(said::stopped())
-        } else if error.starts_with(BAD_ARGUMENTS) {
+        } else if says(error, BAD_ARGUMENTS) {
             Some(said::bad_request())
         } else if error.contains(INTERNAL) {
             Some(said::internal())
@@ -210,51 +210,67 @@ pub fn or(error: String, fault: impl FnOnce() -> Fault) -> String {
     }
 }
 
-/// The places an answer says an error in: its own, a live session's last steps, a report queue's finished reports.
-const PLACES: [&[&str]; 4] = [&[], &["last"], &["status"], &["status", "last"]];
+/// An error kept to be read later (a failed job, a live session, a finished report), with its fault, found when it is made:
+/// read again much later, other errors with the same text may have been made, and the faults kept then are gone.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Told {
+    text: String,
+    fault: Option<Fault>,
+}
 
-/// Puts the fault's fields beside every `"error"` text of an answer (its own, a live session's `last` steps, a report
-/// queue's `result.done`). The text stays as it is.
+impl From<String> for Told {
+    fn from(text: String) -> Told {
+        let fault = of(&text);
+        Told { text, fault }
+    }
+}
+
+impl Told {
+    /// `{"error"}` with the fault's fields beside it.
+    pub fn json(&self) -> Value {
+        let mut out = json!({"error": self.text});
+        self.join(&mut out);
+        out
+    }
+
+    /// Puts the error and its fault's fields into an answer.
+    pub fn join(&self, answer: &mut Value) {
+        answer["error"] = json!(self.text);
+        if let Some(Value::Object(fields)) = self.fault.as_ref().map(Fault::json) {
+            for (k, v) in fields {
+                answer[k] = v;
+            }
+        }
+    }
+
+    /// The text, to be returned as an error again: its fault is the one kept for it from here on.
+    pub fn again(&self) -> String {
+        match &self.fault {
+            Some(f) => f.clone().text(self.text.clone()),
+            None => self.text.clone(),
+        }
+    }
+}
+
+/// Puts the fault's fields beside an answer's `"error"` text, which stays as it is. A job or a session (they have a
+/// `"state"`) says its own ([`Told`]).
 pub fn annotate(answer: &mut Value) {
-    fn one(v: Option<&mut Value>) {
-        let Some(o) = v.and_then(Value::as_object_mut) else {
-            return;
-        };
-        let Some(fault) = o.get("error").and_then(Value::as_str).and_then(of) else {
-            return;
-        };
-        let Value::Object(fields) = fault.json() else {
-            return;
-        };
+    if !has_error(answer) {
+        return;
+    }
+    let Some(fault) = answer["error"].as_str().and_then(of) else {
+        return;
+    };
+    if let (Some(o), Value::Object(fields)) = (answer.as_object_mut(), fault.json()) {
         for (k, x) in fields {
             o.entry(k).or_insert(x);
         }
-    }
-    for place in PLACES {
-        one(place.iter().try_fold(&mut *answer, |v, k| v.get_mut(k)));
-    }
-    if let Some(list) = answer
-        .get_mut("result")
-        .and_then(|r| r.get_mut("done"))
-        .and_then(Value::as_array_mut)
-    {
-        list.iter_mut().for_each(|v| one(Some(v)));
     }
 }
 
 /// Whether [`annotate`] has anything to look at: a big answer without an error is not copied for it.
 pub fn has_error(answer: &Value) -> bool {
-    let text = |v: &Value| v.get("error").is_some_and(Value::is_string);
-    PLACES.iter().any(|place| {
-        place
-            .iter()
-            .try_fold(answer, |v, k| v.get(k))
-            .is_some_and(text)
-    }) || answer
-        .get("result")
-        .and_then(|r| r.get("done"))
-        .and_then(Value::as_array)
-        .is_some_and(|l| l.iter().any(text))
+    answer.get("error").is_some_and(Value::is_string) && answer.get("state").is_none()
 }
 
 #[cfg(test)]
@@ -282,7 +298,9 @@ mod tests {
             "Kh7d2c: test 1: the OOP range is empty"
         );
         assert_eq!(
-            of("invalid arguments: missing field `x`").unwrap().code,
+            of("equity: invalid arguments: missing field `x`")
+                .unwrap()
+                .code,
             Code::BadRequest
         );
         assert_eq!(
@@ -309,15 +327,21 @@ mod tests {
             v,
             json!({"error": "test 2: needs 99 MB", "code": "memory", "plain": "Too big.", "fix": "Fewer sizes."})
         );
-        let mut v = json!({"state": "idle", "error": null, "last": {"error": e}, "result": {"done": [{"id": 1, "error": e}, {"id": 2, "error": null}]}});
-        annotate(&mut v);
-        assert_eq!(v["last"]["code"], "memory");
-        assert_eq!(v["result"]["done"][0]["fix"], "Fewer sizes.");
-        assert!(v["result"]["done"][1].get("code").is_none() && v.get("code").is_none());
-        assert!(
-            has_error(&v)
-                && !has_error(&json!({"error": null, "result": {"done": [{"error": null}]}}))
+        // Kept for later: with its fault, whatever is said with the same text meanwhile.
+        let told = Told::from(e.clone());
+        Fault::new(Code::Rake, "Another.").text(e.clone());
+        let mut job = json!({"state": "failed"});
+        told.join(&mut job);
+        assert_eq!((&job["error"], &job["code"]), (&json!(e), &json!("memory")));
+        let same = job.clone();
+        annotate(&mut job);
+        assert_eq!(job, same);
+        assert_eq!(of(&told.again()).unwrap().code, Code::Memory);
+        assert_eq!(
+            Told::from("test 2, no fault".to_string()).json(),
+            json!({"error": "test 2, no fault"})
         );
+        assert!(!has_error(&json!({"error": null})));
         let mut v = json!({"error": "test 2, an error nobody described"});
         annotate(&mut v);
         assert_eq!(v, json!({"error": "test 2, an error nobody described"}));

@@ -340,7 +340,19 @@ fn a_report_leaves_out_the_flops_that_cannot_be_dealt() {
     left_out(&e.json);
     assert!(e.text.contains("2 flops left out"), "{}", e.text);
 
-    let r = theta_api::call("postflop_report", &a).unwrap();
+    // The progress says so from the start, with the numbers of the flops that are solved.
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let kept = seen.clone();
+    let control = theta_api::control::Control {
+        cancel: Default::default(),
+        progress: Some(std::sync::Arc::new(move |v: &Value| {
+            kept.lock().unwrap().push(v.clone())
+        })),
+    };
+    let r = theta_api::control::call_with("postflop_report", &a, control).unwrap();
+    let seen = seen.lock().unwrap();
+    assert!(!seen.is_empty() && seen.iter().all(|v| v["flops"] == 1));
+    left_out(&seen[0]);
     let solved = r.json["flops"].as_array().unwrap();
     assert_eq!((solved.len(), &solved[0]["flop"]), (1, &json!("Qh7d2c")));
     assert_eq!(r.json["flops_asked"], 3);

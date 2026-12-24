@@ -13,6 +13,7 @@ use crate::Output;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use theta_runtime::fault::Told;
 use theta_runtime::registry::{self, Limits, Registry};
 
 /// The control of a running operation (a cancel flag and a progress function; see [`progress_json`]) lives in
@@ -74,19 +75,7 @@ struct Job {
     cancel: Arc<AtomicBool>,
     progress: Arc<Mutex<Option<Value>>>,
     /// What the operation returned, once it has.
-    outcome: Arc<Mutex<Option<Result<Output, Failure>>>>,
-}
-
-/// Why a job failed: the error's text with what it means to a person (theta-runtime `fault`), joined when it fails. A job is
-/// read again much later, when other errors with the same text may have been made and the faults kept then are gone.
-struct Failure(Value);
-
-impl From<String> for Failure {
-    fn from(message: String) -> Failure {
-        let mut said = json!({"error": message});
-        theta_runtime::fault::annotate(&mut said);
-        Failure(said)
-    }
+    outcome: Arc<Mutex<Option<Result<Output, Told>>>>,
 }
 
 type Jobs = Registry<u64, Job>;
@@ -128,7 +117,7 @@ pub fn start(name: &str, args: Value) -> Result<u64, String> {
                 .unwrap_or("no message");
             Err(format!("internal error in \"{name}\": {detail}"))
         });
-        *outcome.lock().unwrap() = Some(result.map_err(Failure::from));
+        *outcome.lock().unwrap() = Some(result.map_err(Told::from));
     });
     if let Err(e) = spawned {
         jobs().remove(&id);
@@ -157,11 +146,9 @@ pub fn status(id: u64) -> Option<Value> {
             value["result"] = output.json.clone();
             value["text"] = json!(output.text);
         }
-        Some(Err(Failure(said))) => {
+        Some(Err(told)) => {
             value["state"] = json!("failed");
-            for (k, v) in said.as_object().into_iter().flatten() {
-                value[k] = v.clone();
-            }
+            told.join(&mut value);
         }
     }
     Some(value)

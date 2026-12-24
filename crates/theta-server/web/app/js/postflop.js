@@ -390,9 +390,11 @@ export function postflopPage() {
       treeAuto = null;
       autosaveTree();
       showAccuracy(r, args);
-      // A piece of a range the parser could not read is left out of the solve: said, never silent.
+      // A range that says something twice, or a weight above 1, is solved as the warning says: told, with whose range it is. (A
+      // piece that cannot be read is refused before.)
       if (r.range_warnings?.length) {
-        const left = new Problem('Part of a range was not read, so this solve left it out.', { fix: 'Check that range in the editor and solve again.', field: r.range_warnings[0].range === f.ip ? 'ip_range' : 'oop_range', details: r.range_warnings.map((w) => `${w.range}: ${w.warning}`).join('\n') });
+        const ip = r.range_warnings[0].range === f.ip;
+        const left = new Problem(`${ip ? 'IP' : 'OOP'}'s range: ${r.range_warnings[0].warning}.`, { fix: 'If that is not what you meant, change the range and solve again.', field: ip ? 'ip_range' : 'oop_range', details: r.range_warnings.map((w) => `${w.range}: ${w.warning}`).join('\n') });
         showProblem(formErr, left, formBody);
         toast(left, 'error');
       }

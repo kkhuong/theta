@@ -223,10 +223,14 @@ pub fn fgs_depth() -> Fault {
 
 // ---------------------------------------------------------------- bunching
 
-pub fn folded_range(seat: &str) -> Fault {
+/// `error`: what reading it said.
+pub fn folded_range(seat: &str, error: &str) -> Fault {
+    let why = super::of(error)
+        .filter(|f| f.code == Code::RangeText)
+        .map_or(".".to_string(), |f| format!(": {}", f.plain));
     say(
         Code::Bunching,
-        format!("The folded range of {seat} cannot be read."),
+        format!("The folded range of {seat} cannot be read{why}"),
         "Take the folded ranges from a preflop solve or the charts again, or turn bunching off.",
     )
     .field("bunching")
@@ -274,7 +278,12 @@ pub fn gpu() -> Fault {
     say(
         Code::Gpu,
         "This solve may only run on a GPU, and Theta cannot use one here.",
-        "Let Theta choose the device, or use the CPU: the answer is the same, only slower.",
+        // Set for every solve, it is what "let Theta choose" would run into again.
+        if std::env::var("THETA_DEVICE").is_ok_and(|d| d == "gpu_only") {
+            "Use the CPU, or start Theta without the setting THETA_DEVICE: the answer is the same, only slower."
+        } else {
+            "Let Theta choose the device, or use the CPU: the answer is the same, only slower."
+        },
     )
     .field("device")
 }
@@ -438,6 +447,34 @@ pub fn stopped() -> Fault {
     )
 }
 
+pub fn no_flops() -> Fault {
+    say(
+        Code::Board,
+        "The report has no flops to solve.",
+        "Choose a set of flops, or give at least one.",
+    )
+    .field("flops")
+}
+
+/// A storage of that name there is none (`known`: those there are).
+pub fn storage(name: &str, known: &str) -> Fault {
+    say(
+        Code::BadRequest,
+        format!("There is no storage called {}.", quoted(name)),
+        format!("Leave the storage to Theta, or choose one of {known}."),
+    )
+    .field("storage")
+}
+
+pub fn estimate() -> Fault {
+    say(
+        Code::BadRequest,
+        "Only a hand with play after the flop, or a sampled one, has an estimate.",
+        "Solve it: a push or fold hand takes seconds.",
+    )
+    .field("estimate_only")
+}
+
 pub fn bad_request() -> Fault {
     say(Code::BadRequest, "Theta could not use one of the values it was sent.", "Check the fields for a blank or a word where a number belongs. If they are all right, this is a bug: the details say where.")
 }
@@ -484,7 +521,7 @@ mod tests {
             payouts("equity.payouts"),
             seating(),
             fgs_depth(),
-            folded_range("CO"),
+            folded_range("CO", "no error of a range"),
             folded_board(),
             exact_bunching(9.0, 4.0),
             memory(1400.0, 300.0),

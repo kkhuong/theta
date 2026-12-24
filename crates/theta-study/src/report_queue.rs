@@ -45,7 +45,7 @@ struct Done {
     args: Value,
     finished: f64,
     seconds: f64,
-    result: Result<Value, String>,
+    result: Result<Value, theta_runtime::fault::Told>,
 }
 
 #[derive(Default)]
@@ -232,6 +232,7 @@ fn worker() {
             }
         }
         let _ = started;
+        let result = result.map_err(theta_runtime::fault::Told::from);
         q.done.push_front(Done { id: item.id, label: item.label, args: item.args, finished: now(), seconds, result });
         q.done.truncate(DONE_KEPT);
         save(&q);
@@ -309,10 +310,14 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 .iter()
                 .map(|d| {
                     let (ok, cancelled, flops, err) = match &d.result {
-                        Ok(r) => (true, r["cancelled"] == true, r["flops"].as_array().map_or(0, |f| f.len()), Value::Null),
-                        Err(e) => (false, false, 0, json!(e)),
+                        Ok(r) => (true, r["cancelled"] == true, r["flops"].as_array().map_or(0, |f| f.len()), json!({"error": null})),
+                        Err(e) => (false, false, 0, e.json()),
                     };
-                    json!({"id": d.id, "label": d.label, "finished": d.finished, "seconds": d.seconds, "ok": ok, "stopped": cancelled, "flops": flops, "error": err})
+                    let mut v = json!({"id": d.id, "label": d.label, "finished": d.finished, "seconds": d.seconds, "ok": ok, "stopped": cancelled, "flops": flops});
+                    if let (Some(v), Value::Object(err)) = (v.as_object_mut(), err) {
+                        v.extend(err);
+                    }
+                    v
                 })
                 .collect();
             let mut text = String::new();
@@ -370,7 +375,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
                     let text = crate::report_summary::text(&r["in_short"]);
                     Ok(Output { json: r, text })
                 }
-                Err(e) => Err(format!("report {id} failed: {e}")),
+                Err(e) => Err(format!("report {id} failed: {}", e.again())),
             }
         }
         "estimate" => {

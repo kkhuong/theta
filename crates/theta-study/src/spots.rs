@@ -441,6 +441,10 @@ fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
     if pio.is_ok() {
         return Ok(());
     }
+    // A part neither notation reads is a typo: solving without it would answer another question.
+    if let Some(part) = theta_preflop::range_warn::unread(t, theta_preflop::compat::mode()) {
+        return Err(faults::range_text(who, t, &part, &pio.unwrap_err()));
+    }
     if let Some(r) = theta_preflop::range::parse_range(t, theta_preflop::compat::mode()) {
         let terms: Vec<String> = (0..theta_preflop::hands::NUM_CLASSES)
             .filter(|&c| r[c] > 0.0)
@@ -458,7 +462,7 @@ fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
         }
         return e.cmd(&format!("set_range {who} {}", terms.join(","))).map(|_| ());
     }
-    Err(faults::range_text(who, t, &pio.unwrap_err()))
+    Err(faults::range_text(who, t, t, &pio.unwrap_err()))
 }
 
 // ---------------------------------------------------------------- bet sizes

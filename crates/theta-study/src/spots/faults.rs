@@ -14,14 +14,8 @@ pub(super) fn range_field(who: &str) -> &'static str {
     }
 }
 
-/// A range text neither notation reads. `pio`: Pio's error, which quotes the piece it stopped at ('8zz').
-pub(super) fn range_text(who: &str, text: &str, pio: &str) -> String {
-    // The whole text, where a piece of it is not known (Pio splits at commas only).
-    let part = pio
-        .split('\'')
-        .nth(1)
-        .filter(|p| !p.is_empty())
-        .unwrap_or(text);
+/// A range `text` neither notation reads, because of `part`. `pio`: Pio's error.
+pub(super) fn range_text(who: &str, text: &str, part: &str, pio: &str) -> String {
     said::range_text(who, range_field(who), part).text(format!(
         "the {who} range \"{text}\" is neither Pio nor HRC notation: {pio}"
     ))

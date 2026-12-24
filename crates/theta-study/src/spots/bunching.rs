@@ -279,7 +279,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
         let mut out = vec![];
         for (i, f) in list.iter().enumerate() {
             let seat = f.get("seat").and_then(Value::as_str).map(str::to_string).unwrap_or(format!("folded {}", i + 1));
-            let r = range(f.get("range").ok_or(format!("bunching.folded[{i}]: no range"))?).map_err(|e| theta_runtime::fault::said::folded_range(&seat).text(format!("bunching.folded[{i}]: {e}")))?;
+            let r = range(f.get("range").ok_or(format!("bunching.folded[{i}]: no range"))?).map_err(|e| theta_runtime::fault::said::folded_range(&seat, &e).text(format!("bunching.folded[{i}]: {e}")))?;
             out.push((seat, r));
         }
         // Ranges read from a file before (`resolve`) keep the note of where they came from.

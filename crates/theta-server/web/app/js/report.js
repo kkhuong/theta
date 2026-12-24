@@ -148,7 +148,7 @@ export function openReport({ spot, onPick }) {
         pb.set(p.fraction ?? null, `${running.stopping ? 'Stopping… ' : ''}${running.label}: ${p.status || 'starting'}${p.elapsed_s != null ? `, ${fmtSec(p.elapsed_s)}` : ''}${Number.isFinite(p.remaining_s) ? `, ~${fmtSec(p.remaining_s)} left` : ''}`);
         if (watching.has(running.id) && shownId == null) {
           const st = await call('report_queue', { action: 'result', id: running.id });
-          if (st.progress?.partial?.length) drawResults({ flops: st.progress.partial, partial: true });
+          if (st.progress?.partial?.length) drawResults({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops });
         }
       }
       clear(queueEl, (q.waiting || []).length ? [h('b', null, 'Waiting'), h('ul', { class: 'rp-wait' }, q.waiting.map((w) => h('li', null, w.label, ' ',

@@ -220,7 +220,11 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         }
         stacks.push(units(st));
         let r = p.get("range").and_then(Value::as_str).ok_or("each player needs 'range'")?;
-        ranges.push(Range::parse(r).map_err(|e| theta_runtime::fault::said::range_text(&names[i], &format!("players.{i}.range"), r).text(format!("players[{i}].range: {e}")))?.0);
+        let refused = |e: String| {
+            let part = theta_preflop::range_warn::unread(r, theta_preflop::compat::Compat::Fixed);
+            theta_runtime::fault::said::range_text(&names[i], &format!("players.{i}.range"), part.as_deref().unwrap_or(r)).text(format!("players[{i}].range: {e}"))
+        };
+        ranges.push(Range::parse(r).map_err(refused)?.0);
         player_menus.push(menus(p.get("bets"), &default_menus)?);
         sit_out.push(p.get("sit_out").and_then(Value::as_bool).unwrap_or(false));
         let put_in = num(p, "invested")?.unwrap_or(0.0);

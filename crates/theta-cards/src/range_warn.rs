@@ -91,7 +91,7 @@ pub fn warnings(input: &str, compat: Compat) -> Vec<String> {
             None => {}
         }
     }
-    let Some(cleaned) = range::clean(input) else {
+    let Some(cleaned) = range::clean(input).map(|t| range::both_suitings(t, compat)) else {
         out.push("this is not read as a range: under three quarters of the text is range notation".into());
         return out;
     };
@@ -187,6 +187,49 @@ pub fn warnings(input: &str, compat: Compat) -> Vec<String> {
     out
 }
 
+/// The first part of a range text the parser would leave out or misread, as written: a piece that is no hand, a weight that
+/// is none, a character it drops ("AKS" is read as AK). None when it reads all of it. A hand of weight 0 is read, and so are
+/// quotes around the text. In HRC mode nothing is unread: HRC solves with what it could read, and so does theta there.
+pub fn unread(input: &str, compat: Compat) -> Option<String> {
+    let all = input.starts_with("100.0%") || input.contains("Any Two") || input.contains("ATC");
+    let share = range::whole_percentage(input).is_some_and(|s| s <= 1.0);
+    if compat.is_hrc() || input.trim().is_empty() || all || share {
+        return None;
+    }
+    let quote = |c: char| matches!(c, '"' | '\'');
+    let known = |c: char| quote(c) || c.is_whitespace() || range::ALLOWED.contains(c);
+    let mut parts = input.split(|c: char| matches!(c, ',' | ';') || c.is_whitespace());
+    if let Some(part) = parts.find(|p| !p.chars().all(known)) {
+        return Some(part.to_string());
+    }
+    let text: String = input.chars().filter(|c| !quote(*c)).collect();
+    let Some(cleaned) = range::clean(&text).map(|t| range::both_suitings(t, compat)) else {
+        return Some(input.trim().to_string());
+    };
+    let mut rest = cleaned.clone();
+    let mut bodies = Vec::new();
+    for (whole, _, body) in range::weighted_groups(&cleaned) {
+        bodies.push(body);
+        rest = rest.replace(&whole, "");
+    }
+    bodies.push(rest);
+    let read = |tok: &str| {
+        let mut scratch = [f32::NAN; NUM_CLASSES];
+        range::apply_token(&mut scratch, tok, 1.0);
+        scratch.iter().any(|x| !x.is_nan())
+    };
+    let zero = |tok: &str| {
+        tok.rsplit_once(':')
+            .is_some_and(|(hand, w)| w.parse::<f32>() == Ok(0.0) && read(hand))
+    };
+    bodies
+        .iter()
+        .flat_map(|b| b.split([',', ';', ' ']))
+        .map(str::trim)
+        .find(|t| !t.is_empty() && !read(t) && !zero(t))
+        .map(str::to_string)
+}
+
 /// A token that is a single combo such as `AsKd`, `AsKd:0.5` or `AsKd@50`.
 fn is_combo_token(tok: &str) -> bool {
     let head = tok.split([':', '@']).next().unwrap_or(tok);
@@ -244,6 +287,50 @@ mod tests {
         for s in ["22+, A2s+, KTo+", "AKs:0.5, QQ@25, [50]JJ, TT[/50], AsKd", "100.0%", "Kx-Qx"] {
             assert!(warnings(s, Compat::Hrc).is_empty(), "{s}: {:?}", warnings(s, Compat::Hrc));
         }
+    }
+
+    #[test]
+    fn what_is_not_read() {
+        let part = |s: &str| unread(s, Compat::Fixed);
+        for s in [
+            "", "100%", "12.5 %", "100.0%, Any two", "22+, A2s+, KTo+", "AKs:0.5, QQ@25, [50]JJ, TT[/50], AsKd", "Kx-Qx, 3x+",
+            "AA: 1.0;KK:0.25", "\"AA,KK\"", "AA:0,KK", "AA:0.0,KK", "AA\nKK\r\nQQ", "AA,,KK, ", "99-66,A5s-A2s", "AK-A8", "QQ,[50]KQ-K9[/50],AK-A8:0.5",
+        ] {
+            assert_eq!(part(s), None, "{s}");
+        }
+        for (s, want) in [
+            ("AK,QQ,8zz", "8zz"),
+            ("AA,8zz", "8zz"),
+            ("AA, KQx", "KQx"),
+            ("22+, J", "J"),
+            ("AKS,QQ", "AKS"),
+            ("AA,A\u{2660}K\u{2660}", "A\u{2660}K\u{2660}"),
+            ("AKs:1.5,QQ", "AKs:1.5"),
+            ("QQ+, AKs:2", "AKs:2"),
+            ("99 - 66", "-"),
+            ("top 20%", "top"),
+            ("AA,20%", "20%"),
+            ("150%", "150%"),
+        ] {
+            assert_eq!(part(s).as_deref(), Some(want), "{s}");
+            assert_eq!(unread(s, Compat::Hrc), None, "{s}");
+        }
+        let read = |s: &str, c| range::parse_range(s, c).unwrap();
+        for (short, long) in [
+            ("QQ, AK-A8", "QQ, AKs-A8s, AKo-A8o"),
+            ("AK-A8:0.5,AK", "AKs-A8s:0.5,AKo-A8o:0.5,AK"),
+            ("[25]KQ-K9, 55[/25]", "[25]KQs-K9s, KQo-K9o, 55[/25]"),
+            ("K9-KQ@50", "K9s-KQs@50,K9o-KQo@50"),
+        ] {
+            assert_eq!(read(short, Compat::Fixed), read(long, Compat::Fixed), "{short}");
+        }
+        assert_eq!(read("QQ, AK-A8", Compat::Hrc), read("QQ", Compat::Hrc));
+        // What the program writes itself.
+        let mut r = [0.0f32; NUM_CLASSES];
+        for (i, w) in r.iter_mut().enumerate() {
+            *w = [0.0, 1.0, 0.5, 0.0004, 0.9996][i * 7 % 5];
+        }
+        assert_eq!(part(&range::format_range(&r)), None);
     }
 
     #[test]

@@ -939,7 +939,7 @@ fn flop_list(a: &ReportArgs) -> Result<Vec<(String, f64)>, String> {
         list.truncate(n.max(1));
     }
     if list.is_empty() {
-        return Err("no flops".into());
+        return Err(theta_runtime::fault::said::no_flops().text("no flops"));
     }
     Ok(list)
 }
@@ -1165,6 +1165,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let progress = outer.as_ref().and_then(|c| c.progress.clone());
         let flop_s = flop.clone();
         let rows_p = rows.clone();
+        let skipped_p = skipped.clone();
         let done_p = done.clone();
         let max_it = spot["max_iterations"].as_f64().unwrap_or(300.0).max(1.0);
         let acc = spot["accuracy"].as_f64().unwrap_or(1.5);
@@ -1182,9 +1183,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     let done = done_p.load(Ordering::Relaxed) as f64 + frac;
                     let el = elapsed0.max(started.elapsed().as_secs_f64());
                     let left = if done > 0.05 { el / done * (n as f64 - done) } else { f64::NAN };
-                    p(&json!({"status": format!("flop {}/{} {}{}", k + 1, n, flop_s, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
+                    p(&with_skipped(json!({"status": format!("flop {}/{} {}{}", k + 1, n, flop_s, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
                               "done_flops": done_p.load(Ordering::Relaxed), "flops": n, "elapsed_s": round(el, 1), "remaining_s": round(left, 0),
-                              "exploitability_pct": v["exploitability_pct"], "partial": in_order(&rows_p.lock().unwrap())}));
+                              "exploitability_pct": v["exploitability_pct"], "partial": in_order(&rows_p.lock().unwrap())}), &skipped_p));
                 });
                 f
             }),
@@ -1327,9 +1328,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
                 done.store(finished, Ordering::Relaxed);
                 if let Some(pr) = outer.as_ref().and_then(|c| c.progress.clone()) {
                     let el = started.elapsed().as_secs_f64();
-                    pr(&json!({"status": format!("{finished}/{n} flops"), "fraction": finished as f64 / n as f64, "done_flops": finished, "flops": n,
+                    pr(&with_skipped(json!({"status": format!("{finished}/{n} flops"), "fraction": finished as f64 / n as f64, "done_flops": finished, "flops": n,
                                "elapsed_s": round(el, 1), "remaining_s": round(el / finished as f64 * (n - finished) as f64, 0),
-                               "partial": in_order(&rs)}));
+                               "partial": in_order(&rs)}), &skipped));
                 }
                 Job::Done(())
             }
@@ -1383,6 +1384,14 @@ pub fn report(args: &Value) -> Result<Output, String> {
     }
     let text = report_text(&out);
     Ok(Output { json: out, text })
+}
+
+/// A running report's progress with the flops it left out, if any: they are known before the first is solved.
+fn with_skipped(mut progress: Value, skipped: &[Value]) -> Value {
+    if !skipped.is_empty() {
+        progress["skipped_flops"] = json!(skipped);
+    }
+    progress
 }
 
 /// The rows of the flops solved so far, in flop order (workers finish out of order).

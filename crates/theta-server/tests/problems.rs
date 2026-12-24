@@ -116,6 +116,34 @@ fn answers_say_what_is_wrong_beside_the_text() {
         ),
         (
             "postflop_solve",
+            with("storage", json!("32")),
+            "bad_request",
+            "storage",
+            "auto, f32, 16bit or compact",
+        ),
+        (
+            "postflop_solve",
+            with("equity", json!({"model": "icm", "payouts": "fifty"})),
+            "bad_request",
+            "",
+            "equity: invalid arguments",
+        ),
+        (
+            "postflop_report",
+            json!({"spot": {"pot": 6, "stack": 97, "oop_range": "AA", "ip_range": "KK"}, "flops": []}),
+            "board",
+            "flops",
+            "no flops",
+        ),
+        (
+            "nash",
+            nash(json!({"estimate_only": true})),
+            "bad_request",
+            "estimate_only",
+            "needs the monte_carlo engine",
+        ),
+        (
+            "postflop_solve",
             with("oop_range", json!("KhKs:abc")),
             "range_text",
             "oop_range",
@@ -471,7 +499,7 @@ fn no_screen_matches_error_texts() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// A failed job read again later keeps its own explanation: after another job failed with the same text for another reason,
+/// A failed job, live session or report read again later keeps its own explanation: after another job failed with the same text for another reason,
 /// and after more errors than are kept.
 #[test]
 fn a_failed_job_keeps_what_was_said() {
@@ -489,6 +517,37 @@ fn a_failed_job_keeps_what_was_said() {
         (first["field"].as_str(), second["field"].as_str()),
         (Some("pot"), Some("stack"))
     );
+    // Live sessions and the report queue keep theirs too.
+    let hand = json!({"stacks": [1000, 0, 1000], "big_blind": 100, "small_blind": 50});
+    let (_, l) = ask(addr, "POST", "/api/live", &hand);
+    let live = format!("/api/live/{}", l["session"].as_str().unwrap());
+    let said = |v: &Value| ["error", "code", "field", "plain", "fix"].map(|k| v[k].clone());
+    let live_first = said(&wait(addr, &live, &["building", "running"]));
+    assert_eq!(live_first[1], "stacks");
+    let queue = |v: Value| ask(addr, "POST", "/api/report_queue", &v).1["result"].clone();
+    let report = |key: &str, x: i32| {
+        let mut spot = with(key, json!(x));
+        spot.as_object_mut().unwrap().remove("board");
+        let id = queue(json!({"action": "add", "args": {"spot": spot, "flops": ["Kh7d2c"]}}))["id"]
+            .clone();
+        loop {
+            let list = queue(json!({"action": "list"}));
+            if let Some(d) = list["done"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|d| d["id"] == id)
+            {
+                return said(d);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let (pot, stack) = (report("pot", 0), report("stack", -5));
+    assert_eq!(
+        (&pot[0], &pot[2], &stack[2]),
+        (&stack[0], &json!("pot"), &json!("stack"))
+    );
     for i in 0..300 {
         ask(
             addr,
@@ -498,4 +557,7 @@ fn a_failed_job_keeps_what_was_said() {
         );
     }
     assert_eq!(ask(addr, "GET", &path, &Value::Null).1, first);
+    assert_eq!(said(&ask(addr, "GET", &live, &Value::Null).1), live_first);
+    let done = queue(json!({"action": "list"}))["done"].clone();
+    assert_eq!([said(&done[1]), said(&done[0])], [pot, stack]);
 }

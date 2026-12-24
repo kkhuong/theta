@@ -232,7 +232,7 @@ export function createReports(o) {
       if (q.running?.id === running.id) {
         running.progress = q.running.progress || null;
         const st = await run('report_queue', { action: 'result', id: running.id });
-        if (st.progress?.partial?.length && cur?.kind === 'flop') { cur.doc = fromFlopReport({ flops: st.progress.partial, partial: true, spot: { pot: info.pot, stack: info.stack } }, ctx); }
+        if (st.progress?.partial?.length && cur?.kind === 'flop') { cur.doc = fromFlopReport({ flops: st.progress.partial, partial: true, skipped_flops: st.progress.skipped_flops, spot: { pot: info.pot, stack: info.stack } }, ctx); }
       } else running.progress = { status: `waiting (${(q.waiting || []).findIndex((w) => w.id === running.id) + 1} in the queue)` };
       if (cur?.kind === 'flop') draw();
     } catch { /* busy or restarting: next second */ } finally { ticking = false; }
