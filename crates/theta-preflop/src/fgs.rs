@@ -14,6 +14,8 @@
 //! frequencies without card removal across them. The value of a hand at
 //! `depth` uses, for each of its end states, the value of the following hand
 //! at `depth + 1`; at the last depth plain ICM takes over.
+//!
+//! The future hands of a depth can be solved on a GPU, as one batch ([`gpu`]).
 
 use crate::betting::{all_in_state, end_states_of, BettingState, Compat, EndState, HandSetup};
 use crate::hands::{class_index, class_weight, NUM_CLASSES};
@@ -22,6 +24,7 @@ use crate::{jmath, preflop, preflop3};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
+pub mod gpu;
 pub mod review;
 
 const N: usize = NUM_CLASSES;
@@ -1348,6 +1351,8 @@ pub struct Calculator {
     stopped: &'static str,
     /// Next hands valued when first met, or breadth first ([`FgsMode`]).
     mode: FgsMode,
+    /// The device's part of the breadth-first valuation (`None`: all of it on the CPU).
+    gpu: Option<std::sync::Arc<gpu::Run>>,
 }
 
 impl Calculator {
@@ -1369,6 +1374,7 @@ impl Calculator {
             stop: STOP.with(|stop| stop.borrow().clone()).or_else(crate::interrupt::flag),
             stopped: if STOP.with(|stop| stop.borrow().is_some()) { STOPPED } else { crate::interrupt::STOPPED },
             mode: mode(),
+            gpu: gpu::current(),
         })
     }
 
@@ -1557,6 +1563,9 @@ impl Calculator {
             // (up to 20) can take long.
             return Err(self.stopped.to_string());
         }
+        if let Some(why) = self.gpu.as_ref().and_then(|g| g.strict_failure()) {
+            return Err(why);
+        }
         // A tree that is being built values its end nodes here, and can be given up.
         crate::interrupt::check()?;
 
@@ -1570,10 +1579,30 @@ impl Calculator {
         if self.mode == FgsMode::Batched {
             solver = solver.with_memo();
         }
-        for _ in 0..if depth <= 1 { 200 } else { 50 } {
+        for _ in 0..Self::iterations(depth) {
             solver.iterate();
         }
-        let mut values: Vec<f64> = (0..n).map(|p| solver.value(p, 0)).collect();
+        let values = Self::checked((0..n).map(|p| solver.value(p, 0)).collect())?;
+        self.cache[depth].lock().unwrap().insert(key, values.clone());
+        Ok(values)
+    }
+
+    /// The device decision this calculator was made under and what came of it, for the answer ([`gpu::Run::block`]).
+    pub fn device_block(&self) -> Option<serde_json::Value> {
+        self.gpu.as_ref()?.block()
+    }
+
+    /// Rounds of the threshold solver for a hand at `depth`.
+    fn iterations(depth: usize) -> usize {
+        if depth <= 1 {
+            200
+        } else {
+            50
+        }
+    }
+
+    /// A solved hand's values: rounding below 0 becomes 0, anything else that is no equity is an error.
+    fn checked(mut values: Vec<f64>) -> Result<Vec<f64>, String> {
         let scale: f64 = values.iter().map(|v| v.abs()).sum();
         for (p, v) in values.iter_mut().enumerate() {
             if *v < 0.0 && *v >= -(scale * 1e-7).max(1e-10) {
@@ -1583,7 +1612,6 @@ impl Calculator {
                 return Err(format!("FGS produced an invalid equity for player {p}: {v}"));
             }
         }
-        self.cache[depth].lock().unwrap().insert(key, values.clone());
         Ok(values)
     }
 
@@ -1673,6 +1701,19 @@ impl Calculator {
                     failed.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
             };
+            if let Some(run) = &self.gpu {
+                // What it leaves (small batches, a device that failed) is valued below.
+                self.solve_on_device(run, items, d, threads);
+            }
+            let left: Vec<&Item>;
+            let items: &[&Item] = {
+                let cache = self.cache[d].lock().unwrap();
+                left = items.iter().filter(|i| self.gpu.is_none() || !cache.contains_key(&Self::cache_key(&i.stacks, i.skip_sb, i.bounty.as_ref()))).collect();
+                &left
+            };
+            if items.is_empty() {
+                continue;
+            }
             if items.len() * 2 <= threads {
                 // Few hands: one after the other, each with the threads of its end states.
                 for item in items {

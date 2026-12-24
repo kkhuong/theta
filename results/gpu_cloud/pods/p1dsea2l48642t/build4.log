@@ -1,0 +1,21 @@
+warning: unused field `version` in `workspace.package`
+ --> Cargo.toml:7:1
+  |
+7 | version = "0.1.0"
+  | ^^^^^^^
+  |
+  = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.version`
+warning: unused field `edition` in `workspace.package`
+ --> Cargo.toml:8:1
+  |
+8 | edition = "2021"
+  | ^^^^^^^
+  |
+help: consider removing the field `workspace.package.edition`
+warning: workspace (manifest) generated 2 warnings
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+    Finished `release` profile [optimized] target(s) in 3m 14s

@@ -60,3 +60,7 @@ objc2-metal = { version = "0.3.2", optional = true, default-features = false, fe
 [[example]]
 name = "nash_gpu_bench"
 required-features = ["gpu"]
+
+[[example]]
+name = "fgs_gpu_bench"
+required-features = ["gpu-cubecl"]

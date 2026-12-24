@@ -225,6 +225,30 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   `THETA_DEVICE` or the tuning file decides each run, the same for a session as for the file way. With equity
   realization, `THETA_DEVICE=gpu_only` is about the flops: the preflop deals run on the CPU and `run` says so; the
   argument `"device": "gpu_only"`, and either with the leaf net, is refused before the first round.
+- **On the GPU** (FGS's future hands, both engines, 2026-12-24): the same `device` argument (`theta nash --device gpu`). Class
+  `preflop.fgs/<players>/preflop/small/icm/none/f32+depth=<1|2|3>` (depths past 3 count as 3). FGS solves the different
+  hands of each depth as one batch; the GPU runs their push / call / overcall searches side by side (CUDA, Vulkan or DX12 with
+  build feature `gpu-cubecl`, Metal with `gpu` on a Mac) while the CPU works out the end states of the next batch (ICM, or
+  the values of the hands after). **Same answers**: with f64 on the device (NVIDIA through CUDA) every value has the CPU's
+  bits; without it (Metal, which has no doubles, and some Vulkan devices) the kernel works in double-float (about 48 bits) and values
+  are within 1e-12 of the prize pool. Where two pushing or calling ranges are worth the same but for rounding, a device without the CPU's
+  bits may take the other one, and the other players' values then differ by more (seen on made-up hands only, not on tournament hands). A
+  device first has to match the CPU on 33 small hands, once per program (0.4 s with f64 and 2 s without on Vulkan in software, compiling the kernels
+  included; not timed on a card); one that does not is refused with the reason, one that could not run them is tried again by the next solve. Prizes that add up to
+  less than 1e-25 or more than 1e30 stay on the CPU. It pays with many hands at once: 7 players or more to depth 2, 6 to
+  depth 3 (an RTX 4090 against 10 server cores: 9 players depth 2 16.4 to 5.5 s, 6 players depth 3 9.5 to 2.6 s). Up to 6 players to
+  depth 2, or 4 to depth 3, the CPU takes about half a second or less and the GPU gains little or nothing; a program's first GPU
+  solve adds 0.4 to 0.8 s (results/fgs_gpu_2026-12-24; not measured on a Mac); depth 1 is faster on the CPU. A batch under 64 hands per CPU
+  thread stays on the CPU, under `gpu_only` too (`cpu_small_batch_hands`). `auto` follows the tuning file (`theta tune` races 4 players to depth 3 and 6
+  to depth 2, `--thorough` also 5 and 7 players to depth 2, 6 to depth 3 and 9 to depth 2); no file or a class not measured: the CPU. Bounties,
+  blind levels (`next_level`), dead small blinds, blinds all-in, busted players, every ante type and every depth are covered: they
+  change a hand's end states, which the CPU works out. Node locks do not reach the simulated hands on any device. Refused (the
+  CPU, with the reason in `run.fgs.device_note`): HRC's mode, `THETA_FGS=classic`, no device, a build without a kernel; `both`.
+  A device that fails, or gives results it did not write, leaves the rest of the hands to the CPU (`run.fgs.gpu_failure`);
+  under `gpu_only` that is an error. `gpu_only` asks for the GPU for the whole call, the engine's own part included. The
+  answer's `run.fgs` has `device`, `device_note`, `device_warning`, `gpu_kernel` (the device), `gpu_failure`, `gpu_hands` and
+  `cpu_small_batch_hands`, when the device was asked for, the GPU took part, or the decision has a note. Other operations that use FGS
+  (`postflop_solve` with a tournament payoff, spots, hand reviews) simulate on the CPU.
 - **Memory before a build:** `preflop_memory` (`{"nash": {...}}`) gives the RAM the game needs (`ram.needed_bytes`, the
   tree, the tables and the program; `fits` against the memory limit), the GPU and its memory, and `solve_on`. theta's
   preflop engines solve on the CPU (the Metal path is the postflop kernel only; `why_cpu` says so), so there is no
@@ -2206,7 +2230,7 @@ file, accessor), `crates/theta-api/src/tune.rs` (calibration).
 | `deicm.lanes` | `THETA_DEICM_LANES` | 4 | DE-ICM tables and field nodes side by side (2, 4, 8) |
 | `postflop.split` | `THETA_POSTFLOP_SPLIT` | 5 | the kernel splits action nodes across threads while the board has fewer cards (4 flop only, 5 flop+turn, 6 all) |
 | `batch.device` | `THETA_BATCH_DEVICE` (`cpu`/`both`) | CPU workers only | `postflop_report` `device: auto`: `{"flop": "both"}` runs a GPU worker beside the CPU worker (measured on a 4-flop report, `theta tune` and `--thorough`; not by `--quick`) |
-| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.nash` (the enumerated engine's three-way updates, §5 "On the GPU"; extras `+alg=fp|cfrplus+tree=pushfold|raise`; `theta tune` measures the exact classes and writes the faster device; the CPU without a measurement, for a class the kernel refuses and always for fictitious play on raise trees), `preflop.mc` (the Monte Carlo engine's deals, §5 "On the GPU"; extra `+tree=pushfold|raise`; measured by `theta tune`, the CPU kept without a measurement) / `preflop.fgs` (the CPU, `preflop.fgs/*`, until it has a GPU kernel); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` or `exact` (`preflop.nash`: `none` or `folded`); storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
+| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.nash` (the enumerated engine's three-way updates, §5 "On the GPU"; extras `+alg=fp|cfrplus+tree=pushfold|raise`; `theta tune` measures the exact classes and writes the faster device; the CPU without a measurement, for a class the kernel refuses and always for fictitious play on raise trees), `preflop.mc` (the Monte Carlo engine's deals, §5 "On the GPU"; extra `+tree=pushfold|raise`; measured by `theta tune`, the CPU kept without a measurement), `preflop.fgs` (FGS's future hands, §5 "On the GPU"; extra `+depth=1|2|3`, the size always `small`; measured by `theta tune`, the CPU without a measurement); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` or `exact` (`preflop.nash`: `none` or `folded`); storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
 
 Why each is answer-neutral: thread counts, chunks and splits only change who computes which independent piece (each
 written to its own slot, combined in a fixed order: the same bits; multi-thread Monte Carlo was never repeatable,

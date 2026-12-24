@@ -1,0 +1,103 @@
+diff --git a/theta/crates/theta-preflop/examples/fgs_bench.rs b/theta/crates/theta-preflop/examples/fgs_bench.rs
+index 4e8eddee..40700baf 100644
+--- a/theta/crates/theta-preflop/examples/fgs_bench.rs
++++ b/theta/crates/theta-preflop/examples/fgs_bench.rs
+@@ -177,6 +177,7 @@ fn main() {
+             }
+         }
+         times.push(start.elapsed().as_secs_f64());
++        theta_preflop::fgs::prof::report();
+     }
+     println!(
+         "{what} {arg} mode={mode} threads={} median {:.3}s min {:.3}s max {:.3}s (n={repeats}) checksum {checksum:.12e} {detail}",
+diff --git a/theta/crates/theta-preflop/src/fgs.rs b/theta/crates/theta-preflop/src/fgs.rs
+index a2a326e8..ec236018 100644
+--- a/theta/crates/theta-preflop/src/fgs.rs
++++ b/theta/crates/theta-preflop/src/fgs.rs
+@@ -24,6 +24,25 @@ use std::sync::{Mutex, OnceLock};
+ 
+ pub mod review;
+ 
++/// Profiling counters (nanoseconds over all threads).
++pub mod prof {
++    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++    pub static CHILDREN: AtomicU64 = AtomicU64::new(0);
++    pub static DISTINCT: AtomicU64 = AtomicU64::new(0);
++    pub static ENDS: AtomicU64 = AtomicU64::new(0);
++    pub static ICM: AtomicU64 = AtomicU64::new(0);
++    pub static ICM_STATES: AtomicU64 = AtomicU64::new(0);
++    pub static THRESH: AtomicU64 = AtomicU64::new(0);
++    pub static LEVELS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
++    pub fn add(c: &AtomicU64, t: std::time::Instant) { c.fetch_add(t.elapsed().as_nanos() as u64, Relaxed); }
++    pub fn report() {
++        let f = |c: &AtomicU64| c.swap(0, Relaxed) as f64 / 1e9;
++        println!("  cpu-s: children {:.3} distinct {:.3} ends(incl icm) {:.3} icm {:.3} thresholds {:.3}; icm states {}",
++            f(&CHILDREN), f(&DISTINCT), f(&ENDS), f(&ICM), f(&THRESH), ICM_STATES.swap(0, Relaxed));
++        for l in LEVELS.lock().unwrap().drain(..) { println!("  {l}"); }
++    }
++}
++
+ const N: usize = NUM_CLASSES;
+ /// "Any two cards": the whole ranking.
+ const ALL: i32 = 168;
+@@ -1431,7 +1450,10 @@ impl Calculator {
+             }
+             settled.push(row);
+         }
++        let ti = std::time::Instant::now();
+         let mut icm = crate::equity::icm_many(&icm_stacks, &self.payouts);
++        prof::add(&prof::ICM, ti);
++        prof::ICM_STATES.fetch_add(icm_stacks.len() as u64, std::sync::atomic::Ordering::Relaxed);
+         for (values, (stacks, bounty)) in icm.iter_mut().zip(&icm_pools) {
+             add_bounty_pool(values, stacks, bounty.as_ref());
+         }
+@@ -1561,11 +1583,14 @@ impl Calculator {
+         crate::interrupt::check()?;
+ 
+         let setup = self.setup_at(depth, stacks, skip_sb);
++        let te = std::time::Instant::now();
+         let end = if self.mode == FgsMode::Batched && !parallel {
+             self.end_equities_batched(&setup, depth, bounty)?
+         } else {
+             self.end_equities(&setup, depth, bounty, parallel)?
+         };
++        prof::add(&prof::ENDS, te);
++        let tt = std::time::Instant::now();
+         let mut solver = ThresholdSolver::new(&setup, end, tables(self.template.compat)?);
+         if self.mode == FgsMode::Batched {
+             solver = solver.with_memo();
+@@ -1574,6 +1599,7 @@ impl Calculator {
+             solver.iterate();
+         }
+         let mut values: Vec<f64> = (0..n).map(|p| solver.value(p, 0)).collect();
++        prof::add(&prof::THRESH, tt);
+         let scale: f64 = values.iter().map(|v| v.abs()).sum();
+         for (p, v) in values.iter_mut().enumerate() {
+             if *v < 0.0 && *v >= -(scale * 1e-7).max(1e-10) {
+@@ -1647,8 +1673,13 @@ impl Calculator {
+             let next = if last {
+                 Vec::new()
+             } else {
++                let tc = std::time::Instant::now();
+                 let found = parallel_map(&current, threads, |item| self.children(item, d));
+-                self.distinct(found.into_iter().flatten().collect(), d + 1)
++                prof::CHILDREN.fetch_add(tc.elapsed().as_nanos() as u64 * threads as u64, std::sync::atomic::Ordering::Relaxed);
++                let td = std::time::Instant::now();
++                let r = self.distinct(found.into_iter().flatten().collect(), d + 1);
++                prof::add(&prof::DISTINCT, td);
++                r
+             };
+             levels.push(current);
+             if last || self.stopped() {
+@@ -1657,6 +1688,11 @@ impl Calculator {
+             current = next;
+             d += 1;
+         }
++        for (l, items) in levels.iter().enumerate() {
++            let mut by = std::collections::BTreeMap::new();
++            for i in items { *by.entry(i.stacks.len()).or_insert(0usize) += 1; }
++            prof::LEVELS.lock().unwrap().push(format!("batch depth {}: {} hands, by players {:?}", depth + l, items.len(), by));
++        }
+         let failed = std::sync::atomic::AtomicBool::new(false);
+         for (l, items) in levels.iter().enumerate().rev() {
+             let d = depth + l;

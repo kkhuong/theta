@@ -50,6 +50,7 @@ heads-up `SB, BB`), and `--blinds big,small[,ante]`. Main options:
     --lock 'R1000|C900|TT+, AQs+' [--lock-after 300]
     --iterations 300 --algo fp|cfr
     --check-nodes auto|plain|check_down|fold_tree|fold
+    --device auto|cpu|gpu|gpu_only         # the engine's GPU part and, with --fgs, the simulated hands (docs/USAGE.md, "On the GPU")
     --engine mc [--threads N] [--postflop basic|general] [--abstraction default|classes|N|f,t,r]
                 [--save hand.hrcz]              the Monte Carlo engine, see below
     --board As9c7h --start 'R250, C' --range '..' --range '..'   with --engine mc --postflop: solve from the flop on
