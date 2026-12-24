@@ -314,13 +314,13 @@ separated from each other statistically (0, 1 and 2 jumps left). If the option i
 
 The gain sits where solves jump; the board types without a jump pay up to 5 %.
 
-## Nodelocks (14:30 UTC)
+## Nodelocks (14:25 UTC)
 
-One lock form: the player in position, after a check, checks back half of every hand and splits the rest evenly over its bets. Nine turns (the first eight and Kh9h5d2d, so
-every board type but two-tone low and monotone low), 25 and 97bb, 600 iterations, t^2 average and the DCFR+ last iterate. Beside them the same eight turns without a lock.
+One lock form: the player in position, after a check, checks back half of every hand and splits the rest evenly over its bets. Nine turns (the first eight, one per board type of this study,
+and Kh9h5d2d), 25 and 97bb, 600 iterations, t^2 average and the DCFR+ last iterate. Beside them the same eight turns without a lock.
 Averages and last iterates are separate rows on purpose. `node analyze.mjs --by mode,stack --list 20 raw/extras.jsonl` (rows with extra "lock").
 
-| solve | stack | with a late jump | checks inside a jump | worst |
+| solve | stack | with a late jump | checks inside a jump | largest factor of any jump |
 |---|---|---|---|---|
 | average, no lock | 25bb | 5 of 8 | 17.1 % | 0.064 to 0.317 % (As7s3s9d) |
 | average, nodelock | 25bb | **0 of 9** | 0 % | - |
