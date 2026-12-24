@@ -123,7 +123,7 @@ function settingField(s, form, set) {
       if (document.activeElement !== i && String(i.value) !== String(now)) i.value = now;
       if (i.dataset.col) i.title = s.colOff?.[i.dataset.col]?.(f) || s.rowOff?.(i.dataset.row, f) || '';
     }
-    if (s.kind === 'num' || s.kind === 'text') control.placeholder = s.defText?.(f) ?? '';
+    if (s.kind === 'num' || s.kind === 'text') control.placeholder = s.blank ?? s.defText?.(f) ?? '';
     let choice = '';
     if (s.kind === 'select') {
       s.options.forEach(([, l, , no], i) => { const why = no?.(f) || ''; const o = control.options[i]; o.disabled = !!why; o.textContent = why ? `${l} (${why})` : l; });

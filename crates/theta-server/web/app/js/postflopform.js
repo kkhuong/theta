@@ -47,10 +47,10 @@ const round = (x) => Math.round(x * 1e4) / 1e4;
 
 /** The bunching settings: value, label, tooltip. */
 export const BUNCHING = [
-  ['auto', 'On', 'Marginal: each hand is weighted by how likely the folded players hold none of its cards. About 1.1x the time, CPU and GPU'],
+  ['auto', 'On (fast)', 'Marginal: each hand is weighted by how likely the folded players hold none of its cards. About 1.1x the time, CPU and GPU'],
   ['none', 'Off', 'The folded players\' cards are random'],
-  ['separable', 'Separable', 'Also the card pairs between the two hands. About 5x the time, CPU only'],
-  ['exact', 'Exact', 'A weight for every pair of hands. Turns and rivers; much slower on a turn'],
+  ['separable', 'More exact', 'Separable: also the card pairs between the two hands. About 5x the time, CPU only'],
+  ['exact', 'Exact', 'A weight for every pair of hands. Much slower the earlier the street'],
 ];
 
 /** Every seat, first to act before the flop first. */
@@ -113,6 +113,10 @@ export function potKind(f) {
   return each <= 2 ? 'limped' : each >= 5 ? '3bet' : 'raised';
 }
 
+/** The depths the charts have; the server takes the nearest one (the lower of two as near). */
+const CHART_DEPTHS = [10, 15, 20, 25, 30, 40, 50, 60, 80, 100];
+export const chartDepth = (bb) => CHART_DEPTHS.reduce((a, b) => (Math.abs(b - bb) < Math.abs(a - bb) ? b : a));
+
 /** The folded seats of a table and those of them whose cards stay random (put chips in, or behind a 3-bet), as the server's rule. */
 function chartSeats({ in_pot, players, dead_sb, raiser, three_bettor, left_out = [] }) {
   const at = (s) => SEATS.indexOf(s);
@@ -138,7 +142,7 @@ export function foldsText(f) {
   if (line.players === 2) return 'Nobody folded: two players dealt in';
   const { n, known, random } = chartSeats(line);
   if (!known.length) return random.length ? `Off: the charts do not know what ${random.join(' ')} folded` : 'Nobody folded';
-  return `Folded: ${known.join(' ')}. ${n === 8 ? '8-max' : `${n}-handed`} charts, ${b ? b.depth_bb : depthOf(f)}bb${random.length ? `. Random cards: ${random.join(' ')}` : ''}`;
+  return `Folded: ${known.join(' ')}. ${n === 8 ? '8-max' : `${n}-handed`} charts, ${chartDepth(b ? b.depth_bb : depthOf(f))}bb${random.length ? `. Random cards: ${random.join(' ')}` : ''}`;
 }
 
 /** The folded seats of a preflop line as a postflop_solve source: `players` [{ seat, range (text; null: still in) }],
@@ -235,7 +239,7 @@ export function bunchingLabel(r) {
   if (!b) return null;
   if (b.method === 'none') return { label: 'No bunching', tip: b.reason ? `Folded cards random: ${b.reason.replace(/: give seats.*$/, ': choose the positions')}` : 'Folded cards random' };
   const seats = (b.folded || []).map((x) => (typeof x === 'string' ? x : x.seat)).filter(Boolean);
-  const name = { marginal: 'Bunching', separable: 'Bunching, separable', exact: 'Bunching, exact' }[b.method] || 'Bunching';
+  const name = { marginal: 'Bunching', separable: 'Bunching, more exact', exact: 'Bunching, exact' }[b.method] || 'Bunching';
   return { label: name, tip: [seats.length ? `Folded ${seats.join(' ')}` : null, b.left_out?.length ? `Random cards ${b.left_out.join(' ')}` : null, b.default || b.source === 'default' ? `8-max charts, ${b.depth_bb}bb` : b.line || b.read_from?.line || null].filter(Boolean).join('\n') };
 }
 
@@ -305,9 +309,11 @@ export function solveSpotFields(s, bigBlind = 1) {
   // tenth of the pot, as the server's).
   if (s.equity?.model === 'fgs' || s.equity?.model === 'continuation') bigBlind = s.table?.big_blind || s.pot / 10;
   const { note = null, ...model } = equityFields(s.equity, stacksOf(s), bigBlind);
-  const text = (r) => (typeof r === 'string' ? r : null);
+  // A range the spot takes from elsewhere ({"gtow": ..}) is no text for the form: left blank and said, never the form's own.
+  const text = (r) => (typeof r === 'string' ? r : r == null ? null : '');
+  const elsewhere = [['OOP', s.oop_range], ['IP', s.ip_range]].filter(([, r]) => r != null && typeof r !== 'string').map(([who]) => who);
   return {
-    note,
+    note: elsewhere.length ? `${note || 'big blinds'}, without the range of ${elsewhere.join(' and ')}: the spot takes it from a file` : note,
     fields: {
       board: s.board == null ? null : String(s.board).replace(/\s+/g, ''), pot: inBb(s.pot, bigBlind), stack: inBb(s.stack, bigBlind), oop: text(s.oop_range), ip: text(s.ip_range),
       bets: s.bets ? Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [sizeText(s.bets[st]?.bet), sizeText(s.bets[st]?.raise)]])) : null,

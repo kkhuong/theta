@@ -13,8 +13,8 @@ export const MODELS = [
   ['chip', 'Chip EV', 'A chip is worth a chip: cash games, and tournaments far from the money'],
   ['icm', 'ICM', 'Prize money by stacks. With the other tables\' stacks: the whole field'],
   ['satellite', 'Satellite', 'Equal seats, or a target stack that wins one'],
-  ['fgs', 'FGS', 'ICM after the next hands: the blinds that are coming count'],
-  ['continuation', 'Continuation', 'Experiment: the rest of the tournament solved as push or fold, for the last 2 to 4 players. About a minute before the solve'],
+  ['fgs', 'FGS', 'ICM after the next hands: the blinds that are coming count. Suits most tables'],
+  ['continuation', 'Continuation', 'Experiment, only for the last 2 to 4 players: the rest of the tournament solved as push or fold. About a minute before the solve'],
 ];
 export const isTournament = (f) => f.model !== 'chip';
 /** The models that play the next hands, so they need the seats and the blinds. */
@@ -23,7 +23,7 @@ export const playsOn = (f) => f.model === 'fgs' || f.model === 'continuation';
 const isMilestone = (f) => f.model === 'satellite' && String(f.satTarget ?? '').trim() !== '';
 
 /** The kinds of ante, as nash names them. */
-export const ANTES = [['regular', 'Every player'], ['bb_blind_first', 'Big blind (blind first)'], ['bb_ante_first', 'Big blind (ante first)']];
+export const ANTES = [['regular', 'Every player'], ['bb_blind_first', 'BB ante, short BB pays the blind first'], ['bb_ante_first', 'BB ante, short BB pays the ante first']];
 export const BOUNTIES = [['none', 'No bounties'], ['pko', 'Progressive KO'], ['ko', 'Knockout'], ['mystery', 'Mystery']];
 
 /** The fields of the postflop form that belong to the payout model, with their defaults. */
@@ -84,9 +84,12 @@ export function dealtIn(f) {
   return livePositions(f).length + (b?.folded?.length || 0);
 }
 
+/** The players with a bounty: every seat, also one listed with nothing left behind (all-in this hand, still in the tournament). */
+const bountyCount = (f) => (bySeat(f) ? numbersIn(f.table).length : livePositions(f).length + numbersIn(f.others).length);
+
 /** Who the bounties belong to, in the order they are entered: the seats, or OOP, IP and the others. */
 export function bountySeats(f) {
-  const n = tableSize(f);
+  const n = bountyCount(f);
   return Array.from({ length: n }, (_, i) => (bySeat(f) ? positionOf(i, n, f.deadSb) || `Seat ${i + 1}` : livePositions(f)[i] || `Player ${i + 1}`));
 }
 
@@ -120,7 +123,7 @@ function bountyOf(f) {
     return { type: 'knockout', amount: pool / Math.round(n) };
   }
   if (mode === 'pko') {
-    const n = tableSize(f);
+    const n = bountyCount(f);
     const bounties = numbersIn(f.bounties);
     if (bounties.length !== n || bounties.some((x) => !(x >= 0))) fail('equity.bounty.bounties', `Progressive KO: enter ${n} bounties, one for each player at the table (${bountySeats(f).join(', ')}).`);
     const factor = (numberIn(f.pkoFactor) ?? 50) / 100;

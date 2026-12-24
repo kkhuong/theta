@@ -337,15 +337,10 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     ];
   }
 
+  /** The continuation model has no fields here (the owner, 2026-12-24: it is not taken further); what an opened spot asked for is kept and said. */
   function continuationFields(f) {
-    const set = (k) => (v) => { f[k] = v ?? ''; saveForms(); };
-    return [
-      h('p', { class: 'small faint' }, `Experiment: the rest of the tournament is solved as push or fold for the last 2 to 4 players; above that, ICM. Players left is ${f.players}. Takes a while before the first iteration.`),
-      h('div', { class: 'grid3' },
-        argOf('equity.players', field('Players solved', num(f.contPlayers ?? '', { min: 2, max: 4, step: 1, label: 'Players solved', placeholder: '3', onInput: set('contPlayers') }), '4 takes far longer')),
-        argOf('equity.steps', field('Grid steps', num(f.contSteps ?? '', { min: 6, max: 400, step: 1, label: 'Grid steps', placeholder: '60', onInput: set('contSteps') }), 'more: finer, slower')),
-        argOf('equity.max_active', field('Players in a pot', num(f.contPot ?? '', { min: 2, max: 3, step: 1, label: 'Players in a pot', placeholder: '2', onInput: set('contPot') }), 'in those hands; 3: 10x slower'))),
-    ];
+    const own = [['contPlayers', 'players solved'], ['contSteps', 'grid steps'], ['contPot', 'players in a pot']].filter(([k]) => String(f[k] ?? '').trim() !== '').map(([k, l]) => `${f[k]} ${l}`);
+    return [h('p', { class: 'small faint' }, `Experiment, only for the last 2 to 4 players: the rest of the tournament is solved as push or fold. FGS suits most tables. Takes a while before the first iteration.${own.length ? ` As the opened spot: ${own.join(', ')}.` : ''}`)];
   }
 
   async function typicalCurve(f) {

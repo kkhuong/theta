@@ -82,7 +82,7 @@ eq('badge: none', P.bunchingLabel({ run: { bunching: { method: 'none', reason: '
 eq('badge: marginal', P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['CO', 'SB'], line: 'F-F' } } }), { label: 'Bunching', tip: 'Folded CO SB\nF-F' });
 eq('badge: positions missing', P.bunchingLabel({ run: { bunching: { method: 'none', reason: 'who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching' } } }).tip, 'Folded cards random: who folded before the flop is not known: choose the positions');
 eq('badge: a seat left out', P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['LJ'], left_out: ['HJ'], source: 'default', depth_bb: 40 } } }).tip, 'Folded LJ\nRandom cards HJ\n8-max charts, 40bb');
-eq('badge: separable', P.bunchingLabel({ run: { bunching: { method: 'separable', folded: ['SB'] } } }).label, 'Bunching, separable');
+eq('badge: separable', P.bunchingLabel({ run: { bunching: { method: 'separable', folded: ['SB'] } } }).label, 'Bunching, more exact');
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 // What the form sends, for the Rust side to resolve (bunching_form.rs): name, folded seats expected, request.

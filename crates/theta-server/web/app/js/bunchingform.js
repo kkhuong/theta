@@ -23,10 +23,10 @@ export function bunchingSection({ f, save, redraw, multiway = false }) {
   const line = h('p', { class: `small${asksFolds(f) ? ' warn-text' : ' muted'} bf-line`, role: 'status' }, off ? `Not used: ${off}` : f.bunching === 'none' ? 'The folded players\' cards are random' : foldsText(f));
   const put = () => { line.textContent = foldsText(f); save(); };
   const change = (part) => { f.folded = { ...f.folded, ...part }; put(); };
-  // Exact weighs every pair of hands on every board to come: not from a flop.
   const seg = segmented(multiway ? BUNCHING.slice(0, 2) : BUNCHING, f.bunching || 'auto', (v) => { f.bunching = v; save(); redraw(); }, { label: 'Bunching effect', small: true });
+  // Every pair of hands on every board to come: a flop has the most.
   const exact = seg.querySelector('[data-value="exact"]');
-  if (exact && cards(f) === 3) { exact.disabled = true; exact.title = 'Exact: from the turn or the river on'; }
+  if (exact && cards(f) === 3) exact.title += '. From a flop: many times slower still, for small trees';
   const more = [];
   if (f.bunching !== 'none' && !off) {
     more.push(h('div', { class: 'grid2' }, field('Who folded', select(sourcesOf(f), from, (v) => { f.folded = pickSource(f, v); save(); redraw(); }, { label: 'Who folded' })),
@@ -36,10 +36,10 @@ export function bunchingSection({ f, save, redraw, multiway = false }) {
     if (from === 'gtow') more.push(...fileFields('from_gtow', 'line', 'The preflop line', 'GTO Wizard codes: F-F-F-F-F-R2-F-C'));
     // Rarely changed: another table than the spot's, other stacks before the flop, and how the deals are counted.
     const table = from === 'charts' ? h('div', { class: 'grid2' },
-      h('div', { 'data-arg': 'seats.players' }, field('Dealt in', select([['', 'Auto'], ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), `${n} players`])], String(f.dealt || ''), (v) => { f.dealt = v; save(); redraw(); }, { label: 'Players dealt in' }), 'the tournament\'s table, else 8')),
-      h('div', { 'data-arg': 'seats.depth_bb' }, field('Before the flop (bb)', num(f.depth, { min: 1, step: 1, label: 'Stacks before the flop', placeholder: String(Math.round(depthOf({ ...f, depth: '' }))), title: 'The nearest chart of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { f.depth = v ?? ''; put(); } }), 'the effective stack'))) : null;
+      h('div', { 'data-arg': 'seats.players' }, field('Players at the table', select([['', 'Auto'], ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), `${n} players`])], String(f.dealt || ''), (v) => { f.dealt = v; save(); redraw(); }, { label: 'Players dealt in' }), 'the tournament\'s table, else 8')),
+      h('div', { 'data-arg': 'seats.depth_bb' }, field('Stack before the flop (bb)', num(f.depth, { min: 1, step: 1, label: 'Stacks before the flop', placeholder: String(Math.round(depthOf({ ...f, depth: '' }))), title: 'The nearest chart of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { f.depth = v ?? ''; put(); } }), 'the effective stack'))) : null;
     more.push(h('details', { class: 'sec-more', open: [f.bunchCount, f.dealt, f.depth].some((x) => String(x || '') !== '') || null }, h('summary', null, 'Players dealt in, stacks, counting'),
-      h('div', { class: 'sec-more-b' }, table, h('div', { 'data-arg': 'bunching.counting' }, field('Deals', text(f.bunchCount, { label: 'Deals counted', placeholder: 'automatic', onInput: (v) => { f.bunchCount = v; save(); } }), 'blank: exact up to 3 folded players, else 500,000 deals; "exact": in groups of 3')))));
+      h('div', { class: 'sec-more-b' }, table, h('div', { 'data-arg': 'bunching.counting' }, field('Deals sampled', text(f.bunchCount, { label: 'Deals counted', placeholder: 'automatic', onInput: (v) => { f.bunchCount = v; save(); } }), 'blank: exact up to 3 folded players, else 500,000 deals; "exact": in groups of 3')))));
   }
   function fileFields(key, second, label, hint, kind) {
     const src = f.folded[key];

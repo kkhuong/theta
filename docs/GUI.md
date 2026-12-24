@@ -333,7 +333,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   dead small blind. A preflop FGS spot that reaches the flop fills them, seats included;
   one with a straddle becomes chip EV with a note, as the form has no straddle for the next hands.
   **Payouts and Advanced in the three setups** (2026-12-24, `preflopadvanced.js` on `preflopsettings.js`): the Tournament form has
-  Chip EV, ICM, FGS, Satellite (seats, what one is worth, bubble cash, a target stack that wins a seat) and Continuation. *Advanced*
+  Chip EV, ICM, FGS, Satellite (seats, what one is worth, bubble cash, a target stack that wins a seat) and Continuation (a choice without settings; FGS
+  suits most tables). *Advanced*
   is the section of the Postflop page (below) with the preflop settings: Algorithm (fictitious play or CFR+; Monte Carlo's sampling and
   boards per showdown; the seed; bunching), Values after the flop (the betting tree, exact flop solves, the leaf net, and their own
   settings, which show once one of the two is chosen), Betting tree (live caps on what goes in), Payouts (how a field's ICM is

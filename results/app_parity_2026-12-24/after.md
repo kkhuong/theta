@@ -1,4 +1,4 @@
-90 operations, 1505 names with every nested argument; 374 of them repeat another block. Of the other 1131: in the app 958, partly 0, missing 0, left out 173.
+90 operations, 1534 names with every nested argument; 374 of them repeat another block. Of the other 1160: in the app 970, partly 0, missing 0, left out 190.
 
 ## Missing
 
@@ -16,6 +16,9 @@
 |---|---|
 | `eval` | hand strength as a number: the hand categories and the equity tool show it |
 | `eval.*` | hand strength as a number: the hand categories and the equity tool show it |
+| `nash.equity.players` | the continuation model is not taken further (the owner's decision, 2026-12-24): its own numbers are only kept from an opened spot; FGS suits most tables |
+| `nash.equity.steps` | the continuation model is not taken further (the owner's decision, 2026-12-24): its own numbers are only kept from an opened spot; FGS suits most tables |
+| `nash.equity.max_active` | the continuation model is not taken further (the owner's decision, 2026-12-24): its own numbers are only kept from an opened spot; FGS suits most tables |
 | `nash.postflop.nodelocks_in_rounds` | the app nodelocks the solved hand, and one with flop values cannot be sampled on |
 | `nash.postflop.cache_dir` | the solves of the flops are kept in the theta folder |
 | `nash.locks` | nodelocks are set on the solved hand, as steps |
@@ -59,7 +62,11 @@
 | `bunching.rng_state` | only to repeat a run bit for bit |
 | `tracker_import.now` | developer tool |
 | `postflop_solve.oop_range.gtow` | the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands |
-| `postflop_solve.oop_range.gtow.*` | the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands |
+| `postflop_solve.oop_range.gtow.text` | the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands |
+| `postflop_solve.oop_range.gtow.combos` | the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands |
+| `postflop_solve.oop_range.gtow.file` | the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands |
+| `postflop_solve.oop_range.gtow.line` | the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands |
+| `postflop_solve.oop_range.gtow.actor` | the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands |
 | `postflop_solve.oop_range.combos` | the form sends range text with every combo |
 | `postflop_solve.bets.flop.donk` | the lead goes to OOP alone (bets.oop): IP never leads |
 | `postflop_solve.bets.turn.donk` | the lead goes to OOP alone (bets.oop): IP never leads |
@@ -68,24 +75,42 @@
 | `postflop_solve.bets.ip.turn.donk` | IP never leads into OOP |
 | `postflop_solve.bets.ip.river.donk` | IP never leads into OOP |
 | `postflop_solve.rake.type` | every kind of rake takes from a pot that saw a flop: no difference here |
-| `postflop_solve.check_every` | the check interval changes only the speed of the solve; the server picks it |
+| `postflop_solve.bunching.players` | the form sends seats.players; a hand's own line keeps its players |
+| `postflop_solve.bunching.raiser` | a hand's line (My Hands), kept when it is opened; typed spots say it with seats |
+| `postflop_solve.bunching.limped` | a hand's line (My Hands), kept when it is opened; typed spots say it with seats |
+| `postflop_solve.bunching.left_out` | a hand's line (My Hands), kept when it is opened; typed spots say it with seats |
+| `postflop_solve.bunching.dead_sb` | a hand's line (My Hands), kept when it is opened; typed spots say it with seats |
+| `postflop_solve.bunching.reason` | a reviewed hand's own reason, kept when it is opened and shown |
+| `postflop_solve.seats.raiser` | the first seat raised and the last one 3-bet; other lines come from a preflop solve or a hand |
+| `postflop_solve.seats.three_bettor` | the first seat raised and the last one 3-bet; other lines come from a preflop solve or a hand |
+| `postflop_solve.seats.left_out` | the first seat raised and the last one 3-bet; other lines come from a preflop solve or a hand |
+| `postflop_solve.check_every` | the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy |
 | `postflop_solve.check_timing` | the check interval changes only the speed of the solve; the server picks it |
 | `postflop_solve.save` | Save writes the file, with its precision (postflop_save) |
 | `postflop_solve.hands` | the grid asks postflop_node for the hands |
 | `postflop_solve.equity.rake` | the rake fields send the same as rake |
-| `postflop_solve.equity.rake.*` | the rake fields send the same as rake |
+| `postflop_solve.equity.rake.fraction` | the rake fields send the same as rake |
+| `postflop_solve.equity.rake.cap` | the rake fields send the same as rake |
+| `postflop_solve.equity.rake.type` | the rake fields send the same as rake |
 | `postflop_solve.save_precision` | Save writes the file, with its precision (postflop_save) |
-| `postflop_solve.settle.*` | the window of the check, for experiments: the band, the floor and the first iteration are there |
+| `postflop_solve.settle.checks` | the window of the check, for experiments: the band, the floor and the first iteration are there |
+| `postflop_solve.settle.span` | the window of the check, for experiments: the band, the floor and the first iteration are there |
+| `postflop_solve.settle.smooth` | the window of the check, for experiments: the band, the floor and the first iteration are there |
 | `postflop_node.file` | a file is opened first |
-| `postflop_lock.check_every` | the check interval changes only the speed of the solve; the server picks it |
+| `postflop_lock.check_every` | the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy |
 | `postflop_lock.undo_all` | Undo goes back one edit at a time, Unlock all clears them |
 | `postflop_locks.combos` | the chips name the nodelock; its decision shows the hands |
 | `postflop_load.handle` | the page keeps one open spot |
 | `postflop_load.resolve` | Re-solve on the opened spot goes on to the accuracy, also from a rounded file |
 | `postflop_load.hands` | the grid asks postflop_node for the hands |
+| `postflop_solve_multiway.seats.oop` | three players are in_pot |
+| `postflop_solve_multiway.seats.ip` | three players are in_pot |
+| `postflop_solve_multiway.seats.raiser` | the first seat raised and the last one 3-bet; other lines come from a preflop solve or a hand |
+| `postflop_solve_multiway.seats.three_bettor` | the first seat raised and the last one 3-bet; other lines come from a preflop solve or a hand |
+| `postflop_solve_multiway.seats.left_out` | the first seat raised and the last one 3-bet; other lines come from a preflop solve or a hand |
 | `postflop_solve_multiway.others` | the page seats everyone (table_stacks and seat), which FGS needs too |
 | `postflop_solve_multiway.save_precision` | Save… has the precision; the working file is exact |
-| `postflop_load_multiway.check_every` | the check interval changes only the speed of the solve; the server picks it |
+| `postflop_load_multiway.check_every` | the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy |
 | `postflop_load_multiway.threads` | reading a decision is quick |
 | `postflop_load_multiway.memory_limit_mb` | the file was solved on this computer or is refused by the server |
 | `upi` | PioSOLVER's command language, for scripts |
@@ -125,9 +150,9 @@
 | `postflop_turn_cards.file` | a file is opened first |
 | `tune.save` | the app keeps what it measures; a trial run is for scripts |
 | `postflop_exploit.threads` | Settings has the thread count for every run |
-| `postflop_trust.check_every` | the check interval changes only the speed of the solve; the server picks it |
+| `postflop_trust.check_every` | the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy |
 | `postflop_trust.threads` | Settings has the thread count for every run |
-| `postflop_resolve.check_every` | the check interval changes only the speed of the solve; the server picks it |
+| `postflop_resolve.check_every` | the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy |
 | `postflop_why.threads` | Settings has the thread count for every run |
 | `postflop_ladder.save_to` | the steps stay open and are saved with the tree |
 | `postflop_ladder.keep_trees` | the steps stay open and are saved with the tree |
@@ -151,7 +176,7 @@
 | `model_delete.dir` | the models folder is fixed in the app |
 | `model_from_vault.db` | the tracker database of Settings |
 | `model_from_vault.dir` | the models folder is fixed in the app |
-| `postflop_play_as_model.check_every` | the check interval changes only the speed of the solve; the server picks it |
+| `postflop_play_as_model.check_every` | the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy |
 | `postflop_play_as_model.dir` | the models folder is fixed in the app |
 
 ## In the app
@@ -201,9 +226,6 @@
 | `nash.equity.milestone.target` | spot.js |
 | `nash.equity.payouts` | spot.js |
 | `nash.equity.method` | preflopsettings.js |
-| `nash.equity.players` | spot.js |
-| `nash.equity.steps` | spot.js |
-| `nash.equity.max_active` | spot.js |
 | `nash.equity.depth` | spot.js |
 | `nash.equity.depth_3way` | spot.js |
 | `nash.equity.depth_rules` | spot.js |
@@ -635,7 +657,6 @@
 | `postflop_solve.bunching.folded[].seat` | postflopform.js#lineFolds |
 | `postflop_solve.bunching.folded[].range` | postflopform.js#lineFolds |
 | `postflop_solve.bunching.default` | postflopform.js |
-| `postflop_solve.bunching.players` | bunchingform.js |
 | `postflop_solve.bunching.three_bettor` | postflopform.js |
 | `postflop_solve.bunching.in_pot` | postflopform.js |
 | `postflop_solve.bunching.depth_bb` | postflopform.js |
@@ -650,6 +671,15 @@
 | `postflop_solve.bunching.read_from` | postflopform.js |
 | `postflop_solve.bunching.method` | postflopform.js |
 | `postflop_solve.bunching.counting` | postflopform.js |
+| `postflop_solve.seats` | postflopform.js |
+| `postflop_solve.seats.oop` | postflopform.js |
+| `postflop_solve.seats.ip` | postflopform.js |
+| `postflop_solve.seats.in_pot` | postflopform.js |
+| `postflop_solve.seats.players` | postflopform.js |
+| `postflop_solve.seats.big_blind` | postflopform.js |
+| `postflop_solve.seats.depth_bb` | postflopform.js |
+| `postflop_solve.seats.pot_type` | postflopform.js |
+| `postflop_solve.seats.dead_sb` | postflopform.js |
 | `postflop_solve.device` | postflopsettings.js |
 | `postflop_solve.gpu_share` | postflopsettings.js |
 | `postflop_solve.cash` | postflopform.js#cashGame |
@@ -762,6 +792,13 @@
 | `postflop_solve_multiway.rake` | multiwaymodel.js |
 | `postflop_solve_multiway.cash` | multiwaymodel.js#limitArgs |
 | `postflop_solve_multiway.bunching` | multiwaymodel.js |
+| `postflop_solve_multiway.seats` | postflopform.js |
+| `postflop_solve_multiway.seats.in_pot` | postflopform.js |
+| `postflop_solve_multiway.seats.players` | postflopform.js |
+| `postflop_solve_multiway.seats.big_blind` | postflopform.js |
+| `postflop_solve_multiway.seats.depth_bb` | postflopform.js |
+| `postflop_solve_multiway.seats.pot_type` | postflopform.js |
+| `postflop_solve_multiway.seats.dead_sb` | postflopform.js |
 | `postflop_solve_multiway.equity` | multiwaymodel.js |
 | `postflop_solve_multiway.table_stacks` | multiwaymodel.js |
 | `postflop_solve_multiway.blinds` | multiwaymodel.js |

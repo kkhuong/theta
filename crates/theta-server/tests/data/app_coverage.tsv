@@ -45,9 +45,9 @@ nash.equity.milestone	app	spot.js
 nash.equity.milestone.target	app	spot.js
 nash.equity.payouts	app	spot.js
 nash.equity.method	app	preflopsettings.js
-nash.equity.players	app	spot.js
-nash.equity.steps	app	spot.js
-nash.equity.max_active	app	spot.js
+nash.equity.players	out	the continuation model is not taken further (the owner's decision, 2026-12-24): its own numbers are only kept from an opened spot; FGS suits most tables
+nash.equity.steps	out	the continuation model is not taken further (the owner's decision, 2026-12-24): its own numbers are only kept from an opened spot; FGS suits most tables
+nash.equity.max_active	out	the continuation model is not taken further (the owner's decision, 2026-12-24): its own numbers are only kept from an opened spot; FGS suits most tables
 nash.equity.depth	app	spot.js
 nash.equity.depth_3way	app	spot.js
 nash.equity.depth_rules	app	spot.js
@@ -474,7 +474,11 @@ postflop_solve.pot	app	postflop.js
 postflop_solve.stack	app	postflop.js
 postflop_solve.oop_range	app	postflop.js
 postflop_solve.oop_range.gtow	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
-postflop_solve.oop_range.gtow.*	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
+postflop_solve.oop_range.gtow.actor	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
+postflop_solve.oop_range.gtow.combos	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
+postflop_solve.oop_range.gtow.file	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
+postflop_solve.oop_range.gtow.line	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
+postflop_solve.oop_range.gtow.text	out	the range editor reads GTO Wizard text and saved trees (gtow_range) and sends the hands
 postflop_solve.oop_range.combos	out	the form sends range text with every combo
 postflop_solve.ip_range	app	postflop.js
 postflop_solve.bets	app	postflop.js
@@ -525,6 +529,7 @@ postflop_solve.bunching.folded	app	postflopform.js
 postflop_solve.bunching.folded[].seat	app	postflopform.js#lineFolds
 postflop_solve.bunching.folded[].range	app	postflopform.js#lineFolds
 postflop_solve.bunching.default	app	postflopform.js
+postflop_solve.bunching.default=8max	out	the forms send the seats, and the server takes these charts
 postflop_solve.bunching.players	out	the form sends seats.players; a hand's own line keeps its players
 postflop_solve.bunching.raiser	out	a hand's line (My Hands), kept when it is opened; typed spots say it with seats
 postflop_solve.bunching.limped	out	a hand's line (My Hands), kept when it is opened; typed spots say it with seats
@@ -545,7 +550,7 @@ postflop_solve.gpu_share	app	postflopsettings.js
 postflop_solve.cash	app	postflopform.js#cashGame
 postflop_solve.accuracy	app	postflop.js
 postflop_solve.max_iterations	app	postflop.js
-postflop_solve.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_solve.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_solve.check_timing	out	the check interval changes only the speed of the solve; the server picks it
 postflop_solve.threads	app	postflop.js
 postflop_solve.memory_mb	app	postflopsettings.js
@@ -562,7 +567,9 @@ postflop_solve.hands	out	the grid asks postflop_node for the hands
 postflop_solve.equity	app	payouts.js
 postflop_solve.equity.model	app	payouts.js
 postflop_solve.equity.rake	out	the rake fields send the same as rake
-postflop_solve.equity.rake.*	out	the rake fields send the same as rake
+postflop_solve.equity.rake.cap	out	the rake fields send the same as rake
+postflop_solve.equity.rake.fraction	out	the rake fields send the same as rake
+postflop_solve.equity.rake.type	out	the rake fields send the same as rake
 postflop_solve.equity.seats	app	payouts.js
 postflop_solve.equity.seat_value	app	payouts.js
 postflop_solve.equity.extra	app	payouts.js
@@ -595,7 +602,9 @@ postflop_solve.save_precision	out	Save writes the file, with its precision (post
 postflop_solve.spike_guard	app	postflopsettings.js
 postflop_solve.spike_grace	app	postflopsettings.js
 postflop_solve.settle	app	postflopsettings.js
-postflop_solve.settle.*	out	the window of the check, for experiments: the band, the floor and the first iteration are there
+postflop_solve.settle.checks	out	the window of the check, for experiments: the band, the floor and the first iteration are there
+postflop_solve.settle.smooth	out	the window of the check, for experiments: the band, the floor and the first iteration are there
+postflop_solve.settle.span	out	the window of the check, for experiments: the band, the floor and the first iteration are there
 postflop_solve.cache	app	postflopsettings.js
 postflop_solve.allin_commit.flop	app	postflopsettings.js#allin_commit
 postflop_solve.allin_commit.turn	app	postflopsettings.js#allin_commit
@@ -659,7 +668,7 @@ postflop_lock.partial	app	nodelock.js
 postflop_lock.unlock	app	postflop.js
 postflop_lock.accuracy	app	postflop.js
 postflop_lock.max_iterations	app	postflop.js
-postflop_lock.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_lock.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_lock.hands	app	postflop.js
 postflop_lock.freeze_line	app	postflop.js
 postflop_lock.earlier	app	postflop.js
@@ -735,7 +744,7 @@ postflop_load_multiway.save	app	multiway.js
 postflop_load_multiway.save_precision	app	multiway.js
 postflop_load_multiway.iterations	app	multiwaymodel.js
 postflop_load_multiway.target_exploitability	app	multiwaymodel.js
-postflop_load_multiway.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_load_multiway.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_load_multiway.threads	out	reading a decision is quick
 postflop_load_multiway.memory_limit_mb	out	the file was solved on this computer or is refused by the server
 gtow_range	app	rangeviewer.js#gtow_range
@@ -838,6 +847,7 @@ library_spots.stage	out	the page filters the list it has
 library_spots.players	app	simslibrary.js
 library_spots.depth	app	simslibrary.js
 library_spots.kind	app	simslibrary.js
+library_spots.kind=vs_5bet	out	no library spot of the app faces a 5-bet
 library_spots.sources	app	simslibrary.js
 library_spots.favourites_only	out	the page filters the list it has
 library_spots.on_disk_only	out	the page filters the list it has
@@ -1010,13 +1020,13 @@ postflop_trust.trust	app	postflop.js
 postflop_trust.sweep	app	postflop.js
 postflop_trust.accuracy	app	postflop.js
 postflop_trust.max_iterations	app	postflop.js
-postflop_trust.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_trust.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_trust.threads	out	Settings has the thread count for every run
 postflop_resolve	app	postflop.js#postflop_resolve
 postflop_resolve.handle	app	postflop.js
 postflop_resolve.accuracy	app	postflop.js
 postflop_resolve.max_iterations	app	postflop.js
-postflop_resolve.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_resolve.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_why	app	postflop.js#postflop_why
 postflop_why.handle	app	postflop.js
 postflop_why.line	app	postflop.js
@@ -1134,5 +1144,5 @@ postflop_play_as_model.streets	app	pagesettings.js#streets
 postflop_play_as_model.off	app	models.js
 postflop_play_as_model.accuracy	app	pagesettings.js#accuracy
 postflop_play_as_model.max_iterations	app	pagesettings.js#max_iterations
-postflop_play_as_model.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_play_as_model.check_every	out	the server picks how often it checks; it only moves the iteration a solve stops at, a little past the accuracy
 postflop_play_as_model.dir	out	the models folder is fixed in the app

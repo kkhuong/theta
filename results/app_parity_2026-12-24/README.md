@@ -8,8 +8,8 @@ default in postflop solves whatever the payouts. Base: `theta-bunching-default` 
 payouts by default, and main's answers for that from a flop or turn are off until those two are in.
 
 ## The list
-`before.md`: 90 operations, 1,123 arguments of their own (nested ones included): 243 missing, 8 partly there. `after.md`: of 1,131 names
-(the seating merge and `load.runouts` added some), 958 are in the app, none is missing or partly there, 173 are left out with a reason each. Kept true by
+`before.md`: 90 operations, 1,123 arguments of their own (nested ones included): 243 missing, 8 partly there. `after.md`: of 1,160 names
+(the merges and `load.runouts` added some), 970 are in the app, none is missing or partly there, 190 are left out with a reason each. Kept true by
 `crates/theta-server/tests/app_coverage.rs` and its table. What a line proves: a module of the app builds an argument of that name.
 It does not prove that the value reaches the server; the tests below do, for the screens done here.
 
@@ -25,8 +25,9 @@ on a dark system), `postflop_who_folded.png`.
 | 12 settings of the tree and the algorithm, each alone on a turn | each changes the answer |
 | Page test `parity` (jsdom), Chromium at 1440x900, 1280x800, 390x844 | pass, no runtime errors |
 
-Older page tests that fail the same way, with the same numbers, on the base version: `postflop` 5 checks, `sims` 2, `sims-reports` 1,
-`exploit` 5, `simspre` 2 (they look for texts that were renamed since).
+Older page tests that looked for texts renamed since (`postflop`, `sims`, `sims-reports`, `exploit`, `simspre`, `w3-tournament`) are
+repaired. CI did not show them because it loads the start page only (`scripts/app-smoke.sh`); every page runs in `integrate.sh`'s web tier
+or with `APP_SMOKE_PAGES=all`. Proposed: that call as a CI step for changes under `web/app`.
 
 ## Postflop, 3-way
 A page of its own (`#/multiway`): the 2-way form's parts for three or four players, every payout model the 3-way solver has, bunching,
@@ -45,7 +46,7 @@ accuracy target counts in chip EV only). It has no continuation model and no tar
 
 ## Preflop
 All three setups (Quick MTT, Tournament, Cash) have the Advanced section; the Tournament form has satellites with bubble cash or a target
-stack, and the continuation model; player models have the iterations of their first solve; "Solved with" says what a hand was solved with.
+stack, and the continuation model as a choice; player models have the iterations of their first solve; "Solved with" says what a hand was solved with.
 `preflop_advanced.png`, `preflop_payouts.png`, `preflop_setup_phone.png`.
 
 | Check | Result |
@@ -57,7 +58,6 @@ stack, and the continuation model; player models have the iterations of their fi
 
 `load` got `runouts` (boards per showdown): without it a hand solved with another number went on with 8 when it was sampled further.
 A blank "Max bet", "Bet steps" or "Smallest bet" in the Cash form was sent as a cap of 0, which the solver refuses; blank is now no cap.
-Older page test that fails the same way on the base version: `w3-tournament` 1 check (a renamed text).
 
 The settings of the exact flop solves were measured once (a flop solve takes half a minute of a core, so the test only checks that the hand
 is taken): 2 players, 6bb, one flop. Of 14, 11 change the EVs alone; `max_spots`, `target_pct` and `three_way` do not on that hand (it has
@@ -81,6 +81,25 @@ for 3-way spots; the last single fields. `settings_this_computer_phone.png`.
 | Every setting as the page sends it, taken by the server (`tests/page_settings.rs`) | all taken; the ones of My hands and the bonus are also seen to change the answer, for the others only that they are taken |
 | VAULT settings | only checked up to the missing database: no VAULT database here |
 | Page tests `page-settings` (new), `autosizing`, `play`, `w5-shell`, `w5-myhands`, `models`, `w4-tools`, `hands` | pass (`hands` takes 200 s here and runs out of time when the machine is busy, on the base version too) |
+
+## After the review
+Merged: the review's fixes (`theta-app-parity-review` 987e70c0) and the one bunching section of `theta-bunching-default-everywhere`
+4b304302. Its open list:
+
+| Item | Now |
+|---|---|
+| A. Bets rounded to whole big blinds | every form in bb sends `chip_unit` 0.01 (the owner's decision); an opened spot keeps its own unit, or the server's rule shown as a blank field |
+| B. Charts of the wrong table size | the charts are the table's (6 seats: 6-handed) |
+| C. The line named the asked depth | it names the chart used (23bb: the 25bb chart) |
+| D. Exact bunching on a flop | can be chosen; the tooltip says it is many times slower there |
+| E. Errors of the solver at their field | not done: `theta-clear-errors` gives the server's errors a field and a sentence, and marks the field; every field here has the API's name |
+| F. A progressive KO with a player with nothing behind | their bounty is counted |
+| G. A range that is a file | left blank and said; Solve asks for it |
+| H. Cut off at 1100 px | seat table and search field narrower |
+| Labels | as proposed |
+| Coverage test | fails for a new value of a choice too; `settle` and the rake are listed one by one; the reason for `check_every` corrected |
+
+The continuation model gets nothing new (the owner's decision, 2026-12-24): its numbers have no fields on the preflop form.
 
 **Schema gap:** `postflop_solve_multiway` takes settings its published schema does not name (algorithm, low_memory, compress,
 isomorphism, spike_guard, spike_grace, mccfr_samples, round_to, evaluator, detail_depth, lines, hand_evs, check_every). The page has

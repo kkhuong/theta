@@ -10,6 +10,8 @@
 //   off(f)   why the setting has no effect or is refused with another one here ('' when it works); it is not sent then
 //   under    the key of the setting it details: out of sight while it has no effect and is not changed
 //   how      it says how to solve, not what: it stays when another spot comes in
+//   always   it is sent also when it is the default, because the server's own is another one
+//   blank    what a blank field means where the default is not blank (it is then not sent); shown as the placeholder
 //   send(value, args, f)  how it is sent when that is not args[arg] = value
 
 const blank = (x) => x == null || (typeof x === 'string' && x.trim() === '');
@@ -42,6 +44,7 @@ export const idleOf = (settings, f) => settings.filter((s) => isChanged(s, f)).m
 export function problemOf(s, f) {
   if (!isChanged(s, f) || reasonOff(s, f)) return '';
   const v = valueOf(s, f);
+  if (blank(v) && s.blank) return '';
   if (s.kind === 'num') {
     const x = Number(v);
     const range = [s.min != null ? `at least ${s.min}` : '', s.max != null ? `at most ${s.max}` : ''].filter(Boolean).join(' and ');
@@ -74,8 +77,9 @@ export function firstProblem(settings, f) {
 export function sendSettings(settings, f, args) {
   const wrong = firstProblem(settings, f);
   if (wrong) throw wrong;
-  for (const s of changedOf(settings, f)) {
+  for (const s of settings.filter((x) => (isChanged(x, f) || x.always) && !reasonOff(x, f))) {
     const v = valueOf(s, f);
+    if (blank(v) && s.blank) continue;
     if (s.send) { s.send(v, args, f); continue; }
     const value = s.kind === 'num' ? Number((Number(v) * (s.scale || 1)).toPrecision(12)) : s.kind === 'json' ? JSON.parse(v) : v;
     const path = s.arg.split('.');

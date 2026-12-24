@@ -13,6 +13,7 @@
 //   todo   not in the app yet, and it should be; what for
 //   out    not in the app on purpose; the reason
 //   as     like another block of the schema, name for name (load.tree as nash.tree); a name the other does not have is missing
+// "argument=value" (out): a value of a choice the app does not send.
 // "name.*" stands for everything under name (out, todo and as only); the longest name wins.
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -66,6 +67,9 @@ function holds(text, word) {
   return new RegExp(`[{,(\\n]\\s*(?:\\.\\.\\.)?${w}\\s*(?::(?!:)|,|\\}|\\s\\})|\\.${w}\\s*=(?!=)|['"\`]${w}['"\`]`).test(text);
 }
 
+/** The text values of a choice, wherever its schema lists them. */
+const valuesOf = (s) => [...(s?.enum || []), ...['oneOf', 'anyOf'].flatMap((c) => (s?.[c] || []).flatMap((x) => x.enum || []))].filter((x) => typeof x === 'string' && x !== '');
+
 const list = new Map();
 for (const name of all.keys()) {
   const [at, l] = lineOf(name);
@@ -86,6 +90,16 @@ for (const name of all.keys()) {
   if (l.state === 'part' && !l.text.includes(' | ')) bad.push(`${name}: part: say what is missing after " | "`);
   if (!source.has(file)) bad.push(`${name}: no module ${file}`);
   else if (!(other ? new RegExp(`(?<![\\w$])${other}(?![\\w$])`).test(source.get(file)) : holds(source.get(file), word))) bad.push(`${name}: ${file} does not send "${word}"`);
+}
+// Every value of a choice the app has: named somewhere in its modules, or a line "argument=value" with the reason.
+const everything = [...source.values()].join('\n');
+for (const [name, l] of list) {
+  if (l.state !== 'app') continue;
+  for (const v of valuesOf(all.get(name))) {
+    const own = table.get(`${name}=${v}`);
+    if (own) own.used = true;
+    else if (!holds(everything, v)) bad.push(`${name}: the app never sends its value "${v}": put it in, or give the reason in a line ${name}=${v}`);
+  }
 }
 for (const [name, l] of table) if (!l.used) bad.push(`${name}: in the table, not in the schema (renamed or removed?)`);
 

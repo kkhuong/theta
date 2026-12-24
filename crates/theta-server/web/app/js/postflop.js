@@ -212,6 +212,7 @@ export function postflopPage() {
     const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
     if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Error('Pick 3 to 5 board cards.');
     if (!(f.pot > 0) || !(f.stack > 0)) throw new Error('Enter the pot and the effective stack.');
+    for (const [k, who] of [['oop', f.oopPos], ['ip', f.ipPos]]) if (!String(f[k] || '').trim()) throw Object.assign(new Error(`Enter the range of the ${who}.`), { arg: `${k}_range` });
     const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };

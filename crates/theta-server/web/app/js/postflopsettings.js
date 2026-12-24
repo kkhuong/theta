@@ -23,7 +23,7 @@ const bool = (arg) => ({ send: (v, a) => { a[arg] = v === 'on'; } });
 
 export const POSTFLOP_SETTINGS = [
   // ---------- betting tree ----------
-  { key: 'treePreset', arg: 'tree_preset', group: 'tree', label: 'Whole tree', kind: 'select', def: '',
+  { key: 'treePreset', arg: 'tree_preset', group: 'tree', label: 'Tree preset', kind: 'select', def: '',
     options: [['', 'The sizes above'], ['gtow_library', 'GTO Wizard library', 'Single-raised pots: flop b20 to b125 with a b33 lead, turn b20 to b200, rivers by SPR']],
     help: 'GTO Wizard\'s library sizes instead of the ones above; a much bigger tree' },
   { key: 'ownSizes', arg: 'bets.oop', group: 'tree', label: 'Sizes of one player, and leads', kind: 'grid', def: '',
@@ -50,7 +50,7 @@ export const POSTFLOP_SETTINGS = [
       for (const street of ['flop', 'turn', 'river']) if (args.bets?.[street]?.donk != null) (out.donk ??= {})[street] ??= sizeText(args.bets[street].donk);
       return out;
     } },
-  { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in when little is left', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
+  { key: 'allinThreshold', arg: 'allin_threshold', group: 'tree', label: 'All-in if less than this stays behind', kind: 'num', def: '', unit: '% of the pot', min: 0, max: 1000, scale: 0.01, defText: () => 'off',
     help: 'A bet that leaves less than this behind is all-in instead. Makes the tree smaller' },
   ...[['flop', 3], ['turn', 4], ['river', 5]].map(([street, n]) => ({
     key: `commit${street[0].toUpperCase()}${street.slice(1)}`, arg: `allin_commit.${street}`, group: 'tree', label: `All-in from, ${street}`, kind: 'num', def: '', unit: '% of the stack', min: 1, max: 100, scale: 0.01, defText: () => 'off',
@@ -58,10 +58,13 @@ export const POSTFLOP_SETTINGS = [
     help: 'A bet or raise of at least this much of the stack is all-in; GTO Wizard uses 65',
     read: (args) => { const c = args.allin_commit; const x = typeof c === 'object' ? c?.[street] : c; return x == null ? null : Number((x * 100).toPrecision(10)); },
   })),
-  { key: 'maxBetTotal', arg: 'caps.max_bet_total', group: 'tree', label: 'Most in a street', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'no cap',
+  { key: 'maxBetTotal', arg: 'caps.max_bet_total', group: 'tree', label: 'Most per player on a street', kind: 'num', def: '', unit: 'bb', min: 0.01, chips: true, defText: () => 'no cap',
     help: 'Live cap: the most one player can put in on a street' },
-  { key: 'chipUnit', arg: 'chip_unit', group: 'tree', label: 'Round bets to', kind: 'num', def: '', unit: 'bb', min: 0.0001, max: 100, chips: true, defText: () => '1, or 0.01 when a size would move',
-    help: 'Every bet total is a multiple of this. GTO Wizard: 0.05' },
+  // The server's own rounding is to whole chips, or to 0.01 when a first bet would move by more than 3 %; a form in big blinds
+  // always says 0.01. A spot that did not say it keeps the server's rule: blank here.
+  { key: 'chipUnit', arg: 'chip_unit', group: 'tree', label: 'Round bets to', kind: 'num', def: 0.01, always: true, blank: 'whole, or 0.01', unit: 'bb', min: 0.0001, max: 100, chips: true, defText: () => '0.01',
+    help: 'Every bet total is a multiple of this. GTO Wizard: 0.05. Blank: whole big blinds unless that moves a first bet',
+    read: (a, chips) => (a.chip_unit != null ? Number((a.chip_unit / chips).toPrecision(10)) : chips > 1 ? Number((1 / chips).toPrecision(10)) : '') },
   { key: 'runoutBets', arg: 'runout_bets', group: 'tree', label: 'Sizes by runout', kind: 'json', def: '',
     off: (f) => (cards(f) === 5 ? 'the river is dealt' : ''),
     placeholder: '[{"street": "river", "cards": "4h 9s", "oop": {"bet": "75"}, "ip": {"bet": "33"}}]',
@@ -74,9 +77,9 @@ export const POSTFLOP_SETTINGS = [
     help: 'Whether the first decisions must stop moving. Early is fastest, Wait takes longest',
     send: (v, a) => { a.settle = v === 'on'; },
     read: (args) => { const s = args.settle; return s == null || s === false ? 'off' : s === true || (typeof s === 'object' && !s.early) ? 'on' : 'early'; } },
-  { key: 'settleBand', arg: 'settle.band_pp', ...settlePart('band_pp'), group: 'stop', label: 'Settled within', kind: 'num', def: '', unit: 'points', min: 0.1, max: 100, how: true, off: settling, defText: (f) => (f.settle === 'on' ? '5' : '2'),
+  { key: 'settleBand', arg: 'settle.band_pp', ...settlePart('band_pp'), group: 'stop', label: 'Frequencies may still move by', kind: 'num', def: '', unit: 'points', min: 0.1, max: 100, how: true, off: settling, defText: (f) => (f.settle === 'on' ? '5' : '2'),
     help: 'How far a first decision\'s frequency may still move. Lower: more iterations' },
-  { key: 'settleFloor', arg: 'settle.floor_pct', ...settlePart('floor_pct'), group: 'stop', label: 'Never early above', kind: 'num', def: '', unit: '% of the pot', min: 0.01, max: 100, how: true, off: (f) => settling(f) || (f.settle === 'on' ? 'only with Stop early' : ''), defText: () => '0.5',
+  { key: 'settleFloor', arg: 'settle.floor_pct', ...settlePart('floor_pct'), group: 'stop', label: 'No early stop above', kind: 'num', def: '', unit: '% of the pot', min: 0.01, max: 100, how: true, off: (f) => settling(f) || (f.settle === 'on' ? 'only with Stop early' : ''), defText: () => '0.5',
     help: 'No early stop while the solve is less accurate than this' },
   { key: 'settleMin', arg: 'settle.min_iterations', ...settlePart('min_iterations'), group: 'stop', label: 'Settled after', kind: 'num', def: '', unit: 'iterations', min: 1, max: 1e6, int: true, how: true, off: settling, defText: () => '100',
     help: 'No solve counts as settled before this many iterations' },
@@ -117,7 +120,7 @@ export const POSTFLOP_SETTINGS = [
     help: 'How iterations are weighted. The default is the fastest on nearly every spot; the others run on the CPU' },
   { key: 'prune', arg: 'prune', group: 'how', label: 'Skip dead actions', kind: 'select', def: 'off', how: true, off: pio, ...bool('prune'), options: onOff('On', 'Off'),
     help: '8 to 16 % less work on a turn, slower for a very accurate solve; CPU' },
-  { key: 'isomorphic', arg: 'isomorphic', group: 'how', label: 'Equal suits once', kind: 'select', def: 'on', how: true, ...bool('isomorphic'), options: onOff('On', 'Off'),
+  { key: 'isomorphic', arg: 'isomorphic', group: 'how', label: 'Merge equal suits', kind: 'select', def: 'on', how: true, ...bool('isomorphic'), options: onOff('On', 'Off'),
     off: (f) => pio(f) || (cards(f) === 5 ? 'a river has no cards to come' : ''),
     help: 'Cards that differ only by suit are solved once. Off: the same answer, up to 3 times the memory' },
 ];

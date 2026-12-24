@@ -66,25 +66,25 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
     }
     if (f.bountyMode === 'pko') {
       if (!seated) out.push(tf('Bounties', 'bounties', 'equity.bounty.bounties', { hint: `in this order: ${bountySeats(f).join(', ')}` }));
-      out.push(h('div', { class: 'grid2' }, nf('Paid at once (%)', 'pkoFactor', 'equity.bounty.factor', { min: 1, max: 100, hint: 'the rest goes on the winner\'s head' }),
-        numbersIn(f.fieldStacks).length && !playsOn(f) ? nf('Average elsewhere', 'otherBounty', 'equity.other_bounty', { min: 0, hint: 'at the other tables' }) : h('span')));
+      out.push(h('div', { class: 'grid2' }, nf('Share of the bounty won in cash (%)', 'pkoFactor', 'equity.bounty.factor', { min: 1, max: 100, hint: 'the rest goes on the winner\'s head' }),
+        numbersIn(f.fieldStacks).length && !playsOn(f) ? nf('Average bounty at the other tables', 'otherBounty', 'equity.other_bounty', { min: 0 }) : h('span')));
     }
   }
 
   // ---------- the next hands ----------
   if (playsOn(f)) {
-    out.push(h('div', { class: 'grid2' }, nf('Small blind (bb)', 'sb', 'table.small_blind', { min: 0, max: 1, step: 0.1 }), nf('Ante (bb)', 'ante', 'table.ante', { min: 0, step: 0.125, placeholder: 'none' })),
-      arg('table.ante_type', field('Ante from', select(ANTES, f.anteType || 'regular', set('anteType'), { label: 'Ante from' }))),
+    out.push(h('div', { class: 'grid2' }, nf('Small blind (bb)', 'sb', 'table.small_blind', { min: 0, max: 1, step: 0.1 }), nf(String(f.anteType || 'regular') === 'regular' ? 'Ante per player (bb)' : 'Big blind ante (bb)', 'ante', 'table.ante', { min: 0, step: 0.125, placeholder: 'none' })),
+      arg('table.ante_type', field('Ante from', select(ANTES, f.anteType || 'regular', (v) => { f.anteType = v; save(); redraw(); }, { label: 'Ante from' }))),
     check('Moving button', 'movingButton', 'table.moving_button', 'After a bust-out the button moves to a player still in; off: the dead button rule'));
   }
   if (f.model === 'fgs') {
-    out.push(h('div', { class: 'grid2' }, tf('Hands ahead', 'fgsDepth', 'equity.depth', { placeholder: 'automatic', hint: 'each one takes several times longer' }), nf('In 3-way pots', 'fgsDepth3', 'equity.depth_3way', { min: 0, step: 1, placeholder: '1' })),
+    out.push(h('div', { class: 'grid2' }, tf('Future hands counted', 'fgsDepth', 'equity.depth', { placeholder: 'automatic', hint: 'each one takes several times longer' }), nf('In 3-way pots', 'fgsDepth3', 'equity.depth_3way', { min: 0, step: 1, placeholder: '1' })),
       h('details', { class: 'sec-more', open: String(f.nextAt ?? '') !== '' || null, 'data-arg': 'equity.next_level' }, h('summary', null, 'Blinds go up'),
-        h('div', { class: 'sec-more-b' }, h('div', { class: 'grid4' }, nf('From hand', 'nextAt', 'equity.next_level.at_depth', { min: 1, step: 1 }), nf('SB (bb)', 'nextSb', 'equity.next_level.small_blind', { min: 0 }), nf('BB (bb)', 'nextBb', 'equity.next_level.big_blind', { min: 0 }), nf('Ante (bb)', 'nextAnte', 'equity.next_level.ante', { min: 0 })),
+        h('div', { class: 'sec-more-b' }, h('div', { class: 'grid4' }, nf('Blinds go up in (hands)', 'nextAt', 'equity.next_level.at_depth', { min: 1, step: 1 }), nf('SB (bb)', 'nextSb', 'equity.next_level.small_blind', { min: 0 }), nf('BB (bb)', 'nextBb', 'equity.next_level.big_blind', { min: 0 }), nf('Ante (bb)', 'nextAnte', 'equity.next_level.ante', { min: 0 })),
           h('small', { class: 'fld-h' }, 'in today\'s big blinds'))));
   }
   if (f.model === 'continuation') {
-    out.push(h('div', { class: 'grid3' }, nf('Players solved', 'contPlayers', 'equity.players', { min: 2, max: 4, step: 1, placeholder: '3', hint: 'more left: ICM; 4 takes far longer' }), nf('Grid steps', 'contSteps', 'equity.steps', { min: 6, step: 1, placeholder: '60', hint: 'finer: longer' }), nf('Players in a pot', 'contPot', 'equity.max_active', { min: 2, max: 3, step: 1, placeholder: '2', hint: '3: about 10 times longer' })));
+    out.push(h('div', { class: 'grid3' }, nf('Solve exactly from (players left)', 'contPlayers', 'equity.players', { min: 2, max: 4, step: 1, placeholder: '3', hint: 'more left: ICM; 4 takes far longer' }), nf('Stack grid (steps)', 'contSteps', 'equity.steps', { min: 6, step: 1, placeholder: '60', hint: 'finer: longer' }), nf('Players in a pot', 'contPot', 'equity.max_active', { min: 2, max: 3, step: 1, placeholder: '2', hint: '3: about 10 times longer' })));
   }
   return out;
 }
@@ -160,6 +160,6 @@ function fieldPart({ f, save, redraw, note, arg, nf }) {
   return h('details', { class: 'sec-more', open: xs.length ? true : null, 'data-arg': 'equity.other_stacks' }, h('summary', null, 'Other tables ', h('span', { class: 'small muted' }, sum)),
     h('div', { class: 'sec-more-b' }, h('div', { class: 'row' }, nf('Players left', 'fieldLeft', 'equity.other_stacks', { min: 3, step: 1 }), nf('Average (bb)', 'fieldAvg', 'equity.other_stacks', { min: 0 }), make),
       field('Their stacks (bb)', area, 'the pot of this hand counts for the two players'),
-      f.model === 'icm' && xs.length ? arg('equity.method', field('Computed', select([['auto', 'Automatic'], ['de', 'Exact (DE-ICM)'], ['hrc', 'As HRC']], f.mttMethod || 'auto', (v) => { f.mttMethod = v; save(); }, { label: 'Tournament ICM computed' }), 'as HRC: an approximation from 100 players elsewhere')) : null,
+      f.model === 'icm' && xs.length ? arg('equity.method', field('ICM method', select([['auto', 'Automatic'], ['de', 'Exact (DE-ICM)'], ['hrc', 'As HRC']], f.mttMethod || 'auto', (v) => { f.mttMethod = v; save(); }, { label: 'Tournament ICM computed' }), 'as HRC: an approximation from 100 players elsewhere')) : null,
       xs.length ? button('No other tables', () => { f.fieldStacks = ''; save(); redraw(); }, { kind: 'ghost sm' }) : null));
 }
