@@ -219,7 +219,7 @@ pub fn estimate_game(folded: usize, method: BunchingMethod, hands: [usize; 2], b
             groups: vec![folded],
             peak_bytes: 64 * 4 * (BINOM[N][4] + BINOM[N][3] + BINOM[N][2] + N) as u64,
             kept_bytes: 8 * (BINOM[N][4] + BINOM[N][3] + BINOM[N][2] + N + 1) as u64,
-            seconds: 0.4 * DEFAULT_SAMPLES as f64 / 1e6 * folded as f64 / 6.0,
+            seconds: 0.4 * auto_samples(method) as f64 / 1e6 * folded as f64 / 6.0,
         }
     } else {
         Bunching::estimate(folded, method, 3)

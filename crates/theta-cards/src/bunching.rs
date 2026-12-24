@@ -312,8 +312,17 @@ pub enum Counting {
     Sampled(u64),
 }
 
-/// Accepted deals of `Counting::Auto` beyond three folded players.
+/// Accepted deals of `Counting::Auto` beyond three folded players (the separable model).
 pub const DEFAULT_SAMPLES: u64 = 4_000_000;
+
+/// The same for `Marginal`, whose own error is larger: 500,000 deals cost a solved strategy at most 0.005 % of the pot against
+/// 16 M (results/bunching_default_2026-12-24, two rivers and two turns, six folded players) and count 8 times faster.
+pub const MARGINAL_SAMPLES: u64 = 500_000;
+
+/// The deals `Counting::Auto` counts for a method, beyond three folded players.
+pub fn auto_samples(method: BunchingMethod) -> u64 {
+    if method == BunchingMethod::Marginal { MARGINAL_SAMPLES } else { DEFAULT_SAMPLES }
+}
 
 /// Memory and time of `Bunching::new` (`Bunching::estimate`).
 #[derive(Clone, Debug)]
@@ -356,7 +365,7 @@ impl Bunching {
     /// `new` with a chosen way of counting the folded players' cards.
     pub fn build(folded: &[Range], board: &[Card], method: BunchingMethod, counting: Counting) -> Result<Bunching, String> {
         let counting = match counting {
-            Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(DEFAULT_SAMPLES),
+            Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(auto_samples(method)),
             Counting::Auto => Counting::Groups(3),
             c => c,
         };

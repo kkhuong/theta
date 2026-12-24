@@ -6,7 +6,7 @@
 //!
 //! Per spot and method: iterations, seconds in all and per iteration, the first solve on a flop apart (it counts the folded
 //! players' cards once per flop), peak tables and weights, exploitability, both EVs, how far their sum is from the pot, the
-//! EQR of both ranges, WHY's seconds at the root.
+//! EQR of both ranges, WHY's seconds at the root. CHECK_DEVICE=gpu_only solves on the GPU (default cpu).
 
 use serde_json::{json, Value};
 use std::time::Instant;
@@ -68,6 +68,7 @@ fn main() {
     let out = std::env::args().nth(1).expect("OUT.json");
     let only = std::env::args().nth(2).unwrap_or_default();
     theta_preflop::compat::set(theta_preflop::compat::Compat::Fixed);
+    let device = std::env::var("CHECK_DEVICE").unwrap_or("cpu".into());
     let mut rows = vec![];
     println!("| Spot | Iterations none / marginal | s per iteration | Counting once per flop, s | Exploitability % | OOP EV % pot | EV sum - pot, % pot | OOP EQR | WHY s |");
     println!("|---|---|---|---|---|---|---|---|---|");
@@ -75,7 +76,7 @@ fn main() {
         let run = |bunching: Value| {
             let mut a = json!({"board": s.board, "pot": s.pot * 100.0, "stack": s.stack * 100.0, "oop_range": s.oop, "ip_range": s.ip,
                 "bets": {"flop": {"bet": "33", "raise": "a"}, "turn": {"bet": "66", "raise": "a"}, "river": {"bet": "75", "raise": "a"}}, "cap": 3,
-                "accuracy": s.accuracy, "max_iterations": 3000, "device": "cpu", "cache": false, "handle": "check", "bunching": bunching});
+                "accuracy": s.accuracy, "max_iterations": 3000, "device": device, "cache": false, "handle": "check", "bunching": bunching});
             for (k, v) in s.extra.as_object().unwrap() {
                 a[k.as_str()] = v.clone();
             }
@@ -102,7 +103,7 @@ fn main() {
         let row = |r: &Value, node: &Value, why: f64| {
             json!({"iterations": r["run"]["iterations"], "seconds": n(&r["run"]["iterate_ms"]) / 1000.0, "elapsed_seconds": n(&r["run"]["elapsed_ms"]) / 1000.0, "exploitability_pct": r["exploitability_pct"],
                 "ev_oop_pct_pot": ev(r, "oop") / pot * 100.0, "ev_ip_pct_pot": ev(r, "ip") / pot * 100.0, "ev_sum_minus_pot_pct": sum(r), "eqr": {"oop": node["players"]["oop"]["values"]["eqr"], "ip": node["players"]["ip"]["values"]["eqr"]},
-                "why_seconds": why, "memory_mb": r["tree"]["memory_mb"], "bunching": r["run"]["bunching"], "estimate": r["run"]["estimate"]["bunching"]})
+                "why_seconds": why, "device": r["run"]["device"], "gpu_kernel": r["run"]["gpu_kernel"], "gpu_kernel_note": r["run"]["gpu_kernel_note"], "memory_mb": r["tree"]["memory_mb"], "bunching": r["run"]["bunching"], "estimate": r["run"]["estimate"]["bunching"]})
         };
         let (a, b) = (row(&off, &noff, woff), row(&on, &non, won));
         let per = |x: &Value| n(&x["seconds"]) / n(&x["iterations"]);

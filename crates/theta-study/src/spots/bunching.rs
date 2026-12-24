@@ -59,7 +59,7 @@ pub fn schema() -> Value {
                        ~1.13x the time per iteration, CPU and GPU, all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between \
                        the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, O(hands^2), river and turn roots, CPU and GPU; \
                        none: off. Multiway is always marginal."},
-            "counting": {"description": "\"auto\" (default: exact up to 3 folded players, 4 M sampled deals beyond), \"exact\" (exact groups of 3, \
+            "counting": {"description": "\"auto\" (default: exact up to 3 folded players, sampled deals beyond: 500,000 for marginal, 4 M for separable), \"exact\" (exact groups of 3, \
                          independent of each other), {\"groups\": 1..3} or {\"samples\": n}."}
         }
     })
@@ -182,6 +182,11 @@ pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> &'static str {
 pub fn of_a_save(spot: &mut Value) {
     if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut) {
         b.entry("method").or_insert(json!("separable"));
+        // Marginal counted 4 M deals then, 500,000 now: a save names its counting since ([`resolve`]).
+        if b["method"] == "marginal" && !b.contains_key("counting") {
+            let folded = b.get("folded").and_then(Value::as_array).map_or(usize::MAX, Vec::len);
+            b.insert("counting".into(), if folded > 3 { json!({"samples": theta_postflop::bunching::DEFAULT_SAMPLES}) } else { json!("auto") });
+        }
     }
 }
 
@@ -197,6 +202,9 @@ pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
         return Ok(());
     }
     v["method"] = json!(method_name(m));
+    if m == BunchingMethod::Marginal && v.get("counting").is_none() {
+        v["counting"] = json!("auto");
+    }
     if let Some(list) = v.get_mut("folded").and_then(Value::as_array_mut) {
         for f in list.iter_mut().filter(|f| f.get("range").is_some()) {
             crate::inputs::resolve_range(&mut f["range"]).map_err(|e| format!("bunching.folded: {e}"))?;
