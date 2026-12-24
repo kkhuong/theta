@@ -1430,8 +1430,8 @@ fn model_refusal(vm: &Value, requested: &str) -> Option<String> {
 /// - only where it can: a GPU here (Metal, or CubeCL off macOS), two flops or more, four cores or more, and the first
 ///   flop's estimate in f32 storage with both trees (the CPU's, and the GPU's full tree at 1.5x) inside 90 % of the
 ///   memory limit;
-/// - with a villain_model ([`model_refusal`] says which are not shared) both solves of a flop run on its worker's device, and the memory
-///   counts the model's locks and the GPU's copies of them;
+/// - with a villain_model ([`model_refusal`] says which are not shared) both solves of a flop run on its worker's
+///   device, and the memory counts the model's locks and the GPU's copies of them;
 /// - cores: the GPU worker's solve gets `THETA_BATCH_GPU_THREADS` (default 2: its host thread and its
 ///   exploitability checks), the CPU worker the rest;
 /// - memory: each worker's memory_mb is the limit less the other's tree.
@@ -1507,7 +1507,6 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     let mut locks_mb = Value::Null;
     if let Some(vm) = model {
         let player = crate::models::postflop::player_index(vm.get("player").and_then(Value::as_str).unwrap_or("ip"))?;
-        e.as_object_mut().map(|m| m.remove("estimate_only"));
         let locks = crate::spots::model_lock_bytes(&e, player)?;
         let gpu_locks = (locks.game + GPU_LOCK_LISTS * locks.gpu_list) as f64;
         cpu_need = full + locks.game as f64;
