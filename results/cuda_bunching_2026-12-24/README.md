@@ -55,7 +55,7 @@ structure**: none, postflop with the dead money in the pot. Machine: RTX 2000 Ad
 
 ## Not checked
 
-The final test on an RTX 4090 (the old failure gave the same 8.93487 on both cards); native Metal's own bunching test keeps its old
+Native Metal's own bunching test keeps its old
 form; the other tests that compare a turn's last iterate at a fixed iteration may hold for the same accidental reason.
 
 ## Reproduce
@@ -81,4 +81,10 @@ form; the other tests that compare a turn's last iterate at a fixed iteration ma
 - **Added**: `steps_agree` takes a new solver for every step, so what one solver carries between iterations was held only by the looser whole
   solves. Five iterations of one solver must now be five solvers of one iteration each, bit for bit.
 - **Corrected**: the tie does not always favour CUDA ("What happens", 2).
-- **Together with `theta-gpu-speed-1224`** (70ddbf3a): merges without conflicts and builds; the runs with that kernel are below.
+- **Together with `theta-gpu-speed-1224`** (70ddbf3a): merges without conflicts and builds; software Vulkan passes.
+- **RTX 4090** (driver 595.112.13; 45dd4f7b merged with `theta-gpu-speed-1224` 9fd15043e, main 6b9cdc1f1 included): the test passes, every step
+  within 7.6e-7 of the largest regret on the turn's low_memory, the solves at 320 iterations 0.05075 % (CPU) and 0.05091 % (CUDA) of the
+  pot: the figures of the RTX 2000 Ada run. All 52 CUDA tests of that merge pass (log: `raw/pod6_review_rtx4090/raw/tests_cuda.txt` in
+  `results/gpu_speed_2026-12-24` on that branch).
+
+**Verdict: READY** (45dd4f7b, which adds only tests and text to main's code; this section is the one change after it).
