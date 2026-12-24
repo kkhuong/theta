@@ -158,6 +158,30 @@ fn last_full_raise(first: i64, least: i64, raises: &[i64]) -> (i64, i64) {
     raises.iter().fold((first, least), |(level, full), &to| (level.max(to), full.max(to - level)))
 }
 
+/// The least raise of seat `a`, who has chips for one, after the actions `here` of the street; None: only call or fold. `tda`: by the TDA
+/// rules ([`last_full_raise`]), else by HRC's.
+fn least_raise(setup: &HandSetup, state: &BettingState, here: &[Action], a: usize, tda: bool) -> Option<i64> {
+    let raises: Vec<i64> = here.iter().filter(|x| x.kind == ActionKind::Raise).map(|x| x.amount).collect();
+    let blind = setup.top_blind();
+    let first = if state.street == 0 { blind } else { 0 };
+    let (least, may) = if tda {
+        let (level, full) = last_full_raise(first, blind, &raises);
+        let acted = here.iter().any(|x| x.player as usize == a);
+        (level + full, !acted || state.max_bet() - state.bets[a] >= full)
+    } else {
+        // HRC measures an all-in against the last full raise, and by when a player acted, not by what they face.
+        let (mut next, mut level, mut last_full) = (first + blind, first, 0);
+        for (i, act) in here.iter().enumerate() {
+            if act.kind == ActionKind::Raise && act.amount >= next {
+                (next, level, last_full) = (2 * act.amount - level, act.amount, i);
+            }
+        }
+        (next, !here[last_full..].iter().any(|x| x.player as usize == a))
+    };
+    // Without a raise so far, whoever acts again does so because a short big blind was completed.
+    (raises.is_empty() || may).then_some(least)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ActionKind {
     Fold,
@@ -442,27 +466,8 @@ impl<'a> Position<'a> {
             // bet, and offers a "raise" below it into opponents who are all shorter (behind a straddle).
             let callable = if state.compat.is_hrc() { max_bet != cap } else { cap > max_bet };
             if total > max_bet && callable && state.live_players() != 1 {
-                let raises: Vec<i64> = here.iter().filter(|x| x.kind == ActionKind::Raise).map(|x| x.amount).collect();
-                let blind = setup.top_blind();
-                let first = if state.street == 0 { blind } else { 0 };
-                let (least, may) = if state.compat.is_hrc() || !theta_runtime::rules::TDA_RAISES {
-                    // HRC measures an all-in against the last full raise, and by when a player acted, not by what they face.
-                    let (mut next, mut level, mut last_full) = (first + blind, first, 0);
-                    for (i, act) in here.iter().enumerate() {
-                        if act.kind == ActionKind::Raise && act.amount >= next {
-                            (next, level, last_full) = (2 * act.amount - level, act.amount, i);
-                        }
-                    }
-                    (next, !here[last_full..].iter().any(|x| x.player as usize == a))
-                } else {
-                    let (level, full) = last_full_raise(first, blind, &raises);
-                    let acted = here.iter().any(|x| x.player as usize == a);
-                    (level + full, !acted || max_bet - state.bets[a] >= full)
-                };
-                // Without a raise so far, whoever acts again does so because a short big blind was completed.
-                if raises.is_empty() || may {
-                    min_raise = least;
-                }
+                let tda = theta_runtime::rules::TDA_RAISES && !state.compat.is_hrc();
+                min_raise = least_raise(setup, &state, here, a, tda).unwrap_or(-1);
             }
         }
         Position { setup, state, actions, last_raise, street_start, actor, min_raise, max_raise }
@@ -527,7 +532,8 @@ impl<'a> Position<'a> {
 
     /// Follows an action recorded elsewhere (a saved tree, a hand history),
     /// dealing the streets in between, and checks that it is what the
-    /// player could do here.
+    /// player could do here. A raise may be one HRC's rule for short all-ins allows and the TDA's does not: files HRC wrote
+    /// have them.
     pub fn replay(&self, action: Action) -> Result<Position<'a>, String> {
         let mut pos = self.clone();
         while action.street > pos.state.street {
@@ -544,7 +550,7 @@ impl<'a> Position<'a> {
             ActionKind::Check if pos.can_check() => pos.check(),
             // A player with no chips left "calls" nothing, even where a check is free.
             ActionKind::Call => pos.call(),
-            ActionKind::Raise if pos.can_raise() => pos.raise_to(action.amount),
+            ActionKind::Raise if pos.may_have_raised() => pos.raise_as_given(action.amount),
             _ => return Err(format!("{action} is not possible after [{}]", format_path(&pos.actions))),
         };
         match next.actions.last() {
@@ -578,6 +584,37 @@ impl<'a> Position<'a> {
             self.state.stacks[a].min(to - self.state.bets[a])
         };
         self.apply(self.action(ActionKind::Call, amount, amount >= self.state.stacks[a]))
+    }
+
+    /// The same position with the least raise by HRC's rule for short all-ins.
+    fn by_hrc(&self) -> Position<'a> {
+        let mut pos = self.clone();
+        // As `build` asks: chips to raise with, and somebody to call them.
+        if let Some(a) = self.actor {
+            let (total, max_bet, cap) = (self.state.stacks[a] + self.state.bets[a], self.state.max_bet(), self.state.max_opponent_total(a));
+            if total > max_bet && cap > max_bet && self.state.live_players() != 1 {
+                pos.min_raise = least_raise(self.setup, &self.state, &self.actions[self.street_start..], a, false).unwrap_or(-1);
+            }
+        }
+        pos
+    }
+
+    /// Whether the player to act can raise by the TDA rules or by HRC's: for actions made elsewhere ([`Self::raise_as_given`]).
+    pub fn may_have_raised(&self) -> bool {
+        self.can_raise() || self.by_hrc().can_raise()
+    }
+
+    /// [`Self::raise_to`] for a raise that was made elsewhere (a saved tree, a line somebody played): one that HRC's rule for
+    /// short all-ins allows stays as it is, where the TDA's rule would lift it to the least raise or not have it. Trees are
+    /// built by [`Self::raise_to`] alone.
+    pub fn raise_as_given(&self, total: i64) -> Position<'a> {
+        let hrc = self.by_hrc();
+        // A size neither rule allows is moved into the TDA's range.
+        if hrc.can_raise() && (!self.can_raise() || (hrc.min_raise..self.min_raise).contains(&total)) {
+            hrc.raise_to(total)
+        } else {
+            self.raise_to(total)
+        }
     }
 
     /// Raises to `total`, clamped to the legal range.
@@ -909,6 +946,31 @@ mod tests {
             let now = if actor == 0 { pos.fold() } else { pos.fold().call() };
             assert_eq!((now.actor, now.can_raise()), (Some(actor), false));
         }
+    }
+
+    /// Actions made elsewhere stand when HRC's rule allows them: a re-raise against less than a full raise, and HRC's least raise over
+    /// a short all-in. What theta offers itself is by the TDA alone, before and after.
+    #[test]
+    fn raises_made_by_hrcs_rule_are_replayed_as_they_are() {
+        let raise = |player: u8, amount: i64| Action { street: 0, player, kind: ActionKind::Raise, amount, all_in: false };
+        let setup = HandSetup::new(vec![500_000, 25_000, 500_000, 32_000, 500_000], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+        let btn = Position::new(&setup).raise_to(20_000).raise_to(25_000).call().raise_to(32_000).fold().call();
+        assert_eq!((btn.actor, btn.can_raise(), btn.may_have_raised()), (Some(2), false, true));
+        let hj = btn.replay(raise(2, 80_000)).unwrap();
+        assert_eq!((hj.actor, hj.state.bets[2], hj.min_raise), (Some(0), 80_000, 128_000), "from there on by the TDA");
+        // UTG all-in 1.5bb: HRC's least raise is to 2bb, the TDA's to 2.5bb.
+        let setup = HandSetup::new(vec![15_000, 500_000, 500_000, 500_000], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+        let pos = Position::new(&setup).raise_to(15_000);
+        assert_eq!(pos.min_raise, 25_000);
+        for (to, stands) in [(20_000, true), (22_500, true), (25_000, true), (40_000, true), (18_000, false)] {
+            assert_eq!(pos.replay(raise(1, to)).is_ok(), stands, "{to}");
+            assert_eq!(pos.raise_as_given(to).state.bets[1], if stands { to } else { 25_000 });
+        }
+        assert_eq!(pos.raise_to(20_000).state.bets[1], 25_000, "a tree's own size is lifted");
+        // Who called a full raise and is not raised again has nothing to re-raise by either rule.
+        let setup = HandSetup::new(vec![500_000, 500_000, 25_000, 500_000], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+        let pos = Position::new(&setup).raise_to(20_000).call().raise_to(25_000).fold();
+        assert!(!pos.may_have_raised() && pos.replay(raise(0, 60_000)).is_err());
     }
 
     /// The examples of the TDA's Illustration Addendum (2026 rules, version 1.1), blinds 50/100 unless said.

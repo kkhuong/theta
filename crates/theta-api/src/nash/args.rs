@@ -106,7 +106,7 @@ pub(super) fn combo_weights(text: &str) -> Result<Vec<f64>, String> {
 /// The actions before a postflop calculation, from text like `"R250, C"` or
 /// `"[R250, C150, X, X]"`: `F`, `X`, `C` and `R` with the total raised to, in
 /// chips, each by whoever is to act. Streets change by themselves, and so
-/// does the forced call of a player who is all-in.
+/// does the forced call of a player who is all-in. The line was played: a raise only HRC's rule for short all-ins allows stands.
 pub(super) fn start_actions(setup: &HandSetup, text: &str) -> Result<Vec<theta_preflop::betting::Action>, String> {
     use theta_preflop::betting::Position;
     let mut pos = Position::new(setup);
@@ -125,9 +125,9 @@ pub(super) fn start_actions(setup: &HandSetup, text: &str) -> Result<Vec<theta_p
             "F" => pos.fold(),
             "X" if pos.can_check() => pos.check(),
             "C" => pos.call(),
-            "R" if pos.can_raise() => {
+            "R" if pos.may_have_raised() => {
                 let chips: f64 = amount.parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or_else(|| format!("\"{token}\" needs the amount raised to"))?;
-                pos.raise_to(units(chips))
+                pos.raise_as_given(units(chips))
             }
             _ => return Err(format!("\"{token}\" is not possible after [{}]", format_path(&pos.actions).trim_matches(['[', ']']))),
         };

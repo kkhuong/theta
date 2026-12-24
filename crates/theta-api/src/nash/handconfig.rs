@@ -487,7 +487,7 @@ fn subtree_arguments(setup: &HandSetup, subtree: &Value) -> Result<Value, String
             Some("F") => pos.fold(),
             Some("X") if pos.can_check() => pos.check(),
             Some("C") => pos.call(),
-            Some("R") if pos.can_raise() => pos.raise_to(entry["amount"].as_i64().ok_or("a raise of the subtree's sequence has no amount")?),
+            Some("R") if pos.may_have_raised() => pos.raise_as_given(entry["amount"].as_i64().ok_or("a raise of the subtree's sequence has no amount")?),
             other => return Err(format!("the subtree's sequence has the action {other:?} where it is not possible")),
         };
         let done = pos.actions[before];
