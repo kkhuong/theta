@@ -1,0 +1,107 @@
+SAME mc 2p chipev none runouts 8 explore | gpu cubecl-mc    
+SAME mc 2p icm each runouts 16 pruned | gpu cubecl-mc    
+SAME mc 2p satellite bb_ante_first runouts 1 plain | gpu cubecl-mc    
+SAME mc 2p knockout bb_blind_first runouts 8 explore | gpu cubecl-mc    
+SAME mc 2p pko none runouts 16 pruned | gpu cubecl-mc    
+SAME mc 3p chipev each runouts 1 plain raises | gpu cubecl-mc    
+SAME mc 3p icm bb_ante_first runouts 8 explore raises | gpu cubecl-mc    
+SAME mc 3p satellite bb_blind_first runouts 16 pruned | gpu cubecl-mc    
+SAME mc 3p knockout none runouts 1 plain | gpu cubecl-mc    
+SAME mc 3p pko each runouts 8 explore | gpu cubecl-mc    
+SAME mc 4p chipev bb_ante_first runouts 16 pruned raises | gpu cubecl-mc    
+SAME mc 4p icm bb_blind_first runouts 1 plain raises | gpu cubecl-mc    
+SAME mc 4p satellite none runouts 8 explore | gpu cubecl-mc    
+SAME mc 4p knockout each runouts 16 pruned | gpu cubecl-mc    
+SAME mc 4p pko bb_ante_first runouts 1 plain | gpu cubecl-mc    
+SAME mc 5p chipev bb_blind_first runouts 8 explore raises | gpu cubecl-mc    
+SAME mc 5p icm none runouts 16 pruned raises | gpu cubecl-mc    
+SAME mc 5p satellite each runouts 1 plain | gpu cubecl-mc    
+SAME mc 5p knockout bb_ante_first runouts 8 explore | gpu cubecl-mc    
+SAME mc 5p pko bb_blind_first runouts 16 pruned | gpu cubecl-mc    
+SAME mc 6p chipev none runouts 1 plain | gpu cubecl-mc    
+SAME mc 6p icm each runouts 8 explore | gpu cubecl-mc    
+SAME mc 6p satellite bb_ante_first runouts 16 pruned | gpu cubecl-mc    
+SAME mc 6p knockout bb_blind_first runouts 1 plain | gpu cubecl-mc    
+SAME mc 6p pko none runouts 8 explore | gpu cubecl-mc    
+SAME mc 7p chipev each runouts 16 pruned | gpu cubecl-mc    
+SAME mc 7p icm bb_ante_first runouts 1 plain | gpu cubecl-mc    
+SAME mc 7p satellite bb_blind_first runouts 8 explore | gpu cubecl-mc    
+SAME mc 7p knockout none runouts 16 pruned | gpu cubecl-mc    
+SAME mc 7p pko each runouts 1 plain | gpu cubecl-mc    
+SAME mc 8p chipev bb_ante_first runouts 8 explore | gpu cubecl-mc    
+SAME mc 8p icm bb_blind_first runouts 16 pruned | gpu cubecl-mc    
+SAME mc 8p satellite none runouts 1 plain | gpu cubecl-mc    
+SAME mc 8p knockout each runouts 8 explore | gpu cubecl-mc    
+SAME mc 8p pko bb_ante_first runouts 16 pruned | gpu cubecl-mc    
+SAME mc 9p chipev bb_blind_first runouts 1 plain | gpu cubecl-mc    
+SAME mc 9p icm none runouts 8 explore | gpu cubecl-mc    
+SAME mc 9p satellite each runouts 16 pruned | gpu cubecl-mc    
+SAME mc 9p knockout bb_ante_first runouts 1 plain | gpu cubecl-mc    
+SAME mc 9p pko bb_blind_first runouts 8 explore | gpu cubecl-mc    
+SAME fgs 2p depth 1 icm none | cpu None 0 3  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 1 satellite each | cpu None 0 3  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 1 knockout bb_ante_first | cpu None 0 3  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 1 pko bb_blind_first | cpu None 0 3  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 3 icm each | cpu None 0 43  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 3 satellite bb_ante_first | cpu None 0 42  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 3 knockout bb_blind_first | cpu None 0 42  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 3 pko none | cpu None 0 35  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 5 icm bb_ante_first | cpu None 0 154  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 5 satellite bb_blind_first | cpu None 0 154  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 5 knockout none | cpu None 0 125  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 5 pko each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 104 155  
+SAME fgs 2p depth 7 icm bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 134 154  
+SAME fgs 2p depth 7 satellite none | cpu None 0 256  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 2p depth 7 knockout each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 1138 155  
+SAME fgs 2p depth 7 pko bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 198 251  
+SAME fgs 3p depth 1 icm none | cpu None 0 12  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 3p depth 1 satellite each | cpu None 0 12  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 3p depth 1 knockout bb_ante_first | cpu None 0 12  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 3p depth 1 pko bb_blind_first | cpu None 0 12  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 3p depth 3 icm each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 335 134  
+SAME fgs 3p depth 3 satellite bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 270 118  
+SAME fgs 3p depth 3 knockout bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 270 118  
+SAME fgs 3p depth 3 pko none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 292 126  
+SAME fgs 3p depth 4 icm bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 1419 119  
+SAME fgs 3p depth 4 satellite bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 1422 119  
+SAME fgs 3p depth 4 knockout none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 1232 112  
+SAME fgs 3p depth 4 pko each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 2401 142  
+SAME fgs 4p depth 1 icm bb_blind_first | cpu None 0 32  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 4p depth 1 satellite none | cpu None 0 32  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 4p depth 1 knockout each | cpu None 0 32  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 4p depth 1 pko bb_ante_first | cpu None 0 32  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 4p depth 2 icm none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 270 84  
+SAME fgs 4p depth 2 satellite each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 283 85  
+SAME fgs 4p depth 2 knockout bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 274 82  
+SAME fgs 4p depth 2 pko bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 277 92  
+SAME fgs 4p depth 3 icm each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 3335 95  
+SAME fgs 4p depth 3 satellite bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 2736 142  
+SAME fgs 4p depth 3 knockout bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 2736 142  
+SAME fgs 4p depth 3 pko none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 3165 99  
+SAME fgs 5p depth 1 icm bb_ante_first | cpu None 0 65  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 5p depth 1 satellite bb_blind_first | cpu None 0 65  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 5p depth 1 knockout none | cpu None 0 65  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 5p depth 1 pko each | cpu None 0 65  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 5p depth 2 icm bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 1020 106  
+SAME fgs 5p depth 2 satellite none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 1006 108  
+SAME fgs 5p depth 2 knockout each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 1074 110  
+SAME fgs 5p depth 2 pko bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 1045 115  
+SAME fgs 6p depth 1 icm none | cpu None 0 115  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 6p depth 1 satellite each | cpu None 0 116  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 6p depth 1 knockout bb_ante_first | cpu None 0 116  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 6p depth 1 pko bb_blind_first | cpu None 0 116  solved on the CPU: no batch of future hands reached the 64 the GPU needs to pay
+SAME fgs 6p depth 2 icm each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 2972 153  
+SAME fgs 7p depth 1 icm bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 89 98  
+SAME fgs 7p depth 1 satellite bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 89 98  
+SAME fgs 7p depth 1 knockout none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 89 98  
+SAME fgs 7p depth 1 pko bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 91 98  
+SAME fgs 7p depth 2 pko bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 6779 148  
+SAME fgs 8p depth 1 icm none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 230 56  
+SAME fgs 8p depth 1 satellite each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 232 56  
+SAME fgs 8p depth 1 knockout bb_blind_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 230 56  
+SAME fgs 8p depth 1 pko none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 232 56  
+SAME fgs 9p depth 1 icm each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 417 0  
+SAME fgs 9p depth 1 satellite bb_ante_first | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 414 0  
+SAME fgs 9p depth 1 knockout none | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 414 0  
+SAME fgs 9p depth 1 pko each | gpu CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits) (F64) 417 0  
+106 cases, 0 bad, 274 s
