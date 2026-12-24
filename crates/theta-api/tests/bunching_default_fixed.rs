@@ -83,6 +83,38 @@ fn the_ranges_line_says_who_folded() {
     }
 }
 
+/// A saved tree without every spot (rare lines are not read): a line it has no spot at is not over by that. The seats that
+/// have not acted, or not answered the last raise, are named by nobody's folds; and a line nobody folds on says so.
+#[test]
+fn a_line_of_a_partial_tree_is_not_taken_for_closed() {
+    let file = small_tree();
+    let used = |file: &str, line: &str, oop: &str, ip: &str| {
+        let at = |actor: &str| json!({"gtow": {"file": file, "line": line, "actor": actor}});
+        let mut a = river();
+        (a["oop_range"], a["ip_range"]) = (at(oop), at(ip));
+        call("postflop_solve", a)["run"]["bunching"].clone()
+    };
+    // The SB calls: the BB still acts, but the file has no spot there.
+    let open = used(&file.path, "F-R2-C", "SB", "BTN");
+    assert_eq!(open["method"], "none", "{open}");
+    assert!(open["reason"].as_str().unwrap().contains("not known"), "{open}");
+    // The BB 3-bets and the opener's answer is missing.
+    let text = std::fs::read_to_string(&file.path).unwrap().replace("\"C\"", "\"R8\"");
+    let raised = tempfile_like::File::new("raised.json", &text);
+    assert_eq!(used(&raised.path, "F-R2-F-R8", "BB", "BTN")["method"], "none");
+    // Heads-up: nobody folded, which is known.
+    let mut two: Value = serde_json::from_str(&std::fs::read_to_string(&file.path).unwrap()).unwrap();
+    let mut nodes = serde_json::Map::new();
+    for (name, from, line) in [("SB open", "BTN open", ""), ("BB vs SB", "BB vs BTN", "R2")] {
+        let mut n = two["nodes"][from].clone();
+        (n["line"], n["actor"]) = (json!(line), json!(&name[..2]));
+        nodes.insert(name.into(), n);
+    }
+    two["nodes"] = Value::Object(nodes);
+    let two = tempfile_like::File::new("two.json", &two.to_string());
+    assert_eq!(used(&two.path, "R2-C", "BB", "SB"), json!({"method": "none", "reason": "nobody folded before the flop"}));
+}
+
 /// Two typed ranges: who folded is not known, no seats are guessed, and the report says so.
 #[test]
 fn two_typed_ranges_solve_without() {

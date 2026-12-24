@@ -41,8 +41,8 @@ pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
     // Nothing said of the folded players (at most a method): the ranges' line may name them.
     if spot.get("bunching").is_none_or(|b| b.is_null() || bunching::names_nobody(b)) {
         if let Some(mut b) = bunching::from_ranges(spot) {
-            for (k, v) in spot["bunching"].as_object().into_iter().flatten() {
-                b[k.as_str()] = v.clone();
+            if let Some(b) = b.as_object_mut() {
+                b.extend(spot["bunching"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())));
             }
             spot["bunching"] = b;
         }

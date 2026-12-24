@@ -103,7 +103,7 @@ fn range(v: &Value) -> Result<Range, String> {
 pub fn method(v: &Value) -> Result<Option<BunchingMethod>, String> {
     match v {
         Value::Null => Ok(None),
-        Value::String(s) if matches!(s.as_str(), "none" | "off") => Ok(None),
+        Value::String(s) if matches!(s.as_str(), "none" | "off" | NOBODY) => Ok(None),
         Value::Object(m) => match m.get("method") {
             None | Some(Value::Null) => Ok(Some(BunchingMethod::default())),
             Some(Value::String(s)) if s == "none" => Ok(None),
@@ -116,6 +116,9 @@ pub fn method(v: &Value) -> Result<Option<BunchingMethod>, String> {
 
 /// The ways to name the folded players.
 const SOURCES: [&str; 4] = ["folded", "default", "from_gtow", "from_preflop"];
+
+/// The `bunching` of a spot whose preflop line nobody folded on: off, with its own reason ([`why_none`]).
+pub const NOBODY: &str = "nobody folded";
 
 /// Whether a `bunching` object is on but names no folded players (a method alone).
 pub(crate) fn names_nobody(v: &Value) -> bool {
@@ -134,7 +137,8 @@ fn method_name(m: BunchingMethod) -> String {
 
 /// The `bunching` a spot without one is solved with, from its unresolved arguments: both ranges read from one saved GTO
 /// Wizard tree at one line, which ends the preflop betting with only these two left, so the line's folds are the folded
-/// players. None: who folded is not known. HRC mode and the Pio algorithms promise other programs' numbers: never.
+/// players ([`NOBODY`]: a heads-up line). None: who folded is not known. HRC mode and the Pio algorithms promise other
+/// programs' numbers: never.
 pub(crate) fn from_ranges(spot: &Value) -> Option<Value> {
     if theta_preflop::compat::hrc() || !matches!(spot["algorithm"].as_str(), None | Some("theta")) {
         return None;
@@ -150,26 +154,34 @@ pub(crate) fn from_ranges(spot: &Value) -> Option<Value> {
     }
     // The file's own errors are the ranges' to give.
     let tree = theta_library::gtow::Tree::load(&file).ok()?;
-    // The betting is over (nobody acts at the line), and everyone who acted on it but these two folded.
+    // The betting is over, and everyone but these two folded. A saved tree may lack spots (rare lines are not read), so a
+    // line without a spot does not say so by itself: every seat of the tree has acted on the line, and the two left have
+    // answered its last raise.
     if tree.spots.iter().any(|s| s.line == line) {
         return None;
     }
-    let folded: Vec<String> = tree.folded_on_line(&line).ok()?.into_iter().map(|f| f.0).collect();
     let codes: Vec<&str> = line.split('-').collect();
-    let mut left: Vec<&str> = (0..codes.len())
-        .filter_map(|k| tree.spots.iter().find(|s| s.line == codes[..k].join("-")).map(|s| s.actor.as_str()))
-        .filter(|a| !folded.iter().any(|f| f == a))
-        .collect();
-    left.sort_unstable();
-    left.dedup();
-    let mut two = [oop.as_str(), ip.as_str()];
-    two.sort_unstable();
-    (left == two && !folded.is_empty()).then(|| json!({"from_gtow": {"file": file, "line": line}}))
+    let actors: Vec<&str> = (0..codes.len())
+        .map(|k| tree.spots.iter().find(|s| s.line == codes[..k].join("-")).map(|s| s.actor.as_str()))
+        .collect::<Option<_>>()?;
+    let last = |who: &str| actors.iter().rposition(|a| *a == who);
+    if tree.spots.iter().any(|s| last(&s.actor).is_none()) {
+        return None;
+    }
+    let raise = codes.iter().rposition(|c| c.starts_with('R')).unwrap_or(0);
+    let in_pot = |who: &str| last(who).is_some_and(|k| codes[k] != "F" && k >= raise);
+    let folded = actors.iter().filter(|a| last(a).is_some_and(|k| codes[k] == "F")).count();
+    let others = tree.spots.iter().any(|s| s.actor != oop && s.actor != ip && last(&s.actor).is_some_and(|k| codes[k] != "F"));
+    if !in_pot(&oop) || !in_pot(&ip) || others {
+        return None;
+    }
+    Some(if folded == 0 { json!(NOBODY) } else { json!({"from_gtow": {"file": file, "line": line}}) })
 }
 
 /// Why a solve runs without bunching (`run.bunching`'s reason), from its resolved arguments.
 pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> &'static str {
     match bunching {
+        Some(b) if b == NOBODY => "nobody folded before the flop",
         Some(b) if !b.is_null() => "off (asked for)",
         _ if !theta_kernel => "Pio's algorithms do not model it",
         _ if theta_preflop::compat::hrc() => "HRC mode",
@@ -194,7 +206,9 @@ pub fn of_a_save(spot: &mut Value) {
 /// by the folded ranges they give, as `folded` with `read_from` for the note ([`crate::inputs`]), and writes the method.
 pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
     let Some(m) = method(v)? else {
-        *v = json!("none");
+        if v != NOBODY {
+            *v = json!("none");
+        }
         return Ok(());
     };
     if v.as_object_mut().and_then(|o| o.shift_remove("by_default")) == Some(json!(true)) && theta_preflop::compat::hrc() {
