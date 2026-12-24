@@ -79,6 +79,12 @@ jobs:
       - name: The CubeCL kernel against the CPU, node locks, and the router
         timeout-minutes: 40
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel gpu_lock_tests gpu_check subtree_plan gpu_fault_tests gpu_dead_rivers_tests --nocapture --test-threads 1
+      # Tournament payoffs, dead-card rivers, reduced suits, nodelocks and the storages on together (2026-12-24): each right
+      # alone can be wrong with another, without a git conflict. All of it needs a river deal, which WARP leaves out.
+      - name: Features together on the CubeCL kernel (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 15
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_feature_pairs --nocapture --test-threads 1
       # The answer of a suit-reduced CubeCL solve, written out on the full tree (turns: skipped on WARP).
       - name: Suit twins on the CubeCL kernel
         timeout-minutes: 15
@@ -109,10 +115,12 @@ jobs:
             '($c[0].game_value.oop - $g[0].game_value.oop | fabs) < 0.5 and ($c[0].exploitability_pct - $g[0].exploitability_pct | fabs) < 0.1'
           rm solve_cpu.json solve_gpu.json
       # What an answer says of the device may differ in a GPU build only as golden_api allows (results/gpu_build_goldens_2026-12-24).
-      - name: The API goldens in a GPU build (Linux)
+      # The same build: features of several branches together at the operations (reports under FGS on cpu, gpu and both), and the
+      # preflop Monte Carlo's device path.
+      - name: The API goldens and features together in a GPU build (Linux)
         if: runner.os == 'Linux'
-        timeout-minutes: 20
-        run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api
+        timeout-minutes: 25
+        run: cargo test --profile fast-test --locked -p theta-api --features gpu-cubecl --test golden_api --test feature_pairs --test preflop_mc_gpu
 
   # The preflop Monte Carlo kernel (theta-preflop `mc_gpu`, class `preflop.mc`, 2026-12-23): CubeCL on the software adapters
   # (its log equals the safe twin's entry for entry, whole runs equal the twin's and sit within the CPU engine's run-to-run
