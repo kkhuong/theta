@@ -386,7 +386,7 @@ fn fgs_needs_the_seating() {
         p.payoff.table(&end, &mut cache).unwrap()
     };
     assert_ne!(value([0, 1, 2]), value([2, 3, 4]), "fgs does not depend on the seating");
-    // Nor on how the blinds go on, until it is told: who posts the ante, and the button rule once the big blind busted.
+    // So do who posts the ante and, once the big blind (seat 4, all-in for his 40) busted, the button rule.
     let with = |key_: &str, v: Value| {
         let mut args = spot(fgs.clone(), [40.0, 100.0, 70.0], [R1, R2, R3]);
         seated(&mut args, [4, 1, 2]);
@@ -395,7 +395,7 @@ fn fgs_needs_the_seating() {
             "ante_type" => args["blinds"]["ante_type"] = v,
             _ => args[key_] = v,
         }
-        parse(&args).map(|p| p.payoff.table(&key([0.0, 40.0, 70.0], [false, false, true]), &mut Default::default()).unwrap())
+        parse(&args).map(|p| p.payoff.table(&key([40.0, 40.0, 0.0], [false, false, true]), &mut Default::default()).unwrap())
     };
     let plain = with("moving_button", Value::Null).ok().unwrap();
     assert_eq!(with("moving_button", json!(false)).ok().unwrap(), plain);

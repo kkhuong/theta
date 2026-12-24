@@ -104,7 +104,7 @@ fn operations_over_flops_take_the_seating() {
         .unwrap();
     for (op, more) in [
         ("postflop_report", json!({})),
-        ("postflop_best_size", json!({"sizes": [50]})),
+        ("postflop_best_size", json!({"sizes": [50, 100]})),
         ("postflop_patterns", json!({"level": "flop"})),
     ] {
         let args = |table: Value| {
