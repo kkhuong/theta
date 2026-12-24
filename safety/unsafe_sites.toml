@@ -157,7 +157,7 @@ sites = 7
 safety = "The module exists only in builds whose target has AVX for the whole program (`cfg(target_feature = \"avx\")`: x86-64-v3, native), so its instructions are always available. The conversions copy between types of the same size whose every bit pattern is a value ([f64; 4] and __m256d, [f32; 4] and __m128), after asserting K == 4; no pointers, no memory reads beyond the argument."
 safe_variant = "simd::v::arrays (feature checked-kernels selects it, and every target without AVX runs it): the same IEEE operation per lane on plain arrays"
 diff_test = ["vector_lanes_match_the_arrays", "lanes_give_the_single_bits", "river_phases_give_the_recursive_bits"]
-miri = "none: Miri runs the portable build, where the module is compiled out and the arrays run; there is no pointer in it"
+miri = ["vector_lanes_match_the_arrays"] # built with `-C target-feature=+avx` (scripts/unsafe-checks.sh does): the module is compiled out otherwise
 kani = "none: nothing to bound (no index, no pointer); the size of each conversion is asserted"
 asan = ["vector_lanes_match_the_arrays", "lanes_give_the_single_bits"]
 

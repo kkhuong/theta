@@ -67,13 +67,15 @@ run() { # label, command...
   echo "== $label: $*"
   if "$@"; then summary+=("PASS  $label"); else summary+=("FAIL  $label"); rc=1; fi
 }
-miri_run() { CARGO_TARGET_DIR="$TARGET/miri" MIRIFLAGS="${MIRIFLAGS:-}" cargo +nightly miri test "$@"; }
+# The run with `$cpu` (processor features, or empty) added to the build's flags.
+env_cpu() { CPU_FLAGS="${cpu:+-C target-feature=$cpu}" "$@"; }
+miri_run() { RUSTFLAGS="${RUSTFLAGS:-}${CPU_FLAGS:+ $CPU_FLAGS}" CARGO_TARGET_DIR="$TARGET/miri" MIRIFLAGS="${MIRIFLAGS:-}" cargo +nightly miri test "$@"; }
 # C dependencies (zstd, QuickJS, mimalloc) are built without ASan (cc-rs would add -fsanitize=address for the
 # system clang, whose ASan runtime does not match Rust's: undefined ___asan_version_mismatch_check_apple_clang_*):
 # the check is of theta's Rust code.
 asan_run() {
   local hv; hv=$(echo "$HOST" | tr '-' '_')
-  env CARGO_TARGET_DIR="$TARGET/asan" RUSTFLAGS="-Zsanitizer=address --cfg theta_asan" RUSTDOCFLAGS="-Zsanitizer=address" \
+  env CARGO_TARGET_DIR="$TARGET/asan" RUSTFLAGS="-Zsanitizer=address --cfg theta_asan${CPU_FLAGS:+ $CPU_FLAGS}" RUSTDOCFLAGS="-Zsanitizer=address" \
     "CFLAGS_$hv=-fno-sanitize=address" "CXXFLAGS_$hv=-fno-sanitize=address" \
     ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" cargo +nightly test --target "$HOST" "$@"
 }
@@ -156,7 +158,8 @@ if [ ${#files[@]} -eq 0 ]; then
   exit $rc
 fi
 
-# Each module's runs: crate | features | Miri test filters | ASan test filters (empty Miri: Miri cannot run it).
+# Each module's runs: crate | features | Miri test filters | ASan test filters (empty Miri: Miri cannot run it) |
+# processor features to build with (`-C target-feature`; empty: the target's own).
 declare -a todo=()
 for f in "${files[@]}"; do
   f=${f#theta/}
@@ -170,6 +173,10 @@ for f in "${files[@]}"; do
       # The subtree-major Metal kernel and its routing (gpu_kernel): macOS only, as gpu.rs.
       [ "$(uname -s)" = Darwin ] || { echo "skipping $f (Metal, macOS only)"; continue; }
       todo+=("theta-postflop|gpu||gpu_subtree:: gpu_kernel:: gpu_split::") ;;
+    crates/theta-postflop/src/simd.rs)
+      # The lanes' AVX module is compiled only into builds with AVX: a second run of its test, with it.
+      [ "$(uname -m)" != x86_64 ] || todo+=("theta-postflop||simd::tests::vector|simd::tests::vector river::tests::|+avx")
+      todo+=("theta-postflop||arena simd:: fast::tests::showdown fast::tests::sweep|arena simd:: fast::tests::showdown fast::tests::sweep fast::tests::terminals") ;;
     crates/theta-postflop/src/*)
       todo+=("theta-postflop||arena simd:: fast::tests::showdown fast::tests::sweep|arena simd:: fast::tests::showdown fast::tests::sweep fast::tests::terminals") ;;
     crates/theta-preflop/src/native/mapped.rs)
@@ -187,15 +194,15 @@ for f in "${files[@]}"; do
 done
 for spec in $(printf '%s\n' "${todo[@]}" | sort -u | tr ' ' '#'); do
   spec=${spec//#/ }
-  IFS='|' read -r crate feats mfilt afilt <<< "$spec"
+  IFS='|' read -r crate feats mfilt afilt cpu <<< "$spec"
   fargs=(); [ -n "$feats" ] && fargs=(--features "$feats")
   if [ $miri = 1 ] && [ -n "$mfilt" ]; then
     # shellcheck disable=SC2086
-    run "miri $crate ($mfilt)" miri_run -p "$crate" ${fargs[@]+"${fargs[@]}"} --lib -- $mfilt
+    run "miri $crate ($mfilt)${cpu:+ $cpu}" env_cpu miri_run -p "$crate" ${fargs[@]+"${fargs[@]}"} --lib -- $mfilt
   fi
   if [ $asan = 1 ] && [ -n "$afilt" ]; then
     # shellcheck disable=SC2086
-    run "asan $crate ($afilt)" asan_run -p "$crate" ${fargs[@]+"${fargs[@]}"} --lib -- --test-threads "$CARGO_BUILD_JOBS" $afilt
+    run "asan $crate ($afilt)${cpu:+ $cpu}" env_cpu asan_run -p "$crate" ${fargs[@]+"${fargs[@]}"} --lib -- --test-threads "$CARGO_BUILD_JOBS" $afilt
   fi
 done
 kani_pass "${files[@]}"
