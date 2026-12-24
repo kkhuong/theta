@@ -126,7 +126,7 @@ stays light. Settings: river Kh7d2c5s9h, pot 6bb, 97bb behind, AK,QQ,88 against 
   older text ("cannot come") for two folded players on AA with an ace on the board, which now says that the folded ranges cannot all be dealt; updated, it passes.
   The page smoke then: 16 failed checks on 6 pages, each an old wording the check looks for; `hands` passes.
 - With the review's second round (errors read later, ranges with a typo): the whole workspace again, 1,858 tests, 1,857 passed; the one failure was the golden of the
-  "AK-A8" nodelock. After that change and a running report's note on flops left out: every crate but theta-postflop, 1,448 of 1,448.
+  "AK-A8" nodelock. After that change and a running report's note on flops left out: the whole workspace once more, 1,858 of 1,858 (34 skipped).
 - `golden_*`: no recorded answer or error text changed by items 1 to 3. The merge of main re-recorded three goldens in its own commit.
 - The page smoke (`results/gui_merge_2026-12-16/smoke`): the same 22 failed checks on 8 pages with and without this branch (old wordings such as "Lock as is", and `hands`,
   which finds no hands here); the other pages pass.
