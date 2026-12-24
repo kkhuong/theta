@@ -1,5 +1,4 @@
-//! The Metal kernel against the safe twin and the CPU engine: the same suite as the CubeCL kernel's. **Never run where it
-//! was written** (no Mac): on a Mac, `THETA_GPU_TEST=1 cargo test -p theta-preflop --features gpu --lib mc_gpu::metal`
+//! The Metal kernel against the safe twin and the CPU engine: the same suite as the CubeCL kernel's. On a Mac, `THETA_GPU_TEST=1 cargo test -p theta-preflop --features gpu --lib mc_gpu::metal`
 //! (results/preflop_mc_gpu_2026-12-23/README.md). A machine without a Metal device skips them unless `THETA_GPU_TEST=1`.
 
 use super::*;
