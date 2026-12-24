@@ -286,66 +286,14 @@ fn compact_suite<R: Runtime<Device: Default>>() {
     }
 }
 
-/// One iteration of the CPU and of CubeCL from the same state (the CPU's after `at` iterations), compared row by row:
-/// what a whole trajectory cannot show. Where two actions are worth exactly the same, one f32 step decides whether a hand
-/// mixes them or plays one, and the trajectories part for good (results/cuda_bunching_2026-12-24: CUDA fuses
-/// multiply-adds, the CPU does not). From one state such a tie moves the regrets by a rounding step only. The second
-/// traverser of the iteration already answers the first one's new strategy, so a tie of the first may move it: its rows
-/// are held to the bar only where the first's strategies agree. Returns how many states had both traversers compared.
+/// [`crate::gpu_step_check::steps_agree`] with CubeCL's kernel on runtime `R`.
 fn steps_agree<R: Runtime<Device: Default>>(name: &str, game: impl Fn() -> Game, at: &[u32], bar: f32) -> usize {
-    fn rows<'a>(n: &'a Node, p: usize, out: &mut Vec<(&'a [f32], usize)>) {
-        match n {
-            Node::Action(a) => {
-                if a.player == p {
-                    out.push((&a.regrets, a.actions.len()));
-                }
-                a.children.iter().for_each(|c| rows(c, p, out));
-            }
-            Node::Chance(c) => c.children().iter().for_each(|c| rows(c, p, out)),
-            _ => {}
-        }
-    }
-    let mut both = 0;
-    let mut cpu = game();
-    let mut t = 0;
-    for &n in at {
-        while t < n {
-            cpu.iterate();
-            t += 1;
-        }
-        let mut g = game();
-        (0..n).for_each(|_| g.iterate());
-        let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+    let step = |g: &mut Game| {
+        let mut s = CubeclSolver::new(client::<R>(), g).unwrap();
         s.iterate(1).unwrap();
-        s.finish(&mut g).unwrap();
-        cpu.iterate();
-        t += 1;
-        let mut same_play = true;
-        for p in 0..2 {
-            let (mut a, mut b) = (vec![], vec![]);
-            rows(&cpu.root, p, &mut a);
-            rows(&g.root, p, &mut b);
-            let scale = a.iter().flat_map(|r| r.0).fold(0.0f32, |m, x| m.max(x.abs()));
-            let gap = a.iter().zip(&b).flat_map(|(x, y)| x.0.iter().zip(y.0)).fold(0.0f32, |m, (x, y)| m.max((x - y).abs())) / scale;
-            let mut flips = 0;
-            for (x, y) in a.iter().zip(&b) {
-                let hands = x.0.len() / x.1;
-                for h in 0..hands {
-                    let sum = |r: &[f32]| (0..x.1).map(|k| r[k * hands + h].max(0.0)).sum::<f32>();
-                    let (u, v) = (sum(x.0), sum(y.0));
-                    let play = |r: &[f32], s: f32, k: usize| if s > 0.0 { r[k * hands + h].max(0.0) / s } else { 1.0 / x.1 as f32 };
-                    flips += usize::from((0..x.1).any(|k| (play(x.0, u, k) - play(y.0, v, k)).abs() > 0.01));
-                }
-            }
-            eprintln!("step {name} it {n} player {p}: largest regret gap {gap:.1e} of the largest regret {scale:.0}, {flips} hands play otherwise");
-            if p == 0 || same_play {
-                assert!(gap < bar, "{name}: iteration {} player {p}: regrets {gap} of the largest apart", n + 1);
-                both += p;
-            }
-            same_play &= flips == 0;
-        }
-    }
-    both
+        s.finish(g).unwrap();
+    };
+    crate::gpu_step_check::steps_agree(name, game, step, at, bar)
 }
 
 /// Exact bunching on CubeCL agrees with the CPU kernel (the breadth-first Metal kernel's bars,
