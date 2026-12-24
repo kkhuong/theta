@@ -466,6 +466,9 @@ fn starts() {
     }
 }
 
+/// A menu of `wide`: its name, bets, raises, raise cap and OOP's donk bet.
+type Menu = (&'static str, &'static [f64], &'static [f64], u32, Option<f64>);
+
 /// A spot of `wide` (module docs). Every named flop is as likely; the turn card is random.
 fn drawn(turn: bool, seed: u64) -> (String, Game, f64) {
     let mut r = Rng(seed.wrapping_mul(if turn { 0x9FB2_1C65_1E98_DF25 } else { 0xC2B2_AE3D_27D4_EB4F }));
@@ -502,7 +505,7 @@ fn drawn(turn: bool, seed: u64) -> (String, Game, f64) {
     let spr = [0.5, 1.0, 2.0, 4.0, 8.0, 15.0][r.below(6)];
     let wide = style.contains("wide");
     // Bets, raises, cap, OOP's donk bets. Wide or deep flops take the small menus: a spot stays in a minute or two.
-    let menus: [(&str, &[f64], &[f64], u32, Option<f64>); 5] = [
+    let menus: [Menu; 5] = [
         ("75", &[75.0], &[], 2, None),
         ("33 75", &[33.0, 75.0], &[], 2, None),
         ("50, donk 33", &[50.0], &[], 2, Some(33.0)),
