@@ -23,7 +23,10 @@ use theta_postflop::Game;
 use theta_study::models::postflop::fit;
 
 fn env(name: &str, default: f64) -> f64 {
-    std::env::var(name).ok().and_then(|x| x.parse().ok()).unwrap_or(default)
+    std::env::var(name)
+        .ok()
+        .and_then(|x| x.parse().ok())
+        .unwrap_or(default)
 }
 
 fn game(c: &Value, plus: bool) -> Game {
@@ -35,11 +38,31 @@ fn game(c: &Value, plus: bool) -> Game {
         cap: s["cap"].as_u64().unwrap() as u32 as _,
         ..Default::default()
     };
-    cfg.sizes.iter_mut().flatten().for_each(|x| *x = StreetSizes { bet: vec![75.0], raise: vec![], reraise: vec![], donk: None, allin: true });
+    cfg.sizes.iter_mut().flatten().for_each(|x| {
+        *x = StreetSizes {
+            bet: vec![75.0],
+            raise: vec![],
+            reraise: vec![],
+            donk: None,
+            allin: true,
+        }
+    });
     let r = |k: &str| Range::parse(s[k].as_str().unwrap()).unwrap();
-    let mut g = Game::with_options(cfg, [&r("oop_range"), &r("ip_range")], BuildOptions { compressed: false, isomorphic: true }).unwrap();
+    let mut g = Game::with_options(
+        cfg,
+        [&r("oop_range"), &r("ip_range")],
+        BuildOptions {
+            compressed: false,
+            isomorphic: true,
+        },
+    )
+    .unwrap();
     if plus {
-        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+        g.set_kernel_options(KernelOptions {
+            variant: CfrVariant::DcfrPlus,
+            prune: None,
+            last_iterate: false,
+        });
     }
     g
 }
@@ -66,16 +89,45 @@ enum Repair {
 /// A size at a decision: % of the pot, how often the range takes it in the solve, its share of the fitted bets.
 type Size = (f64, f64, f64);
 
+/// A decision: path, board cards, the player's reach, its sizes.
+type Seen = (String, usize, f64, Vec<Size>);
+
 /// The fit of a decision nobody has bet at on this street (as `kind_of`) to `told`, and its sizes where there is a choice.
-fn fitted(n: &ModelNode, avg: &[f32], reach: &[f32], told: f64, repair: Repair) -> Option<(Vec<f32>, Vec<Size>)> {
-    if n.line.iter().any(|x| x.2 == n.board_len && x.1.starts_with('b')) {
+fn fitted(
+    n: &ModelNode,
+    avg: &[f32],
+    reach: &[f32],
+    told: f64,
+    repair: Repair,
+) -> Option<(Vec<f32>, Vec<Size>)> {
+    if n.line
+        .iter()
+        .any(|x| x.2 == n.board_len && x.1.starts_with('b'))
+    {
         return None;
     }
     let nh = reach.len();
-    let groups: Vec<u8> = n.tokens.iter().map(|t| if t == "f" { 2 } else if t == "c" { 1 } else { 0 }).collect();
+    let groups: Vec<u8> = n
+        .tokens
+        .iter()
+        .map(|t| {
+            if t == "f" {
+                2
+            } else if t == "c" {
+                1
+            } else {
+                0
+            }
+        })
+        .collect();
     let bets: Vec<usize> = (0..groups.len()).filter(|&i| groups[i] == 0).collect();
     let total: f64 = reach.iter().map(|&x| x as f64).sum();
-    let share = |rows: &[f32], i: usize| (0..nh).map(|h| reach[h] as f64 * rows[i * nh + h] as f64).sum::<f64>() / total.max(1e-12);
+    let share = |rows: &[f32], i: usize| {
+        (0..nh)
+            .map(|h| reach[h] as f64 * rows[i * nh + h] as f64)
+            .sum::<f64>()
+            / total.max(1e-12)
+    };
     let solved: Vec<f64> = bets.iter().map(|&i| share(avg, i)).collect();
     let now: f64 = solved.iter().sum();
     let mut rows = fit(avg, reach, nh, &groups, Some(told), None, None);
@@ -86,7 +138,9 @@ fn fitted(n: &ModelNode, avg: &[f32], reach: &[f32], told: f64, repair: Repair) 
         Repair::None => {}
         Repair::OneSize(thin) => {
             if solved.iter().any(|&x| x < thin) {
-                let most = (0..bets.len()).max_by(|&a, &b| solved[a].total_cmp(&solved[b]).then(b.cmp(&a))).unwrap();
+                let most = (0..bets.len())
+                    .max_by(|&a, &b| solved[a].total_cmp(&solved[b]).then(b.cmp(&a)))
+                    .unwrap();
                 rows = fit(avg, reach, nh, &groups, Some(told), None, Some(bets[most]));
             }
         }
@@ -96,7 +150,12 @@ fn fitted(n: &ModelNode, avg: &[f32], reach: &[f32], told: f64, repair: Repair) 
                 if own < 0.01 {
                     let all: f32 = bets.iter().map(|&i| rows[i * nh + h]).sum();
                     for (k, &i) in bets.iter().enumerate() {
-                        rows[i * nh + h] = all * if now > 0.0 { solved[k] / now } else { (k == 0) as u8 as f64 } as f32;
+                        rows[i * nh + h] = all
+                            * if now > 0.0 {
+                                solved[k] / now
+                            } else {
+                                (k == 0) as u8 as f64
+                            } as f32;
                     }
                 }
             }
@@ -104,47 +163,111 @@ fn fitted(n: &ModelNode, avg: &[f32], reach: &[f32], told: f64, repair: Repair) 
     }
     let base = n.pot + n.invested[0] + n.invested[1];
     let all: f64 = bets.iter().map(|&i| share(&rows, i)).sum();
-    let sizes = bets.iter().enumerate().map(|(k, &i)| ((n.tokens[i][1..].parse::<f64>().unwrap() - n.invested[n.player]) / base * 100.0, solved[k], share(&rows, i) / all)).collect();
+    let sizes = bets
+        .iter()
+        .enumerate()
+        .map(|(k, &i)| {
+            (
+                (n.tokens[i][1..].parse::<f64>().unwrap() - n.invested[n.player]) / base * 100.0,
+                solved[k],
+                share(&rows, i) / all,
+            )
+        })
+        .collect();
     Some((rows, sizes))
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&args[0]).unwrap()).unwrap();
-    let mut out = std::io::BufWriter::new(std::fs::OpenOptions::new().create(true).append(true).open(&args[1]).unwrap());
-    let (loose, tight, told, thin) = (env("LOOSE", 0.3), env("TIGHT", 0.1), env("TOLD", 0.6), env("THIN", 0.01));
-    for c in cases.iter().filter(|c| args[2..].iter().any(|a| c["id"] == a.as_str())) {
+    let cases: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(&args[0]).unwrap()).unwrap();
+    let mut out = std::io::BufWriter::new(
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&args[1])
+            .unwrap(),
+    );
+    let (loose, tight, told, thin) = (
+        env("LOOSE", 0.3),
+        env("TIGHT", 0.1),
+        env("TOLD", 0.6),
+        env("THIN", 0.01),
+    );
+    for c in cases
+        .iter()
+        .filter(|c| args[2..].iter().any(|a| c["id"] == a.as_str()))
+    {
         let id = c["id"].as_str().unwrap();
         let p = usize::from(c["player"] != "oop");
-        let mut seen: Vec<Vec<(String, usize, f64, Vec<Size>)>> = vec![];
+        let mut seen: Vec<Vec<Seen>> = vec![];
         let mut evs = vec![];
         for (pct, plus) in [(loose, false), (tight, true)] {
             let mut g = game(c, plus);
             solve(&mut g, pct, 3000);
             let mut file = vec![];
-            theta_postflop::save::save(&g, "{}", std::io::Cursor::new(&mut file), Default::default()).unwrap();
+            theta_postflop::save::save(
+                &g,
+                "{}",
+                std::io::Cursor::new(&mut file),
+                Default::default(),
+            )
+            .unwrap();
             let range: f64 = g.t.weights[p].iter().map(|&x| x as f64).sum();
             let look = |n: &ModelNode, avg: &[f32], reach: &[f32]| {
-                let sizes = fitted(n, avg, reach, told, Repair::None).map(|x| x.1).unwrap_or_default();
-                (None, (!sizes.is_empty()).then(|| (n.path.to_string(), n.board_len, reach.iter().map(|&x| x as f64).sum::<f64>() / range, sizes)))
+                let sizes = fitted(n, avg, reach, told, Repair::None)
+                    .map(|x| x.1)
+                    .unwrap_or_default();
+                (
+                    None,
+                    (!sizes.is_empty()).then(|| {
+                        (
+                            n.path.to_string(),
+                            n.board_len,
+                            reach.iter().map(|&x| x as f64).sum::<f64>() / range,
+                            sizes,
+                        )
+                    }),
+                )
             };
-            seen.push(g.lock_player_with(p, &|_| false, &look).unwrap().notes.into_iter().flatten().collect());
+            seen.push(
+                g.lock_player_with(p, &|_| false, &look)
+                    .unwrap()
+                    .notes
+                    .into_iter()
+                    .flatten()
+                    .collect(),
+            );
             drop(g);
             for repair in [Repair::None, Repair::OneSize(thin), Repair::RangeMix] {
                 let mut m = game(c, plus);
                 theta_postflop::save::install(&mut m, &mut std::io::Cursor::new(&file)).unwrap();
-                m.lock_player_with(p, &|_| false, &|n, avg, reach| (fitted(n, avg, reach, told, repair).map(|x| x.0), ())).unwrap();
+                m.lock_player_with(p, &|_| false, &|n, avg, reach| {
+                    (fitted(n, avg, reach, told, repair).map(|x| x.0), ())
+                })
+                .unwrap();
                 m.restart_cold_hero(1 - p).unwrap();
                 let left = solve(&mut m, 0.15, 3000);
-                evs.push(format!("{:.2} ({left:.2})", m.ev_fast()[1 - p] / m.cfg.pot * 100.0));
+                evs.push(format!(
+                    "{:.2} ({left:.2})",
+                    m.ev_fast()[1 - p] / m.cfg.pot * 100.0
+                ));
             }
         }
-        let far: std::collections::HashMap<&str, _> = seen[1].iter().map(|s| (s.0.as_str(), &s.3)).collect();
+        let far: std::collections::HashMap<&str, _> =
+            seen[1].iter().map(|s| (s.0.as_str(), &s.3)).collect();
         for (path, cards, reach, sizes) in &seen[0] {
             // A decision the other solve bets more often than told is not scaled up there.
-            let Some(f) = far.get(path.as_str()) else { continue };
+            let Some(f) = far.get(path.as_str()) else {
+                continue;
+            };
             for (a, b) in sizes.iter().zip(f.iter()) {
-                writeln!(out, "{id}\t{path}\t{cards}\t{reach:.5}\t{:.0}\t{:.7}\t{:.7}\t{:.5}\t{:.5}", a.0, a.1, b.1, a.2, b.2).unwrap();
+                writeln!(
+                    out,
+                    "{id}\t{path}\t{cards}\t{reach:.5}\t{:.0}\t{:.7}\t{:.7}\t{:.5}\t{:.5}",
+                    a.0, a.1, b.1, a.2, b.2
+                )
+                .unwrap();
             }
         }
         // DCFR as built, one size, range's mix; DCFR+ the same.

@@ -25,8 +25,19 @@ fn child() {
     let a: Value = serde_json::from_str(&a).unwrap();
     let r = theta_api::call("postflop_report", &a).unwrap().json;
     let status = std::fs::read_to_string("/proc/self/status").unwrap();
-    let kb: f64 = status.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap().trim().trim_end_matches(" kB").parse().unwrap();
-    println!("\nPEAK {} {}", r["flops"][0]["storage"].as_str().unwrap(), kb * 1024.0 / 1e6);
+    let kb: f64 = status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmHWM:"))
+        .unwrap()
+        .trim()
+        .trim_end_matches(" kB")
+        .parse()
+        .unwrap();
+    println!(
+        "\nPEAK {} {}",
+        r["flops"][0]["storage"].as_str().unwrap(),
+        kb * 1024.0 / 1e6
+    );
 }
 
 /// The report's storage and the peak memory of a process that solves only it, MB. (The estimate with Linux's own overhead, which
@@ -39,7 +50,10 @@ fn solved_alone(a: &Value) -> (String, f64) {
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string();
-    let line = text.lines().find_map(|l| l.strip_prefix("PEAK ")).unwrap_or_else(|| panic!("{text}{}", String::from_utf8_lossy(&out.stderr)));
+    let line = text
+        .lines()
+        .find_map(|l| l.strip_prefix("PEAK "))
+        .unwrap_or_else(|| panic!("{text}{}", String::from_utf8_lossy(&out.stderr)));
     let (storage, mb) = line.split_once(' ').unwrap();
     (storage.to_string(), mb.parse().unwrap())
 }
@@ -50,7 +64,11 @@ fn plan(a: &Value) -> f64 {
     a["estimate_only"] = json!(true);
     let e = theta_api::call("postflop_report", &a).unwrap().json["estimate"].clone();
     let threads = e["threads"].as_u64().unwrap() as usize;
-    let os = theta_postflop::estimate::os_overhead(theta_postflop::estimate::Platform::Linux, threads, true);
+    let os = theta_postflop::estimate::os_overhead(
+        theta_postflop::estimate::Platform::Linux,
+        threads,
+        true,
+    );
     (e["memory_bytes"].as_u64().unwrap() + os) as f64 / 1e6
 }
 
@@ -66,9 +84,15 @@ fn stays_inside(storage: &str, flops: &[&str], trust: Option<f64>) {
         let (used, peak) = solved_alone(&a);
         println!("{flop} {storage} {trust:?}: planned {mb:.0} MB, took {peak:.0} MB");
         assert_eq!(used, storage);
-        assert!(peak <= mb, "{flop} {storage}: planned {mb:.0} MB, took {peak:.0} MB");
+        assert!(
+            peak <= mb,
+            "{flop} {storage}: planned {mb:.0} MB, took {peak:.0} MB"
+        );
         // A plan far over the peak would refuse reports that fit.
-        assert!(peak > 0.7 * mb, "{flop} {storage}: planned {mb:.0} MB, took {peak:.0} MB");
+        assert!(
+            peak > 0.7 * mb,
+            "{flop} {storage}: planned {mb:.0} MB, took {peak:.0} MB"
+        );
     }
 }
 
@@ -102,9 +126,15 @@ fn a_limit_only_the_bare_tree_meets() {
     let limit = (with + plan(&bare)) / 2.0;
     let mut refused = a.clone();
     // The test process's own estimate leaves Linux's overhead out: a limit in its terms.
-    let os = theta_postflop::estimate::os_overhead(theta_postflop::estimate::Platform::Linux, 2, true) as f64 / 1e6;
+    let os =
+        theta_postflop::estimate::os_overhead(theta_postflop::estimate::Platform::Linux, 2, true)
+            as f64
+            / 1e6;
     refused["spot"]["memory_mb"] = json!(limit - os);
-    let e = theta_api::call("postflop_report", &refused).map(|o| o.json).unwrap_err().to_string();
+    let e = theta_api::call("postflop_report", &refused)
+        .map(|o| o.json)
+        .unwrap_err()
+        .to_string();
     assert!(e.contains("more than the memory limit"), "{e}");
     let mut auto = a;
     (auto["spot"]["storage"], auto["spot"]["memory_mb"]) = (json!("auto"), json!(limit));
