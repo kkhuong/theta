@@ -1310,9 +1310,12 @@ pub fn report(args: &Value) -> Result<Output, String> {
             "exploitability_pct": r["exploitability_pct"], "iterations": r["iterations"],
             "seconds": round(flop_started.elapsed().as_secs_f64(), 1),
             "villain_model": r.get("villain_model").cloned().unwrap_or(Value::Null),
-            "device": r["run"]["device"],
+            "device": r["run"]["device"], "storage": r["run"]["estimate"]["storage"],
         });
         let mut row = row;
+        if with_model && keeps_last_strategy(&r["run"]["estimate"]) {
+            row["villain_model"]["fitted_to"] = json!("last strategy");
+        }
         // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of
         // a flop the cap stopped unsettled (with a villain model, its solve again must have settled too).
         if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
@@ -1383,6 +1386,13 @@ pub fn report(args: &Value) -> Result<Output, String> {
         out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
     }
     out["flops_asked"] = json!(n);
+    let mut by_storage = std::collections::BTreeMap::<&str, usize>::new();
+    rows.iter().filter_map(|r| r["storage"].as_str()).for_each(|s| *by_storage.entry(s).or_default() += 1);
+    out["flops_by_storage"] = json!(by_storage);
+    let last = rows.iter().filter(|r| r["villain_model"]["fitted_to"] == "last strategy").count();
+    if last > 0 {
+        out["storage_note"] = json!(format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len()));
+    }
     out["run_device"] = run_device;
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
     out["cancelled"] = json!(cancelled);
@@ -1441,6 +1451,11 @@ fn model_refusal(vm: &Value, requested: &str) -> Option<String> {
 
 fn partly_trusted(vm: &Value) -> bool {
     vm.get("trust").and_then(Value::as_f64).is_some_and(|t| t < 1.0)
+}
+
+/// Whether a solve (its `estimate`) keeps only the last strategy, no average: compact and low_memory, not compact_avg.
+fn keeps_last_strategy(estimate: &Value) -> bool {
+    estimate["storage"] == "compact" || (estimate["storage"] == "f32" && estimate["low_memory"] == true)
 }
 
 /// What a report does with a flop's solve, for its automatic storage.
@@ -1750,6 +1765,13 @@ fn report_text(v: &Value) -> String {
     if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
         s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));
+    }
+    let kinds: Vec<String> = v["flops_by_storage"].as_object().into_iter().flatten().filter(|(k, _)| *k != "f32").map(|(k, n)| format!("{n} in {k}")).collect();
+    if !kinds.is_empty() {
+        s.push_str(&format!("  storage: {}\n", kinds.join(", ")));
+    }
+    if let Some(note) = v["storage_note"].as_str() {
+        s.push_str(&format!("  note: {note}\n"));
     }
     let line = |name: &str, x: &Value| -> String {
         let f = |k: &str, l: &[String]| -> String {

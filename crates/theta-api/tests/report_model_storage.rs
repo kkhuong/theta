@@ -79,6 +79,18 @@ fn a_report_against_a_model_that_does_not_fit_in_f32_is_solved_in_compact() {
         (run(&a).0.unwrap(), p.join().unwrap())
     });
     let (x, y) = (&against["flops"][0], &equilibrium["flops"][0]);
+    // The answer names the storage, and what compact does to a model; a plain report has no such note.
+    for (r, storage) in [(&against, "compact"), (&equilibrium, "16bit")] {
+        assert_eq!(r["flops"][0]["storage"], storage, "{r}");
+        assert_eq!(r["flops_by_storage"], json!({storage: 1}));
+        assert_eq!(
+            r["storage_note"].is_string(),
+            storage == "compact",
+            "{}",
+            r["storage_note"]
+        );
+    }
+    assert_eq!(x["villain_model"]["fitted_to"], "last strategy");
     let again = &x["villain_model"]["solved_again"];
     assert_eq!(again["exact_best_response"], false, "{again}");
     assert!(
@@ -123,6 +135,7 @@ fn a_storage_that_cannot_be_locked_is_refused_before_solving() {
             "trust below 1 needs",
         ),
         (args(json!({"algorithm": "pio_cfr"})), "theta's kernel"),
+        (with(json!({"model": "no such model"})), "no such model"),
         (with(json!({"player": "btn"})), "player \"btn\""),
         (with(json!({"aggressor": "btn"})), "aggressor \"btn\""),
         (
@@ -134,6 +147,24 @@ fn a_storage_that_cannot_be_locked_is_refused_before_solving() {
         let e = r.unwrap_err();
         assert!(e.contains(why), "{e}");
         assert_eq!(solves, 0, "refused after a solve had started: {e}");
+    }
+}
+
+/// The note is about the last strategy, not about compact: low_memory in f32 has it, plain f32 does not. Turned to text too.
+#[test]
+fn a_report_says_when_the_model_is_fitted_to_the_last_strategy() {
+    for (extra, noted) in [(json!({"low_memory": true}), true), (json!({}), false)] {
+        let mut a = args(extra);
+        (a["spot"]["accuracy"], a["spot"]["max_iterations"]) = (json!(0), json!(10));
+        let o = theta_api::call("postflop_report", &a).unwrap();
+        assert_eq!(o.json["flops_by_storage"], json!({"f32": 1}));
+        assert_eq!(
+            o.json["storage_note"].is_string(),
+            noted,
+            "{}",
+            o.json["storage_note"]
+        );
+        assert_eq!(o.text.contains("the last strategy"), noted, "{}", o.text);
     }
 }
 
