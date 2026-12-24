@@ -123,7 +123,7 @@ Substitute \eqref{eq:marg}. The factors $\rho(B)$ and $q_B(h)$ do not depend on 
 The sum is what the solver already computes, so its optimised sweep is reused as it is. Because $q_B$ changes with every turn and river,
 this is not the same as adjusting the two preflop ranges once. Table~\ref{tab:cost} compares the methods for $n$ hands per player.
 
-\begin{table}[H]
+\begin{table}[!htbp]
 \centering\small
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -143,7 +143,7 @@ Exact pairs & $n^2$ multiply-adds & $n^2$ numbers & 6\\
 Comparing frequencies says little, because a mixed strategy can move a lot at no cost. We measure what the approximation \emph{costs in chips}.
 
 \begin{enumerate}
-\item Solve the same spot three times: without bunching, with the marginal model and with the separable model, each until the exploitability (the average of what the two players could gain by a best response, checked every 10 iterations) is at most 0.2\,\% of the pot.
+\item Solve the same spot three times: without bunching, with the marginal model and with the separable model, each until the exploitability (the average of what the two players could gain by a best response, checked every 10 iterations) is at most 0.2\,\% of the pot (0.3\,\% for the second list below).
 \item Take the separable game as the reference. Fix one player's whole strategy, on every street and runout, to the strategy found by the cheaper
 solve, and let the other player respond as well as possible in the reference game.
 \item The loss is the increase in that best response over the one against the reference strategy:
@@ -154,13 +154,13 @@ solve, and let the other player respond as well as possible in the reference gam
 
 This is a worst case: it is what an opponent gains who knows the fixed strategy and answers it perfectly, not what is lost to an ordinary opponent.
 
-The reference strategy is itself only solved to 0.2\,\%, which leaves up to 0.4\,\% of the pot between the two players. A loss can therefore come out slightly negative, and losses of a few
+The reference strategy is itself only solved to 0.2\,\% (0.3\,\%), which leaves up to 0.4\,\% (0.6\,\%) of the pot between the two players. A loss can therefore come out slightly negative, and losses of a few
 hundredths of a per cent are well within the solving accuracy. They should be read as ``too small to resolve'', not as precise values.
 
 \paragraph{Spots.} A first list of \ASpots{} heads-up flops, chip EV, no ante, 100bb deep except one at 20bb: single-raised pots of the BTN, CO and U8 (first to act, 8-handed) against the BB, SB against BB, and pots where the BB 3-bets the BTN and is called. Each player may bet 33\,\% of the pot on the flop and 75\,\% on the turn and river, or go all-in on any street; raises are all-in. In every spot six players have folded. Their folding ranges come from solved 8-handed chip-EV
 preflop trees with a 1bb big-blind ante, which the pots here do not have. The live ranges are typical ones chosen for this study, and some are reused: the CO spot has the BB's range against a BTN
 open, and the 20bb spot has the 100bb live ranges. The solves behind Table~\ref{tab:main} ran on 16 virtual cores of an AMD EPYC~9654. Times are medians of three rounds of 12 iterations, with the methods interleaved.
-A second list adds \BSpots{} flops of the types the first one lacks, in the same BTN pots with the same bets and ranges. To save time these were solved to 0.3\,\% of the pot instead of 0.2\,\%, on 16 virtual cores of an
+A second list adds \BSpots{} more flops, to cover more board types, in the same BTN pots with the same bets and ranges. To save time these were solved to 0.3\,\% of the pot instead of 0.2\,\%, on 16 virtual cores of an
 AMD EPYC~9655.
 
 \section{Results}
@@ -180,7 +180,7 @@ AMD EPYC~9655.
 \label{fig:bars}
 \end{figure}
 
-\begin{table}[H]
+\begin{table}[!htbp]
 \centering\small
 \begin{tabular}{@{}llrrrrrr@{}}
 \toprule
@@ -207,10 +207,10 @@ the preparation, the medians are \AMargSolve{} times and \ASepSolve{} times; the
 
 \subsection{More board types}
 The second list covers three-broadway, connected, dry, low, two-tone, monotone, paired and three-of-a-kind flops (Table~\ref{tab:boards}). The picture is the same. Ignoring bunching costs \BNoneMin--\BNoneMax\,\% of the pot (mean \BNoneMean\,\%), most on
-low flops and least on high paired ones. The marginal method costs at most \BMargMax\,\% (mean \BMargMean\,\%), for \BMargTime{} times the time per iteration against \BSepTime{} for the separable model.
+low flops and, averaged over the two players of a single-raised pot, least on high paired ones. The marginal method costs at most \BMargMax\,\% (mean \BMargMean\,\%), for \BMargTime{} times the time per iteration (median) against \BSepTime{} for the separable model.
 No board type stood out as a bad case for the marginal method.
 
-\begin{table}[H]
+\begin{table}[!htbp]
 \centering\small
 \begin{tabular}{@{}llrrrrrr@{}}
 \toprule
@@ -234,7 +234,7 @@ simulation (Table~\ref{tab:rho}). With two or three folded players the folds can
 the bunching effect (20bb and 100bb ranges); the separable model misses under 1\,\%. With six folded players and sampled counting, the separable model's error is about 1\,\% of the effect, close to the
 simulation's own noise. The marginal model was run with six folded players only on the less accurate grouped counting, so its own error is not isolated there.
 
-\begin{table}[H]
+\begin{table}[!htbp]
 \centering\small
 \begin{tabular}{@{}lrrr@{}}
 \toprule
@@ -258,7 +258,7 @@ tables, and for six folded players our program builds them from two groups of th
 about six times that of the sampled separable weights. The separable strategy's loss of about 0.03\,\% of the pot in this game may come from that counting or simply from the solving accuracy; the data do not tell them apart. The table still shows that the marginal
 method stays within 0.08\,\% of the pot under a second, differently counted reference.
 
-\begin{table}[H]
+\begin{table}[!htbp]
 \centering\small
 \begin{tabular}{@{}llrr@{}}
 \toprule
@@ -287,7 +287,7 @@ other folding ranges have not been tested.
 \item \textbf{Mixed ante.} The folding ranges come from trees with a 1bb big-blind ante; the pots have none.
 \item \textbf{Worst-case losses.} All losses are against an opponent who answers perfectly. Against ordinary opponents they were not measured.
 \item \textbf{Reference.} Tables~\ref{tab:main} and~\ref{tab:boards} measure the marginal model against the separable one, not against the truth. No exact six-player count was available. The simulation test covers one flop and uniformly random live hands, not hands drawn from the ranges.
-\item \textbf{Totals.} The approximate weights of a street need not add up exactly to the weight of the street before, for the marginal and separable models alike, so the two players' values need not sum exactly to the pot. In Table~\ref{tab:main}'s games they fall up to 0.03\,\% of the pot short with the marginal model, and are within 0.005\,\% with the separable one.
+\item \textbf{Totals.} The approximate weights of a street need not add up exactly to the weight of the street before, for the marginal and separable models alike, so the two players' values need not sum exactly to the pot. In the games of Tables~\ref{tab:main} and~\ref{tab:boards} they fall up to 0.03\,\% of the pot short with the marginal model, and are within 0.01\,\% with the separable one.
 \item \textbf{Three or more live players.} The same idea gives one factor per live hand, and Theta uses it there, but the losses in this paper are for two players only.
 \item \textbf{Implementation.} In Theta the method runs on the CPU only at the time of writing. The separable model remains the default.
 \item \textbf{Novelty.} We arrived at this simplification while building Theta. We have not surveyed other solvers and do not claim that it is new.
@@ -307,6 +307,6 @@ resolve at the accuracy solvers are normally run at.
 \section{Reproducing the numbers}
 \sloppy The measuring program is \path{crates/theta-postflop/examples/bunching_value.rs} (command \texttt{methods}). The weights are in
 \path{crates/theta-cards/src/bunching.rs} and \path{crates/theta-postflop/src/bunching.rs}. Raw results: \path{results/gpu_cloud_bunching_spots} (Table~\ref{tab:main}), \path{results/gpu_cloud_bunching_boards} (Table~\ref{tab:boards}), \path{results/gpu_cloud_bunching_spots2} (Table~\ref{tab:exact}), and \path{results/bunching_2026-12-14} (Table~\ref{tab:rho} and the comparison with postflop-solver). \texttt{tables.mjs}, next to this paper's source,
-writes Tables~\ref{tab:main}, \ref{tab:boards} and~\ref{tab:exact}, Figure~\ref{fig:bars} and the summary numbers of the first two from the raw files.
+writes Tables~\ref{tab:main}, \ref{tab:boards} and~\ref{tab:exact}, Figure~\ref{fig:bars} and the summary numbers of the first two, separately and pooled, from the raw files.
 
 \end{document}

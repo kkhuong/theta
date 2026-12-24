@@ -4,7 +4,7 @@
 method recover? Heads-up postflop, chip EV, no ante postflop; folding ranges from 8-max trees with a 1bb BB ante. Six
 players folded. The losses are to a perfect opponent in the `separable` game, in % of the pot.
 
-| List | Flops | Solved to | Ignoring bunching: mean (range) | `marginal`: mean (max) | Time per iteration, `marginal` / `separable` |
+| List | Flops | Solved to | Ignoring bunching: mean (range) | `marginal`: mean (max) | Time per iteration (median), `marginal` / `separable` |
 |---|---|---|---|---|---|
 | 1: `../gpu_cloud_bunching_spots` | 16 | 0.2 % | 1.47 (0.54 to 4.20) | 0.019 (0.066) | 1.12x / 4.75x |
 | 2: `../gpu_cloud_bunching_boards` | 19 | 0.3 % | 1.34 (0.37 to 4.38) | 0.016 (0.050) | 1.13x / 4.79x |
@@ -18,5 +18,5 @@ players folded. The losses are to a perfect opponent in the `separable` game, in
 - Not covered: ICM, richer bet menus, other folding ranges, three live players, and GPUs (this method runs on the CPU).
 - The default stays `separable`; a change is the owner's decision.
 
-Method, limits and every spot: `paper/cheap_bunching.pdf`. Settings and raw output are in each list's `raw` folder;
-machine and cost in `../gpu_cloud/ledger.tsv`.
+Method, limits and every spot: `paper/cheap_bunching.pdf`. Settings and results are in each list's `spots`
+folder, the solver's printout in `raw`; machine and cost in `../gpu_cloud/ledger.tsv`.
