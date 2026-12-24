@@ -183,6 +183,9 @@ printf '%s\n' "$CONCEPTS" | while IFS='@' read -r name homec re fre; do
   # Pio's suit classes of a postflop board (Pio's profile and combo maps, a compatibility convention) are
   # theta-pio's own `iso` module (refactor phase 6): not a second theta suit isomorphism.
   [ "$name" = "suit isomorphism" ] && hits=$(printf '%s\n' "$hits" | grep -v '^crates/theta-pio/src/iso\.rs\(:\|$\)')
+  # The reference solver's ICM is a second copy on purpose: it judges theta-payout's, so it shares no code with it
+  # (results/reference_fuzz_2026-12-23). Built for tests and the `reference` feature only.
+  [ "$name" = "ICM / payoff maths" ] && hits=$(printf '%s\n' "$hits" | grep -v '^crates/theta-postflop/src/reference/fuzz/model\.rs:')
   home=$(printf '%s\n' "$hits" | grep "^crates/$homec/" | sed 's/:[0-9]*$//' | sort -u | tr '\n' ' ')
   # One item per file, with the definition lines found in it.
   others=$(printf '%s\n' "$hits" | grep -v '^$' | grep -v "^crates/$homec/" | sort -t: -k1,1 -k2,2n |
