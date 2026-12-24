@@ -1397,9 +1397,11 @@ fn in_order(rows: &[(usize, Value)]) -> Vec<Value> {
     v.into_iter().map(|(_, r)| r.clone()).collect()
 }
 
-/// Copies of a tree's lock list alive at once while a GPU run is set up: the list built on the host and its buffer
-/// (Metal), and with CubeCL the kernel's table and that table as bytes too.
-const GPU_LOCK_LISTS: u64 = if cfg!(all(feature = "gpu", target_os = "macos")) { 2 } else { 4 };
+/// Copies of a tree's lock list alive at once while a GPU run is set up: the list built on the host, as much again for
+/// its spare capacity (it grows by doubling), and its buffer (Metal); with CubeCL the kernel's table, its spare capacity
+/// and the table as bytes too. Measured on lavapipe: a model adds 764 MB where this counts 778
+/// (results/report_locked_gpu_2026-12-24).
+const GPU_LOCK_LISTS: u64 = if cfg!(all(feature = "gpu", target_os = "macos")) { 3 } else { 6 };
 
 /// How a report's flops are solved ([`batch_plan`]).
 struct BatchPlan {

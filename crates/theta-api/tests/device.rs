@@ -197,7 +197,8 @@ fn gpu_only_refuses_instead_of_falling_back() {
 /// GPU hardware there is nothing to warn about.
 #[test]
 fn a_gpu_left_unused_is_loud() {
-    let gpu_here = theta_study::spots::gpu_ready() || !theta_runtime::sysinfo::gpu_hardware().is_empty();
+    // A software GPU (lavapipe, WARP) is never one left unused (`device::gpu_present`).
+    let gpu_here = theta_study::spots::gpu_identity().is_some_and(|g| !g.software) || !theta_runtime::sysinfo::gpu_hardware().is_empty();
     let mut a = river("gpu");
     a["algorithm"] = json!("pio_cfr");
     a.as_object_mut().unwrap().remove("cache");
