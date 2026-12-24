@@ -7,6 +7,8 @@
 //! documentation, `model` the reference's ICM, bounties and bunching weights.
 
 pub mod gen;
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod gpu;
 pub mod model;
 pub mod spot2;
 pub mod spot3;
@@ -154,4 +156,16 @@ pub fn sweep(
     let (t, mut bad) = all.into_inner().unwrap();
     bad.sort_by_key(|r| r.seed);
     (t, bad)
+}
+
+/// The shrunk spot of a failing report, for a test's message.
+pub fn small2(r: &Report) -> String {
+    let s = shrink(&spot2::Spec2::random(r.seed), |s| s.smaller(), spot2::run);
+    format!("{}\nshrunk to {}\n{}", r.bad.join("\n"), s.text(), spot2::run(&s).bad.join("\n"))
+}
+
+/// The same for the multiway solver.
+pub fn small3(r: &Report) -> String {
+    let s = shrink(&spot3::Spec3::random(r.seed), |s| s.smaller(), spot3::run);
+    format!("{}\nshrunk to {}\n{}", r.bad.join("\n"), s.text(), spot3::run(&s).bad.join("\n"))
 }

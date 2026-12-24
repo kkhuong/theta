@@ -367,3 +367,78 @@ mod three {
         );
     }
 }
+
+/// The randomised search (`fuzz`; results/reference_fuzz_2026-12-23): fixed seeds in the suite, more with
+/// `THETA_FUZZ_SEEDS` (and `THETA_FUZZ_FROM`) in the ignored long run.
+mod fuzzed {
+    use super::super::fuzz::{small2, small3, spot2, spot3, sweep, Report};
+
+    fn env(k: &str, d: u64) -> u64 {
+        std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+    }
+
+    fn done(name: &str, at_least: u64, (t, bad): (super::super::fuzz::Tally, Vec<Report>), small: fn(&Report) -> String) {
+        for (k, v) in &t.counts {
+            eprintln!("  {k}: {v}");
+        }
+        for (k, v) in &t.worst {
+            eprintln!("  worst {k}: {:.3} of its bar (seed {})", v.0, v.1);
+        }
+        let spots = t.counts.get("spots").copied().unwrap_or(0);
+        assert!(
+            bad.is_empty(),
+            "{name}: {} of {spots} spots with mismatches: seeds {:?}\nthe first: {}",
+            bad.len(),
+            bad.iter().map(|r| r.seed).collect::<Vec<_>>(),
+            small(&bad[0])
+        );
+        assert!(spots >= at_least, "{name}: only {spots} spots ran");
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "minutes of solving")]
+    fn random_heads_up_spots() {
+        done("heads-up", 400, sweep(0..400, spot2::check, f64::MAX), small2);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "minutes of solving")]
+    fn random_multiway_spots() {
+        done("multiway", 400, sweep(0..400, spot3::check, f64::MAX), small3);
+    }
+
+    /// THETA_FUZZ_SEEDS=20000 cargo test -p theta-postflop --profile fast-test --lib reference::tests::fuzzed -- --ignored --nocapture
+    #[test]
+    #[ignore = "the long search (THETA_FUZZ_SEEDS, default 20,000 of each kind: about an hour on 4 cores)"]
+    fn random_spots_at_length() {
+        let from = env("THETA_FUZZ_FROM", 0);
+        let to = from + env("THETA_FUZZ_SEEDS", 20_000);
+        done("heads-up", 1, sweep(from..to, spot2::check, f64::MAX), small2);
+        done("multiway", 1, sweep(from..to, spot3::check, f64::MAX), small3);
+    }
+
+    /// Regret-based pruning (off by default) fed the decision above a made-up value for the hands that would play a skipped
+    /// action, and DCFR stood still: 0.77 % of the pot on seed 167 after 3000 iterations, without pruning under 0.01 %.
+    #[test]
+    fn pruning_does_not_stall_dcfr() {
+        use super::super::fuzz::spot2::{Extra, Money, Spec2, Storage};
+        use crate::kernel::{CfrVariant, KernelOptions, Pruning};
+        let mut over = vec![];
+        for seed in [6u64, 16, 112, 167] {
+            let mut s = Spec2::random(seed);
+            (s.rake, s.money, s.folded, s.locks) = (None, Money::Chips, None, vec![]);
+            (s.storage, s.fast_iso, s.extra) = (Storage::F32, false, Extra::None);
+            let mut g = s.game(true).unwrap();
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::Dcfr, prune: Some(Pruning::default()), last_iterate: false });
+            for _ in 0..3000 {
+                g.iterate();
+            }
+            let x = 100.0 * g.exploitability_fast().0 / s.cfg.pot;
+            eprintln!("seed {seed}: {x:.4} % of the pot");
+            if x > 0.2 {
+                over.push((seed, x));
+            }
+        }
+        assert!(over.is_empty(), "stalled above 0.2 % of the pot: {over:?}");
+    }
+}

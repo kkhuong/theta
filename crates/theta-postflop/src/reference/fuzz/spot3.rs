@@ -119,7 +119,7 @@ impl Spec3 {
         let mut ranges: Vec<_> = (0..n)
             .map(|_| {
                 let k = *r.pick(sizes);
-                gen::range(&mut r, &board, k, symmetric)
+                gen::range(&mut r, &board, k, symmetric, len == 5)
             })
             .collect();
         if r.chance(0.1) {
@@ -449,7 +449,7 @@ impl Spec3 {
         RefGame3::from_game_with(g, self.rake, self.cfg.pot, money, factor)
     }
 
-    fn has_deal(&self) -> bool {
+    pub(super) fn has_deal(&self) -> bool {
         fn rec(s: &Spec3, p: usize, used: u64) -> bool {
             p == s.ranges.len()
                 || s.ranges[p].iter().any(|h| {
@@ -648,9 +648,17 @@ fn scale(spec: &Spec3) -> f64 {
     }
 }
 
-fn step(spec: &Spec3, g: &mut Game, rg: &RefGame3, variant: Variant, r: &mut Report) {
+pub(super) fn step(
+    spec: &Spec3,
+    g: &mut Game,
+    rg: &RefGame3,
+    variant: Variant,
+    r: &mut Report,
+    one: &mut dyn FnMut(&mut Game),
+    loose: f64,
+) {
     let before = rows(g, rg);
-    g.iterate();
+    one(g);
     let after = rows(g, rg);
     let mut s = Solver3::new(rg, variant);
     let unit = scale(spec);
@@ -698,13 +706,13 @@ fn step(spec: &Spec3, g: &mut Game, rg: &RefGame3, variant: Variant, r: &mut Rep
                     )
                 };
                 let (mine, theirs) = (s.regrets[i][x] * deal[i], after.regrets[i][x]);
-                let bar = 4e-6 * unit * opp + 1e-6 * mine.abs() + 1.01 * after.step[i][0];
+                let bar = loose * (4e-6 * unit * opp + 1e-6 * mine.abs()) + 1.01 * after.step[i][0];
                 r.bar("3-way step regret", (mine - theirs).abs(), bar, || {
                     format!("{}: reference {mine:.6}, engine {theirs:.6}", place())
                 });
                 if !g.last_iterate {
                     let (mine, theirs) = (s.sums[i][x], after.sums[i][x]);
-                    let bar = 2e-6 * (1.0 + mine.abs()) + 1.01 * after.step[i][1];
+                    let bar = loose * 2e-6 * (1.0 + mine.abs()) + 1.01 * after.step[i][1];
                     r.bar("3-way step sum", (mine - theirs).abs(), bar, || {
                         format!("{}: reference {mine:.8}, engine {theirs:.8}", place())
                     });
@@ -718,7 +726,7 @@ fn step(spec: &Spec3, g: &mut Game, rg: &RefGame3, variant: Variant, r: &mut Rep
     r.tally.count("multiway steps compared");
 }
 
-fn frequencies(rg: &RefGame3, prof: &Profile3, r: &mut Report) -> bool {
+pub(super) fn frequencies(rg: &RefGame3, prof: &Profile3, r: &mut Report) -> bool {
     for (i, n) in rg.nodes.iter().enumerate() {
         let RNode3::Act { player, kids, lock } = n else {
             continue;
@@ -742,11 +750,11 @@ fn frequencies(rg: &RefGame3, prof: &Profile3, r: &mut Report) -> bool {
     true
 }
 
-fn judge(spec: &Spec3, g: &Game, rg: &RefGame3, prof: &Profile3, r: &mut Report) {
+pub(super) fn judge(spec: &Spec3, g: &Game, rg: &RefGame3, prof: &Profile3, r: &mut Report) {
     // As heads-up (`spot2::judge`): the error of subtracting colliding hands grows with the share that collides.
     let all: f64 = rg.weights.iter().map(|w| w.iter().sum::<f64>()).product();
     let left: f64 = rg.deals().iter().map(|h| rg.deal_weight(h)).sum();
-    let bar = scale(spec) * (8e-6 + 1e-7 * all / left);
+    let bar = scale(spec) * (1e-6 + 1e-7 * all / left);
     let (gain, e) = gains(rg, prof, BEST_RESPONSE_HONOURS_LOCKS);
     let (ee, ge) = g.exploitability();
     for p in 0..rg.n {
@@ -787,7 +795,7 @@ fn judge(spec: &Spec3, g: &Game, rg: &RefGame3, prof: &Profile3, r: &mut Report)
     }
 }
 
-fn step_variant(a: Algorithm) -> Option<Variant> {
+pub(super) fn step_variant(a: Algorithm) -> Option<Variant> {
     match a {
         Algorithm::Dcfr => Some(Variant::Dcfr),
         Algorithm::CfrPlus => Some(Variant::PlusScaled),
@@ -937,7 +945,7 @@ fn run_inner(spec: &Spec3) -> Report {
             };
         }
         match variant {
-            Some(v) if spec.steps.contains(&it) => step(spec, &mut g, &rg, v, &mut r),
+            Some(v) if spec.steps.contains(&it) => step(spec, &mut g, &rg, v, &mut r, &mut |g| g.iterate(), 1.0),
             _ => {
                 if let Err(e) = iterate(spec, &mut g, &mut rng) {
                     r.tally.count("MCCFR found no deal");

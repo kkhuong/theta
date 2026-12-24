@@ -151,7 +151,7 @@ fn street_sizes(r: &mut Rng, small: bool) -> StreetSizes {
 
 /// Take menus away until the tree is small enough for the reference (which walks every deal through every node).
 fn trim(cfg: &mut TreeConfig, r: &mut Rng) {
-    let limit = [15000, 900, 60][cfg.board.len() - 3];
+    let limit = [10000, 900, 60][cfg.board.len() - 3];
     let hands = [vec![], vec![]];
     loop {
         let c = crate::tree::Builder::new(cfg, &hands).count();
@@ -192,7 +192,7 @@ impl Spec2 {
         };
         let mut ranges = [0, 1].map(|_| {
             let n = *r.pick(sizes);
-            gen::range(&mut r, &board, n, symmetric)
+            gen::range(&mut r, &board, n, symmetric, len > 3)
         });
         if r.chance(0.08) {
             ranges[1] = ranges[0].clone();
@@ -421,7 +421,7 @@ impl Spec2 {
     }
 
     /// Whether the two ranges can be dealt together on the board.
-    fn has_deal(&self) -> [bool; 3] {
+    pub(super) fn has_deal(&self) -> [bool; 3] {
         let live: Vec<Vec<(u8, u8)>> = self
             .ranges
             .iter()
@@ -476,11 +476,7 @@ impl Spec2 {
         let last = matches!(self.storage, Storage::LowMemory | Storage::Compact(_));
         g.set_kernel_options(KernelOptions {
             variant: self.variant,
-            prune: self.prune.then(|| Pruning {
-                warmup: 2,
-                revisit: 5,
-                ..Default::default()
-            }),
+            prune: self.prune.then(Pruning::default),
             last_iterate: last,
         });
         match &self.money {
@@ -555,14 +551,14 @@ impl Spec2 {
         RefGame::from_game_with(g, utility, weight)
     }
 
-    fn brute(&self) -> Option<Rc<Folded>> {
+    pub(super) fn brute(&self) -> Option<Rc<Folded>> {
         self.folded
             .as_ref()
             .map(|(r, _, g)| Rc::new(Folded::new(r, &self.cfg.board, *g)))
     }
 
     /// The locks due after `it` iterations, set and removed.
-    fn apply_locks(&self, g: &mut Game, paths: &[String], it: u32, r: &mut Report) {
+    pub(super) fn apply_locks(&self, g: &mut Game, paths: &[String], it: u32, r: &mut Report) {
         for l in &self.locks {
             let path = &paths[l.node % paths.len()];
             if l.until == Some(it) {
@@ -789,18 +785,20 @@ fn scale(spec: &Spec2) -> f64 {
 
 /// One iteration of the engine against the reference's own pass from the same state, player by player: player 0's
 /// pass from both old regrets, player 1's from his old ones and the engine's new ones of player 0, so that an exact
-/// tie broken by rounding cannot spread.
-fn step(
+/// tie broken by rounding cannot spread. `one` runs the iteration (the CPU walk, or a GPU kernel); `loose` multiplies the bars.
+pub(super) fn step(
     spec: &Spec2,
     g: &mut Game,
     rg: &RefGame,
     variant: Variant,
     r: &mut Report,
+    one: &mut dyn FnMut(&mut Game),
+    loose: f64,
 ) {
     g.unpark_last_iterate();
     g.settle();
     let before = rows(g, rg);
-    g.iterate();
+    one(g);
     g.unpark_last_iterate();
     let after = rows(g, rg);
     let sums = !g.is_last_iterate();
@@ -846,7 +844,7 @@ fn step(
                     continue;
                 }
                 let (mine, theirs) = (s.regrets[i][x] * deal[i], after.regrets[i][x]);
-                let mut bar = 2e-6 * unit * opp + 1e-6 * mine.abs();
+                let mut bar = loose * (2e-6 * unit * opp + 1e-6 * mine.abs());
                 if bits16 {
                     bar += 1.01 * after.step[i][0];
                 }
@@ -861,7 +859,7 @@ fn step(
                 });
                 if sums {
                     let (mine, theirs) = (s.sums[i][x], after.sums[i][x]);
-                    let mut bar = 2e-6 * (1.0 + mine.abs());
+                    let mut bar = loose * 2e-6 * (1.0 + mine.abs());
                     if bits16 {
                         bar += 1.01 * after.step[i][1];
                     }
@@ -925,15 +923,42 @@ fn profile(g: &Game, rg: &RefGame, r: &mut Report) -> Option<Profile> {
     Some(prof)
 }
 
+/// The largest frequency difference between two hands that are the same but for interchangeable suits, before any card is
+/// dealt that tells the suits apart.
+fn twins_apart(g: &Game, rg: &RefGame, prof: &Profile) -> f64 {
+    let mut worst = 0.0f64;
+    for (i, n) in rg.nodes.iter().enumerate() {
+        let RNode::Act { player, kids, .. } = n else {
+            continue;
+        };
+        let dealt: Vec<u8> = rg.paths[i].split(':').skip(2).filter_map(crate::cards::parse_card).collect();
+        let live = crate::tree::live_pairs(&dealt, &g.t.sym);
+        let nh = rg.hands[*player].len();
+        for k in (0..6).filter(|&k| live[k]) {
+            let q = g.t.suit_perm[*player][k].as_ref().expect("a symmetric range");
+            for x in 0..kids.len() * nh {
+                let h = x % nh;
+                worst = worst.max((prof.0[i][x] - prof.0[i][x - h + q[h] as usize]).abs());
+            }
+        }
+    }
+    worst
+}
+
 /// The engine's readings of the strategies it holds against the reference's.
-fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &mut Rng) -> Option<Profile> {
+pub(super) fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &mut Rng) -> Option<Profile> {
     let prof = profile(g, rg, r)?;
     let unit = scale(spec);
     // Card removal is by subtraction in f32: where nearly every pair of hands collides, what is left of the weights is a
     // small difference of big sums, and the relative error grows with how much was cancelled (seed 546: 22 against 22 on
     // a deuce, and a hand of weight 1e-4: all but 1 in 2500 of the weight collides).
     let all: f64 = rg.weights.iter().map(|w| w.iter().sum::<f64>()).product();
-    let bar = unit * (4e-6 + 1e-7 * all / rg.pair_weight());
+    // A reduced tree's readers value a left-out card as its twin with the suits swapped, which takes suit twins to have
+    // come there alike. Rounding (8-bit and 16-bit rows round by a dither that differs from hand to hand) leaves twins a
+    // little apart, and the reading is off by as much (seed 11208: 8-bit rivers, twins 3e-4 apart, 5e-5 of the pot).
+    let apart = if g.is_isomorphic() { twins_apart(g, rg, &prof) } else { 0.0 };
+    r.tally.worst(&format!("suit twins apart, {:?} (frequency)", spec.storage), apart, spec.seed);
+    let bar = unit * (5e-7 + 1e-7 * all / rg.pair_weight() + apart);
     let (x, br) = exploitability(rg, &prof);
     let e = ev(rg, &prof);
     let (xf, brf) = g.exploitability_fast();
@@ -988,9 +1013,6 @@ fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &mut Rng) ->
     for _ in 0..2 {
         at.push(*rnd.pick(&acts));
     }
-    if g.t.fast_iso {
-        at.truncate(1); // the skipped runouts are stale until `sync_isomorphic` (documented)
-    }
     for ni in at {
         for p in 0..2 {
             for best in [false, true] {
@@ -1008,7 +1030,7 @@ fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &mut Rng) ->
                     r.bar(
                         "node weight",
                         (ww - weight[h]).abs(),
-                        1e-6 * all * (1.0 + own[h]),
+                        (1e-6 + apart) * all * (1.0 + own[h]),
                         || {
                             format!(
                                 "{} player {p} hand {:?}: reference {ww:.7}, engine {:.7}",
@@ -1030,7 +1052,7 @@ fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &mut Rng) ->
                     r.bar(
                         "node EV",
                         (v[h] - ev[h] * w[h]).abs(),
-                        4e-6 * unit * all,
+                        (5e-7 + apart) * unit * all,
                         || {
                             format!(
                                 "{} player {p} hand {:?} best {best}: reference {:.6}, engine {:.6}",
@@ -1043,7 +1065,7 @@ fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &mut Rng) ->
                     );
                     if ni == 0 && !best {
                         let he = g.hand_evs_fast(p)[h];
-                        r.bar("hand EV", (v[h] - he * w[h]).abs(), 4e-6 * unit * all, || {
+                        r.bar("hand EV", (v[h] - he * w[h]).abs(), (5e-7 + apart) * unit * all, || {
                             format!(
                                 "player {p} hand {:?}: reference {:.6}, engine {he:.6}",
                                 rg.hands[p][h],
@@ -1075,7 +1097,11 @@ fn replay(spec: &Spec2, g: &mut Game, paths: &[String], r: &mut Report) {
     }
 }
 
-fn same_bits(a: &Game, b: &Game, paths: &[String]) -> Result<(), String> {
+fn same_bits(a: &mut Game, b: &mut Game, paths: &[String]) -> Result<(), String> {
+    for g in [&mut *a, &mut *b] {
+        g.unshare_rivers();
+        g.sync_isomorphic();
+    }
     for p in paths {
         let (x, y) = (a.strategy_at(p)?.1, b.strategy_at(p)?.1);
         if let Some(i) = (0..x.len()).find(|&i| x[i].to_bits() != y[i].to_bits()) {
@@ -1123,7 +1149,7 @@ fn run_inner(spec: &Spec2) -> Report {
     let brute = spec.brute();
     // The compact storage's shared river subtrees have no nodes to read until they are built for good
     // (`Game::unshare_rivers`, what theta-study's reader does): the definition comes from a second game, the solve runs shared.
-    let shared = spec.storage == Storage::Compact(true);
+    let mut shared = spec.storage == Storage::Compact(true);
     let first = if shared {
         let mut d = spec.game(spec.iso).unwrap();
         d.unshare_rivers();
@@ -1196,9 +1222,10 @@ fn run_inner(spec: &Spec2) -> Report {
                 }
             };
             seen = locks_now(&g);
+            shared = false;
         }
         match variant {
-            Some(v) if spec.steps.contains(&it) => step(spec, &mut g, &rg, v, &mut r),
+            Some(v) if spec.steps.contains(&it) => step(spec, &mut g, &rg, v, &mut r, &mut |g| g.iterate(), 1.0),
             _ => g.iterate(),
         }
         if !r.bad.is_empty() {
@@ -1213,6 +1240,8 @@ fn run_inner(spec: &Spec2) -> Report {
             r.fail("unshare", format!("exploitability {before:?} shared, {after:?} unshared"));
         }
     }
+    // The runouts fast isomorphism skipped are stale until copied from their twins (documented on `sync_isomorphic`).
+    g.sync_isomorphic();
     let Some(prof) = judge(spec, &g, &rg, &mut r, &mut rnd) else {
         return r;
     };
@@ -1252,7 +1281,7 @@ fn extra(
                 return;
             }
             r.tally.count("saves reloaded");
-            if let Err(e) = same_bits(g, &b, paths) {
+            if let Err(e) = same_bits(g, &mut b, paths) {
                 return r.fail("save", format!("reloaded: {e}"));
             }
             if !spec.fast_iso {
@@ -1260,20 +1289,20 @@ fn extra(
                     g.iterate();
                     b.iterate();
                 }
-                if let Err(e) = same_bits(g, &b, paths) {
+                if let Err(e) = same_bits(g, &mut b, paths) {
                     r.fail("save continued", e);
                 }
             }
         }
         Extra::Threads => {
             let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
-            let b = pool.install(|| {
+            let mut b = pool.install(|| {
                 let mut b = spec.game(spec.iso).unwrap();
                 replay(spec, &mut b, paths, &mut Report::new(0));
                 b
             });
             r.tally.count("solves repeated on 4 threads");
-            if let Err(e) = same_bits(g, &b, paths) {
+            if let Err(e) = same_bits(g, &mut b, paths) {
                 r.fail("threads", e);
             }
         }
@@ -1308,6 +1337,8 @@ fn extra(
             }
             r.tally.count("spots solved reduced and full");
             replay(spec, &mut b, paths, &mut Report::new(0));
+            b.unshare_rivers();
+            b.sync_isomorphic();
             let Some(q) = profile(&b, rg, r) else { return };
             // Rounding may break exact ties apart, so the strategies may differ where a hand is indifferent: in a
             // two-player zero-sum game each value is within its solve's exploitability of the game's value.
@@ -1383,7 +1414,11 @@ fn converge(spec: &Spec2, g: &mut Game, rg: &RefGame, r: &mut Report) {
     // 8- and 16-bit rows and the last iterate of plain variants are not promised to get there.
     // IREG-PRM+ is known not to converge on turns and is not offered (results/experiments_2026-12-14.md, E2).
     let promised = matches!(spec.storage, Storage::F32 | Storage::Bits16)
-        && spec.variant != CfrVariant::IregPrmPlus;
+        && spec.variant != CfrVariant::IregPrmPlus
+        // Pruning freezes a skipped action's regret nine iterations in ten. DCFR halves negative regrets and the floored
+        // variants have none, so the action comes back; linear CFR keeps them, and with pruning can stand at a few % of
+        // the pot for thousands of iterations (README, finding 9: measured, left open; both options are off by default).
+        && !(spec.prune && spec.variant == CfrVariant::Linear);
     if !promised {
         return;
     }

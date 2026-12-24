@@ -511,6 +511,33 @@ fn walk_k(
                 }
                 return;
             }
+            // Pruning ignores hands of ours that do not reach the node: such a hand would play a skipped action here, so
+            // its value is not known this iteration. It goes up as a NaN and stops at the decision where the hand turns
+            // away (it plays that action with probability 0): the regret that would learn from it stays as it is, like
+            // a skipped action's. Until 2026-12-23 the hand got the mean value of the walked actions instead, and nine
+            // iterations in ten the decision above learned from that made-up number: solves with pruning stalled
+            // (results/reference_fuzz_2026-12-23: 0.8 % of the pot with dcfr).
+            let mut unknown: Option<Vec<bool>> = None;
+            let mut held: Vec<usize> = vec![];
+            if ctx.prune.is_some() {
+                let mut unk = vec![false; n];
+                for act in 0..n_act {
+                    for h in 0..n {
+                        let i = act * n + h;
+                        if skip[act] {
+                            unk[h] |= strat[i] > 0.0;
+                        } else if cfv[i].is_nan() {
+                            cfv[i] = 0.0;
+                            if strat[i] > 0.0 {
+                                unk[h] = true;
+                            } else {
+                                held.push(i);
+                            }
+                        }
+                    }
+                }
+                unknown = unk.iter().any(|&u| u).then_some(unk);
+            }
             out.copy_from_slice(&cfv[..n]);
             for (o, s) in out.iter_mut().zip(&strat[..n]) {
                 *o *= *s;
@@ -520,34 +547,29 @@ fn walk_k(
                     *o += c * s;
                 }
             }
+            if let Some(unk) = &unknown {
+                for (o, _) in out.iter_mut().zip(unk).filter(|x| *x.1) {
+                    *o = f32::NAN;
+                }
+            }
             if a.locked {
                 return;
             }
-            // Pruning that ignored unreached hands: a hand of ours that does not reach the node
-            // but would play a skipped action has no exact value here. Its value is the mean
-            // over the walked actions (renormalised), and its regrets stay as they are.
-            let mut unknown: Option<Vec<bool>> = None;
-            if skip.iter().any(|&s| s) {
-                let unk: Vec<bool> = (0..n).map(|h| (0..n_act).any(|act| skip[act] && strat[act * n + h] > 0.0)).collect();
-                if unk.iter().any(|&u| u) {
-                    for h in (0..n).filter(|&h| unk[h]) {
-                        let walked: f32 = (0..n_act).filter(|&act| !skip[act]).map(|act| strat[act * n + h]).sum();
-                        out[h] = if walked > 0.0 {
-                            out[h] / walked
-                        } else {
-                            let k = skip.iter().filter(|&&s| !s).count() as f32;
-                            (0..n_act).filter(|&act| !skip[act]).map(|act| cfv[act * n + h]).sum::<f32>() / k
-                        };
-                    }
-                    unknown = Some(unk);
-                }
-            }
             let (pos, neg, clip, inst) = (step.pos, step.neg, step.clip, step.inst);
-            let mask = crate::tree::learn_mask(&a.extra).or(unknown.as_deref());
+            // Hands that learn nothing here: nodelocked or frozen ones, and those of unknown value.
+            let both: Vec<bool>;
+            let mask = match (crate::tree::learn_mask(&a.extra), unknown.as_deref()) {
+                (Some(x), Some(y)) => {
+                    both = x.iter().zip(y).map(|(&x, &y)| x || y).collect();
+                    Some(&both[..])
+                }
+                (x, y) => x.or(y),
+            };
             let regrets: &mut [f32] = match unpacked.as_deref_mut() {
                 Some(b) => b,
                 None => &mut a.regrets,
             };
+            let kept: Vec<f32> = held.iter().map(|&i| regrets[i]).collect();
             let (mut pred, mut acc) = match aux.filter(|_| step.predictive) {
                 Some(x) => (Some(&mut x.pred[..]), Some(&mut x.acc[..]).filter(|a| !a.is_empty())),
                 None => (None, None),
@@ -590,7 +612,7 @@ fn walk_k(
                 }
                 if let (Some(a), Some(old), Some(p)) = (acc.as_deref_mut(), old.as_deref(), pred.as_deref()) {
                     let m_old = &p[act * n..(act + 1) * n];
-                    for h in 0..n {
+                    for h in (0..n).filter(|&h| !out[h].is_nan() && !held.contains(&(act * n + h))) {
                         let dr = (crow[h] - out[h]) - m_old[h];
                         let dq = rrow[h] - old[h];
                         a[h] += dr * dr;
@@ -598,13 +620,20 @@ fn walk_k(
                     }
                 }
                 if let Some(p) = pred.as_deref_mut() {
-                    for ((m, &c), &v) in p[act * n..(act + 1) * n].iter_mut().zip(crow).zip(out.iter()) {
-                        *m = c - v;
+                    for (h, ((m, &c), &v)) in p[act * n..(act + 1) * n].iter_mut().zip(crow).zip(out.iter()).enumerate() {
+                        if !v.is_nan() && !held.contains(&(act * n + h)) {
+                            *m = c - v;
+                        }
                     }
                 }
             }
+            for (&i, &r) in held.iter().zip(&kept) {
+                regrets[i] = r;
+            }
+            // A hand of unknown value does not reach the node: it adds nothing to its sums, which are discounted as every
+            // hand's are.
             let gamma = step.strat;
-            let update = |s: &mut [f32]| match mask {
+            let update = |s: &mut [f32]| match crate::tree::learn_mask(&a.extra) {
                 None => {
                     for (x, &r) in s.iter_mut().zip(reach.iter()) {
                         *x = *x * gamma + r;

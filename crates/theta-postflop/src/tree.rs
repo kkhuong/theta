@@ -975,6 +975,33 @@ impl Packed {
         self.strat = row;
     }
 
+    /// Sums that are decoded codes (a save of a compact_avg game) back as the same codes and scale, as `fp8::recover` for
+    /// the regrets; false, nothing stored, when `src` is not such a row (`store_strat` then rounds it).
+    fn recover_sums8(&mut self, src: &[f32]) -> bool {
+        let max = src.iter().fold(0.0f32, |m, &x| m.max(x));
+        if !(max > 0.0 && max.is_finite()) {
+            return false;
+        }
+        let top = u16::MAX as f32;
+        for d in [0i32, -1, 1, -2, 2] {
+            let scale = f32::from_bits((max.to_bits() as i32 + d) as u32);
+            let dec = scale / top;
+            // As `load_strat` decodes: the largest is the top code.
+            if top * dec != max || src.iter().any(|&x| (x / dec).round() * dec != x) {
+                continue;
+            }
+            let n = src.len();
+            for (c, &x) in self.strat[..n].iter_mut().zip(src) {
+                *c = (x / dec).round() as u16;
+            }
+            let bits = scale.to_bits();
+            self.strat[n] = bits as u16;
+            self.strat[n + 1] = (bits >> 16) as u16;
+            return true;
+        }
+        false
+    }
+
     /// The scale of an 8-bit body's sums (`has_sums8`).
     #[inline]
     fn sums8_scale(&self) -> f32 {
@@ -1027,7 +1054,8 @@ impl Packed {
     /// `strat` as its sums too (encoded again: to one step of the row's largest sum).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
         if self.is_fp8() {
-            let src = if regrets.iter().any(|&x| x > 0.0) || strat.len() != regrets.len() { regrets } else { strat };
+            // With sums of its own (compact_avg) the regrets are the regrets, all zero included.
+            let src = if regrets.iter().any(|&x| x > 0.0) || strat.len() != regrets.len() || self.has_sums8() { regrets } else { strat };
             if src.len() == self.entries() {
                 // Decoded codes (a save of a compact game) come back as the same codes; anything else is encoded.
                 match crate::fp8::recover(src) {
@@ -1035,7 +1063,7 @@ impl Packed {
                     None => self.store_regrets(src, 0),
                 }
             }
-            if self.has_sums8() && strat.len() == self.entries() {
+            if self.has_sums8() && strat.len() == self.entries() && !self.recover_sums8(strat) {
                 self.store_strat(strat);
             }
             return;

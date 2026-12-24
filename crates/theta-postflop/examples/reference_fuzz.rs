@@ -44,6 +44,11 @@ fn main() {
         }
         return;
     }
+    if get("--family", "") == "prune" {
+        // How far regret-based pruning gets, per variant: river spots, the exploitability after N iterations.
+        prune(from..to);
+        return;
+    }
     if let Ok(seed) = get("--one", "").parse::<u64>() {
         let (text, r) = if players == "3" {
             (spot3::Spec3::random(seed).text(), spot3::check(seed))
@@ -105,4 +110,35 @@ fn main() {
         done("multiway", out, t0.elapsed().as_secs_f64());
     }
     std::process::exit(i32::from(failures > 0));
+}
+
+fn prune(seeds: std::ops::Range<u64>) {
+    use theta_postflop::kernel::{CfrVariant, KernelOptions, Pruning};
+    use theta_postflop::reference::fuzz::spot2::{Extra, Money, Spec2, Storage};
+    for variant in [CfrVariant::Dcfr, CfrVariant::Linear, CfrVariant::DcfrPlus, CfrVariant::PcfrPlus] {
+        for prune in [None, Some(Pruning::default())] {
+            let mut over = vec![];
+            let mut n = 0;
+            for seed in seeds.clone() {
+                let mut s = Spec2::random(seed);
+                if s.cfg.board.len() < 5 {
+                    continue;
+                }
+                (s.rake, s.money, s.folded, s.locks) = (None, Money::Chips, None, vec![]);
+                (s.storage, s.fast_iso, s.extra) = (Storage::F32, false, Extra::None);
+                let Ok(mut g) = s.game(true) else { continue };
+                g.set_kernel_options(KernelOptions { variant, prune, last_iterate: false });
+                for _ in 0..3000 {
+                    g.iterate();
+                }
+                n += 1;
+                let x = 100.0 * g.exploitability_fast().0 / s.cfg.pot;
+                if x > 0.3 {
+                    over.push((x, seed));
+                }
+            }
+            over.sort_by(|a, b| b.0.total_cmp(&a.0));
+            println!("{} prune {}: {} of {n} rivers over 0.3 % of the pot after 3000 iterations, worst {:?}", variant.name(), prune.is_some(), over.len(), &over[..over.len().min(4)]);
+        }
+    }
 }

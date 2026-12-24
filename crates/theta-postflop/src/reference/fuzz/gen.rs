@@ -94,9 +94,12 @@ pub fn board(r: &mut Rng, n: usize) -> (Vec<u8>, &'static str) {
     }
 }
 
-/// Every combo of a hand class (pair, suited, offsuit).
-fn class(r: &mut Rng) -> Vec<(u8, u8)> {
-    let (a, b) = (r.below(13), r.below(13));
+/// Every combo of a hand class (pair, suited, or with `offsuit` offsuit: 12 combos).
+fn class(r: &mut Rng, offsuit: bool) -> Vec<(u8, u8)> {
+    let (mut a, mut b) = (r.below(13), r.below(13));
+    if a < b && !offsuit {
+        (a, b) = (b, a);
+    }
     let mut out = vec![];
     for s in 0..4 {
         for t in 0..4 {
@@ -115,8 +118,8 @@ fn class(r: &mut Rng) -> Vec<(u8, u8)> {
 const WEIGHTS: [f32; 8] = [1.0, 1.0, 1.0, 0.5, 0.25, 0.9, 0.01, 1e-4];
 
 /// A range of about `size` combos that miss the board (some of its hands may also touch it: they must be dropped).
-/// `symmetric`: whole hand classes, so that suits are interchangeable.
-pub fn range(r: &mut Rng, board: &[u8], size: usize, symmetric: bool) -> Vec<(u8, u8, f32)> {
+/// `symmetric`: whole hand classes, so that suits are interchangeable (`offsuit` ones among them).
+pub fn range(r: &mut Rng, board: &[u8], size: usize, symmetric: bool, offsuit: bool) -> Vec<(u8, u8, f32)> {
     let mut out: Vec<(u8, u8, f32)> = vec![];
     let live = |out: &Vec<(u8, u8, f32)>| {
         out.iter()
@@ -133,7 +136,7 @@ pub fn range(r: &mut Rng, board: &[u8], size: usize, symmetric: bool) -> Vec<(u8
         let w = *r.pick(&WEIGHTS);
         if symmetric {
             // Offsuit classes are 12 combos: keep the range near its size.
-            let c = class(r);
+            let c = class(r, offsuit);
             if out.is_empty() || live(&out) + c.len() <= size + 4 {
                 for (a, b) in c {
                     put(&mut out, a, b, w);
@@ -156,7 +159,7 @@ pub fn folded(r: &mut Rng, flop: &[u8]) -> FoldedRange {
     let mut out: FoldedRange = vec![];
     for _ in 0..3 + r.below(8) {
         let w = *r.pick(&[1.0f64, 1.0, 0.5, 0.25]);
-        for (a, b) in class(r) {
+        for (a, b) in class(r, true) {
             let (a, b) = (a.max(b), a.min(b));
             if !out.iter().any(|h| (h.0, h.1) == (a, b)) {
                 out.push((a, b, w));

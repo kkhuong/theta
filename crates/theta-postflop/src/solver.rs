@@ -790,6 +790,12 @@ impl Game {
                 ));
             }
         }
+        // A dead-card river stands for the same rank in another suit (`Builder::dead_rivers`) because no live hand can tell
+        // them apart. The folded hands can: with 9c9d9h on the board they may hold 9s3s and not 9c3c, so the 3s and the 3c
+        // rivers weigh differently. Every card on its own, then (as for a nodelock, `attach_at`).
+        if symmetry::has_dead_rivers(&self.root) {
+            self.expand_isomorphic();
+        }
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
         self.t.bunching = Some(std::sync::Arc::new(gb));
         if self.iteration > 0 {
