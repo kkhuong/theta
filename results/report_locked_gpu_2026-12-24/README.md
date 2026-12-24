@@ -128,7 +128,6 @@ fixed in the review below for `device: "both"`, so the "Planned" column above is
 - NVIDIA, AMD and Windows: only lavapipe. lavapipe could not hold the full-range report tree (`report.sh`'s spot): its GPU solve failed
   for want of memory and the flop was solved on the CPU, as meant.
 - The new tests are not in the public CI's GPU job, which runs no theta-api tests on CubeCL; they take about 4 minutes on lavapipe.
-- Dead-card rivers (`THETA_DEAD_RIVERS=1`, off by default) with a model. The plan counts the full tree they are built into.
 - The app's screens: they use `auto`, so nothing changes there.
 
 ## Owed on the Mac
@@ -193,7 +192,8 @@ planted bugs. Three things fixed, each with a test that failed before.
 **Answers.** The CPU, the GPU and both agree within the accuracy for either player as the model, chip EV, rake and ICM, a model that leaves
 decisions free and one that fixes them all (`every_seat_and_payoff_agrees_on_every_device`; largest gap 0.018 % of the pot). The model's bet
 frequency holds in the second solve. A report has no argument for the player's own nodelocks, so locks per class or per combo cannot reach it;
-the kernels' tests cover them. A bunching effect was not run with a model.
+the kernels' tests cover them. With a bunching effect (one run each, 3 flops): exact weights are shared and give the CPU's EVs; marginal weights and
+dead-card rivers are refused by the GPU and solved on the CPU, with the reason. The memory plan does not count exact bunching's weights, with or without a model.
 
 **The 0.125 % gap** (AhJc5d) is the solver's own error, not the GPU's. OOP's EV in % of the pot, same spot, tighter targets:
 
@@ -225,3 +225,14 @@ API golden). Missed at first, and caught since the tests were tightened: rows in
   on every device; no row is returned. Compact storage takes a model. Smallest fix: with a `villain_model`, the automatic storage goes from f32 to compact,
   and an explicit `16bit` is refused before anything is solved.
 - With two flops, the CPU worker may take both before the GPU worker starts.
+
+**What ran.** On the branch: the CPU suites of theta-runtime, theta-postflop, theta-study, theta-api and theta-cli (809 pass, counting the signal test, which fails
+under `nohup` and passes in the foreground); on lavapipe `report_model_device` (9), `report_memory`, `model_threads`, `device`, `gpu`, theta-study and
+theta-postflop's estimate, nodelock, fault and kernel tests, all pass. No new clippy warning (CPU, CubeCL, macOS with `gpu` and with both GPU features); Windows
+type-checks. check-arch, check-docs, secret-scan and path-scan pass.
+
+**Trial merge** with the eleven READY branches of HANDOFF.md, `theta-gpu-build-tests` and `theta-fgs-auto-depth`: the only conflict is `ops_json.txt` (with
+`theta-autosize-complete`, again with `theta-fgs-auto-depth`), recorded again as above; both descriptions are in it. The workspace builds; theta-study,
+theta-cli, theta-api's goldens and device tests, and the lavapipe report tests pass. The full workspace suite was not run on the merge.
+
+**Not checked**: Metal, NVIDIA, AMD, an integrated GPU's memory, any timing.
