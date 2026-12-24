@@ -12,8 +12,9 @@ table. No setting, default or answer changes. A change stays only with about 2 %
 | Unchecked reads in the 3-way kernels | on top of the AVX change: 0.95-1.13, no direction | dropped |
 | Padded tables with masked indices (no bounds checks, safe code) | 0.97-1.05 | dropped |
 
-**Platforms.** Huge pages act on Linux only, the AVX register only in x86-64 builds with AVX. macOS, Windows, arm64 and the portable
-x86 build run the same code as stage1, so **no Mac timing is owed for this stage** (stage1's are).
+**Platforms.** Huge pages act on Linux only (x86-64 and arm64), the AVX register only in x86-64 builds with AVX. macOS and Windows
+without AVX run the same code as stage1, Linux without AVX the same code on huge pages, so **no Mac timing is owed for this stage**
+(stage1's are). Linux on arm64 was not timed.
 
 ## 1. Huge pages (kept)
 
