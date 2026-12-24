@@ -132,7 +132,9 @@ tied:
   AsTs6d3d 6,000, 9s7s5d 1,000; 10 random turns). One rounding error is enough with any of them: twins set 2 ulp apart once
   on 8s6s5s2s (ICM, 1,000 iterations) give, reported / true: none 0.70 / 5.12, marginal 0.006 / 0.045, exact 0.010 / 0.078. So
   every tree that copies suits is tied after each iteration, whatever its weights. Where twins are equal the tie changes no
-  bit: hashes on Ks8s4d7d and 8s6s5s2s are the ones before.
+  bit: f32 hashes on Ks8s4d7d and 8s6s5s2s are the ones before.
+- 16-bit storage without bunching: a little, by itself (Ks7s2h, 40 iterations: hands' weights at a turn node up to 1.6e-4 apart
+  on the full tree). So 16-bit answers on such boards move in the last digits with the tie; no gap in the gain was seen before it.
 - Compact storage was tied already. The GPU kernels and the CPU+GPU split refuse separable weights, and exact ones run on the
   full tree there. Rivers merged for dead cards are taken apart by `set_bunching`, and need no swap.
 - A save from before the fix, solved on, is tied from the next iteration. Opened and only read, it still shows the old gain.
