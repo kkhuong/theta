@@ -87,6 +87,33 @@ fn three_way_together_never() {
     );
 }
 
+/// Six players on queens and better with an ace and a king on the board: twelve cards needed, ten left. The search used
+/// to stop after 100,000 tries and let the spot through.
+#[test]
+fn too_few_cards_for_everybody() {
+    let top = "QQ+,AQ+,KQ";
+    let mut a = three("AhKd2c5s9h", [top; 3], None);
+    a["bunching"] = json!({"folded": [{"seat": "CO", "range": top}, {"seat": "HJ", "range": top}, {"seat": "LJ", "range": top}]});
+    let e = refused("postflop_solve_multiway", &a);
+    assert!(
+        e.contains("no three hands can be dealt together on this board"),
+        "{e}"
+    );
+}
+
+/// Folded players who cannot all hold a hand of their ranges: said so, not blamed on a player in the pot.
+#[test]
+fn the_folded_ranges_alone() {
+    for counting in [json!("auto"), json!({"groups": 1})] {
+        let mut a = two("Kh7d2c5s9h", "88", "QQ");
+        a["bunching"] = json!({"folded": [{"seat": "CO", "range": "AA"}, {"seat": "HJ", "range": "AA"}, {"seat": "LJ", "range": "AA"}],
+                               "counting": counting});
+        let e = refused("postflop_solve", &a);
+        assert!(e.contains("cannot all be dealt"), "{counting}: {e}");
+        assert!(!e.contains("OOP") && !e.contains("IP"), "{counting}: {e}");
+    }
+}
+
 /// The same in a 2-way pot: the cheap bunching model weighs each hand alone and gave EVs for a pot that cannot come.
 #[test]
 fn two_way_together_never() {
@@ -138,7 +165,9 @@ fn three_way_the_ranges_alone() {
             _ => ("SB", "BB"),
         };
         assert!(
-            e.contains(&format!("{a} and {b} always need the same card")),
+            e.contains(&format!(
+                "every hand of {a} shares a card with every hand of {b}"
+            )),
             "{ranges:?}: {e}"
         );
     }

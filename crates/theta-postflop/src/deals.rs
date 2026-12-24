@@ -49,7 +49,7 @@ pub fn check(
             .find(|&(p, q)| !possible(&lists(&[p, q]), dead));
         return Err(match pair {
             Some((p, q)) => format!(
-                "{nothing}: {} and {} always need the same card",
+                "{nothing}: every hand of {} shares a card with every hand of {}",
                 names[p], names[q]
             ),
             None => format!(
@@ -61,6 +61,11 @@ pub fn check(
         return Ok(());
     };
     let folded: Vec<&[u64]> = b.folded_hands().iter().map(Vec::as_slice).collect();
+    if !possible(&folded, dead) {
+        return Err(format!(
+            "{nothing}: the folded players' ranges cannot all be dealt on it"
+        ));
+    }
     let with_folded = |live: &[usize]| {
         possible(
             &lists(live)
