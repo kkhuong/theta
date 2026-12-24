@@ -1,9 +1,11 @@
 // Runs `mcwalk` (mc.metal as C++) for every deal of a launch, one after the other, on the inputs of `in.bin`, and writes
 // `out.bin`: ctl[2], the EVs, the log. Format: nine arrays (u32 length, then the words: nodes, kids, ends, eq, combos,
 // evtab, hashoff, regrets, pexp), then Params (nine words).
-#include "mc.metal"
+// The standard headers first: metal_stdlib defines `thread` away, and Apple's libc++ names std::thread inside <vector>.
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
+#include "mc.metal"
 
 static std::vector<unsigned> read_array(FILE* f) {
     unsigned n = 0;
