@@ -7,7 +7,7 @@ Decided 2026-12-24: WGSL goes on every platform where something better exists. P
 |---|---|---|
 | NVIDIA, build with CUDA | CUDA | CUDA (unchanged) |
 | Vulkan: AMD, Intel, NVIDIA without CUDA | WGSL | **SPIR-V**, or refused with the reason; never WGSL |
-| DX12: Windows without a Vulkan driver, CI's WARP | WGSL | WGSL, **unchanged: a decision is needed** (below) |
+| DX12: Windows without a Vulkan driver, CI's WARP | WGSL | WGSL written by CubeCL, unchanged (decided, below) |
 
 **SPIR-V gives WGSL's answers and is 1.4 to 2.5 times faster** (RTX 4090 through Vulkan, driver 595.112.13, EPYC 75F3). 48 spots, both compilers in
 one process, taking turns, medians of 5 runs. Pot 5.5bb, no ante, chip EV, 2-way, f32 with sums:
@@ -135,9 +135,13 @@ Monte Carlo and FGS tests 14 passed, theta-runtime 72, Monte Carlo's own kernel 
 when the device is refused, unless `THETA_GPU_TEST=1`. FGS's CubeCL kernel is then tested on CUDA cards only, until it has its proof and a way round the crash above.
 With `theta-gpu-speed-1224`: not tried.
 
-## Decision needed: DX12
+## DX12 keeps CubeCL's WGSL
 
-CubeCL has no DX12 compiler but WGSL. Nothing was changed there. Removing it would affect:
+Decided 2026-12-24: **no hand-written WGSL; WGSL that CubeCL generates is fine.** So DX12 stays as it is: CubeCL has no other compiler for it.
+Checked the same day: no `.wgsl` file and no WGSL shader text in this branch, on main or in the open GPU branches (the hand-written kernel went on 2026-12-22, 893628db3).
+24 older unmerged branches still hold that file unchanged from before its removal, so merging them does not bring it back.
+
+What removing WGSL from DX12 would have affected:
 
 - **Windows machines whose GPU driver has no Vulkan.** NVIDIA, AMD and Intel drivers ship Vulkan, and Theta already prefers it for the same card, so this is mostly
   virtual machines, remote desktops and very old drivers. They would solve on the CPU with the reason.
