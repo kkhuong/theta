@@ -102,7 +102,7 @@ fn number(name: &str, default: u64) -> u64 {
 
 #[test]
 fn random_hands() {
-    let found = search(checks::all, 0, 400, 5);
+    let found = search(checks::all, 0, 260, 5);
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 

@@ -29,8 +29,8 @@ impl<'a> Values<'a> {
             if let NodeKind::Decision(d) = &s.nodes[at].kind {
                 for (i, &child) in d.children.iter().enumerate() {
                     let mut r = reach[at].clone();
-                    for h in 0..N {
-                        r[d.actor][h] *= d.strategy[i][h];
+                    for (r, s) in r[d.actor].iter_mut().zip(&d.strategy[i]) {
+                        *r *= s;
                     }
                     reach[child] = r;
                 }
@@ -133,8 +133,9 @@ impl<'a> Values<'a> {
                 (0..N)
                     .map(|h| {
                         let (mut v, mut w) = (0.0, 0.0);
-                        for o in 0..N {
-                            let (f, ro) = if p == a { (of(h, o), r[b][o]) } else { (of(o, h), r[a][o]) };
+                        let other = if p == a { &r[b] } else { &r[a] };
+                        for (o, ro) in other.iter().enumerate() {
+                            let f = if p == a { of(h, o) } else { of(o, h) };
                             for k in 0..3 {
                                 v += f[k] * ro * eq[k];
                                 w += f[k] * ro;

@@ -71,7 +71,7 @@ fn a_checked_pot_is_played_by_the_hands_that_check() {
     let rules = TreeRules::Simple(SimpleRules { sb_complete: true, ..Default::default() });
     let mut s = solver(hand(&[10.0, 10.0]), &rules, CheckNode::Plain);
     s.iterate(40).unwrap();
-    let (limp, limped) = s.nodes.iter().enumerate().find_map(|(i, n)| (n.path_string() == "[C50]").then(|| (i, n.decision().unwrap()))).unwrap();
+    let limped = s.nodes.iter().find(|n| n.path_string() == "[C50]").unwrap().decision().unwrap();
     let checked = limped.children[0];
     assert_eq!(s.nodes[checked].path_string(), "[C50, X]");
     let NodeKind::End(end) = &s.nodes[checked].kind else { panic!() };
@@ -80,16 +80,15 @@ fn a_checked_pot_is_played_by_the_hands_that_check() {
     let got = s.hand_evs_at(checked, 0).unwrap();
     for h in [0usize, 30, 90, 168] {
         let (mut v, mut w) = (0.0, 0.0);
-        for o in 0..169 {
+        for (o, share) in checks.iter().enumerate() {
             let m = preflop::matchup(h, o, Compat::Fixed);
             for (k, f) in [m.tie, m.win, m.lose].into_iter().enumerate() {
-                v += f * checks[o] * end.equity[0][k];
-                w += f * checks[o];
+                v += f * share * end.equity[0][k];
+                w += f * share;
             }
         }
         assert!((got[h] - v / w).abs() < 1e-9, "class {h}: {} for {}", got[h], v / w);
     }
-    let _ = limp;
 }
 
 /// Blinds of the same size and check nodes `plain`: the solve stopped with "children outweigh the node".

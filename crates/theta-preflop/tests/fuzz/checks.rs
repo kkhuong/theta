@@ -14,7 +14,7 @@ fn refused(e: &str) -> bool {
 }
 
 macro_rules! check {
-    ($cond:expr, $($arg:tt)*) => { if !$cond { return Err(format!($($arg)*)); } };
+    ($cond:expr, $($arg:tt)*) => {{ let holds: bool = $cond; if !holds { return Err(format!($($arg)*)); } }};
 }
 
 pub fn build(s: &Spec) -> Result<Option<Solver>, String> {
@@ -290,7 +290,7 @@ pub fn all(s: &Spec, seed: u64) -> Result<bool, String> {
     let count = if three > 8 { s.iterations.min(2) } else { s.iterations };
     solver.iterate(count).map_err(|e| format!("iterate: {e}"))?;
     strategies(&solver)?;
-    let reference = solver.nodes.len() < 60 && three <= if seed % 8 == 0 { 2 } else { 0 };
+    let reference = solver.nodes.len() < 60 && three <= if seed.is_multiple_of(8) { 2 } else { 0 };
     values(s, &solver, reference)?;
     let mut d = Dice(seed);
     match d.below(5) {

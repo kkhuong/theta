@@ -65,7 +65,7 @@ fn a_saved_hand_is_the_same_hand() {
     for seed in 0..seeds(40) {
         let mut d = Dice(seed);
         let mut args = hand(&mut d, 4);
-        let file = dir.join(&format!("{seed}.theta")).to_string_lossy().into_owned();
+        let file = dir.join(format!("{seed}.theta")).to_string_lossy().into_owned();
         args.as_object_mut().unwrap().extend(json!({"engine": "monte_carlo", "iterations": 400, "threads": 1, "seed": 7, "save": file, "full": true}).as_object().unwrap().clone());
         let solved = match theta_api::call("nash", &args) {
             Ok(o) => o.json,

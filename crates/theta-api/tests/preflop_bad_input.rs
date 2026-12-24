@@ -140,7 +140,7 @@ fn wrong(seen: &Seen, args: &Value) -> Option<String> {
         return Some(format!("took {:?}", seen.took));
     }
     let Ok(value) = result else { return result.as_ref().err().filter(|e| e.trim().is_empty()).map(|_| "an error without a message".into()) };
-    let Some(ev) = value["ev"].as_array() else { return None };
+    let ev = value["ev"].as_array()?;
     let ev: Option<Vec<f64>> = ev.iter().map(Value::as_f64).collect();
     let Some(ev) = ev else { return Some(format!("an EV is not a number: {}", value["ev"])) };
     let most = ev.iter().fold(0.0f64, |a, b| a.max(b.abs()));

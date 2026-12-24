@@ -8,7 +8,7 @@ use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver, Valuation};
 use theta_preflop::equity;
 
 macro_rules! check {
-    ($cond:expr, $($arg:tt)*) => { if !$cond { return Err(format!($($arg)*)); } };
+    ($cond:expr, $($arg:tt)*) => {{ let holds: bool = $cond; if !holds { return Err(format!($($arg)*)); } }};
 }
 
 /// The next hand's seats by the blind rules (seats in action order, the big blind last), and whether its small blind is
@@ -108,8 +108,8 @@ pub fn next_hand_value(seed: u64) -> Result<f64, String> {
     let Ok(mut solver) = Solver::new(hand, model, 3, AlgorithmKind::FictitiousPlay) else { return Ok(0.0) };
     solver.iterate(150)?;
     let mut worst = 0.0f64;
-    for p in 0..n {
-        worst = worst.max((got[p] - solver.ev(p)?).abs());
+    for (p, value) in got.iter().enumerate() {
+        worst = worst.max((value - solver.ev(p)?).abs());
     }
     let bar = 1.5;
     check!(worst < bar, "fgs {got:?}, solved {:?}, stacks {:?} skip {skip} ante {} {:?} prizes {prizes:?}", (0..n).map(|p| solver.ev(p).unwrap()).collect::<Vec<_>>(), setup.stacks, setup.ante, setup.ante_type);
