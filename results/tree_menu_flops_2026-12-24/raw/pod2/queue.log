@@ -1,0 +1,15 @@
+05:49:21 start 12.8 srp25@6h5d3c RICH 0.1 1000 --compressed
+05:49:21 start 18.5 srp40@Kh7d2c RICH 0.15 1000 --compressed
+05:49:21 start 11.2 srp40@AhTh4c RICH 0.15 1000 --compressed
+05:49:21 start 11.2 srp40@QhJh9c RICH 0.15 1000 --compressed
+06:27:34 exit 0 11.2 srp40@QhJh9c RICH 0.15 1000 --compressed
+06:27:37 start 11.6 srp40@8h4h2c RICH 0.15 1000 --compressed
+06:29:17 exit 0 11.2 srp40@AhTh4c RICH 0.15 1000 --compressed
+06:29:17 start 11.4 srp40@KhKd4c RICH 0.15 1000 --compressed
+06:41:12 exit 0 12.8 srp25@6h5d3c RICH 0.1 1000 --compressed
+06:41:16 start 11.5 srp40@7h7d3h RICH 0.15 1000 --compressed
+07:04:42 exit 0 18.5 srp40@Kh7d2c RICH 0.15 1000 --compressed
+07:04:44 start 14.3 srp100@AhTh4c RICH 0.15 1000 --compressed
+07:11:50 exit 0 11.6 srp40@8h4h2c RICH 0.15 1000 --compressed
+07:11:51 start 18.5 srp40@9h8d6c RICH 0.15 1000 --compressed
+07:25:13 exit 0 11.4 srp40@KhKd4c RICH 0.15 1000 --compressed
