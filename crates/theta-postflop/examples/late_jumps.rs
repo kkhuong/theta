@@ -5,6 +5,8 @@
 //!
 //! MODE: `avg` (DCFR, f32), `g4` (the average with t^4 weights, 2-way), `16bit`, `low` (DCFR+, the last iterate), `compact` (2-way).
 //! A MODE with `+hN` keeps positive regrets whole from iteration N on (`Game::set_regret_hold`; 3-way `hold_from`).
+//! `compact` solves the full tree, not the suit-reduced one: a separate bug of the compact storage with interchangeable suits
+//! (fixed on another branch) would mix with the jumps.
 //! EXTRA: `none`, `marginal`, `exact` (bunching), `lock`, `icm`. One JSON line: the settings, the tree, the checks as
 //! `[iteration, % of the pot]` of the strategy the mode returns and, for `avg` and `g4`, `current` (the current strategy)
 //! (with LJ_CURRENT set). Stops at 0.02 % of the pot. No ante: the pot is dead money.
@@ -84,7 +86,7 @@ fn two(board: &str, behind: f64, label: &str, extra: &str, its: u32, every: u32)
         ..Default::default()
     };
     let (o, i) = (Range::parse(BB).unwrap(), Range::parse(BTN).unwrap());
-    let make = || Game::with_options(cfg, [&o, &i], BuildOptions { compressed: mode == "16bit", isomorphic: true }).unwrap();
+    let make = || Game::with_options(cfg, [&o, &i], BuildOptions { compressed: mode == "16bit", isomorphic: mode != "compact" }).unwrap();
     let mut g = match mode {
         "low" => build_without_sums(make),
         "compact" => build_compact(make),
