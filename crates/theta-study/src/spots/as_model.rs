@@ -91,7 +91,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     let first_street = spot.board.len() / 2;
     let keep = |path: &str| user_locks.iter().any(|l| l == path);
-    let info = spot.engine.with_game(|g| lock_model(g, p, &profile, aggressor, streets.as_deref(), first_street, &keep))??;
+    let info = spot.engine.with_game_on(spot.threads, |g| lock_model(g, p, &profile, aggressor, streets.as_deref(), first_street, &keep))??;
     let who = if p == 0 { "OOP" } else { "IP" };
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
@@ -112,9 +112,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
 /// needed 1.5-3x the iterations and stopped with his EV further from his answer (results/cold_hero_2026-12-22).
 fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, check_every: Option<u64>, handle: &str) -> Result<Value, String> {
     let started = std::time::Instant::now();
-    match spot.engine.with_game(|g| g.install_best_response(1 - p))? {
+    match spot.engine.with_game_on(spot.threads, |g| g.install_best_response(1 - p))? {
         Ok(()) => {
             spot.results = spot_results(spot)?;
+            spot.engine.release_pool();
             let pct = spot.results.exploitability / spot.scale * 100.0;
             Ok(json!({"iterations": 0, "total_iterations": spot.iterations, "elapsed_ms": started.elapsed().as_millis() as u64,
                       "target_exploitability_pct": accuracy, "converged": spot.results.exploitability <= accuracy.max(0.0) / 100.0 * spot.scale,
