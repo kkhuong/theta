@@ -253,6 +253,7 @@ lowest and highest median over the spots, 7 rounds, every fingerprint the same, 
 
 **Turned on for Apple silicon on 2026-12-24** (branch `theta-cpu-speed-arm64-on`), the owner's decision after this run: "make this default on". A tuning file measured with the old walk goes stale by itself
 (`cpu_walk` in its fingerprint). The memory estimate does not know the walk: 3-way solves hold about 2 MB more per thread with the phases.
+Tests on that M3 Pro with the new default (`--profile fast-test`): theta-postflop 283 passed, 7 ignored; theta-api `golden_api` 6 of 6, no golden moved; theta-cli `tune` 4 of 4.
 
 Phases off against the base: iterations 0.84-1.00, checks 0.97-1.03. One stack depth per kind of spot, but for the ICM spot's uneven stacks. The commands, `node` only, from `theta/` (each of the first two runs took at most about 20 minutes on the 3-core M1 runner):
 
