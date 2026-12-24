@@ -121,8 +121,8 @@ THETA_CUBECL_RUNTIME=wgpu target/fast-test/theta --json call postflop_solve "$A"
 By a session that did not write the work, at 996335c2. No Mac and no rented machine.
 
 **Does a path still reach or name wgpu on a Mac? No.** Every place that picks a kernel was followed: 2-way and 3-way solves, reports, realization's
-flops, the leaf-net labels and preflop Nash go through `theta_runtime::device::decide` or `gpu_kernel::family`; `theta tune` and its GPU line, which
-the app shows, use `gpu_ready`, which asks `family`. FGS and the Monte Carlo engine have no GPU path on main. No setup or packaging script and no CI job builds a
+flops, the leaf-net labels and preflop Nash go through `theta_runtime::device::decide` or `gpu_kernel::family`; `theta tune` uses `gpu_ready`,
+which asks `family`. The app has no list of devices: its badge shows the answer's own `run`, and nothing in it names wgpu. FGS and the Monte Carlo engine have no GPU path on main. No setup or packaging script and no CI job builds a
 Mac with CubeCL. What still names it is history (the README's findings, comments) and the adapter messages of Linux and Windows.
 
 **Linux and Windows: the same build.** Packages, versions and features resolved by cargo, before and after, are equal for x86_64 and arm64 Linux and for Windows, with no GPU
