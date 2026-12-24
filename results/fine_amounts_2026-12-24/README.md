@@ -137,7 +137,7 @@ Owed on the Mac: `cargo test --profile fast-test -p theta-preflop --features gpu
 
 - A saved action holds 48 bits: a Monte Carlo hand with stacks from 2.8e12 chips was saved with cut-off amounts. Saving is now refused from 1.4e12 chips.
 - With a big blind of 1, sizes such as `2.5x` are still rounded to 0.01bb in hands that hundredths hold, so that those keep their bits. Counting every hand
-  with a big blind under 100 chips finer would end that, and would change its saved answers a little: a question for the owner.
+  with a big blind under 100 chips finer would end that, and would change its saved answers a little. Decided by the owner (2026-12-24): two decimals are fine for these sizes, so this stays.
 
 ## Running it
 
