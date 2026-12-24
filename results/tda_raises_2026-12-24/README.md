@@ -79,7 +79,11 @@ opened it. It does not take a re-raise: after an all-in of 1.5bb HRC's least rai
 **Every place that decides:** all of theta-preflop, the previews, the memory estimate, live sessions, the hand writer and the training data go through `Position`; 3-way through `multiway/tree.rs`, its GPU plan included. 2-way postflop and Play have two players.
 "Add action" on a saved tree offers by the TDA. No place was forgotten.
 
-**Undo:** `HRC_SWITCH_NOTE`
+**Undo:** the commits that `git log --grep "short all-ins by the TDA rules"` lists, reverted newest first in one call: no conflict, and the tree of 61a627ac to the letter (tried with the first four of them). With the switch off
+exactly the five tests named above fail, and both ledger tests agree with the old rules.
+
+**Run** (Linux x86-64, `fast-test`): theta-preflop, theta-hrc, theta-library, theta-history, theta-play and theta-cli in full, the 3-way tests of theta-postflop, and of theta-api the unit, golden, 3-way and ICM tests with the new one: 523 passed,
+0 failed, no golden moved. Clippy: nothing on changed lines. `check-arch.sh --strict`, `check-docs.sh` and both scans clean. The other packages were not run again. Not run: macOS, Windows, any GPU.
 
 **Not in the TDA rules, as the author says:** in a 3-way pot without `min_bet` a first bet all-in for less than a big blind counts as a full bet.
 
