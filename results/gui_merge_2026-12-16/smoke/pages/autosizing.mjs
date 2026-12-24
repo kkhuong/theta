@@ -38,7 +38,7 @@ export default async function (t) {
   await go('#/postflop');
   check('Open solve: the Sims screen', await until(() => $$('.sm-cell').length === 169, 20000));
   const strip = text('.sm-strip .sm-cur');
-  check('the same shares there', root.length > 1 && root.every((x) => strip.includes(x)), `${root.join(', ')} in ${strip}`);
+  check('the same shares there', root.length > 1 && root.every((x) => numbers(strip).some((y) => Math.abs(y - parseFloat(x)) < 0.11)), `${root.join(', ')} in ${strip}`);
 
   await open(FORM, { preset: 'gtow_hu_60_3bp', streets: ['river'] });
   check('a preset\'s menu is not known before its run', on() === '', on());

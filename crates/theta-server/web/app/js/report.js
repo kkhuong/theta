@@ -21,7 +21,7 @@ import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar,
 import { run as call } from './api.js';
 import { advancedSection } from './advanced.js';
 import { isChanged } from './advancedmodel.js';
-import { REPORT_GROUPS, addBestSize, addReport, reportSettings } from './reportsettings.js';
+import { REPORT_GROUPS, addBestSize, addReport, forPositions, reportSettings } from './reportsettings.js';
 import { openPatterns } from './patterns.js';
 import { REASONS, COSTS } from './exploit.js';
 
@@ -29,7 +29,7 @@ import { REASONS, COSTS } from './exploit.js';
 const DONE = [];
 
 /** The saved report settings (flop set, the tree's bet menu, accuracy, iteration cap, WHY). */
-export function reportPrefs() {
+export function reportPrefs(pos) {
   const pref = store.get('report.settings', { flops: 'quick', sizes: 'gtow', accuracy: 1.5 });
   // The iteration cap: 0 = auto (each flop solves until its first decisions settle; the server's safety cap). A new key, so
   // the old saved 300 does not carry over.
@@ -38,7 +38,7 @@ export function reportPrefs() {
   // The tree's bet menu: 'gtow' (GTO Wizard's library flop menu, the default since 2026-12-19), 'standard' or 'spot'
   // (the Setup form's sizes). A new key: the old Standard checkbox does not carry over.
   if (!['gtow', 'standard', 'spot'].includes(pref.sizes)) pref.sizes = 'gtow';
-  return pref;
+  return forPositions(pref, pos);
 }
 
 /** postflop_report's arguments for a spot and the settings; the settle check stays on (the report default). */
@@ -53,7 +53,7 @@ export function reportArgs(spot, pref, flops = pref.flops) {
 }
 
 export function openReport({ spot, onPick, pos = {} }) {
-  const pref = reportPrefs();
+  const pref = reportPrefs(pos);
   const d = h('dialog', { class: 'dlg', style: { width: 'min(1080px, calc(100vw - 32px))' } });
   const bodyEl = h('div', { class: 'dlg-body rp' });
   let job = null;

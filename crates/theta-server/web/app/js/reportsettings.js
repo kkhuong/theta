@@ -39,6 +39,14 @@ export function reportSettings({ models = [], pos = {} } = {}) {
   ];
 }
 
+/** The settings of a report on this spot: a player model is a read on one player, so with other positions it is taken off. */
+export function forPositions(pref, pos = {}) {
+  const at = `${pos.oop || ''} ${pos.ip || ''}`;
+  if (pref.positions !== at) for (const k of ['villain', 'villainPlayer', 'villainAggressor', 'villainTrust']) delete pref.more[k];
+  pref.positions = at;
+  return pref;
+}
+
 /** Every model name in the settings is one of the list only where the list is known: without it any name goes. */
 const lists = (more) => ({ models: more.villain ? [{ name: more.villain }] : [] });
 

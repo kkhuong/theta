@@ -43,6 +43,9 @@ if (mode === '--cases') {
 eq('nothing changed, nothing sent', R.addReport(base(), {}, 'spot'), base());
 for (const [k, more] of Object.entries(VALUES)) eq(`${k}: as written by hand`, R.addReport(base(), more, 'spot'), { ...base(), ...BY_HAND[k] });
 eq('a lead raise with GTO Wizard sizes is not sent', R.addReport(base(), { leadRaise: '33' }, 'gtow'), base());
+const kept = { more: { villain: 'nit', villainPlayer: 'oop', device: 'cpu' }, positions: 'BB BTN' };
+eq('a player model stays with its positions', R.forPositions(structuredClone(kept), { oop: 'BB', ip: 'BTN' }), kept);
+eq('and goes with others', R.forPositions(structuredClone(kept), { oop: 'BB', ip: 'CO' }), { more: { device: 'cpu' }, positions: 'BB CO' });
 eq('who plays without a model is not sent', R.addReport(base(), { villainPlayer: 'oop', villainTrust: 50 }, 'spot'), base());
 refuses('CPU and GPU with a model', () => R.addReport(base(), { villain: 'nit', device: 'both' }, 'spot'), 'device', 'solved on the CPU');
 refuses('trust', () => R.addReport(base(), { villain: 'nit', villainTrust: 120 }, 'spot'), 'villain_model.trust', 'at most 100');

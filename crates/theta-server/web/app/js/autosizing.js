@@ -12,7 +12,7 @@ import { limitArgs, foldArgs, bunchingLabel } from './postflopform.js';
 import { askFolds } from './bunchingform.js';
 import { pct } from './simsmodel.js';
 import {
-  PRESETS, BET_MENU, RAISE_MENU, menuOf, chipsOf, STREETS, streetLabel, boardStreet, cleanState, requestOf, buildResult, progressOf, spotFacts,
+  PRESETS, BET_MENU, RAISE_MENU, menuOf, chipsOf, STREETS, streetLabel, boardStreet, cleanState, requestOf, unusedSettings, buildResult, progressOf, spotFacts,
 } from './autosizingmodel.js';
 
 const STATE_KEY = 'autosizing.state';
@@ -140,6 +140,8 @@ export function autoSizingPage() {
   const empty = h('section', { class: 'panel-box as-spot' }, form.board
     ? kv([['Players', `${pos.oop} vs ${pos.ip}`], ...spotFacts(form)])
     : [h('span', { class: 'muted' }, 'No spot'), h('a', { class: 'btn', href: '#/postflop' }, 'Set up a spot')]);
+  const unused = form.board ? unusedSettings(form) : [];
+  if (unused.length) empty.append(h('p', { class: 'small muted' }, `Not used here, from the Postflop form's Advanced settings: ${unused.join(', ')}.`));
   runBtn.disabled = !form.board;
 
   function drawResult() {

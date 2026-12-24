@@ -23,7 +23,7 @@ export const MY_HANDS_SETTINGS = [
   { key: 'bunching', arg: 'bunching', label: 'Bunching', kind: 'select', def: '', options: [['', 'On', 'The hand says who folded'], ['none', 'Off']], off: noFlops, help: 'The cards of the players who folded' },
   { key: 'why', arg: 'why', label: 'Explain the bets', kind: 'select', def: 'on', options: onOff('Yes', 'No'), off: noFlops, ...bool('why'), help: 'What each bet gains and costs. Without it the review is faster' },
   { key: 'ranges', arg: 'ranges', label: 'Flop ranges', kind: 'grid', rows: ROLES.map(([k, l, d]) => [k, `${l} (${d}%)`]), cols: [['range', 'Top %, or range']], off: noFlops,
-    help: 'The ranges a player is given by what they did before the flop. Blank: the share in brackets',
+    help: 'The ranges a player is given by what they did before the flop. Blank: the share in brackets. A number alone is a share: 22 is 22%',
     check: (v) => { const x = ROLES.find(([k]) => { const t = String(v?.[k]?.range ?? ''); const s = t.trim() && share(t); return typeof s === 'number' && !(s > 0 && s <= 1); }); return x ? `Flop ranges, ${x[1]}: more than 0 and at most 100, or a range like 22+,A2s+.` : ''; },
     send(v, a) { a.ranges = Object.fromEntries(ROLES.map(([k]) => [k, String(v?.[k]?.range ?? '')]).filter(([, t]) => t.trim()).map(([k, t]) => [k, share(t)])); } },
 ];

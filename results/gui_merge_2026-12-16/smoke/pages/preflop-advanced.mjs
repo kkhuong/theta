@@ -16,6 +16,10 @@ export default async function (t) {
   await until(() => $('.adv'), 8000);
   check('Advanced is closed', !$('.adv').open);
   $('.adv').open = true;
+  const rest = $$('.adv button').find((b) => /without effect here/.test(b.textContent));
+  check('push or fold: what has no effect is behind a button', !rest.hidden && field('sampling').hidden && !field('algorithm').hidden, rest.textContent);
+  rest.click();
+  check('and shown by it', rest.hidden && !field('sampling').hidden);
   check('push or fold: Monte Carlo settings are greyed out with the reason', $('select[aria-label="Sampling"]').disabled && /only Monte Carlo/.test(text(field('sampling'))), text(field('sampling')));
   pick($('select[aria-label="Algorithm"]'), 'cfr_plus');
   put($('input[aria-label="Random seed"]'), '5');

@@ -145,3 +145,15 @@ Fixed there:
 ## Found by the whole suite and fixed
 1. A limped pot without the BB in it could not be solved with the default bunching ("the 10bb table has no 'first BB'"), 2-way or 3-way. Nobody folds the BB to a limp, so its cards stay random now, and the form's line says so.
 2. A 3-way file that asked for exact or separable bunching opened without a word. The 3-way solver always counts it as marginal: the page says it when the file is opened.
+
+The review's open points, done after it:
+
+| point | now |
+|---|---|
+| Limped pot without the BB | solves; the BB's cards stay random (above) |
+| Auto sizes left the Postflop form's Advanced settings out without a word | the page names the ones it does not use |
+| A report's player model stayed for every later spot | it goes when the positions change |
+| My Hands: "22" as a flop range is 22% | the help line says so |
+| 25 of 28 settings "Not used" on a push/fold hand | where most of a form's settings have no effect, one button shows them |
+| Auto sizes page test: 28.7% against 28.6% | the two screens round a 28.65 differently; the test allows 0.1 |
+| Bounties like 212.5 cut at 1100 px | the column is wider |

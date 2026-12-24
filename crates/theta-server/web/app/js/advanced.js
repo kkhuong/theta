@@ -5,6 +5,8 @@
 //   advancedSection({ settings, groups, form, onChange, extra })  -> { el, refresh(), show(arg) }
 //     form()      the form's fields (read at every refresh); onChange(key, value) stores one
 //     extra       nodes above the groups (what is no setting of the list)
+// Where most of a form's settings have no effect (a push/fold hand), those are behind one button.
+//
 //   showArg(arg)  opens and focuses the field of an API argument in any form on the page (every field here has it as
 //                 data-arg); true when there is one. Errors use it.
 import { h, select, button } from './ui.js';
@@ -20,13 +22,15 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
   const search = h('input', { type: 'search', placeholder: 'Find a setting', 'aria-label': `${title}: find a setting` });
   const none = h('p', { class: 'small faint', hidden: true }, 'No setting of that name.');
   const reset = button('Back to defaults', () => { for (const [k, v] of Object.entries(defaultsOf(settings))) onChange(k, v); refresh(); }, { kind: 'sm' });
+  let all = false;
+  const rest = button('', () => { all = true; find(); }, { kind: 'ghost sm' });
   const parts = groups.map(([g, name]) => {
     const list = fields.filter((x) => x.s.group === g);
     return { list, el: h('fieldset', { class: 'adv-g' }, h('legend', null, name), list.map((x) => x.el)) };
   });
   const el = h('details', { class: 'sec-more adv', open: opened.has(id) || null, 'data-advanced': id },
     h('summary', null, title, ' ', count, ' ', idle),
-    h('div', { class: 'sec-more-b' }, extra, h('div', { class: 'adv-top' }, search, reset), none, parts.map((p) => p.el)));
+    h('div', { class: 'sec-more-b' }, extra, h('div', { class: 'adv-top' }, search, reset), none, parts.map((p) => p.el), rest));
   el.addEventListener('toggle', () => { if (el.open) opened.add(id); else opened.delete(id); });
   search.addEventListener('input', find);
   // Escape in the search clears it, and does not reach the page (which stops a solve with it).
@@ -38,9 +42,14 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
     const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     let any = false;
     const f = form();
+    const offer = fields.filter((x) => !tucked(x.s, f));
+    const idle = offer.filter((x) => reasonOff(x.s, f) && !isChanged(x.s, f));
+    const away = new Set(!all && !words.length && idle.length > 5 && idle.length * 2 >= offer.length ? idle : []);
+    rest.hidden = !away.size;
+    rest.textContent = `Show ${away.size} without effect here`;
     for (const p of parts) {
       let here = false;
-      for (const x of p.list) { const on = words.every((w) => x.words.includes(w)) && (words.length > 0 || !tucked(x.s, f)); x.el.hidden = !on; here ||= on; }
+      for (const x of p.list) { const on = words.every((w) => x.words.includes(w)) && (words.length > 0 || !(tucked(x.s, f) || away.has(x))); x.el.hidden = !on; here ||= on; }
       p.el.hidden = !here;
       any ||= here;
     }
@@ -145,6 +154,7 @@ function settingField(s, form, set) {
 }
 
 function focusField(el) {
+  for (const x of [el, el.closest('.adv-g')]) if (x) x.hidden = false;
   for (let d = el.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
   el.scrollIntoView?.({ block: 'center' });
   el.querySelector('input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button')?.focus();

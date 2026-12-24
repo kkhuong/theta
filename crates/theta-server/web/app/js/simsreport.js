@@ -195,7 +195,7 @@ export function createReports(o) {
   }
 
   function patterns() {
-    const pref = reportPrefs();
+    const pref = reportPrefs(pos);
     try { openPatterns({ args: reportArgs(o.spot(), pref, set && set !== 'cur' ? set : pref.flops), pos }); } catch (e) { toast(e.message, 'error'); }
   }
 
@@ -203,7 +203,7 @@ export function createReports(o) {
 
   async function start() {
     let args;
-    try { args = reportArgs(o.spot(), reportPrefs(), set); } catch (e) { toast(e.message, 'error'); return; }
+    try { args = reportArgs(o.spot(), reportPrefs(pos), set); } catch (e) { toast(e.message, 'error'); return; }
     try {
       const r = await run('report_queue', { action: 'add', args });
       running = { id: r.id, args, progress: null };
@@ -378,7 +378,7 @@ export function createReports(o) {
       out.push(h('span', { class: 'sm-grow' }));
       const have = doc && !doc.partial ? doc.rows.length : 0;
       const opts = (have ? [['cur', `${have} solved`, 'The flops of this report']] : []).concat(SETS.map(([id, t, n]) => [id, t, `${n} flops standing for all 22,100`]));
-      if (set == null) set = have ? 'cur' : reportPrefs().flops;
+      if (set == null) set = have ? 'cur' : reportPrefs(pos).flops;
       if (!opts.some(([id]) => id === set)) set = opts[0][0];
       out.push(seg(opts, set, (x) => { set = x; draw(); }, 'Flop set'));
       const n = SETS.find(([id]) => id === set)?.[2];

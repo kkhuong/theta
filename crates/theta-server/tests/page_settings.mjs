@@ -59,12 +59,13 @@ eq('tune: not measured', T.tunedText({ state: 'missing' }), 'Not measured yet: t
 eq('tune: rows', T.tuneRows({ knobs: { 'a.b': { what: 'threads', value: 4, source: 'tuning file', default: null } } }), [{ id: 'a.b', what: 'threads', now: '4', from: 'tuning file', def: 'not measured' }]);
 
 // Auto sizes measures chip EV: every other payout model is refused, not dropped.
-const { requestOf } = await import(pathToFileURL(path.join(jsDir, 'autosizingmodel.js')).href);
+const { requestOf, unusedSettings } = await import(pathToFileURL(path.join(jsDir, 'autosizingmodel.js')).href);
 for (const model of ['icm', 'satellite', 'fgs', 'continuation']) {
   let said = '';
   try { requestOf({ board: 'Kh7d2c5s9h', pot: 6, stack: 20, oop: 'AA', ip: 'KK', bets: {}, cap: 2, model }, null, { equity: { model } }); } catch (e) { said = e.message; }
   if (!said.includes('chip EV')) bad.push(`Auto sizes, ${model}: not refused`);
 }
+eq('Auto sizes: the settings it does not take are named', [unusedSettings({}), unusedSettings({ allinThreshold: 80, runoutBets: undefined })], [[], ['All-in if less than this stays behind']]);
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

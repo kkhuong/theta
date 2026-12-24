@@ -16,6 +16,8 @@
 // Only fields the operation returns are drawn; a cell the answer cannot fill is left out.
 
 import { pct, orderActions } from './simsmodel.js';
+import { changedOf } from './advancedmodel.js';
+import { POSTFLOP_SETTINGS } from './postflopsettings.js';
 
 /** The preset menu: the operation's `preset` and `pot_type`. "custom" sends the chips as `bets` / `raises`. */
 export const PRESETS = [
@@ -130,6 +132,9 @@ export function requestOf(form, state, limits = {}) {
   }
   return req;
 }
+
+/** The Postflop form's Advanced settings that count there and that Auto sizes does not take: their names. */
+export const unusedSettings = (form) => changedOf(POSTFLOP_SETTINGS, form).map((s) => s.label);
 
 // ---------- progress ----------
 
