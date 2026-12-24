@@ -10,13 +10,13 @@
 //! 3-way: BB, CO, BTN; pot 9 (2.5 bb each, SB 0.5 dead, 1 bb ante by the BB on top), 97.5 behind on the turn and river
 //! (bet 50 % and all-in, cap 2), on the flop bet 50 %, cap 1, narrow ranges. 3icm: 21 / 16 / 31 behind at a final
 //! table of six (others 20 / 15 / 50), payouts 40 / 25 / 15 / 10 / 6 / 4 (Malmuth-Harville).
+//! `BOARD@X` puts X pots behind instead (2-way: X x 1000; 3way and 3icm: 9 X bb for every player), as in `Kh7d2c5s@0.5`.
 //! Threads: `RAYON_NUM_THREADS`. Prints one JSON line.
 
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::Instant;
 
-use theta_postflop::cards::parse_board;
 use theta_postflop::kernel::{CfrVariant, KernelOptions};
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel};
 use theta_postflop::multiway::showdown::Kind;
@@ -37,6 +37,18 @@ const NARROW3: [&str; 3] = [
     "KK,AK,KQs,KJs,QQ,JJ,AQs,A5s,T9s",
     "99,88,KTs,KQo,AJs,76s,T9s,QJs",
 ];
+
+/// The board of `BOARD` or `BOARD@X`.
+fn parse_board(text: &str) -> Result<Vec<u8>, String> {
+    theta_postflop::cards::parse_board(text.split('@').next().unwrap_or(text))
+}
+
+/// The X of `BOARD@X` on the command line: pots behind.
+fn pots_behind() -> Option<f64> {
+    let board = std::env::args().nth(2)?;
+    let (_, x) = board.split_once('@')?;
+    Some(x.parse().expect("BOARD@X: X pots behind"))
+}
 
 fn chips(end: &HandEnd) -> Vec<f64> {
     end.stacks
@@ -143,7 +155,7 @@ fn hu(board: &str, storage: &str, its: usize, checks: usize) -> (f64, f64, f64, 
     let cfg = TreeConfig {
         board,
         pot: 1000.0,
-        eff_stack: if flop { 3500.0 } else { 2000.0 },
+        eff_stack: 1000.0 * pots_behind().unwrap_or(if flop { 3.5 } else { 2.0 }),
         sizes: [street.clone(), street],
         cap: 2,
         allin_threshold: 0.0,
@@ -198,7 +210,11 @@ fn three(board: &str, storage: &str, icm: bool, its: usize, checks: usize) -> (f
     let u = |x: f64| (x * mt::UNIT as f64).round() as i64;
     let board = parse_board(board).unwrap();
     let flop = board.len() == 3;
-    let behind = if icm { [21.0, 16.0, 31.0] } else { [97.5; 3] };
+    let behind = match pots_behind() {
+        Some(x) => [9.0 * x; 3],
+        None if icm => [21.0, 16.0, 31.0],
+        None => [97.5; 3],
+    };
     let m = mt::StreetMenu {
         bet: vec![50.0],
         raise: vec![],
