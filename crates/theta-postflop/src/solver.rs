@@ -811,6 +811,19 @@ impl Game {
             / self.pair_weight()
     }
 
+    /// A value of player `p` read off the payoff table's numbers in the game's payoff units: the table's zero added back
+    /// (`TerminalTable::zero`). Every reader of values does this; gains (differences of one player's values) need not.
+    pub(super) fn in_payoff_units(&self, p: usize, v: f64) -> f64 {
+        let zero = self.payoff_zero(p);
+        // Nothing to add: the value's own bits.
+        if zero == 0.0 { v } else { zero + v }
+    }
+
+    /// What the payoff table counts `p`'s values from (0 for chips).
+    pub(crate) fn payoff_zero(&self, p: usize) -> f64 {
+        self.payoff.as_deref().map_or(0.0, |t| t.zero(p))
+    }
+
     /// `exploitability` on the fast f32 walk (`fast.rs`): (mean gain of the two best responses,
     /// best-response values). Chip EV: same definition as `exploitability`, agreeing to about
     /// 1e-6 of the pot. With a utility (`set_icm`), the game is general-sum: the first number is
@@ -830,7 +843,7 @@ impl Game {
             let values = [0, 1].map(|p| self.fast_values(p, false));
             let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
             let evs = [0, 1].map(|p| self.hand_evs_of(p, &values[p]));
-            return (((gap[0] + gap[1]) / 2.0, br), Some(evs));
+            return (((gap[0] + gap[1]) / 2.0, [0, 1].map(|p| self.in_payoff_units(p, br[p]))), Some(evs));
         }
         // Unraked trees sum to the pot. Rake leaves the average-EV sum short by the rake.
         // With bunching the per-street weights are approximate (separable model, sampled or grouped
@@ -845,13 +858,19 @@ impl Game {
     }
 
     /// In a game with a utility (`set_utility` / `set_icm`): each player's best-response gain in its own utility units and
-    /// the per-hand EVs, from the walks of [`Self::exploitability_fast_evs`] (4 per check). None in a chip game.
+    /// the per-hand EVs **less the payoff table's zero** (`TerminalTable::zero`: a player's EV may differ from it in the
+    /// 12th digit only), from the walks of [`Self::exploitability_fast_evs`] (4 per check). None in a chip game.
     pub fn exploitability_fast_gaps(&self) -> Option<([f64; 2], [Vec<f64>; 2])> {
         self.payoff.as_ref()?;
         let br = [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, true)));
         let values = [0, 1].map(|p| self.fast_values(p, false));
         let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
-        Some((gap, [0, 1].map(|p| self.hand_evs_of(p, &values[p]))))
+        Some((gap, [0, 1].map(|p| self.stored_hand_evs(p, &values[p]))))
+    }
+
+    /// [`Self::hand_evs_fast`] less the payoff table's zero, as [`Self::exploitability_fast_gaps`] gives them.
+    pub(crate) fn hand_evs_from_zero(&self, p: usize) -> Vec<f64> {
+        self.stored_hand_evs(p, &self.fast_values(p, false))
     }
 
     /// Each player's best-response gain over the average strategies (own units: chips, or the
@@ -867,7 +886,7 @@ impl Game {
     /// Expected payoff per player under both average strategies, per hand pair (fast walk; own
     /// units). Chip EV: equals `ev` to f32 precision.
     pub fn ev_fast(&self) -> [f64; 2] {
-        [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, false)))
+        [0, 1].map(|p| self.in_payoff_units(p, self.per_pair(p, &self.fast_values(p, false))))
     }
 
     /// Per-hand EV of `p` at the root under the average strategies (fast walk; own units).
@@ -877,10 +896,20 @@ impl Game {
 
     /// Per-hand EVs of `p` from its values `v` under the average strategies (`fast_values(p, false)`).
     fn hand_evs_of(&self, p: usize, v: &[f32]) -> Vec<f64> {
+        self.evs_of(p, v, |x| self.in_payoff_units(p, x))
+    }
+
+    /// The same less the payoff table's zero.
+    fn stored_hand_evs(&self, p: usize, v: &[f32]) -> Vec<f64> {
+        self.evs_of(p, v, |x| x)
+    }
+
+    /// Each hand's value per unit of compatible opponent reach, through `units`; 0 for a hand that meets none.
+    fn evs_of(&self, p: usize, v: &[f32], units: impl Fn(f64) -> f64) -> Vec<f64> {
         let norm = self.match_weights(p, &self.t.weights[1 - p], &self.cfg.board);
         v.iter()
             .zip(&norm)
-            .map(|(&x, n)| if *n > 0.0 { x as f64 / n } else { 0.0 })
+            .map(|(&x, n)| if *n > 0.0 { units(x as f64 / n) } else { 0.0 })
             .collect()
     }
 
@@ -926,6 +955,16 @@ impl Game {
     pub fn set_terminal_values(
         &mut self,
         start: [f64; 2],
+        value: impl FnMut(&crate::payoff::Terminal) -> crate::payoff::OutcomeValues,
+    ) -> Result<(), String> {
+        self.set_terminal_values_less(start, [0.0; 2], value)
+    }
+
+    /// [`Self::set_terminal_values`] where `value` gives each player's values less `base` (`TerminalTable::build_less`).
+    pub(crate) fn set_terminal_values_less(
+        &mut self,
+        start: [f64; 2],
+        base: [f64; 2],
         mut value: impl FnMut(&crate::payoff::Terminal) -> crate::payoff::OutcomeValues,
     ) -> Result<(), String> {
         if start.iter().any(|&s| s < self.cfg.eff_stack - 1e-9) {
@@ -935,7 +974,7 @@ impl Game {
             ));
         }
         let rake = self.terminal_rake();
-        let table = crate::payoff::TerminalTable::build_with(&self.root, start, &rake, &mut value);
+        let table = crate::payoff::TerminalTable::build_less(&self.root, start, &rake, base, &mut value);
         self.payoff = Some(std::sync::Arc::new(table));
         Ok(())
     }
@@ -1466,7 +1505,7 @@ impl Game {
         }
         // Weights in the path's frame: bunching weights are suit-symmetric.
         let m = self.match_weights(player, opp, &v.board);
-        let ev = out.iter().zip(&m).map(|(&x, &d)| x as f64 / d).collect();
+        let ev = out.iter().zip(&m).map(|(&x, &d)| self.in_payoff_units(player, x as f64 / d)).collect();
         let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
         Ok((ev, w))
     }

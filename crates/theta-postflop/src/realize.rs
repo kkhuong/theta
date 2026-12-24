@@ -7,6 +7,7 @@
 use crate::range::Range;
 use crate::solver::BuildOptions;
 use crate::{Game, StreetSizes, TreeConfig};
+use theta_payout::mtt_de::PotWorth;
 
 /// The bet tree of a flop: the same for both players and every street's raises, bets in % of the
 /// pot, raises in % of the pot after calling (empty: all-in is the only raise when `allin`).
@@ -75,19 +76,54 @@ pub struct FlopIcm {
 }
 
 impl FlopIcm {
-    /// Player `p`'s ICM value when `winner` takes the pot and `extra` more chips from the other. Panics on stacks or
-    /// payouts that are not numbers, or no payouts (a solve refuses them first, `Game::set_icm`).
-    fn value(&self, pot: f64, p: usize, winner: usize, extra: f64) -> f64 {
-        let mut stacks = vec![self.behind[0], self.behind[1]];
-        stacks[winner] += pot + extra;
-        stacks[1 - winner] -= extra;
-        theta_payout::mtt_de::equities_with_busted(&self.payouts, &[stacks], &self.others).expect("the tournament's stacks and payouts")[0][p]
+    /// What winning the pot is worth over losing it, per player ($). An error on stacks or payouts that are not numbers, or
+    /// no payouts.
+    pub fn swing(&self, pot: f64) -> Result<[f64; 2], String> {
+        Ok(self.worth(pot)?.map(|w| w.swing))
     }
 
-    /// What winning the pot is worth over losing it, per player ($).
-    pub fn swing(&self, pot: f64) -> [f64; 2] {
-        [0, 1].map(|p| self.value(pot, p, p, 0.0) - self.value(pot, p, 1 - p, 0.0))
+    fn worth(&self, pot: f64) -> Result<[PotWorth; 2], String> {
+        theta_payout::mtt_de::pot_worth(&self.payouts, self.behind, pot, &self.others)
     }
+
+    /// What the pot is worth to each player; refused where that is practically nothing ([`MIN_POT_WORTH`] of the largest
+    /// difference between two places' prizes).
+    fn worth_checked(&self, pot: f64) -> Result<[PotWorth; 2], String> {
+        let worth = self.worth(pot)?;
+        let prizes = (0..2 + self.others.len()).map(|k| self.payouts.get(k).copied().unwrap_or(0.0));
+        let (low, high) = prizes.fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), x| (l.min(x), h.max(x)));
+        if high <= low {
+            return Err("every place still to be played for pays the same, so no pot is worth anything: solve this spot for chips, or check the payouts and the stacks".into());
+        }
+        for (p, w) in worth.iter().enumerate() {
+            pot_worth_something(p, pot, w.swing, high - low, "the prizes still to be played for")?;
+        }
+        Ok(worth)
+    }
+}
+
+/// The least a pot may be worth to a player, as a share of what is at stake (ICM: the largest difference between two
+/// places' prizes; a value curve: the player's value), for a flop solve in prize money: a trillionth, a ten-thousandth of
+/// a cent where a seat is worth $1,000,000. Below it a label would say how to play a pot nobody would lift a card for.
+///
+/// It is a choice of meaning for ICM, whose arithmetic goes on far below (`theta_payout::mtt_de::pot_worth`), and of
+/// arithmetic for a curve: its values carry the whole equity in f64, right to a few 1e-16 of it, so at this limit a value
+/// is still right to about 0.1 % of the pot.
+pub const MIN_POT_WORTH: f64 = 1e-12;
+
+/// An error, for a poker player, where winning the pot adds less than [`MIN_POT_WORTH`] of `stake` to player `p`.
+fn pot_worth_something(p: usize, pot: f64, swing: f64, stake: f64, of_what: &str) -> Result<(), String> {
+    if swing >= MIN_POT_WORTH * stake.abs() && swing > 0.0 {
+        return Ok(());
+    }
+    let who = ["out of position", "in position"][p];
+    if !swing.is_finite() || swing < -MIN_POT_WORTH * stake.abs() {
+        return Err(format!("winning this pot of {pot} does not gain the player {who} any prize money (it changes by {swing:e}): check the payouts and the stacks"));
+    }
+    Err(format!(
+        "winning this pot of {pot} is worth practically nothing in prize money to the player {who} (less than a trillionth of {of_what}): \
+         the prize is as good as decided whatever happens in the hand, so there is no tournament strategy to solve. Solve the spot for chips, or check the payouts and the stacks"
+    ))
 }
 
 /// Any tournament valuation of the hand's end for [`solve_flop_evs_curve`]: each player's value
@@ -234,13 +270,11 @@ fn curve_checked(curve: &FlopCurve, pot: f64, eff_stack: f64) -> Result<FlopCurv
             *b = eff_stack;
         }
     }
-    let s = curve.swing(pot);
-    if s.iter().any(|&x| !(x > 0.0)) {
-        return Err(format!("the value curve gives a pot no worth to a player (swings {s:?})"));
+    for (p, swing) in curve.swing(pot).into_iter().enumerate() {
+        pot_worth_something(p, pot, swing, curve.value(pot, p, 1 - p), "what the player's stack is worth")?;
     }
     Ok(curve)
 }
-
 
 #[derive(Clone, Copy)]
 enum Payoff<'a> {
@@ -259,16 +293,15 @@ impl Payoff<'_> {
             }
         }
     }
-    fn swing(&self, pot: f64) -> [f64; 2] {
+    /// What the pot is worth to each player; an error where a label could not be read in its units (a curve was checked by
+    /// `curve_checked`).
+    fn worth(&self, pot: f64) -> Result<[PotWorth; 2], String> {
         match *self {
-            Payoff::Icm(i) => i.swing(pot),
-            Payoff::Curve(c) => c.swing(pot),
-        }
-    }
-    fn lose(&self, pot: f64, p: usize) -> f64 {
-        match *self {
-            Payoff::Icm(i) => i.value(pot, p, 1 - p, 0.0),
-            Payoff::Curve(c) => c.value(pot, p, 1 - p),
+            Payoff::Icm(i) => i.worth_checked(pot),
+            Payoff::Curve(c) => {
+                let swing = c.swing(pot);
+                Ok([0, 1].map(|p| PotWorth { base: 0.0, lose: c.value(pot, p, 1 - p), swing: swing[p] }))
+            }
         }
     }
 }
@@ -466,6 +499,8 @@ fn solve_flop_evs_raked_with(
             g.rake_folds = true;
         }
     };
+    // Before the tree is built: a pot worth nothing to a player is refused.
+    let worth = icm.map(|i| i.worth(pot)).transpose()?;
     let mut clock = Clock(trace.as_ref().map(|_| theta_runtime::os::process_cpu_seconds()));
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     let board = crate::cards::parse_board(board)?;
@@ -478,15 +513,11 @@ fn solve_flop_evs_raked_with(
     let mut game = Game::with_options(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], opts)?;
     game.set_fast_isomorphism(true);
     set_rake(&mut game);
+    if let Some(i) = icm {
+        i.set(&mut game)?;
+    }
     // Under ICM: $ per chip of the pot, from the mean swing.
-    let scale = match icm {
-        Some(i) => {
-            i.set(&mut game)?;
-            let s = i.swing(pot);
-            (s[0] + s[1]) / 2.0 / pot
-        }
-        None => 1.0,
-    };
+    let scale = worth.map_or(1.0, |w| (w[0].swing + w[1].swing) / 2.0 / pot);
     if let Some(t) = trace.as_deref_mut() {
         t.memory = game.memory_bytes();
     }
@@ -507,31 +538,33 @@ fn solve_flop_evs_raked_with(
     // The DCFR clock after a warm start: the stop rule counts the iterations run from here.
     let clock0 = game.iteration;
     let target = target_pct / 100.0 * pot * scale;
-    // The check-down game: its EVs, and the map to chips of a pot-sized swing (identity without ICM). First when
-    // snapshots are wanted (each snapshot needs its EVs).
-    let checkdown = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<([Vec<f64>; 2], [(f64, f64); 2]), String> {
+    // A game's EVs of player `p` as `Game::hand_evs_from_zero` gives them, in chips of a pot-sized swing (as they are
+    // without ICM). The value of losing the pot is counted from the zero of that game's payoffs too: both are the same small
+    // difference from a prize where the player is almost sure of it, and nothing cancels.
+    let in_chips = |g: &Game, p: usize, evs: &[f64]| -> Vec<f64> {
+        let Some(w) = worth else { return evs.to_vec() };
+        let (lose, k) = (w[p].lose - (g.payoff_zero(p) - w[p].base), pot / w[p].swing);
+        evs.iter().map(|x| (x - lose) * k).collect()
+    };
+    // The check-down game's EVs. First when snapshots are wanted (each snapshot needs them).
+    let checkdown = |clock: &mut Clock, trace: &mut Option<&mut FlopTrace>| -> Result<[Vec<f64>; 2], String> {
         let mut check = Game::with_options(base.clone(), [&ranges[0], &ranges[1]], SMALL)?;
         check.set_fast_isomorphism(true);
         set_rake(&mut check);
-        let mut to_chips = [(0.0, 1.0); 2];
         if let Some(i) = icm {
             i.set(&mut check)?;
-            let s = i.swing(pot);
-            to_chips = [0, 1].map(|p| (i.lose(pot, p), pot / s[p]));
         }
-        let down = [0, 1].map(|p| check.hand_evs_fast(p));
+        let down = [0, 1].map(|p| in_chips(&check, p, &check.hand_evs_from_zero(p)));
         clock.mark(trace, |t| &mut t.checkdown);
-        Ok((down, to_chips))
+        Ok(down)
     };
     let snapshots = trace.as_ref().is_some_and(|t| t.snapshots);
     let mut early = if snapshots { Some(checkdown(&mut clock, &mut trace)?) } else { None };
-    // The hands' EVs from `post` (per player, `Game::hand_evs_fast`) and the check-down's.
-    let read = |game: &Game, post: &[Vec<f64>; 2], down: &[Vec<f64>; 2], to_chips: &[(f64, f64); 2]| -> [Vec<(usize, f64, f64)>; 2] {
+    // The hands' EVs from `post` (per player, `Game::hand_evs_from_zero`) and the check-down's (`checkdown`).
+    let read = |game: &Game, post: &[Vec<f64>; 2], down: &[Vec<f64>; 2]| -> [Vec<(usize, f64, f64)>; 2] {
         [0, 1].map(|p| {
-            let post = &post[p];
-            let (lose, k) = to_chips[p];
-            let chips = |x: f64| if icm.is_some() { (x - lose) * k } else { x };
-            game.t.hands[p].iter().zip(post.iter().zip(&down[p])).map(|(&(a, b), (&x, &y))| (crate::cards::combo_index(a, b), chips(x), chips(y))).collect()
+            let post = in_chips(game, p, &post[p]);
+            game.t.hands[p].iter().zip(post.iter().zip(&down[p])).map(|(&(a, b), (&x, &y))| (crate::cards::combo_index(a, b), x, y)).collect()
         })
     };
     let mut expl = f64::INFINITY;
@@ -555,10 +588,9 @@ fn solve_flop_evs_raked_with(
         // Under ICM or a curve every player's labels are shares of its own swing: the stop rule holds each player's gain
         // in those units to the target (the mean, in $ of the mean swing, let the smaller-swing player's labels be off by
         // more). `expl` stays in the units of `target` ($ of the mean swing).
-        match (icm, game.exploitability_fast_gaps()) {
-            (Some(i), Some((gap, evs))) => {
-                let s = i.swing(pot);
-                let own = [0, 1].map(|p| gap[p] * pot / s[p]);
+        match (worth, game.exploitability_fast_gaps()) {
+            (Some(w), Some((gap, evs))) => {
+                let own = [0, 1].map(|p| gap[p] * pot / w[p].swing);
                 if let Some(t) = trace.as_deref_mut() {
                     t.gaps = own;
                 }
@@ -584,9 +616,9 @@ fn solve_flop_evs_raked_with(
             let on = if gpu.is_some() { "GPU" } else { "CPU" };
             return Err(format!("the {on} flop solve's exploitability at iteration {} is not a number ({expl})", game.iteration));
         }
-        if let Some((down, to_chips)) = &early {
-            let evs = post.clone().unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_fast(p)));
-            let hands = read(&game, &evs, down, to_chips);
+        if let Some(down) = &early {
+            let evs = post.clone().unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_from_zero(p)));
+            let hands = read(&game, &evs, down);
             if let Some(t) = trace.as_deref_mut() {
                 t.at.push((game.iteration - clock0, expl / scale, FlopEvs { hands, exploitability: expl / scale, iterations: game.iteration - clock0 }));
             }
@@ -596,13 +628,13 @@ fn solve_flop_evs_raked_with(
             break;
         }
     }
-    let (down, to_chips) = match early.take() {
+    let down = match early.take() {
         Some(x) => x,
         None => checkdown(&mut clock, &mut trace)?,
     };
     let post_iterations = game.iteration - clock0;
-    let post = post.unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_fast(p)));
-    let hands = read(&game, &post, &down, &to_chips);
+    let post = post.unwrap_or_else(|| [0, 1].map(|p| game.hand_evs_from_zero(p)));
+    let hands = read(&game, &post, &down);
     clock.mark(&mut trace, |t| &mut t.evs);
     if let Some(g) = gen {
         if let Some(o) = g.subs.clone() {
@@ -828,7 +860,7 @@ mod tests {
     fn icm_stops_on_each_players_own_swing() {
         let ranges: Vec<f32> = (0..1326).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
         let icm = FlopIcm { behind: [60.0, 6.0], others: vec![30.0, 4.0], payouts: vec![0.5, 0.3, 0.2] };
-        let s = icm.swing(4.0);
+        let s = icm.swing(4.0).unwrap();
         assert!(s[0] > 1.5 * s[1] || s[1] > 1.5 * s[0], "unequal swings {s:?}");
         for board in ["AcQh5s", "Kh7d2c", "9s8s4d"] {
             let mut trace = FlopTrace::default();
@@ -846,7 +878,7 @@ mod tests {
         let ranges: Vec<f32> = (0..1326).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect();
         for (behind, others) in [([6.0, 60.0], vec![30.0, 4.0]), ([60.0, 6.0], vec![30.0, 4.0]), ([10.0, 25.0], vec![5.0, 40.0]), ([4.0, 30.0], vec![3.0, 3.0])] {
             let icm = FlopIcm { behind, others, payouts: vec![0.5, 0.3, 0.2] };
-            let s = icm.swing(4.0);
+            let s = icm.swing(4.0).unwrap();
             for board in ["Kh7d2c", "9s8s4d", "AcQh5s", "7c6c5d"] {
                 for target in [0.5, 1.0, 2.0] {
                     let mut trace = FlopTrace::default();
@@ -900,6 +932,61 @@ mod tests {
         assert!(solve_flop_evs_icm("Kh7d2c", 6.0, 20.0, &bets(), [&vec![1.0; 1326], &vec![1.0; 1326]], 1.0, 10, &bad).is_err());
     }
 
+    /// A pot worth a tiny share of a player's equity (a big stack in a satellite) still gets right labels: the solver sees
+    /// each terminal's value less the player's value of losing the pot. Until 2026-12-24 it saw the whole equity, whose f32
+    /// and 16-bit rounding was larger than the pot: 200 / 300 behind ran to the cap at 27 % of the pot, 600 / 700 stopped
+    /// at iteration 40 with a reported exploitability of 0 and labels off by up to 257 pots. The reference is the same
+    /// tournament with every prize one seat lower (0 for a seat, -1 for none), which changes no decision and leaves
+    /// nothing to cancel.
+    #[test]
+    fn labels_of_a_pot_worth_a_tiny_share_of_the_equity() {
+        let ranges = Range::parse("AA,KK,JJ,88,55,AK,AQ,KQ,QJ,JT,87s,65s").unwrap().0;
+        let pot = 6.0;
+        // What the pot is worth to the player out of position and in position, in seats: 3.8e-11 and 3.3e-12 (near the limit,
+        // `MIN_POT_WORTH`), 2.7e-6 and 1.1e-6.
+        for (n, seats, behind) in [(150usize, 100usize, [800.0, 900.0]), (9, 7, [600.0, 700.0])] {
+            let others: Vec<f64> = (0..n - 2).map(|k| 10.0 + (k * 53 % 60) as f64).collect();
+            let solve = |payouts: Vec<f64>| {
+                solve_flop_evs_icm("9c9d9h", pot, 20.0, &bets(), [&ranges, &ranges], 1.0, 400, &FlopIcm { behind, others: others.clone(), payouts }).unwrap()
+            };
+            let got = solve(vec![1.0; seats]);
+            let want = solve((0..n).map(|k| if k < seats { 0.0 } else { -1.0 }).collect());
+            let what = format!("{seats} seats, {n} left, {behind:?} behind");
+            for r in [&got, &want] {
+                assert!(r.iterations < 400 && r.exploitability <= 0.01 * pot, "{what}: {} after {}", r.exploitability, r.iterations);
+            }
+            for p in 0..2 {
+                for (x, y) in got.hands[p].iter().zip(&want.hands[p]) {
+                    assert!((x.1 - y.1).abs() < 0.01 * pot && (x.2 - y.2).abs() < 1e-3 * pot, "{what}: player {p} {x:?} vs {y:?}");
+                }
+            }
+        }
+    }
+
+    /// A pot worth nothing to a player (everyone left is paid the same) or less than the values can resolve is refused with
+    /// the reason, whatever the field and for ICM and a curve alike; until 2026-12-24 ICM answered with exploitability 0.
+    #[test]
+    fn a_pot_worth_nothing_makes_no_label() {
+        let ranges = vec![1.0f32; 1326];
+        for n in [3usize, 9, 42] {
+            let icm = FlopIcm { behind: [20.0, 30.0], others: vec![9.0; n - 2], payouts: vec![1.0; n] };
+            let e = solve_flop_evs_icm("Kh7d2c", 6.0, 20.0, &bets(), [&ranges, &ranges], 1.0, 20, &icm).unwrap_err();
+            assert!(e.contains("pays the same"), "{n}: {e}");
+        }
+        // As good as safe: 3 players for 2 seats, stacks a billion times the third's.
+        let icm = FlopIcm { behind: [2e9, 3e9], others: vec![5.0], payouts: vec![1.0; 2] };
+        let e = solve_flop_evs_icm("Kh7d2c", 6.0, 20.0, &bets(), [&ranges, &ranges], 1.0, 20, &icm).unwrap_err();
+        assert!(e.contains("practically nothing"), "{e}");
+        let bad = FlopIcm { behind: [20.0, 30.0], others: vec![f64::NAN; 40], payouts: vec![1.0] };
+        assert!(bad.swing(6.0).is_err() && FlopIcm { payouts: vec![], ..icm }.swing(6.0).is_err());
+        // A curve: flat, falling, and moving in the last digits of its values only.
+        for (gain, why) in [(0.0, "practically nothing"), (-0.01, "does not gain"), (1e-15, "practically nothing")] {
+            let curve = FlopCurve { behind: [20.0, 30.0], stacks: vec![0.0, 20.0, 26.0, 46.0], values: [0, 1].map(|p| [0.0f64, 1.0, 2.0, 3.0].map(|k| 1.0 + gain * if p == 0 { k } else { 3.0 - k }).to_vec()) };
+            let e = solve_flop_evs_curve("Kh7d2c", 6.0, 20.0, &bets(), [&ranges, &ranges], 1.0, 20, &curve).unwrap_err();
+            assert!(e.contains(why), "{gain}: {e}");
+        }
+    }
+
     /// A curve read off the ICM formula at many points pays what `set_icm` pays: the two solves
     /// agree hand by hand (the curve's only error is its linear interpolation).
     #[test]
@@ -921,7 +1008,7 @@ mod tests {
                 .collect()
         });
         let curve = FlopCurve { behind: icm.behind, stacks, values };
-        assert!((curve.swing(pot)[0] - icm.swing(pot)[0]).abs() < 1e-9);
+        assert!((curve.swing(pot)[0] - icm.swing(pot).unwrap()[0]).abs() < 1e-9);
         let a = solve_flop_evs_icm("Kh7d2c", pot, eff, &bets(), [&ranges, &ranges], 0.0, 40, &icm).unwrap();
         let b = solve_flop_evs_curve("Kh7d2c", pot, eff, &bets(), [&ranges, &ranges], 0.0, 40, &curve).unwrap();
         for p in 0..2 {
