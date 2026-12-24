@@ -128,3 +128,11 @@ go away. So precision decides when, step size decides whether. One spot so far; 
 them used to choose it: late jumps 6 to 0 with t^2 (p = 0.031), 13 to 3 with t^4 (p = 0.002). Iterations against the same average without it, geometric mean at 0.5 / 0.3 / 0.1 / 0.05 %:
 0.99x / 0.98x / 0.99x / 1.00x (t^2), 1.00x / 0.99x / 0.99x / 1.03x (t^4). Its cost shows at tight targets: over 10 % slower at 0.05 % on 9 (t^2) and 18 (t^4) of 96 spots, mostly one
 step of the check grid later. It does not help the last iterate on rivers.
+
+## Second round, fixed before it was run (08:55 UTC)
+
+- **Flops** to their default target, 0.05 % of the pot, cap 2,000, checked every 5 iterations; a trace ends 60 iterations after it is under 0.045 %. 16 spots, every board type:
+  all eight flops at 12bb; QsTs8h, JsJh5d, 6s5h4d at 25bb; Ks7h2d, 9s6s5h, Td8d4d at 50bb; As7s3s, 7s7h2s at 97bb. First t^2 and t^4, then the options below with t^2. In that order, as far as time goes.
+- **ICM** turns: the 32 cells of the first table, t^2 and t^4, cap 1,200. Six left, the two players' stacks equal, the others 0.5x, 1x, 1.5x and 3x theirs, payouts 40 / 25 / 15 / 10 / 6 / 4.
+- **The option's start**: `+h100` (as before), `+h200`, and `+p1`: from the first check at or below 1 % of the pot. That one follows the solve's own progress, so a large tree that
+  needs more iterations keeps the discount longer (late jumps start below 0.5 %). On turns: the 96 new spots again, plus the flops above. Judged on late jumps and iterations to 0.5 / 0.3 / 0.1 (flops also 0.05) %.
