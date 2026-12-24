@@ -1,0 +1,1699 @@
+{
+  "ante": "no ante postflop; the charts' trees: BB ante 1bb",
+  "rows": [
+    {
+      "spot": "river, 6 folded, 20bb",
+      "board": "Kh7d2c5s9h",
+      "pot_bb": 12.0,
+      "stack_bb": 14.0,
+      "oop": "66-22,A9s-A2s,K9s-K2s,QTs-Q2s,J9s-J4s,T9s-T6s,96s+,85s+,75s+,64s+,53s+,43s,A9o-A2o,KJo-K5o,Q8o+,J8o+,T8o+,97o+,87o",
+      "ip": "22+,A2s+,K2s+,Q5s+,J7s+,T7s+,97s+,86s+,76s,65s,54s,A3o+,K8o+,Q9o+,J9o+,T9o",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "BTN",
+          "BB"
+        ],
+        "depth_bb": 20.0,
+        "players": 8
+      },
+      "accuracy": 0.1,
+      "extra": {},
+      "none": {
+        "iterations": 96,
+        "seconds": 0.014,
+        "elapsed_seconds": 0.022,
+        "exploitability_pct": 0.08955815746161495,
+        "ev_oop_pct_pot": 39.65623835323874,
+        "ev_ip_pct_pot": 60.34376178442814,
+        "ev_sum_minus_pot_pct": 1.3766687819346166e-7,
+        "eqr": {
+          "oop": 0.9095600307022313,
+          "ip": 1.0699128127253186
+        },
+        "why_seconds": 0.038187049,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 0.1,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 96,
+        "seconds": 0.013,
+        "elapsed_seconds": 0.022,
+        "exploitability_pct": 0.07505462944644137,
+        "ev_oop_pct_pot": 39.45895052862562,
+        "ev_ip_pct_pot": 60.541048449975534,
+        "ev_sum_minus_pot_pct": -1.021398854087844e-6,
+        "eqr": {
+          "oop": 0.9096779211326027,
+          "ip": 1.0698216804984186
+        },
+        "why_seconds": 0.036818761,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 0.1,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 20.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 20.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.236,
+          "seats": [
+            {
+              "seat": "U8",
+              "combos": 1099.1
+            },
+            {
+              "seat": "U7",
+              "combos": 1071.0
+            },
+            {
+              "seat": "LJ",
+              "combos": 1033.7
+            },
+            {
+              "seat": "HJ",
+              "combos": 988.4
+            },
+            {
+              "seat": "CO",
+              "combos": 917.7
+            },
+            {
+              "seat": "SB",
+              "combos": 969.5
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 3500,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "river, 6 folded, deep",
+      "board": "Kh7d2c5s9h",
+      "pot_bb": 12.0,
+      "stack_bb": 90.0,
+      "oop": "99-22,AJs-A2s,KJs-K4s,QJs-Q6s,JTs-J7s,T7s+,96s+,86s+,75s+,64s+,53s+,AJo-A5o,KJo-K9o,QTo+,JTo",
+      "ip": "22+,A2s+,K6s+,Q8s+,J8s+,T8s+,98s,87s,76s,A8o+,KTo+,QTo+,JTo",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "CO",
+          "BB"
+        ],
+        "depth_bb": 100.0,
+        "players": 8
+      },
+      "accuracy": 0.1,
+      "extra": {},
+      "none": {
+        "iterations": 187,
+        "seconds": 0.02,
+        "elapsed_seconds": 0.026,
+        "exploitability_pct": 0.07877219891212424,
+        "ev_oop_pct_pot": 42.30174481246281,
+        "ev_ip_pct_pot": 57.69825542444179,
+        "ev_sum_minus_pot_pct": 2.3690459253581744e-7,
+        "eqr": {
+          "oop": 0.9121369376574848,
+          "ip": 1.0759887749268973
+        },
+        "why_seconds": 0.028548869,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 0.0,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 187,
+        "seconds": 0.017,
+        "elapsed_seconds": 0.021,
+        "exploitability_pct": 0.0968084194702783,
+        "ev_oop_pct_pot": 41.32032005113398,
+        "ev_ip_pct_pot": 58.679680148058054,
+        "ev_sum_minus_pot_pct": 1.9919203471848351e-7,
+        "eqr": {
+          "oop": 0.9113872826145438,
+          "ip": 1.0766371311176615
+        },
+        "why_seconds": 0.034775471,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 0.0,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "BTN",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 100.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 100.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "BTN",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.227,
+          "seats": [
+            {
+              "seat": "U8",
+              "combos": 1091.1
+            },
+            {
+              "seat": "U7",
+              "combos": 1051.8
+            },
+            {
+              "seat": "LJ",
+              "combos": 1003.0
+            },
+            {
+              "seat": "HJ",
+              "combos": 935.3
+            },
+            {
+              "seat": "BTN",
+              "combos": 926.8
+            },
+            {
+              "seat": "SB",
+              "combos": 934.1
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 2420,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "river, 1 folded",
+      "board": "Ts8s3d2c2h",
+      "pot_bb": 12.0,
+      "stack_bb": 30.0,
+      "oop": "66-22,A9s-A2s,K9s-K2s,QTs-Q2s,J9s-J4s,T9s-T6s,96s+,85s+,75s+,64s+,53s+,43s,A9o-A2o,KJo-K5o,Q8o+,J8o+,T8o+,97o+,87o",
+      "ip": "22+,A2s+,K2s+,Q5s+,J7s+,T7s+,97s+,86s+,76s,65s,54s,A3o+,K8o+,Q9o+,J9o+,T9o",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "BTN",
+          "BB"
+        ],
+        "depth_bb": 40.0,
+        "players": 3
+      },
+      "accuracy": 0.1,
+      "extra": {},
+      "none": {
+        "iterations": 120,
+        "seconds": 0.009,
+        "elapsed_seconds": 0.011,
+        "exploitability_pct": 0.09699410545404893,
+        "ev_oop_pct_pot": 36.8515746036217,
+        "ev_ip_pct_pot": 63.148425530166676,
+        "ev_sum_minus_pot_pct": 1.3378837593336357e-7,
+        "eqr": {
+          "oop": 0.8503981648618174,
+          "ip": 1.1144067857246296
+        },
+        "why_seconds": 0.066083544,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 0.1,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 120,
+        "seconds": 0.01,
+        "elapsed_seconds": 0.013,
+        "exploitability_pct": 0.08851025180594738,
+        "ev_oop_pct_pot": 36.73544747064374,
+        "ev_ip_pct_pot": 63.264552447949995,
+        "ev_sum_minus_pot_pct": -8.140625595842721e-8,
+        "eqr": {
+          "oop": 0.8503880921136263,
+          "ip": 1.114414473928145
+        },
+        "why_seconds": 0.047635253,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 0.1,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "SB"
+          ],
+          "source": "default",
+          "counting": "exact",
+          "depth_bb": 40.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 40.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "exact",
+          "tables_bytes": 9808,
+          "build_seconds": 0.0,
+          "seats": [
+            {
+              "seat": "SB",
+              "combos": 869.7
+            }
+          ],
+          "tables_bytes_peak": 19216,
+          "tables_seconds": 0.001,
+          "weights_bytes": 3716,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "river, 3-bet pot",
+      "board": "Qh7c4d3s8h",
+      "pot_bb": 40.0,
+      "stack_bb": 40.0,
+      "oop": "TT+,AQs+,A5s-A4s,KQs,KJs,QJs,JTs,AQo+,KQo",
+      "ip": "TT-55,AQs-A8s,KTs+,QTs+,J9s+,T9s,98s,87s,AQo,KQo",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "BTN",
+          "BB"
+        ],
+        "depth_bb": 60.0,
+        "players": 8
+      },
+      "accuracy": 0.1,
+      "extra": {},
+      "none": {
+        "iterations": 62,
+        "seconds": 0.001,
+        "elapsed_seconds": 0.001,
+        "exploitability_pct": 0.09787336481984993,
+        "ev_oop_pct_pot": 58.142111611969696,
+        "ev_ip_pct_pot": 41.857888308018204,
+        "ev_sum_minus_pot_pct": -8.001209153007949e-8,
+        "eqr": {
+          "oop": 0.9880567016991204,
+          "ip": 1.0170768134478922
+        },
+        "why_seconds": 0.008057658,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 0.0,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 77,
+        "seconds": 0.002,
+        "elapsed_seconds": 0.003,
+        "exploitability_pct": 0.08327959529568146,
+        "ev_oop_pct_pot": 59.53310093567258,
+        "ev_ip_pct_pot": 40.46689878324048,
+        "ev_sum_minus_pot_pct": -2.810869432323671e-7,
+        "eqr": {
+          "oop": 0.9882322910890923,
+          "ip": 1.0168258267687682
+        },
+        "why_seconds": 0.007531022,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 0.0,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 60.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 60.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.168,
+          "seats": [
+            {
+              "seat": "U8",
+              "combos": 1087.0
+            },
+            {
+              "seat": "U7",
+              "combos": 1055.5
+            },
+            {
+              "seat": "LJ",
+              "combos": 1009.0
+            },
+            {
+              "seat": "HJ",
+              "combos": 941.0
+            },
+            {
+              "seat": "CO",
+              "combos": 826.7
+            },
+            {
+              "seat": "SB",
+              "combos": 866.5
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 740,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "turn, 6 folded, 20bb",
+      "board": "Kh7d2c5s",
+      "pot_bb": 5.5,
+      "stack_bb": 17.5,
+      "oop": "66-22,A9s-A2s,K9s-K2s,QTs-Q2s,J9s-J4s,T9s-T6s,96s+,85s+,75s+,64s+,53s+,43s,A9o-A2o,KJo-K5o,Q8o+,J8o+,T8o+,97o+,87o",
+      "ip": "22+,A2s+,K2s+,Q5s+,J7s+,T7s+,97s+,86s+,76s,65s,54s,A3o+,K8o+,Q9o+,J9o+,T9o",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "BTN",
+          "BB"
+        ],
+        "depth_bb": 20.0,
+        "players": 8
+      },
+      "accuracy": 0.2,
+      "extra": {},
+      "none": {
+        "iterations": 120,
+        "seconds": 0.288,
+        "elapsed_seconds": 0.325,
+        "exploitability_pct": 0.17100406968537837,
+        "ev_oop_pct_pot": 38.12490148754358,
+        "ev_ip_pct_pot": 61.875098201391424,
+        "ev_sum_minus_pot_pct": -3.1106500583436253e-7,
+        "eqr": {
+          "oop": 0.8838021591480507,
+          "ip": 1.0881504741898342
+        },
+        "why_seconds": 0.129362956,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 10.7,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 120,
+        "seconds": 0.283,
+        "elapsed_seconds": 0.341,
+        "exploitability_pct": 0.17209863081743812,
+        "ev_oop_pct_pot": 37.43259806826424,
+        "ev_ip_pct_pot": 62.551234304058546,
+        "ev_sum_minus_pot_pct": -0.016167627677201712,
+        "eqr": {
+          "oop": 0.8836396922269554,
+          "ip": 1.0882737263228155
+        },
+        "why_seconds": 0.175207998,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 10.7,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 20.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 20.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.0,
+          "seats": [
+            {
+              "seat": "U8",
+              "combos": 1099.1
+            },
+            {
+              "seat": "U7",
+              "combos": 1071.0
+            },
+            {
+              "seat": "LJ",
+              "combos": 1033.7
+            },
+            {
+              "seat": "HJ",
+              "combos": 988.4
+            },
+            {
+              "seat": "CO",
+              "combos": 917.7
+            },
+            {
+              "seat": "SB",
+              "combos": 969.5
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 181496,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "turn, 6 folded, deep",
+      "board": "Jh8h4c2d",
+      "pot_bb": 12.0,
+      "stack_bb": 90.0,
+      "oop": "99-22,AJs-A2s,KJs-K4s,QJs-Q6s,JTs-J7s,T7s+,96s+,86s+,75s+,64s+,53s+,AJo-A5o,KJo-K9o,QTo+,JTo",
+      "ip": "22+,A2s+,K6s+,Q8s+,J8s+,T8s+,98s,87s,76s,A8o+,KTo+,QTo+,JTo",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "CO",
+          "BB"
+        ],
+        "depth_bb": 100.0,
+        "players": 8
+      },
+      "accuracy": 0.2,
+      "extra": {},
+      "none": {
+        "iterations": 233,
+        "seconds": 0.337,
+        "elapsed_seconds": 0.36,
+        "exploitability_pct": 0.15036250893728226,
+        "ev_oop_pct_pot": 35.555724528142086,
+        "ev_ip_pct_pot": 64.44427520257553,
+        "ev_sum_minus_pot_pct": -2.6928239549306454e-7,
+        "eqr": {
+          "oop": 0.8298253340785172,
+          "ip": 1.127579403936956
+        },
+        "why_seconds": 0.079876713,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 7.4,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 233,
+        "seconds": 0.389,
+        "elapsed_seconds": 0.434,
+        "exploitability_pct": 0.15127653008544448,
+        "ev_oop_pct_pot": 35.13928020504714,
+        "ev_ip_pct_pot": 64.8536337694325,
+        "ev_sum_minus_pot_pct": -0.007086025520360788,
+        "eqr": {
+          "oop": 0.830106117007058,
+          "ip": 1.1273689102084332
+        },
+        "why_seconds": 0.090788121,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 7.4,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "BTN",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 100.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 100.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "BTN",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.151,
+          "seats": [
+            {
+              "seat": "U8",
+              "combos": 1091.1
+            },
+            {
+              "seat": "U7",
+              "combos": 1051.8
+            },
+            {
+              "seat": "LJ",
+              "combos": 1003.0
+            },
+            {
+              "seat": "HJ",
+              "combos": 935.3
+            },
+            {
+              "seat": "BTN",
+              "combos": 926.8
+            },
+            {
+              "seat": "SB",
+              "combos": 934.1
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 124264,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "turn, 3 folded, short",
+      "board": "Ah9d6s3s",
+      "pot_bb": 5.5,
+      "stack_bb": 8.0,
+      "oop": "66-22,A9s-A2s,K9s-K2s,QTs-Q2s,J9s-J4s,T9s-T6s,96s+,85s+,75s+,64s+,53s+,43s,A9o-A2o,KJo-K5o,Q8o+,J8o+,T8o+,97o+,87o",
+      "ip": "22+,A2s+,K2s+,Q5s+,J7s+,T7s+,97s+,86s+,76s,65s,54s,A3o+,K8o+,Q9o+,J9o+,T9o",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "BTN",
+          "BB"
+        ],
+        "depth_bb": 10.0,
+        "players": 5
+      },
+      "accuracy": 0.2,
+      "extra": {},
+      "none": {
+        "iterations": 77,
+        "seconds": 0.094,
+        "elapsed_seconds": 0.111,
+        "exploitability_pct": 0.1877793553231558,
+        "ev_oop_pct_pot": 33.32732340005939,
+        "ev_ip_pct_pot": 66.67267601581945,
+        "ev_sum_minus_pot_pct": -5.841211738945937e-7,
+        "eqr": {
+          "oop": 0.8213778484492404,
+          "ip": 1.121961497533644
+        },
+        "why_seconds": 0.254525778,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 6.2,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 77,
+        "seconds": 0.109,
+        "elapsed_seconds": 0.139,
+        "exploitability_pct": 0.19055551692413658,
+        "ev_oop_pct_pot": 32.99493622660281,
+        "ev_ip_pct_pot": 66.99632913794255,
+        "ev_sum_minus_pot_pct": -0.008734635454629824,
+        "eqr": {
+          "oop": 0.821242512699063,
+          "ip": 1.1220539238826326
+        },
+        "why_seconds": 0.312218055,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 6.2,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "exact",
+          "depth_bb": 10.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 10.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "exact",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.226,
+          "seats": [
+            {
+              "seat": "HJ",
+              "combos": 968.2
+            },
+            {
+              "seat": "CO",
+              "combos": 907.3
+            },
+            {
+              "seat": "SB",
+              "combos": 961.2
+            }
+          ],
+          "tables_bytes_peak": 240848336,
+          "tables_seconds": 1.5,
+          "weights_bytes": 173656,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "turn, monotone, U8 open",
+      "board": "Th7h2hKc",
+      "pot_bb": 5.5,
+      "stack_bb": 37.5,
+      "oop": "99-22,AJs-A2s,KJs-K4s,QJs-Q6s,JTs-J7s,T7s+,96s+,86s+,75s+,64s+,53s+,AJo-A5o,KJo-K9o,QTo+,JTo",
+      "ip": "55+,A5s+,A3s,KTs+,QTs+,JTs,T9s,ATo+,KQo",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "U8",
+          "BB"
+        ],
+        "depth_bb": 40.0,
+        "players": 8
+      },
+      "accuracy": 0.2,
+      "extra": {},
+      "none": {
+        "iterations": 187,
+        "seconds": 0.161,
+        "elapsed_seconds": 0.177,
+        "exploitability_pct": 0.18674859360848214,
+        "ev_oop_pct_pot": 34.94128969584608,
+        "ev_ip_pct_pot": 65.05871035037836,
+        "ev_sum_minus_pot_pct": 4.6224448107585143e-8,
+        "eqr": {
+          "oop": 0.8855928615954378,
+          "ip": 1.074555798130726
+        },
+        "why_seconds": 0.057843222,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 4.1,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 187,
+        "seconds": 0.181,
+        "elapsed_seconds": 0.207,
+        "exploitability_pct": 0.1675603551035155,
+        "ev_oop_pct_pot": 34.605097867558484,
+        "ev_ip_pct_pot": 65.39205334578988,
+        "ev_sum_minus_pot_pct": -0.0028487866516529307,
+        "eqr": {
+          "oop": 0.8855487276318635,
+          "ip": 1.0745845617875094
+        },
+        "why_seconds": 0.061285556,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 4.1,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "BTN",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 40.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 40.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "BTN",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.143,
+          "seats": [
+            {
+              "seat": "U7",
+              "combos": 1175.6
+            },
+            {
+              "seat": "LJ",
+              "combos": 1150.9
+            },
+            {
+              "seat": "HJ",
+              "combos": 1112.7
+            },
+            {
+              "seat": "CO",
+              "combos": 1072.0
+            },
+            {
+              "seat": "BTN",
+              "combos": 1022.5
+            },
+            {
+              "seat": "SB",
+              "combos": 1005.2
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 93884,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "flop, 6 folded, 20bb",
+      "board": "Kh7d2c",
+      "pot_bb": 5.5,
+      "stack_bb": 17.5,
+      "oop": "66-22,A9s-A2s,K9s-K2s,QTs-Q2s,J9s-J4s,T9s-T6s,96s+,85s+,75s+,64s+,53s+,43s,A9o-A2o,KJo-K5o,Q8o+,J8o+,T8o+,97o+,87o",
+      "ip": "22+,A2s+,K2s+,Q5s+,J7s+,T7s+,97s+,86s+,76s,65s,54s,A3o+,K8o+,Q9o+,J9o+,T9o",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "BTN",
+          "BB"
+        ],
+        "depth_bb": 20.0,
+        "players": 8
+      },
+      "accuracy": 0.3,
+      "extra": {},
+      "none": {
+        "iterations": 187,
+        "seconds": 51.438,
+        "elapsed_seconds": 55.243,
+        "exploitability_pct": 0.2902868798280038,
+        "ev_oop_pct_pot": 32.312100111688004,
+        "ev_ip_pct_pot": 67.68790001052963,
+        "ev_sum_minus_pot_pct": 1.2221764998023651e-7,
+        "eqr": {
+          "oop": 0.7526913024214684,
+          "ip": 1.1860245494718047
+        },
+        "why_seconds": 10.149523409,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 1196.0,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 233,
+        "seconds": 70.518,
+        "elapsed_seconds": 81.045,
+        "exploitability_pct": 0.29025161859212034,
+        "ev_oop_pct_pot": 31.34700775680976,
+        "ev_ip_pct_pot": 68.631424615062,
+        "ev_sum_minus_pot_pct": -0.02156762812823713,
+        "eqr": {
+          "oop": 0.7507147938100535,
+          "ip": 1.1875113223550093
+        },
+        "why_seconds": 13.430233288,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 1196.0,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 20.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 20.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.0,
+          "seats": [
+            {
+              "seat": "U8",
+              "combos": 1099.1
+            },
+            {
+              "seat": "U7",
+              "combos": 1071.0
+            },
+            {
+              "seat": "LJ",
+              "combos": 1033.7
+            },
+            {
+              "seat": "HJ",
+              "combos": 988.4
+            },
+            {
+              "seat": "CO",
+              "combos": 917.7
+            },
+            {
+              "seat": "SB",
+              "combos": 969.5
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 4678416,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "flop, 3-bet pot",
+      "board": "Qs7s4d",
+      "pot_bb": 20.0,
+      "stack_bb": 40.0,
+      "oop": "TT+,AQs+,A5s-A4s,KQs,KJs,QJs,JTs,AQo+,KQo",
+      "ip": "TT-55,AQs-A8s,KTs+,QTs+,J9s+,T9s,98s,87s,AQo,KQo",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "BTN",
+          "BB"
+        ],
+        "depth_bb": 50.0,
+        "players": 8
+      },
+      "accuracy": 0.3,
+      "extra": {},
+      "none": {
+        "iterations": 96,
+        "seconds": 3.087,
+        "elapsed_seconds": 3.59,
+        "exploitability_pct": 0.18028222547166023,
+        "ev_oop_pct_pot": 70.19822589913733,
+        "ev_ip_pct_pot": 29.80177421115307,
+        "ev_sum_minus_pot_pct": 1.1029039796994765e-7,
+        "eqr": {
+          "oop": 1.1433733089960674,
+          "ip": 0.7719811109030842
+        },
+        "why_seconds": 4.074894828,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 119.6,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 77,
+        "seconds": 3.057,
+        "elapsed_seconds": 3.931,
+        "exploitability_pct": 0.22014018880829553,
+        "ev_oop_pct_pot": 70.27105309851098,
+        "ev_ip_pct_pot": 29.70756284193176,
+        "ev_sum_minus_pot_pct": -0.021384059557249202,
+        "eqr": {
+          "oop": 1.143158314065123,
+          "ip": 0.7723229484530653
+        },
+        "why_seconds": 7.127395716,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 119.6,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 50.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 50.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.146,
+          "seats": [
+            {
+              "seat": "U8",
+              "combos": 1085.0
+            },
+            {
+              "seat": "U7",
+              "combos": 1051.0
+            },
+            {
+              "seat": "LJ",
+              "combos": 1004.3
+            },
+            {
+              "seat": "HJ",
+              "combos": 935.5
+            },
+            {
+              "seat": "CO",
+              "combos": 826.4
+            },
+            {
+              "seat": "SB",
+              "combos": 862.6
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 936664,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "flop, paired, U8 open",
+      "board": "9s9d4h",
+      "pot_bb": 5.5,
+      "stack_bb": 37.5,
+      "oop": "99-22,AJs-A2s,KJs-K4s,QJs-Q6s,JTs-J7s,T7s+,96s+,86s+,75s+,64s+,53s+,AJo-A5o,KJo-K9o,QTo+,JTo",
+      "ip": "55+,A5s+,A3s,KTs+,QTs+,JTs,T9s,ATo+,KQo",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "U8",
+          "BB"
+        ],
+        "depth_bb": 40.0,
+        "players": 8
+      },
+      "accuracy": 0.3,
+      "extra": {},
+      "none": {
+        "iterations": 187,
+        "seconds": 24.189,
+        "elapsed_seconds": 26.747,
+        "exploitability_pct": 0.2679448474922207,
+        "ev_oop_pct_pot": 32.95392598380898,
+        "ev_ip_pct_pot": 67.04607338659619,
+        "ev_sum_minus_pot_pct": -6.295948341258654e-7,
+        "eqr": {
+          "oop": 0.846704200062697,
+          "ip": 1.0976805681406216
+        },
+        "why_seconds": 4.065445754,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 547.6,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 233,
+        "seconds": 28.587,
+        "elapsed_seconds": 31.829,
+        "exploitability_pct": 0.19544511187673794,
+        "ev_oop_pct_pot": 32.305056719026894,
+        "ev_ip_pct_pot": 67.68011185314361,
+        "ev_sum_minus_pot_pct": -0.014831427829490582,
+        "eqr": {
+          "oop": 0.8462724687653782,
+          "ip": 1.0979557228035028
+        },
+        "why_seconds": 4.566713236,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 547.6,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "BTN",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 40.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 40.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "BTN",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.126,
+          "seats": [
+            {
+              "seat": "U7",
+              "combos": 1175.6
+            },
+            {
+              "seat": "LJ",
+              "combos": 1150.9
+            },
+            {
+              "seat": "HJ",
+              "combos": 1112.7
+            },
+            {
+              "seat": "CO",
+              "combos": 1072.0
+            },
+            {
+              "seat": "BTN",
+              "combos": 1022.5
+            },
+            {
+              "seat": "SB",
+              "combos": 1005.2
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 2505944,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "flop, monotone, 3 folded",
+      "board": "Jh8h3h",
+      "pot_bb": 5.5,
+      "stack_bb": 17.5,
+      "oop": "66-22,A9s-A2s,K9s-K2s,QTs-Q2s,J9s-J4s,T9s-T6s,96s+,85s+,75s+,64s+,53s+,43s,A9o-A2o,KJo-K5o,Q8o+,J8o+,T8o+,97o+,87o",
+      "ip": "22+,A2s+,K2s+,Q5s+,J7s+,T7s+,97s+,86s+,76s,65s,54s,A3o+,K8o+,Q9o+,J9o+,T9o",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "BTN",
+          "BB"
+        ],
+        "depth_bb": 20.0,
+        "players": 5
+      },
+      "accuracy": 0.3,
+      "extra": {},
+      "none": {
+        "iterations": 150,
+        "seconds": 11.509,
+        "elapsed_seconds": 12.744,
+        "exploitability_pct": 0.2872978648020576,
+        "ev_oop_pct_pot": 38.38539875033341,
+        "ev_ip_pct_pot": 61.61460158980386,
+        "ev_sum_minus_pot_pct": 3.401372726908779e-7,
+        "eqr": {
+          "oop": 0.8375772614393193,
+          "ip": 1.1374110589041093
+        },
+        "why_seconds": 5.885846205,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 345.3,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 150,
+        "seconds": 12.517,
+        "elapsed_seconds": 14.68,
+        "exploitability_pct": 0.2541143267329124,
+        "ev_oop_pct_pot": 38.14752825765367,
+        "ev_ip_pct_pot": 61.840034243616884,
+        "ev_sum_minus_pot_pct": -0.012437498729447974,
+        "eqr": {
+          "oop": 0.8381744822987678,
+          "ip": 1.1369058055621704
+        },
+        "why_seconds": 6.219293293,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 345.3,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "exact",
+          "depth_bb": 20.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 20.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "exact",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.209,
+          "seats": [
+            {
+              "seat": "HJ",
+              "combos": 988.4
+            },
+            {
+              "seat": "CO",
+              "combos": 917.7
+            },
+            {
+              "seat": "SB",
+              "combos": 969.5
+            }
+          ],
+          "tables_bytes_peak": 240848336,
+          "tables_seconds": 1.5,
+          "weights_bytes": 4678416,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "turn, ICM",
+      "board": "Kh7d2c5s",
+      "pot_bb": 5.5,
+      "stack_bb": 17.5,
+      "oop": "66-22,A9s-A2s,K9s-K2s,QTs-Q2s,J9s-J4s,T9s-T6s,96s+,85s+,75s+,64s+,53s+,43s,A9o-A2o,KJo-K5o,Q8o+,J8o+,T8o+,97o+,87o",
+      "ip": "22+,A2s+,K2s+,Q5s+,J7s+,T7s+,97s+,86s+,76s,65s,54s,A3o+,K8o+,Q9o+,J9o+,T9o",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "BTN",
+          "BB"
+        ],
+        "depth_bb": 20.0,
+        "players": 8
+      },
+      "accuracy": 0.2,
+      "extra": {
+        "equity": {
+          "model": "icm",
+          "payouts": [
+            50,
+            30,
+            20
+          ]
+        },
+        "table": {
+          "stacks": [
+            17.5,
+            17.5
+          ],
+          "other_stacks": [
+            30.0,
+            12.0
+          ]
+        }
+      },
+      "none": {
+        "iterations": 120,
+        "seconds": 0.217,
+        "elapsed_seconds": 0.291,
+        "exploitability_pct": 0.19714341499018384,
+        "ev_oop_pct_pot": 586.5187034702783,
+        "ev_ip_pct_pot": 609.7129567771209,
+        "ev_sum_minus_pot_pct": null,
+        "eqr": {
+          "oop": 0.8905113630982487,
+          "ip": 1.083060707465691
+        },
+        "why_seconds": 0.118821583,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 10.7,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 150,
+        "seconds": 0.317,
+        "elapsed_seconds": 0.419,
+        "exploitability_pct": 0.13984626564735517,
+        "ev_oop_pct_pot": 586.0197864892876,
+        "ev_ip_pct_pot": 610.2908441845617,
+        "ev_sum_minus_pot_pct": null,
+        "eqr": {
+          "oop": 0.8813697032672307,
+          "ip": 1.0779441308654474
+        },
+        "why_seconds": 0.146247209,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 10.7,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 20.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 20.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.126,
+          "seats": [
+            {
+              "seat": "U8",
+              "combos": 1099.1
+            },
+            {
+              "seat": "U7",
+              "combos": 1071.0
+            },
+            {
+              "seat": "LJ",
+              "combos": 1033.7
+            },
+            {
+              "seat": "HJ",
+              "combos": 988.4
+            },
+            {
+              "seat": "CO",
+              "combos": 917.7
+            },
+            {
+              "seat": "SB",
+              "combos": 969.5
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 181496,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    },
+    {
+      "spot": "river, ICM",
+      "board": "Kh7d2c5s9h",
+      "pot_bb": 12.0,
+      "stack_bb": 14.0,
+      "oop": "66-22,A9s-A2s,K9s-K2s,QTs-Q2s,J9s-J4s,T9s-T6s,96s+,85s+,75s+,64s+,53s+,43s,A9o-A2o,KJo-K5o,Q8o+,J8o+,T8o+,97o+,87o",
+      "ip": "22+,A2s+,K2s+,Q5s+,J7s+,T7s+,97s+,86s+,76s,65s,54s,A3o+,K8o+,Q9o+,J9o+,T9o",
+      "folds": {
+        "default": "8max",
+        "in_pot": [
+          "BTN",
+          "BB"
+        ],
+        "depth_bb": 20.0,
+        "players": 8
+      },
+      "accuracy": 0.1,
+      "extra": {
+        "equity": {
+          "model": "icm",
+          "payouts": [
+            50,
+            30,
+            20
+          ]
+        },
+        "table": {
+          "stacks": [
+            17.5,
+            17.5
+          ],
+          "other_stacks": [
+            30.0,
+            12.0
+          ]
+        }
+      },
+      "none": {
+        "iterations": 96,
+        "seconds": 0.006,
+        "elapsed_seconds": 0.008,
+        "exploitability_pct": 0.09974389726267636,
+        "ev_oop_pct_pot": 318.22465202873366,
+        "ev_ip_pct_pot": 338.38665928158196,
+        "ev_sum_minus_pot_pct": null,
+        "eqr": {
+          "oop": 0.9169033345279054,
+          "ip": 1.0642362425881917
+        },
+        "why_seconds": 0.027007697,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 0.1,
+        "bunching": {
+          "method": "none",
+          "reason": "off (asked for)"
+        },
+        "estimate": null
+      },
+      "marginal": {
+        "iterations": 96,
+        "seconds": 0.007,
+        "elapsed_seconds": 0.011,
+        "exploitability_pct": 0.09606437470652324,
+        "ev_oop_pct_pot": 318.1811649886471,
+        "ev_ip_pct_pot": 338.47447333770754,
+        "ev_sum_minus_pot_pct": null,
+        "eqr": {
+          "oop": 0.9137732592511697,
+          "ip": 1.060715356803238
+        },
+        "why_seconds": 0.026061839,
+        "device": "cpu",
+        "gpu_kernel": null,
+        "gpu_kernel_note": null,
+        "memory_mb": 0.1,
+        "bunching": {
+          "method": "marginal",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "source": "default",
+          "counting": "sampled (500032 deals)",
+          "depth_bb": 20.0
+        },
+        "estimate": {
+          "source": "default",
+          "table": "8max",
+          "depth_bb": 20.0,
+          "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb",
+          "folded": [
+            "U8",
+            "U7",
+            "LJ",
+            "HJ",
+            "CO",
+            "SB"
+          ],
+          "method": "marginal",
+          "counting": "sampled (500032 deals)",
+          "tables_bytes": 1852208,
+          "build_seconds": 0.0,
+          "seats": [
+            {
+              "seat": "U8",
+              "combos": 1099.1
+            },
+            {
+              "seat": "U7",
+              "combos": 1071.0
+            },
+            {
+              "seat": "LJ",
+              "combos": 1033.7
+            },
+            {
+              "seat": "HJ",
+              "combos": 988.4
+            },
+            {
+              "seat": "CO",
+              "combos": 917.7
+            },
+            {
+              "seat": "SB",
+              "combos": 969.5
+            }
+          ],
+          "tables_bytes_peak": 59270400,
+          "tables_seconds": 0.20000000000000004,
+          "weights_bytes": 3500,
+          "time_factor": 1.13,
+          "refused": null
+        }
+      }
+    }
+  ]
+}

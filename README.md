@@ -62,7 +62,7 @@ elsewhere. State of 2026-12-24:
 
 | Area | Only on the CPU | GPU version |
 |---|---|---|
-| **2 players to the flop** | Bunching with the default (`separable`) or `marginal` method; `exact` runs on the GPU | open |
+| **2 players to the flop** | Bunching with the `separable` method (the default, `marginal`, and `exact` run on the GPU) | CPU on purpose (`marginal` is close and 4 times faster) |
 | | Exact bunching together with 16-bit storage | open |
 | | Dead-card rivers (optional, off by default) | built, in review |
 | | CFR variants other than DCFR (DCFR+ runs on the GPU with `low_memory` or compact storage), the faster averaging being tested, pruning, compact storage that keeps averages (`compact_avg`) | open |
@@ -70,7 +70,7 @@ elsewhere. State of 2026-12-24:
 | | Spots where a hand blocks nearly all of the opponent's range (under 0.1 % left) | CPU on purpose (accuracy) |
 | | Pio's own algorithms, and every solve in `theta-upi` | CPU on purpose |
 | **3 players to the flop** | Nodelocks and timed unlocks | built, passed on NVIDIA (CUDA); Metal check left |
-| | ICM and bounty payoffs; bunching | open |
+| | ICM and bounty payoffs | open |
 | | Predictive CFR variants and MCCFR | open |
 | **4 players to the flop** | Everything | open |
 | **Preflop** | Monte Carlo engine | built, review findings being fixed |
@@ -80,7 +80,7 @@ elsewhere. State of 2026-12-24:
 | | HRC mode | CPU on purpose |
 | **Preflop with solved flops** | Raked flops, 3-way flops and the leaf nets themselves | open |
 | **Play** | All of Theta's own solving during a hand | open |
-| **CPU and GPU on one solve** (`device: both`) | Everything off a Mac; on a Mac all 3-player and preflop solves, and 2-player solves with nodelocks, bunching, 16-bit storage or `compact_avg` | open |
+| **CPU and GPU on one solve** (`device: both`) | Everything off a Mac; on a Mac all 3-player and preflop solves, and 2-player solves with nodelocks, `separable` or `exact` bunching, 16-bit storage or `compact_avg` | open |
 | **Flop reports** | Reports against a player model, or in 16-bit or compact storage, are not shared between CPU and GPU (`both`). With `gpu`, player-model reports do run on the GPU, except a read trusted less than 100 % | open |
 
 Reading a finished solve (EV, EQ, EQR, WHY, blockers) is CPU work and quick; 2-player exploitability checks during a GPU solve
@@ -503,7 +503,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 </details>
 
 <details>
-<summary><b>Bunching</b> · 2026-12-24 · Shipped (opt-in)</summary>
+<summary><b>Bunching</b> · 2026-12-24 · Shipped (on by default)</summary>
 
 **Question:** Folded players tend to hold weak cards, so the live hands are a bit stronger. Does that change postflop play?
 
@@ -511,9 +511,9 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] A little: EVs move by less than 0.1bb, under 1.5 % of the pot.
 - [Theta] Ace-high boards move most. On A♥8♦4♣ at 20bb the BTN c-bets 94 % of the time instead of 87 %.
 - [Theta] Playing the no-bunching strategy still gives a perfect opponent something: 0.4-4.4 % of the pot per player on 35 flops (average 1.4 %; six folded players, chip EV, no ante after the flop).
-- [Theta] The cheap `marginal` method cuts that to 0.02 % on average and 0.07 % at worst, measured against the default `separable` method, for about 1.1 times the time per iteration (`separable`: 4.8 times).
+- [Theta] The cheap `marginal` method cuts that to 0.02 % on average and 0.07 % at worst, measured against the finer `separable` method, for about 1.1 times the time per iteration (`separable`: 4.8 times). Since the faster CPU walk of 2026-12-23, which solves with bunching do not have yet, it is 1.35 times on flops, 1.8 on turns and 2.2 on rivers on x86 CPUs.
 
-**Verdict:** Adopted as an option on heads-up and 3-way postflop solves; off by default.
+**Verdict:** On by default (`marginal`) for 2-player postflop solves that know who folded: flops opened from a preflop line, My Hands, ranges read from one saved preflop line, spots whose positions are given (the app's form, `seats` in the API). Two typed ranges alone solve without it, and the answer says so. `none`, `separable` and `exact` stay as options.
 
 **Our take (opinion):** The adjustments are too small to memorise, apart from c-betting ace-high boards slightly more after folds around; in a solver, the cheap method makes it nearly free to include.
 

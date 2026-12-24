@@ -273,7 +273,7 @@ pub fn last_iterate_mode(game: &Game) -> Result<bool, String> {
 
 /// Checks that the subtree kernel supports `game` and readies it (isomorphic tree expanded, a parked last-iterate game
 /// unparked, a pending restart of the averages applied). Returns whether it runs the last-iterate mode (DCFR+ without
-/// sums). The reason when it does not: compact or 16-bit storage, bunching, the trust-the-read game, a CFR variant other than DCFR (DCFR+ for the last iterate), more than
+/// sums). The reason when it does not: compact or 16-bit storage, exact or separable bunching, the trust-the-read game, a CFR variant other than DCFR (DCFR+ for the last iterate), more than
 /// 1326 hands.
 pub fn prepare(game: &mut Game) -> Result<bool, String> {
     prepare_rows8(game, false)
@@ -368,9 +368,31 @@ pub fn prepare_with(game: &mut Game, rows8: bool, keep_reduced: bool) -> Result<
     prepare_full(game, rows8, false, keep_reduced, false)
 }
 
+/// Why a GPU kernel cannot take `game`'s bunching (None: it can, or there is none). Marginal weights run on every
+/// kernel and storage (`Plan::mq`); exact ones on the kernels with a direct terminal loop (`exact`), not in 16-bit
+/// storage; the separable model on the CPU only.
+pub fn bunching_refusal(game: &Game, exact: bool) -> Option<String> {
+    use crate::bunching::BunchingMethod as M;
+    match game.bunching()?.method {
+        M::Marginal => None,
+        M::Separable => Some("separable bunching runs on the CPU (the GPU has the marginal and exact methods)".into()),
+        M::Exact if !exact => Some("exact bunching is not on the subtree kernel".into()),
+        // Untested together on any GPU kernel (theta-study refuses it too, `sixteen_refusal`).
+        M::Exact if game.is_compressed() => Some("16-bit storage with exact bunching runs on the CPU".into()),
+        M::Exact => None,
+    }
+}
+
+/// Whether `game` has exact bunching: its terminals are a direct loop over the full tree's board matrices (no split
+/// sums, no reduced tree).
+pub fn exact_bunching(game: &Game) -> bool {
+    game.bunching().is_some_and(|b| b.method == crate::bunching::BunchingMethod::Exact)
+}
+
 /// [`prepare_with`] for a backend that also reads exact bunching's weights (`bunching`: the CubeCL kernel's direct
-/// terminal loop over [`bunching_tables`]); separable and marginal bunching are refused all the same. `rows16`: the backend
-/// reads the 16-bit storage's rows ([`PlanOptions::rows16`]).
+/// terminal loop over [`bunching_tables`]); marginal weights need nothing of the backend's `prepare` (`Plan::mq`), the
+/// separable model is refused ([`bunching_refusal`]). `rows16`: the backend reads the 16-bit storage's rows
+/// ([`PlanOptions::rows16`]).
 pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bool, bunching: bool) -> Result<bool, String> {
     // The f32 terminal sums' guard (results/gpu_parity_2026-12-21): such spots solve on the CPU.
     if let Some(why) = tiny_compatible_mass(game) {
@@ -388,17 +410,8 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
     if (game.is_compressed() && !rows16) || (game.is_compact() && !rows8) {
         return Err("the subtree kernel has f32 storage only (16-bit and compact storage run on the CPU)".into());
     }
-    if let Some(b) = game.bunching() {
-        if !bunching {
-            return Err("the subtree kernel has no bunching yet".into());
-        }
-        // Untested together on any GPU kernel (theta-study refuses it too, `sixteen_refusal`).
-        if game.is_compressed() {
-            return Err("16-bit storage with bunching runs on the CPU".into());
-        }
-        if b.method != crate::bunching::BunchingMethod::Exact {
-            return Err(format!("the GPU has exact bunching only (method {:?} runs on the CPU)", b.method));
-        }
+    if let Some(why) = bunching_refusal(game, bunching) {
+        return Err(why);
     }
     if game.trust().is_some() {
         return Err("the trust-the-read game runs on the CPU".into());
@@ -664,6 +677,11 @@ pub struct Plan {
     pub fp16_len: usize,
     /// The locked decisions' entries ([`lock_entry`]), each at its node's `aux` (kp bit [`LOCK`]); empty: no lock.
     pub lk: Vec<f32>,
+    /// Marginal bunching (empty: none): per distinct terminal board `n0 + n1` floats, each hand's weight
+    /// `rho(B + h) / rho(B)` (0 for a hand touching the board), player 0 first. A terminal's block starts at its
+    /// `GNode::roff`: a kernel multiplies the opponent's reach and its own values by the hands' weights; `rho(B)` is in
+    /// the terminal's coefficients (`coefs`).
+    pub mq: Vec<f32>,
 }
 
 /// Appends a `Live`'s table to `lt8` and returns its offset: the kept count, each hand's index among the kept hands
@@ -686,6 +704,49 @@ fn live_table(l: &crate::tree::Live, lt8: &mut Vec<u32>) -> u32 {
     lt8.extend(idx);
     lt8.extend(list);
     at
+}
+
+/// Marginal bunching's weights by terminal, collected while a tree is flattened parents first (`Plan::mq`; the
+/// breadth-first Metal kernel builds its own tables with it).
+pub(crate) struct Marginals<'a> {
+    bun: Option<&'a crate::bunching::GameBunching>,
+    /// Each node's board, as a card mask.
+    mask: Vec<u64>,
+    root: u64,
+    /// A board's block in `mq` and its `rho(B)`.
+    at: std::collections::HashMap<u64, (u32, f64)>,
+    pub(crate) mq: Vec<f32>,
+}
+
+impl<'a> Marginals<'a> {
+    pub(crate) fn new(game: &'a Game) -> Self {
+        let bun = game.bunching().filter(|b| b.method == crate::bunching::BunchingMethod::Marginal);
+        let root = game.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
+        Marginals { bun, mask: vec![], root, at: Default::default(), mq: vec![] }
+    }
+
+    /// Node `v` (every node in order, its parent before it), reached by dealing `card` (255: none).
+    pub(crate) fn enter(&mut self, v: usize, parent: u32, card: u32) {
+        if self.bun.is_some() {
+            debug_assert_eq!(v, self.mask.len());
+            let up = if v == 0 { self.root } else { self.mask[parent as usize] };
+            self.mask.push(up | if card != 255 { 1 << card } else { 0 });
+        }
+    }
+
+    /// Terminal `v`'s block in `mq` and its board's `rho(B)` ((0, 1) without marginal bunching).
+    pub(crate) fn terminal(&mut self, v: usize) -> Result<(u32, f64), String> {
+        let Some(bun) = self.bun else { return Ok((0, 1.0)) };
+        let key = self.mask[v];
+        if let Some(&x) = self.at.get(&key) {
+            return Ok(x);
+        }
+        let (rb, q) = bun.at(key).marginal().ok_or("marginal bunching without marginal weights")?;
+        let x = (row32("bunching weights", self.mq.len(), q[0].len() + q[1].len())?, rb);
+        self.mq.extend(q.iter().flatten());
+        self.at.insert(key, x);
+        Ok(x)
+    }
 }
 
 impl Plan {
@@ -766,7 +827,9 @@ impl Plan {
         let mut tables: Vec<&Showdown> = vec![];
         let mut keys: Vec<u64> = vec![];
         let mut lk: Vec<f32> = vec![];
+        let mut marg = Marginals::new(game);
         for (v, &(node, par, e, c, d)) in order.iter().enumerate() {
+            marg.enter(v, par, c);
             let g = &mut gn[v];
             g.parent = par;
             g.de = d | e << 16;
@@ -858,7 +921,9 @@ impl Plan {
                 }
                 Node::Fold { .. } | Node::Showdown { .. } => {
                     g.aux = (coefs.len() / 2) as u32;
-                    coefs.extend(terminal_coefs(game, node));
+                    let (at, rb) = marg.terminal(v)?;
+                    g.roff = at;
+                    coefs.extend(terminal_coefs(game, node).map(|c| c.map(|x| (x as f64 * rb) as f32)));
                     if let Node::Showdown { table, .. } = node {
                         g.kp = SHOW;
                         let key = std::sync::Arc::as_ptr(table) as u64;
@@ -968,6 +1033,7 @@ impl Plan {
             orb: if game.is_isomorphic() { orbit_table(game, maxh) } else { vec![] },
             mir,
             lk,
+            mq: marg.mq,
         })
     }
 
@@ -1128,10 +1194,10 @@ pub struct BunchingTables {
     pub strength: Vec<u32>,
 }
 
-/// [`BunchingTables`] for `game` (the plan built from `order`), or None without bunching. An error for a method other
-/// than exact.
+/// [`BunchingTables`] for `game` (the plan built from `order`), or None without exact bunching (marginal weights are in
+/// the plan, `Plan::mq`).
 pub fn bunching_tables(game: &Game, order: &[Flat], plan: &Plan) -> Result<Option<BunchingTables>, String> {
-    let Some(bun) = game.bunching() else { return Ok(None) };
+    let Some(bun) = game.bunching().filter(|_| exact_bunching(game)) else { return Ok(None) };
     let (n0, n1) = (plan.n[0] as usize, plan.n[1] as usize);
     let root_mask = game.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
     let mut mask = vec![root_mask; order.len()];
@@ -1179,7 +1245,7 @@ pub fn bunching_tables(game: &Game, order: &[Flat], plan: &Plan) -> Result<Optio
                         }
                     }
                 }
-                _ => return Err("the GPU has exact bunching only".into()),
+                _ => return Err("exact bunching without its matrices".into()),
             }
             t.mats.extend(both);
         }

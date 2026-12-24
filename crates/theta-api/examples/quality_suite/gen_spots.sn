@@ -107,7 +107,9 @@ nash("raise_tree_hu_20bb", "heads-up 20bb, raise 2bb or all-in tree, no ante", {
 # Cash and bunching.
 pf("cash_rake_srp_Kh7d2c", "srp100", "cash 3-5-10 rake preset (10 %, $6 cap), SRP BTN vs BB 100bb (1bb = 10 chips: $10)", "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5, SMALL, 1000,
    {"rake": {"fraction": 0.1, "cap": 6}})
-pf("bunching_srp_Kh7d2c", "srp100", "SRP BTN vs BB with bunching (theta's 8-max default folding ranges, 100bb)", "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5, SMALL, 1000,
-   {"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 100}})
+pf("bunching_srp_Kh7d2c", "srp100", "SRP BTN vs BB with bunching (theta's 8-max default folding ranges, 100bb; separable)", "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5, SMALL, 1000,
+   {"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 100, "method": "separable"}})
+pf("bunching_marginal_srp_Kh7d2c", "srp100", "the same with the default method (marginal)", "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5, SMALL, 1000,
+   {"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 100, "method": "marginal"}})
 json.dump({"about": "Solver-quality regression suite spots (examples/quality_suite/main.rs). Generated; 1bb = 10 chips in postflop spots.", "spots": spots}, open(sys.argv[1], "w"), indent=1)
 print(len(spots), "spots")

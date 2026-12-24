@@ -9,7 +9,8 @@
 //!   `roff[v] + i * n + h` (last-iterate f32 regrets), `roff[v] + word` (8-bit words), `loff[v] + ...` (left-out
 //!   hands), `lkoff[v] + n * (1 + na)` (lock entries);
 //! - reach `rslot[v] * (n0 + n1) + h` (or the parent's slot) and value rows `v * maxh + h` (also `index32`);
-//! - terminals: `board[v]` (showdown tables), `boff[v] + n0 * n1` (bunching matrices);
+//! - terminals: `board[v]` (showdown tables), `boff[v] + n0 * n1` (exact bunching's matrices),
+//!   `mqoff[v] + n0 + n1` (marginal bunching's weights);
 //! - mirrors: `mir[moff[v]..moff[v + 1]]`, their representative node, suit pair (< `subtree_plan::PERM_ROWS`: six swaps,
 //!   then a dead-card river's identity) and card, and the permutation `perm[(trav * PERM_ROWS + pair) * maxh + h]`.
 
@@ -44,6 +45,9 @@ pub(crate) struct Tables<'a> {
     pub slots: u32,
     pub li: bool,
     pub bunching: bool,
+    /// Marginal bunching: each node's block of weights (empty without it) and the weights' length.
+    pub mqoff: &'a [u32],
+    pub mq: usize,
     /// Buffer lengths: the strategy, the regrets (f32), the sums, the 8-bit words, the left-out table, the lock
     /// entries, the showdown boards, the bunching matrices.
     pub strat: usize,
@@ -63,7 +67,7 @@ pub(crate) fn check(t: &Tables) -> Result<(), String> {
     let fail = |what: String| Err(format!("the breadth-first kernel's bounds: {what}"));
     let nn = t.kind.len();
     let per_node = [t.player.len(), t.parent.len(), t.first.len(), t.nch.len(), t.soff.len(), t.roff.len(), t.rlen.len(), t.packed.len(), t.loff.len(), t.lkoff.len(), t.rslot.len(), t.board.len(), t.boff.len()];
-    if nn == 0 || per_node.iter().any(|&l| l != nn) || t.moff.len() != nn + 1 {
+    if nn == 0 || per_node.iter().any(|&l| l != nn) || t.moff.len() != nn + 1 || !(t.mqoff.is_empty() || t.mqoff.len() == nn) {
         return fail(format!("{nn} nodes, per-node tables {per_node:?}, moff {}", t.moff.len()));
     }
     let n = [t.n[0] as usize, t.n[1] as usize];
@@ -141,6 +145,9 @@ pub(crate) fn check(t: &Tables) -> Result<(), String> {
                 }
                 if kind == SHOW && t.board[v] as usize >= t.boards {
                     return fail(format!("{}: board {} of {}", at(), t.board[v], t.boards));
+                }
+                if !t.mqoff.is_empty() && t.mqoff[v] as usize + n[0] + n[1] > t.mq {
+                    return fail(format!("{}: bunching weights at {} past {}", at(), t.mqoff[v], t.mq));
                 }
                 if t.bunching && t.boff[v] + (n[0] * n[1]) as u64 > t.bmat as u64 {
                     return fail(format!("{}: bunching matrix at {} past {}", at(), t.boff[v], t.bmat));
@@ -250,6 +257,8 @@ mod tests {
             slots: 1,
             li: t.li,
             bunching: false,
+            mqoff: &[],
+            mq: 0,
             strat: t.strat,
             regrets: t.regrets,
             ssum: t.regrets,

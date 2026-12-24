@@ -430,7 +430,7 @@ impl Game {
             /// After folding to a river raise, per reply (`folds`).
             folded: Vec<Option<Vec<f32>>>,
         }
-        let pieces: Vec<Piece> = if batched && self.t.bunching.is_none() {
+        let pieces: Vec<Piece> = if batched && self.t.bunching.as_deref().is_none_or(|b| b.method == crate::bunching::BunchingMethod::Marginal) {
             // Many pieces per walk (`fast::why_walk`); the same numbers as the piece walks.
             orbits
                 .par_chunks(WHY_BATCH)
@@ -641,7 +641,14 @@ mod tests {
             (Game::with_options(game("Ks9s5s2h").cfg.clone(), [&oop, &ip], Default::default()).unwrap(), 30),
             (Game::with_options(game("Ks9s5d").cfg.clone(), [&oop, &ip], crate::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap(), 10),
         ];
-        for (mut g, iters) in games {
+        // The same three with marginal bunching (six folded players), then without.
+        let bunched = games.iter().map(|(g, iters)| {
+            let board: String = g.cfg.board.iter().map(|&c| crate::cards::card_str(c)).collect();
+            let mut b = Game::with_options(g.cfg.clone(), [&oop, &ip], crate::solver::BuildOptions { compressed: false, isomorphic: g.is_isomorphic() }).unwrap();
+            b.set_bunching(&crate::bunching_spots::weights(&board, 6)).unwrap();
+            (b, *iters)
+        });
+        for (mut g, iters) in bunched.collect::<Vec<_>>().into_iter().chain(games) {
             for _ in 0..iters {
                 g.iterate();
             }

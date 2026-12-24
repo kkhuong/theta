@@ -222,6 +222,25 @@ inline R weighted(device const uint *seg, device const uint *sego, device const 
     return mulf(c[0], ux[0]) + mulf(c[1], ux[1]) + mulf(c[2], ux[2]);
 }
 
+// An opponent's reach row as the terminals read it: plain, or with bunching (MARG, set by the host) each hand's reach
+// times its weight on the terminal's board (`Plan3::mq`). Contraction off: a product fused into the sum it goes to would
+// not cancel against the same product subtracted later.
+#if MARG
+struct RowP {
+    device const float *r;
+    device const float *w;
+    float operator[](uint i) const {
+        #pragma clang fp contract(off)
+        float x = r[i] * w[i];
+        return x;
+    }
+};
+#define ROWP(R_, W_) RowP{R_, W_}
+#else
+typedef device const float *RowP;
+#define ROWP(R_, W_) (R_)
+#endif
+
 // Terminal values: one threadgroup per terminal of `tlist[lo .. lo + count)` (one depth), traverser `trav`.
 // Table slot = the threadgroup's index (`count` <= the slots allocated). A slot's table: per kind (j, k, jk) `tabg`
 // prefix masses, one per entry of the kind's card segments (DF_W floats each); then 159 totals (card x kind).
@@ -236,6 +255,9 @@ kernel void term_t(constant P &p [[buffer(0)]], device const uint *tlist [[buffe
                  device const ushort *cidx [[buffer(17)]], device const ushort *cc [[buffer(18)]],
                  device float *tab [[buffer(19)]], device float *atab [[buffer(20)]], device const uint *nzi [[buffer(21)]],
                  device const ushort *rank [[buffer(22)]], device const uint *rofs [[buffer(23)]],
+#if MARG
+                 device const uint *tbd [[buffer(24)]], device const float *mq [[buffer(25)]],
+#endif
                  uint tg [[threadgroup_position_in_grid]], uint t [[thread_index_in_threadgroup]],
                  uint tn [[threads_per_threadgroup]]) {
     uint ti = p.lo + tg;
@@ -270,9 +292,13 @@ kernel void term_t(constant P &p [[buffer(0)]], device const uint *tlist [[buffe
     Ctx ci = ctxs[cx * 3 + trav];
     Ctx cj = ctxs[cx * 3 + j];
     Ctx ck = ctxs[cx * 3 + k];
-    device const float *rj = reach + rr[v * 3 + j];
-    device const float *rk = reach + rr[v * 3 + k];
     uint hoj = hoff(p, j), hok = hoff(p, k), hoi = hoff(p, trav);
+#if MARG
+    uint nall = p.n0 + p.n1 + p.n2;
+    device const float *mw = mq + tbd[ti] * (nall + 1);
+#endif
+    RowP rj = ROWP(reach + rr[v * 3 + j], mw + hoj);
+    RowP rk = ROWP(reach + rr[v * 3 + k], mw + hok);
     device const ushort *cidk = cidx + k * 1326;
     device const ushort *cidj = cidx + j * 1326;
     device const ushort *str = cstr + cx * 1326;
@@ -363,7 +389,12 @@ kernel void term_t(constant P &p [[buffer(0)]], device const uint *tlist [[buffe
                 }
             }
             float val0 = fv((PA + B * P) + sum(x));
+#if MARG
+            val0 = fabs(val0) <= tol2 ? 0.0f : val0 * mw[hoi + h] * mw[nall];
+            out[h] = val0;
+#else
             out[h] = fabs(val0) <= tol2 ? 0.0f : val0;
+#endif
         }
         return;
     }
@@ -375,7 +406,7 @@ kernel void term_t(constant P &p [[buffer(0)]], device const uint *tlist [[buffe
         Ctx co = kd == 1 ? ck : cj;
         uint base = sego[co.segoff];
         uint s0 = sego[co.segoff + y], s1 = sego[co.segoff + y + 1];
-        device const float *rw = kd == 1 ? rk : rj;
+        RowP rw = kd == 1 ? rk : rj;
         uint ho = kd == 1 ? hok : hoj;
         device float *pre = tb + kd * p.tabg * DF_W;
         Acc run = acc0();
@@ -464,7 +495,12 @@ kernel void term_t(constant P &p [[buffer(0)]], device const uint *tlist [[buffe
             addr(t2, w);
         }
         float val0 = fv((t1 - sum(t2)) + t3);
+#if MARG
+        val0 = fabs(val0) <= tol ? 0.0f : val0 * mw[hoi + h] * mw[nall];
+        out[h] = val0;
+#else
         out[h] = fabs(val0) <= tol ? 0.0f : val0;
+#endif
     }
 }
 

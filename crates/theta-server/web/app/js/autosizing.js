@@ -4,12 +4,15 @@
 // the full menu and with the chosen sizes) and EV, EQ and EQR by player. Numbers and short labels only; definitions are
 // tooltips. The model (request, table building) is autosizingmodel.js.
 
+import { pageAdvanced } from './pageadvanced.js';
+import { AUTO_SIZE_SETTINGS } from './pagesettings.js';
 import { h, clear, store, kv, runJob, progressBar, toast } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
-import { limitArgs } from './postflopform.js';
+import { limitArgs, foldArgs, bunchingLabel } from './postflopform.js';
+import { askFolds } from './bunchingform.js';
 import { pct } from './simsmodel.js';
 import {
-  PRESETS, BET_MENU, RAISE_MENU, menuOf, chipsOf, STREETS, streetLabel, boardStreet, cleanState, requestOf, buildResult, progressOf, spotFacts,
+  PRESETS, BET_MENU, RAISE_MENU, menuOf, chipsOf, STREETS, streetLabel, boardStreet, cleanState, requestOf, unusedSettings, buildResult, progressOf, spotFacts,
 } from './autosizingmodel.js';
 
 const STATE_KEY = 'autosizing.state';
@@ -51,6 +54,9 @@ export function autoSizingPage() {
   const err = h('p', { class: 'err small', hidden: true });
   const bar = h('div', { class: 'as-bar panel-box' },
     preset, h('span', { class: 'small muted' }, 'Streets'), ...streetBoxes, h('span', { class: 'as-grow' }), pb.el, runBtn);
+
+  state.more ??= {};
+  const adv = pageAdvanced({ id: 'autosizes', settings: AUTO_SIZE_SETTINGS, more: state.more, save: () => save() });
 
   // ---------- left column ----------
   const menuBody = h('div', { class: 'as-body' });
@@ -117,7 +123,7 @@ export function autoSizingPage() {
   const maxPanel = panel('Max sizes', { text: 'per decision', tip: 'Most sizes Theta may keep at one decision, all-in not counted' }, maxBody);
   const dropPanel = panel('Dropped sizes', { text: 'EV lost', tip: 'EV the player loses when the size is removed (nodelocked, opponent best-responds)' }, dropBody);
   dropPanel.hidden = true;
-  const left = h('div', { class: 'as-col' }, menuPanel, maxPanel, dropPanel);
+  const left = h('div', { class: 'as-col' }, menuPanel, maxPanel, adv.el, dropPanel);
 
   // ---------- right column ----------
   const strip = h('div', { class: 'as-strip' });
@@ -134,13 +140,16 @@ export function autoSizingPage() {
   const empty = h('section', { class: 'panel-box as-spot' }, form.board
     ? kv([['Players', `${pos.oop} vs ${pos.ip}`], ...spotFacts(form)])
     : [h('span', { class: 'muted' }, 'No spot'), h('a', { class: 'btn', href: '#/postflop' }, 'Set up a spot')]);
+  const unused = form.board ? unusedSettings(form) : [];
+  if (unused.length) empty.append(h('p', { class: 'small muted' }, `Not used here, from the Postflop form's Advanced settings: ${unused.join(', ')}.`));
   runBtn.disabled = !form.board;
 
   function drawResult() {
     const r = result.built;
     clear(strip, r.strip.map((s) => h('div', { class: 'as-stat', title: s.tip }, h('b', null, s.value), h('span', null, s.label))),
       r.handle ? h('button', { type: 'button', class: 'btn as-open', title: 'The simplified solve on the Sims screen', onclick: () => openSolve(r.handle) }, 'Open solve') : null);
-    clear(chosenHead, kv(r.facts));
+    const bunch = bunchingLabel({ run: { bunching: result.raw.bunching } });
+    clear(chosenHead, kv(r.facts), bunch ? h('span', { class: 'pill', title: bunch.tip }, bunch.label) : null);
     const th = (t, tip, cls, span) => h('th', { class: cls || null, title: tip || null, colspan: span || null }, t);
     // A number cell; `l` names it on a phone, where a row is a small card.
     const td = (l, text, cls = 'num') => h('td', { class: text ? cls : `${cls} none`, 'data-l': l }, text || '');
@@ -194,8 +203,12 @@ export function autoSizingPage() {
   function stop() { job?.cancel(); }
   async function run() {
     err.hidden = true;
+    // Who folded, asked where the form's positions cannot say it.
+    const before = JSON.stringify([form.oopPos, form.ipPos, form.bunching]);
+    if (form.board && !await askFolds(form)) return;
+    if (JSON.stringify([form.oopPos, form.ipPos, form.bunching]) !== before) store.set('postflop.form', form);
     let req;
-    try { req = requestOf(form, state, limitArgs(form)); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
+    try { req = adv.send(requestOf(form, state, { ...limitArgs(form), ...foldArgs(form) })); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
     const started = Date.now();
     const askedPreset = req.preset ? state.preset : null; // the settings can change while it runs
     runBtn.textContent = 'Stop';

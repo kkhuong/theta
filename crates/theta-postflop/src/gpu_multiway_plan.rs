@@ -137,6 +137,12 @@ pub struct Plan3 {
     /// In the `tie` ranges `tpay` is where the decision's row of twins starts in `perm`.
     pub tpay: Vec<u32>,
     pub tctx: Vec<u32>,
+    /// Bunching (`multiway::bunching`, the marginal model; both empty without it). `mq`: per distinct terminal board a
+    /// block of `n0 + n1 + n2 + 1` floats, every player's hand weights `rho(B + h) / rho(B)` (0 for a hand touching the
+    /// board), then `rho(B)`. `tbd`: per entry of `list`, a terminal's block number (0 elsewhere). A terminal weights
+    /// the opponents' reaches by their hands' weights and the traverser's values by its own and `rho(B)`.
+    pub tbd: Vec<u32>,
+    pub mq: Vec<f32>,
     pub utab: Vec<f32>,
     pub ctxs: Vec<CtxEntry>,
     pub gstr: Vec<u16>,
@@ -175,6 +181,11 @@ pub struct Plan3 {
 impl Plan3 {
     pub fn hoff(&self, q: usize) -> usize {
         self.n[..q].iter().map(|&x| x as usize).sum()
+    }
+
+    /// Floats of one board's block in `mq`.
+    pub fn mq_block(&self) -> usize {
+        self.n.iter().map(|&x| x as usize).sum::<usize>() + 1
     }
 
     /// Floats per value of the terminal tables (2 in double-float).
@@ -226,7 +237,7 @@ impl Plan3 {
         let tables = (self.seg.len() + self.sego.len() + self.ctxs.len() * 4) as u64 * 4
             + (self.gstr.len() + self.hg.len() + self.cstr.len() + self.rank.len()) as u64 * 2
             + self.rofs.len() as u64 * 4
-            + self.perm.len() as u64 * 4;
+            + (self.perm.len() + self.tbd.len() + self.mq.len()) as u64 * 4;
         let scratch = slots as u64 * (self.term_table_floats() + self.total_floats()) as u64 * f;
         state + rows + nodes + tables + scratch
     }
@@ -239,9 +250,6 @@ pub fn unsupported(game: &Game) -> Option<String> {
     let ctx = &game.ctx;
     if ctx.n != 3 {
         return Some(format!("{} players: the 3-way GPU kernel has 3 (2 and 4 run on the CPU)", ctx.n));
-    }
-    if ctx.bunching.is_some() {
-        return Some("bunching runs on the CPU (the 3-way GPU kernel has no bunching yet)".into());
     }
     if ctx.kind != crate::multiway::showdown::Kind::Fast {
         return Some(format!("evaluator {:?} runs on the CPU", ctx.kind));
@@ -365,6 +373,9 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
     let mut state_len = 0u64;
     let mut depth_of: Vec<u32> = vec![];
     let mut tinfo: Vec<(u32, u32)> = vec![];
+    // Bunching: each terminal node's block in `mq`, by board.
+    let mut tboard: Vec<u32> = vec![];
+    let mut blocks: std::collections::HashMap<u64, u32> = Default::default();
     // The distinct sets of suit twins, and each decision's (NONE: none).
     let mut sets: Vec<&crate::multiway::tree::Twins> = vec![];
     let mut set_of: Vec<u32> = vec![];
@@ -401,7 +412,7 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
         }
         p.rr.extend_from_slice(&rr);
         p.nzi.extend_from_slice(&nzi);
-        let (mut pay, mut cx) = (0, 0);
+        let (mut pay, mut cx, mut bd) = (0, 0, 0);
         set_of.push(NONE);
         match node {
             Node::Action(a) => {
@@ -453,9 +464,19 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
                 p.cf.push(0.0);
                 pay = t.pay;
                 cx = if t.river == u32::MAX { ctx.rivers.len() as u32 } else { t.river };
+                if let Some(w) = ctx.bunching.as_deref() {
+                    let next = blocks.len() as u32;
+                    bd = *blocks.entry(board).or_insert(next);
+                    if bd == next {
+                        let b = w.boards.get(&board).ok_or("bunching weights missing for a board of the game")?;
+                        p.mq.extend(b.q.iter().flatten());
+                        p.mq.push(b.rb as f32);
+                    }
+                }
             }
         }
         tinfo.push((pay, cx));
+        tboard.push(bd);
         if pushed > u32::MAX as u64 {
             return Err(too_big("nodes"));
         }
@@ -529,6 +550,9 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
         p.tpay[i as usize] = (18 + set_of[list[i as usize] as usize]) * maxn;
     }
     p.tctx = list.iter().map(|&v| tinfo[v as usize].1).collect();
+    if ctx.bunching.is_some() {
+        p.tbd = list.iter().map(|&v| tboard[v as usize]).collect();
+    }
     p.list = list;
     for (table, folded) in ctx.payoffs.iter().zip(&ctx.folded) {
         for trav in 0..3 {

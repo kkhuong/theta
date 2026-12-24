@@ -541,6 +541,58 @@ fn gpu_cubecl_wgsl_compact_matches_the_cpu_kernel() {
     compact_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
 }
 
+/// Marginal bunching (`Shape::mq`) against the CPU kernel on every storage, reduced trees, ICM and a nodelock
+/// (`bunching_spots`), with the same bits for any cut of a turn. `THETA_GPU_TEST_SPOTS=small`: no flops.
+fn marginal_suite<R: Runtime<Device: Default>>() {
+    use crate::bunching_spots::{agrees_with_the_cpu, spots};
+    if !gpu_or_skip::<R>() {
+        return;
+    }
+    let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+    let list = spots(!small);
+    agrees_with_the_cpu(&list, &mut |g, iters| {
+        let reduced = g.is_isomorphic() && !g.is_compressed();
+        let mut s = CubeclSolver::new(client::<R>(), g)?;
+        assert!(s.shape().mq && !s.shape().bx && s.shape().mr == reduced);
+        s.iterate(iters)?;
+        s.finish(g)
+    });
+    let turn = list.iter().find(|s| s.name == "two-tone turn f32").unwrap();
+    let mut first: Option<Vec<u32>> = None;
+    for units in [1, 6, 48] {
+        let mut g = turn.make(true);
+        let mut s = CubeclSolver::with_options(client::<R>(), &mut g, Some(units)).unwrap();
+        s.iterate(10).unwrap();
+        s.finish(&mut g).unwrap();
+        let mut b = vec![];
+        bits(&g.root, &mut b);
+        match &first {
+            None => first = Some(b),
+            Some(f) => assert!(f == &b, "marginal bunching: units {units} gave other bits: {}", bit_diff(f, &b)),
+        }
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgsl_marginal_bunching_matches_the_cpu_kernel() {
+    marginal_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+}
+
+#[cfg(feature = "gpu-cubecl-metal")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_metal_marginal_bunching_matches_the_cpu_kernel() {
+    marginal_suite::<cubecl::metal::MetalRuntime>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_cuda_marginal_bunching_matches_the_cpu_kernel() {
+    marginal_suite::<cubecl::cuda::CudaRuntime>();
+}
+
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_bunching_matches_the_cpu_kernel() {

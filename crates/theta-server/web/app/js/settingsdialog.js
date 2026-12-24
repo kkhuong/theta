@@ -3,7 +3,7 @@
 // before leaving), advanced (theta's own preflop EQR, off by default), FGS depth rules (HRC's defaults, described by the server's fgs_depth), the
 // saved-ranges and structures library files, and the tracker database for the tracker import.
 //
-//   openSettings(section?)  section: 'general' | 'fgs' | 'files' | 'tracker' (scrolls there)
+//   openSettings(section?)  section: 'general' | 'tune' | 'fgs' | 'files' | 'tracker' (scrolls there)
 //   fgsSettings()           { rules, enabled, depth, depth3way } as fgs_depth and nash take them
 //   trackerSettings()       { type: 'PT4' | 'HM2', host, port, username, database } (no password)
 //   HRC_FGS_RULES           HRC's depth rules: '2,4,3;5,7,2;2,10,1' (min players, max players, depth)
@@ -13,6 +13,7 @@ import { settings } from './settings.js';
 import { h, clear, field, num, text, select, segmented, button, dialog, toast } from './ui.js';
 import { pickServerFile } from './filebrowser.js';
 import * as desktop from './desktop.js';
+import { tuneSection } from './tunesection.js';
 
 export const HRC_FGS_RULES = '2,4,3;5,7,2;2,10,1';
 const TRACKER_DEFAULTS = { type: 'PT4', host: 'localhost', port: 5432, username: 'postgres', database: '' };
@@ -178,6 +179,7 @@ export async function openSettings(section = null) {
       h('label', { class: 'chk' }, leave, ' Ask before closing or leaving the page while a solve runs'),
       h('h3', { class: 'sec-t' }, 'Advanced'),
       h('label', { class: 'chk', title: 'GTO Wizard shows no EQ or EQR before the flop. theta can show its own preflop EQR: EV against folding as a share of the pot / (EQ x pot).' }, pfEqr, ' Show EQR before the flop (theta\'s own; GTO Wizard has none)')),
+    tuneSection(),
     fgsSection(saves),
     h('section', { class: 'sh-sec', 'data-section': 'files' }, h('h3', { class: 'sec-t' }, 'Library files'), ranges.el, structures.el, simsField()),
     trackerSection(saves),

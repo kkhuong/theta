@@ -1147,7 +1147,7 @@ fn deal(g: &Tables, trav: usize, c: Card, rt: &[f32], ro: &[f32]) -> (Buf, Buf) 
 
 /// A fold terminal: `fold_into`, or with the bunching weights of `board` (`Tables::bunching`).
 #[inline]
-fn fold_terminal(g: &Tables, trav: usize, reach_o: &[f32], u: f64, board: u64, out: &mut [f32]) {
+pub(super) fn fold_terminal(g: &Tables, trav: usize, reach_o: &[f32], u: f64, board: u64, out: &mut [f32]) {
     let Some(w) = g.bunching.as_deref().map(|b| b.at(board)) else {
         return fold_into(g, trav, reach_o, u, out);
     };
@@ -1162,7 +1162,7 @@ fn fold_terminal(g: &Tables, trav: usize, reach_o: &[f32], u: f64, board: u64, o
 
 /// A showdown terminal: `showdown_into`, or with the bunching weights of `board`.
 #[inline]
-fn showdown_terminal(g: &Tables, t: &Showdown, trav: usize, reach_o: &[f32], (cw, cl, cm): (f64, f64, f64), board: u64, out: &mut [f32]) {
+pub(super) fn showdown_terminal(g: &Tables, t: &Showdown, trav: usize, reach_o: &[f32], (cw, cl, cm): (f64, f64, f64), board: u64, out: &mut [f32]) {
     let Some(w) = g.bunching.as_deref().map(|b| b.at(board)) else {
         return showdown_into(g, t, trav, reach_o, cw, cl, cm, out, None);
     };

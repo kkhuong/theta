@@ -263,7 +263,7 @@ mod tests {
             for s in &spots {
                 assert!(s.args.get("mode").is_none());
                 if s.operation == "postflop_solve" {
-                    assert!(s.args["board"].is_string() && s.args["pot"].is_number());
+                    assert!(s.args["board"].is_string() && s.args["pot"].is_number() && s.args["bunching"]["method"] == "marginal");
                 }
             }
         }

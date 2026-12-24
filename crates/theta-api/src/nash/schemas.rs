@@ -395,6 +395,7 @@ pub(super) fn saved_schema() -> Value {
             "iterations": {"type": "integer", "default": 0, "description": "Deals to sample on top of what the file has."},
             "threads": {"type": "integer", "default": 0, "description": "1 gives a repeatable run, 0 uses every core."},
             "sampling": {"enum": ["plain", "explore", "pruned"], "default": "pruned"},
+            "runouts": {"type": "integer", "minimum": 1, "description": "As for nash: boards each showdown is valued over. The file does not keep it, so a hand solved with another number is sampled on with the default 8 unless it is given again."},
             "rng_state": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
             "seed": {"type": "integer", "default": 1},
             "full": {"type": "boolean", "default": false, "description": "As for nash."},

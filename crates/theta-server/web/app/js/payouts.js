@@ -1,0 +1,342 @@
+// theta app: the payout model of a postflop spot, without the page: how final stacks are paid (chip EV, ICM at one table
+// or with the rest of the field, satellites, FGS, the continuation model), bounties, and who sits where with what stack.
+// Form fields to postflop_solve's `equity` and `table`, and back. No DOM; tested in node (tests/payouts.rs).
+//
+// Amounts of chips are in big blinds in the form; prizes and bounties are in the prizes' own unit. A mistake is an Error
+// with `arg`, the API's name of the setting ("equity.payouts"): the form marks the field that has it as data-arg.
+
+/** Our position names, counted back from the BB. */
+export const POSITIONS = ['BB', 'SB', 'BTN', 'CO', 'HJ', 'LJ', 'U7', 'U8', 'U9'];
+
+/** The models: value, label, tooltip. */
+export const MODELS = [
+  ['chip', 'Chip EV', 'A chip is worth a chip: cash games, and tournaments far from the money'],
+  ['icm', 'ICM', 'Prize money by stacks. With the other tables\' stacks: the whole field'],
+  ['satellite', 'Satellite', 'Equal seats, or a target stack that wins one'],
+  ['fgs', 'FGS', 'ICM after the next hands: the blinds that are coming count. Suits most tables'],
+  ['continuation', 'Continuation', 'Experiment, only for the last 2 to 4 players: the rest of the tournament solved as push or fold. About a minute before the solve'],
+];
+export const isTournament = (f) => f.model !== 'chip';
+/** The models that play the next hands, so they need the seats and the blinds. */
+export const playsOn = (f) => f.model === 'fgs' || f.model === 'continuation';
+/** Whether a target stack wins the seat (American satellite). */
+const isMilestone = (f) => f.model === 'satellite' && String(f.satTarget ?? '').trim() !== '';
+
+/** The kinds of ante, as nash names them. */
+export const ANTES = [['regular', 'Every player'], ['bb_blind_first', 'BB ante, short BB pays the blind first'], ['bb_ante_first', 'BB ante, short BB pays the ante first']];
+export const BOUNTIES = [['none', 'No bounties'], ['pko', 'Progressive KO'], ['ko', 'Knockout'], ['mystery', 'Mystery']];
+
+/** The fields of the postflop form that belong to the payout model, with their defaults. */
+export const PAYOUT_DEFAULTS = {
+  model: 'chip', payouts: '',
+  // Stacks: a list (the two players', then the others'), or by seat (`seated`): every seat's in preflop order, the big
+  // blind last; the two players' places are then their positions.
+  seated: false, behind: '', others: '', table: '', deadSb: false,
+  // The other tables: their stacks, and what they were generated from. How the ICM of a field is computed.
+  fieldStacks: '', fieldLeft: '', fieldAvg: '', mttMethod: 'auto',
+  satSeats: '', satValue: 1, satExtra: '', satTarget: '',
+  bountyMode: 'none', koAmount: '', bounties: '', pkoFactor: 50, otherBounty: '', mysteryPool: '', mysteryEnvelopes: '',
+  // The next hands (FGS, continuation): blinds, ante, the button after a bust-out.
+  sb: 0.5, ante: '', anteType: 'regular', movingButton: false,
+  // FGS: hands ahead (blank: automatic, a number, or depth rules), 3-way pots, the next blind level.
+  fgsDepth: '', fgsDepth3: '', nextAt: '', nextSb: '', nextBb: '', nextAnte: '',
+  contPlayers: '', contSteps: '', contPot: '',
+};
+
+/** The positions of the players in the pot, first to act after the flop first: the 2-way form's two, or the 3-way form's `live`. */
+export const livePositions = (f) => f.live || [f.oopPos, f.ipPos];
+
+const fail = (arg, message) => { throw Object.assign(new Error(message), { arg }); };
+const blank = (x) => x == null || String(x).trim() === '';
+const numberIn = (x) => (blank(x) || !Number.isFinite(Number(x)) ? null : Number(x));
+/** The numbers of a list ("50, 30 20", "500,300,200"). A comma without a space is a thousands separator only where something
+ *  else separates the numbers ("1,234,567; 800,000"), or where a group could not be a number of its own ("10,000"). */
+export function numbersIn(text) {
+  const t = String(text ?? '').trim();
+  const thousands = /;|,\s|[^,\s]\s+[^,\s]/.test(t) || /^\d{1,3}(,\d{3})*,0\d\d(,\d{3})*$/.test(t);
+  return (thousands ? t.replace(/(\d),(?=\d{3}(?!\d))/g, '$1') : t).split(/[,;\s]+/).filter(Boolean).map(Number);
+}
+const round = (x) => Math.round(x * 1e4) / 1e4;
+/** Chips (or dollars) as big blinds; null for none. */
+export const inBb = (chips, bigBlind) => (chips == null || !(bigBlind > 0) ? null : round(chips / bigBlind));
+
+/** The place of a position in a table of `n` in preflop order (the big blind last), -1 for none. `deadSb`: no small blind. */
+export function seatOf(position, n, deadSb = false) {
+  if (n === 2) return position === 'BB' ? 1 : ['SB', 'BTN'].includes(position) ? 0 : -1;
+  const back = POSITIONS.filter((p) => !(deadSb && p === 'SB')).indexOf(position);
+  return back < 0 ? -1 : n - 1 - back;
+}
+
+/** The position of a place in a table of `n`, null for one without a name here. */
+export const positionOf = (seat, n, deadSb = false) => POSITIONS.find((p) => (n > 2 || p !== 'BTN') && seatOf(p, n, deadSb) === seat && seat >= 0) || null;
+
+/** The form's stacks are entered by seat: chosen, or needed by the model. */
+export const bySeat = (f) => isTournament(f) && (!!f.seated || playsOn(f));
+
+/** The players at this table, as the form has them. */
+export const tableSize = (f) => (bySeat(f) ? numbersIn(f.table).length : livePositions(f).length + numbersIn(f.others).filter((x) => x > 0).length);
+
+/** The players dealt in, as far as who folded says it: the charts' table, the preflop line's folds and the two. */
+export function dealtIn(f) {
+  const b = f.folded;
+  if (!b) return Number(f.dealt) || (isTournament(f) && tableSize(f) > livePositions(f).length ? tableSize(f) : 8);
+  if (b.default) return b.players || 8;
+  return livePositions(f).length + (b?.folded?.length || 0);
+}
+
+/** The players with a bounty: every seat, also one listed with nothing left behind (all-in this hand, still in the tournament). */
+const bountyCount = (f) => (bySeat(f) ? numbersIn(f.table).length : livePositions(f).length + numbersIn(f.others).length);
+
+/** Who the bounties belong to, in the order they are entered: the seats, or OOP, IP and the others. */
+export function bountySeats(f) {
+  const n = bountyCount(f);
+  return Array.from({ length: n }, (_, i) => (bySeat(f) ? positionOf(i, n, f.deadSb) || `Seat ${i + 1}` : livePositions(f)[i] || `Player ${i + 1}`));
+}
+
+/** The table resized to `n` seats: the seats keep their stacks counted back from the big blind; new ones get `fill`. */
+export function resizeTable(text, n, fill) {
+  const xs = numbersIn(text);
+  return (xs.length >= n ? xs.slice(xs.length - n) : [...Array(n - xs.length).fill(round(fill)), ...xs]).join(', ');
+}
+
+/** Payouts: the ladder of the form, first place first. */
+function payoutsOf(f, name) {
+  const xs = numbersIn(f.payouts);
+  if (!xs.length) fail('equity.payouts', `${name}: enter the payouts, first place first.`);
+  if (xs.some((x) => !(x >= 0))) fail('equity.payouts', `${name}: payouts are numbers of at least 0, separated by commas.`);
+  if (xs.some((x, i) => i && x > xs[i - 1])) fail('equity.payouts', `${name}: a lower place pays more than the one above it. First place comes first.`);
+  return xs;
+}
+
+function bountyOf(f) {
+  if (f.model === 'continuation' || isMilestone(f)) return null;
+  const mode = f.bountyMode || 'none';
+  if (mode === 'ko') {
+    const amount = numberIn(f.koAmount);
+    if (!(amount > 0)) fail('equity.bounty.amount', 'Knockout: enter the bounty on every player, above 0.');
+    return { type: 'knockout', amount };
+  }
+  if (mode === 'mystery') {
+    // Worth the average envelope still in the draw, the same on every player (as on the Preflop page).
+    const pool = numberIn(f.mysteryPool); const n = numberIn(f.mysteryEnvelopes);
+    if (!(pool > 0) || !(n >= 1)) fail('equity.bounty.amount', 'Mystery bounty: enter the money left in the envelopes and how many are left.');
+    return { type: 'knockout', amount: pool / Math.round(n) };
+  }
+  if (mode === 'pko') {
+    const n = bountyCount(f);
+    const bounties = numbersIn(f.bounties);
+    if (bounties.length !== n || bounties.some((x) => !(x >= 0))) fail('equity.bounty.bounties', `Progressive KO: enter ${n} bounties, one for each player at the table (${bountySeats(f).join(', ')}).`);
+    const factor = (numberIn(f.pkoFactor) ?? 50) / 100;
+    if (!(factor > 0 && factor <= 1)) fail('equity.bounty.factor', 'Progressive KO: the share paid at once is above 0 and at most 100 %.');
+    return { type: 'progressive', bounties, factor };
+  }
+  return null;
+}
+
+/** The stacks of the other tables; [] for none or a model that takes none. */
+function fieldOf(f) {
+  if (playsOn(f) || isMilestone(f)) return [];
+  const xs = numbersIn(f.fieldStacks);
+  if (xs.some((x) => !(x > 0))) fail('equity.other_stacks', 'Other tables: stacks above 0, separated by commas.');
+  return xs;
+}
+
+function whole(f, key, arg, name, min, max) {
+  const x = numberIn(f[key]);
+  if (blank(f[key])) return null;
+  if (!Number.isInteger(x) || x < min || x > max) fail(arg, `${name}: a whole number from ${min} to ${max}, or blank.`);
+  return x;
+}
+
+/** Both players have more behind than the effective stack: an all-in would leave everyone chips, and nobody could bust. */
+function coversBoth(arg, name, both, eff) {
+  const least = Math.min(...both);
+  if (least > eff + 1e-3) fail(arg, `${name}: the effective stack is ${eff}, but both players have at least ${least} behind. Correct one of them.`);
+}
+
+/** `table`: the stacks as a list or by seat, and what the next hands need. */
+function tableArgs(f) {
+  const name = { fgs: 'FGS', continuation: 'Continuation', satellite: 'Satellite' }[f.model] || 'ICM';
+  // The 3-way form has no effective stack: the stacks are the seats'.
+  const eff = f.live ? 0 : Number(f.stack);
+  if (!bySeat(f)) {
+    const behind = numbersIn(f.behind);
+    if (behind.length && (behind.length !== 2 || behind.some((x) => !(x > 0)))) fail('table.stacks', `${name}: give both players' stacks, out of position first, or leave them blank.`);
+    if (behind.length && Math.min(...behind) < eff - 1e-9) fail('table.stacks', `${name}: a player's stack is smaller than the effective stack.`);
+    if (behind.length) coversBoth('table.stacks', name, behind, eff);
+    const others = numbersIn(f.others);
+    if (others.some((x) => !(x >= 0))) fail('table.other_stacks', `${name}: the other stacks are numbers, separated by commas.`);
+    return { ...(behind.length ? { stacks: behind } : {}), other_stacks: others };
+  }
+  const stacks = numbersIn(f.table);
+  const n = stacks.length;
+  if (n < 2 || n > 9 || stacks.some((x) => !(x > 0))) fail('table.table_stacks', `${name}: enter every player's stack behind, 2 to 9 players, each above 0.`);
+  const pos = livePositions(f);
+  const seats = pos.map((p) => seatOf(p, n, f.deadSb));
+  seats.forEach((s, i) => { if (s < 0) fail('table.seats', `${name}: there is no ${pos[i]} at a table of ${n}${f.deadSb ? ' with a dead small blind' : ''}.`); });
+  if (new Set(seats).size < seats.length) fail('table.seats', `${name}: ${pos.length === 2 ? 'the two players are' : 'two players are'} in the same seat.`);
+  seats.forEach((s, i) => { if (stacks[s] < eff - 1e-9) fail('table.table_stacks', `${name}: the stack of the ${pos[i]} (${stacks[s]}) is smaller than the effective stack (${eff}).`); });
+  if (!f.live) coversBoth('table.table_stacks', name, seats.map((s) => stacks[s]), eff);
+  if (!playsOn(f)) return { table_stacks: stacks, seats };
+  const [sb, ante] = [numberIn(f.sb) ?? 0.5, numberIn(f.ante) ?? 0];
+  if (sb < 0 || sb > 1) fail('table.small_blind', `${name}: the small blind is 0 to 1 big blind.`);
+  if (ante < 0) fail('table.ante', `${name}: the ante is at least 0.`);
+  return {
+    table_stacks: stacks, seats, big_blind: 1, small_blind: sb, ante,
+    ...(f.anteType && f.anteType !== 'regular' ? { ante_type: f.anteType } : {}), ...(f.movingButton ? { moving_button: true } : {}),
+  };
+}
+
+function fgsArgs(f) {
+  const depth = String(f.fgsDepth ?? '').trim();
+  if (depth && !/^\d+$/.test(depth) && !/[,;]/.test(depth)) fail('equity.depth', 'FGS: hands ahead is a whole number, or blank for automatic.');
+  if (/^\d+$/.test(depth) && Number(depth) > 20) fail('equity.depth', 'FGS: at most 20 hands ahead.');
+  const out = depth ? (/^\d+$/.test(depth) ? { depth: Number(depth) } : { depth_rules: depth }) : {};
+  const d3 = whole(f, 'fgsDepth3', 'equity.depth_3way', 'FGS, 3-way pots', 0, 20);
+  if (d3 != null) out.depth_3way = d3;
+  if (![f.nextAt, f.nextSb, f.nextBb, f.nextAnte].every(blank)) {
+    const [at, sb, bb, ante] = [f.nextAt, f.nextSb, f.nextBb, f.nextAnte].map(numberIn);
+    if (!(Number.isInteger(at) && at >= 1) || !(bb > 0) || !(sb >= 0) || (ante ?? 0) < 0) fail('equity.next_level', 'FGS, the next level: from which hand on (1 or more), and its small and big blind in today\'s big blinds.');
+    out.next_level = { at_depth: at, big_blind: bb, small_blind: sb, ante: ante ?? 0 };
+  }
+  return out;
+}
+
+/** The payout model of a form as postflop_solve takes it: { equity, table }, {} for chip EV. */
+export function equityArgs(f) {
+  if (!isTournament(f)) return {};
+  const table = tableArgs(f);
+  const field = fieldOf(f);
+  const bounty = bountyOf(f);
+  const extra = { ...(bounty ? { bounty } : {}), ...(field.length && bounty?.type === 'progressive' ? { other_bounty: numberIn(f.otherBounty) ?? 0 } : {}) };
+  if (f.model === 'satellite') {
+    const seats = numberIn(f.satSeats); const value = numberIn(f.satValue) ?? 1;
+    if (!Number.isInteger(seats) || seats < 1) fail('equity.seats', 'Satellite: enter how many seats are won.');
+    if (!(value > 0)) fail('equity.seat_value', 'Satellite: a seat is worth more than 0.');
+    const cash = numbersIn(f.satExtra);
+    if (cash.some((x) => !(x >= 0))) fail('equity.extra', 'Satellite: the prizes after the seats are numbers of at least 0.');
+    const out = { model: 'satellite', seats, seat_value: value, ...(cash.length ? { extra: cash } : {}) };
+    if (isMilestone(f)) {
+      const target = numberIn(f.satTarget);
+      if (!(target > 0)) fail('equity.milestone.target', 'Satellite: the target stack is above 0, in big blinds.');
+      return { equity: { ...out, milestone: { target } }, table };
+    }
+    const left = tableSize(f) + field.length;
+    if (seats >= left) fail('equity.seats', `Satellite: ${seats} seats and ${left} players left: everyone has one. Enter the other stacks, or fewer seats.`);
+    return { equity: { ...out, ...(field.length ? { other_stacks: field } : {}), ...extra }, table };
+  }
+  const payouts = payoutsOf(f, { fgs: 'FGS', continuation: 'Continuation' }[f.model] || 'ICM');
+  if (f.model === 'fgs') return { equity: { model: 'fgs', payouts, ...fgsArgs(f), ...extra }, table };
+  if (f.model === 'continuation') {
+    const players = whole(f, 'contPlayers', 'equity.players', 'Continuation, players solved', 2, 4);
+    const steps = whole(f, 'contSteps', 'equity.steps', 'Continuation, grid', 6, 400);
+    const most = whole(f, 'contPot', 'equity.max_active', 'Continuation, players in a pot', 2, 3);
+    return { equity: { model: 'continuation', payouts, ...(players != null ? { players } : {}), ...(steps != null ? { steps } : {}), ...(most != null ? { max_active: most } : {}) }, table };
+  }
+  if (!field.length) return { equity: { model: 'icm', payouts, ...extra }, table };
+  return { equity: { model: 'mtt_icm', payouts, other_stacks: field, ...extra, ...(f.mttMethod && f.mttMethod !== 'auto' ? { method: f.mttMethod } : {}) }, table };
+}
+
+/** What is entered but does not count under the chosen model, in words; '' for nothing. */
+export function unusedText(f) {
+  if (!isTournament(f)) return '';
+  const field = (playsOn(f) || isMilestone(f)) && numbersIn(f.fieldStacks).length;
+  const bounty = (f.model === 'continuation' || isMilestone(f)) && (f.bountyMode || 'none') !== 'none';
+  const what = [field ? 'the other tables' : '', bounty ? 'the bounties' : ''].filter(Boolean).join(' and ');
+  return what ? `Not used with ${isMilestone(f) ? 'a target stack' : f.model === 'fgs' ? 'FGS' : 'the continuation model'}: ${what}` : '';
+}
+
+/** The seats' stacks as a list, with the bounties in the list's order (OOP, IP, the others); false: a position has no seat. */
+export function listTheSeats(f) {
+  const [stacks, bounties] = [numbersIn(f.table), numbersIn(f.bounties)];
+  const two = [f.oopPos, f.ipPos].map((p) => seatOf(p, stacks.length, f.deadSb));
+  if (two.some((s) => s < 0) || two[0] === two[1]) return false;
+  const rest = stacks.map((_, i) => i).filter((i) => !two.includes(i));
+  f.behind = two.map((i) => stacks[i]).join(', ');
+  f.others = rest.map((i) => stacks[i]).join(', ');
+  if (bounties.length === stacks.length) f.bounties = [...two, ...rest].map((i) => bounties[i]).join(', ');
+  return true;
+}
+
+/** Where the table stands: "19 left, 18 paid", '' for chip EV or an unfinished form. */
+export function standing(f) {
+  if (!isTournament(f)) return '';
+  const left = tableSize(f) + (playsOn(f) || isMilestone(f) ? 0 : numbersIn(f.fieldStacks).length);
+  const paid = f.model === 'satellite' ? numberIn(f.satSeats) || 0 : numbersIn(f.payouts).filter((x) => x > 0).length;
+  if (left < 2 || !paid) return '';
+  return `${left.toLocaleString('en-US')} left, ${paid.toLocaleString('en-US')} ${f.model === 'satellite' ? 'seats' : 'paid'}`;
+}
+
+// ---------- and back: a request as form fields ----------
+
+const list = (xs, bb) => xs.map((x) => inBb(x, bb)).join(', ');
+
+function bountyFields(b, other) {
+  if (!b) return {};
+  if (b.type === 'knockout') return { bountyMode: 'ko', koAmount: b.amount };
+  return { bountyMode: 'pko', bounties: b.bounties.join(', '), pkoFactor: round((b.factor ?? 0.5) * 100), otherBounty: other || '' };
+}
+
+/**
+ * A payout model as form fields. `at` = { others, behind } the stacks as a list (every other stack at the table, and the
+ * two players' own, out of position first), or { table: { stacks, seats: [oop, ip], small_blind, ante, ante_type,
+ * moving_button, deadSb, straddle } } the seating, stacks in preflop order; chips, at `bigBlind` a big blind. `note` says
+ * what the form cannot hold; the fields are then chip EV.
+ */
+export function equityFields(equity, at, bigBlind) {
+  if (!equity || equity.model === 'chip_ev') return {};
+  const on = equity.model === 'fgs' || equity.model === 'continuation';
+  const t = at.table;
+  const label = { fgs: 'FGS', continuation: 'continuation' }[equity.model];
+  if (on && !t) return { note: `chip EV: this ${label} spot does not say who sits where` };
+  if (on && t.straddle && t.straddle !== 'off') return { note: `chip EV: this form has no straddle for the next hands of ${label === 'FGS' ? 'FGS' : 'the continuation model'}` };
+  let seats = null;
+  if (t && t.stacks.every((x) => x > 0)) {
+    const n = t.stacks.length;
+    const [oopPos, ipPos] = t.seats.map((i) => positionOf(i, n, t.deadSb));
+    if (oopPos && ipPos) seats = { seated: true, table: list(t.stacks, bigBlind), oopPos, ipPos, deadSb: !!t.deadSb };
+  }
+  if (on && !seats) return { note: `chip EV: this form has no name for a seat of this ${label} spot` };
+  // Without a seat for everyone the stacks go in as a list; bounties by seat are then put in the list's order.
+  let bounty = equity.bounty;
+  if (!seats) {
+    if (!at.others && !at.behind) return { note: 'chip EV: this form has no name for a seat of this spot' };
+    if (t && bounty?.type === 'progressive') bounty = { ...bounty, bounties: [...t.seats.map((s) => bounty.bounties[s]), ...bounty.bounties.filter((_, i) => !t.seats.includes(i))] };
+    seats = { seated: false, others: list((at.others || []).filter((x) => x > 0), bigBlind), behind: at.behind ? list(at.behind, bigBlind) : null };
+  }
+  const out = { ...seats, ...bountyFields(bounty, equity.other_bounty) };
+  if (equity.other_stacks?.length) out.fieldStacks = list(equity.other_stacks, bigBlind);
+  if (equity.model === 'satellite') {
+    return { ...out, model: 'satellite', satSeats: equity.seats, satValue: equity.seat_value, satExtra: (equity.extra || []).join(', '), satTarget: equity.milestone ? inBb(equity.milestone.target, bigBlind) : '' };
+  }
+  out.payouts = equity.payouts.join(', ');
+  if (on) Object.assign(out, { movingButton: !!t.moving_button, sb: inBb(t.small_blind ?? bigBlind / 2, bigBlind), ante: inBb(t.ante || 0, bigBlind) || '', anteType: t.ante_type || 'regular' });
+  if (equity.model === 'fgs') {
+    const rules = equity.depth_rules && equity.depth_rules !== 'auto' ? equity.depth_rules : '';
+    const level = equity.next_level;
+    return {
+      ...out, model: 'fgs', fgsDepth: equity.depth_rules ? rules : equity.depth ?? '', fgsDepth3: equity.depth_3way ?? '',
+      ...(level ? { nextAt: level.at_depth, nextBb: inBb(level.big_blind, bigBlind), nextSb: inBb(level.small_blind, bigBlind), nextAnte: inBb(level.ante || 0, bigBlind) || '' } : {}),
+    };
+  }
+  if (equity.model === 'continuation') return { ...out, model: 'continuation', contPlayers: equity.players ?? '', contSteps: equity.steps ?? '', contPot: equity.max_active ?? '' };
+  return { ...out, model: 'icm', mttMethod: equity.method || 'auto' };
+}
+
+/** The stacks of a postflop_solve request as equityFields takes them. */
+export function stacksOf(s) {
+  const t = s.table || {};
+  const blinds = { small_blind: t.small_blind, ante: t.ante, ante_type: t.ante_type, moving_button: t.moving_button };
+  if (t.table_stacks && t.seats) {
+    const n = t.table_stacks.length;
+    // The last seat but one in position on the flop: the button, after a dead small blind.
+    // Any other pair fits both seatings: the request's `seats` say which.
+    const deadSb = n > 2 && (t.seats[1] === n - 2 || !!s.seats?.dead_sb);
+    return { table: { stacks: t.table_stacks, seats: t.seats, deadSb, ...blinds }, behind: t.seats.map((i) => t.table_stacks[i]), others: t.table_stacks.filter((_, i) => !t.seats.includes(i)) };
+  }
+  const others = t.other_stacks || [];
+  const behind = t.stacks || [s.stack, s.stack];
+  // Two players at the table are seated: the button is the small blind and acts last after the flop.
+  const on = s.equity?.model === 'fgs' || s.equity?.model === 'continuation';
+  return { behind: t.stacks, others, ...(on && !others.some((x) => x > 0) ? { table: { stacks: [behind[1], behind[0]], seats: [1, 0], deadSb: false, ...blinds } } : {}) };
+}

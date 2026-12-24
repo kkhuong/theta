@@ -914,6 +914,10 @@
           "Kh7d2c",
           "As8s3d"
         ],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        },
         "flops_asked": 2,
         "flops_by_storage": {
           "f32": 2
@@ -1420,6 +1424,10 @@
           "Kh7d2c",
           "As8s3d"
         ],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        },
         "flops_asked": 2,
         "flops_by_storage": {
           "f32": 2

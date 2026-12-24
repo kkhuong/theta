@@ -13,6 +13,7 @@
 import { h, clear, segmented, button, store, toast, handoff } from './ui.js';
 import { run, fs as files } from './api.js';
 import * as M from './practicemodel.js';
+import { solveSpotFields, spotForm } from './postflopform.js';
 
 /** Where My hands keeps its last review, under the theta work folder. */
 export const REVIEW_FILE = 'practice/last_review.json';
@@ -79,7 +80,7 @@ export function practicePage() {
 
   async function start(name, extra) {
     try {
-      const r = await call('practice_round', M.roundArgs({ review, by: pref.by, hands: pref.hands, mixRight: pref.mixRight, closeOnly: pref.closeOnly, seed: Date.now() % 1e9, ...extra }));
+      const r = await call('practice_round', M.roundArgs({ review, by: pref.by, hands: pref.hands, mixRight: pref.mixRight, closeOnly: pref.closeOnly, closeBb: pref.closeBb, seed: Date.now() % 1e9, ...extra }));
       if (!r.items?.length) { toast(pref.closeOnly ? 'No close hands in this leak.' : 'No hands to deal in this leak.'); return; }
       round = { name, items: r.items, i: 0, answers: new Map(), results: [], score: null };
       graded = null;
@@ -124,7 +125,10 @@ export function practicePage() {
     if (!s) return;
     const big = item.big_blind || 1;
     const bets = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(s.bets?.[st]?.bet ?? ''), String(s.bets?.[st]?.raise ?? '')]]));
-    store.set('postflop.form', { ...store.get('postflop.form', {}), board: s.board, pot: Math.round((s.pot / big) * 100) / 100, stack: Math.round((s.stack / big) * 100) / 100, oop: s.oop_range, ip: s.ip_range, bets, cap: Math.max(2, s.cap || 2), preset: null });
+    // The decision's own question: nothing of the form's last spot stays (postflopform.js).
+    const { fields, note } = solveSpotFields(s, big);
+    store.set('postflop.form', spotForm(store.get('postflop.form', {}), { ...fields, bets, cap: Math.max(2, s.cap || 2) }));
+    if (note) toast(`The form was set up in ${note}.`);
     handoff.postflop = null;
     location.hash = '#/postflop';
   }
@@ -140,7 +144,8 @@ export function practicePage() {
     const rows = M.leakRows(leaks);
     const hands = h('input', { type: 'number', min: 1, max: 40, step: 1, value: pref.hands, class: 'pr-num', id: 'pr-hands', oninput: (e) => { pref.hands = Number(e.target.value) || 12; save(); } });
     const mixBox = h('input', { type: 'checkbox', checked: pref.mixRight, onchange: (e) => { pref.mixRight = e.target.checked; save(); } });
-    const closeBox = h('input', { type: 'checkbox', checked: pref.closeOnly, onchange: (e) => { pref.closeOnly = e.target.checked; save(); } });
+    const closeIn = h('input', { type: 'number', min: 0.01, step: 0.05, value: pref.closeBb ?? '', placeholder: '0.3', disabled: !pref.closeOnly, class: 'pr-num', 'aria-label': 'Close means within (bb)', oninput: (e) => { pref.closeBb = e.target.value; save(); } });
+    const closeBox = h('input', { type: 'checkbox', checked: pref.closeOnly, onchange: (e) => { pref.closeOnly = e.target.checked; closeIn.disabled = !pref.closeOnly; save(); } });
     clear(leftBody,
       segmented(M.GROUPS.map(([id, t]) => [id, t]), pref.by, (v) => { pref.by = v; save(); loadLeaks(); }, { label: 'Group by', small: true }),
       h('div', { class: 'pr-leak-head small faint' }, h('span', null, M.GROUPS.find((g) => g[0] === pref.by)?.[1] || ''), h('span', { title: 'Misses ÷ decisions' }, 'Misses'), h('span', { title: 'EV lost at the table, in bb: Theta\'s best action\'s EV minus the EV of what you did, added up' }, 'EV lost')),
@@ -152,7 +157,8 @@ export function practicePage() {
       h('div', { class: 'pr-settings' },
         h('label', { class: 'pr-set', for: 'pr-hands' }, h('span', null, 'Hands a round'), hands),
         h('label', { class: 'pr-set', title: 'Mix in decisions you got right, one for every two misses' }, h('span', null, 'Mix in hands you got right'), mixBox),
-        h('label', { class: 'pr-set', title: 'Only hands whose two best actions are within 0.3bb of each other' }, h('span', null, 'Close ones only'), closeBox),
+        h('label', { class: 'pr-set', title: 'Only hands whose two best actions are this close to each other' }, h('span', null, 'Close ones only'), closeBox),
+        h('label', { class: 'pr-set' }, h('span', null, 'Within (bb)'), closeIn),
         h('div', { class: 'row' },
           button(leak ? `Drill ${M.leakShort(leak)}` : 'Drill', () => leak && start(leak, { leak }), { kind: 'primary', disabled: !leak }),
           button('Mix all', () => start('Mix all', {}), { title: 'A round from every leak, worst misses first' }))));

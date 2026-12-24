@@ -64,6 +64,9 @@ struct Bufs {
     atab: Shared<f32>,
     rank: Shared<u16>,
     rofs: Shared<u32>,
+    /// Bunching: each terminal's block and the blocks (`Plan3::tbd`, `mq`; one unread element without it).
+    tbd: Shared<u32>,
+    mq: Shared<f32>,
     reach: Shared<f32>,
     val: Shared<f32>,
     regrets: Shared<f32>,
@@ -120,7 +123,7 @@ impl GpuMultiway {
         let mut p = plan::build(game)?;
         p.df = df > 0;
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
-        let lib = compile_df(&dev, df, SHADER, "3-way")?;
+        let lib = compile_df(&dev, df, &format!("#define MARG {}\n{SHADER}", !p.mq.is_empty() as u32), "3-way")?;
         let pipe = |name: &str| -> Result<Pipeline, String> {
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
@@ -176,6 +179,8 @@ impl GpuMultiway {
             sego: Shared::new(&dev, &p.sego)?,
             rank: Shared::new(&dev, &p.rank)?,
             rofs: Shared::new(&dev, &p.rofs)?,
+            tbd: Shared::new(&dev, if p.mq.is_empty() { &[0] } else { &p.tbd })?,
+            mq: Shared::new(&dev, if p.mq.is_empty() { &[0.0] } else { &p.mq })?,
             cstr: Shared::new(&dev, &p.cstr)?,
             hcombo: Shared::new(&dev, &p.hcombo)?,
             cidx: Shared::new(&dev, &p.cidx)?,
@@ -396,7 +401,7 @@ impl<'a> Enc<'a> {
             p,
             &[
                 &b.list, &b.tpay, &b.tctx, &b.rr, &b.nz, &b.reach, &b.val, &b.vs, &b.utab, &b.ctxs, &b.gstr, &b.hg, &b.seg, &b.sego,
-                &b.cstr, &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.atab, &b.nzi, &b.rank, &b.rofs,
+                &b.cstr, &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.atab, &b.nzi, &b.rank, &b.rofs, &b.tbd, &b.mq,
             ],
         ) {
             return;

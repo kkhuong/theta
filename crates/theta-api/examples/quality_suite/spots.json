@@ -1920,7 +1920,7 @@
   {
    "name": "bunching_srp_Kh7d2c",
    "group": "srp100",
-   "about": "SRP BTN vs BB with bunching (theta's 8-max default folding ranges, 100bb); 1bb = 10 chips; ante: none",
+   "about": "SRP BTN vs BB with bunching (theta's 8-max default folding ranges, 100bb; separable); 1bb = 10 chips; ante: none",
    "target": 0.5,
    "steps": [
     {
@@ -1954,7 +1954,52 @@
         "BTN",
         "BB"
        ],
-       "depth_bb": 100
+       "depth_bb": 100,
+       "method": "separable"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "bunching_marginal_srp_Kh7d2c",
+   "group": "srp100",
+   "about": "the same with the default method (marginal); 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q",
+      "bunching": {
+       "default": "8max",
+       "in_pot": [
+        "BTN",
+        "BB"
+       ],
+       "depth_bb": 100,
+       "method": "marginal"
       }
      }
     }

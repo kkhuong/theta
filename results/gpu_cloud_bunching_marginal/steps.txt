@@ -1,0 +1,6 @@
+build_tests exit 0, 263 s
+tests_cuda exit 101, 228 s
+build_api exit 0, 294 s
+solves_gpu exit 0, 214 s
+solves_cpu exit 0, 303 s
+tests_api exit 0, 182 s

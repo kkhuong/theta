@@ -46,6 +46,33 @@ impl GameBunching {
         self.boards.get(&board).expect("bunching weights for every board of the game")
     }
 
+    /// Whether two games weigh every hand alike with the `Marginal` model (one spot edited in its stacks or sizes, the same
+    /// players folded): what a head start between them needs (`warm::edit_refusal`).
+    pub fn same_marginals(&self, o: &GameBunching) -> bool {
+        self.boards.len() == o.boards.len()
+            && self.boards.iter().all(|(m, a)| match (a, o.boards.get(m)) {
+                (BoardWeights::Marginal { rb, q }, Some(BoardWeights::Marginal { rb: r2, q: q2 })) => rb == r2 && q == q2,
+                _ => false,
+            })
+    }
+
+    /// Whether any two live hands can be dealt on the root `board`: apart, off the board, and not always held by the folded
+    /// players. (By cards and not by a sum: `Separable`'s rounding leaves a little where nothing can come.)
+    pub(crate) fn any_deal(&self, board: &[Card], hands: &[Vec<(Card, Card)>; 2], weights: [&[f32]; 2]) -> bool {
+        let bm = board.iter().fold(0u64, |m, &c| m | 1 << c);
+        let mask = |(a, c): (Card, Card)| 1u64 << a | 1 << c;
+        let live = |p: usize| (0..hands[p].len()).filter(|&h| weights[p][h] > 0.0 && mask(hands[p][h]) & bm == 0).collect::<Vec<_>>();
+        let (l0, l1) = (live(0), live(1));
+        let apart = |h: usize, g: usize| mask(hands[0][h]) & mask(hands[1][g]) == 0;
+        match self.at(bm) {
+            BoardWeights::Marginal { q, .. } | BoardWeights::Separable { q, .. } => l0.iter().any(|&h| q[0][h] > 0.0 && l1.iter().any(|&g| q[1][g] > 0.0 && apart(h, g))),
+            BoardWeights::Exact { m } => l0.iter().any(|&h| l1.iter().any(|&g| m[h * hands[1].len() + g] > 0.0)),
+            BoardWeights::ExactRiver { ord, m, .. } => {
+                ord[0].iter().enumerate().any(|(i, &h)| weights[0][h as usize] > 0.0 && ord[1].iter().enumerate().any(|(j, &g)| weights[1][g as usize] > 0.0 && m[i * ord[1].len() + j] > 0.0))
+            }
+        }
+    }
+
     /// Bytes held by the per-board weights.
     pub fn memory_bytes(&self) -> u64 {
         self.boards
@@ -92,6 +119,7 @@ impl GameBunching {
                         let rb = b.rho_mask(dead);
                         let mut s = [0.0f64; NUM_CARDS];
                         for (x, sx) in s.iter_mut().enumerate() {
+                            // (A board or a card that cannot be live, held by the folded players on every deal: weight 0, not 0 / 0.)
                             if bm & 1 << x == 0 {
                                 *sx = ratio(b.rho_mask(dead | 1 << x), rb);
                             }
@@ -102,7 +130,7 @@ impl GameBunching {
                                 continue;
                             }
                             for y in 0..x {
-                                if bm & 1 << y != 0 {
+                                if bm & 1 << y != 0 || s[x] * s[y] == 0.0 {
                                     continue;
                                 }
                                 // `s[x] * s[y]` first: the same bits for a suit twin, whose cards may come in the other order.
@@ -200,8 +228,7 @@ pub struct GameBunchingEstimate {
     pub tables: BunchingEstimate,
     /// Per-board weights kept by the game (`Game::set_bunching`).
     pub weight_bytes: u64,
-    /// Time per iteration relative to the same solve without bunching (measured on the M3 Pro,
-    /// results/bunching_2026-12-14.md).
+    /// Time per iteration relative to the same solve without bunching (`estimate_game`).
     pub time_factor: f64,
     /// `Exact` weights over `exact_limit_bytes`: `Game::set_bunching` refuses.
     pub refused: Option<String>,
@@ -216,19 +243,26 @@ pub fn estimate_game(folded: usize, method: BunchingMethod, hands: [usize; 2], b
             groups: vec![folded],
             peak_bytes: 64 * 4 * (BINOM[N][4] + BINOM[N][3] + BINOM[N][2] + N) as u64,
             kept_bytes: 8 * (BINOM[N][4] + BINOM[N][3] + BINOM[N][2] + N + 1) as u64,
-            seconds: 0.4 * DEFAULT_SAMPLES as f64 / 1e6 * folded as f64 / 6.0,
+            seconds: 0.4 * auto_samples(method) as f64 / 1e6 * folded as f64 / 6.0,
         }
     } else {
         Bunching::estimate(folded, method, 3)
     };
     let boards = boards_count(board_len);
+    // Time per iteration against no bunching, by street (river, turn, flop), on a 4-core x86 machine (results/bunching_everywhere_2026-12-24,
+    // `bunching_exact_time`). Where solves without weights have the faster river walk (`kernel::phases`), which none of the methods
+    // has, the same work weighs more against them.
+    let fast = crate::kernel::phases();
+    let street = |by: [f64; 3]| by[5 - board_len.clamp(3, 5)];
+    let marginal = if fast { street([2.2, 1.8, 1.35]) } else { 1.13 };
+    let exact = if fast { street([0.15, 0.1, 0.05]) } else { street([0.07, 0.055, 0.03]) };
     let (weight_bytes, time_factor) = match method {
         BunchingMethod::Separable => (boards * ((hands[0] + hands[1]) as u64 * 4 + 52 * 52 * 8), 5.0),
-        BunchingMethod::Marginal => (boards * (hands[0] + hands[1]) as u64 * 4, 1.3),
-        BunchingMethod::Exact => (GameBunching::exact_bytes(hands, board_len), 0.4 * hands[0].min(hands[1]) as f64),
+        BunchingMethod::Marginal => (boards * (hands[0] + hands[1]) as u64 * 4, marginal),
+        BunchingMethod::Exact => (GameBunching::exact_bytes(hands, board_len), (exact * hands[0].min(hands[1]) as f64).max(marginal)),
     };
     let refused = (method == BunchingMethod::Exact && weight_bytes > exact_limit_bytes()).then(|| {
-        format!("exact weights need {:.1} GB (limit {:.1} GB): use the separable model", weight_bytes as f64 / 1e9, exact_limit_bytes() as f64 / 1e9)
+        format!("exact weights need {:.1} GB (limit {:.1} GB): use the marginal or the separable model", weight_bytes as f64 / 1e9, exact_limit_bytes() as f64 / 1e9)
     });
     GameBunchingEstimate { tables, weight_bytes, time_factor: if folded == 0 { 1.0 } else { time_factor }, refused }
 }

@@ -29,11 +29,15 @@
 //!   `1 / (cards left)` and every terminal's opponent reach is weighted by `rho` of its dead
 //!   cards: the street-by-street sums are then the exact joint probability (for one exact group).
 //!
-//! Two ways to use the weights in the solver (`BunchingMethod`):
+//! Three ways to use the weights in the solver (`BunchingMethod`):
 //! - `Exact`: a weight per (OOP hand, IP hand) pair per board, from the 4-, 5- and 6-card
 //!   tables: terminal evaluation is `O(hands^2)` and the matrices take `4 * n_oop * n_ip` bytes
 //!   per board (every turn and river card of a flop: about 1,200 boards). River and turn roots.
-//! - `Separable` (default): `rho(B + h + g) ~ rho(B + h) rho(B + g) / rho(B) * (1 + sum over
+//! - `Marginal` (default, the owner 2026-12-24): each hand's own weight `rho(B + h) / rho(B)` and the board's `rho(B)`,
+//!   no interaction between the two hands: the ordinary terminal sweep on reweighted reaches, on every GPU kernel too.
+//!   Leaves 0.017 % of the pot of the 1.40 % that ignoring bunching loses (35 flops,
+//!   `results/bunching_more_spots_2026-12-23`).
+//! - `Separable`: `rho(B + h + g) ~ rho(B + h) rho(B + g) / rho(B) * (1 + sum over
 //!   x in h, y in g of K_xy)` with `K_xy = rho(B + x + y) rho(B) / (rho(B + x) rho(B + y)) - 1`
 //!   (exact for each hand's own two cards and every pair of cards; drops the interactions of
 //!   three or more cards, linear in `K`). Terminal evaluation stays a sweep over the opponent's
@@ -259,25 +263,25 @@ impl Group {
 /// How the bunching weights enter the solver (module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum BunchingMethod {
-    /// Pairwise card model: `O(hands x 52)` per terminal, small tables (default).
-    #[default]
+    /// Pairwise card model: `O(hands x 52)` per terminal, small tables (the default until 2026-12-24). CPU only.
     Separable,
     /// A weight per hand pair and board: `O(hands^2)` per terminal, `4 * n_oop * n_ip` bytes per
     /// board.
     Exact,
     /// The separable model without the cross terms between the two hands (`K = 0`): each hand's
     /// weight `rho(B + h) / rho(B)` and the board's `rho(B)`. The ordinary terminal sweep on
-    /// reweighted reaches (about 1.2x the time of no bunching); what theta-multiway uses.
+    /// reweighted reaches (1.13x the time of no bunching with the same walk); what multiway uses.
+    #[default]
     Marginal,
 }
 
 impl BunchingMethod {
     pub fn parse(s: &str) -> Result<BunchingMethod, String> {
         match s {
-            "separable" | "fast" | "default" => Ok(BunchingMethod::Separable),
+            "separable" | "fast" => Ok(BunchingMethod::Separable),
             "exact" => Ok(BunchingMethod::Exact),
-            "marginal" => Ok(BunchingMethod::Marginal),
-            _ => Err(format!("unknown bunching method '{s}' (separable, marginal or exact)")),
+            "marginal" | "default" => Ok(BunchingMethod::Marginal),
+            _ => Err(format!("unknown bunching method '{s}' (marginal, separable, exact or none)")),
         }
     }
 }
@@ -309,8 +313,17 @@ pub enum Counting {
     Sampled(u64),
 }
 
-/// Accepted deals of `Counting::Auto` beyond three folded players.
+/// Accepted deals of `Counting::Auto` beyond three folded players (the separable model).
 pub const DEFAULT_SAMPLES: u64 = 4_000_000;
+
+/// The same for `Marginal`, whose own error is larger: 500,000 deals cost a solved strategy at most 0.005 % of the pot against
+/// 16 M (results/bunching_default_2026-12-24, two rivers and two turns, six folded players) and count 8 times faster.
+pub const MARGINAL_SAMPLES: u64 = 500_000;
+
+/// The deals `Counting::Auto` counts for a method, beyond three folded players.
+pub fn auto_samples(method: BunchingMethod) -> u64 {
+    if method == BunchingMethod::Marginal { MARGINAL_SAMPLES } else { DEFAULT_SAMPLES }
+}
 
 /// Memory and time of `Bunching::new` (`Bunching::estimate`).
 #[derive(Clone, Debug)]
@@ -361,7 +374,7 @@ impl Bunching {
     /// `new` with a chosen way of counting the folded players' cards.
     pub fn build(folded: &[Range], board: &[Card], method: BunchingMethod, counting: Counting) -> Result<Bunching, String> {
         let counting = match counting {
-            Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(DEFAULT_SAMPLES),
+            Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(auto_samples(method)),
             Counting::Auto => Counting::Groups(3),
             c => c,
         };
@@ -487,10 +500,13 @@ impl Bunching {
         let flop = flop_mask(self.flop);
         let d = Compress { flop: self.flop }.mask(twin(dead | flop, flop) & !flop);
         let n = d.count_ones() as usize;
-        if !self.exact.is_empty() && (4..=6).contains(&n) {
-            return self.exact[n - 4][rank_of(d)] as f64;
-        }
-        self.groups.iter().map(|g| g.rho(d)).product()
+        let r = if !self.exact.is_empty() && (4..=6).contains(&n) {
+            self.exact[n - 4][rank_of(d)] as f64
+        } else {
+            self.groups.iter().map(|g| g.rho(d)).product()
+        };
+        // Cards the folded players always hold one of (every ace folded): 0, not what the alternating sum's rounding leaves.
+        if r < 1e-12 { 0.0 } else { r }
     }
 
     /// `rho_mask` of a list of cards.
@@ -721,6 +737,91 @@ pub fn range_from_classes(w: &[f64]) -> Result<Range, String> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// How far the marginal model can be trusted.
+
+/// A player's hands in the pot: the two cards and the weight of each.
+pub type LiveHands<'a> = &'a [((Card, Card), f32)];
+
+/// The share of the deals (0 to 1) that the marginal model gives to the wrong hands of the players in the pot, on `board`.
+///
+/// `Marginal` weighs each live hand by itself, so two hands that need the same cards beside the folded players' still count
+/// as often as each does alone: AK against KQ on a king with KK folded, which can never come. This compares, over the pairs of live
+/// hands that share no card, how often each pair comes by the marginal weights with how often it comes with the cards the
+/// two hands take from each other (the card-pair terms of `Separable`, no less than 0), both as shares of all deals; half
+/// the sum of the differences is the share of deals on the wrong pairs. No EV of the model is further from the true one than
+/// this share of what the hand can win or lose. Three players and more: the sum over the pairs of players (each pair's share counts once).
+///
+/// Needs counts of up to four cards beside the flop, which every method has: about 1 ms for two ranges of 400 hands.
+pub fn misdealt_share(b: &Bunching, board: &[Card], live: &[LiveHands]) -> f64 {
+    let flop = flop_mask(b.flop());
+    let bm = board.iter().fold(0u64, |m, &c| m | 1 << c);
+    let dead = bm & !flop;
+    let rb = b.rho_mask(dead);
+    if rb <= 0.0 {
+        return 0.0;
+    }
+    let mut s = [0.0f64; NUM_CARDS];
+    for (x, sx) in s.iter_mut().enumerate().filter(|(x, _)| bm & 1 << x == 0) {
+        *sx = b.rho_mask(dead | 1 << x) / rb;
+    }
+    // k[x][y]: how much likelier the two cards are together than each alone says, less 1 (-1: never together).
+    let mut k = vec![0.0f64; NUM_CARDS * NUM_CARDS];
+    for x in 0..NUM_CARDS {
+        for y in (0..x).filter(|&y| s[x] * s[y] > 0.0) {
+            let v = b.rho_mask(dead | 1 << x | 1 << y) / (rb * (s[x] * s[y])) - 1.0;
+            (k[x * NUM_CARDS + y], k[y * NUM_CARDS + x]) = (v, v);
+        }
+    }
+    let weighed: Vec<Vec<(usize, usize, f64)>> = live
+        .iter()
+        .map(|hands| {
+            hands
+                .iter()
+                .filter(|((a, c), w)| *w > 0.0 && bm & (1 << a | 1 << c) == 0)
+                .map(|&((a, c), w)| (a as usize, c as usize, w as f64 * s[a as usize] * s[c as usize] * (1.0 + k[a as usize * NUM_CARDS + c as usize])))
+                .filter(|h| h.2 > 0.0)
+                .collect()
+        })
+        .collect();
+    let pair = |one: &[(usize, usize, f64)], two: &[(usize, usize, f64)]| -> f64 {
+        // Two cards that are never live together make the pair impossible, whatever the other cards add.
+        let factor = |a: usize, c: usize, x: usize, y: usize| {
+            let f = [k[a * NUM_CARDS + x], k[a * NUM_CARDS + y], k[c * NUM_CARDS + x], k[c * NUM_CARDS + y]];
+            if f.iter().any(|&v| v < 1e-9 - 1.0) { 0.0 } else { (1.0 + f.iter().sum::<f64>()).max(0.0) }
+        };
+        let each = |f: &mut dyn FnMut(f64, f64)| {
+            for &(a, c, w) in one {
+                for &(x, y, v) in two.iter().filter(|h| h.0 != a && h.0 != c && h.1 != a && h.1 != c) {
+                    f(w * v, factor(a, c, x, y));
+                }
+            }
+        };
+        let (mut model, mut truth) = (0.0, 0.0);
+        each(&mut |w, f| {
+            model += w;
+            truth += w * f;
+        });
+        if model <= 0.0 {
+            return 0.0;
+        }
+        // (Rounding can leave a little where nothing can come.)
+        if truth <= 1e-9 * model {
+            return 1.0;
+        }
+        let mut off = 0.0;
+        each(&mut |w, f| off += (w / model - w * f / truth).abs());
+        off / 2.0
+    };
+    let mut sum = 0.0;
+    for i in 0..weighed.len() {
+        for j in 0..i {
+            sum += pair(&weighed[i], &weighed[j]);
+        }
+    }
+    sum.min(1.0)
+}
+
+// ---------------------------------------------------------------------------------------------
 // Default folding ranges.
 
 /// The default table (`data/bunching_8max.txt`): GTO Wizard custom trees saved by poker-coach,
@@ -730,6 +831,8 @@ const TABLE_8MAX: &str = include_str!("../data/bunching_8max.txt");
 
 /// Seats of an 8-max table in action order (our names: U8 = GTO Wizard's UTG).
 pub const SEATS_8MAX: [&str; 8] = ["U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
+/// The same for nine players.
+pub const SEATS_9MAX: [&str; 9] = ["U9", "U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
 
 /// Depths (bb) of the default 8-max table.
 pub fn default_depths() -> Vec<f64> {
@@ -757,11 +860,34 @@ pub fn default_folded(table: &str, in_pot: &[&str], depth_bb: f64) -> Result<(Ve
     if opener == 7 {
         return Err("the BB cannot open".into());
     }
-    let depths = default_depths();
-    let depth = *depths
-        .iter()
-        .min_by(|a, b| (*a - depth_bb).abs().total_cmp(&(*b - depth_bb).abs()))
-        .ok_or("empty table")?;
+    let mut out = vec![];
+    let mut depth = depth_bb;
+    for s in (0..8).filter(|s| !pot.contains(s)) {
+        let (r, d) = chart_fold(table, depth_bb, (s > opener).then_some(SEATS_8MAX[opener]), SEATS_8MAX[s])?;
+        depth = d;
+        out.push((SEATS_8MAX[s].to_string(), r));
+    }
+    Ok((out, depth))
+}
+
+/// One seat's folding range from the default table (nearest depth to `depth_bb`): when folded to (`raiser` None), or facing
+/// that seat's open. The table is 8-max; a ninth seat, U9, has the ranges of the seat next to it: it folds as U8 does, its open
+/// is met as U8's is, and U8 behind it folds as U7 does behind U8. Returns the range and the depth used.
+pub fn chart_fold(table: &str, depth_bb: f64, raiser: Option<&str>, seat: &str) -> Result<(Range, f64), String> {
+    if table != "8max" {
+        return Err(format!("no default folding table '{table}' (available: 8max)"));
+    }
+    let at = |s: &str| SEATS_9MAX.iter().position(|x| x.eq_ignore_ascii_case(s)).ok_or(format!("unknown seat '{s}' ({})", SEATS_9MAX.join(" ")));
+    let (seat, raiser) = (at(seat)?, raiser.map(at).transpose()?);
+    if raiser.is_some_and(|r| r >= seat) {
+        return Err(format!("{} does not act after {}'s open", SEATS_9MAX[seat], SEATS_9MAX[raiser.unwrap()]));
+    }
+    let key = match raiser {
+        None => format!("first {}", SEATS_9MAX[seat.max(1)]),
+        Some(0) => format!("vs U8 {}", SEATS_9MAX[seat.max(2)]),
+        Some(r) => format!("vs {} {}", SEATS_9MAX[r], SEATS_9MAX[seat]),
+    };
+    let depth = default_depths().into_iter().min_by(|a, b| (a - depth_bb).abs().total_cmp(&(b - depth_bb).abs())).ok_or("empty table")?;
     // Class names -> grid index.
     let mut by_name = HashMap::new();
     for r in 0..13 {
@@ -770,33 +896,21 @@ pub fn default_folded(table: &str, in_pot: &[&str], depth_bb: f64) -> Result<(Ve
         }
     }
     let mut order: Vec<usize> = vec![];
-    let mut rows: HashMap<String, Vec<f64>> = HashMap::new();
     let mut here = false;
     for line in TABLE_8MAX.lines() {
         if let Some(rest) = line.strip_prefix("order ") {
             order = rest.split_whitespace().map(|n| by_name.get(n).copied().ok_or(format!("bad class {n}"))).collect::<Result<_, _>>()?;
         } else if let Some(rest) = line.strip_prefix("depth ") {
             here = rest.split_whitespace().next().and_then(|d| d.parse::<f64>().ok()) == Some(depth);
-        } else if here && (line.starts_with("first ") || line.starts_with("vs ")) {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            let nkey = if parts[0] == "first" { 2 } else { 3 };
+        } else if let Some(rest) = line.strip_prefix(&key).filter(|r| here && r.starts_with(' ')) {
             let mut w = vec![0.0; 169];
-            for (k, x) in parts[nkey..].iter().enumerate() {
+            for (k, x) in rest.split_whitespace().enumerate() {
                 w[order[k]] = x.parse::<f64>().map_err(|_| format!("bad number in {line:.40}"))? / 1000.0;
             }
-            rows.insert(parts[..nkey].join(" "), w);
+            return Ok((range_from_classes(&w)?, depth));
         }
     }
-    let mut out = vec![];
-    for s in 0..8 {
-        if pot.contains(&s) {
-            continue;
-        }
-        let key = if s < opener { format!("first {}", SEATS_8MAX[s]) } else { format!("vs {} {}", SEATS_8MAX[opener], SEATS_8MAX[s]) };
-        let w = rows.get(&key).ok_or(format!("the {depth}bb table has no '{key}'"))?;
-        out.push((SEATS_8MAX[s].to_string(), range_from_classes(w)?));
-    }
-    Ok((out, depth))
+    Err(format!("the {depth}bb table has no '{key}'"))
 }
 
 /// HRC's bunching panel (a solved preflop line's effect on the deck).
@@ -806,6 +920,44 @@ pub mod panel;
 mod tests {
     use super::*;
     use crate::cards::parse_board;
+
+    /// Hands that can never come together, counted by hand; none wrong without a folded player's cards in the way.
+    #[test]
+    fn the_share_of_deals_on_the_wrong_hands() {
+        let board = parse_board("Kh7d2c5s9h").unwrap();
+        let live = |t: &str| -> Vec<((Card, Card), f32)> {
+            let r = Range::parse(t).unwrap();
+            (0..52u8).flat_map(|a| (0..a).map(move |b| (a, b))).map(|(a, b)| ((a, b), r.0[combo_index(a, b)])).filter(|x| x.1 > 0.0).collect()
+        };
+        let share = |folded: &str, a: &str, c: &str| {
+            let b = Bunching::new(&[Range::parse(folded).unwrap()], &board, BunchingMethod::Marginal).unwrap();
+            misdealt_share(&b, &board, &[&live(a), &live(c)])
+        };
+        // KK folded leaves one of the three kings, so AK and KQ never meet. Pairs of hands by how often each hand comes alone (one in
+        // three with a king): AK and KQ with two kings 96 / 9, AK and 66 24, 88 and KQ 24, 88 and 66 36. Card pairs miss the last 0.0004.
+        let x = share("KK", "AK,88", "KQ,66");
+        assert!((x - 96.0 / 9.0 / (96.0 / 9.0 + 24.0 + 24.0 + 36.0)).abs() < 1e-3, "{x}");
+        assert!(share("44", "AK,88", "KQ,66") < 1e-3);
+        assert_eq!(share("KK", "AK", "KQ"), 1.0);
+        // Random folded cards weigh nothing.
+        assert!(share("22+,A2+,K2+,Q2+,J2+,T2+,92+,82+,72+,62+,52+,42+,32", "AK,88,QJ", "KQ,66") < 1e-9);
+    }
+
+    /// One seat's row is the pot table's; a ninth seat reads its neighbour's.
+    #[test]
+    fn a_seats_fold_from_the_charts() {
+        for (range, seat) in default_folded("8max", &["HJ", "BB"], 23.0).unwrap().0.iter().map(|(s, r)| (r, s.as_str())) {
+            let raiser = (!matches!(seat, "U8" | "U7" | "LJ")).then_some("HJ");
+            let (r, d) = chart_fold("8max", 23.0, raiser, seat).unwrap();
+            assert_eq!((&r.0, d), (&range.0, 25.0), "{seat}");
+        }
+        let one = |raiser: Option<&str>, seat: &str| chart_fold("8max", 40.0, raiser, seat).unwrap().0 .0;
+        assert_eq!(one(None, "U9"), one(None, "U8"));
+        assert_eq!(one(Some("U9"), "U8"), one(Some("U8"), "U7"));
+        assert_eq!(one(Some("U9"), "BTN"), one(Some("U8"), "BTN"));
+        assert_ne!(one(Some("CO"), "BTN"), one(None, "BTN"));
+        assert!(chart_fold("8max", 40.0, Some("BTN"), "CO").is_err() && chart_fold("8max", 40.0, None, "U10").is_err());
+    }
 
     #[test]
     fn ranks_round_trip() {

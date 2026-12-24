@@ -316,7 +316,8 @@ build time), and the model is theta-postflop's `Marginal`: per board `B` the wei
 `rho(B) q(h)` (time about 1.2x). The interactions between the cards of different live hands are left out:
 heads-up that moves per-hand EVs by about 5 % of the bunching effect, 3-way (test `tests/bunching.rs`: river
 check-down, one folded player) A's EV change is 0.0109 chips vs 0.0123 by the definition (pot 30). The JSON
-interface takes it through `solve_with(args, Some(&tables))` (theta-api). MCCFR refuses bunching.
+interface takes it through `solve_with(args, Some(&tables))` (theta-api). MCCFR refuses bunching. The 3-player GPU kernels (Metal, CubeCL) take it since 2026-12-24: the same
+weights in a table, one block per board and player (`gpu_multiway_plan`'s `mq`). On through theta-api when the ranges name one closed preflop line or `seats` say who sat where; else off, with the reason in the answer.
 
 ## Spots in which nothing can be dealt
 

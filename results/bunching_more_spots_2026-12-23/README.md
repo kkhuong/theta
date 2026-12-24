@@ -16,7 +16,8 @@ players folded. The losses are to a perfect opponent in the `separable` game, in
   players counts them in two groups of three and so is not ground truth.
 - The losses are smaller than the solving accuracy: read "0.02" as "too small to resolve".
 - Not covered: ICM, richer bet menus, other folding ranges, three live players, and GPUs (this method runs on the CPU).
-- The default stays `separable`; a change is the owner's decision.
+- The default stayed `separable` here. Since 2026-12-24 it is `marginal`, on wherever a solve knows who folded
+  (`results/bunching_default_2026-12-24`).
 
 Method, limits and every spot: `paper/cheap_bunching.pdf`. Settings and results are in each list's `spots`
 folder, the solver's printout in `raw`; machine and cost in `../gpu_cloud/ledger.tsv`.

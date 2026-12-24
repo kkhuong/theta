@@ -955,9 +955,11 @@ struct Figures {
     decisions: Value,
 }
 
+/// A solve, its figures and what bunching it used (`run.bunching`).
 struct Solved {
     spot: Spot,
     fig: Figures,
+    bunching: Value,
 }
 
 /// Ends the operation once it is cancelled: a solve cut short has no sizes to compare, so there is no result to return.
@@ -1156,7 +1158,7 @@ fn solve(
         nodes: info["tree"]["nodes"].as_f64().unwrap_or(0.0),
         decisions,
     };
-    Ok(Solved { spot, fig })
+    Ok(Solved { spot, fig, bunching: info["run"]["bunching"].clone() })
 }
 
 /// The kept sizes and their neighbours in `menu`. A kept size that is not in it (the all-in a size over the stack plays)
@@ -1179,9 +1181,11 @@ fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
 pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     let started = Instant::now();
-    let mut base = with_presets(&a.spot)?;
+    let mut spot = a.spot.clone();
+    crate::inputs::resolve_spot(&mut spot)?;
+    let mut base = with_presets(&spot)?;
     let m = base.as_object_mut().ok_or("spot: an object")?;
-    for k in ["equity", "table", "bunching"] {
+    for k in ["equity", "table"] {
         if m.get(k).is_some_and(|v| !v.is_null()) {
             return Err(format!(
                 "postflop_auto_sizing measures chip EV: spot.{k} is not supported yet"
@@ -1477,6 +1481,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         "rich": solved_json(first_rich, pot, bb),
         "stages": stage_json,
         "handle": handle,
+        "bunching": simple.bunching,
         "seconds": r3(total_s),
         "settings": {"preset": preset_name, "pot_type": pot_type,
                      "menus": streets.iter().map(|&s| json!({"street": STREET_NAMES[s],

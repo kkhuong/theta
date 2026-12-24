@@ -47,6 +47,7 @@ pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, 
         poison,
         r8: !plan.sc8.is_empty(),
         bx,
+        mq: !plan.mq.is_empty(),
         r16: !plan.sc16.is_empty(),
         stoch: crate::tree::stochastic_mode() as u32 | (crate::tree::exact_dither() as u32) << 2,
         mr: mirrored(plan),
@@ -65,11 +66,12 @@ pub(super) fn check(plan: &Plan, s: &Shape, bun: Option<&subtree_plan::BunchingT
     if s.sweep != sweep_floats(s.maxh, s.split) || s.nct != 52 * s.parts || s.wrows * s.maxh.max(1) > s.nb * s.sweep {
         return Err(format!("the CubeCL kernel's bounds: shape {s:?}"));
     }
-    let l = bounds::Limits { tg: s.tg, hpt: s.hpt, maxh: s.maxh, amax: s.amax, dmax: s.dmax, levels: s.levels, li: s.li, r8: s.r8, r16: s.r16, bx: s.bx, locks: s.locks, metal_layout: false };
+    let l = bounds::Limits { tg: s.tg, hpt: s.hpt, maxh: s.maxh, amax: s.amax, dmax: s.dmax, levels: s.levels, li: s.li, r8: s.r8, r16: s.r16, bx: s.bx, mq: s.mq, locks: s.locks, metal_layout: false };
     bounds::check(plan, &l, bun, lens)
 }
 
-/// The buffers' lengths a launch binds for `plan` (`fp8` u32 words, `sc8` floats, `bmat` floats as uploaded).
+/// The buffers' lengths a launch binds for `plan` (`fp8` u32 words, `sc8` floats, `bmat` floats as uploaded: exact
+/// bunching's matrices or `Plan::mq`).
 pub(super) fn lens_of(plan: &Plan, fp8: usize, sc8: usize, bmat: usize) -> bounds::Lens {
     bounds::Lens { regrets: plan.entries.max(1), ssum: if plan.li { 4 } else { plan.entries.max(1) }, vrow: (plan.slots as usize * plan.maxh).max(4), fp8, sc8, bmat }
 }

@@ -57,13 +57,14 @@ pub(crate) fn multiway_schema() -> Value {
         "properties": {
             "board": {"type": "string", "description": "3 to 5 cards."},
             "pot": {"type": "number", "description": "Chips in the pot at the start."},
-            "players": {"type": "array", "items": {"type": "object"}, "description": "In postflop action order: {name, stack, range, bets?, invested?, seat?}."},
+            "players": {"type": "array", "items": {"type": "object"}, "description": "In postflop action order: {name, stack, range, bets?, invested?, seat?}. range: text, or {\"gtow\": {file, line, actor}} as postflop_solve's."},
             "bets": {"type": "object", "description": "{bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river."},
             "cap": {"type": "integer"}, "allin_threshold": {"type": "number"},
             "caps": {"type": "object", "description": "max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet."},
             "rake": {"type": "object", "description": "{fraction, cap}"},
             "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills rake and caps."},
-            "bunching": {"type": "object", "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting). Always the marginal model (each hand's weight; no cross terms between the live hands)."},
+            "bunching": {"type": ["object", "string"], "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting; \"none\": off). Left out: on when every range comes from one saved GTO Wizard tree at the line that closes the betting, or when seats says who sat where; else none, and the answer's bunching says why. Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU."},
+            "seats": theta_study::spots::bunching::seats_schema(),
             "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
             "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
             "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it."},
@@ -74,7 +75,7 @@ pub(crate) fn multiway_schema() -> Value {
             "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
             "memory_limit_mb": {"type": "number", "description": "Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available)."},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core."},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "Where the solve iterates (absent: the CPU). gpu: a 3-player chip-EV solve on the Apple GPU (a theta built with --features gpu, macOS); what it does not run (locks, bunching, tournament payoffs, mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: the GPU for the trees it measured faster on."},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "Where the solve iterates (absent: the CPU). gpu: a 3-player chip-EV solve on the Apple GPU (a theta built with --features gpu, macOS); what it does not run (locks, tournament payoffs, mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: the GPU for the trees it measured faster on."},
             "save": {"type": "string", "description": "After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it."},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing."},
         }
@@ -199,12 +200,28 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
         a["save_settings"] = settings;
     }
     a.as_object_mut().unwrap().remove("cash");
-    let bunching = a.as_object_mut().unwrap().remove("bunching").filter(|b| !b.is_null());
+    let asked = a.as_object_mut().unwrap().remove("bunching");
+    a.as_object_mut().unwrap().remove("seats");
+    let bunching = match &asked {
+        Some(b) if crate::postflop_bunching::method(b)?.is_some() => Some(b.clone()),
+        _ => None,
+    };
     let out = match bunching {
-        None => multiway::solve(a)?,
+        None => {
+            let mut out = multiway::solve(a)?;
+            out["bunching"] = crate::postflop_bunching::used(&Value::Null, false, crate::postflop_bunching::why_none(asked.as_ref(), true));
+            out
+        }
         Some(b) => {
             let board = a["board"].as_str().ok_or("board: a string")?.to_string();
-            let (tables, info) = crate::postflop_bunching::build(&b, &board, true)?;
+            let (tables, mut info) = crate::postflop_bunching::build(&b, &board, true)?;
+            if let Some(n) = crate::postflop_bunching::narrow(&b, &board, &multiway::ranges(&a)?)? {
+                n.report(&mut info);
+            }
+            // (The owner, 2026-12-24: keep the cheap method for three players and say so.)
+            if let Some(m) = b["method"].as_str().filter(|m| *m != "marginal") {
+                info["note"] = json!(format!("asked for {m}: three and more players are always solved with the marginal method"));
+            }
             let mut out = multiway::solve_with(a, Some(&tables))?;
             out["bunching"] = info;
             out

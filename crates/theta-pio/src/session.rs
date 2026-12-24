@@ -686,6 +686,7 @@ impl Session {
     }
 
     fn dispatch(&mut self, cmd: &str, args: &[&str]) -> Result<String, String> {
+        self.refuse_with_bunching(cmd)?;
         match cmd {
             "help" => Ok(HELP.to_string()),
             "echo" => Ok(args.join(" ")),
@@ -6909,6 +6910,25 @@ impl Session {
                 g
             }
         }
+    }
+
+    /// Commands whose numbers weigh hands or runouts, and those that solve on: Pio's walks know no bunching weights, so on a
+    /// game solved with them they answer nothing, and change nothing, rather than another game's.
+    fn refuse_with_bunching(&self, command: &str) -> Result<(), String> {
+        const WEIGHED: [&str; 14] = [
+            "calc_results", "calc_results_bench", "calc_ev", "calc_ev_pp", "calc_mes", "calc_eq_node", "calc_global_freq", "calc_line_freq", "calc_matchups_line",
+            "calc_card_probs", "show_all_freqs", "explo_partial", "solve_partial", "go",
+        ];
+        // And those that put another tree in its place: one without the weights, under the name of a solve with them.
+        const SWAPS: [&str; 4] = ["build_tree", "build_preflop_tree", "free_tree", "load_tree"];
+        let swaps = SWAPS.contains(&command);
+        if (swaps || WEIGHED.contains(&command)) && self.gate.state() != 1 && self.game_lock().as_ref().is_some_and(|g| g.bunching().is_some()) {
+            if swaps {
+                return Err(format!("would put a tree without the bunching weights in the place of this solve ({command}): use a session of its own (upi without a handle)"));
+            }
+            return Err(format!("Pio's {command} knows no bunching weights, and this tree was solved with them: read it and solve it with theta's own commands (postflop_node, postflop_solve)"));
+        }
+        Ok(())
     }
 
     fn game_ref(&self) -> Result<std::sync::MutexGuard<'_, Option<PioGame>>, String> {

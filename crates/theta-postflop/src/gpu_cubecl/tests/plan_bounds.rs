@@ -15,8 +15,8 @@ struct Built {
 }
 
 fn built(mut g: Game, units: Option<usize>, tg: usize) -> Built {
-    // As `with_variant`: a suit-isomorphic tree stays reduced except with bunching or 16-bit rows.
-    let keep_reduced = g.bunching().is_none() && !g.is_compressed();
+    // As `with_variant`: a suit-isomorphic tree stays reduced except with exact bunching or 16-bit rows.
+    let keep_reduced = !subtree_plan::exact_bunching(&g) && !g.is_compressed();
     let li = subtree_plan::prepare_full(&mut g, true, true, keep_reduced, true).unwrap();
     let order = subtree_plan::preorder(&g);
     let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li).unwrap();
@@ -24,7 +24,7 @@ fn built(mut g: Game, units: Option<usize>, tg: usize) -> Built {
     let shape = shape_of(&plan, bun.is_some(), tg, hpt, 2, false, 0, false, false);
     let fp8 = if shape.r16 { plan.fp16_len } else { plan.fp8_len.div_ceil(2) }.max(1);
     let sc8 = if shape.r16 { 2 * plan.sc16.len() } else { plan.sc8.len() }.max(1);
-    let bmat = bun.as_ref().map_or(1, |b| b.mats.len());
+    let bmat = bun.as_ref().map_or(plan.mq.len().max(1), |b| b.mats.len());
     let lens = lens_of(&plan, fp8, sc8, bmat);
     Built { plan, bun, shape, lens }
 }
@@ -82,6 +82,9 @@ fn makes() -> Vec<(String, Box<dyn Fn() -> Game>)> {
         v.push((format!("{board} bunching"), Box::new(move || bunched(board, false))));
         v.push((format!("{board} bunching li"), Box::new(move || bunched(board, true))));
         v.push((format!("{board} locked"), Box::new(move || locked(board))));
+    }
+    for s in crate::bunching_spots::spots(true) {
+        v.push((format!("marginal bunching, {}", s.name), Box::new(move || s.make(true))));
     }
     v.push(("wide river".into(), Box::new(|| game("Ks 7d 2c 5h 9s", &[50.0], 2, true))));
     // Reduced (suit-isomorphic) trees, kept reduced (2026-12-22): orbits at decisions, left-out cards at chance nodes.
@@ -286,6 +289,21 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
     refused("strengths of a layout", &bun, &|b| {
         let Some(t) = b.bun.as_mut() else { return false };
         t.strength.truncate(t.strength.len() - 1);
+        true
+    });
+    // Marginal bunching.
+    let marg = || crate::bunching_spots::spots(false).swap_remove(0).make(true);
+    refused("hand weights past the table", &marg, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == SHOW) else { return false };
+        b.plan.nodes[v].roff = b.plan.mq.len() as u32;
+        true
+    });
+    refused("hand weights past their buffer", &marg, &|b| {
+        b.lens.bmat -= 1;
+        true
+    });
+    refused("weights on a shape without them", &marg, &|b| {
+        b.shape.mq = false;
         true
     });
     // Locks.

@@ -1315,6 +1315,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
             "device": r["run"]["device"], "storage": r["run"]["estimate"]["storage"],
         });
         let mut row = row;
+        if let Some(w) = r["run"]["bunching"].get("warning") {
+            row["bunching_warning"] = w.clone();
+        }
         if with_model && keeps_last_strategy(&r["run"]["estimate"]) {
             row["villain_model"]["fitted_to"] = json!("last strategy");
         }
@@ -1390,6 +1393,12 @@ pub fn report(args: &Value) -> Result<Output, String> {
     // Flops whose first decisions had not settled when the cap stopped their solve (crate::settle).
     if rows.iter().any(|r| r.get("settled").is_some()) {
         out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
+    }
+    out["bunching"] = crate::spots::bunching::used_by(&a.spot);
+    // Flops on which the folds are too narrow for the cheap bunching method (spots::bunching::narrow).
+    let narrow: Vec<&Value> = rows.iter().filter(|r| r.get("bunching_warning").is_some()).map(|r| &r["flop"]).collect();
+    if !narrow.is_empty() {
+        out["narrow_fold_flops"] = json!(narrow);
     }
     out["flops_asked"] = json!(n);
     let mut by_storage = std::collections::BTreeMap::<&str, usize>::new();
@@ -1779,6 +1788,13 @@ fn report_text(v: &Value) -> String {
     let labels = |k: &str| -> Vec<String> { v[k].as_array().into_iter().flatten().map(|a| a["label"].as_str().unwrap_or("").to_string()).collect() };
     let (lo, li) = (labels("oop_actions"), labels("ip_actions"));
     s.push_str(&format!("{} flops{}{}\n", v["flops"].as_array().map_or(0, |f| f.len()), if v["cached"] == true { " (cached)" } else { "" }, if v["cancelled"] == true { " (stopped)" } else { "" }));
+    if let Some(b) = crate::spots::bunching::used_text(&v["bunching"]) {
+        s.push_str(&format!("  {b}\n"));
+    }
+    if let Some(u) = v["narrow_fold_flops"].as_array() {
+        let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
+        s.push_str(&format!("  bunching unsure (the folded players hold cards both players need; each flop's bunching_warning says how much): {}\n", names.join(", ")));
+    }
     if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
         s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));

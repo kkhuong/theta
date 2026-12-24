@@ -76,6 +76,9 @@ struct Args {
     postflop_icm: Option<bool>,
     #[serde(default)]
     why: Option<bool>,
+    /// "none": the postflop solves leave the folded players' cards random.
+    #[serde(default)]
+    bunching: Option<String>,
 }
 
 pub fn schema() -> Value {
@@ -92,6 +95,7 @@ pub fn schema() -> Value {
             "max_iterations": {"type": "integer", "default": 200, "description": "Postflop solves: iterations at most (the time budget)."},
             "ranges": {"type": "object", "description": "Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35. A player's last preflop action decides the role (an opener who calls a 3-bet has call_three_bet). Roles without a default, whose pots are graded only when you give the range: check_bb (big blind of a limped pot), raise_limpers, limp_call, limp_raise, call_four_bet, five_bet, call_five_bet."},
             "threads": {"type": "integer"},
+            "bunching": {"type": "string", "enum": ["none"], "description": "none: solve the flops as if the folded players' cards were random. Left out: the hand says who folded, so their folds (theta's 8-max charts at the nearest depth: GTO Wizard ChipEV, BB ante 1bb) weight the solve (postflop_solve's bunching, method marginal), except where the charts have no such line: a limped pot (the blinds' aside), a player who folded after putting chips in, a dead small blind, an opener with more than 7 players behind. Seats that folded to a 3-bet folded nearly everything and are left out. postflop_bunching counts both."},
             "why": {"type": "boolean", "default": true, "description": "At each graded postflop decision but a fold, explain the bet (postflop_why on the hand's solve, for the hero's own combo): what the bet or raise gains over the check or call (value, bluff, denial, draw = called by better) and what it costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes from. The hero's bet or raise is explained; after a check or call, the bet or raise the solve makes most there. Adds about one best-response walk per decision."},
             "postflop_icm": {"type": "boolean", "description": "Tournament hands: grade the postflop decisions under ICM too. Default: true when payouts (two prizes or more) are given, else false (true without payouts is refused); false grades postflop in chip EV. Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot)."},
         }
@@ -238,6 +242,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let text = theta_history::view::source(a.text.clone(), a.path.as_deref())?;
     let imported = crate::host::call("import_hands", &json!({"text": text, "include_text": true}))?.json;
     let mut hands: Vec<Value> = imported["hands"].as_array().cloned().unwrap_or_default();
+    // Graded postflop hands solved with the folded players' cards (""), and without, by reason.
+    let mut bunched: BTreeMap<&'static str, usize> = BTreeMap::new();
     if hands.is_empty() {
         return Err("no hand could be read from the text (import_hands reads most sites)".into());
     }
@@ -320,7 +326,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 // Under ICM the loss is prize money; in big blinds, what those chips are worth in the hand's own pot
                 // (the rule of the postflop decisions).
                 let per_bb = a.payouts.as_ref().filter(|_| icm).map(|p| {
-                    let raiser = first_raiser(h).filter(|&i| i != hero);
+                    let raiser = raisers(h).first().copied().filter(|&i| i != hero);
                     line::prizes_per_bb(h, p, hero, raiser.unwrap_or(if hero + 1 == n { n.saturating_sub(2) } else { n - 1 }), &posted(h)).unwrap_or(f64::NAN)
                 });
                 let loss_bb = per_bb.map_or(loss_units * chips / bb, |v| loss_units / v);
@@ -347,6 +353,12 @@ pub fn run(args: &Value) -> Result<Output, String> {
         if post_ok[k] {
             match postflop_review(&a, h, hero, &pf, &mut stats, &mut solve_stats) {
                 Ok((list, said)) => {
+                    let why = match heads_up_flop(h).map(|two| folded_charts(h, &pf, two)) {
+                        _ if a.bunching.is_some() => "asked for",
+                        Some(Err(why)) => why,
+                        _ => "",
+                    };
+                    *bunched.entry(why).or_default() += 1;
                     hand_decisions.extend(list.into_iter().map(|mut d| {
                         d["hand"] = json!(id);
                         d["date"] = json!(date);
@@ -441,6 +453,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         json: json!({"hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
                      "loss_per_100": r3(per_100(total_loss, &replays)), "decisions": decisions, "mistakes": mistakes,
                      "leaks": leaks, "stats": stat_rows, "trend": trend, "replays": replays, "notes": notes,
+                     "postflop_bunching": {"marginal": bunched.get("").copied().unwrap_or(0), "none": bunched.iter().filter(|(k, _)| !k.is_empty()).map(|(k, v)| (k.to_string(), json!(v))).collect::<Map<_, _>>()},
                      "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"}),
         text,
     })
@@ -507,9 +520,71 @@ fn flop_roles(a: &Args, h: &Value) -> Result<(&'static str, &'static str), Strin
     Ok((role(oop)?, role(ip)?))
 }
 
-/// The first player to raise before the flop.
-fn first_raiser(h: &Value) -> Option<usize> {
-    h["actions"].as_array()?.iter().find(|a| a["street"] == 0 && matches!(a["action"].as_str(), Some("raise" | "bet")))?["player"].as_u64().map(|i| i as usize)
+/// The folded players of a hand that saw the flop heads-up, as postflop_solve's `bunching`: theta's 8-max charts for the
+/// hand's preflop line, at the depth of the shorter of the two left. An error says why the charts know none of the folds.
+fn folded_charts(h: &Value, pf: &Preflop, two: (usize, usize)) -> Result<Value, &'static str> {
+    if theta_preflop::compat::hrc() { Err("HRC mode") } else { charts_of_line(h, pf, two) }
+}
+
+/// The spot's `bunching` where [`folded_charts`] has none: off, with the reason (an opened spot must not read as if the user
+/// had turned it off).
+fn none_said(why: &str) -> Value {
+    use crate::spots::bunching::{none_because, NOBODY};
+    if why == NOBODY { json!(NOBODY) } else { none_because(why) }
+}
+
+/// [`folded_charts`] in every mode.
+fn charts_of_line(h: &Value, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<Value, &'static str> {
+    let n = pf.folded.len();
+    if n == 2 {
+        return Err("nobody folded");
+    }
+    // Counted back from the BB, as the charts' seats; a dead small blind keeps its place, empty.
+    let dead = dead_sb(h);
+    let seat = |i: usize| {
+        let back = n - 1 - i + usize::from(dead && i < n - 1);
+        (back < 9).then(|| theta_postflop::bunching::SEATS_9MAX[8 - back])
+    };
+    let Some((a, b)) = seat(oop.min(ip)).zip(seat(oop.max(ip))) else {
+        return Err("a player before the charts' first seat (U9)");
+    };
+    let stack = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0) / h["big_blind"].as_f64().unwrap_or(1.0);
+    let mut out = json!({"default": "8max", "players": n.min(9 - dead as usize), "in_pot": [a, b], "depth_bb": r3(stack(oop).min(stack(ip)))});
+    if dead {
+        out["dead_sb"] = json!(true);
+    }
+    // Who limped, raised first and 3-bet; who put chips in and folded (the charts do not know what those held).
+    let raisers = raisers(h);
+    let limped = h["actions"].as_array().into_iter().flatten().take_while(|x| x["street"] == 0 && !is_raise(x)).any(|x| x["action"] == "call");
+    if limped {
+        out["limped"] = json!(true);
+    }
+    for (k, i) in [("raiser", 0), ("three_bettor", 1)] {
+        // (The same player twice: a 3-bet that was 4-bet by the opener has its own seat between.)
+        if let Some(s) = raisers.get(i).and_then(|&p| seat(p)) {
+            out[k] = json!(s);
+        }
+    }
+    let left: Vec<&str> = (0..n).filter(|&i| pf.folded[i] && pf.vpip[i]).filter_map(seat).collect();
+    if !left.is_empty() {
+        out["left_out"] = json!(left);
+    }
+    if crate::spots::bunching::charts_know(&out) { Ok(out) } else { Err(crate::spots::bunching::ONLY_UNKNOWN) }
+}
+
+fn is_raise(action: &Value) -> bool {
+    matches!(action["action"].as_str(), Some("raise" | "bet"))
+}
+
+/// The players who raised before the flop, in order, each once.
+fn raisers(h: &Value) -> Vec<usize> {
+    let mut out: Vec<usize> = vec![];
+    for p in h["actions"].as_array().into_iter().flatten().filter(|a| a["street"] == 0 && is_raise(a)).filter_map(|a| a["player"].as_u64()) {
+        if !out.contains(&(p as usize)) {
+            out.push(p as usize);
+        }
+    }
+    out
 }
 
 /// The ante each player posted.
@@ -567,6 +642,7 @@ fn postflop_review(
         "bets": {"flop": {"bet": "50", "raise": "a"}, "turn": {"bet": "70", "raise": "a"}, "river": {"bet": "70", "raise": "a"}},
         "cap": 2, "accuracy": a.accuracy.unwrap_or(1.5), "max_iterations": a.max_iterations.unwrap_or(200),
     });
+    spot["bunching"] = if a.bunching.as_deref() == Some("none") { json!("none") } else { folded_charts(h, pf, (oop, ip)).unwrap_or_else(none_said) };
     // Under ICM (`postflop_icm`): the payouts and the table as the flop starts: the two players'
     // chips behind, everyone else's stack less what they put in (antes, blinds).
     let icm = a.postflop_icm.unwrap_or(true) && a.payouts.as_ref().is_some_and(|p| p.len() > 1);
@@ -601,6 +677,9 @@ fn postflop_review(
         }
         other => other?,
     };
+    if let Some(w) = solved.json["run"]["bunching"]["warning"].as_str() {
+        said.push(w.to_string());
+    }
     let handle = solved.json["handle"].as_str().ok_or("no handle")?.to_string();
     // The spot to open in Postflop, without the handle of this private solve.
     if let Some(o) = spot.as_object_mut() {
@@ -1424,6 +1503,47 @@ mod tests {
     }
 
     use super::*;
+
+    /// Which charts a hand's folds come from: the open, a 3-bet pot (the seats behind the 3-bettor folded to two raises: left
+    /// out), the blinds' own pot limped and raised, and the lines the charts do not have.
+    #[test]
+    fn a_hands_folds_come_from_the_charts_that_have_its_line() {
+        let folds = |n: usize, line: &[(usize, &str, f64)]| {
+            let players: Vec<Value> = (0..n).map(|_| json!({"stack": 4000.0})).collect();
+            let actions: Vec<Value> = line.iter().map(|&(p, a, x)| json!({"street": 0, "player": p, "action": a, "amount": x})).collect();
+            let h = json!({"players": players, "big_blind": 100.0, "small_blind": 50.0, "actions": actions});
+            let pf = preflop(&h);
+            let live: Vec<usize> = (0..n).filter(|&i| !pf.folded[i]).collect();
+            charts_of_line(&h, &pf, (live[0], live[1]))
+        };
+        let (f, c, r) = ("fold", "call", "raise");
+        let open = folds(6, &[(0, f, 0.0), (1, f, 0.0), (2, r, 220.0), (3, f, 0.0), (4, f, 0.0), (5, c, 120.0)]).unwrap();
+        assert_eq!((&open["in_pot"], &open["raiser"], open.get("three_bettor"), open.get("left_out")), (&json!(["CO", "BB"]), &json!("CO"), None, None), "{open}");
+        let known = |v: &Value| crate::spots::bunching::used_by(&json!({"bunching": v.clone()}));
+        assert_eq!(known(&open)["folded"], json!(["LJ", "HJ", "BTN", "SB"]));
+        let three = folds(6, &[(0, f, 0.0), (1, f, 0.0), (2, r, 220.0), (3, r, 700.0), (4, f, 0.0), (5, f, 0.0), (2, c, 480.0)]).unwrap();
+        assert_eq!((&three["three_bettor"], &known(&three)["folded"], &known(&three)["left_out"]), (&json!("BTN"), &json!(["LJ", "HJ"]), &json!(["SB", "BB"])), "{three}");
+        // The BB 3-bets: everyone folded to the open.
+        let bb = folds(6, &[(0, f, 0.0), (1, f, 0.0), (2, r, 220.0), (3, f, 0.0), (4, f, 0.0), (5, r, 900.0), (2, c, 680.0)]).unwrap();
+        assert_eq!(known(&bb)["folded"], json!(["LJ", "HJ", "BTN", "SB"]), "{bb}");
+        // The blinds' own pot, limped, limped and raised: everyone folded to an unopened pot.
+        for line in [vec![(0, f, 0.0), (1, c, 50.0), (2, "check", 0.0)], vec![(0, f, 0.0), (1, c, 50.0), (2, r, 300.0), (1, c, 200.0)]] {
+            let v = folds(3, &line).unwrap();
+            assert_eq!((&v["in_pot"], &known(&v)["folded"]), (&json!(["SB", "BB"]), &json!(["BTN"])));
+        }
+        // A limped pot: nobody raised.
+        let limp = folds(6, &[(0, f, 0.0), (1, f, 0.0), (2, c, 100.0), (3, f, 0.0), (4, f, 0.0), (5, "check", 0.0)]).unwrap();
+        assert_eq!((&limp["limped"], limp.get("raiser"), &known(&limp)["folded"]), (&json!(true), None, &json!(["LJ", "HJ", "BTN", "SB"])), "{limp}");
+        // The opener folds to a squeeze: that seat stays random, the others are known.
+        let squeeze = folds(6, &[(0, f, 0.0), (1, r, 220.0), (2, c, 220.0), (3, f, 0.0), (4, f, 0.0), (5, r, 1100.0), (1, f, 0.0), (2, c, 880.0)]).unwrap();
+        assert_eq!((&squeeze["raiser"], &known(&squeeze)["folded"], &known(&squeeze)["left_out"]), (&json!("HJ"), &json!(["LJ", "BTN", "SB"]), &json!(["HJ"])), "{squeeze}");
+        // Nine players, U9 opens; ten: the first is before the charts.
+        let nine = |n: usize| (0..n).map(|i| if i == 0 { (0, r, 220.0) } else if i < n - 1 { (i, f, 0.0) } else { (i, c, 120.0) }).collect::<Vec<_>>();
+        assert_eq!(known(&folds(9, &nine(9)).unwrap())["folded"].as_array().unwrap().len(), 7);
+        assert_eq!(folds(10, &nine(10)), Err("a player before the charts' first seat (U9)"));
+        assert_eq!(folds(3, &[(0, r, 220.0), (1, r, 900.0), (2, f, 0.0), (0, c, 680.0)]), Err(crate::spots::bunching::ONLY_UNKNOWN));
+        assert_eq!(folds(2, &[(0, c, 50.0), (1, "check", 0.0)]), Err("nobody folded"));
+    }
 
     /// The first fixture hand of the golden tests (crates/theta-api/tests/data/my_hands.txt) as import_hands
     /// gives it: antes 25, blinds 100/200, CO opens to 500, the hero (BB) calls; flop 400 called, turn checked,

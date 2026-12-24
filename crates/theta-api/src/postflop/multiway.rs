@@ -244,6 +244,23 @@ pub struct Parsed {
     pub warnings: Vec<Value>,
 }
 
+/// Every player's range of a spot's arguments (1326 weights each).
+pub fn ranges(args: &Value) -> Result<Vec<Vec<f32>>, String> {
+    args["players"].as_array().into_iter().flatten().map(range_of).collect()
+}
+
+/// A player's range: text, or a GTO Wizard range as postflop_solve takes it.
+fn range_of(p: &Value) -> Result<Vec<f32>, String> {
+    match p.get("range") {
+        Some(Value::String(t)) => Ok(Range::parse(t)?.0),
+        Some(v) if v.get("gtow").is_some() => {
+            let src: theta_study::gtow::Source = serde_json::from_value(v["gtow"].clone()).map_err(|e| format!("range: gtow: {e}"))?;
+            Ok(theta_study::gtow::weights(&src)?.into_iter().map(|w| w as f32).collect())
+        }
+        _ => Err("each player needs 'range' (text, or {\"gtow\": {..}})".into()),
+    }
+}
+
 pub fn parse(args: &Value) -> Result<Parsed, String> {
     let board = parse_board(args.get("board").and_then(Value::as_str).ok_or("'board' is required")?)?;
     let pot = num(args, "pot")?.ok_or("'pot' is required (chips)")?;
@@ -279,8 +296,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
             return Err("stacks can't be negative".into());
         }
         stacks.push(units(st));
-        let r = p.get("range").and_then(Value::as_str).ok_or("each player needs 'range'")?;
-        ranges.push(Range::parse(r)?.0);
+        ranges.push(range_of(p)?);
         player_menus.push(menus(p.get("bets"), &default_menus)?);
         sit_out.push(p.get("sit_out").and_then(Value::as_bool).unwrap_or(false));
         let put_in = num(p, "invested")?.unwrap_or(0.0);
@@ -910,7 +926,7 @@ pub fn schema() -> Value {
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
             "algorithm": {"enum": Algorithm::NAMES, "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md); dcfr+, sapcfr+, apcfr+, apdcfr+ (E2) are opt-in variants"},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS), for 3 players in chip EV with the fast evaluator, dcfr-family algorithms and any storage; node locks, bunching, tournament payoffs, mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: the GPU for tree sizes it measured faster on. The answer's run.device says where it ran"},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "where the solve iterates (absent: the CPU). gpu: the Apple GPU (a theta built with --features gpu, macOS), for 3 players in chip EV with the fast evaluator, dcfr-family algorithms and any storage; node locks, tournament payoffs, mccfr, other player counts and builds without the kernel solve on the CPU with the reason in run.device_note. gpu_only: an error instead of that fallback. auto: the GPU for tree sizes it measured faster on. The answer's run.device says where it ran"},
             "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
             "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"},
             "spike_grace": {"type": "number", "default": 0.25, "description": "with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only)"},

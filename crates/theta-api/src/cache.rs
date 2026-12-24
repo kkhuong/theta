@@ -793,6 +793,16 @@ pub fn canonical(name: &str, args: &Value) -> Value {
     for k in IGNORED {
         obj.remove(k);
     }
+    // What `seats` say is in `bunching` by now (`inputs::resolve`): the same folds named another way are the same solve.
+    let spot = if obj.get("spot").is_some_and(Value::is_object) { obj.get_mut("spot").and_then(Value::as_object_mut) } else { Some(&mut obj) };
+    if let (Ok(_), Some(m)) = (&resolved, spot) {
+        if m.contains_key("bunching") || m.contains_key("seats") {
+            m.remove("seats");
+            if let Some(b) = m.get_mut("bunching").and_then(Value::as_object_mut).filter(|b| b.contains_key("default")) {
+                b.remove("read_from");
+            }
+        }
+    }
     if let Some(op) = crate::operations().into_iter().find(|o| o.name == name) {
         if let Some(props) = op.input_schema["properties"].as_object() {
             for (k, p) in props {

@@ -670,9 +670,10 @@ fn plain_dcfr(o: crate::kernel::KernelOptions) -> bool {
 /// results/warm_resolve_2026-12-22 for f32 DCFR trees with stack and bet-size edits in chip EV (ICM measured and
 /// refused: no reliable gain). Another rake and anything else is refused, so a head start never runs where it was not measured: an
 /// unsolved or barely solved old game (fewer than [`EDIT_CLOCK`] iterations), another board, other ranges, a
-/// nodelock or a trusted read on the old game (its regrets answer a locked game), tournament payoffs or bunching on
-/// either, 16-bit or compact storage, another or a last-iterate kernel (any averaging weight will do, on either side:
-/// only regrets are carried and they do not depend on it, results/averaging_weight_fast_2026-12-24 "Head starts"), a new game already iterated, or a
+/// nodelock or a trusted read on the old game (its regrets answer a locked game), tournament payoffs on either, bunching that
+/// differs or is not `Marginal` (the same marginal weights: measured, results/bunching_default_2026-12-24), 16-bit or compact storage, another or
+/// a last-iterate kernel (any averaging weight will do, on either side: only regrets are carried and they do not depend on it,
+/// results/averaging_weight_fast_2026-12-24 "Head starts"), a new game already iterated, or a
 /// stack-to-pot ratio outside [`EDIT_DEPTH_REACH`] of the old one.
 pub fn edit_refusal(old: &Game, new: &Game) -> Option<String> {
     let spr = |g: &Game| g.cfg.eff_stack / g.cfg.pot;
@@ -689,8 +690,12 @@ pub fn edit_refusal(old: &Game, new: &Game) -> Option<String> {
     } else if old.payoff.is_some() || new.payoff.is_some() {
         // ICM / tournament payoffs: measured, no gain on half the stack edits (1.00-1.08x the cold iterations)
         "tournament payoffs (measured: no reliable gain)"
-    } else if old.bunching().is_some() || new.bunching().is_some() {
-        "bunching (not measured)"
+    } else if !match (old.bunching(), new.bunching()) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.same_marginals(b),
+        _ => false,
+    } {
+        "another bunching setting (measured only for the marginal method with the same folded players)"
     } else if old.rake_fraction != new.rake_fraction || old.rake_cap != new.rake_cap || old.rake_folds != new.rake_folds {
         "another rake (not measured)"
     } else if !plain_dcfr(old.kernel_options()) || !plain_dcfr(new.kernel_options()) {

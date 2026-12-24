@@ -608,10 +608,10 @@ section 9):
     (`gpu_kernel::breadth_first_bytes`, an upper bound of `GpuSolver::bytes`) would not fit half the available memory,
     and `run.gpu_kernel_note` says so. The CPU+GPU split (device both) always uses it.
 
-  The answer's `run.gpu_kernel` is `breadth_first` or `subtree`, with `run.gpu_kernel_note` giving the reason; separable / marginal bunching and other CFR variants solve on the CPU
+  The answer's `run.gpu_kernel` is `breadth_first` or `subtree`, with `run.gpu_kernel_note` giving the reason; `marginal` bunching runs on every kernel (2026-12-24), separable bunching and other CFR variants solve on the CPU
   (`run.device_note`), as before. Storage 16bit (2026-12-21) always takes the subtree kernel (the breadth-first one
   refuses it); auto sends it to the GPU only for a class (`chipev-16bit`, `payoffs-16bit`) `theta tune` measured faster;
-  16-bit with bunching, with node locks or on device both solves on the CPU. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
+  16-bit with exact bunching, with node locks or on device both solves on the CPU. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
   (now the routed kernel), and no class here is faster on the GPU but exact
   bunching. A bigger Apple GPU (Max, Ultra) can measure otherwise and `auto` then follows its own measurement.
   **Suit symmetry on the GPU** (2026-12-20, results/gtopen_port_2026-12-20): all three kernels (breadth-first and
@@ -659,7 +659,7 @@ solver path used it, and CubeCL's CUDA runtime is Theta's CUDA path ("GPU kernel
   (theta's flat storage, `theta_postflop::arena`), wrapped without a copy: a small flop's peak 2.05 -> 1.03 GB, same
   speed, the same bits as the copied path (`results/layout_2026-12-15`).
 - **Not yet**: big flops (the GPU still keeps the current strategy, 4 bytes per entry, plus reaches and a value row
-  per node), 16-bit storage, separable / marginal bunching, and the 3-player mode (`multiway`, was theta-multiway). (2026-12-16: wgpu was
+  per node), 16-bit storage, separable bunching, and the 3-player mode (`multiway`, was theta-multiway). (2026-12-16: wgpu was
   first left out as a large dependency for machines whose CPUs have more cores; 2026-12-19 it carries the subtree
   kernel behind its own off-by-default feature, because it is the one backend testable on GPU-less CI.)
 - **Vulkan / DX12 (Linux, Windows)**: the subtree kernel in CubeCL through its wgpu runtime, next section.
@@ -705,7 +705,7 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   them), node locks (2026-12-21, below); since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21) the compact
   storage (bit-identical to the native Metal kernel), exact bunching (a direct loop over the opponent's hands per
   board matrix) and the 16-bit storage (regret and sum of an entry in one u32 word). **Refused with the reason** (CPU
-  solve): separable / marginal bunching, 16-bit with bunching or with locks; `device: "both"` is Metal-only (the CPU+GPU split needs shared memory).
+  solve): separable bunching, 16-bit with exact bunching or with locks (`marginal` runs in every storage, 2026-12-24); `device: "both"` is Metal-only (the CPU+GPU split needs shared memory).
 - **Node locks** (2026-12-21, Metal breadth-first and subtree, CubeCL): the host plan
   carries each locked decision's entry (`subtree_plan::lock_entry`: a flag per hand, learns / frozen / plays the
   locked row, then the locked rows), read where the strategy is formed and where the traverser's rows are updated,

@@ -161,7 +161,7 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 
 ## §8 Reproducibility
 - Commands: `results/kernel_2026-12-14.md`, `results/stochastic_rounding_2026-12-14/README.md`, `docs/PLATFORMS.md` (GPU), `results/multiway_2026-12-14.md`, `results/batch_2026-12-14.md`, exp, `results/octopi20_2026-12-14/README.md`, `results/tune_2026-12-14.md`, `docs/USAGE.md` §15.
-- Defaults: runouts 8, separable bunching with 4M samples (`DEFAULT_SAMPLES`), stochastic rounding off, isomorphic API builds: `docs/reference/solver.md`, `crates/theta-postflop/README.md`, `results/iso_api_2026-12-14.md`; storage auto and levers: `docs/USAGE.md` ("Compact storage").
+- Defaults: runouts 8, marginal bunching with 500k samples (`MARGINAL_SAMPLES`; separable 4M, `DEFAULT_SAMPLES`), stochastic rounding off, isomorphic API builds: `docs/reference/solver.md`, `crates/theta-postflop/README.md`, `results/iso_api_2026-12-14.md`; storage auto and levers: `docs/USAGE.md` ("Compact storage").
 - New commands: `results/compact_river_2026-12-19/` (ab_levers.sh, estimates.sh), `results/mem_xplat_2026-12-19/README.md` (mem_probe), `results/gpu_subtree_2026-12-18/bench.sh`, `results/gpu_both_2026-12-19/bench.sh`, `results/gpu_xplat_2026-12-19/README.md` (wgpu tests), `results/k72_gtow_gap_2026-12-19/README.md`.
 
 ## Unverified bibliographic details
