@@ -8,8 +8,8 @@ no engine code, no golden recorded again.
 since the preflop GPU kernel does not do bunching, and only a build with that kernel says so: the answer gains a block
 `"run": {"device": "cpu", "device_note": "auto chose the CPU: bunching: ..."}`. The goldens, recorded without the kernel, have none.
 
-**The rule now.** Where no `run` was recorded, one is accepted only in a build with the preflop kernel (feature `gpu`, macOS) and only if the whole
-block is the CPU and exactly that note (`nash_gpu::BUNCHING_REFUSAL`), or the note that there is no Metal device. With the rule of
+**The rule of this first branch** (the notes accepted today are in the last section). Where no `run` was recorded, one is accepted only in a
+build with the preflop kernel (feature `gpu`, macOS) and only if the whole block is the CPU and exactly that note (`nash_gpu::BUNCHING_REFUSAL`), or the note that there is no Metal device. With the rule of
 `theta-gpu-build-tests` (a missing device's note against a recorded null) that is all a GPU build may say. Any other device, note, field or
 number fails, and a recorded `run` is compared as before.
 
@@ -59,7 +59,8 @@ a `gpu_share` more in the block.
 **The Nash kernel's bunching note is off the list:** since that merge bunching alone is no refusal, and the simulated Mac passes without the note. If
 bunching were refused again, the goldens would now show it in a Mac's GPU build.
 
-**Public CI runs `golden_api` in default CPU builds only.** No job builds theta-api's tests with a GPU feature: `gpu.yml` tests theta-postflop and theta-preflop
-with `gpu-cubecl` (and theta-preflop with `gpu`) and only runs the `theta` program beside them. A fault like these shows only where somebody runs the test in a GPU build.
+**Public CI** ran `golden_api` in default CPU builds only, so a fault like these showed only where somebody ran the test in a GPU build. The Linux job
+`gpu cubecl linux-lavapipe` of `gpu.yml` now runs it with `gpu-cubecl` as its last step: about 2 minutes of tests plus the build
+(after the step before it, theta-preflop and what needs it are built again: 1 min 22 s on 4 cores; the whole step took 3 min 9 s there).
 
-Not checked: a Mac. The command is the one above; with `--features gpu,gpu-cubecl` it covers both kernels.
+Not checked: a Mac. The command is the one above; on macOS `gpu` alone has both preflop kernels.
