@@ -10,6 +10,7 @@
 //! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
 //! - [`cache`]: theta's cache directory;
 //! - [`gains`]: the largest gain of a solve, an error when it is not a finite number;
+//! - [`rules`]: switches of the game's rules, shared by the engines;
 //! - [`os`]: every call into the OS (memory, CPU time, stop signals); [`scoped`]: a borrowed callback lent to
 //!   deeper calls on the same thread. The crate's only `unsafe` code is in these two (docs/ARCHITECTURE.md).
 //! - [`tempdir`]: temporary folders removed on drop, also on a panic (`theta-test-*`; what every test uses).
@@ -34,6 +35,7 @@ pub mod programs;
 pub mod os;
 pub mod registry;
 pub mod resources;
+pub mod rules;
 pub mod scoped;
 pub mod sysinfo;
 pub mod tempdir;

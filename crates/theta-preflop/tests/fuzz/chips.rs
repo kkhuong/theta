@@ -14,11 +14,9 @@ pub struct Hand {
     pub dead: i64,
     pub folded: Vec<bool>,
     pub acted: Vec<bool>,
-    /// The last full bet or raise, and by how much it raised.
-    full: i64,
+    /// The bet to raise over (the blind or straddle in full, however short it was posted), and the size of the last full raise.
+    level: i64,
     step: i64,
-    /// Who has acted since the last full raise.
-    since: Vec<bool>,
     /// Somebody has raised, all-in for less too.
     raised: bool,
 }
@@ -39,9 +37,8 @@ impl Hand {
             dead: 0,
             folded: vec![false; n],
             acted: vec![false; n],
-            full: 0,
+            level: 0,
             step: 0,
-            since: vec![false; n],
             raised: false,
         };
         if s.ante_type == AnteType::Regular {
@@ -72,7 +69,7 @@ impl Hand {
             h.front[p] += pay(&mut h.behind[p], more);
             top = times * s.big_blind;
         }
-        h.full = top;
+        h.level = top;
         h.step = top;
         h
     }
@@ -99,8 +96,10 @@ impl Hand {
 
     pub fn may_raise(&self, p: usize) -> bool {
         let others = (0..self.front.len()).filter(|&q| q != p && !self.folded[q] && self.behind[q] > 0).count();
+        // Rule 49A of the TDA: whoever has acted must face a full raise, in one piece or several.
         // Without a raise so far, whoever acts again does so because a short big blind was completed to a full one.
-        (!self.since[p] || !self.raised) && self.front[p] + self.behind[p] > self.top() && self.reach(p) > self.top() && others > 0
+        let open = !self.acted[p] || !self.raised || self.top() - self.front[p] >= self.step;
+        open && self.front[p] + self.behind[p] > self.top() && self.reach(p) > self.top() && others > 0
     }
 
     pub fn play(&mut self, a: &Action, big_blind: i64) -> Result<(), String> {
@@ -140,8 +139,8 @@ impl Hand {
                     return Err(format!("seat {p} raises to {} with {total} over {top}", a.amount));
                 }
                 let whole = a.amount == total || a.amount >= self.reach(p);
-                if a.amount < self.full + self.step && !whole {
-                    return Err(format!("seat {p} raises to {}, the least is {}", a.amount, self.full + self.step));
+                if a.amount < self.level + self.step && !whole {
+                    return Err(format!("seat {p} raises to {}, the least is {}", a.amount, self.level + self.step));
                 }
                 if a.amount > self.reach(p) && a.amount != total {
                     return Err(format!("seat {p} raises to {}, nobody can put in more than {}", a.amount, self.reach(p)));
@@ -150,14 +149,12 @@ impl Hand {
                 self.behind[p] -= a.amount - self.front[p];
                 self.front[p] = a.amount;
                 self.acted[p] = true;
-                if a.amount >= self.full + self.step {
-                    self.step = a.amount - self.full;
-                    self.full = a.amount;
-                    self.since.iter_mut().for_each(|s| *s = false);
+                if a.amount >= self.level + self.step {
+                    self.step = a.amount - self.level;
                 }
+                self.level = self.level.max(a.amount);
             }
         }
-        self.since[p] = true;
         Ok(())
     }
 

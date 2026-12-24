@@ -11,8 +11,9 @@
 //! (`Built::nodes`), the regrets and strategy sums (f32 or 16-bit) are rows of per-tree [`Arena`]s, as in the
 //! heads-up mode (`crate::arena`), instead of a heap allocation per node and per vector.
 //!
-//! Simplifications (documented in docs/reference/multiway.md): any raise reopens the action (an all-in for less than a
-//! full raise does too); a raise is never larger than what the deepest opponent still in can call.
+//! All-ins for less than a full raise follow TDA rule 49A: a player who has acted may raise again only when facing at least
+//! the last full raise, whether one all-in or several together put it there.
+//! Simplification (documented in docs/reference/multiway.md): a raise is never larger than what the deepest opponent still in can call.
 
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
@@ -547,6 +548,8 @@ struct State {
     folded: Vec<bool>,
     /// Players who still have to act on this street.
     pending: Vec<bool>,
+    /// Players who have acted on this street.
+    acted: Vec<bool>,
     to_act: usize,
     bets: u32,
     /// Largest raise increment this street (min raise).
@@ -603,6 +606,7 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
         street_bet: vec![0; n],
         folded: vec![false; n],
         pending: (0..n).map(|p| cfg.stacks[p] > 0).collect(),
+        acted: vec![false; n],
         to_act: 0,
         bets: 0,
         last_inc: 0,
@@ -676,6 +680,7 @@ impl<'a> Builder<'a> {
         s.bets = 0;
         s.last_inc = 0;
         s.pending = (0..n).map(|p| can_act.contains(&p)).collect();
+        s.acted = vec![false; n];
         s.to_act = can_act[0];
         self.action(s)
     }
@@ -761,7 +766,9 @@ impl<'a> Builder<'a> {
             actions.push(Act::Fold);
         } else {
             let mut wanted: Vec<i64> = Vec::new();
-            let can_raise = behind > facing && others_can_act && s.bets < cfg.cap && opp_top > max_bet;
+            let full_raise = s.last_inc.max(cfg.caps.min_bet.unwrap_or(0));
+            let reopened = !theta_runtime::rules::TDA_RAISES || !s.acted[p] || facing >= full_raise;
+            let can_raise = behind > facing && others_can_act && s.bets < cfg.cap && opp_top > max_bet && reopened;
             if facing <= 0 {
                 actions.push(Act::Check);
                 if can_raise {
@@ -879,6 +886,7 @@ impl<'a> Builder<'a> {
         let mut t = s.clone();
         t.first_decision[p] = false;
         t.pending[p] = false;
+        t.acted[p] = true;
         let max_bet = *s.street_bet.iter().max().unwrap();
         match a {
             Act::Fold => t.folded[p] = true,
@@ -943,6 +951,39 @@ pub fn iso_error(c: &ChanceNode, card: &str, line: &str) -> String {
 #[cfg(test)]
 mod packed_rounding_tests {
     use super::Packed;
+
+    /// Rule 49 of the TDA, example 1 (2026 addendum): A bets 100, B all-in 125, C calls, D all-in 200. A faces 100, a full raise,
+    /// and may raise; after A's call C faces 75 and may not, after A's raise to 300 C faces 175 and may. One short all-in alone
+    /// (3-A) opens nothing.
+    #[test]
+    fn short_all_ins_reopen_by_what_a_player_faces() {
+        use super::{build, find_mut, Act, Caps, StreetMenu, TreeConfig};
+        let menu = StreetMenu { bet: vec![25.0], raise: vec![1.0], allin: true };
+        let cfg = TreeConfig {
+            board: vec![0, 5, 10, 15, 20],
+            pot: 40_000,
+            stacks: vec![500_000, 12_500, 500_000, 20_000],
+            menus: vec![[menu.clone(), menu.clone(), menu]; 4],
+            cap: 9,
+            allin_threshold: 0.0,
+            caps: Caps::default(),
+            round_to: 100,
+            chip: super::UNIT,
+            sit_out: vec![false; 4],
+            iso_swaps: [false; 6],
+        };
+        let mut built = build(&cfg, 1_000_000).unwrap();
+        let mut may = |line: &str| {
+            let node = find_mut(&mut built.root, line, super::UNIT).unwrap();
+            (node.player, node.actions.iter().any(|a| matches!(a, Act::Bet(_))))
+        };
+        let first = "b100-b125-c-b200";
+        assert_eq!(may(first), (0, true));
+        assert_eq!(may(&format!("{first}-c")), (2, false));
+        assert_eq!(may(&format!("{first}-b300")), (2, true));
+        assert_eq!(may("b100-b125-c-f"), (0, false), "one short all-in");
+        assert_eq!(may("b100-b125"), (2, true), "who has not acted may raise");
+    }
 
     /// BUGS.md row 8: a 3-player 16-bit row rounds its sums to nearest, so a hand whose sum is 0.3 of a step below
     /// its decision's largest stores 0 every time and stops learning (the stall heads-up 16-bit solves had before
