@@ -90,6 +90,9 @@ pub mod gpu_multiway;
 /// Tests: the 3-way GPU kernels against the CPU engine (every terminal, solves), backend-agnostic (Metal, CubeCL).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_multiway_check;
+/// Tests: the same kernels under payoffs that are not chip EV (ICM, tournament ICM, bounties, any).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+pub(crate) mod gpu_multiway_pays;
 /// Tests: injected GPU failures on every kernel (`gpu_fault`; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_fault_tests;

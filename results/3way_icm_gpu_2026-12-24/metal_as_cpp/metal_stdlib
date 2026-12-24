@@ -1,0 +1,31 @@
+// A stand-in for Apple's <metal_stdlib>, just enough to compile theta's 3-way shader as C++ (run.sh): address spaces are
+// nothing, a threadgroup is a set of C++ threads, a barrier is a real one. It checks the shader's logic and its barriers,
+// not Apple's compiler, drivers or hardware.
+#pragma once
+#include <algorithm>
+#include <atomic>
+#include <barrier>
+#include <cmath>
+#include <cstdint>
+#define kernel
+#define device
+#define constant
+#define thread
+#define threadgroup
+typedef uint32_t uint;
+typedef uint16_t ushort;
+struct uint2 { uint x, y; };
+struct float2 { float x, y; float2(float a, float b) : x(a), y(b) {} };
+extern thread_local std::barrier<> *tg_barrier;
+namespace metal {
+using std::fabs;
+using std::fma;
+using std::max;
+enum class mem_flags { mem_device, mem_threadgroup };
+inline void threadgroup_barrier(mem_flags) { if (tg_barrier) tg_barrier->arrive_and_wait(); }
+struct atomic_uint { std::atomic<uint> a; };
+enum memory_order { memory_order_relaxed };
+inline void atomic_store_explicit(atomic_uint *a, uint x, memory_order) { a->a = x; }
+inline uint atomic_load_explicit(atomic_uint *a, memory_order) { return a->a; }
+inline void atomic_fetch_or_explicit(atomic_uint *a, uint x, memory_order) { a->a |= x; }
+}

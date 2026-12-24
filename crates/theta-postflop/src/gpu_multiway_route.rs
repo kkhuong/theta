@@ -73,6 +73,13 @@ fn auto_declines(decisions: usize, backend: &str, min: Option<usize>) -> Option<
     }
 }
 
+/// `auto` keeps payoffs that are not chip EV (ICM, bounties, FGS) on the CPU: `auto_min_decisions` was measured on chip
+/// EV, and taking the GPU for them is a default the owner sets (results/3way_icm_gpu_2026-12-24).
+fn auto_declines_payoffs(game: &Game) -> Option<String> {
+    crate::gpu_multiway_plan::any_pairs(game)
+        .then(|| "auto: 3-way solves under ICM, bounties or FGS are not taken to the GPU by auto (device gpu runs them there)".into())
+}
+
 /// The 3-way backend `gpu_kernel::family` picks ("" without one), by the name [`start`] returns: CubeCL by its runtime,
 /// as each has its own `auto` minimum.
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
@@ -175,7 +182,10 @@ pub fn solve(
         // A refusal first: it says more than the size does.
         Device::Auto => match gpu_refusal(game).or_else(|| auto_declines(game.action_nodes, backend(), auto_min_decisions(backend()))) {
             Some(why) => Err(Some(why)),
-            None => start(game).map_err(Some),
+            None => match auto_declines_payoffs(game) {
+                None => start(game).map_err(Some),
+                why => Err(why),
+            },
         },
         _ => start(game).map_err(Some),
     };
@@ -210,6 +220,17 @@ mod tests {
         assert!(auto_declines(65, "metal", Some(66)).unwrap().contains("under the 66"));
         assert!(auto_declines(66, "metal", Some(66)).is_none());
         assert_eq!(auto_min_decisions("a backend nobody measured"), None);
+    }
+
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    #[test]
+    #[cfg_attr(miri, ignore = "builds a river: too slow under Miri")]
+    fn auto_keeps_tournament_payoffs_on_the_cpu() {
+        use crate::{gpu_multiway_check::river_wide, gpu_multiway_pays::river_icm};
+        assert!(auto_declines_payoffs(&river_wide().game(false)).is_none());
+        let g = river_icm().game(false);
+        assert!(auto_declines_payoffs(&g).unwrap().contains("ICM"));
+        assert_eq!(crate::gpu_multiway_plan::unsupported(&g), None);
     }
 
     /// `gpu` runs on this build's backend, `auto` there from its measured minimum; a game it refuses, or no device,

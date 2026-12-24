@@ -19,10 +19,14 @@
 //!   `hand | strength << 16`, each card's hands (card 52: all) in strength order; `cstr[cx * 1326 + combo]`
 //!   strengths; `utab[(pay * 3 + trav) * 10 ..]` the traverser's payoff by the opponents' classes (weaker, tied,
 //!   stronger; `[x * 3 + z]`, then the largest |payoff|).
+//! - **Payoffs that depend on who beats whom among the opponents** (ICM, bounties, FGS): `utab` holds the part by class
+//!   ([`split_payoff`]) and `ptab[(pay * 3 + trav) * 5 ..]` what the ordered pairs of opponents' hands add; the terminals
+//!   that have such a part for a traverser are in the lists `pair`, and `Dispatch::pairs` adds it to the value rows `term`
+//!   and `term3` wrote (results/3way_icm_gpu_2026-12-24). Chip EV has none: the same passes, kernels and buffers as before.
 
 use crate::cards::Card;
 use crate::multiway::payoff::code_of;
-use crate::multiway::showdown::Terminal;
+use crate::multiway::showdown::Route;
 use crate::multiway::solver::{Algorithm, Game};
 use crate::multiway::tree::{ActionNode, Node};
 
@@ -164,6 +168,11 @@ pub struct Plan3 {
     pub algorithm: Option<Algorithm>,
     /// The terminal kernel's sums in double-float (two f32 per value; the default) rather than compensated f32.
     pub df: bool,
+    /// Per traverser and depth, the terminals (ranges into `list`) whose payoff for that traverser depends on the
+    /// opponents' order (`split_payoff`).
+    pub pair: [Vec<(u32, u32)>; 3],
+    /// `[(pay * 3 + trav) * PAIR_WORDS ..]`: `split_payoff`'s second part.
+    pub ptab: Vec<f32>,
 }
 
 impl Plan3 {
@@ -188,6 +197,16 @@ impl Plan3 {
     /// Floats of one terminal's 159 totals.
     pub fn total_floats(&self) -> usize {
         TABLE_LANES * self.words()
+    }
+
+    /// The largest number of terminals `Dispatch::pairs` can get at once (0: chip EV, it is never called).
+    pub fn pair_terminals(&self) -> u32 {
+        self.pair.iter().flatten().map(|&(a, b)| b - a).max().unwrap_or(0)
+    }
+
+    /// The list entry of node `v` in traverser `trav`'s `pair` lists (tests: one terminal alone).
+    pub fn pair_entry(&self, v: u32, trav: u32) -> Option<u32> {
+        self.pair[trav as usize].iter().flat_map(|&(a, b)| a..b).find(|&i| self.list[i as usize] == v)
     }
 
     /// Base parameters of a pass.
@@ -227,8 +246,6 @@ impl Plan3 {
 }
 
 /// Why the GPU does not take this game (`None`: it does). The CPU solves the others (`run.device_note`).
-// TODO(after theta-3way-speed merges): read `game.ctx.routes[pay * 3 + trav]` (Route::Sweep{u} / TwoWay{om} give the
-// class cells; Semi / General = not chip EV) instead of calling Terminal::separable here and re-deriving by_class.
 pub fn unsupported(game: &Game) -> Option<String> {
     let ctx = &game.ctx;
     if ctx.n != 3 {
@@ -266,33 +283,7 @@ pub fn unsupported(game: &Game) -> Option<String> {
         }
     }
     walk(&game.root, &mut why);
-    if why.is_some() {
-        return why;
-    }
-    // Chip EV (side pots, rake): every terminal's payoff depends only on the traverser's comparison with each
-    // opponent. ICM, bounties, FGS: CPU.
-    for (pay, (table, folded)) in ctx.payoffs.iter().zip(&ctx.folded).enumerate() {
-        for trav in 0..3 {
-            let refs: [&[f32]; 3] = [&[], &[], &[]];
-            let t = Terminal {
-                trav,
-                hands: &ctx.hands,
-                strength: &ctx.zero_strength,
-                n_strength: 1,
-                reach: &refs,
-                table,
-                folded,
-                board: ctx.board_mask,
-                order: None,
-            };
-            if !t.separable() {
-                return Some(format!(
-                    "payoff {pay}: not chip EV (ICM, bounties, FGS: who beats whom among the opponents matters); the 3-way GPU kernel has chip EV only"
-                ));
-            }
-        }
-    }
-    None
+    why
 }
 
 /// The traverser's payoff by the classes of opponents j, k (the players other than `trav`, in order) relative to its
@@ -313,6 +304,69 @@ pub fn by_class(table: &[f32], folded: &[bool], trav: usize) -> [f32; 10] {
     }
     u[9] = u[..9].iter().fold(0f32, |m, x| m.max(x.abs()));
     u
+}
+
+/// Entries of `ptab` per (payoff, traverser).
+pub const PAIR_WORDS: usize = 5;
+
+/// Whether the traverser's payoff depends on who beats whom among its opponents (the CPU's `semi` and `folded_showdown`
+/// evaluators; `Terminal::separable`): ICM, bounties, FGS.
+pub fn needs_pairs(game: &Game, pay: usize, trav: usize) -> bool {
+    matches!(game.ctx.routes[pay * 3 + trav], Route::Semi | Route::General)
+}
+
+/// Whether any terminal of the game has such a payoff (`auto` keeps those games on the CPU, `gpu_multiway_route`).
+pub fn any_pairs(game: &Game) -> bool {
+    (0..game.ctx.payoffs.len()).any(|pay| (0..3).any(|trav| needs_pairs(game, pay, trav)))
+}
+
+/// Any payoff of the traverser as a part by class (`by_class`'s layout, for `term` and `term3`) plus four weights on the
+/// masses of ordered pairs of opponents' hands (b of the first opponent, c of the second, disjoint and avoiding h):
+///
+///   payoff(h, b, c) = u[class b][class c] + w[0] [c < b < h] + w[1] [c = b < h] + w[2] [c < b] + w[3] [c = b]
+///
+/// The order of b and c matters only when both are on the same side of h, or when the traverser has folded. With a and b
+/// both stronger than h ("WW") written as every pair, less those both weaker ("LL"), less the cells between, whose
+/// payoffs absorb the difference, no mass of WW is needed (the CPU's `semi`). `w[4]` is the largest |weight or cell|,
+/// for the snap of the sum; `u[9]` is 0 so that the class part is not snapped alone.
+pub fn split_payoff(table: &[f32], folded: &[bool], trav: usize) -> ([f32; 10], [f32; PAIR_WORDS]) {
+    let opp: Vec<usize> = (0..3).filter(|&p| p != trav).collect();
+    let at = |b: u32, c: u32| -> f64 {
+        let mut s = [None; 3];
+        s[trav] = (!folded[trav]).then_some(3);
+        s[opp[0]] = (!folded[opp[0]]).then_some(b);
+        s[opp[1]] = (!folded[opp[1]]).then_some(c);
+        table[code_of(&s) * 3 + trav] as f64
+    };
+    let (mut u, w);
+    if folded[trav] {
+        // Only the opponents' order: the payoff for b < c, and what b > c and b = c add to it.
+        u = [[at(1, 2); 3]; 3];
+        w = [0.0, 0.0, at(2, 1) - at(1, 2), at(1, 1) - at(1, 2)];
+    } else {
+        // h is 3; one opponent weaker 1, tied 3, stronger 5; both on one side: 1 and 2, 4 and 5 (b < c in the cell).
+        let rep = [1, 3, 5];
+        u = std::array::from_fn(|x| {
+            std::array::from_fn(|z| match (x, z) {
+                (0, 0) => at(1, 2),
+                (2, 2) => at(4, 5),
+                _ => at(rep[x], rep[z]),
+            })
+        });
+        let (ll_gt, ll_eq) = (at(2, 1) - u[0][0], at(1, 1) - u[0][0]);
+        let (ww_gt, ww_eq) = (at(5, 4) - u[2][2], at(4, 4) - u[2][2]);
+        u[2][0] -= ww_gt;
+        u[2][1] -= ww_gt;
+        u[1][0] -= ww_gt;
+        u[1][1] -= ww_eq;
+        w = [ll_gt - ww_gt, ll_eq - ww_eq, ww_gt, ww_eq];
+    }
+    let top = u.iter().flatten().chain(&w).fold(0f64, |m, x| m.max(x.abs()));
+    let mut cells = [0f32; 10];
+    for (c, x) in cells.iter_mut().zip(u.iter().flatten()) {
+        *c = *x as f32;
+    }
+    (cells, [w[0] as f32, w[1] as f32, w[2] as f32, w[3] as f32, top as f32])
 }
 
 /// The discount schedule of iteration `t` (1-based), exactly as the CPU's `Game::iterate` computes it in f32:
@@ -500,12 +554,23 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
     for q in 0..3u32 {
         p.act_q[q as usize] = range(&mut list, p.decisions.iter().copied().filter(|&v| p.player[v as usize] == q));
     }
+    for d in 0..=maxd {
+        for trav in 0..3 {
+            let ids: Vec<u32> = (p.levels[d].0..p.levels[d].1)
+                .filter(|&i| p.kind[i as usize] == TERM && needs_pairs(game, tinfo[i as usize].0 as usize, trav))
+                .collect();
+            p.pair[trav].push(range(&mut list, ids.into_iter()));
+        }
+    }
     p.tpay = list.iter().map(|&v| tinfo[v as usize].0).collect();
     p.tctx = list.iter().map(|&v| tinfo[v as usize].1).collect();
     p.list = list;
-    for (table, folded) in ctx.payoffs.iter().zip(&ctx.folded) {
+    for (pay, (table, folded)) in ctx.payoffs.iter().zip(&ctx.folded).enumerate() {
         for trav in 0..3 {
-            p.utab.extend_from_slice(&by_class(table, folded, trav));
+            let (cells, weights) =
+                if needs_pairs(game, pay, trav) { split_payoff(table, folded, trav) } else { (by_class(table, folded, trav), [0.0; PAIR_WORDS]) };
+            p.utab.extend_from_slice(&cells);
+            p.ptab.extend_from_slice(&weights);
         }
     }
     // Hands.
@@ -691,6 +756,11 @@ pub trait Dispatch {
     fn term3(&mut self, p: &Params) {
         self.term(p)
     }
+    /// What the order of the opponents' hands adds to the value rows of terminals `term` or `term3` has just written
+    /// (`Plan3::pair`, `ptab`), for at most `pair_slots()` of them. Never called for chip EV.
+    fn pairs(&mut self, p: &Params);
+    /// Tables of `pairs` in flight.
+    fn pair_slots(&self) -> u32;
     /// Values (and with mode 0 the updates) of one depth's decisions and chance nodes (one thread per node and hand).
     fn up(&mut self, p: &Params);
 }
@@ -738,6 +808,12 @@ fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u
                 }
                 at += c;
             }
+        }
+        let (mut at, end) = plan.pair[base.trav as usize][depth];
+        while at < end {
+            let c = (end - at).min(d.pair_slots().max(1));
+            d.pairs(&with(base, (at, at + c)));
+            at += c;
         }
         let r = plan.up[depth];
         if r.1 > r.0 {
@@ -808,13 +884,38 @@ pub fn largest_gain(ev: &[f64], gain: &[f64]) -> Result<f64, String> {
     Ok(gain.iter().cloned().fold(0.0, f64::max))
 }
 
+/// What the starting pot is worth in the payoff's own unit (chips, or $ under a tournament model) and the largest
+/// |payoff|: the scales of `agree`. The pot's worth is the least any showdown puts at stake: over the payoffs with
+/// two hands or more live, the smallest of the players' largest payoff differences.
+pub(crate) fn stakes(game: &Game) -> (f64, f64) {
+    let ctx = &game.ctx;
+    let (mut worth, mut top) = (f64::INFINITY, 0f64);
+    for (table, folded) in ctx.payoffs.iter().zip(&ctx.folded) {
+        let mut span = [(f64::INFINITY, f64::NEG_INFINITY); 3];
+        // Every weak order of three hands (codes that cannot occur hold 0 and are not read).
+        for o in 0..27u32 {
+            let s: [Option<u32>; 3] = std::array::from_fn(|p| (!folded[p]).then_some(o / 3u32.pow(p as u32) % 3));
+            for (p, (lo, hi)) in span.iter_mut().enumerate() {
+                let x = table[code_of(&s) * 3 + p] as f64;
+                (*lo, *hi) = (lo.min(x), hi.max(x));
+                top = top.max(x.abs());
+            }
+        }
+        if folded.iter().filter(|f| !**f).count() >= 2 {
+            worth = worth.min(span.iter().map(|(lo, hi)| hi - lo).fold(0.0, f64::max));
+        }
+    }
+    (if worth.is_finite() { worth } else { 0.0 }, top)
+}
+
 /// The backend's largest gain against the CPU's of the same strategies: f32 sums and 16-bit write-back move it a
-/// little, a failed GPU command by any amount. More than twice the backend's plus 0.5 % of the pot is an error.
-fn agree(gpu: f64, cpu: f64, pot: f64, iteration: u32) -> Result<(), String> {
-    if cpu <= 2.0 * gpu + 0.005 * pot {
+/// little, a failed GPU command by any amount. More than twice the backend's plus 0.5 % of the pot (`stakes`: its worth
+/// in the payoff's unit, chips or $; at least the f32 noise of the largest payoff) is an error.
+fn agree(gpu: f64, cpu: f64, (pot, top): (f64, f64), iteration: u32) -> Result<(), String> {
+    if cpu <= 2.0 * gpu + (0.005 * pot).max(1e-6 * top) {
         return Ok(());
     }
-    let pct = |x: f64| 100.0 * x / pot;
+    let pct = |x: f64| 100.0 * x / pot.max(1e-6 * top);
     Err(format!(
         "the 3-way GPU solve is wrong at iteration {iteration}: it measured a largest gain of {:.3} % of the pot, the CPU {:.3} %",
         pct(gpu),
@@ -865,7 +966,7 @@ pub fn run<S: Solver3 + ?Sized>(
                 s.write_back(game)?;
                 (ev, gain) = game.exploitability();
                 worst = largest_gain(&ev, &gain)?;
-                agree(0.0, worst, plan.pot, it)?;
+                agree(0.0, worst, stakes(game), it)?;
             }
             let pct = 100.0 * worst / plan.pot;
             on_check(&Check { iteration: it, max_gain: worst, max_gain_pct_pot: pct });
@@ -890,7 +991,7 @@ pub fn run<S: Solver3 + ?Sized>(
         (ev, gain) = game.exploitability();
         let worst = largest_gain(&ev, &gain)?;
         if let Some(gpu) = measured {
-            agree(gpu, worst, plan.pot, s.iteration())?;
+            agree(gpu, worst, stakes(game), s.iteration())?;
         }
     }
     // No root values: the backend measured them in f32 (or the CPU did through `exploitability`), so a caller asking

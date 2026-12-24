@@ -1,0 +1,6 @@
+icmbase river 20: gpu: set-up 0.00 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight) gpu: 0.0382 s per iteration (20 iterations, double-float false) state hash after 21 iterations: 772cf9f4277ba908 
+icmgpu river 20: gpu: set-up 0.00 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight) gpu: 0.0395 s per iteration (20 iterations, double-float false) state hash after 21 iterations: 772cf9f4277ba908 
+icmbase river_growing 20: gpu: set-up 0.00 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight) gpu: 0.0403 s per iteration (20 iterations, double-float false) state hash after 21 iterations: 027f9270051f93ab 
+icmgpu river_growing 20: gpu: set-up 0.00 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight) gpu: 0.0386 s per iteration (20 iterations, double-float false) state hash after 21 iterations: 027f9270051f93ab 
+icmbase turn_mid 1: gpu: set-up 0.08 s, 53 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight) gpu: 0.6373 s per iteration (1 iterations, double-float false) state hash after 2 iterations: 5978f514df5f6b07 
+icmgpu turn_mid 1: gpu: set-up 0.08 s, 53 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight) gpu: 0.6660 s per iteration (1 iterations, double-float false) state hash after 2 iterations: 5978f514df5f6b07 

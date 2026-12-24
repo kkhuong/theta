@@ -3,7 +3,7 @@
 // The tree (`multiway::Node`) is flattened breadth-first. Per traverser pass: regret matching of the player updated
 // last (`rm`), reach rows down one dispatch per depth (`down`, only that player's rows), then from the deepest depth
 // up: the terminals of the depth (`term`, one threadgroup each) and the decisions and chance nodes of the depth (`up`:
-// values, regret and strategy-sum updates). The same passes with the average strategy (`avg`) give the EVs and the
+// values, regret and strategy-sum updates); payoffs that are not chip EV add `pairs` after `term`. The same passes with the average strategy (`avg`) give the EVs and the
 // best responses (`up` modes 1 and 2).
 //
 // Reach rows are shared down the tree: a node has a row per player (`rr[v * 3 + q]`, offsets into `reach`); only the
@@ -454,6 +454,220 @@ kernel void term_t(constant P &p [[buffer(0)]], device const uint *tlist [[buffe
 typedef decltype(term_t<false>) term_fn;
 template [[host_name("term")]] kernel term_fn term_t<false>;
 template [[host_name("term3")]] kernel term_fn term_t<true>;
+
+// ---- Payoffs that are not chip EV (ICM, bounties, FGS): what the order of the opponents' hands adds ----
+//
+// The CubeCL kernel `pairs` (gpu_multiway_cubecl/pairs.rs, where the sums are written out) with this file's tables: `rank`
+// by (traverser, opponent) for y < 52, a search for card 52, no chunks. Runs after `term` / `term3` on the terminals of
+// `Plan3::pair` and adds to their value rows. With ptab = (w0, w1, w2, w3, largest) per (payoff, traverser)
+// (`split_payoff`), b of the first opponent j, c of the second, k, disjoint and avoiding h:
+//
+//   v(h) += w0 [c < b < h] + w1 [c = b < h] + w2 [c < b] + w3 [c = b]      (masses of rj(b) rk(c))
+//
+// A slot of `tab` (values of DF_W floats): prefix sums by card of rj, rk, rj K<, rj K= (`tabg` each), their totals
+// (card * 4 + kind), then per hand b of j rj K< and rj K= and per hand c of k J> and J= (`maxn` each).
+#define PTOT 212u
+
+// Card y's mass of one kind (`pre` its prefix sums, `tot` its total) below, at and above strength s; `rk2` the entry of
+// `rank` for y < 52.
+inline void pclasses(device const uint *seg, device const uint *sego, device const float *pre, R tot, Ctx co, uint y, uint s,
+                     uint rk2, thread R *c) {
+    uint base = sego[co.segoff], s0 = sego[co.segoff + y], s1 = sego[co.segoff + y + 1];
+    uint lo, e;
+    if (y < 52) {
+        lo = s0 + (rk2 & 0xFFu);
+        e = s0 + (rk2 >> 8);
+    } else {
+        lo = s0;
+        uint hi = s1;
+        while (lo < hi) {
+            uint m = (lo + hi) / 2;
+            if ((seg[m] >> 16) < s) lo = m + 1; else hi = m;
+        }
+        e = lo;
+        hi = s1;
+        while (e < hi) {
+            uint m = (e + hi) / 2;
+            if ((seg[m] >> 16) <= s) e = m + 1; else hi = m;
+        }
+    }
+    R b = lo < s1 ? ld(pre + (lo - base) * DF_W) : tot;
+    R a = e < s1 ? ld(pre + (e - base) * DF_W) : tot;
+    c[0] = b;
+    c[1] = a - b;
+    c[2] = tot - a;
+}
+
+// The same less the hands holding card a or b (a hand {a, b} itself is taken out twice).
+inline void pavoid(device const uint *seg, device const uint *sego, device const float *tb, device const float *tt, uint tabg,
+                   uint kd, Ctx co, uint a, uint b, uint s, device const ushort *rk, thread R *c) {
+    device const float *pre = tb + kd * tabg * DF_W;
+    R x[3], y[3];
+    pclasses(seg, sego, pre, ld(tt + (52 * 4 + kd) * DF_W), co, 52, s, 0, c);
+    pclasses(seg, sego, pre, ld(tt + (a * 4 + kd) * DF_W), co, a, s, rk[a], x);
+    pclasses(seg, sego, pre, ld(tt + (b * 4 + kd) * DF_W), co, b, s, rk[b], y);
+    for (uint i = 0; i < 3; i++) c[i] = c[i] - x[i] - y[i];
+}
+
+inline float reach_of(device const float *r, uint i) { return i == NO16 ? 0.0f : r[i]; }
+
+kernel void pairs(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(1)]], device const uint *tpay [[buffer(2)]],
+                  device const uint *tctx [[buffer(3)]], device const uint *rr [[buffer(4)]], device const uint *nz [[buffer(5)]],
+                  device const float *reach [[buffer(6)]], device float *val [[buffer(7)]], device const uint *vs [[buffer(8)]],
+                  device const float *ptab [[buffer(9)]], device const Ctx *ctxs [[buffer(10)]],
+                  device const ushort *hg [[buffer(11)]], device const uint *seg [[buffer(12)]],
+                  device const uint *sego [[buffer(13)]], device const ushort *cstr [[buffer(14)]],
+                  device const ushort *hcombo [[buffer(15)]], device const ushort *cidx [[buffer(16)]],
+                  device const ushort *cc [[buffer(17)]], device float *tab [[buffer(18)]], device const uint *nzi [[buffer(19)]],
+                  device const ushort *rank [[buffer(20)]], device const uint *rofs [[buffer(21)]],
+                  uint tg [[threadgroup_position_in_grid]], uint t [[thread_index_in_threadgroup]],
+                  uint tn [[threads_per_threadgroup]]) {
+    uint ti = p.lo + tg;
+    uint v = tlist[ti];
+    uint trav = p.trav;
+    // A dead terminal's row is 0 already.
+    if (!alive(nz, nzi, v, trav)) return;
+    uint j = trav == 0 ? 1 : 0;
+    uint k = trav == 2 ? 1 : 2;
+    uint ni = np(p, trav), nj = np(p, j), nk = np(p, k);
+    device float *out = val + vs[v];
+    uint cx = tctx[ti];
+    Ctx ci = ctxs[cx * 3 + trav];
+    Ctx cj = ctxs[cx * 3 + j];
+    Ctx ck = ctxs[cx * 3 + k];
+    device const float *rj = reach + rr[v * 3 + j];
+    device const float *rk = reach + rr[v * 3 + k];
+    uint hoi = hoff(p, trav), hoj = hoff(p, j), hok = hoff(p, k);
+    device const ushort *cidj = cidx + j * 1326;
+    device const ushort *cidk = cidx + k * 1326;
+    device const ushort *str = cstr + cx * 1326;
+    // Where a hand of i falls among o's: i's strength group's row of `rank`.
+    device const ushort *rjk = rank + rofs[cx * 9 + j * 3 + k];
+    device const ushort *rkj = rank + rofs[cx * 9 + k * 3 + j];
+    device const ushort *rij = rank + rofs[cx * 9 + trav * 3 + j];
+    device float *tb = tab + tg * ((p.tabg * 4 + PTOT + p.maxn * 4) * DF_W);
+    device float *tt = tb + p.tabg * 4 * DF_W;
+    device float *hlt = tt + PTOT * DF_W;
+    device float *heq = hlt + p.maxn * DF_W;
+    device float *hgt = heq + p.maxn * DF_W;
+    device float *hje = hgt + p.maxn * DF_W;
+    // Prefix sums of rj and rk by card, in strength order.
+    for (uint lane = t; lane < 106; lane += tn) {
+        uint y = lane % 53, kd = lane / 53;
+        Ctx co = kd == 1 ? ck : cj;
+        device const float *rw = kd == 1 ? rk : rj;
+        uint base = sego[co.segoff];
+        device float *pre = tb + kd * p.tabg * DF_W;
+        Acc run = acc0();
+        for (uint q = sego[co.segoff + y]; q < sego[co.segoff + y + 1]; q++) {
+            st(pre + (q - base) * DF_W, sum(run));
+            add(run, rw[seg[q] & 0xFFFFu]);
+        }
+        st(tt + (y * 4 + kd) * DF_W, sum(run));
+    }
+    threadgroup_barrier(mem_flags::mem_device);
+    // Per hand b of j: rj(b) x k's mass below and tied with b, avoiding b.
+    for (uint b = t; b < nj; b += tn) {
+        float w = rj[b];
+        R lt = rv(0.0f), eq = rv(0.0f);
+        if (w != 0.0f) {
+            uint cb = hcombo[hoj + b], bc = cc[cb];
+            R c[3];
+            pavoid(seg, sego, tb, tt, p.tabg, 1, ck, bc & 0xFFu, bc >> 8, str[cb], rjk + hg[cj.hgoff + b] * 52, c);
+            lt = mulf(c[0], w);
+            eq = mulf(c[1] + rv(reach_of(rk, cidk[cb])), w);
+        }
+        st(hlt + b * DF_W, lt);
+        st(heq + b * DF_W, eq);
+    }
+    // Per hand c of k: j's mass above and tied with c, avoiding c.
+    for (uint c = t; c < nk; c += tn) {
+        if (rk[c] == 0.0f) continue;
+        uint ch = hcombo[hok + c], hc = cc[ch];
+        R m[3];
+        pavoid(seg, sego, tb, tt, p.tabg, 0, cj, hc & 0xFFu, hc >> 8, str[ch], rkj + hg[ck.hgoff + c] * 52, m);
+        st(hgt + c * DF_W, m[2]);
+        st(hje + c * DF_W, m[1] + rv(reach_of(rj, cidj[ch])));
+    }
+    threadgroup_barrier(mem_flags::mem_device);
+    // Prefix sums of the first two by j's cards.
+    for (uint lane = t; lane < 106; lane += tn) {
+        uint y = lane % 53, kd = lane / 53;
+        uint base = sego[cj.segoff];
+        device const float *w = kd == 1 ? heq : hlt;
+        device float *pre = tb + (kd + 2) * p.tabg * DF_W;
+        Acc run = acc0();
+        for (uint q = sego[cj.segoff + y]; q < sego[cj.segoff + y + 1]; q++) {
+            st(pre + (q - base) * DF_W, sum(run));
+            addr(run, ld(w + (seg[q] & 0xFFFFu) * DF_W));
+        }
+        st(tt + (y * 4 + kd + 2) * DF_W, sum(run));
+    }
+    threadgroup_barrier(mem_flags::mem_device);
+    device const float *W = ptab + (tpay[ti] * 3 + trav) * 5;
+    float lg = W[0], le = W[1], ag = W[2], ae = W[3];
+    float tol = p.snap * W[4] * fv(ld(tt + (52 * 4 + 0) * DF_W)) * fv(ld(tt + (52 * 4 + 1) * DF_W));
+    for (uint h = t; h < ni; h += tn) {
+        uint ch = hcombo[hoi + h], hc = cc[ch];
+        uint h1 = hc & 0xFFu, h2 = hc >> 8;
+        uint s = str[ch];
+        device const ushort *rh = rij + hg[ci.hgoff + h] * 52;
+        uint jh = cidj[ch];
+        float rjh = reach_of(rj, jh), rkh = reach_of(rk, cidk[ch]);
+        // The sums over b with K(b) that do not see h's cards: every b avoiding h, and those below h.
+        R lt[3], eq[3], mj[3];
+        pavoid(seg, sego, tb, tt, p.tabg, 2, cj, h1, h2, s, rh, lt);
+        pavoid(seg, sego, tb, tt, p.tabg, 3, cj, h1, h2, s, rh, eq);
+        pavoid(seg, sego, tb, tt, p.tabg, 0, cj, h1, h2, s, rh, mj);
+        R gt = lt[0] + lt[1] + lt[2], tie = eq[0] + eq[1] + eq[2];
+        if (jh != NO16) {
+            gt = gt + ld(hlt + jh * DF_W);
+            tie = tie + ld(heq + jh * DF_W);
+        }
+        mj[1] = mj[1] + rv(rjh);
+        // c = h: b above h, b tied with h.
+        if (rkh != 0.0f) {
+            gt = gt - mulf(mj[2], rkh);
+            tie = tie - mulf(mj[1], rkh);
+        }
+        R base = mj[1] + mj[2]; // j's mass at h's strength and above
+        // c = {hi, y}, hi a card of h, ho the other: j's hands avoiding c, less those holding ho, plus h and
+        // q = {y, ho}, taken out twice.
+        Acc x2 = acc0();
+        for (uint y = 0; y < 52; y++) {
+            if (y == h1 || y == h2 || is0(ld(tt + (y * 4 + 1) * DF_W))) continue;
+            uint cs[2] = {y < h1 ? h1 * (h1 - 1) / 2 + y : y * (y - 1) / 2 + h1, y < h2 ? h2 * (h2 - 1) / 2 + y : y * (y - 1) / 2 + h2};
+            uint ks[2] = {cidk[cs[0]], cidk[cs[1]]};
+            float ws[2] = {reach_of(rk, ks[0]), reach_of(rk, ks[1])};
+            if (ws[0] == 0.0f && ws[1] == 0.0f) continue;
+            R my[3];
+            pclasses(seg, sego, tb, ld(tt + (y * 4) * DF_W), cj, y, s, rh[y], my);
+            R gey = my[1] + my[2];
+            for (uint e = 0; e < 2; e++) {
+                float w = ws[e];
+                if (w == 0.0f) continue;
+                uint ho = e == 0 ? h2 : h1, kq = ks[e], q = cs[1 - e];
+                uint sc = str[cs[e]], sq = str[q];
+                float rjq = reach_of(rj, cidj[q]);
+                R mo[3];
+                pclasses(seg, sego, tb, ld(tt + (ho * 4) * DF_W), cj, ho, sc, (rkj + hg[ck.hgoff + kq] * 52)[ho], mo);
+                R pgt = ld(hgt + kq * DF_W) - mo[2] + (rv(s > sc ? rjh : 0.0f) + rv(sq > sc ? rjq : 0.0f));
+                R peq = ld(hje + kq * DF_W) - mo[1] + (rv(s == sc ? rjh : 0.0f) + rv(sq == sc ? rjq : 0.0f));
+                R x = mulf(pgt, ag) + mulf(peq, ae);
+                if (sc < s) {
+                    // b strictly between c and h: above c less at least h's strength.
+                    R pge = base - gey + rv(sq >= s ? rjq : 0.0f);
+                    x = x + (mulf(pgt - pge, lg) + mulf(peq, le));
+                }
+                addr(x2, mulf(x, w));
+            }
+        }
+        R all = mulf(gt, ag) + mulf(tie, ae);
+        R ll = mulf(lt[0], lg) + mulf(eq[0], le);
+        float val0 = fv(all + ll - sum(x2) + rv(out[h]));
+        out[h] = fabs(val0) <= tol ? 0.0f : val0;
+    }
+}
 
 // Values and updates of the decisions and chance nodes of one depth: x = the traverser's hand, y = node.
 // mode 0: CFR (the traverser's decisions update their regrets and strategy sums), 1: the strategy's value (`strat`

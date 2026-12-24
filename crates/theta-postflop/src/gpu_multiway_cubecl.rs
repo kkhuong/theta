@@ -8,6 +8,7 @@
 //! - `term`: chip-EV terminal values of one depth for the traverser (one cube per terminal), the per-card class
 //!   masses (phase A: one unit per (card, j / k / jk) walking that card's hands in strength order) then each hand
 //!   O(1) plus the 52-card inclusion-exclusion (phase C), Neumaier-compensated in f32;
+//! - `pairs` (module `pairs`): for payoffs that are not chip EV, what the order of the opponents' hands adds;
 //! - `up`: values, regrets and strategy sums of the decisions and chance nodes of one depth.
 //!
 //! Differences from the Metal source, none in the arithmetic:
@@ -19,6 +20,8 @@
 use cubecl::prelude::*;
 
 use crate::gpu_df_cube::{df_add, df_from, df_mul, df_mulf, df_value, Df};
+
+mod pairs;
 
 pub const ACTION: u32 = 0;
 pub const CHANCE: u32 = 1;
@@ -1310,6 +1313,8 @@ use crate::multiway::solver::Game;
 
 /// Terminal tables in flight are capped at this many bytes (`slots`), as on Metal.
 const SCRATCH_BYTES: usize = 256 << 20;
+/// `pairs`' tables in flight: the storage binding size WebGPU guarantees, so the kernel launches on every adapter.
+const PAIR_BYTES: usize = 128 << 20;
 /// The largest grid dimension every runtime takes (CUDA's y and z, WebGPU's every dimension).
 const GRID_MAX: u32 = 65_535;
 
@@ -1333,6 +1338,8 @@ struct Bufs {
     tpay: Buf,
     tctx: Buf,
     utab: Buf,
+    /// The pair weights (`Plan3::ptab`).
+    ptab: Buf,
     ctxs: Buf,
     gstr: Buf,
     hg: Buf,
@@ -1482,6 +1489,8 @@ pub struct Profile {
     pub rm: f64,
     pub down: f64,
     pub term: f64,
+    /// `pairs` (0 for chip EV).
+    pub pairs: f64,
     pub up: f64,
     pub dispatches: u64,
 }
@@ -1493,6 +1502,8 @@ pub struct GpuMultiwayCubecl {
     plan: Plan3,
     state: PassState,
     slots: u32,
+    /// Tables of `pairs` in flight (they share `tab` with the terminals').
+    pair_slots: u32,
     /// Units per cube: terminals, reach rows, the per-hand passes.
     tg: [u32; 3],
     /// Terminals with at most two hands live go to their own kernel (`term2`).
@@ -1527,12 +1538,20 @@ impl GpuMultiwayCubecl {
     fn build(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, String> {
         let mut p = plan::build(game)?;
         p.df = df;
+        Self::from_plan(client, game, p)
+    }
+
+    /// `build` from a host plan already made (tests plant faults in it).
+    pub(crate) fn from_plan(client: Client, game: &Game, p: Plan3) -> Result<GpuMultiwayCubecl, String> {
         one_class_payoffs(&p)?;
         let table_floats = (p.tabg + 53) as usize * 3 * p.words();
         let per_slot = table_floats * 4;
         let (rank, rank_base, gstr) = rank_table(&p)?;
         let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (SCRATCH_BYTES / per_slot.max(4)).clamp(1, terms).min(GRID_MAX as usize) as u32;
+        let pair_values = pairs::slot_values(p.tabg, p.maxn);
+        let pair_slots = (PAIR_BYTES / (pair_values * p.words() * 4)).max(1).min(p.pair_terminals() as usize).min(GRID_MAX as usize) as u32;
+        let tab_floats = (slots as usize * table_floats).max(pair_slots as usize * pair_values * p.words());
         let len = p.state_len as usize;
         let maxn = p.n.iter().map(|&x| x as usize).max().unwrap_or(1).max(1);
         let mut regrets = vec![0f32; len];
@@ -1567,6 +1586,7 @@ impl GpuMultiwayCubecl {
             tpay: up_u32(c, &p.tpay),
             tctx: up_u32(c, &p.tctx),
             utab: up_f32(c, &p.utab),
+            ptab: up_f32(c, &p.ptab),
             ctxs: up_u32(c, &ctx_words),
             gstr: up_u32(c, &gstr),
             hg: up_u16(c, &p.hg),
@@ -1577,7 +1597,7 @@ impl GpuMultiwayCubecl {
             cidx: up_u16(c, &p.cidx),
             cc: up_u16(c, &p.cc),
             rank: up_u32(c, &rank),
-            tab: zeros(c, slots as usize * table_floats),
+            tab: zeros(c, tab_floats),
             reach: up_f32(c, &reach),
             val: zeros(c, p.value_len as usize),
             regrets: up_f32(c, &regrets),
@@ -1586,7 +1606,7 @@ impl GpuMultiwayCubecl {
             row: zeros(c, maxn),
             marks: up_f32(c, &vec![crate::gpu_fault::UNWRITTEN; maxn]),
         };
-        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [256, 128, 64], split: true, profile: None })
+        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, pair_slots, tg: [256, 128, 64], split: true, profile: None })
     }
 
     /// The host plan (tables and lists).
@@ -1597,7 +1617,9 @@ impl GpuMultiwayCubecl {
     /// Bytes of device buffers.
     pub fn bytes(&self) -> u64 {
         // The rank table and one more table entry per card segment are this backend's own.
-        let own = self.b.rank.len() + self.slots as usize * 53 * 3 * self.plan.words();
+        let table = self.slots as usize * (self.plan.tabg + 53) as usize * 3 * self.plan.words();
+        // `pairs` shares the terminals' tables; what it needs past them is its own too (0 for chip EV).
+        let own = self.b.rank.len() + self.slots as usize * 53 * 3 * self.plan.words() + (self.b.tab.len() - table);
         self.plan.bytes(self.slots as usize) + own as u64 * 4
     }
 
@@ -1663,6 +1685,7 @@ impl GpuMultiwayCubecl {
                     b: &self.b,
                     client: &self.client,
                     slots: self.slots,
+                    pair_slots: self.pair_slots,
                     tg: self.tg,
                     df: self.plan.df,
                     split: self.split,
@@ -1742,7 +1765,13 @@ impl GpuMultiwayCubecl {
         }
         let base = Params { lo: at, count: 1, ..self.plan.params(trav) };
         let full = self.plan.term.iter().zip(&self.plan.term3).any(|(r, &m)| m <= at && at < r.1);
-        self.run(None, |_, d, _| if full { d.term3(&base) } else { d.term(&base) })?;
+        let pair = self.plan.pair_entry(v as u32, trav);
+        self.run(None, |_, d, _| {
+            if full { d.term3(&base) } else { d.term(&base) }
+            if let Some(lo) = pair {
+                d.pairs(&Params { lo, ..base });
+            }
+        })?;
         self.row(self.plan.vs[v], self.plan.n[trav as usize])
     }
 
@@ -1767,6 +1796,7 @@ struct Enc<'a> {
     b: &'a Bufs,
     client: &'a Client,
     slots: u32,
+    pair_slots: u32,
     tg: [u32; 3],
     df: bool,
     split: bool,
@@ -1857,6 +1887,7 @@ impl Enc<'_> {
             0 => prof.rm += t,
             1 => prof.down += t,
             2 => prof.term += t,
+            4 => prof.pairs += t,
             _ => prof.up += t,
         }
         prof.dispatches += 1;
@@ -1944,6 +1975,51 @@ impl Dispatch for Enc<'_> {
         self.terminals(p, true);
     }
 
+    fn pair_slots(&self) -> u32 {
+        self.pair_slots
+    }
+
+    fn pairs(&mut self, p: &Params) {
+        let t0 = self.start();
+        let b = self.b;
+        pairs::pairs::launch(
+            self.client,
+            CubeCount::Static(p.count.max(1), 1, 1),
+            CubeDim::new_1d(self.tg[0]),
+            arg(&b.list),
+            arg(&b.tpay),
+            arg(&b.tctx),
+            arg(&b.rr),
+            arg(&b.nz),
+            arg(&b.nzi),
+            arg(&b.reach),
+            arg(&b.val),
+            arg(&b.vs),
+            arg(&b.ptab),
+            arg(&b.ctxs),
+            arg(&b.gstr),
+            arg(&b.hg),
+            arg(&b.seg),
+            arg(&b.sego),
+            arg(&b.cstr),
+            arg(&b.hcombo),
+            arg(&b.cidx),
+            arg(&b.cc),
+            arg(&b.rank),
+            arg(&b.tab),
+            p.lo,
+            p.trav,
+            p.n0,
+            p.n1,
+            p.n2,
+            p.tabg + 53,
+            p.maxn,
+            p.snap,
+            self.df,
+        );
+        self.cut(4, t0);
+    }
+
     fn up(&mut self, p: &Params) {
         let t0 = self.start();
         let b = self.b;
@@ -2015,6 +2091,12 @@ pub fn solve_to(client: Client, game: &mut Game, iterations: u32) -> Result<(), 
     plan::solve_to(&mut g, game, iterations)
 }
 
+/// `THETA_GPU3_DF=0`: compensated f32 sums, which need no probe, so software Vulkan can run the 3-way tests (looser bars).
+#[cfg(test)]
+pub(crate) fn df_off() -> bool {
+    std::env::var("THETA_GPU3_DF").as_deref() == Ok("0")
+}
+
 /// The runtimes to test: (name, client). wgpu through Theta's minimal device request, as the solver uses it; on a Mac
 /// only when `THETA_CUBECL_RUNTIME=wgpu` asks (Metal's default fast math breaks the double-float sums there; the router
 /// never sends a 3-way solve to it).
@@ -2062,8 +2144,12 @@ mod tests {
     }
 
     /// The runtimes the solver accepts: one that fails the double-float probe is refused by `new` and the router.
+    /// With `THETA_GPU3_DF=0` (compensated f32, no probe) every runtime, software Vulkan too.
     fn solver_clients() -> Vec<(&'static str, Client)> {
         let mut v = test_clients();
+        if df_off() {
+            return v;
+        }
         v.retain(|(n, c)| match crate::gpu_df_cube::df_refusal(c) {
             None => true,
             Some(why) => {
@@ -2182,7 +2268,7 @@ mod tests {
     #[test]
     fn gpu3_cubecl_low_memory_steps_match_the_cpu() {
         for (_, c) in solver_clients() {
-            check_low_memory_steps(&|g, it| solve_to(c.clone(), g, it).unwrap());
+            check_low_memory_steps(if df_off() { 2e-4 } else { 1e-6 }, &|g, it| solve_to(c.clone(), g, it).unwrap());
         }
     }
 

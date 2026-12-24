@@ -85,10 +85,10 @@ fn main() {
         s.set_profile(true);
         s.iterate(1).unwrap();
         let pr = s.profile().unwrap();
-        let tot = pr.rm + pr.down + pr.term + pr.up;
+        let tot = pr.rm + pr.down + pr.term + pr.pairs + pr.up;
         println!(
-            "gpu profile (1 iteration): rm {:.4} s, down {:.4} s, term {:.4} s, up {:.4} s; total {:.4} s in {} dispatches",
-            pr.rm, pr.down, pr.term, pr.up, tot, pr.dispatches
+            "gpu profile (1 iteration): rm {:.4} s, down {:.4} s, term {:.4} s, pairs {:.4} s, up {:.4} s; total {:.4} s in {} dispatches",
+            pr.rm, pr.down, pr.term, pr.pairs, pr.up, tot, pr.dispatches
         );
     }
     let t = Instant::now();
