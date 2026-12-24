@@ -97,7 +97,7 @@ By a session that did not write the work. No fault in the ICM values, the payoff
 - **ICM values** (`crates/theta-payout/tests/tournament_icm_independent.rs`): 400 fields of 2 to 14 players with ties, busts, satellites and stacks
   over seven orders of magnitude, within 1.2e-13 of first prize of a separately written recursion; 180, 420, 600 and 2,000 left (the last two
   with `ICM_2000=1`) with flat, top-heavy and, up to 600, one-off-the-bubble prizes, even and very uneven stacks, against a dense Simpson
-  integral, within 1e-9 of first prize; 300 left
+  integral, within 1e-9 of first prize plus the integral's own error (at most 2e-7); 300 left
   within 1.3 and 1.8 standard errors of 60,000 drawn finishing orders; the pot's worth to a safe stack in a field of 150 within 1e-5 of itself.
 - **Whole equities and reduced suits.** 3-way tournament solves with suits reduced are wrong because f32 sets suit twins apart
   (`results/3way_icm_gpu_2026-12-24`). 2-way postflop is not affected. The same ICM game was paid with a constant added, so that
