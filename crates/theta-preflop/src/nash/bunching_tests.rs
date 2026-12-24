@@ -25,6 +25,13 @@ fn loose_check_is_bounded() {
     assert!(combine_for_other_player(&[&node, &large], true, loose, "t").is_err());
     assert!(combine_for_other_player(&[&negative, &small], true, loose, "t").is_err());
     assert!(combine_for_other_player(&[&node, &large], true, Outweigh::Off, "t").is_ok());
+    // A node reached once in 100,000 hands: the bound is absolute there, and only there.
+    assert!(combine_for_other_player(&[&evs(3.4e-6), &evs(5.1e-6)], true, loose, "t").is_ok());
+    assert!(combine_for_other_player(&[&evs(3.4e-6), &evs(2e-4)], true, loose, "t").is_err());
+    let w = |weight: f64| WeightedEv { ev: 1.0, weight };
+    assert!(combine_totals(&[w(0.0070), w(0.0107)], loose).is_ok());
+    assert!(combine_totals(&[w(0.0070), w(0.0107)], Outweigh::Strict).is_err());
+    assert!(combine_totals(&[w(0.5), w(0.8)], loose).is_err());
     assert_eq!(Outweigh::of(Bunching::None), Outweigh::Strict);
 }
 

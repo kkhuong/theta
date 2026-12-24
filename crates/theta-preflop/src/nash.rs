@@ -602,6 +602,16 @@ impl Decision {
     fn first_moved(&self) -> usize {
         usize::from(self.rest_first)
     }
+
+    /// The node's value from its children's: [`combine_totals`], or their weights added up without a first child that
+    /// stands for the rest.
+    fn combine_totals(&self, children: &[WeightedEv], check: Outweigh) -> Result<WeightedEv, String> {
+        if self.rest_first {
+            return combine_totals(children, check);
+        }
+        let (sum, weight) = sum_totals(children);
+        Ok(if weight > EPS { WeightedEv { ev: sum / weight, weight } } else { WeightedEv::NONE })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -1700,7 +1710,8 @@ enum Outweigh {
     /// HRC's check: not at all (1e-9 absolute; negative weights fail too).
     Strict,
     /// With the bunching effect: a node's children are conditioned on different folders, so their weights need
-    /// not add up exactly; allow an excess up to this fraction of the node's weight. Negative weights still fail.
+    /// not add up exactly; allow an excess up to this fraction of the node's weight, and [`BUNCHING_SLACK`]. Negative
+    /// weights still fail.
     Loose(f64),
     /// No check (best responses, as HRC).
     Off,
@@ -1711,6 +1722,13 @@ enum Outweigh {
 /// Half the node's weight is well beyond that and still catches real bookkeeping bugs (a child counted
 /// twice, a sign flip).
 const BUNCHING_OUTWEIGH: f64 = 0.5;
+/// The same bound, absolute (a class's whole weight is its share of the deck, 0.003 to 0.009). Far down a raise tree the
+/// opponents' range is a hand class or two reached once in 100,000 hands, and the folders' conditioning moves more than half of
+/// such a weight: the excess was up to 9e-6 in the 18 of 240 random raise trees that were given up for it (2026-12-24).
+const BUNCHING_SLACK: f64 = 1e-4;
+/// The same for a node's total, which is a share of all hands. The totals of a node's showdowns add up to as much as 0.05 more
+/// than the node where it is common (1.2 times it) and to 1.5 times the node where it is rare; the EVs still share out all the money.
+const BUNCHING_SLACK_TOTAL: f64 = 0.01;
 
 /// How far a folder's fold frequency (any class) may move before the bunching tables of its showdowns are
 /// rebuilt ([`Solver::refresh_bunching`]). The effect is a few per cent of equity, so a range 0.2 % off moves
@@ -1756,7 +1774,7 @@ fn combine_for_other_player(children: &[&HandEvs], rest_first: bool, check: Outw
             let negative = weight[h] < -BROKEN || first.weight[h] < -BROKEN;
             let broken = match check {
                 Outweigh::Strict => excess > 1e-9 || negative,
-                Outweigh::Loose(fraction) => excess > 1e-9 + fraction * first.weight[h].abs() || negative,
+                Outweigh::Loose(fraction) => excess > BUNCHING_SLACK + fraction * first.weight[h].abs() || negative,
                 Outweigh::Off => false,
             };
             ensure!(!broken, "{path}: children outweigh the node: {} > {}", weight[h], first.weight[h]);
@@ -1776,27 +1794,30 @@ fn combine_for_other_player(children: &[&HandEvs], rest_first: bool, check: Outw
     Ok(HandEvs { ev, weight, kind: first.kind })
 }
 
-/// `qY.a(qW[])`.
-/// `check`: as [`combine_for_other_player`]'s, on the totals (strict: 1e-5 absolute). With the bunching effect a
-/// two-way showdown's total is its joint weight under the folders' conditioning, which need not add up with its
-/// siblings' exactly either.
-fn combine_totals(children: &[WeightedEv], rest_first: bool, check: Outweigh) -> Result<WeightedEv, String> {
-    let first = children[0];
+/// The sum of the children's values by weight, and of their weights.
+fn sum_totals(children: &[WeightedEv]) -> (f64, f64) {
     let (mut sum, mut weight) = (0.0, 0.0);
-    for child in &children[usize::from(rest_first)..] {
+    for child in children {
         if child.weight > EPS && !child.ev.is_nan() {
             sum += child.ev * child.weight;
             weight += child.weight;
         }
     }
-    if !rest_first {
-        return Ok(if weight > EPS { WeightedEv { ev: sum / weight, weight } } else { WeightedEv::NONE });
-    }
+    (sum, weight)
+}
+
+/// `qY.a(qW[])`.
+/// `check`: as [`combine_for_other_player`]'s, on the totals (strict: 1e-5 absolute; loose: [`BUNCHING_SLACK_TOTAL`]). With the bunching effect a
+/// two-way showdown's total is its joint weight under the folders' conditioning, which need not add up with its
+/// siblings' exactly either.
+fn combine_totals(children: &[WeightedEv], check: Outweigh) -> Result<WeightedEv, String> {
+    let first = children[0];
+    let (mut sum, mut weight) = sum_totals(&children[1..]);
     let excess = weight - first.weight;
     if excess > 0.0 {
         let allowed = match check {
             Outweigh::Strict => 1e-5,
-            Outweigh::Loose(fraction) => 1e-5 + fraction * first.weight.abs(),
+            Outweigh::Loose(fraction) => BUNCHING_SLACK_TOTAL + fraction * first.weight.abs(),
             Outweigh::Off => f64::INFINITY,
         };
         ensure!(
@@ -2387,7 +2408,7 @@ impl Solver {
             NodeKind::Decision(d) => {
                 let children: Result<Vec<WeightedEv>, String> =
                     d.children.iter().map(|&c| self.total_ev(c, player)).collect();
-                combine_totals(&children?, d.rest_first, Outweigh::of(self.bunching))
+                d.combine_totals(&children?, Outweigh::of(self.bunching))
             }
         }
     }
@@ -2405,7 +2426,7 @@ impl Solver {
             NodeKind::Decision(d) => {
                 let children: Result<Vec<WeightedEv>, String> =
                     d.children.iter().map(|&c| self.best_response_ev(c, player)).collect();
-                combine_totals(&children?, d.rest_first, Outweigh::of(self.bunching))
+                d.combine_totals(&children?, Outweigh::of(self.bunching))
             }
         }
     }
@@ -2845,7 +2866,7 @@ fn build(
             // HRC has no end node for these either.
             _ => {
                 return Err(format!(
-                    "{}: a hand ending with {} players left after {} put chips in is not supported",
+                    "{}: a hand ending with {} players left after {} put chips in is not supported; the Monte Carlo engine plays it",
                     format_path(&path),
                     unfolded.len(),
                     acted.len()

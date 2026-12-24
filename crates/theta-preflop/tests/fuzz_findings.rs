@@ -155,3 +155,27 @@ fn a_long_solve_survives_rounding() {
     s.iterate(3_000).unwrap();
     assert!((s.ev(0).unwrap() + s.ev(1).unwrap() - 1_100.01).abs() < 1e-6);
 }
+
+/// Found by the review: with raise sizes and the bunching effect (both defaults of ordinary use) the solve was given up at a
+/// node reached once in 100,000 hands ("children outweigh the node: 0.0000051 > 0.0000034"), as 18 of 240 random raise trees
+/// were. Five players, 18 to 51bb, a big blind ante of 1bb, blind first.
+#[test]
+fn rare_nodes_with_the_bunching_effect_do_not_end_the_solve() {
+    use theta_preflop::betting::AnteType;
+    use theta_preflop::bunching::Bunching;
+    use theta_preflop::tree::Sizings;
+    let mut setup = hand(&[30.0, 18.0, 51.0, 24.0, 39.0]);
+    (setup.ante, setup.ante_type) = (BB, AnteType::BigBlindBlindFirst);
+    let rules = TreeRules::Simple(SimpleRules {
+        sizes: ["2.2bb", "3x"].iter().map(|x| Some(Sizings::parse(x).unwrap())).collect(),
+        flats: vec![1, 1],
+        sb_complete: true,
+        ..Default::default()
+    });
+    let model = EquityModel::ChipEv { rake: None };
+    let mut s = Solver::with_rules(setup, model, 2, AlgorithmKind::FictitiousPlay, &rules, CheckRules::app(false)).unwrap();
+    s.set_bunching(Bunching::Folded).unwrap();
+    s.iterate(40).unwrap();
+    let sum: f64 = (0..5).map(|p| s.ev(p).unwrap()).sum();
+    assert!((sum - 16_200.0).abs() < 1.0, "{sum}");
+}
