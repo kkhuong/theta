@@ -1481,4 +1481,14 @@ regrets rounded at random (`THETA_STOCHASTIC_ROUNDING=1`, not the default) and i
 did this in every storage. Later the same day the CPU took it over for every storage: separable bunching weights part f32 twins
 often, and without bunching or with marginal weights they part rarely, with the same result (`Game::reads_through_twins`;
 `results/2way_bunching_baseline_2026-12-24`; `tests/suit_twins_2way.rs` and `tests/bunching_baseline_2way.rs` judge the storages
-on the full tree). A compact save made before, or one with separable bunching, may understate its exploitability: solve it again.
+on the full tree).
+
+**Measuring does not rely on the tie** (2-way, results/suit_check_2026-12-24). A walk that measures (exploitability, best
+responses, EVs, node EVs) compares the opponent's reach with itself under the swap at every deal that leaves cards out
+(`twins::left_out`). Equal to the bit: the twin's row is read, as before. Different: the left-out card is walked on its
+own, so the number is the one the strategy has with every suit written out, whoever wrote it: a solve, a GPU after its
+read-back, an old file. A compact save made before the tie, or one with separable bunching, now opens with its true
+exploitability (solve it again to improve it). `Game::left_out_walks` counts such cards: more after a check than before it
+means matching hands were played differently. The swap tables, the cards of every deal and the bunching weights of twin
+boards are checked when a game is built, before a file goes into it and when bunching is set (`Game::verify_twins`); a
+mismatch is an error. Not measured this way yet: "trust the read", WHY's batched pieces, and 3-way pots.

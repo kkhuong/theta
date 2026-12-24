@@ -51,3 +51,76 @@ swap at every deal, and where they differ it walks the left-out card on its own.
 4. A slower solve. Timed below.
 5. A changed answer where twins are equal. Test: same bits before and after on every spot of `examples/twins_check.rs`.
 6. `verify` refuses a game that worked. Test: the whole suite; it runs at every build.
+
+## What was built
+
+- `crates/theta-postflop/src/twins.rs`, for any number of players: `left_out` (the comparison and the second walk), `swaps` and `deal`
+  (the tables). `chance_sum` and `chance_rows_sum` take the rows of the cards walked on their own; a solving walk passes none.
+- `measure.rs`: the f64 measuring walks, moved out of `solver.rs` (its 3,000-line limit), with `verify_twins` and `left_out_walks`.
+- `Game::verify_twins` at the end of every build, before a file goes into a game (`save::install`) and in `set_bunching` (an error leaves
+  the game as it was, but for dead-card rivers built one by one). Bunching: `GameBunching::twins_alike`.
+- `Game::left_out_walks()`: how many left-out cards the measuring walks valued on their own, all told. A caller reads it before and after a check.
+- 16-bit rows (`Orbits::round_alike`): twins whose numbers were equal get equal codes when a solved game is rounded to 16 bits outside
+  an iteration (`set_compression`, an f32 file opened in 16 bits). Without it a tied Ks7s2c4c game walked 78 left-out cards after
+  `set_compression`, for rounding alone.
+
+Different from the audit: `river::br_walk` needs nothing (no card comes after a river); the result is not swapped back in a step of its own,
+because the sum over the left-out cards already reads a row in the twin's frame through the swap; the count is per game, not per call; WHY's and
+the trusted read's plain `br_walk` calls got the check for free.
+
+**A fault found on the way** (older, not about twins): a `compact_avg` **flop** written out on the full tree (`expand_isomorphic`: a
+nodelock that tells suits apart, UPI) lost the strategy sums of its left-out turn cards, which then played their last iterate: 21.59 % of
+the pot became 22.15 % on a short Ks7s2c test solve with twins tied. Fixed in `fast::copy_framed`; the test
+`compact_sums_survive_isomorphic_expansion` now has a flop.
+
+## The proof
+
+Tests: `src/twins_tests.rs` (they switch the tie off or set twins apart by hand, which no public call can do). "True" is the same strategy on the
+tree with every suit written out. No ante (the pot is the dead money).
+
+**Solves whose tie is switched off**, nothing else touched. AsTs6d3d, AA,AKs,AQs on both sides, pot 10, 50 behind, chip EV, 2,500 iterations
+(f32 and 16-bit: DCFR; the others DCFR+), % of the pot:
+
+| Storage | Read from the twin (before) | The new walk | Every suit written out |
+|---|---|---|---|
+| f32 | 0.2767 | 3.5526 | 3.5526 |
+| 16-bit | 0.0081 | 0.0103 | 0.0103 |
+| low memory | 1.1548 | 5.3538 | 5.3538 |
+| compact | 1.1150 | 5.6408 | 5.6408 |
+| compact_avg | 0.3285 | 5.5198 | 5.5198 |
+
+**Twins set apart by hand**: 5 turns (two-tone, monotone, paired, two double pairs of suits; with dead-card rivers) x 5 storages x chips, rake,
+ICM, marginal, separable and exact bunching, a nodelock, and 7 flops. Compared: the gain, each player's gain, EVs, every hand's EV, best responses at
+a node and below a left-out card, by the f32 and the f64 walks. Largest difference allowed: 0.002 % of the pot. All pass. With the old read 6 of
+the 12 tests fail (`raw/old_read_vs_true.tsv` has every spot's two numbers).
+
+Also: a file whose twins differ opens with its true number in every storage; 1, 3 and 4 threads give the same bits; eight wrong tables, a dead card
+somebody holds, and one flipped bit in the bunching weights of a twin board (each method) are refused.
+
+## What the multiway step needs
+
+`twins.rs` takes lists: the reach of every opponent, a swap table per opponent and suit pair, the left-out cards. The twin stands only while
+**every** opponent equals himself under the swap (`every_opponent_is_asked` runs it with four). For `multiway/`, 3 to 9 players:
+
+1. `ChanceNode::iso` holds `(card, rep, swap)`: map it to `tree::Mirror`. The walks pass all reaches, the valued player's own too: leave that one out.
+2. Route `values`, `values_both` and `install_br` (`multiway/solver.rs`); `chance_sum` and `chance_sum_rows` take `Own` rows as the 2-way sums do. The river
+   code (`multiway/river.rs`, its `chance_sum_rows` too) passes none while it solves.
+3. Swap tables there hold `u32::MAX` for a hand that cannot be dealt after the swap: `left_out` already reads that as "must have no reach". `twins::swaps`
+   refuses it, so give it `None` for a swap the ranges do not allow (there: an empty table), and the hands as card pairs (there: combo numbers).
+4. `verify`: one `Seat` per player, `twins::deal` with the cards held by any seat. The bunching weights are per player and board
+   (`rb`, one `q` per player): compare them as `BoardWeights::Marginal` is compared here, over all players.
+5. With more than two players a gain is one number per player, and the best response of each needs its own walk: the cost of a parted check
+   grows with players x left-out cards, at most a full-tree check each.
+6. The tie copies the first twin there (`Twins::tie`) and takes the mean here: either is fine for the check, which only asks for equal bits.
+7. The 3-way GPU measures on the device through twins during the solve; its final figure must come from the CPU walk.
+
+## Not covered yet
+
+- "Trust the read" (`hero_values`, `villain_values`), WHY's batched walk, 3-way (audit steps 4 and 5).
+- The sentence "Matching hands played differently; accuracy measured with every suit written out": the count is there (`left_out_walks`), the
+  sentence is not. `accuracy_warning` means "unstable" to its readers (the app's badge, `mode.rs`, the text answer), so it needs a second kind there.
+- A nodelock whose twins differ by up to 1e-5 is still accepted on a reduced tree: it is now measured as it is, with the slower check each time. Tying
+  such a lock when it is set (audit step 7) would avoid that.
+- A 16-bit warm start and `restart_keeping` round outside an iteration: a check before the next iteration walks the left-out cards. No shipped caller
+  checks there.
+- Metal continuing a *reduced* 16-bit game rounds by hand index and does not tie the stored rows (audit A6): its checks are now true and slower.

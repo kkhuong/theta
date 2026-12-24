@@ -54,6 +54,10 @@ impl Game {
             cfg, t, root, rake_fraction, rake_cap, payoff, rake_folds, trust, kernel, last_iterate, compact_sums,
             // How the tree is held, not what it is.
             reduced: _, stamp: _, parked: _,
+            // What the walks found, not the problem.
+            apart: _,
+            #[cfg(test)]
+            untied: _,
             // `state_fingerprint`.
             iteration: _, restarts: _, restart_pending: _, averaging: _,
         } = self;

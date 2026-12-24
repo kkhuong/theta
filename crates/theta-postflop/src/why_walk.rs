@@ -21,7 +21,7 @@
 
 use rayon::prelude::*;
 
-use super::{chance_sum_into, iso_reps, Buf, Buf64, Pay};
+use super::{chance_sum_into, iso_reps, Buf, Buf64, Own, Pay};
 use crate::solver::Tables;
 use crate::tree::Node;
 
@@ -207,7 +207,7 @@ pub(crate) fn walk(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f
                     col.fill(0.0);
                     continue;
                 }
-                chance_sum_into(g, trav, |i| &rows[(i * k + c) * n..(i * k + c + 1) * n], nc, reps.as_deref(), &ch.mirrors, &mut sum);
+                chance_sum_into(g, trav, |i| &rows[(i * k + c) * n..(i * k + c + 1) * n], nc, reps.as_deref(), &ch.mirrors, &Own::NONE, &mut sum);
                 for (o, s) in col.iter_mut().zip(&sum) {
                     *o = (s * ch.weight) as f32;
                 }

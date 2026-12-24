@@ -864,7 +864,11 @@ mod tests {
                                     walk_k_nodes(&g.t, &mut g.root, None, trav, rt, ro, k, pay, out)
                                 }),
                             }
-                            let br = if phases { br_walk } else { br_nodes };
+                            let nodes = |g: &Tables, n: &Node, t, r: &[f32], p: Pay<'_>, avg, out: &mut [f32]| {
+                                let how = super::super::Measure { avg, apart: &Default::default() };
+                                br_nodes(g, n, t, r, p, how, out)
+                            };
+                            let br: &dyn Fn(&Tables, &Node, usize, &[f32], Pay<'_>, bool, &mut [f32]) = if phases { &br_walk } else { &nodes };
                             let mut more = vec![];
                             for avg in [false, true] {
                                 let mut v = vec![3.0f32; n];
@@ -956,7 +960,7 @@ mod tests {
                 let (rt, ro) = (&g.t.weights[trav], &g.t.weights[1 - trav]);
                 super::super::walk_nodes(&g.t, &mut g.root, trav, rt, ro, d, pay, out);
                 let mut br = vec![3.0f32; n];
-                super::super::br_nodes(&g.t, &g.root, trav, ro, pay, false, &mut br);
+                super::super::br_nodes(&g.t, &g.root, trav, ro, pay, super::super::Measure { avg: false, apart: &Default::default() }, &mut br);
                 bits(&br)
             };
             SCRATCH.set(None);

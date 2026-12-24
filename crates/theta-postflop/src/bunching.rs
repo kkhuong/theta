@@ -40,6 +40,27 @@ impl GameBunching {
         self.boards.get(&board).expect("bunching weights for every board of the game")
     }
 
+    /// Whether the swaps a tree uses (`sym`, on the starting board `root`) take the weights of every board to those of its twin, bit
+    /// for bit: a left-out card's terminals are valued with its twin's board.
+    pub(crate) fn twins_alike(&self, root: &[Card], sym: &[bool; 6], seats: &[crate::twins::Seat<'_>; 2]) -> Result<(), String> {
+        use crate::tree::{swap_suits, SUIT_PAIRS};
+        let to = |mask: u64, pair| (0..NUM_CARDS as Card).filter(|&c| mask >> c & 1 == 1).fold(0u64, |m, c| m | 1 << swap_suits(c, pair));
+        let boards: Vec<(&u64, &BoardWeights)> = self.boards.iter().collect();
+        (0..6).filter(|&k| sym[k]).try_for_each(|k| {
+            let swaps: [&[u32]; 2] = [0, 1].map(|p| seats[p].swaps[k].as_deref().expect("checked by twins::swaps"));
+            boards.par_iter().try_for_each(|&(&bm, w)| {
+                let twin = to(bm, SUIT_PAIRS[k]);
+                if twin < bm || self.boards.get(&twin).is_some_and(|v| w.same_swapped(v, SUIT_PAIRS[k], swaps)) {
+                    return Ok(());
+                }
+                Err(format!(
+                    "suit twins: the bunching weights of a board below {} differ from its twin's in another suit",
+                    root.iter().map(|&c| crate::cards::card_str(c)).collect::<String>()
+                ))
+            })
+        })
+    }
+
     /// Bytes held by the per-board weights.
     pub fn memory_bytes(&self) -> u64 {
         self.boards
@@ -336,6 +357,40 @@ pub(crate) fn fold_into(
 }
 
 impl BoardWeights {
+    /// Whether `other` holds these weights with the suits of `pair` swapped (`swaps`: each player's hands), to the bit.
+    fn same_swapped(&self, other: &BoardWeights, pair: (u8, u8), swaps: [&[u32]; 2]) -> bool {
+        let rows = |a: &[f32], b: &[f32], q: &[u32]| a.len() == b.len() && a.iter().zip(q).all(|(x, &h)| x.to_bits() == b[h as usize].to_bits());
+        let hands = |a: &[Vec<f32>; 2], b: &[Vec<f32>; 2]| (0..2).all(|p| rows(&a[p], &b[p], swaps[p]));
+        match (self, other) {
+            (BoardWeights::Marginal { rb, q }, BoardWeights::Marginal { rb: rb2, q: q2 }) => rb.to_bits() == rb2.to_bits() && hands(q, q2),
+            (BoardWeights::Separable { rb, q, k }, BoardWeights::Separable { rb: rb2, q: q2, k: k2 }) => {
+                let to: [usize; NUM_CARDS] = std::array::from_fn(|c| crate::tree::swap_suits(c as Card, pair) as usize);
+                rb.to_bits() == rb2.to_bits()
+                    && hands(q, q2)
+                    && k.chunks_exact(NUM_CARDS).zip(&to).all(|(row, &y)| {
+                        let twin = &k2[y * NUM_CARDS..(y + 1) * NUM_CARDS];
+                        row.iter().zip(&to).all(|(x, &z)| x.to_bits() == twin[z].to_bits())
+                    })
+            }
+            (BoardWeights::Exact { m }, BoardWeights::Exact { m: m2 }) => {
+                let n1 = swaps[1].len();
+                m.len() == m2.len() && m.chunks_exact(n1).zip(swaps[0]).all(|(row, &h)| rows(row, &m2[h as usize * n1..(h as usize + 1) * n1], swaps[1]))
+            }
+            (BoardWeights::ExactRiver { ord, m, .. }, BoardWeights::ExactRiver { ord: ord2, m: m2, .. }) => {
+                // The hands by strength: where each hand's twin stands in the other board's order.
+                let at: [Option<Vec<u32>>; 2] = [0, 1].map(|p| {
+                    let mut place = vec![u32::MAX; swaps[p].len()];
+                    ord2[p].iter().enumerate().for_each(|(i, &h)| place[h as usize] = i as u32);
+                    let to: Vec<u32> = ord[p].iter().map(|&h| place[swaps[p][h as usize] as usize]).collect();
+                    (ord[p].len() == ord2[p].len() && !to.contains(&u32::MAX)).then_some(to)
+                });
+                let ([Some(rows_to), Some(cols_to)], n1) = (&at, ord[1].len()) else { return false };
+                n1 == 0 || m.chunks_exact(n1).zip(rows_to).all(|(row, &i)| rows(row, &m2[i as usize * n1..(i as usize + 1) * n1], cols_to))
+            }
+            _ => false,
+        }
+    }
+
     /// `Marginal` weights: `(rho(B), q)`.
     pub(crate) fn marginal(&self) -> Option<(f64, &[Vec<f32>; 2])> {
         match self {

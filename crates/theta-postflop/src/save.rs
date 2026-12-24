@@ -626,7 +626,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
 }
 
 /// One saved decision into a node's own rows (its arenas), so a loaded game keeps the built layout.
-fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision) {
+fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision, twins: &mut Option<crate::solver::Orbits>) {
     a.locked = d.locked;
     a.set_strategy_lock(d.lock.take());
     // A decision without sums (low memory, the compact storage's rows; unparked by `install`) answers with the regret
@@ -667,28 +667,34 @@ fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision) {
             let (mut r, mut s) = (vec![0f32; r.len()], vec![0f32; s.len()]);
             pk.load_regrets(&mut r);
             pk.load_strat(&mut s);
-            store_numbers(a, &r, &s);
+            store_numbers(a, &r, &s, twins);
         }
         // An f32 record into 16-bit rows: the regrets encoded, and as the sums the average strategy (each hand's row
         // sums to 1), since 16 bits of the row's largest raw sum lose the hands of small reach.
-        (Some(r), Some(_), _) if sixteen => store_numbers(a, &r, &d.strategy),
-        (Some(r), Some(s), _) => store_numbers(a, &r, &s),
+        (Some(r), Some(_), _) if sixteen => store_numbers(a, &r, &d.strategy, twins),
+        (Some(r), Some(s), _) => store_numbers(a, &r, &s, twins),
         _ => {
             // 16-bit strategies: the average strategy as sums, no regrets.
             let zeros = vec![0f32; d.strategy.len()];
-            store_numbers(a, &zeros, &d.strategy);
+            store_numbers(a, &zeros, &d.strategy, twins);
         }
     }
 }
 
 /// Regrets and sums into a decision with sums, in its storage.
-fn store_numbers(a: &mut crate::tree::ActionNode, r: &[f32], s: &[f32]) {
+fn store_numbers(a: &mut crate::tree::ActionNode, r: &[f32], s: &[f32], twins: &mut Option<crate::solver::Orbits>) {
+    let (player, board) = (a.player, a.board);
     match a.packed.as_deref_mut() {
         None => {
             a.regrets.assign(r);
             a.strat_sum.assign(s);
         }
-        Some(pk) => pk.store(r, s),
+        Some(pk) => {
+            pk.store(r, s);
+            if let Some(t) = twins.as_mut().filter(|_| !pk.is_fp8()) {
+                t.round_alike(player, &board, pk, r, s);
+            }
+        }
     }
 }
 
@@ -698,6 +704,8 @@ fn store_numbers(a: &mut crate::tree::ActionNode, r: &[f32], s: &[f32]) {
 /// the compact storage's 8-bit rows cannot hold a file of average strategies.
 pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
     let index = Index::read(r)?;
+    // The file's rows are read through this game's suit swaps from now on.
+    game.verify_twins()?;
     // A parked low-memory game keeps its regrets in `strat_sum`: back where `install_one` looks for them.
     game.unpark_last_iterate();
     if index.meta["isomorphic"].as_bool() != Some(game.is_isomorphic()) {
@@ -755,6 +763,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     let mut pending: std::collections::VecDeque<Decision> = Default::default();
     let mut next_batch = 0usize;
     let mut failed: Option<String> = None;
+    let mut twins = game.orbits();
     for_each_decision(game, &mut |a| {
         if failed.is_some() {
             return;
@@ -770,7 +779,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
             next_batch += 1;
         }
         let d = pending.pop_front().expect("as many decisions as checked");
-        install_one(a, d);
+        install_one(a, d, &mut twins);
     });
     if let Some(e) = failed {
         return Err(e);

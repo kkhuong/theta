@@ -277,11 +277,11 @@ impl Game {
         for child in &a.children {
             let mut out = vec![0.0f32; n];
             match &v.perm {
-                None => fast::br_walk(&self.t, child, player, opp, pay, false, &mut out),
+                None => fast::br_walk(&self.t, child, player, opp, pay, self.measure(false), &mut out),
                 Some(q) => {
                     let o = super::permute_in(opp, &q[1 - player]);
                     let mut w = vec![0.0f32; n];
-                    fast::br_walk(&self.t, child, player, &o, pay, false, &mut w);
+                    fast::br_walk(&self.t, child, player, &o, pay, self.measure(false), &mut w);
                     for (h, x) in out.iter_mut().enumerate() {
                         *x = w[q[player][h] as usize];
                     }

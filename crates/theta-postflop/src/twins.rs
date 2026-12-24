@@ -1,0 +1,162 @@
+//! Suit twins, checked by whoever reads through them (results/suit_check_2026-12-24).
+//!
+//! A suit-reduced tree leaves a turn or river card out when another card's subtree is the same with two suits swapped, and
+//! reads its values from there. Two things must hold, and this module holds both checks:
+//!
+//! - **The tables** ([`swaps`], [`deal`]): the swaps, the cards dealt and the cards left out fit each other. Checked once,
+//!   when a game is built, a file goes into it, or bunching weights change.
+//! - **The players** ([`left_out`]): the row of a twin stands for the left-out card only while every opponent comes to the deal
+//!   the same way with both hands of each pair of twins. A measuring walk compares and, where they part, walks the left-out card
+//!   on its own, so a gain is the one the strategy has with every suit written out, whoever wrote the strategy.
+//!
+//! Nothing here knows how many players there are: reaches, hands and swap tables come as lists, one entry per seat.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use rayon::prelude::*;
+
+use crate::cards::{card_str, Card};
+use crate::tree::{board_pairs, live_pairs, pair_suits, swap_suits, Mirror, IDENTITY_PAIR};
+
+/// The left-out cards of one deal that were walked on their own: entry `i` is the row of left-out card `i`, in its twin's
+/// frame (the hands still swapped, as the twin's own row is), or nothing where the twin's row stands for it.
+pub(crate) struct Own<R>(Vec<Option<R>>);
+
+impl<R> Own<R> {
+    /// Every twin's row stands (also what a solving walk says: it does not ask, its rows are tied).
+    pub(crate) const NONE: Own<R> = Own(Vec::new());
+
+    pub(crate) fn row(&self, i: usize) -> Option<&R> {
+        self.0.get(i).and_then(Option::as_ref)
+    }
+}
+
+/// Whether `reach` is the same, bit for bit, with its hands swapped (`swap[h]`: the twin of hand `h`; past the list: a hand
+/// that cannot be dealt, which must have no reach).
+fn same_under(reach: &[f32], swap: &[u32]) -> bool {
+    let twin = |q: u32| reach.get(q as usize).map_or(0, |r| r.to_bits());
+    reach.len() == swap.len()
+        && reach.chunks(64).zip(swap.chunks(64)).all(|(r, q)| r.iter().zip(q).fold(0, |d, (r, &q)| d | (r.to_bits() ^ twin(q))) == 0)
+}
+
+/// Asks, at a deal of a measuring walk, for which left-out cards the twin's row stands.
+///
+/// `opponents`: the reach of every player but the one being valued; `swap(i, pair)`: the swap table of the `i`-th of them.
+/// `left`: the cards left out (`Mirror::rep` names the twin). Where all opponents equal themselves under a card's swap the twin's row
+/// stands. Else `walk(card, reaches)` values the twin's subtree with every opponent's hands swapped, which is the left-out
+/// card's own subtree in the twin's frame, and `apart` counts the card. Rows come back in the order of `left`, so a sum over
+/// them does not depend on the threads.
+pub(crate) fn left_out<'a, R: Send>(
+    opponents: &[&[f32]],
+    swap: impl Fn(usize, u8) -> &'a [u32] + Sync,
+    left: impl Iterator<Item = Mirror> + Clone,
+    apart: &AtomicU64,
+    walk: impl Fn(Mirror, &[Vec<f32>]) -> R + Sync,
+) -> Own<R> {
+    // A bit per swap: asked once per deal. A dead-card river (`IDENTITY_PAIR`) swaps nothing.
+    let (mut asked, mut parted) = (1u8 << IDENTITY_PAIR, 0u8);
+    for m in left.clone() {
+        let bit = 1u8 << m.pair;
+        if asked & bit == 0 {
+            asked |= bit;
+            if !opponents.iter().enumerate().all(|(i, r)| same_under(r, swap(i, m.pair))) {
+                parted |= bit;
+            }
+        }
+    }
+    if parted == 0 {
+        return Own::NONE;
+    }
+    let left: Vec<Mirror> = left.collect();
+    let own = |&m: &Mirror| {
+        (parted & 1 << m.pair != 0).then(|| {
+            apart.fetch_add(1, Ordering::Relaxed);
+            let swapped: Vec<Vec<f32>> = opponents
+                .iter()
+                .enumerate()
+                .map(|(i, r)| swap(i, m.pair).iter().map(|&q| r.get(q as usize).copied().unwrap_or(0.0)).collect())
+                .collect();
+            walk(m, &swapped)
+        })
+    };
+    Own(left.par_iter().map(own).collect())
+}
+
+/// One seat's hands as the walks use them.
+pub(crate) struct Seat<'a> {
+    pub hands: &'a [(Card, Card)],
+    pub weights: &'a [f32],
+    /// Per suit pair (`tree::SUIT_PAIRS`, then the identity) the swap table, or `None` where the range does not allow it.
+    pub swaps: &'a [Option<Vec<u32>>],
+}
+
+/// The swap tables of every seat: each its own inverse, taking every hand to the hand with the two suits swapped, of the same
+/// weight; and every swap the tree uses (`sym`) there for every seat and leaving the starting board as it is.
+pub(crate) fn swaps(board: &[Card], sym: &[bool; 6], seats: &[Seat<'_>]) -> Result<(), String> {
+    let name = |pair: usize| {
+        let (a, b) = pair_suits(pair as u8);
+        let s = |x: u8| char::from(b"cdhs"[x as usize]);
+        format!("{}/{}", s(a), s(b))
+    };
+    if board_pairs(board, sym) != *sym {
+        return Err("suit twins: the tree swaps two suits that hold different ranks on the starting board".into());
+    }
+    for (seat, s) in seats.iter().enumerate() {
+        for (pair, table) in s.swaps.iter().enumerate() {
+            let Some(q) = table else {
+                if sym.get(pair) == Some(&true) {
+                    return Err(format!("suit twins: the tree swaps {}, and player {}'s range has no table for it", name(pair), seat + 1));
+                }
+                continue;
+            };
+            let of = pair_suits(pair as u8);
+            let fits = q.len() == s.hands.len()
+                && q.iter().enumerate().all(|(h, &t)| {
+                    let (a, b) = s.hands[h];
+                    let (x, y) = (swap_suits(a, of), swap_suits(b, of));
+                    s.hands.get(t as usize).is_some_and(|&u| u == (x, y) || u == (y, x))
+                        && q[t as usize] as usize == h
+                        && s.weights[t as usize].to_bits() == s.weights[h].to_bits()
+                });
+            if !fits {
+                return Err(format!("suit twins: player {}'s hands do not swap {} one for one", seat + 1, name(pair)));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// One deal: every card off the board comes exactly once, built (`cards`) or left out (`left`), and each card left out is the
+/// image of its twin under a swap that still holds after the cards dealt since the starting board (`board[root..]`), or a dead-card
+/// river: the twin's rank, in a suit that cannot flush, held by nobody (`held`: the cards some hand of some seat has).
+pub(crate) fn deal(board: &[Card], root: usize, cards: &[Card], left: &[Mirror], sym: &[bool; 6], held: u64) -> Result<(), String> {
+    let on = || board.iter().map(|&c| card_str(c)).collect::<String>();
+    let mut seen = board.iter().fold(0u64, |m, &c| m | 1 << c);
+    for c in cards.iter().copied().chain(left.iter().map(|m| m.card)) {
+        if c >= 52 || seen & 1 << c != 0 {
+            return Err(format!("suit twins: a deal on {} gives a card twice", on()));
+        }
+        seen |= 1 << c;
+    }
+    if seen != (1 << 52) - 1 {
+        return Err(format!("suit twins: a deal on {} never gives the {}", on(), card_str(seen.trailing_ones() as Card)));
+    }
+    if left.is_empty() {
+        return Ok(());
+    }
+    let live = live_pairs(&board[root..], sym);
+    let dry = |c: Card| held & 1 << c == 0 && board.iter().filter(|&&b| b & 3 == c & 3).count() <= 1;
+    for m in left {
+        let fits = cards.get(m.rep).is_some_and(|&twin| {
+            if m.pair == IDENTITY_PAIR {
+                board.len() == 4 && twin >> 2 == m.card >> 2 && dry(twin) && dry(m.card)
+            } else {
+                live.get(m.pair as usize) == Some(&true) && swap_suits(m.card, pair_suits(m.pair)) == twin
+            }
+        });
+        if !fits {
+            return Err(format!("suit twins: on {} the {} is read from a card that does not play like it", on(), card_str(m.card)));
+        }
+    }
+    Ok(())
+}

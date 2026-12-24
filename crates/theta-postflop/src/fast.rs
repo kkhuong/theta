@@ -56,6 +56,7 @@ use sweep::showdown_into_checked as showdown_into;
 use crate::payoff::TerminalTable;
 use crate::cards::Card;
 use crate::tree::{Mirror, Node, Showdown};
+use crate::twins::{left_out, Own};
 
 /// Size classes of the scratch pools: class `c` holds vectors of `2^(c-1) + 1 ..= 2^c` entries (class 0: 0 or 1).
 const CLASSES: usize = usize::BITS as usize + 1;
@@ -363,7 +364,7 @@ fn walk_nodes(
                     row[h as usize] = 0.0;
                 }
             });
-            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
+            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors, &Own::NONE);
             let w = ch.weight;
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * w) as f32;
@@ -579,18 +580,28 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
     }
 }
 
+/// What a measuring walk (`br_walk`) values, and what it found.
+#[derive(Clone, Copy)]
+pub(super) struct Measure<'a> {
+    /// The average strategy of the traverser, or (`false`) his best response.
+    pub avg: bool,
+    /// Counts the left-out cards walked on their own (`twins::left_out`).
+    pub apart: &'a std::sync::atomic::AtomicU64,
+}
+
 /// Best-response values of `trav` against the opponent's average strategy (`Mode::BestResponse`
-/// of `values`, in f32 with this file's terminals and parallel split).
+/// of `values`, in f32 with this file's terminals and parallel split). Exact on a reduced tree whether or not suit
+/// twins play alike (`twins::left_out`).
 /// River subtrees go through `river::br_walk` (the same bits).
-pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, avg: bool, out: &mut [f32]) {
+pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, how: Measure<'_>, out: &mut [f32]) {
     if river_in_phases(g, node) && !no_reach(reach_o) && river::fits(node) {
-        return river::br_walk(g, node, trav, reach_o, pay, avg, out);
+        return river::br_walk(g, node, trav, reach_o, pay, how.avg, out);
     }
-    br_nodes(g, node, trav, reach_o, pay, avg, out)
+    br_nodes(g, node, trav, reach_o, pay, how, out)
 }
 
 /// `br_walk` at one node (as `walk_nodes`).
-fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, avg: bool, out: &mut [f32]) {
+fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, how: Measure<'_>, out: &mut [f32]) {
     // Anything but our own decision is worth 0 without opponent reach (our decisions still
     // discount their regrets).
     let pruned = !matches!(node, Node::Action(a) if a.player == trav);
@@ -621,10 +632,7 @@ fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>,
             let mut cfv = Buf::new(ch.cards.len() * n);
             let reps = iso_reps(g, &ch.board, &ch.cards);
             // Shared river subtrees as instances (`crate::rivers`), not built where the walk would not enter.
-            ch.par_children(cfv.chunks_mut(n).collect(), |i, c, child, row| {
-                if reps.as_ref().is_some_and(|r| r[i].is_some()) {
-                    return;
-                }
+            let one = |c: Card, child: crate::rivers::Child<'_>, reach_o: &[f32], row: &mut [f32]| {
                 let mut ro = Buf::copy_of(reach_o);
                 for &h in &g.card_hands[1 - trav][c as usize] {
                     ro[h as usize] = 0.0;
@@ -632,13 +640,25 @@ fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>,
                 if child.first_player() != Some(trav) && no_reach(&ro) {
                     row.fill(0.0);
                 } else {
-                    child.with(|child| br_walk(g, child, trav, &ro, pay.deal(c), avg, row));
+                    child.with(|child| br_walk(g, child, trav, &ro, pay.deal(c), how, row));
                 }
                 for &h in &g.card_hands[trav][c as usize] {
                     row[h as usize] = 0.0;
                 }
+            };
+            ch.par_children(cfv.chunks_mut(n).collect(), |i, c, child, row| {
+                if !reps.as_ref().is_some_and(|r| r[i].is_some()) {
+                    one(c, child, reach_o, row)
+                }
             });
-            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
+            // The left-out cards in `chance_sum`'s order: those the walk skips, then those not in the tree.
+            let skipped = reps.iter().flatten().zip(ch.cards.iter()).filter_map(|(r, &card)| r.map(|(rep, pair)| Mirror { card, rep, pair: pair as u8 }));
+            let own = left_out(&[reach_o], |_, k| opponent_swap(g, trav, k), skipped.chain(ch.mirrors.iter().copied()), how.apart, |m, r| {
+                let mut row = Buf::new(n);
+                one(ch.cards[m.rep], ch.child(m.rep), &r[0], &mut row);
+                row
+            });
+            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors, &own);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }
@@ -653,7 +673,7 @@ fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>,
                 let pair = fold_call(g, &a.children, trav);
                 let run = |(i, (row, child)): (usize, (&mut [f32], &Node))| {
                     if !pair.is_some_and(|(f, s)| i == f || i == s) {
-                        br_walk(g, child, trav, reach_o, pay, avg, row)
+                        br_walk(g, child, trav, reach_o, pay, how, row)
                     }
                 };
                 if par {
@@ -664,11 +684,11 @@ fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>,
                 if let Some(fs) = pair {
                     fold_call_rows(g, &a.children, fs, trav, reach_o, pay, &mut cfv, nt);
                 }
-                br_own(a, avg, &cfv, out);
+                br_own(a, how.avg, &cfv, out);
             } else {
                 let mut reach = Buf::new(a.actions.len() * n);
                 br_reach(a, n, reach_o, &mut reach);
-                let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| br_walk(g, child, trav, r, pay, avg, row);
+                let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| br_walk(g, child, trav, r, pay, how, row);
                 if par {
                     cfv.par_chunks_mut(nt).zip(a.children.par_iter().zip(reach.par_chunks(n))).for_each(run);
                 } else {
@@ -821,8 +841,14 @@ fn iso_reps(g: &Tables, board: &[Card], cards: &[Card]) -> Option<Vec<Option<(us
     reps.iter().any(|r| r.is_some()).then(|| reps.into_iter().map(|r| r.map(|(j, p)| (j, p as usize))).collect())
 }
 
+/// The swap table of `trav`'s opponent for a suit pair a reduced tree uses.
+pub(super) fn opponent_swap(g: &Tables, trav: usize, pair: u8) -> &[u32] {
+    g.suit_perm[1 - trav][pair as usize].as_ref().expect("mirror of an asymmetric range")
+}
+
 /// Sum of a chance node's child rows (f64), a skipped card taking its twin's row permuted, and
-/// each card left out of the tree (`mirrors`) its representative's row permuted.
+/// each card left out of the tree (`mirrors`) its representative's row permuted. `own`: the left-out cards (the skipped, then the
+/// mirrors) with rows of their own, permuted alike (`twins::left_out`; a solving walk has none).
 fn chance_sum(
     g: &Tables,
     trav: usize,
@@ -830,9 +856,10 @@ fn chance_sum(
     n: usize,
     reps: Option<&[Option<(usize, usize)>]>,
     mirrors: &[Mirror],
+    own: &Own<Buf>,
 ) -> Vec<f64> {
     let mut sum = vec![0.0f64; n];
-    chance_sum_into(g, trav, |i| &cfv[i * n..(i + 1) * n], cfv.len() / n, reps, mirrors, &mut sum);
+    chance_sum_into(g, trav, |i| &cfv[i * n..(i + 1) * n], cfv.len() / n, reps, mirrors, own, &mut sum);
     sum
 }
 
@@ -844,9 +871,11 @@ fn chance_sum_into<'r>(
     rows: usize,
     reps: Option<&[Option<(usize, usize)>]>,
     mirrors: &[Mirror],
+    own: &Own<Buf>,
     sum: &mut [f64],
 ) {
     sum.fill(0.0);
+    let mut left = 0;
     for i in 0..rows {
         match reps.and_then(|r| r[i]) {
             None => {
@@ -855,7 +884,8 @@ fn chance_sum_into<'r>(
                 }
             }
             Some((j, pair)) => {
-                let twin = row(j);
+                let twin = own.row(left).map_or(row(j), |r| r);
+                left += 1;
                 let perm = g.suit_perm[trav][pair].as_ref().unwrap();
                 for (s, &q) in sum.iter_mut().zip(perm) {
                     *s += twin[q as usize] as f64;
@@ -863,8 +893,8 @@ fn chance_sum_into<'r>(
             }
         }
     }
-    for m in mirrors {
-        let twin = row(m.rep);
+    for (i, m) in mirrors.iter().enumerate() {
+        let twin = own.row(left + i).map_or(row(m.rep), |r| r);
         let perm = g.suit_perm[trav][m.pair as usize].as_ref().expect("mirror of an asymmetric range");
         for (s, &q) in sum.iter_mut().zip(perm) {
             *s += twin[q as usize] as f64;
