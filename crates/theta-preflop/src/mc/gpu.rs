@@ -8,6 +8,8 @@ use rayon::prelude::*;
 
 /// Deals of a batch at most (`THETA_MC_GPU_BATCH`).
 const MAX_BATCH: u64 = 16_384;
+/// The largest batch `THETA_MC_GPU_BATCH` can ask for: the deals of one launch (65,535 groups of 64 threads).
+const BATCH_LIMIT: u64 = 65_535 * 64;
 /// Deals of the first batch: later ones grow with the deals already done (`done / 32`).
 const MIN_BATCH: u64 = 1024;
 
@@ -71,11 +73,20 @@ pub struct GpuRun {
 }
 
 pub fn max_batch() -> u64 {
-    std::env::var("THETA_MC_GPU_BATCH")
-        .ok()
+    batch_of(std::env::var("THETA_MC_GPU_BATCH").ok().as_deref())
+}
+
+/// [`max_batch`] for the variable's `value`.
+fn batch_of(value: Option<&str>) -> u64 {
+    value
         .and_then(|v| v.parse::<u64>().ok())
         .filter(|&b| b >= 64)
-        .unwrap_or(MAX_BATCH)
+        .map_or(MAX_BATCH, |b| b.min(BATCH_LIMIT))
+}
+
+/// Entries a log of `batch` deals can need, at most what the kernels' 32-bit word index reaches.
+fn log_limit(batch: u64, decisions: u64, stride: u64) -> u64 {
+    (batch * decisions).min(u64::from(u32::MAX) / stride)
 }
 
 impl McSolver {
@@ -519,7 +530,8 @@ impl McSolver {
             let t0 = std::time::Instant::now();
             let snap = self.gpu_snapshot(plan);
             run.snapshot_s += t0.elapsed().as_secs_f64();
-            let mut capacity = (batch * 16).min(batch * decisions).max(64);
+            let most = log_limit(batch, decisions, plan.stride() as u64);
+            let mut capacity = (batch * 16).min(most).max(64);
             let out = loop {
                 let launch = Launch {
                     key: [key as u32, (key >> 32) as u32],
@@ -539,9 +551,9 @@ impl McSolver {
                 };
                 if out.fault & g::FAULT_LOG != 0
                     && out.fault & !g::FAULT_LOG == 0
-                    && capacity < batch * decisions
+                    && capacity < most
                 {
-                    capacity = (capacity * 2).min(batch * decisions);
+                    capacity = (capacity * 2).min(most);
                     run.regrown += 1;
                     continue;
                 }
@@ -578,3 +590,29 @@ impl McSolver {
 
 #[cfg(test)]
 mod estimator_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A batch and its log stay inside the kernels' 32-bit counts whatever the variable and the tree say. (Until
+    /// 2026-12-24 a batch past 2^32 deals was cut to its low 32 bits, and a log past 2^32 words wrote over itself.)
+    #[test]
+    fn a_launch_fits_in_32_bits() {
+        assert_eq!(
+            (batch_of(None), batch_of(Some("63"))),
+            (MAX_BATCH, MAX_BATCH)
+        );
+        assert_eq!(batch_of(Some("4096")), 4096);
+        let batch = batch_of(Some("10000000000"));
+        assert_eq!(batch.div_ceil(64), 65_535, "one launch's groups");
+        for (decisions, stride) in [(6, 7), (100_000, 35)] {
+            let entries = log_limit(batch, decisions, stride);
+            assert!(
+                entries * stride <= u64::from(u32::MAX),
+                "{decisions} decisions"
+            );
+        }
+        assert_eq!(log_limit(1024, 6, 7), 6144);
+    }
+}
