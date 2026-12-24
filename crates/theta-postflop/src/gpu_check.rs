@@ -376,10 +376,11 @@ mod tests {
     /// then the last iterate's exploitability jumps for some tens of iterations and falls back, at a place one bit of
     /// rounding moves (KsKd5h, M3 Pro, 2026-12-24: Metal breadth-first 0.018 at 380 iterations, 0.271 at 400, 0.029 at
     /// 500, 0.010 at 800; without dead-card rivers the subtree kernel 0.523 at 450, 0.011 at 800). So
-    /// `Bar::LastIterate`'s limit on exploitability holds the median stop, which a passing jump leaves alone and a solve
-    /// that stays wrong does not. Its limits on EVs and frequencies hold at every stop. The better of the last two
-    /// stops is also below 1 % of the pot, so a solve that breaks only there fails. Not each stop: on 7c7dAh the CPU's own
-    /// last iterate jumps to as much as 13 % of the pot for 10 to 20 iterations, less than the distance between two stops.
+    /// `Bar::LastIterate`'s limits (exploitability, EVs, frequencies) hold the median stop, which a passing jump leaves
+    /// alone and a solve that stays wrong does not. The better of the last two stops keeps the limits on EVs and
+    /// frequencies too, and exploitability below 1 % of the pot, so a solve that breaks only there fails. Not each stop:
+    /// on 7c7dAh the CPU's own last iterate jumps for 10 to 30 iterations, less than the distance between two stops, to as
+    /// much as 13 % of the pot, its EVs 6 % and its frequencies 30 points from a solve one bit of rounding away.
     fn last_iterate_median(class: &str, make: &dyn Fn() -> Game) {
         // On lavapipe (`medium`) 400 iterations of the flop take eight minutes of the step's forty: the stops end there.
         let stops: [u32; 5] = if spots() == "medium" { [240, 280, 320, 360, 400] } else { [400, 500, 600, 700, 800] };
@@ -407,7 +408,7 @@ mod tests {
             }
             let (ec, vc) = (cpu.exploitability_fast().0, cpu.ev_fast());
             ecs.push(ec);
-            for (name, run, g, egs) in &mut runs {
+            for (name, run, g, gaps) in &mut runs {
                 run(g, stop - done).unwrap_or_else(|e| panic!("{class} on {name}: {e}"));
                 g.unpark_last_iterate();
                 assert_eq!(g.iteration, cpu.iteration, "{class} on {name}: iterations");
@@ -415,18 +416,22 @@ mod tests {
                 let ev = (0..2).map(|p| (vc[p] - vg[p]).abs()).fold(0.0, f64::max);
                 let freq = freq_gap(&cpu, g);
                 eprintln!("{class} on {name}, {stop} iterations: exploitability CPU {ec:.5} GPU {eg:.5}, EV gap {ev:.5}, frequencies {freq:.3} points");
-                assert!(vg.iter().all(|v| v.is_finite()) && ev < 5e-3 * pot && freq <= 5.0, "{class} on {name}, {stop} iterations: EV gap {ev}, frequencies {freq} points");
-                egs.push(eg);
+                assert!(vg.iter().chain([&eg, &freq]).all(|v| v.is_finite()), "{class} on {name}, {stop} iterations: EVs {vg:?}");
+                gaps.push([eg, ev, freq]);
             }
             done = stop;
         }
         let ec = median(ecs);
-        for (name, _, _, egs) in runs {
-            let last = egs[egs.len() - 2..].iter().copied().fold(f64::INFINITY, f64::min);
-            assert!(last < 1e-2 * pot, "{class} on {name}: exploitability at the stops {egs:?}, still high at the last two");
-            let eg = median(egs);
-            eprintln!("{class} on {name}: median exploitability CPU {ec:.5} GPU {eg:.5}");
-            assert!(eg <= 1.5 * ec + 2e-4 * pot, "{class} on {name}: median exploitability CPU {ec} GPU {eg}");
+        // [what, the median stop's limit, the better of the last two stops' limit]
+        let limits = [("exploitability", 1.5 * ec + 2e-4 * pot, 1e-2 * pot), ("EV gap", 5e-3 * pot, 5e-3 * pot), ("frequencies (points)", 5.0, 5.0)];
+        for (name, _, _, gaps) in runs {
+            for (k, (what, mid, late)) in limits.into_iter().enumerate() {
+                let x: Vec<f64> = gaps.iter().map(|g| g[k]).collect();
+                let last = x[x.len() - 2..].iter().copied().fold(f64::INFINITY, f64::min);
+                eprintln!("{class} on {name}: {what} at the stops {x:.5?}, limits {mid:.5} (median) and {late:.5} (better of the last two)");
+                assert!(last <= late, "{class} on {name}: {what} at the stops {x:?}, above {late} at the last two (exploitability CPU {ec})");
+                assert!(median(x.clone()) <= mid, "{class} on {name}: {what} at the stops {x:?}, the median above {mid} (exploitability CPU {ec})");
+            }
         }
     }
 
@@ -454,6 +459,7 @@ mod tests {
                         g
                     });
                     let (vx, vy) = (x.ev_fast(), y.ev_fast());
+                    assert!(vx.iter().chain(&vy).all(|v| v.is_finite()), "{name}, last iterate {li}, {n} iterations: EV {vx:?} merged, {vy:?} unmerged");
                     let gap = (0..2).map(|p| (vx[p] - vy[p]).abs()).fold(0.0, f64::max) / x.cfg.pot;
                     eprintln!("{name}, last iterate {li}, {n} iterations: EVs {gap:.1e} of the pot apart, exploitability merged {:.6} unmerged {:.6}", x.exploitability_fast().0, y.exploitability_fast().0);
                     assert!(gap < 1e-6, "{name}, last iterate {li}, {n} iterations: EV {vx:?} merged, {vy:?} unmerged");
@@ -531,8 +537,8 @@ mod tests {
 
     /// A tournament answer solved with suits reduced is as good written out on the full tree, on every kernel and on both
     /// sides of `payoff::FAR`. Whole equities in f32 set suit twins apart in the 3-way kernels, and a reduced tree is poker only
-    /// while twins play alike (results/3way_icm_gpu_2026-12-24); the Metal kernels, which keep the tree reduced, tie them
-    /// (`subtree_plan::orbit_table`), CubeCL solves the full tree.
+    /// while twins play alike (results/3way_icm_gpu_2026-12-24); the Metal kernels and CubeCL, which keep the tree reduced,
+    /// tie them (`subtree_plan::orbit_table`).
     #[test]
     #[cfg_attr(miri, ignore = "GPU")]
     fn a_reduced_tournament_answer_is_as_good_on_the_full_tree() {
@@ -662,8 +668,8 @@ mod tests {
     }
 
     /// Flops (two chance levels) and suit-isomorphic (reduced) trees, f32 with sums and the last iterate, as the WGSL
-    /// kernel's reduced-tree test: every kernel against a CPU solve of the same reduced tree (the Metal kernels keep
-    /// it reduced, CubeCL expands it to the full tree), and the full flop tree as such.
+    /// kernel's reduced-tree test: every kernel against a CPU solve of the same reduced tree (the Metal kernels and
+    /// CubeCL keep it reduced), and the full flop tree as such.
     #[test]
     #[cfg_attr(miri, ignore = "GPU")]
     fn flops_and_reduced_trees_against_the_cpu() {
