@@ -380,8 +380,9 @@ impl Chips {
         }
     }
 
-    /// The total a menu size plays under a live game's caps, as the tree's own `apply_caps` works it out: cut down to the
-    /// largest bet, raised to the smallest (`min_bet`, a full raise), in whole steps.
+    /// The total a menu size plays under a live game's caps, as the tree's own `clamp_total` and `apply_caps` work it
+    /// out: whole chips and near all-ins first, then cut down to the largest bet, raised to the smallest (`min_bet`, a full
+    /// raise), in whole steps.
     fn under_caps(&self, cfg: &theta_postflop::tree::TreeConfig, size: Size) -> f64 {
         let caps = &cfg.caps;
         let largest = self.mine.max(self.theirs);
@@ -399,8 +400,17 @@ impl Chips {
         let low = largest + caps.min_bet.unwrap_or(0.0).max(full_raise);
         let (base, pot) = self.base();
         let x = match size {
-            Size::Pct(m) => base + m / 100.0 * pot,
-            Size::AllIn => f64::INFINITY,
+            Size::Pct(m) => {
+                let want = base + m / 100.0 * pot;
+                let x = ((want / unit).round() * unit).max(self.mine + unit);
+                let behind = self.all_in - x;
+                if behind <= 0.0 || behind < cfg.allin_threshold * (self.pot + x - self.mine) {
+                    self.all_in
+                } else {
+                    x
+                }
+            }
+            Size::AllIn => self.all_in,
         };
         if x >= top && top == self.all_in {
             return self.all_in;
@@ -1149,7 +1159,8 @@ fn solve(
     Ok(Solved { spot, fig })
 }
 
-/// The kept sizes and their neighbours in `menu`.
+/// The kept sizes and their neighbours in `menu`. A kept size that is not in it (the all-in a size over the stack plays)
+/// stays too: without it the next round could have no bet at all.
 fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
     let mut out: Vec<Size> = vec![];
     for (i, s) in menu.iter().enumerate() {
@@ -1160,6 +1171,8 @@ fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
             out.push(*s);
         }
     }
+    out.extend(kept.iter().filter(|k| !menu.contains(k)));
+    out.sort_by(|a, b| a.partial_cmp(b).unwrap());
     out
 }
 

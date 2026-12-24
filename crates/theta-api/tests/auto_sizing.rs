@@ -348,7 +348,7 @@ fn bets_at_a_live_games_caps_keep_their_own_names() {
         &'static str,
         &'static [(&'static str, f64)],
     );
-    let cases: [Case; 7] = [
+    let cases: [Case; 8] = [
         (
             10.0,
             30.0,
@@ -370,6 +370,14 @@ fn bets_at_a_live_games_caps_keep_their_own_names() {
             json!({"max_bet": 16}),
             "33,50,a",
             &[("b33", 9.9), ("b50", 15.0), ("allin", 16.0)],
+        ),
+        // 46.6 % is 3.495, 3.5 in whole chips and 4 in whole steps: rounded twice, as the tree does.
+        (
+            7.5,
+            60.0,
+            json!({"bet_increment": 1}),
+            "33.3,46.6,a",
+            &[("b33.3", 3.0), ("b46.6", 4.0), ("allin", 60.0)],
         ),
         // One chip step apart: the size itself, and the all-in cut down to the cap.
         (
@@ -488,6 +496,27 @@ fn caps_lose_no_size_of_the_menu() {
         let got = bets_of(d);
         assert!(
             got.len() == 1 && [("b20", 2.0), ("b38", 4.0)].contains(&got[0]),
+            "{d}"
+        );
+    }
+    call("postflop_close", &json!({"handle": out["handle"]}));
+}
+
+/// A size over the stack in a menu without the all-in plays the all-in, and that is what is kept: the next round and the
+/// last solve still have it (they fell back to the spot's own sizes, with nothing chosen).
+#[test]
+fn a_size_over_the_stack_is_kept_as_the_all_in() {
+    let out = call(
+        "postflop_auto_sizing",
+        &json!({"spot": spot("Kh7d2c5s9h", 5.0), "bets": "20,75", "raises": "55", "single": [], "max_bets": 1, "allin": "choose"}),
+    );
+    for player in ["OOP", "IP"] {
+        assert_eq!(sizes_of(&out, player, "bet").len(), 1, "{player}");
+    }
+    for d in out["simplified"]["decisions"].as_array().unwrap() {
+        let got = bets_of(d);
+        assert!(
+            got.len() == 1 && [("b20", 2.0), ("allin", 5.0)].contains(&got[0]),
             "{d}"
         );
     }

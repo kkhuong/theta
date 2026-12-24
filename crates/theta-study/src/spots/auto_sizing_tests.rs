@@ -280,6 +280,9 @@ fn neighbours_of_the_kept_sizes() {
             Size::AllIn
         ]
     );
+    // The all-in kept from a size over the stack, in a menu without it.
+    let small = [Size::Pct(20.0), Size::Pct(75.0)];
+    assert_eq!(with_neighbours(&[Size::AllIn], &small), vec![Size::AllIn]);
 }
 
 /// Facing a bet with every size dropped, the sizes' share goes to the call, never the fold; first to act, to the check.
