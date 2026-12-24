@@ -91,8 +91,14 @@ fn makes() -> Vec<(String, Box<dyn Fn() -> Game>)> {
     }
     // Dead-card rivers (2026-12-23): identity mirrors (suit pair 6) at river deals, a turn and a flop.
     for board in ["Ks 7d 2c 4h", "Ks 7d 2c"] {
-        v.push((format!("{board} dead rivers"), Box::new(move || crate::gpu_dead_rivers_tests::dead_game(board, false, true))));
-        v.push((format!("{board} dead rivers li"), Box::new(move || crate::gpu_dead_rivers_tests::dead_game(board, true, true))));
+        v.push((
+            format!("{board} dead rivers"),
+            Box::new(move || crate::gpu_dead_rivers_tests::dead_game(board, false, true)),
+        ));
+        v.push((
+            format!("{board} dead rivers li"),
+            Box::new(move || crate::gpu_dead_rivers_tests::dead_game(board, true, true)),
+        ));
     }
     v
 }
@@ -351,23 +357,34 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
     let dead = || crate::gpu_dead_rivers_tests::dead_game("Ks 7d 2c 4h", false, true);
     let identity = |b: &Built| {
         let pair = crate::tree::IDENTITY_PAIR as u32;
-        b.plan.nodes.iter().filter(|g| g.kp & 15 == subtree_plan::CHANCE && g.lc & 0xFF_FFFF != 0).find_map(|g| {
-            let ms = (g.lc & 0xFF_FFFF) as usize - 1;
-            (ms + 1..ms + 1 + b.plan.mir[ms] as usize).find(|&e| (b.plan.mir[e] >> 8) & 255 == pair)
-        })
+        b.plan
+            .nodes
+            .iter()
+            .filter(|g| g.kp & 15 == subtree_plan::CHANCE && g.lc & 0xFF_FFFF != 0)
+            .find_map(|g| {
+                let ms = (g.lc & 0xFF_FFFF) as usize - 1;
+                (ms + 1..ms + 1 + b.plan.mir[ms] as usize)
+                    .find(|&e| (b.plan.mir[e] >> 8) & 255 == pair)
+            })
     };
-    refused("a permutation table of the six suit swaps only (no identity row)", &dead, &|b| {
-        if identity(b).is_none() {
-            return false;
-        }
-        b.plan.perm.truncate(2 * 6 * b.plan.maxh);
-        true
-    });
+    refused(
+        "a permutation table of the six suit swaps only (no identity row)",
+        &dead,
+        &|b| {
+            if identity(b).is_none() {
+                return false;
+            }
+            b.plan.perm.truncate(2 * 6 * b.plan.maxh);
+            true
+        },
+    );
     refused("an identity row entry past the row", &dead, &|b| {
         if identity(b).is_none() {
             return false;
         }
-        b.plan.perm[(subtree_plan::PERM_ROWS + crate::tree::IDENTITY_PAIR as usize) * b.plan.maxh] = b.plan.maxh as u32;
+        b.plan.perm
+            [(subtree_plan::PERM_ROWS + crate::tree::IDENTITY_PAIR as usize) * b.plan.maxh] =
+            b.plan.maxh as u32;
         true
     });
     refused("a dead river's mirror past the identity row", &dead, &|b| {

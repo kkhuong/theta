@@ -543,7 +543,8 @@ impl Session {
     /// Whether `build_tree` will merge dead-card rivers in an isomorphic build: the forced setting, else the default
     /// (on unless `THETA_DEAD_RIVERS=0`).
     pub fn dead_rivers_on(&self) -> bool {
-        self.dead_rivers.unwrap_or_else(theta_postflop::solver::dead_rivers_default)
+        self.dead_rivers
+            .unwrap_or_else(theta_postflop::solver::dead_rivers_default)
     }
 
     /// Whether `build_tree` leaves out the v4 walks' build payload (an even strategy row per

@@ -19,7 +19,9 @@
 //! when the unit fits `ncap`, the prefetched rows `li < wrows`), private arrays (`codes`, `buf`, `sb` of `amax * hpt`
 //! entries, read for `a < na <= amax`), the sweep's chunks (`i < ns`, chunk `< tg`, group `< ng`).
 
-use super::{BunchingTables, GNode, Plan, ACTION, CHANCE, FOLD, LOCK, NONE, PERM_ROWS, R8, SHOW, UNIT_ROOT};
+use super::{
+    BunchingTables, GNode, Plan, ACTION, CHANCE, FOLD, LOCK, NONE, PERM_ROWS, R8, SHOW, UNIT_ROOT,
+};
 
 /// The kernel's launch shape, as far as the check needs it (CubeCL: its `Shape`).
 #[derive(Clone, Copy, Debug)]
@@ -290,7 +292,8 @@ fn mirrors(plan: &Plan) -> Result<(), String> {
     }
     let maxh = plan.maxh;
     let fail = |what: String| Err(format!("the subtree kernel's bounds: {what}"));
-    let perm_ok = plan.perm.len() >= 2 * PERM_ROWS * maxh && plan.perm.iter().all(|&x| (x as usize) < maxh);
+    let perm_ok =
+        plan.perm.len() >= 2 * PERM_ROWS * maxh && plan.perm.iter().all(|&x| (x as usize) < maxh);
     let orb_ok = plan.orb.len() >= 2 * 64 * maxh && plan.orb.iter().all(|&x| (x as usize) < maxh);
     let tables: [(&str, &[GNode]); 2] = [("nodes", &plan.nodes), ("top", if plan.single { &[] } else { &plan.topt })];
     for (name, t) in tables {
@@ -308,7 +311,10 @@ fn mirrors(plan: &Plan) -> Result<(), String> {
                     let Some(list) = plan.mir.get(ms + 1..ms + 1 + mc as usize) else {
                         return fail(format!("{name} node {v}: mirror list {ms} (+{mc}) of {}", plan.mir.len()));
                     };
-                    if let Some(e) = list.iter().find(|&&e| (e >> 8) & 255 >= PERM_ROWS as u32 || e >> 16 >= 52) {
+                    if let Some(e) = list
+                        .iter()
+                        .find(|&&e| (e >> 8) & 255 >= PERM_ROWS as u32 || e >> 16 >= 52)
+                    {
                         return fail(format!("{name} node {v}: mirror entry {e:#x} (suit pair >= {PERM_ROWS} or card >= 52)"));
                     }
                     if !list.is_empty() && !perm_ok {

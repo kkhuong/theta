@@ -1229,7 +1229,9 @@ fn visit(
                         for j in 0..mc {
                             let e = tab[ms + 1 + j];
                             if (e & 255) == a as u32 {
-                                let pb = c.off_perm + ((c.ct as usize) * PERM_ROWS + ((e >> 8) & 255) as usize) * s.maxh;
+                                let pb = c.off_perm
+                                    + ((c.ct as usize) * PERM_ROWS + ((e >> 8) & 255) as usize)
+                                        * s.maxh;
                                 let mcard = e >> 16;
                                 sync_cube();
                                 #[unroll]

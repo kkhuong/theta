@@ -51,7 +51,12 @@ pub(crate) enum NodeKind {
 
 impl Engine {
     pub fn new() -> Self {
-        Engine { session: Session::new(), broken: None, pool: std::sync::Mutex::new(None), unmerged_estimate: false }
+        Engine {
+            session: Session::new(),
+            broken: None,
+            pool: std::sync::Mutex::new(None),
+            unmerged_estimate: false,
+        }
     }
 
     /// Runs one UPI line and returns its reply. A reply line that starts with `ERROR` is an
@@ -237,7 +242,16 @@ impl Engine {
         let cfg = self.session.tree_config_mut().clone();
         // The bunching effect unmerges the dead-card rivers after the build: count the unmerged tree then.
         let dead = self.session.dead_rivers_on() && !self.unmerged_estimate;
-        tp::estimate::estimate_with(&cfg, self.session.ranges(), theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads), target_pct, dead)
+        tp::estimate::estimate_with(
+            &cfg,
+            self.session.ranges(),
+            theta_preflop::resources::resolve_threads_for(
+                theta_preflop::tuning::Workload::Postflop,
+                threads,
+            ),
+            target_pct,
+            dead,
+        )
     }
 
     /// The smallest chip amount bets are rounded to for the next `build_tree` (1: whole chips,

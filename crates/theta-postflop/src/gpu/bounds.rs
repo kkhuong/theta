@@ -156,7 +156,11 @@ pub(crate) fn check(t: &Tables) -> Result<(), String> {
     // The permutation rows a mirror reads: every pair's row for both players, each entry a hand < maxh.
     let rows = 2 * crate::subtree_plan::PERM_ROWS * t.maxh as usize;
     if !t.mir.is_empty() && (t.perm.len() < rows || t.perm.iter().any(|&x| x >= t.maxh)) {
-        return fail(format!("perm of {} entries (needs {rows}), or an entry >= maxh {}", t.perm.len(), t.maxh));
+        return fail(format!(
+            "perm of {} entries (needs {rows}), or an entry >= maxh {}",
+            t.perm.len(),
+            t.maxh
+        ));
     }
     // The value rows and reach rows in 32-bit indices (the shader's `v * maxh + h`, `slot * (n0 + n1) + h`).
     crate::subtree_plan::index32("value rows", nn * t.maxh as usize)?;
@@ -299,7 +303,9 @@ mod tests {
             rlen: vec![0; 3],
             moff: vec![0, 1, 1, 1],
             mir: vec![[1, pair, 40, 0]],
-            perm: (0..2 * crate::subtree_plan::PERM_ROWS as u32).flat_map(|_| 0..10).collect(),
+            perm: (0..2 * crate::subtree_plan::PERM_ROWS as u32)
+                .flat_map(|_| 0..10)
+                .collect(),
             strat: 0,
             regrets: 0,
             ..small()

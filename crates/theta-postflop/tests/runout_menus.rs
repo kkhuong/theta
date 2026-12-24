@@ -31,7 +31,16 @@ fn ranges() -> [Range; 2] {
 fn game(cfg: TreeConfig, iso: bool) -> Game {
     let r = ranges();
     // Without the dead-card river merge: runout rules never merge, and these tests compare trees node for node.
-    Game::with_dead_rivers(cfg, [&r[0], &r[1]], BuildOptions { compressed: false, isomorphic: iso }, false).unwrap()
+    Game::with_dead_rivers(
+        cfg,
+        [&r[0], &r[1]],
+        BuildOptions {
+            compressed: false,
+            isomorphic: iso,
+        },
+        false,
+    )
+    .unwrap()
 }
 
 /// Every decision depth first: (board, actions, strategy sums, regrets), for bit-for-bit comparisons.

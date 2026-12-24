@@ -96,7 +96,9 @@ impl Game {
         // Something attached on a river with dead-card rivers merged (`attach_at`).
         fn attached(n: &Node) -> bool {
             match n {
-                Node::Action(a) => (a.extra.is_some() && a.board.len() == 5) || a.children.iter().any(attached),
+                Node::Action(a) => {
+                    (a.extra.is_some() && a.board.len() == 5) || a.children.iter().any(attached)
+                }
                 Node::Chance(c) => c.built_children().iter().any(attached),
                 _ => false,
             }

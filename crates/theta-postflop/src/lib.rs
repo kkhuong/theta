@@ -87,12 +87,12 @@ pub mod gpu_multiway;
 /// Tests: the 3-way GPU kernels against the CPU engine (every terminal, solves), backend-agnostic (Metal, CubeCL).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_multiway_check;
-/// Tests: injected GPU failures on every kernel (`gpu_fault`; 2026-12-21).
-#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
-mod gpu_fault_tests;
 /// Tests: dead-card rivers (`tree::IDENTITY_PAIR` mirrors) on every GPU kernel against the CPU (2026-12-23).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_dead_rivers_tests;
+/// Tests: injected GPU failures on every kernel (`gpu_fault`; 2026-12-21).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod gpu_fault_tests;
 pub mod kernel;
 /// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
 pub mod ladder;
@@ -122,7 +122,10 @@ pub use tree::{Action, Node, StreetSizes, TreeConfig, IP, OOP};
 
 /// The GPU tests' bar for a GPU answer against the CPU's (`gpu`, `gpu_subtree`), f32 with sums: after the
 /// same iterations, exploitability and both EVs within 0.2 % of the pot.
-#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+#[cfg(all(
+    test,
+    any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")
+))]
 pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, String> {
     let (eg, ec) = (gpu.exploitability_fast().0, cpu.exploitability_fast().0);
     let (vg, vc) = (gpu.ev_fast(), cpu.ev_fast());

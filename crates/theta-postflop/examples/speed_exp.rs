@@ -448,7 +448,13 @@ fn river_cards(n: &Node) -> (usize, usize) {
 /// `run` on a GPU kernel: `every` iterations a chunk, the strategy sums written back before each check. Err: the
 /// kernel refused the tree, or this build has no such kernel.
 #[allow(unused_variables, unused_mut)]
-fn run_gpu(device: &str, g: &mut Game, target: f64, every: u32, max: u32) -> Result<(Vec<(u32, f64)>, f64), String> {
+fn run_gpu(
+    device: &str,
+    g: &mut Game,
+    target: f64,
+    every: u32,
+    max: u32,
+) -> Result<(Vec<(u32, f64)>, f64), String> {
     let mut checks: Vec<(u32, f64)> = vec![];
     let mut secs = 0.0;
     let mut it = 0;
@@ -498,7 +504,16 @@ fn dead(s: &Value, target: f64, every: u32, max: u32, device: &str) {
     let mut res = vec![];
     for on in [false, true] {
         let t = Instant::now();
-        let mut g = Game::with_dead_rivers(cfg.clone(), [&r[0], &r[1]], BuildOptions { compressed: false, isomorphic: true }, on).unwrap();
+        let mut g = Game::with_dead_rivers(
+            cfg.clone(),
+            [&r[0], &r[1]],
+            BuildOptions {
+                compressed: false,
+                isomorphic: true,
+            },
+            on,
+        )
+        .unwrap();
         let build_s = t.elapsed().as_secs_f64();
         let (built, mirrors) = river_cards(&g.root);
         let (nodes, entries) = g.root.count();
@@ -517,7 +532,9 @@ fn dead(s: &Value, target: f64, every: u32, max: u32, device: &str) {
         res.push((it, secs, ev, checks.last().unwrap().1));
     }
     let pot = cfg.pot;
-    println!("{}", json!({"spot": s["id"], "device": device, "summary": true, "same_iterations": res[0].0 == res[1].0,
+    println!(
+        "{}",
+        json!({"spot": s["id"], "device": device, "summary": true, "same_iterations": res[0].0 == res[1].0,
                            "time_ratio_on_off": res[1].1 / res[0].1,
                            "ev_diff_pct_pot": [(res[1].2[0] - res[0].2[0]).abs() / pot * 100.0, (res[1].2[1] - res[0].2[1]).abs() / pot * 100.0],
                            "exploitability_diff_pct": res[1].3 - res[0].3}));
@@ -540,7 +557,13 @@ fn main() {
         "count" => count(&spots),
         "sim" => sim(&one(), target, every, max, get("--simultaneous-cap").map(|x| x.parse().unwrap())),
         "rivers" => rivers(&one(), target, every, max),
-        "dead" => dead(&one(), target, every, max, &get("--device").unwrap_or_else(|| "cpu".into())),
+        "dead" => dead(
+            &one(),
+            target,
+            every,
+            max,
+            &get("--device").unwrap_or_else(|| "cpu".into()),
+        ),
         "neighbour" => neighbour(
             &one(),
             num("--seed-stack", 0.0),

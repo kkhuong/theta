@@ -234,7 +234,13 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
 }
 
 /// [`estimate`] for an isomorphic build with the dead-card rivers merged (`dead`) or not.
-pub fn estimate_with(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pct: f64, dead: bool) -> Result<Estimate, String> {
+pub fn estimate_with(
+    cfg: &TreeConfig,
+    ranges: [&Range; 2],
+    threads: usize,
+    target_pct: f64,
+    dead: bool,
+) -> Result<Estimate, String> {
     if !(3..=5).contains(&cfg.board.len()) {
         return Err("board must have 3 to 5 cards".into());
     }
@@ -265,9 +271,16 @@ pub fn estimate_with(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, targ
     // The tree the isomorphic build holds: dead-card rivers merged (an isomorphic build merges even when no suit pair
     // is symmetric, `Game::build`), when that is on and there is a river to deal.
     let count_isomorphic = if dead && cfg.board.len() < 5 {
-        let merged = Builder::new(cfg, &hands).isomorphic(Some(sym)).dead_rivers(true).count();
+        let merged = Builder::new(cfg, &hands)
+            .isomorphic(Some(sym))
+            .dead_rivers(true)
+            .count();
         // Never above the unmerged tree (the merge only removes subtrees).
-        if merged.entries <= count_isomorphic_unmerged.entries { merged } else { count_isomorphic_unmerged }
+        if merged.entries <= count_isomorphic_unmerged.entries {
+            merged
+        } else {
+            count_isomorphic_unmerged
+        }
     } else {
         count_isomorphic_unmerged
     };
@@ -616,24 +629,48 @@ mod tests {
     #[test]
     fn estimate_counts_the_merged_rivers_and_never_underestimates() {
         let wide = "22+,A2s+,K9s+,QTs+,J9s+,T9s,98s,87s,A5o+,KTo+,QJo";
-        for (name, range, board) in [("narrow 4-bet pot", "QQ+,AK", "Ks 7d 2c 4h"), ("wide SRP", wide, "Ks 7d 2c 4h")] {
-            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 300.0, cap: 2, ..Default::default() };
+        for (name, range, board) in [
+            ("narrow 4-bet pot", "QQ+,AK", "Ks 7d 2c 4h"),
+            ("wide SRP", wide, "Ks 7d 2c 4h"),
+        ] {
+            let mut cfg = TreeConfig {
+                board: parse_board(board).unwrap(),
+                pot: 100.0,
+                eff_stack: 300.0,
+                cap: 2,
+                ..Default::default()
+            };
             for p in 0..2 {
                 for st in 0..3 {
-                    cfg.sizes[p][st] = StreetSizes { bet: vec![75.0], raise: vec![], reraise: vec![], donk: None, allin: true };
+                    cfg.sizes[p][st] = StreetSizes {
+                        bet: vec![75.0],
+                        raise: vec![],
+                        reraise: vec![],
+                        donk: None,
+                        allin: true,
+                    };
                 }
             }
             let r = Range::parse(range).unwrap();
-            let opts = crate::solver::BuildOptions { compressed: false, isomorphic: true };
+            let opts = crate::solver::BuildOptions {
+                compressed: false,
+                isomorphic: true,
+            };
             let off = estimate_with(&cfg, [&r, &r], 4, 0.3, false).unwrap();
             for dead in [false, true] {
                 let e = estimate_with(&cfg, [&r, &r], 4, 0.3, dead).unwrap();
                 let g = crate::Game::with_dead_rivers(cfg.clone(), [&r, &r], opts, dead).unwrap();
                 let mut c = TreeCount::default();
                 walk(&g.root, &mut c);
-                (c.river_kept, c.river_words) = (e.count_isomorphic.river_kept, e.count_isomorphic.river_words);
+                (c.river_kept, c.river_words) = (
+                    e.count_isomorphic.river_kept,
+                    e.count_isomorphic.river_words,
+                );
                 c.meta_compact = e.count_isomorphic.meta_compact;
-                assert_eq!(e.count_isomorphic, c, "{name} dead {dead}: the count is the built tree's");
+                assert_eq!(
+                    e.count_isomorphic, c,
+                    "{name} dead {dead}: the count is the built tree's"
+                );
                 let n = [g.t.hands[0].len(), g.t.hands[1].len()];
                 for storage in [Storage::F32, Storage::F32NoSums, Storage::Sixteen] {
                     let actual = memory(&c, n, 4, 4, storage).total();
@@ -642,15 +679,30 @@ mod tests {
                         Storage::F32NoSums => e.bytes_isomorphic_low_memory,
                         _ => e.bytes_isomorphic,
                     };
-                    assert!(built >= actual, "{name} dead {dead} {storage:?}: estimate {built} < actual {actual}");
+                    assert!(
+                        built >= actual,
+                        "{name} dead {dead} {storage:?}: estimate {built} < actual {actual}"
+                    );
                 }
                 if dead {
                     assert!(e.bytes_isomorphic <= off.bytes_isomorphic);
-                    println!("{name}: entries {} merged vs {} unmerged, bytes {} vs {}", e.count_isomorphic.entries, off.count_isomorphic.entries, e.bytes_isomorphic, off.bytes_isomorphic);
+                    println!(
+                        "{name}: entries {} merged vs {} unmerged, bytes {} vs {}",
+                        e.count_isomorphic.entries,
+                        off.count_isomorphic.entries,
+                        e.bytes_isomorphic,
+                        off.bytes_isomorphic
+                    );
                     if name.starts_with("narrow") {
-                        assert!(e.count_isomorphic.entries < off.count_isomorphic.entries, "a narrow 4-bet pot merges");
+                        assert!(
+                            e.count_isomorphic.entries < off.count_isomorphic.entries,
+                            "a narrow 4-bet pot merges"
+                        );
                     } else {
-                        assert_eq!(e.count_isomorphic, off.count_isomorphic, "a wide pot merges nothing");
+                        assert_eq!(
+                            e.count_isomorphic, off.count_isomorphic,
+                            "a wide pot merges nothing"
+                        );
                     }
                 }
             }

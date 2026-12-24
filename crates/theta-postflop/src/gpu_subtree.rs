@@ -1676,10 +1676,13 @@ mod tests {
         // A dead-card river's mirror (pair 6, the identity row), if the plan has one.
         fn identity(p: &Plan) -> Option<usize> {
             let pair = crate::tree::IDENTITY_PAIR as u32;
-            p.nodes.iter().filter(|g| g.kp & 15 == CHANCE && g.lc & 0xFF_FFFF != 0).find_map(|g| {
-                let ms = (g.lc & 0xFF_FFFF) as usize - 1;
-                (ms + 1..ms + 1 + p.mir[ms] as usize).find(|&e| (p.mir[e] >> 8) & 255 == pair)
-            })
+            p.nodes
+                .iter()
+                .filter(|g| g.kp & 15 == CHANCE && g.lc & 0xFF_FFFF != 0)
+                .find_map(|g| {
+                    let ms = (g.lc & 0xFF_FFFF) as usize - 1;
+                    (ms + 1..ms + 1 + p.mir[ms] as usize).find(|&e| (p.mir[e] >> 8) & 255 == pair)
+                })
         }
         let cases: [(&str, Breaker); 10] = [
             ("an orbit entry past the row", |p| {
@@ -1711,18 +1714,22 @@ mod tests {
                 p.perm.truncate(6 * p.maxh);
                 true
             }),
-            ("a permutation table of the six suit swaps only (no identity row)", |p| {
-                if identity(p).is_none() {
-                    return false;
-                }
-                p.perm.truncate(2 * 6 * p.maxh);
-                true
-            }),
+            (
+                "a permutation table of the six suit swaps only (no identity row)",
+                |p| {
+                    if identity(p).is_none() {
+                        return false;
+                    }
+                    p.perm.truncate(2 * 6 * p.maxh);
+                    true
+                },
+            ),
             ("an identity row entry past the row", |p| {
                 if identity(p).is_none() {
                     return false;
                 }
-                p.perm[(crate::subtree_plan::PERM_ROWS + crate::tree::IDENTITY_PAIR as usize) * p.maxh] = p.maxh as u32;
+                p.perm[(crate::subtree_plan::PERM_ROWS + crate::tree::IDENTITY_PAIR as usize)
+                    * p.maxh] = p.maxh as u32;
                 true
             }),
             ("a mirror list past the table", |p| {
@@ -1754,7 +1761,12 @@ mod tests {
             Some(b) => crate::gpu_dead_rivers_tests::dead_game(b, li, true),
             None => reduced_game(board, li),
         };
-        for (board, li) in [("Kh9h5d2d", false), ("Kh9h5d2d", true), ("7c7dAh", false), ("dead Ks7d2c4h", false)] {
+        for (board, li) in [
+            ("Kh9h5d2d", false),
+            ("Kh9h5d2d", true),
+            ("7c7dAh", false),
+            ("dead Ks7d2c4h", false),
+        ] {
             // The unbroken plan builds (and passes the check).
             SubtreeSolver::with_options(&mut reduced_game(board, li), false, Some(5)).unwrap_or_else(|e| panic!("{board} li {li}: {e}"));
             for (k, (what, f)) in cases.iter().enumerate() {
