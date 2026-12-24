@@ -2,6 +2,7 @@
 # CubeCL on Vulkan: its SPIR-V compiler against WGSL on a rented NVIDIA GPU (results/no_wgsl_2026-12-24), run INSIDE the
 # container like bench_cubecl.sh (same wrapper: hard time limit, results as a base64 tarball between markers, idle, exit):
 #   scripts/gpu-cloud/runpod.sh run --code --script scripts/gpu-cloud/vulkan_spirv.sh --gpu "NVIDIA GeForce RTX 4090" --cloud community --minutes 40 --yes
+# THETA_BENCH_SKIP_MAIN=1: the suites only.
 #
 # The CubeCL suites (SPIR-V) against the CPU, then examples/vulkan_ab.rs: both compilers in one process, alternating.
 # No ante: every spot is postflop, the pot is dead money at the root.
@@ -86,7 +87,7 @@ say "GPU: $GPU_NAME -> $OUT"
  . "$HOME/.cargo/env"
  cd "$THETA" && export CARGO_TARGET_DIR=/root/theta-target
  cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib --no-run
- cargo build --release --locked -p theta-postflop --features gpu-cubecl --example vulkan_ab
+ [ "${THETA_BENCH_SKIP_MAIN:-0}" = 1 ] || cargo build --release --locked -p theta-postflop --features gpu-cubecl --example vulkan_ab
  touch /root/built) > "$OUT/raw/build.txt" 2>&1 &
 BUILD=$!
 
@@ -109,16 +110,18 @@ wait $BUILD
 tail -4 "$OUT/raw/build.txt"
 . "$HOME/.cargo/env"; rustc --version >> "$OUT/machine.txt"
 export CARGO_TARGET_DIR=/root/theta-target THETA_GPU_TEST=1 THETA_COMPAT=hrc
-T=$(ls -t "$CARGO_TARGET_DIR"/fast-test/deps/theta_postflop-* | grep -v '\.d$' | head -1)
+# The path cargo printed: cargo 1.100 no longer puts test programs in deps/.
+T=$(sed -n 's/^ *Executable unittests src\/lib.rs (\(.*\))$/\1/p' "$OUT/raw/build.txt" | tail -1)
+[ -x "$T" ] || say "no test program: the suites cannot run"
 cd "$THETA/crates/theta-postflop"
 
 say "the solver's own device"
 timeout 120 "$T" routes_to_the_cubecl_kernel --nocapture --test-threads 1 > "$OUT/raw/tests_router.txt" 2>&1; echo "tests_router_exit: $?" >> "$OUT/machine.txt"
 tail -5 "$OUT/raw/tests_router.txt"
-say "speed and exactness: SPIR-V against WGSL"
-timeout 900 "$CARGO_TARGET_DIR/release/examples/vulkan_ab" > "$OUT/raw/vulkan_ab.jsonl" 2> "$OUT/raw/vulkan_ab.stderr.txt"; echo "vulkan_ab_exit: $?" >> "$OUT/machine.txt"
+[ "${THETA_BENCH_SKIP_MAIN:-0}" = 1 ] || say "speed and exactness: SPIR-V against WGSL"
+[ "${THETA_BENCH_SKIP_MAIN:-0}" = 1 ] || timeout 900 "$CARGO_TARGET_DIR/release/examples/vulkan_ab" > "$OUT/raw/vulkan_ab.jsonl" 2> "$OUT/raw/vulkan_ab.stderr.txt" || echo "vulkan_ab failed: $?" >> "$OUT/machine.txt"
 say "the CubeCL suites against the CPU (SPIR-V)"
-timeout 600 "$T" gpu_cubecl_wgpu gpu_check gpu_lock_tests gpu_fault_tests --nocapture --test-threads 1 > "$OUT/raw/tests_vulkan.txt" 2>&1; echo "tests_vulkan_exit: $?" >> "$OUT/machine.txt"
+timeout 900 "$T" gpu_cubecl_wgpu which_checked vulkan_never gpu_check gpu_unreached gpu_lock_tests gpu_fault_tests --include-ignored --nocapture --test-threads 1 > "$OUT/raw/tests_vulkan.txt" 2>&1; echo "tests_vulkan_exit: $?" >> "$OUT/machine.txt"
 say "3-way"
 THETA_CUBECL_RUNTIME=wgpu timeout 300 "$T" gpu_df gpu3_ --nocapture --test-threads 1 > "$OUT/raw/tests_3way.txt" 2>&1; echo "tests_3way_exit: $?" >> "$OUT/machine.txt"
 grep -hE 'test result|FAILED|refused|panicked' "$OUT"/raw/tests_*.txt | cut -c1-300 > "$OUT/summary.txt"
