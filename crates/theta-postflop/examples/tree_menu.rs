@@ -7,6 +7,7 @@
 //!   tree_menu flop SPOT OUT_DIR [--trees RICH,A,B,C,A0] [--accuracy PCT] [--max-iters N] [--every N] [--low-memory] [--compressed]
 //!       [--loss]        after RICH (f32, first in --trees): each later tree's strategy nodelocked into RICH (SELF = RICH's own: loses 0)
 //!       [--loss-flop N] the same with only the flop decisions nodelocked and RICH solved on for N iterations
+//!       [--in-menu]    nodelock only lines whose bets the small tree has; elsewhere RICH stays free (else: the nearest size's answer)
 //!       [--flop-only-loss] only that one, with one copy of RICH in memory; [--rich-from FILE] a saved RICH solve
 //!   tree_menu sub SPOT OUT_DIR [--accuracy PCT] [--max-iters N]       # turn / river roots, RICH vs one-size vs all-in
 //!
@@ -604,6 +605,8 @@ struct Translator<'a> {
     fallbacks: usize,
     mapped: usize,
     trace: bool,
+    /// Refuse a line with a bet S does not have (its size more than 5 % off), instead of taking the nearest one.
+    strict: bool,
 }
 
 impl Translator<'_> {
@@ -640,6 +643,13 @@ impl Translator<'_> {
                 let kinds: Vec<Kind> = cands.iter().map(|c| ss.kind(c, self.stack0)).collect();
                 let i = nearest(want, &kinds)
                     .ok_or_else(|| format!("{s_path}: nothing like {t} among {cands:?}"))?;
+                if self.strict {
+                    if let (Kind::Bet { frac: a, allin: x }, k) = (want, kinds[i]) {
+                        if !matches!(k, Kind::Bet { frac: b, allin: y } if x == y && (x || (a / b).ln().abs() < 0.05)) {
+                            return Err(format!("{t} is not in S's menu at {s_path}"));
+                        }
+                    }
+                }
                 if self.trace {
                     println!(
                         "{s_path}: {t} {want:?} -> {} among {cands:?} {kinds:?}",
@@ -685,7 +695,7 @@ fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, sna
     let mut loss = [0.0f64; 2];
     let mut info = vec![];
     for p in 0..2 {
-        let tr = Translator { s, pot0: spot.pot_bb * BB, stack0: spot.stack_bb * BB, children: HashMap::new(), fallbacks: 0, mapped: 0, trace: false };
+        let tr = Translator { s, pot0: spot.pot_bb * BB, stack0: spot.stack_bb * BB, children: HashMap::new(), fallbacks: 0, mapped: 0, trace: false, strict: std::env::args().any(|a| a == "--in-menu") };
         let nh = f.t.hands[p].len();
         let shared = Mutex::new(tr);
         let locked = f
