@@ -91,6 +91,23 @@ kernel void avg(constant P &p [[buffer(0)]], device const uint *list [[buffer(1)
     }
 }
 
+// Suit twins' strategies made equal (`tree::Twins`): the decision at `list[lo + y]` copies each hand's entries from the
+// hand `perm[tpay[lo + y] + h]` names (itself: nothing to do; a hand copied from is never written).
+kernel void tie(constant P &p [[buffer(0)]], device const uint *list [[buffer(1)]], device const uint *tpay [[buffer(2)]],
+                device const uint *player [[buffer(3)]], device const uint *nch [[buffer(4)]], device const uint *soff [[buffer(5)]],
+                device const uint *perm [[buffer(6)]], device float *strat [[buffer(7)]],
+                uint2 id [[thread_position_in_grid]]) {
+    if (id.y >= p.count) return;
+    uint v = list[p.lo + id.y];
+    uint n = np(p, player[v]);
+    uint h = id.x;
+    if (h >= n) return;
+    uint from = perm[tpay[p.lo + id.y] + h];
+    if (from == h) return;
+    uint na = nch[v], o = soff[v];
+    for (uint a = 0; a < na; a++) strat[o + a * n + h] = strat[o + a * n + from];
+}
+
 inline bool holds(device const ushort *hcombo, device const ushort *cc, uint ho, uint h, uint card) {
     uint c = cc[hcombo[ho + h]];
     return (c & 0xFFu) == card || (c >> 8) == card;

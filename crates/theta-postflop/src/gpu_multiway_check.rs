@@ -480,6 +480,36 @@ pub(crate) fn twin_asymmetry(g: &Game) -> (f64, usize) {
     (worst, pairs)
 }
 
+/// The device's own strategy sums `ssum` (before `write_back`, which ties the rows it stores): suit twins must have the
+/// same bits at every decision where a swap holds. A pass without its `tie` leaves them a rounding apart, and the gap
+/// grows with the iterations (results/3way_icm_baseline_2026-12-24).
+pub(crate) fn check_device_twins(name: &str, p: &Plan3, ssum: &[f32]) {
+    let (lo, hi) = p.tie_all;
+    assert!(hi > lo, "{name}: no decision with suit twins");
+    let (mut pairs, mut apart, mut worst) = (0usize, 0usize, 0f32);
+    for i in lo as usize..hi as usize {
+        let v = p.list[i] as usize;
+        let n = p.n[p.player[v] as usize] as usize;
+        for h in 0..n {
+            let from = p.perm[p.tpay[i] as usize + h] as usize;
+            if from == h {
+                continue;
+            }
+            for a in 0..p.nch[v] as usize {
+                let row = p.soff[v] as usize + a * n;
+                let (x, y) = (ssum[row + h], ssum[row + from]);
+                pairs += 1;
+                if x.to_bits() != y.to_bits() {
+                    apart += 1;
+                    worst = worst.max((x - y).abs());
+                }
+            }
+        }
+    }
+    eprintln!("device twins {name}: {} decisions, {pairs} pairs of sums, {apart} apart (largest {worst:.1e})", hi - lo);
+    assert!(pairs > 1000 && apart == 0, "{name}: {apart} of {pairs} strategy sums of suit twins differ on the device");
+}
+
 /// The twin check (the 2-player GPU's drift guard, for 3-way): `iters` iterations of `spot`'s reduced tree with
 /// `solve` (the backend); `low`: the low-memory last iterate. Suit twins end with the same strategies (within
 /// `twin_tol` in probability, and no further apart than the CPU's own reduced solve leaves them plus `twin_tol`), and

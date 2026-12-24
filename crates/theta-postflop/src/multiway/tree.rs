@@ -140,6 +140,54 @@ pub struct ActionNode {
     pub pred: Vec<f32>,
     /// APCFR+ / APDCFR+: per hand, the sum of |r_t - r_t-1|^2, then of |R_t+1 - R_t|^2 (2 x hands).
     pub acc: Vec<f32>,
+    /// On a tree with suits reduced, where the swaps still hold (`Ctx::twins`): the acting player's hands that are kept
+    /// equal to their suit twin. `None`: every hand is its own.
+    pub twins: Option<std::sync::Arc<Twins>>,
+}
+
+/// Hands that play as another hand does: `(hand, the twin it copies)`, the twin being the lowest hand of its class
+/// under the suit swaps that hold (so no copied hand is a source).
+///
+/// A tree with suits reduced solves one of two twin cards and reads the other's values with the suits swapped, which is
+/// the real game only while twins play alike. They do by symmetry, but their values are rounded apart in the last bit
+/// (sums in another order, 16-bit rows dithered by hand index), and 3-player CFR has no force that brings them back
+/// together: the gap grows for as long as the solve runs, and the reduced tree's own gain cannot show it. So every
+/// update copies the first twin's row to the others (results/3way_icm_baseline_2026-12-24).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Twins(pub Vec<(u32, u32)>);
+
+impl Twins {
+    /// The hands kept equal under `perms` (each: hand -> the hand with two suits swapped).
+    pub fn new(perms: &[&[u32]]) -> Twins {
+        let n = perms.first().map_or(0, |p| p.len());
+        // Every hand's lowest twin, through any chain of the swaps.
+        let mut low: Vec<u32> = (0..n as u32).collect();
+        loop {
+            let mut moved = false;
+            for p in perms {
+                for h in 0..n {
+                    let l = low[p[h] as usize];
+                    if l < low[h] {
+                        low[h] = l;
+                        moved = true;
+                    }
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        Twins(low.iter().enumerate().filter(|&(h, &l)| h as u32 != l).map(|(h, &l)| (h as u32, l)).collect())
+    }
+
+    /// Copy the twins' entries in each row of `nh` hands.
+    pub fn tie<T: Copy>(&self, rows: &mut [T], nh: usize) {
+        for row in rows.chunks_exact_mut(nh) {
+            for &(h, from) in &self.0 {
+                row[h as usize] = row[from as usize];
+            }
+        }
+    }
 }
 
 /// Regrets as i16 and strategy sums as u16, each with one scale per node (as postflop-solver does).
@@ -311,6 +359,26 @@ impl ActionNode {
             }
             None => f(&mut self.regrets, &mut self.strat_sum),
         }
+        self.tie();
+    }
+
+    /// Suit twins' stored regrets and sums made equal (`Twins`); after the 16-bit rows are written, whose dither differs
+    /// from hand to hand.
+    pub fn tie(&mut self) {
+        let Some(t) = &self.twins else { return };
+        let na = self.actions.len();
+        match &mut self.packed {
+            Some(p) => {
+                let nh = p.regrets.len() / na;
+                t.tie(&mut p.regrets[..], nh);
+                t.tie(&mut p.strat[..], nh);
+            }
+            None => {
+                let nh = self.regrets.len() / na;
+                t.tie(&mut self.regrets[..], nh);
+                t.tie(&mut self.strat_sum[..], nh);
+            }
+        }
     }
 
     fn apply_lock(&self, out: &mut [f32]) {
@@ -345,6 +413,10 @@ impl ActionNode {
                 *o = a + b;
             }
             crate::multiway::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
+            // The prediction is not in the stored rows.
+            if let Some(t) = &self.twins {
+                t.tie(&mut s, nh);
+            }
         }
         self.apply_lock(&mut s);
         (s, match r {
@@ -375,6 +447,10 @@ impl ActionNode {
         let rp: Vec<f32> = r.iter().zip(&self.pred).enumerate().map(|(i, (a, b))| a * hat + b * w[i % nh]).collect();
         let mut s = Buf::zeroed(r.len());
         crate::multiway::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
+        // The prediction and its step are not in the stored rows.
+        if let Some(t) = &self.twins {
+            t.tie(&mut s, nh);
+        }
         self.apply_lock(&mut s);
         s
     }
@@ -739,6 +815,7 @@ impl<'a> Builder<'a> {
             packed: None,
             pred: vec![],
             acc: vec![],
+            twins: None,
         })))
     }
 

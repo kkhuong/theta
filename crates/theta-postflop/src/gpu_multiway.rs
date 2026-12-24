@@ -80,6 +80,7 @@ pub struct GpuMultiway {
     term: Pipeline,
     term3: Pipeline,
     up: Pipeline,
+    tie: Pipeline,
     b: Bufs,
     plan: Plan3,
     state: PassState,
@@ -195,6 +196,7 @@ impl GpuMultiway {
             term: pipe("term")?,
             term3: pipe("term3")?,
             up: pipe("up")?,
+            tie: pipe("tie")?,
             b,
             state: PassState::new(game.iterations),
             plan: p,
@@ -258,7 +260,7 @@ impl GpuMultiway {
                 pass: Pass::new(&self.queue)?,
                 failed: None,
                 slots: self.slots,
-                pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3],
+                pipes: [&self.rm, &self.avg, &self.down, &self.term, &self.up, &self.term3, &self.tie],
                 tg: [self.tg_term, self.tg_down, self.tg_hand],
                 profile: self.profile.as_mut(),
             };
@@ -293,10 +295,10 @@ impl GpuMultiway {
         let ev: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &ev[p])).collect();
         let br: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &br[p])).collect();
         let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
-        Ok((ev, gain))
+        Ok((game.reported(ev), gain))
     }
 
-    /// The root value rows of every traverser under `mode` (1 average strategy, 2 best response).
+    /// The root value rows (net, `Ctx::add_back`) of every traverser under `mode` (1 average strategy, 2 best response).
     fn mode_values(&mut self, mode: u32) -> Result<[Vec<f32>; 3], String> {
         let mut out: [Vec<f32>; 3] = Default::default();
         let vs0 = self.plan.vs[0] as usize;
@@ -345,7 +347,7 @@ struct Enc<'a> {
     /// The first error (a profiled cut that failed): later dispatches are skipped and `run` returns it.
     failed: Option<String>,
     slots: u32,
-    pipes: [&'a Pipeline; 6],
+    pipes: [&'a Pipeline; 7],
     tg: [usize; 3],
     profile: Option<&'a mut Profile>,
 }
@@ -421,6 +423,15 @@ impl Dispatch for Enc<'_> {
     fn avg(&mut self, p: &Params) {
         let b = self.b;
         if !self.bind(1, p, &[&b.list, &b.player, &b.nch, &b.soff, &b.regrets, &b.strat, &b.ssum]) {
+            return;
+        }
+        self.grid(p.maxn, p.count, self.tg[2]);
+        self.cut(0);
+    }
+
+    fn tie(&mut self, p: &Params) {
+        let b = self.b;
+        if !self.bind(6, p, &[&b.list, &b.tpay, &b.player, &b.nch, &b.soff, &b.perm, &b.strat]) {
             return;
         }
         self.grid(p.maxn, p.count, self.tg[2]);
@@ -566,6 +577,20 @@ mod tests {
         assert!(none.is_none() && plain == profiled);
         let t = times.unwrap();
         assert!(t.dispatches > 0 && [t.rm, t.down, t.term, t.up].iter().all(|x| x.is_finite() && *x > 0.0), "{t:?}");
+    }
+
+    /// The device keeps suit twins equal itself (`check_device_twins`), read before the write-back ties them.
+    #[test]
+    fn gpu3_ties_suit_twins_on_the_device() {
+        use crate::gpu_multiway_check as c;
+        if !GpuMultiway::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let g = c::turn_iso().game(false);
+        let mut s = GpuMultiway::new(&g).unwrap();
+        s.iterate(12).unwrap();
+        c::check_device_twins("turn_iso metal", &s.plan, s.b.ssum.view());
     }
 
     /// The GPU's largest gain against the CPU's of the same strategy (the state written back at the same iteration, so
