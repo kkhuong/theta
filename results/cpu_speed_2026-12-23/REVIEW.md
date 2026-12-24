@@ -2,7 +2,8 @@
 
 Reviewed: 4a2f780d (8 commits on 2359bb3fa), by an agent that did not write it. Fixes are separate commits on the same branch.
 
-**Verdict: pending** (the last suites are running; see Merge).
+**Verdict: ready to merge**, with the phases off on arm64. Engine code reviewed and tested at 4239b81a (later commits: this file only). Speed on Apple
+silicon is unmeasured, also of the small changes that stay on there (below).
 
 ## Found and fixed
 
@@ -33,8 +34,11 @@ in the middle of a solve, some leaving lines without reach; incentives; saves re
 
 Three programs per seed: the base build, the new build with the phases, the new build without.
 
-**Seeds 1-1600: 1,469 or more spots the same in all three programs, none different**, the rest over 5 s and skipped; 14 of the skipped ones, large
-flops (3-way among them), then ran with a longer limit: the same. After the last engine commit, seeds from 2001 on: running, none different so far.
+| seeds | same in all three | different | skipped (over 5 s) |
+|---|---|---|---|
+| 1-1600, before the last engine commit | 1,469 | 0 | 131 |
+| 2001-2900, the final engine code | 817 | 0 | 83 |
+| 24 skipped ones again, up to 100 s (before the last engine commit) | 19: ten 3-way flops, eight heads-up flops, one 4-player river | 0 | 5 |
 
 arm64 (cross-compiled, qemu): six seeds give x86's fingerprints with the phases off (the default there) and on; `river_phases`, the lane
 tests, the phase tests and the encoder tests pass.
@@ -78,6 +82,9 @@ A shared 4-vCPU cloud VM (Xeon, 2.3 GHz), x86-64-v3 release builds, interleaved,
 | hu flop Kh7d2c 16-bit | 4, 5 | 0.89 (0.78-0.91) | 0.97 | 0.91 (0.81-1.01) | 1.22 |
 | 3-way turn Ks8d4c7h 16-bit | 4, 5 | 0.58 (0.55-0.69) | 0.47 | 0.93 (0.79-1.37) | 1.04 |
 | 3-way ICM turn Th9h6c2s 16-bit | 4, 5 | 0.67 (0.61-0.82) | 0.51 | 0.87 (0.80-1.13) | 0.99 |
+
+These runs are from before the last engine commit (the order of two tests in the walk). Again after it, 5 pairs: Kh7d2c5s 16-bit 0.62, f32 0.78; Ks8d4c7h 3-way
+0.66 (0.54-0.78), ICM 0.65 (0.44-0.73); off 0.74, 1.06, 1.07 and 0.88.
 
 The turn figures repeat the README's (0.75-0.79, 0.59-0.62, 0.58-0.60, 0.61-0.63). The one flop gained less here (0.89 against 0.75) on few, noisy runs.
 
@@ -126,7 +133,7 @@ Trial merge onto main 1ba1a5ce with the nine READY branches of HANDOFF.md, in th
 - ba1e666a (this branch at 941aab6e, eight READY branches): 422 passed, 16 ignored: all of theta-postflop, and theta-api's golden, postflop, multiway,
   bunching, nodelock, audit, storage, lock, exploit, report and study tests.
 - With `THETA_RIVER_PHASES=0`, a smaller set (goldens, 3-way correctness, postflop locks and solver, the new tests): 96 passed.
-- The final commit with the current READY list (nine branches, main 1ba1a5ce): **running**.
+- **4239b81a with the current READY list (nine branches, main 1ba1a5ce): the same tests, 427 passed, 16 ignored.**
 
 Branches not ready yet, against the merged tree: `theta-3way-nodelocks` conflicts in `multiway/solver.rs` (the README's merge notes: the lock rule belongs in
 `both_own`), `theta-reference-fuzz` in `variants.rs`, `theta-averaging-fast` and `theta-averaging-weight` in `scripts/gpu-cloud/runpod.sh` (not from this branch).
