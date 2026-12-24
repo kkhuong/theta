@@ -246,3 +246,17 @@ instead of 100, and on the two-tone turn one river's rows lost at the very end.
 
 **Run**: theta-cards, theta-pio, theta-study and theta-postflop (library and integration tests, without the GPU features), all bunching tests with CubeCL on Vulkan's software device (every spot, the flops
 included), theta-api's bunching, save and golden tests and theta-cli's goldens: all pass, no golden changed. No GPU kernel changed; the weights' table did, only where a card cannot be live. Not run: Metal, CUDA.
+
+## Third reading: the second reading's commits (2026-12-24, by the reviewer)
+
+Read: a6cefbac, 741e953d, ca68c95e.
+
+- **Whole ranks folded: right.** The folded players' weights against a count made outside Theta (every way to deal the folded hands, in node), folded ranges that hold a rank wholly, partly and not at all,
+  with fractions, on turns and a paired flop, two and three folded: 9 cases, `marginal` and `exact`, about 1,200 card sets each: within 2e-15, and 0 exactly where nothing can be dealt, nowhere else.
+  **Ordinary ranges keep every bit** against ed0105c9: 24,804 card sets and a 12-iteration solve for each of 18 cases (one to six folded, three methods). Node, WHY, ICM and 3-way solves answer; only hands that cannot be dealt have no EV.
+- **Pio's commands could be passed by another route, now closed.** `load_tree`, `build_tree`, `free_tree` and `build_preflop_tree` in the spot's own session (also from a script) put a tree without the weights in
+  its place: a copy dumped and loaded back read OOP's EV 292 for 312, `calc_ev` and `go` answered again, and the spot still called itself a solve with bunching. They refuse there; a session of its own
+  loads what it likes. Some 35 other commands were tried on a solved turn: none solves on or weighs its hands (`calc_eq` compares the two typed ranges, not the tree). (A `.cfr` has no place for the weights: opened in another session, or in Pio, it reads without them.)
+- **Live ranges that cannot be dealt** (all their hands need a folded card, or KK against KK on a king) ended in "NaN", and with `separable` in an answer: EVs of -31 and 132 for a pot of
+  550. Two players now get an error that says why, with every method; 3-way pots still end in the NaN error, which gives no result.
+- **The compact comparison: right**, and its new test catches a kernel without weights.
