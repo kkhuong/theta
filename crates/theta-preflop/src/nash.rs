@@ -653,6 +653,28 @@ struct EndBunch {
     norm: Arc<Vec<f64>>,
 }
 
+impl EndBunch {
+    /// The smallest and the largest factor the table puts on a plain weight: a class's against one other class (over its
+    /// `norm`), or that of the two classes meeting at all.
+    fn factors(&self, compat: Compat) -> [f64; 2] {
+        let plain = two_way(compat);
+        let sum = |t: &[f64], i: usize| t[i] + t[i + 1] + t[i + 2];
+        let mut out = [1.0f64, 1.0];
+        for a in 0..N {
+            for b in 0..N {
+                let i = (a * N + b) * 3;
+                let p = sum(plain, i);
+                if p > 0.0 {
+                    let joint = sum(&self.table, i) / p;
+                    let own = joint / self.norm[a];
+                    out = [out[0].min(joint).min(own), out[1].max(joint).max(own)];
+                }
+            }
+        }
+        out
+    }
+}
+
 /// Reach and card-removal weights of three players who all put chips in,
 /// whether or not they are still in the hand (`rt`).
 #[derive(Debug, Clone)]
@@ -1710,25 +1732,17 @@ enum Outweigh {
     /// HRC's check: not at all (1e-9 absolute; negative weights fail too).
     Strict,
     /// With the bunching effect: a node's children are conditioned on different folders, so their weights need
-    /// not add up exactly; allow an excess up to this fraction of the node's weight, and [`BUNCHING_SLACK`]. Negative
-    /// weights still fail.
+    /// not add up exactly; allow an excess up to this fraction of the node's weight. Negative weights still fail.
     Loose(f64),
     /// No check (best responses, as HRC).
     Off,
 }
 
-/// The loose bound with the bunching effect on. The per-class normalisation keeps each class's total weight;
-/// what moves between siblings is how the folders' conditioning shifts weight between the opponents' classes.
-/// Half the node's weight is well beyond that and still catches real bookkeeping bugs (a child counted
-/// twice, a sign flip).
+/// The loose bound with the bunching effect on, which most nodes keep. A showdown's weights are conditioned on its folders and
+/// a fold's are not, so where nearly every hand calls the children outweigh the node. Each folder raises a weight by up to
+/// 1326 / 1128 = 1.18 times, so with four or more folders the excess can pass a half: such a node is measured against what
+/// its own tables can do ([`Solver::conditioning`]) before the solve is given up.
 const BUNCHING_OUTWEIGH: f64 = 0.5;
-/// The same bound, absolute (a class's whole weight is its share of the deck, 0.003 to 0.009). Far down a raise tree the
-/// opponents' range is a hand class or two reached once in 100,000 hands, and the folders' conditioning moves more than half of
-/// such a weight: the excess was up to 9e-6 in the 18 of 240 random raise trees that were given up for it (2026-12-24).
-const BUNCHING_SLACK: f64 = 1e-4;
-/// The same for a node's total, which is a share of all hands. The totals of a node's showdowns add up to as much as 0.05 more
-/// than the node where it is common (1.2 times it) and to 1.5 times the node where it is rare; the EVs still share out all the money.
-const BUNCHING_SLACK_TOTAL: f64 = 0.01;
 
 /// How far a folder's fold frequency (any class) may move before the bunching tables of its showdowns are
 /// rebuilt ([`Solver::refresh_bunching`]). The effect is a few per cent of equity, so a range 0.2 % off moves
@@ -1774,7 +1788,7 @@ fn combine_for_other_player(children: &[&HandEvs], rest_first: bool, check: Outw
             let negative = weight[h] < -BROKEN || first.weight[h] < -BROKEN;
             let broken = match check {
                 Outweigh::Strict => excess > 1e-9 || negative,
-                Outweigh::Loose(fraction) => excess > BUNCHING_SLACK + fraction * first.weight[h].abs() || negative,
+                Outweigh::Loose(fraction) => excess > 1e-9 + fraction * first.weight[h].abs() || negative,
                 Outweigh::Off => false,
             };
             ensure!(!broken, "{path}: children outweigh the node: {} > {}", weight[h], first.weight[h]);
@@ -1807,7 +1821,7 @@ fn sum_totals(children: &[WeightedEv]) -> (f64, f64) {
 }
 
 /// `qY.a(qW[])`.
-/// `check`: as [`combine_for_other_player`]'s, on the totals (strict: 1e-5 absolute; loose: [`BUNCHING_SLACK_TOTAL`]). With the bunching effect a
+/// `check`: as [`combine_for_other_player`]'s, on the totals (strict: 1e-5 absolute). With the bunching effect a
 /// two-way showdown's total is its joint weight under the folders' conditioning, which need not add up with its
 /// siblings' exactly either.
 fn combine_totals(children: &[WeightedEv], check: Outweigh) -> Result<WeightedEv, String> {
@@ -1817,7 +1831,7 @@ fn combine_totals(children: &[WeightedEv], check: Outweigh) -> Result<WeightedEv
     if excess > 0.0 {
         let allowed = match check {
             Outweigh::Strict => 1e-5,
-            Outweigh::Loose(fraction) => BUNCHING_SLACK_TOTAL + fraction * first.weight.abs(),
+            Outweigh::Loose(fraction) => 1e-5 + fraction * first.weight.abs(),
             Outweigh::Off => f64::INFINITY,
         };
         ensure!(
@@ -2090,12 +2104,12 @@ impl Solver {
         let path = self.nodes[index].path_string();
         // With the bunching effect a node's children are conditioned on different folders, so their
         // weights need not add up exactly: a looser check ([`Outweigh`]).
-        let check = Outweigh::of(self.bunching);
         let NodeKind::Decision(d) = &mut self.nodes[index].kind else { unreachable!() };
         d.child_evs = results.iter().map(|r| r[actor].clone()).collect();
         if let (Some(s), Some(r)) = (free, d.rnr.as_mut()) {
             r.free_evs = results.iter().map(|x| x[s].clone()).collect();
         }
+        let NodeKind::Decision(d) = &self.nodes[index].kind else { unreachable!() };
         let mut out = Vec::with_capacity(wanted.len());
         for p in 0..wanted.len() {
             if !wanted[p] {
@@ -2109,7 +2123,7 @@ impl Solver {
                 // The free type's own continuation values.
                 own_evs_of(d.rnr.as_ref().map_or(&d.strategy, |r| &r.free), &evs)
             } else {
-                combine_for_other_player(&evs, d.rest_first, check, &path)?
+                self.checked(index, seats[p], |check| combine_for_other_player(&evs, d.rest_first, check, &path))?
             }));
         }
         Ok(out)
@@ -2360,6 +2374,50 @@ impl Solver {
         Ok(())
     }
 
+    /// Combines a node's children for `player` under the solve's check; where the loose one fails, under what the node's
+    /// own bunching tables allow.
+    fn checked<T>(&self, index: usize, player: usize, combine: impl Fn(Outweigh) -> Result<T, String>) -> Result<T, String> {
+        combine(Outweigh::of(self.bunching)).or_else(|e| match self.bunching {
+            Bunching::None => Err(e),
+            Bunching::Folded => combine(Outweigh::Loose(self.conditioning(index, player))),
+        })
+    }
+
+    /// By how much of the node's weight its children can outweigh it through the folders' conditioning alone. With the plain
+    /// tables they never do. A showdown's bunched weights are `low` to `high` times the plain ones ([`EndBunch::factors`]), so
+    /// the children are at most the highest `high` below the node times what they should be, and the node, which is its first
+    /// child, at least that child's `low`.
+    fn conditioning(&self, index: usize, player: usize) -> f64 {
+        let compat = self.setup.compat;
+        let mut known: HashMap<*const Vec<f64>, [f64; 2]> = HashMap::new();
+        let mut factors = |end: &End| match &end.bunch {
+            Some(b) if !b.table.is_empty() => *known.entry(Arc::as_ptr(&b.table)).or_insert_with(|| b.factors(compat)),
+            _ => [1.0, 1.0],
+        };
+        let mut high = 1.0f64;
+        let mut stack = vec![index];
+        while let Some(i) = stack.pop() {
+            match &self.nodes[i].kind {
+                NodeKind::End(end) => high = high.max(factors(end)[1]),
+                NodeKind::Decision(d) => stack.extend(&d.children),
+            }
+        }
+        // The ends the node's own weight can come from.
+        let mut low = 1.0f64;
+        let mut stack = match &self.nodes[index].kind {
+            NodeKind::Decision(d) => vec![d.children[0]],
+            NodeKind::End(_) => Vec::new(),
+        };
+        while let Some(i) = stack.pop() {
+            match &self.nodes[i].kind {
+                NodeKind::End(end) => low = low.min(factors(end)[0]),
+                NodeKind::Decision(d) if d.rest_first && d.actor != player => stack.push(d.children[0]),
+                NodeKind::Decision(d) => stack.extend(&d.children),
+            }
+        }
+        high / low - 1.0
+    }
+
     /// Per-class EVs of `player` at a node, optionally with `player` best-responding below it.
     fn hand_evs(&self, index: usize, player: usize, best_response: bool) -> Result<HandEvs, String> {
         let node = &self.nodes[index];
@@ -2375,7 +2433,8 @@ impl Solver {
         }
         let refs: Vec<&HandEvs> = evs.iter().collect();
         if d.actor != player {
-            return combine_for_other_player(&refs, d.rest_first, if best_response { Outweigh::Off } else { Outweigh::of(self.bunching) }, &node.path_string());
+            let combine = |check| combine_for_other_player(&refs, d.rest_first, check, &node.path_string());
+            return if best_response { combine(Outweigh::Off) } else { self.checked(index, player, combine) };
         }
         if !best_response {
             return Ok(own_evs(d, &refs));
@@ -2408,7 +2467,8 @@ impl Solver {
             NodeKind::Decision(d) => {
                 let children: Result<Vec<WeightedEv>, String> =
                     d.children.iter().map(|&c| self.total_ev(c, player)).collect();
-                d.combine_totals(&children?, Outweigh::of(self.bunching))
+                let children = children?;
+                self.checked(index, player, |check| d.combine_totals(&children, check))
             }
         }
     }
@@ -2426,7 +2486,8 @@ impl Solver {
             NodeKind::Decision(d) => {
                 let children: Result<Vec<WeightedEv>, String> =
                     d.children.iter().map(|&c| self.best_response_ev(c, player)).collect();
-                d.combine_totals(&children?, Outweigh::of(self.bunching))
+                let children = children?;
+                self.checked(index, player, |check| d.combine_totals(&children, check))
             }
         }
     }

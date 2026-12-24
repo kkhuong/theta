@@ -25,13 +25,11 @@ fn loose_check_is_bounded() {
     assert!(combine_for_other_player(&[&node, &large], true, loose, "t").is_err());
     assert!(combine_for_other_player(&[&negative, &small], true, loose, "t").is_err());
     assert!(combine_for_other_player(&[&node, &large], true, Outweigh::Off, "t").is_ok());
-    // A node reached once in 100,000 hands: the bound is absolute there, and only there.
-    assert!(combine_for_other_player(&[&evs(3.4e-6), &evs(5.1e-6)], true, loose, "t").is_ok());
-    assert!(combine_for_other_player(&[&evs(3.4e-6), &evs(2e-4)], true, loose, "t").is_err());
     let w = |weight: f64| WeightedEv { ev: 1.0, weight };
-    assert!(combine_totals(&[w(0.0070), w(0.0107)], loose).is_ok());
-    assert!(combine_totals(&[w(0.0070), w(0.0107)], Outweigh::Strict).is_err());
-    assert!(combine_totals(&[w(0.5), w(0.8)], loose).is_err());
+    assert!(combine_totals(&[w(0.0070), w(0.0100)], loose).is_ok());
+    assert!(combine_totals(&[w(0.0070), w(0.0100)], Outweigh::Strict).is_err());
+    assert!(combine_totals(&[w(0.0070), w(0.0107)], loose).is_err());
+    assert!(combine_totals(&[w(0.0070), w(0.0107)], Outweigh::Loose(0.6)).is_ok());
     assert_eq!(Outweigh::of(Bunching::None), Outweigh::Strict);
 }
 
@@ -133,4 +131,67 @@ fn raise_tree_totals_with_bunching() {
         let x = s.exploitability(p).unwrap();
         assert!(ev.is_finite() && x.is_finite(), "player {p}: ev {ev}, exploitability {x}");
     }
+}
+
+/// Chip EV in big blinds with raises and one flat, the big blind's ante posted after the blind.
+fn raises(stacks: &[i64], sizes: &[&str]) -> Solver {
+    use crate::tree::{SimpleRules, Sizings};
+    let mut setup = HandSetup::new(stacks.iter().map(|s| s * 10_000).collect(), 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+    setup.ante_type = crate::betting::AnteType::BigBlindBlindFirst;
+    let rules = TreeRules::Simple(SimpleRules {
+        sizes: sizes.iter().map(|x| Some(Sizings::parse(x).unwrap())).collect(),
+        flats: vec![1, 1],
+        sb_complete: true,
+        ..Default::default()
+    });
+    let model = EquityModel::ChipEv { rake: None };
+    let mut s = Solver::with_rules(setup, model, 2, AlgorithmKind::FictitiousPlay, &rules, CheckRules::app(false)).unwrap();
+    s.set_bunching(Bunching::Folded).unwrap();
+    s
+}
+
+/// The loose check cannot tell the folders' conditioning from broken bookkeeping, so this does: a hand solved with the
+/// bunching effect gets the plain tables back, its strategies as they are, and every node must pass HRC's strict check. Nine
+/// players, because each folder adds to the excess (a fixed allowance gave this hand up in its 22nd iteration).
+#[test]
+fn the_excess_is_only_the_folders_conditioning() {
+    for (mut s, iterations) in [(raises(&[36, 29, 11, 21, 9, 24, 11, 29, 8], &["2.2bb"]), 24), (raises(&[30, 18, 51, 24, 39], &["2.2bb", "3x"]), 30)] {
+        s.iterate(iterations).unwrap();
+        let slots = s.ev_slots();
+        let players = s.setup.players();
+        let sum: f64 = (0..players).map(|p| s.ev(p).unwrap()).sum();
+        let chips = s.setup.stacks.iter().sum::<i64>() as f64 / 100.0;
+        assert!((sum - chips).abs() < 1e-6 * chips, "{sum} of {chips}");
+        // Some node needs the loose check: the test means something.
+        s.bunching = Bunching::None;
+        assert!(s.compute_evs(0, &vec![false; slots]).unwrap_err().contains("children outweigh the node"));
+        s.set_bunching(Bunching::None).unwrap();
+        s.compute_evs(0, &vec![false; slots]).unwrap();
+        for p in 0..players {
+            s.ev(p).unwrap();
+            s.exploitability(p).unwrap();
+        }
+    }
+}
+
+/// What a node's tables allow: nothing without folders, at most 1326 / 1128 times per folder upwards, and more than the
+/// excess of the nodes that need it.
+#[test]
+fn the_bound_grows_with_the_folders() {
+    let mut s = raises(&[36, 29, 11, 21, 9, 24, 11, 29, 8], &["2.2bb"]);
+    s.iterate(10).unwrap();
+    let mut most = [1.0f64; 8];
+    for (i, node) in s.nodes.iter().enumerate() {
+        match &node.kind {
+            NodeKind::End(End { bunch: Some(b), .. }) => {
+                let k = b.folders.len();
+                let [low, high] = b.factors(Compat::Fixed);
+                assert!(low <= 1.0 && high <= (1326.0f64 / 1128.0).powi(k as i32) * 1.05, "{k} folders: {low} {high}");
+                most[k] = most[k].max(high);
+            }
+            NodeKind::Decision(_) if node.path.len() > 7 => assert!(s.conditioning(i, 0) < 9.0, "{}: {}", node.path_string(), s.conditioning(i, 0)),
+            _ => {}
+        }
+    }
+    assert!(most[7] > 2.5, "{most:?}");
 }
