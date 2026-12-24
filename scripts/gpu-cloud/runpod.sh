@@ -297,10 +297,14 @@ resolve_code() {
   [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
   "$THETA/scripts/secret-scan.sh" "$c..HEAD" >&2 || die "--code: the credential scan refused $c..HEAD: nothing was sent"
   PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' | gzip -9 | base64 | tr -d '\n')
-  if [ ${#PATCH_B64} -gt 262144 ] && [ "$SSH" != 1 ]; then
-    # Saved results (raw data, papers) are most of a study branch: a script pod builds without the new ones.
-    PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results' ':(exclude)*.md' | gzip -9 | base64 | tr -d '\n')
-    note "code: the patch leaves out results/ and Markdown (over 256 KB with them)"
+  if [ ${#PATCH_B64} -gt 90000 ] && [ "$SSH" != 1 ]; then
+    # Runpod takes a request of at most 100 KB (HTTP 413, 2026-12-24). A script pod builds without the branch's new
+    # results, Markdown and THETA_PATCH_EXCLUDE (paths the job does not build), with one line of context.
+    local skip=(':(exclude)results' ':(exclude)*.md') x
+    for x in ${THETA_PATCH_EXCLUDE:-}; do skip+=(":(exclude)$x"); done
+    PATCH_B64=$(git -C "$THETA" diff -U1 --binary "$c" HEAD --relative=theta -- . "${skip[@]}" | gzip -9 | base64 | tr -d '\n')
+    note "code: the patch leaves out results/, Markdown and '${THETA_PATCH_EXCLUDE:-}' (Runpod's request limit)"
+    [ ${#PATCH_B64} -le 90000 ] || die "--code: the patch is still ${#PATCH_B64} bytes (over 90 KB): name paths the job does not build in THETA_PATCH_EXCLUDE, or push the branch with ci-branch.sh and pass --commit"
   fi
   if [ ${#PATCH_B64} -gt 262144 ]; then
     # Too big for the pod's environment: an ssh box takes it over ssh once ready (`push_patch`); a script pod cannot.
