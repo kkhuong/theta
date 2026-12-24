@@ -150,6 +150,9 @@ fn row_gap(a: &Game, b: &Game, floor: f64) -> f64 {
     worst
 }
 
+/// Where a last iterate off the river is compared.
+const TIE_STOPS: [u32; 5] = [80, 100, 120, 140, 160];
+
 /// Runs `solve` (a GPU kernel: the game and the iterations) on every spot and holds it to the CPU's answer:
 /// - f32 rows: after one and after two iterations every regret within 1e-3 of its row's largest (or of 1 % of the pot), and the same rows
 ///   without bunching at least ten times as far away (so a kernel that ignored the weights would fail). From iteration
@@ -158,7 +161,11 @@ fn row_gap(a: &Game, b: &Game, floor: f64) -> f64 {
 /// - every storage: after 100 iterations the exploitability and both EVs within 0.2 % of the pot plus a tenth of the
 ///   exploitability (the exact-bunching test's bars), each hand's EV at the root within 0.5 % plus both exploitabilities.
 ///   A last iterate off the river, which those ties send down another path, is held to what two answers of these
-///   exploitabilities can differ by: EVs within their sum, the GPU's exploitability under twice the CPU's plus 0.5 %.
+///   exploitabilities can differ by: EVs within their sum, the GPU's exploitability under twice the CPU's plus 0.5 %,
+///   the exploitabilities as medians over [`TIE_STOPS`]. One stop is a coin toss: with bunching the last iterate now
+///   and then spikes for some 30 iterations (M3 Pro, 2026-12-23, the two-tone turn, % of the pot: breadth-first 11.8 at
+///   120, the split 12.9 at 110; with IP's weights moved by 2^-23 both stay under 1.4 there, as the CPU does; the
+///   CPU's own on the rainbow turn: 34 at 195).
 pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game, u32) -> Result<(), String>) {
     for s in list {
         for iters in if s.f32_rows() { 1..3 } else { 0..0 } {
@@ -175,32 +182,42 @@ pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game
             eprintln!("{}: {iters} iterations, regrets {gap:.1e} apart (no bunching: {far:.1e})", s.name);
             assert!(gap < 1e-3 && far > 10.0 * gap && far > 5e-3, "{}: regrets {gap} apart, {far} without bunching", s.name);
         }
-        let (mut cpu, mut gpu) = (s.make(true), s.make(true));
-        for _ in 0..100 {
-            cpu.iterate();
-        }
-        solve(&mut gpu, 100).unwrap_or_else(|e| panic!("{}: {e}", s.name));
-        assert_eq!(gpu.iteration, 100);
-        let sum = |g: &Game| g.exploitability_per_player().iter().sum::<f64>();
-        let (ec, eg, vc, vg) = (sum(&cpu), sum(&gpu), cpu.ev_fast(), gpu.ev_fast());
-        // ICM's utilities are in payout units, not chips: relative to what the game is worth.
-        let unit = if s.icm { vc[0].abs().max(vc[1].abs()) } else { cpu.cfg.pot };
         let ties = matches!(s.storage, "low_memory" | "compact") && s.board != RIVER;
-        let (te, tv, th) = if ties {
-            (ec + 5e-3 * unit, ec + eg, 0.02 * unit + 2.0 * (ec + eg))
-        } else {
-            (2e-3 * unit + 0.1 * ec, 2e-3 * unit + 0.1 * ec, 5e-3 * unit + ec + eg)
-        };
-        eprintln!("{}: exploitability {ec:.4} vs {eg:.4}, EV {:.4} {:.4} vs {:.4} {:.4}", s.name, vc[0], vc[1], vg[0], vg[1]);
-        assert!(eg - ec < te && (ties || ec - eg < te), "{}: exploitability {ec} vs {eg}", s.name);
-        for p in 0..2 {
-            assert!((vc[p] - vg[p]).abs() < tv, "{}: EV {vc:?} vs {vg:?}", s.name);
-            let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
-            let (hg, _) = gpu.node_hand_evs("r:0", p).unwrap();
-            for h in (0..hc.len()).filter(|&h| wc[h] > 0.0 && hc[h].is_finite()) {
-                assert!((hc[h] - hg[h]).abs() < th, "{} player {p} hand {h}: {} vs {}", s.name, hc[h], hg[h]);
+        let stops: &[u32] = if ties { &TIE_STOPS } else { &[100] };
+        let sum = |g: &Game| g.exploitability_per_player().iter().sum::<f64>();
+        let mut cpu = s.make(true);
+        // ICM's utilities are in payout units, not chips: relative to what the game is worth.
+        let (mut unit, mut exploits) = (cpu.cfg.pot, [vec![], vec![]]);
+        for &stop in stops {
+            while cpu.iteration < stop {
+                cpu.iterate();
+            }
+            let mut gpu = s.make(true);
+            solve(&mut gpu, stop).unwrap_or_else(|e| panic!("{}: {e}", s.name));
+            assert_eq!(gpu.iteration, stop);
+            let (ec, eg, vc, vg) = (sum(&cpu), sum(&gpu), cpu.ev_fast(), gpu.ev_fast());
+            if s.icm {
+                unit = vc[0].abs().max(vc[1].abs());
+            }
+            let (tv, th) = if ties { (ec + eg, 0.02 * unit + 2.0 * (ec + eg)) } else { (2e-3 * unit + 0.1 * ec, 5e-3 * unit + ec + eg) };
+            eprintln!("{}, {stop} iterations: exploitability {ec:.4} vs {eg:.4}, EV {:.4} {:.4} vs {:.4} {:.4}", s.name, vc[0], vc[1], vg[0], vg[1]);
+            exploits[0].push(ec);
+            exploits[1].push(eg);
+            for p in 0..2 {
+                assert!((vc[p] - vg[p]).abs() < tv, "{}, {stop} iterations: EV {vc:?} vs {vg:?}", s.name);
+                let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
+                let (hg, _) = gpu.node_hand_evs("r:0", p).unwrap();
+                for h in (0..hc.len()).filter(|&h| wc[h] > 0.0 && hc[h].is_finite()) {
+                    assert!((hc[h] - hg[h]).abs() < th, "{}, {stop} iterations, player {p} hand {h}: {} vs {}", s.name, hc[h], hg[h]);
+                }
             }
         }
+        let [ec, eg] = exploits.map(|mut v| {
+            v.sort_by(f64::total_cmp);
+            v[v.len() / 2]
+        });
+        let te = if ties { ec + 5e-3 * unit } else { 2e-3 * unit + 0.1 * ec };
+        assert!(eg - ec < te && (ties || ec - eg < te), "{}: exploitability {ec} vs {eg} (the median of {} stops)", s.name, stops.len());
     }
 }
 
