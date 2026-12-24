@@ -990,6 +990,11 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
                 }
             }
             rows(&s.regrets, &mut d.regrets, perm, n);
+            // Storage compact_avg: `dst` is built as a compact tree, whose f32 decisions have no sums (the rows come with
+            // the copy, as in `expand` and `permute_packed_sums`).
+            if d.strat_sum.len() != s.strat_sum.len() {
+                d.strat_sum = crate::arena::Row::zeros(s.strat_sum.len());
+            }
             rows(&s.strat_sum, &mut d.strat_sum, perm, n);
             if let (Some(ps), Some(pd)) = (s.packed.as_deref(), d.packed.as_deref_mut()) {
                 if ps.is_fp8() {
@@ -1829,19 +1834,22 @@ mod tests {
     #[test]
     fn compact_sums_survive_isomorphic_expansion() {
         use crate::kernel::{CfrVariant, KernelOptions};
-        let iso = Some(crate::solver::BuildOptions { compressed: false, isomorphic: true });
-        let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || iso_game("Kh 7h 2h 5d", iso));
-        g.enable_compact_sums().unwrap();
-        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
-        assert!(g.is_isomorphic() && g.has_compact_sums());
-        for _ in 0..150 {
-            g.iterate();
+        // A flop too: the left-out turn cards' f32 decisions had the same fault until 2026-12-24.
+        for (board, iters) in [("Kh 7h 2h 5d", 150), ("Kh 7h 2c", 8)] {
+            let iso = Some(crate::solver::BuildOptions { compressed: false, isomorphic: true });
+            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || iso_game(board, iso));
+            g.enable_compact_sums().unwrap();
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+            assert!(g.is_isomorphic() && g.has_compact_sums());
+            for _ in 0..iters {
+                g.iterate();
+            }
+            let (e, ev) = (g.exploitability_fast().0, g.ev_fast());
+            g.expand_isomorphic();
+            let (e2, ev2) = (g.exploitability_fast().0, g.ev_fast());
+            let pot = g.cfg.pot;
+            assert!((e - e2).abs() < 1e-3 * pot && (0..2).all(|p| (ev[p] - ev2[p]).abs() < 1e-3 * pot), "{board}: {e} {ev:?} -> {e2} {ev2:?}");
         }
-        let (e, ev) = (g.exploitability_fast().0, g.ev_fast());
-        g.expand_isomorphic();
-        let (e2, ev2) = (g.exploitability_fast().0, g.ev_fast());
-        let pot = g.cfg.pot;
-        assert!((e - e2).abs() < 1e-3 * pot && (0..2).all(|p| (ev[p] - ev2[p]).abs() < 1e-3 * pot), "{e} {ev:?} -> {e2} {ev2:?}");
     }
 
     /// Storage compact_avg saved and installed into a new compact_avg game: the 8-bit rows' sums are saved (they were
