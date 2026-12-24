@@ -414,7 +414,9 @@ fn after_push<F: Float>(
     let pushed = load::<F>(tab, TAB_CUM + push, mode);
     let mut jj = n - i - 1u32;
     while jj > skip {
-        jj -= 1u32;
+        // Never past `n`, which no thread at work reaches: Mesa's software Vulkan with SPIR-V also reads `ix` in the turn after the
+        // last one, when no thread is left in the loop, and crashed at index -1 (results/preflop_kernel_bounds_2026-12-24).
+        jj = min(jj - 1u32, n);
         let call = thr[(ix[(i * n + jj) as usize] * at.hands + at.hand) as usize] & 255u32;
         let q = div::<F>(
             load::<F>(tab, pair_row(push, call) + 3u32, mode),
@@ -453,7 +455,8 @@ fn value<F: Float>(
     let mut lo = start.lo;
     let mut s = n - 1u32;
     while s > seat {
-        s -= 1u32;
+        // As in `after_push`.
+        s = min(s - 1u32, n);
         let push = thr[(s * at.hands + at.hand) as usize] & 255u32;
         let x = after_push::<F>(ix, tab, eq, thr, at, player, s, 0u32, push, z, mode);
         let v = mix::<F>(

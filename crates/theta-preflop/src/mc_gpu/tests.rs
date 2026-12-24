@@ -478,12 +478,46 @@ pub(crate) struct CppShim {
     pub(crate) unproven: bool,
 }
 
-/// Compiler flags under which an index outside a buffer or an array ends the program ([`CppShim::with`]).
-pub(crate) const SANITIZED: &[&str] = &[
-    "-fsanitize=address,bounds",
-    "-fno-sanitize-recover=all",
-    "-g",
-];
+/// Compiler flags under which an index outside a buffer or an array ends the program. `None` where the C++ compiler has no
+/// address sanitizer (MinGW) or there is none: those tests are skipped then, unless `THETA_GPU_TEST=1`.
+pub(crate) fn sanitizer() -> Option<&'static [&'static str]> {
+    const FLAGS: &[&str] = &[
+        "-fsanitize=address,bounds",
+        "-fno-sanitize-recover=all",
+        "-g",
+    ];
+    static WORKS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let works = *WORKS.get_or_init(|| {
+        let dir = theta_runtime::tempdir::TempDir::new("sanitizer");
+        let (source, exe) = (dir.join("probe.cpp"), dir.join("probe"));
+        std::fs::write(
+            &source,
+            "#include <vector>\nint main(int n, char**) { std::vector<int> v(4); return v.data()[n + 3]; }\n",
+        )
+        .unwrap();
+        let cxx = std::env::var("THETA_CXX").unwrap_or_else(|_| "c++".into());
+        let built = std::process::Command::new(cxx)
+            .args(FLAGS)
+            .arg(&source)
+            .arg("-o")
+            .arg(&exe)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        // It reads one past the vector: the sanitizer has to say so.
+        built
+            && std::process::Command::new(&exe)
+                .output()
+                .is_ok_and(|o| String::from_utf8_lossy(&o.stderr).contains("AddressSanitizer"))
+    });
+    assert!(
+        works || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+        "THETA_GPU_TEST=1 and no C++ compiler with an address sanitizer"
+    );
+    if !works {
+        eprintln!("no C++ compiler with an address sanitizer; skipping");
+    }
+    works.then_some(FLAGS)
+}
 
 impl CppShim {
     pub(crate) fn new() -> Option<CppShim> {
@@ -596,6 +630,7 @@ impl Backend for CppShim {
         let status = std::process::Command::new(&self.exe.as_ref().expect("built").0)
             .arg(&input)
             .arg(&output)
+            .env("ASAN_OPTIONS", "detect_leaks=0")
             // A refused input run all the same ends in a sanitizer's report: expected, and long.
             .stderr(if self.unproven {
                 std::process::Stdio::null()

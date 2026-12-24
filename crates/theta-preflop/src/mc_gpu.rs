@@ -41,7 +41,7 @@ pub mod metal;
 mod path_tests;
 pub mod reference;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// Words per node in [`Plan::nodes`].
 pub const NODE_STRIDE: usize = 4;

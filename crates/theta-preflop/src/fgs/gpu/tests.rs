@@ -395,6 +395,7 @@ impl Backend for CppShim {
         let status = std::process::Command::new(self.dir.path().join("harness"))
             .arg(&input)
             .arg(&output)
+            .env("ASAN_OPTIONS", "detect_leaks=0")
             // A refused input run all the same ends in a sanitizer's report: expected, and long.
             .stderr(if self.unproven {
                 std::process::Stdio::null()

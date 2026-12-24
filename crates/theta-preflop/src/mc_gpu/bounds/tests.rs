@@ -3,7 +3,7 @@
 
 use super::super::accuracy;
 use super::super::reference::run;
-use super::super::tests::{plan_of, CppShim, SANITIZED};
+use super::super::tests::{plan_of, sanitizer, CppShim};
 use super::*;
 
 const LAUNCH: Launch = Launch {
@@ -83,7 +83,7 @@ fn broken_plans_are_refused() {
         ("stack depth", false, |p| p.dmax = MAX_DEPTH + 1),
         ("actions at most", false, |p| p.amax = MAX_ACTIONS + 1),
     ];
-    let mut shim = CppShim::with(SANITIZED);
+    let mut shim = sanitizer().and_then(CppShim::with);
     if let Some(s) = shim.as_mut() {
         s.unproven = true;
         s.run(&plan, &snap, &LAUNCH).unwrap();
@@ -201,8 +201,7 @@ fn a_plan_changed_after_its_upload_is_not_launched() {
 /// [`MAX_RUNOUTS`] runouts, every sampling mode. No index leaves a buffer of the proven length or an array of the thread.
 #[test]
 fn the_kernel_stays_inside_what_is_proven() {
-    let Some(mut shim) = CppShim::with(SANITIZED) else {
-        eprintln!("no C++ compiler; skipping");
+    let Some(mut shim) = sanitizer().and_then(CppShim::with) else {
         return;
     };
     let mut spots = accuracy::kernel_spots();
@@ -299,4 +298,42 @@ fn the_kernels_have_the_proofs_constants() {
         .map(|sig| (sig ^ plan.hashoff[(sig >> 18) as usize]) >> 1)
         .max();
     assert!((largest.unwrap() as usize) < EVTAB);
+}
+
+/// What the proof costs: `cargo test --profile fast-test -p theta-preflop --lib the_proof_costs -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement"]
+fn the_proof_costs() {
+    let mut spots = accuracy::spots(false);
+    spots.retain(|s| !s.name.contains("reg0125"));
+    for spot in spots {
+        let (s, plan) = plan_of(&spot, 8);
+        let snap = s.gpu_snapshot_for_tests(&plan);
+        let launch = Launch {
+            deals: 16_384,
+            capacity: 16_384 * 16,
+            ..LAUNCH
+        };
+        let us = |f: &dyn Fn()| {
+            let mut t: Vec<f64> = (0..101)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    f();
+                    t.elapsed().as_secs_f64() * 1e6
+                })
+                .collect();
+            t.sort_by(f64::total_cmp);
+            t[50]
+        };
+        let proven = Proven::of(&plan).unwrap();
+        let of = us(&|| drop(Proven::of(&plan).unwrap()));
+        let old_plan = us(&|| plan.check().unwrap());
+        let admit = us(&|| drop(proven.admit(&plan, &snap, &launch).unwrap()));
+        let old_snap = us(&|| snap.check(&plan).unwrap());
+        eprintln!(
+            "{}: {} nodes; per upload {of:.0} us (Plan::check alone {old_plan:.0}); per launch {admit:.1} us (Snapshot::check alone {old_snap:.1})",
+            spot.name,
+            plan.node_count()
+        );
+    }
 }

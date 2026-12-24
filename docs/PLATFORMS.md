@@ -747,6 +747,12 @@ trees are checked too since 2026-12-22 (their orbit, permutation and mirror tabl
 unchecked); tests `gpu_subtree::tests::reduced_plans_with_bad_mirror_tables_are_refused_before_launch` and
 `checked_reduced_runs_give_the_same_bits`.
 
+**The preflop kernels** (Monte Carlo and FGS, 2026-12-24; [results](../results/preflop_kernel_bounds_2026-12-24/README.md)). CubeCL's "checked" launch turned
+out to check nothing on CUDA and on SPIR-V, so every launch of either kernel, on every runtime and on native Metal, first needs a proof
+on the host that no index leaves its buffer: `mc_gpu::bounds` and `fgs::gpu::bounds`, on the tables that are uploaded, the numbers of the launch and the
+buffers as they were made. A plan or batch that fails is not launched; the CPU solves and the answer says why (`gpu_only`: an error). Behind it, 64 guard words
+after each buffer a kernel writes are compared after the launch. Cost: under 0.2 ms per batch.
+
 **Feature parity: what the WGSL kernel lacked and native Metal has, in order** (estimates are working days of one
 agent; each item lands as its own small branch with the CPU bars, the differential tests and a Mac A/B):
 

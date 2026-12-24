@@ -4,13 +4,12 @@
 use super::super::tests::CppShim;
 use super::*;
 
-const SANITIZED: &[&str] = &[
-    "-O1",
-    "-g",
-    "-ffp-contract=off",
-    "-fsanitize=address,bounds",
-    "-fno-sanitize-recover=all",
-];
+/// The Metal source as C++, where an index outside a buffer ends the program.
+fn sanitized(edit: impl Fn(&str) -> String) -> Option<CppShim> {
+    let mut flags = vec!["-O1", "-ffp-contract=off"];
+    flags.extend(crate::mc_gpu::tests::sanitizer()?);
+    CppShim::edited(&flags, edit)
+}
 
 fn table() -> &'static Tables {
     tables(Compat::Fixed).unwrap()
@@ -220,7 +219,7 @@ fn broken_batches_are_refused() {
         }),
         ("no hands", false, |_, g| g.clear()),
     ];
-    let mut shim = CppShim::with(SANITIZED);
+    let mut shim = sanitized(str::to_string);
     let few = rounds(3);
     let make = || {
         let shape = Shape::new(4);
@@ -310,8 +309,7 @@ fn every_buffer_and_product_is_compared() {
 /// element. No index leaves a buffer of the proven length.
 #[test]
 fn the_kernel_stays_inside_what_is_proven() {
-    let Some(mut shim) = CppShim::with(SANITIZED) else {
-        eprintln!("no C++ compiler; skipping");
+    let Some(mut shim) = sanitized(str::to_string) else {
         return;
     };
     for n in 2..=15 {
@@ -354,8 +352,7 @@ fn broken_averages_cannot_leave_the_tables() {
                 let s = source.replace(sum, &format!("float a = {value};"));
                 s.replace(clamp, if clamped { clamp } else { ", 255u);" })
             };
-            let Some(mut shim) = CppShim::edited(SANITIZED, edit) else {
-                eprintln!("no C++ compiler; skipping");
+            let Some(mut shim) = sanitized(edit) else {
                 return;
             };
             let ran = shim.run(table(), &batch, &rounds(4));
@@ -386,4 +383,31 @@ fn the_kernels_have_the_proofs_constants() {
     assert!(cube.contains(&format!("next = min(next, {TOP}u32);")));
     assert!(cube.contains(&format!("t >= {}u32", TOP + 1)));
     assert!(metal.contains(&format!("at >= {}u", TOP + 1)));
+}
+
+/// What the proof costs: `cargo test --profile fast-test -p theta-preflop --lib the_proof_costs -- --ignored --nocapture`.
+#[test]
+#[ignore = "a measurement"]
+fn the_proof_costs() {
+    for (n, hands) in [(3, 64), (6, 512), (9, 512), (9, 3072)] {
+        let shape = Shape::new(n);
+        let groups = groups(&shape, hands);
+        let batch = Batch {
+            shape: &shape,
+            groups: &groups,
+        };
+        let rounds = rounds(200);
+        let mut t: Vec<f64> = (0..101)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                admit(table(), &batch, &rounds).unwrap();
+                t.elapsed().as_secs_f64() * 1e6
+            })
+            .collect();
+        t.sort_by(f64::total_cmp);
+        eprintln!(
+            "{n} players, {hands} hands, 200 rounds: {:.0} us per batch",
+            t[50]
+        );
+    }
 }

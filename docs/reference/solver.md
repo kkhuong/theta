@@ -98,7 +98,9 @@ players before its first solve (`self_check`, within 1e-11 of the prizes); the s
 that put an average on a half, where fusing either product gives another threshold. An error while the check runs (a card out of memory) is
 no refusal: the next solve tries again. Two batches are on the device at a time, so one is uploaded while the other is solved; a batch
 holds up to 256 MB of end equities (about 3,000 hands of 9 players), less where the device's largest buffer is smaller, and the host up
-to three of them.
+to three of them. No device checks an index, so each batch first needs a proof on the host that none leaves its buffer (`bounds`: the index table, the
+first thresholds, the rounds' weights, the sizes, the buffers as made), and `settle` clamps its average to the last threshold, 168, whatever a
+device's arithmetic does; a batch that fails goes to the CPU.
 
 DE-ICM works out its field (the other tables) with 4 quadrature nodes side by side, and values the ends of a tree 4
 tables at a time (`mtt_de::equities_many`), again with each lane's operations in the original order.
