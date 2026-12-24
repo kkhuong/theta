@@ -224,6 +224,7 @@ API golden). Missed at first, and caught since the tests were tightened: rows in
 - 16-bit storage and a model: the report ends with "turn compression off before locking", after the first flop's whole solve (32 s in the test),
   on every device; no row is returned. Compact storage takes a model. Smallest fix: with a `villain_model`, the automatic storage goes from f32 to compact,
   and an explicit `16bit` is refused before anything is solved.
+  **Fixed 2026-12-24** on `theta-report-model-16bit`, below.
 - With two flops, the CPU worker may take both before the GPU worker starts.
 
 **What ran.** On the branch: the CPU suites of theta-runtime, theta-postflop, theta-study, theta-api and theta-cli (809 pass, counting the signal test, which fails
@@ -236,3 +237,23 @@ type-checks. check-arch, check-docs, secret-scan and path-scan pass.
 theta-cli, theta-api's goldens and device tests, and the lavapipe report tests pass. The full workspace suite was not run on the merge.
 
 **Not checked**: Metal, NVIDIA, AMD, an integrated GPU's memory, any timing.
+
+## Follow-up: 16-bit storage and a model (branch `theta-report-model-16bit`, 2026-12-24)
+
+A report against a model whose flops did not fit in f32 was solved in 16 bits and then failed as a whole. Now (CPU and GPU builds alike):
+
+- The automatic storage of these reports goes from f32 to compact. `estimate_only` and the plan of `device: "both"` say so too.
+- An explicit `storage: "16bit"` is refused before anything is solved. So is `trust` below 1 with compact or `low_memory`, or where f32 does not fit: a
+  partly trusted read needs the average strategies, and it failed after both solves.
+- Plain reports are unchanged: 16-bit where it fits.
+
+**What compact changes in the answer.** The model's locks hold on every street, the river's 8-bit rows too (it bets 60 % of the time, as told), and OOP's answer
+reaches its accuracy. But the model is fitted to the solved strategy, and compact keeps the last strategy, not the average. On Kh7d2c5s (pot 100, 200
+behind, no ante) the equilibrium's OOP EV was 48.96 in f32 and 48.98 in compact, while the model, which has no bet size of its own, went all-in 8 % of the time on
+the turn in f32 and never in compact. OOP's EV against it: 68.76 (f32, 0.013 % exploitable) and 68.86 (compact, 0.033 %). On the flop Kh7d2c, with bets on every street,
+it was 75.08 and 73.72: 1.4 % of the pot apart, more than the solves' own error (0.76 % bound). Both answer the model they were given; they are not the same model.
+
+**Memory.** The limit is checked without the model's locks, as before: up to 4 bytes for each of that player's entries, so a compact report can take about what 16 bits
+would have (by reading, not measured).
+
+Tests: `crates/theta-api/tests/report_model_storage.rs`, CPU only. Owed: an independent review; nothing ran on a GPU.
