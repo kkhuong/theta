@@ -5,7 +5,7 @@
 # steps, solves, suit twins), the operation's test under theta-preflop's own valuations (theta-api), the pair tests on Vulkan
 # (refused where double-float breaks: the log says so; then in compensated f32), and the bench: chip EV against the
 # engine before this work (same state hash, same speed), then ICM, bounties and tournament ICM against the CPU.
-# No ante anywhere: the spots are postflop with dead money in the pot. Payouts: gpu_multiway_pays.rs, examples/gpu3_common.
+# --quick (THETA_BENCH_QUICK=1): the CUDA and operation tests only. No ante anywhere: the spots are postflop with dead money in the pot. Payouts: gpu_multiway_pays.rs, examples/gpu3_common.
 set -uo pipefail
 
 MINUTES=${THETA_BENCH_MINUTES:-50}
@@ -76,7 +76,7 @@ apt-get install -y -qq --no-install-recommends build-essential pkg-config curl c
 GPU_NAME=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -1 || true)
 [ -n "$GPU_NAME" ] || GPU_NAME=unknown
 SLUG=$(echo "$GPU_NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]\{1,\}/_/g; s/^_//; s/_$//' | cut -c1-40)
-OUT="$THETA/results/3way_icm_gpu_cloud_$(date -u +%Y-%m-%d)_$SLUG"
+OUT="$THETA/results/gpu_cloud_$(date -u +%Y-%m-%d)_${SLUG}_3way_icm"
 mkdir -p "$OUT/raw"
 echo "$OUT" > "$STATE/outdir"
 say "GPU: $GPU_NAME -> $OUT"
@@ -127,6 +127,7 @@ run_tests() { # name, env, filters: the outcome, the measured gaps and every fai
 }
 run_tests cuda THETA_CUBECL_RUNTIME=cuda gpu_multiway
 
+if [ "${THETA_BENCH_QUICK:-0}" != 1 ]; then
 say "bench: the base commit and this one"
 bin=$CARGO_TARGET_DIR/release/examples
 cargo build --release --locked -p theta-postflop --features "$FEATS" --example gpu3_cubecl_bench 2>&1 | tail -1
@@ -163,11 +164,13 @@ if [ -x /root/target-base/release/examples/gpu3_cubecl_bench ]; then
   done
 fi
 
+fi
+
 say "theta-api: the operation under theta-preflop's valuations"
 THETA_GPU_TEST=1 cargo test --profile fast-test --locked -p theta-api --features "$FEATS" --test gpu_multiway_payoffs -- --nocapture --test-threads 1 > "$OUT/raw/tests_api.txt" 2>&1
 note "== tests api: exit $?"
-grep -E '^test |test result|step|EVs as|no GPU|panicked' "$OUT/raw/tests_api.txt" | cut -c1-260 | tee -a "$OUT/summary.txt"
-run_tests vulkan THETA_CUBECL_RUNTIME=wgpu gpu_multiway_cubecl::pairs
-run_tests vulkan_f32 "THETA_CUBECL_RUNTIME=wgpu THETA_GPU3_DF=0" pairs_terminals pairs_planted pairs_steps
+grep -E '^test |test result|step|EVs as|auto, |no GPU|panicked' "$OUT/raw/tests_api.txt" | cut -c1-260 | tee -a "$OUT/summary.txt"
+[ "${THETA_BENCH_QUICK:-0}" = 1 ] || run_tests vulkan THETA_CUBECL_RUNTIME=wgpu gpu_multiway_cubecl::pairs
+[ "${THETA_BENCH_QUICK:-0}" = 1 ] || run_tests vulkan_f32 "THETA_CUBECL_RUNTIME=wgpu THETA_GPU3_DF=0" pairs_terminals pairs_planted pairs_steps
 set -e
 say "finished in $(( ($(date +%s) - START) / 60 )) min"

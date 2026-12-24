@@ -97,9 +97,30 @@ fn the_operation_runs_tournament_payoffs_on_the_gpu() {
             // $: the prize pool is about 100, the pot worth one or two.
             assert!((ev(&gpu) - ev(&cpu)).abs() < 0.01, "{name} player {p}: EV {} on the GPU, {} on the CPU", ev(&gpu), ev(&cpu));
         }
+        // (This tree is under the size `auto` asks for anyway: `auto_keeps_a_large_icm_tree_on_the_cpu`.)
         let auto = call(spot(&equity, "auto"));
         assert_eq!(auto["run"]["device"], "cpu", "{name}: {}", auto["run"]);
-        assert!(auto["run"]["device_note"].as_str().unwrap().contains("ICM, bounties or FGS"), "{}", auto["run"]);
+        assert!(auto["run"]["device_note"].as_str().unwrap().starts_with("auto: "), "{}", auto["run"]);
         eprintln!("{name}: {} EVs as the CPU's", gpu["run"]["gpu_kernel"]);
     }
+}
+
+/// A turn tree above `auto`'s smallest (10,000 decisions on CUDA): chip EV goes to the GPU, ICM stays on the CPU and says why.
+#[test]
+fn auto_keeps_a_large_icm_tree_on_the_cpu() {
+    let run = |equity: Value| {
+        let a = json!({"board": "Qh9c5d2s", "pot": 12, "iterations": 1, "check_every": 1, "device": "auto", "compress": false, "equity": equity,
+            "others": [20, 45, 110],
+            "players": [{"name": "SB", "stack": 60, "range": "QQ,JT,A9s"}, {"name": "BB", "stack": 60, "range": "99,KQ,T8s"}, {"name": "CO", "stack": 60, "range": "AQ,55,KJs"}],
+            "bets": {"turn": {"bet": [66], "raise": [], "allin": true}, "river": {"bet": [75], "raise": [], "allin": true}}, "cap": 2});
+        theta_api::call("postflop_solve_multiway", &a).unwrap().json
+    };
+    let chips = run(json!({"model": "chip_ev"}));
+    let icm = run(json!({"model": "icm", "payouts": [40, 25, 15, 10, 6, 4]}));
+    assert!(chips["action_nodes"].as_u64().unwrap() >= 10_000, "{}", chips["action_nodes"]);
+    assert_eq!(icm["run"]["device"], "cpu", "{}", icm["run"]);
+    if chips["run"]["device"] == "gpu" {
+        assert!(icm["run"]["device_note"].as_str().unwrap().contains("ICM, bounties or FGS"), "{}", icm["run"]);
+    }
+    eprintln!("auto, {} decisions: chip EV {}, ICM {}", chips["action_nodes"], chips["run"], icm["run"]);
 }
