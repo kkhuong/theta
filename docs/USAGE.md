@@ -231,8 +231,8 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   build feature `gpu-cubecl`, Metal with `gpu` on a Mac) while the CPU works out the end states of the next batch (ICM, or
   the values of the hands after). **Same answers**: with f64 on the device (NVIDIA through CUDA) every value has the CPU's
   bits; without it (Metal, some Vulkan devices) the kernel works in double-float (about 48 bits) and values are within
-  1e-12 of the prize pool. It pays with many hands at once: from depth 2 with 9 players, depth 3 with 6
-  (@@NUMBERS@@; results/fgs_gpu_2026-12-24); depth 1 is faster on the CPU. A batch under 64 hands per CPU
+  1e-12 of the prize pool. It pays with many hands at once, from depth 2 on
+  (an RTX 4090 against 10 server cores: 9 players depth 2 16.4 to 5.5 s, 6 players depth 3 9.5 to 2.6 s, 6 players depth 2 0.54 to 0.35 s; results/fgs_gpu_2026-12-24; not measured on a Mac); depth 1 is faster on the CPU. A batch under 64 hands per CPU
   thread stays on the CPU (`cpu_small_batch_hands`). `auto` follows the tuning file (`theta tune` races 6 players to depth 1
   and 2, `--thorough` also 9 players to depth 1 and 2 and 6 players to depth 3); no file or a class not measured: the CPU. Bounties,
   blind levels (`next_level`), dead small blinds, blinds all-in, busted players, every ante type and every depth are covered: they

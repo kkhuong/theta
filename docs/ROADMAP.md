@@ -99,7 +99,7 @@ Not scheduled yet:
   the GPU, and the apply step on the device. **FGS (class `preflop.fgs`) landed 2026-12-24** (branch `theta-fgs-gpu`,
   results/fgs_gpu_2026-12-24): the threshold searches of each depth's future hands on CUDA (f64, the CPU's bits), Vulkan / DX12 and
   Metal (double-float); the end states stay on the CPU, which is now what bounds a deep simulation. **Not yet run on a Mac.**
-  Left: ICM of the end states on the GPU (@@ICM@@), the CPU solving small batches while the device works, FGS in the postflop
+  Left: ICM of the end states on the GPU (37 % of what the CPU still does with 9 players), the CPU solving small batches while the device works, FGS in the postflop
   payoffs and hand reviews.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.

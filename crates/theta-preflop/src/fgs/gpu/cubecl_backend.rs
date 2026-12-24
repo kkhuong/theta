@@ -969,11 +969,8 @@ impl CubeclBackend {
         let tab = &self.tab.as_ref().expect("uploaded").1;
         let ix = CubeBuf::from_words(c, shape.ix.len(), |i| shape.ix[i]);
         let group = shape.size * LANES as usize;
-        let eq = CubeBuf::from_blocks(c, batch.groups.len(), group * 2, |g, out| {
-            for (x, w) in batch.groups[g].eq.iter().zip(out.as_chunks_mut::<8>().0) {
-                let [a, b] = super::words(*x, self.precision);
-                *w = (a as u64 | (b as u64) << 32).to_le_bytes();
-            }
+        let eq = self.numbers(batch.groups.len() * group, |i| {
+            batch.groups[i / group].eq[i % group]
         });
         let elements = shape.searches * hands;
         let thr = CubeBuf::from_words(c, elements, |i| batch.threshold(i / hands, i % hands));

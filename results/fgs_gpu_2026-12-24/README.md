@@ -11,11 +11,32 @@ knockouts of 4. ft8nl: 8 players, the next blind level (1250/2500, ante 2500) fr
 
 ## Verdict
 
-@@VERDICT@@
+On an RTX 4090 against 10 cores of an EPYC 7K62 (whose CPU times are close to the M3 Pro's 11 cores: ft9 depth 2 16.4 s here, 16.75 s
+there; ft6 depth 3 9.5 s and 9.84 s, results/speed_fgs_icm_2026-12-16):
+
+- **CUDA wins from about a thousand future hands per depth on**: 3.0x on ft9 depth 2, 3.7x on ft6 depth 3, 2.9x on 8 players with a next blind
+  level, 1.5 to 1.6x on ft6 depth 2, with **the CPU's bits in every end equity**.
+- **Depth 1 is the CPU's.** Its batches (115 to 417 hands) are too small; they stay on the CPU, so asking for the GPU costs nothing there.
+- **Vulkan on the same card** is 1.5 to 2.7x faster than the CPU on the three big trees and right to 1e-14 (f64) or 4e-13 (double-float).
+- **A Mac has not been measured** (section 6).
+- **The CPU stays the default**: `auto` takes the GPU only for a class `theta tune` measured faster on that machine.
 
 ## Whole trees
 
-@@WHOLE@@
+`raw/run3`, `fgs_bench`, release, medians in seconds (runs: 3; 5 for ft6 depth 2; 2 for double-float). CUDA with batches from 640 hands on (64 per
+thread, as a real solve), Vulkan with every batch on the device. A process's first solve pays about 0.8 s more (the table's upload, the
+kernels' compile); it is in the maximum, not the median.
+
+| tree | CPU, 10 cores | CUDA f64 | gain | Vulkan f64 | Vulkan double-float |
+|---|---|---|---|---|---|
+| ft9 depth 2 | 16.44 | 5.54 | 3.0x | 8.76 | 10.21 (9.03 the faster run) |
+| ft6 depth 3 | 9.48 | 2.55 | 3.7x | 3.46 | 4.46 (3.43) |
+| ft8nl depth 2 | 6.07 | 2.11 | 2.9x | 4.11 | 5.01 (4.23) |
+| ft6 depth 2 | 0.536 | 0.353 | 1.5x | 1.08 | 2.21 (1.20) |
+| ft6ko depth 2 | 0.601 | 0.375 | 1.6x | 1.05 | 2.18 (1.16) |
+| ft9 depth 1 | 0.434 | 0.436 (all on the CPU) | none | 2.71 | 4.07 (3.13) |
+
+Against 15 cores of a faster CPU (EPYC 75F3, run 1, the first kernel): ft9 depth 2 7.73 to 5.49 s, ft6 depth 3 4.76 to 2.57 s (1.98 warm).
 
 ## 1. Where the CPU's time goes
 
@@ -43,10 +64,18 @@ kernel, 0.32 us with the transfers and the first launch's compile; double-float 
 
 **Threshold step** (50 rounds, distinct hands with stacks of 6-25bb; `cores` = how many of that machine's cores the card equals):
 
-@@MICRO@@
+| players | hands in the batch | CPU, ms per hand and core | CUDA f64, ms per hand | of it transfers | cores | Vulkan f64: cores |
+|---|---|---|---|---|---|---|
+| 9 | 128 | 6.97 | 1.09 | 0.05 | 6 | 3 |
+| 9 | 512 | 6.18 | 0.53 | 0.10 | 12 | 8 |
+| 9 | 2,048 | 6.70 | 0.22 | 0.11 | 30 | 18 |
+| 6 | 128 | 2.14 | 0.44 | 0.01 | 5 | 2 |
+| 6 | 512 | 2.29 | 0.16 | 0.02 | 14 | 9 |
+| 6 | 2,048 | 2.46 | 0.07 | 0.02 | 36 | 25 |
+| 6 | 8,192 | 2.21 | 0.04 | 0.02 | 52 | 50 |
 
 The batch decides: a round costs the card about the same for 128 hands as for 1,000. A real solve sends a batch only from 64 hands
-per CPU thread on (`MIN_HANDS_PER_THREAD`), which is where the card overtook the CPU here.
+per CPU thread on (`MIN_HANDS_PER_THREAD`), by which size CUDA was ahead of that many cores here and Vulkan level with them.
 
 ## 3. Precision
 
@@ -81,7 +110,8 @@ Three things had to be right:
   2,048 hands unchanged at 0.22 (different CPUs behind the same card, and half of that is the transfer).
 - Batches of 128 MB to 1 GB of end equities: no difference in the whole solve (ft9 depth 2, 6.2 to 6.3 s; 256 MB kept).
 - Double-float instead of f64 on CUDA: a little faster in the kernel, no faster in the whole solve; f64 kept for the CPU's bits.
-@@UPLOAD@@
+- Uploads in 16 MB pieces filled block by block (run 4): transfers 0.100 instead of 0.108 ms per hand, ft9 depth 2 5.39 s (5.26-5.69) instead of 5.54 s
+  (5.49-5.68). Inside the noise, dropped. The 88 KB per 9-player hand reach the card at under 1 GB/s, in CubeCL's own path.
 
 ## 5. Coverage
 
@@ -113,9 +143,12 @@ double-float costs 10 to 20 operations each, and the memory is the CPU's own. `a
 - The CPU's end states are now what a deep solve waits for: about half of their time outside ICM is memory allocation
   (callgrind, ft6 depth 1). Less of it would speed up the CPU path too.
 - ICM of the end states on the device: 9 % of ft9 depth 2's CPU time, 37 % of the part that stays on the CPU.
+- The transfers: half of the device's time with 9 players. Pinned staging memory, or not sending the equities no search reads (seats after
+  the last player in the pot: about a quarter), would shorten it.
 - `min_hands` is a rule from one kind of card, not a measurement of the machine; `theta tune` measures the class with the rule in place.
 - Postflop payoffs, spots and hand reviews that use FGS simulate on the CPU (they have no preflop device argument).
 
 ## Cost and raw data
 
-@@COST@@
+Two RTX 4090 pods, $0.25 and $0.62 (`results/gpu_cloud/ledger.tsv`; 9 of the second one's 42 minutes went to a slow package mirror). `raw/README.md` says
+which rows count. To repeat a session: `scripts/gpu-cloud/bench_fgs_gpu.sh` (its header has the commands).
