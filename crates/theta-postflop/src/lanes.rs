@@ -31,25 +31,42 @@ impl<const K: usize> Sums<K> {
 
     #[inline(always)]
     fn minus_cards(&self, a: u8, b: u8) -> V<K> {
-        sub(sub(self.cum, self.card[a as usize & 63]), self.card[b as usize & 63])
+        sub(
+            sub(self.cum, self.card[a as usize & 63]),
+            self.card[b as usize & 63],
+        )
     }
 }
 
 /// `sweep::showdown_into` for `K` reaches at once: `out[h][k]` is hand `h`'s value against `reach[..][k]` with the
 /// payoff `coef[k]` = `(cw, cl, cm)`. Returns the sums, for the fold rows of [`fold_of_sums`].
 #[inline(never)]
-pub(super) fn showdowns<const K: usize>(g: &Tables, t: &Showdown, trav: usize, reach: &[[f32; K]], coef: [(f64, f64, f64); K], out: &mut [[f32; K]]) -> Sums<K> {
+pub(super) fn showdowns<const K: usize>(
+    g: &Tables,
+    t: &Showdown,
+    trav: usize,
+    reach: &[[f32; K]],
+    coef: [(f64, f64, f64); K],
+    out: &mut [[f32; K]],
+) -> Sums<K> {
     let opp = 1 - trav;
     let (mine, theirs) = (&t.items[trav], &t.items[opp]);
     let same = &g.same[trav][..];
-    assert!(reach.len() == g.hands[opp].len() && out.len() == g.hands[trav].len() && same.len() == out.len());
+    assert!(
+        reach.len() == g.hands[opp].len()
+            && out.len() == g.hands[trav].len()
+            && same.len() == out.len()
+    );
     assert!(mine.len() >= 2 && theirs.len() >= 2);
     let valid = &mine[1..mine.len() - 1];
     let theirs = &theirs[1..theirs.len() - 1];
     let mut buf = Buf64::new(2 * K * valid.len());
     let (wu, _) = buf.as_chunks_mut::<K>();
     let (w, upto) = wu.split_at_mut(valid.len());
-    let mut s = Sums { cum: [0.0; K], card: [[0.0; K]; 64] };
+    let mut s = Sums {
+        cum: [0.0; K],
+        card: [[0.0; K]; 64],
+    };
     let mut rest = theirs.iter();
     let mut i = 0;
     while i < valid.len() {
@@ -88,7 +105,9 @@ pub(super) fn showdowns<const K: usize>(g: &Tables, t: &Showdown, trav: usize, r
         };
         let matched = add(s.minus_cards(it.cards[0], it.cards[1]), back);
         let upto = add(*upto, back);
-        out[h] = std::array::from_fn(|k| (cw[k] * w[k] + cl[k] * (matched[k] - upto[k]) + cm[k] * matched[k]) as f32);
+        out[h] = std::array::from_fn(|k| {
+            (cw[k] * w[k] + cl[k] * (matched[k] - upto[k]) + cm[k] * matched[k]) as f32
+        });
     }
     // A lane without any reach is 0, never -0.0, as in `showdown_into`.
     for k in 0..K {
@@ -102,14 +121,27 @@ pub(super) fn showdowns<const K: usize>(g: &Tables, t: &Showdown, trav: usize, r
 /// The traverser folding instead (`fast::fold_call`) from [`showdowns`]' sums: `sweep::fold_from_sweep` per lane,
 /// `u[k]` the fold's value in lane `k`.
 #[inline(never)]
-pub(super) fn fold_of_sums<const K: usize>(g: &Tables, trav: usize, reach: &[[f32; K]], s: &Sums<K>, u: V<K>, out: &mut [[f32; K]]) {
+pub(super) fn fold_of_sums<const K: usize>(
+    g: &Tables,
+    trav: usize,
+    reach: &[[f32; K]],
+    s: &Sums<K>,
+    u: V<K>,
+    out: &mut [[f32; K]],
+) {
     values(g, trav, reach, &s.cum, &s.card, u, out);
 }
 
 /// `fast::fold_into` for `K` reaches at once: hand `h`'s value `out[h][k]` is `u[k]` times the reach `reach[..][k]`
 /// that shares no card with it. The same banks as there, so the same order of additions.
 #[inline(never)]
-pub(super) fn folds<const K: usize>(g: &Tables, trav: usize, reach: &[[f32; K]], u: V<K>, out: &mut [[f32; K]]) {
+pub(super) fn folds<const K: usize>(
+    g: &Tables,
+    trav: usize,
+    reach: &[[f32; K]],
+    u: V<K>,
+    out: &mut [[f32; K]],
+) {
     const B: usize = FOLD_BANKS;
     let hands = &g.hands[1 - trav][..];
     assert!(reach.len() == hands.len());
@@ -145,14 +177,25 @@ pub(super) fn folds<const K: usize>(g: &Tables, trav: usize, reach: &[[f32; K]],
 
 /// `u x (cum - the hand's two cards + the same combo)` per lane; a lane without any reach is 0.
 #[inline(always)]
-fn values<const K: usize>(g: &Tables, trav: usize, reach: &[[f32; K]], cum: &V<K>, card: &[V<K>; 64], u: V<K>, out: &mut [[f32; K]]) {
+fn values<const K: usize>(
+    g: &Tables,
+    trav: usize,
+    reach: &[[f32; K]],
+    cum: &V<K>,
+    card: &[V<K>; 64],
+    u: V<K>,
+    out: &mut [[f32; K]],
+) {
     assert!(g.same[trav].len() == out.len() && g.hands[trav].len() == out.len());
     for ((o, &(a, b)), &s) in out.iter_mut().zip(&g.hands[trav]).zip(&g.same[trav]) {
         let back = match reach.get(s as usize) {
             Some(r) => wide(r),
             None => [0.0; K],
         };
-        let m = add(sub(sub(*cum, card[a as usize & 63]), card[b as usize & 63]), back);
+        let m = add(
+            sub(sub(*cum, card[a as usize & 63]), card[b as usize & 63]),
+            back,
+        );
         *o = std::array::from_fn(|k| (u[k] * m[k]) as f32);
     }
     for k in 0..K {

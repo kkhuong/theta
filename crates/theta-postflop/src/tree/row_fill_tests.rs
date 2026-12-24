@@ -2,7 +2,9 @@ use super::{dither_seed, near_fill_i16, sr16_exact, sr_fill_i16, sr_fill_u16};
 
 /// `dither` as first written (a u64 to f32 conversion).
 fn dither(seed: u64, i: usize) -> f32 {
-    let z = seed.wrapping_add((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xD1B5_4A32_D192_ED03);
+    let z = seed
+        .wrapping_add((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        .wrapping_mul(0xD1B5_4A32_D192_ED03);
     (z >> 40) as f32 * (1.0 / (1u64 << 24) as f32)
 }
 
@@ -12,7 +14,9 @@ fn dither(seed: u64, i: usize) -> f32 {
 fn row_fills_give_the_plain_codes() {
     let mut s = 0x16b1_u64;
     let mut next = move || {
-        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        s = s
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         s >> 32
     };
     for case in 0..if cfg!(miri) { 20 } else { 4000 } {
@@ -43,12 +47,26 @@ fn row_fills_give_the_plain_codes() {
             let want: Vec<i16> = src.iter().map(|&x| (x * enc).round() as i16).collect();
             assert_eq!(i, want, "nearest, {src:?}");
             for exact in [false, true] {
-                let y = |j: usize, x: f32| if exact { sr16_exact(x, enc, dither(seed, j)) } else { (x * enc + dither(seed, j)).floor() };
+                let y = |j: usize, x: f32| {
+                    if exact {
+                        sr16_exact(x, enc, dither(seed, j))
+                    } else {
+                        (x * enc + dither(seed, j)).floor()
+                    }
+                };
                 sr_fill_i16(&mut i, &src, enc, seed, exact);
-                let want: Vec<i16> = src.iter().enumerate().map(|(j, &x)| y(j, x) as i16).collect();
+                let want: Vec<i16> = src
+                    .iter()
+                    .enumerate()
+                    .map(|(j, &x)| y(j, x) as i16)
+                    .collect();
                 assert_eq!(i, want, "i16, exact {exact}, {src:?}");
                 sr_fill_u16(&mut u, &src, enc, seed, exact);
-                let want: Vec<u16> = src.iter().enumerate().map(|(j, &x)| y(j, x) as u16).collect();
+                let want: Vec<u16> = src
+                    .iter()
+                    .enumerate()
+                    .map(|(j, &x)| y(j, x) as u16)
+                    .collect();
                 assert_eq!(u, want, "u16, exact {exact}, {src:?}");
             }
         }

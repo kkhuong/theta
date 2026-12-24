@@ -32,10 +32,17 @@ const WIDE3: [&str; 3] = [
     "99-22,ATs-A2s,KTs+,K9s,QTs+,Q9s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,AJo-ATo,KJo+,QJo",
     "TT-22,AQs-A6s,KTs+,QTs+,J9s+,T8s+,98s,87s,76s,65s,AQo-AJo,KQo",
 ];
-const NARROW3: [&str; 3] = ["88,44,K8s,K4s,87s,65s,A8s,98s,K9o,Q8s", "KK,AK,KQs,KJs,QQ,JJ,AQs,A5s,T9s", "99,88,KTs,KQo,AJs,76s,T9s,QJs"];
+const NARROW3: [&str; 3] = [
+    "88,44,K8s,K4s,87s,65s,A8s,98s,K9o,Q8s",
+    "KK,AK,KQs,KJs,QQ,JJ,AQs,A5s,T9s",
+    "99,88,KTs,KQo,AJs,76s,T9s,QJs",
+];
 
 fn chips(end: &HandEnd) -> Vec<f64> {
-    end.stacks.iter().map(|&s| s as f64 / mt::UNIT as f64).collect()
+    end.stacks
+        .iter()
+        .map(|&s| s as f64 / mt::UNIT as f64)
+        .collect()
 }
 
 struct ChipEv;
@@ -74,7 +81,9 @@ impl EndValue for Icm {
     fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
         let mut stacks = chips(end);
         stacks.extend(&self.others);
-        Ok((0..end.stacks.len()).map(|p| self.equity(&stacks, p, 0)).collect())
+        Ok((0..end.stacks.len())
+            .map(|p| self.equity(&stacks, p, 0))
+            .collect())
     }
     fn chip_ev(&self) -> bool {
         false
@@ -123,12 +132,40 @@ fn hash_3way(n: &mt::Node, h: &mut H) {
 fn hu(board: &str, storage: &str, its: usize, checks: usize) -> (f64, f64, f64, u64) {
     let board = parse_board(board).unwrap();
     let flop = board.len() == 3;
-    let sizes = StreetSizes { bet: if flop { vec![75.0] } else { vec![33.0, 75.0] }, raise: vec![], reraise: vec![], donk: None, allin: true };
+    let sizes = StreetSizes {
+        bet: if flop { vec![75.0] } else { vec![33.0, 75.0] },
+        raise: vec![],
+        reraise: vec![],
+        donk: None,
+        allin: true,
+    };
     let street = [sizes.clone(), sizes.clone(), sizes];
-    let cfg = TreeConfig { board, pot: 1000.0, eff_stack: if flop { 3500.0 } else { 2000.0 }, sizes: [street.clone(), street], cap: 2, allin_threshold: 0.0, ..Default::default() };
+    let cfg = TreeConfig {
+        board,
+        pot: 1000.0,
+        eff_stack: if flop { 3500.0 } else { 2000.0 },
+        sizes: [street.clone(), street],
+        cap: 2,
+        allin_threshold: 0.0,
+        ..Default::default()
+    };
     let (o, i) = (Range::parse(BB).unwrap(), Range::parse(BTN).unwrap());
-    let make = || theta_postflop::Game::with_options(cfg, [&o, &i], BuildOptions { compressed: storage == "16bit", isomorphic: true }).unwrap();
-    let last = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+    let make = || {
+        theta_postflop::Game::with_options(
+            cfg,
+            [&o, &i],
+            BuildOptions {
+                compressed: storage == "16bit",
+                isomorphic: true,
+            },
+        )
+        .unwrap()
+    };
+    let last = KernelOptions {
+        variant: CfrVariant::DcfrPlus,
+        prune: None,
+        last_iterate: true,
+    };
     let mut g = match storage {
         "li" => theta_postflop::tree::build_without_sums(make),
         "compact" => theta_postflop::tree::build_compact(make),
@@ -148,8 +185,12 @@ fn hu(board: &str, storage: &str, its: usize, checks: usize) -> (f64, f64, f64, 
     let mut h = H::new();
     hash_hu(&g.root, &mut h);
     // Packed rows (16-bit, compact) are not public: every hand's EV and the average strategies' check stand for them.
-    (0..2).flat_map(|p| g.hand_evs_fast(p)).for_each(|x| x.to_bits().hash(&mut h));
-    [e.0, e.1[0], e.1[1]].iter().for_each(|x| x.to_bits().hash(&mut h));
+    (0..2)
+        .flat_map(|p| g.hand_evs_fast(p))
+        .for_each(|x| x.to_bits().hash(&mut h));
+    [e.0, e.1[0], e.1[1]]
+        .iter()
+        .for_each(|x| x.to_bits().hash(&mut h));
     (it_s, check_s, e.0 / 10.0, h.finish())
 }
 
@@ -158,7 +199,11 @@ fn three(board: &str, storage: &str, icm: bool, its: usize, checks: usize) -> (f
     let board = parse_board(board).unwrap();
     let flop = board.len() == 3;
     let behind = if icm { [21.0, 16.0, 31.0] } else { [97.5; 3] };
-    let m = mt::StreetMenu { bet: vec![50.0], raise: vec![], allin: !flop };
+    let m = mt::StreetMenu {
+        bet: vec![50.0],
+        raise: vec![],
+        allin: !flop,
+    };
     let cfg = mt::TreeConfig {
         board,
         pot: u(9.0),
@@ -171,10 +216,35 @@ fn three(board: &str, storage: &str, icm: bool, its: usize, checks: usize) -> (f
         sit_out: vec![false; 3],
         iso_swaps: [false; 6],
     };
-    let ranges: Vec<Vec<f32>> = if flop { NARROW3 } else { WIDE3 }.iter().map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0).collect();
-    let value: Arc<dyn EndValue> = if icm { Arc::new(Icm { others: vec![20.0, 15.0, 50.0], payouts: vec![40.0, 25.0, 15.0, 10.0, 6.0, 4.0] }) } else { Arc::new(ChipEv) };
-    let pay = PayoffModel { value, seat: vec![0, 1, 2], behind: behind.map(u).to_vec(), pot: u(9.0), rake: None, baseline: vec![0.0; 3] };
-    let mut g = theta_postflop::multiway::Game::new_with(cfg, &ranges, &pay, Kind::Fast, 1 << 33, Some(storage == "16bit")).unwrap();
+    let ranges: Vec<Vec<f32>> = if flop { NARROW3 } else { WIDE3 }
+        .iter()
+        .map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0)
+        .collect();
+    let value: Arc<dyn EndValue> = if icm {
+        Arc::new(Icm {
+            others: vec![20.0, 15.0, 50.0],
+            payouts: vec![40.0, 25.0, 15.0, 10.0, 6.0, 4.0],
+        })
+    } else {
+        Arc::new(ChipEv)
+    };
+    let pay = PayoffModel {
+        value,
+        seat: vec![0, 1, 2],
+        behind: behind.map(u).to_vec(),
+        pot: u(9.0),
+        rake: None,
+        baseline: vec![0.0; 3],
+    };
+    let mut g = theta_postflop::multiway::Game::new_with(
+        cfg,
+        &ranges,
+        &pay,
+        Kind::Fast,
+        1 << 33,
+        Some(storage == "16bit"),
+    )
+    .unwrap();
     let t = Instant::now();
     (0..its).for_each(|_| g.iterate());
     let it_s = t.elapsed().as_secs_f64();
@@ -184,13 +254,17 @@ fn three(board: &str, storage: &str, icm: bool, its: usize, checks: usize) -> (f
     let check_s = t.elapsed().as_secs_f64();
     let mut h = H::new();
     hash_3way(&g.root, &mut h);
-    e.0.iter().chain(&e.1).for_each(|x| x.to_bits().hash(&mut h));
+    e.0.iter()
+        .chain(&e.1)
+        .for_each(|x| x.to_bits().hash(&mut h));
     (it_s, check_s, e.1.iter().sum::<f64>(), h.finish())
 }
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
-    let [kind, board, storage, its, checks] = &a[..] else { panic!("cpu_speed hu|3way|3icm BOARD STORAGE ITERATIONS CHECKS") };
+    let [kind, board, storage, its, checks] = &a[..] else {
+        panic!("cpu_speed hu|3way|3icm BOARD STORAGE ITERATIONS CHECKS")
+    };
     let (its, checks) = (its.parse().unwrap(), checks.parse().unwrap());
     let (it_s, check_s, gap, bits) = match kind.as_str() {
         "hu" => hu(board, storage, its, checks),
