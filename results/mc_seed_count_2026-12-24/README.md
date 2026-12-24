@@ -54,5 +54,6 @@ Pruning or replacing an action can lower the count of updates; meeting an old on
 **The review's fixes are its own commits after 63beb7d3. Nobody else has read them.** They change what a later run deals, not a first one.
 
 **Checks**: merged with `theta-preflop-mc-gpu-fixes` and `theta-cache-key-device` onto main 5b176dfe8 (no conflicts), the whole CPU workspace suite passes from the foreground (221 test programs, 1,797 tests passed, none failed, `golden_api`
-included, no golden moved). theta-preflop and theta-api type-check for macOS and Windows with the GPU features, the only warnings main's. Clippy has nothing on the changed lines; check-docs and both scans are clean. **Not run**: this branch's suite by itself (its seed tests
-only), `check-arch.sh`, public CI, a Mac.
+included, no golden moved). theta-preflop and theta-api type-check for macOS and Windows with the GPU features, the only warnings main's. Clippy has nothing on the changed lines; check-docs and both scans are clean; `check-arch.sh --strict` finds nothing, on this branch and on the
+merge of the three. **Not run**: this branch's suite by itself (its seed tests
+only), public CI, a Mac.
