@@ -292,7 +292,7 @@ plain tables back in.
 ### One more way a hand was given up
 
 "the solve broke down: a player's best-response gain is NaN": 1 of 39 ordinary hands (3 to 6 players, 8 to 80bb, ante 0.125bb each or 1bb from the big blind, ChipEV and ICM, default bunching, 20 iterations), on
-main too. At a showdown after a third player raised and folded, a class counts by all three ranges but is valued by the bunched table. Where the live hands block nearly all of what
+c0996e2fb too (main was not tried). At a showdown after a third player raised and folded, a class counts by all three ranges but is valued by the bunched table. Where the live hands block nearly all of what
 that player folds, the table is empty for a class that still counts: a weight without a value. Such a class now has the plain table's value (`End::fill_blocked`;
 test `a_class_the_folder_blocks_has_a_value`). Of the same 39 hands 36 keep every bit and two that passed through such a class on the way move by up to 0.003 chips (1bb = 100).
 
