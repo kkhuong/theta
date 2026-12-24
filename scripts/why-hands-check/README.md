@@ -18,6 +18,11 @@ before it).
 `--plant N` puts one false statement into every Nth hand's answer (six kinds in turn) and says how many were caught: a check of
 the checker, to be run where the clean count is 0.
 
+`pages.mjs` opens the pages in Chromium (Playwright) at phone, tablet and desktop width: the Insights lines, a cell of the Sims
+screen and a My Hands replay, whether they can be read where they are, and script errors. `check_report.mjs`: the flop report's words.
+
+    node scripts/why-hands-check/pages.mjs --bin target/fast-test/theta-website --shots DIR
+
 What counts as one explanation:
 
 - `hand`: one hand's comparison of two actions, as My Hands prints it (kind of hand, kind of bet or call, each part with up

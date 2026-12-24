@@ -29,6 +29,7 @@ export async function start(bin) {
     q.end(body);
   });
   return {
+    url: `http://127.0.0.1:${port}/`,
     async call(op, args) {
       const v = JSON.parse(await post(op, JSON.stringify(args)));
       if (v.error) throw new Error(`${op}: ${v.error}`);

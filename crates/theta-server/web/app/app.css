@@ -456,7 +456,8 @@ input[type="range"] { accent-color: var(--accent); }
 }
 @media (max-width: 1100px) {
   .study { grid-template-columns: 260px minmax(0, 1fr); }
-  .study { grid-template-rows: auto auto; overflow: auto; }
+  /* max-content: `.study > *` has min-height 0, so auto rows shared the height of the screen and the panes were drawn over each other. */
+  .study { grid-template-rows: max-content max-content; grid-auto-rows: max-content; overflow: auto; }
   .study > .center { overflow: visible; }
   .study .pane-l { grid-row: 1 / span 2; position: sticky; top: 0; height: calc(100vh - var(--bar-h)); overflow: auto; }
   .study .pane-r { grid-column: 2; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
