@@ -1,0 +1,56 @@
+# Timings of the CPU postflop walks on GitHub's arm64 runners (results/cpu_speed_arm64_2026-12-24). Only on pushes to
+# arm-speed/**, which start nothing else. Every job builds for itself and times one part of the spots.
+name: arm-speed
+on:
+  push:
+    branches: ["arm-speed/**"]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+  PRIOR: "base:61deea219c917b3a80a30d0e16eedcc073154057"
+jobs:
+  time:
+    name: ${{ matrix.os }} ${{ matrix.part.name }} ${{ matrix.run }}
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2]
+        os: [macos-15, ubuntu-24.04-arm]
+        part:
+          - { name: hu-turn, rounds: 10, spots: "hu:Kh7d2c5s:f32:40:15 hu:Kh7d2c5s:16bit:40:15 hu:Th9h6c2s:16bit:40:15 hu:Qh9h4h2c:16bit:40:15 hu:8d8c3hKs:16bit:40:15 hu:Kh7d2c5s:compact:40:15" }
+          - { name: 3way-turn, rounds: 10, spots: "3way:Ks8d4c7h:16bit:1:1 3way:Th9h6c2s:16bit:1:1 3icm:Ks8d4c7h:16bit:1:1" }
+          - { name: flop, rounds: 8, spots: "hu:Kh7d2c:f32:2:1 hu:Kh7d2c:16bit:2:1 hu:Th9h6c:16bit:2:1 3way:Ks8d4c:16bit:1:0" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Builds, plain release (fat LTO)
+        run: |
+          rustc -vV; mkdir -p bin; D=crates/theta-postflop/examples
+          build() { # DIR NAME [RUSTFLAGS]
+            (cd "$1" && RUSTFLAGS="${3:-}" CARGO_TARGET_DIR="$RUNNER_TEMP/t-$2" cargo build --release --locked -p theta-postflop --example cpu_speed 2>&1 | tail -1)
+            cp "$RUNNER_TEMP/t-$2/release/examples/cpu_speed" "bin/$2"; }
+          for p in $PRIOR; do
+            git worktree add --detach "../${p%%:*}" "${p#*:}"; cp $D/cpu_speed.rs "../${p%%:*}/$D/"
+            build "../${p%%:*}" "${p%%:*}" &
+          done
+          build . new & build . l8 "--cfg theta_lanes8" &
+          wait; ls -l bin
+      - name: Machine; wait until it is quiet
+        run: |
+          uname -a
+          if [ "$RUNNER_OS" = macOS ]; then sysctl -n machdep.cpu.brand_string; sysctl hw.ncpu hw.memsize; else lscpu | grep -E 'Model name|^CPU\(s\)|L[123]'; fi
+          for i in $(seq 24); do l=$(uptime | sed 's/.*averages*: *//; s/[ ,].*//'); echo "load $l"; awk "BEGIN{exit !($l < 3)}" && break; sleep 5; done
+      - name: Rotated runs
+        env:
+          SPOTS: ${{ matrix.part.spots }}
+          ROUNDS: ${{ matrix.part.rounds }}
+        run: |
+          for t in 1 $(getconf _NPROCESSORS_ONLN); do
+            node results/cpu_speed_arm64_2026-12-24/ab.mjs "$ROUNDS" $t out.jsonl base=bin/base off=THETA_RIVER_PHASES=0@bin/new on=THETA_RIVER_PHASES=1@bin/new l8=THETA_RIVER_PHASES=1@bin/l8 -- $SPOTS
+          done
+          uptime; echo "=== RAW"; cat out.jsonl
