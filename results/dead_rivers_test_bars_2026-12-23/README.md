@@ -260,21 +260,27 @@ They do what they say. `acf3c9082` moves two functions unchanged. The launcher p
 where main goes on to 0.001 %. Merging main cured it, bit for bit main's numbers. The third review's checks and the A40 run judged the merge without that
 fix, so they were repeated on the merged code (below); the A40 run was not.
 
-### 3. Off on native Metal until it has passed there on the merged code
+### 3. Metal: off until checked, checked, now on
 
-The Mac ran the kernels on 2026-12-24 (M3 Pro, `theta-mac-checks-1224`, `raw/04_dead_rivers.log`): 3 of 3 pass at 0de6855f1 on both Metal kernels and CubeCL on
-Metal, with sums at most 0.081 points from the CPU (bar 1), merged and unmerged regrets above the rivers within 2.9e-7, each planted wrong mirror
-seen. That commit lacked main's zero-reach change to the same kernels, so the default stays off until the one-minute test is repeated on the merged code.
+This review first made the default depend on the device. `src/dead_rivers.rs` holds the rule and one constant, `METAL_SOLVES_DEAD_RIVERS`. While it is false,
+`postflop_solve` (`auto`, `gpu`, `gpu_only`, `both`) and the flop solves of realization and labels build and count the unmerged tree where a solve may run
+on native Metal; `cpu`, and every device elsewhere, keep the merge. Whatever reaches Metal another way (a save from another machine, a spot moved to the
+GPU) is unmerged by `GpuRun::start` with its numbers kept. The split always solves the full tree, 3-way trees have no such merge.
+`THETA_DEAD_RIVERS=0` / `1` decides by hand. Tried with a temporary build in which lavapipe counted as Metal, through the API (cache off; Ks7d2c4h, 200
+iterations): 2,085 nodes for `gpu`, `auto` and `both`, 1,053 for `cpu` and for `THETA_DEAD_RIVERS=1`, the same exploitability and EVs to every digit; a merged
+save opened there after 100 iterations started unmerged and ended on the digits of the solve that never left, and the other way round.
 
-`src/dead_rivers.rs` holds the rule and one constant, `METAL_SOLVES_DEAD_RIVERS` (false). `postflop_solve` knows the device asked for before it estimates or
-builds: `auto`, `gpu`, `gpu_only` and `both` on native Metal build and count the unmerged tree; `cpu`, and every device elsewhere, the merged one. The
-flop solves of realization and labels do the same. Whatever reaches Metal another way (a save from another machine, a spot moved to the GPU) is unmerged
-by `GpuRun::start` with its numbers kept. The split always solves the full tree, 3-way trees have no such merge. `THETA_DEAD_RIVERS=0` / `1` decides by
-hand. The Mac's check and what to flip: item 4 of the monorepo's `MAC_CHECKS.md`.
+Then the Mac ran it (M3 Pro, 2026-12-24, branch `theta-mac-checks-1224`), and **the constant is true: on by default on every device**, as the owner decided on
+2026-12-23 ("once we know it is safe and it is correct"):
 
-Tried with a temporary build in which lavapipe counted as Metal, through the API (cache off; Ks7d2c4h, 200 iterations): 2,085 nodes for `gpu`, `auto` and
-`both`, 1,053 for `cpu` and for `THETA_DEAD_RIVERS=1`, the same exploitability and EVs to every digit. A merged save opened there after 100
-iterations started unmerged and ended on the digits of the solve that never left; the other way round too.
+| on the Mac | commit | result |
+|---|---|---|
+| kernels, older code | 0de6855f1 | 3 of 3 pass |
+| kernels with main's zero-reach change | 4157a6712 | 5 of 5: with sums at most 0.226 points from the CPU (bar 1), regrets above the rivers merged against not at most 2.9e-7, all planted wrong mirrors seen (2.2e-4 and up) |
+| through the program, merged and not | 4157a6712 | 1,053 and 2,085 nodes, 233 iterations each, 0.0156 % and 0.0129 %, EVs 0.00003 apart |
+| the GPU memory estimate on merged trees | 62c872eed (its test is not on this branch) | holds |
+
+The switch stays: `false` takes native Metal out again.
 
 ### 4. Checks (4 cores, `fast-test`)
 
@@ -291,5 +297,5 @@ On this branch with main 5b176dfe8 merged in (the zero-reach fix among it):
   (record it again). `suit_twins_2way`, `compact_twins`, `dead_rivers`, `dead_rivers_true_gain`, `dead_rivers_default`, `warm_start`, `warm_resolve`,
   `symmetry`, `iso_paired`, `runout_menus` and `nodelock_best_response` pass there, with the new river walk on.
 
-Not checked: Metal on the merged code, CUDA and NVIDIA Vulkan on the merged code (the A40 run had neither the zero-reach fix nor main's later kernel changes), WARP,
+Not checked: Metal with the constant on (the kernels it turns on are the ones that passed), CUDA and NVIDIA Vulkan on the merged code (the A40 run had neither the zero-reach fix nor main's later kernel changes), WARP,
 public CI.

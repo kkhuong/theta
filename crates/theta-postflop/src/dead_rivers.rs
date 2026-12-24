@@ -1,6 +1,6 @@
 //! Where dead-card rivers are merged by default (`tree::Builder::dead_rivers`: river cards that no hand and no flush can
-//! tell apart, solved once). On the CPU and on CubeCL: yes (2026-12-23, results/dead_rivers_test_bars_2026-12-23). On
-//! native Metal: not before its own check has passed ([`METAL_SOLVES_DEAD_RIVERS`]). `THETA_DEAD_RIVERS` decides by hand.
+//! tell apart, solved once): on every device since 2026-12-24 (results/dead_rivers_test_bars_2026-12-23).
+//! `THETA_DEAD_RIVERS` decides by hand, and [`METAL_SOLVES_DEAD_RIVERS`] takes native Metal out again if it ever has to be.
 //!
 //! A caller that knows the solve may run on the GPU before it builds the tree asks [`on_gpu`] (theta-study's
 //! `postflop_solve`, the flop solves of `realize`). Everything else builds with [`on_cpu`], and `GpuRun::start`, the one
@@ -9,10 +9,10 @@
 
 use crate::Game;
 
-/// Whether native Metal solves merged dead-card rivers by default. The kernels passed on an M3 Pro on 2026-12-24 (commit
-/// 0de6855f1), before the zero-reach change to the same kernels came in from main: item 4 of the monorepo's
-/// MAC_CHECKS.md repeats the check on the code as it is now; when it passes, set this to `true` (nothing else to change).
-pub const METAL_SOLVES_DEAD_RIVERS: bool = false;
+/// Whether native Metal solves merged dead-card rivers by default. Checked on an M3 Pro on 2026-12-24 (commit 4157a6712:
+/// both kernels, planted wrong mirrors, a solve through the program, the memory estimate). `false` builds and counts the
+/// unmerged tree wherever a solve may run on native Metal, and nowhere else.
+pub const METAL_SOLVES_DEAD_RIVERS: bool = true;
 
 /// `THETA_DEAD_RIVERS`: `0` never merges, `1` always does (native Metal included); anything else, or unset: by device.
 fn by_hand() -> Option<bool> {
@@ -100,26 +100,32 @@ mod tests {
         }
     }
 
-    /// A merged game half solved on the CPU and then given to Metal is the unmerged game with the same numbers, and
-    /// solves on as that one; CubeCL takes it as it is.
+    /// A merged game half solved and then unmerged (what `unmerge_dead_rivers_for_gpu` does for a kernel that does not
+    /// take it) is the unmerged game with the same numbers, and solves on as that one.
     #[test]
-    fn a_merged_game_reaches_metal_unmerged() {
-        if by_hand().is_some() || METAL_SOLVES_DEAD_RIVERS {
-            return;
-        }
+    fn unmerging_midway_keeps_the_numbers() {
         let (mut merged, mut plain) = (game(true), game(false));
         assert!(merged.has_dead_rivers() && !plain.has_dead_rivers());
         (0..40).for_each(|_| merged.iterate());
         (0..80).for_each(|_| plain.iterate());
-        merged.unmerge_dead_rivers_for_gpu(false);
-        assert!(merged.has_dead_rivers(), "CubeCL solves it merged");
-        merged.unmerge_dead_rivers_for_gpu(true);
-        assert!(!merged.has_dead_rivers(), "Metal does not");
+        merged.unmerge_dead_rivers();
+        assert!(!merged.has_dead_rivers());
         (0..40).for_each(|_| merged.iterate());
         let (mut a, mut b) = (vec![], vec![]);
         bits(&merged.root, &mut a);
         bits(&plain.root, &mut b);
         assert_eq!(a, b);
+    }
+
+    /// Each kernel gets the tree it is meant to solve.
+    #[test]
+    fn a_kernel_gets_the_tree_it_solves() {
+        for metal in [false, true] {
+            let mut g = game(true);
+            g.unmerge_dead_rivers_for_gpu(metal);
+            let want = by_hand().unwrap_or(!metal || METAL_SOLVES_DEAD_RIVERS);
+            assert_eq!(g.has_dead_rivers(), want, "native Metal: {metal}");
+        }
     }
 
     /// The same through the door the product uses.

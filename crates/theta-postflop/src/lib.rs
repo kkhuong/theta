@@ -63,6 +63,8 @@ pub mod gpu_split;
 pub mod subtree_plan;
 /// The subtree kernel written once in CubeCL (feature `gpu-cubecl`): the GPU path off macOS (results/gpu_cubecl_2026-12-20).
 #[cfg(feature = "gpu-cubecl")]
+// `let mut x = 0` before the branches that set it: a `#[cube]` function has no uninitialised variables.
+#[allow(unused_assignments)]
 pub mod gpu_cubecl;
 /// What a device's double-float arithmetic must return (sums and products), shared by the GPU backends.
 #[cfg(any(feature = "gpu", feature = "gpu-cubecl", test))]

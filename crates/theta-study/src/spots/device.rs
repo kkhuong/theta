@@ -547,8 +547,8 @@ mod tests {
         assert_eq!(size(false, "gpu", true, true), full, "16-bit");
     }
 
-    /// Dead-card rivers are merged for every device but native Metal, where they wait for their check on a Mac
-    /// (`theta_postflop::dead_rivers::METAL_SOLVES_DEAD_RIVERS`); a CPU solve on a Mac merges.
+    /// Dead-card rivers are merged for every device; `theta_postflop::dead_rivers::METAL_SOLVES_DEAD_RIVERS` false takes
+    /// out the solves that may run on native Metal, and a CPU solve on a Mac still merges.
     #[test]
     fn dead_rivers_are_merged_where_the_device_may_solve_them() {
         if std::env::var_os("THETA_DEAD_RIVERS").is_some() {

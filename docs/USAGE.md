@@ -1165,13 +1165,10 @@ change (same iterations, exploitability and EVs; on the GPU the same within f32)
 ranges leave whole ranks out (a narrow 4-bet pot about 38 % fewer entries, a tight 3-bet pot about 31 %, a wide
 single-raised pot none), and `run.estimate` (`memory_bytes`, `nodes`, the time) counts the merged tree. The bunching
 effect, a nodelock on a river and a player model build those rivers one by one first (the estimate then counts the
-tree without the merge for bunching), and the compact storage does not merge. **On a Mac, a solve that may use the GPU
-(`device` `auto`, `gpu`, `gpu_only` or `both`) does not merge yet**: the last check on Apple's GPU is still open. The
-answers are the same, the tree is larger; `"device": "cpu"` merges there too. `THETA_DEAD_RIVERS=0` turns the merge
+tree without the merge for bunching), and the compact storage does not merge. `THETA_DEAD_RIVERS=0` turns the merge
 off for the process (to compare, or to read a node count as before), `THETA_DEAD_RIVERS=1` turns it on for every device; a
 `.theta` save records whether its tree was merged and opens into a game built the same way, whatever the setting or the
-device is when it is opened (solving on with a Mac's GPU first builds the merged rivers one by one, from the saved
-numbers). Pio's `.cfr` files are byte for byte the same either way.
+device is when it is opened. Pio's `.cfr` files are byte for byte the same either way.
 
 **`storage: "compact_avg"`** (a prototype, opt-in, never picked by `auto`; `results/storage_compare_2026-12-20`): the
 compact storage without the levers plus strategy sums, u16 beside each 8-bit river row (2 bytes per river entry and a
