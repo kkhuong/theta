@@ -18,11 +18,12 @@ stacks, BB ante 1bb), no ante after the flop (dead money in the pot), one bet si
 | `postflop_report`, `postflop_patterns`, auto sizes | as `postflop_solve`, from their spot's arguments; the report names what was used |
 | WHY, nodelocks, ladders, turn cards, playing as a model, a loaded save | the setting of the solve they read |
 | App: Postflop opened from Preflop or Sims | on, the line's folds |
-| App: a typed spot | off until the folded players are chosen (8-max charts by position and depth) |
-| My Hands | on, 8-max charts by seats and depth; off with the reason for limped pots, a fold after putting chips in, a dead small blind, heads-up |
+| App: a typed spot | off until the folded players are chosen (8-max charts by position and depth, or the charts of a 3-bet pot) |
+| My Hands | on, 8-max charts by seats and depth, without the seats that folded to a 3-bet; off with the reason for limped pots, a fold after putting chips in, a dead small blind, heads-up |
 | Fast pack `mtt-40bb` | on, written in the pack |
 | CLI `theta postflop solve` | `--in-pot BTN,BB --depth-bb 20`, `--bunching none, marginal, separable, exact` or JSON |
 | `postflop_solve_multiway` | off, the answer says so; `bunching` turns it on (always `marginal`) |
+| Flops solved inside a preflop solve (`realize`, the leaf nets) | off: not built, though the line is known there |
 | Pio's algorithms, `theta-upi`, HRC mode | off: they promise another program's numbers |
 | `scripts/compare_gtow.js` | asks for `none`: GTO Wizard's postflop ignores bunching |
 
@@ -48,7 +49,7 @@ and its host's CPU (i7-11700F, 6.8 cores), nothing else running; the table is fr
   next to nothing for one. For a single small river, which solves in about 15 ms, that is most of the wait; the next spots on the flop have it for free.
 - **Memory**: at most 0.18 MB of weights on a turn and 4.7 MB on a flop; 60-240 MB for a moment while counting.
 - **EVs**: per-hand and range EVs stay in chips of the same pot. The two EVs sum to the pot within 0.022 % (the weights of the streets are
-  approximate); exploitability is measured against that sum. EQR moves by at most 0.002 (ICM: 0.010).
+  approximate); exploitability is measured against that sum. EQR moves by up to 0.012 (the review's figure).
 - **WHY** at a flop's root: 10.2 -> 13.4 s on the biggest tree on the CPU; the same walk, one more table. Its parts still add up.
 - **ICM and nodelocks**: the ICM turn and river and a nodelocked river solve as without.
 
@@ -92,4 +93,77 @@ Cost of the NVIDIA sessions: about $0.23.
 
 ## Independent review
 
-(open)
+2026-12-24, by a session that did not write the work. Reviewed: 9b824003e against the merge base 41ec93013, from the code and with new tests.
+**The marginal method itself is right. Seven bugs around it, all fixed on this branch.** The fix of the node EVs (1) is the
+reviewer's own work and needs another reader.
+
+### Found and fixed, each with a test that failed before
+
+1. **A node's EVs, equities and weights left bunching out** (found by the WHY review, confirmed; on main too): one river showed OOP 2.102
+   for a game worth 2.082, and hands that mix two actions up to 0.11 apart. Theta's readers now use the solver's own walk (`node_chip_evs`, and
+   `node_equity` for EQ, in `node_values.rs`); without bunching nothing changes. Pio's commands that weigh hands (`calc_ev`, `calc_results`, ...)
+   refuse such a tree. The 3-player readers were right.
+2. **3-bet pots from the charts were worse than no bunching.** The charts have folds to an open; seats behind a 3-bettor fold nearly every
+   hand. On 8 turns (CO vs BTN and HJ vs CO, 40bb, pot 100, 160 behind; behind the 3-bettor all but QQ+, AK and half of JJ, AQs assumed to fold) a
+   strategy solved with the charts' folds there loses 0.37-0.92 % of the pot to a perfect opponent, without bunching 0.13-0.67 %, with those seats left
+   out 0.04-0.14 %. They are left out now: My Hands by itself, the app's "3-bet pot charts", `three_bettor` in the API. **The study's 3-bet pots
+   were BTN vs BB, where nobody is behind.**
+3. **A saved tree without every spot** could pass for a line whose betting is over: the BB still to act was silently not modelled. Now every
+   seat must have acted, and the last raise must be answered.
+4. **App: "Study the flop" in Sims did nothing after a full-tree solve** (an error in the console; on main too): the closing call's label holds a
+   comma. It is the way a flop opens from a preflop line.
+5. **App: a position changed after opening a line** left a seat both in the pot and folded. The line's folds are dropped then.
+6. `separable`: twin card pairs differed in the last bit (81,264 entries on 8 flops). `marginal`: none of 23 million hand weights.
+7. Heads-up lines said "who folded is not known"; a limped and raised pot of the blinds was left out in My Hands.
+
+### Checked
+
+- **The definition**: folded hands dealt one by one, live hands pair by pair: EVs, each hand's EV, best responses and the reported gain within
+  0.00002 of the pot's 100 chips on rivers and turns, with rake, ICM, a nodelock, 16-bit and a reduced tree; 3 players on a checked-down turn.
+- **EVs that miss the pot by 0.02 %**: `marginal` drops the cross terms between the two hands, and what is dropped does not average out over the next
+  card. On a river, or with a weight per pair and up to three folded players, the sum is the pot exactly; the gap grows with the streets to come and the folded
+  players (flop: 0.005 % with one, 0.014 % with three, 0.024 % with six). Gains are measured against the sum.
+- **Suit twins**: reduced answers written out on the full tree gain there what was reported: 2 players on ten boards (two-tone, monotone, paired, trips, rainbow, turns
+  they make) in f32, 16-bit, low memory and compact; 3 players in chip EV on four boards in three storages, 150 iterations. Longer 3-player solves
+  drift on main for another reason (`HANDOFF.md`).
+- **500,000 deals**: at most 0.003 % of the pot on four other spots against 16 million. The same bits on 1, 3 and 7 threads.
+- **Goldens**: every change but My Hands' and the 3-way bunching steps only adds the `bunching` line. **My Hands' changed top action came from bug 2**
+  (the SB 3-bet, the BB folded to it); main's is back. That golden is a 15-iteration solve: solved out, every setting checks 72o 98 % of the
+  time. Against the hand's likely folds the charts' BB loses 0.52 % of the pot, no bunching 0.59 %, the BB left out 0.06 %.
+- **GPU**: CubeCL on Vulkan (software): heads-up in every storage, ICM, a nodelock, 3 players: pass. The 3-way Metal shader compiled as C++ (the harness of
+  `theta-3way-icm-gpu`): 39,738 terminals within 1.9e-7 of the CPU, with and without bunching. The 2-player Metal kernels were read
+  against the CubeCL ones, not run. No kernel was changed, so CUDA was not repeated.
+- **Nine planted bugs, all caught**: twins not joined, either player's weight or the board's left out, the gain held against the pot, the 3-way board weight,
+  unweighted equity, chips and payouts mixed up, a 1 % error in one weight.
+- **Costs**, 13 spots on a quiet 4-core machine (`raw/review_cost.txt`): time per iteration 1.07-1.16x on three flops, 1.09-1.23x on turns; the same iterations on 9 of 13, 25 % more
+  on 3, fewer on 1. **EQR moves by up to 0.012** (a 3-bet river and a paired flop; turns 0.008), not 0.002: the earlier figure was read without the weights (bug 1).
+- **The app** in Chromium at 1280 and 390 px: typed spot, charts, off, a flop opened from a solved line; the badge names the folded seats or the reason; no error, nothing
+  overflows.
+- **Suites** (Linux, CPU): the whole workspace 1,769 of 1,769, doctests, check-arch, check-docs, secret-scan, path-scan. Clippy: the files the review added have no warning; the rest is `theta-warnings-zero-1`'s.
+
+### Open
+
+- **The CPU speed work does not reach bunched solves**: `theta-cpu-speed-1223`'s river walk (turns 25-41 % less time) and dead-card rivers both step aside when a solve has
+  weights. Right answers, but with bunching on by default the default solves lose both. The river walk could take `marginal` weights: one factor per
+  hand at each terminal.
+- Settings kept for older saves (`bunching::of_a_save`, 4 million deals): Theta is unreleased, so they can go.
+- 9 and 10 players: the seats before U8 are left out, not modelled.
+- Merging: see "Merging" below.
+- Metal checks owed: item 10 of `MAC_CHECKS.md`, unchanged.
+
+### Merging (trial, 2026-12-24)
+
+| With | Conflicts | How |
+|---|---|---|
+| The READY branches of that night | `runpod.sh`, goldens `postflop_report.json`, `ops_json.txt` | `runpod.sh`: the same fix twice, keep main's line; record the goldens again (the report's keys are only in another order) |
+| `theta-reference-solver` | also `.gitignore`, `gpu_cubecl.rs`, golden `postflop_multiway.json` | it conflicts with main's own GPU work as well: resolve that first |
+| `theta-gpu-speed-1224` | `gpu_cubecl.rs`, `gpu_multiway_cubecl.rs`, `gpu_subtree.rs` | by hand, both change the terminals; run the CubeCL and CUDA bunching tests again |
+| `theta-dead-rivers-test-bars-1223` | `ops_json.txt`, `gpu/bounds.rs`, `gpu_subtree.rs` | keep both; `unmerge_dead_rivers` lands in `restore_bunching`, where it belongs |
+| `theta-fgs-auto-depth` | `ops_json.txt` | record again |
+| `theta-why-hands-check` | `ops_json.txt`, `operations.md`, `myhands.rs` | generate the first two; keep both in `myhands.rs` |
+| `theta-3way-icm-gpu` | `postflop.rs`, `multiway.rs`, the 3-way CubeCL kernel and its checks, docs | by hand, and see the warning |
+
+**Silent trap with `theta-3way-icm-gpu`:** `gpu_multiway_plan.rs` merges without a conflict, and the merged code no longer refuses bunching
+on the GPU, but that branch's new `pairs` kernels (tournament payoffs) read the reaches without the weights. A 3-way ICM solve with bunching
+would run and be wrong. Whoever merges second adds the weights to `pairs` (Metal and CubeCL) or refuses bunching where
+`any_pairs` holds, with a test.
