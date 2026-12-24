@@ -1,0 +1,397 @@
+{
+ "total": {
+  "hand": 46544,
+  "line": 1288,
+  "class": 6741,
+  "text": 216
+ },
+ "wrong": {
+  "hand": 34,
+  "line": 1,
+  "class": 0,
+  "text": 0
+ },
+ "groups": {
+  "hand": {
+   "hands": 34,
+   "numbers": 0,
+   "words": 0
+  },
+  "line": {
+   "hands": 1,
+   "numbers": 0,
+   "words": 0
+  },
+  "class": {
+   "hands": 0,
+   "numbers": 0,
+   "words": 0
+  },
+  "text": {
+   "hands": 0,
+   "numbers": 0,
+   "words": 0
+  }
+ },
+ "reasons": {
+  "hand": {
+   "names a hand that does not belong": 34
+  },
+  "line": {
+   "names a hand that does not belong": 1
+  },
+  "class": {},
+  "text": {}
+ },
+ "notes": {
+  "parts of 0.005 bb or more with a hand named": 134061,
+  "hands named": 214732,
+  "river: \"value bet\"": 7667,
+  "river: \"folds out worse\"": 10365,
+  "parts of 0.005 bb or more with nobody named": 12792,
+  "river: \"bluff\"": 12948,
+  "river: \"block bet\"": 406,
+  "river: \"value call\"": 2886,
+  "river: \"bluff-catcher\"": 12242,
+  "river: \"none\"": 30
+ },
+ "byStreet": {
+  "hand river": {
+   "total": 46544,
+   "wrong": 34
+  },
+  "line river": {
+   "total": 1288,
+   "wrong": 1
+  },
+  "class river": {
+   "total": 6741,
+   "wrong": 0
+  },
+  "text river": {
+   "total": 216,
+   "wrong": 0
+  }
+ },
+ "spots": [
+  {
+   "board": "Ks9d5c2h2d",
+   "texture": "rainbow runout, river pairs",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp100",
+   "count": {
+    "hand": {
+     "total": 4716,
+     "wrong": 0
+    },
+    "line": {
+     "total": 134,
+     "wrong": 0
+    },
+    "class": {
+     "total": 656,
+     "wrong": 0
+    },
+    "text": {
+     "total": 19,
+     "wrong": 0
+    }
+   },
+   "nodes": 9,
+   "pairs": 19,
+   "numbers": 19,
+   "exploitability_pct": 0.17194705339637956,
+   "iterations": 120,
+   "seconds": 21
+  },
+  {
+   "board": "As8d3cJhQh",
+   "texture": "ace-high, no flush",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 4373,
+     "wrong": 0
+    },
+    "line": {
+     "total": 116,
+     "wrong": 0
+    },
+    "class": {
+     "total": 668,
+     "wrong": 0
+    },
+    "text": {
+     "total": 19,
+     "wrong": 0
+    }
+   },
+   "nodes": 9,
+   "pairs": 19,
+   "numbers": 19,
+   "exploitability_pct": 0.14307857756675513,
+   "iterations": 96,
+   "seconds": 14
+  },
+  {
+   "board": "9h5c2d3s8c",
+   "texture": "nine-high",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp100",
+   "count": {
+    "hand": {
+     "total": 4303,
+     "wrong": 0
+    },
+    "line": {
+     "total": 118,
+     "wrong": 0
+    },
+    "class": {
+     "total": 576,
+     "wrong": 0
+    },
+    "text": {
+     "total": 16,
+     "wrong": 0
+    }
+   },
+   "nodes": 8,
+   "pairs": 16,
+   "numbers": 16,
+   "exploitability_pct": 0.17502244533695488,
+   "iterations": 120,
+   "seconds": 11
+  },
+  {
+   "board": "8s7d6cKh5s",
+   "texture": "four to a straight",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 6445,
+     "wrong": 0
+    },
+    "line": {
+     "total": 170,
+     "wrong": 0
+    },
+    "class": {
+     "total": 928,
+     "wrong": 0
+    },
+    "text": {
+     "total": 25,
+     "wrong": 0
+    }
+   },
+   "nodes": 11,
+   "pairs": 25,
+   "numbers": 25,
+   "exploitability_pct": 0.189026240925002,
+   "iterations": 77,
+   "seconds": 12
+  },
+  {
+   "board": "Qs7s2s9d4s",
+   "texture": "four to a flush",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp100",
+   "count": {
+    "hand": {
+     "total": 5751,
+     "wrong": 0
+    },
+    "line": {
+     "total": 154,
+     "wrong": 0
+    },
+    "class": {
+     "total": 864,
+     "wrong": 0
+    },
+    "text": {
+     "total": 25,
+     "wrong": 0
+    }
+   },
+   "nodes": 11,
+   "pairs": 25,
+   "numbers": 25,
+   "exploitability_pct": 0.1499154726005138,
+   "iterations": 120,
+   "seconds": 15
+  },
+  {
+   "board": "AhKh5cTh2d",
+   "texture": "flush came in",
+   "street": "river",
+   "ranges": "narrow",
+   "pot": "3bp100",
+   "count": {
+    "hand": {
+     "total": 1152,
+     "wrong": 0
+    },
+    "line": {
+     "total": 99,
+     "wrong": 0
+    },
+    "class": {
+     "total": 191,
+     "wrong": 0
+    },
+    "text": {
+     "total": 16,
+     "wrong": 0
+    }
+   },
+   "nodes": 8,
+   "pairs": 16,
+   "numbers": 16,
+   "exploitability_pct": 0.17101235590673286,
+   "iterations": 77,
+   "seconds": 3
+  },
+  {
+   "board": "JsJd4c4hAs",
+   "texture": "two pair on the board",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 6888,
+     "wrong": 6
+    },
+    "line": {
+     "total": 158,
+     "wrong": 0
+    },
+    "class": {
+     "total": 1056,
+     "wrong": 0
+    },
+    "text": {
+     "total": 28,
+     "wrong": 0
+    }
+   },
+   "nodes": 12,
+   "pairs": 28,
+   "numbers": 28,
+   "exploitability_pct": 0.18239939701584273,
+   "iterations": 77,
+   "seconds": 15
+  },
+  {
+   "board": "7s7h7dKcQd",
+   "texture": "trips on the board",
+   "street": "river",
+   "ranges": "narrow",
+   "pot": "3bp100",
+   "count": {
+    "hand": {
+     "total": 2116,
+     "wrong": 0
+    },
+    "line": {
+     "total": 78,
+     "wrong": 0
+    },
+    "class": {
+     "total": 370,
+     "wrong": 0
+    },
+    "text": {
+     "total": 31,
+     "wrong": 0
+    }
+   },
+   "nodes": 13,
+   "pairs": 31,
+   "numbers": 31,
+   "exploitability_pct": 0.16603180095282838,
+   "iterations": 120,
+   "seconds": 6
+  },
+  {
+   "board": "9h8d7c6s5h",
+   "texture": "a straight on the board",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 4147,
+     "wrong": 0
+    },
+    "line": {
+     "total": 108,
+     "wrong": 0
+    },
+    "class": {
+     "total": 538,
+     "wrong": 0
+    },
+    "text": {
+     "total": 14,
+     "wrong": 0
+    }
+   },
+   "nodes": 8,
+   "pairs": 14,
+   "numbers": 14,
+   "exploitability_pct": 0.16011702748631745,
+   "iterations": 120,
+   "seconds": 10
+  },
+  {
+   "board": "KdQd7d3d2d",
+   "texture": "a flush on the board",
+   "street": "river",
+   "ranges": "wide",
+   "pot": "3bp100",
+   "count": {
+    "hand": {
+     "total": 6653,
+     "wrong": 28
+    },
+    "line": {
+     "total": 153,
+     "wrong": 1
+    },
+    "class": {
+     "total": 894,
+     "wrong": 0
+    },
+    "text": {
+     "total": 23,
+     "wrong": 0
+    }
+   },
+   "nodes": 11,
+   "pairs": 23,
+   "numbers": 23,
+   "exploitability_pct": 0.17609978585190117,
+   "iterations": 150,
+   "seconds": 9
+  }
+ ],
+ "examples": {
+  "hand: names a hand that does not belong": [
+   "JsJd4c4hAs OOP at r:0, Bet 6 (102%) over Bet 2 (34%): 7d7c (Middle pair): \"Value\" from King high (\"Worse hands call or raise\"): never calls or raises",
+   "KdQd7d3d2d IP at r:0:b19.50, Raise 78 (100%) over Call 19.50: Ad4d (Flush): \"Value\" from Nothing (\"Worse hands call or raise\"): never calls or raises"
+  ],
+  "line: names a hand that does not belong": [
+   "KdQd7d3d2d IP at r:0:b19.50, Raise 78 (100%) over Call 19.50: Flush: \"Value\" from Nothing: never calls or raises"
+  ]
+ }
+}

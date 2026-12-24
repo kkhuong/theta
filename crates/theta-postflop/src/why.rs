@@ -17,8 +17,9 @@
 //! (`base_solved` / `target_solved` say so).
 //!
 //! A piece is one opponent combo, or on a suit-isomorphic tree (`BuildOptions::isomorphic`, or
-//! the fast isomorphism) its orbit under the suit swaps both ranges are symmetric under, so
-//! that the reach stays symmetric where the walks mirror runouts.
+//! the fast isomorphism) its orbit under the suit swaps the node keeps (`tree::live_pairs`: a turn
+//! card breaks every swap of its suit), so that the reach stays symmetric where the walks mirror
+//! runouts.
 //!
 //! For every (hand, piece, reply) the gain over the base action falls in one of nine parts by
 //! the reply, the sign of the gain and who is ahead on raw all-in equity against the piece:
@@ -52,8 +53,8 @@
 //! against the fold, a raise against the call, a big bet against a small one. A call ends the
 //! betting, so the other player has no reply to it: it gets one stand-in reply that every hand of
 //! his takes, counted as a call (`WhySplit::closes`), and its gain falls in the four call parts:
-//! value (ahead now), draw (behind now, still gains: catches up), pays (behind, loses) and bloat
-//! (ahead now, loses: outdrawn later). A fold is always solved (nothing follows it).
+//! value (ahead: over half of the all-in equity), draw (behind, still gains), pays (behind, loses)
+//! and bloat (ahead, still loses). A fold is always solved (nothing follows it).
 
 use rayon::prelude::*;
 
@@ -345,7 +346,9 @@ impl Game {
         let share = |k: usize| if total > 0.0 { mass(k) / total } else { 0.0 };
         let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
         let pay = self.pay_at(&tree_board);
-        // Pieces: opponent hands with reach, each with its suit twins when the walks mirror.
+        // Pieces: opponent hands with reach, each with its suit twins when the walks mirror. Twins only under the swaps
+        // this node keeps (`tree::live_pairs`): below a turn that broke one, the two hands are different hands (on
+        // JsJd4c 3s, AsTs has a flush draw and AdTd nothing; results/why_hands_check_2026-12-23).
         let mut parent: Vec<usize> = (0..no).collect();
         fn root(parent: &mut [usize], mut x: usize) -> usize {
             while parent[x] != x {
@@ -355,7 +358,7 @@ impl Game {
             x
         }
         if self.reduced || self.t.fast_iso {
-            let sym = self.t.sym_pairs();
+            let sym = crate::tree::live_pairs(&tree_board[self.t.root_cards..], &self.t.sym);
             for (k, on) in sym.iter().enumerate() {
                 if !on {
                     continue;
@@ -663,6 +666,48 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Below a turn that breaks a suit swap of the flop, the isomorphic tree's split is the full tree's: the hands the
+    /// swap paired on the flop are pieces of their own there (one has a flush draw, the other none), for the turn the
+    /// tree holds and for its left-out twin.
+    #[test]
+    fn a_turn_that_breaks_a_swap_parts_the_twins() {
+        let oop = Range::parse("JJ-77,AJs-ATs,KQs,KTs,QTs,T9s,98s,87s,AQo").unwrap();
+        let ip = Range::parse("QQ-77,AQs-ATs,KQs-KTs,QTs,T9s,98s,AQo").unwrap();
+        let solved = |isomorphic: bool| {
+            let mut g = Game::with_options(game("JsJd4c").cfg.clone(), [&oop, &ip], crate::solver::BuildOptions { compressed: false, isomorphic }).unwrap();
+            for _ in 0..20 {
+                g.iterate();
+            }
+            g
+        };
+        let (iso, full) = (solved(true), solved(false));
+        assert!(iso.t.sym_pairs().iter().any(|&x| x), "no swap on this flop: the test checks nothing");
+        for turn in ["3s", "3d", "3c"] {
+            let line = format!("r:0:c:c:{turn}");
+            let board = parse_board(&format!("JsJd4c{turn}")).unwrap();
+            let suit = board[3] & 3;
+            // Group 1: two cards of the turn's suit (a flush draw on 3s and 3d).
+            let groups: Vec<u16> = iso.t.hands[1].iter().map(|&(a, b)| u16::from(a & 3 == suit && b & 3 == suit)).collect();
+            assert_eq!(iso.t.hands, full.t.hands);
+            let (a, b) = (iso.why(&line, None, None, &groups).unwrap(), full.why(&line, None, None, &groups).unwrap());
+            let mut checked = 0;
+            for h in 0..a.gain.len() {
+                if !a.gain[h].is_finite() || !b.gain[h].is_finite() {
+                    continue;
+                }
+                for k in 0..super::NP {
+                    assert!((a.parts[h][k] - b.parts[h][k]).abs() < 0.02, "{line} hand {h} {}: {} against {}", super::PARTS[k], a.parts[h][k], b.parts[h][k]);
+                    let of = |w: &super::WhySplit, g: u16| w.who[h][k].iter().filter(|e| e.0 == g).map(|e| e.1).sum::<f64>();
+                    for g in [0, 1, super::SAME_HAND] {
+                        assert!((of(&a, g) - of(&b, g)).abs() < 0.02, "{line} hand {h} {} from group {g}: {} against {}", super::PARTS[k], of(&a, g), of(&b, g));
+                    }
+                }
+                checked += 1;
+            }
+            assert!(checked > 40, "{line}: {checked}");
         }
     }
 

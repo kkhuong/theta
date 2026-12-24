@@ -790,12 +790,12 @@ at the node, before and after):
   (`base`), or any action against a quieter one (fold, then check or call, then bets and raises by size: a call
   against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain
   split by the opponent's holding and reply. A call has no reply: it gets one stand-in reply (`closes: true`), its
-  gain over the fold falls in `value` (ahead now), `draw` (behind now, catches up), `pays` (behind, loses) and `bloat`
-  (ahead now, loses later), plus `split` against the same hand, and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
-  call to improve). The parts of a bet: `value` (called by worse), `bluff` (folds
+  gain over the fold falls in `value` (ahead: over half of the all-in equity), `draw` (behind,
+  still gains), `pays` (behind, loses) and `bloat` (ahead, still loses), plus `split` against the same hand, and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
+  underdog call, splits the pot). The parts of a bet: `value` (called by worse), `bluff` (folds
   out better; on the river also what a raise-back earns over folding to a better hand's raise), `denial` (folds out
-  worse that had equity), `draw` (called or raised by better and still ahead of the check: a draw's bigger pot, a made
-  hand's cheaper showdown, a block bet; on the river, a bet that is raised by a better hand, folds, and still lost less
+  worse, which before the river had equity), `draw` (called or raised by better and still ahead of the check: a bigger pot
+  for a hand that improves or bluffs later, a cheaper showdown; on the river, a bet that is raised by a better hand, folds, and still lost less
   than it would have called after the check; GTOpen 1.56.2), and the costs `pays` (called by better), `bloat`,
   `raised`, `lost` (folds out hands that would have paid). The same hand (an opponent holding that splits the pot on
   most runouts with neither side 5 points ahead, AK against AK; GTOpen 1.56.1) is neither better nor worse: it is the
@@ -804,7 +804,8 @@ at the node, before and after):
   cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
   parts add up to `gain` = EV(target) - EV(base) of the node's own action EVs (`check.max_parts_minus_gain`). Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
-  denial / block bet / draw), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
+  denial (river: folds out worse, or the same hand) / draw, where better hands stay in and the hand has a draw / gains against better
+  hands, the same without one / block bet, the same on the river / splits the pot, by its largest gain), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
   betting combo, `from`). The play after each action is the solved (average) strategy; where the range takes an
   action under 5 % of the time its line was hardly solved, so by default (`aside`) the split is made on a private
   copy that plays that action half the time (the same locks, the line held as solved, solved to the spot's accuracy;
@@ -1793,7 +1794,7 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
 - WHY at each graded postflop decision but a fold (`why`, default true; after GTOpen 1.49.0): while the flop's solve
   is open, `postflop_why` splits what the hero's bet or raise gains over the check or call for his own combo (after
   a check or call: the bet or raise the solve makes most there, so you see what you passed up) into value, bluff,
-  equity denial, draw / block and the costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes
+  equity denial, called by better (`draw`) and the costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes
   from (`decisions[].why`: target, base, gain_bb, kind, bet, frequency, parts, who, notes). `why: false` skips it (one
   best-response walk per decision; seconds on a wide flop).
 - WHY against every other choice (`decisions[].whys`, with `why`; after GTOpen 1.52.0): at each graded postflop
@@ -2062,7 +2063,7 @@ on to see how the other player adapted.
 - **Grid view** switch above the actions: *Solved*, *Best response* (`B`: each hand's best reply to the other
   player as he plays now, locks included, without a re-solve; the panel gives the solved EV, the best-response EV and
   the gain a hand) and *Why* (`W`: how often each hand bets, coloured by what the bet gains over the check: value,
-  bluff, equity denial, draw / block; hover a hand for its parts and the kind of bet). The WHY lines under the grid,
+  bluff, equity denial, called by better, split; hover a hand for its parts and the kind of bet). The WHY lines under the grid,
   one per kind of hand, show the gains (right) and costs (left) per betting combo; hover a line to see only those
   hands, click to keep them; with several sizes, pick the size to explain.
 - **Nodelock panel** (`N` or *Nodelock…* at a decision; `app/js/nodelock.js`): Set by *Whole range* (a slider per
@@ -2122,12 +2123,13 @@ on to see how the other player adapted.
   it most) with Δ points, EV Δ, value and bluffs removed. Tests: `crates/theta-server/tests/study_views_model.mjs`.
 - **Fold** view (Sims, Insights panel: segments Bets and Fold, shown where the player faces a bet; `web/app/js/foldmodel.js`):
   `postflop_why` with the fold as `base` and the call as `target` (default `aside`, flagged when the call is under 5 % of
-  the time), shown as what the call gains over the fold: **Ahead** (`value`), **Catches up** (`draw`), **Chops**
-  (`split`, shown only when nonzero somewhere), **Loses** (`pays`) and **Loses later** (`bloat`), which add to
+  the time), shown as what the call gains over the fold: **Favourite** (`value`), **Underdog, gains** (`draw`),
+  **Chops** (`split`, shown only when nonzero somewhere), **Underdog, loses** (`pays`) and **Favourite, loses** (`bloat`): the
+  words of My Hands (`whymodel.js`), favourite = more than half the all-in equity. They add to
   Call − Fold = EV(call) − EV(fold) (the Parts check tile is the largest gap). Tiles: Call − Fold, pot odds, EQR needed
   (pot odds over EQ), best action, parts check. EQR (call) is the call's own EQR, what it brings back over EQ times the pot
   with the call in it, so it compares with EQR needed; under ICM both and the pot odds are left blank. Below: the selected class's parts with bars, the table by hand class
-  (its combos in small type, how often it calls, the five parts, Call − Fold, to one decimal; two and the fold share in the tooltips) and the 13 x 13 grid coloured by Call − Fold
+  (each class with its combos over a line of numbers: how often it calls, the five parts, Call − Fold, to one decimal; two, the full words and the fold share in the tooltips) and the 13 x 13 grid coloured by Call − Fold
   (green: the call gains); click a cell to select the class. Chops needed no engine change: `postflop_why` already
   splits the same-hand ties out as the `split` part (GTOpen 1.56.1's idea).
 - **Cell height** (`H`, toolbar): Weight (the hand's weight), Normalized (relative to the heaviest hand, for thin
