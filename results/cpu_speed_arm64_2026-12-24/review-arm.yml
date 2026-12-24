@@ -7,14 +7,11 @@ permissions:
   contents: read
 env:
   CARGO_INCREMENTAL: "0"
-  BASE: 61deea219c917b3a80a30d0e16eedcc073154057 # the mirror's main with the tree of 2359bb3fa
+  BASE: 61deea219c917b3a80a30d0e16eedcc073154057 # the mirror's main with the tree of 2359bb3fa: what the timings compare with
+  MAIN: 7b93150d04c6d69f31982af67285494e24d02cb3 # main after the merge train of 2026-12-24 (6b9cdc1f1), phases off: what the bits compare with
 jobs:
-  bits: # whole solves: base, phases on, phases off (REVIEW.md, "Bit identity")
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04-arm, macos-15]
-    runs-on: ${{ matrix.os }}
+  bits: # whole solves: main node by node, this branch with the phases on and off (REVIEW.md, "Bit identity")
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +20,7 @@ jobs:
       - name: Build
         run: |
           rustc -vV; mkdir bin; E=crates/theta-postflop/examples
-          git worktree add --detach ../base $BASE; cp $E/phase_grid.rs $E/phase_bits.rs ../base/$E/
+          git worktree add --detach ../base $MAIN; cp $E/phase_grid.rs $E/phase_bits.rs ../base/$E/
           for d in ../base .; do
             n=new; [ $d = . ] || n=base
             (cd $d && CARGO_TARGET_DIR="$RUNNER_TEMP/t-$n" cargo build --profile fast-test --locked -p theta-postflop --example phase_grid --example phase_bits)
@@ -34,7 +31,7 @@ jobs:
           N=$(getconf _NPROCESSORS_ONLN)
           for k in 2way 3way; do
             for b in base on off; do for p in $(seq 0 11); do echo $k $b $p; done; done
-          done | xargs -P $N -L1 bash -c 'x=new; [ $1 = base ] && x=base; v=1; [ $1 = off ] && v=0
+          done | xargs -P $N -L1 bash -c 'x=new; v=0; [ $1 = base ] && x=base; [ $1 = on ] && v=1
             RAYON_NUM_THREADS=1 THETA_RIVER_PHASES=$v bin/grid_$x $0 $2 12 > out.$0.$1.$2'
           for k in 2way 3way; do
             for b in base on off; do sort -n out.$k.$b.* > grid.$k.$b; wc -l grid.$k.$b; done
@@ -46,7 +43,7 @@ jobs:
         run: |
           seq 40001 40400 | xargs -P $(getconf _NPROCESSORS_ONLN) -I{} perl -e '
             my $s = shift; my @r;
-            for (["base", 1], ["new", 1], ["new", 0]) {
+            for (["base", 0], ["new", 1], ["new", 0]) {
               my ($b, $v) = @$_; $ENV{THETA_RIVER_PHASES} = $v;
               my $pid = open(my $h, "-|", "bin/bits_$b", $s, $s) or die; my $o = "";
               eval { local $SIG{ALRM} = sub { die "t\n" }; alarm 20; local $/; $o = <$h>; alarm 0; };
@@ -55,13 +52,19 @@ jobs:
           cut -d' ' -f1 seeds.txt | sort | uniq -c; ! grep DIFFER seeds.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "bits-${{ matrix.os }}", path: "grid.*\nseeds.txt" }
-  tests: # theta-postflop's whole suite, as the machine runs it and with the phases on
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04-arm, macos-15]
-    runs-on: ${{ matrix.os }}
+        with: { name: bits, path: "grid.*\nseeds.txt" }
+  tests: # theta-postflop's whole suite, as the machine runs it (phases on) and node by node
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --profile fast-test --locked -p theta-postflop --no-fail-fast
+      - run: THETA_RIVER_PHASES=0 cargo test --profile fast-test --locked -p theta-postflop --no-fail-fast
+  macos: # one try, after the others: these runners are scarce
+    needs: [bits, tests, windows-arm64, depth]
+    if: always()
+    runs-on: macos-15
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -93,6 +96,10 @@ jobs:
           lscpu | grep 'Model name'; S=""
           for x in 0.5 1.5 4 8; do for b in Kh7d2c5s Th9h6c2s Qh9h4h2c 8d8c3hKs; do S="$S hu:$b@$x:16bit:40:15 3way:$b@$x:16bit:2:1 3icm:$b@$x:16bit:2:1"; done; done
           for t in 1 4; do node results/cpu_speed_arm64_2026-12-24/ab.mjs 5 $t depth.jsonl base=bin/base off=THETA_RIVER_PHASES=0@bin/new on=THETA_RIVER_PHASES=1@bin/new -- $S; done
+      - name: Peak memory, phases off and on
+        run: |
+          for c in "3way Ks8d4c7h" "3icm Ks8d4c7h" "hu Kh7d2c5s"; do for v in 0 1; do
+            THETA_RIVER_PHASES=$v /usr/bin/time -f "PEAK $c phases $v: %M KB" bin/new $c 16bit 2 1 > /dev/null; done; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: depth, path: depth.jsonl }
