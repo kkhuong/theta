@@ -304,11 +304,16 @@ kernel void fgs_settle(
     constant Round &r [[buffer(9)]],
     uint pos [[thread_position_in_grid]])
 {
+    // Each product rounded on its own, as the CPU does: Metal may fuse one into the sum even with fast math off, and an average
+    // at a half then rounds to another threshold.
+    #pragma clang fp contract(off)
     if (pos >= p.hands * p.searches) {
         return;
     }
     uint was = thr[pos];
-    float a = float(answer[pos]) * r.step + avg[pos] * r.keep;
+    float fresh = fma(float(answer[pos]), r.step, 0.0f);
+    float old = fma(avg[pos], r.keep, 0.0f);
+    float a = fresh + old;
     avg[pos] = a;
     float f = floor(a);
     uint next = uint(f) + (a - f >= 0.5f ? 1u : 0u);

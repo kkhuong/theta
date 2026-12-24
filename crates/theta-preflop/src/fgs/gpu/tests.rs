@@ -408,6 +408,40 @@ impl Backend for CppShim {
     }
 }
 
+/// Metal may fuse a product into the sum after it even with fast math off. In the averages that moves a last bit, and one at a half
+/// then rounds to another threshold (about one threshold in 15,000 in a solve).
+#[test]
+fn the_metal_averages_are_never_fused() {
+    #[cfg(target_arch = "x86_64")]
+    if !std::arch::is_x86_feature_detected!("fma") {
+        eprintln!("no fused multiply-add on this machine; skipping");
+        return;
+    }
+    let dir = theta_runtime::tempdir::TempDir::new("fgs-metal-settle");
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/fgs/gpu");
+    let mut c = std::process::Command::new("c++");
+    c.args(["-std=c++17", "-O2", "-ffp-contract=fast", "-w"]);
+    if cfg!(target_arch = "x86_64") {
+        c.arg("-mfma");
+    }
+    let program = dir.path().join("settle");
+    c.arg("-I").arg(src.join("metal_shim")).arg("-I").arg(&src);
+    c.arg(src.join("metal_shim/settle.cpp"))
+        .arg("-o")
+        .arg(&program);
+    let Ok(out) = c.output() else {
+        eprintln!("no C++ compiler; skipping");
+        return;
+    };
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let out = std::process::Command::new(&program).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "0");
+}
+
 #[test]
 fn the_metal_source_run_as_cpp_matches_the_cpu() {
     let Some(mut shim) = CppShim::new() else {
