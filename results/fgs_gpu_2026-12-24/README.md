@@ -277,6 +277,27 @@ the shared device; clippy for Linux and, as a type check, macOS; check_unsafe, c
 
 **Owed**: the kernel tests on a Mac (`fgs.metal` is unchanged since ba55a036c, the check around it is not) and on a real card.
 
+## Third reading: the start-up check
+
+2026-12-24, by the independent reviewer: c2f7a26e read whole, 47e53401's texts too. **Who read what** now: everything to 9c09b18e and c2f7a26e by the reviewer, the
+reviewer's commits to ba55a036c by the author, the two small commits below by nobody else yet. lavapipe 25.2.8, no pod, no Mac.
+
+**The four fixes hold.** Each was taken out: its test failed. The author planted the fused averages in the Metal source only; planted in the CubeCL kernel (one rounding, through f64) either
+product is refused too, off by 4.7e-4, while `cubecl_matches_the_cpu` and `whole_trees_match_the_cpu` pass with it. (`fma` in WGSL is no such plant: lavapipe does not fuse it.)
+The f64 a device was granted is tested in its parts, not on a driver that refuses it.
+
+**A card that fails every time** is not hidden: with the check made to fail, every answer says so (`run.fgs.device_note`: "solved on the CPU: out of memory"), and
+`gpu_only` is an error with the reason. It costs a check per solve that asks for the GPU.
+
+**Found and fixed**:
+
+1. *The new test of the prize range could not run with clang*: `-mdaz-ftz` is GCC's, and the test fails, not skips, when the harness does not compile, so public CI's
+   Intel Mac would have been red. The harness sets the CPU's flags itself now; the same gaps with g++ 13 and clang 18.
+2. *A failing card was checked twice per solve* with device warnings on (the default): the decision asked for the device again after it had failed, which cost nothing
+   while the first failure was remembered. Now it asks once (`a_decision_looks_for_the_device_once`).
+
+**Tests run**: @@T@@
+
 ## Cost and raw data
 
 Three RTX 4090 pods, $0.25, $0.62 and $0.13 (`results/gpu_cloud/ledger.tsv`; 9 of the second one's 42 minutes went to a slow package mirror). `raw/README.md` says
