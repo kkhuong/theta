@@ -225,13 +225,13 @@ export function postflopPage() {
   function bunchingSection() {
     const from = foldsFrom(f);
     const seats = f.folded === NOBODY ? 'nobody folded' : (f.folded?.folded || []).map((x) => x.seat).join(' ');
-    const sources = [['', 'Not known'], ...(f.lineFolded ? [['line', 'Preflop line']] : []), ...(chartFolds(f) ? [['charts', '8-max charts']] : [])];
-    const pick = (v) => { f.folded = v === 'line' ? f.lineFolded : v === 'charts' ? chartFolds(f) : null; save(); drawForm(); };
+    const sources = [['', 'Not known'], ...(f.lineFolded ? [['line', 'Preflop line']] : []), ...(chartFolds(f) ? [['charts', '8-max charts']] : []), ...(chartFolds(f, null, true) ? [['charts3', '8-max charts, 3-bet pot']] : [])];
+    const pick = (v) => { f.folded = v === 'line' ? f.lineFolded : v === 'charts' || v === 'charts3' ? chartFolds(f, null, v === 'charts3') : null; save(); drawForm(); };
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards' }, 'Bunching effect'),
       segmented(BUNCHING, f.bunching || 'auto', (v) => { f.bunching = v; save(); drawForm(); }, { label: 'Bunching effect', small: true }),
       f.bunching === 'none' ? null : h('div', { class: 'grid2' },
         field('Folded players', select(sources, from, pick, { label: 'Folded players' }), from === 'line' ? seats : from === '' ? 'solved without' : null),
-        from === 'charts' ? field('Depth (bb)', num(f.folded.depth_bb, { min: 1, step: 1, title: 'Effective stack before the flop: the nearest of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { if (v > 0) { f.folded = { ...f.folded, depth_bb: v }; save(); } } })) : null));
+        from.startsWith('charts') ? field('Depth (bb)', num(f.folded.depth_bb, { min: 1, step: 1, title: 'Effective stack before the flop: the nearest of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { if (v > 0) { f.folded = { ...f.folded, depth_bb: v }; save(); } } })) : null));
   }
 
   function drawForm() {

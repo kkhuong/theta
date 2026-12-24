@@ -317,7 +317,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   saved with the old 1000 becomes blank once).
   **Bunching effect** (2026-12-24, `postflopform.js`): On (marginal) / Off / Separable / Exact, and who folded: *Not known* (typed
   ranges: solved without), *Preflop line* (the folds of the line the spot was opened from: Preflop, Sims › Study the flop; the seats
-  listed) or *8-max charts* (by the two positions, with the depth in bb; they follow the positions). A pill beside the
+  listed) or *8-max charts* (by the two positions, with the depth in bb; they follow the positions; *3-bet pot* leaves out the
+  seats behind the 3-bettor). Changing a position to a seat that folded on the preflop line drops that line's folds. A pill beside the
   accuracy and on the Sims spot card names what the solve used (Bunching, Bunching separable, No bunching), the folded
   seats and the source, or the reason, in its tooltip. A file or pack spot opens with the setting it was solved with.
   Under Solve the accuracy line: "Fast · accurate to 1.4 % of the pot" (or Default), the simpler tree when Fast used

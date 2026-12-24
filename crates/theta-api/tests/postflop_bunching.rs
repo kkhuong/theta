@@ -116,6 +116,18 @@ fn from_a_saved_preflop_hand() {
     assert!((combos / 1326.0 - 0.32).abs() < 0.005, "{combos}");
 }
 
+/// The charts in a 3-bet pot: the seats behind the 3-bettor folded to two raises, nearly every hand: left out.
+#[test]
+fn seats_behind_a_3_bettor_are_left_out() {
+    let ask = |seat: &str| river(Some(json!({"default": "8max", "in_pot": ["HJ", "CO"], "depth_bb": 40, "three_bettor": seat})));
+    let r = call("postflop_solve", ask("CO"));
+    assert_eq!(r["run"]["bunching"]["folded"], json!(["U8", "U7", "LJ"]), "{}", r["run"]["bunching"]);
+    // The opener, a seat that folded, no seat at all.
+    for bad in ["HJ", "BB", "XX"] {
+        assert!(theta_api::call("postflop_solve", &ask(bad)).unwrap_err().contains("three_bettor"), "{bad}");
+    }
+}
+
 /// Off, both ways to say it: the solve without bunching, bit for bit, and the report says it was asked for.
 #[test]
 fn none_is_off() {

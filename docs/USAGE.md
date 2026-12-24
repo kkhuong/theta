@@ -551,7 +551,7 @@ back, with the same numbers, the next time their handle is used.
   | `postflop_solve` with typed ranges | off; `run.bunching` says who folded is not known |
   | The app: a flop opened from a preflop line (Preflop, Sims) | on: the line's folds |
   | The app: a spot typed into the form | off until the folded players are chosen |
-  | My Hands (`my_hands`) | on: theta's 8-max charts by seats and depth; off, with the reason, where they do not describe the hand (limped pots, a fold after putting chips in, heads-up) |
+  | My Hands (`my_hands`) | on: theta's 8-max charts by seats and depth; off, with the reason, where they do not describe the hand (limped pots, a fold after putting chips in, heads-up); seats that folded to a 3-bet are left out |
   | `postflop_solve_multiway` | off; the answer says so. Give `bunching` |
   | Pio's algorithms, `theta-upi`, HRC mode | off (they promise another program's numbers) |
 
@@ -564,6 +564,8 @@ back, with the same numbers, the next time their handle is used.
 
   `default: "8max"` takes theta's table (GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb, 10-100bb):
   seats before the opener (the first of `in_pot`) folded when folded to, seats after it folded facing the open.
+  In a 3-bet pot add `"three_bettor": "BTN"`: the seats behind the 3-bettor folded to two raises, nearly every hand, and
+  are left out (with the charts' folds to an open there the strategy loses more than with no bunching at all).
   `from_gtow` reads every `F` of a saved GTO Wizard line with the range that folds there; `from_preflop` every fold on
   the line of a solved preflop hand (`nash`'s save or a viewer save, `node` / `action` as the `bunching` operation),
   each folding range the product of that player's strategies along the line. `method`: `marginal`

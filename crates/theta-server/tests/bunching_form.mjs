@@ -39,6 +39,12 @@ eq('moved: nobody had folded', moved({ ipPos: 'CO', folded: P.NOBODY, lineFolded
 // The charts, by the two positions in the order they act.
 const charts = P.chartFolds(form({ oopPos: 'BB', ipPos: 'BTN', pot: 5, stack: 17.5 }));
 eq('charts', charts, { default: '8max', in_pot: ['BTN', 'BB'], depth_bb: 20 });
+const three = P.chartFolds(form({ oopPos: 'CO', ipPos: 'BTN' }), 40, true);
+eq('charts, 3-bet pot', three, { default: '8max', in_pot: ['CO', 'BTN'], depth_bb: 40, three_bettor: 'BTN' });
+eq('charts, 3-bet pot: source', P.foldsFrom(form({ folded: three })), 'charts3');
+eq('charts, 3-bet by the BB: nobody behind', P.chartFolds(form({ oopPos: 'BB', ipPos: 'BTN' }), 40, true), null);
+const three2 = form({ oopPos: 'BB', ipPos: 'CO', folded: three }); P.movePositions(three2);
+eq('charts, 3-bet pot moved to the BB', three2.folded, { default: '8max', in_pot: ['CO', 'BB'], depth_bb: 40 });
 eq('charts: no U9', P.chartFolds(form({ oopPos: 'U9', ipPos: 'BTN' })), null);
 eq('charts: one seat twice', P.chartFolds(form({ oopPos: 'BB', ipPos: 'BB' })), null);
 eq('charts: source', P.foldsFrom(form({ folded: charts })), 'charts');

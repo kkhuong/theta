@@ -48,17 +48,19 @@ export const BUNCHING = [
 /** The seats of the 8-max charts, first to act first. */
 const CHART_SEATS = ['U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 
-/** Folds from Theta's 8-max charts for the form's two positions; null where the charts have no such pot. */
-export function chartFolds(f, depthBb = null) {
+/** Folds from Theta's 8-max charts for the form's two positions; null where the charts have no such pot. `threeBet`: the
+ *  later seat 3-bet, and the seats behind it, which folded to two raises, are left out (none behind the BB: null). */
+export function chartFolds(f, depthBb = null, threeBet = false) {
   const at = [f.oopPos, f.ipPos].map((p) => CHART_SEATS.indexOf(p)).sort((a, b) => a - b);
   if (at[0] < 0 || at[0] === at[1]) return null;
   // The stacks before the flop: what is left and about half the pot.
   const depth = depthBb ?? (Number(f.stack) + Number(f.pot) / 2);
-  return { default: '8max', in_pot: at.map((i) => CHART_SEATS[i]), depth_bb: round(depth) };
+  if (threeBet && at[1] === CHART_SEATS.length - 1) return null;
+  return { default: '8max', in_pot: at.map((i) => CHART_SEATS[i]), depth_bb: round(depth), ...(threeBet ? { three_bettor: CHART_SEATS[at[1]] } : {}) };
 }
 
-/** Where the form's folds come from: '' (not known), 'line' (given, a preflop line's) or 'charts'. */
-export const foldsFrom = (f) => (!f.folded ? '' : f.folded.default ? 'charts' : 'line');
+/** Where the form's folds come from: '' (not known), 'line' (given, a preflop line's), 'charts' or 'charts3' (a 3-bet pot's). */
+export const foldsFrom = (f) => (!f.folded ? '' : !f.folded.default ? 'line' : f.folded.three_bettor ? 'charts3' : 'charts');
 
 /** The folds of a line on which nobody folded (heads-up), as postflop_solve takes it: off, with that reason. */
 export const NOBODY = 'nobody folded';
@@ -76,7 +78,8 @@ export function lineFolds(players, where) {
  * a seat that folded on it (or, on a line without folds, any other seat) is one of the two in the pot.
  */
 export function movePositions(f) {
-  if (foldsFrom(f) === 'charts') f.folded = chartFolds(f, f.folded.depth_bb);
+  const from = foldsFrom(f);
+  if (from.startsWith('charts')) f.folded = (from === 'charts3' && chartFolds(f, f.folded.depth_bb, true)) || chartFolds(f, f.folded.depth_bb);
   const line = f.lineFolded;
   if (line && (line === NOBODY || (line.folded || []).some((x) => x.seat === f.oopPos || x.seat === f.ipPos))) {
     if (foldsFrom(f) === 'line') f.folded = null;

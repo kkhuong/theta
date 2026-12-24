@@ -21,7 +21,7 @@
 //! live Monte Carlo hand, which are theta-api's sessions: it goes through the host ([`crate::host::preflop_line`]).
 
 use serde_json::{json, Value};
-use theta_postflop::bunching::{default_folded, range_from_classes, Bunching, BunchingMethod, Counting};
+use theta_postflop::bunching::{default_folded, range_from_classes, Bunching, BunchingMethod, Counting, SEATS_8MAX};
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 
@@ -43,6 +43,7 @@ pub fn schema() -> Value {
             "default": {"type": "string", "enum": ["8max"], "description": "theta's default folding ranges (with in_pot and depth_bb): seats before the \
                         opener (the first seat in in_pot) folded when folded to; seats after it not in the pot folded facing its open."},
             "players": {"type": "integer", "minimum": 2, "maximum": 8, "description": "With default: players dealt in (default 8). Fewer: only their seats, counted back from the BB (6: LJ HJ CO BTN SB BB)."},
+            "three_bettor": {"type": "string", "description": "With default, a 3-bet pot: the seat in the pot that 3-bet. The seats behind it folded to two raises, nearly every hand, not the charts' folds to an open: they are left out."},
             "in_pot": {"type": "array", "items": {"type": "string"}, "description": "With default: the seats that saw the flop, our names (U8 U7 LJ HJ CO BTN SB BB)."},
             "depth_bb": {"type": "number", "description": "With default: effective stack in big blinds (the nearest table: 10 15 20 25 30 40 50 60 80 100)."},
             "from_gtow": {"type": "object", "additionalProperties": false, "required": ["file", "line"],
@@ -297,11 +298,19 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
         if !(2..=8).contains(&n) {
             return Err("bunching.players: 2 to 8".into());
         }
-        let seats = &theta_postflop::bunching::SEATS_8MAX[8 - n..];
+        let seats = &SEATS_8MAX[8 - n..];
         if let Some(s) = in_pot.iter().find(|s| !seats.iter().any(|x| x.eq_ignore_ascii_case(s))) {
             return Err(format!("bunching: {s} is no seat of a {n}-handed table ({})", seats.join(" ")));
         }
-        f.retain(|(s, _)| seats.contains(&s.as_str()));
+        // Behind a 3-bettor the folds are nearly every hand, close to random cards; the charts' folds to an open there are worse
+        // than none (results/bunching_default_2026-12-24, the review).
+        let mut last = SEATS_8MAX.len();
+        if let Some(t) = m.get("three_bettor").filter(|t| !t.is_null()) {
+            let t = t.as_str().ok_or("bunching.three_bettor: a seat in the pot")?;
+            let at = |s: &str| SEATS_8MAX.iter().position(|x| x.eq_ignore_ascii_case(s));
+            last = at(t).filter(|&k| in_pot.iter().any(|s| at(s) == Some(k)) && in_pot.iter().any(|s| at(s) < Some(k))).ok_or(format!("bunching.three_bettor: {t} is no seat in the pot behind the opener"))?;
+        }
+        f.retain(|(s, _)| seats.contains(&s.as_str()) && SEATS_8MAX.iter().position(|x| x == s) < Some(last));
         return Ok((f, json!({"source": "default", "table": table, "depth_bb": d,
                              "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb"})));
     }

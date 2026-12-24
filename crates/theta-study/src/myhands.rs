@@ -95,7 +95,7 @@ pub fn schema() -> Value {
             "max_iterations": {"type": "integer", "default": 200, "description": "Postflop solves: iterations at most (the time budget)."},
             "ranges": {"type": "object", "description": "Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35. A player's last preflop action decides the role (an opener who calls a 3-bet has call_three_bet). Roles without a default, whose pots are graded only when you give the range: check_bb (big blind of a limped pot), raise_limpers, limp_call, limp_raise, call_four_bet, five_bet, call_five_bet."},
             "threads": {"type": "integer"},
-            "bunching": {"type": "string", "enum": ["none"], "description": "none: solve the flops as if the folded players' cards were random. Left out: the hand says who folded, so their folds (theta's 8-max charts at the nearest depth: GTO Wizard ChipEV, BB ante 1bb) weight the solve (postflop_solve's bunching, method marginal), except where the charts have no such line: a limped pot (SB limp to the BB aside), a player who folded after putting chips in, a dead small blind, an opener with more than 7 players behind. postflop_bunching counts both."},
+            "bunching": {"type": "string", "enum": ["none"], "description": "none: solve the flops as if the folded players' cards were random. Left out: the hand says who folded, so their folds (theta's 8-max charts at the nearest depth: GTO Wizard ChipEV, BB ante 1bb) weight the solve (postflop_solve's bunching, method marginal), except where the charts have no such line: a limped pot (the blinds' aside), a player who folded after putting chips in, a dead small blind, an opener with more than 7 players behind. Seats that folded to a 3-bet folded nearly everything and are left out. postflop_bunching counts both."},
             "why": {"type": "boolean", "default": true, "description": "At each graded postflop decision but a fold, explain the bet (postflop_why on the hand's solve, for the hero's own combo): what the bet or raise gains over the check or call (value, bluff, equity denial, draw) and what it costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes from. The hero's bet or raise is explained; after a check or call, the bet or raise the solve makes most there. Adds about one best-response walk per decision."},
             "postflop_icm": {"type": "boolean", "description": "Tournament hands: grade the postflop decisions under ICM too. Default: true when payouts (two prizes or more) are given, else false (true without payouts is refused); false grades postflop in chip EV. Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot)."},
         }
@@ -522,11 +522,13 @@ fn flop_roles(a: &Args, h: &Value) -> Result<(&'static str, &'static str), Strin
 
 /// The folded players of a hand that saw the flop heads-up, as postflop_solve's `bunching`: theta's 8-max charts for the
 /// two seats left, at the depth of the shorter of them. An error says why the charts do not have the line.
-fn folded_charts(h: &Value, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<Value, &'static str> {
+fn folded_charts(h: &Value, pf: &Preflop, two: (usize, usize)) -> Result<Value, &'static str> {
+    if theta_preflop::compat::hrc() { Err("HRC mode") } else { charts_of_line(h, pf, two) }
+}
+
+/// [`folded_charts`] in every mode.
+fn charts_of_line(h: &Value, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<Value, &'static str> {
     let n = pf.folded.len();
-    if theta_preflop::compat::hrc() {
-        return Err("HRC mode");
-    }
     if n == 2 {
         return Err("nobody folded");
     }
@@ -542,14 +544,20 @@ fn folded_charts(h: &Value, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<V
     if (0..n).any(|i| pf.folded[i] && pf.vpip[i]) {
         return Err("a player folded after putting chips in");
     }
-    // The charts know folds to an unopened pot and to the first player's open.
-    match first_raiser(h) {
-        Some(r) if r != first => return Err("a limped pot"),
-        None if (a, b) != ("SB", "BB") => return Err("a limped pot"),
-        _ => {}
+    // The charts know folds to an unopened pot (all a pot of the blinds has) and to the first player's open.
+    if (a, b) != ("SB", "BB") && first_raiser(h) != Some(first) {
+        return Err("a limped pot");
     }
     let stack = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0) / h["big_blind"].as_f64().unwrap_or(1.0);
-    Ok(json!({"default": "8max", "players": n.min(8), "in_pot": [a, b], "depth_bb": r3(stack(oop).min(stack(ip))), "method": "marginal"}))
+    let mut out = json!({"default": "8max", "players": n.min(8), "in_pot": [a, b], "depth_bb": r3(stack(oop).min(stack(ip))), "method": "marginal"});
+    if pf.raises > 1 && b != "BB" {
+        // A 3-bet pot: the seats behind the 3-bettor folded to two raises, not to the open the charts have.
+        if first == 0 && last == 1 {
+            return Err("only folds to a 3-bet");
+        }
+        out["three_bettor"] = json!(b);
+    }
+    Ok(out)
 }
 
 /// The first player to raise before the flop.
@@ -1470,6 +1478,36 @@ mod tests {
     }
 
     use super::*;
+
+    /// Which charts a hand's folds come from: the open, a 3-bet pot (the seats behind the 3-bettor folded to two raises: left
+    /// out), the blinds' own pot limped and raised, and the lines the charts do not have.
+    #[test]
+    fn a_hands_folds_come_from_the_charts_that_have_its_line() {
+        let folds = |n: usize, line: &[(usize, &str, f64)]| {
+            let players: Vec<Value> = (0..n).map(|_| json!({"stack": 4000.0})).collect();
+            let actions: Vec<Value> = line.iter().map(|&(p, a, x)| json!({"street": 0, "player": p, "action": a, "amount": x})).collect();
+            let h = json!({"players": players, "big_blind": 100.0, "small_blind": 50.0, "actions": actions});
+            let pf = preflop(&h);
+            let live: Vec<usize> = (0..n).filter(|&i| !pf.folded[i]).collect();
+            charts_of_line(&h, &pf, (live[0], live[1]))
+        };
+        let (f, c, r) = ("fold", "call", "raise");
+        let open = folds(6, &[(0, f, 0.0), (1, f, 0.0), (2, r, 220.0), (3, f, 0.0), (4, f, 0.0), (5, c, 120.0)]).unwrap();
+        assert_eq!(open, json!({"default": "8max", "players": 6, "in_pot": ["CO", "BB"], "depth_bb": 40.0, "method": "marginal"}));
+        let three = folds(6, &[(0, f, 0.0), (1, f, 0.0), (2, r, 220.0), (3, r, 700.0), (4, f, 0.0), (5, f, 0.0), (2, c, 480.0)]).unwrap();
+        assert_eq!((&three["in_pot"], &three["three_bettor"]), (&json!(["CO", "BTN"]), &json!("BTN")));
+        // The BB 3-bets: everyone folded to the open.
+        let bb = folds(6, &[(0, f, 0.0), (1, f, 0.0), (2, r, 220.0), (3, f, 0.0), (4, f, 0.0), (5, r, 900.0), (2, c, 680.0)]).unwrap();
+        assert!(bb.get("three_bettor").is_none(), "{bb}");
+        // The blinds' own pot, limped, limped and raised: everyone folded to an unopened pot.
+        for line in [vec![(0, f, 0.0), (1, c, 50.0), (2, "check", 0.0)], vec![(0, f, 0.0), (1, c, 50.0), (2, r, 350.0), (1, c, 250.0)]] {
+            assert_eq!(folds(3, &line).unwrap()["in_pot"], json!(["SB", "BB"]));
+        }
+        assert_eq!(folds(3, &[(0, r, 220.0), (1, r, 900.0), (2, f, 0.0), (0, c, 680.0)]), Err("only folds to a 3-bet"));
+        assert_eq!(folds(3, &[(0, c, 100.0), (1, f, 0.0), (2, "check", 0.0)]), Err("a limped pot"));
+        assert_eq!(folds(4, &[(0, r, 220.0), (1, c, 220.0), (2, r, 1100.0), (3, f, 0.0), (0, f, 0.0), (1, c, 880.0)]), Err("a player folded after putting chips in"));
+        assert_eq!(folds(2, &[(0, c, 50.0), (1, "check", 0.0)]), Err("nobody folded"));
+    }
 
     /// The first fixture hand of the golden tests (crates/theta-api/tests/data/my_hands.txt) as import_hands
     /// gives it: antes 25, blinds 100/200, CO opens to 500, the hero (BB) calls; flop 400 called, turn checked,
