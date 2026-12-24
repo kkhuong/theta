@@ -1726,6 +1726,17 @@ fn walk(
     }
 }
 
+/// `dst`'s first `n` floats from `src`, repeated (the marks of a step's proof of work, `CubeclSolver::iterate`).
+#[cube(launch)]
+fn tile(src: &[f32], dst: &mut [f32], n: u32, m: u32) {
+    let mut i = ABSOLUTE_POS;
+    let step = CUBE_COUNT * CUBE_DIM as usize;
+    while i < n as usize {
+        dst[i] = src[i % m as usize];
+        i += step;
+    }
+}
+
 /// Floats of one set of sweep rows: the opponent's reach row, the sorted row, the card segments (both halves if split).
 fn sweep_floats(maxh: usize, split: bool) -> usize {
     maxh + (1 + split as usize) * (3 * maxh + 53)
@@ -1925,11 +1936,8 @@ pub struct CubeclSolver {
     ssum_len: usize,
     vrow: Handle,
     vrow_len: usize,
-    /// The value rows `iterate` checks for proof of work (every unit root's, the top root's: player 1's rows, the last
-    /// pass), as float ranges of the value-row buffer.
-    proof: Vec<(usize, usize)>,
-    /// `UNWRITTEN` marks for the value rows, made once (`iterate` uploads them before every step).
-    marks: Vec<f32>,
+    /// One row of `UNWRITTEN` marks: `iterate` puts it on every value row before a step.
+    marks: Handle,
     /// The compact storage's 8-bit rows (u32 words, four codes each) and their scales; exact bunching's matrices. One
     /// word or float when the tree has none.
     fp8: Handle,
@@ -1948,6 +1956,8 @@ pub struct CubeclSolver {
     unchecked: bool,
     /// Bytes of one readback chunk of the f32 rows (`CHUNK`; `Variant::chunk` in tests).
     chunk: usize,
+    /// The device's most threads in a workgroup.
+    max_threads: u32,
 }
 
 /// The game's f32 rows into `bufs` (regrets, sums; `entries` floats each, the sums only with sums), one chunk of at
@@ -2290,7 +2300,8 @@ impl CubeclSolver {
         }
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();
-        let max_tg = (props.hardware.max_units_per_cube as usize).min(1024) / 32 * 32;
+        let max_units = props.hardware.max_units_per_cube;
+        let max_tg = (max_units as usize).min(1024) / 32 * 32;
         if max_tg < 32 {
             return Err(format!("CubeCL: {max_tg} threads per cube, the kernel needs 32 or more"));
         }
@@ -2389,12 +2400,7 @@ impl CubeclSolver {
         let entries = plan.entries.max(1);
         let ssum_len = if li { 4 } else { entries };
         let vrow_len = (plan.slots as usize * maxh).max(4);
-        let top = (!plan.single).then_some(0u32);
-        let proof: Vec<(usize, usize)> = plan.units.iter().copied().chain(top).map(|v| {
-            let at = plan.nodes[v as usize].vslot as usize * maxh;
-            (at, at + plan.n[1] as usize)
-        }).collect();
-        let marks = vec![crate::gpu_fault::UNWRITTEN; vrow_len];
+        let marks = client.create_from_slice(bytes_f32(&vec![crate::gpu_fault::UNWRITTEN; maxh.max(1)]));
         let tab_h = client.create_from_slice(&bytes_u32(&tab));
         // The f32 rows chunk by chunk (`CHUNK`); the last-iterate mode's sums are a 4-float stub.
         let regrets = client.empty(4 * entries);
@@ -2406,7 +2412,7 @@ impl CubeclSolver {
         let sc8 = client.create_from_slice(&bytes_f32(&sc8));
         let bmat = client.create_from_slice(&bytes_f32(&mats));
         drop(mats);
-        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, proof, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
+        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK), max_threads: max_units })
     }
 
     pub fn cut(&self) -> &Cut {
@@ -2454,8 +2460,13 @@ impl CubeclSolver {
         }
         let fault = next();
         no_panic(|| {
-            // The value rows are rewritten by every pass: a fresh buffer of marks, checked after the step.
-            self.vrow = self.client.create_from_slice(bytes_f32(&self.marks));
+            // The value rows are rewritten by every pass: marked before the step, checked after it.
+            let (n, m) = (self.vrow_len, self.shape.maxh.max(1));
+            let cubes = n.div_ceil(256).min(1024) as u32;
+            // SAFETY: the handles are this solver's own, made with exactly these lengths; `tile` stays below `n` and `m`.
+            unsafe {
+                tile::launch(&self.client, CubeCount::Static(cubes, 1, 1), CubeDim::new_1d(256.min(self.max_threads)), BufferArg::from_raw_parts(self.marks.clone(), m), BufferArg::from_raw_parts(self.vrow.clone(), n), n as u32, m as u32);
+            }
             if !matches!(fault, Some(Fault::Error | Fault::Silent)) {
                 self.launch(count);
             }
@@ -2466,10 +2477,11 @@ impl CubeclSolver {
             if self.shape.probe != 0 {
                 return Ok(());
             }
-            // The last pass is player 1's: every unit root's row, and the tree root's (read in place).
-            let b = self.read(&self.vrow)?;
-            let rows = floats(&b);
-            self.proof.iter().try_for_each(|&(a, z)| written(&rows[a..z], "the subtrees' values"))
+            // The last pass is player 1's: the tree root's row. The marks are NaN, so a walk below that did not run or
+            // broke is in it too (a sum or product with NaN is NaN), but for lines no hand reaches, where no walk is read.
+            let at = self.plan.nodes[0].vslot as usize * self.shape.maxh;
+            let b = self.read(&span(&self.vrow, at, self.plan.n[1] as usize, self.vrow_len))?;
+            written(&floats(&b), "the root's values")
         })
     }
 
@@ -2504,7 +2516,7 @@ impl CubeclSolver {
                 for &(top, first, count) in &runs {
                     // SAFETY: `from_raw_parts` states each buffer's element count: the handles are this solver's
                     // own, made in `with_options` from vectors of exactly those lengths (tab_len words, entries, the
-                    // sums' and value rows' lengths), never resized (`iterate` remakes the value rows at `vrow_len`).
+                    // sums' and value rows' lengths), never resized (the value rows at `vrow_len`).
                     // The default launch is CubeCL's checked one (bounds checks in the kernel); `launch_unchecked`
                     // (THETA_CUBECL_UNCHECKED=1) runs only when `bounds::check` proved every index the kernel computes
                     // from this plan in range against these lengths (`with_variant`), with the checked = unchecked

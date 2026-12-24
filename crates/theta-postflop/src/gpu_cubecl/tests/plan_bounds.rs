@@ -35,7 +35,7 @@ impl Built {
     }
 }
 
-fn bunched(board: &str, li: bool) -> Game {
+pub(super) fn bunched(board: &str, li: bool) -> Game {
     let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo"].iter().map(|r| Range::parse(r).unwrap()).collect();
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
     for p in 0..2 {
