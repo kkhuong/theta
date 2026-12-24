@@ -73,10 +73,28 @@ As a real solve stops (the solver's own check timing): each cell is t^2 / t^4 un
 | 0.1 % | 128 / 128 | 333 / 333 | 0.93x | 61 / 65 / 2 | 1 | 0 / 0 |
 | 0.05 % | 127 / 128 | 483 / 483 | 0.95x | 54 / 69 / 4 | 1 | 0 / 0 |
 
-A solve with a target loses time to a jump, never accuracy: it stops at a check at its target, and the number is that strategy's own.
+A solve with a target **that it reaches** loses time to a jump, never accuracy: it stops at a check at its target, and the number is that strategy's own. A solve that does not reach it
+stops at the cap like one without a target (here one: KsJs4d2c 97bb with t^2, 0.058 % at 1,200 against 0.05 %, after its jump).
 
-Without a target (a fixed iteration count, a run continued past its target) t^4 is the worse one. Late jumps, from below 0.5 % of the pot:
-the 96 new spots have 6 with t^2 and 13 with t^4 (all 6 among the 13; exact McNemar p = 0.016), the first 32 have 7 and 9, all 128 have 13 and 22.
+Without a target (a fixed iteration count, a run continued past its target), at the same iteration on the same spot (`node paired.mjs avg g4 raw/turns1200.jsonl raw/new.jsonl`; "clearly worse" =
+at least 1.25x and 0.02 % of the pot above the other):
+
+| iteration | spots still running | t^4 better / same / worse | t^4 / t^2: median, geometric mean | worst for t^4 | t^4 clearly worse | t^2 clearly worse |
+|---|---|---|---|---|---|---|
+| 100 | 128 | 128 / 0 / 0 | 0.83, 0.83 | 0.97 | 0 | 37 |
+| 200 | 128 | 126 / 0 / 2 | 0.84, 0.83 | 1.13 | 0 | 39 |
+| 300 | 127 | 122 / 0 / 5 | 0.87, 0.87 | 1.52 | 2 | 23 |
+| 400 | 113 | 100 / 1 / 12 | 0.90, 0.90 | 1.51 | 2 | 18 |
+| 600 | 86 | 75 / 3 / 8 | 0.92, 0.90 | 1.12 | 0 | 1 |
+| 1000 | 41 | 28 / 1 / 12 | 0.95, 0.95 | 1.44 | 1 | 1 |
+
+Over all 44,435 common checks from iteration 100 on, t^4 is lower at 88.8 %; clearly worse at 398 checks on 14 spots, t^2 at 5,736 checks on 96 spots. (A spot drops out once either trace is under 0.02 %.)
+So **t^4 is usually the better answer at a fixed count too, with a rare bad tail**: KsJs4d2c 97bb at iteration 500 gives 0.958 % with t^4 and 0.625 % with t^2.
+
+**Correction (10:30 UTC).** This section first said "without a target t^4 is the worse one". That does not follow from the jump counts below: a jump is measured against the solve's own best, not against
+the other weight. The counts themselves stand (a second reader recomputed them, found the wrong conclusion and gave the paired figures above; `paired.mjs` gets the same ones).
+
+t^4 does rise more often and higher. Late jumps, from below 0.5 % of the pot: the 96 new spots have 6 with t^2 and 13 with t^4 (all 6 among the 13; exact McNemar p = 0.016), the first 32 have 7 and 9, all 128 have 13 and 22.
 Its jumps also go further: 0.110 to 0.625 % with t^2 is 0.100 to 0.961 % with t^4 (KsJs4d2c, 97bb). Of all stopping points from iteration 100 on, 2.5 % and 2.8 % lie in a
 jump. The user is told the true number, not that the solve was better a moment before.
 By board type and stack: `tables_t2_t4.md`. Late jumps come on every board type and every stack (monotone middle boards only with t^4); by stack, t^2 / t^4 of 32:
@@ -123,6 +141,8 @@ A hand's step is about its instantaneous regret over the sum of its positive reg
 undoes the last and the swing grows. On As7s3s9d 25bb, which jumps at 300: every regret times 4 at iteration 200 (the strategies unchanged) and there is no jump up to 420; times 0.25
 and it jumps at once (0.13 to 2.5 %). No late discount of the positive regrets: no jump. Weights moved in the last bit, or the f64 walk: the jump moves, it does not
 go away. So precision decides when, step size decides whether. One spot so far; more to come.
+
+(Its price at a fixed iteration count: "Flops, ICM and the fix, paired" below.)
 
 **Candidate:** DCFR as it is, but positive regrets are not discounted from iteration 100 on (one number per iteration; an engine option, off). On the 96 new spots, none of
 them used to choose it: late jumps 6 to 0 with t^2 (p = 0.031), 13 to 3 with t^4 (p = 0.002). Iterations against the same average without it, geometric mean at 0.5 / 0.3 / 0.1 / 0.05 %:
@@ -173,3 +193,42 @@ The change is made once, 60 iterations before that spot's own jump begins; the s
 - **Correction** to "No late discount ... no jump" in section 4: that was one spot. Dropping the discount only 60 iterations before the jump stops 3 of 10. From iteration 100 it stops nearly all (first
   report), because the regrets stay larger from then on. The discount is what lets them shrink towards the edge; it is not the only thing that decides when a solve crosses it.
 - x4 is a test, not a fix: with it the average converges more slowly afterwards.
+
+## Flops, ICM and the fix, paired (10:30 UTC)
+
+**Flops** (16 spots, all eight board types, to their default target; `raw/flops.jsonl`), t^4 against t^2:
+
+| target | reached: t^2 / t^4 | t^4 iterations (geometric mean) | sooner / same / later | over 10 % slower |
+|---|---|---|---|---|
+| 0.5 % | 16 / 16 | 0.90x | 8 / 8 / 0 | 0 |
+| 0.3 % | 16 / 16 | 0.89x | 9 / 7 / 0 | 0 |
+| 0.1 % | 16 / 16 | 0.90x | 10 / 6 / 0 | 0 |
+| 0.05 % | 16 / 16 | 0.85x | 13 / 3 / 0 | 0 |
+
+- Late jumps on the same 2 of 16 with either weight: 6s5h4d 25bb 0.113 to 0.244 % (t^2), 0.101 to 0.333 % (t^4); Ks7h2d 50bb 0.053 to 0.092 % (t^2), 0.040 to 0.112 % (t^4; that trace ends inside the jump).
+- Same iteration: t^4 better on 16 of 16 at 100 and at 200, 7 of 8 at 300, 6 of 6 at 400 (median 0.78 to 0.84). All 1,082 common checks from 100 on: t^4 lower at 97.9 %, clearly worse at 8 checks on 1 spot,
+  t^2 at 278 on 13 spots.
+- **A jump also costs time through the check timing.** After a jump the solve looks slow, so the solver plans its next check far ahead. 6s5h4d 25bb is under 0.05 % at iteration 490 (t^4) and 555 (t^2) and stops at 683
+  with both. In 3 of the 32 flop runs that planned check lies behind the end of the trace; the replay (`option-and-tracers-3.patch`) counts the stop there (no new jump assumed). Before, it dropped them, which would have hidden
+  exactly the spots that jump. No turn, river or ICM figure is affected.
+- Two spots a board type and two to eight a stack: too few to tell types or stacks apart. t^4 was later on none.
+
+**ICM turns** (32 spots, cap 1,200; `raw/icm.jsonl`), t^4 against t^2: every target reached by both; iterations 0.90x / 0.90x / 0.94x / 0.96x at 0.5 / 0.3 / 0.1 / 0.05 %; over 10 % slower on 0 / 0 / 1 / 2.
+Late jumps 7 (t^2), 8 (t^4). Same iteration: better on 32 of 32 at 100, 31 at 200, 29 at 300, 28 of 31 at 400, 23 of 25 at 600, 8 of 12 at 1,000 (median 0.82 to 0.95, worst 1.44). Of 11,959 common checks t^4 is lower at 88.1 %;
+clearly worse at 109 on 6 spots, t^2 at 1,228 on 23.
+
+**The fix candidate, `+h100`** (96 new turns), against the same weight without it, same iteration:
+
+| | iteration | better / worse | median, geometric mean | clearly worse with it | clearly worse without it |
+|---|---|---|---|---|---|
+| t^2 | 200 | 45 / 51 | 1.00, 0.98 | 0 | 3 |
+| t^2 | 400 | 25 / 60 | 1.04, 0.97 | 0 | 4 |
+| t^2 | 600 | 17 / 43 | 1.07, 0.99 | 0 | 3 |
+| t^2 | 1000 | 5 / 23 | 1.09, 1.00 | 0 | 2 |
+| t^4 | 200 | 35 / 61 | 1.02, 0.98 | 0 | 3 |
+| t^4 | 400 | 17 / 67 | 1.07, 1.00 | 0 | 3 |
+| t^4 | 600 | 6 / 54 | 1.10, 1.03 | 0 | 3 |
+| t^4 | 1000 | 3 / 26 | 1.11, 1.05 | 1 | 2 |
+
+All common checks from 100 on: with t^2 the option is clearly worse at none, its absence at 1,142 on 13 spots; with t^4 at 75 on 2 spots against 1,084 on 16. So the jump counts alone flattered it: it is **an insurance with a price**.
+It removes nearly the whole bad tail, and the typical turn is a few per cent worse for it, up to 7-11 % late in a long run. On average the two about cancel (t^2) or cost a little (t^4, from 600 on).
