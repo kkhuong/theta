@@ -461,5 +461,12 @@ CPU's later deals (goldens). The GPU path counts them once (`a_hand_that_goes_on
 `cubecl_backend.rs` and `mc.metal` together (the stream changed in all three; a mix fails the twin tests), and `make_bundle.sh` conflicts: keep the crate
 list and `--api` of this branch and add its files.
 
+**Checks run**: the whole CPU workspace suite, doctests included, at the first fix (2,016 tests passed; the two signal tests that fail when the suite runs from
+a background shell, where SIGINT is ignored, pass in the foreground); theta-preflop, theta-api (golden_api with it) and theta-cli again on the last code; the
+CubeCL builds of theta-preflop, theta-api, theta-cli and theta-server; on lavapipe the five device tests and theta-api's `preflop_gpu`, `preflop_mc_gpu`,
+`device_env_strict`. theta-api's `device` has one failure there, `a_gpu_left_unused_is_loud`, a postflop test that wants a warning which a software GPU never gives;
+that code and test are main's. `pre-ci.sh` with clippy, check-docs, both scans. A trial merge after the ten branches ready on 2026-12-24 conflicts in `runpod.sh` (keep both
+changes of the variable line and this branch's `logs_raw`) and in the `ops_json` golden (record it again); resolved so, it type-checks.
+
 **Owed on a Mac**: section 7's list; the stream's change makes every Metal log a new one, and the deep spot is in the suite now.
 Pods: $0.265, $0.023 (stopped to add measurements) and $0.322 (`results/gpu_cloud/ledger.tsv`).
