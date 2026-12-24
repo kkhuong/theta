@@ -16,6 +16,10 @@
 //! current `V`, then replaces `V`. Fewer players are solved first (`V` with one player left is
 //! the first prize).
 //!
+//! A big blind who busts with three or more players left leaves a dead small blind in the next hand. Such a hand is a state of its
+//! own (`Table::dead`), but not one the fixed point goes through: it is followed by a normal hand, or by one with fewer players. So
+//! its values are one more solve of each state against the finished `V`, made when a hand can lead there ([`Table::value_dead`]).
+//!
 //! Chip discretisation: the states are the grid of stack vectors in multiples of
 //! `unit = total / steps` (every stack at least one unit). A hand's end stacks fall between grid
 //! points; their value is interpolated linearly on the simplex grid (Kuhn's triangulation of the
@@ -150,6 +154,8 @@ pub struct Table {
     /// `grids[k - 2]` for k = 2..=players.
     pub grids: Vec<Grid>,
     pub report: Report,
+    /// The same states with a dead small blind (`dead[k - 2]`, from three players on), solved when first asked for.
+    dead: Vec<OnceLock<Result<Arc<Grid>, String>>>,
 }
 
 /// Every composition of `steps` into `k` parts of at least 1, in a fixed order.
@@ -252,13 +258,40 @@ impl Table {
         Some(g.interpolate(&x))
     }
 
+    /// [`Self::value`] when the next hand has a dead small blind (the big blind busted; three or more players left: with two
+    /// there is none). Solves the states' hands on first use; `threads`: for that.
+    pub fn value_dead(&self, stacks: &[i64], threads: usize) -> Result<Option<Vec<f64>>, String> {
+        let k = stacks.len();
+        if k < 3 || k - 2 >= self.grids.len() {
+            return Ok(self.value(stacks));
+        }
+        let total: f64 = stacks.iter().map(|&s| s as f64).sum();
+        let g = self.dead_grid(k, threads)?;
+        let x: Vec<f64> = stacks.iter().map(|&s| s as f64 / total * g.steps as f64).collect();
+        Ok(Some(g.interpolate(&x)))
+    }
+
+    /// The values of `k` players' states with a dead small blind: each state's hand solved once against the finished table.
+    fn dead_grid(&self, k: usize, threads: usize) -> Result<Arc<Grid>, String> {
+        let solve = || -> Result<Arc<Grid>, String> {
+            let g = &self.grids[k - 2];
+            let all = states(k, g.steps);
+            let model = EquityModel::Continuation { payouts: self.spec.payouts.clone(), options: Default::default(), table: Handle(Some(Arc::new(self.clone()))) };
+            let mut solvers: Vec<Option<Solver>> = (0..all.len()).map(|_| None).collect();
+            let solved = solve_states(&self.spec, &all, true, g.unit, &model, &mut solvers, threads, true)?;
+            let values = all.into_iter().zip(solved.into_iter().map(|(v, _)| v)).collect();
+            Ok(Arc::new(Grid { k, steps: g.steps, unit: g.unit, values }))
+        };
+        self.dead[k - 2].get_or_init(solve).clone()
+    }
+
     /// Solve the table (value iteration per player count, 2 first). `progress` gets each sweep's
     /// (players, sweep, largest change).
     pub fn build(spec: Spec, threads: usize, progress: &mut dyn FnMut(usize, usize, f64)) -> Result<Table, String> {
         if !(2..=4).contains(&spec.players) {
             return Err("continuation: 2 to 4 players".into());
         }
-        let mut table = Table { spec: spec.clone(), grids: Vec::new(), report: Report::default() };
+        let mut table = Table { spec: spec.clone(), grids: Vec::new(), report: Report::default(), dead: vec![OnceLock::new(); spec.players - 1] };
         for k in 2..=spec.players {
             let started = std::time::Instant::now();
             let steps = spec.steps.get(k - 2).copied().unwrap_or(24);
@@ -277,7 +310,7 @@ impl Table {
             while sweeps < spec.max_sweeps && change > spec.tol {
                 let snapshot = Arc::new(table.clone());
                 let model = EquityModel::Continuation { payouts: spec.payouts.clone(), options: Default::default(), table: Handle(Some(snapshot)) };
-                let results = solve_states(&spec, &all, unit, &model, &mut solvers, threads, true)?;
+                let results = solve_states(&spec, &all, false, unit, &model, &mut solvers, threads, true)?;
                 change = 0.0;
                 worst_hand = 0.0;
                 let g = table.grids.last_mut().unwrap();
@@ -295,7 +328,7 @@ impl Table {
                 for _ in 0..spec.eval_sweeps {
                     let snapshot = Arc::new(table.clone());
                     let model = EquityModel::Continuation { payouts: spec.payouts.clone(), options: Default::default(), table: Handle(Some(snapshot)) };
-                    let results = solve_states(&spec, &all, unit, &model, &mut solvers, threads, false)?;
+                    let results = solve_states(&spec, &all, false, unit, &model, &mut solvers, threads, false)?;
                     let mut moved = 0.0f64;
                     let g = table.grids.last_mut().unwrap();
                     for (s, (v, _)) in all.iter().zip(results) {
@@ -309,6 +342,10 @@ impl Table {
                         break;
                     }
                 }
+            }
+            if (3..spec.players).contains(&k) {
+                // The next count's hands lead there: solved once here, not in every sweep's snapshot.
+                table.dead_grid(k, threads)?;
             }
             table.report.grids.push((k, all.len(), sweeps, change, worst_hand, started.elapsed().as_secs_f64()));
         }
@@ -328,10 +365,12 @@ pub fn setup_of(spec: &Spec, s: &[u16], unit: f64) -> HandSetup {
     setup
 }
 
-/// Solve every state's hand against `model`; (values, largest exploitability) per state.
+/// Solve every state's hand (`dead`: with a dead small blind) against `model`; (values, largest exploitability) per state.
+#[allow(clippy::too_many_arguments)]
 fn solve_states(
     spec: &Spec,
     all: &[Vec<u16>],
+    dead: bool,
     unit: f64,
     model: &EquityModel,
     solvers: &mut [Option<Solver>],
@@ -348,7 +387,7 @@ fn solve_states(
                 scope.spawn(move || {
                     let mut out = Vec::with_capacity(states.len());
                     for (s, slot) in states.iter().zip(slots.iter_mut()) {
-                        out.push(if iterate { solve_hand(spec, s, unit, model, slot)? } else { evaluate_hand(s, model, slot)? });
+                        out.push(if iterate { solve_hand(spec, s, dead, unit, model, slot)? } else { evaluate_hand(s, model, slot)? });
                     }
                     Ok(out)
                 })
@@ -363,9 +402,9 @@ fn solve_states(
     Ok(out)
 }
 
-/// Solve one state's hand to `hand_tol`, warm-started from `slot`; its values and largest
+/// Solve one state's hand (`dead`: with a dead small blind) to `hand_tol`, warm-started from `slot`; its values and largest
 /// exploitability.
-pub fn solve_hand(spec: &Spec, s: &[u16], unit: f64, model: &EquityModel, slot: &mut Option<Solver>) -> Result<(Vec<f64>, f64), String> {
+pub fn solve_hand(spec: &Spec, s: &[u16], dead: bool, unit: f64, model: &EquityModel, slot: &mut Option<Solver>) -> Result<(Vec<f64>, f64), String> {
     let k = s.len();
     match slot {
         Some(solver) => {
@@ -373,7 +412,8 @@ pub fn solve_hand(spec: &Spec, s: &[u16], unit: f64, model: &EquityModel, slot: 
             solver.reheat(20.0);
         }
         None => {
-            let setup = setup_of(spec, s, unit);
+            let mut setup = setup_of(spec, s, unit);
+            setup.skip_sb = dead;
             *slot = Some(Solver::new(setup, model.clone(), spec.max_active.clamp(2, 3).min(k), AlgorithmKind::FictitiousPlay)?);
         }
     }
@@ -475,10 +515,40 @@ mod tests {
         let good = EquityModel::Icm { payouts: vec![2.0, 1.0], bounty: None };
         for bad in [f64::NAN, f64::INFINITY] {
             let broken = EquityModel::Icm { payouts: vec![bad, 1.0], bounty: None };
-            assert!(solve_hand(&spec, &[80, 80], 12.5, &broken, &mut None).is_err(), "{bad}: a fresh hand");
+            assert!(solve_hand(&spec, &[80, 80], false, 12.5, &broken, &mut None).is_err(), "{bad}: a fresh hand");
             let mut slot = None;
-            assert!(solve_hand(&spec, &[80, 80], 12.5, &good, &mut slot).unwrap().1.is_finite());
-            assert!(solve_hand(&spec, &[80, 80], 12.5, &broken, &mut slot).is_err(), "{bad}: midway");
+            assert!(solve_hand(&spec, &[80, 80], false, 12.5, &good, &mut slot).unwrap().1.is_finite());
+            assert!(solve_hand(&spec, &[80, 80], false, 12.5, &broken, &mut slot).is_err(), "{bad}: midway");
         }
+    }
+
+    /// A big blind busted with three left: the value is that of the hand with nobody in the small blind, solved here on its own at a
+    /// state of the grid. The button, who would have paid the next small blind in it, and everybody else share the prizes.
+    #[test]
+    fn a_dead_small_blind_is_a_hand_of_its_own() {
+        let setup = HandSetup::new(vec![300_000; 4], 60_000, 30_000, 6_000).with_compat(Compat::Fixed);
+        let spec = Options { players: 4, steps: 8, max_active: 2 }.spec(&[50.0, 30.0, 20.0], 1_200_000, &setup).unwrap();
+        let table = Arc::new(Table::build(spec.clone(), 4, &mut |_, _, _| {}).unwrap());
+        assert!(table.dead[1].get().is_some(), "four players lead to three with a dead small blind");
+        let model = EquityModel::Continuation { payouts: spec.payouts.clone(), options: Default::default(), table: Handle(Some(table.clone())) };
+        let mut largest = 0.0f64;
+        for s in [[3u16, 3, 2], [1, 5, 2], [4, 2, 2]] {
+            let mut hand = setup_of(&spec, &s, 150_000.0);
+            let live = table.value(&hand.stacks).unwrap();
+            let dead = table.value_dead(&hand.stacks, 2).unwrap().unwrap();
+            assert!((dead.iter().sum::<f64>() - 100.0).abs() < 1e-6, "{dead:?}");
+            hand.skip_sb = true;
+            let mut solver = Solver::new(hand, model.clone(), 2, AlgorithmKind::FictitiousPlay).unwrap();
+            solver.iterate(2000).unwrap();
+            // The table's hands stop at 0.025 of the pool, so a player may be a little further off than that.
+            for p in 0..3 {
+                let own = solver.ev(p).unwrap();
+                assert!((dead[p] - own).abs() < 0.08, "{s:?}: {dead:?}, player {p} on its own {own}");
+                largest = largest.max((dead[p] - live[p]).abs());
+            }
+        }
+        assert!(largest > 0.15, "no difference from a posted small blind: {largest}");
+        // Two players have no dead small blind.
+        assert_eq!(table.value_dead(&[500_000, 700_000], 1).unwrap(), table.value(&[500_000, 700_000]));
     }
 }

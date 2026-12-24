@@ -41,8 +41,32 @@ chip EV with a note, as before. The solve cache's key has the build in it, so an
 
 **Planted error:** the model taken out of the rule again fails both tests.
 
-**Older limit, written into solver.md:** in later hands the model always uses the dead button rule and plays a dead small blind as a posted one (0.06 to 0.11 of 100 with stacks 1500, 3100, 800, 20 steps). Preflop has it too.
+**Older limit, written into solver.md** (the dead small blind is fixed since, next section)**:** in later hands the model always uses the dead button rule and plays a dead small blind as a posted one (0.06 to 0.11 of 100 with stacks 1500, 3100, 800, 20 steps). Preflop has it too.
 
 **Checks** (Linux x86-64, CPU): theta-study and theta-cli in full; of theta-api the unit, golden, FGS, 3-way, continuation, ICM, nodelock, report, queue, pattern, save and solver tests: no failure. Golden `ops_json.txt`:
 one text, the description of `table`. `check-docs.sh`, `check-arch.sh --strict`, both scans clean. Merges onto main 5b176dfe without conflicts (not built there). Not run: the other packages, GPU, macOS, Windows, bounties
 (the model has none), four players and more against `nash`.
+
+## The dead small blind (2026-12-24)
+
+Branch `theta-continuation-dead-sb`, on top of the review above; asked for by the owner. When the big blind busts with three or more players left, nobody posts the small blind in the next hand. The model
+valued that hand as if somebody did, postflop and preflop. Now it is a state of its own (`theta_preflop::continuation`, `Table::value_dead`): each grid state's hand solved once with `skip_sb` against the
+finished table. No extra iteration is needed, because no hand leads back to a dead small blind with as many players. `nash`'s `start_equity` with `skip_sb` uses it too.
+
+4-handed, stacks behind 900, 1400, 1100 and 500 (BB), pot 300, blinds 100/50, ante 12 from every player, payouts 50/30/20, 45 steps; the BB loses all-in. Value of the winner, of 100:
+
+| Winner | Now | `nash` with a dead small blind | `nash` with a posted one |
+|---|---|---|---|
+| CO | 35.404 | 35.415 | 35.531 |
+| BTN | 39.359 | 39.343 | 39.507 |
+
+**Cost and what moves:** a table with three players or two never meets one: same bits, same time. 4-handed preflop (1500, 2000, 900, 1100; 30 steps): 72.6 s before, 80.4 s now; EVs moved by up to 0.0008, as
+the BB seldom busts there. **Not covered:** `moving_button` in later hands (still the dead button rule there); GPU does not apply; macOS and Windows not run.
+
+Tests: `a_dead_small_blind_is_a_hand_of_its_own` (continuation.rs), `the_continuation_model_plays_a_dead_small_blind` (theta-api `fgs_table.rs`). Dropping the flag between hands, or solving the state with a posted
+blind, fails them.
+
+Checks (Linux x86-64, CPU, `fast-test`): theta-preflop, theta-study, theta-cli, theta-hrc and theta-library in full; of theta-api the unit, golden, FGS, continuation, ICM, save, file and solver tests: no
+failure, no golden moved. `check-docs.sh`, `check-arch.sh --strict`, both scans clean; no compiler warning, no clippy one on changed lines. The other packages were not run.
+
+**An independent review of this part is owed.**
