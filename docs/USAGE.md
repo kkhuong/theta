@@ -225,13 +225,16 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   `THETA_DEVICE` or the tuning file decides each run, the same for a session as for the file way. With equity
   realization, `THETA_DEVICE=gpu_only` is about the flops: the preflop deals run on the CPU and `run` says so; the
   argument `"device": "gpu_only"`, and either with the leaf net, is refused before the first round.
-- **On the GPU** (FGS's future hands, both engines, 2026-12-24): the same `device` argument. Class
+- **On the GPU** (FGS's future hands, both engines, 2026-12-24): the same `device` argument (`theta nash --device gpu`). Class
   `preflop.fgs/<players>/preflop/small/icm/none/f32+depth=<1|2|3>` (depths past 3 count as 3). FGS solves the different
   hands of each depth as one batch; the GPU runs their push / call / overcall searches side by side (CUDA, Vulkan or DX12 with
   build feature `gpu-cubecl`, Metal with `gpu` on a Mac) while the CPU works out the end states of the next batch (ICM, or
   the values of the hands after). **Same answers**: with f64 on the device (NVIDIA through CUDA) every value has the CPU's
-  bits; without it (Metal, some Vulkan devices) the kernel works in double-float (about 48 bits) and values are within
-  1e-12 of the prize pool. It pays with many hands at once: 7 players or more to depth 2, 6 to
+  bits; without it (Metal, which has no doubles, and some Vulkan devices) the kernel works in double-float (about 48 bits) and values
+  are within 1e-12 of the prize pool. Where two pushing or calling ranges are worth the same but for rounding, a device without the CPU's
+  bits may take the other one, and the other players' values then differ by more (seen on made-up hands only, not on tournament hands). A
+  device first has to match the CPU on 33 small hands, once per program (about 0.1 s); one that does not is refused with the reason. Prizes that add up to
+  less than 1e-25 or more than 1e30 stay on the CPU. It pays with many hands at once: 7 players or more to depth 2, 6 to
   depth 3 (an RTX 4090 against 10 server cores: 9 players depth 2 16.4 to 5.5 s, 6 players depth 3 9.5 to 2.6 s). Up to 6 players to
   depth 2, or 4 to depth 3, the CPU takes about half a second or less and the GPU gains little or nothing; a program's first GPU
   solve adds 0.4 to 0.8 s (results/fgs_gpu_2026-12-24; not measured on a Mac); depth 1 is faster on the CPU. A batch under 64 hands per CPU

@@ -92,8 +92,11 @@ candidates, their order, the moving window and the order of every sum are the CP
 without f64, and `fgs.metal`); and double-float for WGSL devices, whose compilers may turn `(a + b) - a` into `b`: there each
 intermediate goes through an exclusive-or with a zero the compiler cannot know, and products use Dekker's splitting instead of
 `fma`. The f32 averages are guarded the same way in every format, because a last-bit change of an average at a half moves a
-threshold. Two batches are on the device at a time, so one is uploaded while the other is solved; a batch
-holds up to 256 MB of end equities (about 3,000 hands of 9 players), and the host up to three of them.
+threshold. No standard promises that this works on a driver nobody has tried, so a device has to give the CPU's values on 33 hands of 4
+players before its first solve (`self_check`, within 1e-11 of the prizes); the same source from a compiler that reorders sums is off by
+3e-4 there and refused. Two batches are on the device at a time, so one is uploaded while the other is solved; a batch
+holds up to 256 MB of end equities (about 3,000 hands of 9 players), less where the device's largest buffer is smaller, and the host up
+to three of them.
 
 DE-ICM works out its field (the other tables) with 4 quadrature nodes side by side, and values the ends of a tree 4
 tables at a time (`mtt_de::equities_many`), again with each lane's operations in the original order.
