@@ -11,6 +11,8 @@
 //! The arithmetic is the plain walk's whatever the cut (a leaf's row is what the walk below it returned), so the bits do
 //! not change.
 
+use rayon::prelude::*;
+
 /// The cut: units (largest first) and the tiers' walk roots, in the order they run (the last is the tree's root alone;
 /// none: the whole tree is one unit).
 #[derive(Clone, Debug, PartialEq)]
@@ -136,37 +138,23 @@ pub fn forced() -> Option<(usize, usize)> {
 pub fn tiers(tree: &Tree, cap: usize, par: usize, only: Option<(usize, usize)>) -> Tiers {
     let par = par.max(1) as f64;
     let deals = tree.deals();
-    let mut best: Option<(f64, Tiers)> = None;
-    let mut last = 0;
     let most = only.map_or(vec![2, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 256], |o| vec![o.0]);
     let costs = only.map_or(vec![2.0, 4.0, 8.0, 16.0, 32.0, f64::INFINITY], |o| vec![o.1 as f64]);
-    for t in most {
+    // Each unit size with its best tiers (each on its own core), then the first of the least.
+    let of = |t: usize| -> (f64, Tiers) {
         let (units, upper) = tree.units(&deals, t, cap);
-        if units.len() == last {
-            continue;
-        }
-        last = units.len();
         let base = tree.unit_time(&units, par);
-        if best.as_ref().is_some_and(|b| b.0 <= base) {
-            continue;
-        }
-        let mut take = |time: f64, units: &[u32], walks: Vec<Vec<u32>>| {
-            if best.as_ref().is_none_or(|b| time < b.0) {
-                best = Some((time, Tiers { units: units.to_vec(), walks }));
-            }
-        };
         if upper.is_empty() {
-            take(base, &units, vec![]);
-            continue;
+            return (base, Tiers { units, walks: vec![] });
         }
         let mut leaf = vec![false; tree.kids.len()];
         units.iter().for_each(|&u| leaf[u as usize] = true);
-        for &f in &costs {
-            let (walks, time) = tree.tiers(&upper, &mut leaf, f, par);
-            take(base + time, &units, walks);
-        }
-    }
-    let mut c = best.expect("a target").1;
+        let least = costs.iter().map(|&f| tree.tiers(&upper, &mut leaf, f, par)).reduce(|a, b| if b.1 < a.1 { b } else { a });
+        let (walks, time) = least.expect("a walk size");
+        (base + time, Tiers { units, walks })
+    };
+    let all: Vec<(f64, Tiers)> = most.into_par_iter().map(of).collect();
+    let mut c = all.into_iter().reduce(|a, b| if b.0 < a.0 { b } else { a }).expect("a unit size").1;
     c.units.sort_by_key(|&u| std::cmp::Reverse(tree.terms[u as usize]));
     c
 }
@@ -183,7 +171,7 @@ mod tests {
         kids.push(vec![]);
         chance.push(false);
         depth.push(at);
-        if at < d && r % 5 != 0 {
+        if at < d && !r.is_multiple_of(5) {
             let card = r % 7 == 1;
             chance[v as usize] = card;
             for _ in 0..if card { 9 } else { 2 + r % 3 } {
@@ -210,7 +198,7 @@ mod tests {
             }
             let tree = Tree { kids: &kids, terms: &terms, size: &size, depth: &depth, chance: &chance };
             for (cap, par) in [(usize::MAX, 128), (usize::MAX, 1), (7, 128), (usize::MAX, 100_000)] {
-                let c = tiers(&tree, cap, par, (s % 3 == 0).then_some((1 + s as usize % 5, 3)));
+                let c = tiers(&tree, cap, par, s.is_multiple_of(3).then_some((1 + s as usize % 5, 3)));
                 trees += 1;
                 tiered += (c.walks.len() > 1) as u32;
                 // The pass a node was walked in (0: its unit's).

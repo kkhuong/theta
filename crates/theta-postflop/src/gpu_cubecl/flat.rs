@@ -7,8 +7,9 @@
 //! node is in registers. The arithmetic is `visit`'s, operation by operation, so the bits are the same (tests:
 //! `flat_keeps_the_bits`); a change to one belongs in both.
 
-// `#[cube]` code in the kernel's own forms, as gpu_cubecl.rs's: every variable initialised before a branch assigns it.
-#![allow(unused_assignments)]
+// `#[cube]` code in the kernel's own forms, as gpu_cubecl.rs's: every variable initialised before a branch assigns it, a
+// comptime `if` apart from the run-time one inside it, `x = x + y` as `visit` writes it.
+#![allow(unused_assignments, clippy::collapsible_if, clippy::assign_op_pattern)]
 
 use super::*;
 

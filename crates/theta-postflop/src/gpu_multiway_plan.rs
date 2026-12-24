@@ -351,7 +351,10 @@ pub fn discounts(alg: Algorithm, t: u32) -> (f32, f32, f32, bool) {
 
 /// Flatten `game` (which `unsupported` accepted).
 pub fn build(game: &Game) -> Result<Plan3, String> {
-    build_with(game, std::env::var("THETA_GPU3_FUSE").map_or(true, |v| v != "0"))
+    // On by default where it was measured faster: CubeCL (results/gpu_speed_2026-12-24). The native Metal kernel takes it with
+    // `THETA_GPU3_FUSE=1` until a Mac has timed it (MAC_CHECKS.md).
+    let default = !cfg!(all(feature = "gpu", target_os = "macos"));
+    build_with(game, std::env::var("THETA_GPU3_FUSE").map_or(default, |v| v != "0"))
 }
 
 /// `build`, with the terminals of a pass valued at once where their rows fit ([`Plan3::fused`]) or always by depth.
@@ -752,7 +755,7 @@ fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u
         }
     }
     let slots = d.slots().max(1);
-    let mut terminals = |d: &mut dyn Dispatch, full: bool, (mut at, end): (u32, u32)| {
+    let terminals = |d: &mut dyn Dispatch, full: bool, (mut at, end): (u32, u32)| {
         while at < end {
             let c = (end - at).min(slots);
             let p = with(base, (at, at + c));

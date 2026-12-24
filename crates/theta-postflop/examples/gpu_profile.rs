@@ -54,7 +54,28 @@ fn game(spot: &str) -> Game {
             cfg.sizes[p][s] = sizes.clone();
         }
     }
-    Game::new(cfg, [&Range::parse(ranges[0]).unwrap(), &Range::parse(ranges[1]).unwrap()]).unwrap()
+    let build = || Game::new(cfg.clone(), [&Range::parse(ranges[0]).unwrap(), &Range::parse(ranges[1]).unwrap()]).unwrap();
+    // `STORAGE`: f32 (DCFR with sums), li (low_memory: DCFR+, the last iterate), compact (8-bit rivers), 16 (16-bit).
+    let storage = std::env::var("STORAGE").unwrap_or_default();
+    let mut g = match storage.as_str() {
+        "li" => theta_postflop::tree::build_without_sums(build),
+        "compact" => theta_postflop::tree::build_compact_with(theta_postflop::tree::CompactLevers::ON, build),
+        _ => build(),
+    };
+    if storage == "li" || storage == "compact" {
+        use theta_postflop::kernel::{CfrVariant, KernelOptions};
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+    }
+    if storage == "16" {
+        g.set_compression(true);
+    }
+    // `PAYOFF=exact`: exact bunching with cubecl_bench's two folded ranges.
+    if std::env::var("PAYOFF").is_ok_and(|v| v == "exact") {
+        use theta_postflop::bunching::{Bunching, BunchingMethod};
+        let folds = ["22+,A2s+,K8s+,Q9s+,J9s+,T9s,98s,87s,76s,65s,A8o+,KTo+,QJo", "22+,A2s+,K9s+,Q9s+,J9s+,T9s,98s,87s,A9o+,KJo+"].map(|r| Range::parse(r).unwrap());
+        g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
+    }
+    g
 }
 
 /// FNV-1a over every regret and strategy sum's bits, in pre-order (equal: bit-identical states).
@@ -66,6 +87,11 @@ fn bits(g: &Game) -> u64 {
             Node::Action(a) => {
                 for x in a.regrets.iter().chain(a.strat_sum.iter()) {
                     h = (h ^ x.to_bits() as u64).wrapping_mul(0x100000001b3);
+                }
+                if let Some((r, w, rs, ws)) = a.packed_words() {
+                    for x in r.iter().map(|&x| x as u16 as u32).chain(w.iter().map(|&x| x as u32)).chain([rs.to_bits(), ws.to_bits()]) {
+                        h = (h ^ x as u64).wrapping_mul(0x100000001b3);
+                    }
                 }
                 st.extend(a.children.iter().rev());
             }

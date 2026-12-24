@@ -2433,6 +2433,12 @@ impl CubeclSolver {
         if want_unchecked && shape.split {
             eprintln!("theta: the CubeCL kernel runs bounds-checked: the unchecked launch is not proven for the split sums");
         }
+        // CubeCL's CUDA runtime (LLVM) has no bounds checks in either launch (0.11.4: only its WGSL, SPIR-V and C++ compilers
+        // insert them), so there a plan that fails is refused, as on native Metal. The split sums' lo halves lie a fixed
+        // distance after the hi ones inside the sweep rows (`Shape::lo_at`, `sweep_floats`), so the proof holds for them too.
+        if client.name().starts_with("cuda") {
+            check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len()))?;
+        }
         let unchecked = want_unchecked && !shape.split && {
             match check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len())) {
                 Ok(()) => true,
