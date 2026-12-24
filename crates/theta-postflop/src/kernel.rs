@@ -164,10 +164,15 @@ impl CfrVariant {
         )
     }
 
-    /// What a solve with no choice of variant runs, by the cards on the board it starts from (3: a flop, 5: a river). The one
-    /// place that decides it: t^2 on every street until the owner decides on the wider test (results/averaging_weight_fast_2026-12-24).
-    pub fn automatic(_board_cards: usize) -> CfrVariant {
-        CfrVariant::Dcfr
+    /// What a 2-way solve with no choice of variant runs, by the cards on the board it starts from (3: a flop, 5: a river).
+    /// The one place that decides it. A start on the turn averages with t^4 (551 turns: about 9 % less time, 1.6 % of them over
+    /// 10 % slower); rivers keep t^2 (polar ones have a slow tail with t^4) and so do flops, which narrowly missed the same
+    /// test (results/averaging_weight_fast_2026-12-24).
+    pub fn automatic(board_cards: usize) -> CfrVariant {
+        match board_cards {
+            4 => CfrVariant::DcfrG4,
+            _ => CfrVariant::Dcfr,
+        }
     }
 
     /// The exponent of the averaging weight, for plain DCFR and its two other weights (`crate::solver`'s `averaging.rs`).
