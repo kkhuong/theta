@@ -23,7 +23,8 @@ spots 9 to 12). Chip EV unless a row says otherwise.
 On a small card (RTX 2000 Ada) the same changes give 1.5 to 3.0x on 2-way flops and turns and 1.0 to 3.6x on 3-way: table below.
 
 Exploitability after the same number of iterations is the same to about four digits, or inside the CPU's own rounding spread
-where it differs (Accuracy, below). No spot measured on CUDA became slower by more than 0.4 %. No solver default changed.
+where it differs (Accuracy, below). On CUDA the smallest river (river_polar, 0.03 ms) was 1.3x faster on
+one host and 6 % slower on another (Review); no other spot became slower by more than 0.4 %. No solver default changed.
 
 ## The profile, before any change
 
@@ -105,7 +106,7 @@ again on the last (`ab_rivers_final.jsonl`).
 - **Storages** (turn, turn_big): low_memory 2.3x and 15x, 16-bit 1.8x and 12x, compact 1.7x and 12x. ICM turn 2.1x. Exact
   bunching: turn 1.2x, river 0.4 % slower (0.3497 against 0.3511 ms; its terminals are a direct loop these changes do not touch).
 - **Vulkan on the same card**: turn 1.75x, turn_big 8.1x, flop 1.6x, river_big 1.65x. The small river read 2 % slower (0.0756
-  against 0.0771 ms, three runs each, overlapping): not settled.
+  against 0.0771 ms, three runs each, overlapping). The review settled it with 12 longer pairs: 2 % slower (0.0693 against 0.0707 ms).
 - **First solve of a shape** (kernel compile and first iteration): turns 1.1 to 1.8 s before, 0.5 after; flops 2.2 to 3.5 s before,
   0.6 to 0.8 after; rivers unchanged; river_polar 0.72 s before, 0.94 after (it is now one deeper unit).
 
@@ -175,7 +176,7 @@ CubeCL 0.11.4 inserts index checks in its WGSL, SPIR-V and C++ compilers only; i
 not (read in `cubecl-llvm`; checked and unchecked f32 kernels also timed the same on five spots). docs/PLATFORMS.md had said
 CUDA runs checked at a cost of 6 to 8 %: that was the difference between two rented hosts. Since this branch a CUDA solve
 starts only if the plan passes `subtree_plan::bounds::check`, as native Metal already required; a plan that fails is refused
-with the reason and the CPU solves. The 3-way kernels have no such proof; they rest on the plan's construction and the tests.
+with the reason and the CPU solves. The 3-way kernels have the same check since the review (`gpu_multiway_cubecl::bounds`).
 
 ## Not done, not checked
 
@@ -197,3 +198,50 @@ with the reason and the CPU solves. The 3-way kernels have no such proof; they r
 
 **Cost**: about $1.62 of Runpod by the ledger's estimates (rate x minutes): $0.170 for the profile, $0.12 for a host whose network was too slow to use, $0.489
 for the first changes, $0.727 for the before / after on the 4090, $0.116 for the RTX 2000 Ada.
+
+## Review (2026-12-24, independent; IN PROGRESS, no verdict yet)
+
+Reviewed: everything up to `b1b3360b`, then the Mac script `56b3e407`. Raw: `raw/pod5_review_rtx4090` (RTX 4090, driver 595.112.13, Ryzen 9
+7950X; "before" = the mirror's 61deea21, fresh alternating processes).
+
+**Fixed**
+
+1. The 2-way bounds check accepted plans the loop walk cannot run safely: a chance node without children, a depth that hides a
+   level (the loop's arrays are indexed by it), an upper walk whose depth is not its node's, one that starts at a leaf, passes
+   without the root's walk. No plan of the tests had one. Each is refused now, with a test.
+2. The 3-way kernels had no check. `gpu_multiway_cubecl::bounds` proves every index they compute; required on CUDA; 28 broken plans
+   are refused in its test.
+3. The update rule (discounts, averaging, locks, last iterate, packed rows) was written twice. Both walks now call `flat::close`; the
+   timings below are within a few per cent of the ones before it. The same-bits test also covers rake and tournament payouts.
+4. A cached leaf of an upper walk used its ordinal as a coefficient's index (CubeCL with the cache on, native Metal always): the
+   value was never used, the read could pass the table. Guarded in both.
+5. Too little GPU memory showed only at the first iteration, under thousands of lines. It is one line at set-up now.
+6. The Mac script and `gpu_bench`: several boards and stacks, and an early exit of `awk` that could end the script.
+
+**Measured again, final kernels** (ms per iteration, median; five pairs, flop_real three, storages two, 3-way three and its flop two)
+
+| spot | before | after | faster |
+|---|---|---|---|
+| flop_real | 734 | 69.9 | **10.5x** |
+| flop | 18.9 | 8.28 | 2.3x |
+| turn_big: f32, low_memory, 16-bit, compact | 25.4, 24.1, 29.2, 27.9 | 1.84, 1.60, 2.33, 2.35 | **13.8x**, 15.1x, 12.6x, 11.9x |
+| turn: f32, low_memory, 16-bit, compact | 0.796, 0.809, 0.939, 0.931 | 0.396, 0.381, 0.554, 0.555 | 2.0x, 2.1x, 1.7x, 1.7x |
+| river_big, river, river_wide | 0.141, 0.0605, 0.154 | 0.0867, 0.0590, 0.150 | 1.6x, 1.03x, 1.03x |
+| river_polar | 0.0266 | 0.0283 | **0.94x** |
+| 3-way river, river_big | 1.94, 3.10 | 0.435, 0.853 | 4.5x, 3.6x |
+| 3-way turn_mid, turn, flop | 3.13, 7.62, 140 | 1.89, 5.63, 140 | 1.65x, 1.35x, 1.0x |
+
+These are one flop and one large turn at one stack each; flop types by stack are still to be run.
+
+**Accuracy** (`accuracy.jsonl`, `accuracy_flops.jsonl`; 60 turn cases to 1,000 iterations, 8 flop cases to 300, all measured on the CPU). In
+f32 (chip EV) the GPU ends at 0.003 to 0.012 % of the pot on every board, with locks, rake and bunching, the CPU at 0.003 to 0.013 %; ICM
+ends as close, one board 25 % above the CPU, one below it. The low-memory and compact last iterates spike now and then on both devices. A reduced answer written out on the full tree has the
+gain reported for it, to the digits printed, in every GPU case; its twin hands are equal.
+
+**Suit twins on trees solved in full** (a full tree, or exact bunching, which expands a reduced one) do drift apart on the GPU, at some
+hands by most of a strategy; the CPU's f32 and 16-bit solves keep them equal. The true gain is as good as the CPU's all the same.
+Whether this work changed it, and how much reach those hands have, is still to be measured.
+
+**Memory**: the same before and after (flop_real 7,834 and 7,838 MB in use, the others equal).
+**CUDA tests**: 46 pass, 1 fails (`gpu_cubecl_cuda_bunching_matches_the_cpu_kernel`, as on main), 2 ignored.
+**CPU workspace suite**: 1,748 pass, 33 skipped (before merging main).
