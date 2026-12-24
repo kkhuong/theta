@@ -168,9 +168,8 @@ of the time, the checker's own bar: by definition no true name is lost, and the 
 `pages.mjs` pass on that merge. Two things for whoever merges:
 
 - `theta-cloud-study-ui-1223` adds a Fold view (`web/app/js/foldmodel.js`) with the words of bug 3: "Ahead", "Catches up", "Loses later", "behind
-  now". They are untrue for the same hands. Once both are in, `FOLD_PARTS` takes its words from here:
-  `['value', 'draw', 'split', 'pays', 'bloat'].map((key) => ({ key, ...partWords(key, { closes: true }) }))`, and the labels in
-  `tests/study_views_model.mjs` follow. Tried on the merge: theta-server's tests pass.
+  now". They are untrue for the same hands. Branch `theta-why-fold-words`
+  holds both, with the Fold view on this branch's words: merge it in the place of this one (see the second reading).
 - `theta-bunching-default` also meets it in `theta-study/src/myhands.rs` (the description of `why`: keep this branch's line and the new
   `bunching` entry) and `docs/operations.md` (generated). `theta-report-locked-gpu` and `theta-fgs-auto-depth`: `ops_json.txt` only.
 
@@ -178,3 +177,36 @@ of the time, the checker's own bar: by definition no true name is lost, and the 
 recorded again since and passing), `golden_api`, `golden_cli`, `pre-ci.sh` (clippy, arch, paths, secrets, operations page), `check-docs.sh`.
 Not run: public CI, any GPU build (this branch changes no kernel; WHY itself runs on the CPU after a GPU solve), macOS and Windows.
 Metal check owed: `postflop_why` after a flop solved on Metal against the same after a CPU solve, below a turn that breaks a suit swap (JsJd4c 3s).
+
+## Second reading of the review's fixes, 2026-12-24
+
+The review's own fixes (02386f748, 60a39f42d, 8819929f2, 16f1065ab and the golden 873ebd95a) were read by another agent, who wrote neither
+them nor the work before them. What that agent changed was read by a third, who found one hole in it (closed) and nothing after that.
+
+**The fixes are right, and each has a test that fails without it.** Each was undone on its own:
+
+| undone | caught by |
+|---|---|
+| a bet named by its split | `bet_kinds`; `why_names_a_bet_or_a_call_that_splits_the_pot` |
+| a call named by its split | `call_kinds`; the same API test |
+| "folds out the same hand" | the same API test |
+| the tips that called a raise "the bet" | `why_model` (3 checks) |
+| "Best" by the solve's best action | `pages.mjs` only, a script run by hand; now `why_model` too (`bestSide` in `whymodel.js`) |
+| the panes under 1100 px | `pages.mjs`: 5 checks on phone and tablet |
+
+The golden differs in 12 words and no number.
+
+**Found and fixed:** a call before the river could still hide its split. 44 on TsTd9c9h facing half the pot (both pairs on the board) gains 0.82 by
+splits and 0.49 from hands it trails, pays 3.20, and was an "underdog call". The split counts there now, and a call that mostly splits is a
+"bluff-catcher" only where worse hands bring at least 30 % of its gains. No golden moved. `docs/GUI.md` still had the old words of a call.
+
+**In the browser** (`pages.mjs` at 390, 900 and 1440 px, screenshots looked at): 33 of 33.
+My Hands needed more than 120 s on four busy cores, so that wait is longer now.
+
+**`theta-why-fold-words`** is this branch merged with `theta-cloud-study-ui-1223` (e99572525), plus the follow-up. Its words were right, but as
+column headings they ran into each other at every width, and at 1180 px the table's numbers did not fit either. Each hand class now stands
+over its numbers, with short headings ("Fav. gains", "Dog loses"; the full words in the tooltips). Seen on a solved turn (Ks9s4d2c, pot 20, 60
+behind, no further ante, BTN facing b75) at 390, 1180 and 1440 px: nothing overflows. Its own test results are on that branch.
+
+Run on the final code (Linux, CPU): theta-study, theta-server (`why_model`, `http`, lib), theta-postflop (lib, `why_brute`), theta-api (lib, `exploit`,
+`my_hands`, `golden_api`) and `golden_cli`: 403 tests, none failed. GPU builds, macOS, Windows and public CI were not run. The Metal check above is still owed.
