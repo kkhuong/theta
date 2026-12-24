@@ -1,8 +1,10 @@
 // Runs fgs.metal as C++ on `in.bin` (five words of Params, the number of rounds, four words per round, then ix, tab, eq and
 // thr, each a u32 length and its words) and writes the values' words to `out.bin`.
-#include "fgs.metal"
+// The standard headers first: metal_stdlib defines `thread` away, and Apple's libc++ names std::thread inside <vector>.
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
+#include "fgs.metal"
 
 static FILE *in;
 static std::vector<uint> words(size_t n) {
