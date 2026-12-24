@@ -12,7 +12,6 @@
 //! not compile until it says how it behaves under a swap.
 
 use super::{fast, first_f32_row, has_mirrors, next_stamp, Game};
-use crate::kernel::Aux;
 use crate::tree::{live_pairs, Builder, Node, NodeExtra, NodeLock};
 
 /// Whether suit twins (`perm`) are treated alike.
@@ -163,11 +162,11 @@ impl Game {
     /// equal rows there. A left-out card is read through its twin with the hands' suits swapped, which is exact only
     /// while the decisions above the deal play twins alike; the rounding gives twins different noise and the solve
     /// amplifies it: until 2026-12-24 Ks7s2c4c in compact storage reported 0.66 % of the pot where the answer written
-    /// out on the full tree gave up 2.28 % (`tests/compact_twins.rs`, `tests/suit_twins_2way.rs`). `aux`: a predictive
-    /// variant's own rows. The GPU kernels do the same with `subtree_plan::orbit_table`; f32 regrets, and 16-bit ones
+    /// out on the full tree gave up 2.28 % (`tests/compact_twins.rs`, `tests/suit_twins_2way.rs`). A predictive variant's
+    /// predictions are left alone: their noise is one iteration old and never adds up. The GPU kernels do the same with `subtree_plan::orbit_table`; f32 regrets, and 16-bit ones
     /// rounded to nearest, stay equal by themselves (the f64 sums give twins the same f32). A river decision deals no
     /// card: nothing to do there.
-    pub(super) fn tie_suit_twins(&mut self, aux: Option<&mut Aux>) {
+    pub(super) fn tie_suit_twins(&mut self) {
         let skips_cards = self.reduced || self.t.fast_iso;
         let rounds = self.is_compact() || (self.is_compressed() && crate::tree::stochastic_rounding());
         if !skips_cards || !self.t.sym.contains(&true) || !rounds {
@@ -218,12 +217,7 @@ impl Game {
             }
         }
         type Known = std::collections::HashMap<(usize, [bool; 6]), Vec<Vec<u32>>>;
-        /// Each child with its own `aux`, where there is one.
-        fn down(g: &super::Tables, children: &mut [Node], aux: Option<&mut Aux>, known: &mut Known) {
-            let mut kids = aux.map_or([].iter_mut(), |x| x.kids.iter_mut());
-            children.iter_mut().for_each(|c| walk(g, c, kids.next(), known));
-        }
-        fn walk(g: &super::Tables, n: &mut Node, mut aux: Option<&mut Aux>, known: &mut Known) {
+        fn walk(g: &super::Tables, n: &mut Node, known: &mut Known) {
             match n {
                 Node::Action(a) => {
                     let live = live_pairs(&a.board[g.root_cards..], &g.sym);
@@ -241,17 +235,13 @@ impl Game {
                         tie_codes(&mut pk.regrets, hands, orbits);
                         tie_codes(&mut pk.strat, hands, orbits);
                     }
-                    if let Some(x) = aux.as_deref_mut() {
-                        tie(&mut x.pred, hands, orbits);
-                        tie(&mut x.acc, hands, orbits);
-                    }
-                    down(g, &mut a.children, aux, known);
+                    a.children.iter_mut().for_each(|c| walk(g, c, known));
                 }
-                Node::Chance(c) if c.board.len() == 3 => down(g, c.children_mut(), aux, known),
+                Node::Chance(c) if c.board.len() == 3 => c.children_mut().iter_mut().for_each(|c| walk(g, c, known)),
                 _ => {}
             }
         }
-        walk(&self.t, &mut self.root, aux, &mut Known::new());
+        walk(&self.t, &mut self.root, &mut Known::new());
     }
 
     /// `attachments_symmetric`, or the full tree.

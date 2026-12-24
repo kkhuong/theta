@@ -491,7 +491,7 @@ impl Game {
                 &mut out,
             );
         }
-        self.tie_suit_twins(None);
+        self.tie_suit_twins();
     }
 
     /// The DCFR of `iterate` on the original f64 walk (`cfr`): same algorithm, kept as the

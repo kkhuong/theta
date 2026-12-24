@@ -1,7 +1,7 @@
 //! Suit twins, judged from outside: a 2-way solve on a suit-reduced tree, its answer written out decision by decision on
 //! the full tree, where nothing is read through a swap. The exploitability the solve reports must be the one its answer
 //! has there. Random menus, ranges, stacks (0.5 to 9 pots behind) and boards, in every storage and through both entry
-//! points (`iterate`, and `iterate_with`, which `solve_with` calls); chip EV, rake, ICM, bunching, a nodelock. No ante
+//! points (`iterate`, and `iterate_with`, which `solve_with` calls) and on the CubeCL kernel (feature `gpu-cubecl`); chip EV, rake, ICM, bunching, a nodelock. No ante
 //! (the pot is the dead money). results/dead_rivers_test_bars_2026-12-23, "Fourth review".
 
 use theta_postflop::bunching::{Bunching, BunchingMethod};
@@ -15,7 +15,7 @@ use theta_postflop::Game;
 /// "16bit": regrets rounded at random too (`THETA_STOCHASTIC_ROUNDING=1`), the setting that could set twins apart;
 /// tests/dead_rivers_true_gain.rs has the default rounding.
 const STORAGES: [&str; 10] = [
-    "f32", "16bit", "low_memory", "compact pcfr+", "compact", "compact share", "compact trim", "compact share+trim", "compact_avg", "compact iro-prm+",
+    "f32", "16bit", "low_memory", "compact pcfr+", "compact", "compact share", "compact trim", "compact share+trim", "compact_avg pcfr+", "compact iro-prm+",
 ];
 const KINDS: [&str; 5] = ["chips", "rake", "icm", "bunching", "nodelock"];
 /// Pots behind.
@@ -82,7 +82,7 @@ impl Spot {
             g.enable_compact_sums().unwrap();
         }
         if s >= 2 {
-            let variant = [CfrVariant::PcfrPlus, CfrVariant::IroPrmPlus, CfrVariant::DcfrPlus][match s { 3 => 0, 9 => 1, _ => 2 }];
+            let variant = [CfrVariant::PcfrPlus, CfrVariant::IroPrmPlus, CfrVariant::DcfrPlus][match s { 3 | 8 => 0, 9 => 1, _ => 2 }];
             g.set_kernel_options(KernelOptions { variant, prune: None, last_iterate: s != 8 });
         }
         self.extras(&mut g);
@@ -135,15 +135,36 @@ impl Spot {
     }
 }
 
-fn solve(g: &mut Game, iters: u32, with: bool) {
-    let mut k = Kernel::new(g.kernel_options());
-    for _ in 0..iters {
-        if with { g.iterate_with(&mut k) } else { g.iterate() }
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum By {
+    Iterate,
+    IterateWith,
+    /// The CubeCL kernel (feature `gpu-cubecl`).
+    #[cfg_attr(not(feature = "gpu-cubecl"), allow(dead_code))]
+    Gpu,
+}
+
+fn solve(g: &mut Game, iters: u32, by: By) {
+    match by {
+        By::Iterate => (0..iters).for_each(|_| g.iterate()),
+        By::IterateWith => {
+            let mut k = Kernel::new(g.kernel_options());
+            (0..iters).for_each(|_| g.iterate_with(&mut k));
+        }
+        By::Gpu => {
+            #[cfg(feature = "gpu-cubecl")]
+            {
+                let (client, _) = theta_postflop::gpu_cubecl::device().unwrap();
+                let mut s = theta_postflop::gpu_cubecl::CubeclSolver::new(client, g).unwrap();
+                s.iterate(iters).unwrap();
+                s.finish(g).unwrap();
+            }
+        }
     }
 }
 
-/// `TWINS_SEEDS` (default 1), `TWINS_SHARD=i/n`, `TWINS_ITERS` (turns), `TWINS_FULL=1`: the same solve on the full tree too.
-fn run(boards: &[&str], iters: u32, storages: &[usize]) {
+/// `TWINS_SEEDS` (default 1), `TWINS_SHARD=i/n`, `TWINS_ITERS` (turns), `TWINS_FULL=1`: the same solve on the full tree too (flops always).
+fn run(boards: &[&str], iters: u32, storages: &[usize], gpu: bool) {
     let env = |k: &str| std::env::var(k).ok();
     let seeds: usize = env("TWINS_SEEDS").map_or(1, |x| x.parse().unwrap());
     let (at, of) = env("TWINS_SHARD").map_or((0, 1), |x| x.split_once('/').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap());
@@ -160,12 +181,16 @@ fn run(boards: &[&str], iters: u32, storages: &[usize]) {
                 let mut r = Rng(0x9e37_79b9_7f4a_7c15 ^ (k as u64) << 23 ^ (seed as u64 + 1) * 7919);
                 (0..8).for_each(|_| _ = r.of(2));
                 // The 16-bit storage takes no nodelock.
-                let kind = (seed + bi + storage) % if storage == 1 { 4 } else { 5 };
-                let with = (seed + bi) % 2 == 1;
+                let mut kind = (seed + bi + storage) % if storage == 1 { 4 } else { 5 };
+                let by = if gpu { By::Gpu } else { [By::Iterate, By::IterateWith][(seed + bi) % 2] };
+                if gpu && kind == 3 {
+                    // The GPU does not take the marginal bunching model.
+                    kind = 0;
+                }
                 let s = spot(&mut r, board, storage, kind);
                 let mut g = s.game(true);
                 assert!(g.is_isomorphic(), "{board}");
-                solve(&mut g, iters, with);
+                solve(&mut g, iters, by);
                 assert!(g.is_isomorphic(), "{board}: the solve ran on the full tree");
                 let unit = if kind == 2 { 100.0 } else { s.cfg.pot } / 100.0;
                 let said = g.exploitability_fast().0 / unit;
@@ -174,12 +199,17 @@ fn run(boards: &[&str], iters: u32, storages: &[usize]) {
                 let truly = s.written_out(&g).exploitability_fast().0 / unit;
                 let mut case = format!(
                     "{board}\t{}\t{}\t{}\t{}\t{iters}\t{said:.6}\t{truly:.6}",
-                    STORAGES[storage], KINDS[kind], if with { "iterate_with" } else { "iterate" }, s.cfg.eff_stack / s.cfg.pot
+                    STORAGES[storage], KINDS[kind], format!("{by:?}"), s.cfg.eff_stack / s.cfg.pot
                 );
-                if env("TWINS_FULL").is_some() {
+                let flop = s.cfg.board.len() == 3;
+                if flop || env("TWINS_FULL").is_some() {
                     let mut f = s.game(false);
-                    solve(&mut f, iters, with);
-                    case += &format!("\t{:.6}", f.exploitability_fast().0 / unit);
+                    solve(&mut f, iters, by);
+                    let full = f.exploitability_fast().0 / unit;
+                    case += &format!("\t{full:.6}");
+                    // Twins tied wrongly (hands the dealt card tells apart, or not at all) is a worse answer honestly
+                    // reported: 4 to 10 times the full tree's here, at most 1.0 times when right. (Turns are too noisy.)
+                    assert!(!flop || truly <= 2.0 * full + 0.05, "worse than the same solve on the full tree: {case}");
                 }
                 println!("CASE\t{case}");
                 if (said - truly).abs() >= worst.0 {
@@ -189,7 +219,8 @@ fn run(boards: &[&str], iters: u32, storages: &[usize]) {
         }
     }
     println!("worst gap {:.2e} % of the pot: {}", worst.0, worst.1);
-    assert!(worst.0 < 1e-3, "reported and true exploitability {:.5} % of the pot apart: {}", worst.0, worst.1);
+    // Measured: at most 4e-6 when twins are tied; 0.05 to 0.9 when they are not.
+    assert!(worst.0 < 5e-5, "reported and true exploitability {:.5} % of the pot apart: {}", worst.0, worst.1);
 }
 
 const TURNS: [&str; 8] = ["Ks7s2c4c", "Ks7s2s4d", "Ks7s2s4s", "KsKd2c4h", "7s7d2c2h", "Ts9s8d4d", "Ah9h4c4s", "6s5s2d2c"];
@@ -197,10 +228,22 @@ const FLOPS: [&str; 4] = ["Ks7s2c", "Ts8s5s", "QsQd4c", "7s7d7c"];
 
 #[test]
 fn turns_report_what_their_answer_gives_up() {
-    run(&TURNS, 120, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    run(&TURNS, 120, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], false);
 }
 
 #[test]
 fn flops_report_what_their_answer_gives_up() {
-    run(&FLOPS, 12, &[1, 3, 4, 7, 8]);
+    run(&FLOPS, 50, &[1, 3, 7, 8], false);
+}
+
+/// The GPU kernels tie twins through their values (`subtree_plan::orbit_table`), in every storage.
+#[cfg(feature = "gpu-cubecl")]
+#[test]
+fn gpu_turns_report_what_their_answer_gives_up() {
+    if let Err(e) = theta_postflop::gpu_cubecl::device() {
+        assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+        eprintln!("no CubeCL device ({e}): skipped");
+        return;
+    }
+    run(&TURNS, 60, &[0, 2, 4, 6], true);
 }

@@ -574,3 +574,39 @@ fn head_starts_read_a_reduced_tree_through_its_mirrors() {
         }
     }
 }
+
+/// `attach_from` onto the full tree from a suit-reduced one: a player model's nodelock on a built card stands on its
+/// left-out twin with the hands' suits swapped. The model plays by how many of a hand's cards match the last card's
+/// suit, so a row copied without the swap is another one; the full tree locked by the model itself has the answer.
+#[test]
+fn a_reduced_trees_nodelocks_reach_the_left_out_cards_with_the_suits_swapped() {
+    for board in ["Ks7s2c4c", "Ks7s2s4d"] {
+        let make = |isomorphic| {
+            let (mut cfg, r) = turn();
+            cfg.board = parse_board(board).unwrap();
+            let opts = BuildOptions { compressed: false, isomorphic };
+            let mut g = Game::with_options(cfg, [&r[0], &r[1]], opts).unwrap();
+            (0..10).for_each(|_| g.iterate());
+            g
+        };
+        let lock = |g: &mut Game| {
+            let (hands, turn_card) = (g.t.hands[0].clone(), g.cfg.board[3]);
+            let model = |n: &theta_postflop::solver::model_lock::ModelNode, st: &[f32], _: &[f32]| {
+                // The river card dealt on the way, else the turn card.
+                let dealt = n.path.split(':').rev().find_map(|x| parse_card(x).filter(|_| x.len() == 2));
+                let last = dealt.unwrap_or(turn_card);
+                let same = |h: usize| [hands[h].0, hands[h].1].iter().filter(|&&c| c & 3 == last & 3).count();
+                let k = hands.len();
+                (Some((0..st.len()).map(|i| (1 + same(i % k) * (1 + i / k)) as f32).collect()), ())
+            };
+            g.lock_player_with(0, &|_| false, &model).unwrap();
+        };
+        let (mut reduced, mut own, mut copied) = (make(true), make(false), make(false));
+        lock(&mut reduced);
+        lock(&mut own);
+        assert!(reduced.is_isomorphic(), "{board}: the locks fit the reduced tree");
+        copied.attach_from(&reduced).unwrap();
+        assert!(!own.strategy_locks().is_empty());
+        assert_eq!(copied.strategy_locks(), own.strategy_locks(), "{board}");
+    }
+}
