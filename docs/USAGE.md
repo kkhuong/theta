@@ -2290,7 +2290,7 @@ Metal device) is never measured and never chosen.
   smaller tree is harder for the GPU and both: a win there carries up), else the CPU; never a guess. With no tuning
   file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching).
 - **Fingerprint**: also the build's GPU features and the GPU with its driver (`gpu_adapter`: the Metal device and macOS
-  version; wgpu's adapter, backend and driver). Any change measures again; a solve that found the file stale says so
+  version; wgpu's adapter, backend and driver), and the CPU's river walk this build runs by default (`cpu_walk`). Any change measures again; a solve that found the file stale says so
   in `run.device_note`.
 - **Quiet machine**: the load and (macOS) the thermal state are read before each class; measured busy or throttled,
   the file says `confidence: low` and every choice from it says so in `run.device_note`. For timings that matter, run

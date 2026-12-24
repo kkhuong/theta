@@ -2,7 +2,7 @@
 //!
 //! 1. **down**: every decision's strategy and reaches, depth-first, into one scratch block; each terminal the
 //!    opponent reaches becomes a job (its reach row, its payoff, where its values go);
-//! 2. **terminals**: a river subtree has one showdown table, so its showdowns are swept `LANES` at a time, then its
+//! 2. **terminals**: a river subtree has one showdown table, so its showdowns are swept several at a time (`v::batches`), then its
 //!    folds;
 //! 3. **up**: node values, regret and strategy-sum updates, children before parents.
 //!
@@ -22,9 +22,6 @@ use super::{
 };
 use crate::simd::v;
 use crate::tree::{Node, Showdown};
-
-/// Terminals valued at once: one AVX2 register of f64 (two of SSE2 or NEON).
-const LANES: usize = 4;
 
 #[cfg(test)]
 thread_local! {
@@ -414,7 +411,7 @@ fn terminals(g: &Tables, trav: usize, s: &mut Scratch) {
     let (rows, vals) = (&s.rows[..], &mut s.vals[..]);
     let (nt, no) = (g.hands[trav].len(), g.hands[1 - trav].len());
     if let Some(t) = s.table.as_deref() {
-        for batch in s.shows.chunks(LANES) {
+        for batch in v::batches(&s.shows, v::widest()) {
             match batch.len() {
                 1 => {
                     let j = &batch[0];
@@ -437,11 +434,12 @@ fn terminals(g: &Tables, trav: usize, s: &mut Scratch) {
                     }
                 }
                 2 => shows::<2>(g, t, trav, batch, rows, vals),
-                _ => shows::<LANES>(g, t, trav, batch, rows, vals),
+                3 | 4 => shows::<4>(g, t, trav, batch, rows, vals),
+                _ => shows::<8>(g, t, trav, batch, rows, vals),
             }
         }
     }
-    for batch in s.folds.chunks(LANES) {
+    for batch in v::batches(&s.folds, v::widest()) {
         match batch.len() {
             1 => fold_into(
                 g,
@@ -451,7 +449,8 @@ fn terminals(g: &Tables, trav: usize, s: &mut Scratch) {
                 &mut vals[batch[0].out..batch[0].out + nt],
             ),
             2 => folds::<2>(g, trav, batch, rows, vals),
-            _ => folds::<LANES>(g, trav, batch, rows, vals),
+            3 | 4 => folds::<4>(g, trav, batch, rows, vals),
+            _ => folds::<8>(g, trav, batch, rows, vals),
         }
     }
 }
@@ -474,9 +473,7 @@ fn shows<const K: usize>(
         r,
     );
     let sums = lanes::showdowns::<K>(g, t, trav, r, std::array::from_fn(|k| job(k).coef), vs);
-    for (k, j) in batch.iter().enumerate() {
-        v::lane(vs, k, &mut vals[j.out..j.out + nt]);
-    }
+    v::lanes_to(vs, batch.iter().map(|j| j.out), vals);
     if batch.iter().any(|j| j.fold.is_some()) {
         lanes::fold_of_sums::<K>(
             g,
@@ -486,9 +483,13 @@ fn shows<const K: usize>(
             std::array::from_fn(|k| job(k).fold.map_or(0.0, |f| f.0)),
             vs,
         );
-        for (k, j) in batch.iter().enumerate() {
-            if let Some((_, to)) = j.fold {
-                v::lane(vs, k, &mut vals[to..to + nt]);
+        if batch.iter().all(|j| j.fold.is_some()) {
+            v::lanes_to(vs, batch.iter().map(|j| j.fold.map_or(0, |f| f.1)), vals);
+        } else {
+            for (k, j) in batch.iter().enumerate() {
+                if let Some((_, to)) = j.fold {
+                    v::lane(vs, k, &mut vals[to..to + nt]);
+                }
             }
         }
     }
@@ -504,9 +505,7 @@ fn folds<const K: usize>(g: &Tables, trav: usize, batch: &[Fold], rows: &[f32], 
         r,
     );
     lanes::folds::<K>(g, trav, r, std::array::from_fn(|k| job(k).u), vs);
-    for (k, j) in batch.iter().enumerate() {
-        v::lane(vs, k, &mut vals[j.out..j.out + nt]);
-    }
+    v::lanes_to(vs, batch.iter().map(|j| j.out), vals);
 }
 
 fn up(c: &Ctx<'_>, node: &mut Node, s: &mut Scratch, step: &mut usize, out: usize) {
@@ -832,6 +831,8 @@ mod tests {
                     }
                 }
                 for t in 1..=its {
+                    // Both widths on every target, whatever its default.
+                    v::WIDEST_NOW.set([4, 8][t as usize % 2]);
                     for trav in 0..2 {
                         let d = Discount::at(t);
                         let n = a.t.hands[trav].len();
@@ -1064,6 +1065,7 @@ mod tests {
                 for trav in 0..2 {
                     check::<2>(&g, t, trav, &mut next);
                     check::<4>(&g, t, trav, &mut next);
+                    check::<8>(&g, t, trav, &mut next);
                 }
             }
         }

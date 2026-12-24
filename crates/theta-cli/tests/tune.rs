@@ -84,6 +84,26 @@ fn precedence_argument_environment_file_default() {
     assert!(!file.exists());
 }
 
+/// A file measured with the other river walk of the CPU (or before the file said which) is not used: its CPU / GPU crossovers
+/// are that walk's. The variable that switches the walk for one run leaves the file valid.
+#[test]
+fn a_file_measured_with_another_cpu_walk_is_not_used() {
+    let d = dir("cpu-walk");
+    let file = d.join("tuning.json");
+    let good = write_valid(&file);
+    let state = |env: &[(&str, &str)]| json_of(&theta(&file, &["tune", "--show", "--json"], env))["state"].as_str().unwrap().to_string();
+    for walk in ["0", "1"] {
+        assert_eq!(state(&[("THETA_RIVER_PHASES", walk)]), "valid", "THETA_RIVER_PHASES={walk}");
+    }
+    for other in [json!("another walk"), Value::Null] {
+        let mut doc = good.clone();
+        doc["fingerprint"]["cpu_walk"] = other;
+        std::fs::write(&file, doc.to_string()).unwrap();
+        let state = state(&[]);
+        assert!(state.starts_with("invalid") && state.contains("cpu_walk"), "{state}");
+    }
+}
+
 #[test]
 fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
     let d = dir("quick");
