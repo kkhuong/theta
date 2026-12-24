@@ -2,7 +2,7 @@
 
 Which small tree is good enough to label flop spots for the leaf net? Follow-up to `../tree_menu_check_2026-12-23`, whose four single-raised flops were
 all monotone. **ChipEV, no ante, no rake.** Measurement only: no recipe, default, golden or data run is changed; the choice is the owner's.
-Independently reviewed once (see Review); the parts written after it are not reviewed again.
+Independently reviewed twice (see Review).
 
 | tree | flop | flop raise | turn | river |
 |---|---|---|---|---|
@@ -31,18 +31,20 @@ BTN's error is the negative.
 **Recommendation** (for the owner to decide):
 - **Single-raised pots at 25-40bb: C33, solved to 1 % without the 60-iteration cap.** To 0.5 % it also passes this folder's pass rule at 40bb (at 1 % it just misses there: 78 % of the flops within 0.5 %, 80 % needed).
 - If that is too dear, **add the 60 % flop raise first**: alone it halves the error for about 1.5x the time.
-- **3-bet pots (60bb, 100bb) and 12bb single-raised pots: keep today's tree and stop.** Nothing tried is clearly better there.
-- The generator does not know pot types, only a stack-to-pot ratio (0.6-15). In those terms: today's tree is fine at 2.2-4.0 and too small at 5.1 and up. The switch point in between was not tested, and ratio and ranges change
+- **3-bet pots (60bb, 100bb) and 12bb single-raised pots: keep today's tree and stop for now.** No tested tree is clearly better there on the range's EV, though today's is not exact either (mean size of the error 0.3-0.4 %).
+  At 12bb A is an option for about 1.2x the time: same EV error, and a much cheaper flop strategy on the one flop tested (point 6).
+- The generator does not know pot types, only a stack-to-pot ratio (0.6-15). In those terms: at 2.2-4.0 no tested tree clearly beats today's, and at 5.1 and up
+  it is too small (17.7, the 100bb pot, is outside the generator's range). The switch point in between was not tested, and ratio and ranges change
   together here, so that boundary is a reading of the data, not a measurement.
 
 **Why:**
 1. **The biggest hole is the flop raise, not a bet size.** Without a 60 % raise the only flop raise is all-in, and the BB loses about 1.2 points at 25bb and 40bb (A0 -1.63 and -1.79, A -0.40 and -0.61, all converged).
    It is worst on paired flops (up to -2.8). A river b33 without the flop raise does not do it: -1.12 to -1.57 on the four flops tried at 25-40bb.
 2. **Next is the river b33, not the river b75.** Converged, C33 passes the pass rule at 25bb and 40bb; C (river b75) passes at 25bb and fails at 40bb. D (both) is about as good as C33 and costs 1.2-1.6x as much.
-3. **The stop only matters once the tree is fixed.** For A0 the 2 % stop adds 0.1-0.2 points; for A it adds 0.3-0.4, for C33 0.4-0.6. C33 at today's stop is still -0.57 / 0.61 at 25bb.
+3. **At 25-40bb the stop only matters once the tree is fixed.** For A0 the 2 % stop adds 0.1-0.2 points; for A it adds 0.3-0.5, for C33 0.4-0.7. C33 at today's stop is still -0.57 / 0.61 at 25bb.
 4. **Monotone flops were not the problem.** Today's tree is low on every flop at 25bb, least on monotone and connected ones.
 5. **In 3-bet pots A0 is as good as the bigger trees** (mean size of the error 0.37 % at 60bb and 0.29 % at 100bb; the others 0.20-0.34 %).
-6. **The strategy suffers too, not only the EV.** Each tree's flop strategy was nodelocked into RICH for one player at a time, with the turn and river solved again and the opponent free to exploit it
+6. **The strategy suffers too, clearly so at 12bb; at 25bb the test is too noisy to say.** This matters where a tree's strategy is played or shown; the leaf net learns only EVs. Each tree's flop strategy was nodelocked into RICH for one player at a time, with the turn and river solved again and the opponent free to exploit it
    (two flops; % of the pot lost, after taking off what the same test costs RICH's own strategy, 0.1-0.3):
 
    | flop strategy of | 12bb Kh7d2c, BB / BTN | 25bb Kh7h2h, BB / BTN |
@@ -51,8 +53,9 @@ BTN's error is the negative.
    | A | 0.04 / 0.38 | 0.06 / 1.12 |
    | C33 | -0.01 / 0.34 | 0.05 / 0.46 |
 
-   With the flop raise in the tree the BB's flop strategy costs next to nothing; today's costs 0.4-0.7. So at 12bb the EV label is fine but the strategy behind it is not. The BTN numbers are upper bounds: after 100 more
-   iterations RICH was still 0.4-1.7 % from converged there, so the order of the trees for the BTN at 25bb means nothing. Only lines whose bets the small tree has are nodelocked; against other sizes RICH plays freely.
+   All of these are upper bounds: after only 100 more iterations RICH was still up to 1.9 % from converged. Taking off both players' remaining gaps leaves, for A0 before the self-check is taken off, at least
+   0.34 / 0.92 at 12bb and nothing certain at 25bb. So at 12bb today's EV label is about right while the flop strategy behind it is clearly costly. Only lines whose bets the small tree has are nodelocked;
+   against other sizes RICH plays freely, which hides any loss there.
    (Answering an unseen size with the nearest known one instead costs 3-30 %, `raw/loss_nearest`: that measures the translation, not the strategy.)
 
 ## Single-raised pots by flop type and stack
@@ -67,7 +70,7 @@ BB's EV in the small tree minus RICH, % of the flop pot, all solved to 0.1 % (me
 | two-tone (6) | 47 % | -1.42 | -0.37 | -0.13 | +0.09 | +0.10 |
 | paired rainbow (2) | 8.5 % | -2.38 | -0.10 | +0.08 | +0.26 | +0.26 |
 | paired two-tone (2) | 8.5 % | -1.97 | -0.01 | +0.17 | +0.38 | +0.36 |
-| monotone (2) | 5 % | -0.84 | -0.73 | -0.39 | -0.02 | -0.02 |
+| monotone (2) | 5 % | -0.83 | -0.73 | -0.39 | -0.02 | -0.02 |
 | **all, weighted** | | **-1.63** | **-0.40** | **-0.13** | **+0.08** | **+0.09** |
 | mean size of the error | | 1.63 | 0.42 | 0.22 | 0.15 | 0.15 |
 | worst flop | | -2.47 (9h5d2c) | -0.89 (8h4h2c) | -0.54 (7h6h5h) | +0.46 (KhKd4c) | +0.47 (KhKd4c) |
@@ -132,7 +135,7 @@ range; per-hand errors were not looked at. The optional warm start would change 
 
 ## Solve time and memory
 
-Alone on a 4-vCPU cloud machine, f32, faster engine; the multiple is against A0 at today's stop. Every tree at every stop: `node analyse2.mjs`.
+Alone on a 4-vCPU cloud machine, f32, faster engine (A0 timed in a separate run from the others in single-raised pots); the multiple is against A0 at today's stop. Every tree at every stop: `node analyse2.mjs`.
 
 | spot | A0 today | A today's stop | A 1 % | C33 today's stop | C33 1 % | C33 0.5 % | D 1 % | memory A0 / A / C33 / D, GB |
 |---|---|---|---|---|---|---|---|---|
@@ -160,7 +163,7 @@ A0's 2 % stop adds only 0.02-0.08 points there. It is a little low on dry king- 
 - **Ranges:** 12, 25 and 40bb all use the study's 40bb ranges, 100bb its 100bb ranges. None is a solver export of exactly this spot; 12bb is furthest from a real one.
 - **One flop per class** (monotone two per depth), so no spread inside a class; differences between classes under about 0.3 points mean nothing. No trips.
 - **C33 and D were chosen after seeing two monotone flops** (Kh7h2h 25bb, Qh8h5h 40bb). A0 was added after the review, on every flop. The 1 % stop was read off the same data it is judged on.
-- Stack-to-pot ratios between 4.0 and 5.1, and above 7.7 inside the generator's range (up to 15). Other flop raise sizes than 60 %: RICH has only that one too, so the gain from the raise is measured against a reference that shares it.
+- **Stack-to-pot ratios below 2.2 (about 40 % of the spots the generator draws at its defaults), above 7.7 up to its limit of 15 (about 21 %)**, and between 4.0 and 5.1. Other flop raise sizes than 60 %: RICH has only that one too, so the gain from the raise is measured against a reference that shares it.
 - Only BTN against BB, equal stacks, ChipEV. The training data is ICM. No 60bb single-raised pots, no 3-bet pots under 60bb. 100bb 7h7d3h RICH stopped at its 1000-iteration cap at 0.204 %.
 - **Whether better labels give a better net was not tested**, nor whether 4-6x dearer labels beat 4-6x more of today's labels, nor per-hand label errors: everything above is the EV of the whole range.
 - The nodelock test covers two flops, both king-high, none of them paired, and none at 40bb.
@@ -176,13 +179,16 @@ A0's 2 % stop adds only 0.02-0.08 points there. It is a little low on dry king- 
 
 ## Review
 
-An agent that did not write this recomputed every table from the raw rows with its own script on 2026-12-24: all matched. It found that A is not the training tree
-(the flop raise), that C33 at 1 % misses the pass rule at 40bb, and that the split by pot type is really one by stack-to-pot ratio. All three are now in the text; the A0 rows, their timing and the nodelock test came after it.
+An agent that did not write this recomputed every table from the raw rows with its own script, twice, on 2026-12-24. First pass: the tables matched, but A was not the training tree (the flop raise), C33 at 1 % missed
+the pass rule at 40bb, and the split by pot type was really one by stack-to-pot ratio. Second pass, after the A0 rows, timing and nodelock test were added: the tables matched (one rounding slip), A0 is the
+generator's default tree in the code, the flop-raise finding and the C33 advice follow from the data; the nodelock claims and the advice for shallow pots were too strong. All of it is corrected above.
+These corrections, and the claims that the faster engine gives the same results, were not checked by it.
 
 ## Reproduce
 
 `node analyse.mjs`, `node analyse2.mjs`, `node label_check.mjs` rebuild every table from `raw/`. Solves: `cargo run --release -p theta-postflop --example tree_menu -- flop srp25@Kh7h2c <dir> --trees A,C,x:33/75/33,x:33/75/33+75 --accuracy 0.1 --max-iters 1000 --every 20`
 (`x:flop/turn/river` is a custom menu, a fourth part `/0` drops the sized flop raise, `--compressed` is 16-bit storage). `pod.sh` and `queue.sh` ran the rented machines.
+Today's tree: `--trees A0`. Nodelock test: `--trees RICH,SELF,A0,A,x:33/75/33 --accuracy 0.2 --loss --loss-flop 100 --flop-only-loss --in-menu` (f32, about 8-14 GB).
 
 ## Plan (fixed before the results)
 
@@ -197,7 +203,7 @@ ranges is a solver export of exactly this spot. Same menu for both players, all-
 | tree | flop | turn | river |
 |---|---|---|---|
 | RICH | b25 b33 b50 b75 b125 | b33 b75 b125 | b33 b75 b125 |
-| A (the training tree's menu) | b33 | b75 | all-in only |
+| A (the training tree's menu) [corrected later: without its flop raises, see the top] | b33 | b75 | all-in only |
 | C | b33 | b75 | b75 |
 | B | b33 b75 | b75 | b75 |
 
