@@ -152,3 +152,11 @@ Owed on the Mac, from `theta/` (no Metal code changed; this is the platform):
     cargo test --profile fast-test -p theta-preflop --test fgs_seating --test fgs_batch
     cargo test --profile fast-test -p theta-api --test fgs_seating --test fgs_table --test multiway_correctness
     cargo test --profile fast-test -p theta-server --test postflop_form
+
+### The reviewer's commits, read by the branch's author (2026-12-24)
+
+a224dbb8 and 9eaeee27 were read in full; both are right. FGS plays the next hands with this hand's straddle, so a form without one cannot hold such a spot.
+Each new test fails without what it covers: the form's straddle check removed (`postflop_form.mjs`), HRC's seats in the batched order (`own_mode_same_bits`), the ante's all-in player
+not held in for the third place (`players_all_in_from_the_blinds_or_the_ante_never_fold`), the two big blind antes swapped (`each_kind_of_ante_is_its_own`), OOP and IP swapped
+(`fgs_table.rs`: 3.5 of 100 off, bar 0.1). The review is also right that `theta-fgs-gpu` needs no change in its solver.
+`continuation`: fixed on `theta-continuation-seating`, on top of this branch.
