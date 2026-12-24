@@ -1,6 +1,6 @@
 //! The preflop spot form's Small blind field is greyed out (disabled, value kept) while "Dead small blind" is ticked
-//! (`web/app/js/tourney.js` `sbFieldState`, applied by `spotform.js`). Runs `tests/spot_form.mjs` in node; skipped with
-//! a notice when node is missing.
+//! (`web/app/js/tourney.js` `sbFieldState`, applied by `spotform.js`), and the postflop form's averaging choice with its
+//! label on the result (`postflopform.js`). Runs `tests/spot_form.mjs` in node; skipped with a notice when node is missing.
 
 use std::path::Path;
 use std::process::Command;
