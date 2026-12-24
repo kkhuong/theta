@@ -9,7 +9,8 @@ which storage `auto` may pick, could report 0.06 % of the pot where the strategi
 combos.
 
 Branch: `theta-reference-solver` (872116ef) with `theta-zero-reach-cubecl-fix` (2359bb3f) and, since
-2026-12-24, `theta-dead-rivers-test-bars-1223` (017a55eb) merged in: dead-card rivers are on by default here.
+2026-12-24, `theta-dead-rivers-test-bars-1223` (e091e7a86, which holds that day's merge train of main) merged in: dead-card rivers are on by
+default here, and rivers are walked in phases.
 Code: `crates/theta-postflop/src/reference/fuzz/`, example `examples/reference_fuzz.rs`, regression tests
 `tests/fuzz_findings.rs`, `tests/dead_rivers.rs`, `reference::tests::fuzzed`.
 
@@ -79,7 +80,19 @@ The sums come near 1 because 16-bit sums round by up to one whole step and the b
 
 ## Results
 
-The final sweep, 2026-12-24, on seeds not used before, 4 cores. After it one line of the reference changed (last item under "Mistakes").
+**On main as of 2026-12-24 (merged in), seeds from 700000 on, not used before:**
+
+| | spots | mismatches |
+|---|---|---|
+| 2-way | 2532 | **0** |
+| multiway | 2079 | **0** |
+| 2-way edge cases, `dcfr-g3` and `dcfr-g4` among them | 364 | **0** |
+| multiway edge cases | 346 | **0** |
+| 2-way, river phases off (`THETA_RIVER_PHASES=0`) | 574 | **0** |
+
+The sweeps below ran a few hours earlier, before main's merge train came in.
+
+The sweep before it, 2026-12-24, on seeds not used before, 4 cores:
 
 | | spots | mismatches | time |
 |---|---|---|---|
@@ -116,14 +129,15 @@ Seeds from 2^40 (`--edge 1`, `gen::EDGE_NAMES`). Each kind is a random spot push
 | edge | how | 2-way / multiway spots | result |
 |---|---|---|---|
 | 3 to 7 folded players, counted | groups of 1 to 3 (multiway 3 to 6 folded, groups of 1 and 2), the three methods | 92 / 105 | bug 13 found |
-| 4 to 7 folded players, sampled deals (multiway 4 to 6) | 20,000 deals; the reference takes the engine's weights and plays the game itself. The weights are compared apart with a listing of all four hands (`sampled_folded_hands_match_the_listing`, within 5 standard errors) | 93 / 103 | covered on full trees. On reduced trees the known bug of `theta-bunching-suit-twins` shows; none left on a trial merge |
+| 4 to 7 folded players, sampled deals (multiway 4 to 6) | 20,000 deals; the reference takes the engine's weights and plays the game itself. The weights are compared apart with a listing of all four hands (`sampled_folded_hands_match_the_listing`, within 5 standard errors) | 93 / 103 | covered. Reduced trees showed the bug `theta-bunching-suit-twins` fixes; with its fix in main, none left |
 | flops | rainbow, two-tone, monotone, paired and the rest; 0.1 to 15 pots behind; 1 to 3 combos or classes a range | 97 / 109 | covered |
 | ICM extremes | almost nothing left, covering everybody, all-in before the flop (multiway), an empty seat, equal prizes, one prize, more prizes than players, prizes of 0, every prize 0 | 97 / 105 | covered |
 | odd ranges | one combo each; a range the board blocks (refused); hands out of the same few cards; a board that plays | 69 / 79 played, 34 / 46 refused | covered |
 | 0 or 1 iterations | with save and reload, 4 threads, the other suit setting | 97 / 102 | covered. Also `theta-api/tests/stop_and_resume.rs`: stopped after 0, 1, 2, saved, loaded, gone on with to 20: the numbers of the solve that never stopped (2-way in five storages, 3-way in two) |
 | long solves on reduced trees | the gain reported against the true gain on the full tree; chip EV, ICM, bunching. 2-way 300 and 1000 iterations; multiway 12 until `TWINS_TIED` | 97 / 107 | 2-way covered. 3-way: the known bug shows (below) |
 
-**The two known bugs are caught.** With `TWINS_TIED` and `SAMPLED_TWINS_ALIKE` set and the fixes missing, 1 of 305 multiway and 1 of 258
+**Two bugs known from elsewhere are caught** (3-way suit twins; sampled folding weights of suit twins). With their fixes missing and nothing
+left out, 1 of 305 multiway and 1 of 258
 2-way edge spots fail (edge seeds 500247 and 500016). On a trial merge with `theta-3way-icm-baseline`,
 `theta-bunching-suit-twins` and `theta-3way-nodelocks`, all flags set (not committed): 2955 multiway spots and 965 multiway edge spots, 138 of
 them long reduced solves, 0 mismatches; both seeds pass. 669 2-way edge spots: 5 over the bar by f32 twins (above), before the allowance for them.
@@ -131,7 +145,8 @@ them long reduced solves, 0 mismatches; both seeds pass. 669 2-way edge spots: 5
 **Every walk that learns goes on below lines the opponent left** (bug 11's kind): read one by one on 2026-12-24 (`fast::walk`, `walk_k`, `walk_si`,
 `solver::cfr`, `rnr_walk::hero_walk`, the multiway `cfr`). The Pio walks of theta-pio stop there on purpose, as PioSOLVER does.
 
-The quick test (400 + 400 spots, `reference::tests::fuzzed::random_`) takes 48 s on 4 cores.
+The quick test (400 + 400 spots, `reference::tests::fuzzed::random_`) leaves its 19 slowest seeds to the long search and, with 28 edge cases
+(`random_edge_cases`), takes about a minute on 4 cores that run other tests beside it.
 
 ## Bugs found and fixed
 
@@ -179,12 +194,10 @@ Bug 13 is in the weights the host builds, so every kernel gets the fix.
   pruning. A skipped action's regret stands still nine iterations in ten, and linear CFR, unlike DCFR, does not shrink
   negative regrets quickly. Discounting skipped rows and scaling up the revisits were tried: neither fixes it. Both options are off by
   default. Refusing the pair would be a small change; it is a product decision. The search skips its convergence check for this pair only.
-- **Two bugs of main whose fixes are on other branches.** The search stands aside for each behind a flag, to be set to true when the fix is merged:
+- **A bug of main whose fix is on another branch.** The search stands aside for it behind a flag, to be set to true when the fix is merged:
   - `spot3::TWINS_TIED` (`theta-3way-icm-baseline`): 3-way suit twins drift apart on reduced trees, fast under tournament payoffs. Seed
     52317 was this bug seen early, and was first put down to f32 rounding here. The flag removes the allowance for it and makes the long
     reduced solves long (300 and 1000 iterations). `Spec3::net_of` then returns `g.ctx.add_back.clone()` twice (that branch reports whole equities).
-  - `spot2::SAMPLED_TWINS_ALIKE` (`theta-bunching-suit-twins`): sampled folding weights of suit twins differ. The flag lets the search solve
-    reduced trees with them.
 - `BEST_RESPONSE_HONOURS_LOCKS` in `spot3.rs` is false: this branch has the old multiway best response (finding F1). Set it to true when
   `theta-3way-nodelocks` is merged; the search fails on the first nodelocked spot otherwise.
 - `ireg-prm+` does not converge (7 of 153 rivers over 0.3 % after 16000 iterations, worst 89 %): known since
