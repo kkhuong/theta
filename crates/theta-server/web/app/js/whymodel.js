@@ -3,7 +3,7 @@
 //
 //   REASONS, COSTS                 the parts of a gain, with the colours of the Insights view
 //   partWords(part, ctx)           { label, tip } of a part. ctx: river, closes (a call over the fold), base ('check',
-//                                  'call', 'fold' or 'bet': the action compared with)
+//                                  'call', 'fold', 'bet' or 'raise': the action compared with)
 //   baseOf(label)                  that word for an action's label ("Check", "Call 2", "Bet 4 (33%)")
 //   lineNames(line, part)          the kinds of hand worth naming behind a line's part
 //   handNames(split, part)         the same for one hand's split ({ parts, who })
@@ -38,19 +38,20 @@ const CALL = {
 
 export function partWords(part, { river = false, closes = false, base = 'check' } = {}) {
   if (closes && CALL[part]) return CALL[part];
-  const than = base === 'bet' ? 'smaller bet' : base;
+  // The action explained may be a raise, so no tip calls it a bet.
+  const than = base === 'bet' || base === 'raise' ? `smaller ${base}` : base;
   switch (part) {
     case 'value': return { label: 'Value', tip: 'Worse hands call or raise' };
-    case 'bluff': return { label: 'Bluff', tip: river ? 'Better hands fold, to the bet or to a raise back' : 'Better hands fold' };
+    case 'bluff': return { label: 'Bluff', tip: river ? 'Better hands fold, at once or to a raise back' : 'Better hands fold' };
     case 'denial': return river
       ? { label: 'Folds out worse', tip: `Worse hands or the same hand fold, and that beats the ${than}` }
       : { label: 'Equity denial', tip: 'Worse hands or the same hand fold instead of seeing another card' };
     case 'draw': return river
       ? { label: 'Block', tip: `Better hands call or raise, and you lose less than after the ${than}` }
-      : { label: 'Called by better', tip: `Better hands call or raise, and the bet still does better than the ${than}` };
+      : { label: 'Called by better', tip: `Better hands call or raise, and that still does better than the ${than}` };
     case 'split': return { label: 'Split', tip: 'The same hand calls or raises, and the pot is shared' };
     case 'pays': return { label: 'Pays off', tip: 'Better hands call' };
-    case 'raised': return { label: 'Raised', tip: 'The bet gets raised' };
+    case 'raised': return { label: 'Raised', tip: 'The other player raises' };
     case 'lost': return { label: 'Lost action', tip: `Hands fold that bring more after the ${than}` };
     case 'bloat': return river
       ? { label: 'Wins less', tip: `Worse hands or the same hand call, and the ${than} does better against them` }
@@ -61,7 +62,7 @@ export function partWords(part, { river = false, closes = false, base = 'check' 
 
 export function baseOf(label) {
   const l = String(label || '');
-  return /^fold/i.test(l) ? 'fold' : /^call/i.test(l) ? 'call' : /^check/i.test(l) || !l ? 'check' : 'bet';
+  return /^fold/i.test(l) ? 'fold' : /^call/i.test(l) ? 'call' : /^check/i.test(l) || !l ? 'check' : /^raise/i.test(l) ? 'raise' : 'bet';
 }
 
 // The most kinds of hand named behind a part, and the least share of the part one of them brings. A part under

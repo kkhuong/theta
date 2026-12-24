@@ -37,6 +37,7 @@ pub fn bet_label(kind: BetKind, river: bool) -> &'static str {
         BetKind::Block => "block bet",
         BetKind::Draw => "draw",
         BetKind::AgainstBetter => "gains against better hands",
+        BetKind::Split => "splits the pot",
     }
 }
 
@@ -50,6 +51,7 @@ pub fn call_label(kind: theta_postflop::exploit::CallKind) -> &'static str {
         CallKind::Drawing => "drawing call",
         CallKind::Float => "float",
         CallKind::Improve => "underdog call",
+        CallKind::Split => "splits the pot",
     }
 }
 

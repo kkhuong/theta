@@ -16,7 +16,7 @@ const PARTS = [...M.REASONS, ...M.COSTS].map((q) => q.key);
 eq('every part of the split has words', [...PARTS].sort(), [...bet.parts].sort());
 
 // ---------- the action the split is against, and the street ----------
-eq('baseOf', ['Check', 'Call 2', 'Fold', 'Bet 2 (33%)', undefined].map(M.baseOf), ['check', 'call', 'fold', 'bet', 'check']);
+eq('baseOf', ['Check', 'Call 2', 'Fold', 'Bet 2 (33%)', 'Raise 6 (100%)', undefined].map(M.baseOf), ['check', 'call', 'fold', 'bet', 'raise', 'check']);
 for (const [name, r] of Object.entries({ bet, bigger, raise, call })) {
   const ctx = { river: r.river, closes: !!r.closes, base: M.baseOf(r.base.label) };
   const all = PARTS.map((p) => { const w = M.partWords(p, ctx); return `${w.label}: ${w.tip}`; });
@@ -24,6 +24,7 @@ for (const [name, r] of Object.entries({ bet, bigger, raise, call })) {
   if (ctx.base !== 'check') eq(`${name}: compared with a ${ctx.base}, not "the check"`, all.filter((t) => /the check/i.test(t)), []);
   eq(`${name}: no claim of who is ahead now`, all.filter((t) => /\bnow\b/i.test(t)), []);
 }
+for (const river of [false, true]) eq(`a raise is not called a bet (river: ${river})`, PARTS.map((p) => M.partWords(p, { river, base: 'raise' }).tip).filter((t) => /\bbet\b/i.test(t)), []);
 eq('a flop bet may deny equity', M.partWords('denial', { base: 'check' }).label, 'Equity denial');
 
 // ---------- who is named ----------

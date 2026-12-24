@@ -735,7 +735,7 @@ at the node, before and after):
   split by the opponent's holding and reply. A call has no reply: it gets one stand-in reply (`closes: true`), its
   gain over the fold falls in `value` (ahead: over half of the all-in equity), `draw` (behind,
   still gains), `pays` (behind, loses) and `bloat` (ahead, still loses), plus `split` against the same hand, and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
-  underdog call). The parts of a bet: `value` (called by worse), `bluff` (folds
+  underdog call, splits the pot). The parts of a bet: `value` (called by worse), `bluff` (folds
   out better; on the river also what a raise-back earns over folding to a better hand's raise), `denial` (folds out
   worse, which before the river had equity), `draw` (called or raised by better and still ahead of the check: a bigger pot
   for a hand that improves or bluffs later, a cheaper showdown; on the river, a bet that is raised by a better hand, folds, and still lost less
@@ -748,7 +748,7 @@ at the node, before and after):
   parts add up to `gain` = EV(target) - EV(base) of the node's own action EVs (`check.max_parts_minus_gain`). Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
   denial (river: folds out worse) / draw, where better hands stay in and the hand has a draw / gains against better
-  hands, the same without one / block bet, the same on the river), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
+  hands, the same without one / block bet, the same on the river / splits the pot, by its largest gain), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
   betting combo, `from`). The play after each action is the solved (average) strategy; where the range takes an
   action under 5 % of the time its line was hardly solved, so by default (`aside`) the split is made on a private
   copy that plays that action half the time (the same locks, the line held as solved, solved to the spot's accuracy;
