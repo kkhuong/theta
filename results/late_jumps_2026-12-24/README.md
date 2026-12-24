@@ -1,14 +1,14 @@
 # Late jumps: why a solve can suddenly get worse late on (2026-12-24)
 
 Branch `theta-late-jumps`. CPU only, on a shared 4-core x86 container: iterations are the measure, seconds only a hint.
-No default changes. This section was written and committed before any measurement.
+No default changes. The definitions and spot lists were committed before the runs they describe.
 
 Two different answers, never mixed below:
 - **average**: the strategy averaged over the solve (f32 and 16-bit storage; DCFR). What a normal solve returns.
 - **last iterate**: the strategy of the last iteration (`low_memory` and `compact`; DCFR+). What those two return.
 - (diagnostic only) **current strategy** of a normal solve: never returned to anyone.
 
-# Conclusions (16:50 UTC)
+# Conclusions (17:00 UTC)
 
 Late = a jump that starts from below 0.5 % of the pot. Average and last iterate are different answers and are never added together.
 
@@ -43,6 +43,9 @@ The average on the 128 turns, spots with a late jump, by board type and stack (4
 
 No board type or stack stands out beyond what counts this small can show. Compact has a late jump in every one of its 32 turn cells.
 
+Other games: ICM turns, 7 of 32 averages with a late jump; nodelocks 0 of 18; marginal bunching 3 of 36; exact bunching 4 of 9 (25bb); 3-way turns 0 of 24, 3-way flops 1 of 8. The last iterate jumps late in most solves of
+every one of these where it was run.
+
 **3. Why.** A hand's step is about its instantaneous regret over the sum of its positive regrets. Once that sum has shrunk too far, the players' alternating updates overshoot, the
 current strategy runs away and the average follows. Shown by switching it off: regrets four times larger (smaller steps) stopped every jump on the 11 turns and 2 flops that had one; four times smaller
 made every spot tried jump. Precision, storage, bunching and locks change *which* spot jumps. Shown for DCFR averages; for the last iterate (DCFR+) the cause was not tested separately.
@@ -69,7 +72,7 @@ cost at the targets. With t^4 it leaves 3 of 13. It did not help the last iterat
 | marginal bunching, turns | 9 at all four stacks | same | flops, rivers |
 | exact bunching, turns | 9 at 25bb | same | other stacks, flops, rivers |
 | 3-way turns | 24: 12, 25, 50bb or deeper, small trees | same | larger trees |
-| 3-way flops | 6 of 8 done, one depth each | none | larger trees |
+| 3-way flops | 8: one stack each (12, 25 or 50bb), 250 iterations, small trees | none | larger trees, longer solves |
 | GPU | none | none | everything here ran on the CPU |
 
 
@@ -488,3 +491,22 @@ The same nine turns with the same folded ranges, exact method, 25bb only: a solv
   At 0.5 %: average 0, last iterate 3.1 and 3.9 %.
 - Same reading as for marginal bunching: it neither causes nor removes jumps, it changes which spots have one. Eight spots of one stack do not rank the three.
   Other stacks with exact bunching: not run.
+
+## 3-way flops (17:00 UTC)
+
+Average t^2 only, eight flops, one stack each, the same small trees as the 3-way turns (one bet size, one bet per street), 250 iterations, a check every 5.
+The last iterate was not run (2 to 17 minutes a solve here). `node analyze.mjs --by mode --list 20 raw/three_flops.jsonl`; the figure is the largest gain of a player.
+
+| flop | stack | first check at 0.5 / 0.3 / 0.1 / 0.05 % | at 250 iterations (or the end) | late jump |
+|---|---|---|---|---|
+| Td8d4d | 12bb | 50 / 65 / 110 / 150 | 0.020 % (240) | - |
+| Ks7h2d | 12bb | 65 / 85 / 150 / 210 | 0.035 % | - |
+| 9s6s5h | 12bb | 50 / 65 / 105 / 150 | 0.020 % | - |
+| QsTs8h | 25bb | 95 / 130 / 250 / - | 0.097 % | - |
+| 7s7h2s | 25bb | 120 / 150 / - / - | 0.108 % | - |
+| 6s5h4d | 25bb | 95 / 120 / - / - | 0.149 % | **0.116 to 0.185 % (1.6x), from 205, not back at 250** |
+| As7s3s | 50bb | 80 / 100 / 155 / 215 | 0.035 % | - |
+| JsJh5d | 50bb | 125 / 150 / 235 / - | 0.084 % | - |
+
+- One late jump in eight, small, on the board and stack that also jumps 2-way (6s5h4d 25bb). 3-way averages are therefore not free of them, though the 24 3-way turns had none.
+- **These traces are short.** Four of the eight had not reached 0.05 % at 250 iterations and most 2-way late jumps start after that, so one in eight is a lower bound.
