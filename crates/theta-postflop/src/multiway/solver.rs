@@ -33,8 +33,6 @@ pub struct Ctx {
     /// Per player, what turns a net value into the one reported (`PayoffModel::add_back`). Every function of `Game`
     /// that returns an EV has added it; the f32 values inside (`root_values`, the GPU's rows) are net.
     pub add_back: Vec<f64>,
-    /// Chip EV payoffs; false under every tournament model.
-    pub chip_ev: bool,
     pub folded: Vec<Vec<bool>>,
     pub board_mask: u64,
     pub kind: Kind,
@@ -537,7 +535,6 @@ impl Game {
                 rivers,
                 payoffs,
                 add_back: payoff.add_back(),
-                chip_ev: payoff.value.chip_ev(),
                 folded,
                 board_mask,
                 kind,

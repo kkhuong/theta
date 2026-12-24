@@ -1,4 +1,4 @@
-//! The true gain of a 2-player answer solved with suits reduced: the answer written out on the full tree
+//! The true gain of a 2-way answer solved with suits reduced: the answer written out on the full tree
 //! (`Game::expand_isomorphic`) and measured there. A reduced tree's own gain assumes suit twins play alike.
 use theta_postflop::cards::parse_board;
 use theta_postflop::kernel::KernelOptions;
@@ -63,11 +63,11 @@ fn gain(g: &Game) -> f64 {
     x[0].max(x[1])
 }
 
-/// Heads-up answers under tournament payoffs hold on the full tree as they are reported. (The heads-up engine pays whole
+/// 2-way answers under tournament payoffs hold on the full tree as they are reported. (The 2-way engine pays whole
 /// equities in f32 and does not hold twins together; it never drifted in the runs of
 /// results/3way_icm_baseline_2026-12-24, up to 5,000 iterations.)
 #[test]
-fn a_reduced_heads_up_answer_holds_on_the_full_tree() {
+fn a_reduced_2_way_answer_holds_on_the_full_tree() {
     for (model, bits) in [("ICM", 32), ("ICM", 16), ("satellite", 16), ("bounty", 32), ("chip EV", 16)] {
         let mut g = game("Ks8s4d7d", model, bits, true);
         assert!(g.is_isomorphic());

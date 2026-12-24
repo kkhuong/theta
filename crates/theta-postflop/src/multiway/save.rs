@@ -302,7 +302,8 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
         "players": game.ctx.n, "isomorphic": game.ctx.cfg.iso_swaps.iter().any(|&s| s),
         "compressed": game.packed, "iteration": game.iterations,
         "algorithm": format!("{:?}", game.algorithm).to_lowercase(),
-        // Suit twins played alike during the solve (`tree::Twins`, since 2026-12-24; `drifted` reads its absence).
+        // Suit twins played alike during the solve (`tree::Twins`, since 2026-12-24). `install` refuses a file without
+        // it: a 3-way solve with suits reduced could be far from equilibrium and report a small gain.
         "suit_twins": "equal",
         "writer": concat!("theta multiway ", env!("CARGO_PKG_VERSION")),
         "settings": settings,
@@ -521,25 +522,12 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
     Ok(d)
 }
 
-/// Why a file's strategies must not be shown: solved with suits reduced under a tournament model before 2026-12-24, when
-/// f32 rounding of whole equities set suit twins apart. Such solves ended 5 to 14 % of the pot's worth from equilibrium
-/// and reported about 1 % (results/3way_icm_baseline_2026-12-24). The numbers cannot be repaired: the strategies
-/// themselves are wrong, and solving on from them starts from wrong regrets.
-fn drifted(game: &Game, index: &Index) -> Option<String> {
-    (index.meta["suit_twins"] != "equal" && !game.ctx.chip_ev && game.is_reduced()).then(|| {
-        "saved by a theta from before 2026-12-24, whose 3-way solves under ICM, satellite, bounty and FGS payoffs were wrong \
-         when they started on the flop or turn with suits reduced (up to 14 % of the pot from equilibrium, with a small \
-         gain reported). Not opened: solve the spot again with the same arguments"
-            .into()
-    })
-}
-
 /// Puts a file's numbers into `game`, built from the file's settings (`json::solve_with` with
 /// `"load"`): every decision's shape is checked. Returns the directory.
 pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
     let index = Index::read(r)?;
-    if let Some(why) = drifted(game, &index) {
-        return Err(why);
+    if index.meta["suit_twins"] != "equal" {
+        return Err("saved by a theta from before 2026-12-24, whose 3-way solves with suits reduced could be wrong: solve the spot again".into());
     }
     let records = index.all(r)?;
     let paths: Vec<String> = decisions(&game.root).into_iter().map(|(p, _)| p).collect();
@@ -615,8 +603,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
             a.pred = pred;
         }
         a.lock = d.lock.map(Box::new);
-        // A chip-EV file from before `suit_twins` may hold twins a little apart: the gains reported here assume they
-        // are not. Nothing changes in a newer file.
+        // Rows re-encoded in 16 bits are dithered hand by hand.
         a.tie();
         Ok(())
     })?;

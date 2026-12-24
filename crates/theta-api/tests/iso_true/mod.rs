@@ -29,23 +29,22 @@ pub fn mtt() -> Value {
            "other_stacks": [15, 22, 30, 38, 45, 52, 60, 70, 80, 95, 110, 130, 150, 180, 210]})
 }
 
-/// The review's spot (theta/results/3way_icm_gpu_2026-12-24): pot 10, stacks 50 / 35 / 60, one bet of half the pot or all in.
-pub fn spot(board: &str, equity: Value) -> Value {
-    spot_with(board, equity, ["AA,AK,AQ,KQ,QJ,JT,99", "KQ,QJ,JT,T9,77,AJ", "AK,AQ,KJ,QT,88,66"])
+/// The review's spot (theta/results/3way_icm_gpu_2026-12-24): pot 10, one bet of half the pot or all in.
+pub fn spot(board: &str, stacks: [i64; 3], equity: Value) -> Value {
+    spot_with(board, stacks, equity, ["AA,AK,AQ,KQ,QJ,JT,99", "KQ,QJ,JT,T9,77,AJ", "AK,AQ,KJ,QT,88,66"])
 }
 
 /// `spot` with narrower ranges: the tests' size (the engine before the fix fails on it as on the wide one).
-pub fn small_spot(board: &str, equity: Value) -> Value {
-    spot_with(board, equity, ["AA,KQ,QJ,99", "QJ,JT,77,AJ", "AQ,QT,88"])
+pub fn small_spot(board: &str, stacks: [i64; 3], equity: Value) -> Value {
+    spot_with(board, stacks, equity, ["AA,KQ,QJ,99", "QJ,JT,77,AJ", "AQ,QT,88"])
 }
 
-fn spot_with(board: &str, equity: Value, ranges: [&str; 3]) -> Value {
+fn spot_with(board: &str, stacks: [i64; 3], equity: Value, ranges: [&str; 3]) -> Value {
     let streets = if board.replace(' ', "").len() == 6 {
         json!({"flop": {"bet": [50], "raise": [], "allin": true}, "turn": {"bet": [], "raise": [], "allin": true}, "river": {"bet": [], "raise": [], "allin": false}})
     } else {
         json!({"bet": [50], "raise": [], "allin": true})
     };
-    let stacks = [50, 35, 60];
     let mut a = json!({"board": board, "pot": 10, "bets": streets, "cap": 1, "equity": equity, "threads": 4});
     let seated = a["equity"]["model"] == "fgs";
     a["players"] = (0..3)
@@ -58,7 +57,7 @@ fn spot_with(board: &str, equity: Value, ranges: [&str; 3]) -> Value {
         })
         .collect();
     if seated {
-        a["table_stacks"] = json!([20, 45, 60, 110, 50, 35]);
+        a["table_stacks"] = json!([20, 45, stacks[2], 110, stacks[0], stacks[1]]);
         a["blinds"] = json!({"big_blind": 1, "small_blind": 0.5, "ante": 0});
     } else if a["equity"]["model"] != "chip_ev" {
         a["others"] = json!([20, 45, 110]);

@@ -9,13 +9,13 @@ use iso_true::*;
 use serde_json::{json, Value};
 use theta_api::postflop::multiway::{parse, report, solve};
 use theta_postflop::multiway::payoff::code_of;
-use theta_postflop::multiway::save::Index;
+use theta_postflop::multiway::save::{install_file, save_file, Options, Precision};
 use theta_postflop::multiway::tree::EndKey;
 
 /// `iters` iterations of the reduced tree: suit twins play exactly alike, so the gain it reports is the true one, and
-/// that is small (at most `bar` % of the pot's worth). The bar alone fails on the engine before the fix.
-fn holds(board: &str, model: Value, iters: u32, bar: f64) {
-    let args = small_spot(board, model);
+/// that is small (at most `bar` % of the pot's worth).
+fn holds(board: &str, stacks: [i64; 3], model: Value, iters: u32, bar: f64) {
+    let args = small_spot(board, stacks, model);
     let w = worth(&args);
     for packed in [false, true] {
         let mut g = game(&args, true, packed, false);
@@ -25,7 +25,7 @@ fn holds(board: &str, model: Value, iters: u32, bar: f64) {
         }
         let (said, (truly, _)) = (100.0 * worst(&g) / w, truth(&args, &g));
         let truly = 100.0 * truly / w;
-        let what = format!("{board} {} 16-bit {packed}", args["equity"]);
+        let what = format!("{board} {stacks:?} {} 16-bit {packed}", args["equity"]);
         eprintln!("{what}: {iters} iterations, reported {said:.4} %, true {truly:.4} %");
         assert_eq!(twin_gap(&g).0, 0.0, "{what}: suit twins play apart");
         assert!((said - truly).abs() < 2e-3, "{what}: reported {said:.4} %, true {truly:.4} % of the pot's worth");
@@ -33,63 +33,72 @@ fn holds(board: &str, model: Value, iters: u32, bar: f64) {
     }
 }
 
+/// Stacks behind a pot of 10: short, middle, deep, very deep and far apart.
+const SHORT: [i64; 3] = [12, 15, 10];
+const MIDDLE: [i64; 3] = [20, 30, 25];
+const DEEP: [i64; 3] = [50, 35, 60];
+const HUNDRED: [i64; 3] = [100, 90, 110];
+const UNEQUAL: [i64; 3] = [12, 100, 45];
 const TWO_PAIRS: &str = "Ks8s4d7d";
 
+// Turns: two suits twice each, three of a suit, one suit, a pair, trips; high and low cards.
 #[test]
-fn turn_icm() {
-    holds(TWO_PAIRS, icm(), 60, 1.2);
+fn turn_two_tone_icm_deep() {
+    holds(TWO_PAIRS, DEEP, icm(), 60, 1.2);
 }
 #[test]
-fn turn_satellite() {
-    holds(TWO_PAIRS, satellite(), 60, 1.2);
+fn turn_two_tone_satellite_short() {
+    holds("9s6s5d2d", SHORT, satellite(), 60, 1.2);
 }
 #[test]
-fn turn_bounty() {
-    holds(TWO_PAIRS, bounty(), 60, 1.2);
+fn turn_two_tone_fgs_100() {
+    holds("AsTs6d3d", HUNDRED, fgs(), 60, 3.5);
 }
 #[test]
-fn turn_fgs() {
-    holds(TWO_PAIRS, fgs(), 60, 1.2);
-}
-#[test]
-fn turn_mtt_icm() {
-    holds(TWO_PAIRS, mtt(), 60, 1.2);
-}
-#[test]
-fn turn_chip_ev() {
-    holds(TWO_PAIRS, json!({"model": "chip_ev"}), 60, 1.6);
-}
-#[test]
-fn turn_three_of_a_suit_icm() {
-    holds("Ks8s4s7d", icm(), 60, 1.2);
+fn turn_three_of_a_suit_bounty_middle() {
+    holds("Js8s4s7d", MIDDLE, bounty(), 60, 1.2);
 }
 /// Three suits in one class: twins through a chain of swaps.
 #[test]
-fn turn_monotone_icm() {
-    holds("Ks8s4s7s", icm(), 60, 2.2);
+fn turn_monotone_icm_short() {
+    holds("8s6s5s2s", SHORT, icm(), 60, 1.2);
+}
+#[test]
+fn turn_monotone_chip_ev_100() {
+    holds("Ks8s4s7s", HUNDRED, json!({"model": "chip_ev"}), 60, 2.5);
 }
 /// Four suits on the board, two of them alike.
 #[test]
-fn turn_rainbow_pair_icm() {
-    holds("KsKh4d7c", icm(), 60, 1.2);
+fn turn_paired_mtt_icm_unequal() {
+    holds("KsKh4d7c", UNEQUAL, mtt(), 60, 1.2);
 }
 #[test]
-fn flop_two_tone_icm() {
-    holds("Ks8s4d", icm(), 40, 3.0);
+fn turn_trips_icm_middle() {
+    holds("7s7h7d2c", MIDDLE, icm(), 60, 1.2);
+}
+
+// Flops: two-tone, monotone, paired, trips (an unpaired rainbow flop has nothing to reduce).
+#[test]
+fn flop_two_tone_icm_deep() {
+    holds("Ks8s4d", DEEP, icm(), 40, 3.0);
 }
 #[test]
-fn flop_monotone_satellite() {
-    holds("Ks8s4s", satellite(), 40, 3.0);
+fn flop_monotone_satellite_short() {
+    holds("9s7s5s", SHORT, satellite(), 40, 3.0);
 }
 #[test]
-fn flop_rainbow_pair_bounty() {
-    holds("KsKh4d", bounty(), 40, 3.0);
+fn flop_paired_bounty_middle() {
+    holds("QsQh3d", MIDDLE, bounty(), 40, 3.0);
+}
+#[test]
+fn flop_trips_chip_ev_unequal() {
+    holds("8s8h8d", UNEQUAL, json!({"model": "chip_ev"}), 40, 3.0);
 }
 
 /// 2 and 4 players in this engine (4-way ICM runs on the general evaluator, so its ranges are a few hands).
 fn holds_for(players: usize, equity: Value, iters: u32) {
     let ranges = ["AA,QJs", "77,JTs", "88,AQs", "KQs,99"];
-    let mut args = small_spot("Ks8s4d7d", equity);
+    let mut args = small_spot(TWO_PAIRS, DEEP, equity);
     args["players"] = (0..players).map(|q| json!({"name": format!("P{q}"), "stack": 35 + 10 * q, "range": (ranges[q])})).collect();
     args["bets"] = json!({"bet": [], "raise": [], "allin": true});
     for packed in [false, true] {
@@ -121,7 +130,7 @@ fn four_players() {
 #[test]
 fn reported_evs_are_whole_equities() {
     for model in [icm(), satellite(), bounty(), fgs(), mtt()] {
-        let args = small_spot(TWO_PAIRS, model);
+        let args = small_spot(TWO_PAIRS, DEEP, model);
         let what = args["equity"].to_string();
         let mut g = game(&args, true, false, false);
         for _ in 0..12 {
@@ -176,7 +185,7 @@ fn reported_evs_are_whole_equities() {
 fn the_evs_of_the_last_three_add_up_to_the_prizes() {
     let bounties = json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}});
     for (model, prizes) in [(json!({"model": "icm", "payouts": [50, 30, 20]}), 100.0), (json!({"model": "satellite", "seats": 2, "seat_value": 100}), 200.0), (bounties, 130.0)] {
-        let mut a = small_spot(TWO_PAIRS, model);
+        let mut a = small_spot(TWO_PAIRS, DEEP, model);
         a["others"] = json!([]);
         a["iterations"] = json!(10);
         a["hand_evs"] = json!(true);
@@ -197,7 +206,7 @@ fn the_evs_of_the_last_three_add_up_to_the_prizes() {
 /// what was taken off is added back, except under chip EV.
 #[test]
 fn every_model_takes_the_baseline_off() {
-    let mut bad = small_spot(TWO_PAIRS, icm());
+    let mut bad = small_spot(TWO_PAIRS, DEEP, icm());
     bad["equity"] = json!({"model": "no such model"});
     let msg = parse(&bad).err().unwrap();
     let names: Vec<&str> = msg[msg.rfind('(').unwrap() + 1..msg.len() - 1].split(", ").collect();
@@ -205,7 +214,7 @@ fn every_model_takes_the_baseline_off() {
     let big = json!({"model": "icm", "payouts": [4e6, 2.5e6, 1.5e6, 1e6, 6e5, 4e5]});
     let many = json!({"model": "satellite", "seats": 5, "seat_value": 100, "other_stacks": [40, 80, 90]});
     for model in [json!({"model": "chip_ev"}), icm(), mtt(), satellite(), fgs(), bounty(), big, many] {
-        let args = small_spot(TWO_PAIRS, model);
+        let args = small_spot(TWO_PAIRS, DEEP, model);
         let what = args["equity"].to_string();
         let p = parse(&args).unwrap().payoff;
         let chip_ev = args["equity"]["model"] == "chip_ev";
@@ -221,32 +230,29 @@ fn every_model_takes_the_baseline_off() {
     }
 }
 
-/// A save from before the fix (made by theta at cc7a4871) that was solved with suits reduced under a tournament model is
-/// refused: its strategies are wrong and its reported gain hides it. A chip-EV one opens; so does a new tournament one.
+/// A saved reduced solve keeps its twins equal whatever it is stored in (re-encoded 16-bit rows are dithered hand by hand).
 #[test]
-fn an_old_reduced_tournament_save_is_refused() {
-    let file = |m: &str| format!("{}/tests/data/multiway_{m}_turn_before_2026-12-24.theta", env!("CARGO_MANIFEST_DIR"));
-    let load = |path: &str| theta_api::call("postflop_load_multiway", &json!({"file": path}));
-    let Err(e) = load(&file("icm")) else { panic!("an old reduced ICM save was opened") };
-    assert!(e.contains("2026-12-24") && e.contains("solve the spot again"), "{e}");
-    let mut args = Index::read_file(&file("icm")).unwrap().settings().clone();
-    // Solving on from it is refused too.
-    args["load"] = json!(file("icm"));
-    args["iterations"] = json!(10);
-    assert!(solve(args.clone()).unwrap_err().contains("solve the spot again"));
-    load(&file("chip_ev")).unwrap();
-    // The same spot solved again and saved opens, and says the same as the solve.
+fn saves_keep_suit_twins_equal() {
     let dir = theta_runtime::tempdir::TempDir::new("iso-true-gain");
-    let path = dir.file("new.theta");
-    args.as_object_mut().unwrap().remove("load");
-    args["save"] = json!(path);
-    let solved = solve(args).unwrap();
-    let opened = load(&path).unwrap().json;
-    assert_eq!(solved["players"], opened["players"]);
+    let path = dir.file("turn.theta");
+    let args = small_spot(TWO_PAIRS, DEEP, icm());
+    let mut g = game(&args, true, false, false);
+    for _ in 0..12 {
+        g.iterate();
+    }
+    for precision in [Precision::F32, Precision::Strategy16] {
+        save_file(&g, &args, &path, Options { precision, ..Default::default() }).unwrap();
+        for packed in [false, true] {
+            let mut back = game(&args, true, packed, false);
+            let index = install_file(&mut back, &path).unwrap();
+            assert_eq!(index.meta["suit_twins"], "equal", "without it a file is refused");
+            assert_eq!(twin_gap(&back).0, 0.0, "{precision:?} into 16-bit {packed}");
+        }
+    }
 }
 
 /// Measuring run (results/3way_icm_baseline_2026-12-24): BOARD, MODEL (part of its name), BITS=16, AT=100,300 iterations;
-/// WHOLE=1: whole equities in f32, as before the fix; FULL=1: the full tree solved.
+/// STACKS=50,35,60; WHOLE=1: whole equities in f32, as before the fix; FULL=1: the full tree solved.
 #[test]
 #[ignore = "a measuring run"]
 fn measure() {
@@ -256,7 +262,8 @@ fn measure() {
     let packed = env("BITS", "32") == "16";
     let name = env("MODEL", "ICM").replace('_', " ");
     let (name, m) = models.into_iter().find(|m| m.0 == name).unwrap();
-    let args = spot(&board, m);
+    let stacks: Vec<i64> = env("STACKS", "50,35,60").split(',').map(|x| x.parse().unwrap()).collect();
+    let args = spot(&board, [stacks[0], stacks[1], stacks[2]], m);
     let w = worth(&args);
     let reduced = env("FULL", "0") != "1";
     let mut g = game(&args, reduced, packed, env("WHOLE", "0") == "1");
@@ -269,6 +276,6 @@ fn measure() {
         secs += t0.elapsed().as_secs_f64();
         let t = if reduced { truth(&args, &g).0 } else { worst(&g) };
         let tw = twin_gap(&g);
-        println!("| {board} | {name} | {} | {k} | {:.4} | {:.4} | {:.1e} | {:.1e} | {:.2} ms |", if packed { "16-bit" } else { "f32" }, 100.0 * worst(&g) / w, 100.0 * t / w, tw.0, tw.1, 1e3 * secs / k as f64);
+        println!("| {board} | {stacks:?} | {name} | {} | {k} | {:.4} | {:.4} | {:.1e} | {:.1e} | {:.2} ms |", if packed { "16-bit" } else { "f32" }, 100.0 * worst(&g) / w, 100.0 * t / w, tw.0, tw.1, 1e3 * secs / k as f64);
     }
 }
