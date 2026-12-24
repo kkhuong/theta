@@ -179,7 +179,8 @@ fn solver(path: &str, g: &mut Game) -> Result<Box<dyn Path>, String> {
         "cc_cuda" => Box::new(CubeclSolver::new(client::<cubecl::cuda::CudaRuntime>(), g)?),
         #[cfg(all(feature = "gpu", target_os = "macos"))]
         "metal_sub" => Box::new(theta_postflop::gpu_subtree::SubtreeSolver::new(g)?),
-        "cc_wgsl" | "cc_min" | "cc_auto" if cfg!(target_os = "macos") => return Err(format!("path {path:?}: {}", theta_runtime::device::NO_WGPU_ON_MACOS)),
+        #[cfg(target_os = "macos")]
+        "cc_wgsl" | "cc_min" | "cc_auto" => return Err(format!("path {path:?}: {}", theta_runtime::device::NO_WGPU_ON_MACOS)),
         _ => return Err(format!("path {path:?} is not in this build")),
     })
 }
