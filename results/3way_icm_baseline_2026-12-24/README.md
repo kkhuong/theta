@@ -154,7 +154,7 @@ Trial merge with `theta-cpu-speed-1223` and `theta-3way-icm-gpu`, resolved so: a
 theta-postflop's multiway tests; on software Vulkan in f32 ICM and satellite solved on the GPU (100 iterations: reported = true, 0.2377 and 0.1934 %), the
 operation's payoff tests, the sum from the rules, the pair tests but `streets`, and the chip-EV 3-way tests but the flop (too slow there) and the low-memory
 twins: in f32 their gain is 0.92 % of the pot from the CPU's full tree against a bar of 0.71 (0.26 against 0.2 without the `tie` launches), an unconverged last iterate
-whose gains are 2 to 4 % there; at 150 iterations two of three GPU runs end at 0.4 to 0.5 %, as the CPU's do, and one run in about six spikes on both.
+whose gains are 2 to 4 % there; at 150 iterations two of three GPU runs end at 0.4 to 0.5 %, as most of the CPU's do; the third spikes to 2.0 %, as 1 of 6 CPU runs on the reduced tree (9.4 %) and 2 of 6 on the full one (1.2 and 2.2 %) do.
 f32 is not a mode Theta uses; the double-float run is the CUDA check below.
 
 ## Not checked
