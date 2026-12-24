@@ -515,7 +515,7 @@ Thread counts per part, batch and lane sizes, the postflop kernel's thread split
 measured on each machine (`theta tune`; the quick profile runs by itself before the first solve) and saved in
 `tuning.json`: `~/Library/Application Support/theta/` (macOS), `$XDG_CONFIG_HOME/theta/` or `~/.config/theta/`
 (Linux, BSD), `%APPDATA%\theta\` (Windows), or `THETA_TUNING_FILE`. The file records the machine (CPU model,
-cores, performance cores, memory, OS, architecture, GPU) and theta's version; another machine or version measures
+cores, performance cores, memory, OS, architecture, GPU), theta's version and the CPU's default river walk; another of these measures
 again. Thread candidates: on Apple silicon every core, the performance cores and between; on other systems every
 core, a half and three quarters (`available_parallelism`, so a container's CPU quota counts). Without a GPU path
 (Linux, Windows, a macOS build without `--features gpu`) the device knobs (`postflop.device`, `batch.device`) are not
