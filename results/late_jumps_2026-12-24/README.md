@@ -41,3 +41,6 @@ All 8 x 4 cells in turns and rivers; flops as many as time allows, listed with t
 last iterate (`low_memory`), last iterate `compact`. Then, on the turns: cheap (marginal) bunching, exact bunching, a nodelock, ICM.
 3-way: SB, BB and BTN, pot 6, one bet size a street, one bet per street, on the eight flops, stacks spread over them, and on turns.
 Turn Kh9h5d2d is added for the known bunching case.
+
+`patches/`: the code (the Play fix; the tracers and the off-by-default option), made on the merge train's tip 6b9cdc1f. They become commits
+on this branch once the train has landed on main and main is merged in.
