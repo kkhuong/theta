@@ -48,6 +48,12 @@ pub(crate) struct Spot {
 
 impl Spot {
     pub fn make(&self, bunched: bool) -> Game {
+        self.make_moved(bunched, 0)
+    }
+
+    /// `make` with the in-position player's weights lowered by `ulps` x 2^-23, all alike: the same game to the last bit
+    /// or two, so a last iterate that spikes by chance goes another way, and a kernel's fault stays.
+    fn make_moved(&self, bunched: bool, ulps: u32) -> Game {
         let board = parse_board(self.board).unwrap();
         let flop = board.len() == 3;
         let mut cfg = TreeConfig { board, pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
@@ -59,7 +65,10 @@ impl Spot {
                 cfg.sizes[p][st].allin = true;
             }
         }
-        let r = if self.wide { [ALL, ALL] } else { [OOP, IP] }.map(|s| Range::parse(s).unwrap());
+        let mut r = if self.wide { [ALL, ALL] } else { [OOP, IP] }.map(|s| Range::parse(s).unwrap());
+        if ulps > 0 {
+            r[1].0.iter_mut().for_each(|w| *w *= 1.0 - ulps as f32 * f32::EPSILON);
+        }
         let opts = BuildOptions { compressed: false, isomorphic: true };
         let build = || Game::with_options(cfg.clone(), [&r[0], &r[1]], opts).unwrap();
         let li = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
@@ -150,8 +159,8 @@ fn row_gap(a: &Game, b: &Game, floor: f64) -> f64 {
     worst
 }
 
-/// Where a last iterate off the river is compared.
-const TIE_STOPS: [u32; 5] = [80, 100, 120, 140, 160];
+/// The games a last iterate off the river is compared on: IP's weights moved by so many 2^-23 ([`Spot::make_moved`]).
+const TIE_MOVES: [u32; 5] = [0, 1, 2, 4, 8];
 
 /// Runs `solve` (a GPU kernel: the game and the iterations) on every spot and holds it to the CPU's answer:
 /// - f32 rows: after one and after two iterations every regret within 1e-3 of its row's largest (or of 1 % of the pot), and the same rows
@@ -162,10 +171,11 @@ const TIE_STOPS: [u32; 5] = [80, 100, 120, 140, 160];
 ///   exploitability (the exact-bunching test's bars), each hand's EV at the root within 0.5 % plus both exploitabilities.
 ///   A last iterate off the river, which those ties send down another path, is held to what two answers of these
 ///   exploitabilities can differ by: EVs within their sum, the GPU's exploitability under twice the CPU's plus 0.5 %,
-///   the exploitabilities as medians over [`TIE_STOPS`]. One stop is a coin toss: with bunching the last iterate now
+///   the exploitabilities as medians over [`TIE_MOVES`]. One game is a coin toss: with bunching the last iterate now
 ///   and then spikes for some 30 iterations (M3 Pro, 2026-12-23, the two-tone turn, % of the pot: breadth-first 11.8 at
 ///   120, the split 12.9 at 110; with IP's weights moved by 2^-23 both stay under 1.4 there, as the CPU does; the
-///   CPU's own on the rainbow turn: 34 at 195).
+///   CPU's own on the rainbow turn: 34 at 195). The median is over moved weights and not over several stops: rows lost
+///   once, at iteration 90 or at one stop only, pass a median of five stops and fail here (planted, 2026-12-24).
 pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game, u32) -> Result<(), String>) {
     for s in list {
         for iters in if s.f32_rows() { 1..3 } else { 0..0 } {
@@ -183,32 +193,29 @@ pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game
             assert!(gap < 1e-3 && far > 10.0 * gap && far > 5e-3, "{}: regrets {gap} apart, {far} without bunching", s.name);
         }
         let ties = matches!(s.storage, "low_memory" | "compact") && s.board != RIVER;
-        let stops: &[u32] = if ties { &TIE_STOPS } else { &[100] };
+        let moves: &[u32] = if ties { &TIE_MOVES } else { &[0] };
         let sum = |g: &Game| g.exploitability_per_player().iter().sum::<f64>();
-        let mut cpu = s.make(true);
-        // ICM's utilities are in payout units, not chips: relative to what the game is worth.
-        let (mut unit, mut exploits) = (cpu.cfg.pot, [vec![], vec![]]);
-        for &stop in stops {
-            while cpu.iteration < stop {
+        let (mut unit, mut exploits) = (0.0, [vec![], vec![]]);
+        for &ulps in moves {
+            let (mut cpu, mut gpu) = (s.make_moved(true, ulps), s.make_moved(true, ulps));
+            for _ in 0..100 {
                 cpu.iterate();
             }
-            let mut gpu = s.make(true);
-            solve(&mut gpu, stop).unwrap_or_else(|e| panic!("{}: {e}", s.name));
-            assert_eq!(gpu.iteration, stop);
+            solve(&mut gpu, 100).unwrap_or_else(|e| panic!("{}: {e}", s.name));
+            assert_eq!(gpu.iteration, 100);
             let (ec, eg, vc, vg) = (sum(&cpu), sum(&gpu), cpu.ev_fast(), gpu.ev_fast());
-            if s.icm {
-                unit = vc[0].abs().max(vc[1].abs());
-            }
+            // ICM's utilities are in payout units, not chips: relative to what the game is worth.
+            unit = if s.icm { vc[0].abs().max(vc[1].abs()) } else { cpu.cfg.pot };
             let (tv, th) = if ties { (ec + eg, 0.02 * unit + 2.0 * (ec + eg)) } else { (2e-3 * unit + 0.1 * ec, 5e-3 * unit + ec + eg) };
-            eprintln!("{}, {stop} iterations: exploitability {ec:.4} vs {eg:.4}, EV {:.4} {:.4} vs {:.4} {:.4}", s.name, vc[0], vc[1], vg[0], vg[1]);
+            eprintln!("{}, weights moved by {ulps}: exploitability {ec:.4} vs {eg:.4}, EV {:.4} {:.4} vs {:.4} {:.4}", s.name, vc[0], vc[1], vg[0], vg[1]);
             exploits[0].push(ec);
             exploits[1].push(eg);
             for p in 0..2 {
-                assert!((vc[p] - vg[p]).abs() < tv, "{}, {stop} iterations: EV {vc:?} vs {vg:?}", s.name);
+                assert!((vc[p] - vg[p]).abs() < tv, "{}, weights moved by {ulps}: EV {vc:?} vs {vg:?}", s.name);
                 let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
                 let (hg, _) = gpu.node_hand_evs("r:0", p).unwrap();
                 for h in (0..hc.len()).filter(|&h| wc[h] > 0.0 && hc[h].is_finite()) {
-                    assert!((hc[h] - hg[h]).abs() < th, "{}, {stop} iterations, player {p} hand {h}: {} vs {}", s.name, hc[h], hg[h]);
+                    assert!((hc[h] - hg[h]).abs() < th, "{}, weights moved by {ulps}, player {p} hand {h}: {} vs {}", s.name, hc[h], hg[h]);
                 }
             }
         }
@@ -217,7 +224,7 @@ pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game
             v[v.len() / 2]
         });
         let te = if ties { ec + 5e-3 * unit } else { 2e-3 * unit + 0.1 * ec };
-        assert!(eg - ec < te && (ties || ec - eg < te), "{}: exploitability {ec} vs {eg} (the median of {} stops)", s.name, stops.len());
+        assert!(eg - ec < te && (ties || ec - eg < te), "{}: exploitability {ec} vs {eg} (the median of {})", s.name, moves.len());
     }
 }
 
@@ -245,4 +252,40 @@ fn sampled_weights_keep_the_reduced_tree_exact() {
         eprintln!("{}: exploitability reduced {er:.5}, full {ef:.5}, reduced read on the full tree {ex:.5}, OOP EV {ev:.1e} apart", s.name);
         assert!((er - ex).abs() < 1e-3 && ev < 1e-3 + 0.05 * ef, "{}: reduced {er}, on the full tree {ex}; EV {ev} apart", s.name);
     }
+}
+
+/// The comparison itself, with the CPU as the "kernel": it passes as it is, and fails when half the rivers lose their
+/// rows once, at iteration 90 or in the last one (a median over several stops let both through).
+#[test]
+fn rows_lost_once_are_caught() {
+    fn lose(n: &mut Node) {
+        match n {
+            Node::Action(a) => {
+                if a.board.len() == 5 && a.board[4] % 2 == 0 {
+                    a.regrets.iter_mut().for_each(|x| *x = 0.0);
+                }
+                a.children.iter_mut().for_each(lose);
+            }
+            Node::Chance(c) => c.children_mut().iter_mut().for_each(lose),
+            _ => {}
+        }
+    }
+    let spot = || spots(false).into_iter().find(|s| s.name == "two-tone turn low_memory").unwrap();
+    let passes = |at: u32| {
+        std::panic::catch_unwind(|| {
+            agrees_with_the_cpu(&[spot()], &mut |g, n| {
+                for i in 1..=n {
+                    g.iterate();
+                    if i == at {
+                        lose(&mut g.root);
+                    }
+                }
+                Ok(())
+            })
+        })
+        .is_ok()
+    };
+    assert!(passes(0), "the CPU against itself");
+    assert!(!passes(90), "rows lost at iteration 90 went unnoticed");
+    assert!(!passes(100), "rows lost at the end went unnoticed");
 }
