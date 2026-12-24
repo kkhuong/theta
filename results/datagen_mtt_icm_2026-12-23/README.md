@@ -157,7 +157,7 @@ r rainbow, t two-tone, m monotone, p paired. Raw: [cost_grid.jsonl](cost_grid.js
 | New tests | the record solve is the label solve to the bit; a record stores the whole tournament, every stage and both sides; the recorded pot worth is `postflop_solve`'s, one spot per stage; another machine's last digits pass and a changed swing, stack or prize does not |
 | The draw | `draw_v3_fixture.txt` as the earlier attempt wrote it, redrawn byte for byte; mixes 1 to 5 unchanged |
 | pre-ci (clippy on added lines, paths, secrets, architecture, operations), check-docs, check-arch | pass. `rustfmt` warns on the datagen files, as before this branch |
-| CubeCL build (`gpu-cubecl`), type-check with tests | compiles; its only warnings are in `gpu_cubecl.rs`, not touched here |
+| CubeCL build (`gpu-cubecl`), type-check with tests | compiles; its only warnings are in `gpu_cubecl.rs` and its tests, not touched here |
 
 ## Not checked
 
