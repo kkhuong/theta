@@ -14,7 +14,9 @@ use crate::Game;
 /// What "agrees with the CPU" means for a class.
 #[derive(Clone, Copy)]
 pub(crate) enum Bar<'a> {
-    /// f32 with strategy sums: exploitability and EVs within 0.2 % of the pot, frequencies within 1 point.
+    /// f32 with strategy sums: exploitability and EVs within 0.2 % of the pot, frequencies within 1 point. With a payoff
+    /// table (ICM, bounties): each player's best-response gain and EV within 0.1 % of what the pot is worth to that player
+    /// (measured on CubeCL: up to 0.03 %). Prize units say nothing: 0.2 of them was more than the whole pot (review, 2026-12-24).
     F32,
     /// The last iterate (low_memory, compact): exploitability within 1.5x the CPU's plus 0.02 % of the pot, EVs within
     /// 0.5 % of the pot, frequencies within 5 points.
@@ -34,6 +36,7 @@ pub(crate) type Kernel = (&'static str, fn(&mut Game, u32) -> Result<(), String>
 pub(crate) struct Gap {
     pub exploit_cpu: f64,
     pub exploit_gpu: f64,
+    /// With a payoff table every number is in chips of the player's own pot swing, exploitability the larger gain.
     /// Largest |EV difference| over the two players.
     pub ev: f64,
     /// Largest action-frequency difference near the root, points.
@@ -137,17 +140,30 @@ pub(crate) fn gpu_vs_cpu(class: &str, make: &dyn Fn() -> Game, cpu: &mut Game, r
     for (b, a) in before.iter().zip(&after) {
         assert_eq!(b, a, "{class} on {name}: a locked or frozen hand's row changed ({} hand {})", b.0, b.1);
     }
-    let measure = |g: &Game| (g.exploitability_fast().0, g.ev_fast());
-    let ((ec, vc), (eg, vg)) = (measure(cpu), measure(&g));
-    let ev = (0..2).map(|p| (vc[p] - vg[p]).abs()).fold(0.0, f64::max);
-    let freq = freq_gap(cpu, &g);
     let pot = cpu.cfg.pot;
+    // Chips per unit of each player's payoffs: with a table, a pot is what winning it is worth to that player.
+    let chips = cpu.payoff.as_deref().map(|t| [0, 1].map(|p| pot / t.swing(p).abs()));
+    // (exploitability, each player's gain, EVs)
+    let measure = |g: &Game| match chips {
+        None => (g.exploitability_fast().0, [0.0; 2], g.ev_fast()),
+        Some(k) => {
+            let (gain, ev) = (g.exploitability_per_player(), g.ev_fast());
+            let gain = [0, 1].map(|p| gain[p] * k[p]);
+            (gain[0].max(gain[1]), gain, [0, 1].map(|p| ev[p] * k[p]))
+        }
+    };
+    let ((ec, gc, vc), (eg, gg, vg)) = (measure(cpu), measure(&g));
+    // A NaN stays one (a plain max would drop it) and fails every bar.
+    let worst = |a: [f64; 2], b: [f64; 2]| (0..2).map(|p| (a[p] - b[p]).abs()).fold(0.0, |m: f64, x| if x.is_nan() || x > m { x } else { m });
+    let ev = worst(vc, vg);
+    let freq = freq_gap(cpu, &g);
     let (ok, ref_freq) = match bar {
+        Bar::F32 if chips.is_some() => (worst(gc, gg) < 1e-3 * pot && ev < 1e-3 * pot && freq <= 1.0, None),
         Bar::F32 => ((eg - ec).abs() < 2e-3 * pot && ev < 2e-3 * pot && freq <= 1.0, None),
         Bar::LastIterate => (eg <= 1.5 * ec + 2e-4 * pot && ev < 5e-3 * pot && freq <= 5.0, None),
         Bar::Reference(_) => {
             let o = reference.expect("Bar::Reference needs the reference solve");
-            let (eo, rf) = (o.exploitability_fast().0, freq_gap(cpu, o));
+            let (eo, rf) = (measure(o).0, freq_gap(cpu, o));
             ((ec - eg).abs() <= 2.0 * (ec - eo).abs() + 0.1 * ec + 0.02 && ev <= ec + eg && freq <= 2.0 * rf + 1.0, Some(rf))
         }
     };
@@ -341,13 +357,93 @@ mod tests {
                 g
             };
             all_kernels(&format!("tournament icm {board}"), &mtt, 300, Bar::F32, &[]);
+            // A big stack almost sure of a seat: the pot is worth a few millionths of the equity, so the table counts the
+            // values from losing it (`TerminalTable::zero`).
+            let satellite = || {
+                let mut g = river_or_turn(board);
+                g.rake_fraction = 0.0;
+                g.set_icm([2800.0, 3200.0], &satellite_field(), &[1.0; 100]).unwrap();
+                g
+            };
+            let t = satellite().payoff.clone().unwrap();
+            assert!((0..2).all(|p| t.zero(p) != 0.0 && t.swing(p) < 1e-4), "the pot is worth little: {t:?}");
+            all_kernels(&format!("satellite icm {board}"), &satellite, 300, Bar::F32, &[]);
         }
+        all_kernels("tournament icm, split pots", &split_pots, 300, Bar::F32, &[]);
         let bounty = || {
             let mut g = river_or_turn("Ks 7d 2c 5h 9s");
             g.set_utility([150.0, 150.0], |p, fin| fin[p] + if fin[1 - p] <= 0.0 { 40.0 } else { 0.0 }).unwrap();
             g
         };
         all_kernels("bounty river", &bounty, 300, Bar::F32, &[]);
+    }
+
+    fn satellite_field() -> Vec<f64> {
+        (0..148).map(|k| 40.0 + (k * 53 % 300) as f64).collect()
+    }
+
+    /// A river that plays the board for most hands (kings and sevens, an ace), so split pots decide the EVs; 32 players
+    /// left and 60 paid, so busting pays too.
+    fn split_pots() -> Game {
+        let mut g = river_or_turn("Kc Kd 7h 7s Ac");
+        g.rake_fraction = 0.0;
+        let field: Vec<f64> = (0..30).map(|k| 40.0 + (k * 53 % 300) as f64).collect();
+        let prizes: Vec<f64> = (0..60).map(|k| 100.0 / (k + 2) as f64).collect();
+        g.set_icm([150.0, 220.0], &field, &prizes).unwrap();
+        g
+    }
+
+    thread_local! {
+        /// The error of [`wrong_table`]: (kind, size in pots).
+        static ERROR: std::cell::Cell<(u8, f64)> = const { std::cell::Cell::new((0, 0.0)) };
+    }
+
+    /// The CPU posing as a GPU kernel that solves with a wrong payoff table ([`ERROR`]).
+    fn wrong_table(g: &mut Game, iters: u32) -> Result<(), String> {
+        use crate::payoff::TerminalKind::Showdown;
+        let good = g.payoff.clone().unwrap();
+        let (kind, x) = ERROR.with(|e| e.get());
+        g.set_terminal_values(good.start, |t| {
+            [0, 1].map(|p| {
+                let off = x * good.swing(p);
+                let v = match t.kind {
+                    Showdown => {
+                        let [w, l, tie] = good.showdown(p, t.pot, t.invested);
+                        let l = if kind == 1 { l + off } else { l };
+                        let tie = if kind == 2 { tie + off } else { tie };
+                        if p == 0 { [w, l, tie] } else { [l, w, tie] }
+                    }
+                    crate::payoff::TerminalKind::Fold { folder } => [good.fold(p, folder, t.pot, t.invested) + if kind == 3 { off } else { 0.0 }; 3],
+                };
+                v.map(|v| good.zero(p) + v)
+            })
+        })?;
+        for _ in 0..iters {
+            g.iterate();
+        }
+        g.payoff = Some(good);
+        Ok(())
+    }
+
+    /// The payoff bar catches a kernel whose terminals pay a few hundredths of a pot wrong: losing a showdown, folding,
+    /// and (where the board makes them common) split pots. Errors of a hundredth can pass: they move the strategies too
+    /// little to cost anyone 0.1 % of a pot. Until 2026-12-24 it was in prize units and let 30 % of a pot by.
+    #[test]
+    fn the_payoff_bar_catches_a_wrong_terminal() {
+        let mut cpu = split_pots();
+        for _ in 0..300 {
+            cpu.iterate();
+        }
+        let passes = |cpu: &mut Game, kind: u8, x: f64| {
+            ERROR.with(|e| e.set((kind, x)));
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| gpu_vs_cpu("wrong table", &split_pots, cpu, None, 300, ("wrong", wrong_table), Bar::F32))).is_ok()
+        };
+        assert!(passes(&mut cpu, 0, 0.0), "a right table passes");
+        for (kind, what) in [(1, "losing a showdown"), (2, "split pots"), (3, "folds")] {
+            for x in [0.03, 0.1, 0.3] {
+                assert!(!passes(&mut cpu, kind, x), "{what} off by {x} pots passes");
+            }
+        }
     }
 
     fn river_or_turn(board: &str) -> Game {
