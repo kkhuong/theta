@@ -951,10 +951,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let limit_mb = a.memory_mb.unwrap_or_else(|| {
         theta_preflop::resources::default_memory_limit().map_or(available_mb.unwrap_or(f64::INFINITY), |b| b as f64 / 1e6)
     });
-    let (mut need_bytes, nodes, seconds_per_iteration) = if isomorphic {
-        (est.bytes_isomorphic, est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
+    let (nodes, seconds_per_iteration) = if isomorphic {
+        (est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
     } else {
-        (est.bytes_uncompressed, est.count.nodes(), est.seconds_per_iteration)
+        (est.count.nodes(), est.seconds_per_iteration)
     };
     // The storage (spots::storage): asked, or auto, the first that fits. Low memory: regrets only, 4 bytes per entry
     // in f32, as much as 16-bit regrets and sums.
@@ -974,39 +974,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if low_asked && asked == Some(Storage::Sixteen) {
         return Err("storage 16bit keeps strategy sums: not with low_memory (f32 regrets only, or storage compact)".into());
     }
-    let sixteen_bytes = if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed };
-    // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
-    let mut levers_bytes = if isomorphic { est.bytes_isomorphic_compact_levers } else { est.bytes_compact_levers };
     let count = if isomorphic { &est.count_isomorphic } else { &est.count };
     let board_len = board.split_whitespace().collect::<String>().len() / 2;
-    // What a player model nodelocked onto the solve adds afterwards, in every storage: counted before anything is solved.
-    let after = storage::after();
-    let lock_bytes = after.bytes(count, est.hands);
-    if after != storage::After::Any {
-        levers_bytes = storage::with_locks(levers_bytes, lock_bytes);
-    }
-    let (levers, compact_bytes, levers_reason) = storage::choose_levers(storage::forced_levers()?, levers_bytes, limit_mb);
-    let compact_avg_bytes = storage::compact_avg_bytes(count, est.hands, board_len, est.threads) + lock_bytes;
-    let low_memory_bytes = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
-    let variant_ok = match a.cfr_variant.as_deref() {
-        Some(v) => !matches!(theta_postflop::kernel::CfrVariant::parse(v)?, theta_postflop::kernel::CfrVariant::Dcfr | theta_postflop::kernel::CfrVariant::DcfrPf | theta_postflop::kernel::CfrVariant::Linear),
-        None => true,
-    };
-    let options = storage::Options {
-        bytes: [if low_asked { low_memory_bytes } else { need_bytes } + lock_bytes, sixteen_bytes, compact_avg_bytes, compact_bytes],
-        sixteen_ok: fast && !low_asked && after == storage::After::Any,
-        // No GPU kernel keeps its sums: not where the GPU is required.
-        compact_avg_ok: fast && variant_ok && !low_asked && !strict && matches!(after, storage::After::Nodelocks(_)),
-        compact_ok: fast && variant_ok && !matches!(after, storage::After::TrustedRead(_)),
-    };
-    let (storage, chosen_bytes, mut storage_reason) = storage::choose(asked, options, limit_mb);
+    let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, variant: a.cfr_variant.as_deref() };
+    let storage::Plan { storage, bytes: need_bytes, reason: storage_reason, levers, levers_reason, lock_bytes } = storage::plan(&est, isomorphic, board_len, ask, limit_mb)?;
     let compact_avg = storage == Storage::CompactAvg;
-    if compact_avg && asked.is_some() {
-        storage_reason = format!("compact_avg (prototype): {storage_reason}");
-    }
-    let levers = if compact_avg { CompactLevers::OFF } else { levers };
-    let levers_reason = if compact_avg { "off: compact_avg is built without them".to_string() } else { levers_reason };
-    need_bytes = chosen_bytes;
     // The compact tree, with sums (compact_avg) or without.
     let compact = matches!(storage, Storage::Compact | Storage::CompactAvg);
     let sixteen = storage == Storage::Sixteen;

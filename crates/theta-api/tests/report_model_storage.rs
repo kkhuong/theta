@@ -318,8 +318,9 @@ fn sizes_scaled_up_from_noise_are_said() {
     let at = &rare["model"]["sizes_from_noise"]["decisions"];
     assert_eq!((at.as_array().unwrap().len(), &at[0]["decision"], &at[0]["set"]), (1, &json!("IP after check"), &json!("bet_size_pct")), "{at}");
     assert!(f(&at[0]["solved_pct"]) < 3.0 && f(&at[0]["told_pct"]) == 60.0, "{at}");
-    let shares: f64 = at[0]["sizes"].as_array().unwrap().iter().map(|x| f(&x["share"])).sum();
-    assert!((shares - 1.0).abs() < 0.01, "{at}");
+    let sizes = at[0]["sizes"].as_array().unwrap();
+    let bets: f64 = sizes.iter().map(|x| f(&x["model_pct"])).sum();
+    assert!((bets - 60.0).abs() < 0.1 && sizes.iter().all(|x| f(&x["solved_pct"]) < 3.0 && x["from_noise"] == true), "{at}");
     let said = rare["size_warning"].as_str().unwrap();
     assert!(said.contains("IP after check") && said.contains("60%") && said.contains("bet_size_pct"), "{said}");
     assert!(often["size_warning"].is_null(), "{}", often["size_warning"]);

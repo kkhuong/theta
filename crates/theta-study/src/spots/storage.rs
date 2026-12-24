@@ -12,7 +12,7 @@
 //!   bytes per entry. CPU only. Automatic only for a report against a player model ([`After::Nodelocks`]), which is
 //!   fitted to the solved strategy: the average where it fits, the last strategy only where nothing else does.
 
-use theta_postflop::estimate::{self, memory, model_lock_bytes, trusted_read_bytes};
+use theta_postflop::estimate::{self, memory, Estimate, model_lock_bytes, trusted_read_bytes};
 use theta_postflop::tree::{CompactLevers, TreeCount};
 
 /// What the caller does with the solves of this thread afterwards, which the automatic storage must allow
@@ -177,9 +177,68 @@ pub fn choose_levers(forced: Option<CompactLevers>, bytes: [u64; 4], limit_mb: f
     (on, at(on), format!("on: over {limit} even with them ({:.0} MB without, {:.0} MB with both)", mb(off), mb(on)))
 }
 
-/// Storage `compact_avg`'s estimate, without a model's locks.
-pub fn compact_avg_bytes(count: &TreeCount, hands: [usize; 2], board_len: usize, threads: usize) -> u64 {
-    memory(count, hands, board_len, threads, estimate::Storage::CompactSums).total()
+/// What a solve asks of its storage.
+#[derive(Clone, Copy, Debug)]
+pub struct Ask<'a> {
+    /// The storage by name; None: automatic.
+    pub asked: Option<Storage>,
+    /// theta's kernel (Pio's algorithms take f32 only).
+    pub fast: bool,
+    pub low_memory: bool,
+    /// Solved on the GPU or refused.
+    pub gpu_required: bool,
+    pub variant: Option<&'a str>,
+}
+
+/// The storage of a solve, with its estimate and why.
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub storage: Storage,
+    pub bytes: u64,
+    pub reason: String,
+    pub levers: CompactLevers,
+    pub levers_reason: String,
+    /// Of `bytes`, what a player model's nodelocks take afterwards ([`After::bytes`]).
+    pub lock_bytes: u64,
+}
+
+/// The storage of the solve estimated in `est` (the suit-isomorphic tree or the full one) under `limit_mb`: the one asked for
+/// or the first that fits ([`choose`]). What a player model nodelocked onto the solve adds afterwards ([`with_storage_for`])
+/// counts in every storage, before anything is solved.
+pub fn plan(est: &Estimate, isomorphic: bool, board_len: usize, ask: Ask, limit_mb: f64) -> Result<Plan, String> {
+    use theta_postflop::kernel::CfrVariant;
+    let count = if isomorphic { &est.count_isomorphic } else { &est.count };
+    let (f32_bytes, low_memory_bytes, sixteen_bytes, mut levers_bytes) = if isomorphic {
+        (est.bytes_isomorphic, est.bytes_isomorphic_low_memory, est.bytes_isomorphic_compressed, est.bytes_isomorphic_compact_levers)
+    } else {
+        (est.bytes_uncompressed, est.bytes_low_memory, est.bytes_compressed, est.bytes_compact_levers)
+    };
+    let after = after();
+    let lock_bytes = after.bytes(count, est.hands);
+    if after != After::Any {
+        levers_bytes = with_locks(levers_bytes, lock_bytes);
+    }
+    // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
+    let (levers, compact_bytes, levers_reason) = choose_levers(forced_levers()?, levers_bytes, limit_mb);
+    let compact_avg_bytes = memory(count, est.hands, board_len, est.threads, estimate::Storage::CompactSums).total() + lock_bytes;
+    let variant_ok = match ask.variant {
+        Some(v) => !matches!(CfrVariant::parse(v)?, CfrVariant::Dcfr | CfrVariant::DcfrPf | CfrVariant::Linear),
+        None => true,
+    };
+    let options = Options {
+        bytes: [if ask.low_memory { low_memory_bytes } else { f32_bytes } + lock_bytes, sixteen_bytes, compact_avg_bytes, compact_bytes],
+        sixteen_ok: ask.fast && !ask.low_memory && after == After::Any,
+        // No GPU kernel keeps its sums: not where the GPU is required.
+        compact_avg_ok: ask.fast && variant_ok && !ask.low_memory && !ask.gpu_required && matches!(after, After::Nodelocks(_)),
+        compact_ok: ask.fast && variant_ok && !matches!(after, After::TrustedRead(_)),
+    };
+    let (storage, bytes, reason) = choose(ask.asked, options, limit_mb);
+    Ok(if storage == Storage::CompactAvg {
+        let reason = if ask.asked.is_some() { format!("compact_avg (prototype): {reason}") } else { reason };
+        Plan { storage, bytes, reason, levers: CompactLevers::OFF, levers_reason: "off: compact_avg is built without them".into(), lock_bytes }
+    } else {
+        Plan { storage, bytes, reason, levers, levers_reason, lock_bytes }
+    })
 }
 
 /// The chosen storage's estimate by part (`estimate.memory_parts`); `locks`: a player model's nodelocks (`After::bytes`).
