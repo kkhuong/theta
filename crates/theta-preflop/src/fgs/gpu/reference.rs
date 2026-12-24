@@ -63,6 +63,12 @@ fn made_up(n: usize, style: Style, seed: u64, forced: bool) -> ThresholdSolver<'
     let mut s = ThresholdSolver::new(&setup, end, tables(Compat::Fixed).unwrap());
     if forced {
         for i in 0..n {
+            // A seat with nothing left pushes everything.
+            if i < n - 1 && d.below(5) == 0 {
+                s.push[i] = ALL;
+                s.push_avg[i] = ALL as f32;
+                s.push_fixed[i] = true;
+            }
             for j in i + 1..n {
                 if d.below(5) == 0 {
                     s.fix_call(i, j, [0, 168, d.below(169) as i32][d.below(3) as usize]);
@@ -196,6 +202,9 @@ fn defined(s: &ThresholdSolver, count: usize) -> Vec<f64> {
         let width = |least: i32| (169 / (1 + round)).max(least);
         let mut push_new = h.push.clone();
         for (i, new) in push_new.iter_mut().enumerate().take(n - 1) {
+            if s.push_fixed[i] {
+                continue;
+            }
             let now = h.push[i];
             *new = best(now, width(14), true, &mut |t| {
                 h.push[i] = t;
@@ -490,6 +499,101 @@ fn random_trees_match_the_cpu() {
                     "case {case}"
                 );
             }
+        }
+    }
+}
+
+/// Busts and blinds, every future hand compared by itself: the big blind, the small blind or the button busts (a dead small blind with
+/// the dead button), three players become two, blinds shorter than the blind or than the ante; dead and moving button, the three ante
+/// types. Which of these really came up among the hands the device solved is checked too.
+#[test]
+fn busts_and_short_blinds_match_the_cpu() {
+    use crate::betting::AnteType;
+    const BB: i64 = 200_000;
+    let all: Vec<[i64; 4]> = vec![
+        [1_800_000, 900_000, 2_200_000, 150_000], // the big blind short of its blind
+        [1_800_000, 900_000, 60_000, 2_200_000],  // the small blind short of its blind
+        [1_800_000, 20_000, 900_000, 2_200_000],  // the button short of an ante
+        [90_000, 1_300_000, 70_000, 210_000],
+    ];
+    for (mut device, exact) in devices().into_iter().map(|(d, e)| (Some(d), e)) {
+        let mut seen: std::collections::BTreeMap<(&str, bool), usize> = Default::default();
+        for moving in [false, true] {
+            for ante_type in [
+                AnteType::Regular,
+                AnteType::BigBlindAnteFirst,
+                AnteType::BigBlindBlindFirst,
+            ] {
+                for stacks in all.iter().flat_map(|s| [&s[..], &s[1..]]) {
+                    let ante = if ante_type == AnteType::Regular {
+                        BB / 8
+                    } else {
+                        BB
+                    };
+                    let mut setup = HandSetup::new(stacks.to_vec(), BB, BB / 2, ante)
+                        .with_compat(Compat::Fixed);
+                    (setup.ante_type, setup.moving_button) = (ante_type, moving);
+                    let solve = || {
+                        let c =
+                            Calculator::new(&setup, vec![50.0, 30.0, 20.0], 2, 2, None).unwrap();
+                        c.value(stacks, false, 1, None).unwrap();
+                        c
+                    };
+                    let run = std::sync::Arc::new(Run {
+                        test_device: Stand(Mutex::new(device.take())),
+                        ..Run::new(1)
+                    });
+                    let (want, got) = (solve(), with(&run, solve));
+                    let stats = run.stats();
+                    assert_eq!((stats.failed.clone(), stats.small), (None, 0));
+                    let mut hands = 0;
+                    for depth in 1..=2 {
+                        let (want, got) = (
+                            want.cache[depth].lock().unwrap(),
+                            got.cache[depth].lock().unwrap(),
+                        );
+                        assert_eq!(want.len(), got.len());
+                        for (key, a) in want.iter() {
+                            let (b, n) = (&got[key], key.0.len());
+                            hands += 1;
+                            for (x, y) in a.iter().zip(b) {
+                                assert!(
+                                    (x - y).abs() < 1e-10 && (!exact || x.to_bits() == y.to_bits()),
+                                    "{ante_type:?} moving {moving} {key:?}: {a:?} {b:?}"
+                                );
+                            }
+                            for (what, is) in [
+                                ("dead small blind", key.1),
+                                ("three players become two", n == 2 && stacks.len() == 3),
+                                ("four players become three", n == 3 && stacks.len() == 4),
+                                ("big blind short of its blind", key.0[n - 1] < BB),
+                                (
+                                    "small blind short of its blind",
+                                    !key.1 && key.0[n - 2] < BB / 2,
+                                ),
+                                ("big blind short of its ante", key.0[n - 1] <= ante),
+                                (
+                                    "a player short of an ante",
+                                    key.0.iter().any(|&s| s <= ante),
+                                ),
+                            ] {
+                                *seen.entry((what, moving)).or_default() += usize::from(is);
+                            }
+                        }
+                    }
+                    assert_eq!(stats.hands, hands, "every hand on the device");
+                    device = run.test_device.0.lock().unwrap().take();
+                }
+            }
+        }
+        eprintln!("{}: {seen:?}", device.expect("taken back").name());
+        for ((what, moving), count) in seen {
+            // With a moving button nobody misses a blind.
+            assert_eq!(
+                count > 0,
+                !(moving && what == "dead small blind"),
+                "{what}, moving {moving}: {count}"
+            );
         }
     }
 }
