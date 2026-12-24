@@ -64,3 +64,27 @@ fn a_hand_read_back_deals_new_hands() {
         deals_new_hands(&mut mc, threads, first, 0.0, "after reading back");
     }
 }
+
+/// However the deals were split over calls and files, no two runs of one hand with one seed start from the same place:
+/// neither the threads' seed nor a single thread's generator. Until 2026-12-24 the seed counted the deals in memory twice,
+/// so a hand sampled twice, written, read back and sampled again dealt the second run's hands again.
+#[test]
+fn no_two_runs_of_a_hand_deal_the_same_hands() {
+    let mut mc = all_in();
+    let (mut seeds, mut sums) = (Vec::new(), Vec::new());
+    for run in 0..7 {
+        seeds.push(mc.run_seed(9));
+        let before = mc.ev_sum()[0];
+        mc.run_parallel(20_000, 1, 9);
+        sums.push(mc.ev_sum()[0] - before);
+        if [1, 2, 5].contains(&run) {
+            theta_preflop::mc::live::read_back(&mut mc).unwrap();
+        }
+    }
+    for i in 0..seeds.len() {
+        for j in 0..i {
+            assert_ne!(seeds[i], seeds[j], "runs {j} and {i}");
+            assert!((sums[i] - sums[j]).abs() > 1e-3, "runs {j} and {i} summed {} and {}", sums[j], sums[i]);
+        }
+    }
+}

@@ -166,6 +166,7 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     }
     // `SampleDealsJob`: the resets come before any sampling.
     session::reset_all(&mut solver, a.reset);
+    solver.set_rng(mc_rng_again(&options, &solver)?);
     let view = match (set, solver.subtree()) {
         (Some(set), Some(subtree)) => Some(SubtreeView::new(set, subtree, a.runout.as_deref())?),
         _ => None,

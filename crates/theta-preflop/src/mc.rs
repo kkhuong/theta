@@ -1666,18 +1666,33 @@ impl McSolver {
     /// its own generator (`Rng::for_worker(seed, t)`), so one thread deals
     /// exactly the sequence it dealt before the batches.
     /// The seed [`Self::run_parallel`] starts its threads' generators from: `seed` itself on a hand that has dealt nothing,
-    /// else `seed` mixed with the deals so far (those of this run, before a restart of the count, and those a hand read
-    /// from its file shows in its first decision's count), so a later run deals new hands. A test can check it directly:
+    /// else `seed` mixed with the deals so far, so a later run deals new hands. The first decision counts every deal, those
+    /// of a hand read from its file too; the solver's own count (with the deals before a restart of it) stays when a reset
+    /// cleared the decision's. The larger of the two, not their sum: a deal is in both, and until 2026-12-24 a hand sampled
+    /// twice, written, read back and sampled again got the second run's seed again. A test can check it directly:
     /// with several threads the hands a run deals depend on how the threads share the batches, so its sums are no
     /// test of the seed.
     pub fn run_seed(&self, seed: u64) -> u64 {
         let first = self.nodes.iter().find_map(Node::decision).map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
-        let done = self.warm_up + self.iterations + first;
+        Self::seed_after(seed, first.max(self.warm_up + self.iterations))
+    }
+
+    /// `seed` for a run after `done` deals or updates; itself after none.
+    fn seed_after(seed: u64, done: u64) -> u64 {
         if done == 0 {
             seed
         } else {
             seed ^ Rng::for_worker(done, u64::MAX).next_long()
         }
+    }
+
+    /// The generator of a call that samples this hand further on one thread ([`Self::run`], [`Self::run_branch`]) from
+    /// `seed`, for a hand that brings no generator of its own (read from its file, or a live session's between two runs):
+    /// `Rng::for_worker(seed, 0)` on a hand that has learnt nothing, else other hands than its earlier calls dealt. All
+    /// decisions' updates count, not only the first one's: the deals of a branch solve miss it.
+    pub fn call_rng(&self, seed: u64) -> Rng {
+        let updates = self.nodes.iter().filter_map(Node::decision).map(|d| d.store.visits.load(Ordering::Relaxed)).sum();
+        Rng::for_worker(Self::seed_after(seed, updates), 0)
     }
 
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {

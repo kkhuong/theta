@@ -207,6 +207,16 @@ pub(super) fn mc_sampling(sampling: SamplingArg) -> theta_preflop::mc::Sampling 
     }
 }
 
+/// The generator of a call on a hand that was sampled before (`load`, a run of a live session), once its resets are done:
+/// `rng_state` as given, else from the seed and what the hand has learnt, so the same seed deals new hands.
+pub(super) fn mc_rng_again(a: &McOptions, solver: &theta_preflop::mc::McSolver) -> Result<theta_preflop::mc::Rng, String> {
+    match a.rng_state {
+        Some(_) => mc_rng(a),
+        None => Ok(solver.call_rng(a.seed)),
+    }
+}
+
+/// The generator of a new hand's call.
 pub(super) fn mc_rng(a: &McOptions) -> Result<theta_preflop::mc::Rng, String> {
     use theta_preflop::mc::Rng;
     match a.rng_state {
