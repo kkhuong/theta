@@ -6,7 +6,8 @@
 //! 50), its check timing (`CheckPlan`, predict, the default), the stop at the target, the iteration cap, and the spike guard as
 //! shipped (on for the last-iterate modes). With several caps also a cancel at the same iteration (no guard's wait). One JSON
 //! line per trace and stop: where it stopped, what it returns (`pct`), the best check it had made (`best`), the best the
-//! trace had reached by then (`seen`), extended, flagged.
+//! trace had reached by then (`seen`), extended, flagged, past_end (the
+//! stopping check lies behind the end of the trace: `pct` is then the trace's last value, an upper guess, if no new jump came).
 use theta_postflop::check_timing::{CheckPlan, CheckTiming};
 use theta_postflop::convergence::{Guard, GuardConfig, Limit};
 
@@ -30,7 +31,7 @@ fn main() {
                 let mut plan = CheckPlan::new(CheckTiming::Predict, target);
                 let grid = |done: u64| (done / 4).clamp(10, 50);
                 let (mut done, mut limit, mut best, mut pct) = (0u64, cap, f64::INFINITY, f64::NAN);
-                let mut ended = false;
+                let (mut ended, mut past) = (false, false);
                 while done < limit {
                     let after = done + g.spacing(grid(done)).min(limit - done);
                     if g.config.on && after * 4 >= limit * 3 {
@@ -41,9 +42,17 @@ fn main() {
                     if !check {
                         continue;
                     }
-                    let Some(e) = at(done) else {
-                        ended = true;
-                        break;
+                    let e = match (at(done), trace.last()) {
+                        (Some(e), _) => e,
+                        // The plan's next check lies behind the trace, which ended at the target: the solve stops at that check.
+                        (None, Some(&(_, e))) if e <= target => {
+                            past = true;
+                            e
+                        }
+                        _ => {
+                            ended = true;
+                            break;
+                        }
                     };
                     pct = e;
                     g.record(done, e);
@@ -62,7 +71,7 @@ fn main() {
                 let r = g.finish(done, 0.0, false);
                 let seen = trace.iter().filter(|c| c.0 <= done && c.0 >= 20).map(|c| c.1).fold(f64::INFINITY, f64::min);
                 println!(
-                    r#"{{"kind":{},"board":{},"behind":{},"mode":{},"extra":{},"cap":{cap},"cancel":{cancel},"stopped":{done},"pct":{pct},"best":{best},"seen":{seen},"target":{},"extended":{},"flagged":{}}}"#,
+                    r#"{{"kind":{},"board":{},"behind":{},"mode":{},"extra":{},"cap":{cap},"cancel":{cancel},"stopped":{done},"pct":{pct},"best":{best},"seen":{seen},"target":{},"extended":{},"flagged":{},"past_end":{past}}}"#,
                     v["kind"], v["board"], v["behind"], v["mode"], v["extra"], pct <= target, r.extension.is_some(), r.warning.is_some()
                 );
             }

@@ -7,6 +7,7 @@
 //! A MODE with `+hN` keeps positive regrets whole from iteration N on (`Game::set_regret_hold`; 3-way `hold_from`).
 //! `compact` solves the full tree, not the suit-reduced one: a separate bug of the compact storage with interchangeable suits
 //! (fixed on another branch) would mix with the jumps.
+//! `+pX`: from the first check at or below X % of the pot (2-way).
 //! EXTRA: `none`, `marginal`, `exact` (bunching), `lock`, `icm`. One JSON line: the settings, the tree, the checks as
 //! `[iteration, % of the pot]` of the strategy the mode returns and, for `avg` and `g4`, `current` (the current strategy)
 //! (with LJ_CURRENT set). Stops at 0.02 % of the pot. No ante: the pot is dead money.
@@ -33,6 +34,9 @@ const THREE: [&str; 3] = [
     "77+,ATs+,A5s,A4s,KTs+,QTs+,J9s+,T9s,98s,87s,76s,AJo+,KQo",
 ];
 const FLOOR: f64 = 0.02;
+/// Flops: the trace ends this many iterations after its first check under FLOP_FLOOR (their default target is 0.05 %).
+const FLOP_FLOOR: f64 = 0.045;
+const FLOP_TAIL: u32 = 60;
 
 /// Swaps every decision's strategy sums for its regrets floored at 0 (`put`: back from `keep`).
 fn swap(n: &mut Node, keep: &mut Vec<f32>, at: &mut usize, put: bool) {
@@ -59,7 +63,7 @@ fn swap(n: &mut Node, keep: &mut Vec<f32>, at: &mut usize, put: bool) {
 fn hold_of(label: &str) -> (&str, Option<u32>) {
     match label.split_once("+h") {
         Some((m, n)) => (m, Some(n.parse().unwrap())),
-        None => (label, None),
+        None => (label.split('+').next().unwrap(), None),
     }
 }
 
@@ -127,11 +131,24 @@ fn two(board: &str, behind: f64, label: &str, extra: &str, its: u32, every: u32)
     }
     let t0 = Instant::now();
     let (mut checks, mut current) = (vec![], vec![]);
+    let mut under = None;
     for it in 1..=its {
         g.iterate();
         if it % every == 0 {
             let e = 100.0 * g.exploitability_fast().0 / scale;
             checks.push((it, e));
+            // `+pX`: from the first check at or below X % of the pot.
+            if let Some((_, x)) = label.split_once("+p") {
+                if g.regret_hold().is_none() && e <= x.parse().unwrap() {
+                    g.set_regret_hold(Some(it + 1));
+                }
+            }
+            if flop && e < FLOP_FLOOR {
+                under.get_or_insert(it);
+            }
+            if under.is_some_and(|u| it >= u + FLOP_TAIL) {
+                break;
+            }
             if matches!(mode, "avg" | "g4") && extra != "lock" && std::env::var_os("LJ_CURRENT").is_some() {
                 let mut keep = vec![];
                 swap(&mut g.root, &mut keep, &mut 0, false);
