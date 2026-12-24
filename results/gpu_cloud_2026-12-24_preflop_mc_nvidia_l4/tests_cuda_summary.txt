@@ -8,6 +8,7 @@ chip6_push_bba1: device vs cpu EV gap 2.63e-3 (cpu spread 2.83e-3), strategy gap
 icm6_push_reg0125: device vs cpu EV gap 1.69e-3 (cpu spread 2.04e-3), strategy gap 0.211 (cpu spread 0.217)
 chip9_push_reg0125: device vs cpu EV gap 2.47e-3 (cpu spread 4.39e-3), strategy gap 0.173 (cpu spread 0.180)
 icm9_push_bba1: device vs cpu EV gap 1.27e-3 (cpu spread 1.85e-3), strategy gap 0.188 (cpu spread 0.210)
+chip3_raise_100bb_bba1: device vs cpu EV gap 1.17e-3 (cpu spread 1.09e-3), strategy gap 0.307 (cpu spread 0.301)
 bounty3_raise_even_blinds_bba1: device vs cpu EV gap 2.33e-3 (cpu spread 1.47e-3), strategy gap 0.328 (cpu spread 0.382)
 test mc_gpu::cubecl_backend::tests::every_sampling_mode_matches_the_twin ... preflop mc kernel on CubeCL cuda: NVIDIA L4
 test mc_gpu::cubecl_backend::tests::the_log_is_the_twins ... preflop mc kernel on CubeCL cuda: NVIDIA L4
@@ -28,7 +29,7 @@ test mc_gpu::tests::strength7_is_the_cpu_evaluator ... ok
 test mc_gpu::tests::the_even_blinds_spot_has_no_bias ... seat 0: cpu 56.292, twin 56.290, standard error of the difference 0.008
 test mc_gpu::tests::the_metal_source_run_as_cpp_is_the_twin ... ok
 test mc_gpu::tests::the_plan_of_every_spot_checks_and_a_damaged_one_does_not ... chip3_push_bba1: 13 nodes, 6 decisions, amax 2, dmax 4, 2028 regrets, 63 equities
-test mc_gpu::tests::the_spots_cover_the_check_flags_and_the_tie ... 5 folds beside a check, 1 checks that go on, 48 ties of three actions
+test mc_gpu::tests::the_spots_cover_the_check_flags_and_the_tie ... 6 folds beside a check, 1 checks that go on, 64 ties of three actions
 test mc_gpu::tests::the_stream_is_uniform_and_distinct_per_deal ... ok
 test mc_gpu::tests::the_twin_is_within_the_cpu_run_to_run_spread ... chip3_push_bba1: EV gap gpu-cpu mean 1.27e-3 (cpu pairs: mean 1.14e-3, max 2.08e-3); strategy gap gpu-cpu mean 0.103 (cpu pairs: mean 0.112, max 0.129)
 icm3_push_reg0125: EV gap gpu-cpu mean 2.61e-4 (cpu pairs: mean 3.06e-4, max 6.19e-4); strategy gap gpu-cpu mean 0.106 (cpu pairs: mean 0.113, max 0.139)
@@ -37,4 +38,4 @@ chip6_push_bba1: EV gap gpu-cpu mean 1.38e-3 (cpu pairs: mean 1.33e-3, max 2.16e
 icm6_push_reg0125: EV gap gpu-cpu mean 5.24e-4 (cpu pairs: mean 8.11e-4, max 1.34e-3); strategy gap gpu-cpu mean 0.155 (cpu pairs: mean 0.157, max 0.177)
 chip9_push_reg0125: EV gap gpu-cpu mean 1.15e-3 (cpu pairs: mean 1.08e-3, max 1.49e-3); strategy gap gpu-cpu mean 0.150 (cpu pairs: mean 0.139, max 0.169)
 icm9_push_bba1: EV gap gpu-cpu mean 5.10e-4 (cpu pairs: mean 4.61e-4, max 6.57e-4); strategy gap gpu-cpu mean 0.148 (cpu pairs: mean 0.147, max 0.161)
-test result: ok. 23 passed; 0 failed; 2 ignored; 0 measured; 126 filtered out; finished in 75.72s
+test result: ok. 23 passed; 0 failed; 2 ignored; 0 measured; 126 filtered out; finished in 80.92s
