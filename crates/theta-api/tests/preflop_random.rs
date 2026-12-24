@@ -127,14 +127,18 @@ fn a_saved_hand_is_the_same_hand() {
 #[test]
 fn both_engines_agree() {
     std::env::set_var("THETA_COMPAT", "fixed");
-    let mut found = Vec::new();
-    for seed in 0..seeds(40).min(400) / 4 {
+    let (mut found, mut ran) = (Vec::new(), 0);
+    let count = seeds(40).min(400) / 2;
+    for seed in 0..count {
         let mut d = Dice(seed ^ 0xe0);
         let mut args = hand(&mut d, 2);
         args["tree"] = json!({"type": "push_fold"});
         args["iterations"] = json!(400);
         args["bunching"] = json!("none");
-        let Ok(exact) = theta_api::call("nash", &args) else { continue };
+        let exact = match theta_api::call("nash", &args) {
+            Err(e) if e.contains("nobody has a decision") => continue,
+            other => other.unwrap(),
+        };
         args["engine"] = json!("monte_carlo");
         args["iterations"] = json!(400_000);
         args["threads"] = json!(1);
@@ -144,11 +148,13 @@ fn both_engines_agree() {
             Err(e) if e.contains("nobody has a decision") => continue,
             other => other.unwrap().json,
         };
+        ran += 1;
         let (a, b) = (floats(&exact.json["ev"]), floats(&sampled["ev"]));
         let most = a.iter().sum::<f64>();
         if a.iter().zip(&b).any(|(a, b)| (a - b).abs() > 0.01 * most) {
             found.push(format!("seed {seed}: enumerated {a:?}, sampled {b:?}\n  {args}"));
         }
     }
+    assert!(ran * 5 > count * 2, "{ran} of {count} hands compared");
     assert!(found.is_empty(), "{}", found.join("\n"));
 }

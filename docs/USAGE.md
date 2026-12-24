@@ -50,8 +50,10 @@ operation directly. Add `--json` for machine-readable output.
 - **Amounts are in chips** (stacks, blinds, ante, sizes, ChipEV results). Under ICM, FGS and bounty models, EVs are in
   the unit of the payouts (payouts 50/30/20 give EVs that add up to 100). The preflop engines keep amounts in
   hundredths of a chip: with `"big_blind": 1` an ante of 0.125 is played as 0.13, and the answer has a warning
-  (`amount_rounded`). Give such hands in chips (`"big_blind": 100, "ante": 12.5`), as the app does. Amounts from 1e13
-  chips, above 0 but under a hundredth of a chip, a small blind larger than the big blind and more than ten players are refused.
+  (`amount_rounded`; from `nash` and a live session's results, FGS's `next_level` included; `tree_preview`, `hand_config`,
+  `preflop_memory` and `bubble_factors` round without saying so). Give such hands in chips (`"big_blind": 100, "ante": 12.5`),
+  as the app's full form does (its quick tournament form sends the amounts typed in). Amounts from 1e13 chips, above 0 but
+  under a hundredth of a chip, a small blind larger than the big blind and more than ten players are refused.
 - **Seats** are listed in action order ending with the blinds: `[..., CO, BTN, SB, BB]`; heads-up `[SB, BB]`. Stacks
   are before posting.
 - **Ranges:** `"22+, A2s+, KTo+"`, spans `"K8o-K2o"`, weights `"76s:0.5"`, single combos `"AsKd"`. See section 3.

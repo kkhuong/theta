@@ -188,8 +188,11 @@ pub(crate) fn iterate_watched(solver: &mut Solver, count: usize, total: usize, w
 }
 
 /// A warning for each amount that hundredths of a chip cannot hold: the hand is played with the nearest one.
-fn rounding_warnings(a: &NashArgs) -> Vec<Value> {
-    let table = [("big_blind", a.big_blind), ("small_blind", a.small_blind), ("ante", a.ante), ("splash", a.splash)];
+pub(crate) fn rounding_warnings(a: &NashArgs) -> Vec<Value> {
+    let mut table = vec![("big_blind", a.big_blind), ("small_blind", a.small_blind), ("ante", a.ante), ("splash", a.splash)];
+    if let EquityArgs::Fgs { next_level: Some(l), .. } = &a.equity {
+        table.extend([("next_level.big_blind", l.big_blind), ("next_level.small_blind", l.small_blind), ("next_level.ante", l.ante)]);
+    }
     let stacks = a.stacks.iter().enumerate().map(|(i, &s)| (format!("stacks[{i}]"), s));
     table
         .iter()
@@ -204,18 +207,24 @@ fn rounding_warnings(a: &NashArgs) -> Vec<Value> {
         .collect()
 }
 
+/// Adds [`rounding_warnings`] to an answer and its text.
+pub(crate) fn say_rounding(rounded: &[Value], json: &mut Value, text: &mut String) {
+    if rounded.is_empty() {
+        return;
+    }
+    for w in rounded {
+        text.push_str(&format!("\nwarning: {}", w["message"].as_str().unwrap_or_default()));
+    }
+    match json["warnings"].as_array_mut() {
+        Some(list) => list.extend_from_slice(rounded),
+        None => json["warnings"] = json!(rounded),
+    }
+}
+
 pub fn run(a: NashArgs) -> Result<Output, String> {
     let rounded = rounding_warnings(&a);
     let mut out = solve(a)?;
-    if !rounded.is_empty() {
-        for w in &rounded {
-            out.text.push_str(&format!("\nwarning: {}", w["message"].as_str().unwrap_or_default()));
-        }
-        match out.json["warnings"].as_array_mut() {
-            Some(list) => list.extend(rounded),
-            None => out.json["warnings"] = Value::Array(rounded),
-        }
-    }
+    say_rounding(&rounded, &mut out.json, &mut out.text);
     Ok(out)
 }
 
