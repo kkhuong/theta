@@ -474,17 +474,32 @@ fn no_device_note() -> Option<String> {
     if built { theta_study::spots::gpu_unready_reason().map(|why| format!("auto chose the CPU: {why}")) } else { None }
 }
 
-/// The `run` blocks a preflop answer has only in a build with the preflop GPU kernel (Metal), where `auto` says why it
-/// chose the CPU: the bunching effect, which that kernel does not do, or no Metal device. Without the kernel, as the goldens
-/// were recorded, there is nothing to say and no block. Each is the whole block: the CPU and that note.
+/// The `run` blocks a preflop answer has only in a build with a preflop GPU kernel, where `auto` says why it chose the CPU.
+/// Without a kernel, as the goldens were recorded, there is nothing to say and no block. Each is the whole block: the CPU
+/// and one of the notes the cases bring up, word for word (a kernel that says it otherwise, or says something else, fails).
 fn preflop_cpu_runs() -> Vec<Value> {
-    use theta_preflop::nash_gpu::{ready, BUNCHING_REFUSAL};
-    if !cfg!(all(feature = "gpu", target_os = "macos")) {
-        return vec![];
+    use theta_preflop::nash_gpu::{ready, BUNCHED_FLUSH_REFUSAL};
+    let metal = cfg!(all(feature = "gpu", target_os = "macos"));
+    let mut whys = vec![];
+    if metal {
+        // The enumerated engine's kernel (`nash_gpu`): bunched ends with three-way updates, no Metal device.
+        whys.push(BUNCHED_FLUSH_REFUSAL.to_string());
+        whys.extend(ready().err());
     }
-    let whys = std::iter::once(BUNCHING_REFUSAL.to_string()).chain(ready().err());
-    whys.map(|why| json!({"device": "cpu", "device_note": format!("auto chose the CPU: {why}")})).collect()
+    if metal || cfg!(feature = "gpu-cubecl") {
+        // The Monte Carlo engine's (`mc_gpu`): a run repeated from a saved generator, a hand with realization (the leaf
+        // net), a saved flop calculation. Whether there is a device is not asked before one of these.
+        whys.extend(MC_ON_CPU.map(String::from));
+    }
+    whys.iter().map(|why| json!({"device": "cpu", "device_note": format!("auto chose the CPU: {why}")})).collect()
 }
+
+/// What the Monte Carlo engine's GPU kernel says of the cases' hands that it does not run.
+const MC_ON_CPU: [&str; 3] = [
+    "rng_state is a state of the CPU's generator, to repeat a run of the CPU",
+    "this hand is outside the kernel: equity realization at the flop",
+    "this hand is outside the kernel: a calculation that starts after the flop (ranges and a given board)",
+];
 
 /// What this build says about its GPU that a build without one does not.
 #[derive(Default)]

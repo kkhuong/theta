@@ -37,3 +37,29 @@ The Mac itself. From `theta/`:
     cargo test --profile fast-test -p theta-api --features gpu --test golden_api
 
 Expected: 8 passed. The simulation has one case more than the Mac's ten, which were counted on an older commit (257514c8c).
+
+## The Monte Carlo kernel (branch `theta-gpu-build-goldens-2`, the same day)
+
+On a merge of 10bdd334 with `theta-mc-seed-merge` e0d29075, whose preflop Monte Carlo kernel is in CubeCL builds too. There four cases gained a `run`
+block, no number differing: `gui_load_session` and `saved_load` (a run repeated from a saved generator), `nash_leafnet_icm` (realization with the leaf net),
+`saved_subtree_from` (a saved flop calculation). The rule is as above, the whole block and word for word; the list now also holds these three
+notes, in builds with that kernel (feature `gpu-cubecl`, or `gpu` on macOS). No case brings up a note on a missing device: the engine asks for the
+device last.
+
+| build (Linux x86_64, 8 tests) | before | after |
+|---|---|---|
+| CPU (default) | | 8 of 8 |
+| `gpu-cubecl`, software Vulkan | 4 cases fail | 8 of 8 |
+| `gpu-cubecl`, no adapter | | 8 of 8 |
+| with a Mac's Nash kernel, simulated | | 8 of 8 |
+
+Planted in the CubeCL build on `nash_leafnet_icm`, each caught: a recorded frequency's last digit, the device "gpu", one character more in the note,
+a `gpu_share` more in the block.
+
+**The Nash kernel's bunching note is not needed any more:** since that merge bunching alone is no refusal, and the simulated Mac passes without the note
+too. It is still on the list (as `BUNCHED_FLUSH_REFUSAL`, its new name); taking it off would be stricter.
+
+**Public CI runs `golden_api` in default CPU builds only.** No job builds theta-api's tests with a GPU feature: `gpu.yml` tests theta-postflop and theta-preflop
+with `gpu-cubecl` (and theta-preflop with `gpu`) and only runs the `theta` program beside them. A fault like these shows only where somebody runs the test in a GPU build.
+
+Not checked: a Mac. The command is the one above; with `--features gpu,gpu-cubecl` it covers both kernels.
