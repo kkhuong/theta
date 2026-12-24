@@ -52,7 +52,7 @@ Suites (`fast-test` profile, Linux, 4 cores, CPU only): theta-study, theta-api, 
 The golden `postflop_auto_sizing` was re-recorded: `decisions` (6 places) and `split` (8 places) added, no recorded value changed or removed. The web model test has 49 checks; the smoke page `autosizing` (new) 15 of 15. `check-docs.sh`: nothing
 missing. `check-arch.sh --strict`: 0 violations. Clippy: no warning on the files changed.
 
-Cost: reading the two decisions took 2.2 s per solve on a flop tree with wide ranges (1.3 s the root, 0.9 s after a check; EQ runs every turn and river), 0.1 s or less on turn and river spots by the run times below. The operation reads every
+Cost: reading the two decisions took 2.2 s per solve on a flop tree with wide ranges (1.3 s the root, 0.9 s after a check; EQ runs every turn and river); not timed on its own on turn and river spots, whose whole runs are below. The operation reads every
 solve, up to 5 for one street.
 
 ## In the browser
