@@ -132,6 +132,7 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
         return Err(format!("{}: the file has no settings", a.file));
     }
     theta_study::equity::saved_fgs_depth(&mut spot);
+    crate::postflop_bunching::keep_solved(&mut spot);
     let settings = spot.clone();
     let m = spot.as_object_mut().unwrap();
     m.insert("load".into(), json!(a.file));

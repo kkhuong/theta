@@ -169,3 +169,32 @@ fn runout_rules_from_a_file_are_saved_as_rules() {
     }
     call("postflop_close", json!({"handle": "nat-runout"}));
 }
+
+/// Bunching without a named method is marked as the program's choice, which HRC mode (these tests' mode) turns off where a
+/// caller sends it: not for a spot that was solved with it, here or in theta's own mode.
+#[test]
+fn a_save_keeps_its_bunching_in_hrc_mode() {
+    assert!(theta_preflop::compat::hrc());
+    let d = dir("hrc-bunching");
+    let folds = json!({"folded": [{"seat": "HJ", "range": "22+,A2s+"}, {"seat": "SB", "range": "KK"}]});
+    let two = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "stack": 60, "oop_range": "KK,AK,QJs,JTs", "ip_range": "AA,KQ,98s,A2s",
+        "bets": {"river": {"bet": "50,a"}}, "max_iterations": 40, "accuracy": 0, "threads": 2, "bunching": folds});
+    let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 2, "bunching": folds,
+        "players": [{"stack": 60, "range": "KK,AK,JTs"}, {"stack": 60, "range": "AA,KQ,98s"}, {"stack": 60, "range": "QQ,AQ,76s"}]});
+    for (solve, load, args) in [("postflop_solve", "postflop_load", two), ("postflop_solve_multiway", "postflop_load_multiway", three)] {
+        let file = d.join(&format!("{load}.theta")).to_string_lossy().into_owned();
+        let mut args = args;
+        args["save"] = json!(file);
+        let solved = call(solve, args);
+        let loaded = call(load, json!({"file": file}));
+        for x in [&solved, &loaded] {
+            let used = [&x["bunching"], &x["run"]["bunching"], &x["spot"]["bunching"]].into_iter().find(|b| b.is_object()).unwrap_or(&Value::Null);
+            assert_eq!(used["method"], "marginal", "{solve}: {used}");
+        }
+        // The same settings as a file made in theta's own mode has them.
+        let mut own = json!({"bunching": loaded["spot"]["bunching"]});
+        own["bunching"]["by_default"] = json!(true);
+        theta_study::spots::bunching::keep_solved(&mut own);
+        assert_eq!(own["bunching"].get("by_default"), None, "{solve}");
+    }
+}
