@@ -2658,7 +2658,7 @@ fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, Str
         return Err("precision applies to .theta files; a .cfr always has 16-bit strategies".into());
     }
     spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
-    weight::note(&mut meta, spot.engine.averaging()?);
+    weight::note(&mut meta, spot.engine.averaging()?, spot.engine.last_iterate());
     std::fs::write(sidecar(path), serde_json::to_string_pretty(&meta).unwrap()).map_err(|e| format!("writing {}: {e}", sidecar(path)))?;
     Ok(json!({"file": path, "settings": sidecar(path)}))
 }

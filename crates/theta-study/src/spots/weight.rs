@@ -68,16 +68,19 @@ pub(super) fn keep(spec: &mut Value, built: Option<u8>) {
     }
 }
 
-/// Notes in a `.cfr`'s settings file the weight of its averages, where it is not t^2 (a `.theta` file says it itself).
-pub(super) fn note(meta: &mut Value, averaging: u8) {
-    if averaging != 2 {
-        meta["averaging"] = json!(averaging);
+/// Notes in a `.cfr`'s settings file the weight of its averages, where it is not t^2 (a `.theta` file says it itself); 0:
+/// it holds a last iterate (low memory, the compact storage), no averages.
+pub(super) fn note(meta: &mut Value, averaging: u8, last_iterate: bool) {
+    let g = if last_iterate { 0 } else { averaging };
+    if g != 2 {
+        meta["averaging"] = json!(g);
     }
 }
 
-/// The weight [`note`] left in a settings file (None: nothing was solved).
+/// The weight [`note`] left in a settings file (None: nothing was solved, or a last iterate).
 pub(super) fn noted(meta: &Value) -> Option<u8> {
-    (meta["iterations"].as_u64().unwrap_or(0) > 0).then(|| meta["averaging"].as_u64().map_or(2, |g| g as u8))
+    let g = meta["averaging"].as_u64().map_or(2, |g| g as u8);
+    (meta["iterations"].as_u64().unwrap_or(0) > 0 && g > 0).then_some(g)
 }
 
 #[cfg(test)]
@@ -113,8 +116,10 @@ mod tests {
         // The settings file beside a .cfr.
         let mut meta = json!({"iterations": 40});
         assert_eq!(noted(&meta), Some(2));
-        note(&mut meta, 4);
+        note(&mut meta, 4, false);
         assert_eq!(noted(&meta), Some(4));
+        note(&mut meta, 2, true);
+        assert_eq!(noted(&meta), None);
         assert_eq!(noted(&json!({"iterations": 0})), None);
     }
 }
