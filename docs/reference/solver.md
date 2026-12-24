@@ -1443,3 +1443,14 @@ rainbow board). Code that walks two trees of one spot together (`Game::attach_fr
 reads a left-out card through its mirror with `fast::twin_child`, so either tree may be merged; `attach_from` refuses
 another tree (board, ranges, pots, menus, cards) whichever side is merged. Details and measurements:
 results/dead_rivers_gpu_2026-12-23.
+
+## Suit twins in the compact storage (2026-12-24)
+
+A suit-isomorphic tree reads a left-out card through its twin with the hands' suits swapped, which is exact only while
+suit twins play alike at the decisions above the deal. The compact storage's 8-bit river rows round by hand index, so
+twins get different noise, and the solve amplified it: the reported exploitability was too low (worst found: 0.66 % of
+the pot reported, 2.28 % on the full tree; often under 0.1 % off). `Game::iterate` now gives twins the mean of their
+regrets (and sums) at the flop and turn decisions of a compact reduced tree after every iteration
+(`Game::tie_suit_twins`, no measurable time). The GPU kernels already did this in every storage; f32, 16-bit and
+low_memory solves on the CPU were never affected. A compact save made before may understate its exploitability the same way:
+solve it again.

@@ -94,3 +94,73 @@ Checks (4 shared cores, `fast-test`, feature `gpu-cubecl`):
 - Not run: the full workspace suite, CUDA, NVIDIA Vulkan, WARP, Metal. Owed on the Mac, now with the early nodelock bar:
   `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu,gpu-cubecl,gpu-cubecl-metal --lib -- gpu_dead_rivers_tests`.
 - Another independent review of these fixes is owed.
+
+## Third review: independent, of the fixes above (2026-12-24)
+
+Reviewed: 4d31d283c, by a session that wrote none of it. **The merge of rivers is exact, and all eight fixes hold.** No wrong answer from a merged
+river was found. One older bug outside the merge was found and fixed (compact storage), two gaps in the tests were closed, and one CI
+failure was removed. No ante in any spot (postflop). Runpod: $0.079.
+
+**Exactness.** Two rivers share a solution when they have the same rank, no hand of either range holds either card, and neither suit can
+make a flush (at most one card of it on the turn board). Then no hand is blocked by either card and every pair of hands compares alike. What could
+still tell them apart is handled: runout menus and the compact storage never merge, bunching, a river nodelock, incentives and player
+models build the rivers first; rake, ICM and nodelocks above the river do not depend on the river card.
+
+| check | result |
+|---|---|
+| every merged pair against the definition, with a hand evaluator written for the test | all alike |
+| 222 random spots (rainbow, two-tone, monotone, paired, trips; turns and flops; rake, ICM, a nodelock; 133 with merged rivers), the answer written out on the full tree by path, reported against true exploitability and EVs | f32, 16-bit, low memory: at most 5.9e-7 of the pot apart |
+| of these, 32 turns of 4,000 iterations | at most 1.5e-7 |
+| node views, best responses, WHY at every river card, merged against expanded | the same |
+| 1,263 API calls with the merge on and off (node, study, exploit, WHY, turn cards, locks and undo, trust; `.theta` and `.cfr` saves opened under the other setting) | no difference |
+
+**Found and fixed**
+
+1. **Compact storage reported too little exploitability on boards with interchangeable suits** (not the merge: compact never merges rivers; the
+   bug is older than this branch). The 8-bit rows' rounding set suit twins apart. Ks7s2c4c, JTs,T9s,AA against QQ+,AK,A5s, 200 iterations: 0.664 %
+   of the pot reported, 2.282 % true; now 0.398 % both. `auto` picks compact for trees that fit no other storage. All 53 compact spots of the draw
+   are now within 5e-8 of the pot (`raw/review3_compact_before.txt`, `raw/review3_true_gain.txt`). `Game::tie_suit_twins`,
+   `tests/compact_twins.rs`; 0.2165 s an iteration with and without it (wide flop, 4 cores).
+2. **Exactly one wrong mirror is now caught** on every GPU kernel: the regrets above the rivers after 1 iteration are not diluted by how rarely a
+   line is reached. Right tree 1.1e-7 to 1.6e-7, one misplaced mirror of 18,325: 2.2e-4 to 2.1e-3, bar 1e-6; 35 s on lavapipe. The test plants
+   three itself.
+3. **New `tests/dead_rivers_true_gain.rs`** (8 s). Five defects planted in the source: one mirror wrong, all wrong, flush suits merged, only one
+   player's cards looked at, warm starts reading the wrong river. All are caught; the fourth only by this file.
+4. `solver.rs` was over the 3,000-line limit, which fails `check-arch.sh --strict` in CI: two functions moved to `symmetry.rs`, unchanged.
+
+**CUDA and NVIDIA Vulkan** (A40, `results/gpu_twins_cloud_2026-12-24_nvidia_a40`): 19 of 19 tests on each runtime, nothing refused on CUDA. The code was the
+public commit 61deea219 plus this branch's `theta-postflop/src` as of 4b06b18b0 (`machine.txt` names the public commit only). On Vulkan the 3-way tests are
+skipped as before (the device's compiler breaks double-float sums) and the 2-player ones use the f32-sums bar.
+
+**Speed and memory** (4 cores, `--release`, to 0.05 %; time on / off, `raw/review3_speed_*.jsonl`): 4-bet pot K72r 0.49 to 0.79 (5 runs), tight 3-bet pot
+A94r 0.67 to 0.72 (5 runs), the same iterations, exploitability and EVs to every digit. Library 3-bet pot A94r, where nothing merges: the same tree and
+bits, 0.96, 0.97 and 1.19 (3 runs; noise). Never slower beyond noise.
+
+**The switch**: `THETA_DEAD_RIVERS=0` is read at every build and estimate; through the program the answer is the same to the last bit
+(2,085 nodes off, 1,053 on). Documented in `docs/USAGE.md` and `docs/reference/solver.md`.
+
+**Suites** (`fast-test`, Linux, 4 cores):
+- The whole workspace, 220 test binaries, `golden_cli` and `golden_api` among them (with `sqlite3`), no golden changed: all pass but
+  `os::tests::a_signal_reaches_the_handler`, which fails when started from a background shell (SIGINT ignored) and passes in the foreground. The
+  function move (4) came after: the dead-river, compact, warm-start, symmetry, golden and exploit tests were run again and pass. The doctests build.
+- lavapipe, `THETA_GPU_TEST_SPOTS=medium`, the CubeCL filters of `gpu.yml`'s first test step: 36 pass, 1 ignored (compact on the GPU against the CPU among them).
+- Type check for aarch64 macOS with `gpu,gpu-cubecl,gpu-cubecl-metal`, all targets: no errors. `pre-ci.sh` (check-arch strict, path-scan, secret-scan,
+  ops, clippy): passes, with its two advisory warnings (rustfmt on files that were not clean before; Pio goldens, which pass). `check-docs.sh`: passes.
+- Not run: Metal, WARP, public CI, the whole suite on a merge with another branch.
+
+**Trial merges**: `main` and the other READY branches merge cleanly. By hand:
+- `theta-cpu-speed-1223`: `solver.rs`, two neighbouring `use` lines, keep both. On that merge `dead_rivers`, `dead_rivers_true_gain`, `dead_rivers_default`,
+  `compact_twins`, `warm_start`, `warm_resolve`, `symmetry`, `iso_paired` and `runout_menus` pass.
+- `theta-autosize-complete`, `theta-bunching-default`, `theta-why-hands-check`, `theta-report-locked-gpu`: the golden `ops_json.txt`, record it again.
+- `theta-why-hands-check`: `tests/exploit.rs`, two new tests at one place, keep both.
+- `theta-report-locked-gpu`: `spots.rs`: its `set_up_tree` must also call `e.set_dead_rivers(a.dead_rivers)`, or a save opens into the wrong tree, and
+  the second place keeps `set_unmerged_estimate`.
+- `theta-bunching-default`, `theta-gpu-speed-1224`: `gpu_subtree.rs`'s `#define` line needs `PERM_ROWS` and the other branch's name with their
+  arguments in the same order; `gpu/bounds.rs`, `gpu_cubecl.rs`, `subtree_plan/bounds.rs`: keep both sides. Any new permutation lookup must use 7 rows, not 6. Run
+  `gpu_dead_rivers_tests` after either merge. Neither merge was built here.
+
+**Verdict.** Safe and correct as the default on the CPU and on CubeCL (CUDA, Vulkan). Before it is the default on Metal, this must pass on the
+Mac, with no test skipped and the strict 1-point bar (split sums) in use:
+`THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu,gpu-cubecl,gpu-cubecl-metal --lib -- gpu_dead_rivers_tests --nocapture`.
+It covers the breadth-first, subtree and last-iterate shaders, each with one planted wrong mirror. The merge is one switch for all devices: merged before that run,
+Metal solves narrow ranges with it too.
