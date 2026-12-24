@@ -175,9 +175,23 @@ impl Game {
         Game::build(cfg, ranges, false, false)
     }
 
-    /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage).
+    /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage). Refuses ranges without a deal
+    /// (`check_deal`).
     pub fn with_options(cfg: TreeConfig, ranges: [&Range; 2], opts: BuildOptions) -> Result<Game, String> {
-        Game::build(cfg, ranges, opts.compressed, opts.isomorphic)
+        let g = Game::build(cfg, ranges, opts.compressed, opts.isomorphic)?;
+        g.check_deal()?;
+        Ok(g)
+    }
+
+    /// An error when every pair of hands shares a card: no deal exists and every value is 0 / 0 (as the multiway build
+    /// refuses). `new` does not call it: theta-pio builds such trees as PioSOLVER does and answers "undefined".
+    /// Stops at the first pair that can be dealt, so only ranges of a few combos are walked at length.
+    pub fn check_deal(&self) -> Result<(), String> {
+        let [x, y] = &self.t.hands;
+        if x.iter().any(|&(a, b)| y.iter().any(|&(c, d)| a != c && a != d && b != c && b != d)) {
+            return Ok(());
+        }
+        Err("no deal: the two ranges share all their cards (no hands for both players at once)".into())
     }
 
     /// `new` with 16-bit storage from the start (`set_compression(true)` without ever
@@ -230,12 +244,6 @@ impl Game {
                 card_hands[p][a as usize].push(i as u32);
                 card_hands[p][b as usize].push(i as u32);
             }
-        }
-        // At least one pair of hands without a shared card: else every value is 0 / 0 (as the multiway build refuses).
-        // Stops at the first pair, so only ranges of a few combos are walked at length.
-        let deal = hands[0].iter().any(|&(a, b)| hands[1].iter().any(|&(c, d)| a != c && a != d && b != c && b != d));
-        if !deal {
-            return Err("no deal: the two ranges share all their cards (no hands for both players at once)".into());
         }
         let suit_perm = [0, 1].map(|p| fast::suit_perms(&hands[p], &weights[p]));
         let sym: [bool; 6] = std::array::from_fn(|k| suit_perm[0][k].is_some() && suit_perm[1][k].is_some());

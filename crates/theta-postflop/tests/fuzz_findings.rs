@@ -26,15 +26,15 @@ fn config(board: &str, pot: f64, stack: f64, cap: u32) -> TreeConfig {
 }
 
 /// Seed 137: both players can only hold Jd4c, so no hand is ever dealt and every EV is 0 / 0. The game was built and
-/// solved to NaN; the multiway engine refuses the same ranges.
+/// solved to NaN; the multiway engine refuses the same ranges. (`Game::new` still builds it: theta-pio needs that.)
 #[test]
 fn ranges_that_share_every_card_are_refused() {
     let (a, b) = (combos("Jd4c"), combos("Jd4c,Jd9h"));
-    let e = Game::new(config("Ts4d5h7cJs", 100.0, 50.0, 1), [&a, &b]).err().expect("refused");
+    let e = Game::with_options(config("Ts4d5h7cJs", 100.0, 50.0, 1), [&a, &b], BuildOptions::default()).err().expect("refused");
     assert!(e.contains("no deal"), "{e}");
     // One pair of hands that can be dealt together is enough.
     let c = combos("Jd4c,Qh9h");
-    let g = Game::new(config("Ts4d5h7cJs", 100.0, 50.0, 1), [&a, &c]).unwrap();
+    let g = Game::with_options(config("Ts4d5h7cJs", 100.0, 50.0, 1), [&a, &c], BuildOptions::default()).unwrap();
     assert!(g.ev().iter().all(|x| x.is_finite()));
 }
 

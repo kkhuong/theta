@@ -1143,6 +1143,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     } else {
         e.cmd("build_tree")?
     };
+    // A full tree is built by `Game::new`, which allows ranges that share all their cards (theta-pio needs them).
+    e.game(|g| g.check_deal())??;
     // "build_tree ok! nodes N memory X MB"
     let words: Vec<&str> = built.split_whitespace().collect();
     let after = |key: &str| words.iter().position(|w| *w == key).and_then(|i| words.get(i + 1)).and_then(|w| w.parse::<f64>().ok());
