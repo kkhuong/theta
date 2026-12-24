@@ -187,7 +187,48 @@ pub(crate) fn iterate_watched(solver: &mut Solver, count: usize, total: usize, w
     Ok(false)
 }
 
+/// A warning for each amount that hundredths of a chip cannot hold: the hand is played with the nearest one.
+pub(crate) fn rounding_warnings(a: &NashArgs) -> Vec<Value> {
+    let mut table = vec![("big_blind", a.big_blind), ("small_blind", a.small_blind), ("ante", a.ante), ("splash", a.splash)];
+    if let EquityArgs::Fgs { next_level: Some(l), .. } = &a.equity {
+        table.extend([("next_level.big_blind", l.big_blind), ("next_level.small_blind", l.small_blind), ("next_level.ante", l.ante)]);
+    }
+    let stacks = a.stacks.iter().enumerate().map(|(i, &s)| (format!("stacks[{i}]"), s));
+    table
+        .iter()
+        .map(|&(name, x)| (name.to_string(), x))
+        .chain(stacks)
+        .filter_map(|(name, x)| {
+            let kept = theta_study::equity::rounded(x)?;
+            Some(json!({"code": "amount_rounded", "message": format!(
+                "{name}: {x} was played as {kept}. Amounts are kept in hundredths of a chip: give the hand in chips (for example big_blind 100) for exact ones."
+            )}))
+        })
+        .collect()
+}
+
+/// Adds [`rounding_warnings`] to an answer and its text.
+pub(crate) fn say_rounding(rounded: &[Value], json: &mut Value, text: &mut String) {
+    if rounded.is_empty() {
+        return;
+    }
+    for w in rounded {
+        text.push_str(&format!("\nwarning: {}", w["message"].as_str().unwrap_or_default()));
+    }
+    match json["warnings"].as_array_mut() {
+        Some(list) => list.extend_from_slice(rounded),
+        None => json["warnings"] = json!(rounded),
+    }
+}
+
 pub fn run(a: NashArgs) -> Result<Output, String> {
+    let rounded = rounding_warnings(&a);
+    let mut out = solve(a)?;
+    say_rounding(&rounded, &mut out.json, &mut out.text);
+    Ok(out)
+}
+
+fn solve(a: NashArgs) -> Result<Output, String> {
     match prepare(a)? {
         Prepared::Done(output) => Ok(output),
         Prepared::Enumerated(mut hand) => {
@@ -307,12 +348,7 @@ fn run_block(solver: &Solver) -> Option<Value> {
 /// `nash` up to the first iteration of the enumerated engine.
 pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let _building = crate::control::building();
-    if a.stacks.iter().chain([&a.big_blind, &a.small_blind, &a.ante, &a.splash]).any(|x| !x.is_finite()) {
-        return Err("amounts must be finite numbers".into());
-    }
-    if a.splash < 0.0 {
-        return Err("splash: the splash pot must be 0 or more chips".into());
-    }
+    theta_study::equity::check_table(&a.stacks, a.big_blind, a.small_blind, a.ante, a.splash)?;
     let mut setup =
         HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante)).with_compat(theta_preflop::compat::mode());
     setup.skip_sb = a.skip_sb;

@@ -203,10 +203,12 @@ impl EquityArgs {
         Ok(match self {
             EquityArgs::Icm { payouts, bounty } => {
                 check_payouts(&payouts)?;
+                check_bounty(&bounty, 0.0)?;
                 EquityModel::Icm { payouts, bounty: bounty.map(Into::into) }
             }
             EquityArgs::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => {
                 check_payouts(&payouts)?;
+                check_bounty(&bounty, other_bounty)?;
                 if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
                     return Err("other_stacks must be positive numbers".into());
                 }
@@ -221,6 +223,13 @@ impl EquityArgs {
                 if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
                     return Err("a satellite needs at least one seat and a positive seat_value".into());
                 }
+                if seats > 1_000_000 {
+                    return Err("a satellite has at most a million seats".into());
+                }
+                if extra.iter().any(|x| !x.is_finite() || *x < 0.0) {
+                    return Err("extra must be non-negative numbers".into());
+                }
+                check_bounty(&bounty, other_bounty)?;
                 if let Some(MilestoneArgs { target }) = milestone {
                     if !(target.is_finite() && target > 0.0) {
                         return Err("milestone.target must be a positive number of chips".into());
@@ -251,12 +260,18 @@ impl EquityArgs {
             EquityArgs::Fgs { payouts, depth, depth_3way, next_level, bounty, depth_rules } => {
                 check_payouts(&payouts)?;
                 let depth = fgs_depth(depth, depth_rules.as_deref(), players)?;
-                let next_level = next_level.map(|l| theta_preflop::fgs::NextLevel {
-                    at_depth: l.at_depth,
-                    big_blind: units(l.big_blind),
-                    small_blind: units(l.small_blind),
-                    ante: units(l.ante),
-                });
+                check_bounty(&bounty, 0.0)?;
+                let next_level = next_level
+                    .map(|l| {
+                        check_table(&[], l.big_blind, l.small_blind, l.ante, 0.0).map_err(|e| format!("next_level: {e}"))?;
+                        Ok::<_, String>(theta_preflop::fgs::NextLevel {
+                            at_depth: l.at_depth,
+                            big_blind: units(l.big_blind),
+                            small_blind: units(l.small_blind),
+                            ante: units(l.ante),
+                        })
+                    })
+                    .transpose()?;
                 EquityModel::Fgs { payouts, bounty: bounty.map(Into::into), depth, depth_3way, next_level }
             }
             EquityArgs::Continuation { payouts, players, steps, max_active } => {
@@ -336,6 +351,66 @@ impl From<BountyArgs> for Bounty {
 /// Chips to the engine's integer hundredths.
 pub fn units(chips: f64) -> i64 {
     (chips * 100.0).round() as i64
+}
+
+/// The largest amount of chips taken: ten stacks of it, in hundredths, stay whole numbers both as integers and as doubles.
+pub const MOST_CHIPS: f64 = 1e13;
+
+/// `chips` as an amount of a hand (0 or more): a number the engine can count, which hundredths of a chip can hold.
+pub fn amount(name: &str, chips: f64) -> Result<i64, String> {
+    if !chips.is_finite() || chips < 0.0 {
+        return Err(format!("{name} must be a finite number of chips, 0 or more"));
+    }
+    if chips >= MOST_CHIPS {
+        return Err(format!("{name}: {chips} chips are too many (below 1e13)"));
+    }
+    if chips > 0.0 && units(chips) == 0 {
+        return Err(format!("{name}: {chips} is less than a hundredth of a chip, the smallest amount; give amounts in chips"));
+    }
+    Ok(units(chips))
+}
+
+/// The amounts of a table before a hand is set up from them ([`amount`] of each): positive stacks and big blind, a small
+/// blind no larger than the big blind, at most ten players.
+pub fn check_table(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, splash: f64) -> Result<(), String> {
+    if stacks.len() > 10 {
+        return Err(format!("stacks: {} players are too many (2 to 10)", stacks.len()));
+    }
+    for (i, &s) in stacks.iter().enumerate() {
+        if amount(&format!("stacks[{i}]"), s)? == 0 {
+            return Err(format!("stacks[{i}] must be a positive number of chips"));
+        }
+    }
+    let (bb, sb) = (amount("big_blind", big_blind)?, amount("small_blind", small_blind)?);
+    if bb == 0 {
+        return Err("big_blind must be a positive number of chips".into());
+    }
+    if sb > bb {
+        return Err(format!("small_blind ({small_blind}) is larger than big_blind ({big_blind})"));
+    }
+    amount("ante", ante)?;
+    amount("splash", splash)?;
+    Ok(())
+}
+
+/// What an amount becomes when hundredths of a chip cannot hold it (0.125 big blinds given as 0.125 chips is played as
+/// 0.13); `None` when it is exact.
+pub fn rounded(chips: f64) -> Option<f64> {
+    let kept = units(chips) as f64 / 100.0;
+    ((kept - chips).abs() > 1e-9 * chips.abs().max(1.0)).then_some(kept)
+}
+
+fn check_bounty(bounty: &Option<BountyArgs>, other: f64) -> Result<(), String> {
+    let bad = |x: f64| !x.is_finite() || x < 0.0;
+    let wrong = match bounty {
+        None => false,
+        Some(BountyArgs::Knockout { amount }) => bad(*amount),
+        Some(BountyArgs::Progressive { bounties, .. }) => bounties.iter().any(|&b| bad(b)),
+    };
+    if wrong || bad(other) {
+        return Err("bounties must be non-negative numbers".into());
+    }
+    Ok(())
 }
 
 /// The JSON schema of the `equity` argument (`nash`'s, and `postflop_solve`'s through the postflop sessions).

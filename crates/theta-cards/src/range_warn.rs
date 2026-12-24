@@ -139,7 +139,7 @@ pub fn warnings(input: &str, compat: Compat) -> Vec<String> {
                 continue;
             }
             let mut scratch = [f32::NAN; NUM_CLASSES];
-            range::apply_token(&mut scratch, tok, *weight);
+            range::apply_token(&mut scratch, tok, *weight, compat);
             let touched: Vec<usize> = (0..NUM_CLASSES).filter(|&c| !scratch[c].is_nan()).collect();
             if touched.is_empty() {
                 out.push(unknown(tok, compat));
@@ -208,6 +208,10 @@ fn unknown(tok: &str, compat: Compat) -> String {
             format!("\"{tok}\" is ignored: a share of hands must be the whole text")
         };
     }
+    let cards: Vec<char> = tok.chars().take(4).collect();
+    if is_combo_token(tok) && cards[..2] == cards[2..] {
+        return format!("\"{tok}\" has the same card twice: it is ignored");
+    }
     if let Some((head, tail)) = tok.rsplit_once(':') {
         if !head.is_empty() && digits(tail) {
             return format!("the weight in \"{tok}\" must be between 0 and 1, written 0.x or 1: the token is ignored");
@@ -238,6 +242,19 @@ fn trim_float(x: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The same card twice is no hand (it was read as a combo of the pair, without a word); HRC's reading stays.
+    #[test]
+    fn the_same_card_twice() {
+        for text in ["AsAs", "AsAs:0.5", "AsAs@50", "KK, AsAs"] {
+            let aces = range::parse_range(text, Compat::Fixed).unwrap()[crate::hands::class_index("AA").unwrap()];
+            assert_eq!(aces, 0.0, "{text}");
+            let said = warnings(text, Compat::Fixed);
+            assert!(said.iter().any(|w| w.contains("same card twice")), "{text}: {said:?}");
+        }
+        assert!(range::parse_range("AsAs", Compat::Hrc).unwrap().iter().any(|&w| w > 0.0));
+        assert!(range::parse_range("AsAh", Compat::Fixed).unwrap().iter().any(|&w| w > 0.0));
+    }
 
     #[test]
     fn clean_ranges_say_nothing() {

@@ -598,12 +598,7 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
 
 /// The hand of `nash` arguments (amounts in chips become hundredths).
 pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
-    if a.stacks.iter().chain([&a.big_blind, &a.small_blind, &a.ante, &a.splash]).any(|x| !x.is_finite()) {
-        return Err("amounts must be finite numbers".into());
-    }
-    if a.splash < 0.0 {
-        return Err("splash: the splash pot must be 0 or more chips".into());
-    }
+    theta_study::equity::check_table(&a.stacks, a.big_blind, a.small_blind, a.ante, a.splash)?;
     if a.stacks.len() < 2 {
         return Err("Enter two or more stacks".into());
     }
