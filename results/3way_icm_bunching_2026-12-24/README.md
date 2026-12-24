@@ -119,5 +119,60 @@ secret-scan and path-scan pass; clippy for Apple silicon and for CubeCL adds no 
 
   None may print "skipped" or "no GPU here". `gpu3_pairs_bunching_matches_the_cpu`, `gpu3_pairs_bunching_solves_match_the_cpu` and `gpu3_pairs_planted_faults_are_caught` are the ones to look for.
 - **The whole operation with bunching on a GPU** (`the_operation_runs_tournament_payoffs_with_bunching_on_the_gpu`): software Vulkan fails the double-float check, so here it only confirmed the CPU fallback. The commands above run it.
-- Flops with bunching and a tournament payoff on the GPU; speed with bunching; 16-bit and low-memory solves with both.
-- The full workspace suite and CI. No machine was rented.
+- Public CI. No machine was rented. (Flops, 16 bits, low memory, speed and the workspace suite: the review below.)
+
+## Independent review (the same day, branch `theta-3way-icm-bunching-review`)
+
+**The kernels are right. Land this only together with `theta-3way-icm-baseline`:** with whole equities, bunching makes EVs and strategies wrong on the CPU and the GPU alike (next section).
+Software Vulkan in f32 unless said. `theta-bunching-default`'s later commits (ca68c95e) are merged in.
+
+### Whole equities with bunching are a little wrong, on both engines
+
+The marginal weights of the cards to come do not add up exactly to the weight before them (they leave out how the live hands block each other). A payoff net of a baseline hardly notices.
+A whole equity carries the missing share of everything the player owns: about $15 here, with a pot worth about $1. ICM, spots of `gpu_multiway_check`, the CPU's EVs with whole equities against net ones, % of the pot's worth, largest of three players:
+
+| | no bunching | 2 folded | 6 folded |
+|---|---|---|---|
+| river | 0.0001 | 0.0001 | 0.0001 |
+| turn | 0.0000 | 0.0080 | 0.035 |
+| turn, suits reduced | 0.0001 | 0.014 | 0.045 |
+| flop | 0.0001 | 0.097 | 0.53 |
+
+It reaches the strategies: the turn with 6 folded, 1,500 iterations with whole equities, reports a gain of 0.0015 %; the same strategies gain 0.024 % on net payoffs. It grows with the player's equity over the pot's worth.
+`theta-3way-icm-baseline` takes the equity off every terminal, and with it the fault.
+
+### Terminals against the folded hands dealt out
+
+`gpu_multiway_brute.rs`: every disjoint deal of the folded hands is counted, and each value summed over every triple of hands from the rules alone (own hand ranks, side pots, ICM). 1, 2, 3, 4 and 6 folded;
+ICM, progressive and fixed bounties, satellite, tournament ICM; rivers, a turn, a flop; side pots, ties, two players out at once; 827 live hands the folds leave no room for, 17 boards that cannot come.
+Worst 8.2e-7 of a terminal's largest value. Up to three folded the kernels read the engine's own weights, which this count checks too.
+
+- **Folds that hold a whole rank** (two players with AA) made every weight 0 / 0 and the solve an error ("gain is NaN"). ca68c95e fixes it; `cards_the_folded_players_must_hold_are_out_of_the_game` holds a 3-way turn and flop to it.
+
+### What the author had not checked
+
+- **Low memory, 16 bits, flops** (`gpu3_cubecl_pairs_bunching_steps_match_the_cpu`): one iteration from the CPU's state within 7.1e-5 of a decision's largest regret, two flops among them. A 16-bit game comes back as the f32 solve, rounded (1.54e-5).
+  Below a river a 16-bit step cannot be held to the CPU's, bunching or not: the CPU rounds between the players' turns.
+- **Speed**: on software Vulkan an iteration with bunching costs what one without does, within the spread of the runs (river, turn, flop). Not a GPU's number.
+- **Without bunching**: the same bits as 82733e9d on eight spots (4 iterations; rivers, turns, a flop; chip EV and tournament payoffs).
+- **At most 1,226 boards** come below a flop, so the 16 bits of the packed context hold; past 65,535 the solver refuses. `ptab` with the weights stays under 5 million floats, far inside 32 bits.
+- Fixed: under chip EV the weights were uploaded a second time for a kernel that never runs, and `bytes()` did not count the copy (up to 20 MB on a flop with full ranges).
+- **The whole workspace suite**, default features: 1,774 passed, 34 ignored, 1 failed only because the run was started with `nohup` (`a_signal_reaches_the_handler` sends itself the signal that ignores; it passes in a normal shell).
+
+### Planted faults
+
+Mine, in the CubeCL kernel, judged by the count above: 7 of 8 caught (a block one float short, another player's weights in two places, the own weight twice, a table offset, a weight left out, only 256 boards told apart).
+The last passed until the count started from a flop's last boards. Not caught: the zeroing tolerance left unscaled, which moves a value by under 2e-7 of the terminal's scale.
+
+### Trial merges
+
+- **`theta-merge-train-20261224` (6b9cdc1f), this branch, then `theta-3way-icm-baseline` (8bfbfdce):** conflicts as in the section above, and three more. `theta-postflop/src/bunching.rs`: keep both tests. `scripts/gpu-cloud/runpod.sh`: not judged here.
+  `needs_pairs` must match `Route::Semi { .. } | Route::Folded { .. } | Route::General`. `gpu_multiway_brute.rs`: compare with `x[trav] - g.ctx.add_back[trav]`, on a scale of at least `mass * whole * worth`.
+  With them the pair, bunching and twin tests, the count and the payoff tests pass; one fails, the low-memory twins in f32 (0.92 % against 0.71), as that branch says.
+- **Then `theta-3way-nodelocks`:** two traps git does not show.
+  - `multiway/solver.rs`, `both_own`: the locked hands' best response must go in there. Without it the gain of a player locked everywhere read $2.04 instead of $0.002.
+  - `lock_some` (`gpu_multiway_check.rs`) locks suit twins differently on a reduced tree; the baseline's `tie` then copies one over the other on the GPU, and "reduced turn" fails. Lock by hand class. (The operation turns suit reduction off with locks, so no call gets there.)
+- **ICM, six folded, a nodelock and reduced suits together** on that tree: steps within 7.5e-7 of the CPU's, after 100 iterations EVs 0.021 % of the pot apart and gains 0.007 %; without the lock the CPU's EVs move 4.2 %, with two folded instead of six 1.2 %.
+- The goldens were not recorded again.
+
+Metal: the shader as C++ passes (2.5e-7 in double-float, 4.3e-7 in f32). Not run: a Mac, an NVIDIA card, public CI.
