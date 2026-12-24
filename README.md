@@ -51,6 +51,36 @@ are in `target-native/release/` (a build tuned for your processor, used only whe
 `--portable` skips it) or `target/release/`; the summary names the folder. Without it, `cargo build --release` builds the
 CPU-only programs ([docs/PLATFORMS.md](docs/PLATFORMS.md), "Setup").
 
+## CPU and GPU: what still runs only on the CPU
+
+Every solve works on the CPU. With `device: gpu`, a solve the GPU cannot take runs on the CPU and says why; `gpu_only` refuses
+instead. The GPU means Metal on a Mac and CubeCL (NVIDIA CUDA, Vulkan, DX12) elsewhere. State of 2026-12-24:
+
+| Area | Only on the CPU | GPU version |
+|---|---|---|
+| **2 players to the flop** | Bunching with the default (`separable`) or `marginal` method; `exact` runs on the GPU | open |
+| | Exact bunching together with 16-bit storage | open |
+| | Dead-card rivers (optional, off by default) | built, in review |
+| | The faster averaging being tested, the other CFR variants, pruning, compact storage that keeps averages (`compact_avg`) | open |
+| | "Trust the read" solves; per-action incentives | open |
+| | Pio's own algorithms | CPU on purpose |
+| **3 players to the flop** | Nodelocks and timed unlocks | built, passed on NVIDIA; Metal check left |
+| | ICM and bounty payoffs; bunching | open |
+| | Predictive CFR variants and MCCFR | open |
+| **4 players to the flop** | Everything | open |
+| **Preflop** | Monte Carlo engine | built, review findings being fixed |
+| | FGS | open |
+| | The bunching effect in the enumerated engine | built, not merged |
+| | The enumerated engine off a Mac (Linux, Windows); on a Mac only its three-way showdown work runs on the GPU | open |
+| | HRC mode | CPU on purpose |
+| **Preflop with solved flops** | Raked flops, 3-way flops and the leaf nets themselves | open |
+| **Play** | All of Theta's own solving during a hand | open |
+| **CPU and GPU on one solve** (`device: both`) | Everything off a Mac; on a Mac nodelocks, bunching, 16-bit storage and `compact_avg` | open |
+| **Flop reports** | Reports against a player model are not shared between CPU and GPU (`both`), though nodelocked solves run on the GPU | open |
+
+Reading a finished solve (EV, EQ, EQR, WHY, blockers) is CPU work and quick. `auto` takes the GPU only where `theta tune`
+measured it faster, so a GPU version does not always mean a faster solve. Details: [docs/PLATFORMS.md](docs/PLATFORMS.md).
+
 ## Quick start
 
     theta icm --stacks 5000,3000,2000 --payouts 50,30,20                 # ICM equity of three stacks
