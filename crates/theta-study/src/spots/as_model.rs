@@ -160,6 +160,15 @@ pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -
     }
     let r = run(&a)?.json;
     let mut out = json!({"model": r["model"]});
+    // The answer to the model: where it ran, how far it got, and why it is a CPU walk or a solve.
+    let run = &r["run"];
+    out["solved_again"] = json!({"device": run["device"], "iterations": run["iterations"], "exploitability_pct": r["results"]["exploitability_pct"],
+                                 "exact_best_response": run["exact_best_response"]});
+    out["solved_again"]["note"] = if run["exact_best_response"] == true {
+        json!("the model fixes every decision of its player: the answer is one walk on the CPU, no iterations")
+    } else {
+        run["device_note"].clone()
+    };
     // The settled-root check of the solve again, when the spot has it on (crate::settle; the reports do).
     if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
         out["settled"] = st["settled"].clone();

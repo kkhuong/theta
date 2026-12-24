@@ -881,9 +881,9 @@ pub fn report_schema() -> Value {
             "why": {"type": "boolean", "default": false, "description": "Also explain the bets (postflop_why) at OOP's first decision and IP's after a check on every flop, and add them up by kind of hand (made hand or draw) over the flops (why.oop, why.ip_after_check): each kind's share, how often it bets and what the bet gains per betting combo (value, bluff, denial, draw and the costs). A flop where the player checks or bets under 5 % is left out (its split would be guesses). Adds a split per flop (seconds on a small tree)."},
             "threads": {"type": "integer", "description": "Threads for each solve (0 = all)."},
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "both"], "default": "auto",
-                       "description": "Where the flops are solved. cpu: every flop on the CPU. gpu: every flop on the GPU (postflop_solve's device gpu, one at a time). both: a GPU worker takes whole flops beside the CPU worker (the CPU worker gets the other cores; each worker's memory limit leaves room for the other's tree); where it cannot run (no GPU, a villain_model, one flop, trees that do not fit twice, storage other than f32), the CPU worker alone, with the reason. auto (or THETA_BATCH_DEVICE): both where theta tune measured it faster for flop reports, else the CPU worker alone (each flop's own device auto as postflop_solve's). run_device says what ran and why; each row's device which device solved that flop."},
+                       "description": "Where the flops are solved. cpu: every flop on the CPU. gpu: every flop on the GPU (postflop_solve's device gpu, one at a time). both: a GPU worker takes whole flops beside the CPU worker (the CPU worker gets the other cores; each worker's memory limit leaves room for the other's tree); where it cannot run (no GPU, a villain_model trusted below 1, one flop, trees that do not fit twice, storage other than f32), the CPU worker alone, with the reason. auto (or THETA_BATCH_DEVICE): both where theta tune measured it faster for flop reports (not with a villain_model: not measured), else the CPU worker alone (each flop's own device auto as postflop_solve's). run_device says what ran and why; each row's device which device solved that flop."},
             "villain_model": {"type": "object", "additionalProperties": false, "required": ["model"],
-                              "description": "Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout.",
+                              "description": "Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout, and solved_again where that second solve ran (device, iterations, exploitability_pct; exact_best_response: the model fixes every decision, so the answer is one CPU walk).",
                               "properties": {"model": {"type": ["string", "object"], "description": "A model name or profile."},
                                              "player": {"type": "string", "enum": ["oop", "ip"], "default": "ip", "description": "Who plays as the model."},
                                              "aggressor": {"type": "string", "enum": ["oop", "ip", "none"], "default": "none", "description": "The preflop raiser."},
@@ -1162,9 +1162,14 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let max_it = spot["max_iterations"].as_f64().unwrap_or(300.0).max(1.0);
         let acc = spot["accuracy"].as_f64().unwrap_or(1.5);
         let elapsed0 = started.elapsed().as_secs_f64();
-        let inner = Control {
+        let model = a.villain_model.as_ref().filter(|v| !v.is_null());
+        let with_model = model.is_some();
+        // The control of the flop's solve (`again` false) and of the solve against the model after it: on the GPU
+        // worker's thread nothing else carries the report's cancel. With a model each counts as half of the flop.
+        let inner = |again: bool| Control {
             cancel: cancel.clone(),
             progress: progress.clone().map(|p| {
+                let (flop_s, rows_p, done_p) = (flop_s.clone(), rows_p.clone(), done_p.clone());
                 let f: control::ProgressFn = Arc::new(move |v: &Value| {
                     let it = v["iterations"].as_f64().unwrap_or(0.0);
                     let ex = v["exploitability_pct"].as_f64().unwrap_or(f64::NAN);
@@ -1172,10 +1177,13 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     if ex.is_finite() && ex > 0.0 && acc > 0.0 {
                         frac = frac.max((1.0 - (ex / acc).log10().max(0.0) / 2.0).clamp(0.0, 1.0) * 0.9);
                     }
+                    if with_model {
+                        frac = (frac + again as u8 as f64) / 2.0;
+                    }
                     let done = done_p.load(Ordering::Relaxed) as f64 + frac;
                     let el = elapsed0.max(started.elapsed().as_secs_f64());
                     let left = if done > 0.05 { el / done * (n as f64 - done) } else { f64::NAN };
-                    p(&json!({"status": format!("flop {}/{} {}{}", k + 1, n, flop_s, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
+                    p(&json!({"status": format!("flop {}/{} {}{}{}", k + 1, n, flop_s, if again { " vs the model" } else { "" }, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
                               "done_flops": done_p.load(Ordering::Relaxed), "flops": n, "elapsed_s": round(el, 1), "remaining_s": round(left, 0),
                               "exploitability_pct": v["exploitability_pct"], "partial": in_order(&rows_p.lock().unwrap())}));
                 });
@@ -1187,7 +1195,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let handle = format!("study-report-{}-{k}", REPORT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
         let flop_started = std::time::Instant::now();
         let args = worker_args(solve_args(flop, &handle), on_gpu);
-        let r = control::under(inner, || if on_gpu { crate::spots::with_required_device(|| crate::spots::solve(&args)) } else { crate::spots::solve(&args) });
+        // The GPU worker's solves are on the GPU or refused: a refusal, or a GPU that fails midway, hands the flop to the
+        // CPU worker (which solves it from the start) rather than solving it here on the GPU worker's few threads.
+        let r = control::under(inner(false), || if on_gpu { crate::spots::with_required_device(|| crate::spots::solve(&args)) } else { crate::spots::solve(&args) });
         let r = match r {
             Ok(o) => o.json,
             Err(e) => {
@@ -1200,10 +1210,16 @@ pub fn report(args: &Value) -> Result<Output, String> {
             return Ok(None);
         }
         // Against a player model: lock it on, solve again, read the new root.
-        let r = match a.villain_model.as_ref().filter(|v| !v.is_null()) {
+        let r = match model {
             Some(vm) => {
-                let applied = crate::spots::as_model::for_report(&handle, vm, acc, max_it as u64)
+                let again = || crate::spots::as_model::for_report(&handle, vm, acc, max_it as u64);
+                let applied = control::under(inner(true), || if on_gpu { crate::spots::with_required_device(again) } else { again() })
                     .and_then(|m| crate::spots::node(&json!({"handle": handle, "line": ""})).map(|n| (m, n.json)));
+                // Stopped during the solve against the model: a half-solved answer is no row.
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = crate::spots::close(&json!({"handle": handle}));
+                    return Ok(None);
+                }
                 match applied {
                     Ok((m, root)) => {
                         let mut r = r;
@@ -1381,6 +1397,10 @@ fn in_order(rows: &[(usize, Value)]) -> Vec<Value> {
     v.into_iter().map(|(_, r)| r.clone()).collect()
 }
 
+/// Copies of a tree's lock list alive at once while a GPU run is set up: the list built on the host and its buffer
+/// (Metal), and with CubeCL the kernel's table and that table as bytes too.
+const GPU_LOCK_LISTS: u64 = if cfg!(all(feature = "gpu", target_os = "macos")) { 2 } else { 4 };
+
 /// How a report's flops are solved ([`batch_plan`]).
 struct BatchPlan {
     /// A GPU worker beside the CPU worker.
@@ -1392,12 +1412,26 @@ struct BatchPlan {
     report: Value,
 }
 
+/// Why a report against the player model `vm` is not shared between the workers (None: it is). The GPU kernels run
+/// nodelocked solves (results/gpu_parity_2026-12-21), so only what they do not run, or what auto has no measurement
+/// for, is refused. A model that fixes every decision of its player is shared too: the flop's own solve is the GPU's,
+/// the answer after it one walk on the CPU (whether a model does so is known only once the tree is built).
+fn model_refusal(vm: &Value, requested: &str) -> Option<String> {
+    if let Some(t) = vm.get("trust").and_then(Value::as_f64).filter(|t| *t < 1.0) {
+        return Some(format!("the villain_model is trusted {:.0}%: a partly trusted read is solved on the CPU (no GPU kernel runs that game)", t * 100.0));
+    }
+    // theta tune measures batch.device on a plain report.
+    (requested == "auto-both").then(|| "not for reports with a villain_model, whose nodelocked solves are not measured (device both shares them)".into())
+}
+
 /// The device of a report (`device`): cpu, gpu, both or auto (else `THETA_BATCH_DEVICE`, else the tuning file's
 /// `batch.device` for flops, else the CPU worker alone). Both runs a GPU worker beside the CPU worker, each taking
 /// whole flops (postflop_solve with device gpu, required: a flop the GPU cannot take goes back to the CPU worker):
-/// - only where it can: a GPU here, no villain_model (its locked re-solves stay on the CPU worker), two flops or more, four cores or
-///   more, and the first flop's estimate in f32 storage with both trees (the CPU's, and the GPU's full tree at 1.5x)
-///   inside 90 % of the memory limit;
+/// - only where it can: a GPU here (Metal, or CubeCL off macOS), two flops or more, four cores or more, and the first
+///   flop's estimate in f32 storage with both trees (the CPU's, and the GPU's full tree at 1.5x) inside 90 % of the
+///   memory limit;
+/// - with a villain_model ([`model_refusal`] says which are not shared) both solves of a flop run on its worker's device, and the memory
+///   counts the model's locks and the GPU's copies of them;
 /// - cores: the GPU worker's solve gets `THETA_BATCH_GPU_THREADS` (default 2: its host thread and its
 ///   exploitability checks), the CPU worker the rest;
 /// - memory: each worker's memory_mb is the limit less the other's tree.
@@ -1445,8 +1479,9 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     if let Some(why) = crate::spots::gpu_unready_reason() {
         return refuse(why);
     }
-    if a.villain_model.as_ref().is_some_and(|v| !v.is_null()) {
-        return refuse("a villain_model locks every flop, and locked solves run on the CPU".into());
+    let model = a.villain_model.as_ref().filter(|v| !v.is_null());
+    if let Some(why) = model.and_then(|vm| model_refusal(vm, &requested)) {
+        return refuse(why);
     }
     if flops.len() < 2 {
         return refuse("one flop: nothing to share".into());
@@ -1464,8 +1499,21 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     if est["storage"] != "f32" || est["low_memory"] == true {
         return refuse(format!("the flops need storage {} (the GPU worker runs f32 trees)", est["storage"].as_str().unwrap_or("?")));
     }
-    let cpu_need = est["memory_bytes"].as_f64().unwrap_or(f64::INFINITY);
-    let gpu_need = est["memory_bytes_full_tree"].as_f64().unwrap_or(f64::INFINITY) * 1.5;
+    let full = est["memory_bytes_full_tree"].as_f64().unwrap_or(f64::INFINITY);
+    let mut cpu_need = est["memory_bytes"].as_f64().unwrap_or(f64::INFINITY);
+    let mut gpu_need = full * 1.5;
+    // Against a model: its locks in each worker's game, and the solve again's own GPU buffers (the first solve's are
+    // released before) with the lock list. The locks are kept on the nodes, which can build a reduced tree in full.
+    let mut locks_mb = Value::Null;
+    if let Some(vm) = model {
+        let player = crate::models::postflop::player_index(vm.get("player").and_then(Value::as_str).unwrap_or("ip"))?;
+        e.as_object_mut().map(|m| m.remove("estimate_only"));
+        let locks = crate::spots::model_lock_bytes(&e, player)?;
+        let gpu_locks = (locks.game + GPU_LOCK_LISTS * locks.gpu_list) as f64;
+        cpu_need = full + locks.game as f64;
+        gpu_need += gpu_locks;
+        locks_mb = json!({"cpu": (locks.game as f64 / 1e6).ceil(), "gpu": (gpu_locks / 1e6).ceil()});
+    }
     let limit = est["memory_limit"].as_f64().unwrap_or(f64::INFINITY);
     let b = match theta_runtime::workers::split_budget(all, gpu_threads, limit, cpu_need, gpu_need) {
         Ok(b) => b,
@@ -1473,6 +1521,10 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     };
     let (cpu_threads, gpu_threads) = (b.cpu_threads, b.gpu_threads);
     let mb = |x: f64| (x / 1e6).floor();
+    let mut memory = json!({"cpu_tree_mb": mb(cpu_need), "gpu_tree_mb": mb(gpu_need), "limit_mb": mb(limit)});
+    if !locks_mb.is_null() {
+        memory["model_locks_mb"] = locks_mb;
+    }
     Ok(BatchPlan {
         gpu_worker: true,
         cpu: json!({"threads": cpu_threads, "memory_mb": b.cpu_mb}),
@@ -1480,7 +1532,7 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
         report: json!({"requested": a.device.clone().unwrap_or_else(|| "auto".into()), "source": source, "used": "both", "why": Value::Null,
                        "workers": {"cpu": {"threads": cpu_threads, "memory_mb": b.cpu_mb},
                                    "gpu": {"threads": gpu_threads, "memory_mb": b.gpu_mb}},
-                       "memory": {"cpu_tree_mb": mb(cpu_need), "gpu_tree_mb": mb(gpu_need), "limit_mb": mb(limit)}}),
+                       "memory": memory}),
     })
 }
 
@@ -1663,6 +1715,18 @@ mod tests {
         assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0)["verdict"], "close");
         assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0)["verdict"], "best");
         assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0)["verdict"], "ok");
+    }
+
+    /// A report against a model is shared under device both, but not for a partly trusted read, and never by auto.
+    #[test]
+    fn which_model_reports_are_shared() {
+        let why = |vm: Value, requested: &str| model_refusal(&vm, requested);
+        assert_eq!(why(json!({"model": "station"}), "both"), None);
+        assert_eq!(why(json!({"model": "station", "trust": 1}), "both"), None);
+        let partly = why(json!({"model": "station", "trust": 0.6}), "both").unwrap();
+        assert!(partly.contains("trusted 60%") && partly.contains("solved on the CPU"), "{partly}");
+        assert!(why(json!({"model": "station", "trust": 0}), "auto-both").unwrap().contains("trusted 0%"));
+        assert!(why(json!({"model": "station"}), "auto-both").unwrap().contains("not measured"));
     }
 
     /// IP gets a sized raise against a lead only where its flop raises have none; sized raises are kept.

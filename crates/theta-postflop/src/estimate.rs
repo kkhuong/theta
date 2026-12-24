@@ -319,6 +319,26 @@ pub fn gpu_working_bytes(c: &TreeCount, hands: [usize; 2], board_cards: usize) -
     4 * c.entries + 4 * maxh * c.nodes() + 4 * (hands[0] + hands[1]) as u64 * rows + 64 * c.nodes() + layouts * (28 * (hands[0] + hands[1]) as u64 + 432 + 16)
 }
 
+/// Bytes a player model on every decision of `player` adds to the f32 tree `c` (`Game::lock_player_with`), an upper bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelLockBytes {
+    /// In the game: each locked decision's rows (4 per entry), its mask (1 per hand) and the allocations around them.
+    pub game: u64,
+    /// One copy of the GPU's lock list (`subtree_plan::lock_entry`: a flag per hand and the rows, 4 each).
+    pub gpu_list: u64,
+}
+
+/// [`ModelLockBytes`] of `player` (0 OOP, 1 IP). The river's decisions are counted for that player exactly
+/// (`TreeCount::river_acts`); before the river, where the count does not split the players, every decision is taken as
+/// his. A decision has two actions or more, so its hands are at most half its entries.
+pub fn model_lock_bytes(c: &TreeCount, hands: [usize; 2], player: usize) -> ModelLockBytes {
+    let entries = c.street_entries[0] + c.street_entries[1] + c.river_acts[player] * hands[player] as u64;
+    let decisions: u64 = c.action.iter().sum();
+    // The node's extra (`tree::NodeExtra`) and three heap blocks (it, the rows, the mask), 32 bytes of slack each.
+    let around = (std::mem::size_of::<crate::tree::NodeExtra>() + 3 * 32) as u64;
+    ModelLockBytes { game: 4 * entries + entries.div_ceil(2) + around * decisions, gpu_list: 4 * (entries + entries.div_ceil(2)) }
+}
+
 /// Physical memory in bytes, or `None` where the OS does not say: `theta_runtime::sysinfo::total_memory` (Linux
 /// `MemTotal` capped by the container's cgroup limit, macOS `hw.memsize`, FreeBSD `hw.physmem`, Windows
 /// `GlobalMemoryStatusEx`). Until 2026-12-18 this had its own copy: Linux without the cgroup limit, macOS through a
@@ -332,6 +352,44 @@ mod tests {
     use super::*;
     use crate::cards::parse_board;
     use crate::tree::{Node, StreetSizes};
+
+    /// `model_lock_bytes` bounds what a model on every decision of a player really holds, and by less than 1.5x on a
+    /// flop (its river decisions, nearly all of the tree, are counted exactly).
+    #[test]
+    fn model_lock_bytes_bound_the_locks() {
+        fn held(n: &Node, hands: [usize; 2]) -> (u64, u64) {
+            let add = |a: (u64, u64), b: (u64, u64)| (a.0 + b.0, a.1 + b.1);
+            match n {
+                Node::Action(a) => {
+                    let own = a.strategy_lock().map_or((0, 0), |l| {
+                        let list = crate::subtree_plan::lock_entry(a, hands[a.player]).unwrap();
+                        ((4 * l.strategy.len() + l.mask.len() + std::mem::size_of::<crate::tree::NodeExtra>()) as u64, 4 * list.len() as u64)
+                    });
+                    a.children.iter().fold(own, |s, c| add(s, held(c, hands)))
+                }
+                Node::Chance(c) => c.children().iter().fold((0, 0), |s, c| add(s, held(c, hands))),
+                _ => (0, 0),
+            }
+        }
+        for board in ["Kh7d2c", "Kh7d2c5s"] {
+            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
+            cfg.sizes.iter_mut().flatten().for_each(|s| *s = StreetSizes { bet: vec![75.0], raise: vec![100.0], ..Default::default() });
+            // Uneven ranges: each player's own hands count.
+            let (o, i) = (Range::parse("AA,KK,AK,QJs").unwrap(), Range::parse("TT+,AQ+,KQ,JTs,T9s").unwrap());
+            let est = estimate(&cfg, [&o, &i], 1, 1.0).unwrap();
+            for player in 0..2 {
+                let mut g = crate::Game::new(cfg.clone(), [&o, &i]).unwrap();
+                let locks = g.lock_player_with(player, &|_| false, &|_, avg, _| (Some(avg.to_vec()), ())).unwrap();
+                assert!(!locks.locked.is_empty());
+                let (game, list) = held(&g.root, est.hands);
+                let b = model_lock_bytes(&est.count, est.hands, player);
+                assert!(b.game >= game && b.gpu_list >= list, "{board} {player}: {b:?} for {game} and {list}");
+                if board.len() == 6 {
+                    assert!(2 * b.gpu_list <= 3 * list, "{board} {player}: {b:?} for {list}");
+                }
+            }
+        }
+    }
 
     /// The built tree's counts, its node metadata as laid out in the node arena (so the count's
     /// `meta_bytes`, which sizes the arena, is checked exact too; the shared action lists are outside it).
