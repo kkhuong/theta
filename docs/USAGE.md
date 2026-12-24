@@ -1136,8 +1136,9 @@ theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr
 a `"device": "gpu"` solve with any other falls back to the CPU with `run.device_note`). The solver is DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
 measured across river, turn and flop spots when deep targets count; 2-way solves that start on the turn average with t^4 (since 2026-12-24: about 9 % less time
 over 551 turns), and `run.cfr_variant` then says `dcfr-g4`. Flops (reports too, whose trees start on the flop), rivers, 3-way solves and Play's own turn re-solves keep t^2.
-The average can get worse again for a while late in a solve, below about 0.5 % of the pot; with t^4 more often (13 of 96 turns against 6 with t^2) and by more. A solve that stops at its `accuracy` is not affected (it stops at a
-measured strategy). For a turn run to a fixed number of iterations (`accuracy: 0`) or far past its target, `"cfr_variant": "dcfr"` is the steadier choice; the reported exploitability is always that of the strategy returned.
+At the same number of iterations t^4 is usually the more accurate as well (126 of 128 turns after 200 iterations). Under either weight the average can get worse again for a while late in a solve, below about 0.5 % of the pot: with t^4 on more turns
+(13 of 96, against 6) and by more (the largest from 0.10 to 0.96 % of the pot). A solve that reaches its `accuracy` stops at a strategy it has just measured; one that ends at `max_iterations`, at `time_limit` or by a cancel can stop inside such a rise. The reported
+exploitability is always that of the strategy returned.
 `dcfr-g3` / `dcfr-g4` (also
 `postflop_solve_multiway`'s `algorithm`) weight the average strategy by t^3 / t^4 instead of t^2
 (`results/averaging_weight_fast_2026-12-24`); a solve continued or loaded under another weight starts its averages again, or

@@ -138,7 +138,22 @@ Game values move by at most 0.06 % of the pot, strategies on the played lines by
 Raised by the coordinating session while this review was open; measured on branch `theta-late-jumps` (first report, 2026-12-24 08:55 UTC, not reviewed here). 128 turns, 32 boards of eight types, 12 to 97 bb behind, chip EV:
 
 - **To a target, on the solver's own checks and with every jump counted**, t^4 needs 0.90 / 0.88 / 0.93 / 0.95 times t^2's iterations at 0.5 / 0.3 / 0.1 / 0.05 % (geometric means) and is over 10 % slower on 1 / 0 / 1 / 1 of 128. The rule this default was chosen by holds there too.
-- **Without a target** t^4 is worse: late jumps on 13 of 96 new turns against 6 with t^2 (all 6 among the 13, p = 0.016), and larger ones (0.10 to 0.96 % of the pot at most, against 0.11 to 0.63 %).
+- **At the same iteration**, recomputed here from that study's raw traces (`same_iteration.py`), t^4 is the more accurate on most turns:
+
+| Iterations | Turns where both still run | t^4 lower | Median, t^4 / t^2 | Worst |
+|---|---|---|---|---|
+| 100 | 128 | 128 | 0.82 | 0.97 |
+| 200 | 128 | 126 | 0.84 | 1.13 |
+| 300 | 127 | 122 | 0.87 | 1.52 |
+| 400 | 113 | 100 | 0.90 | 1.51 |
+| 600 | 86 | 75 | 0.92 | 1.12 |
+| 1,000 | 41 | 28 | 0.95 | 1.44 |
+
+  Traces end at 0.02 % of the pot. Of the 44,435 common stops from 100 on, t^4 is clearly worse (1.25x and 0.02 % of the pot) at 398, on 14 turns, and t^2 at 5,735, on 96 turns.
+- **It has more late jumps**: on 13 of 96 new turns against 6 with t^2 (all 6 among the 13, p = 0.016); the largest rises from 0.10 to 0.96 % of the pot, against 0.11 to 0.63 %. A jump is measured against the solve's own best, which is lower with t^4: that is how both can hold.
+- A solve that reaches its target stops at a measured strategy; the iteration cap, `time_limit` or a cancel can stop inside a jump under either weight, and the number reported is then the one there.
+
+**Corrected 2026-12-24 10:30 UTC.** Commits a840c24cb to 8581b0392 said that t^2 is the better choice for a fixed number of iterations. That was read off the jump counts and is wrong; the second reader (session_01NocKKJxbhXN96JfuPmsdCs, reading 8581b0392) found it.
 
 Our own 551 and 278 turns keep only the first check at or below each target, so they can neither show nor rule out such rises. "On the solver's own checks" above assumed none after the first crossing; the study's figures, which do count them, agree with it.
 README, USAGE and the paper now say both. Whether the default goes in with this known is the decision READY waits for.

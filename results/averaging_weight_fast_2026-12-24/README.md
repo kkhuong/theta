@@ -25,8 +25,8 @@ realistic spots are over 10 % slower at 0.3 % or 0.1 % of the pot.
 - **At equal exploitability the answer is as good**, usually a little closer to the reference, with exceptions on polar and narrow rivers.
 - **What a solve does with it.** The counts here come from checks 5 iterations apart; a solve checks every 10 iterations at most, later every 50. On that grid the turns save 7.8 / 8.5 % of
   the time at 0.3 / 0.1 %, 1.1 / 1.6 % of them are over 10 % slower, and 59 / 51 % stop at the same check as with t^2.
-- **Past the target t^4 is the less steady one** (`late_jumps_2026-12-24`, first report): the average rose again late on 13 of 96 turns with t^4 against 6 with t^2, by up to 0.10 to 0.96 % of the pot. Stopping at a target, with every jump counted, t^4 still needs 0.88 / 0.93
-  times the iterations at 0.3 / 0.1 % (128 turns). So the default suits solves with a target; for a fixed iteration count take `dcfr`.
+- **At the same iteration t^4 is usually ahead, but it jumps more often** (raw traces of `late_jumps_2026-12-24`, 128 turns; `same_iteration.py`): lower exploitability on 128 of 128 turns after 100 iterations, 126 after 200, 122 of 127 after 300, 75 of 86 after 600. Late in a solve the average can
+  get worse again: on 13 of 96 turns with t^4 against 6 with t^2, the largest a rise from 0.10 to 0.96 % of the pot. To a target, with every jump counted, t^4 needs 0.88 / 0.93 times the iterations at 0.3 / 0.1 %.
 - **Iterations saved are time saved**: an iteration costs the same under every weight.
 
 ## Where it is worse
