@@ -757,7 +757,8 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
         for (uint i = lid; i < un.size; i += TG) {
             GNode x = c.tab[c.s0 + i];
             TN[i] = x;
-            if ((x.kp & 15u) >= FOLD) CF[i] = coefs[x.aux * 2 + c.t];
+            // (A leaf of an upper walk: `aux` is its ordinal, not a coefficient's index.)
+            if ((x.kp & 15u) >= FOLD && !(c.top && (x.kp & 0x1000u))) CF[i] = coefs[x.aux * 2 + c.t];
         }
     }
     c.lh = c.top ? 0 : ulay[tg % NUNITS];

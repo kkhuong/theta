@@ -14,12 +14,16 @@ struct Built {
     lens: bounds::Lens,
 }
 
-fn built(mut g: Game, units: Option<usize>, tg: usize) -> Built {
+fn built(g: Game, units: Option<usize>, tg: usize) -> Built {
+    built_with(g, units, None, tg)
+}
+
+fn built_with(mut g: Game, units: Option<usize>, tier: Option<(usize, usize)>, tg: usize) -> Built {
     // As `with_variant`: a suit-isomorphic tree stays reduced except with bunching or 16-bit rows.
     let keep_reduced = g.bunching().is_none() && !g.is_compressed();
     let li = subtree_plan::prepare_full(&mut g, true, true, keep_reduced, true).unwrap();
     let order = subtree_plan::preorder(&g);
-    let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li, Some(128), None, 0).unwrap();
+    let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li, Some(128), tier, 0).unwrap();
     let hpt = plan.maxh.div_ceil(tg);
     let shape = shape_of(&plan, bun.is_some(), tg, hpt, 2, false, 0, false, false, 0, false);
     let fp8 = if shape.r16 { plan.fp16_len } else { plan.fp8_len.div_ceil(2) }.max(1);
@@ -134,7 +138,17 @@ fn every_plan_the_solver_builds_passes() {
 
 /// `f` breaks one index of a passing plan; the check must refuse it.
 fn refused(what: &str, make: &dyn Fn() -> Game, f: &dyn Fn(&mut Built) -> bool) {
-    let mut b = built(make(), Some(6), 256);
+    breaks(what, built(make(), Some(6), 256), f);
+}
+
+/// The same with the smallest units and tiers of upper walks.
+fn refused_tiers(what: &str, make: &dyn Fn() -> Game, f: &dyn Fn(&mut Built) -> bool) {
+    let b = built_with(make(), None, Some((1, 2)), 256);
+    assert!(b.plan.passes.len() > 1, "{what}: no tiers");
+    breaks(what, b, f);
+}
+
+fn breaks(what: &str, mut b: Built, f: &dyn Fn(&mut Built) -> bool) {
     b.check().unwrap_or_else(|e| panic!("{what}: the unbroken plan: {e}"));
     assert!(f(&mut b), "{what}: nothing to break in this plan");
     let e = b.check().expect_err(&format!("{what}: a broken plan passed"));
@@ -215,13 +229,35 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
         b.plan.topt[v + 2].vslot += 1;
         true
     });
-    refused("an upper walk past its table", &turn, &|b| {
+    refused_tiers("an upper walk past its table", &turn, &|b| {
         let n = b.plan.topt.len() as u32;
         b.plan.tops.iter_mut().for_each(|t| *t = n);
         true
     });
-    refused("a last pass that is not the root's walk alone", &turn, &|b| {
+    refused_tiers("a last pass that is not the root's walk alone", &turn, &|b| {
         b.plan.passes.pop();
+        true
+    });
+    // What `flat` needs beyond `visit` (its arrays are indexed by the level, and it opens a node before it counts its children).
+    refused_tiers("a chance node without children", &turn, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == subtree_plan::CHANCE) else { return false };
+        b.plan.nodes[v].kp &= 0xFFFF;
+        true
+    });
+    refused("a depth that hides a level", &turn, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == SHOW) else { return false };
+        b.plan.nodes[v].de -= 1;
+        true
+    });
+    refused_tiers("an upper walk's depth that is not its node's", &turn, &|b| {
+        let Some(&t) = b.plan.tops.iter().find(|&&t| b.plan.topt[t as usize].de & 0xFFFF != 0) else { return false };
+        let at = t as usize..(t + b.plan.topt[t as usize].size) as usize;
+        b.plan.topt[at].iter_mut().for_each(|g| g.de += 1);
+        true
+    });
+    refused_tiers("an upper walk that starts at a leaf", &turn, &|b| {
+        let t = b.plan.tops[0] as usize;
+        b.plan.topt[t].kp |= UNIT_ROOT;
         true
     });
     refused("too few levels (a subtree would be worth 0)", &turn, &|b| {

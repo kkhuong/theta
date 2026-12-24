@@ -1308,6 +1308,9 @@ use crate::gpu_cubecl::CubeBuf as Buf;
 use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3};
 use crate::multiway::solver::Game;
 
+/// Every index of the kernels in range, before the first launch (CUDA).
+mod bounds;
+
 /// Terminal tables in flight are capped at this many bytes (`slots`), as on Metal.
 const SCRATCH_BYTES: usize = 256 << 20;
 /// The largest grid dimension every runtime takes (CUDA's y and z, WebGPU's every dimension).
@@ -1544,6 +1547,11 @@ impl GpuMultiwayCubecl {
         let maxn = p.n.iter().map(|&x| x as usize).max().unwrap_or(1).max(1);
         let mut regrets = vec![0f32; len];
         let mut sums = vec![0f32; if p.sums { len } else { 0 }];
+        // CubeCL's CUDA runtime checks no index (0.11.4): a plan with one out of range is refused before any launch.
+        if client.name().starts_with("cuda") || cfg!(debug_assertions) {
+            let own = bounds::Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots: slots as usize, tab: slots as usize * table_floats, row: maxn, regrets: len, ssum: sums.len() };
+            bounds::check(&p, &own)?;
+        }
         plan::gather_state(game, &p, &mut regrets, &mut sums);
         let mut reach = vec![0f32; p.reach_len as usize];
         for q in 0..3 {

@@ -81,6 +81,10 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
     if s.r8 && s.r16 {
         return fail("8-bit and 16-bit rows in one tree".into());
     }
+    // The last iterate's update writes f32 or 8-bit rows only (`close`): a 16-bit row's entries would be read as f32 places.
+    if s.li && s.r16 {
+        return fail("16-bit rows in the last-iterate mode".into());
+    }
     // A 16-bit tree: the kernel reads every decision as a 16-bit row (`keep_of`), so every decision must be one.
     if s.r16 && plan.act_r8.iter().any(|&i| i == u32::MAX) {
         return fail("a 16-bit tree with a decision that is not a 16-bit row".into());
@@ -127,11 +131,19 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
                     if kind == ACTION {
                         decision(plan, s, g, na, n, lens).map_err(|e| format!("the subtree kernel's bounds: {}: {e}", at()))?;
                     }
+                    // `flat` opens a node before it asks for its children, and keeps each level's state in arrays indexed by
+                    // the depth below the start: a node has children, and each is one level below it.
+                    if na == 0 {
+                        return fail(format!("{}: no children", at()));
+                    }
                     let end = v + g.size as usize;
                     let mut ch = v + 1;
                     for _ in 0..na {
                         if ch >= end.min(t.len()) || t[ch].size == 0 {
                             return fail(format!("{}: a child at {ch} outside its subtree (end {end}, table {})", at(), t.len()));
+                        }
+                        if t[ch].de & 0xFFFF != (g.de & 0xFFFF) + 1 {
+                            return fail(format!("{}: depth {}, its child at {ch} {}", at(), g.de & 0xFFFF, t[ch].de & 0xFFFF));
                         }
                         ch += t[ch].size as usize;
                     }
@@ -164,8 +176,13 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
     let nodes = &plan.nodes;
     if !plan.single {
         let top = &plan.topt;
-        if plan.tops.is_empty() || plan.passes.iter().any(|&(a, b)| a >= b || b as usize > plan.tops.len()) || plan.passes.last().is_none_or(|p| p.1 - p.0 != 1) {
+        // The passes run every upper walk once, in order; the last is the tree's root alone.
+        let end = plan.passes.iter().try_fold(0, |at, &(a, b)| (a == at && b > a).then_some(b));
+        if plan.tops.is_empty() || end != Some(plan.tops.len() as u32) || plan.passes.last().is_none_or(|p| p.1 - p.0 != 1) {
             return fail(format!("{} upper walks in passes {:?}", plan.tops.len(), plan.passes));
+        }
+        if plan.tops.last().is_none_or(|&t| top.get(t as usize).is_none_or(|g| g.de & 0xFFFF != 0)) {
+            return fail("the last upper walk is not the tree's root".into());
         }
         for &t in &plan.tops {
             let t = t as usize;
@@ -175,9 +192,14 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
             if rel_depth(top, t) >= s.levels {
                 return fail(format!("the upper walk at {t} is {} levels deep, the kernel walks {}", rel_depth(top, t) + 1, s.levels));
             }
-            // A walk below the root reads the reaches along its path, as a unit does (checked below).
-            if top[t].de & 0xFFFF != 0 && top[t].parent as usize >= nodes.len() {
-                return fail(format!("the upper walk at {t}: node {} of {}", top[t].parent, nodes.len()));
+            // The kernel opens the root whatever its leaf bit says, but the loop above skipped a leaf's children.
+            if top[t].kp & UNIT_ROOT != 0 {
+                return fail(format!("the upper walk at {t} starts at a leaf"));
+            }
+            // A walk below the root reads the reaches along its path, as a unit does (checked below): the path's length is
+            // this record's depth, its nodes the whole tree's from the node named here.
+            if top[t].de & 0xFFFF != 0 && nodes.get(top[t].parent as usize).is_none_or(|g| g.de & 0xFFFF != top[t].de & 0xFFFF) {
+                return fail(format!("the upper walk at {t}, depth {}: node {} of {}", top[t].de & 0xFFFF, top[t].parent, nodes.len()));
             }
         }
     }
