@@ -34,7 +34,7 @@ fs.writeFileSync('gen_main.tex', rows(one))
 let macros = stats(one, 'A')
 if (three.length) {
   fs.writeFileSync('gen_boards.tex', rows(three))
-  macros += stats(three, 'B')
+  macros += stats(three, 'B') + stats([...one, ...three], 'C')
 }
 fs.writeFileSync('gen_macros.tex', macros)
 const avg = (j, m) => mean(loss(j, 'separable', m))
