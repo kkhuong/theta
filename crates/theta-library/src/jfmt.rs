@@ -9,10 +9,25 @@
 /// (`{:.N e}` with enough digits). Where the exact value lies midway between
 /// two shortest forms that both read back as the number, Java takes the one
 /// with the even last digit and Rust the upper one.
-fn shortest_digits(shortest: &str, exact: &str, reads_back: impl Fn(&str) -> bool) -> (Vec<u8>, i32) {
+fn shortest_digits(
+    shortest: &str,
+    exact: &str,
+    reads_back: impl Fn(&str) -> bool,
+) -> (Vec<u8>, i32) {
     let (mantissa, exp) = shortest.split_once('e').expect("exponent");
-    let mut d: Vec<u8> = mantissa.bytes().filter(|b| b.is_ascii_digit()).map(|b| b - b'0').collect();
-    let all: Vec<u8> = exact.split_once('e').expect("exponent").0.bytes().filter(|b| b.is_ascii_digit()).map(|b| b - b'0').collect();
+    let mut d: Vec<u8> = mantissa
+        .bytes()
+        .filter(|b| b.is_ascii_digit())
+        .map(|b| b - b'0')
+        .collect();
+    let all: Vec<u8> = exact
+        .split_once('e')
+        .expect("exponent")
+        .0
+        .bytes()
+        .filter(|b| b.is_ascii_digit())
+        .map(|b| b - b'0')
+        .collect();
     let n = d.len();
     let midway = all.len() > n && all[n] == 5 && all[n + 1..].iter().all(|&b| b == 0);
     if midway && d[n - 1] % 2 == 1 && d[..n] != all[..n] {
@@ -26,7 +41,9 @@ fn shortest_digits(shortest: &str, exact: &str, reads_back: impl Fn(&str) -> boo
 }
 
 fn digits(x: f64) -> (Vec<u8>, i32) {
-    shortest_digits(&format!("{:e}", x), &format!("{:.780e}", x), |s| s.parse::<f64>() == Ok(x))
+    shortest_digits(&format!("{:e}", x), &format!("{:.780e}", x), |s| {
+        s.parse::<f64>() == Ok(x)
+    })
 }
 
 /// `Double.toString`: the shortest digits that identify the value, written
@@ -59,7 +76,9 @@ pub fn float_to_string(x: f32) -> String {
         return format!("{sign}0.0");
     }
     let a = x.abs();
-    let (d, exp) = shortest_digits(&format!("{:e}", a), &format!("{:.120e}", a), |s| s.parse::<f32>() == Ok(a));
+    let (d, exp) = shortest_digits(&format!("{:e}", a), &format!("{:.120e}", a), |s| {
+        s.parse::<f32>() == Ok(a)
+    });
     layout(sign, &d, exp)
 }
 
@@ -68,17 +87,21 @@ fn layout(sign: &str, d: &[u8], exp: i32) -> String {
     if (-2..=7).contains(&exp) {
         // 0.001 <= |x| < 10^7
         if exp <= 0 {
-            format!("{sign}0.{}{}", "0".repeat((-exp) as usize), text(&d))
+            format!("{sign}0.{}{}", "0".repeat((-exp) as usize), text(d))
         } else {
             let e = exp as usize;
             if d.len() <= e {
-                format!("{sign}{}{}.0", text(&d), "0".repeat(e - d.len()))
+                format!("{sign}{}{}.0", text(d), "0".repeat(e - d.len()))
             } else {
                 format!("{sign}{}.{}", text(&d[..e]), text(&d[e..]))
             }
         }
     } else {
-        let frac = if d.len() > 1 { text(&d[1..]) } else { "0".into() };
+        let frac = if d.len() > 1 {
+            text(&d[1..])
+        } else {
+            "0".into()
+        };
         format!("{sign}{}.{}E{}", d[0], frac, exp - 1)
     }
 }
@@ -102,7 +125,11 @@ pub fn fixed(x: f64, prec: usize, plus: bool) -> String {
     if x.is_infinite() {
         return format!("{sign}Infinity");
     }
-    let (mut d, mut exp) = if x == 0.0 { (vec![0], 1) } else { digits(x.abs()) };
+    let (mut d, mut exp) = if x == 0.0 {
+        (vec![0], 1)
+    } else {
+        digits(x.abs())
+    };
     // Keep `exp + prec` digits, rounding half up on the next one.
     let keep = exp + prec as i32;
     if keep < 0 {
@@ -139,7 +166,11 @@ pub fn fixed(x: f64, prec: usize, plus: bool) -> String {
     }
     for i in 0..prec {
         let at = exp + i as i32;
-        let digit = if at < 0 { 0 } else { d.get(at as usize).copied().unwrap_or(0) };
+        let digit = if at < 0 {
+            0
+        } else {
+            d.get(at as usize).copied().unwrap_or(0)
+        };
         frac.push((digit + b'0') as char);
     }
     if prec == 0 {
@@ -200,7 +231,11 @@ impl DecimalFormat {
             let (d, exp) = digits(x.abs());
             d == [5] && -exp == self.max_frac as i32
         };
-        let mut body = format!("{:.*}", self.max_frac, if lone_five { 0.0 } else { x.abs() });
+        let mut body = format!(
+            "{:.*}",
+            self.max_frac,
+            if lone_five { 0.0 } else { x.abs() }
+        );
         if self.max_frac > 0 {
             let dot = body.find('.').expect("fraction");
             while body.len() - dot - 1 > self.min_frac && body.ends_with('0') {
@@ -227,7 +262,9 @@ pub fn gson_string(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\u{c}' => out.push_str("\\f"),
-            '<' | '>' | '&' | '=' | '\'' | '\u{2028}' | '\u{2029}' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            '<' | '>' | '&' | '=' | '\'' | '\u{2028}' | '\u{2029}' => {
+                out.push_str(&format!("\\u{:04x}", c as u32))
+            }
             c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
@@ -318,6 +355,8 @@ mod tests {
     use super::*;
 
     #[test]
+    // The literal is the exact midpoint between two eight-digit forms, which is the case under test.
+    #[allow(clippy::excessive_precision)]
     fn doubles() {
         assert_eq!(double_to_string(60.0), "60.0");
         assert_eq!(double_to_string(37.04), "37.04");

@@ -5,6 +5,7 @@
 //! Variants (all with alternating updates and the strategy sum weighted by the player's own
 //! reach, like `Game::iterate`):
 //! - `Dcfr`: Brown & Sandholm 2019, alpha 1.5, beta 0 (negative regrets x 0.5), gamma 2. Default.
+//! - `DcfrG3`, `DcfrG4`: `Dcfr` with gamma 3 / 4 (results/averaging_weight_2026-12-23).
 //! - `DcfrPf`: postflop-solver's schedule: DCFR alpha 1.5, beta 0, gamma 3, with the strategy
 //!   sum restarted at iterations 1, 4, 16, 64, ... (counted from 0, as postflop-solver does).
 //! - `Linear`: linear CFR (DCFR alpha 1, beta 1, gamma 1).
@@ -66,11 +67,75 @@ pub fn split_below() -> usize {
     SPLIT_BELOW.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether the CPU walks take river subtrees (and 3-way turns) in phases, their terminals in SIMD lanes (`river.rs`,
+/// `multiway/river.rs`), when nothing says otherwise. Off on arm64, where it has not been timed: NEON holds two f64 per
+/// register against AVX2's four, and an earlier form lost 15 % on an M3 (results/cpu_speed_2026-12-23). The node-by-node
+/// walk gives the same bits.
+pub const PHASES_DEFAULT: bool = cfg!(not(target_arch = "aarch64"));
+
+/// 0 off, 1 on, 255 not set yet (read `THETA_RIVER_PHASES`: `phases_from_env`).
+static PHASES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+
+/// `THETA_RIVER_PHASES`'s value: `1` / `on` / `true` or `0` / `off` / `false`; anything else, or unset, is
+/// [`PHASES_DEFAULT`].
+pub fn phases_from_env(v: Option<&str>) -> bool {
+    match v.map(str::trim) {
+        Some("1") | Some("on") | Some("true") => true,
+        Some("0") | Some("off") | Some("false") => false,
+        _ => PHASES_DEFAULT,
+    }
+}
+
+/// Whether the CPU walks take river subtrees in phases ([`PHASES_DEFAULT`], `THETA_RIVER_PHASES`, [`set_phases`]).
+/// Answer-neutral.
+#[inline]
+pub fn phases() -> bool {
+    match PHASES.load(std::sync::atomic::Ordering::Relaxed) {
+        255 => {
+            let on = phases_from_env(std::env::var("THETA_RIVER_PHASES").ok().as_deref());
+            // `set_phases` on another thread meanwhile stands.
+            use std::sync::atomic::Ordering::Relaxed;
+            PHASES.compare_exchange(255, on as u8, Relaxed, Relaxed).map_or_else(|set| set == 1, |_| on)
+        }
+        m => m == 1,
+    }
+}
+
+/// Turn the phases on or off for the process.
+pub fn set_phases(on: bool) {
+    PHASES.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Most action rows (a decision has one per action) of a subtree walked in phases; a larger one goes node by node until its
+/// children fit. A walk's scratch holds 2 to 4 f32 per row and hand of the player (reach and value; the traverser's
+/// strategy and, in 16 bits, its decoded regrets): at 1,000 hands at most about 4 MB per thread. Without a bound a large
+/// river menu took several times its tree's memory (1,220 decisions in 16 bits: 35 MB against 9), and left the
+/// processor's caches (results/cpu_speed_2026-12-23/REVIEW.md).
+pub const PHASE_ROWS: usize = 256;
+
+static PHASE_ROWS_NOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(PHASE_ROWS);
+
+/// The bound in force ([`PHASE_ROWS`]).
+#[inline]
+pub(crate) fn phase_rows() -> usize {
+    PHASE_ROWS_NOW.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Another bound for the process: the tests cut small trees into parts with it. Answer-neutral.
+#[doc(hidden)]
+pub fn set_phase_rows(rows: usize) {
+    PHASE_ROWS_NOW.store(rows, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The regret / averaging rule of the fast kernel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CfrVariant {
     #[default]
     Dcfr,
+    /// `Dcfr` with averaging weights `t^3` / `t^4` in place of `t^2` (results/averaging_weight_2026-12-23; the idea of
+    /// raising it on heads-up flops and turns: GTOpen 1.66.1, re-implemented).
+    DcfrG3,
+    DcfrG4,
     DcfrPf,
     Linear,
     DcfrPlus,
@@ -94,8 +159,10 @@ pub(crate) enum Si {
 }
 
 impl CfrVariant {
-    pub const ALL: [CfrVariant; 12] = [
+    pub const ALL: [CfrVariant; 14] = [
         CfrVariant::Dcfr,
+        CfrVariant::DcfrG3,
+        CfrVariant::DcfrG4,
         CfrVariant::DcfrPf,
         CfrVariant::Linear,
         CfrVariant::DcfrPlus,
@@ -113,6 +180,8 @@ impl CfrVariant {
     pub fn name(self) -> &'static str {
         match self {
             CfrVariant::Dcfr => "dcfr",
+            CfrVariant::DcfrG3 => "dcfr-g3",
+            CfrVariant::DcfrG4 => "dcfr-g4",
             CfrVariant::DcfrPf => "dcfr-pf",
             CfrVariant::Linear => "linear",
             CfrVariant::DcfrPlus => "dcfr+",
@@ -127,7 +196,7 @@ impl CfrVariant {
         }
     }
 
-    /// Parse a name (`dcfr`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`; `_plus` for `+`
+    /// Parse a name (`dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`; `_plus` for `+`
     /// and `_` for `-` also accepted).
     pub fn parse(s: &str) -> Result<CfrVariant, String> {
         let k = s.trim().to_ascii_lowercase().replace("_plus", "+").replace('_', "-");
@@ -153,6 +222,11 @@ impl CfrVariant {
                 | CfrVariant::IroPrmPlus
                 | CfrVariant::IregPrmPlus
         )
+    }
+
+    /// Whether the variant keeps every regret at or above 0 (what a last-iterate solve needs: `low_memory`, compact).
+    pub fn clips_regrets(self) -> bool {
+        self.step(2).clip
     }
 
     /// Whether the variant has only a last iterate (no strategy sums: `IregPrmPlus`).
@@ -194,6 +268,8 @@ impl CfrVariant {
         let base = Step { pos: 1.0, neg: 0.0, strat: 1.0, clip: false, predictive: false, hat: 1.0, pred: 1.0, inst: 1.0, adaptive: None };
         match self {
             CfrVariant::Dcfr => Step { pos: alpha(1.5), neg: dcfr_neg, strat: gamma(2), ..base },
+            CfrVariant::DcfrG3 => Step { pos: alpha(1.5), neg: dcfr_neg, strat: gamma(3), ..base },
+            CfrVariant::DcfrG4 => Step { pos: alpha(1.5), neg: dcfr_neg, strat: gamma(4), ..base },
             CfrVariant::DcfrPf => {
                 // postflop-solver counts from 0: its iteration `it = t - 1`.
                 let it = t as u32 - 1;
@@ -367,6 +443,25 @@ mod tests {
         assert_eq!(CfrVariant::parse("PCFR_PLUS").unwrap(), CfrVariant::PcfrPlus);
         assert_eq!(CfrVariant::parse("dcfr_pf").unwrap(), CfrVariant::DcfrPf);
         assert!(CfrVariant::parse("vanilla").is_err());
+    }
+
+    #[test]
+    fn only_the_dcfr_family_and_linear_keep_negative_regrets() {
+        let negative: Vec<&str> = CfrVariant::ALL.iter().filter(|v| !v.clips_regrets()).map(|v| v.name()).collect();
+        assert_eq!(negative, ["dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear"]);
+    }
+
+    /// The averaging exponent changes the strategy sums' discount and nothing else.
+    #[test]
+    fn heavier_averages_change_only_the_strategy_discount() {
+        for t in 1..200 {
+            let d = CfrVariant::Dcfr.step(t);
+            for (v, g) in [(CfrVariant::DcfrG3, 3), (CfrVariant::DcfrG4, 4)] {
+                let s = v.step(t);
+                assert_eq!(format!("{:?}", Step { strat: d.strat, ..s }), format!("{d:?}"));
+                assert!((s.strat as f64 - ((t - 1) as f64 / t as f64).powi(g)).abs() < 1e-7);
+            }
+        }
     }
 
     #[test]

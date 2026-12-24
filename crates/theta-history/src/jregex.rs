@@ -50,7 +50,8 @@ impl Pattern {
     /// all patterns are constants of this crate, and a test compiles them all.
     pub fn new(java: &str, flags: u32) -> Pattern {
         let body = translate(java, flags).unwrap_or_else(|e| panic!("pattern {java:?}: {e}"));
-        let compile = |s: String| Regex::new(&s).unwrap_or_else(|e| panic!("pattern {java:?} as {s:?}: {e}"));
+        let compile =
+            |s: String| Regex::new(&s).unwrap_or_else(|e| panic!("pattern {java:?} as {s:?}: {e}"));
         Pattern {
             search: compile(body.clone()),
             prefix: compile(format!(r"\A(?:{body})")),
@@ -59,12 +60,22 @@ impl Pattern {
     }
 
     pub fn matcher<'p, 't>(&'p self, text: &'t str) -> Matcher<'p, 't> {
-        Matcher { pattern: self, text, from: 0, to: text.len(), first: None, last: 0, groups: Vec::new() }
+        Matcher {
+            pattern: self,
+            text,
+            from: 0,
+            to: text.len(),
+            first: None,
+            last: 0,
+            groups: Vec::new(),
+        }
     }
 
     /// `text.replaceAll(pattern, replacement)` for a replacement without group references.
     pub fn replace_all(&self, text: &str, replacement: &str) -> String {
-        self.search.replace_all(text, regex::NoExpand(replacement)).into_owned()
+        self.search
+            .replace_all(text, regex::NoExpand(replacement))
+            .into_owned()
     }
 
     /// `matcher(text).find()`.
@@ -161,7 +172,9 @@ fn translate(java: &str, flags: u32) -> Result<String, String> {
                     match c {
                         ']' if !items.is_empty() => break,
                         '[' => return Err("nested character classes are not supported".into()),
-                        '&' if chars.get(i) == Some(&'&') => return Err("class intersections are not supported".into()),
+                        '&' if chars.get(i) == Some(&'&') => {
+                            return Err("class intersections are not supported".into())
+                        }
                         '\\' => {
                             let (text, single) = class_escape(&chars, &mut i)?;
                             items.push((text, single, false));
@@ -251,7 +264,8 @@ impl<'p, 't> Matcher<'p, 't> {
         match caps {
             Some(c) => {
                 for g in c.iter() {
-                    self.groups.push(g.map(|m| (m.start() + self.from, m.end() + self.from)));
+                    self.groups
+                        .push(g.map(|m| (m.start() + self.from, m.end() + self.from)));
                 }
                 let (s, e) = self.groups[0].unwrap();
                 self.first = Some(s);
@@ -279,7 +293,10 @@ impl<'p, 't> Matcher<'p, 't> {
             self.groups.clear();
             return false;
         }
-        let caps = self.pattern.search.captures_at(&self.text[self.from..self.to], next - self.from);
+        let caps = self
+            .pattern
+            .search
+            .captures_at(&self.text[self.from..self.to], next - self.from);
         self.record(caps)
     }
 
@@ -307,7 +324,11 @@ impl<'p, 't> Matcher<'p, 't> {
 
     /// `Matcher.group(i)`, `None` for a group that did not take part (Java's `null`).
     pub fn group(&self, i: usize) -> Option<&'t str> {
-        self.groups.get(i).copied().flatten().map(|(s, e)| &self.text[s..e])
+        self.groups
+            .get(i)
+            .copied()
+            .flatten()
+            .map(|(s, e)| &self.text[s..e])
     }
 
     /// `Matcher.start()` of the last match.
@@ -389,7 +410,10 @@ mod tests {
         let p = Pattern::new(r"(a|ab)(c|bcd)(d*)", 0);
         let mut m = p.matcher("abcd");
         assert!(m.find());
-        assert_eq!((m.group(1), m.group(2), m.group(3)), (Some("a"), Some("bcd"), Some("")));
+        assert_eq!(
+            (m.group(1), m.group(2), m.group(3)),
+            (Some("a"), Some("bcd"), Some(""))
+        );
     }
 
     #[test]

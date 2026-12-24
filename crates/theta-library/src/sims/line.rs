@@ -18,12 +18,19 @@ pub fn seat_names(players: usize) -> Vec<&'static str> {
 /// The seat (index in action order) of a name of an n-handed table: the owner's names, and GTO Wizard's
 /// (UTG, UTG+1, UTG+2: its names counted from the first seat) as the packs store them.
 pub fn seat_of(name: &str, players: usize) -> Option<usize> {
-    let name = name.trim().to_ascii_uppercase().replace("UTG1", "UTG+1").replace("UTG2", "UTG+2");
+    let name = name
+        .trim()
+        .to_ascii_uppercase()
+        .replace("UTG1", "UTG+1")
+        .replace("UTG2", "UTG+2");
     if let Some(i) = seat_names(players).iter().position(|s| *s == name) {
         return Some(i);
     }
     const GTOW: [(usize, &[&str]); 8] = [
-        (9, &["UTG", "UTG+1", "UTG+2", "LJ", "HJ", "CO", "BTN", "SB", "BB"]),
+        (
+            9,
+            &["UTG", "UTG+1", "UTG+2", "LJ", "HJ", "CO", "BTN", "SB", "BB"],
+        ),
         (8, &["UTG", "UTG+1", "LJ", "HJ", "CO", "BTN", "SB", "BB"]),
         (7, &["UTG", "LJ", "HJ", "CO", "BTN", "SB", "BB"]),
         (6, &["UTG", "HJ", "CO", "BTN", "SB", "BB"]),
@@ -32,7 +39,9 @@ pub fn seat_of(name: &str, players: usize) -> Option<usize> {
         (3, &["BTN", "SB", "BB"]),
         (2, &["SB", "BB"]),
     ];
-    GTOW.iter().find(|(n, _)| *n == players).and_then(|(_, names)| names.iter().position(|s| *s == name))
+    GTOW.iter()
+        .find(|(n, _)| *n == players)
+        .and_then(|(_, names)| names.iter().position(|s| *s == name))
 }
 
 /// One action of a line.
@@ -55,9 +64,12 @@ pub fn parse(line: &str) -> Result<Vec<Act>, String> {
             "F" => Ok(Act::Fold),
             "C" => Ok(Act::Call),
             "X" => Ok(Act::Check),
-            _ if t.starts_with('R') => {
-                t[1..].parse::<f64>().ok().filter(|x| x.is_finite() && *x > 0.0).map(Act::Raise).ok_or(format!("line {line:?}: bad raise {t:?}"))
-            }
+            _ if t.starts_with('R') => t[1..]
+                .parse::<f64>()
+                .ok()
+                .filter(|x| x.is_finite() && *x > 0.0)
+                .map(Act::Raise)
+                .ok_or(format!("line {line:?}: bad raise {t:?}")),
             _ => Err(format!("line {line:?}: unknown action {t:?}")),
         })
         .collect()
@@ -81,7 +93,9 @@ pub fn walk(acts: &[Act], players: usize, depth: f64) -> Result<Walk, String> {
     let mut seat = 0usize;
     let mut steps = Vec::with_capacity(acts.len());
     let next = |from: usize, folded: &[bool], allin: &[bool]| -> Option<usize> {
-        (0..players).map(|k| (from + k) % players).find(|&s| !folded[s] && !allin[s])
+        (0..players)
+            .map(|k| (from + k) % players)
+            .find(|&s| !folded[s] && !allin[s])
     };
     for &act in acts {
         let s = next(seat, &folded, &allin).ok_or("the line goes on after everybody acted")?;
@@ -94,7 +108,11 @@ pub fn walk(acts: &[Act], players: usize, depth: f64) -> Result<Walk, String> {
         seat = (s + 1) % players;
     }
     let live = (0..players).filter(|&s| !folded[s]).count();
-    let to_act = if live < 2 { None } else { next(seat, &folded, &allin) };
+    let to_act = if live < 2 {
+        None
+    } else {
+        next(seat, &folded, &allin)
+    };
     Ok(Walk { steps, to_act })
 }
 
@@ -124,7 +142,17 @@ impl Kind {
         }
     }
     pub fn from_id(id: &str) -> Option<Kind> {
-        [Kind::Open, Kind::VsLimp, Kind::VsOpen, Kind::Vs3bet, Kind::Vs4bet, Kind::Vs5bet, Kind::Multiway].into_iter().find(|k| k.id() == id)
+        [
+            Kind::Open,
+            Kind::VsLimp,
+            Kind::VsOpen,
+            Kind::Vs3bet,
+            Kind::Vs4bet,
+            Kind::Vs5bet,
+            Kind::Multiway,
+        ]
+        .into_iter()
+        .find(|k| k.id() == id)
     }
     pub fn label(self) -> &'static str {
         match self {
@@ -182,7 +210,11 @@ pub fn name(acts: &[Act], players: usize, depth: f64, hero: usize) -> Result<Spo
                     1 => "open".to_string(),
                     n => format!("{}-bet", n + 1),
                 };
-                words.push(if x >= depth - 1.0 { format!("{who} {what} all-in {}", bb(x)) } else { format!("{who} {what} to {}", bb(x)) });
+                words.push(if x >= depth - 1.0 {
+                    format!("{who} {what} all-in {}", bb(x))
+                } else {
+                    format!("{who} {what} to {}", bb(x))
+                });
                 last_raiser = Some(s);
             }
         }
@@ -204,10 +236,16 @@ pub fn name(acts: &[Act], players: usize, depth: f64, hero: usize) -> Result<Spo
             _ => Kind::Vs5bet,
         }
     };
-    let villain = others.first().map(|&s| seat(s)).or_else(|| last_raiser.filter(|&s| s != hero).map(seat));
+    let villain = others
+        .first()
+        .map(|&s| seat(s))
+        .or_else(|| last_raiser.filter(|&s| s != hero).map(seat));
     let title = match (kind, voluntary.first()) {
         (Kind::Open, _) => format!("{hero_name} open"),
-        (Kind::VsLimp, _) => format!("{hero_name} vs {} limp", villain.clone().unwrap_or_default()),
+        (Kind::VsLimp, _) => format!(
+            "{hero_name} vs {} limp",
+            villain.clone().unwrap_or_default()
+        ),
         (_, Some(&first)) if first != hero => {
             let mut t = format!("{} vs {hero_name}", seat(first));
             if raises >= 2 {
@@ -216,12 +254,25 @@ pub fn name(acts: &[Act], players: usize, depth: f64, hero: usize) -> Result<Spo
             t
         }
         (_, _) => {
-            let other = last_raiser.filter(|&s| s != hero).map(seat).unwrap_or_default();
+            let other = last_raiser
+                .filter(|&s| s != hero)
+                .map(seat)
+                .unwrap_or_default();
             format!("{hero_name} vs {other} {}-bet", raises + 1)
         }
     };
-    let sub = if words.is_empty() { format!("{hero_name} first in") } else { words.join(", ") };
-    Ok(SpotName { title, sub, hero: hero_name, villain, kind })
+    let sub = if words.is_empty() {
+        format!("{hero_name} first in")
+    } else {
+        words.join(", ")
+    };
+    Ok(SpotName {
+        title,
+        sub,
+        hero: hero_name,
+        villain,
+        kind,
+    })
 }
 
 #[cfg(test)]
@@ -236,7 +287,10 @@ mod tests {
 
     #[test]
     fn seats_are_the_last_n_of_owners_names() {
-        assert_eq!(seat_names(8), ["U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"]);
+        assert_eq!(
+            seat_names(8),
+            ["U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"]
+        );
         assert_eq!(seat_names(6), ["LJ", "HJ", "CO", "BTN", "SB", "BB"]);
         assert_eq!(seat_names(2), ["SB", "BB"]);
         assert_eq!(seat_of("UTG+1", 8), Some(1));
@@ -248,12 +302,25 @@ mod tests {
     #[test]
     fn names_of_the_usual_spots() {
         let s = named("F-F-F-F-F", 8, 25.0);
-        assert_eq!((s.title.as_str(), s.sub.as_str(), s.kind), ("BTN open", "BTN first in", Kind::Open));
+        assert_eq!(
+            (s.title.as_str(), s.sub.as_str(), s.kind),
+            ("BTN open", "BTN first in", Kind::Open)
+        );
         let s = named("F-F-F-F-F-R2-F", 8, 25.0);
-        assert_eq!((s.title.as_str(), s.sub.as_str(), s.kind), ("BTN vs BB", "BTN open to 2bb", Kind::VsOpen));
+        assert_eq!(
+            (s.title.as_str(), s.sub.as_str(), s.kind),
+            ("BTN vs BB", "BTN open to 2bb", Kind::VsOpen)
+        );
         assert_eq!(s.villain.as_deref(), Some("BTN"));
         let s = named("F-F-F-R2-F-R5-F-F", 8, 25.0);
-        assert_eq!((s.title.as_str(), s.sub.as_str(), s.kind), ("HJ vs BTN 3-bet", "HJ open to 2bb, BTN 3-bet to 5bb", Kind::Vs3bet));
+        assert_eq!(
+            (s.title.as_str(), s.sub.as_str(), s.kind),
+            (
+                "HJ vs BTN 3-bet",
+                "HJ open to 2bb, BTN 3-bet to 5bb",
+                Kind::Vs3bet
+            )
+        );
         assert_eq!(s.hero, "HJ");
         let s = named("F-F-F-F-F-F-C", 8, 25.0);
         assert_eq!((s.title.as_str(), s.kind), ("BB vs SB limp", Kind::VsLimp));

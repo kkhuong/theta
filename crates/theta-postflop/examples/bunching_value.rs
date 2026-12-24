@@ -59,34 +59,210 @@ fn find_spot(name: &str) -> Spot {
         return s.clone();
     }
     let (kind, board) = name.split_once('_').expect("unknown spot");
-    assert!(board.len() == 6 && parse_board(board).is_ok(), "{name}: not a flop");
-    let like = SPOTS.iter().find(|s| s.name == format!("{kind}_Kh7d2c")).expect("unknown spot: srp_BOARD or 3bp_BOARD");
+    assert!(
+        board.len() == 6 && parse_board(board).is_ok(),
+        "{name}: not a flop"
+    );
+    let like = SPOTS
+        .iter()
+        .find(|s| s.name == format!("{kind}_Kh7d2c"))
+        .expect("unknown spot: srp_BOARD or 3bp_BOARD");
     let name: &'static str = Box::leak(name.to_string().into_boxed_str());
-    Spot { name, board: name.split_once('_').unwrap().1, ..like.clone() }
+    Spot {
+        name,
+        board: name.split_once('_').unwrap().1,
+        ..like.clone()
+    }
 }
 
 const SPOTS: &[Spot] = &[
-    Spot { name: "srp_Kh7d2c", about: "SRP BTN (2.5bb) vs BB, 100bb, 8-max, no ante", board: "Kh7d2c", pot_bb: 5.5, stack_bb: 97.5, oop: BB_VS_BTN, ip: BTN_OPEN, seats: ["BTN", "BB"], depth: 100.0 },
-    Spot { name: "srp_6s5s4d", about: "SRP BTN (2.5bb) vs BB, 100bb, 8-max, no ante", board: "6s5s4d", pot_bb: 5.5, stack_bb: 97.5, oop: BB_VS_BTN, ip: BTN_OPEN, seats: ["BTN", "BB"], depth: 100.0 },
-    Spot { name: "srp_8d8c3h", about: "SRP BTN (2.5bb) vs BB, 100bb, 8-max, no ante", board: "8d8c3h", pot_bb: 5.5, stack_bb: 97.5, oop: BB_VS_BTN, ip: BTN_OPEN, seats: ["BTN", "BB"], depth: 100.0 },
-    Spot { name: "3bp_Kh7d2c", about: "3-bet pot BB (3-bets to 11bb) vs BTN call, 100bb, 8-max, no ante", board: "Kh7d2c", pot_bb: 22.5, stack_bb: 89.0, oop: BB_3BET_VS_BTN, ip: BTN_CALL_3BET, seats: ["BTN", "BB"], depth: 100.0 },
+    Spot {
+        name: "srp_Kh7d2c",
+        about: "SRP BTN (2.5bb) vs BB, 100bb, 8-max, no ante",
+        board: "Kh7d2c",
+        pot_bb: 5.5,
+        stack_bb: 97.5,
+        oop: BB_VS_BTN,
+        ip: BTN_OPEN,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "srp_6s5s4d",
+        about: "SRP BTN (2.5bb) vs BB, 100bb, 8-max, no ante",
+        board: "6s5s4d",
+        pot_bb: 5.5,
+        stack_bb: 97.5,
+        oop: BB_VS_BTN,
+        ip: BTN_OPEN,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "srp_8d8c3h",
+        about: "SRP BTN (2.5bb) vs BB, 100bb, 8-max, no ante",
+        board: "8d8c3h",
+        pot_bb: 5.5,
+        stack_bb: 97.5,
+        oop: BB_VS_BTN,
+        ip: BTN_OPEN,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "3bp_Kh7d2c",
+        about: "3-bet pot BB (3-bets to 11bb) vs BTN call, 100bb, 8-max, no ante",
+        board: "Kh7d2c",
+        pot_bb: 22.5,
+        stack_bb: 89.0,
+        oop: BB_3BET_VS_BTN,
+        ip: BTN_CALL_3BET,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
     // More spots (2026-12-23, `methods`): textures, positions, depth. Ranges marked (own) are written for this study.
-    Spot { name: "srp_Ah8d3c", about: "SRP BTN vs BB, 100bb", board: "Ah8d3c", pot_bb: 5.5, stack_bb: 97.5, oop: BB_VS_BTN, ip: BTN_OPEN, seats: ["BTN", "BB"], depth: 100.0 },
-    Spot { name: "srp_QsJs7d", about: "SRP BTN vs BB, 100bb", board: "QsJs7d", pot_bb: 5.5, stack_bb: 97.5, oop: BB_VS_BTN, ip: BTN_OPEN, seats: ["BTN", "BB"], depth: 100.0 },
-    Spot { name: "srp_Tc9d8h", about: "SRP BTN vs BB, 100bb", board: "Tc9d8h", pot_bb: 5.5, stack_bb: 97.5, oop: BB_VS_BTN, ip: BTN_OPEN, seats: ["BTN", "BB"], depth: 100.0 },
-    Spot { name: "srp_Kc8c4c", about: "SRP BTN vs BB, 100bb", board: "Kc8c4c", pot_bb: 5.5, stack_bb: 97.5, oop: BB_VS_BTN, ip: BTN_OPEN, seats: ["BTN", "BB"], depth: 100.0 },
-    Spot { name: "srp_5h4d2c", about: "SRP BTN vs BB, 100bb", board: "5h4d2c", pot_bb: 5.5, stack_bb: 97.5, oop: BB_VS_BTN, ip: BTN_OPEN, seats: ["BTN", "BB"], depth: 100.0 },
-    Spot { name: "co_bb_Jh8d5c", about: "SRP CO (2.5bb) vs BB (the BTN defence range), 100bb", board: "Jh8d5c", pot_bb: 5.5, stack_bb: 97.5, oop: BB_VS_BTN, ip: CO_OPEN, seats: ["CO", "BB"], depth: 100.0 },
-    Spot { name: "u8_bb_Qh7d3c", about: "SRP U8 (2.5bb) vs BB (own ranges), 100bb", board: "Qh7d3c", pot_bb: 5.5, stack_bb: 97.5, oop: BB_VS_U8, ip: U8_OPEN, seats: ["U8", "BB"], depth: 100.0 },
-    Spot { name: "sb_bb_Td6s3h", about: "SRP SB (3bb) vs BB (own ranges), 100bb", board: "Td6s3h", pot_bb: 6.0, stack_bb: 97.0, oop: SB_OPEN, ip: BB_VS_SB, seats: ["SB", "BB"], depth: 100.0 },
-    Spot { name: "sb_bb_As7h4d", about: "SRP SB (3bb) vs BB (own ranges), 100bb", board: "As7h4d", pot_bb: 6.0, stack_bb: 97.0, oop: SB_OPEN, ip: BB_VS_SB, seats: ["SB", "BB"], depth: 100.0 },
-    Spot { name: "srp20_9s8s4d", about: "SRP BTN (2bb) vs BB, 20bb (the 100bb ranges)", board: "9s8s4d", pot_bb: 4.5, stack_bb: 18.0, oop: BB_VS_BTN, ip: BTN_OPEN, seats: ["BTN", "BB"], depth: 20.0 },
-    Spot { name: "3bp_8d8c3h", about: "3-bet pot BB (11bb) vs BTN call, 100bb", board: "8d8c3h", pot_bb: 22.5, stack_bb: 89.0, oop: BB_3BET_VS_BTN, ip: BTN_CALL_3BET, seats: ["BTN", "BB"], depth: 100.0 },
-    Spot { name: "3bp_QsJs7d", about: "3-bet pot BB (11bb) vs BTN call, 100bb", board: "QsJs7d", pot_bb: 22.5, stack_bb: 89.0, oop: BB_3BET_VS_BTN, ip: BTN_CALL_3BET, seats: ["BTN", "BB"], depth: 100.0 },
+    Spot {
+        name: "srp_Ah8d3c",
+        about: "SRP BTN vs BB, 100bb",
+        board: "Ah8d3c",
+        pot_bb: 5.5,
+        stack_bb: 97.5,
+        oop: BB_VS_BTN,
+        ip: BTN_OPEN,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "srp_QsJs7d",
+        about: "SRP BTN vs BB, 100bb",
+        board: "QsJs7d",
+        pot_bb: 5.5,
+        stack_bb: 97.5,
+        oop: BB_VS_BTN,
+        ip: BTN_OPEN,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "srp_Tc9d8h",
+        about: "SRP BTN vs BB, 100bb",
+        board: "Tc9d8h",
+        pot_bb: 5.5,
+        stack_bb: 97.5,
+        oop: BB_VS_BTN,
+        ip: BTN_OPEN,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "srp_Kc8c4c",
+        about: "SRP BTN vs BB, 100bb",
+        board: "Kc8c4c",
+        pot_bb: 5.5,
+        stack_bb: 97.5,
+        oop: BB_VS_BTN,
+        ip: BTN_OPEN,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "srp_5h4d2c",
+        about: "SRP BTN vs BB, 100bb",
+        board: "5h4d2c",
+        pot_bb: 5.5,
+        stack_bb: 97.5,
+        oop: BB_VS_BTN,
+        ip: BTN_OPEN,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "co_bb_Jh8d5c",
+        about: "SRP CO (2.5bb) vs BB (the BTN defence range), 100bb",
+        board: "Jh8d5c",
+        pot_bb: 5.5,
+        stack_bb: 97.5,
+        oop: BB_VS_BTN,
+        ip: CO_OPEN,
+        seats: ["CO", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "u8_bb_Qh7d3c",
+        about: "SRP U8 (2.5bb) vs BB (own ranges), 100bb",
+        board: "Qh7d3c",
+        pot_bb: 5.5,
+        stack_bb: 97.5,
+        oop: BB_VS_U8,
+        ip: U8_OPEN,
+        seats: ["U8", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "sb_bb_Td6s3h",
+        about: "SRP SB (3bb) vs BB (own ranges), 100bb",
+        board: "Td6s3h",
+        pot_bb: 6.0,
+        stack_bb: 97.0,
+        oop: SB_OPEN,
+        ip: BB_VS_SB,
+        seats: ["SB", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "sb_bb_As7h4d",
+        about: "SRP SB (3bb) vs BB (own ranges), 100bb",
+        board: "As7h4d",
+        pot_bb: 6.0,
+        stack_bb: 97.0,
+        oop: SB_OPEN,
+        ip: BB_VS_SB,
+        seats: ["SB", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "srp20_9s8s4d",
+        about: "SRP BTN (2bb) vs BB, 20bb (the 100bb ranges)",
+        board: "9s8s4d",
+        pot_bb: 4.5,
+        stack_bb: 18.0,
+        oop: BB_VS_BTN,
+        ip: BTN_OPEN,
+        seats: ["BTN", "BB"],
+        depth: 20.0,
+    },
+    Spot {
+        name: "3bp_8d8c3h",
+        about: "3-bet pot BB (11bb) vs BTN call, 100bb",
+        board: "8d8c3h",
+        pot_bb: 22.5,
+        stack_bb: 89.0,
+        oop: BB_3BET_VS_BTN,
+        ip: BTN_CALL_3BET,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
+    Spot {
+        name: "3bp_QsJs7d",
+        about: "3-bet pot BB (11bb) vs BTN call, 100bb",
+        board: "QsJs7d",
+        pot_bb: 22.5,
+        stack_bb: 89.0,
+        oop: BB_3BET_VS_BTN,
+        ip: BTN_CALL_3BET,
+        seats: ["BTN", "BB"],
+        depth: 100.0,
+    },
 ];
 
 fn config(spot: &Spot) -> TreeConfig {
-    let st = |bet: f64| StreetSizes { bet: vec![bet], raise: vec![], reraise: vec![], donk: None, allin: true };
+    let st = |bet: f64| StreetSizes {
+        bet: vec![bet],
+        raise: vec![],
+        reraise: vec![],
+        donk: None,
+        allin: true,
+    };
     let player = || [st(33.0), st(75.0), st(75.0)];
     TreeConfig {
         board: parse_board(spot.board).unwrap(),
@@ -103,8 +279,19 @@ fn config(spot: &Spot) -> TreeConfig {
 }
 
 fn build(spot: &Spot) -> Game {
-    let (o, i) = (Range::parse(spot.oop).unwrap(), Range::parse(spot.ip).unwrap());
-    Game::with_options(config(spot), [&o, &i], BuildOptions { compressed: false, isomorphic: true }).unwrap()
+    let (o, i) = (
+        Range::parse(spot.oop).unwrap(),
+        Range::parse(spot.ip).unwrap(),
+    );
+    Game::with_options(
+        config(spot),
+        [&o, &i],
+        BuildOptions {
+            compressed: false,
+            isomorphic: true,
+        },
+    )
+    .unwrap()
 }
 
 struct Run {
@@ -128,10 +315,18 @@ fn solve(g: &mut Game, pct: f64, max: u32) -> Run {
             let e = g.exploitability_fast().0;
             check_s += t.elapsed().as_secs_f64();
             if it % 100 == 0 {
-                eprintln!("  it {it}: {:.3}% pot, {iterate_s:.0}s", e / g.cfg.pot * 100.0);
+                eprintln!(
+                    "  it {it}: {:.3}% pot, {iterate_s:.0}s",
+                    e / g.cfg.pot * 100.0
+                );
             }
             if e <= target || it >= max {
-                return Run { iterations: it, expl_pct: e / g.cfg.pot * 100.0, iterate_s, check_s };
+                return Run {
+                    iterations: it,
+                    expl_pct: e / g.cfg.pot * 100.0,
+                    iterate_s,
+                    check_s,
+                };
             }
         }
     }
@@ -144,7 +339,12 @@ fn class_name(a: u8, b: u8) -> String {
     if hi == lo {
         format!("{0}{0}", R[hi] as char)
     } else {
-        format!("{}{}{}", R[hi] as char, R[lo] as char, if suit(a) == suit(b) { "s" } else { "o" })
+        format!(
+            "{}{}{}",
+            R[hi] as char,
+            R[lo] as char,
+            if suit(a) == suit(b) { "s" } else { "o" }
+        )
     }
 }
 
@@ -174,7 +374,9 @@ fn decision(g: &Game, path: &str) -> Option<Decision> {
         if wt <= 0.0 {
             continue;
         }
-        let e = by.entry(class_name(hands[h].0, hands[h].1)).or_insert((0.0, vec![0.0; na]));
+        let e = by
+            .entry(class_name(hands[h].0, hands[h].1))
+            .or_insert((0.0, vec![0.0; na]));
         e.0 += wt;
         tw += wt;
         for k in 0..na {
@@ -183,8 +385,16 @@ fn decision(g: &Game, path: &str) -> Option<Decision> {
             total[k] += f * wt;
         }
     }
-    let classes = by.into_iter().map(|(c, (wt, v))| (c, wt, v.iter().map(|x| x / wt).collect())).collect();
-    Some(Decision { player: p, tokens, classes, overall: total.iter().map(|x| x / tw).collect() })
+    let classes = by
+        .into_iter()
+        .map(|(c, (wt, v))| (c, wt, v.iter().map(|x| x / wt).collect()))
+        .collect();
+    Some(Decision {
+        player: p,
+        tokens,
+        classes,
+        overall: total.iter().map(|x| x / tw).collect(),
+    })
 }
 
 fn round(x: f64, d: i32) -> f64 {
@@ -202,7 +412,12 @@ fn compare(a: &Decision, b: &Decision) -> Value {
             continue;
         }
         if let Some(j) = b.classes.iter().position(|c| &c.0 == cn) {
-            let tv: f64 = 0.5 * mix.iter().zip(&b.classes[j].2).map(|(x, y)| (x - y).abs()).sum::<f64>();
+            let tv: f64 = 0.5
+                * mix
+                    .iter()
+                    .zip(&b.classes[j].2)
+                    .map(|(x, y)| (x - y).abs())
+                    .sum::<f64>();
             moves.push((tv, i));
         }
     }
@@ -228,7 +443,13 @@ fn compare(a: &Decision, b: &Decision) -> Value {
     let mut mean_tv = 0.0;
     for (cn, wt, mix) in &a.classes {
         if let Some(j) = b.classes.iter().position(|c| &c.0 == cn) {
-            mean_tv += wt / tw * 0.5 * mix.iter().zip(&b.classes[j].2).map(|(x, y)| (x - y).abs()).sum::<f64>();
+            mean_tv += wt / tw
+                * 0.5
+                * mix
+                    .iter()
+                    .zip(&b.classes[j].2)
+                    .map(|(x, y)| (x - y).abs())
+                    .sum::<f64>();
         }
     }
     let fr = |d: &Decision| -> Value {
@@ -243,7 +464,10 @@ fn compare(a: &Decision, b: &Decision) -> Value {
 }
 
 fn decision_paths(g: &Game) -> Vec<(String, String)> {
-    let mut v = vec![("OOP at the root".to_string(), "r:0".to_string()), ("IP after OOP checks".to_string(), "r:0:c".to_string())];
+    let mut v = vec![
+        ("OOP at the root".to_string(), "r:0".to_string()),
+        ("IP after OOP checks".to_string(), "r:0:c".to_string()),
+    ];
     if let Ok(kids) = g.children_at("r:0") {
         if let Some(bet) = kids.iter().find(|t| t.starts_with('b')) {
             v.push((format!("IP facing OOP's {bet}"), format!("r:0:{bet}")));
@@ -251,14 +475,23 @@ fn decision_paths(g: &Game) -> Vec<(String, String)> {
     }
     if let Ok(kids) = g.children_at("r:0:c") {
         if let Some(bet) = kids.iter().find(|t| t.starts_with('b')) {
-            v.push((format!("OOP facing IP's {bet} after a check"), format!("r:0:c:{bet}")));
+            v.push((
+                format!("OOP facing IP's {bet} after a check"),
+                format!("r:0:c:{bet}"),
+            ));
         }
     }
     v
 }
 
 fn tables(g: &Game) -> Vec<(String, String, Option<Decision>)> {
-    decision_paths(g).into_iter().map(|(l, p)| { let d = decision(g, &p); (l, p, d) }).collect()
+    decision_paths(g)
+        .into_iter()
+        .map(|(l, p)| {
+            let d = decision(g, &p);
+            (l, p, d)
+        })
+        .collect()
 }
 
 fn run(args: &[String]) {
@@ -278,7 +511,15 @@ fn run(args: &[String]) {
     }
     let pot = spot.pot_bb * BB;
     let method_name = format!("{method:?}").to_lowercase();
-    let file = out_dir.join(format!("{}{}.json", spot.name, if method == BunchingMethod::Separable { String::new() } else { format!("_{method_name}") }));
+    let file = out_dir.join(format!(
+        "{}{}.json",
+        spot.name,
+        if method == BunchingMethod::Separable {
+            String::new()
+        } else {
+            format!("_{method_name}")
+        }
+    ));
     let common = json!({"spot": spot.name, "about": spot.about, "board": spot.board, "pot_bb": spot.pot_bb, "stack_bb": spot.stack_bb,
         "ante": "none (chip EV; blinds and open only)", "chips_per_bb": BB, "accuracy_pct_of_pot": pct, "max_iterations": max,
         "threads": rayon::current_num_threads(), "oop_range": spot.oop, "ip_range": spot.ip,
@@ -291,7 +532,10 @@ fn run(args: &[String]) {
     let rs = solve(&mut s, pct, max);
     let (s_expl, s_br) = s.exploitability_fast();
     let s_ev = s.ev_fast();
-    eprintln!("{}: no bunching {} it, {:.3}% pot, {:.0}s", spot.name, rs.iterations, rs.expl_pct, rs.iterate_s);
+    eprintln!(
+        "{}: no bunching {} it, {:.3}% pot, {:.0}s",
+        spot.name, rs.iterations, rs.expl_pct, rs.iterate_s
+    );
 
     // 2. With bunching.
     let (folded, depth) = default_folded("8max", &spot.seats, spot.depth).unwrap();
@@ -305,7 +549,10 @@ fn run(args: &[String]) {
     let rb = solve(&mut b, pct, max);
     let (b_expl, b_br) = b.exploitability_fast();
     let b_ev = b.ev_fast();
-    eprintln!("{}: bunching {} it, {:.3}% pot, {:.0}s (prep {b_prep:.1}s)", spot.name, rb.iterations, rb.expl_pct, rb.iterate_s);
+    eprintln!(
+        "{}: bunching {} it, {:.3}% pot, {:.0}s (prep {b_prep:.1}s)",
+        spot.name, rb.iterations, rb.expl_pct, rb.iterate_s
+    );
 
     // 3. Strategy tables, both ways.
     let ts = tables(&s);
@@ -322,7 +569,13 @@ fn run(args: &[String]) {
 
     // 4. Cross-exploitation: S's strategy in B. Snapshot B's numbers (a lock expands the isomorphic tree).
     let snap = out_dir.join(format!(".{}.b.theta", spot.name));
-    theta_postflop::save::save(&b, "{}", std::fs::File::create(&snap).unwrap(), Default::default()).unwrap();
+    theta_postflop::save::save(
+        &b,
+        "{}",
+        std::fs::File::create(&snap).unwrap(),
+        Default::default(),
+    )
+    .unwrap();
     let restore = |b: &mut Game| {
         let mut g = build(spot);
         g.set_bunching(&bun).unwrap();
@@ -331,11 +584,19 @@ fn run(args: &[String]) {
     };
     let lock_with_s = |b: &mut Game, p: usize| -> usize {
         let l = b
-            .lock_player_with(p, &|_| false, &|n, _avg, _reach| match s.strategy_at(n.path) {
-                Ok((pl, row)) if pl == p => (Some(row), ()),
-                _ => (None, ()),
-            })
+            .lock_player_with(
+                p,
+                &|_| false,
+                &|n, _avg, _reach| match s.strategy_at(n.path) {
+                    Ok((pl, row)) if pl == p => (Some(row), ()),
+                    _ => (None, ()),
+                },
+            )
             .unwrap();
+        assert!(
+            b.fully_locked(p),
+            "the no-bunching strategy was not found at every decision of player {p}"
+        );
         l.locked.len()
     };
     let mut cross = vec![];
@@ -347,7 +608,12 @@ fn run(args: &[String]) {
         loss[p] = br[1 - p] - b_br[1 - p];
         cross.push(json!({"player": if p == 0 { "OOP" } else { "IP" }, "decisions_locked": n, "opponent_br_chips": br[1 - p], "ev_chips": ev,
                           "ev_loss_chips": loss[p], "ev_loss_bb": loss[p] / BB, "ev_loss_pct_pot": loss[p] / pot * 100.0}));
-        eprintln!("  {} plays the no-bunching strategy: loses {:.4}bb ({:.3}% pot)", if p == 0 { "OOP" } else { "IP" }, loss[p] / BB, loss[p] / pot * 100.0);
+        eprintln!(
+            "  {} plays the no-bunching strategy: loses {:.4}bb ({:.3}% pot)",
+            if p == 0 { "OOP" } else { "IP" },
+            loss[p] / BB,
+            loss[p] / pot * 100.0
+        );
         restore(&mut b);
     }
     // Both players play S's strategy in B.
@@ -410,12 +676,24 @@ fn methods(args: &[String]) {
     let spot = &find_spot(&args[0]);
     let out_dir = std::path::PathBuf::from(&args[1]);
     std::fs::create_dir_all(&out_dir).unwrap();
-    let opt = |k: &str, d: f64| args.iter().position(|a| a == k).map_or(d, |i| args[i + 1].parse().unwrap());
-    let (pct, max, exact) = (opt("--accuracy", 0.2), opt("--max-iters", 1500.0) as u32, opt("--exact", 0.0) > 0.0);
+    let opt = |k: &str, d: f64| {
+        args.iter()
+            .position(|a| a == k)
+            .map_or(d, |i| args[i + 1].parse().unwrap())
+    };
+    let (pct, max, exact) = (
+        opt("--accuracy", 0.2),
+        opt("--max-iters", 1500.0) as u32,
+        opt("--exact", 0.0) > 0.0,
+    );
     let pot = spot.pot_bb * BB;
     let (folded, depth) = default_folded("8max", &spot.seats, spot.depth).unwrap();
     let ranges: Vec<Range> = folded.iter().map(|x| x.1.clone()).collect();
-    let mut named = vec![("none", None), ("marginal", Some(BunchingMethod::Marginal)), ("separable", Some(BunchingMethod::Separable))];
+    let mut named = vec![
+        ("none", None),
+        ("marginal", Some(BunchingMethod::Marginal)),
+        ("separable", Some(BunchingMethod::Separable)),
+    ];
     if exact {
         named.push(("exact", Some(BunchingMethod::Exact)));
     }
@@ -432,7 +710,10 @@ fn methods(args: &[String]) {
         let r = solve(&mut g, pct, max);
         let ev = g.ev_fast();
         let br = g.exploitability_fast().1;
-        eprintln!("{} {name}: {} it, {:.3}% pot, {:.1}s + checks {:.1}s, prep {prep:.1}s", spot.name, r.iterations, r.expl_pct, r.iterate_s, r.check_s);
+        eprintln!(
+            "{} {name}: {} it, {:.3}% pot, {:.1}s + checks {:.1}s, prep {prep:.1}s",
+            spot.name, r.iterations, r.expl_pct, r.iterate_s, r.check_s
+        );
         rows.insert(name.into(), json!({"iterations": r.iterations, "exploitability_pct_pot": r.expl_pct, "iterate_s": r.iterate_s, "check_s": r.check_s, "prep_s": prep,
             "ev_bb": [ev[0] / BB, ev[1] / BB], "gap_bb": [(br[0] - ev[0]) / BB, (br[1] - ev[1]) / BB]}));
         games.push((name, g, bun, br));
@@ -440,7 +721,13 @@ fn methods(args: &[String]) {
     // The strategies as solved, before the timing rounds move them.
     let snap = |name: &str| out_dir.join(format!(".{}.{name}.theta", spot.name));
     for (name, g, _, _) in &games {
-        theta_postflop::save::save(g, "{}", std::fs::File::create(snap(name)).unwrap(), Default::default()).unwrap();
+        theta_postflop::save::save(
+            g,
+            "{}",
+            std::fs::File::create(snap(name)).unwrap(),
+            Default::default(),
+        )
+        .unwrap();
     }
     let mut per_it: Vec<Vec<f64>> = vec![vec![]; games.len()];
     for round in 0..3 {
@@ -462,10 +749,12 @@ fn methods(args: &[String]) {
         if let Some(b) = bun {
             g.set_bunching(b).unwrap();
         }
-        theta_postflop::save::install(&mut g, &mut std::fs::File::open(snap(name)).unwrap()).unwrap();
+        theta_postflop::save::install(&mut g, &mut std::fs::File::open(snap(name)).unwrap())
+            .unwrap();
         g
     };
-    let meta: Vec<(&str, Option<Bunching>, [f64; 2])> = games.into_iter().map(|(n, _, b, br)| (n, b, br)).collect();
+    let meta: Vec<(&str, Option<Bunching>, [f64; 2])> =
+        games.into_iter().map(|(n, _, b, br)| (n, b, br)).collect();
     // (game played in, strategies tried in it)
     let mut tests = vec![("separable", vec!["none", "marginal"])];
     if exact {
@@ -479,15 +768,25 @@ fn methods(args: &[String]) {
             let mut lost = [0.0f64; 2];
             for p in 0..2 {
                 let mut g = load(bun, truth);
-                let l = g.lock_player_with(p, &|_| false, &|n, _avg, _reach| match s.strategy_at(n.path) {
+                let l = g.lock_player_with(p, &|_| false, &|n, _avg, _reach| match s
+                    .strategy_at(n.path)
+                {
                     Ok((pl, row)) if pl == p => (Some(row), ()),
                     _ => (None, ()),
                 });
-                let locked = l.unwrap().locked.len();
+                l.unwrap();
+                // A decision left free would keep the reference's own play and make the loss look smaller.
+                assert!(
+                    g.fully_locked(p),
+                    "{name}'s strategy was not found at every decision of player {p}"
+                );
                 lost[p] = g.exploitability_fast().1[1 - p] - base[1 - p];
-                assert!(locked > 0);
             }
-            eprintln!("  {name}'s strategy in the {truth} game: OOP loses {:.3}% pot, IP {:.3}% pot", lost[0] / pot * 100.0, lost[1] / pot * 100.0);
+            eprintln!(
+                "  {name}'s strategy in the {truth} game: OOP loses {:.3}% pot, IP {:.3}% pot",
+                lost[0] / pot * 100.0,
+                lost[1] / pot * 100.0
+            );
             losses.push(json!({"game": truth, "strategy": name, "loss_pct_pot": [lost[0] / pot * 100.0, lost[1] / pot * 100.0], "loss_bb": [lost[0] / BB, lost[1] / BB]}));
         }
     }
@@ -498,15 +797,19 @@ fn methods(args: &[String]) {
         "oop_range": spot.oop, "ip_range": spot.ip, "seats": spot.seats, "folded": folded.iter().map(|x| x.0.clone()).collect::<Vec<_>>(), "folded_depth_bb": depth,
         "accuracy_pct_of_pot": pct, "max_iterations": max, "threads": rayon::current_num_threads(), "solves": rows, "losses": losses,
         "tree": "flop bet 33, turn and river bet 75, raises all-in only, both players, cap 4, chip_unit 0.01, suit-isomorphic f32 DCFR"});
-    std::fs::write(out_dir.join(format!("{}.json", spot.name)), serde_json::to_string_pretty(&doc).unwrap() + "\n").unwrap();
+    std::fs::write(
+        out_dir.join(format!("{}.json", spot.name)),
+        serde_json::to_string_pretty(&doc).unwrap() + "\n",
+    )
+    .unwrap();
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("list") => SPOTS.iter().for_each(|s| println!("{}  {}  {}", s.name, s.board, s.about)),
-        Some("run") => run(&args[1..]),
-        Some("methods") => methods(&args[1..]),
+        Some("run") if args.len() >= 3 => run(&args[1..]),
+        Some("methods") if args.len() >= 3 => methods(&args[1..]),
         _ => eprintln!("usage: bunching_value list | methods SPOT OUT_DIR [--accuracy PCT] [--max-iters N] [--exact 1] | run SPOT OUT_DIR [--accuracy PCT] [--max-iters N] [--method M]"),
     }
 }

@@ -8,17 +8,24 @@ use std::sync::atomic::Ordering::Relaxed;
 use rayon::prelude::*;
 
 use super::super::{Discount, Game, Rake, Tables};
-use super::{chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, showdown_terminal, Buf, Pay, PayKind};
+use super::{chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, river_in_phases, showdown_terminal, Buf, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, SolveReport, Step};
 use crate::tree::Node;
 
 /// What one update walk does: the step, and the pruning rule when this iteration prunes.
 #[derive(Clone, Copy)]
-struct Ctx<'k> {
+pub(super) struct Ctx<'k> {
     step: Step,
     /// `Some`: prune this iteration.
     prune: Option<crate::kernel::Pruning>,
     k: &'k Kernel,
+}
+
+impl<'k> Ctx<'k> {
+    /// `k`'s step of iteration `t`, nothing pruned.
+    pub(super) fn unpruned(k: &'k Kernel, t: u32) -> Ctx<'k> {
+        Ctx { step: k.opts.variant.step(t), prune: None, k }
+    }
 }
 
 impl Game {
@@ -282,12 +289,34 @@ fn kids(aux: Option<&mut Aux>, k: usize) -> Vec<Option<&mut Aux>> {
 #[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>, out: &mut [f32]) {
-    let ctx = Ctx { step: k.opts.variant.step(t), prune: None, k };
+    let ctx = Ctx::unpruned(k, t);
     walk_k(g, node, None, trav, rt, ro, ctx, pay, out)
 }
 
+/// `fast::walk` with a variant's step. River subtrees go through `river::walk_k` (the same bits) unless the variant
+/// predicts, adapts or prunes.
 #[allow(clippy::too_many_arguments)]
 fn walk_k(
+    g: &Tables,
+    node: &mut Node,
+    aux: Option<&mut Aux>,
+    trav: usize,
+    reach_t: &[f32],
+    reach_o: &[f32],
+    ctx: Ctx<'_>,
+    pay: Pay<'_>,
+    out: &mut [f32],
+) {
+    let plain = aux.is_none() && ctx.k.opts.prune.is_none() && !ctx.step.predictive && ctx.step.adaptive.is_none();
+    if plain && river_in_phases(g, node) && !no_reach(reach_o) && river::fits(node) {
+        return river::walk_k(g, node, trav, reach_t, reach_o, ctx, pay, out);
+    }
+    walk_k_nodes(g, node, aux, trav, reach_t, reach_o, ctx, pay, out)
+}
+
+/// `walk_k` at one node (as `fast::walk_nodes`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn walk_k_nodes(
     g: &Tables,
     node: &mut Node,
     aux: Option<&mut Aux>,
@@ -315,7 +344,7 @@ fn walk_k(
                 let ax = kids(aux, a.children.len());
                 let one = |(child, mut x): (&mut Node, Option<&mut Aux>)| {
                     let mut row = Buf::new(nt);
-                    walk_k(g, child, x.as_deref_mut(), trav, reach_t, reach_o, ctx, pay, &mut row);
+                    walk_k_nodes(g, child, x.as_deref_mut(), trav, reach_t, reach_o, ctx, pay, &mut row);
                 };
                 if par {
                     a.children.par_iter_mut().zip(ax.into_par_iter()).for_each(one);
@@ -532,97 +561,108 @@ fn walk_k(
                     unknown = Some(unk);
                 }
             }
-            let (pos, neg, clip, inst) = (step.pos, step.neg, step.clip, step.inst);
-            let mask = crate::tree::learn_mask(&a.extra).or(unknown.as_deref());
-            let regrets: &mut [f32] = match unpacked.as_deref_mut() {
-                Some(b) => b,
-                None => &mut a.regrets,
-            };
-            let (mut pred, mut acc) = match aux.filter(|_| step.predictive) {
-                Some(x) => (Some(&mut x.pred[..]), Some(&mut x.acc[..]).filter(|a| !a.is_empty())),
-                None => (None, None),
-            };
-            for (act, (rrow, crow)) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)).enumerate() {
-                if skip[act] {
-                    continue;
+            update_k(a, n, ctx, (unpacked.as_deref_mut(), &reach), &cfv, out, Some(&skip), unknown.as_deref(), aux);
+        }
+    }
+}
+
+/// `walk_k`'s regret and strategy-sum updates at a traverser's decision that is not locked: `down` its decoded regrets
+/// (packed storage) and reaches, `cfv` its action rows, `out` the node's values; `skip` the pruned actions, `unknown`
+/// the hands without an exact value.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn update_k(a: &mut crate::tree::ActionNode, n: usize, ctx: Ctx<'_>, down: (Option<&mut [f32]>, &[f32]), cfv: &[f32], out: &[f32], skip: Option<&[bool]>, unknown: Option<&[bool]>, aux: Option<&mut Aux>) {
+    let (mut unpacked, reach) = down;
+    let step = ctx.step;
+    let n_act = a.actions.len();
+    let (pos, neg, clip, inst) = (step.pos, step.neg, step.clip, step.inst);
+    let mask = crate::tree::learn_mask(&a.extra).or(unknown);
+    let regrets: &mut [f32] = match unpacked.as_deref_mut() {
+        Some(b) => b,
+        None => &mut a.regrets,
+    };
+    let (mut pred, mut acc) = match aux.filter(|_| step.predictive) {
+        Some(x) => (Some(&mut x.pred[..]), Some(&mut x.acc[..]).filter(|a| !a.is_empty())),
+        None => (None, None),
+    };
+    for (act, (rrow, crow)) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)).enumerate() {
+        if skip.is_some_and(|s| s[act]) {
+            continue;
+        }
+        // APCFR+: |r_t - r_t-1|^2 and |R_t+1 - R_t|^2 per hand (old R kept for the second).
+        let old = acc.is_some().then(|| Buf::copy_of(rrow));
+        match mask {
+            None if clip && inst == 1.0 => {
+                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
+                    let coef = if *x > 0.0 { pos } else { neg };
+                    *x = (*x * coef + (c - v)).max(0.0);
                 }
-                // APCFR+: |r_t - r_t-1|^2 and |R_t+1 - R_t|^2 per hand (old R kept for the second).
-                let old = acc.is_some().then(|| Buf::copy_of(rrow));
-                match mask {
-                    None if clip && inst == 1.0 => {
-                        for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                            let coef = if *x > 0.0 { pos } else { neg };
-                            *x = (*x * coef + (c - v)).max(0.0);
-                        }
-                    }
-                    None if inst == 1.0 => {
-                        for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                            let coef = if *x > 0.0 { pos } else { neg };
-                            *x = *x * coef + (c - v);
-                        }
-                    }
-                    None => {
-                        for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                            let coef = if *x > 0.0 { pos } else { neg };
-                            let y = *x * coef + inst * (c - v);
-                            *x = if clip { y.max(0.0) } else { y };
-                        }
-                    }
-                    Some(mask) => {
-                        for (((x, &c), &v), &m) in rrow.iter_mut().zip(crow).zip(out.iter()).zip(mask) {
-                            if !m {
-                                let coef = if *x > 0.0 { pos } else { neg };
-                                let y = *x * coef + inst * (c - v);
-                                *x = if clip { y.max(0.0) } else { y };
-                            }
-                        }
-                    }
+            }
+            None if inst == 1.0 => {
+                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
+                    let coef = if *x > 0.0 { pos } else { neg };
+                    *x = *x * coef + (c - v);
                 }
-                if let (Some(a), Some(old), Some(p)) = (acc.as_deref_mut(), old.as_deref(), pred.as_deref()) {
-                    let m_old = &p[act * n..(act + 1) * n];
-                    for h in 0..n {
-                        let dr = (crow[h] - out[h]) - m_old[h];
-                        let dq = rrow[h] - old[h];
-                        a[h] += dr * dr;
-                        a[n + h] += dq * dq;
-                    }
+            }
+            None => {
+                for ((x, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
+                    let coef = if *x > 0.0 { pos } else { neg };
+                    let y = *x * coef + inst * (c - v);
+                    *x = if clip { y.max(0.0) } else { y };
                 }
-                if let Some(p) = pred.as_deref_mut() {
-                    for ((m, &c), &v) in p[act * n..(act + 1) * n].iter_mut().zip(crow).zip(out.iter()) {
-                        *m = c - v;
+            }
+            Some(mask) => {
+                for (((x, &c), &v), &m) in rrow.iter_mut().zip(crow).zip(out.iter()).zip(mask) {
+                    if !m {
+                        let coef = if *x > 0.0 { pos } else { neg };
+                        let y = *x * coef + inst * (c - v);
+                        *x = if clip { y.max(0.0) } else { y };
                     }
                 }
             }
-            let gamma = step.strat;
-            let update = |s: &mut [f32]| match mask {
-                None => {
-                    for (x, &r) in s.iter_mut().zip(reach.iter()) {
+        }
+        if let (Some(a), Some(old), Some(p)) = (acc.as_deref_mut(), old.as_deref(), pred.as_deref()) {
+            let m_old = &p[act * n..(act + 1) * n];
+            for h in 0..n {
+                let dr = (crow[h] - out[h]) - m_old[h];
+                let dq = rrow[h] - old[h];
+                a[h] += dr * dr;
+                a[n + h] += dq * dq;
+            }
+        }
+        if let Some(p) = pred.as_deref_mut() {
+            for ((m, &c), &v) in p[act * n..(act + 1) * n].iter_mut().zip(crow).zip(out.iter()) {
+                *m = c - v;
+            }
+        }
+    }
+    let gamma = step.strat;
+    let update = |s: &mut [f32]| match mask {
+        None => {
+            for (x, &r) in s.iter_mut().zip(reach.iter()) {
+                *x = *x * gamma + r;
+            }
+        }
+        Some(mask) => {
+            for (srow, rrow) in s.chunks_exact_mut(n).zip(reach.chunks_exact(n)) {
+                for ((x, &r), &m) in srow.iter_mut().zip(rrow).zip(mask) {
+                    if !m {
                         *x = *x * gamma + r;
                     }
                 }
-                Some(mask) => {
-                    for (srow, rrow) in s.chunks_exact_mut(n).zip(reach.chunks_exact(n)) {
-                        for ((x, &r), &m) in srow.iter_mut().zip(rrow).zip(mask) {
-                            if !m {
-                                *x = *x * gamma + r;
-                            }
-                        }
-                    }
-                }
-            };
-            let sums = !ctx.k.opts.last_iterate && !ctx.k.opts.variant.last_iterate_only();
-            if let Some(pk) = a.packed.as_deref_mut() {
-                pk.store_regrets(unpacked.as_deref().unwrap(), n);
-                if sums {
-                    let mut ss = Buf::new(n_act * n);
-                    pk.load_strat(&mut ss);
-                    update(&mut ss);
-                    pk.store_strat(&ss);
-                }
-            } else if sums && !a.strat_sum.is_empty() {
-                update(&mut a.strat_sum);
             }
         }
+    };
+    let sums = !ctx.k.opts.last_iterate && !ctx.k.opts.variant.last_iterate_only();
+    if let Some(pk) = a.packed.as_deref_mut() {
+        pk.store_regrets(unpacked.as_deref().unwrap(), n);
+        if sums {
+            let mut ss = Buf::new(n_act * n);
+            pk.load_strat(&mut ss);
+            update(&mut ss);
+            pk.store_strat(&ss);
+        }
+    } else if sums && !a.strat_sum.is_empty() {
+        update(&mut a.strat_sum);
     }
 }
 
@@ -1088,6 +1128,51 @@ mod tests {
         }
         assert!(bits(&a) == bits(&b));
         let _ = discount(CfrVariant::Dcfr.step(3));
+    }
+
+    /// The average is never read back: with t^2, t^3 and t^4 the regrets (so every iteration's strategy) are the same
+    /// bits, in f32 and in 16-bit storage, and only the sums differ.
+    #[test]
+    fn averaging_exponent_leaves_the_regrets_alone() {
+        fn rows(n: &Node, regrets: &mut Vec<u32>, sums: &mut Vec<u32>) {
+            match n {
+                Node::Action(a) => {
+                    match &a.packed {
+                        Some(pk) => {
+                            regrets.push(pk.regret_scale.to_bits());
+                            regrets.extend(pk.regrets.iter().map(|&x| x as u32));
+                            sums.extend(pk.strat.iter().map(|&x| x as u32));
+                        }
+                        None => {
+                            regrets.extend(a.regrets.iter().map(|x| x.to_bits()));
+                            sums.extend(a.strat_sum.iter().map(|x| x.to_bits()));
+                        }
+                    }
+                    a.children.iter().for_each(|c| rows(c, regrets, sums));
+                }
+                Node::Chance(c) => c.children().iter().for_each(|c| rows(c, regrets, sums)),
+                _ => {}
+            }
+        }
+        for compressed in [false, true] {
+            let run = |variant| {
+                let mut g = turn();
+                g.set_compression(compressed);
+                let mut k = Kernel::new(KernelOptions { variant, prune: None, last_iterate: false });
+                for _ in 0..12 {
+                    g.iterate_with(&mut k);
+                }
+                let (mut r, mut s) = (vec![], vec![]);
+                rows(&g.root, &mut r, &mut s);
+                (r, s)
+            };
+            let (r2, s2) = run(CfrVariant::Dcfr);
+            for v in [CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
+                let (r, s) = run(v);
+                assert!(!r.is_empty() && r == r2, "{} (16-bit: {compressed}): other regrets", v.name());
+                assert!(s != s2, "{} (16-bit: {compressed}): the same sums", v.name());
+            }
+        }
     }
 
     /// Every variant converges on the turn, and pruning keeps results thread-count independent.

@@ -16,7 +16,13 @@ pub(crate) struct Run<'a> {
 
 impl<'a> Run<'a> {
     pub fn new(program: &'a str, args: &'a [&'a str]) -> Run<'a> {
-        Run { program, args, cwd: None, timeout: Duration::from_secs(120), error_lines: 3 }
+        Run {
+            program,
+            args,
+            cwd: None,
+            timeout: Duration::from_secs(120),
+            error_lines: 3,
+        }
     }
 
     pub fn in_dir(mut self, dir: &'a Path) -> Run<'a> {
@@ -42,13 +48,19 @@ impl<'a> Run<'a> {
     /// The same; `line` is given every line the program writes to standard error as it comes.
     pub fn watched(self, line: &mut dyn FnMut(&str)) -> Result<String, String> {
         let mut command = Command::new(self.program);
-        command.args(self.args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        command
+            .args(self.args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         // git must fail rather than wait for a name or a password nobody will type.
         command.env("GIT_TERMINAL_PROMPT", "0");
         if let Some(dir) = self.cwd {
             command.current_dir(dir);
         }
-        let mut child = command.spawn().map_err(|e| format!("{} could not be started: {e}", self.program))?;
+        let mut child = command
+            .spawn()
+            .map_err(|e| format!("{} could not be started: {e}", self.program))?;
         let mut stdout = child.stdout.take().expect("piped");
         let stderr = child.stderr.take().expect("piped");
         let out = std::thread::spawn(move || {
@@ -59,7 +71,10 @@ impl<'a> Run<'a> {
         let (sender, receiver) = std::sync::mpsc::channel::<String>();
         let err = std::thread::spawn(move || {
             for text in BufReader::new(stderr).split(b'\n').map_while(Result::ok) {
-                if sender.send(String::from_utf8_lossy(&text).trim_end().to_string()).is_err() {
+                if sender
+                    .send(String::from_utf8_lossy(&text).trim_end().to_string())
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -83,23 +98,41 @@ impl<'a> Run<'a> {
                 Ok(None) => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(format!("{} did not finish within {} seconds", self.program, self.timeout.as_secs()));
+                    return Err(format!(
+                        "{} did not finish within {} seconds",
+                        self.program,
+                        self.timeout.as_secs()
+                    ));
                 }
                 Err(e) => return Err(format!("{}: {e}", self.program)),
             }
         };
         let _ = err.join();
         take(&mut written, Duration::ZERO);
-        let stdout = String::from_utf8_lossy(&out.join().unwrap_or_default()).trim().to_string();
+        let stdout = String::from_utf8_lossy(&out.join().unwrap_or_default())
+            .trim()
+            .to_string();
         if status.success() {
             return Ok(stdout);
         }
-        let mut lines: Vec<&str> = written.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+        let mut lines: Vec<&str> = written
+            .iter()
+            .map(|l| l.trim())
+            .filter(|l| !l.is_empty())
+            .collect();
         if lines.is_empty() {
-            lines = stdout.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+            lines = stdout
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .collect();
         }
         let tail = lines[lines.len().saturating_sub(self.error_lines)..].join(" ");
-        Err(if tail.is_empty() { format!("{} failed ({status})", self.program) } else { tail })
+        Err(if tail.is_empty() {
+            format!("{} failed ({status})", self.program)
+        } else {
+            tail
+        })
     }
 }
 

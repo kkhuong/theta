@@ -44,7 +44,12 @@ pub fn host_name() -> String {
     std::env::var("HOSTNAME")
         .ok()
         .filter(|h| !h.is_empty())
-        .or_else(|| std::process::Command::new("hostname").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()))
+        .or_else(|| {
+            std::process::Command::new("hostname")
+                .output()
+                .ok()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        })
         .filter(|h| !h.is_empty())
         .unwrap_or_else(|| "unknown".into())
 }
@@ -53,8 +58,14 @@ pub fn host_name() -> String {
 pub fn parse_ranges(s: &str) -> Result<Vec<(u64, u64)>, String> {
     s.split(',')
         .map(|p| {
-            let (a, b) = p.split_once("..").or_else(|| p.split_once('-')).ok_or_else(|| format!("range {p:?}: want a..b"))?;
-            let (a, b): (u64, u64) = (a.trim().parse().map_err(|_| format!("range {p:?}"))?, b.trim().parse().map_err(|_| format!("range {p:?}"))?);
+            let (a, b) = p
+                .split_once("..")
+                .or_else(|| p.split_once('-'))
+                .ok_or_else(|| format!("range {p:?}: want a..b"))?;
+            let (a, b): (u64, u64) = (
+                a.trim().parse().map_err(|_| format!("range {p:?}"))?,
+                b.trim().parse().map_err(|_| format!("range {p:?}"))?,
+            );
             if a >= b {
                 return Err(format!("range {p:?} is empty"));
             }
@@ -67,7 +78,12 @@ impl Feed {
     /// A feed from the environment, or None when neither LEDGER nor LEDGER_RANGE is set. `default_ds` and `base`: the
     /// dataset's name and first number when the ledger does not have it yet. `out`: the OUT file (block mode skips the
     /// numbers already in it; `key` is its JSON field for the number).
-    pub fn from_env(default_ds: &str, base: u64, out: &std::path::Path, key: &str) -> Result<Option<Feed>, String> {
+    pub fn from_env(
+        default_ds: &str,
+        base: u64,
+        out: &std::path::Path,
+        key: &str,
+    ) -> Result<Option<Feed>, String> {
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         if let Some(r) = env("LEDGER_RANGE") {
             let mut have = crate::intervals::IntervalSet::default();
@@ -93,16 +109,25 @@ impl Feed {
                     q.push_back((cur, b));
                 }
             }
-            return Ok(Some(Feed { mode: Mode::Block(q), limit: None, produced: 0 }));
+            return Ok(Some(Feed {
+                mode: Mode::Block(q),
+                limit: None,
+                produced: 0,
+            }));
         }
-        let Some(path) = env("LEDGER") else { return Ok(None) };
+        let Some(path) = env("LEDGER") else {
+            return Ok(None);
+        };
         let ds = env("LEDGER_DATASET").unwrap_or_else(|| default_ds.to_string());
         let num = |k: &str, d: f64| env(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(d);
         let machine = env("LEDGER_MACHINE").unwrap_or_else(host_name);
-        let worker = env("LEDGER_WORKER").unwrap_or_else(|| format!("{machine}-{}", std::process::id()));
+        let worker =
+            env("LEDGER_WORKER").unwrap_or_else(|| format!("{machine}-{}", std::process::id()));
         let mut ledger = Ledger::open(&path).map_err(|e| format!("LEDGER {path}: {e}"))?;
         let limit = env("LEDGER_LIMIT").and_then(|v| v.parse().ok());
-        ledger.define_dataset_v(&ds, base, limit, env("LEDGER_VERSION").as_deref()).map_err(|e| format!("LEDGER {path}: {e}"))?;
+        ledger
+            .define_dataset_v(&ds, base, limit, env("LEDGER_VERSION").as_deref())
+            .map_err(|e| format!("LEDGER {path}: {e}"))?;
         let c = Claimed {
             ledger,
             ds,
@@ -116,8 +141,15 @@ impl Feed {
         };
         let mut c = Box::new(c);
         c.start_heartbeat(std::path::PathBuf::from(&path));
-        eprintln!("ledger {path}: dataset {}, worker {} on {}, blocks of {}, lease {} s", c.ds, c.who.worker, c.who.machine, c.block, c.ttl);
-        Ok(Some(Feed { mode: Mode::Ledger(c), limit: None, produced: 0 }))
+        eprintln!(
+            "ledger {path}: dataset {}, worker {} on {}, blocks of {}, lease {} s",
+            c.ds, c.who.worker, c.who.machine, c.block, c.ttl
+        );
+        Ok(Some(Feed {
+            mode: Mode::Ledger(c),
+            limit: None,
+            produced: 0,
+        }))
     }
 
     /// At most `n` numbers from this feed (the program's COUNT).
@@ -150,7 +182,10 @@ impl Feed {
     pub fn done(&mut self, n: u64) {
         if let Mode::Ledger(c) = &mut self.mode {
             let (id, until) = (c.lease.load(Ordering::Relaxed), now() + c.ttl);
-            if let Err(e) = c.ledger.done(&c.ds, n, n + 1, (id != 0).then_some((id, until))) {
+            if let Err(e) = c
+                .ledger
+                .done(&c.ds, n, n + 1, (id != 0).then_some((id, until)))
+            {
                 eprintln!("ledger: done {n}: {e}");
             }
         }
@@ -187,7 +222,10 @@ fn pop(q: &mut VecDeque<(u64, u64)>) -> Option<u64> {
 
 impl Claimed {
     fn claim_next(&mut self) {
-        match self.ledger.claim(&self.ds, self.block, &self.who, self.ttl, now()) {
+        match self
+            .ledger
+            .claim(&self.ds, self.block, &self.who, self.ttl, now())
+        {
             Ok(Some(l)) => {
                 self.lease.store(l.id, Ordering::Relaxed);
                 self.queue = l.ranges.into_iter().collect();
@@ -201,7 +239,9 @@ impl Claimed {
     fn start_heartbeat(&mut self, path: std::path::PathBuf) {
         let (lease, stop, ttl) = (self.lease.clone(), self.stop.clone(), self.ttl);
         self.heartbeat = Some(std::thread::spawn(move || {
-            let Ok(mut l) = Ledger::open(&path) else { return };
+            let Ok(mut l) = Ledger::open(&path) else {
+                return;
+            };
             let mut last = std::time::Instant::now();
             while !stop.load(Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_millis(50));

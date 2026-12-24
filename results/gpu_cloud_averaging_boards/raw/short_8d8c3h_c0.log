@@ -1,0 +1,5 @@
+load at start 
+short:8d8c3h dcfr: 0.5% at 55 it 1.35s, 0.3% at 90 it 2.19s (last 0.094%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:8d8c3h dcfr-g3: 0.5% at 50 it 1.41s, 0.3% at 80 it 2.13s (last 0.094%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:8d8c3h dcfr-g4: 0.5% at 50 it 1.16s, 0.3% at 75 it 1.73s (last 0.097%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

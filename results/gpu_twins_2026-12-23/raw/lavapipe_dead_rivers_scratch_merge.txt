@@ -1,0 +1,21 @@
+
+running 3 tests
+test gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel ... gpu-vs-cpu dead-rivers Ks 7d 2c 4h on cubecl: exploitability CPU 3.48819 GPU 3.58178, EV gap 0.13509, frequencies 4.292 points (reference null) OUTSIDE THE BAR
+
+thread 'gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel' (19400) panicked at crates/theta-postflop/src/gpu_check.rs:156:5:
+dead-rivers Ks 7d 2c 4h on cubecl: outside the bar: Gap { exploit_cpu: 3.488187485846993, exploit_gpu: 3.581775167714113, ev: 0.13508760756349147, freq: 4.291717281253132, ref_freq: None }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test gpu_dead_rivers_tests::dead_river_trees_match_the_unmerged_tree_in_the_first_iterations ... cubecl, 1 iterations: merged 869.439037 unmerged 869.439037, EV [1245.380633279857, 744.6193962108139] vs [1245.380633279857, 744.6193962108139]
+cubecl, 2 iterations: merged 800.687678 unmerged 800.687682, EV [741.0048085240959, 1248.9951715345935] vs [741.0048117540265, 1248.9951647938685]
+ok
+test gpu_dead_rivers_tests::dead_river_trees_with_a_nodelock_match_the_unmerged_tree ... dead-rivers locked on cubecl: merged vs unmerged: exploitability 1.11709 vs 1.11709, EV [1494.2675573376641, 2905.7323988762455] vs [1494.2675573376641, 2905.7323988762455]
+ok
+
+failures:
+
+failures:
+    gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 242 filtered out; finished in 43.40s
+

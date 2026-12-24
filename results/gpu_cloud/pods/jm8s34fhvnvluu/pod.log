@@ -1,0 +1,71 @@
+debconf: delaying package configuration, since apt-utils is not installed
+THETA-MACHINE:date_utc: 2026-12-23T22:56:17Z
+THETA-MACHINE:pod: jm8s34fhvnvluu
+THETA-MACHINE:commit: 61deea219c917b3a80a30d0e16eedcc073154057
+THETA-MACHINE:patch_sha256: 652dc92482d7de44b86f578abd5c7fb02d63b6bf513c81867fd9dcdca8836097
+THETA-MACHINE:launched_from: 3ab293c758cf1a599f0a75de2a1ae6c7a71b2d71 (uncommitted changes)
+THETA-MACHINE:cpu_model: AMD EPYC 9655P 96-Core Processor
+THETA-MACHINE:cpu_threads: 16
+THETA-MACHINE:cpu_quota: max 100000
+THETA-MACHINE:memory_kb: 791694180
+THETA-MACHINE:gpu: none
+THETA-MACHINE:os: Ubuntu 24.04.5 LTS, kernel 6.8.0-147-generic
+THETA-NET OK 23.9 MB/s for 350184 KB
+THETA-POD-READY
+debconf: delaying package configuration, since apt-utils is not installed
+[averaging 22:56:43] build
+[averaging 22:57:12] river_srp 16-bit=0: exit 0
+river_srp	dcfr	60	0.0026	105	0.0045	0.000	0	1
+river_srp	dcfr-g3	55	0.0026	95	0.0044	0.000	0	1
+river_srp	dcfr-g4	55	0.0025	95	0.0044	0.000	0	1
+[averaging 22:57:14] turn_srp 16-bit=0: exit 0
+turn_srp	dcfr	120	0.2059	215	0.3592	0.000	0	1
+turn_srp	dcfr-g3	115	0.2087	200	0.3561	0.000	0	1
+turn_srp	dcfr-g4	110	0.2020	195	0.3496	0.000	0	1
+[averaging 22:58:30] flop_small 16-bit=0: exit 0
+flop_small	dcfr	125	8.5825	240	15.9683	0.000	0	1
+flop_small	dcfr-g3	115	8.3269	230	16.1841	0.000	0	1
+flop_small	dcfr-g4	110	7.9593	230	16.1757	0.000	0	1
+[averaging 22:59:10] flop_twotone 16-bit=0: exit 0
+flop_twotone	dcfr	115	4.9754	205	8.6118	0.000	0	1
+flop_twotone	dcfr-g3	100	4.5860	185	8.2079	0.000	0	1
+flop_twotone	dcfr-g4	95	4.3732	180	8.0308	0.000	0	1
+[averaging 22:59:29] flop_mono 16-bit=0: exit 0
+flop_mono	dcfr	110	2.3222	200	4.1389	0.000	0	1
+flop_mono	dcfr-g3	100	2.2215	185	4.0570	0.000	0	1
+flop_mono	dcfr-g4	95	2.1474	180	3.9539	0.000	0	1
+[averaging 23:13:05] flop_srp20 16-bit=0: exit 0
+flop_srp20	dcfr	260	73.4209	600	167.5713	0.000	0	1
+flop_srp20	dcfr-g3	235	73.4054	565	175.2009	0.000	0	1
+flop_srp20	dcfr-g4	225	76.7466	555	182.8851	0.000	0	1
+[averaging 23:13:05] river_srp 16-bit=1: exit 0
+river_srp	dcfr	65	0.0069	120	0.0127	0.000	0	1
+river_srp	dcfr-g3	60	0.0074	110	0.0130	0.000	0	1
+river_srp	dcfr-g4	60	0.0078	105	0.0129	0.000	0	1
+[averaging 23:13:09] turn_srp 16-bit=1: exit 0
+turn_srp	dcfr	120	0.4676	210	0.8075	0.000	0	1
+turn_srp	dcfr-g3	115	0.4265	195	0.7252	0.000	0	1
+turn_srp	dcfr-g4	110	0.4080	190	0.7075	0.000	0	1
+[averaging 23:15:41] flop_small 16-bit=1: exit 0
+flop_small	dcfr	130	20.8532	230	35.6962	0.000	0	1
+flop_small	dcfr-g3	115	17.5098	215	32.0480	0.000	0	1
+flop_small	dcfr-g4	115	17.6369	210	33.3221	0.000	0	1
+[averaging 23:17:13] flop_twotone 16-bit=1: exit 0
+flop_twotone	dcfr	115	12.2505	200	21.1561	0.000	0	1
+flop_twotone	dcfr-g3	100	11.0585	185	20.2680	0.000	0	1
+flop_twotone	dcfr-g4	95	10.5530	180	20.1061	0.000	0	1
+[averaging 23:17:54] flop_mono 16-bit=1: exit 0
+flop_mono	dcfr	110	5.1226	200	9.1071	0.000	0	1
+flop_mono	dcfr-g3	100	4.5466	185	8.5313	0.000	0	1
+flop_mono	dcfr-g4	95	4.4519	180	8.3369	0.000	0	1
+[averaging 23:45:08] flop_srp20 16-bit=1: exit 0
+flop_srp20	dcfr	240	147.7620	595	374.8734	0.000	0	1
+flop_srp20	dcfr-g3	220	140.5040	575	364.2470	0.000	0	1
+flop_srp20	dcfr-g4	210	132.1594	575	369.7018	0.000	0	1
+=====THETA-RESULTS-BEGIN gpu_cloud_averaging_weight.tgz sha256=c1a72578e2f7e58da69b9517bea3ced72303d5aff63bdcaa766902612dfe3f91=====
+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
+=====THETA-RESULTS-END=====
+[averaging 23:45:08] done

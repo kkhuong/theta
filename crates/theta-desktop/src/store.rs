@@ -15,7 +15,9 @@ const MAX_NAME: usize = 120;
 
 /// The extension of `path`, lower case.
 pub fn ext_of(path: &Path) -> String {
-    path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
 }
 
 /// A file the app may open: an absolute path to an existing file of a format it reads.
@@ -24,7 +26,10 @@ pub fn openable(path: &Path) -> Result<PathBuf, String> {
         return Err(format!("{}: not an absolute path", path.display()));
     }
     if !OPEN_EXTS.contains(&ext_of(path).as_str()) {
-        return Err(format!("{}: theta opens .theta, .hrcz, .hrcv, .cfr and .json files", path.display()));
+        return Err(format!(
+            "{}: theta opens .theta, .hrcz, .hrcv, .cfr and .json files",
+            path.display()
+        ));
     }
     if !path.is_file() {
         return Err(format!("{}: no such file", path.display()));
@@ -39,7 +44,11 @@ pub fn formats_of(kind: &str) -> Result<&'static [&'static str], String> {
         "postflop" => &["theta", "cfr"],
         "multiway" | "report" => &["theta"],
         "setup" => &["json"],
-        other => return Err(format!("kind {other:?}: preflop, postflop, multiway, report or setup")),
+        other => {
+            return Err(format!(
+                "kind {other:?}: preflop, postflop, multiway, report or setup"
+            ))
+        }
     })
 }
 
@@ -56,7 +65,11 @@ pub fn format_label(format: &str) -> &'static str {
 
 /// `format` if `kind` saves in it.
 pub fn check_format(kind: &str, format: &str) -> Result<&'static str, String> {
-    formats_of(kind)?.iter().copied().find(|f| *f == format).ok_or_else(|| format!("{kind} is not saved as .{format}"))
+    formats_of(kind)?
+        .iter()
+        .copied()
+        .find(|f| *f == format)
+        .ok_or_else(|| format!("{kind} is not saved as .{format}"))
 }
 
 /// A file name the page proposed, made safe: no folders, no characters the file systems refuse,
@@ -69,17 +82,33 @@ pub fn clean_name(name: &str) -> String {
     };
     let cleaned: String = stem
         .chars()
-        .map(|c| if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') { ' ' } else { c })
+        .map(|c| {
+            if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*') {
+                ' '
+            } else {
+                c
+            }
+        })
         .collect();
     let mut cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    cleaned = cleaned.trim_start_matches(['.', ' ']).trim_end_matches(['.', ' ']).to_string();
+    cleaned = cleaned
+        .trim_start_matches(['.', ' '])
+        .trim_end_matches(['.', ' '])
+        .to_string();
     if cleaned.chars().count() > MAX_NAME {
-        cleaned = cleaned.chars().take(MAX_NAME).collect::<String>().trim_end().to_string();
+        cleaned = cleaned
+            .chars()
+            .take(MAX_NAME)
+            .collect::<String>()
+            .trim_end()
+            .to_string();
     }
     // Names Windows keeps for devices.
     let upper = cleaned.to_ascii_uppercase();
     let device = ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str())
-        || ((upper.starts_with("COM") || upper.starts_with("LPT")) && upper.len() == 4 && upper.as_bytes()[3].is_ascii_digit());
+        || ((upper.starts_with("COM") || upper.starts_with("LPT"))
+            && upper.len() == 4
+            && upper.as_bytes()[3].is_ascii_digit());
     if cleaned.is_empty() || device {
         "Sim".to_string()
     } else {
@@ -93,7 +122,13 @@ pub fn with_format(path: &Path, format: &str) -> PathBuf {
         return path.to_path_buf();
     }
     let known = OPEN_EXTS.contains(&ext_of(path).as_str());
-    let mut name = if known { path.file_stem() } else { path.file_name() }.map(|n| n.to_os_string()).unwrap_or_default();
+    let mut name = if known {
+        path.file_stem()
+    } else {
+        path.file_name()
+    }
+    .map(|n| n.to_os_string())
+    .unwrap_or_default();
     name.push(".");
     name.push(format);
     path.with_file_name(name)
@@ -106,7 +141,10 @@ pub fn unique_in(dir: &Path, name: &str, format: &str) -> PathBuf {
     if !first.exists() {
         return first;
     }
-    (2..10_000).map(|n| dir.join(format!("{name} {n}.{format}"))).find(|p| !p.exists()).unwrap_or(first)
+    (2..10_000)
+        .map(|n| dir.join(format!("{name} {n}.{format}")))
+        .find(|p| !p.exists())
+        .unwrap_or(first)
 }
 
 /// The Sims folder when none is set: "Theta Poker/Sims" in the user's documents folder.
@@ -150,7 +188,9 @@ impl Kept {
     /// `desktop.json.damaged` first: the next save used to replace it, and the Sims folder and recent files in it
     /// were gone for good.
     pub fn load(file: &Path) -> Kept {
-        let Ok(bytes) = std::fs::read(file) else { return Kept::default() };
+        let Ok(bytes) = std::fs::read(file) else {
+            return Kept::default();
+        };
         serde_json::from_slice(&bytes).unwrap_or_else(|_| {
             let _ = std::fs::rename(file, file.with_extension("json.damaged"));
             Kept::default()
@@ -165,7 +205,9 @@ impl Kept {
         // A name of its own: two windows of the app saving at once shared `desktop.json.part`.
         let part = file.with_extension(format!("json.{}.part", std::process::id()));
         let text = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(&part, text).and_then(|_| std::fs::rename(&part, file)).map_err(|e| format!("{}: {e}", file.display()))
+        std::fs::write(&part, text)
+            .and_then(|_| std::fs::rename(&part, file))
+            .map_err(|e| format!("{}: {e}", file.display()))
     }
 
     /// `entry` first in the recent files (once), at most [`MAX_RECENT`].
@@ -181,7 +223,11 @@ impl Kept {
 
     /// The recent files that still exist.
     pub fn existing_recent(&self) -> Vec<RecentFile> {
-        self.recent.iter().filter(|e| Path::new(&e.path).is_file()).cloned().collect()
+        self.recent
+            .iter()
+            .filter(|e| Path::new(&e.path).is_file())
+            .cloned()
+            .collect()
     }
 }
 
@@ -192,9 +238,12 @@ pub struct PanelAnswers(Option<std::collections::VecDeque<Option<String>>>);
 
 impl PanelAnswers {
     pub fn from_file(file: Option<&Path>) -> Result<PanelAnswers, String> {
-        let Some(file) = file else { return Ok(PanelAnswers(None)) };
+        let Some(file) = file else {
+            return Ok(PanelAnswers(None));
+        };
         let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let list: Vec<Option<String>> = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+        let list: Vec<Option<String>> =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
         Ok(PanelAnswers(Some(list.into())))
     }
 
@@ -218,7 +267,10 @@ mod tests {
 
     #[test]
     fn names_are_made_safe() {
-        assert_eq!(clean_name("BTN vs BB 40bb · K♠7♦2♣"), "BTN vs BB 40bb · K♠7♦2♣");
+        assert_eq!(
+            clean_name("BTN vs BB 40bb · K♠7♦2♣"),
+            "BTN vs BB 40bb · K♠7♦2♣"
+        );
         assert_eq!(clean_name("../../etc/passwd"), "passwd");
         assert_eq!(clean_name("C:\\Users\\x\\hand.theta"), "hand");
         assert_eq!(clean_name("a:b*c?d\"e<f>g|h"), "a b c d e f g h");
@@ -227,7 +279,11 @@ mod tests {
         assert_eq!(clean_name("CON"), "Sim");
         assert_eq!(clean_name("lpt1"), "Sim");
         assert_eq!(clean_name("COMMON"), "COMMON");
-        assert_eq!(clean_name("report.v2"), "report.v2", "an unknown extension is part of the name");
+        assert_eq!(
+            clean_name("report.v2"),
+            "report.v2",
+            "an unknown extension is part of the name"
+        );
         assert_eq!(clean_name(&"x".repeat(500)).len(), MAX_NAME);
     }
 
@@ -239,10 +295,19 @@ mod tests {
         assert!(check_format("report", "cfr").is_err());
         assert!(check_format("setup", "json").is_ok());
         assert!(formats_of("anything").is_err());
-        assert_eq!(with_format(Path::new("/a/b.theta"), "theta"), Path::new("/a/b.theta"));
-        assert_eq!(with_format(Path::new("/a/b.theta"), "hrcz"), Path::new("/a/b.hrcz"));
+        assert_eq!(
+            with_format(Path::new("/a/b.theta"), "theta"),
+            Path::new("/a/b.theta")
+        );
+        assert_eq!(
+            with_format(Path::new("/a/b.theta"), "hrcz"),
+            Path::new("/a/b.hrcz")
+        );
         assert_eq!(with_format(Path::new("/a/b"), "cfr"), Path::new("/a/b.cfr"));
-        assert_eq!(with_format(Path::new("/a/b.v2"), "theta"), Path::new("/a/b.v2.theta"));
+        assert_eq!(
+            with_format(Path::new("/a/b.v2"), "theta"),
+            Path::new("/a/b.v2.theta")
+        );
     }
 
     #[test]
@@ -253,10 +318,17 @@ mod tests {
         std::fs::write(dir.join("x.txt"), b"text").unwrap();
         assert_eq!(openable(&sim).unwrap(), sim);
         assert!(openable(&dir.join("x.txt")).unwrap_err().contains("opens"));
-        assert!(openable(&dir.join("missing.theta")).unwrap_err().contains("no such file"));
-        assert!(openable(Path::new("relative.theta")).unwrap_err().contains("absolute"));
+        assert!(openable(&dir.join("missing.theta"))
+            .unwrap_err()
+            .contains("no such file"));
+        assert!(openable(Path::new("relative.theta"))
+            .unwrap_err()
+            .contains("absolute"));
         std::fs::create_dir_all(dir.join("folder.theta")).unwrap();
-        assert!(openable(&dir.join("folder.theta")).is_err(), "a folder is not a file");
+        assert!(
+            openable(&dir.join("folder.theta")).is_err(),
+            "a folder is not a file"
+        );
     }
 
     #[test]
@@ -267,8 +339,15 @@ mod tests {
         std::fs::write(&first, b"").unwrap();
         let second = unique_in(&dir, "BTN vs BB", "theta");
         assert_eq!(second, dir.join("BTN vs BB 2.theta"));
-        assert_eq!(unique_in(&dir, "../x", "theta"), dir.join("x.theta"), "always inside the folder");
-        assert_eq!(default_sims_dir(Path::new("/Users/k/Documents")), Path::new("/Users/k/Documents/Theta Poker/Sims"));
+        assert_eq!(
+            unique_in(&dir, "../x", "theta"),
+            dir.join("x.theta"),
+            "always inside the folder"
+        );
+        assert_eq!(
+            default_sims_dir(Path::new("/Users/k/Documents")),
+            Path::new("/Users/k/Documents/Theta Poker/Sims")
+        );
     }
 
     #[test]
@@ -280,7 +359,12 @@ mod tests {
         for n in 0..15 {
             let path = dir.join(format!("{n}.theta"));
             std::fs::write(&path, b"").unwrap();
-            kept.add_recent(RecentFile { path: path.to_string_lossy().into(), kind: "preflop".into(), detail: String::new(), at: n });
+            kept.add_recent(RecentFile {
+                path: path.to_string_lossy().into(),
+                kind: "preflop".into(),
+                detail: String::new(),
+                at: n,
+            });
         }
         assert_eq!(kept.recent.len(), MAX_RECENT);
         assert_eq!(kept.recent[0].at, 14, "newest first");
@@ -292,7 +376,11 @@ mod tests {
         kept.save(&file).unwrap();
         assert_eq!(Kept::load(&file), kept);
         std::fs::remove_file(&kept.recent[1].path).unwrap();
-        assert_eq!(kept.existing_recent().len(), MAX_RECENT - 1, "files gone are not listed");
+        assert_eq!(
+            kept.existing_recent().len(),
+            MAX_RECENT - 1,
+            "files gone are not listed"
+        );
         kept.forget_recent(&again.path);
         assert!(kept.recent.iter().all(|e| e.path != again.path));
         std::fs::write(&file, b"{ damaged").unwrap();
@@ -307,14 +395,26 @@ mod tests {
         let file = dir.join("desktop.json");
         std::fs::write(&file, b"{\"sims_dir\": \"/a\", \"recent\": [").unwrap();
         assert_eq!(Kept::load(&file), Kept::default());
-        assert_eq!(std::fs::read(dir.join("desktop.json.damaged")).unwrap(), b"{\"sims_dir\": \"/a\", \"recent\": [");
-        std::fs::write(&file, br#"{"sims_dir": "/a", "theme_of_a_newer_version": {"x": 1}}"#).unwrap();
+        assert_eq!(
+            std::fs::read(dir.join("desktop.json.damaged")).unwrap(),
+            b"{\"sims_dir\": \"/a\", \"recent\": ["
+        );
+        std::fs::write(
+            &file,
+            br#"{"sims_dir": "/a", "theme_of_a_newer_version": {"x": 1}}"#,
+        )
+        .unwrap();
         let kept = Kept::load(&file);
         assert_eq!(kept.sims_dir.as_deref(), Some("/a"));
         kept.save(&file).unwrap();
-        let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         assert_eq!(saved["theme_of_a_newer_version"]["x"], 1);
-        assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 2, "only desktop.json and the damaged copy");
+        assert_eq!(
+            std::fs::read_dir(&*dir).unwrap().count(),
+            2,
+            "only desktop.json and the damaged copy"
+        );
     }
 
     #[test]
@@ -326,6 +426,10 @@ mod tests {
         assert_eq!(answers.next(), Some(Some(PathBuf::from("/tmp/a.theta"))));
         assert_eq!(answers.next(), Some(None));
         assert_eq!(answers.next(), Some(None), "used up: cancelled");
-        assert_eq!(PanelAnswers::from_file(None).unwrap().next(), None, "no answers: the real panel");
+        assert_eq!(
+            PanelAnswers::from_file(None).unwrap().next(),
+            None,
+            "no answers: the real panel"
+        );
     }
 }

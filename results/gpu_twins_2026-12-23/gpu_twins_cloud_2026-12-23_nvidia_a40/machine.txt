@@ -1,0 +1,10 @@
+date_utc: 2026-12-23T16:38:09Z
+theta_commit: 459aee498f3667c12657f3c2210e55bbc67ce1b8
+gpu: NVIDIA A40
+runpod_pod_id: jn2nc1qh0fvrq4
+cpus: 96
+cpu_model: Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds_tests: 127
+tests_exit_cuda: 0
+tests_exit_wgpu: 101

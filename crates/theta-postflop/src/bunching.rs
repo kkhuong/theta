@@ -127,7 +127,7 @@ impl GameBunching {
                                 if bm & 1 << y != 0 || s[x] * s[y] == 0.0 {
                                     continue;
                                 }
-                                // (`s[x] * s[y]` first: a suit twin has the two cards the other way round, and must give the same bits.)
+                                // `s[x] * s[y]` first: the same bits for a suit twin, whose cards may come in the other order.
                                 let v = b.rho_mask(dead | 1 << x | 1 << y) / (rb * (s[x] * s[y])) - 1.0;
                                 k[x * NUM_CARDS + y] = v;
                                 k[y * NUM_CARDS + x] = v;
@@ -705,50 +705,65 @@ mod tests {
         assert!((ev[0] - ev[1]).abs() < 0.05, "{ev:?}");
     }
 
-    /// Suit twins weigh the same to the bit on every board a suit swap keeps: each hand's weight and the separable model's
-    /// card pairs, with sampled counts (six folded) and exact ones.
+    /// A reduced tree is exact with sampled counts: per board, twin hands and card pairs weigh the same to the bit, and
+    /// the answer written out on the full tree has the reported gain (before 2026-12-24 the sampling noise of the
+    /// left-out cards came on top: 20,000 deals here, so it shows).
     #[test]
-    fn suit_twins_weigh_the_same_to_the_bit() {
-        let all = Range::parse("22+,A2+,K2+,Q2+,J2+,T2+,92+,82+,72+,62+,52+,42+,32").unwrap();
-        let folds: Vec<Range> = default_folded("8max", &["BTN", "BB"], 40.0).unwrap().0.into_iter().map(|f| f.1).collect();
-        let swap = |m: u64, a: u32, b: u32| (0..52u64).filter(|c| m & 1 << c != 0).fold(0u64, |z, c| z | 1 << (c & !3 | if c & 3 == a as u64 { b as u64 } else if c & 3 == b as u64 { a as u64 } else { c & 3 }));
-        let (mut seen, mut split, mut pairs) = (0u64, 0u64, 0u64);
-        for board in ["Kh9h5d", "KhKd5h"] {
-            let root = parse_board(board).unwrap();
-            let hands: Vec<(Card, Card)> = (0..52u8).flat_map(|a| (0..a).map(move |b| (a, b))).filter(|h| all.0[crate::cards::combo_index(h.0, h.1)] > 0.0).collect();
-            let at: HashMap<u64, usize> = hands.iter().enumerate().map(|(i, h)| (1u64 << h.0 | 1 << h.1, i)).collect();
-            for k in [2, 6] {
-                for method in [BunchingMethod::Marginal, BunchingMethod::Separable] {
-                    let b = Bunching::new(&folds[..k], &root, method).unwrap();
-                    let gb = GameBunching::build(&b, &[hands.clone(), hands.clone()], &root);
-                    for (&m, w) in &gb.boards {
-                        for (s, t) in crate::tree::SUIT_PAIRS.iter().map(|p| (p.0 as u32, p.1 as u32)) {
-                            if swap(m, s, t) != m {
-                                continue;
-                            }
-                            let (q, kk) = match w {
-                                BoardWeights::Marginal { q, .. } => (q, None),
-                                BoardWeights::Separable { q, k, .. } => (q, Some(k)),
-                                _ => unreachable!(),
-                            };
-                            for (i, h) in hands.iter().enumerate() {
-                                let j = at[&swap(1 << h.0 | 1 << h.1, s, t)];
-                                seen += 1;
-                                split += (q[0][i].to_bits() != q[0][j].to_bits()) as u64;
-                            }
-                            if let Some(kk) = kk {
-                                for x in 0..52usize {
-                                    for y in 0..52usize {
-                                        let c = |z: usize| swap(1 << z, s, t).trailing_zeros() as usize;
-                                        pairs += (kk[x * 52 + y].to_bits() != kk[c(x) * 52 + c(y)].to_bits()) as u64;
-                                    }
-                                }
-                            }
+    fn a_reduced_tree_reports_its_true_gain_with_sampled_counts() {
+        for (board, method) in [("Qs7s2h5s", BunchingMethod::Marginal), ("Kh5d5hKd", BunchingMethod::Separable), ("Qh7h5h2c", BunchingMethod::Marginal)] {
+            let mut g = game(board, &[75.0], BB, BTN);
+            assert!(g.is_isomorphic(), "{board}");
+            let b = Bunching::build(&folds(6), &g.cfg.board, method, Counting::Sampled(20_000)).unwrap();
+            g.set_bunching(&b).unwrap();
+            for _ in 0..30 {
+                g.iterate();
+            }
+            let (said, ev) = (g.exploitability_fast().0, g.ev_fast());
+            g.expand_isomorphic();
+            let (gain, full) = (g.exploitability_fast().0, g.ev_fast());
+            assert!((said - gain).abs() < 1e-4, "{board} {method:?}: reported {said}, on the full tree {gain}");
+            assert!((ev[0] - full[0]).abs() < 1e-4 && (ev[1] - full[1]).abs() < 1e-4, "{board} {method:?}: {ev:?} vs {full:?}");
+        }
+    }
+
+    /// The per-board weights themselves: every suit swap that takes one board of the game into another takes the weights
+    /// of its hands and card pairs along, to the bit.
+    #[test]
+    fn twin_boards_have_the_same_weights() {
+        let mut g = game("KhKd5h", &[], BB, BTN);
+        let b = Bunching::build(&folds(6), &g.cfg.board, BunchingMethod::Separable, Counting::Sampled(20_000)).unwrap();
+        g.set_bunching(&b).unwrap();
+        let flop = flop_mask(b.flop());
+        let w = g.bunching().unwrap();
+        let mut seen = 0;
+        for (&bm, x) in &w.boards {
+            for sw in crate::tree::SUIT_PAIRS {
+                let to = |c: Card| c - c % 4 + if c % 4 == sw.0 { sw.1 } else if c % 4 == sw.1 { sw.0 } else { c % 4 };
+                let other = (0..52u8).filter(|&c| bm >> c & 1 == 1).fold(0u64, |m, c| m | 1 << to(c));
+                if other & flop != flop {
+                    continue;
+                }
+                let (BoardWeights::Separable { rb, q, k }, BoardWeights::Separable { rb: rb2, q: q2, k: k2 }) = (x, w.at(other)) else { panic!() };
+                assert_eq!(rb.to_bits(), rb2.to_bits());
+                for p in 0..2 {
+                    for (h, &(a, c)) in g.t.hands[p].iter().enumerate() {
+                        if bm & (1 << a | 1 << c) != 0 {
+                            continue; // on the board: weight 0, and its twin may lie on the flop
                         }
+                        let (y, z) = (to(a), to(c));
+                        let t = g.t.hands[p].iter().position(|&u| u == (y, z) || u == (z, y)).unwrap();
+                        assert_eq!(q[p][h].to_bits(), q2[p][t].to_bits(), "board {bm:x}, hand {a} {c}");
                     }
                 }
+                for a in 0..52u8 {
+                    for c in 0..52u8 {
+                        let at = |x: Card, y: Card| x as usize * NUM_CARDS + y as usize;
+                        assert_eq!(k[at(a, c)].to_bits(), k2[at(to(a), to(c))].to_bits(), "board {bm:x}, cards {a} {c}");
+                    }
+                }
+                seen += 1;
             }
         }
-        assert_eq!((split, pairs), (0, 0), "of {seen} hands on boards a swap keeps, twins that weigh different; card pairs of the separable model");
+        assert!(seen > 1000, "{seen} twins");
     }
 }

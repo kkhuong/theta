@@ -57,7 +57,7 @@ note() { echo "runpod.sh: $*" >&2; }
 
 SCRIPT=scripts/gpu-cloud/bench_gpu.sh
 GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
-COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=""; PATCH_FILE=""
+COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=${THETA_PATCH_B64:-}; [ -z "$PATCH_B64" ] && [ -r "${THETA_PATCH_B64_FILE:-}" ] && PATCH_B64=$(tr -d "\n" < "$THETA_PATCH_B64_FILE"); PATCH_FILE=""
 # Results (2026-12-21: paid results are never lost): an ssh box's job writes under RESULTS; it is copied to the Mac
 # every SYNC seconds and once more, by checksum, before terminate, which refuses without that copy.
 RESULTS=/root/out; SYNC=${THETA_SYNC_SECS:-120}; DISCARD=0; PRIVATE=0; NOJOB=0; FETCHED=""
@@ -86,7 +86,7 @@ api() {
   # The key reaches curl as a config file on a file descriptor: not in argv (ps), not in the environment.
   if [ -n "$body" ]; then
     code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
-      -H 'Content-Type: application/json' --data-binary "$body" "$url") || { rm -f "$out"; return 1; }
+      -H 'Content-Type: application/json' --data-binary @<(printf %s "$body") "$url") || { rm -f "$out"; return 1; }
   else
     code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
       "$url") || { rm -f "$out"; return 1; }
@@ -260,7 +260,7 @@ pod_body() { # name stop_at
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
     --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" \
-    --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" \
+    --arg mbps "${THETA_MIN_MBPS:-5}" --rawfile patch <(printf %s "$PATCH_B64") \
     --arg from "$(git -C "$THETA" rev-parse HEAD 2>/dev/null || echo unknown)$([ -z "$(git -C "$THETA" status --porcelain -- . 2>/dev/null | head -1)" ] || echo ' (uncommitted changes)')" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       entrypoint: ["/bin/bash", "-c"],
@@ -283,25 +283,36 @@ LAUNCHED=""
 # --code: the newest commit of this checkout's main (THETA_CODE_BASE, default origin/main) under HEAD whose theta/
 # tree is a commit of the public mirror (GitHub's API, read only, no key), and the patch from it to HEAD (committed
 # work only), credential-scanned first (scripts/secret-scan.sh BASE..HEAD). A patch over 256 KB is refused: push the
-# branch with scripts/ci-branch.sh and pass --commit instead.
+# branch with scripts/ci-branch.sh and pass --commit instead. THETA_CODE_EXCLUDE="results crates/theta-api/tests/golden" leaves paths out of the patch (the pod
+# needs code, not results text; with THETA_CODE_MIRROR_PAIR a cloud session passes the pair it matched by hand).
 resolve_code() {
   local base_ref=${THETA_CODE_BASE:-origin/main} mb c tree map
-  mb=$(git -C "$THETA" merge-base HEAD "$base_ref") || die "--code: no merge base of HEAD and $base_ref"
-  map=$(curl -fsS "https://api.github.com/repos/kkhuong/theta/commits?sha=main&per_page=100" 2>/dev/null | jq -r '.[] | "\(.commit.tree.sha) \(.sha)"') \
-    || map=$(mirror_trees) || die "--code: could not read the mirror's commits"
-  for c in $(git -C "$THETA" rev-list --first-parent -n 200 "$mb"); do
-    tree=$(git -C "$THETA" rev-parse "$c:theta" 2>/dev/null) || continue
-    COMMIT=$(echo "$map" | awk -v t="$tree" '$1 == t { print $2; exit }')
-    [ -n "$COMMIT" ] && break
-  done
-  [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
+  # THETA_CODE_MIRROR_PAIR=<checkout commit>:<mirror commit>: the pair is known already (a cloud session cannot read
+  # api.github.com through its proxy, but `git fetch https://github.com/kkhuong/theta main` works and its tree can be
+  # matched to a checkout commit by hand); the patch is then from that commit to HEAD, as below.
+  if [ -n "${THETA_CODE_MIRROR_PAIR:-}" ]; then
+    c=${THETA_CODE_MIRROR_PAIR%%:*}; COMMIT=${THETA_CODE_MIRROR_PAIR##*:}
+    git -C "$THETA" rev-parse --verify -q "$c^{commit}" >/dev/null || die "--code: THETA_CODE_MIRROR_PAIR: no commit $c here"
+  else
+    mb=$(git -C "$THETA" merge-base HEAD "$base_ref") || die "--code: no merge base of HEAD and $base_ref"
+    map=$(curl -fsS "https://api.github.com/repos/kkhuong/theta/commits?sha=main&per_page=100" 2>/dev/null | jq -r '.[] | "\(.commit.tree.sha) \(.sha)"') \
+      || map=$(mirror_trees) || die "--code: could not read the mirror's commits"
+    for c in $(git -C "$THETA" rev-list --first-parent -n 200 "$mb"); do
+      tree=$(git -C "$THETA" rev-parse "$c:theta" 2>/dev/null) || continue
+      COMMIT=$(echo "$map" | awk -v t="$tree" '$1 == t { print $2; exit }')
+      [ -n "$COMMIT" ] && break
+    done
+    [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
+  fi
   "$THETA/scripts/secret-scan.sh" "$c..HEAD" >&2 || die "--code: the credential scan refused $c..HEAD: nothing was sent"
-  PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' | gzip -9 | base64 | tr -d '\n')
+  local excl=() x
+  for x in ${THETA_CODE_EXCLUDE:-}; do excl+=(":(exclude)$x"); done
+  PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' ${excl[@]+"${excl[@]}"} | gzip -9 | base64 | tr -d '\n')
   if [ ${#PATCH_B64} -gt 90000 ] && [ "$SSH" != 1 ]; then
     # Runpod takes a request of at most 100 KB (HTTP 413, 2026-12-24). A script pod builds without the branch's new
     # results, Markdown and THETA_PATCH_EXCLUDE (paths the job does not build), with one line of context.
-    local skip=(':(exclude)results' ':(exclude)*.md') x
-    for x in ${THETA_PATCH_EXCLUDE:-}; do skip+=(":(exclude)$x"); done
+    local skip=(':(exclude)results' ':(exclude)*.md')
+    for x in ${THETA_PATCH_EXCLUDE:-} ${THETA_CODE_EXCLUDE:-}; do skip+=(":(exclude)$x"); done
     PATCH_B64=$(git -C "$THETA" diff -U1 --binary "$c" HEAD --relative=theta -- . "${skip[@]}" | gzip -9 | base64 | tr -d '\n')
     note "code: the patch leaves out results/, Markdown and '${THETA_PATCH_EXCLUDE:-}' (Runpod's request limit)"
     [ ${#PATCH_B64} -le 90000 ] || die "--code: the patch is still ${#PATCH_B64} bytes (over 90 KB): name paths the job does not build in THETA_PATCH_EXCLUDE, or push the branch with ci-branch.sh and pass --commit"
@@ -529,7 +540,7 @@ fetch_from_text() { # file
   got=$( (shasum -a 256 "$tmp/$name" 2>/dev/null || sha256sum "$tmp/$name") | cut -d' ' -f1)
   [ "$got" = "$sum" ] || die "checksum mismatch for $name (got $got, want $sum): the log is incomplete or was cut; files in $tmp"
   dest="$THETA/results"
-  grep -qvE '^gpu_(cubecl_)?cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
+  grep -qvE '^(gpu_(cubecl_|twins_)?|reference_solver_)cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
   tar -C "$dest" -xzf "$tmp/$name"
   rm -rf "$tmp"
   echo "results: $dest/$(echo "$name" | sed 's/\.tgz$//')/ (checksum ok)"

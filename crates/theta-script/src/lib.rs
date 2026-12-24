@@ -53,12 +53,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use rquickjs::context::EvalOptions;
+use rquickjs::{
+    Array, Context, Ctx, Exception, Function, IntoJs, Object, Persistent, Runtime, Value,
+};
 use theta_preflop::betting::{ActionKind, HandSetup, Position};
 use theta_preflop::jmath;
 use theta_preflop::tree::custom::{self, Custom, CustomRules};
 use theta_preflop::tree::{PostflopRules, TreeRules};
-use rquickjs::context::EvalOptions;
-use rquickjs::{Array, Context, Ctx, Exception, Function, IntoJs, Object, Persistent, Runtime, Value};
 
 /// How long one call into a script may take.
 pub const CALL_TIME_LIMIT: Duration = Duration::from_secs(10);
@@ -75,7 +77,10 @@ use snapshot::Snapshot;
 /// (`ScriptSources`) and evaluates them after the script; that only differs
 /// from appending for a script in strict mode, where a line that sets an
 /// undeclared name fails here.
-pub fn with_settings<'a>(source: &str, settings: impl IntoIterator<Item = (&'a str, String)>) -> String {
+pub fn with_settings<'a>(
+    source: &str,
+    settings: impl IntoIterator<Item = (&'a str, String)>,
+) -> String {
     let mut text = format!("{source}\n");
     for (name, json) in settings {
         text.push_str(&format!("{name} = {json};\n"));
@@ -92,7 +97,10 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { call_time: CALL_TIME_LIMIT, memory: MEMORY_LIMIT }
+        Limits {
+            call_time: CALL_TIME_LIMIT,
+            memory: MEMORY_LIMIT,
+        }
     }
 }
 
@@ -125,20 +133,42 @@ impl Script {
         runtime.set_memory_limit(limits.memory);
         let deadline: Rc<Cell<Option<Instant>>> = Rc::new(Cell::new(None));
         let watched = Rc::clone(&deadline);
-        runtime.set_interrupt_handler(Some(Box::new(move || watched.get().is_some_and(|end| Instant::now() > end))));
+        runtime.set_interrupt_handler(Some(Box::new(move || {
+            watched.get().is_some_and(|end| Instant::now() > end)
+        })));
         let context = Context::full(&runtime).map_err(js_error)?;
         let helpers = context.with(|ctx| -> Result<_, String> {
             let host = Object::new(ctx.clone()).map_err(js_error)?;
-            host.set("pow", Function::new(ctx.clone(), java_pow).map_err(js_error)?).map_err(js_error)?;
-            host.set("exp", Function::new(ctx.clone(), |x: f64| jmath::exp(x)).map_err(js_error)?).map_err(js_error)?;
-            host.set("log", Function::new(ctx.clone(), |x: f64| jmath::ln(x)).map_err(js_error)?).map_err(js_error)?;
-            let log_line = Function::new(ctx.clone(), |line: String| eprintln!("{line}")).map_err(js_error)?;
+            host.set(
+                "pow",
+                Function::new(ctx.clone(), java_pow).map_err(js_error)?,
+            )
+            .map_err(js_error)?;
+            host.set(
+                "exp",
+                Function::new(ctx.clone(), |x: f64| jmath::exp(x)).map_err(js_error)?,
+            )
+            .map_err(js_error)?;
+            host.set(
+                "log",
+                Function::new(ctx.clone(), |x: f64| jmath::ln(x)).map_err(js_error)?,
+            )
+            .map_err(js_error)?;
+            let log_line =
+                Function::new(ctx.clone(), |line: String| eprintln!("{line}")).map_err(js_error)?;
             host.set("log_line", log_line).map_err(js_error)?;
             let prelude: Function = ctx.eval(PRELUDE).map_err(js_error)?;
             let helpers: Object = prelude.call((host,)).map_err(js_error)?;
             Ok(Persistent::save(&ctx, helpers))
         })?;
-        let script = Script { limits, helpers, context, runtime, deadline, setup: RefCell::new(None) };
+        let script = Script {
+            limits,
+            helpers,
+            context,
+            runtime,
+            deadline,
+            setup: RefCell::new(None),
+        };
         script.guarded("the script", |ctx, helpers| {
             let mut options = EvalOptions::default();
             options.global = true;
@@ -168,7 +198,10 @@ impl Script {
         self.deadline.set(None);
         result.map_err(|message| {
             if Instant::now() > end {
-                format!("{what}: stopped after {} seconds", self.limits.call_time.as_secs_f64())
+                format!(
+                    "{what}: stopped after {} seconds",
+                    self.limits.call_time.as_secs_f64()
+                )
             } else {
                 format!("{what}: {message}")
             }
@@ -194,17 +227,28 @@ impl Script {
         let snapshot = Rc::new(Snapshot::new(&setup, pos));
         self.guarded(name, |ctx, helpers| {
             let lookup: Function = helpers.get("lookup").map_err(js_error)?;
-            let function: Value = lookup.call((name,)).map_err(|e| describe(ctx, helpers, e))?;
+            let function: Value = lookup
+                .call((name,))
+                .map_err(|e| describe(ctx, helpers, e))?;
             if function.is_undefined() || function.is_null() {
-                return if optional { Ok(None) } else { Err("the script does not define this function".into()) };
+                return if optional {
+                    Ok(None)
+                } else {
+                    Err("the script does not define this function".into())
+                };
             }
             let Some(function) = function.as_function() else {
-                return Err(format!("the script defines this name as a {}, not a function", function.type_name()));
+                return Err(format!(
+                    "the script defines this name as a {}, not a function",
+                    function.type_name()
+                ));
             };
             let native = host_function(ctx, snapshot).map_err(js_error)?;
             let make: Function = helpers.get("context").map_err(js_error)?;
             let context: Value = make.call((native,)).map_err(js_error)?;
-            let result: Value = function.call((context,)).map_err(|e| describe(ctx, helpers, e))?;
+            let result: Value = function
+                .call((context,))
+                .map_err(|e| describe(ctx, helpers, e))?;
             convert(helpers, result).map(Some)
         })
     }
@@ -212,8 +256,12 @@ impl Script {
     fn sizes(&self, name: &str, pos: &Position) -> Result<Vec<i64>, String> {
         let sizes = self.call(name, pos, false, |helpers, value| {
             let normalise: Function = helpers.get("sizes").map_err(js_error)?;
-            let list: Array = normalise.call((value,)).map_err(|e| format!("cannot read the result: {e}"))?;
-            list.iter::<Value>().map(|item| to_long(&item.map_err(js_error)?)).collect::<Result<Vec<i64>, String>>()
+            let list: Array = normalise
+                .call((value,))
+                .map_err(|e| format!("cannot read the result: {e}"))?;
+            list.iter::<Value>()
+                .map(|item| to_long(&item.map_err(js_error)?))
+                .collect::<Result<Vec<i64>, String>>()
         })?;
         Ok(sizes.unwrap_or_default())
     }
@@ -222,7 +270,9 @@ impl Script {
         let flag = self.call(name, pos, default.is_some(), |helpers, value| {
             let unbox: Function = helpers.get("unbox").map_err(js_error)?;
             let value: Value = unbox.call((value,)).map_err(js_error)?;
-            value.as_bool().ok_or_else(|| format!("must return true or false, not {}", show(&value)))
+            value
+                .as_bool()
+                .ok_or_else(|| format!("must return true or false, not {}", show(&value)))
         })?;
         Ok(flag.or(default).expect("a required function returned"))
     }
@@ -265,11 +315,15 @@ impl Script {
             let context: Value = make.call((native,)).map_err(js_error)?;
             let mut options = EvalOptions::default();
             options.strict = false;
-            let function: Function =
-                ctx.eval_with_options(format!("({function})"), options).map_err(|e| describe(ctx, helpers, e))?;
-            let result: Value = function.call((context,)).map_err(|e| describe(ctx, helpers, e))?;
+            let function: Function = ctx
+                .eval_with_options(format!("({function})"), options)
+                .map_err(|e| describe(ctx, helpers, e))?;
+            let result: Value = function
+                .call((context,))
+                .map_err(|e| describe(ctx, helpers, e))?;
             let text: Function = ctx.eval("String").map_err(js_error)?;
-            text.call::<_, String>((result,)).map_err(|e| describe(ctx, helpers, e))
+            text.call::<_, String>((result,))
+                .map_err(|e| describe(ctx, helpers, e))
         })
     }
 
@@ -340,29 +394,53 @@ fn java_pow(x: f64, y: f64) -> f64 {
 
 /// How GraalJS converts an argument for a Java `int` parameter.
 fn int_arg<'js>(ctx: &Ctx<'js>, name: &str, value: &Value<'js>) -> rquickjs::Result<i32> {
-    let number = value.as_number().filter(|x| *x == (*x as i32) as f64 && !(*x == 0.0 && x.is_sign_negative()));
-    number.map(|x| x as i32).ok_or_else(|| Exception::throw_type(ctx, &format!("{name}: cannot convert {} to an integer", show(value))))
+    let number = value
+        .as_number()
+        .filter(|x| *x == (*x as i32) as f64 && !(*x == 0.0 && x.is_sign_negative()));
+    number.map(|x| x as i32).ok_or_else(|| {
+        Exception::throw_type(
+            ctx,
+            &format!("{name}: cannot convert {} to an integer", show(value)),
+        )
+    })
 }
 
 /// The same for a `double` parameter: any number, nothing else.
 fn double_arg<'js>(ctx: &Ctx<'js>, name: &str, value: &Value<'js>) -> rquickjs::Result<f64> {
-    value.as_number().ok_or_else(|| Exception::throw_type(ctx, &format!("{name}: cannot convert {} to a number", show(value))))
+    value.as_number().ok_or_else(|| {
+        Exception::throw_type(
+            ctx,
+            &format!("{name}: cannot convert {} to a number", show(value)),
+        )
+    })
 }
 
 /// The same for a `String` parameter: a string, or null.
-fn string_arg<'js>(ctx: &Ctx<'js>, name: &str, value: &Value<'js>) -> rquickjs::Result<Option<String>> {
+fn string_arg<'js>(
+    ctx: &Ctx<'js>,
+    name: &str,
+    value: &Value<'js>,
+) -> rquickjs::Result<Option<String>> {
     if value.is_null() || value.is_undefined() {
         return Ok(None);
     }
     match value.as_string() {
         Some(s) => s.to_string().map(Some),
-        None => Err(Exception::throw_type(ctx, &format!("{name}: cannot convert {} to a string", show(value)))),
+        None => Err(Exception::throw_type(
+            ctx,
+            &format!("{name}: cannot convert {} to a string", show(value)),
+        )),
     }
 }
 
 /// The native function behind one context object: `(method number, arguments)`.
 fn host_function<'js>(ctx: &Ctx<'js>, snapshot: Rc<Snapshot>) -> rquickjs::Result<Function<'js>> {
-    Function::new(ctx.clone(), move |ctx: Ctx<'js>, method: i32, args: Array<'js>| dispatch(&ctx, snapshot.pos(), method, &args))
+    Function::new(
+        ctx.clone(),
+        move |ctx: Ctx<'js>, method: i32, args: Array<'js>| {
+            dispatch(&ctx, snapshot.pos(), method, &args)
+        },
+    )
 }
 
 fn number<'js>(ctx: &Ctx<'js>, value: i64) -> rquickjs::Result<Value<'js>> {
@@ -379,14 +457,24 @@ fn flat_actions<'a>(actions: impl Iterator<Item = &'a theta_preflop::betting::Ac
             ActionKind::Call => 2.0,
             ActionKind::Raise => 3.0,
         };
-        flat.extend([action.player as f64, action.street as f64, action.amount as f64, kind]);
+        flat.extend([
+            action.player as f64,
+            action.street as f64,
+            action.amount as f64,
+            kind,
+        ]);
     }
     flat
 }
 
 /// The methods of `ScriptDecisionContext` and `ScriptPotState`. The numbers
 /// are assigned in `prelude.js`.
-fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>) -> rquickjs::Result<Value<'js>> {
+fn dispatch<'js>(
+    ctx: &Ctx<'js>,
+    pos: &Position,
+    method: i32,
+    args: &Array<'js>,
+) -> rquickjs::Result<Value<'js>> {
     let throw = |message: &str| Exception::throw_message(ctx, message);
     let no_actor = || throw("no player is to act");
     let arg = |i: usize| args.get::<Value>(i);
@@ -398,7 +486,9 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
     let seat = |name: &str| -> rquickjs::Result<usize> {
         let i = int_arg(ctx, name, &arg(0)?)?;
         if i < 0 || i >= players {
-            return Err(throw(&format!("Index {i} out of bounds for length {players}")));
+            return Err(throw(&format!(
+                "Index {i} out of bounds for length {players}"
+            )));
         }
         Ok(i as usize)
     };
@@ -416,26 +506,47 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
         10 => number(ctx, setup.button() as i64),
         11 => number(ctx, pos.min_raise),
         12 => number(ctx, pos.max_raise),
-        13 => Ok(Value::new_number(ctx.clone(), custom::stack_pot_ratio(pos).ok_or_else(no_actor)?)),
+        13 => Ok(Value::new_number(
+            ctx.clone(),
+            custom::stack_pot_ratio(pos).ok_or_else(no_actor)?,
+        )),
         14 => boolean(custom::is_donk_bet(pos)),
         15 => boolean(custom::is_closing_action(pos)),
         20 => {
             let i = int_arg(ctx, "isPlayerInBlinds", &arg(0)?)?;
             boolean(i == small_blind || i == players - 1)
         }
-        21 => number(ctx, custom::sizing_big_blinds(pos, double_arg(ctx, "sizingBigBlinds", &arg(0)?)?)),
-        22 => number(ctx, custom::sizing_pot(pos, double_arg(ctx, "sizingPot", &arg(0)?)?).ok_or_else(no_actor)?),
-        23 => number(ctx, custom::sizing_geometric(pos, int_arg(ctx, "sizingGeometric", &arg(0)?)?).ok_or_else(no_actor)?),
+        21 => number(
+            ctx,
+            custom::sizing_big_blinds(pos, double_arg(ctx, "sizingBigBlinds", &arg(0)?)?),
+        ),
+        22 => number(
+            ctx,
+            custom::sizing_pot(pos, double_arg(ctx, "sizingPot", &arg(0)?)?)
+                .ok_or_else(no_actor)?,
+        ),
+        23 => number(
+            ctx,
+            custom::sizing_geometric(pos, int_arg(ctx, "sizingGeometric", &arg(0)?)?)
+                .ok_or_else(no_actor)?,
+        ),
         24 => {
             let hint = double_arg(ctx, "sizingGeometricHint", &arg(0)?)?;
-            number(ctx, custom::sizing_geometric_hint(pos, hint).ok_or_else(no_actor)?)
+            number(
+                ctx,
+                custom::sizing_geometric_hint(pos, hint).ok_or_else(no_actor)?,
+            )
         }
         25 => {
             let Some(text) = string_arg(ctx, "sizingsPreflop", &arg(0)?)? else {
                 return Err(throw("Sizing format issue for: null"));
             };
             let sizes = custom::sizings_preflop(pos, &text).map_err(|e| throw(&e))?;
-            sizes.into_iter().map(|s| s as f64).collect::<Vec<f64>>().into_js(ctx)
+            sizes
+                .into_iter()
+                .map(|s| s as f64)
+                .collect::<Vec<f64>>()
+                .into_js(ctx)
         }
         26 => {
             // HRC answers null for null.
@@ -443,7 +554,11 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
                 return Ok(Value::new_null(ctx.clone()));
             };
             let sizes = custom::sizings_postflop(pos, &text).map_err(|e| throw(&e))?;
-            sizes.into_iter().map(|s| s as f64).collect::<Vec<f64>>().into_js(ctx)
+            sizes
+                .into_iter()
+                .map(|s| s as f64)
+                .collect::<Vec<f64>>()
+                .into_js(ctx)
         }
         30 => {
             let a = int_arg(ctx, "isPlayerInPosition", &arg(0)?)?;
@@ -456,7 +571,11 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
         },
         32 => flat_actions(pos.actions.iter()).into_js(ctx),
         33 => {
-            let street = if args.is_empty() { -1 } else { int_arg(ctx, "getActionSequence", &arg(0)?)? };
+            let street = if args.is_empty() {
+                -1
+            } else {
+                int_arg(ctx, "getActionSequence", &arg(0)?)?
+            };
             if street >= 0 && street != state.street as i32 {
                 flat_actions(pos.actions.iter().filter(|a| a.street as i32 == street)).into_js(ctx)
             } else {
@@ -466,7 +585,10 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
         41 => number(ctx, state.pot()),
         42 => number(ctx, state.folded.count_ones() as i64),
         43 => number(ctx, state.live_players() as i64),
-        44 => number(ctx, (0..state.players()).filter(|&p| state.is_all_in(p)).count() as i64),
+        44 => number(
+            ctx,
+            (0..state.players()).filter(|&p| state.is_all_in(p)).count() as i64,
+        ),
         50 => number(ctx, state.bets[seat("getChipsActive")?]),
         51 => number(ctx, state.stacks[seat("getChipsRemaining")?]),
         52 => number(ctx, state.committed[seat("getChipsDead")?]),
@@ -495,7 +617,11 @@ impl ScriptRules {
     /// One script that supplies both rule sets, as a script loaded in HRC does.
     pub fn new(source: &str) -> Result<Rc<Self>, String> {
         let script = Rc::new(Script::load(source)?);
-        Ok(Rc::new(ScriptRules { preflop: Some(Rc::clone(&script)), postflop: Some(script), error: RefCell::new(None) }))
+        Ok(Rc::new(ScriptRules {
+            preflop: Some(Rc::clone(&script)),
+            postflop: Some(script),
+            error: RefCell::new(None),
+        }))
     }
 
     /// One script per rule set, as HRC combines its own. Without a preflop
@@ -503,7 +629,11 @@ impl ScriptRules {
     /// no betting after the flop.
     pub fn split(preflop: Option<&str>, postflop: Option<&str>) -> Result<Rc<Self>, String> {
         let load = |source: Option<&str>| source.map(|s| Script::load(s).map(Rc::new)).transpose();
-        Ok(Rc::new(ScriptRules { preflop: load(preflop)?, postflop: load(postflop)?, error: RefCell::new(None) }))
+        Ok(Rc::new(ScriptRules {
+            preflop: load(preflop)?,
+            postflop: load(postflop)?,
+            error: RefCell::new(None),
+        }))
     }
 
     /// The preflop rules for the tree builder.
@@ -532,8 +662,14 @@ impl ScriptRules {
         }
     }
 
-    fn ask<T: Default>(&self, script: &Option<Rc<Script>>, call: impl FnOnce(&Script) -> Result<T, String>) -> T {
-        let Some(script) = script else { return T::default() };
+    fn ask<T: Default>(
+        &self,
+        script: &Option<Rc<Script>>,
+        call: impl FnOnce(&Script) -> Result<T, String>,
+    ) -> T {
+        let Some(script) = script else {
+            return T::default();
+        };
         if self.error.borrow().is_some() {
             return T::default();
         }
@@ -574,7 +710,13 @@ pub fn decisions(
     rules: &Rc<ScriptRules>,
     limit: usize,
 ) -> Result<(Vec<String>, usize), String> {
-    let tree = custom::decisions(setup, max_active, &rules.tree_rules(), &rules.postflop_rules(), limit);
+    let tree = custom::decisions(
+        setup,
+        max_active,
+        &rules.tree_rules(),
+        &rules.postflop_rules(),
+        limit,
+    );
     rules.check()?;
     tree
 }

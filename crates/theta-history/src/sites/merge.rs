@@ -1,14 +1,16 @@
 //! Merge network tournaments, an XML format (`C_nu` with its SAX handler `C_nv`).
 //! Seats are numbered from 0 here and kept that way in [`Seat::seat`].
 
-use super::{action, empty_seats, from_dealer, index_of, put, renumber, substring, Parser, Seats, State};
-use theta_preflop::betting::ActionKind;
+use super::{
+    action, empty_seats, from_dealer, index_of, put, renumber, substring, Parser, Seats, State,
+};
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
 use crate::jtext::{cards, decimal, parse_double, parse_int, round, split, utf16_len, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::xml::{self, Attributes, Handler};
 use crate::Site;
+use theta_preflop::betting::ActionKind;
 
 pub(crate) struct Merge {
     head: Pattern,
@@ -43,16 +45,25 @@ struct Game<'a> {
 
 impl Game<'_> {
     fn round_is(&self, name: &str) -> bool {
-        self.round.as_deref().is_some_and(|r| r.eq_ignore_ascii_case(name))
+        self.round
+            .as_deref()
+            .is_some_and(|r| r.eq_ignore_ascii_case(name))
     }
 
     /// `new ly(Integer.parseInt(player), ..)`: the index is stored in a byte.
-    fn act(&mut self, attributes: &Attributes, kind: ActionKind, chips: f64, all_in: bool) -> Thrown<()> {
+    fn act(
+        &mut self,
+        attributes: &Attributes,
+        kind: ActionKind,
+        chips: f64,
+        all_in: bool,
+    ) -> Thrown<()> {
         let player = parse_int(attributes.get("player"))?;
         if player < 0 || (player as i8) < 0 {
             return Err(format!("Invalid player index: {player}"));
         }
-        self.pending.push(action(player as i8 as usize, kind, chips, all_in)?);
+        self.pending
+            .push(action(player as i8 as usize, kind, chips, all_in)?);
         Ok(())
     }
 }
@@ -75,10 +86,15 @@ impl Handler for Game<'_> {
             let mut tournament = Tournament::new(Some(data.get(2).ok_or("short data")?), None);
             let mut m = self.parser.dollars.matcher(data[1]);
             if m.looking_at() {
-                tournament.buy_in = parse_double(m.group(1).map(|s| s.replace(',', "")).as_deref())?;
+                tournament.buy_in =
+                    parse_double(m.group(1).map(|s| s.replace(',', "")).as_deref())?;
             }
             let start = a.get("starttime").ok_or("no starttime")?;
-            let format = if start.contains('/') { &self.parser.slashed } else { &self.parser.compact };
+            let format = if start.contains('/') {
+                &self.parser.slashed
+            } else {
+                &self.parser.compact
+            };
             // A date that does not parse is only logged by HRC.
             if let Some(date) = format.parse_plain(start) {
                 tournament.first_hand = Some(date);
@@ -94,14 +110,21 @@ impl Handler for Game<'_> {
             if let Ok(stack) = decimal(Some(&balance)) {
                 let number = parse_int(a.get("seat"))?;
                 let nickname = a.get("nickname").ok_or("player without a name")?;
-                put(&mut self.seats, number as i64, Seat::new(nickname, number, stack))?;
+                put(
+                    &mut self.seats,
+                    number as i64,
+                    Seat::new(nickname, number, stack),
+                )?;
             }
         } else if is("round") {
             self.round = a.get("id").map(str::to_string);
         } else if is("cards") && kind_is("HOLE") {
             let shown = a.get("cards").ok_or("no cards")?.replace(',', "");
             self.hero_seat = parse_int(a.get("player"))? as i64;
-            let seat = usize::try_from(self.hero_seat).ok().and_then(|i| self.seats.get_mut(i)).ok_or("seat out of bounds")?;
+            let seat = usize::try_from(self.hero_seat)
+                .ok()
+                .and_then(|i| self.seats.get_mut(i))
+                .ok_or("seat out of bounds")?;
             seat.as_mut().ok_or("cards for an empty seat")?.cards = cards(Some(&shown))?;
         } else if is("cards") && kind_is("COMMUNITY") {
             let shown = a.get("cards").ok_or("no cards")?.replace(',', "");
@@ -116,9 +139,18 @@ impl Handler for Game<'_> {
                 cards(Some(&shown[shown.len() - 2..]))
             };
             match letter {
-                'F' => self.pending.push(Event::Board { street: 0, cards: cards(Some(&shown))? }),
-                'R' => self.pending.push(Event::Board { street: 2, cards: last()? }),
-                'T' => self.pending.push(Event::Board { street: 1, cards: last()? }),
+                'F' => self.pending.push(Event::Board {
+                    street: 0,
+                    cards: cards(Some(&shown))?,
+                }),
+                'R' => self.pending.push(Event::Board {
+                    street: 2,
+                    cards: last()?,
+                }),
+                'T' => self.pending.push(Event::Board {
+                    street: 1,
+                    cards: last()?,
+                }),
                 _ => {}
             }
         } else if is("event") {
@@ -137,7 +169,10 @@ impl Handler for Game<'_> {
                     let so_far = round(self.hand.blind_chips[2] * 100.0) as f64 / 100.0;
                     self.hand.blind_chips[2] = chips.max(so_far);
                 }
-            } else if ["PREFLOP", "POSTFLOP", "POSTTURN", "POSTRIVER"].iter().any(|r| self.round_is(r)) {
+            } else if ["PREFLOP", "POSTFLOP", "POSTTURN", "POSTRIVER"]
+                .iter()
+                .any(|r| self.round_is(r))
+            {
                 if kind_is("CALL") {
                     let chips = lenient(a.get("amount"))?;
                     self.act(a, ActionKind::Call, chips, false)?;
@@ -163,8 +198,10 @@ impl Handler for Game<'_> {
 
     fn end(&mut self, name: &str) -> Result<(), String> {
         if name.eq_ignore_ascii_case("round") {
-            let (boards, actions): (Vec<Event>, Vec<Event>) =
-                self.pending.drain(..).partition(|e| matches!(e, Event::Board { .. }));
+            let (boards, actions): (Vec<Event>, Vec<Event>) = self
+                .pending
+                .drain(..)
+                .partition(|e| matches!(e, Event::Board { .. }));
             self.hand.events.extend(boards);
             self.hand.events.extend(actions);
         }
@@ -198,8 +235,15 @@ impl Parser for Merge {
         let mut hand = g.hand;
         hand.skip_sb = !g.small_blind;
         hand.seats = from_dealer(&g.seats, g.dealer, hand.skip_sb)?;
-        if g.seats.iter().flatten().any(|s| s.seat as i64 == g.hero_seat) {
-            hand.hero = hand.seats.iter().rposition(|s| s.seat as i64 == g.hero_seat);
+        if g.seats
+            .iter()
+            .flatten()
+            .any(|s| s.seat as i64 == g.hero_seat)
+        {
+            hand.hero = hand
+                .seats
+                .iter()
+                .rposition(|s| s.seat as i64 == g.hero_seat);
         }
         renumber(&mut hand)?;
         Ok(hand)

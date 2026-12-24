@@ -27,12 +27,12 @@
 
 mod npy;
 
-use theta_preflop::eval::evaluate;
-use theta_preflop::abstraction::{load_precomputed, Descriptor};
-use theta_preflop::hands::{class_of_cards, class_weight, NUM_CLASSES};
-use theta_preflop::native::{self, equity::Counts};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use theta_preflop::abstraction::{load_precomputed, Descriptor};
+use theta_preflop::eval::evaluate;
+use theta_preflop::hands::{class_of_cards, class_weight, NUM_CLASSES};
+use theta_preflop::native::{self, equity::Counts};
 
 const N: usize = NUM_CLASSES;
 
@@ -95,7 +95,10 @@ fn combos(deck: &[u8], limit: usize) -> Vec<Combo> {
         for &b in &deck[i + 1..] {
             let class = class_of_cards(a, b);
             if class <= limit {
-                out.push(Combo { mask: 1 << a | 1 << b, class });
+                out.push(Combo {
+                    mask: 1 << a | 1 << b,
+                    class,
+                });
             }
         }
     }
@@ -109,12 +112,13 @@ fn for_each_class(classes: &[usize], work: impl Fn(usize) + Sync) {
     let threads = theta_preflop::resources::threads();
     std::thread::scope(|scope| {
         for _ in 0..threads {
-            scope.spawn(|| loop {
+            scope.spawn(|| {
                 // Strong classes have the most opponents to cover; start with them.
-                let Some(&class) = classes.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
-                work(class);
-                let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
-                eprint!("\r{finished}/{} classes", classes.len());
+                while let Some(&class) = classes.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    work(class);
+                    let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
+                    eprint!("\r{finished}/{} classes", classes.len());
+                }
             });
         }
     });
@@ -138,7 +142,13 @@ fn generate_two_way() -> Vec<u32> {
                     continue;
                 }
                 let theirs = evaluate(board | o.mask);
-                let outcome = if mine == theirs { 0 } else if mine > theirs { 1 } else { 2 };
+                let outcome = if mine == theirs {
+                    0
+                } else if mine > theirs {
+                    1
+                } else {
+                    2
+                };
                 counts[o.class][outcome] += 1;
             }
         });
@@ -146,7 +156,8 @@ fn generate_two_way() -> Vec<u32> {
         let mut table = table.lock().unwrap();
         for (j, row) in counts.iter().enumerate() {
             for (outcome, &count) in row.iter().enumerate() {
-                table[pair_index(i, j) * 3 + outcome] = u32::try_from(count * weight).expect("count fits 32 bits");
+                table[pair_index(i, j) * 3 + outcome] =
+                    u32::try_from(count * weight).expect("count fits 32 bits");
             }
         }
     });
@@ -164,7 +175,7 @@ fn generate_bunch_table() -> Vec<f32> {
     const PAIRS_R: usize = 91;
     const PER: usize = (RANKS + PAIRS_R) * 3;
     const BOARDS_48: f64 = 1_712_304.0; // C(48, 5)
-    // Index of the rank pair r <= s.
+                                        // Index of the rank pair r <= s.
     let rank_pair = |r: usize, s: usize| s * (s + 1) / 2 + r;
     let table = Mutex::new(vec![0f32; pair_index(N, 0) * PER]);
     let classes: Vec<usize> = (0..N).rev().collect();
@@ -184,7 +195,10 @@ fn generate_bunch_table() -> Vec<f32> {
             let mut n = 5;
             for a in 0..5 {
                 for b in a + 1..5 {
-                    let (r, s) = ((cards[a] >> 2).min(cards[b] >> 2) as usize, (cards[a] >> 2).max(cards[b] >> 2) as usize);
+                    let (r, s) = (
+                        (cards[a] >> 2).min(cards[b] >> 2) as usize,
+                        (cards[a] >> 2).max(cards[b] >> 2) as usize,
+                    );
                     bins[n] = (RANKS + rank_pair(r, s)) as u8;
                     n += 1;
                 }
@@ -194,7 +208,13 @@ fn generate_bunch_table() -> Vec<f32> {
                     continue;
                 }
                 let theirs = evaluate(board | o.mask);
-                let outcome = if mine == theirs { 0 } else if mine > theirs { 1 } else { 2 };
+                let outcome = if mine == theirs {
+                    0
+                } else if mine > theirs {
+                    1
+                } else {
+                    2
+                };
                 let w = &mut sums[k];
                 for &b in &bins {
                     w[b as usize][outcome] += 1;
@@ -229,9 +249,13 @@ fn for_each_board_cards(deck: &[u8], mut visit: impl FnMut(u64, &[u8; 5])) {
         for b in a + 1..n {
             for c in b + 1..n {
                 for d in c + 1..n {
-                    let mask = 1u64 << deck[a] | 1u64 << deck[b] | 1u64 << deck[c] | 1u64 << deck[d];
+                    let mask =
+                        1u64 << deck[a] | 1u64 << deck[b] | 1u64 << deck[c] | 1u64 << deck[d];
                     for &card in &deck[d + 1..] {
-                        visit(mask | 1 << card, &[deck[a], deck[b], deck[c], deck[d], card]);
+                        visit(
+                            mask | 1 << card,
+                            &[deck[a], deck[b], deck[c], deck[d], card],
+                        );
                     }
                 }
             }
@@ -245,19 +269,19 @@ fn outcome_3(a: i16, b: i16, c: i16) -> usize {
     use std::cmp::Ordering::*;
     // Each player's finishing rank is 1 + the number of players ahead of them.
     match (a.cmp(&b), a.cmp(&c), b.cmp(&c)) {
-        (Equal, Equal, _) => 0,       // 111
-        (Equal, Greater, _) => 1,     // 113
-        (Greater, Equal, _) => 2,     // 131
+        (Equal, Equal, _) => 0,           // 111
+        (Equal, Greater, _) => 1,         // 113
+        (Greater, Equal, _) => 2,         // 131
         (Greater, Greater, Equal) => 3,   // 122
         (Greater, Greater, Greater) => 4, // 123
         (Greater, Greater, Less) => 5,    // 132
-        (Less, Equal, _) => 6,        // 212: b wins, a and c tie behind
-        (Equal, Less, _) => 7,        // 221: c wins, a and b tie behind
-        (Less, Greater, _) => 8,      // 213
-        (Greater, Less, _) => 9,      // 231
-        (Less, Less, Equal) => 10,    // 311
-        (Less, Less, Greater) => 11,  // 312
-        (Less, Less, Less) => 12,     // 321
+        (Less, Equal, _) => 6,            // 212: b wins, a and c tie behind
+        (Equal, Less, _) => 7,            // 221: c wins, a and b tie behind
+        (Less, Greater, _) => 8,          // 213
+        (Greater, Less, _) => 9,          // 231
+        (Less, Less, Equal) => 10,        // 311
+        (Less, Less, Greater) => 11,      // 312
+        (Less, Less, Less) => 12,         // 321
     }
 }
 
@@ -298,7 +322,8 @@ fn generate_three_way(classes: &[usize]) -> Vec<u32> {
             for k in 0..=j {
                 for outcome in 0..13 {
                     let count = counts[pair_index(j, k)][outcome] * weight;
-                    table[triple_index(i, j, k) * 13 + outcome] = u32::try_from(count).expect("count fits 32 bits");
+                    table[triple_index(i, j, k) * 13 + outcome] =
+                        u32::try_from(count).expect("count fits 32 bits");
                 }
             }
         }
@@ -334,12 +359,18 @@ fn outcomes_of(len: usize) -> Result<usize, String> {
     match len {
         l if l == pair_index(N, 0) * 3 => Ok(3),
         l if l == triple_index(N, 0, 0) * 13 => Ok(13),
-        l => Err(format!("{l} entries is neither a two-way nor a three-way table")),
+        l => Err(format!(
+            "{l} entries is neither a two-way nor a three-way table"
+        )),
     }
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let arg = |i: usize| args.get(i).map(String::as_str).ok_or("missing argument; see the top of main.rs");
+    let arg = |i: usize| {
+        args.get(i)
+            .map(String::as_str)
+            .ok_or("missing argument; see the top of main.rs")
+    };
     match arg(0)? {
         "gen2" => {
             let table = generate_two_way();
@@ -356,7 +387,10 @@ fn run(args: &[String]) -> Result<(), String> {
                 None => (0..N).rev().collect(),
                 Some(range) => {
                     let (a, b) = range.split_once('-').unwrap_or((range, range));
-                    let parse = |s: &str| s.parse::<usize>().map_err(|_| format!("bad class range {range}"));
+                    let parse = |s: &str| {
+                        s.parse::<usize>()
+                            .map_err(|_| format!("bad class range {range}"))
+                    };
                     (parse(a)?..=parse(b)?.min(N - 1)).rev().collect()
                 }
             };
@@ -365,40 +399,77 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         "convert" => {
             let (counts, outcomes, worst) = convert(arg(1)?)?;
-            println!("{} records; entries differ from count / total by at most {worst:.1e} (relative)", counts.len() / outcomes);
+            println!(
+                "{} records; entries differ from count / total by at most {worst:.1e} (relative)",
+                counts.len() / outcomes
+            );
             npy::write(arg(2)?, &counts, outcomes)
         }
         "compare" => {
             let (a, b) = (npy::read(arg(1)?)?, npy::read(arg(2)?)?);
             if a.len() != b.len() {
-                return Err(format!("different sizes: {} and {} entries", a.len(), b.len()));
+                return Err(format!(
+                    "different sizes: {} and {} entries",
+                    a.len(),
+                    b.len()
+                ));
             }
             let outcomes = outcomes_of(a.len())?;
-            let differing = a.chunks(outcomes).zip(b.chunks(outcomes)).filter(|(x, y)| x != y).count();
+            let differing = a
+                .chunks(outcomes)
+                .zip(b.chunks(outcomes))
+                .filter(|(x, y)| x != y)
+                .count();
             // A partial three-way run leaves records at zero; say how many were covered.
-            let covered = a.chunks(outcomes).zip(b.chunks(outcomes)).filter(|(x, y)| x.iter().any(|&v| v != 0) && y.iter().any(|&v| v != 0)).count();
-            println!("{} records, {covered} non-empty in both, {differing} differ", a.len() / outcomes);
-            if differing == 0 { Ok(()) } else { Err("the tables differ".into()) }
+            let covered = a
+                .chunks(outcomes)
+                .zip(b.chunks(outcomes))
+                .filter(|(x, y)| x.iter().any(|&v| v != 0) && y.iter().any(|&v| v != 0))
+                .count();
+            println!(
+                "{} records, {covered} non-empty in both, {differing} differ",
+                a.len() / outcomes
+            );
+            if differing == 0 {
+                Ok(())
+            } else {
+                Err("the tables differ".into())
+            }
         }
         "info" => {
             let table = npy::read(arg(1)?)?;
             let outcomes = outcomes_of(table.len())?;
             let total: u64 = table.iter().map(|&v| v as u64).sum();
-            let all = if outcomes == 3 { DEALS_2 * BOARDS_2 } else { DEALS_3 * BOARDS_3 };
+            let all = if outcomes == 3 {
+                DEALS_2 * BOARDS_2
+            } else {
+                DEALS_3 * BOARDS_3
+            };
             // Records hold one seat order each; a record with distinct classes stands for several.
-            println!("{} records of {outcomes} outcomes; sum of counts {total}", table.len() / outcomes);
-            println!("all (deal, board) combinations for {} players: {all}", if outcomes == 3 { 2 } else { 3 });
+            println!(
+                "{} records of {outcomes} outcomes; sum of counts {total}",
+                table.len() / outcomes
+            );
+            println!(
+                "all (deal, board) combinations for {} players: {all}",
+                if outcomes == 3 { 2 } else { 3 }
+            );
             Ok(())
         }
         "native" => {
             let input = arg(1)?;
-            let level: i32 = args.get(4).map_or(Ok(19), |l| l.parse()).map_err(|_| "level: a number")?;
+            let level: i32 = args
+                .get(4)
+                .map_or(Ok(19), |l| l.parse())
+                .map_err(|_| "level: a number")?;
             let table = if input.ends_with(".npy") {
                 let counts = npy::read(input)?;
                 let outcomes = outcomes_of(counts.len())?;
                 let ulps = match args.get(3) {
                     Some(hrc) => {
-                        let hrc = Counts::from_hrc(&std::fs::read(hrc).map_err(|e| format!("{hrc}: {e}"))?)?;
+                        let hrc = Counts::from_hrc(
+                            &std::fs::read(hrc).map_err(|e| format!("{hrc}: {e}"))?,
+                        )?;
                         if hrc.counts != counts {
                             return Err("the counts differ from the HRC file's".into());
                         }
@@ -423,35 +494,63 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         "verify" => {
             let started = std::time::Instant::now();
-            let table = Counts::from_bytes(&std::fs::read(arg(1)?).map_err(|e| format!("{}: {e}", arg(1).unwrap()))?)?;
+            let table = Counts::from_bytes(
+                &std::fs::read(arg(1)?).map_err(|e| format!("{}: {e}", arg(1).unwrap()))?,
+            )?;
             let decoded = started.elapsed();
-            let hrc_bytes = std::fs::read(arg(2)?).map_err(|e| format!("{}: {e}", arg(2).unwrap()))?;
+            let hrc_bytes =
+                std::fs::read(arg(2)?).map_err(|e| format!("{}: {e}", arg(2).unwrap()))?;
             let hrc = table.doubles(true);
             let own = table.doubles(false);
             let mut differ = 0usize;
             for (i, b) in hrc_bytes.chunks_exact(8).enumerate() {
-                if hrc.get(i).map(|d| d.to_bits()) != Some(u64::from_le_bytes(b.try_into().unwrap())) {
+                if hrc.get(i).map(|d| d.to_bits())
+                    != Some(u64::from_le_bytes(b.try_into().unwrap()))
+                {
                     differ += 1;
                 }
             }
             let t = table.total as f64;
-            let own_ok = own.iter().zip(&table.counts).all(|(&d, &c)| d == c as f64 / t);
+            let own_ok = own
+                .iter()
+                .zip(&table.counts)
+                .all(|(&d, &c)| d == c as f64 / t);
             println!("{} entries; decoded in {:.1} ms; HRC mode: {differ} differ from {}; theta mode: count / total {}",
                      hrc.len(), decoded.as_secs_f64() * 1e3, arg(2)?, if own_ok { "exact" } else { "WRONG" });
-            if differ == 0 && own_ok && hrc.len() * 8 == hrc_bytes.len() { Ok(()) } else { Err("not bit-exact".into()) }
+            if differ == 0 && own_ok && hrc.len() * 8 == hrc_bytes.len() {
+                Ok(())
+            } else {
+                Err("not bit-exact".into())
+            }
         }
         "native-abs" => {
             let input = arg(1)?;
-            let level: i32 = args.get(3).map_or(Ok(19), |l| l.parse()).map_err(|_| "level: a number")?;
-            let d = Descriptor::from_path(std::path::Path::new(input)).ok_or("not an abstraction file name")?;
+            let level: i32 = args
+                .get(3)
+                .map_or(Ok(19), |l| l.parse())
+                .map_err(|_| "level: a number")?;
+            let d = Descriptor::from_path(std::path::Path::new(input))
+                .ok_or("not an abstraction file name")?;
             let file = std::fs::File::open(input).map_err(|e| format!("{input}: {e}"))?;
             let started = std::time::Instant::now();
-            let a = load_precomputed(brotli_decompressor::Decompressor::new(file, 1 << 16), d.street, Some(&d.id))?;
+            let a = load_precomputed(
+                brotli_decompressor::Decompressor::new(file, 1 << 16),
+                d.street,
+                Some(&d.id),
+            )?;
             let read_ms = started.elapsed().as_millis();
-            let info = native::buckets::BucketsInfo { name: d.name.clone(), street: d.street, buckets: d.buckets, id: d.id.clone() };
+            let info = native::buckets::BucketsInfo {
+                name: d.name.clone(),
+                street: d.street,
+                buckets: d.buckets,
+                id: d.id.clone(),
+            };
             let started = std::time::Instant::now();
             let bytes = native::buckets::to_bytes(&info, a.table(), level)?;
-            let out = std::path::Path::new(arg(2)?).join(format!("{}.{}.{}.{}.tdat", d.name, d.buckets, d.street, d.id));
+            let out = std::path::Path::new(arg(2)?).join(format!(
+                "{}.{}.{}.{}.tdat",
+                d.name, d.buckets, d.street, d.id
+            ));
             std::fs::write(&out, &bytes).map_err(|e| format!("{}: {e}", out.display()))?;
             let s = native::Container::parse(&bytes)?;
             let sec = s.section(b"BKTS")?;
@@ -468,12 +567,21 @@ fn run(args: &[String]) -> Result<(), String> {
             let doubles: Vec<f64> = if arg(0)? == "load-old" {
                 use std::io::Read;
                 let mut out = Vec::new();
-                brotli_decompressor::Decompressor::new(&bytes[..], 1 << 16).read_to_end(&mut out).map_err(|e| e.to_string())?;
-                out.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect()
+                brotli_decompressor::Decompressor::new(&bytes[..], 1 << 16)
+                    .read_to_end(&mut out)
+                    .map_err(|e| e.to_string())?;
+                out.chunks_exact(8)
+                    .map(|b| f64::from_le_bytes(b.try_into().unwrap()))
+                    .collect()
             } else {
                 Counts::from_bytes(&bytes)?.doubles(args.get(2).is_some_and(|m| m == "hrc"))
             };
-            println!("{}: {} doubles in {:.1} ms", arg(0)?, doubles.len(), t.elapsed().as_secs_f64() * 1e3);
+            println!(
+                "{}: {} doubles in {:.1} ms",
+                arg(0)?,
+                doubles.len(),
+                t.elapsed().as_secs_f64() * 1e3
+            );
             Ok(())
         }
         "bench" => {
@@ -503,8 +611,13 @@ fn run(args: &[String]) -> Result<(), String> {
                 let t = std::time::Instant::now();
                 let compressed = std::fs::read(br).map_err(|e| e.to_string())?;
                 let mut out = Vec::new();
-                brotli_decompressor::Decompressor::new(&compressed[..], 1 << 16).read_to_end(&mut out).map_err(|e| e.to_string())?;
-                let v: Vec<f64> = out.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect();
+                brotli_decompressor::Decompressor::new(&compressed[..], 1 << 16)
+                    .read_to_end(&mut out)
+                    .map_err(|e| e.to_string())?;
+                let v: Vec<f64> = out
+                    .chunks_exact(8)
+                    .map(|b| f64::from_le_bytes(b.try_into().unwrap()))
+                    .collect();
                 println!("hrc brotli: {:?} ({} doubles)", t.elapsed(), v.len());
             }
             if let Some(level) = args.get(3) {
@@ -513,15 +626,29 @@ fn run(args: &[String]) -> Result<(), String> {
                 let o = table.outcomes;
                 let n = table.counts.len() / o;
                 let mut cols = Vec::with_capacity(table.counts.len());
-                for k in 0..o { for r in 0..n { cols.push(table.counts[r * o + k]); } }
-                let le = |v: &[u32]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
-                for (name, raw) in [("rows+planes", native::to_planes(&le(&table.counts), 4)), ("columns+planes", native::to_planes(&le(&cols), 4)), ("rows", le(&table.counts)), ("columns", le(&cols))] {
+                for k in 0..o {
+                    for r in 0..n {
+                        cols.push(table.counts[r * o + k]);
+                    }
+                }
+                let le =
+                    |v: &[u32]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
+                for (name, raw) in [
+                    ("rows+planes", native::to_planes(&le(&table.counts), 4)),
+                    ("columns+planes", native::to_planes(&le(&cols), 4)),
+                    ("rows", le(&table.counts)),
+                    ("columns", le(&cols)),
+                ] {
                     let t = std::time::Instant::now();
                     let c = native::compress(&raw, level);
                     let ct = t.elapsed();
                     let t = std::time::Instant::now();
                     let _ = zstd::bulk::decompress(&c, raw.len()).unwrap();
-                    println!("{name}: zstd {level}: {} bytes, compress {ct:?}, decompress {:?}", c.len(), t.elapsed());
+                    println!(
+                        "{name}: zstd {level}: {} bytes, compress {ct:?}, decompress {:?}",
+                        c.len(),
+                        t.elapsed()
+                    );
                 }
             }
             Ok(())
@@ -530,9 +657,14 @@ fn run(args: &[String]) -> Result<(), String> {
             // theta-data abs-bench file.dat.br level: sizes of layouts of one abstraction.
             let input = arg(1)?;
             let level: i32 = arg(2)?.parse().map_err(|_| "level")?;
-            let d = Descriptor::from_path(std::path::Path::new(input)).ok_or("not an abstraction file name")?;
+            let d = Descriptor::from_path(std::path::Path::new(input))
+                .ok_or("not an abstraction file name")?;
             let file = std::fs::File::open(input).map_err(|e| format!("{input}: {e}"))?;
-            let a = load_precomputed(brotli_decompressor::Decompressor::new(file, 1 << 16), d.street, Some(&d.id))?;
+            let a = load_precomputed(
+                brotli_decompressor::Decompressor::new(file, 1 << 16),
+                d.street,
+                Some(&d.id),
+            )?;
             let table = a.table();
             let boards = theta_preflop::abstraction::iso::canonical_boards(d.street);
             let cards = &theta_preflop::hands::combos().cards;
@@ -543,7 +675,11 @@ fn run(args: &[String]) -> Result<(), String> {
             for (bi, (&board, row)) in boards.iter().zip(table.chunks_exact(1326)).enumerate() {
                 let mut last = 0i32;
                 for (c, &b) in row.iter().enumerate() {
-                    let up = if bi > 0 { table[(bi - 1) * 1326 + c] } else { -1 };
+                    let up = if bi > 0 {
+                        table[(bi - 1) * 1326 + c]
+                    } else {
+                        -1
+                    };
                     full_xor.push((b as u16) ^ (up as u16));
                     if cards[c] & board == 0 {
                         plain.push(b as u16);
@@ -558,33 +694,61 @@ fn run(args: &[String]) -> Result<(), String> {
             for (name, raw) in [
                 ("u16", le(&plain)),
                 ("u16 planes", native::to_planes(&le(&plain), 2)),
-                ("bits", native::pack_bits(plain.iter().map(|&v| v as u32), bits)),
+                (
+                    "bits",
+                    native::pack_bits(plain.iter().map(|&v| v as u32), bits),
+                ),
                 ("delta prev board", le(&prev_board)),
-                ("delta prev board planes", native::to_planes(&le(&prev_board), 2)),
-                ("delta prev combo planes", native::to_planes(&le(&prev_combo), 2)),
-                ("full xor prev board planes", native::to_planes(&le(&full_xor), 2)),
+                (
+                    "delta prev board planes",
+                    native::to_planes(&le(&prev_board), 2),
+                ),
+                (
+                    "delta prev combo planes",
+                    native::to_planes(&le(&prev_combo), 2),
+                ),
+                (
+                    "full xor prev board planes",
+                    native::to_planes(&le(&full_xor), 2),
+                ),
             ] {
                 let t = std::time::Instant::now();
                 let c = native::compress(&raw, level);
                 let ct = t.elapsed();
                 let t = std::time::Instant::now();
                 let _ = zstd::bulk::decompress(&c, raw.len()).unwrap();
-                println!("{name}: {} bytes (brotli {}), compress {ct:?}, decompress {:?}", c.len(), std::fs::metadata(input).unwrap().len(), t.elapsed());
+                println!(
+                    "{name}: {} bytes (brotli {}), compress {ct:?}, decompress {:?}",
+                    c.len(),
+                    std::fs::metadata(input).unwrap().len(),
+                    t.elapsed()
+                );
             }
             Ok(())
         }
         "verify-abs" => {
             let started = std::time::Instant::now();
-            let (info, table) = native::buckets::table(&std::fs::read(arg(1)?).map_err(|e| format!("{}: {e}", arg(1).unwrap()))?)?;
+            let (info, table) = native::buckets::table(
+                &std::fs::read(arg(1)?).map_err(|e| format!("{}: {e}", arg(1).unwrap()))?,
+            )?;
             let native_ms = started.elapsed().as_secs_f64() * 1e3;
             let started = std::time::Instant::now();
-            let file = std::fs::File::open(arg(2)?).map_err(|e| format!("{}: {e}", arg(2).unwrap()))?;
-            let a = load_precomputed(brotli_decompressor::Decompressor::new(file, 1 << 16), info.street, Some(&info.id))?;
+            let file =
+                std::fs::File::open(arg(2)?).map_err(|e| format!("{}: {e}", arg(2).unwrap()))?;
+            let a = load_precomputed(
+                brotli_decompressor::Decompressor::new(file, 1 << 16),
+                info.street,
+                Some(&info.id),
+            )?;
             let hrc_ms = started.elapsed().as_secs_f64() * 1e3;
             let same = a.table() == &table[..];
             println!("{}: street {} buckets {}: {} (load: theta {native_ms:.0} ms, HRC brotli + SHA-256 {hrc_ms:.0} ms)",
                      arg(1)?, info.street, info.buckets, if same { "identical" } else { "DIFFERENT" });
-            if same { Ok(()) } else { Err("the tables differ".into()) }
+            if same {
+                Ok(())
+            } else {
+                Err("the tables differ".into())
+            }
         }
         other => Err(format!("unknown command {other}; see the top of main.rs")),
     }
@@ -610,7 +774,11 @@ mod tests {
         // Hand values 3 > 2 > 1; an outcome lists each player's finishing rank.
         for (index, ranks) in OUTCOMES_3WAY.iter().enumerate() {
             let value = |rank: u8| 4 - rank as i16;
-            assert_eq!(outcome_3(value(ranks[0]), value(ranks[1]), value(ranks[2])), index, "{ranks:?}");
+            assert_eq!(
+                outcome_3(value(ranks[0]), value(ranks[1]), value(ranks[2])),
+                index,
+                "{ranks:?}"
+            );
         }
     }
 
