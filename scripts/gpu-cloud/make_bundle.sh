@@ -6,31 +6,37 @@
 # only: the 200 MB of tables are for other engines) with a workspace manifest of just those, the checkout's Cargo.lock (cargo prunes it) and
 # scripts/gpu-cloud. Tracked files only (committed or not).
 #
-#   scripts/gpu-cloud/make_bundle.sh OUT.tgz
+#   scripts/gpu-cloud/make_bundle.sh [--api] OUT.tgz
 set -euo pipefail
-OUT=${1:?usage: make_bundle.sh OUT.tgz}
+API=0; [ "${1:-}" = --api ] && { API=1; shift; }
+OUT=${1:?usage: make_bundle.sh [--api] OUT.tgz}
 THETA=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$THETA"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/theta"
-for c in theta-runtime theta-cards theta-payout theta-postflop theta-preflop; do
-  git ls-files "crates/$c" | grep -v '/tests/\|/fixtures/\|\.md$\|^crates/theta-preflop/data/\|^crates/theta-preflop/examples/\|/benches/' > "$tmp/list"
+CRATES="theta-runtime theta-cards theta-payout theta-postflop theta-preflop"
+# --api: theta-api with what it is built from as well, for its operation tests of the device (tests/preflop_gpu.rs).
+[ "$API" = 1 ] && CRATES="$CRATES theta-save theta-hrc theta-script theta-library theta-play theta-history theta-study theta-pio theta-ledger theta-api"
+for c in $CRATES; do
+  git ls-files "crates/$c" | grep -v '/tests/\|/fixtures/\|\.md$\|/data/\|/examples/\|/benches/' > "$tmp/list"
   [ "$c" = theta-preflop ] && git ls-files crates/theta-preflop/examples/mc_gpu_bench.rs >> "$tmp/list"
-  tar -cf - -T "$tmp/list" | tar -xf - -C "$tmp/theta"
+  [ "$c" = theta-api ] && git ls-files crates/theta-api/tests/preflop_gpu.rs >> "$tmp/list"
+  # Tests inside src/ that are modules of the crate, and the small data files the sources include. A big file (tables,
+  # abstractions, HRC's data; bunch2.tbn, which only the bunching tables read) is an empty stand-in, so the include compiles:
+  # the Monte Carlo engine reads none of them.
+  git ls-files "crates/$c" | grep '/src/.*/tests/' >> "$tmp/list" || true
+  git ls-files "crates/$c/data" "crates/$c/src" | { grep '/data/' || true; } | while read -r f; do
+    if [ "$(wc -c < "$f")" -lt 1000000 ] && [ "${f%/abstractions/*}" = "$f" ]; then echo "$f"; else
+      mkdir -p "$tmp/theta/$(dirname "$f")"; : > "$tmp/theta/$f"
+    fi
+  done >> "$tmp/list"
+  sort -u "$tmp/list" | tar -cf - -T - | tar -xf - -C "$tmp/theta"
 done
-# The small data files the sources include (the big tables, the abstractions and HRC's data stay out), and the root files
-# the crates read at compile time.
-git ls-files crates/theta-preflop/data | grep -v '/abstractions/' | while read -r f; do
-  [ "$(wc -c < "$f")" -lt 1000000 ] && echo "$f"
-done > "$tmp/list"
-echo version.txt >> "$tmp/list"; echo programs.toml >> "$tmp/list"
-tar -cf - -T "$tmp/list" | tar -xf - -C "$tmp/theta"
-# bunch2.tbn (7 MB, incompressible) is compiled into theta-preflop's bunching tables, which the Monte Carlo engine never reads: an
-# empty stand-in keeps the include working.
-: > "$tmp/theta/crates/theta-preflop/data/bunch2.tbn"
+# The root files the crates read at compile time.
+tar -cf - version.txt programs.toml | tar -xf - -C "$tmp/theta"
 # The manifests name examples the slice does not carry (and does not build): empty stand-ins, so cargo reads them.
-for c in theta-postflop theta-preflop; do
+for c in $CRATES; do
   for n in $(sed -n '/^\[\[example\]\]/{n;s/^name = "\(.*\)"/\1/p}' "crates/$c/Cargo.toml"); do
     f="$tmp/theta/crates/$c/examples/$n.rs"
     [ -e "$f" ] || { mkdir -p "$(dirname "$f")"; echo "fn main() {}" > "$f"; }
@@ -38,12 +44,12 @@ for c in theta-postflop theta-preflop; do
 done
 git ls-files scripts/gpu-cloud | tar -cf - -T - | tar -xf - -C "$tmp/theta"
 cp Cargo.lock "$tmp/theta/"
-python3 - "$tmp/theta" <<'PY'
-import re, sys
-s = open("Cargo.toml").read()
-s = re.sub(r"members = \[.*?\]\n", 'members = ["crates/theta-runtime", "crates/theta-cards", "crates/theta-payout", "crates/theta-preflop", "crates/theta-postflop"]\n', s, flags=re.S, count=1)
-s = re.sub(r"exclude = \[.*?\]\n", "", s)
-open(sys.argv[1] + "/Cargo.toml", "w").write(s)
-PY
+# The workspace of just those crates.
+CRATES="$CRATES" node -e '
+const fs = require("fs");
+const members = process.env.CRATES.split(" ").map((c) => JSON.stringify("crates/" + c)).join(", ");
+const s = fs.readFileSync("Cargo.toml", "utf8").replace(/members = \[[^\]]*\]\n/, "members = [" + members + "]\n").replace(/exclude = \[[^\]]*\]\n/, "");
+fs.writeFileSync(process.argv[1] + "/Cargo.toml", s);
+' "$tmp/theta"
 tar -C "$tmp/theta" -czf "$OUT" .
 echo "bundle: $OUT ($(wc -c < "$OUT") bytes gzip, $(tar -tzf "$OUT" | wc -l) files)"
