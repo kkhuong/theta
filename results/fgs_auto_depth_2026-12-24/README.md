@@ -52,3 +52,22 @@ Findings 1 to 5 have tests (`crates/theta-api/tests/fgs_depth.rs`, `src/cache/te
 
 Left as it is: rules that match no player count give 1, as in HRC (now said in docs/USAGE.md), and `depth_rules` win over `depth`.
 `--fgs` takes the next word only when it is no flag; `theta nash` has no positional arguments, so nothing is swallowed.
+
+### What ran
+
+On Linux x86-64, CPU build, with every code change (fc2028e2; later commits add one test, run alone, and this file): the whole workspace
+with its doctests, `fast-test` profile, 1,759 passed, 0 failed, 34 ignored. What skipped itself needs something that is not in the
+repository: a GPU, a VAULT database, HRC's own scripts, reference folders. No other test looks for `3wh.dat`; the rest ask the loader.
+Clippy: nothing in the changed lines. `check-arch.sh --strict`, `check-docs.sh`, `secret-scan.sh`, `path-scan.sh`: clean;
+`docs/operations.md` equals what the program prints.
+
+Not run: Metal and CUDA / Vulkan builds (no GPU code changed), Windows, macOS, public CI.
+
+### Merging
+
+Trial on main 2d03004e and the eleven branches ready for merging then: one conflict, the golden `ops_json.txt` (one long line; also changed by
+`theta-autosize-complete`). Take either side and record it again (`GOLDEN_UPDATE=1 cargo test --release -p theta-cli --test golden_cli`): compared
+field by field, only the FGS `depth` and `depth_rules` texts and the default change. No conflict with `theta-postflop-mtt-icm` 5cc1b9c0.
+`theta-fgs-gpu` 9c09b18e conflicts in `ops_json.txt` and `scripts/gpu-cloud/runpod.sh`, with or without this branch.
+Built and tested merged: nine of the eleven (without `theta-cpu-speed-1223` and `theta-warnings-zero-1`) with `theta-postflop-mtt-icm` f8acee6c; the
+workspace and its tests compile, fgs_depth, icm_ev_units, multiway_save, native_saves and theta-cli's tests pass, the golden once recorded again.
