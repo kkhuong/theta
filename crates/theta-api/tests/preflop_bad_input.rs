@@ -46,7 +46,8 @@ fn calls() -> Vec<(&'static str, Value)> {
             "nash",
             json!({"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 100, "threads": 1, "cache": false,
                    "postflop": {"type": "basic"}, "abstraction": "strict",
-                   "subtree": {"board": "As7d2c", "start": "C, X", "ranges": ["AA,KK", "QQ:0.5,AhKh"], "runout": "5c"}}),
+                   // On the turn: with exact hands and a spoilt range (every hand) a flop needs 4 GB, and the calls run side by side.
+                   "subtree": {"board": "As7d2c5c", "start": "C, X, X, X", "ranges": ["AA,KK", "QQ:0.5,AhKh"], "runout": "9h"}}),
         ),
     ]
 }
