@@ -483,6 +483,11 @@ impl CubeclBackend {
         Ok(CubeclBackend { client, info, precision, tab: None })
     }
 
+    /// The device and the number format.
+    pub fn label(&self) -> String {
+        format!("{} ({:?})", self.info.text(), self.precision)
+    }
+
     /// f64 where the device has it, else double-float (`THETA_FGS_PRECISION=f64|df` for measurements).
     pub fn best() -> Result<Self, String> {
         match std::env::var("THETA_FGS_PRECISION").as_deref() {
@@ -501,7 +506,7 @@ impl CubeclBackend {
 
 impl super::Backend for CubeclBackend {
     fn name(&self) -> String {
-        format!("{} ({:?})", self.info.text(), self.precision)
+        self.label()
     }
 
     fn run(&mut self, tables: &super::Tables, batch: &Batch, rounds: &[super::Round]) -> Result<Vec<f64>, String> {
@@ -521,10 +526,7 @@ impl super::Backend for CubeclBackend {
 impl CubeclBackend {
     fn launch<F: Float + CubeElement>(&self, batch: &Batch, rounds: &[super::Round]) -> Result<Vec<f64>, String> {
         let c = &self.client;
-        let mode = match self.precision {
-            Precision::F64 => 0u32,
-            Precision::DoubleFloat => if self.info.runtime.starts_with("wgpu") { 2 } else { 1 },
-        };
+        let mode = self.mode();
         // Buffers of f64 count in eight-byte elements.
         let num = |b: &CubeBuf| if mode > 0 { b.arg() } else { b.arg_wide() };
         let (shape, hands) = (batch.shape, batch.hands());
@@ -559,5 +561,113 @@ impl CubeclBackend {
         );
         let words = out.read_u32(c, hands * shape.n * 2)?;
         Ok(words.as_chunks::<2>().0.iter().map(|&w| super::unwords(w, self.precision)).collect())
+    }
+}
+
+/// E20b's microbenchmark: ICM equities of many states of `n` stacks (`theta_payout::equity::icm`'s subset recursion, one
+/// state per thread), `x[state * n + player]` in, the same layout out.
+#[cube(launch)]
+fn icm_probe<F: Float>(x: &[F], pay: &[F], out: &mut [F], states: u32, z: u32, #[comptime] n: usize, #[comptime] sets: usize, #[comptime] mode: u32) {
+    let pos = ABSOLUTE_POS as u32;
+    if pos < states {
+        let np = n as u32;
+        let mut rh = Array::<F>::new(sets);
+        let mut rl = Array::<F>::new(sets);
+        let mut th = Array::<F>::new(sets);
+        let mut tl = Array::<F>::new(sets);
+        let mut eh = Array::<F>::new(n);
+        let mut el = Array::<F>::new(n);
+        rh[0] = F::new(0.0f32);
+        rl[0] = F::new(0.0f32);
+        for i in 0..n {
+            eh[i] = F::new(0.0f32);
+            el[i] = F::new(0.0f32);
+            let s = load::<F>(x, pos * np + i as u32, mode);
+            let half = 1usize << i;
+            for m in 0..half {
+                let r = add::<F>(V::<F> { hi: rh[m], lo: rl[m] }, s, z, mode);
+                rh[half + m] = r.hi;
+                rl[half + m] = r.lo;
+            }
+        }
+        th[0] = F::new(1.0f32);
+        tl[0] = F::new(0.0f32);
+        for m in 1..sets {
+            let mask = m as u32;
+            let place = u32::count_ones(mask);
+            let rest = V::<F> { hi: rh[sets - 1 - m], lo: rl[sets - 1 - m] };
+            let prize = load::<F>(pay, place - 1u32, mode);
+            let mut sh = F::new(0.0f32);
+            let mut sl = F::new(0.0f32);
+            for i in 0..n {
+                let bit = 1u32 << i as u32;
+                if mask & bit != 0u32 {
+                    let s = load::<F>(x, pos * np + i as u32, mode);
+                    let from = (mask ^ bit) as usize;
+                    let share = div::<F>(s, add::<F>(s, rest, z, mode), z, mode);
+                    let p = mul::<F>(share, V::<F> { hi: th[from], lo: tl[from] }, z, mode);
+                    let t = add::<F>(V::<F> { hi: sh, lo: sl }, p, z, mode);
+                    sh = t.hi;
+                    sl = t.lo;
+                    let e = add::<F>(V::<F> { hi: eh[i], lo: el[i] }, mul::<F>(p, prize, z, mode), z, mode);
+                    eh[i] = e.hi;
+                    el[i] = e.lo;
+                }
+            }
+            th[m] = sh;
+            tl[m] = sl;
+        }
+        for i in 0..n {
+            let o = (pos * np + i as u32) as usize;
+            if mode > 0 {
+                out[o * 2] = eh[i];
+                out[o * 2 + 1] = el[i];
+            } else {
+                out[o] = eh[i];
+            }
+        }
+    }
+}
+
+impl CubeclBackend {
+    /// [`icm_probe`] on `states` (each `n` stacks): the equities, and the seconds with and without the transfers.
+    pub fn icm_states(&self, n: usize, states: &[f64], payouts: &[f64]) -> Result<(Vec<f64>, f64, f64), String> {
+        let count = states.len() / n;
+        no_panic(|| {
+            let start = std::time::Instant::now();
+            let c = &self.client;
+            let (x, pay) = (self.numbers(states.len(), |i| states[i]), self.numbers(n, |i| payouts[i]));
+            let out = CubeBuf::empty(c, states.len() * 2);
+            let mode = self.mode();
+            let num = |b: &CubeBuf| if mode > 0 { b.arg() } else { b.arg_wide() };
+            // The uploads and the kernel's compilation are over once a small launch has been read back.
+            let go = |states: u32| {
+                let groups = CubeCount::Static(states.div_ceil(64), 1, 1);
+                let dim = CubeDim::new_1d(64);
+                match self.precision {
+                    Precision::F64 => icm_probe::launch::<f64>(c, groups, dim, num(&x), num(&pay), num(&out), states, 0u32, n, 1 << n, mode),
+                    Precision::DoubleFloat => icm_probe::launch::<f32>(c, groups, dim, num(&x), num(&pay), num(&out), states, 0u32, n, 1 << n, mode),
+                }
+            };
+            go(1);
+            out.read_u32(c, 2)?;
+            let t = std::time::Instant::now();
+            go(count as u32);
+            out.read_u32(c, 2)?;
+            let kernel = t.elapsed().as_secs_f64();
+            let words = out.read_u32(c, states.len() * 2)?;
+            let all = start.elapsed().as_secs_f64();
+            Ok((words.as_chunks::<2>().0.iter().map(|&w| super::unwords(w, self.precision)).collect(), kernel, all))
+        })
+    }
+
+    /// The kernels' arithmetic: 0 f64, 1 double-float with a fused multiply-add, 2 double-float without.
+    fn mode(&self) -> u32 {
+        match self.precision {
+            Precision::F64 => 0,
+            // WGSL's `fma` need not be fused, and WGSL's compilers rearrange sums (`fixed`).
+            Precision::DoubleFloat if self.info.runtime.starts_with("wgpu") => 2,
+            Precision::DoubleFloat => 1,
+        }
     }
 }

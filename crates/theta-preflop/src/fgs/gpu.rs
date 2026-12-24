@@ -255,6 +255,56 @@ impl Run {
     }
 }
 
+/// The threshold step alone, for measurements: `hands` future hands of `n` players (ICM after them), solved with 50
+/// rounds by the CPU on one thread (the default order of work) and by the device. Returns the CPU's seconds, the
+/// device's seconds (its second run), and the largest gap.
+#[cfg(feature = "gpu-cubecl")]
+pub fn threshold_probe(n: usize, hands: usize, precision: Precision) -> Result<(f64, f64, f64), String> {
+    let mut device = cubecl_backend::CubeclBackend::new(precision)?;
+    let bb = 200_000i64;
+    let payouts: Vec<f64> = [50.0, 32.0, 22.0, 16.0, 12.5, 10.0, 8.0, 6.5, 5.0][..n].to_vec();
+    let table = tables(Compat::Fixed)?;
+    let distinct = hands.min(256);
+    let shape = Shape::new(n);
+    let make = |h: usize| -> Result<ThresholdSolver<'static>, String> {
+        let stacks = (0..n).map(|i| bb * (6 + ((h * 7 + i * 5) % 20) as i64) + (h * 131 + i) as i64).collect();
+        let mut setup = HandSetup::new(stacks, bb, bb / 2, bb);
+        setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
+        let calc = Calculator::new(&setup, payouts.clone(), 1, 1, None)?;
+        Ok(ThresholdSolver::new(&setup, calc.end_equities_batched(&setup, 1, None)?, table))
+    };
+    let (mut values, mut cpu) = (Vec::new(), 0.0);
+    let mut groups: Vec<Group> = Vec::new();
+    for h in 0..distinct {
+        let s = make(h)?;
+        if h % LANES as usize == 0 {
+            groups.push(Group::new(&shape));
+        }
+        groups.last_mut().expect("pushed").push(&shape, &s);
+        if h < 64 {
+            let t = std::time::Instant::now();
+            let mut s = s.with_memo();
+            for _ in 0..50 {
+                s.iterate();
+            }
+            values.extend((0..n).map(|p| s.value(p, 0)));
+            cpu += t.elapsed().as_secs_f64() / 64.0f64.min(distinct as f64);
+        }
+    }
+    while groups.len() * (LANES as usize) < hands {
+        let k = groups.len() % (distinct / LANES as usize);
+        let again = Group { eq: groups[k].eq.clone(), thr: groups[k].thr.clone(), lanes: groups[k].lanes };
+        groups.push(again);
+    }
+    let batch = Batch { shape: &shape, groups: &groups };
+    device.run(table, &batch, &rounds(50))?;
+    let t = std::time::Instant::now();
+    let out = device.run(table, &batch, &rounds(50))?;
+    let seconds = t.elapsed().as_secs_f64();
+    let gap = values.iter().zip(&out).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+    Ok((cpu * hands as f64, seconds, gap))
+}
+
 thread_local! {
     static CURRENT: std::cell::RefCell<Option<std::sync::Arc<Run>>> = const { std::cell::RefCell::new(None) };
 }

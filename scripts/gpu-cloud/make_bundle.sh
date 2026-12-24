@@ -7,6 +7,7 @@
 # scripts/gpu-cloud. Tracked files only (committed or not).
 #
 #   scripts/gpu-cloud/make_bundle.sh OUT.tgz
+#   THETA_BUNDLE_EXAMPLES="fgs_bench fgs_gpu_bench" scripts/gpu-cloud/make_bundle.sh OUT.tgz   (default: mc_gpu_bench)
 set -euo pipefail
 OUT=${1:?usage: make_bundle.sh OUT.tgz}
 THETA=$(cd "$(dirname "$0")/../.." && pwd)
@@ -16,7 +17,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/theta"
 for c in theta-runtime theta-cards theta-payout theta-postflop theta-preflop; do
   git ls-files "crates/$c" | grep -v '/tests/\|/fixtures/\|\.md$\|^crates/theta-preflop/data/\|^crates/theta-preflop/examples/\|/benches/' > "$tmp/list"
-  [ "$c" = theta-preflop ] && git ls-files crates/theta-preflop/examples/mc_gpu_bench.rs >> "$tmp/list"
+  [ "$c" = theta-preflop ] && for e in ${THETA_BUNDLE_EXAMPLES:-mc_gpu_bench}; do git ls-files "crates/theta-preflop/examples/$e.rs" >> "$tmp/list"; done
   tar -cf - -T "$tmp/list" | tar -xf - -C "$tmp/theta"
 done
 # The small data files the sources include (the big tables, the abstractions and HRC's data stay out), and the root files
