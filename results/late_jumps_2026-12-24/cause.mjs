@@ -8,7 +8,7 @@ console.log('| spot | T | average at T | unchanged: peak | regrets x4 | regrets 
 const rise = { base: [], 4: [], 0.25: [], nodisc: [] };
 for (const [k, v] of Object.entries(m)) {
   const T = +v.find(r => r.experiment.startsWith('scale')).experiment.split(':')[1], row = { };
-  for (const r of v) { const [n, , f] = r.experiment.split(':'), key = n === 'scale' ? f : n, base = r.checks.find(c => c[0] >= T), a = r.checks.filter(c => c[0] > T);
+  for (const r of v) { const [n, , f] = r.experiment.split(':'), key = n === 'scale' ? f : n, base = r.checks.findLast(c => c[0] <= T), a = r.checks.filter(c => c[0] > T);
     // Worst against the best since T (the average) and the peak of the current strategy.
     let best = base[1], w = 1, pk = base[1]; for (const c of a) { if (c[1] / best > w) { w = c[1] / best; pk = c[1]; } best = Math.min(best, c[1]); }
     row[key] = { at: base[1], w, pk, cur: Math.max(...a.map(c => c[2])) }; rise[key]?.push(w); }
