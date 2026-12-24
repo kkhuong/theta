@@ -299,8 +299,10 @@ worth little (river_pko: 0.2 % of the pot's worth, the bar is 0.5 %). The EVs an
 the solve loop (no false alarm); clippy on Linux and for macOS, tests included (nothing in the branch's files); the
 CPU engine's files are untouched. **Suites** (fast-test profile, 4 threads): theta-postflop's CPU tests 181 of 181; on lavapipe in f32 the pair tests but
 `streets` (its flop alone takes over 16 minutes there) and the operation's; 20 test files of theta-api (devices, saves, cancelling,
-goldens, every `multiway_*` but `mccfr` and `speed`). Of these, four tests of `cancel`, `device` and `progress` and 13 cases of `golden_api` fail, all of them on
-b258df16f too (preflop, 2-player and play cases; none is a 3-way solve). Merged with main and the nine ready branches: `golden_cli`,
+goldens, every `multiway_*` but `mccfr` and `speed`). Of these, 13 cases of
+`golden_api` fail here and on b258df16f: both are older than main's f472fa0a, which records those 13 again for the zero-reach fix;
+main with b258df16f merged passes them. (Run them through `cargo test`: started directly, without `.cargo/config.toml`'s variables,
+tests of `cancel`, `device` and `progress` fail for that reason alone.) Merged with main and the nine ready branches: `golden_cli`,
 `docs/operations.md`, the pair tests and the operation's pass.
 
 **Not run:** Metal; CUDA for the three new tests; the full workspace suite and public CI (the merge's gates).
