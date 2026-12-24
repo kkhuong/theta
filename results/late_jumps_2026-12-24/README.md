@@ -232,3 +232,22 @@ clearly worse at 109 on 6 spots, t^2 at 1,228 on 23.
 
 All common checks from 100 on: with t^2 the option is clearly worse at none, its absence at 1,142 on 13 spots; with t^4 at 75 on 2 spots against 1,084 on 16. So the jump counts alone flattered it: it is **an insurance with a price**.
 It removes nearly the whole bad tail, and the typical turn is a few per cent worse for it, up to 7-11 % late in a long run. On average the two about cancel (t^2) or cost a little (t^4, from 600 on).
+
+## The cause on flops (12:10 UTC)
+
+Same experiment on five flops (`cause_flop_jobs.txt`, `node cause.mjs raw/cause_flops.jsonl`): the two of the 16 that jump, changed about 60 iterations before their jump, and a two-tone, a monotone and a
+paired flop that do not jump by themselves, changed at iteration 200. No two-tone, monotone or paired flop jumped by itself, so there the only question is whether larger steps alone make it.
+
+| spot | T | average at T | unchanged: peak | regrets x4 | regrets x0.25 | no discount from T | current strategy, peak: unchanged | x4 | x0.25 | no discount |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 6s5h4d 25bb, rainbow low | 195 | 0.173 | 0.243 (2.2x) | no jump | 2.376 (13.7x) | 0.196 (2.0x) | 13.39 | 0.42 | 68.70 | 9.83 |
+| Ks7h2d 50bb, rainbow high | 350 | 0.068 | 0.092 (1.7x) | no jump | 2.545 (37.6x) | 0.094 (1.8x) | 3.02 | 0.08 | 71.10 | 3.74 |
+| QsTs8h 25bb, two-tone high | 200 | 0.163 | no jump | no jump | 1.805 (11.1x) | - | 0.21 | 0.17 | 21.65 | - |
+| As7s3s 12bb, monotone high | 200 | 0.059 | no jump | no jump | 1.498 (25.5x) | - | 0.18 | 0.10 | 19.16 | - |
+| JsJh5d 25bb, paired high | 200 | 0.073 | no jump | no jump | 1.826 (24.8x) | - | 0.06 | 0.06 | 28.41 | - |
+
+- **Step size again decides**: larger steps (regrets x0.25) make all five jump at once, 11-38x, the three quiet ones too; smaller steps (x4) stop both jumps.
+- Dropping the discount shortly before the jump does not stop it (0 of 2; turns 3 of 10). From iteration 100 on it does: the option `+h100` with t^2 on the 16 flops has no late jump (without it 2).
+- So the cause is the same on turns and flops, on every board type tried. Tested by hand on 11 turns and 5 flops, 2-way, chip EV.
+- `+h100` with t^2 on the flops costs nothing at the targets: iterations 0.99x / 1.00x / 0.96x / 0.92x at 0.5 / 0.3 / 0.1 / 0.05 %, over 10 % slower on none; at the same iteration never clearly worse, clearly better at 60 checks on the
+  two spots that jump, 2-8 % worse late (600 and 800 iterations, 4 and 2 spots left). The other starts and t^4 are still running.
