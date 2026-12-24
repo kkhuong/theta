@@ -155,7 +155,15 @@ Metal has not run. Checked without a Mac: the shader compiled as C++ against the
 `fgs_bench` stops with an error if the device failed, and its checksums must agree to 11 digits. Expect the Mac's GPU to be close to its CPU or slower:
 double-float costs 10 to 20 operations each, and the memory is the CPU's own. `auto` then stays on the CPU by itself.
 
-## 7. Left
+## 7. Tests run
+
+On Linux, fast-test profile, 2026-12-24: theta-preflop, theta-runtime, theta-cli and theta-api suites on a default build; with
+`gpu-cubecl` on Mesa lavapipe the FGS, preflop Monte Carlo and postflop CubeCL kernel tests (the shared device now asks for f64
+where the adapter has it), `tests/fgs_gpu.rs` and tune's race. On the RTX 4090: the FGS kernel tests on CUDA and Vulkan. Not run: the whole workspace suite
+(theta-study, theta-server and others), public CI, anything on a Mac or on DX12, postflop's kernels on a real card with the f64 request,
+`theta tune` on a real card.
+
+## 8. Left
 
 - The CPU's end states are now what a deep solve waits for: about half of their time outside ICM is memory allocation
   (callgrind, ft6 depth 1). Less of it would speed up the CPU path too.
