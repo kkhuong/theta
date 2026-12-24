@@ -465,3 +465,18 @@ pub fn schema() -> Value {
         ]
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The two kinds of big blind ante differ only for a big blind who cannot pay both, so few results show a mix-up.
+    #[test]
+    fn each_kind_of_ante_is_its_own() {
+        for (name, kind) in [("regular", AnteType::Regular), ("bb_ante_first", AnteType::BigBlindAnteFirst), ("bb_blind_first", AnteType::BigBlindBlindFirst)] {
+            let parsed: AnteKind = serde_json::from_value(json!(name)).unwrap();
+            assert_eq!(AnteType::from(parsed), kind, "{name}");
+        }
+        assert_eq!(AnteType::from(AnteKind::default()), AnteType::Regular);
+    }
+}

@@ -2055,6 +2055,7 @@ mod tests {
                 (&[900, 8, 500, 800], 10),  // the button
                 (&[900, 8, 9, 800], 10),
                 (&[900, 700, 8, 9, 800], 10),
+                (&[900, 700, 8, 600, 800], 10), // no blind all-in: he has the third place after two others
                 (&[900, 8, 9, 7, 60], 10),
             ] {
                 let (s, values) = solved(stacks, ante, Compat::Fixed, payouts);

@@ -1,0 +1,259 @@
+//! FGS in 2-way and 3-way postflop spots against a second calculation that shares no code with it: the players sit on chairs, the
+//! button and the blinds move by the rules of play, and the next hand is solved by `nash` (push or fold under ICM, whole
+//! ranges) instead of by FGS's own thresholds. Depth 1, so that one hand is all that is played. In theta's own mode, as users
+//! get it (`cargo test` sets HRC mode, .cargo/config.toml).
+//! Blinds 100/50, ante as said, payouts 50/30/20.
+
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use theta_api::postflop::multiway::parse;
+use theta_postflop::multiway::tree::{EndKey, UNIT};
+use theta_preflop::compat::{self, Compat};
+use theta_study::spots::icm::{Payoffs, TableArgs};
+
+const PAYOUTS: [f64; 3] = [50.0, 30.0, 20.0];
+const POT: f64 = 300.0;
+
+/// The next hand: the players in preflop order (the big blind last), and whether nobody posts the small blind.
+///
+/// `chips`: by chair, clockwise; the last chair has the big blind now, the one before it the small blind and the one
+/// before that the button (two players: the small blind is the button).
+fn next_hand(chips: &[f64], moving: bool) -> (Vec<usize>, bool) {
+    let n = chips.len();
+    let live = |c: usize| chips[c] > 0.0;
+    let after = |c: usize| (1..=n).map(|k| (c + k) % n).find(|&c| live(c)).unwrap();
+    let bb_now = n - 1;
+    let players = (0..n).filter(|&c| live(c)).count();
+    let (big, dead) = if players == 2 {
+        // The next player after the big blind posts it; with a moving button the button goes to the next player first,
+        // and gives way only when the same player would have the big blind again.
+        let big = if moving && n > 2 {
+            let button = after(n - 3);
+            let other = after(button);
+            if other == bb_now {
+                button
+            } else {
+                other
+            }
+        } else {
+            after(bb_now)
+        };
+        (big, false)
+    } else if moving {
+        (after(after(after(n - 3))), false)
+    } else {
+        // Dead button: the big blind moves one player on, the small blind one chair, to where the big blind was.
+        (after(bb_now), !live(bb_now))
+    };
+    let mut order = Vec::new();
+    let mut c = big;
+    for _ in 0..players {
+        c = after(c);
+        order.push(c);
+    }
+    (order, dead)
+}
+
+/// What everybody has after a hand that began with `start` and left `chips`, when one more hand is played: by chair.
+fn by_hand(
+    start: &[f64],
+    chips: &[f64],
+    moving: bool,
+    blinds: &Value,
+    solved: &mut HashMap<String, Vec<f64>>,
+) -> Vec<f64> {
+    let (order, dead) = next_hand(chips, moving);
+    let mut args = json!({"stacks": order.iter().map(|&c| chips[c]).collect::<Vec<_>>(), "skip_sb": dead, "iterations": 60,
+        "equity": {"model": "icm", "payouts": PAYOUTS}});
+    args.as_object_mut()
+        .unwrap()
+        .extend(blinds.as_object().unwrap().clone());
+    let ev = solved.entry(args.to_string()).or_insert_with(|| {
+        let r = theta_api::call("nash", &args)
+            .unwrap_or_else(|e| panic!("{args}: {e}"))
+            .json;
+        r["ev"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_f64().unwrap())
+            .collect()
+    });
+    // Who busts takes the places below the players left, the bigger stack before the hand the higher one.
+    let place = |c: usize| {
+        order.len()
+            + (0..chips.len())
+                .filter(|&d| chips[d] <= 0.0 && start[d] > start[c])
+                .count()
+    };
+    let mut out: Vec<f64> = (0..chips.len())
+        .map(|c| PAYOUTS.get(place(c)).copied().unwrap_or(0.0))
+        .collect();
+    for (&c, v) in order.iter().zip(ev) {
+        out[c] = *v;
+    }
+    out
+}
+
+#[test]
+fn postflop_ends_are_worth_the_next_hand_from_the_chairs() {
+    compat::set(Compat::Fixed);
+    let mut solved = HashMap::new();
+    // Behind, by chair, the big blind last: short, middle and deep, unequal; the button the shortest and the longest of three;
+    // a big blind of the next hand who cannot pay it and the ante (what the two kinds of big blind ante are about).
+    let tables: [&[f64]; 7] = [
+        &[1400.0, 900.0],
+        &[2500.0, 600.0, 1100.0],
+        &[500.0, 1600.0, 900.0],
+        &[130.0, 900.0, 700.0],
+        &[700.0, 1900.0, 450.0, 1200.0],
+        &[4000.0, 800.0, 2600.0, 1500.0],
+        &[900.0, 2100.0, 350.0, 1300.0, 650.0],
+    ];
+    let mut worst = (0.0, String::new());
+    let mut checked = 0;
+    for behind in tables {
+        let n = behind.len();
+        for (ante, kind) in [
+            (12.0, "regular"),
+            (100.0, "bb_blind_first"),
+            (100.0, "bb_ante_first"),
+        ] {
+            if n > 3 && kind != "regular" {
+                continue;
+            }
+            let blinds =
+                json!({"big_blind": 100, "small_blind": 50, "ante": ante, "ante_type": kind});
+            for moving in [false, true] {
+                // Enough of each: every pair of seats with every button rule and ante kind is minutes of nash.
+                if moving && (n == 5 || kind != "regular") {
+                    continue;
+                }
+                // After the flop the seats from the small blind on act in turn (two players: the big blind first).
+                let turn: Vec<usize> = if n == 2 {
+                    vec![1, 0]
+                } else {
+                    (0..n).map(|k| (n - 2 + k) % n).collect()
+                };
+                for a in 0..n {
+                    for b in a + 1..n {
+                        let [oop, ip] = [turn[a], turn[b]];
+                        let table = TableArgs {
+                            table_stacks: Some(behind.to_vec()),
+                            seats: Some([oop, ip]),
+                            big_blind: Some(100.0),
+                            small_blind: Some(50.0),
+                            ante: Some(ante),
+                            ante_type: Some(serde_json::from_value(json!(kind)).unwrap()),
+                            moving_button: Some(moving),
+                            ..Default::default()
+                        };
+                        let stack = behind[oop].min(behind[ip]);
+                        let payoffs = Payoffs::new(
+                            &json!({"model": "fgs", "payouts": PAYOUTS, "depth": 1}),
+                            &table,
+                            POT,
+                            stack,
+                        )
+                        .unwrap();
+                        // OOP wins the pot, IP does, and all-in with the shorter of the two losing.
+                        let mut ends = vec![
+                            ([behind[oop] + POT, behind[ip]], false),
+                            ([behind[oop], behind[ip] + POT], false),
+                        ];
+                        ends.push(if behind[oop] < behind[ip] {
+                            ([0.0, behind[oop] + behind[ip] + POT], true)
+                        } else {
+                            ([behind[oop] + behind[ip] + POT, 0.0], true)
+                        });
+                        for (fin, showdown) in ends {
+                            let got = payoffs.final_stacks(fin, false, showdown).unwrap();
+                            let mut chips = behind.to_vec();
+                            (chips[oop], chips[ip]) = (fin[0], fin[1]);
+                            if chips.iter().filter(|c| **c > 0.0).count() < 2 {
+                                continue;
+                            }
+                            let want = by_hand(behind, &chips, moving, &blinds, &mut solved);
+                            for (p, seat) in [oop, ip].into_iter().enumerate() {
+                                let gap = (got[p] - want[seat]).abs();
+                                let at = format!("{behind:?}, seats [{oop}, {ip}], {kind}, moving {moving}, left {fin:?}: {got:?} for {want:?}");
+                                if std::env::var("SHOW").is_ok() {
+                                    println!("{gap:.3} {at}");
+                                }
+                                checked += 1;
+                                if gap > worst.0 {
+                                    worst = (gap, at);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "{checked} values, {} hands solved; largest gap {:.3}: {}",
+        solved.len(),
+        worst.0,
+        worst.1
+    );
+    assert!(worst.0 < 0.1, "{:.3}: {}", worst.0, worst.1);
+}
+
+/// The same for 3-way pots: everybody all-in, each of the three the winner, so up to two players bust at once.
+#[test]
+fn three_way_ends_are_worth_the_next_hand_from_the_chairs() {
+    compat::set(Compat::Fixed);
+    let mut solved = HashMap::new();
+    let tables: [(&[f64], [usize; 3]); 4] = [
+        (&[500.0, 1600.0, 900.0], [1, 2, 0]),
+        (&[600.0, 400.0, 1500.0, 1100.0], [3, 0, 1]),
+        (&[2600.0, 1900.0, 450.0, 1200.0], [2, 3, 1]),
+        (&[900.0, 2100.0, 350.0, 1300.0, 650.0], [3, 4, 2]),
+    ];
+    let (mut worst, mut two_bust) = ((0.0, String::new()), 0);
+    for (behind, seats) in tables {
+        for moving in [false, true] {
+            let players: Vec<Value> = seats.iter().map(|&s| json!({"name": format!("s{s}"), "stack": behind[s], "range": "AA", "seat": s})).collect();
+            let blinds =
+                json!({"big_blind": 100, "small_blind": 50, "ante": 12.0, "ante_type": "regular"});
+            let p = parse(&json!({"board": "Kc Qd 7h 4s 2c", "pot": POT, "players": players, "table_stacks": behind, "blinds": blinds, "moving_button": moving,
+                "bets": {"bet": [50], "raise": [], "allin": true}, "equity": {"model": "fgs", "payouts": PAYOUTS, "depth": 1}}))
+            .unwrap();
+            for winner in 0..3 {
+                let key = EndKey {
+                    invested: seats
+                        .iter()
+                        .map(|&s| (behind[s] * UNIT as f64) as i64)
+                        .collect(),
+                    folded: vec![false; 3],
+                };
+                let strength: Vec<Option<u32>> = (0..3)
+                    .map(|q| Some(if q == winner { 9 } else { q as u32 }))
+                    .collect();
+                let (end, _) = p.payoff.end_state(&key, &strength);
+                let chips: Vec<f64> = end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect();
+                let left = chips.iter().filter(|c| **c > 0.0).count();
+                if left < 2 {
+                    continue;
+                }
+                two_bust += usize::from(left + 2 == behind.len());
+                let got = p.payoff.value.value(&end).unwrap();
+                let want = by_hand(behind, &chips, moving, &blinds, &mut solved);
+                for (g, w) in got.iter().zip(&want) {
+                    if (g - w).abs() > worst.0 {
+                        worst = ((g - w).abs(), format!("{behind:?}, seats {seats:?}, moving {moving}, left {chips:?}: {got:?} for {want:?}"));
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "{} hands solved, {two_bust} with two busts; largest gap {:.3}: {}",
+        solved.len(),
+        worst.0,
+        worst.1
+    );
+    assert!(two_bust >= 4, "{two_bust} hands in which two players bust");
+    assert!(worst.0 < 0.1, "{:.3}: {}", worst.0, worst.1);
+}
