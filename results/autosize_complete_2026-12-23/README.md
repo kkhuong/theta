@@ -1,0 +1,83 @@
+# Auto sizes completed: EV, EQ, EQR and the split of actions, 2026-12-23
+
+Branch `theta-autosize-complete`, from `theta-cloud-autosize-ui-1223` (f8b40f157).
+
+## What changed
+
+- `postflop_auto_sizing` (additions only; every earlier field keeps its name and value):
+  - `decisions` in every solve (`rich`, `simplified`, each stage's `rich`, each round's `solve`): the root and IP's decision after a check, with both players' EV (bb, % of the pot), EQ and EQR and the frequency of each action. Read
+    by `node_report`, the reader behind `postflop_node`; no second formula.
+  - `split` per slot (`chosen`, each round's slots): the shares of the all-in, the sizes, check or call, and fold. One function (`shares`) now gives `use` and `split`; it replaces two copies of the same loop.
+  - `auto_sizing` in the progress of a job: street, stage, round, part, step, fraction of the whole run.
+- Cancel: the run used to go on through its remaining solves, each cut short at once, and return their figures as a result. It now ends with "stopped before there was a result".
+- The screen: Chosen sizes with check, call and fold, First decisions (full menu against chosen sizes), EV / EQ / EQR.
+
+## Found on f8b40f157 and fixed here
+
+- `autosizing.js` and `autosizingmodel.js` were not in the server's asset table: the screen answered 404 on every build without `THETA_WEB_DIR`, and theta-server's `every_web_file_is_embedded` fails on that commit.
+- The size menu of a preset left out sizes without a chip (b55, b83), and before a run, or after switching presets, showed another preset's sizes.
+- The form's accuracy, iterations and threads were not sent.
+- With no spot saved, Run stayed on beside two messages.
+- Percentages had two formats (0.0% and 0.00%) and two minus signs; a run under half a second read "0 s".
+- On a phone the results were below all the settings and the tables did not fit.
+
+No defaults and no size menus were changed.
+
+## Tests
+
+Settings of the comparison (`crates/theta-api/tests/auto_sizing.rs`): chip EV, pot 10, no ante beside the pot (a synthetic spot, not a preflop line), stack 30 behind, CPU, 2 threads, f32, chip unit 0.01, accuracy 0.8 % of the pot, at most
+400 iterations. OOP `AA,77,AKs,KQs,QJs,JTs,T9s,87s,65s,A5s`, IP `KK,99,AQs,KJs,QTs,J9s,98s,76s,A7s`. Flop bets b33, b75, all-in; first raises r55, all-in; turn b75, no river bets; one bet and one raise size kept, one round.
+
+Each flop's full menu and chosen sizes are solved again by an ordinary `postflop_solve` whose menus the test writes itself, and both decisions compared with `postflop_node`: EV within 0.002, EQ within 0.0001, EQR within 0.0003, frequencies
+within 0.002. Checked beside it: the root's EV is the game value, EQR = EV / (EQ x pot), the two EVs add up to the pot, the two EQs to 1, the frequencies to 1, and a bet slot's `split` is its decision's frequencies.
+
+| case | board | stack | result |
+|---|---|---|---|
+| dry | Ks7d2c | 30 | pass |
+| connected | Ts9d8c | 30 | pass |
+| two-tone | QsJs4d | 30 | pass |
+| monotone | Kh8h3h | 30 | pass |
+| paired | 9s9d4c | 30 | pass |
+| short stack (b75 over the stack) | Ks7d2c | 4 | pass |
+| all-in the only bet | Ks7d2c | 1 | pass: figures present, no other sizes (not compared with another solve) |
+| a river card takes OOP's last kings | KsKh7d2c, turn and river | 20 | pass: splits add up to 1, no NaN (not compared with another solve) |
+
+Other new tests: a player with no hands left at a decision has nulls (OOP nodelocked to bet everything, then the check); a slot without reach has no split; progress names the solve and never goes back; a cancel in a solve and one while sizes
+are measured both end the run and leave no solve open.
+
+Suites (`fast-test` profile, Linux, 4 cores, CPU only): theta-study, theta-api, theta-server and theta-cli: 563 tests passed in the full run, 15 ignored, 2 failed and pass now:
+- `cli_golden`: the operation's description changed; `ops_list` and `ops_json` re-recorded (212 characters each, nothing else).
+- `api_golden_0` (case `models_vault`): the machine had no `sqlite3` program; passes with it installed, same code.
+
+The golden `postflop_auto_sizing` was re-recorded: `decisions` (6 places) and `split` (8 places) added, no recorded value changed or removed. The web model test has 49 checks; the smoke page `autosizing` (new) 15 of 15. `check-docs.sh`: nothing
+missing. `check-arch.sh --strict`: 0 violations. Clippy: no warning on the files changed.
+
+Cost: reading the two decisions took 2.2 s per solve on a flop tree with wide ranges (1.3 s the root, 0.9 s after a check; EQ runs every turn and river), 0.1 s or less on turn and river spots by the run times below. The operation reads every
+solve, up to 5 for one street.
+
+## In the browser
+
+Chromium (Playwright), 1440 x 900 and 390 wide, `theta-website` with its embedded files, real solves. Chip EV, pot 6bb, BB against BTN, no ante beside the pot. Screenshots were looked at and not kept:
+
+| run | settings | time | seen |
+|---|---|---|---|
+| river, desktop and phone | Kh7d2c5s9h, 20bb behind, preset Theta | 0.4 s | four decisions, each split full; no sideways scroll |
+| turn and river, desktop | QsJs4d8c, 15bb, GTOW MTT 20bb SRP, accuracy 1 % | 3.3 s | nine decisions; Open solve shows the same EV, EQR and frequencies on the Sims screen |
+| turn, phone | as above, turn only | 5.8 s | results first, rows as cards |
+| flop, desktop | Ks7d2c and 9s9d4c, 20bb, GTOW MTT 20bb SRP, accuracy 1 %, the test's ranges | 14 to 39 s | bar moves through each solve (0, 10, 15, 18, 20, 40, 50 ... 100 %) |
+| very short stack | Kh7d2c5s9h, 0.5bb | 0.2 s | only all-in and check; no rows for raises nobody can make |
+
+Also: no spot saved (Run off, a link to the Postflop page); a bad range (the server's message under the bar); an ICM form (refused); Stop in a flop solve (idle again after 0.8 s, no result, no job left); leaving the page while it runs (no job left).
+
+## Not checked
+
+- Runs of many minutes and wide-range flops with the full Theta menu (memory and time); the longest here was 39 s.
+- Real phones, Safari and Firefox; the desktop app.
+- GPU devices: the solves here ran on the CPU. The reading is the same code for any device, after the solve.
+- An independent review of this branch, due before any merge.
+
+## Known limits
+
+- Decisions are the root and IP's after a check. Others (facing a bet, later streets) have their split per slot; their EV, EQ and EQR are in `postflop_node` on the open solve, for the chosen sizes only.
+- Dropped sizes lists the last round's menu, so sizes dropped in an earlier round are not in it (as before).
+- The ante is not shown: the operation takes the pot as given.
