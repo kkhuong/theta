@@ -336,6 +336,47 @@ fn a_card_that_takes_a_players_last_hand_is_left_out() {
     call("postflop_close", &json!({"handle": out["handle"]}));
 }
 
+/// A live game's largest bet (`caps`): the bet at the cap came from a bigger size of the menu, so it has that size's name
+/// (or, over every size but the all-in, its own %), never the name of the bet below it. Until 2026-12-24 both were "b33".
+#[test]
+fn a_capped_bet_keeps_its_own_name() {
+    // Menu, largest bet, the root's sizes with their chips.
+    let cases: [(&str, f64, &[(&str, f64)]); 2] = [
+        ("33,50,75,a", 4.0, &[("b33", 3.3), ("b50", 4.0)]),
+        ("33,50,a", 7.0, &[("b33", 3.3), ("b50", 5.0), ("b70", 7.0)]),
+    ];
+    for (bets, cap, want) in cases {
+        let mut base = spot("Kh7d2c5s9h", 30.0);
+        base["caps"] = json!({"max_bet": cap});
+        let out = call(
+            "postflop_auto_sizing",
+            &json!({"spot": base, "bets": bets, "raises": "55,a", "max_bets": 3, "single": []}),
+        );
+        for d in out["rich"]["decisions"].as_array().unwrap() {
+            let got: Vec<(&str, f64)> = d["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|a| a["action"] == "bet")
+                .map(|a| (a["size"].as_str().unwrap(), a["amount_bb"].as_f64().unwrap()))
+                .collect();
+            assert_eq!(got, want, "{bets} capped at {cap}: {d}");
+        }
+        // Every slot's split is of named, different sizes: together all of its decisions.
+        for c in out["chosen"].as_array().unwrap() {
+            let split = c["split"].as_object().unwrap();
+            let total: f64 = split.values().map(|x| x.as_f64().unwrap()).sum();
+            close(&json!(total), 1.0, 0.004, &format!("{c}"));
+        }
+        // What the first round measured names the capped bet too, so it can be kept.
+        let slot = &out["stages"][0]["rounds"][0]["slots"][0];
+        for (name, _) in want {
+            assert!(slot["use"][*name].is_number(), "{name}: {slot}");
+        }
+        call("postflop_close", &json!({"handle": out["handle"]}));
+    }
+}
+
 /// Progress names the street, stage and round, its fraction only grows, and it ends on the chosen sizes' solve.
 #[test]
 fn progress_says_which_solve_is_running() {

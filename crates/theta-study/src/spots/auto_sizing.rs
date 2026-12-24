@@ -355,12 +355,31 @@ struct St {
     prev: Option<usize>,
 }
 
-/// The menu size a bet of `pct` % of the pot came from: the nearest one (chips are rounded to the spot's unit).
-fn menu_size(menu: &[Size], pct: f64) -> Option<Size> {
-    menu.iter()
-        .filter_map(|s| if let Size::Pct(m) = s { Some(*m) } else { None })
+/// The menu size a bet of `pct` % of the pot came from: the nearest one (chips are rounded to the spot's unit). `capped`:
+/// the bet is as big as the spot's caps allow ([`at_cap`]), so it came from a bigger size: the smallest of those, or, when
+/// only the all-in is bigger, its own % (the nearest one is another bet of the same decision).
+fn menu_size(menu: &[Size], pct: f64, capped: bool) -> Option<Size> {
+    let sizes = menu
+        .iter()
+        .filter_map(|s| if let Size::Pct(m) = s { Some(*m) } else { None });
+    if capped {
+        let own = (pct * 10.0).round() / 10.0;
+        let bigger = sizes.filter(|m| *m >= pct - 0.05);
+        return Some(Size::Pct(bigger.min_by(|x, y| x.partial_cmp(y).unwrap()).unwrap_or(own)));
+    }
+    sizes
         .min_by(|x, y| (x - pct).abs().partial_cmp(&(y - pct).abs()).unwrap())
         .map(Size::Pct)
+}
+
+/// Whether a bet or raise to `t` on a street whose largest bet is `largest` is the biggest one a live game's caps allow
+/// (`TreeConfig::caps`; whole steps, as the tree rounds them down to the cap).
+fn at_cap(cfg: &theta_postflop::tree::TreeConfig, largest: f64, t: f64) -> bool {
+    let caps = &cfg.caps;
+    let top = [caps.max_bet.map(|by| largest + by), caps.max_bet_total];
+    let unit = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 };
+    let step = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit);
+    top.into_iter().flatten().any(|top| t > top - step + 1e-9)
 }
 
 /// The decision's slot and each action's menu size, when it is in `menus`.
@@ -407,7 +426,7 @@ fn classify(
         .iter()
         .map(|x| match *x {
             Action::Bet(t) if t >= all_in - 1e-6 => Some(Size::AllIn),
-            Action::Bet(t) => menu_size(menu, pct_of(t)),
+            Action::Bet(t) => menu_size(menu, pct_of(t), at_cap(cfg, sb[0].max(sb[1]), t)),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -1010,6 +1029,8 @@ fn decisions_json(
 ) -> Result<Value, String> {
     let street = crate::mode::board_cards(&spot.board) - 3;
     let root_pot = spot.pot;
+    let cfg = spot.engine.with_game(|g| g.cfg.clone())?;
+    let unit = cfg.pot / root_pot; // the engine's chips per chip of the spot
     let mut out = vec![];
     for path in settled::tracked_decisions(spot, false) {
         let n = node_report(spot, &path, vec![], false)?;
@@ -1027,7 +1048,7 @@ fn decisions_json(
                 // A size by its menu name, as in `chosen` (b33 of 5.5 is 1.82 chips, 33.1 % of the pot).
                 let size = match (a["allin"] == true, a["pct_pot"].as_f64()) {
                     (true, _) => json!("allin"),
-                    (_, Some(pct)) => menu.and_then(|m| menu_size(m, pct)).map_or_else(|| a["size"].clone(), |s| json!(label(Kind::Bet, s))),
+                    (_, Some(pct)) => menu.and_then(|m| menu_size(m, pct, at_cap(&cfg, 0.0, a["amount"].as_f64().unwrap_or(0.0) * unit))).map_or_else(|| a["size"].clone(), |s| json!(label(Kind::Bet, s))),
                     _ => a["action"].clone(),
                 };
                 json!({"action": a["action"], "size": size, "amount_bb": a["amount"].as_f64().map(|x| r3(x / bb)), "frequency": a["frequency"].as_f64().map(r4)})
@@ -1057,6 +1078,7 @@ fn solve(
     check_cancel()?;
     let seconds = t.elapsed().as_secs_f64();
     let decisions = decisions_json(&mut spot, menus, bb)?;
+    check_cancel()?; // the reading takes seconds on a big flop
     let r = &spot.results;
     let fig = Figures {
         ev: r.ev,
@@ -1069,7 +1091,7 @@ fn solve(
     Ok(Solved { spot, fig })
 }
 
-/// The kept sizes and their neighbours in `menu`.
+/// The kept sizes and their neighbours in `menu` (a capped bet's own size, [`menu_size`], is not in it: kept too).
 fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
     let mut out: Vec<Size> = vec![];
     for (i, s) in menu.iter().enumerate() {
@@ -1080,6 +1102,8 @@ fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
             out.push(*s);
         }
     }
+    out.extend(kept.iter().filter(|k| !menu.contains(k)));
+    out.sort_by(|a, b| a.partial_cmp(b).unwrap());
     out
 }
 
