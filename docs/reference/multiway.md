@@ -290,6 +290,14 @@ the same bits as before:
   walk per player: the opponents play their average strategies in both, so every terminal's value is the same and is
   evaluated once. `Game::exploitability_values` also returns the root values, from which `hand_evs_from` gives the hand
   EVs without another walk (`run::Outcome::root_values`; the operation's `hand_evs` uses them).
+- River and turn subtrees are walked in phases (`multiway/river.rs`, 2026-12-23): every decision's strategy and reaches
+  on the way down, then the terminals, then values and updates on the way up. The terminals of one river with the same
+  kernel and opponents are valued four at a time in one sweep, one per SIMD lane (`multiway/lanes.rs`: `two_way`,
+  `sweep_u`, `semi`, `folded_showdown`); on the turn, the all-in runouts of all lines share the sweeps of each river card. Each
+  lane does the single kernel's operations in its order, so the bits are the same. On x86-64-v3 a 3-way turn iteration
+  takes about 0.6x the time and a check under half (`results/cpu_speed_2026-12-23`). With bunching weights or 4 players the walk is node
+  by node, as before.
+- The payoff weights of the ICM kernels (`semi`, `folded_showdown`) are in `Route` too, worked out once per game.
 
 ## Bunching
 
@@ -381,6 +389,8 @@ three. `cargo run --release -p theta-postflop --features gpu --example gpu3_benc
 - the 2026-12-21 speed changes give the same bits as the code they replaced (`tests/multiway_speed.rs`, and
   `showdown::tests::sweep_u_embedded_rows_same_bits` on random rivers, ranges, reaches and payoffs): routed kernels vs
   routing at every evaluation, one-walk vs two-walk exploitability, hand EVs from the check vs their own walk.
+- each lane of the lane kernels against its own single call, and the phases against the node-by-node walk, bit for bit
+  (`multiway::river::tests`: random rivers, ranges, reaches and payoffs; a river and a turn, a locked line).
 
 ## Credits
 

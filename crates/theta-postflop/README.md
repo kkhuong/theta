@@ -60,6 +60,11 @@ use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every 
   until the final value (rounding the win / tie sums to f32 first lost the difference of nearly equal masses: GTOpen
   PR #219's cases, tests `fold_keeps_a_tiny_compatible_mass`, `showdown_keeps_tiny_and_balanced_masses`).
   Terminals were 67 % of the K72r solve's CPU time; these changes took it 15 % lower (`results/pf_perf_2026-12-15`).
+- River subtrees are walked in phases (`src/river.rs`, 2026-12-23): every decision's strategy and reaches on the way down,
+  then the subtree's terminals, then values and updates on the way up. A river has one showdown table, so its showdowns
+  (and its folds) are swept four at a time, one per SIMD lane (`src/lanes.rs`), each lane with the single sweep's sums in
+  its order: the same bits (`river::tests`). DCFR, the variants without predictions or pruning and the best responses
+  take it; bunching weights and `set_split_below(6)` go node by node. Measured in `results/cpu_speed_2026-12-23`.
 - Checks against an exact answer: `tests/oracle.rs` solves a polar river game as a matrix game by linear
   programming and checks every CFR variant's frequencies, per-hand EVs, value and exploitability against it;
   `tests/iso_paired.rs` pins the suit symmetries of paired and trips boards (GTOpen PR #213's question: theta already
