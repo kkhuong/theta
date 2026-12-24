@@ -533,7 +533,7 @@ fetch_from_text() { # file
   tar -C "$dest" -xzf "$tmp/$name"
   rm -rf "$tmp"
   echo "results: $dest/$(echo "$name" | sed 's/\.tgz$//')/ (checksum ok)"
-  [ -f "$dest/${name%.tgz}/summary.txt" ] && cat "$dest/${name%.tgz}/summary.txt"
+  [ ! -f "$dest/${name%.tgz}/summary.txt" ] || cat "$dest/${name%.tgz}/summary.txt"
 }
 
 # --- Results kept on this Mac -----------------------------------------------------------------------------------------

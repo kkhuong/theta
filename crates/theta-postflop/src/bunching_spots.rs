@@ -1,6 +1,9 @@
 //! Tests only: the marginal-bunching spots every GPU kernel is compared with the CPU on (2026-12-24), so Metal's two
 //! kernels, the CPU+GPU split and CubeCL answer for the same list: every storage, reduced (suit-isomorphic) trees, a
 //! wide range, ICM and a nodelock; two, three and six folded players.
+// The comparison is the GPU builds'; the reduced-tree test runs everywhere.
+#![cfg_attr(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")), allow(dead_code))]
+
 use crate::bunching::{Bunching, BunchingMethod, Counting};
 use crate::cards::parse_board;
 use crate::kernel::{CfrVariant, KernelOptions};
