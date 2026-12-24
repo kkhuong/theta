@@ -387,7 +387,7 @@ impl Walk<'_> {
                 let r = &ctx.rivers[batch[0].river as usize];
                 (&r.strength[..], &r.order[..])
             };
-            let b = lanes::Board { hands: &ctx.hands, strength, order, trav: self.trav };
+            let b = lanes::Shared { hands: &ctx.hands, strength, order, trav: self.trav };
             let fill = |p: u8, to: &mut Vec<[f32; LANES]>| {
                 let n = self.hands(p as usize);
                 to.resize(n, [0.0; LANES]);
@@ -669,7 +669,7 @@ mod tests {
                 v::interleave(std::array::from_fn(|q| &reach[q][p][..]), &mut w);
                 w
             };
-            let b = lanes::Board { hands: &hands, strength: &strength, order: &order, trav };
+            let b = lanes::Shared { hands: &hands, strength: &strength, order: &order, trav };
             let nt = hands[trav].len();
             let (table, folded) = (vec![0f32; crate::multiway::payoff::codes(3) * 3], [false; 3]);
             let compare = |lanes: &[[f32; K]], route: &dyn Fn(usize) -> Route, what: &str| {

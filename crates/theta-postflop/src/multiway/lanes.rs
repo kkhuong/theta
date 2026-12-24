@@ -15,7 +15,7 @@ use crate::simd::v::{add, mul, sub, wide, V};
 
 /// What the terminals of one call share: a river's (or, for folds, any board's) tables and the traverser.
 #[derive(Clone, Copy)]
-pub(super) struct Board<'a> {
+pub(super) struct Shared<'a> {
     pub hands: &'a [Vec<u16>],
     /// Strength of every combo; all 0 for a fold.
     pub strength: &'a [u16],
@@ -118,7 +118,7 @@ fn live<const K: usize>(order: &[u32], reach: &[[f32; K]], out: &mut Vec<u32>) {
 /// the lanes' payoffs by class, `flat` whether they are constant (in every lane), and `out[hand][lane]` the values.
 #[inline(never)]
 #[allow(clippy::too_many_arguments)]
-pub(super) fn two_way<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (l, reach_l): (usize, &[[f32; K]]), (d, reach_d): (usize, &[[f32; K]]), om: [V<K>; 3], flat: bool, out: &mut [[f32; K]]) {
+pub(super) fn two_way<const K: usize>(b: &Shared<'_>, sc: &mut Scratch<K>, (l, reach_l): (usize, &[[f32; K]]), (d, reach_d): (usize, &[[f32; K]]), om: [V<K>; 3], flat: bool, out: &mut [[f32; K]]) {
     let cc = combo_cards_table();
     let st = |c: usize| b.strength[c];
     let Scratch { rj: rl, rk: rd, wt, tj: tl, jrow: rows, .. } = sc;
@@ -257,7 +257,7 @@ impl<const K: usize> TwoWay<'_, K> {
 /// `Terminal::sweep_u`: the reaches of the opponents `j` and `k` (`[hand][lane]`), `u[a][c]` the lanes' payoffs by
 /// the classes of j's and k's hands, `emit(hand, values)`.
 #[inline]
-pub(super) fn sweep_u<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]]), u: &[[V<K>; 3]; 3], mut emit: impl FnMut(usize, V<K>)) {
+pub(super) fn sweep_u<const K: usize>(b: &Shared<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]]), u: &[[V<K>; 3]; 3], mut emit: impl FnMut(usize, V<K>)) {
     let cc = combo_cards_table();
     let ct = combo_table();
     let st = |c: usize| b.strength[c];
@@ -429,7 +429,7 @@ pub(super) fn sweep_u<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, re
 
 /// `PairSweep::fill`: `sc.pairs`, the live hands `sc.tj` / `sc.tk`, the reaches by combo `sc.rj` / `sc.rk` and k's
 /// hands by card `sc.krow` (its `same` is not filled). `unfill` zeroes the reaches again.
-fn fill<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]])) {
+fn fill<const K: usize>(b: &Shared<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]])) {
     let cc = combo_cards_table();
     let st = |c: usize| b.strength[c];
     let Scratch { rj, rk, tj, tk, krow, pairs: p, .. } = sc;
@@ -503,7 +503,7 @@ fn fill<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize
     }
 }
 
-fn unfill<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, j: usize, k: usize) {
+fn unfill<const K: usize>(b: &Shared<'_>, sc: &mut Scratch<K>, j: usize, k: usize) {
     b.hands[j].iter().for_each(|&c| sc.rj[c as usize] = [0.0; K]);
     b.hands[k].iter().for_each(|&c| sc.rk[c as usize] = [0.0; K]);
 }
@@ -516,7 +516,7 @@ fn when<const K: usize>(on: bool, r: V<K>) -> V<K> {
 
 /// `Terminal::folded_showdown`: the traverser folded, `u` the lanes' payoffs when j's hand wins, ties, loses.
 #[inline(never)]
-pub(super) fn folded_showdown<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]]), u: [V<K>; 3], out: &mut [[f32; K]]) {
+pub(super) fn folded_showdown<const K: usize>(b: &Shared<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]]), u: [V<K>; 3], out: &mut [[f32; K]]) {
     fill(b, sc, (j, reach_j), (k, reach_k));
     {
         let Scratch { rj, rk, tj, krow, pairs: p, .. } = &*sc;
@@ -561,7 +561,7 @@ pub(super) fn folded_showdown<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>
 
 /// `Terminal::semi`: three players in, any payoff; `w[lane]` its weights.
 #[inline(never)]
-pub(super) fn semi<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]]), w: [SemiWeights; K], out: &mut [[f32; K]]) {
+pub(super) fn semi<const K: usize>(b: &Shared<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]]), w: [SemiWeights; K], out: &mut [[f32; K]]) {
     let mut sep = std::mem::take(&mut sc.sep);
     sep.clear();
     sep.resize(out.len(), [0.0; K]);
