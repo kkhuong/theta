@@ -221,7 +221,7 @@ async function runSpot(spec) {
       });
       // On the river a better hand may also fold after its raise, to a raise back (USAGE.md, `bluff`).
       const ACT = { value: [1, 2], bluff: river ? [0, 2] : [0], denial: [0], draw: [1, 2], lost: [0], pays: [1], raised: [2], bloat: [1], split: [1, 2] };
-      const numbers = river || spec.recompute ? await recompute(p, x, y, { hero, H, V, m, closes, river, reply, kindV }) : null;
+      const numbers = river || (spec.recompute && board.length >= 4) ? await recompute(p, x, y, { hero, H, V, m, closes, river, reply, kindV }) : null;
       if (numbers) spotNow.numbers++;
       /** Why the sentence about `part` is not true of any of the hero's hands `is` against the other player's `kind`, or null.
        *  A hand counts for the kind when it is in his range, meets the hero's hand and takes the reply the part is about at

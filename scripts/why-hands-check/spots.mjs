@@ -16,7 +16,7 @@ export const RANGES = {
 const ONE = { bet: '66', raise: '100' };
 const bets = (f, t = '75', r = '75') => ({ flop: { bet: f, raise: '100' }, turn: { bet: t, raise: '' }, river: { bet: r, raise: '' } });
 
-const flop = (board, texture, ranges, pot) => ({ street: 'flop', board, texture, ranges, pot, bets: bets(pot === '3bp100' ? '33' : '50'), cap: 2, accuracy: 1, max_iterations: 150 });
+const flop = (board, texture, ranges, pot, extra = {}) => ({ street: 'flop', board, texture, ranges, pot, bets: bets(pot === '3bp100' ? '33' : '50'), cap: 2, accuracy: 1, max_iterations: 150, ...extra });
 const turn = (board, texture, ranges, pot, extra = {}) => ({ street: 'turn', board, texture, ranges, pot, bets: { turn: ONE, river: { bet: '75', raise: '' } }, cap: 2, accuracy: 0.5, max_iterations: 400, ...extra });
 const river = (board, texture, ranges, pot) => ({ street: 'river', board, texture, ranges, pot, bets: { river: { bet: '33,100', raise: '100' } }, cap: 3, accuracy: 0.2, max_iterations: 800 });
 
@@ -28,10 +28,10 @@ export const SPOTS = [
   flop('9s8s6d', 'connected two-tone', 'wide', 'srp20'),
   flop('AhKh5c', 'two-tone, ace-high', 'narrow', '3bp100'),
   flop('Qs7s2s', 'monotone', 'narrow', '3bp100'),
-  flop('JhTh9h', 'monotone, connected', 'narrow', 'srp20'),
-  flop('JsJd4c', 'paired rainbow', 'narrow', 'srp100'),
+  flop('JhTh9h', 'monotone, connected', 'narrow', 'srp20', { recompute: true }),
+  flop('JsJd4c', 'paired rainbow', 'narrow', 'srp100', { recompute: true }),
   flop('Tc5d5s', 'paired, low pair', 'wide', 'srp20'),
-  flop('8h8d3h', 'paired two-tone', 'narrow', '3bp100'),
+  flop('8h8d3h', 'paired two-tone', 'narrow', '3bp100', { recompute: true }),
   flop('7s7h7d', 'trips', 'narrow', 'srp20'),
   turn('Ks7h2d9c', 'rainbow, brick', 'narrow', 'srp100', { recompute: true }),
   turn('Tc5d5s2h', 'paired rainbow', 'narrow', 'srp20', { recompute: true }),

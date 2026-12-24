@@ -11,7 +11,7 @@ it names or describes, every number, and the words printed around them.
 It starts the server on a free port with a folder of its own, solves the spots of `spots.mjs` on the CPU, and reads the
 strategies with `postflop_node`. Everything it compares with is its own: cards, ranges, a hand evaluator, equities over
 all runouts and the kinds of hand (`poker.mjs`); both players' ranges at a decision (the starting weights times the
-strategies on the way); on rivers, and on turns marked `recompute`, the whole split worked out again one pair of hands at a
+strategies on the way); on rivers, and on turns of the spots marked `recompute` (three of them flops, below a turn card), the whole split worked out again one pair of hands at a
 time. The words come from the UI's own `whymodel.js` (`words.mjs`; the tables in `exploit.js` and `myhands.js` for a version
 before it).
 
