@@ -282,14 +282,14 @@ fn whole_trees_on_the_metal_source_as_cpp_match_the_cpu() {
 
 /// `fgs.metal` compiled as C++ (`metal_shim`) as a backend: the Metal kernel's logic and double-float arithmetic on a
 /// machine without Metal.
-struct CppShim {
+pub(super) struct CppShim {
     dir: theta_runtime::tempdir::TempDir,
     done: std::collections::VecDeque<Vec<f64>>,
 }
 
 impl CppShim {
     /// None: no C++ compiler here.
-    fn new() -> Option<CppShim> {
+    pub(super) fn new() -> Option<CppShim> {
         let dir = theta_runtime::tempdir::TempDir::new("fgs-metal-cpp");
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/fgs/gpu");
         let out = std::process::Command::new("c++")
