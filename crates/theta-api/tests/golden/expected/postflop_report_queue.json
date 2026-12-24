@@ -914,7 +914,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         },
         "flops_asked": 2,
         "run_device": {
@@ -1421,7 +1421,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         },
         "flops_asked": 2,
         "run_device": {

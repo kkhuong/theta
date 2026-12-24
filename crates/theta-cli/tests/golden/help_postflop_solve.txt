@@ -50,6 +50,8 @@ Options:
           The two seats in the pot, e.g. BTN,BB: the others folded as in theta's 8-max charts (with --depth-bb)
       --depth-bb <DEPTH_BB>
           With --in-pot: the effective stack before the flop, in big blinds (the nearest chart: 10 to 100)
+      --players <PLAYERS>
+          With --in-pot: the players dealt in, 2 to 9 (default 8)
       --accuracy <ACCURACY>
           Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5)
       --max-iterations <MAX_ITERATIONS>
