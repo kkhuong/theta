@@ -90,7 +90,7 @@ whole solve (the predictive variants keep their predictions in it: one more f32 
 terminal tables, bunching, locks (a locked node is never pruned). Measured in `results/kernel_2026-12-14.md`
 (`examples/kernel_bench.rs`); theta-check takes `THETA_CHECK_VARIANT=<name>` and `THETA_CHECK_PRUNE=1`.
 
-- `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
+- `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
   - `dcfr` (default): alpha 1.5, negative regrets x 0.5, gamma 2.
   - `dcfr-g3`, `dcfr-g4` (an experiment, `results/averaging_weight_fast_2026-12-24`): `dcfr` with gamma 3 or 4, in the
     same loop. `Game::averaging` is the exponent the strategy sums were built with (also in a save): sums never go on

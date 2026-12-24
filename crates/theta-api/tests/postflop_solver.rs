@@ -642,7 +642,7 @@ fn kernel_options_solve_the_same_spot() {
         r
     };
     let reference = base(json!({}));
-    for v in ["dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+"] {
+    for v in ["dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+"] {
         for prune in [false, true] {
             let r = base(json!({"cfr_variant": v, "prune": prune}));
             assert!(f(&r["exploitability_pct"]) <= 0.3, "{v}: {r}");
@@ -703,6 +703,7 @@ fn e2_variants_and_low_memory_solve_the_same_spot() {
     assert_eq!(l["board"], "KcQd7h4s2c");
     // Non-clipping variants are refused with low memory.
     assert!(theta_api::call("postflop_solve", &args(json!({"low_memory": true, "cfr_variant": "dcfr"}))).is_err());
+    assert!(theta_api::call("postflop_solve", &args(json!({"low_memory": true, "cfr_variant": "dcfr-g4"}))).is_err());
     for h in ["e3-ref", "e3-low", "e3-loaded"] {
         call("postflop_close", json!({"handle": h}));
     }
@@ -741,6 +742,7 @@ fn compact_storage_solves_reads_and_saves() {
     let l = call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "cmp-loaded"}));
     assert_eq!(l["board"], "Kh7d2c5s");
     assert!(theta_api::call("postflop_solve", &args(json!({"storage": "compact", "cfr_variant": "dcfr"}))).is_err());
+    assert!(theta_api::call("postflop_solve", &args(json!({"storage": "compact", "cfr_variant": "dcfr-g4"}))).is_err());
     assert!(theta_api::call("postflop_solve", &args(json!({"storage": "f16"}))).is_err());
     for h in ["cmp-ref", "cmp-c", "cmp-loaded"] {
         call("postflop_close", json!({"handle": h}));

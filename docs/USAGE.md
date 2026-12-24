@@ -1121,7 +1121,7 @@ real spot of the suite (river, turn, flop, ICM river and turn), and more memory 
 hand for the adaptive ones), so the default stays `dcfr`; they win only on tiny spots at very deep targets.
 `"low_memory": true` keeps no strategy sums: half the solver state, never allocated (the tree is built without
 them), and the answer is the last iterate (the regret match of the regrets), with `cfr_variant` `dcfr+` unless
-another variant that keeps regrets at or above zero is given (`dcfr`, `dcfr-pf`, `linear` are refused). Measured to
+another variant that keeps regrets at or above zero is given (`dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear` are refused). Measured to
 0.3 % pot: 1.15x DCFR's time on a one-size flop, 1.5x on turns, 1.7x on the K72 flop with two sizes, at 0.53-0.55x
 the peak memory of a flop: for trees that do not fit otherwise. On tiny polarised toys the last iterate may not
 converge (exploitability is measured on the answer, so a solve says so). A `.theta`
