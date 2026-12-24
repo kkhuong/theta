@@ -205,6 +205,14 @@ players, depths to 6, the three ante types, blinds going up, stacks from under a
 f64 on lavapipe gives the CPU's bits on every one; double-float and the Metal source are within 2e-13 of the first prize on 136 trees. The dumps in
 `raw/run3` and `raw/run5` were compared again: CUDA f64 has the CPU's bits on all of their trees. The Metal host code type-checks for macOS.
 
+**Busts and short blinds** (`busts_and_short_blinds_match_the_cpu`, every future hand compared by itself to depth 2; run once to depth 3 as well): the big blind, the small blind or the
+button busts, a dead small blind, 4 players become 3 and 3 become 2, blinds shorter than the blind or than the ante, dead and moving button, regular ante 0.125bb and
+both orders of a BB ante of 1bb from the stack. The same bits in f64, double-float and the Metal source within the bar; the test also checks that each case came up.
+
+**`theta-fgs-postflop-seating`** (d291e2a5: blinds swap when two players are left with a moving button; players all-in from a blind or the ante never fold in future hands).
+The GPU needs no change for it: both rules are in `ThresholdSolver::new` and in the end states, which the CPU works out for the device too. On a trial merge every
+FGS test passes, the device against the CPU included, with forced pushes. The merge conflicts in `docs/reference/solver.md` and the golden `ops_json.txt`.
+
 **A limit, now in the docs.** Where candidates tie but for rounding (end equities of 0, 1 and 2 only), double-float may take another threshold than f64, and other
 players' values then differ by tenths of a prize. Seen on made-up hands only; the CPU's own choice there is rounding too.
 
