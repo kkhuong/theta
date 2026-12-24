@@ -952,6 +952,11 @@ impl super::Backend for CubeclBackend {
     fn clear(&mut self) {
         self.started.clear();
     }
+
+    /// WebGPU's default is 128 MB, half of [`super::BATCH_BYTES`].
+    fn largest(&self) -> usize {
+        usize::try_from(self.client.properties().memory.max_page_size).unwrap_or(usize::MAX)
+    }
 }
 
 impl CubeclBackend {

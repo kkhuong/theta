@@ -265,6 +265,10 @@ impl Backend for MetalBackend {
     fn clear(&mut self) {
         self.done.clear();
     }
+
+    fn largest(&self) -> usize {
+        self.dev.maxBufferLength()
+    }
 }
 
 #[cfg(test)]

@@ -411,6 +411,10 @@ impl Backend for CppShim {
     fn clear(&mut self) {
         self.done.clear();
     }
+
+    fn largest(&self) -> usize {
+        usize::MAX
+    }
 }
 
 /// The check a device has to pass before its first solve: the kernels do; the same shader from a compiler that reorders sums, as WGSL
@@ -431,6 +435,7 @@ fn a_device_with_other_arithmetic_is_refused() {
             inner,
             good: 0,
             fault,
+            most: usize::MAX,
         };
         assert!(self_check(&mut broken).is_err(), "{fault:?}");
     }
@@ -442,6 +447,43 @@ fn a_device_with_other_arithmetic_is_refused() {
             eprintln!("{}: {:.3} s", b.name(), t.elapsed().as_secs_f64());
         }
     }
+}
+
+/// A batch never has more end equities than the device takes in one buffer (128 MB on many Vulkan devices, 256 MB asked for).
+#[test]
+fn a_batch_fits_the_devices_largest_buffer() {
+    let Some(inner) = CppShim::new() else {
+        eprintln!("no C++ compiler; skipping");
+        return;
+    };
+    let bb = 200_000i64;
+    let setup = HandSetup::new(vec![9 * bb, 14 * bb, 6 * bb, 11 * bb], bb, bb / 2, bb);
+    // Two groups of 4 players.
+    let most = 2 * Shape::new(4).size * 8 * LANES as usize;
+    let run = std::sync::Arc::new(Run {
+        test_device: Stand(Mutex::new(Some(Box::new(Broken {
+            inner,
+            good: usize::MAX,
+            fault: Fault::Start,
+            most,
+        })))),
+        ..Run::new(1)
+    });
+    let model = crate::nash::EquityModel::Fgs {
+        payouts: vec![50.0, 30.0, 20.0],
+        bounty: None,
+        depth: 2,
+        depth_3way: 1,
+        next_level: None,
+    };
+    with(&run, || {
+        crate::nash::Solver::new(setup, model, 3, crate::nash::AlgorithmKind::FictitiousPlay)
+            .map(|_| ())
+            .unwrap()
+    });
+    let stats = run.stats();
+    assert_eq!(stats.failed, None);
+    assert!(stats.hands > 200 && stats.batches > 4, "{stats:?}");
 }
 
 /// Metal may fuse a product into the sum after it even with fast math off. In the averages that moves a last bit, and one at a half
@@ -519,6 +561,8 @@ struct Broken {
     inner: CppShim,
     good: usize,
     fault: Fault,
+    /// Bytes of its largest buffer: a batch over it is an error.
+    most: usize,
 }
 
 impl Backend for Broken {
@@ -529,6 +573,9 @@ impl Backend for Broken {
     fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String> {
         if self.good == 0 && self.fault == Fault::Start {
             return Err("lost the device".into());
+        }
+        if batch.groups.iter().map(|g| g.eq.len() * 8).sum::<usize>() > self.most {
+            return Err("the buffer is too big".into());
         }
         self.inner.start(tables, batch, rounds)
     }
@@ -550,6 +597,10 @@ impl Backend for Broken {
 
     fn clear(&mut self) {
         self.inner.clear();
+    }
+
+    fn largest(&self) -> usize {
+        self.most
     }
 }
 
@@ -575,7 +626,12 @@ fn a_failing_device_leaves_the_rest_to_the_cpu() {
                 eprintln!("no C++ compiler; skipping");
                 return;
             };
-            let device: Box<dyn Backend> = Box::new(Broken { inner, good, fault });
+            let device: Box<dyn Backend> = Box::new(Broken {
+                inner,
+                good,
+                fault,
+                most: usize::MAX,
+            });
             let run = std::sync::Arc::new(Run {
                 decision: Some(RunDevice {
                     device: "gpu".into(),

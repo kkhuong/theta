@@ -253,6 +253,8 @@ pub(super) trait Backend: Send {
     fn finish(&mut self) -> Result<Vec<f64>, String>;
     /// Forgets the batches started (after a failure).
     fn clear(&mut self);
+    /// The most bytes one buffer may have: a batch's end equities have to fit.
+    fn largest(&self) -> usize;
 
     #[cfg(any(test, feature = "gpu-cubecl"))]
     fn run(
@@ -340,6 +342,15 @@ fn self_check(device: &mut dyn Backend) -> Result<(), String> {
     ))
 }
 
+/// The most bytes the process's device takes in one buffer.
+fn largest() -> Result<usize, String> {
+    static LARGEST: OnceLock<usize> = OnceLock::new();
+    if let Some(&bytes) = LARGEST.get() {
+        return Ok(bytes);
+    }
+    let bytes = backend()?.as_ref().expect("made above").largest();
+    Ok(*LARGEST.get_or_init(|| bytes))
+}
 
 /// Native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else CubeCL (CUDA, Vulkan, DX12).
 #[allow(unreachable_code)]
@@ -667,6 +678,14 @@ impl Calculator {
             Ok(t) => t,
             Err(e) => return fail(e),
         };
+        #[cfg(test)]
+        let own = run.test_device.0.lock().unwrap().as_ref().map(|d| Ok(d.largest()));
+        #[cfg(not(test))]
+        let own = None;
+        let batch_bytes = match own.unwrap_or_else(largest) {
+            Ok(most) => run.batch_bytes.min(most),
+            Err(e) => return fail(e),
+        };
         type Work<'w> = (&'w Shape, &'w [&'w Item], Vec<Group>);
         std::thread::scope(|scope| {
             // One batch waits while one runs.
@@ -754,7 +773,7 @@ impl Calculator {
             });
             for (shape, items) in &shapes {
                 let lanes = LANES as usize;
-                let size = (run.batch_bytes / (shape.size * 8 * lanes)).max(1) * lanes;
+                let size = (batch_bytes / (shape.size * 8 * lanes)).max(1) * lanes;
                 for batch in items.chunks(size) {
                     let packs: Vec<&[&Item]> = batch.chunks(lanes).collect();
                     let groups = parallel_map(&packs, threads, |pack| {
