@@ -153,7 +153,7 @@ Raised by the coordinating session while this review was open; measured on branc
 - **It has more late jumps**: on 13 of 96 new turns against 6 with t^2 (all 6 among the 13, p = 0.016); the largest rises from 0.10 to 0.96 % of the pot, against 0.11 to 0.63 %. A jump is measured against the solve's own best, which is lower with t^4: that is how both can hold.
 - A solve that reaches its target stops at a measured strategy; the iteration cap, `time_limit` or a cancel can stop inside a jump under either weight, and the number reported is then the one there.
 
-**Corrected 2026-12-24 10:30 UTC.** Commits a840c24cb to 8581b0392 said that t^2 is the better choice for a fixed number of iterations. That was read off the jump counts and is wrong; the second reader (session_01NocKKJxbhXN96JfuPmsdCs, reading 8581b0392) found it.
+**Corrected 2026-12-24 10:30 UTC.** Commits a840c24cb to 8581b0392 said that t^2 is the better choice for a fixed number of iterations. That was read off the jump counts and is wrong; the second reader (reading 8581b0392) found it.
 
 Our own 551 and 278 turns keep only the first check at or below each target, so they can neither show nor rule out such rises. "On the solver's own checks" above assumed none after the first crossing; the study's figures, which do count them, agree with it.
 README, USAGE and the paper now say both. Whether the default goes in with this known is the decision READY waits for.

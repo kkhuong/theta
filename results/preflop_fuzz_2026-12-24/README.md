@@ -173,7 +173,7 @@ THETA_FUZZ_FROM=0 THETA_FUZZ_SEEDS=5000 THETA_FUZZ_PLAYERS=6 cargo test --profil
 python3 results/preflop_fuzz_2026-12-24/mutations.py WORKTREE
 ```
 
-## Independent review (2026-12-24, session_01NocKKL3LVE9SFn715X47qS, of c0996e2fb)
+## Independent review (2026-12-24, of c0996e2fb)
 
 By a session that wrote none of it. The eight fixes are right, main fails all eight finding tests, and ordinary solves keep their
 bits. **The review found one more engine bug, more common than the eight, and fixed it. Its commits are unread.**
@@ -251,7 +251,7 @@ warning; check-docs, check-arch, both scans clean. The 15 planted bugs were run 
 on the review's code: all caught.
 Owed: a reader for the review's commits, and on the Mac the `nash_gpu` line under "GPU twins".
 
-## Second review: the review's commits (2026-12-24, session_01NocKKNr1gTBFHvgxh4qsu5, of c0996e2fb..61a627ac6)
+## Second review: the review's commits (2026-12-24, of c0996e2fb..61a627ac6)
 
 By a session that wrote none of it. **The live warnings, the test of both engines, the smaller bad-input case and the docs are right. The allowance of
 e84ef33c was not enough and is replaced, and one more fault that gave up ordinary hands is fixed. Those commits are unread.**

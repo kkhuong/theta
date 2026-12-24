@@ -33,7 +33,7 @@ and passes in the foreground. Not run: theta-pio, theta-postflop and the other c
 
 ## Review (2026-12-24, of 63beb7d3)
 
-By a separate session that did not write it (session_01NocKKMhQE4YpMa8DuawhYj coordinates). Both fixes are right. Without the rule in `load` `every_load_deals_new_hands` fails; without it in a
+By a separate session that did not write it. Both fixes are right. Without the rule in `load` `every_load_deals_new_hands` fails; without it in a
 live session five tests that hold a session to the working file fail. Three more ways to deal old hands were open; the first two were seen in failing tests, the third follows from the seeds and has a test that fails without the fix:
 
 | finding | now | test (`audit_mc_seeds`) |
