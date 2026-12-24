@@ -41,7 +41,7 @@ const EACH: usize = 40;
 const RANKS: &[u8] = b"23456789TJQKA";
 
 fn class(r: &mut Rng, hot: &[usize], heat: f64) -> String {
-    let mut pick = |r: &mut Rng| {
+    let pick = |r: &mut Rng| {
         if r.unit() < heat {
             hot[r.below(hot.len())]
         } else {
@@ -209,7 +209,7 @@ fn main() {
                     let (mut won, mut lost) = (start, start);
                     won[p] += 100.0;
                     lost[1 - p] += 100.0;
-                    (value(p, won) - value(p, lost))
+                    value(p, won) - value(p, lost)
                 });
                 g.set_utility(start, value).unwrap();
             }
@@ -246,7 +246,7 @@ fn main() {
                 continue;
             }
             let combos: f64 =
-                folds.iter().map(|f| f.combos() as f64).sum::<f64>() / folds.len() as f64;
+                folds.iter().map(|f| f.combos()).sum::<f64>() / folds.len() as f64;
             let text: String = board.iter().map(|&c| card_str(c)).collect();
             println!("{name},{text},{},{combos:.0},{},{},{behind},{share:.5},{off:.4},{:.4},{:.4},{hidden:.4}", folds.len(), hands[0].len(), hands[1].len(), max(gains), max(true_gains));
         }

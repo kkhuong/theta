@@ -330,6 +330,7 @@ export function createReports(o) {
     const unit = cur.kind === 'flop' ? 'flops' : `${cur.kind} cards`;
     const badges = [];
     if (doc?.kind === 'flop' && doc.unsettled.length) badges.push(h('span', { class: 'pill warn', title: `Still moving at the cap: ${doc.unsettled.join(', ')}` }, `${doc.unsettled.length} unsettled`));
+    if (doc?.unsure?.length) badges.push(h('span', { class: 'pill warn', title: `The default bunching can be clearly wrong on ${doc.unsure.join(', ')}. Solve these flops alone with exact bunching` }, `Bunching unsure on ${doc.unsure.length}`));
     if (doc?.kind === 'flop' && flopRaw?.villain_model) badges.push(h('span', { class: 'pill accent', title: modelLine(flopRaw.villain_model) }, `Against ${flopRaw.villain_model.model}`));
     if (doc?.kind === 'flop' && doc.partial) badges.push(h('span', { class: 'pill', title: 'The flops solved so far' }, 'Running'));
     if (doc && doc.kind !== 'flop') {
