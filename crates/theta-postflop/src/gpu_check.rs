@@ -377,7 +377,8 @@ mod tests {
     /// rounding moves (KsKd5h, M3 Pro, 2026-12-24: Metal breadth-first 0.018 at 380 iterations, 0.271 at 400, 0.029 at
     /// 500, 0.010 at 800; without dead-card rivers the subtree kernel 0.523 at 450, 0.011 at 800). So
     /// `Bar::LastIterate`'s limit on exploitability holds the median stop, which a passing jump leaves alone and a solve
-    /// that stays wrong does not, and its limits on EVs and frequencies hold every stop.
+    /// that stays wrong does not. Its limits on EVs and frequencies hold at every stop, and so does a loose one on
+    /// exploitability, 1 % of the pot (about twice the largest jump seen): a solve that breaks only at the last stops fails.
     fn last_iterate_median(class: &str, make: &dyn Fn() -> Game) {
         // On lavapipe (`medium`) 400 iterations of the flop take eight minutes of the step's forty: the stops end there.
         let stops: [u32; 5] = if spots() == "medium" { [240, 280, 320, 360, 400] } else { [400, 500, 600, 700, 800] };
@@ -414,6 +415,7 @@ mod tests {
                 let freq = freq_gap(&cpu, g);
                 eprintln!("{class} on {name}, {stop} iterations: exploitability CPU {ec:.5} GPU {eg:.5}, EV gap {ev:.5}, frequencies {freq:.3} points");
                 assert!(vg.iter().all(|v| v.is_finite()) && ev < 5e-3 * pot && freq <= 5.0, "{class} on {name}, {stop} iterations: EV gap {ev}, frequencies {freq} points");
+                assert!(eg < 1e-2 * pot, "{class} on {name}, {stop} iterations: exploitability CPU {ec} GPU {eg}");
                 egs.push(eg);
             }
             done = stop;
@@ -444,7 +446,7 @@ mod tests {
                         g.unpark_last_iterate();
                         g.settle();
                         run(&mut g, n).unwrap_or_else(|e| panic!("{name}: {e}"));
-                        assert_eq!(g.has_dead_rivers(), dead && name != "cubecl", "{name}: the merged tree is solved as it is");
+                        assert_eq!(g.has_dead_rivers(), dead, "{name}: the merged tree is solved as it is");
                         g.unpark_last_iterate();
                         g
                     });
