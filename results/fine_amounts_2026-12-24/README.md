@@ -131,7 +131,7 @@ studies, the continuation experiments and the leaf-net data (they set hundredths
 
 CubeCL build (`gpu-cubecl`): type-checks with its tests. No GPU kernel reads an amount in chips: they get the hand's units and EVs as before.
 Owed on the Mac: `cargo test --profile fast-test -p theta-preflop --features gpu --lib nash_gpu` and the 3-way tests of `theta-postflop --features gpu`.
-**The independent review of this branch is owed.**
+The independent review is below; its own commit is unread.
 
 ## Found on the way
 
@@ -147,3 +147,47 @@ THETA_FUZZ_SEEDS=1500 cargo test --profile fast-test -p theta-api --test fine_am
 python3 results/fine_amounts_2026-12-24/recorded.py THETA fuzz|reference|models|raise|sampled
 python3 results/fine_amounts_2026-12-24/same_bits.py THETA_BEFORE THETA_AFTER 200
 ```
+
+## Independent review (2026-12-24, session_01NocKKNr1gTBFHvgxh4qsu5, of dbcc88c30 on c0996e2fb)
+
+By a session that wrote none of it. **The design is sound: every amount is scaled once, money never, and hands that fit keep their bits. Four small faults were found and fixed; that commit is unread.**
+
+**Fixed**
+
+1. **The all-in of a 2-way postflop stack with more than two decimals was shown as a bet** (17.0625 as 17.06, `allin: false`), so a nodelock on `allin` did not find it. Older than this branch.
+2. **A path with an old, rounded label** (`R11.87`) was refused without a hint. The message now names the exact one: `no decision is reached by "R11.87"; this hand has "R11.875"`; nodelocks, plots, branches and saved lines alike.
+3. **The cache mark** did not look at the spot inside a report's or a pattern's arguments: a report on a finely counted table could get an older program's answer.
+4. **The app's "add action" dialog** rounded a size to whole chips; now to a hundredth of a chip.
+
+**How the answers were checked**
+
+- Fine against 100 times larger, every operation that takes or returns chips (solves with both engines, displays, details, plots, nodelocks, exports to HTML, CSV, JSON, HRC and Pio, saves read whole, lazily and
+  sampled on, branches, hand histories, bubble factors, tree preview, memory), under ChipEV, rake and tournament ICM: chips in the ratio 100, money equal.
+- Random hands of its own: 147 hands in hundredths give the old program's answers; 79 saved files are equal byte for byte, and each program reads the other's. 195 fine hands equal
+  their hundredfold. One seed more differed in a last digit, in a hand that needs no finer count.
+- 2-way and 3-way postflop: 10 of 10 spots in hundredths as before.
+- The edges: a third of a chip warns; 9.9e9 chips beside 0.125 are exact, from 1.1e10 there is a warning; 1.39e12 is saved, 1.41e12 refused; 0.13 and 0.125 are apart in the cache. A program from before this branch
+  opens a finely counted save as the hand in larger chips, can sample on, and this one reads that back.
+
+**The three changes of behaviour are right.** Old labels need no silent reading: with the hint the caller sees what to write. Refusing a size between two steps of a saved hand is better than moving it. One case still moves without a word:
+a size in big blinds inside the `tree` or `postflop` of `load`'s `add_branch` or `subtree_from` (`"2.125bb"` on a saved hand counted in hundredths) is taken to the nearest hundredth.
+
+**Merging.** Tried, not pushed: `theta-merge-train-20261224b` (26c881cb6), `theta-preflop-fuzz` (948b0674e), `theta-fgs-gpu` (062ec50b6) and this branch, all together. Git reports conflicts, most of them formatting. **Three things it does not report:**
+
+- **With the train, chip EVs of a finely counted 3-way postflop spot are wrong** (-1685.90 for 3.29; stacks 17.0625 / 20.125 / 9.3125). The train's `PayoffModel::new` divides the stack behind by `UNIT`; it must be the hand's units per chip:
+  a last argument `chip: i64`, `model.behind[s] as f64 / chip as f64`, and `grain.per_chip()` from `postflop/multiway.rs`. `three_way_postflop` fails without it.
+- **With theta-preflop-fuzz every rounded amount of a live session is said twice**: both branches add the warning. Keep that branch's (`Shared.rounded`), drop `roundings()` here, and use `rounding_warnings` of this branch.
+  Its test `a_session_says_which_amounts_were_rounded` needs amounts that are still rounded: antes of `1.0 / 7.0`, "played as 0.14".
+- Fields and arguments that only the compiler misses: `chip:` in the `TreeConfig`s of `reference/checks3.rs`, `examples/phase_bits.rs` and `examples/cpu_speed.rs`; `walk(root, chip, ..)`; a fifth argument `None` of `Payoffs::new` in the train's tests;
+  `into_model(players, grain)` in the places the train added.
+
+Between the train and `theta-fgs-gpu` alone, not from this branch: `host_memory` and `f64` both belong in `DeviceInfo` (and in its initializer in `fgs/gpu/tests.rs`); the golden `ops_json` has to be
+recorded again (only the description of `nash` differs); and the train's test `fgs_at_the_automatic_depth_is_the_same_game_on_the_device` fails: it asks for `gpu_only` FGS in a build without an FGS kernel, which that branch refuses.
+
+**Checks**
+
+- This branch with the review's commit: the 23 test programs nearest to it (the new tests, API and CLI goldens, theta-api, theta-study, server), 256 passed, 0 failed; check-docs, check-arch, path-scan, secret-scan and clippy pass.
+- With theta-preflop-fuzz at 61a627ac6: the whole CPU workspace suite, 225 test programs, 1,797 passed, 0 failed.
+- With the first state of the train (b9c986d5c): the whole CPU suite, 254 test programs, 0 failed after the fix of `PayoffModel::new`.
+- All four together: theta-preflop, theta-api, theta-study and theta-cli, 153 test programs: 919 passed, 2 failed, the golden and the train's FGS test above. The CubeCL build type-checks with its tests.
+- Not run: any GPU, the rest of the workspace suite on all four together, macOS and Windows type-checks.
