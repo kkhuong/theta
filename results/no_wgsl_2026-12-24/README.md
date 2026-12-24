@@ -131,6 +131,8 @@ the reason**, so those calculations run on the CPU there. Tried with
 `theta-fgs-gpu` 062ec50b6 on software Vulkan: asked for the GPU, both answer on the CPU and say why, and `gpu_only` is an error with the reason; the API's
 Monte Carlo and FGS tests 14 passed, theta-runtime 72, Monte Carlo's own kernel tests with SPIR-V 24 (they alone may still run it there); no wgpu for either Mac target.
 
+**Superseded where `theta-preflop-kernel-bounds` is merged** (it brings both proofs and a way round the crash): `merge/resolve_bounds.mjs` instead, no refusal ("Second rehearsal").
+
 **Mind CI after that merge**: the step "The FGS kernel against the CPU (CubeCL on lavapipe)" in `gpu.yml` **fails** (corrected by the review): gpu.yml sets `THETA_GPU_TEST=1`
 for every job, and two of its tests then want the device that is refused ("Independent review", 5). FGS's CubeCL kernel is then tested on CUDA cards only, until it has its proof and a way round the crash above.
 With `theta-gpu-speed-1224`: `merge/resolve_speed.mjs` ("Independent review", 6).
@@ -179,7 +181,7 @@ checked. Nothing is left open there. Not in this code: dead-card rivers (refused
 Flops: only the suites' small ones and the author's 16 on a card. Nodelocks: `gpu_lock_tests` (rivers and a turn) pass. CI's kernel steps on software Vulkan at the final code (2-way, 3-way, router): 56 passed, 3 ignored.
 
 **5. gpu.yml.** `linux-lavapipe` runs SPIR-V, `windows-warp` WGSL on DX12 (rivers only). After the merge with FGS the step "The FGS kernel against the CPU (CubeCL on lavapipe)" **fails: 10 passed, 2 failed** (`cubecl_matches_the_cpu`, `whole_trees_match_the_cpu`),
-because the kernel is refused on Vulkan. Not papered over here. Either FGS waits for its proof and a way round Mesa's crash, or its step says that it runs no kernel; the coordinator's call (`theta-preflop-kernel-bounds` was not looked at). Preflop Monte Carlo's step passes (25 passed, on SPIR-V).
+because the kernel is refused on Vulkan. Not papered over here. Either FGS waits for its proof and a way round Mesa's crash, or its step says that it runs no kernel; the coordinator's call (`theta-preflop-kernel-bounds` was not looked at). Preflop Monte Carlo's step passes (25 passed, on SPIR-V). Answered since by `theta-preflop-kernel-bounds`: "Second rehearsal".
 
 **6. Merge order, rehearsed** on main d352e2042 (tonight's merge): this branch, `theta-gpu-build-goldens-2` e185742cc, `theta-fgs-gpu` 062ec50b6, `theta-gpu-speed-1224` 1902f9ada.
 
@@ -211,6 +213,54 @@ one-step bar and by the wider converged bars, so a fault in a single step is hel
 
     THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu,gpu-cubecl --lib -- plan_bounds broken_plans gpu_subtree gpu_cubecl_metal gpu_step_check gpu_low_memory_matches
     cargo test --profile fast-test -p theta-postflop --features gpu-cubecl --lib which_checked -- --ignored --nocapture
+
+## Second rehearsal (2026-12-24): the whole GPU merge by script
+
+Start: `theta-merge-train-20261224b` 76b15c1d3, which has `theta-gpu-build-goldens-2`. One command makes every merge commit below and pushes nothing; run it in a scratch worktree, then read the commits:
+
+    results/no_wgsl_2026-12-24/merge/merge_all.sh         # 1 to 4; "merge_all.sh icm": 5 too
+
+| | Branch | Resolved by (`merge/`) |
+|---|---|---|
+| 1 | `theta-no-wgsl` (this one; rehearsed at 919982bbb) | part 1's script, `resolve.mjs` |
+| 2 | `theta-preflop-kernel-bounds` ff811767d (holds `theta-fgs-gpu`) | `resolve_bounds.mjs`, part 1's script |
+| 3 | `theta-gpu-speed-1224` 297a005a2 | `resolve_speed.mjs` |
+| 4 | `theta-cuda-bunching-low-memory` 9bed22204 | no conflict |
+| 5 | `theta-3way-icm-gpu` 82733e9df, optional | `resolve_3way_icm.mjs` |
+
+**`theta-3way-icm-bunching` ba9718ab1 is left out on purpose**: it contains `theta-bunching-default` ed0105c9e, so it would turn bunching on by default before `theta-2way-bunching-baseline` is in.
+5 is the part without it: tournament payoffs on the 3-way kernels, bunching refused.
+
+**What git did not report.** Each is in the scripts, with a test where one could be written:
+
+- **Wrong answers in the default 2-way loop** (3). Dead-card rivers gave the table of hand permutations 7 rows a player; the speed branch's second copy of the walk (`flat.rs`) still counts 6, so the second player's hands were the wrong ones
+  in suit-reduced trees. Two dead-card cases added to `cut_and_flat_keep_the_bits`: it fails with the 6 put back and passes with the fix.
+- **A kernel without a proof** (3). `tie` (3-way suit twins, on the train) is younger than the speed branch's 3-way proof, which left it out. Added; 4 broken tables are refused.
+- **Another one** (5): `pairs` (tournament payoffs). Added; 5 broken tables, a table one float short and no table at all are refused.
+- **An integrated card's memory** (1): the first version of `resolve.mjs` dropped the train's note that such a card uses the computer's memory. Kept now.
+- **A test that does not compile** (2): `DeviceInfo` has one field more.
+- **A tempting wrong fix** (5): the train gave a folded traverser's payoffs a route of their own, `Route::Folded`. Adding only `{ .. }` to `Route::Semi` compiles and leaves them out: CubeCL then refuses the game, but native Metal has no such check and
+  would value those payoffs wrongly.
+
+**Checked on the tree of 1 to 4**, software Vulkan with SPIR-V and `THETA_GPU_TEST=1`; no real card, no rented machine:
+
+- theta-postflop: the CubeCL suite 18 passed, cut-and-flat 1, nodelocks with checks and planner 25, dead-card rivers 3 (and 3 with the new loop forced), features together 5, suit twins 1, 3-way 26 (its double-float kernel tests skip there, as before).
+- theta-preflop: Monte Carlo 32 passed, FGS 21 and its reference test program 5. **Both kernels now run on Vulkan**, and gpu.yml's two FGS commands pass, so item 5's failing step is gone.
+- theta-api in a CubeCL build: goldens 8 of 8, features together 4, preflop Monte Carlo 12, device 8, report memory 1. (Started without `cargo`, the goldens need `THETA_DEVICE_WARNINGS=off` from `.cargo/config.toml`.)
+- Every `device`, `THETA_GPU_KERNEL`, `THETA_CUBECL_RUNTIME` and `WGPU_BACKEND` route again: right answer, the CPU with the reason, or an error under `gpu_only`; SwiftShader is refused.
+- macOS and Windows type-checks, check-arch with the unsafe gate, check-docs, path and secret scans: clean.
+
+**With 5**: the same type-checks and scans are clean, the CLI goldens differ in `ops_json` alone. Its kernel ran on software Vulkan only in compensated f32 (`THETA_GPU3_DF=0`, which the
+solver itself refuses): `pairs`' terminals within 5.8e-6 of the CPU's, its planted faults caught, batches, rivers, streets and single steps pass, and so do the chip-EV 3-way tests, except two:
+
+- `gpu3_cubecl_pairs_suit_twins` (EV 0.2022 % of the pot apart, bar 0.2000) and the low-memory half of `gpu3_cubecl_suit_twins_keep_one_strategy` (gain 0.92 %, bar 0.71). Both compare solves stopped at 40 iterations with bars meant for double-float sums. Run longer, the gaps
+  go: 0.009 % at 200 iterations, and 0.17 % (bar 1.25) at 160. So rounding before convergence, not the merge; they must still pass at 40 on a CUDA card. CI does not set `THETA_GPU3_DF`, so they skip there.
+
+**Tournament payouts with bunching on a GPU build: never solved without the weights.** The plan every 3-way kernel is built from refuses bunching before a device is asked for. Two tests come with the script: `bunching_is_never_solved_without_its_weights` (router, plan and kernel, ICM and chips) and
+`tournament_payoffs_with_bunching_stay_on_the_cpu` (the operation, seven payout models): `gpu` and `auto` give the CPU's answer with the weights and the reason, `gpu_only` an error. With the refusal taken out, both fail. `theta-3way-icm-bunching` replaces them when it comes.
+
+**Left to the merge:** record `ops_json.txt` again (`GOLDEN_UPDATE=1 GOLDEN_FILTER=ops_json cargo test --profile fast-test -p theta-cli --features gpu-cubecl --test golden_cli`); the whole CPU workspace suite and public CI; a CUDA card for `tie`, `pairs` and
+the new loop with dead-card rivers; a Mac for the Metal kernels. `theta-preflop-kernel-bounds` was merged and run here, not reviewed.
 
 ## DX12 keeps CubeCL's WGSL
 

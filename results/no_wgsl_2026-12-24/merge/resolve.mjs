@@ -30,6 +30,10 @@ if (!s.includes('const NO_SPIRV')) {
   s = once(s, '/// Whether the adapter [`wgpu_client_minimal`] last chose', rule + '/// Whether the adapter [`wgpu_client_minimal`] last chose', D);
   const a = s.indexOf('/// [`wgpu_client_minimal`] and the backend'), b = s.indexOf('/// The device a solver run uses');
   if (a < 0 || b < a) throw new Error(D + ': wgpu_client_minimal_backend');
+  // What their function notes of the adapter beside its being software (since the merge of 2026-12-24b: an integrated GPU, whose buffers
+  // count as the host's memory) stays: replacing the function would drop it without a conflict or an error.
+  const notes = [...s.slice(a, b).matchAll(/^    WGPU_(?!SOFTWARE|F64)\w+\.store\([\s\S]*?\);\n/gm)].map(m => m[0]).filter(x => !make.includes(x));
+  if (notes.length) make = once(make, '    let adapter = all.swap_remove(pick);\n', notes.join('') + '    let adapter = all.swap_remove(pick);\n', 'gpu_cubecl.rs');
   s = s.slice(0, a) + make + s.slice(b);
   s = s.replace(/\/\/\/ A client of CubeCL's wgpu runtime on a device Theta requests itself[\s\S]*?(?=#\[cfg|pub fn wgpu_client_minimal)/, () => cut('/// A client of CubeCL\'s wgpu runtime on the adapter', OFF + 'pub fn wgpu_client_minimal'));
   s = s.replace(/"wgpu-vulkan" \/ "wgpu-dx12"( \/ "wgpu-metal")?( \/ "wgpu-gl")?/, '"wgpu-vulkan-spirv" / "wgpu-dx12"').replace('else wgpu (Vulkan, DX12) on a device Theta requests with no optional features (`wgpu_client_minimal`)', 'else wgpu (`wgpu_client_minimal`: SPIR-V on Vulkan, WGSL on DX12)');

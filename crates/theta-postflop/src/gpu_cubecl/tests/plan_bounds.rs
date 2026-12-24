@@ -389,6 +389,13 @@ fn a_plan_the_first_proof_let_through_is_refused() {
         b.shape.split = true;
         true
     });
+    // (The one above fails on the row's length already: here the rows are right, and only the units are too many.)
+    broken(&mut passed, "more units than the split sums' second half holds", &turn, &|b| {
+        b.shape.split = true;
+        b.shape.sweep = sweep_floats(b.shape.maxh, true);
+        b.shape.tg = b.shape.lo_at() + 1;
+        true
+    });
     assert!(passed.is_empty(), "broken plans passed: {passed:?}");
 }
 
