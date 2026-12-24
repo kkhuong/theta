@@ -92,6 +92,25 @@ pub struct Shape {
     /// board keeps (`Plan::orb`), and a chance node adds the left-out cards' values as its representatives' with the
     /// traverser's suits swapped (`Plan::mir`, `Plan::perm`), through one more row of workgroup memory (`Wg::mr`).
     pub mr: bool,
+    /// The profile's ablations (`probe`; `examples/gpu_profile.rs`, results/gpu_speed_2026-12-24). 0, every solve's value:
+    /// nothing of them is compiled in.
+    pub probe: u32,
+}
+
+/// The profile's ablations (`Variant::probe`, bits): each leaves one part of the walk out, so that part's time is a
+/// difference of two runs. The answers of a probed run mean nothing.
+pub mod probe {
+    /// Regrets and sums are not written (every probed run then walks the same strategy, every pass).
+    pub const NO_UPDATE: u32 = 1;
+    /// A terminal is worth 0 without its sweep.
+    pub const NO_SWEEP: u32 = 2;
+    /// The walk returns at once: what the launches themselves cost.
+    pub const EMPTY: u32 = 4;
+    /// Uniform strategies, no regret read.
+    pub const NO_REGRETS: u32 = 8;
+    /// Only the units' launches, or only the top walk's.
+    pub const UNITS_ONLY: u32 = 16;
+    pub const TOP_ONLY: u32 = 32;
 }
 
 impl Shape {
@@ -639,7 +658,7 @@ fn denominators(regrets: &mut [f32], c: &mut Ctx, roff: usize, na: usize, np: us
     for q in 0..s.hpt {
         let h = c.lid + q * s.tg;
         let mut x = 0.0f32;
-        if h < np {
+        if h < np && comptime!((s.probe & probe::NO_REGRETS) == 0) {
             for i in 0..na {
                 x += max(regrets[roff + i * np + h], 0.0f32);
             }
@@ -1113,7 +1132,9 @@ fn visit(
         } else if kind >= FOLD {
             let lc = nd(tab, c, wg, v, 5usize);
             let aux = nd(tab, c, wg, v, 7usize);
-            if comptime!(s.bx) {
+            if comptime!((s.probe & probe::NO_SWEEP) != 0) {
+                zero_row(out, s);
+            } else if comptime!(s.bx) {
                 let mat = nd(tab, c, wg, v, 2usize);
                 sweep_bx(tab, bmat, c, wg, v, lc, aux, mat, kind, ro, out, s);
             } else {
@@ -1305,6 +1326,9 @@ fn visit(
                         if comptime!(s.locks) {
                             learns = flag == 0.0;
                         }
+                        if comptime!((s.probe & probe::NO_UPDATE) != 0) {
+                            learns = false;
+                        }
                         for k in 0..na {
                             if !learns {
                                 break;
@@ -1381,6 +1405,12 @@ fn walk(
     #[comptime] s: Shape,
 ) {
     let lid = UNIT_POS as usize;
+    if comptime!((s.probe & probe::EMPTY) != 0) {
+        // `top` is 0 or 1: always taken, but only known at run time, so the walk after it is compiled as usual.
+        if top < 2 {
+            terminate!();
+        }
+    }
     let mut wg = Wg {
         w: Shared::<[f32]>::new_slice(s.nb * s.sweep),
         t1: Shared::<[f32]>::new_slice(comptime!(s.tg * s.halves())),
@@ -1745,6 +1775,8 @@ pub struct Variant {
     pub unchecked: Option<bool>,
     /// Bytes of one upload or readback chunk of the f32 rows (tests; None: [`CHUNK`]).
     pub chunk: Option<usize>,
+    /// [`probe`]'s bits (the profile; 0: a solve).
+    pub probe: u32,
 }
 
 /// Most bytes of one upload or readback chunk of the f32 rows (2026-12-22, the retired WGSL kernel's rule): the rows go
@@ -2230,7 +2262,7 @@ impl CubeclSolver {
         let cap = if ncap > 0 { ncap } else { usize::MAX };
         let (plan, bun) = plan_of(game, &order, units, cap, li)?;
         debug_assert_eq!(plan.maxh, maxh);
-        let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split);
+        let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).
         let w16 = if shape.r16 { vec![] } else { plan.gather_fp8(&order) };
@@ -2350,6 +2382,9 @@ impl CubeclSolver {
             if matches!(fault, Some(Fault::Error | Fault::LateError)) {
                 return Err(format!("CubeCL: {INJECTED}"));
             }
+            if self.shape.probe != 0 {
+                return Ok(());
+            }
             // The last pass is player 1's: every unit root's row, and the tree root's (read in place).
             let b = self.read(&self.vrow)?;
             let rows = floats(&b);
@@ -2378,6 +2413,9 @@ impl CubeclSolver {
             for trav in 0..2u32 {
                 for top in 0..2u32 {
                     if top == 1 && self.plan.single {
+                        continue;
+                    }
+                    if s.probe & [probe::TOP_ONLY, probe::UNITS_ONLY][top as usize] != 0 {
                         continue;
                     }
                     let count = if top == 1 { 1 } else { units };

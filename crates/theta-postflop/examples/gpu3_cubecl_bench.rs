@@ -92,7 +92,13 @@ fn main() {
     let t = Instant::now();
     s.iterate(gpu_iters).unwrap();
     let gpu_s = t.elapsed().as_secs_f64() / gpu_iters as f64;
-    println!("gpu: {:.4} s per iteration ({gpu_iters} iterations, double-float {})", gpu_s, s.is_df());
+    println!("gpu: {:.6} s per iteration ({gpu_iters} iterations, double-float {})", gpu_s, s.is_df());
+    // One iteration a call, as the solve loop steps (`gpu_multiway_plan::run`): what each call's wait and read add.
+    let t = Instant::now();
+    for _ in 0..gpu_iters {
+        s.iterate(1).unwrap();
+    }
+    println!("gpu: {:.6} s per iteration, one iteration a call", t.elapsed().as_secs_f64() / gpu_iters as f64);
     if env("PROFILE").as_deref() == Some("1") {
         let t = Instant::now();
         theta_postflop::gpu_multiway_plan::build(&g).unwrap();
@@ -102,7 +108,7 @@ fn main() {
         let pr = s.profile().unwrap();
         let tot = pr.rm + pr.down + pr.term + pr.up;
         println!(
-            "gpu profile (1 iteration): rm {:.4} s, down {:.4} s, term {:.4} s, up {:.4} s; total {:.4} s in {} launches",
+            "gpu profile (1 iteration): rm {:.6} s, down {:.6} s, term {:.6} s, up {:.6} s; total {:.6} s in {} launches",
             pr.rm, pr.down, pr.term, pr.up, tot, pr.dispatches
         );
         s.set_profile(false);

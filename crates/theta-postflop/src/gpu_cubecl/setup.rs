@@ -20,7 +20,7 @@ pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<u
 /// The kernel's shape for `plan` with `tg` threads of `hpt` hands, `nb` sets of sweep rows, `ncap` cached records, the
 /// split terminal sums or f32 (`split`).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, plane: bool, ncap: usize, poison: bool, split: bool) -> Shape {
+pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, plane: bool, ncap: usize, poison: bool, split: bool, probe: u32) -> Shape {
     let maxh = plan.maxh;
     let sweep = sweep_floats(maxh, split);
     let parts = (tg / 52).max(1);
@@ -51,6 +51,7 @@ pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, 
         stoch: crate::tree::stochastic_mode() as u32 | (crate::tree::exact_dither() as u32) << 2,
         mr: mirrored(plan),
         split,
+        probe,
     }
 }
 
