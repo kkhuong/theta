@@ -65,7 +65,8 @@ On flops the saving shrinks as the target tightens (12-17 % to 3-12 %), on the t
 - No run got slower in iterations, on any board type. The river's large values are one trivial board that needs 10 to 15 iterations.
 - t^4 beats t^3 as a rule; on 6 of the 108 runs it needs 5 iterations more than t^3 at 0.1 % (checks are 5 apart).
 - **Time is saved less than iterations so far:** t^4 takes 4 % less time than t^2 on flops (median), 11 % on short flops, 4 % on
-  turns and none on rivers. The reason is the test's code path, not the weight: `dcfr` runs in the fast loop
+  turns, and 4 % more on rivers (32-bit, to 0.1 %). On the one flop with two bet sizes (`flop_srp20`, first list) it took 9 % more in 32-bit
+  storage and 1 % less in 16-bit. The reason is the test's code path, not the weight: `dcfr` runs in the fast loop
   (`iterate_dcfr`), the two options in the general kernel, which is about 3 to 11 % slower per iteration. Whether the whole saving
   shows in time once the exponent is in the fast loop is not measured yet. One repeat per run, `dcfr` always first.
 
@@ -184,6 +185,8 @@ On flops the saving shrinks as the target tightens (12-17 % to 3-12 %), on the t
 
 </details>
 
+
+**Paper:** `paper/heavier_average.pdf` (LaTeX source beside it).
 
 **Ante structure:** none; pot 1,000 chips, 3,500 behind on the flop and 2,000 on the turn and river. Seconds in `raw/` were
 taken on a shared, busy machine: not timings.
