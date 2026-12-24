@@ -29,7 +29,7 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
 - **Before changing the solver, write down what the change touches** (decided by the owner 2026-12-24). Two days of silent wrong answers had one
   pattern: a change right in its own place and missing in another. Before the first edit, go through this list and note, for each line that
   applies, the place, what could go wrong without an error, and the test that would notice:
-  - players: 2-way, 3-way; streets: preflop, flop, turn, river start;
+  - players: 2-way, 3-way, 4-way, and written so that 5 to 9 can follow; streets: preflop, flop, turn, river start;
   - payoffs: chip EV, rake, ICM, tournament ICM, satellite, bounties, FGS, utility tables; amounts under a hundredth of a chip;
   - storage: f32, 16-bit, low memory and the last iterate, compact, compact_avg; averaging weights;
   - devices: CPU (each fast path), Metal, CubeCL (Metal, Vulkan, DirectX 12), CUDA, the CPU+GPU split. The CPU and GPU answers must
@@ -40,6 +40,13 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   - copies of the same logic (kernels and their second walks, engine and app, schemas, docs, a number typed by hand).
   Then test the new feature together with at least two others it meets, not only alone: features each right alone have been wrong together.
   Measure accuracy at least once on the tree with every suit written out, or by brute force on a small spot.
+- **Any number of players, up to 9** (decided by the owner 2026-12-24: "the solver is not just gonna work for just 2 ways and 3 ways forever. We do need
+  to grow"). Today postflop solves 2 to 4 players on the CPU (4-way showdowns by brute force, slow) and 3 on the GPU kernels; the
+  rest is too slow, not unwanted. So: rules, payoffs, side pots, locks, bunching, saves, API and app take a list of players, never "the
+  third one"; a loop runs over the players, a constant 3 has a name; a fast path for 2 or 3 players sits beside a general
+  one that gives the same answer, and says which counts it takes; what a count cannot do yet is refused with the reason,
+  never answered as if there were fewer players; file formats hold 9. A new multiway feature is tested at 3 and 4 players, and its
+  payoffs and rules, which cost nothing, up to 9 against a brute-force count.
 - **Safety layer first, then speed** (decided by the owner 2026-12-17; ARCHITECTURE principle 9): new engine code and speed changes
   start with a safe reference, differential tests and checked invariants; only then the fastest version (`unsafe`
   allowed where an A/B shows ~2 %+, in named modules with `SAFETY:` notes, debug assertions, Miri and sanitizers).
