@@ -586,13 +586,15 @@ impl MGame {
     }
 
     /// Iterate until the exploitability is at most `target` chips, `max_iter` iterations or the
-    /// deadline; checks every `every` iterations. Returns the last exploitability measured.
+    /// deadline; checks every `every` iterations. Returns the exploitability of the strategy it ends with.
     pub fn solve(&mut self, target: f64, max_iter: u32, deadline: Option<std::time::Instant>, every: u32) -> f64 {
         let mut ex = f64::INFINITY;
+        let mut checked = None;
         while self.iteration < max_iter {
             self.iterate();
             if self.iteration % every == 0 || self.iteration == max_iter {
                 ex = self.exploitability();
+                checked = Some(self.iteration);
                 if ex <= target {
                     break;
                 }
@@ -601,7 +603,8 @@ impl MGame {
                 break;
             }
         }
-        if !ex.is_finite() {
+        // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
+        if checked != Some(self.iteration) {
             ex = self.exploitability();
         }
         ex
@@ -626,6 +629,19 @@ mod tests {
         let w = vec![1.0; 2];
         let e = vec![1.0, 0.0];
         MGame::new(nodes, Matrix::new(2, 1, w, &e), [vec![1.0, 1.0], vec![1.0]], 0)
+    }
+
+    /// A deadline between two checks: the answer's exploitability is that of the strategy returned, not the last check's.
+    #[test]
+    fn a_deadline_between_checks_measures_the_answer() {
+        let mut between = 0;
+        for us in 1..400 {
+            let mut g = toy();
+            let ex = g.solve(0.0, 100_000, Some(std::time::Instant::now() + std::time::Duration::from_micros(us)), 50);
+            between += (g.iteration > 50 && g.iteration % 50 != 0) as u32;
+            assert_eq!(ex.to_bits(), g.exploitability().to_bits(), "stopped at {}", g.iteration);
+        }
+        assert!(between > 0, "no stop fell between two checks");
     }
 
     #[test]
