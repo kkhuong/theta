@@ -1,0 +1,84 @@
+# Timings of the CPU postflop walks on GitHub's arm64 runners (results/cpu_speed_arm64_2026-12-24). Only on pushes to
+# arm-speed/**, which start nothing else. The commit's first parent on main is the base build.
+name: arm-speed
+on:
+  push:
+    branches: ["arm-speed/**"]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+  BASE: 61deea219c917b3a80a30d0e16eedcc073154057
+jobs:
+  build:
+    name: build ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Both builds, plain release (fat LTO, no RUSTFLAGS)
+        run: |
+          rustc -vV
+          mkdir -p bin
+          git worktree add --detach ../base "$BASE"
+          cp crates/theta-postflop/examples/cpu_speed.rs ../base/crates/theta-postflop/examples/
+          (cd ../base && CARGO_TARGET_DIR="$RUNNER_TEMP/tb" cargo build --release --locked -p theta-postflop --example cpu_speed) &
+          CARGO_TARGET_DIR="$RUNNER_TEMP/tn" cargo build --release --locked -p theta-postflop --example cpu_speed
+          wait %1
+          cp "$RUNNER_TEMP/tb/release/examples/cpu_speed" bin/base
+          cp "$RUNNER_TEMP/tn/release/examples/cpu_speed" bin/new
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.os }}
+          path: bin
+  time:
+    name: time ${{ matrix.os }} ${{ matrix.part.name }} run ${{ matrix.run }}
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        os: [macos-15, ubuntu-24.04-arm]
+        run: [1, 2]
+        part:
+          - { name: hu-turn, rounds: 8, spots: "hu:Kh7d2c5s:f32:80:30 hu:Kh7d2c5s:16bit:80:30 hu:Th9h6c2s:16bit:80:30 hu:Qh9h4h2c:16bit:80:30 hu:8d8c3hKs:16bit:80:30 hu:Kh7d2c5s:compact:80:30" }
+          - { name: 3way, rounds: 8, spots: "3way:Ks8d4c7h:16bit:4:2 3way:Th9h6c2s:16bit:4:2 3icm:Ks8d4c7h:16bit:4:2" }
+          - { name: flops, rounds: 6, spots: "hu:Kh7d2c:f32:6:2 hu:Kh7d2c:16bit:6:2 hu:Th9h6c:16bit:6:2 3way:Ks8d4c:16bit:2:1" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin-${{ matrix.os }}
+          path: bin
+      - name: Machine
+        run: |
+          uname -a
+          if [ "$RUNNER_OS" = macOS ]; then sysctl -n machdep.cpu.brand_string; sysctl hw.ncpu hw.memsize hw.perflevel0 hw.perflevel1 hw.l1dcachesize hw.l2cachesize 2>/dev/null || true; else lscpu; fi
+          uptime
+      - name: Rotated runs
+        env:
+          PART: ${{ matrix.part.name }}-${{ matrix.run }}
+          SPOTS: ${{ matrix.part.spots }}
+          ROUNDS: ${{ matrix.part.rounds }}
+        run: |
+          chmod +x bin/*; cp bin/base bin/base2
+          for t in $(getconf _NPROCESSORS_ONLN) 1; do
+            node results/cpu_speed_arm64_2026-12-24/ab.mjs "$ROUNDS" $t "out-$PART.jsonl" base=bin/base again=bin/base2 off=THETA_RIVER_PHASES=0@bin/new on=THETA_RIVER_PHASES=1@bin/new -- $SPOTS | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          uptime
+          echo "=== RAW"; cat "out-$PART.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: raw-${{ matrix.os }}-${{ matrix.part.name }}-${{ matrix.run }}
+          path: out-*.jsonl
