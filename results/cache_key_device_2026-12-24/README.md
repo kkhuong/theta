@@ -27,6 +27,6 @@ safe. A tuning file measured later does not make an `auto` answer from before a 
 **The review's fixes are its own commits after e6e9c7834. Nobody else has read them.**
 
 **Checks**: the cache's own tests, `cache_rounding`, `realize_cache`, `repeat_files` and theta-api's library tests on this branch. Merged with `theta-preflop-mc-gpu-fixes` onto main
-5b176dfe8 (no conflicts), the whole CPU workspace suite passes (220 test programs, 1,817 tests, `golden_api` included). On software Vulkan (lavapipe) with CubeCL
+5b176dfe8 (no conflicts), the whole CPU workspace suite passes (220 test programs, `golden_api` included), and again with `theta-mc-seed-count` in the merge (221 programs, 1,797 tests passed, none failed). On software Vulkan (lavapipe) with CubeCL
 `cache_device_env`, `realize_cache` and `device_env_strict` pass; the realized flop then runs on the GPU instead of being refused (the test takes either, never a CPU solve). All targets of theta-api and theta-study
 type-check for macOS (`gpu,gpu-cubecl`) and Windows (`gpu-cubecl`), the only warnings main's. Clippy has nothing on the changed lines, check-docs and both scans are clean. **Not run**: `check-arch.sh`, public CI, a real GPU.
