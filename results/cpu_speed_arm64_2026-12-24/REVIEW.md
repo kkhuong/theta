@@ -37,6 +37,16 @@ Base 2359bb3fa, phases on, phases off. `examples/phase_grid.rs` is new: a fixed 
 | grid with `theta-cpu-micro` (8cca0598) merged in, x86-64-v3, phases on, one thread | 960 | 0 | 0 |
 | `phase_bits` seeds 30001-30600 | 547 | 0 | 53 (over 10 s) |
 
+**Native arm64 Linux, on the merge with main** (GitHub run 51558282565; base: main 6b9cdc1f1 node by node):
+
+| run | same | different | skipped |
+|---|---|---|---|
+| grid, 2-way and 3-way, one thread, phases on and off | 960 | 0 | 0 |
+| grid, phases on, four threads | 960 | 0 | 0 |
+| `phase_bits` seeds 40001-40400 | 381 | 0 | 19 (over 20 s) |
+
+arm64 and x86-64 give the same 960 fingerprints, main's are those of 2359bb3fa, and all are in `raw/review_grid_*.txt` for the next comparison.
+
 The author's 800 seeds on arm64 Linux were checked in the logs of that run: 800 same, none skipped.
 
 **Covered by the grid:** rainbow high and dry, rainbow connected, two-tone high, two-tone low, monotone, paired, trips, broadway. 2-way 0.5, 2, 4.5 and 12 pots behind; 3-way 5, 60 and 97.5 bb for everyone and two uneven
