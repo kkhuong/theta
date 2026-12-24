@@ -2059,7 +2059,9 @@ fn describe_action(tok: &str, player: usize, pot: f64, inv: [f64; 2], stack: f64
         }
         "c" => json!({"token": "c", "action": "check", "label": "Check"}),
         t => {
-            let to: f64 = t.trim_start_matches('b').parse().unwrap_or(0.0);
+            // A token has two decimals; the all-in of a stack with more (17.0625: b17.06) is of the stack.
+            let jam = t.strip_prefix('b').is_some_and(|x| x == theta_postflop::tree::fmt_chips(stack));
+            let to: f64 = if jam { stack } else { t.trim_start_matches('b').parse().unwrap_or(0.0) };
             let extra = to - max;
             let base = pot + inv[0] + inv[1] + to_call;
             let pct = if base > 0.0 { extra / base * 100.0 } else { 0.0 };

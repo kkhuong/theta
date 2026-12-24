@@ -175,7 +175,8 @@ impl Cache {
         match name {
             "nash" => crate::nash::amounts::finer_than_hundredths(args),
             "postflop_solve_multiway" => crate::postflop::multiway::finer_than_hundredths(args),
-            _ => theta_study::spots::icm::finer_than_hundredths(args),
+            // A report's or a pattern's spot is an argument of its own.
+            _ => [args, &args["spot"]].into_iter().any(theta_study::spots::icm::finer_than_hundredths),
         }
     }
 

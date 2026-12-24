@@ -165,8 +165,12 @@ fn three_way_postflop() {
                 assert!((p["ev"].as_f64().unwrap() - q["ev"].as_f64().unwrap() / 1000.0).abs() < 1e-3, "{} {}", p["ev"], q["ev"]);
             }
         } else {
-            assert_eq!(a["players"].as_array().unwrap().iter().map(|p| p["ev"].clone()).collect::<Vec<_>>(), b["players"].as_array().unwrap().iter().map(|p| p["ev"].clone()).collect::<Vec<_>>(), "{model}");
-            assert_eq!(x["frequencies"], y["frequencies"], "{model}");
+            // To the f32 the engine works in: a tournament model's values of the two hands may differ in a double's last digits.
+            for (p, q) in a["players"].as_array().unwrap().iter().zip(b["players"].as_array().unwrap()) {
+                assert!((p["ev"].as_f64().unwrap() - q["ev"].as_f64().unwrap()).abs() < 1e-5, "{model}: {} {}", p["ev"], q["ev"]);
+            }
+            let frequencies = |v: &Value| v["frequencies"].as_array().unwrap().iter().map(|f| f.as_f64().unwrap()).collect::<Vec<_>>();
+            assert!(frequencies(x).iter().zip(frequencies(y)).all(|(f, g)| (f - g).abs() < 1e-4), "{model}: {x} {y}");
         }
     }
     let third = try_call("postflop_solve_multiway", &with(three_way(1.0, json!({"model": "chip_ev"})), json!({"pot": 22.0 / 3.0, "iterations": 1}))).unwrap();
@@ -191,4 +195,35 @@ fn two_way_postflop_values_the_exact_table() {
     let got = fold([4.0625, 4.0625], 0.1125);
     assert!((got - icm([4.0625, 6.0625, 0.1125])).abs() < 1e-9, "{got} and {}", icm([4.0625, 6.0625, 0.1125]));
     assert_eq!(call("postflop_node", &json!({"handle": solve([4.0625, 4.0625], 0.1125)["handle"], "line": ""}))["icm_units"]["chips_in_play"], 10.2375);
+}
+
+/// Bet tokens have two decimals; an all-in of a stack with more is an all-in all the same, for its exact amount, and a
+/// nodelock finds it by that name. (Until 2026-12-24 it was a bet of 17.06.)
+#[test]
+fn an_all_in_of_a_fine_stack_is_an_all_in() {
+    for stack in [17.0625, 17.066, 17.06, 40.0] {
+        let spot = json!({"board": "Kh7d2c5s9h", "pot": 6.375, "stack": stack, "oop_range": "AA,QQ,T8s", "ip_range": "KK,AK,JTs",
+            "bets": {"river": {"bet": "33,a", "raise": "a"}}, "cap": 2, "chip_unit": 0.0625, "max_iterations": 20, "accuracy": 0, "threads": 1});
+        let r = call("postflop_solve", &spot);
+        let actions = r["root"]["actions"].as_array().unwrap();
+        let jams: Vec<&Value> = actions.iter().filter(|a| a["allin"] == true).collect();
+        assert_eq!(jams.len(), 1, "{stack}: {actions:?}");
+        assert_eq!((&jams[0]["amount"], &jams[0]["size"]), (&json!(stack), &json!("allin")), "{stack}");
+        call("postflop_lock", &json!({"handle": r["handle"], "line": "", "ranges": {"allin": "AA"}, "partial": true, "max_iterations": 0}));
+    }
+}
+
+/// A path written with a rounded amount finds nothing, and the error names the path the hand has.
+#[test]
+fn a_path_with_a_rounded_amount_is_answered_with_the_exact_one() {
+    let hand = |engine: &str, lock: Value| json!({"stacks": [12, 12], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "engine": engine, "iterations": 5, "locks": [lock]});
+    for engine in ["enumerated", "monte_carlo"] {
+        let asked = |node: &str, action: Value| try_call("nash", &hand(engine, json!({"node": node, "action": action, "range": "AA"})));
+        let e = asked("R11.87", json!(1)).unwrap_err();
+        assert!(e.contains("no decision is reached by \"R11.87\"") && e.contains("R11.875"), "{engine}: {e}");
+        let e = asked("", json!("R11.87")).unwrap_err();
+        assert!(e.contains("no action \"R11.87\"") && e.contains("R11.875"), "{engine}: {e}");
+        assert!(!asked("R11.5", json!(1)).unwrap_err().contains("11.875"), "{engine}: not a rounding");
+        asked("R11.875", json!(1)).unwrap();
+    }
 }

@@ -48,7 +48,7 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
             *decisions
                 .iter()
                 .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
         }
     };
     let compat = solver.setup.compat;
@@ -78,7 +78,7 @@ pub(super) fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &Loc
             *decisions
                 .iter()
                 .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
         }
     };
     let children = solver.nodes[node].decision().unwrap().children.clone();
@@ -89,7 +89,7 @@ pub(super) fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &Loc
             children
                 .iter()
                 .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("the decision has no action \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
         }
     };
     if action >= children.len() {

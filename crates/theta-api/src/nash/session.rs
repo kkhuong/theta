@@ -208,7 +208,7 @@ fn nash_decision(solver: &Solver, selector: &Selector) -> Result<usize, String> 
                 .iter()
                 .copied()
                 .find(|&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))
+                .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))
         }
     }
 }
@@ -350,7 +350,7 @@ fn mc_decision(solver: &McSolver, selector: &Selector) -> Result<usize, String> 
                 .iter()
                 .copied()
                 .find(|&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))
+                .ok_or_else(|| super::amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))
         }
     }
 }

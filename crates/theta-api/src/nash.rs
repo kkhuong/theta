@@ -62,7 +62,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
             *decisions
                 .iter()
                 .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
         }
     };
     let children = &solver.nodes[node].decision().unwrap().children;
@@ -73,7 +73,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
             children
                 .iter()
                 .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("the decision has no action \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
         }
     };
     let range = theta_preflop::range::parse_range(&lock.range, theta_preflop::compat::mode()).ok_or("a locked range is not a valid range")?;

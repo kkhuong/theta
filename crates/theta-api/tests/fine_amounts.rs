@@ -485,6 +485,8 @@ fn the_cache_tells_exact_answers_from_rounded_ones() {
     let icm = |stack: f64| json!({"pot": 2, "stack": stack, "equity": {"model": "icm", "payouts": [1]}});
     assert!(cache.is_counted_finer("postflop_solve", &icm(10.125)) && !cache.is_counted_finer("postflop_solve", &icm(10.0)));
     assert!(!cache.is_counted_finer("postflop_solve", &json!({"pot": 2.125, "stack": 10})), "chip EV counts in doubles");
+    let report = |stack: f64| json!({"spot": icm(stack), "flops": "quick"});
+    assert!(cache.is_counted_finer("postflop_report", &report(10.125)) && !cache.is_counted_finer("postflop_report", &report(10.0)));
     let first = cache.through("nash", &args(0.125), solve).unwrap().json;
     let again = cache.through("nash", &args(0.125), |_| panic!("solved again")).unwrap().json;
     assert_eq!(first["ev"], again["ev"]);

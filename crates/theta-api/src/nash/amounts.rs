@@ -56,6 +56,26 @@ pub(crate) fn finer_than_hundredths(args: &Value) -> bool {
     NashArgs::deserialize(args).is_ok_and(|a| of_call(&a).iter().any(|(_, x)| x.is_finite() && Grain::ONE.rounded(*x).is_some()))
 }
 
+/// Why no path of `paths` is `label`: `what` names it; with the path that is the same but for an amount written with fewer
+/// decimals (R11.87 for R11.875), if there is one.
+pub(crate) fn not_found(what: &str, label: &str, paths: impl Iterator<Item = String>) -> String {
+    let tokens = |s: &str| strip(s).split(',').map(|t| t.trim().to_string()).collect::<Vec<_>>();
+    let amount = |t: &str| t.strip_prefix(['R', 'r', 'C', 'c']).and_then(|x| x.trim().parse::<f64>().ok());
+    let near = |a: &str, b: &str| {
+        a.eq_ignore_ascii_case(b)
+            || (a[..1].eq_ignore_ascii_case(&b[..1]) && matches!((amount(a), amount(b)), (Some(x), Some(y)) if (x - y).abs() <= 0.01 + 1e-9))
+    };
+    let wanted = tokens(label);
+    let meant = paths.into_iter().find(|p| {
+        let have = tokens(p);
+        have.len() == wanted.len() && have.iter().zip(&wanted).all(|(a, b)| !a.is_empty() && b.is_char_boundary(1) && !b.is_empty() && near(a, b))
+    });
+    match meant {
+        Some(path) => format!("{what} \"{label}\"; this hand has \"{}\"", strip(&path)),
+        None => format!("{what} \"{label}\""),
+    }
+}
+
 /// The grain of the call's hand, its table checked.
 pub(super) fn grain(a: &NashArgs) -> Result<Grain, String> {
     let grain = grain_of(&of_call(a), theta_preflop::compat::mode());
