@@ -1153,7 +1153,7 @@ pub(super) fn judge(
     );
     // Nearly indifferent hands of 8- and 16-bit rows can be up to 16 % apart after a few iterations and move the values by
     // 1e-5 of the largest payoff at most (3377 spots, seed 73024 the worst): never allow more than 5e-5 for it.
-    let apart = apart.min(5e-5);
+    let apart = if g.t.fast_iso { apart.min(5e-5) } else { 0.0 };
     let bar = unit * (5e-7 + 1e-7 * all / rg.pair_weight() + apart);
     let (x, br) = exploitability(rg, &prof);
     let e = ev(rg, &prof);

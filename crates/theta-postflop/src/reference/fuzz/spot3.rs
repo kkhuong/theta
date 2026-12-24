@@ -807,7 +807,8 @@ pub(super) fn rows(g: &Game, rg: &RefGame3) -> Rows {
 fn scale(spec: &Spec3) -> f64 {
     match &spec.prizes {
         None => (spec.cfg.pot + spec.cfg.stacks.iter().sum::<i64>()) as f64,
-        Some(p) => p.payouts.iter().sum::<f64>() + p.bounty.iter().sum::<f64>(),
+        // At least the largest number the values are net of (`baseline`): with prizes of 0 only that is left to round.
+        Some(p) => (p.payouts.iter().sum::<f64>() + p.bounty.iter().sum::<f64>()).max(3.0 * spec.cfg.stacks.len() as f64),
     }
 }
 
