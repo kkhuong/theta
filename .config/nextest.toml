@@ -61,3 +61,26 @@ test-group = 'mem-heavy'
 # target/nextest/fast-test/junit.xml in the checkout (nextest's store folder, not CARGO_TARGET_DIR).
 [profile.fast-test.junit]
 path = "junit.xml"
+
+# Windows trouble early (results/windows_kinds_2026-12-24): what touches paths, files, processes, sockets, clocks and the system's
+# texts, and every test that has failed only on Windows. CI's `windows-first` job and scripts/wine-tests.sh run it; the shards run
+# these tests again with the rest. Solver arithmetic is not here: the shards have it. Add a test here when it fails on Windows only.
+[profile.windows-first]
+default-filter = """
+package(theta-update) | package(theta-ledger) | package(theta-runtime) | package(theta-library) | package(theta-save) | package(theta-hrc)
+| (package(theta-history) & test(/vault/))
+| (package(theta-cli) & binary(golden_cli))
+| (package(theta-server) & (kind(lib) | binary(update) | binary(http) | binary(confine) | binary(mcp)))
+| (package(theta-api) & (binary(golden_api) | binary(golden_formats) | binary(repeat_runs) | binary(reference) | binary(fast_pack) | binary(audit_models_cache)
+    | binary(leafnet_tally) | binary(icm_ev_units) | binary(study_report_queue) | test(/^cache::/) | test(/^nash::files::/) | test(/^simslib::/)
+    | test(=nash::live::mc::tests::working_file_and_limits)))
+| (package(theta-preflop) & (test(/^native::mapped::/) | binary(audit_mc_seeds)))
+| (package(theta-pio) & (binary(audit_pio) | test(/^os::/) | test(/checksum|script|save|metadata|health|out/)))
+"""
+test-threads = 4
+slow-timeout = { period = "120s" }
+failure-output = "immediate-final"
+status-level = "fail"
+
+[profile.windows-first.junit]
+path = "junit.xml"
