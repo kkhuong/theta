@@ -52,7 +52,11 @@ pub struct PayoffModel {
     /// Starting pot (dead money for the postflop game), units.
     pub pot: i64,
     pub rake: Option<RakeRule>,
-    /// Subtracted from each hand player's value (chip EV: their stack behind, so values are net).
+    /// Subtracted in f64 from each hand player's value before the f32 payoff table is made, so the solver works on
+    /// what a hand wins or loses and never on whole equities ([`PayoffModel::new`] fills it in). Chip EV: their stack
+    /// behind. Tournament models: their equity when they win nothing of the pot; `Game` adds it back to every EV it
+    /// reports ([`PayoffModel::add_back`]). Whole equities in f32 (as until 2026-12-24) split hands that tie exactly,
+    /// and a tree with suits reduced then converges on a wrong answer (results/3way_icm_baseline_2026-12-24).
     pub baseline: Vec<f64>,
 }
 
@@ -86,6 +90,36 @@ pub fn code_of(strength: &[Option<u32>]) -> usize {
 }
 
 impl PayoffModel {
+    /// The payoffs of a hand with each player's baseline worked out: the stack behind under chip EV (`UNIT`s of
+    /// `behind` as chips), and under any other valuation the player's lowest value when the hand is checked down (they
+    /// win nothing). One rule for every model, whatever a value holds (bounties, prizes already locked up, later hands).
+    pub fn new(value: Arc<dyn EndValue>, seat: Vec<usize>, behind: Vec<i64>, pot: i64, rake: Option<RakeRule>) -> Result<PayoffModel, String> {
+        let n = seat.len();
+        let mut model = PayoffModel { value, seat, behind, pot, rake, baseline: vec![0.0; n] };
+        if model.value.chip_ev() {
+            model.baseline = model.seat.iter().map(|&s| model.behind[s] as f64 / crate::multiway::tree::UNIT as f64).collect();
+            return Ok(model);
+        }
+        let mut low = vec![f64::INFINITY; n];
+        let checked_down = EndKey { invested: vec![0; n], folded: vec![false; n] };
+        model.each_order(&checked_down, &mut Default::default(), &mut |_, vals| {
+            for (p, l) in low.iter_mut().enumerate() {
+                *l = l.min(vals[model.seat[p]]);
+            }
+        })?;
+        if let Some(p) = low.iter().position(|x| !x.is_finite()) {
+            return Err(format!("player {p}'s equity is not a number"));
+        }
+        model.baseline = low;
+        Ok(model)
+    }
+
+    /// What to add to each player's net value to report it: nothing under chip EV (its EVs are net, chips won), the
+    /// baseline under every other valuation (its EVs are the player's whole equity).
+    pub fn add_back(&self) -> Vec<f64> {
+        if self.value.chip_ev() { vec![0.0; self.baseline.len()] } else { self.baseline.clone() }
+    }
+
     /// Pots of one end: final stacks of every seat and who busted whom.
     pub fn end_state(&self, key: &EndKey, strength: &[Option<u32>]) -> (HandEnd, i64) {
         let seats = self.behind.len();
@@ -180,6 +214,20 @@ impl PayoffModel {
     pub fn table(&self, key: &EndKey, cache: &mut std::collections::HashMap<Vec<i64>, Vec<f64>>) -> Result<Vec<f32>, String> {
         let n = self.seat.len();
         let mut out = vec![0f32; codes(n) * n];
+        self.each_order(key, cache, &mut |code, vals| {
+            for p in 0..n {
+                let (v, base) = (vals[self.seat[p]], self.baseline[p]);
+                // The same equity worked out from the seats in another order differs in its last bits: no payoff.
+                let net = if (v - base).abs() <= 1e-13 * base.abs() { 0.0 } else { v - base };
+                out[code * n + p] = net as f32;
+            }
+        })?;
+        Ok(out)
+    }
+
+    /// `f(code, every seat's value)` for each weak order of the players still in at `key`, in f64.
+    fn each_order(&self, key: &EndKey, cache: &mut std::collections::HashMap<Vec<i64>, Vec<f64>>, f: &mut dyn FnMut(usize, &[f64])) -> Result<(), String> {
+        let n = self.seat.len();
         let active: Vec<usize> = (0..n).filter(|&p| !key.folded[p]).collect();
         let m = active.len();
         // Every assignment of ranks 0..m-1 (0 best) that is a weak order (uses 0..max densely).
@@ -223,11 +271,9 @@ impl PayoffModel {
                     v
                 }
             };
-            for p in 0..n {
-                out[code * n + p] = (vals[self.seat[p]] - self.baseline[p]) as f32;
-            }
+            f(code, &vals);
         }
-        Ok(out)
+        Ok(())
     }
 
     /// Sum of all seats' values (plus baselines) at one end: chip EV = chips in play minus rake;

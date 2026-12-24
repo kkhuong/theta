@@ -684,6 +684,9 @@ enum PostflopAction {
         /// With --in-pot: the effective stack before the flop, in big blinds (the nearest chart: 10 to 100).
         #[arg(long, requires = "in_pot")]
         depth_bb: Option<f64>,
+        /// With --in-pot: the players dealt in, 2 to 9 (default 8).
+        #[arg(long, requires = "in_pot")]
+        players: Option<u32>,
         /// Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5).
         #[arg(long)]
         accuracy: Option<f64>,
@@ -1901,7 +1904,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
     match action {
         PostflopAction::Solve {
             board, pot, stack, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
-            equity, table, bunching, in_pot, depth_bb, accuracy, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
+            equity, table, bunching, in_pot, depth_bb, players, accuracy, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
         } => {
             let mut b = match bets {
                 Some(t) => serde_json::from_str::<Value>(t).map_err(|e| format!("--bets is not JSON: {e}"))?,
@@ -1957,10 +1960,15 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
                 Some(t) if t.starts_with('{') => serde_json::from_str::<Value>(t).map_err(|e| format!("--bunching is not JSON: {e}"))?,
                 Some(m) => json!({"method": m}),
             };
-            if let (Some(seats), Some(depth), Some(m)) = (in_pot, depth_bb, folds.as_object_mut()) {
-                m.insert("default".into(), json!("8max"));
-                m.insert("in_pot".into(), json!(seats.split([',', ' ']).filter(|s| !s.is_empty()).collect::<Vec<_>>()));
-                m.insert("depth_bb".into(), json!(depth));
+            if let (Some(seats), Some(depth), Some(m)) = (&in_pot, depth_bb, folds.as_object_mut()) {
+                // The seats' rule (a 3-bet pot by its size, the players at the table) unless the JSON names the folds itself.
+                if !["folded", "default", "from_gtow", "from_preflop"].iter().any(|k| m.contains_key(*k)) {
+                    let mut who = json!({"in_pot": seats.split([',', ' ']).filter(|s| !s.is_empty()).collect::<Vec<_>>(), "depth_bb": depth});
+                    if let Some(n) = players {
+                        who["players"] = json!(n);
+                    }
+                    args["seats"] = who;
+                }
             }
             if folds.as_object().is_none_or(|m| !m.is_empty()) {
                 args["bunching"] = folds;

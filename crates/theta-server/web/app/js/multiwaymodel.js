@@ -5,7 +5,7 @@
 // (postflop_load_multiway). A line: "x" check, "c" call, "f" fold, "b7.5" a total put in on the street, "/Ah" a card.
 import { defaultsOf, readSettings, sendSettings } from './advancedmodel.js';
 import { MULTIWAY_SETTINGS, menuOf, menuText } from './multiwaysettings.js';
-import { NOBODY, bunchingArg, chartFolds, inBb, limitArgs } from './postflopform.js';
+import { bunchingFields, foldArgs, inBb, limitArgs } from './postflopform.js';
 import { PAYOUT_DEFAULTS, POSITIONS, equityFields, numbersIn, positionOf, seatOf } from './payouts.js';
 import { bb, boardCards, classOf, orderActions, postflopLabel, postflopShort, streetOf, unblocked } from './simsmodel.js';
 
@@ -23,7 +23,7 @@ export const DEFAULT_FORM = {
   players: [{ pos: 'BB', stack: 22.5, range: RANGES.BB, put: '' }, { pos: 'CO', stack: 22.5, range: RANGES.CO, put: '' }, { pos: 'BTN', stack: 22.5, range: RANGES.BTN, put: '' }],
   bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['66', 'a'] }, cap: 2, cash: '', rake: '', rakeCap: '',
   iterations: '', accuracy: '', threads: 0, locks: [],
-  bunching: 'auto', folded: null, lineFolded: null, bunchCount: '',
+  bunching: 'auto', folded: null, lineFolded: null, bunchCount: '', dealt: '', potType: 'auto', depth: '', posGuess: false,
   ...PAYOUT_DEFAULTS, seated: true,
   ...defaultsOf(MULTIWAY_SETTINGS),
 };
@@ -43,7 +43,7 @@ export function settle(f) {
   }
   return f;
 }
-export const freshForm = () => { const f = settle(structuredClone(DEFAULT_FORM)); f.folded = chartFolds(f); return f; };
+export const freshForm = () => settle(structuredClone(DEFAULT_FORM));
 
 /** The form after a spot came in (as postflopform.js spotForm): the whole form is the spot's; how to solve stays. */
 export function spotForm(form, spot) {
@@ -91,8 +91,7 @@ export function requestOf(form) {
       if (table.moving_button) args.moving_button = true;
     }
   }
-  const bunching = bunchingArg(f);
-  if (bunching !== undefined) args.bunching = bunching;
+  Object.assign(args, foldArgs(f));
   if (f.locks?.length) args.locks = f.locks;
   return sendSettings(MULTIWAY_SETTINGS, f, args);
 }
@@ -115,7 +114,6 @@ export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
   if (eq && at) ({ note = null, ...model } = equityFields({ ...eq }, { ...at, table: { ...at.table, seats: live.slice(0, 2) } }, bigBlind));
   else if (eq) note = 'chip EV: this spot does not say who sits where';
   delete model.oopPos; delete model.ipPos;
-  const { method, by_default: _, counting, ...folded } = typeof a.bunching === 'object' && a.bunching ? a.bunching : {};
   const street = (s) => menuText(a.bets?.[s] || (a.bets?.bet ? a.bets : null));
   const rake = a.rake || a.equity?.rake;
   return {
@@ -125,7 +123,7 @@ export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
       players: a.players.map((p, i) => ({ pos: pos[i], stack: inBb(p.stack, bigBlind), range: p.range, put: p.invested != null ? inBb(p.invested, bigBlind) : '' })),
       bets: Object.fromEntries(['flop', 'turn', 'river'].map((s) => [s, street(s)])), cap: a.cap ?? 4,
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap ? inBb(rake.cap, bigBlind) : '',
-      bunching: a.bunching === 'none' || method === 'none' ? 'none' : 'auto', folded: a.bunching === NOBODY ? NOBODY : Object.keys(folded).length ? folded : null, bunchCount: counting?.samples ? String(counting.samples) : counting === 'exact' ? 'exact' : '',
+      ...bunchingFields(a.bunching, a.seats), posGuess: !known,
       locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
       ...readSettings(MULTIWAY_SETTINGS, a, bigBlind), ...model, seated: true,
     },

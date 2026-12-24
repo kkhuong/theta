@@ -225,8 +225,15 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
             return Err("stacks can't be negative".into());
         }
         stacks.push(units(st));
-        let r = p.get("range").and_then(Value::as_str).ok_or("each player needs 'range'")?;
-        ranges.push(Range::parse(r)?.0);
+        // Text, or a GTO Wizard range as postflop_solve takes it.
+        ranges.push(match p.get("range") {
+            Some(Value::String(t)) => Range::parse(t)?.0,
+            Some(v) if v.get("gtow").is_some() => {
+                let src: theta_study::gtow::Source = serde_json::from_value(v["gtow"].clone()).map_err(|e| format!("range: gtow: {e}"))?;
+                theta_study::gtow::weights(&src)?.into_iter().map(|w| w as f32).collect()
+            }
+            _ => return Err("each player needs 'range' (text, or {\"gtow\": {..}})".into()),
+        });
         player_menus.push(menus(p.get("bets"), &default_menus)?);
         sit_out.push(p.get("sit_out").and_then(Value::as_bool).unwrap_or(false));
         let put_in = num(p, "invested")?.unwrap_or(0.0);
@@ -329,8 +336,8 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         None => false,
     };
     let valuation = Valuation::new(model, &setup)?;
-    let baseline = if chip_ev { (0..n).map(|p| behind[seat[p]] as f64 / UNIT as f64).collect() } else { vec![0.0; n] };
-    let payoff = PayoffModel { value: Arc::new(PreflopValue { setup, valuation }), seat, behind, pot: units(pot), rake, baseline };
+    // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
+    let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation }), seat, behind, units(pot), rake)?;
     Ok(Parsed { cfg, ranges, names, payoff, chip_ev })
 }
 

@@ -647,6 +647,9 @@ struct SolveArgs {
     /// The bunching effect (`postflop_bunching`): folded players' ranges and the model.
     #[serde(default)]
     bunching: Option<Value>,
+    /// Where the players sat before the flop: `inputs::resolve` reads the folded players from it (kept for a save).
+    #[serde(default)]
+    seats: Option<Value>,
     /// "auto" (default), "cpu", "gpu" or "both": where theta's kernel iterates.
     #[serde(default)]
     device: Option<String>,
@@ -806,6 +809,7 @@ pub fn solve_schema() -> Value {
                                     "bet_increment": {"type": "number", "description": "Bet and raise totals are multiples of this, in chips."},
                                     "min_bet": {"type": "number", "description": "Smallest bet and raise increment, in chips."}}},
             "bunching": bunching::schema(),
+            "seats": bunching::seats_schema(),
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "default": "auto",
                        "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it; the full tree with bunching, storage 16bit or on device both; about 3x its memory), in f32 storage (dcfr), storage 16bit (dcfr on the subtree kernels: Metal and CubeCL; not with bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact / 16bit; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
@@ -1338,6 +1342,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "equity", json!(a.equity));
     opt(m, "table", json!(a.table));
     opt(m, "bunching", json!(a.bunching));
+    opt(m, "seats", json!(a.seats));
     opt(m, "device", json!(a.device));
     opt(m, "gpu_share", json!(a.gpu_share));
     opt(m, "cfr_variant", json!(a.cfr_variant));

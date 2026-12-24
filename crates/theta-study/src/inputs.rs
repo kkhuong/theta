@@ -36,11 +36,12 @@ pub fn resolve(name: &str, args: &Value) -> Result<Value, String> {
 }
 
 /// [`resolve`] of a spot's own arguments. A spot without `bunching` whose ranges name the preflop line gets the line's
-/// folded players ([`bunching::from_ranges`]).
+/// folded players ([`bunching::from_ranges`]), one whose `seats` say where the players sat the charts' ([`bunching::from_seats`]).
 pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
     // Nothing said of the folded players (at most a method): the ranges' line may name them.
     if spot.get("bunching").is_none_or(|b| b.is_null() || bunching::names_nobody(b)) {
-        if let Some(mut b) = bunching::from_ranges(spot) {
+        let seats = bunching::from_seats(spot)?;
+        if let Some(mut b) = bunching::from_ranges(spot).or(seats) {
             if let Some(b) = b.as_object_mut() {
                 b.extend(spot["bunching"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())));
             }
@@ -53,6 +54,11 @@ pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
     for who in ["oop_range", "ip_range"] {
         if spot[who].get("gtow").is_some_and(|g| g.get("file").is_some()) {
             resolve_range(&mut spot[who]).map_err(|e| format!("{who}: {e}"))?;
+        }
+    }
+    for (i, p) in spot.get_mut("players").and_then(Value::as_array_mut).into_iter().flatten().enumerate() {
+        if p.get("range").is_some() {
+            resolve_range(&mut p["range"]).map_err(|e| format!("players[{i}].range: {e}"))?;
         }
     }
     if let Some(b) = spot.get_mut("bunching").filter(|b| !b.is_null()) {

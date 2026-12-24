@@ -37,6 +37,7 @@ HTTP `POST /api/<operation>`, MCP). Code: `crates/theta-play/` (a service crate 
 - **Payoff: chip EV only.** Heads-up ICM is linear in chips (2nd + stack / total x (1st - 2nd)), so ICM, a heads-up
   final, a winner-take-all and a one-seat heads-up satellite all give exactly the chip EV strategy; Play has no
   payoff setting.
+- **Bunching**: none, and that is right: there are always two players, so nobody folded before the flop.
 - **Random numbers**: SplitMix64 from the session's `seed`. The deck of hand *n* depends only on (seed, n), so the same
   seed deals the same cards whatever anyone does; theta's choices use a second stream (seed, hand, decision).
   `duplicate: true` deals each deck twice with the seats' cards swapped (hands 2k-1 and 2k), which removes most of

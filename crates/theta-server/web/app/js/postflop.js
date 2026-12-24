@@ -37,7 +37,7 @@ import { openNodelock } from './nodelock.js';
 import { bonusText, listBonuses, openBonus } from './incentives.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
-import { DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, bunchingArg, bunchingLabel, movePositions } from './postflopform.js';
+import { DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, foldArgs, bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { payoutSection } from './payoutform.js';
 import { boardPicker, cardEl, rangeInput } from './spotparts.js';
 import { isTournament } from './payouts.js';
@@ -65,6 +65,8 @@ const SIZE_PRESETS = {
 
 export function postflopPage() {
   const savedForm = store.get('postflop.form', null) || freshForm();
+  // Folds from the charts are the positions' own since 2026-12-24 (seatsArg), not kept in the form.
+  if (savedForm.folded?.default && !savedForm.lineFolded) savedForm.folded = null;
   // Accuracy blank: the street's default (defaultAccuracyPct: 0.05 % on a flop, 0.5 % on a turn or river). A form
   // saved before 2026-12-20 holds 0.5, the one default then: it becomes blank once (accuracyV 2).
   if (savedForm.accuracyV == null && Number(savedForm.accuracy) === 0.5) savedForm.accuracy = '';
@@ -138,6 +140,9 @@ export function postflopPage() {
   }
 
   /** The folds follow the two positions (postflopform.js). */
+  /** A range taken from a preflop solve: its seat and the line's folds come along (postflopform.js). */
+  const take = (who) => (src) => { takeRange(f, who, src); save(); drawForm(); };
+
   function movePos() { movePositions(f); save(); drawForm(); }
 
   /** A mistake in the form: its text by the Solve button, and the field it is about opened (advanced.js showArg). */
@@ -171,7 +176,7 @@ export function postflopPage() {
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
         h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => { f.pot = v; save(); } })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => { f.stack = v; save(); } }))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
-      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput(f, 'oop', 'OOP', save), rangeInput(f, 'ip', 'IP', save)),
+      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput(f, 'oop', 'OOP', save, take('oop')), rangeInput(f, 'ip', 'IP', save, take('ip'))),
       bunchingSection({ f, save, redraw: drawForm }),
       sizesSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
@@ -201,8 +206,7 @@ export function postflopPage() {
     // Fast: the server picks the accuracy (and says what it reached).
     if (args.mode === 'fast') delete args.accuracy;
     if (f.threads > 0) args.threads = Math.round(f.threads);
-    const bunching = bunchingArg(f);
-    if (bunching !== undefined) args.bunching = bunching;
+    Object.assign(args, foldArgs(f));
     // GTO Wizard's whole tree: its own sizes and cap (a call's win).
     if (f.treePreset) { delete args.bets; delete args.cap; }
     // Rake, bet limits and ICM or FGS, all in big blinds (a cash game's dollars converted; postflopform.js).

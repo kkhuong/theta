@@ -166,6 +166,43 @@ pub fn avg(
     }
 }
 
+/// Suit twins' strategies made equal (`tree::Twins`): the decision at `list[lo + y]` copies each hand's entries from the
+/// hand `perm[tpay[lo + y] + h]` names (itself: nothing to do; a hand copied from is never written).
+#[cube(launch)]
+#[allow(clippy::too_many_arguments)]
+pub fn tie(
+    list: &[u32],
+    tpay: &[u32],
+    player: &[u32],
+    nch: &[u32],
+    soff: &[u32],
+    perm: &[u32],
+    strat: &mut [f32],
+    lo: u32,
+    count: u32,
+    n0: u32,
+    n1: u32,
+    n2: u32,
+    hcubes: u32,
+) {
+    let cl = cube_lin();
+    let y = cl / hcubes;
+    let h = (cl % hcubes) * CUBE_DIM_X + UNIT_POS_X;
+    if y < count {
+        let v = list[(lo + y) as usize] as usize;
+        let n = np(player[v], n0, n1, n2);
+        if h < n {
+            let from = perm[(tpay[(lo + y) as usize] + h) as usize];
+            if from != h {
+                let o = soff[v];
+                for a in 0..nch[v] {
+                    strat[(o + a * n + h) as usize] = strat[(o + a * n + from) as usize];
+                }
+            }
+        }
+    }
+}
+
 /// One row down: `dst[h] = src[h] * w(h)` for this cube's units, with the "any nonzero" flag into `nz[at]`.
 /// `mode` 0: w = `strat[so + h]`; 1: w = 0 where the hand holds `card`, else 1.
 #[cube]
@@ -1760,10 +1797,10 @@ impl GpuMultiwayCubecl {
         let ev: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &ev[p])).collect();
         let br: Vec<f64> = (0..3).map(|p| plan::per_deal(game, &norm[p], p, &br[p])).collect();
         let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
-        Ok((ev, gain))
+        Ok((game.reported(ev), gain))
     }
 
-    /// The root value rows of every traverser under `mode` (1 average strategy, 2 best response).
+    /// The root value rows (net, `Ctx::add_back`) of every traverser under `mode` (1 average strategy, 2 best response).
     pub fn mode_values(&mut self, mode: u32) -> Result<[Vec<f32>; 3], String> {
         let mut out: [Vec<f32>; 3] = Default::default();
         for trav in 0..3u32 {
@@ -1957,6 +1994,14 @@ impl Dispatch for Enc<'_> {
             p.sums,
             hc,
         );
+        self.cut(0, t0);
+    }
+
+    fn tie(&mut self, p: &Params) {
+        let t0 = self.start();
+        let b = self.b;
+        let (cnt, dim, hc) = self.hand_grid(p.maxn, p.count);
+        tie::launch(self.client, cnt, dim, arg(&b.list), arg(&b.tpay), arg(&b.player), arg(&b.nch), arg(&b.soff), arg(&b.perm), arg(&b.strat), p.lo, p.count, p.n0, p.n1, p.n2, hc);
         self.cut(0, t0);
     }
 
@@ -2275,6 +2320,20 @@ mod tests {
             let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
             check_twins(&format!("turn_iso cubecl-{rt}"), turn_iso, 40, false, &f, 1e-4, 0.2);
             check_twins(&format!("turn_iso_low_memory cubecl-{rt}"), turn_iso, 40, true, &f, 1e-4, 0.2);
+        }
+    }
+
+    /// The device keeps suit twins equal itself. In compensated f32, so that it runs on software Vulkan too: whether twins
+    /// get the same bits does not depend on how the terminals sum.
+    #[test]
+    fn gpu3_cubecl_suit_twins_are_tied_on_the_device() {
+        for (rt, c) in test_clients() {
+            let g = turn_iso().game(false);
+            let mut s = GpuMultiwayCubecl::with_options(c, &g, false).unwrap();
+            s.iterate(12).unwrap();
+            let len = s.plan.state_len as usize;
+            let sums = read_f32(&s.client, &s.b.ssum, len).unwrap();
+            check_device_twins(&format!("turn_iso cubecl-{rt}"), &s.plan, &sums);
         }
     }
 

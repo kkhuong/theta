@@ -100,7 +100,7 @@ export const chipsOf = (fixed, sizes = []) => [...new Set([...fixed, ...sizes])]
 
 /**
  * The operation's arguments. `form` is the Postflop page's saved form (board, pot, stack, ranges, bets of the later
- * streets, cap), `limits` its rake and bet limits (postflopform.js limitArgs(form)). Chip EV only: an ICM form throws.
+ * streets, cap), `limits` its rake, bet limits, seats and bunching (postflopform.js limitArgs, foldArgs). Chip EV only: an ICM form throws.
  */
 export function requestOf(form, state, limits = {}) {
   const board = String(form?.board || '').replace(/\s+/g, '');

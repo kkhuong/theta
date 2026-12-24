@@ -104,7 +104,7 @@ const chips = P.solveSpotFields({ board: RIVER.board, pot: 600, stack: 2000, equ
 eq('chips to big blinds', P.limitArgs(P.spotForm({}, chips)), { equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [10, 33.5], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [12, 30, 25.5, 20], seats: [3, 1] } });
 eq('pasted ladder', Y.numbersIn('1,234,567; 800000\n400,000'), [1234567, 800000, 400000]);
 eq('standing', Y.standing(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', ...SEATS, fieldStacks: '10, 33' })), '8 left, 3 paid');
-eq('dealt in', [Y.dealtIn(form({ folded: CHARTS })), Y.dealtIn(form({ folded: { ...CHARTS, players: 6 } })), Y.dealtIn(form({ folded: { folded: [{ seat: 'CO', range: 'AA' }] } })), Y.dealtIn(form({}))], [8, 6, 3, 2]);
+eq('dealt in', [Y.dealtIn(form({ folded: CHARTS })), Y.dealtIn(form({ folded: { ...CHARTS, players: 6 } })), Y.dealtIn(form({ folded: { folded: [{ seat: 'CO', range: 'AA' }] } })), Y.dealtIn(form({}))], [8, 6, 3, 8]);
 
 // ---------- what is refused, and the field it is about ----------
 const icm = { ...RIVER, model: 'icm', payouts: '50, 30, 20', ...SEATS };
@@ -143,9 +143,9 @@ eq('an opened spot', [opened.storage, opened.device, opened.timeLimit], ['auto',
 
 // ---------- bunching: on, said in one line, asked when not known ----------
 eq('a fresh form knows', [P.asksFolds(P.freshForm()), P.foldsText(P.freshForm())], [false, 'Folded: U8 U7 LJ HJ CO SB. 8-max charts, 100bb']);
-eq('typed ranges: asked', [P.asksFolds(form({})), P.asksFolds(form({ bunching: 'none' })), P.asksFolds(form({ algorithm: 'pio_cfr' }))], [true, false, false]);
+eq('typed ranges: asked', [P.asksFolds(form({ posGuess: true })), P.asksFolds(form({ bunching: 'none', posGuess: true })), P.asksFolds(form({ algorithm: 'pio_cfr', posGuess: true }))], [true, false, false]);
 eq('6-handed', P.foldsText(form({ folded: { ...CHARTS, players: 6 } })), 'Folded: LJ HJ CO SB. 6-handed charts, 23bb');
-eq('Pio\'s algorithms', P.bunchingArg(form({ folded: CHARTS, algorithm: 'pio_cfr' })), 'none');
+eq('Pio\'s algorithms', P.bunchingArg(form({ folded: CHARTS, algorithm: 'pio_cfr' })), undefined);
 eq('deals', P.bunchingArg(form({ folded: CHARTS, bunchCount: '200000' })).counting, { samples: 200000 });
 refuses('no file', () => P.bunchingArg(form({ folded: { from_preflop: { file: '' } } })), 'bunching.from_preflop.file', 'choose');
 

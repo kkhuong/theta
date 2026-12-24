@@ -732,6 +732,8 @@ const TABLE_8MAX: &str = include_str!("../data/bunching_8max.txt");
 
 /// Seats of an 8-max table in action order (our names: U8 = GTO Wizard's UTG).
 pub const SEATS_8MAX: [&str; 8] = ["U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
+/// The same for nine players.
+pub const SEATS_9MAX: [&str; 9] = ["U9", "U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
 
 /// Depths (bb) of the default 8-max table.
 pub fn default_depths() -> Vec<f64> {
@@ -759,11 +761,34 @@ pub fn default_folded(table: &str, in_pot: &[&str], depth_bb: f64) -> Result<(Ve
     if opener == 7 {
         return Err("the BB cannot open".into());
     }
-    let depths = default_depths();
-    let depth = *depths
-        .iter()
-        .min_by(|a, b| (*a - depth_bb).abs().total_cmp(&(*b - depth_bb).abs()))
-        .ok_or("empty table")?;
+    let mut out = vec![];
+    let mut depth = depth_bb;
+    for s in (0..8).filter(|s| !pot.contains(s)) {
+        let (r, d) = chart_fold(table, depth_bb, (s > opener).then_some(SEATS_8MAX[opener]), SEATS_8MAX[s])?;
+        depth = d;
+        out.push((SEATS_8MAX[s].to_string(), r));
+    }
+    Ok((out, depth))
+}
+
+/// One seat's folding range from the default table (nearest depth to `depth_bb`): when folded to (`raiser` None), or facing
+/// that seat's open. The table is 8-max; a ninth seat, U9, has the ranges of the seat next to it: it folds as U8 does, its open
+/// is met as U8's is, and U8 behind it folds as U7 does behind U8. Returns the range and the depth used.
+pub fn chart_fold(table: &str, depth_bb: f64, raiser: Option<&str>, seat: &str) -> Result<(Range, f64), String> {
+    if table != "8max" {
+        return Err(format!("no default folding table '{table}' (available: 8max)"));
+    }
+    let at = |s: &str| SEATS_9MAX.iter().position(|x| x.eq_ignore_ascii_case(s)).ok_or(format!("unknown seat '{s}' ({})", SEATS_9MAX.join(" ")));
+    let (seat, raiser) = (at(seat)?, raiser.map(at).transpose()?);
+    if raiser.is_some_and(|r| r >= seat) {
+        return Err(format!("{} does not act after {}'s open", SEATS_9MAX[seat], SEATS_9MAX[raiser.unwrap()]));
+    }
+    let key = match raiser {
+        None => format!("first {}", SEATS_9MAX[seat.max(1)]),
+        Some(0) => format!("vs U8 {}", SEATS_9MAX[seat.max(2)]),
+        Some(r) => format!("vs {} {}", SEATS_9MAX[r], SEATS_9MAX[seat]),
+    };
+    let depth = default_depths().into_iter().min_by(|a, b| (a - depth_bb).abs().total_cmp(&(b - depth_bb).abs())).ok_or("empty table")?;
     // Class names -> grid index.
     let mut by_name = HashMap::new();
     for r in 0..13 {
@@ -772,33 +797,21 @@ pub fn default_folded(table: &str, in_pot: &[&str], depth_bb: f64) -> Result<(Ve
         }
     }
     let mut order: Vec<usize> = vec![];
-    let mut rows: HashMap<String, Vec<f64>> = HashMap::new();
     let mut here = false;
     for line in TABLE_8MAX.lines() {
         if let Some(rest) = line.strip_prefix("order ") {
             order = rest.split_whitespace().map(|n| by_name.get(n).copied().ok_or(format!("bad class {n}"))).collect::<Result<_, _>>()?;
         } else if let Some(rest) = line.strip_prefix("depth ") {
             here = rest.split_whitespace().next().and_then(|d| d.parse::<f64>().ok()) == Some(depth);
-        } else if here && (line.starts_with("first ") || line.starts_with("vs ")) {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            let nkey = if parts[0] == "first" { 2 } else { 3 };
+        } else if let Some(rest) = line.strip_prefix(&key).filter(|r| here && r.starts_with(' ')) {
             let mut w = vec![0.0; 169];
-            for (k, x) in parts[nkey..].iter().enumerate() {
+            for (k, x) in rest.split_whitespace().enumerate() {
                 w[order[k]] = x.parse::<f64>().map_err(|_| format!("bad number in {line:.40}"))? / 1000.0;
             }
-            rows.insert(parts[..nkey].join(" "), w);
+            return Ok((range_from_classes(&w)?, depth));
         }
     }
-    let mut out = vec![];
-    for s in 0..8 {
-        if pot.contains(&s) {
-            continue;
-        }
-        let key = if s < opener { format!("first {}", SEATS_8MAX[s]) } else { format!("vs {} {}", SEATS_8MAX[opener], SEATS_8MAX[s]) };
-        let w = rows.get(&key).ok_or(format!("the {depth}bb table has no '{key}'"))?;
-        out.push((SEATS_8MAX[s].to_string(), range_from_classes(w)?));
-    }
-    Ok((out, depth))
+    Err(format!("the {depth}bb table has no '{key}'"))
 }
 
 /// HRC's bunching panel (a solved preflop line's effect on the deck).
@@ -808,6 +821,22 @@ pub mod panel;
 mod tests {
     use super::*;
     use crate::cards::parse_board;
+
+    /// One seat's row is the pot table's; a ninth seat reads its neighbour's.
+    #[test]
+    fn a_seats_fold_from_the_charts() {
+        for (range, seat) in default_folded("8max", &["HJ", "BB"], 23.0).unwrap().0.iter().map(|(s, r)| (r, s.as_str())) {
+            let raiser = (!matches!(seat, "U8" | "U7" | "LJ")).then_some("HJ");
+            let (r, d) = chart_fold("8max", 23.0, raiser, seat).unwrap();
+            assert_eq!((&r.0, d), (&range.0, 25.0), "{seat}");
+        }
+        let one = |raiser: Option<&str>, seat: &str| chart_fold("8max", 40.0, raiser, seat).unwrap().0 .0;
+        assert_eq!(one(None, "U9"), one(None, "U8"));
+        assert_eq!(one(Some("U9"), "U8"), one(Some("U8"), "U7"));
+        assert_eq!(one(Some("U9"), "BTN"), one(Some("U8"), "BTN"));
+        assert_ne!(one(Some("CO"), "BTN"), one(None, "BTN"));
+        assert!(chart_fold("8max", 40.0, Some("BTN"), "CO").is_err() && chart_fold("8max", 40.0, None, "U10").is_err());
+    }
 
     #[test]
     fn ranks_round_trip() {

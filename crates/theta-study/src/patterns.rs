@@ -628,7 +628,7 @@ fn flop_level(a: &Args) -> Result<Value, String> {
             })
             .collect::<Vec<_>>());
     }
-    for k in ["unsettled_flops", "run_device", "cancelled"] {
+    for k in ["bunching", "unsettled_flops", "run_device", "cancelled"] {
         if let Some(v) = rep.get(k).filter(|v| !v.is_null()) {
             out[k] = v.clone();
         }
@@ -953,6 +953,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         out["turn_class"] = json!(t);
         out["turn_line"] = json!(turn_line);
     }
+    out["bunching"] = crate::spots::bunching::used_by(&solve_spot);
     out["cancelled"] = json!(cancelled);
     out["next"] = json!(if river {
         "another flop_class, turn_class or line"
@@ -1009,6 +1010,9 @@ pub fn text(v: &Value) -> String {
                 .unwrap_or_default()
         ),
     };
+    if let Some(b) = crate::spots::bunching::used_text(&v["bunching"]) {
+        s.push_str(&format!("{b}\n"));
+    }
     let cell = |row: &Value, side: &str, ks: &[String]| -> String {
         ks.iter()
             .map(|k| {

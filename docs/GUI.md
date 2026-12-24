@@ -349,14 +349,14 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   with the old 0.5 becomes blank once; "Max iterations" likewise blank: 2000 on a flop, 1200 on a turn or river, a form
   saved with the old 1000 becomes blank once).
   **Bunching effect** (2026-12-24, `bunchingform.js`, data in `postflopform.js`): On (marginal) / Off / Separable / Exact (from the turn
-  on), for every payout model, and one line that says who folded and where that comes from ("Folded: U8 U7 LJ HJ CO SB. 8-max charts,
-  100bb"). *Who folded*: *Preflop line* (the folds of the line the spot was opened from), *8-max charts* (by the two positions, with the
-  stacks before the flop; they follow the positions), *3-bet charts* (without the seats behind the 3-bettor), *Preflop file* and *GTOW
-  file* (a line of a saved solve or tree); folded away: the players dealt in and how the deals are counted. A fresh form is BTN against
-  BB, so its folds are known. Where nothing says who folded (typed ranges, a file without it) Solve and the flop report ask for the two
-  positions first: *Solve with these folds* or *Solve without bunching*; the form never leaves bunching out by itself. Changing a
-  position to a seat that folded on the preflop line drops that line's folds. A pill beside the accuracy and on the Sims spot card names
-  what the solve used (Bunching, Bunching separable, No bunching). A file or pack spot opens with the setting it was solved with.
+  on), and one line that says who folded and where that comes from. *8-max charts* is the default: the players' positions go to the
+  solver as `seats`, which reads the folds from Theta's charts (U9 to BB, 2 to 9 players); the kind of pot, the players dealt in and the
+  stacks before the flop are read from the spot and can be set. Else the *Preflop line* the spot or a range came from ("From preflop…"
+  puts the player on their seat too), a *Preflop file* or a *GTOW file*. Where the positions are missing (a file that has none) or
+  impossible, Solve asks for them first: *Solve with these folds* or *Solve without bunching*; the form never leaves bunching out by
+  itself. Changing a position to a seat that folded on the line drops the line's folds. A pill beside the accuracy and on the Sims spot card names
+  what the solve used (Bunching, Bunching separable, No bunching), the folded seats, those left at random cards, or the reason. A file or
+  pack spot opens with the setting it was solved with. The 3-way page and Auto sizes use the same section and send the same.
   **Payout model** (2026-12-24, `payoutform.js` on `payouts.js`): Chip EV, ICM, Satellite, FGS, Continuation. ICM and satellites take
   the *other tables* too (their stacks typed, pasted, or generated from players left and the average): the whole field's ICM. Satellite:
   seats, what one is worth, bubble cash, or a target stack that wins a seat. Bounties: knockout, mystery (the average envelope),

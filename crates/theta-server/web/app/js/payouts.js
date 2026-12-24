@@ -74,7 +74,8 @@ export const tableSize = (f) => (bySeat(f) ? numbersIn(f.table).length : livePos
 /** The players dealt in, as far as who folded says it: the charts' table, the preflop line's folds and the two. */
 export function dealtIn(f) {
   const b = f.folded;
-  if (b?.default) return b.players || 8;
+  if (!b) return Number(f.dealt) || (isTournament(f) && tableSize(f) > livePositions(f).length ? tableSize(f) : 8);
+  if (b.default) return b.players || 8;
   return livePositions(f).length + (b?.folded?.length || 0);
 }
 

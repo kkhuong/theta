@@ -13,7 +13,7 @@ import { payoutSection } from './payoutform.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
 import { advancedSection, showArg } from './advanced.js';
 import { POSITIONS, isTournament, seatOf, numbersIn } from './payouts.js';
-import { bunchingLabel, movePositions } from './postflopform.js';
+import { bunchingLabel, movePositions, takeRange } from './postflopform.js';
 import { MULTIWAY_SETTINGS, GROUPS } from './multiwaysettings.js';
 import { usedList } from './usedsettings.js';
 import { payoutsText } from './usedmodel.js';
@@ -82,7 +82,7 @@ export function multiwayPage() {
         field(['Acts first', 'Second', 'Third', 'Fourth'][i], select(POSITIONS.map((x) => [x, x]), p.pos, (v) => { movePlayer(p, v); }, { label: `Position of player ${i + 1}` })),
         tournament ? null : field('Stack behind (bb)', num(p.stack, { min: 0, step: 0.5, label: `Stack of the ${p.pos}`, onInput: (v) => { p.stack = v; save(); } })),
         tournament ? field('Put in before (bb)', num(p.put, { min: 0, step: 0.5, label: `Put in before the flop by the ${p.pos}`, placeholder: fmt.num(Number(f.pot) / f.players.length, 2), title: 'For bounties and the next hands: the stack at the start of the hand. Blank: an equal share of the pot', onInput: (v) => { p.put = v ?? ''; save(); } })) : null),
-      rangeInput(p, 'range', p.pos, save)));
+      rangeInput(p, 'range', p.pos, save, (src) => { takeRange(f, p, src); redraw(); })));
     const count = select([[3, '3 players'], [4, '4 players (much slower)']], f.players.length, (v) => {
       if (Number(v) === 4 && f.players.length === 3) {
         const free = POSITIONS.find((x) => !f.live.includes(x) && seatOf(x, isTournament(f) ? numbersIn(f.table).length : 8, f.deadSb) >= 0);
@@ -150,7 +150,7 @@ export function multiwayPage() {
   }
   /** The tree's size: counted, nothing allocated; the payouts and folds do not change it. */
   function sizeOf(args) {
-    const { equity: _, bunching: __, table_stacks: ___, blinds: ____, ...a } = args;
+    const { equity: _, bunching: __, seats: _____, table_stacks: ___, blinds: ____, ...a } = args;
     return run('postflop_solve_multiway', { ...a, players: a.players.map(({ seat: s, invested: i, ...p }) => { void s; void i; return p; }), estimate_only: true });
   }
   const sizeText = (e) => `Tree ≈ ${mb(e.compressed ? e.memory_mb_compressed : e.memory_mb)}, up to about ${sec(e.est_seconds)}${e.fits_in_memory ? '' : `: more than the ${mb(e.memory_limit_mb)} allowed`}`;

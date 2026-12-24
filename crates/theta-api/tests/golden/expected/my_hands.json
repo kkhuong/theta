@@ -89,6 +89,7 @@
                   ],
                   "depth_bb": 40.0,
                   "method": "marginal",
+                  "raiser": "BTN",
                   "three_bettor": "SB"
                 },
                 "equity": {

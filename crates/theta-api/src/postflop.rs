@@ -57,13 +57,14 @@ pub(crate) fn multiway_schema() -> Value {
         "properties": {
             "board": {"type": "string", "description": "3 to 5 cards."},
             "pot": {"type": "number", "description": "Chips in the pot at the start."},
-            "players": {"type": "array", "items": {"type": "object"}, "description": "In postflop action order: {name, stack, range, bets?, invested?, seat?}."},
+            "players": {"type": "array", "items": {"type": "object"}, "description": "In postflop action order: {name, stack, range, bets?, invested?, seat?}. range: text, or {\"gtow\": {file, line, actor}} as postflop_solve's."},
             "bets": {"type": "object", "description": "{bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river."},
             "cap": {"type": "integer"}, "allin_threshold": {"type": "number"},
             "caps": {"type": "object", "description": "max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet."},
             "rake": {"type": "object", "description": "{fraction, cap}"},
             "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills rake and caps."},
-            "bunching": {"type": ["object", "string"], "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting; \"none\": off). Left out: none, and the answer's bunching says so (a multiway spot does not name the preflop line). Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU."},
+            "bunching": {"type": ["object", "string"], "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting; \"none\": off). Left out: on when every range comes from one saved GTO Wizard tree at the line that closes the betting, or when seats says who sat where; else none, and the answer's bunching says why. Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU."},
+            "seats": theta_study::spots::bunching::seats_schema(),
             "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
             "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
             "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it."},
@@ -200,6 +201,7 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     }
     a.as_object_mut().unwrap().remove("cash");
     let asked = a.as_object_mut().unwrap().remove("bunching");
+    a.as_object_mut().unwrap().remove("seats");
     let bunching = match &asked {
         Some(b) if crate::postflop_bunching::method(b)?.is_some() => Some(b.clone()),
         _ => None,

@@ -509,7 +509,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] Playing the no-bunching strategy still gives a perfect opponent something: 0.4-4.4 % of the pot per player on 35 flops (average 1.4 %; six folded players, chip EV, no ante after the flop).
 - [Theta] The cheap `marginal` method cuts that to 0.02 % on average and 0.07 % at worst, measured against the finer `separable` method, for about 1.1 times the time per iteration (`separable`: 4.8 times).
 
-**Verdict:** On by default (`marginal`) for 2-player postflop solves that know who folded: flops opened from a preflop line, My Hands, ranges read from one saved preflop line. Two typed ranges solve without it, and the answer says so. `none`, `separable` and `exact` stay as options.
+**Verdict:** On by default (`marginal`) for 2-player postflop solves that know who folded: flops opened from a preflop line, My Hands, ranges read from one saved preflop line, spots whose positions are given (the app's form, `seats` in the API). Two typed ranges alone solve without it, and the answer says so. `none`, `separable` and `exact` stay as options.
 
 **Our take (opinion):** The adjustments are too small to memorise, apart from c-betting ace-high boards slightly more after folds around; in a solver, the cheap method makes it nearly free to include.
 

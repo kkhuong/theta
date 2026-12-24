@@ -79,15 +79,27 @@ if (mode === '--replay') {
 for (const [name, [f, a]] of Object.entries(MODELS)) {
   const sent = M.requestOf(form(f));
   const { by_default: _, method: __, ...bunching } = typeof sent.bunching === 'object' ? sent.bunching : {};
-  eq(`${name}: sent`, { ...sent, bunching: typeof sent.bunching === 'object' ? bunching : sent.bunching }, a);
+  const { seats: where, ...rest } = sent;
+  eq(`${name}: seats`, [where.in_pot, where.players], [['BB', 'CO', 'BTN'], f.table ? 5 : undefined]);
+  eq(`${name}: sent`, { ...rest, bunching: typeof sent.bunching === 'object' ? bunching : sent.bunching }, a);
   const again = M.requestFields(sent);
   eq(`${name}: opened`, [again.note, M.requestOf(M.spotForm(null, again.fields))], [null, sent]);
 }
 // The order they act in after the flop, whatever order they were entered in; swapping positions keeps it.
 eq('order', M.settle(structuredClone({ ...M.DEFAULT_FORM, players: ['BTN', 'U7', 'SB', 'BB'].map((pos) => ({ pos, stack: 10, range: 'AA' })) })).live, ['SB', 'BB', 'U7', 'BTN']);
-eq('a fresh form knows the folds', M.freshForm().folded, { default: '8max', in_pot: ['CO', 'BTN', 'BB'], depth_bb: 25 });
 const P = await load('postflopform.js');
-eq('typed ranges: asked who folded, whatever the algorithm', ['dcfr', 'mccfr'].map((algorithm) => P.asksFolds(form({ bunching: 'auto', algorithm }))), [true, true]);
+eq('a fresh form knows the folds', [P.asksFolds(M.freshForm()), P.foldsText(M.freshForm()), P.foldArgs(M.freshForm()).seats.in_pot], [false, 'Folded: U8 U7 LJ HJ SB. 8-max charts, 25bb', ['BB', 'CO', 'BTN']]);
+// A range from a preflop solve brings its seat, and the line's folds once the line's players are the pot's.
+const taken = form({});
+const line3 = { live: ['CO', 'BTN', 'SB'], folds: { folded: [{ seat: 'BB', range: '72o' }] } };
+P.takeRange(taken, taken.players[0], { seat: 'SB', ...line3 });
+eq('from preflop: seat and folds', [taken.live, taken.folded], [['SB', 'CO', 'BTN'], line3.folds]);
+P.takeRange(taken, taken.players[1], { seat: 'BB', live: ['BB', 'BTN'], folds: null });
+eq('from preflop: another line', [taken.live, taken.folded], [['SB', 'BB', 'BTN'], null]);
+// A file without positions: the three are nobody's, so the page asks.
+const unnamed = M.requestFields({ board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p) => ({ name: 'X', stack: p.stack, range: p.range })), bets: RIVER });
+eq('a file without positions: asked', P.asksFolds(M.spotForm(null, unnamed.fields)), true);
+eq('typed ranges: asked who folded, whatever the algorithm', ['dcfr', 'mccfr'].map((algorithm) => P.asksFolds(form({ bunching: 'auto', algorithm, posGuess: true }))), [true, true]);
 refuses('one seat twice', () => M.requestOf(form({ players: [PLAYERS[0], PLAYERS[1], { ...PLAYERS[2], pos: 'CO' }] })), 'players', 'Two players are in the CO');
 refuses('levels', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['75', '50 | a'] } })), 'bets', 'without "|"');
 refuses('no size', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['x', ''] } })), 'bets', 'no size');

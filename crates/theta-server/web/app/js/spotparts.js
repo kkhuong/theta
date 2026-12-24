@@ -75,7 +75,7 @@ export function boardPicker(f, save) {
 
 /** A player's range: a small grid that opens the range editor, paste, and the ranges of the preflop solve on screen. `f[key]` holds
  *  the text; `label` names the player. */
-export function rangeInput(f, key, label, save) {
+export function rangeInput(f, key, label, save, onTake = null) {
   const mini = h('canvas', { width: 184, height: 184, 'aria-label': `${label} range, click to edit`, tabindex: 0 });
   const txt = h('div', { class: 'rin-text' });
   const info = h('div', { class: 'small' });
@@ -105,7 +105,8 @@ export function rangeInput(f, key, label, save) {
     if (pick == null) return;
     const sw = src[pick].weights; f[key] = comboRangeText(sw.length === 1326 ? Float64Array.from(sw) : expandClasses(sw), 'pio') || 'AA:0';
     save(); load();
-  }, { kind: 'sm', title: 'A player\'s range at the node you looked at in Preflop' });
+    onTake?.(src[pick]);
+  }, { kind: 'sm', title: 'A player\'s range at the node you looked at in Preflop, with the line\'s folded players' });
   const paste = button('Paste', async () => {
     const w = await importRange({ title: `${label} range: paste HRC, Pio or GTO Wizard text` });
     if (!w) return;

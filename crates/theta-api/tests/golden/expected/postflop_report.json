@@ -855,7 +855,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         },
         "flops_asked": 2,
         "run_device": {
@@ -885,7 +885,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (78%), Air (8%), Middle and weak pairs (7%).",
         "  IP's checks come mostly from Middle and weak pairs (63%), Overpair / top pair (13%), Air (13%).",
         "2 flops",
-        "  bunching: none, who folded before the flop is not known (only the ranges in the pot are)",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
         "  all            OOP: Check 4%, Bet 50% 96% | IP after check: Check 56%, Bet 50% 21%, All-in 22%",
         "  high A         OOP: Check 7%, Bet 50% 93% | IP after check: Check 40%, Bet 50% 22%, All-in 38%",
@@ -2754,7 +2754,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         },
         "flops_asked": 1,
         "run_device": {
@@ -2784,7 +2784,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (77%), Air (8%), Draws (8%).",
         "  IP's checks come mostly from Middle and weak pairs (90%), Air (9%), Overpair / top pair (1%).",
         "1 flops",
-        "  bunching: none, who folded before the flop is not known (only the ranges in the pot are)",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): As8s3d",
         "  all            OOP: Check 7%, Bet 50% 93% | IP after check: Check 40%, Bet 50% 22%, All-in 38%",
         "  high A         OOP: Check 7%, Bet 50% 93% | IP after check: Check 40%, Bet 50% 22%, All-in 38%",
@@ -3792,7 +3792,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         },
         "flops_asked": 2,
         "run_device": {
@@ -3822,7 +3822,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (81%), Middle and weak pairs (11%), Draws (4%).",
         "  IP's checks come mostly from Middle and weak pairs (40%), Overpair / top pair (38%), Air (12%).",
         "2 flops",
-        "  bunching: none, who folded before the flop is not known (only the ranges in the pot are)",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
         "  all            OOP: Check 19%, Bet 33% 62%, Bet 75% 18% | IP after check: Check 92%, Bet 33% 5%, Bet 75% 2%, All-in 1%",
         "  high A         OOP: Check 28%, Bet 33% 61%, Bet 75% 10% | IP after check: Check 85%, Bet 33% 10%, Bet 75% 3%, All-in 2%",
@@ -4389,7 +4389,7 @@
         ],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         },
         "flops_asked": 1,
         "run_device": {
@@ -4417,7 +4417,7 @@
         "  IP (after a check) bets b50 35% of the time (35% in all); checks 65% of the time.",
         "  IP's checks come mostly from Middle and weak pairs (49%), Overpair / top pair (20%), Overcards / high card (16%).",
         "1 flops",
-        "  bunching: none, who folded before the flop is not known (only the ranges in the pot are)",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c",
         "  all            OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
         "  high K         OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
@@ -4521,14 +4521,19 @@
             "ev_loss": 0.0
           }
         ],
-        "unseparable": 0
+        "unseparable": 0,
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        }
       },
       "text": [
         "best OOP flop size over 1 flops:",
         "    100%: best on 100.0% of flops",
         "  always 33.0%: loses 0.084 a hand",
         "  always 100.0%: loses 0.000 a hand",
-        "  0 of 1 flops: two or more sizes within the solves' accuracy (the tie band)"
+        "  0 of 1 flops: two or more sizes within the solves' accuracy (the tie band)",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
       ]
     },
     {
@@ -4586,14 +4591,19 @@
             "ev_loss": 0.001
           }
         ],
-        "unseparable": 1
+        "unseparable": 1,
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        }
       },
       "text": [
         "best IP flop size over 1 flops:",
         "     75%: best on 100.0% of flops",
         "  always 50.0%: loses 0.001 a hand",
         "  always 100.0%: loses 0.001 a hand",
-        "  1 of 1 flops: two or more sizes within the solves' accuracy (the tie band)"
+        "  1 of 1 flops: two or more sizes within the solves' accuracy (the tie band)",
+        "  bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
       ]
     }
   ]
