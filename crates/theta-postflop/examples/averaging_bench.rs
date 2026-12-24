@@ -9,6 +9,8 @@
 //!   against bluff catchers.
 //! - `flops FROM TO`: random flops with single-raised, 3-bet, 4-bet, polar and random narrow ranges, one to three bet sizes.
 //!   `starts`: head starts (`warm::carry`) after stack, pot and bet-size edits on rivers and turns.
+//! - `wide flop|turn FROM TO`: spots drawn over every texture, eight pairs of ranges, 0.5 to 15 pots behind, five menus (donk bets, raises),
+//!   and on about half of them one of: rake, ICM, bounties, a nodelock, bunching, 16-bit storage. The last column is the seconds an iteration took.
 //! - `three [FILTER]`: the 3-way CPU engine (the largest best-response gain, % of the pot).
 //! - `time SPOTS REPEATS TARGET`: seconds to the target (SPOTS: KIND:BOARD, `timed`) in rotated order (iterating only, checks apart), f32 and 16-bit;
 //!   `dcfr-general` / `dcfr-g4-general` are the same weights through the general kernel.
@@ -464,6 +466,114 @@ fn starts() {
     }
 }
 
+/// A spot of `wide` (module docs). Every named flop is as likely; the turn card is random.
+fn drawn(turn: bool, seed: u64) -> (String, Game, f64) {
+    let mut r = Rng(seed.wrapping_mul(if turn { 0x9FB2_1C65_1E98_DF25 } else { 0xC2B2_AE3D_27D4_EB4F }));
+    let textures: [(&str, [&str; 4]); 10] = [
+        ("dry high", ["Kh7d2c", "Qh7d2c", "Kd8s3h", "Jh6d2c"]),
+        ("ace high", ["Ah7d2c", "Ad9s4h", "AhTd5c", "Ac5d3h"]),
+        ("broadway", ["KhQdTc", "QhJdTc", "AhKdJc", "KsJhTd"]),
+        ("nine high", ["9h6d2c", "9h8d3c", "9d7s4h", "9c5d3h"]),
+        ("low connected", ["7h6d5c", "6h5d4c", "8h7d5c", "5h4d3c"]),
+        ("two tone", ["Ks8s3d", "QhJh6c", "9s7s2h", "Ad6d4s"]),
+        ("wet two tone", ["JsTs8d", "9h8h7c", "QsTs9h", "7d6d4c"]),
+        ("monotone", ["Kh8h3h", "Js9s5s", "Ad7d4d", "8c6c5c"]),
+        ("paired", ["KhKd6c", "8h8d3c", "QsJdJc", "5h5dAc"]),
+        ("trips", ["7h7d7c", "KhKdKc", "3h3d3c", "JhJdJs"]),
+    ];
+    let (texture, boards) = &textures[r.below(10)];
+    let mut board = boards[r.below(4)].to_string();
+    if turn {
+        let dealt = parse_board(&board).unwrap();
+        let deck: Vec<u8> = (0..52).filter(|c| !dealt.contains(c)).collect();
+        board += &theta_postflop::cards::card_str(deck[r.below(49)]);
+    }
+    let styles: [(&str, &str, &str); 8] = [
+        ("wide v wide", BB_DEF, BTN_OPEN),
+        ("wide v narrow", BB_DEF, "88+,A9s+,KTs+,QTs+,JTs,ATo+,KJo+"),
+        ("narrow", "99-22,AJs-A8s,KTs-K9s,QTs,JTs,T9s,98s,87s,76s", "TT+,AJs+,KQs,AQo+,QJs,A5s"),
+        ("capped v wide", "TT-55,ATs-A6s,KTs-K8s,QTs-Q9s,J9s,T9s,98s,87s,AJo-ATo,KQo", "22+,A2s+,K9s+,QTs+,JTs,T9s,98s,ATo+,KQo"),
+        ("3bet pot", "TT+,AQs+,AKo,A5s-A2s,K9s,K5s,76s,65s,T8s", "JJ-66,AJs-A9s,KQs-KTs,QJs,JTs,T9s,98s,AQo"),
+        ("4bet pot", "QQ+,AKs,AKo,A5s,A4s,KQs", "KK-TT,AKs,AQs,AKo,KQs"),
+        ("polar v condensed", "AA,KK,AKs,54s,43s,86s,J7s,Q6s,T2s", "JJ-88,AJs,ATs,KJs,QJs"),
+        ("condensed v polar", "JJ-77,AJs,ATs,KJs,QTs", "AA,KK,QQ,AKs,A3s,A2s,64s,53s,97s,J5s"),
+    ];
+    let (style, oop, ip) = styles[r.below(8)];
+    let spr = [0.5, 1.0, 2.0, 4.0, 8.0, 15.0][r.below(6)];
+    let wide = style.contains("wide");
+    // Bets, raises, cap, OOP's donk bets. Wide or deep flops take the small menus: a spot stays in a minute or two.
+    let menus: [(&str, &[f64], &[f64], u32, Option<f64>); 5] = [
+        ("75", &[75.0], &[], 2, None),
+        ("33 75", &[33.0, 75.0], &[], 2, None),
+        ("50, donk 33", &[50.0], &[], 2, Some(33.0)),
+        ("50, raise 60", &[50.0], &[60.0], 3, None),
+        ("33 75 150, raise 60", &[33.0, 75.0, 150.0], &[60.0], 2, None),
+    ];
+    let menu = &menus[if turn { r.below(5) } else if wide || spr > 4.0 { [0, 0, 2][r.below(3)] } else { r.below(5) }];
+    let mut cfg = config(&board, 1000.0, 1000.0 * spr, menu.1, menu.2, menu.3);
+    for street in &mut cfg.sizes[0] {
+        street.donk = Some(menu.4.into_iter().collect());
+    }
+    let twist = ["", "", "", "", "", "rake", "icm", "bounty", "nodelock", "bunching", "16bit", "nodelock"][r.below(12)];
+    let mut g = build(&cfg, [oop, ip], true, twist == "16bit");
+    let mut scale = 1000.0;
+    let s = 1000.0 * spr;
+    match twist {
+        "rake" => (g.rake_fraction, g.rake_cap) = (0.05, 60.0),
+        "icm" => {
+            let (others, prizes) = ([0.7 * s + 300.0, 2.0 * s + 900.0], [50.0, 30.0, 20.0]);
+            let start = [s, 1.4 * s + 200.0];
+            g.set_icm(start, &others, &prizes).unwrap();
+            let worth = |x: f64| theta_postflop::payoff::icm_equity(&[x, start[1], others[0], others[1]], &prizes)[0];
+            scale = worth(s + 1000.0) - worth(s);
+        }
+        // A bounty worth a third of a stack for the player who takes the other's last chip.
+        "bounty" => g.set_utility([s; 2], move |p, end| end[p] + if end[1 - p] < 1e-6 { s / 3.0 } else { 0.0 }).unwrap(),
+        "nodelock" => {
+            // Half of OOP's hands check for good, or all of them.
+            let n = g.t.hands[0].len();
+            let (_, st) = g.strategy_at("r:0").unwrap();
+            let row: Vec<f32> = (0..st.len()).map(|i| if i < n { 1.0 } else { 0.0 }).collect();
+            let all = r.unit() < 0.5;
+            let mask: Vec<bool> = (0..n).map(|h| all || h % 2 == 0).collect();
+            g.lock_strategy("r:0", &row, Some(&mask)).unwrap();
+        }
+        "bunching" => {
+            let (folded, _) = default_folded("8max", &["BTN", "BB"], 20.0).unwrap();
+            let folded: Vec<Range> = folded.into_iter().map(|(_, r)| r).collect();
+            g.set_bunching(&Bunching::build(&folded, &cfg.board[..3], BunchingMethod::Separable, Counting::Sampled(200_000)).unwrap()).unwrap();
+        }
+        _ => {}
+    }
+    (format!("{seed}:{board}\t{texture}\t{style}\t{spr}\t{}\t{}", menu.0, if twist.is_empty() { "plain" } else { twist }), g, scale)
+}
+
+fn wide(turn: bool, from: u64, to: u64) {
+    println!("spot\ttexture\tranges\tspr\tmenu\ttwist\tweight\t{}\tsecs_per_it", TARGETS[..6].iter().map(|t| format!("it_{t}")).collect::<Vec<_>>().join("\t"));
+    for seed in from..to {
+        for v in VARIANTS {
+            let (text, mut g, scale) = drawn(turn, seed);
+            g.set_kernel_options(opts(v));
+            let (mut hit, mut done, mut secs) = ([0u32; 6], 0, 0.0);
+            // To 0.05 %, and 0.02 % where an iteration takes under 2 ms; 0: not reached.
+            while hit[4] == 0 && done < 1500 || hit[5] == 0 && done < 1500 && secs < 0.002 * done as f64 {
+                let n = gap(done);
+                let t = Instant::now();
+                (0..n).for_each(|_| g.iterate());
+                secs += t.elapsed().as_secs_f64();
+                done += n;
+                let e = pct(&g, scale);
+                for (h, t) in hit.iter_mut().zip(TARGETS) {
+                    if *h == 0 && e <= t {
+                        *h = done;
+                    }
+                }
+            }
+            println!("{text}\t{}\t{}\t{:.6}", v.name(), hit.map(|h| h.to_string()).join("\t"), secs / done as f64);
+        }
+    }
+}
+
 fn three(filter: &str) {
     for class in ["river", "river_growing", "river_big", "turn_mid", "flop"].into_iter().filter(|c| c.contains(filter)) {
         for a in [Algorithm::Dcfr, Algorithm::DcfrG3, Algorithm::DcfrG4] {
@@ -563,6 +673,7 @@ fn main() {
             header("spot");
             fuzz(arg(1).unwrap().parse().unwrap(), arg(2).unwrap().parse().unwrap(), flop);
         }
+        Some("wide") => wide(arg(1) == Some("turn"), arg(2).unwrap().parse().unwrap(), arg(3).unwrap().parse().unwrap()),
         Some("starts") => starts(),
         Some("three") => {
             header("class");
@@ -572,6 +683,6 @@ fn main() {
             println!("spot\tstorage\tweight\trepeat\tplace\ttarget\titerations\tseconds\tcheck_seconds");
             time(arg(1).unwrap(), arg(2).unwrap().parse().unwrap(), arg(3).unwrap().parse().unwrap());
         }
-        _ => panic!("cases | fuzz | polar | flops | starts | three | time (see the file's header)"),
+        _ => panic!("cases | fuzz | polar | flops | wide | starts | three | time (see the file's header)"),
     }
 }
