@@ -51,15 +51,23 @@ fn totals(cfg: &TreeConfig, s: &S, p: usize) -> Vec<i64> {
     let min_to = (high + s.step.max(UNIT)).min(all_in);
     let share = |pct: f64, of: i64| (pct / 100.0 * of as f64).round() as i64;
     let wanted: Vec<i64> = if facing == 0 {
-        menu.bet.iter().map(|&x| s.street[p] + share(x, pot)).collect()
+        menu.bet
+            .iter()
+            .map(|&x| s.street[p] + share(x, pot))
+            .collect()
     } else {
-        menu.raise.iter().map(|&x| high + share(x, pot + facing)).collect()
+        menu.raise
+            .iter()
+            .map(|&x| high + share(x, pot + facing))
+            .collect()
     };
     let grid = cfg.round_to.max(1);
     let mut out: Vec<i64> = wanted
         .into_iter()
         .map(|w| {
-            let t = ((w + grid / 2).div_euclid(grid) * grid).max(min_to).min(top);
+            let t = ((w + grid / 2).div_euclid(grid) * grid)
+                .max(min_to)
+                .min(top);
             let rest = (all_in - t) as f64;
             let pot_after = (pot + t - s.street[p]) as f64;
             if rest < cfg.allin_threshold * pot_after {
@@ -150,7 +158,11 @@ fn deal(cfg: &TreeConfig, rg: &RefGame3, ni: usize, s: S, line: &str) -> Result<
         return Err(format!("line '{line}': a card should come"));
     };
     if cards.len() != 52 - s.cards {
-        return Err(format!("line '{line}': {} cards can come, expected {}", cards.len(), 52 - s.cards));
+        return Err(format!(
+            "line '{line}': {} cards can come, expected {}",
+            cards.len(),
+            52 - s.cards
+        ));
     }
     for &(c, k) in cards {
         let mut t = s.clone();
@@ -159,7 +171,13 @@ fn deal(cfg: &TreeConfig, rg: &RefGame3, ni: usize, s: S, line: &str) -> Result<
             *x = 0;
         }
         t.cards += 1;
-        street(cfg, rg, k, t, &format!("{line}-/{}", crate::cards::card_str(c)))?;
+        street(
+            cfg,
+            rg,
+            k,
+            t,
+            &format!("{line}-/{}", crate::cards::card_str(c)),
+        )?;
     }
     Ok(())
 }
@@ -180,7 +198,14 @@ fn street(cfg: &TreeConfig, rg: &RefGame3, ni: usize, mut s: S, line: &str) -> R
     act(cfg, rg, ni, s, first, line)
 }
 
-fn act(cfg: &TreeConfig, rg: &RefGame3, ni: usize, s: S, p: usize, line: &str) -> Result<(), String> {
+fn act(
+    cfg: &TreeConfig,
+    rg: &RefGame3,
+    ni: usize,
+    s: S,
+    p: usize,
+    line: &str,
+) -> Result<(), String> {
     let n = cfg.stacks.len();
     let RNode3::Act { player, kids, .. } = &rg.nodes[ni] else {
         return Err(format!("line '{line}': player {p} should act"));

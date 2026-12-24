@@ -18,7 +18,10 @@ use crate::multiway::solver::Algorithm;
 const LOOSE: f64 = 2.0;
 
 fn seeds() -> u64 {
-    std::env::var("THETA_FUZZ_SEEDS").ok().and_then(|v| v.parse().ok()).unwrap_or(40)
+    std::env::var("THETA_FUZZ_SEEDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(40)
 }
 
 fn finish(name: &str, t: &Tally, bad: &[String]) {
@@ -28,7 +31,12 @@ fn finish(name: &str, t: &Tally, bad: &[String]) {
     for (k, v) in &t.worst {
         eprintln!("  worst {k}: {:.3} of its bar (seed {})", v.0, v.1);
     }
-    assert!(bad.is_empty(), "{name}: {} mismatches\n{}", bad.len(), bad.join("\n\n"));
+    assert!(
+        bad.is_empty(),
+        "{name}: {} mismatches\n{}",
+        bad.len(),
+        bad.join("\n\n")
+    );
 }
 
 /// The spot as the GPU kernels take it: DCFR with sums (f32 or 16-bit rows), or DCFR+ for the last iterate.
@@ -40,7 +48,11 @@ fn gpu_spec(seed: u64) -> Spec2 {
         Storage::Compact(_) | Storage::CompactAvg => Storage::LowMemory,
         x => x,
     };
-    s.variant = if s.storage == Storage::LowMemory { CfrVariant::DcfrPlus } else { CfrVariant::Dcfr };
+    s.variant = if s.storage == Storage::LowMemory {
+        CfrVariant::DcfrPlus
+    } else {
+        CfrVariant::Dcfr
+    };
     for l in s.locks.iter_mut() {
         // Before the first iteration, or once in the middle (the GPU solve starts again from the rows it wrote).
         l.at = if l.at == 0 { 0 } else { 2 };
@@ -62,17 +74,27 @@ fn random_spots_on_every_gpu_kernel() {
                 continue;
             }
             let mut r = Report::new(seed);
-            let Ok(mut g) = spec.game(spec.iso) else { continue };
+            let Ok(mut g) = spec.game(spec.iso) else {
+                continue;
+            };
             let brute = spec.brute();
             let paths: Vec<String> = {
                 let rg = spec.reference(&g, brute.clone()).unwrap();
                 if !(rg.pair_weight() > 0.0) {
                     continue;
                 }
-                let acts = rg.nodes.iter().zip(&rg.paths).filter(|(n, _)| matches!(n, RNode::Act { .. }));
+                let acts = rg
+                    .nodes
+                    .iter()
+                    .zip(&rg.paths)
+                    .filter(|(n, _)| matches!(n, RNode::Act { .. }));
                 acts.map(|x| x.1.clone()).collect()
             };
-            let variant = if spec.variant == CfrVariant::DcfrPlus { Variant::DcfrPlus } else { Variant::Dcfr };
+            let variant = if spec.variant == CfrVariant::DcfrPlus {
+                Variant::DcfrPlus
+            } else {
+                Variant::Dcfr
+            };
             let mut refused = None;
             for part in [0u32, 2] {
                 spec.apply_locks(&mut g, &paths, part, &mut r);
@@ -94,7 +116,12 @@ fn random_spots_on_every_gpu_kernel() {
                 }
             }
             if let Some(e) = refused {
-                let e = e.split(|c| c == '(' || c == ':').next().unwrap_or("").trim().to_string();
+                let e = e
+                    .split(|c| c == '(' || c == ':')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
                 t.count(format!("{name} refused: {e}"));
                 continue;
             }
@@ -103,10 +130,22 @@ fn random_spots_on_every_gpu_kernel() {
                 let rg = spec.reference(&g, brute.clone()).unwrap();
                 spot2::judge(&spec, &g, &rg, &mut r, &mut gen::rng(seed, 77));
             }
-            t.count(format!("{name}: spots {:?}{}", spec.storage, if spec.locks.is_empty() { "" } else { " with nodelocks" }));
+            t.count(format!(
+                "{name}: spots {:?}{}",
+                spec.storage,
+                if spec.locks.is_empty() {
+                    ""
+                } else {
+                    " with nodelocks"
+                }
+            ));
             t.merge(&r.tally);
             if !r.bad.is_empty() {
-                bad.push(format!("{name}, {}\n  {}", spec.text(), r.bad[..r.bad.len().min(3)].join("\n  ")));
+                bad.push(format!(
+                    "{name}, {}\n  {}",
+                    spec.text(),
+                    r.bad[..r.bad.len().min(3)].join("\n  ")
+                ));
             }
         }
     }
@@ -123,7 +162,11 @@ fn solvers3() -> Vec<(String, f64, Run3)> {
     let mut v: Vec<(String, f64, Run3)> = vec![];
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     if crate::gpu::GpuSolver::available() {
-        v.push(("metal 3-way".into(), LOOSE, Box::new(|g, n| crate::gpu_multiway::solve_to(g, g.iterations + n))));
+        v.push((
+            "metal 3-way".into(),
+            LOOSE,
+            Box::new(|g, n| crate::gpu_multiway::solve_to(g, g.iterations + n)),
+        ));
     }
     #[cfg(feature = "gpu-cubecl")]
     for (rt, c) in crate::gpu_multiway_cubecl::test_clients() {
@@ -133,7 +176,8 @@ fn solvers3() -> Vec<(String, f64, Run3)> {
             name,
             if df { LOOSE } else { 500.0 * LOOSE },
             Box::new(move |g, n| {
-                let mut s = crate::gpu_multiway_cubecl::GpuMultiwayCubecl::with_options(c.clone(), g, df)?;
+                let mut s =
+                    crate::gpu_multiway_cubecl::GpuMultiwayCubecl::with_options(c.clone(), g, df)?;
                 s.iterate(n)?;
                 s.write_back(g)
             }),
@@ -152,7 +196,8 @@ fn random_3way_spots_on_every_gpu_solver() {
             let mut spec = Spec3::random(seed);
             spec.extra = Extra3::None;
             spec.kind = Kind::Fast;
-            (spec.prizes, spec.out, spec.folded, spec.last_iterate) = (None, (vec![], vec![]), None, false);
+            (spec.prizes, spec.out, spec.folded, spec.last_iterate) =
+                (None, (vec![], vec![]), None, false);
             if spot3::step_variant(spec.algorithm).is_none() {
                 spec.algorithm = Algorithm::Dcfr;
             }
@@ -161,9 +206,17 @@ fn random_3way_spots_on_every_gpu_solver() {
             }
             let mut r = Report::new(seed);
             let mut g = spec.game().unwrap();
-            let (rg, _) = spec.reference(&g, None).unwrap();
+            let (mut rg, _) = spec.reference(&g, None).unwrap();
             if !rg.nodes.iter().any(|n| matches!(n, RNode3::Act { .. })) {
                 continue;
+            }
+            // The 3-way GPU kernels take nodelocks since `theta-3way-nodelocks` (they refused them before).
+            if spot3::BEST_RESPONSE_HONOURS_LOCKS && !rg.lines.iter().any(Option::is_none) {
+                for l in spec.locks.iter_mut() {
+                    (l.at, l.until) = (0, None);
+                }
+                spec.apply_locks(&mut g, &spot3::decisions(&rg), 0, &mut r);
+                rg = spec.reference(&g, None).unwrap().0;
             }
             let variant = spot3::step_variant(spec.algorithm).unwrap();
             let mut refused = None;
@@ -189,10 +242,17 @@ fn random_3way_spots_on_every_gpu_solver() {
                     spot3::judge(&spec, &g, &rg, &prof, &mut r);
                 }
             }
-            t.count(format!("{name}: spots{}", if spec.packed { " 16-bit" } else { "" }));
+            t.count(format!(
+                "{name}: spots{}",
+                if spec.packed { " 16-bit" } else { "" }
+            ));
             t.merge(&r.tally);
             if !r.bad.is_empty() {
-                bad.push(format!("{name}, {}\n  {}", spec.text(), r.bad[..r.bad.len().min(3)].join("\n  ")));
+                bad.push(format!(
+                    "{name}, {}\n  {}",
+                    spec.text(),
+                    r.bad[..r.bad.len().min(3)].join("\n  ")
+                ));
             }
         }
     }

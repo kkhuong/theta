@@ -612,7 +612,7 @@ fn walk_k(
                 }
                 if let (Some(a), Some(old), Some(p)) = (acc.as_deref_mut(), old.as_deref(), pred.as_deref()) {
                     let m_old = &p[act * n..(act + 1) * n];
-                    for h in (0..n).filter(|&h| !out[h].is_nan() && !held.contains(&(act * n + h))) {
+                    for h in (0..n).filter(|&h| !out[h].is_nan() && held.binary_search(&(act * n + h)).is_err()) {
                         let dr = (crow[h] - out[h]) - m_old[h];
                         let dq = rrow[h] - old[h];
                         a[h] += dr * dr;
@@ -621,7 +621,7 @@ fn walk_k(
                 }
                 if let Some(p) = pred.as_deref_mut() {
                     for (h, ((m, &c), &v)) in p[act * n..(act + 1) * n].iter_mut().zip(crow).zip(out.iter()).enumerate() {
-                        if !v.is_nan() && !held.contains(&(act * n + h)) {
+                        if !v.is_nan() && held.binary_search(&(act * n + h)).is_err() {
                             *m = c - v;
                         }
                     }

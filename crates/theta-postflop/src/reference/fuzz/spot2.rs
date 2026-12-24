@@ -328,11 +328,7 @@ impl Spec2 {
                         until: r
                             .chance(0.2)
                             .then(|| at + 1 + r.below(iterations as usize) as u32),
-                        node: if r.chance(0.4) {
-                            0
-                        } else {
-                            r.below(1 << 20)
-                        },
+                        node: if r.chance(0.4) { 0 } else { r.below(1 << 20) },
                         kind: *r.pick(&[
                             LockKind::First,
                             LockKind::Last,
@@ -549,6 +545,29 @@ impl Spec2 {
             Box::new(move |b, h, k| f.weight(method.unwrap(), b, &[h, k]))
         });
         RefGame::from_game_with(g, utility, weight)
+    }
+
+    /// Solved by the engine's f64 walk (`iterate_reference`) instead: one in three of the spots it plays (DCFR on f32 rows, chips,
+    /// folds raked, no nodelock, no bunching: its documented limits).
+    fn f64_walk(&self) -> bool {
+        self.seed % 3 == 0
+            && self.storage == Storage::F32
+            && self.variant == CfrVariant::Dcfr
+            && matches!(self.money, Money::Chips)
+            && self.rake.is_none_or(|k| k.2)
+            && self.folded.is_none()
+            && self.locks.is_empty()
+            && !self.prune
+            && !self.fast_iso
+    }
+
+    /// One iteration of the spot's walk.
+    fn iterate(&self, g: &mut Game) {
+        if self.f64_walk() {
+            g.iterate_reference()
+        } else {
+            g.iterate()
+        }
     }
 
     pub(super) fn brute(&self) -> Option<Rc<Folded>> {
@@ -810,8 +829,14 @@ pub(super) fn step(
         .paths
         .iter()
         .map(|p| {
-            let dealt = p.split(':').skip(2).filter(|t| crate::cards::parse_card(t).is_some()).count();
-            (0..dealt).map(|i| rg.deck_after(rg.board.len() + i)).product()
+            let dealt = p
+                .split(':')
+                .skip(2)
+                .filter(|t| crate::cards::parse_card(t).is_some())
+                .count();
+            (0..dealt)
+                .map(|i| rg.deck_after(rg.board.len() + i))
+                .product()
         })
         .collect();
     let scaled = |v: &Vec<f64>, i: usize| -> Vec<f64> { v.iter().map(|x| x / deal[i]).collect() };
@@ -931,11 +956,17 @@ fn twins_apart(g: &Game, rg: &RefGame, prof: &Profile) -> f64 {
         let RNode::Act { player, kids, .. } = n else {
             continue;
         };
-        let dealt: Vec<u8> = rg.paths[i].split(':').skip(2).filter_map(crate::cards::parse_card).collect();
+        let dealt: Vec<u8> = rg.paths[i]
+            .split(':')
+            .skip(2)
+            .filter_map(crate::cards::parse_card)
+            .collect();
         let live = crate::tree::live_pairs(&dealt, &g.t.sym);
         let nh = rg.hands[*player].len();
         for k in (0..6).filter(|&k| live[k]) {
-            let q = g.t.suit_perm[*player][k].as_ref().expect("a symmetric range");
+            let q = g.t.suit_perm[*player][k]
+                .as_ref()
+                .expect("a symmetric range");
             for x in 0..kids.len() * nh {
                 let h = x % nh;
                 worst = worst.max((prof.0[i][x] - prof.0[i][x - h + q[h] as usize]).abs());
@@ -946,7 +977,13 @@ fn twins_apart(g: &Game, rg: &RefGame, prof: &Profile) -> f64 {
 }
 
 /// The engine's readings of the strategies it holds against the reference's.
-pub(super) fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &mut Rng) -> Option<Profile> {
+pub(super) fn judge(
+    spec: &Spec2,
+    g: &Game,
+    rg: &RefGame,
+    r: &mut Report,
+    rnd: &mut Rng,
+) -> Option<Profile> {
     let prof = profile(g, rg, r)?;
     let unit = scale(spec);
     // Card removal is by subtraction in f32: where nearly every pair of hands collides, what is left of the weights is a
@@ -956,8 +993,16 @@ pub(super) fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &
     // A reduced tree's readers value a left-out card as its twin with the suits swapped, which takes suit twins to have
     // come there alike. Rounding (8-bit and 16-bit rows round by a dither that differs from hand to hand) leaves twins a
     // little apart, and the reading is off by as much (seed 11208: 8-bit rivers, twins 3e-4 apart, 5e-5 of the pot).
-    let apart = if g.is_isomorphic() { twins_apart(g, rg, &prof) } else { 0.0 };
-    r.tally.worst(&format!("suit twins apart, {:?} (frequency)", spec.storage), apart, spec.seed);
+    let apart = if g.is_isomorphic() {
+        twins_apart(g, rg, &prof)
+    } else {
+        0.0
+    };
+    r.tally.worst(
+        &format!("suit twins apart, {:?} (frequency)", spec.storage),
+        apart,
+        spec.seed,
+    );
     let bar = unit * (5e-7 + 1e-7 * all / rg.pair_weight() + apart);
     let (x, br) = exploitability(rg, &prof);
     let e = ev(rg, &prof);
@@ -967,18 +1012,30 @@ pub(super) fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &
         format!("reference {x:.6}, engine {xf:.6}")
     });
     for p in 0..2 {
-        r.bar("best response (f32 reader)", (br[p] - brf[p]).abs(), bar, || {
-            format!("player {p}: reference {:.6}, engine {:.6}", br[p], brf[p])
-        });
+        r.bar(
+            "best response (f32 reader)",
+            (br[p] - brf[p]).abs(),
+            bar,
+            || format!("player {p}: reference {:.6}, engine {:.6}", br[p], brf[p]),
+        );
         r.bar("EV (f32 reader)", (e[p] - ef[p]).abs(), bar, || {
             format!("player {p}: reference {:.6}, engine {:.6}", e[p], ef[p])
         });
     }
     let gaps = g.exploitability_per_player();
     for p in 0..2 {
-        r.bar("gain per player", (br[p] - e[p] - gaps[p]).abs(), bar, || {
-            format!("player {p}: reference {:.6}, engine {:.6}", br[p] - e[p], gaps[p])
-        });
+        r.bar(
+            "gain per player",
+            (br[p] - e[p] - gaps[p]).abs(),
+            bar,
+            || {
+                format!(
+                    "player {p}: reference {:.6}, engine {:.6}",
+                    br[p] - e[p],
+                    gaps[p]
+                )
+            },
+        );
     }
     // The f64 readers: chips only, and folds raked always (documented on `Game::payoff`, `Game::rake_folds`).
     let f64_reads = matches!(spec.money, Money::Chips) && spec.rake.is_none_or(|k| k.2);
@@ -989,9 +1046,12 @@ pub(super) fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &
             format!("reference {x:.6}, engine {xe:.6}")
         });
         for p in 0..2 {
-            r.bar("best response (f64 reader)", (br[p] - bre[p]).abs(), bar, || {
-                format!("player {p}: reference {:.6}, engine {:.6}", br[p], bre[p])
-            });
+            r.bar(
+                "best response (f64 reader)",
+                (br[p] - bre[p]).abs(),
+                bar,
+                || format!("player {p}: reference {:.6}, engine {:.6}", br[p], bre[p]),
+            );
             r.bar("EV (f64 reader)", (e[p] - ee[p]).abs(), bar, || {
                 format!("player {p}: reference {:.6}, engine {:.6}", e[p], ee[p])
             });
@@ -999,11 +1059,17 @@ pub(super) fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &
     }
     if matches!(spec.money, Money::Chips)
         && spec.rake.is_none()
-        && spec.folded.as_ref().is_none_or(|f| f.1 == Method::Exact && f.0.len() <= f.2)
+        && spec
+            .folded
+            .as_ref()
+            .is_none_or(|f| f.1 == Method::Exact && f.0.len() <= f.2)
     {
-        r.bar("money conserved", (ef[0] + ef[1] - spec.cfg.pot).abs(), 2.0 * bar, || {
-            format!("EVs {ef:?} do not sum to the pot {}", spec.cfg.pot)
-        });
+        r.bar(
+            "money conserved",
+            (ef[0] + ef[1] - spec.cfg.pot).abs(),
+            2.0 * bar,
+            || format!("EVs {ef:?} do not sum to the pot {}", spec.cfg.pot),
+        );
     }
     // Per hand, at the root and at a few decisions, for both players, playing on and responding best.
     let acts: Vec<usize> = (0..rg.nodes.len())
@@ -1044,7 +1110,10 @@ pub(super) fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &
                     if !ev[h].is_finite() {
                         r.fail(
                             "node EV",
-                            format!("{} player {p} hand {:?}: {}", rg.paths[ni], rg.hands[p][h], ev[h]),
+                            format!(
+                                "{} player {p} hand {:?}: {}",
+                                rg.paths[ni], rg.hands[p][h], ev[h]
+                            ),
                         );
                         return None;
                     }
@@ -1065,13 +1134,18 @@ pub(super) fn judge(spec: &Spec2, g: &Game, rg: &RefGame, r: &mut Report, rnd: &
                     );
                     if ni == 0 && !best {
                         let he = g.hand_evs_fast(p)[h];
-                        r.bar("hand EV", (v[h] - he * w[h]).abs(), (5e-7 + apart) * unit * all, || {
-                            format!(
-                                "player {p} hand {:?}: reference {:.6}, engine {he:.6}",
-                                rg.hands[p][h],
-                                v[h] / w[h]
-                            )
-                        });
+                        r.bar(
+                            "hand EV",
+                            (v[h] - he * w[h]).abs(),
+                            (5e-7 + apart) * unit * all,
+                            || {
+                                format!(
+                                    "player {p} hand {:?}: reference {:.6}, engine {he:.6}",
+                                    rg.hands[p][h],
+                                    v[h] / w[h]
+                                )
+                            },
+                        );
                     }
                 }
             }
@@ -1093,7 +1167,7 @@ fn step_variant(v: CfrVariant) -> Option<Variant> {
 fn replay(spec: &Spec2, g: &mut Game, paths: &[String], r: &mut Report) {
     for it in 0..spec.iterations {
         spec.apply_locks(g, paths, it, r);
-        g.iterate();
+        spec.iterate(g);
     }
 }
 
@@ -1121,7 +1195,10 @@ pub fn check(seed: u64) -> Report {
 
 pub fn run(spec: &Spec2) -> Report {
     let s = spec.clone();
-    super::guarded(spec.seed, std::panic::AssertUnwindSafe(move || run_inner(&s)))
+    super::guarded(
+        spec.seed,
+        std::panic::AssertUnwindSafe(move || run_inner(&s)),
+    )
 }
 
 fn run_inner(spec: &Spec2) -> Report {
@@ -1166,7 +1243,8 @@ fn run_inner(spec: &Spec2) -> Report {
     };
     let z = rg.pair_weight();
     if !(z > 0.0) {
-        r.tally.count("spots skipped (the folded hands leave no deal)");
+        r.tally
+            .count("spots skipped (the folded hands leave no deal)");
         return r;
     }
     if let Err(e) = super::tree2::check(&spec.cfg, &rg) {
@@ -1174,9 +1252,12 @@ fn run_inner(spec: &Spec2) -> Report {
     }
     let street = ["flop", "turn", "river"][spec.cfg.board.len() - 3];
     r.tally.count(format!("2 players {street}"));
-    r.tally.count(format!("2 players board {}", spec.board_kind));
-    r.tally.count(format!("2 players storage {:?}", spec.storage));
-    r.tally.count(format!("2 players variant {}", spec.variant.name()));
+    r.tally
+        .count(format!("2 players board {}", spec.board_kind));
+    r.tally
+        .count(format!("2 players storage {:?}", spec.storage));
+    r.tally
+        .count(format!("2 players variant {}", spec.variant.name()));
     if g.is_isomorphic() {
         r.tally.count("2 players reduced by suits");
     }
@@ -1192,6 +1273,9 @@ fn run_inner(spec: &Spec2) -> Report {
     }
     if let Some(f) = &spec.folded {
         r.tally.count(format!("2 players bunching {:?}", f.1));
+    }
+    if spec.f64_walk() {
+        r.tally.count("2 players on the f64 walk");
     }
     if !spec.locks.is_empty() {
         r.tally.count("2 players with nodelocks");
@@ -1225,8 +1309,10 @@ fn run_inner(spec: &Spec2) -> Report {
             shared = false;
         }
         match variant {
-            Some(v) if spec.steps.contains(&it) => step(spec, &mut g, &rg, v, &mut r, &mut |g| g.iterate(), 1.0),
-            _ => g.iterate(),
+            Some(v) if spec.steps.contains(&it) => {
+                step(spec, &mut g, &rg, v, &mut r, &mut |g| spec.iterate(g), 1.0)
+            }
+            _ => spec.iterate(&mut g),
         }
         if !r.bad.is_empty() {
             return r;
@@ -1237,7 +1323,10 @@ fn run_inner(spec: &Spec2) -> Report {
         g.unshare_rivers();
         let after = g.exploitability_fast();
         if before.0.to_bits() != after.0.to_bits() || before.1 != after.1 {
-            r.fail("unshare", format!("exploitability {before:?} shared, {after:?} unshared"));
+            r.fail(
+                "unshare",
+                format!("exploitability {before:?} shared, {after:?} unshared"),
+            );
         }
     }
     // The runouts fast isomorphism skipped are stale until copied from their twins (documented on `sync_isomorphic`).
@@ -1295,7 +1384,10 @@ fn extra(
             }
         }
         Extra::Threads => {
-            let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(4)
+                .build()
+                .unwrap();
             let mut b = pool.install(|| {
                 let mut b = spec.game(spec.iso).unwrap();
                 replay(spec, &mut b, paths, &mut Report::new(0));
@@ -1342,7 +1434,8 @@ fn extra(
             let Some(q) = profile(&b, rg, r) else { return };
             // Rounding may break exact ties apart, so the strategies may differ where a hand is indifferent: in a
             // two-player zero-sum game each value is within its solve's exploitability of the game's value.
-            let zero_sum = matches!(spec.money, Money::Chips) && spec.rake.is_none() && spec.folded.is_none();
+            let zero_sum =
+                matches!(spec.money, Money::Chips) && spec.rake.is_none() && spec.folded.is_none();
             let (xa, xb) = (exploitability(rg, prof).0, exploitability(rg, &q).0);
             let (ea, eb) = (ev(rg, prof), ev(rg, &q));
             if zero_sum && rg_free(rg) {
@@ -1350,7 +1443,12 @@ fn extra(
                     "iso twin",
                     (ea[0] - eb[0]).abs(),
                     2.0 * (xa + xb) + 1e-5 * unit,
-                    || format!("OOP's EV {:.5} and {:.5}, exploitability {xa:.5} and {xb:.5}", ea[0], eb[0]),
+                    || {
+                        format!(
+                            "OOP's EV {:.5} and {:.5}, exploitability {xa:.5} and {xb:.5}",
+                            ea[0], eb[0]
+                        )
+                    },
                 );
             }
         }
@@ -1439,7 +1537,10 @@ fn converge(spec: &Spec2, g: &mut Game, rg: &RefGame, r: &mut Report) {
     let Some(p) = profile(g, rg, r) else { return };
     let x = exploitability(rg, &p).0;
     r.bar("converges", x, target, || {
-        format!("exploitability {x:.5} after {n} more iterations (pot {})", spec.cfg.pot)
+        format!(
+            "exploitability {x:.5} after {n} more iterations (pot {})",
+            spec.cfg.pot
+        )
     });
     if !river || rg.hands[0].len() * rg.hands[1].len() > 80 {
         return;
@@ -1456,8 +1557,17 @@ fn converge(spec: &Spec2, g: &mut Game, rg: &RefGame, r: &mut Report) {
     let q = s.average();
     let y = exploitability(rg, &q).0;
     let (a, b) = (ev(rg, &p), ev(rg, &q));
-    r.tally.count("values compared with the reference's own solve");
-    r.bar("value", (a[0] - b[0]).abs(), 2.0 * (x + y) + 1e-6 * scale(spec), || {
-        format!("OOP's value {:.5} (engine), {:.5} (reference), exploitability {x:.5} and {y:.5}", a[0], b[0])
-    });
+    r.tally
+        .count("values compared with the reference's own solve");
+    r.bar(
+        "value",
+        (a[0] - b[0]).abs(),
+        2.0 * (x + y) + 1e-6 * scale(spec),
+        || {
+            format!(
+                "OOP's value {:.5} (engine), {:.5} (reference), exploitability {x:.5} and {y:.5}",
+                a[0], b[0]
+            )
+        },
+    );
 }

@@ -214,7 +214,9 @@ impl Spec3 {
             bounty: vec![],
         });
         let mut side = |k: usize| -> Vec<i64> {
-            (0..k).map(|_| units(pot * *r.pick(&[0.2, 1.0, 4.0]))).collect()
+            (0..k)
+                .map(|_| units(pot * *r.pick(&[0.2, 1.0, 4.0])))
+                .collect()
         };
         let out = if prizes.is_some() {
             (side(1), side(2))
@@ -233,7 +235,9 @@ impl Spec3 {
         let folded = r.chance(0.12).then(|| {
             let k = 1 + r.below(2);
             (
-                (0..k).map(|_| gen::folded(&mut r, &cfg.board[..3])).collect(),
+                (0..k)
+                    .map(|_| gen::folded(&mut r, &cfg.board[..3]))
+                    .collect(),
                 1 + r.below(2),
             )
         });
@@ -356,7 +360,9 @@ impl Spec3 {
     }
 
     fn seat(&self) -> Vec<usize> {
-        (0..self.cfg.stacks.len()).map(|p| p + self.out.0.len()).collect()
+        (0..self.cfg.stacks.len())
+            .map(|p| p + self.out.0.len())
+            .collect()
     }
 
     /// Chip EV is net of the stack; money is net of an arbitrary number per player.
@@ -460,7 +466,13 @@ impl Spec3 {
         rec(self, 0, self.cfg.board.iter().fold(0, |m, &c| m | 1 << c))
     }
 
-    fn apply_locks(&self, g: &mut Game, acts: &[(String, usize, usize)], it: u32, r: &mut Report) -> bool {
+    pub(super) fn apply_locks(
+        &self,
+        g: &mut Game,
+        acts: &[(String, usize, usize)],
+        it: u32,
+        r: &mut Report,
+    ) -> bool {
         use super::spot2::LockKind;
         let mut any = false;
         for l in &self.locks {
@@ -523,7 +535,14 @@ impl Spec3 {
                 s.out = (vec![], vec![]);
             });
             if p.bounty.iter().any(|&b| b > 0.0) {
-                push(&|s| s.prizes.as_mut().unwrap().bounty.iter_mut().for_each(|b| *b = 0.0));
+                push(&|s| {
+                    s.prizes
+                        .as_mut()
+                        .unwrap()
+                        .bounty
+                        .iter_mut()
+                        .for_each(|b| *b = 0.0)
+                });
             }
         }
         for i in 0..self.locks.len() {
@@ -602,6 +621,18 @@ impl Spec3 {
     }
 }
 
+/// (line, player, number of actions) of every decision of the engine's tree.
+pub(super) fn decisions(rg: &RefGame3) -> Vec<(String, usize, usize)> {
+    rg.nodes
+        .iter()
+        .zip(&rg.lines)
+        .filter_map(|(n, l)| match (n, l) {
+            (RNode3::Act { player, kids, .. }, Some(l)) => Some((l.clone(), *player, kids.len())),
+            _ => None,
+        })
+        .collect()
+}
+
 struct Rows {
     regrets: Vec<Vec<f64>>,
     sums: Vec<Vec<f64>>,
@@ -613,7 +644,10 @@ fn rows(g: &Game, rg: &RefGame3) -> Rows {
     let mut at: HashMap<usize, (Vec<f32>, Vec<f32>, [f64; 2])> = HashMap::new();
     crate::multiway::tree::walk(&g.root, &mut vec![], &mut |_, a| {
         let (r, s) = a.state();
-        let step = a.packed.as_ref().map_or([0.0; 2], |p| [p.rscale as f64, p.sscale as f64]);
+        let step = a
+            .packed
+            .as_ref()
+            .map_or([0.0; 2], |p| [p.rscale as f64, p.sscale as f64]);
         at.insert(a as *const _ as usize, (r.to_vec(), s.to_vec(), step));
     });
     let n = rg.nodes.len();
@@ -664,7 +698,11 @@ pub(super) fn step(
     let unit = scale(spec);
     // The engine keeps a deal's 1 / (cards that can come) out of the regrets below it (as heads-up, `spot2::step`).
     let deal: Vec<f64> = (0..rg.nodes.len())
-        .map(|i| (rg.board.len()..rg.board_len[i]).map(|b| rg.deck_after(b)).product())
+        .map(|i| {
+            (rg.board.len()..rg.board_len[i])
+                .map(|b| rg.deck_after(b))
+                .product()
+        })
         .collect();
     let scaled = |v: &Vec<f64>, i: usize| -> Vec<f64> { v.iter().map(|x| x / deal[i]).collect() };
     for p in 0..rg.n {
@@ -736,12 +774,18 @@ pub(super) fn frequencies(rg: &RefGame3, prof: &Profile3, r: &mut Report) -> boo
             let row: Vec<f64> = (0..kids.len()).map(|a| prof.0[i][a * nh + h]).collect();
             let sum: f64 = row.iter().sum();
             if row.iter().any(|x| !x.is_finite() || *x < 0.0) || (sum - 1.0).abs() > 1e-5 {
-                r.fail("3-way frequencies", format!("node {i} line {:?}: {row:?}", rg.lines[i]));
+                r.fail(
+                    "3-way frequencies",
+                    format!("node {i} line {:?}: {row:?}", rg.lines[i]),
+                );
                 return false;
             }
             if let Some((m, l)) = lock {
                 if m[h] && (0..kids.len()).any(|a| (row[a] - l[a * nh + h]).abs() > 1e-5) {
-                    r.fail("3-way lock kept", format!("node {i} line {:?}: {row:?}", rg.lines[i]));
+                    r.fail(
+                        "3-way lock kept",
+                        format!("node {i} line {:?}: {row:?}", rg.lines[i]),
+                    );
                     return false;
                 }
             }
@@ -765,7 +809,10 @@ pub(super) fn judge(spec: &Spec3, g: &Game, rg: &RefGame3, prof: &Profile3, r: &
             format!("player {p}: reference {:.5}, engine {:.5}", gain[p], ge[p])
         });
         if ge[p] < -2.0 * bar {
-            r.fail("3-way gain", format!("player {p}'s best response loses {}", ge[p]));
+            r.fail(
+                "3-way gain",
+                format!("player {p}'s best response loses {}", ge[p]),
+            );
         }
         let (v, w) = hand_values(rg, prof, p, false);
         let he = g.hand_evs(p);
@@ -777,21 +824,29 @@ pub(super) fn judge(spec: &Spec3, g: &Game, rg: &RefGame3, prof: &Profile3, r: &
             if w[h] <= 1e-5 * all {
                 continue;
             }
-            r.bar("3-way hand EV", (v[h] - he[h] * w[h]).abs(), bar * all, || {
-                format!(
-                    "player {p} hand {:?}: reference {:.5}, engine {:.5}",
-                    rg.hands[p][h],
-                    v[h] / w[h],
-                    he[h]
-                )
-            });
+            r.bar(
+                "3-way hand EV",
+                (v[h] - he[h] * w[h]).abs(),
+                bar * all,
+                || {
+                    format!(
+                        "player {p} hand {:?}: reference {:.5}, engine {:.5}",
+                        rg.hands[p][h],
+                        v[h] / w[h],
+                        he[h]
+                    )
+                },
+            );
         }
     }
     if spec.prizes.is_none() && spec.rake.is_none() && spec.folded.is_none() {
         let sum: f64 = ee.iter().sum();
-        r.bar("3-way money conserved", (sum - spec.cfg.pot as f64).abs(), 4.0 * bar, || {
-            format!("EVs {ee:?} do not sum to the pot {}", spec.cfg.pot)
-        });
+        r.bar(
+            "3-way money conserved",
+            (sum - spec.cfg.pot as f64).abs(),
+            4.0 * bar,
+            || format!("EVs {ee:?} do not sum to the pot {}", spec.cfg.pot),
+        );
     }
 }
 
@@ -820,7 +875,11 @@ fn same_bits(a: &Game, b: &Game) -> Result<(), String> {
     let (x, y) = (read(a), read(b));
     for (i, (p, q)) in x.iter().zip(&y).enumerate() {
         if p.len() != q.len() || p.iter().zip(q).any(|(m, n)| m.to_bits() != n.to_bits()) {
-            return Err(format!("decision {} differs ({})", i / 3, ["average", "regrets", "sums"][i % 3]));
+            return Err(format!(
+                "decision {} differs ({})",
+                i / 3,
+                ["average", "regrets", "sums"][i % 3]
+            ));
         }
     }
     let (x, y) = (a.exploitability(), b.exploitability());
@@ -836,7 +895,10 @@ pub fn check(seed: u64) -> Report {
 
 pub fn run(spec: &Spec3) -> Report {
     let s = spec.clone();
-    super::guarded(spec.seed, std::panic::AssertUnwindSafe(move || run_inner(&s)))
+    super::guarded(
+        spec.seed,
+        std::panic::AssertUnwindSafe(move || run_inner(&s)),
+    )
 }
 
 fn iterate(spec: &Spec3, g: &mut Game, rng: &mut u64) -> Result<(), String> {
@@ -866,7 +928,13 @@ fn run_inner(spec: &Spec3) -> Report {
         }
     };
     if !deal {
-        r.fail("3-way build", format!("a game nobody can be dealt into was built; EVs {:?}", g.ev()));
+        r.fail(
+            "3-way build",
+            format!(
+                "a game nobody can be dealt into was built; EVs {:?}",
+                g.ev()
+            ),
+        );
         return r;
     }
     let brute = spec
@@ -881,7 +949,8 @@ fn run_inner(spec: &Spec3) -> Report {
         }
     };
     if !(rg.deals().iter().map(|h| rg.deal_weight(h)).sum::<f64>() > 0.0) {
-        r.tally.count("spots skipped (the folded hands leave no deal)");
+        r.tally
+            .count("spots skipped (the folded hands leave no deal)");
         return r;
     }
     if let Err(e) = super::tree3::check(&spec.cfg, &rg) {
@@ -891,7 +960,8 @@ fn run_inner(spec: &Spec3) -> Report {
     let street = ["flop", "turn", "river"][spec.cfg.board.len() - 3];
     r.tally.count(format!("{n} players (multiway) {street}"));
     r.tally.count(format!("multiway board {}", spec.board_kind));
-    r.tally.count(format!("multiway algorithm {:?}", spec.algorithm));
+    r.tally
+        .count(format!("multiway algorithm {:?}", spec.algorithm));
     r.tally.count(format!("multiway showdown {:?}", spec.kind));
     for (on, name) in [
         (spec.packed, "multiway 16-bit"),
@@ -899,9 +969,22 @@ fn run_inner(spec: &Spec3) -> Report {
         (spec.rake.is_some(), "multiway rake"),
         (spec.folded.is_some(), "multiway bunching"),
         (!spec.locks.is_empty(), "multiway with nodelocks"),
-        (spec.prizes.as_ref().is_some_and(|p| p.bounty.iter().all(|&b| b == 0.0)), "multiway ICM"),
-        (spec.prizes.as_ref().is_some_and(|p| p.bounty.iter().any(|&b| b > 0.0)), "multiway ICM with bounties"),
-        (spec.cfg.stacks.windows(2).any(|w| w[0] != w[1]), "multiway unequal stacks"),
+        (
+            spec.prizes
+                .as_ref()
+                .is_some_and(|p| p.bounty.iter().all(|&b| b == 0.0)),
+            "multiway ICM",
+        ),
+        (
+            spec.prizes
+                .as_ref()
+                .is_some_and(|p| p.bounty.iter().any(|&b| b > 0.0)),
+            "multiway ICM with bounties",
+        ),
+        (
+            spec.cfg.stacks.windows(2).any(|w| w[0] != w[1]),
+            "multiway unequal stacks",
+        ),
     ] {
         if on {
             r.tally.count(name);
@@ -911,27 +994,26 @@ fn run_inner(spec: &Spec3) -> Report {
     if reduced {
         r.tally.count("multiway reduced by suits");
     }
-    let acts: Vec<(String, usize, usize)> = rg
-        .nodes
-        .iter()
-        .zip(&rg.lines)
-        .filter_map(|(n, l)| match (n, l) {
-            (RNode3::Act { player, kids, .. }, Some(l)) => Some((l.clone(), *player, kids.len())),
-            _ => None,
-        })
-        .collect();
+    let acts = decisions(&rg);
     // A reduced tree cannot hold a nodelock on one of several interchangeable cards (nor one that tells suits apart):
     // the engine's caller builds the full tree then (docs/reference/multiway.md).
     let locks = !reduced && !acts.is_empty();
     let variant = step_variant(spec.algorithm);
     let mut rng = 0x2545F4914F6CDD1D ^ spec.seed;
     let mccfr_refused = spec.algorithm == Algorithm::Mccfr
-        && (spec.folded.is_some() || g.ctx.cfg.iso_swaps.iter().any(|&x| x) || spec.last_iterate || spec.packed);
+        && (spec.folded.is_some()
+            || g.ctx.cfg.iso_swaps.iter().any(|&x| x)
+            || spec.last_iterate
+            || spec.packed);
     if mccfr_refused {
         if g.mccfr(1, &mut 1).is_ok() {
-            r.fail("3-way refusal", "MCCFR ran on a game it does not support".into());
+            r.fail(
+                "3-way refusal",
+                "MCCFR ran on a game it does not support".into(),
+            );
         }
-        r.tally.count("MCCFR refused (bunching, suits, 16-bit rows or low memory)");
+        r.tally
+            .count("MCCFR refused (bunching, suits, 16-bit rows or low memory)");
         return r;
     }
     for it in 0..spec.iterations {
@@ -945,7 +1027,9 @@ fn run_inner(spec: &Spec3) -> Report {
             };
         }
         match variant {
-            Some(v) if spec.steps.contains(&it) => step(spec, &mut g, &rg, v, &mut r, &mut |g| g.iterate(), 1.0),
+            Some(v) if spec.steps.contains(&it) => {
+                step(spec, &mut g, &rg, v, &mut r, &mut |g| g.iterate(), 1.0)
+            }
             _ => {
                 if let Err(e) = iterate(spec, &mut g, &mut rng) {
                     r.tally.count("MCCFR found no deal");
@@ -1003,7 +1087,8 @@ fn extra(
         Extra3::Save => {
             let mut buf = std::io::Cursor::new(vec![]);
             let settings = serde_json::json!({});
-            if let Err(e) = crate::multiway::save::save(&g, &settings, &mut buf, Default::default()) {
+            if let Err(e) = crate::multiway::save::save(&g, &settings, &mut buf, Default::default())
+            {
                 return r.fail("3-way save", e);
             }
             let mut b = spec.game().unwrap();
@@ -1026,7 +1111,10 @@ fn extra(
             }
         }
         Extra3::Threads => {
-            let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(4)
+                .build()
+                .unwrap();
             let b = pool.install(|| {
                 let mut b = spec.game().unwrap();
                 replay(&mut b);
@@ -1060,7 +1148,8 @@ fn extra(
             }
             replay(&mut b);
             let (tg, tp) = t.reference(&b, brute).unwrap();
-            r.tally.count("multiway spots solved with the other suit setting and showdown kernel");
+            r.tally
+                .count("multiway spots solved with the other suit setting and showdown kernel");
             judge(&t, &b, &tg, &tp, r);
         }
         Extra3::BestResponse => {
@@ -1092,9 +1181,16 @@ fn extra(
             let worst = gain.iter().cloned().fold(0.0, f64::max) / spec.cfg.pot as f64;
             r.tally.count("multiway spots solved on");
             if BEST_RESPONSE_HONOURS_LOCKS || spec.locks.is_empty() {
-                r.tally.worst("3-way gain after 1500 more iterations (share of the pot)", worst, spec.seed);
+                r.tally.worst(
+                    "3-way gain after 1500 more iterations (share of the pot)",
+                    worst,
+                    spec.seed,
+                );
                 if worst > 0.05 && !spec.last_iterate {
-                    r.fail("3-way converges", format!("gains {first:?} -> {gain:?}, pot {}", spec.cfg.pot));
+                    r.fail(
+                        "3-way converges",
+                        format!("gains {first:?} -> {gain:?}, pot {}", spec.cfg.pot),
+                    );
                 }
             }
             let (qg, q) = spec.reference(&g, brute).unwrap();

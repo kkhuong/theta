@@ -1106,7 +1106,9 @@ measured across river, turn and flop spots when deep targets count. `dcfr-pf` (p
 8-12 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; `linear` and `dcfr+` are
 no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. Regret-based pruning (`prune`: skip
 actions no hand plays at the traverser's decisions, revisit everything every 10th iteration) saves 8-16 % of the
-work per iteration on a turn but slows convergence below 0.1 %; off by default. Exploitability is always measured
+work per iteration on a turn but slows convergence below 0.1 %; off by default. Not with `linear`: linear CFR keeps
+negative regrets, a skipped action's stands still between revisits, and small rivers were still 0.3-6 % of the pot from
+equilibrium after 3000 iterations (`results/reference_fuzz_2026-12-23`). Exploitability is always measured
 by an exact, unpruned best response, so a reported target is met. Tables: `results/kernel_2026-12-14.md`.
 
 **More CFR variants and low memory** (experiments E2 / E3, `results/experiments_2026-12-14.md`): `cfr_variant` also

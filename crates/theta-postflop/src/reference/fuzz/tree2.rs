@@ -169,10 +169,19 @@ fn act(cfg: &TreeConfig, rg: &RefGame, ni: usize, s: S) -> Result<(), String> {
     }
     bets.sort_by(|a, b| a.0.total_cmp(&b.0));
     if fold.is_some() != facing || call.is_none() {
-        return Err(format!("{path}: fold offered {}, facing a bet {facing}, check/call offered {}", fold.is_some(), call.is_some()));
+        return Err(format!(
+            "{path}: fold offered {}, facing a bet {facing}, check/call offered {}",
+            fold.is_some(),
+            call.is_some()
+        ));
     }
     // Paths name chips to 0.01.
-    if bets.len() != want.len() || bets.iter().zip(&want).any(|(a, b)| (a.0 - b).abs() > 0.0051) {
+    if bets.len() != want.len()
+        || bets
+            .iter()
+            .zip(&want)
+            .any(|(a, b)| (a.0 - b).abs() > 0.0051)
+    {
         return Err(format!(
             "{path}: bets offered {:?}, the documented rules give {want:?}",
             bets.iter().map(|b| b.0).collect::<Vec<_>>()
@@ -181,8 +190,16 @@ fn act(cfg: &TreeConfig, rg: &RefGame, ni: usize, s: S) -> Result<(), String> {
     if let Some(k) = fold {
         let inv = [s.before[0] + s.street[0], s.before[1] + s.street[1]];
         match &rg.nodes[k] {
-            RNode::Fold { folder, pot, inv: i } if *folder == p && *pot == cfg.pot && close(i, &inv) => {}
-            _ => return Err(format!("{path}:f: not the fold of player {p} with {inv:?} in")),
+            RNode::Fold {
+                folder,
+                pot,
+                inv: i,
+            } if *folder == p && *pot == cfg.pot && close(i, &inv) => {}
+            _ => {
+                return Err(format!(
+                    "{path}:f: not the fold of player {p} with {inv:?} in"
+                ))
+            }
         }
     }
     let k = call.unwrap();
@@ -225,7 +242,11 @@ fn street_end(cfg: &TreeConfig, rg: &RefGame, ni: usize, s: S) -> Result<(), Str
         return Err(format!("{path}: a deal expected"));
     };
     if cards.len() != 52 - s.cards {
-        return Err(format!("{path}: {} cards dealt of {}", cards.len(), 52 - s.cards));
+        return Err(format!(
+            "{path}: {} cards dealt of {}",
+            cards.len(),
+            52 - s.cards
+        ));
     }
     let done = inv[0] >= cfg.eff_stack - EPS;
     for &(_, k) in cards {

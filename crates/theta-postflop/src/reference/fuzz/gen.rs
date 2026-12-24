@@ -119,7 +119,13 @@ const WEIGHTS: [f32; 8] = [1.0, 1.0, 1.0, 0.5, 0.25, 0.9, 0.01, 1e-4];
 
 /// A range of about `size` combos that miss the board (some of its hands may also touch it: they must be dropped).
 /// `symmetric`: whole hand classes, so that suits are interchangeable (`offsuit` ones among them).
-pub fn range(r: &mut Rng, board: &[u8], size: usize, symmetric: bool, offsuit: bool) -> Vec<(u8, u8, f32)> {
+pub fn range(
+    r: &mut Rng,
+    board: &[u8],
+    size: usize,
+    symmetric: bool,
+    offsuit: bool,
+) -> Vec<(u8, u8, f32)> {
     let mut out: Vec<(u8, u8, f32)> = vec![];
     let live = |out: &Vec<(u8, u8, f32)>| {
         out.iter()
