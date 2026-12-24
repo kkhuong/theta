@@ -191,28 +191,45 @@ fn gpu_cubecl_cuda_broken_plans_are_refused() {
 }
 
 /// Writes `out[i + shift]` (`shift` 0 .. the buffer's length: past its end).
-#[cube(launch)]
+#[cube(launch, launch_unchecked)]
 fn write_past(out: &mut [f32], shift: u32) {
     out[ABSOLUTE_POS + shift as usize] = 5.0f32;
 }
 
-/// Whether `client`'s checked launch keeps a write past a buffer's end out of the buffers beside it.
-fn checked_launch_checks(client: &Client) -> bool {
-    let n = 64usize;
+/// A whole buffer length written past the end of a buffer of 4096 floats between two others: how many of its neighbours'
+/// 8192 floats changed. 0: something kept the writes in (or the neighbours lie elsewhere: see the unchecked launch's count).
+fn neighbours_changed(client: &Client, checked: bool) -> usize {
+    let n = 4096usize;
     let full = |x: f32| client.create_from_slice(&bytes_f32(&vec![x; n]));
     let (before, out, after) = (full(7.0), full(2.0), full(9.0));
+    let (count, dim) = (CubeCount::Static(64, 1, 1), CubeDim::new_1d(64));
     // SAFETY: the buffer holds `n` floats. The kernel writes the next `n` on purpose; the neighbours are this test's own.
-    unsafe { write_past::launch(client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(n as u32), BufferArg::from_raw_parts(out, n), n as u32) };
-    let kept = |h: &Handle, x: f32| f32_of(&client.read_one(h.clone()).unwrap())[..n].iter().all(|&v| v == x);
-    kept(&before, 7.0) && kept(&after, 9.0)
+    unsafe {
+        let arg = BufferArg::from_raw_parts(out, n);
+        if checked {
+            write_past::launch(client, count, dim, arg, n as u32);
+        } else {
+            write_past::launch_unchecked(client, count, dim, arg, n as u32);
+        }
+    }
+    let changed = |h: &Handle, x: f32| f32_of(&client.read_one(h.clone()).unwrap())[..n].iter().filter(|&&v| v != x).count();
+    changed(&before, 7.0) + changed(&after, 9.0)
 }
 
 /// What docs/PLATFORMS.md's bounds-check table says of each runtime, measured: run by name on a new machine or a new CubeCL.
 #[test]
 #[ignore = "a measurement, run by name"]
 fn which_checked_launches_check() {
-    for (name, c) in crate::gpu_multiway_cubecl::test_clients() {
-        eprintln!("CubeCL {name} ({}): the checked launch checks: {}", c.name(), checked_launch_checks(&c));
+    #[allow(unused_mut)]
+    let mut clients = crate::gpu_multiway_cubecl::test_clients();
+    // What Vulkan ran before SPIR-V. (CubeCL calls this client "wgpu<spirv>" too; its type fixes the compiler.)
+    #[cfg(not(target_os = "macos"))]
+    if clients.iter().any(|(n, _)| *n == "wgpu") {
+        clients.push(("wgpu, WGSL forced", client::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>()));
+    }
+    for (name, c) in clients {
+        let [checked, unchecked] = [true, false].map(|k| neighbours_changed(&c, k));
+        eprintln!("BOUNDS CubeCL {name} on {:?}: 4096 floats written past a buffer: checked launch changed {checked} floats of its neighbours, unchecked {unchecked}", c.properties().identity.name);
     }
 }
 

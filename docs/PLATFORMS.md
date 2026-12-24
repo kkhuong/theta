@@ -715,6 +715,10 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **Shared memory**: none. CubeCL has no API to import host memory, so the rows are copied to the device and back at
   `sync_strategy_sums` / `finish`, in chunks of at most 32 MB (2026-12-22; Theta's sharing rule is reachable only
   through native Metal).
+- **Rounding on CUDA** (2026-12-24, results/cuda_bunching_2026-12-24): CubeCL's CUDA compiler fuses multiply-adds, the CPU and
+  software Vulkan do not. One iteration agrees to about 1e-6 of the largest regret, but where two actions are worth exactly the same
+  the last bit picks the path, so early iterates can differ visibly; converged answers do not. Compare kernels from one state (the
+  test helper `steps_agree`) or after convergence, not mid-solve.
 - **Tested**: the Mac (M3 Pro) through CubeCL's Metal runtime, every CPU bar and the router; CI's
   `gpu cubecl` job on Mesa lavapipe (Vulkan) and WARP (DX12, smallest river), plus a `postflop_solve` with
   `device: "gpu"` that must report `run.gpu_kernel: "cubecl"` and agree with the CPU. Real NVIDIA / AMD / Intel runs

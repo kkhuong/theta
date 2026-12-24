@@ -124,10 +124,10 @@ fn cubecl_refusal() -> Option<String> {
     static PROBE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     PROBE
         .get_or_init(|| match crate::gpu_cubecl::device() {
-            // Vulkan's SPIR-V launch checks no index (results/no_wgsl_2026-12-24), and the 3-way kernel has no proof of its
-            // plan here yet, as the 2-way kernel has (`subtree_plan::bounds`).
-            Ok((_, info)) if info.runtime == "wgpu-vulkan-spirv" => Some(format!("{}: 3-way solves on Vulkan wait for a bounds check of their plan", info.text())),
-            Ok((client, info)) => crate::gpu_df_cube::df_refusal(&client).map(|why| format!("{}: {why}", info.text())),
+            // The 3-way kernel has no proof of its plan's indices here yet, as the 2-way kernel has (`subtree_plan::bounds`).
+            Ok((client, info)) => theta_runtime::device::unproven_refusal("3-way", &info.runtime)
+                .or_else(|| crate::gpu_df_cube::df_refusal(&client))
+                .map(|why| format!("{}: {why}", info.text())),
             Err(e) => Some(e),
         })
         .clone()
