@@ -257,3 +257,76 @@ fn the_models_river_locks_hold_in_compact() {
     }
     theta_api::call("postflop_close", &json!({"handle": "river-locks"})).unwrap();
 }
+
+/// Every row names its storage, also where nothing was solved (max_iterations 0: it was null).
+#[test]
+fn a_row_names_its_storage_without_an_iteration() {
+    for storage in ["f32", "compact_avg"] {
+        let r = run(&args(json!({"storage": storage, "max_iterations": 0}))).0.unwrap();
+        assert_eq!(r["flops"][0]["storage"], storage, "{r}");
+        assert_eq!(r["flops_by_storage"], json!({storage: 1}));
+    }
+}
+
+/// A spot solved in 16 bits takes no nodelock: the refusals name the storages that do, and those do.
+#[test]
+fn a_refused_nodelock_names_a_way_out() {
+    let mut s = args(json!({"accuracy": 0, "max_iterations": 4}))["spot"].clone();
+    (s["board"], s["handle"]) = (json!("Kh7d2c5s"), json!("sixteen"));
+    let model = json!({"handle": "sixteen", "model": "station", "player": "ip", "max_iterations": 1});
+    let lock = json!({"handle": "sixteen", "line": "", "strategy": {"all": [1, 0, 0]}, "max_iterations": 1});
+    let mut solve = |extra: Value| {
+        for (k, v) in extra.as_object().unwrap() {
+            s[k] = v.clone();
+        }
+        theta_api::call("postflop_solve", &s).unwrap();
+    };
+    solve(json!({"storage": "16bit"}));
+    let refused = |op: &str, a: &Value| theta_api::call(op, a).map(|o| o.json).unwrap_err().to_string();
+    let (e, l) = (refused("postflop_play_as_model", &model), refused("postflop_lock", &lock));
+    assert!(e.contains("storage \"f32\"") && e.contains("compact_avg"), "{e}");
+    assert!(l.contains("storage \"f32\"") && l.contains("low_memory"), "{l}");
+    for (extra, op, a) in [
+        (json!({"storage": "compact_avg"}), "postflop_play_as_model", &model),
+        (json!({"storage": "auto", "low_memory": true}), "postflop_lock", &lock),
+        (json!({"storage": "f32", "low_memory": false}), "postflop_lock", &lock),
+    ] {
+        solve(extra);
+        theta_api::call(op, a).unwrap_or_else(|e| panic!("{op}: {e}"));
+    }
+    theta_api::call("postflop_close", &json!({"handle": "sixteen"})).unwrap();
+}
+
+/// Where the player almost never bets in the solve and the model has no size, the fit scales up solver noise: the row and the
+/// text say so, name the decision and how little there was, and ask for a size. Not with a size told, and not where the
+/// player bets often (IP after a check: 0.4 % of the time on QsQd6h, 34 % on JhTh8c).
+#[test]
+fn sizes_scaled_up_from_noise_are_said() {
+    let report = |size: Option<f64>| {
+        let mut a = args(json!({"oop_range": "AA,QQ,AKs,KQs,QJs,JTs", "ip_range": "KK,TT,AKs,KJs,QJs,T9s", "cap": 2, "accuracy": 0.5}));
+        a["flops"] = json!(["QsQd6h", "JhTh8c"]);
+        if let Some(x) = size {
+            a["villain_model"]["model"]["postflop"]["any"]["bet_size_pct"] = json!(x);
+        }
+        theta_api::call("postflop_report", &a).unwrap()
+    };
+    let (free, sized) = std::thread::scope(|s| {
+        let t = s.spawn(|| report(Some(75.0)));
+        (report(None), t.join().unwrap())
+    });
+    let (rare, often) = (&free.json["flops"][0]["villain_model"], &free.json["flops"][1]["villain_model"]);
+    let at = &rare["model"]["sizes_from_noise"]["decisions"];
+    assert_eq!((at.as_array().unwrap().len(), &at[0]["decision"], &at[0]["set"]), (1, &json!("IP after check"), &json!("bet_size_pct")), "{at}");
+    assert!(f(&at[0]["solved_pct"]) < 3.0 && f(&at[0]["told_pct"]) == 60.0, "{at}");
+    let shares: f64 = at[0]["sizes"].as_array().unwrap().iter().map(|x| f(&x["share"])).sum();
+    assert!((shares - 1.0).abs() < 0.01, "{at}");
+    let said = rare["size_warning"].as_str().unwrap();
+    assert!(said.contains("IP after check") && said.contains("60%") && said.contains("bet_size_pct"), "{said}");
+    assert!(often["size_warning"].is_null(), "{}", often["size_warning"]);
+    let all = free.json["size_warning"].as_str().unwrap();
+    assert!(all.contains("1 of 2 flops (QsQd6h)") && free.text.contains(all), "{}", free.text);
+    for r in sized.json["flops"].as_array().unwrap() {
+        assert!(r["villain_model"]["size_warning"].is_null() && r["villain_model"]["model"]["sizes_from_noise"].is_null(), "{r}");
+    }
+    assert!(sized.json["size_warning"].is_null() && !sized.text.contains("noise"), "{}", sized.text);
+}

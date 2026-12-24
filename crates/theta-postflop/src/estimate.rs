@@ -339,8 +339,10 @@ pub struct ModelLockBytes {
 pub fn model_lock_bytes(c: &TreeCount, hands: [usize; 2], player: usize) -> ModelLockBytes {
     let entries = c.street_entries[0] + c.street_entries[1] + c.river_acts[player] * hands[player] as u64;
     let decisions: u64 = c.action.iter().sum();
-    // The node's extra (`tree::NodeExtra`) and three heap blocks (it, the rows, the mask), 32 bytes of slack each.
-    let around = (std::mem::size_of::<crate::tree::NodeExtra>() + 3 * 32) as u64;
+    // The node's extra (`tree::NodeExtra`) and three heap blocks (it, the rows, the mask), 32 bytes of slack each; while the
+    // walk runs, the decision's path and the caller's note in lists that grow by doubling: about 320 bytes for each of the
+    // player's decisions, half of them all. On narrow ranges this is a tenth of a compact report's memory.
+    let around = (std::mem::size_of::<crate::tree::NodeExtra>() + 3 * 32 + 160) as u64;
     ModelLockBytes { game: 4 * entries + entries.div_ceil(2) + around * decisions, gpu_list: 4 * (entries + entries.div_ceil(2)) }
 }
 

@@ -883,7 +883,7 @@ pub fn report_schema() -> Value {
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "both"], "default": "auto",
                        "description": "Where the flops are solved. cpu: every flop on the CPU. gpu: every flop on the GPU (postflop_solve's device gpu, one at a time). both: a GPU worker takes whole flops beside the CPU worker (the CPU worker gets the other cores; each worker's memory limit leaves room for the other's tree); where it cannot run (no GPU, a villain_model trusted below 1, one flop, trees that do not fit twice, storage other than f32), the CPU worker alone, with the reason. auto (or THETA_BATCH_DEVICE): both where theta tune measured it faster for flop reports (not with a villain_model: not measured), else the CPU worker alone (each flop's own device auto as postflop_solve's). run_device says what ran and why; each row's device which device solved that flop."},
             "villain_model": {"type": "object", "additionalProperties": false, "required": ["model"],
-                              "description": "Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout, and solved_again where that second solve ran (device, iterations, exploitability_pct; exact_best_response: the model fixes every decision, so the answer is one CPU walk).",
+                              "description": "Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout, and solved_again where that second solve ran (device, iterations, exploitability_pct; exact_best_response: the model fixes every decision, so the answer is one CPU walk). Flops that do not fit in f32 are solved in compact_avg (CPU only), else compact (storage_note: fitted to the last strategy); the memory counts the model's nodelocks. size_warning (in the report and in the row): the player almost never bets there in the solve and the model has no bet_size_pct, so its sizes come from solver noise: give it one.",
                               "properties": {"model": {"type": ["string", "object"], "description": "A model name or profile."},
                                              "player": {"type": "string", "enum": ["oop", "ip"], "default": "ip", "description": "Who plays as the model."},
                                              "aggressor": {"type": "string", "enum": ["oop", "ip", "none"], "default": "none", "description": "The preflop raiser."},
@@ -1397,6 +1397,11 @@ pub fn report(args: &Value) -> Result<Output, String> {
     if last > 0 {
         out["storage_note"] = json!(format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len()));
     }
+    let guessed: Vec<&Value> = rows.iter().filter(|r| r["villain_model"]["size_warning"].is_string()).collect();
+    if let Some(first) = guessed.first() {
+        out["size_warning"] = json!(format!("the model's bet sizes come from solver noise on {} of {} flops ({}). {}: {}", guessed.len(), rows.len(),
+            guessed.iter().filter_map(|r| r["flop"].as_str()).collect::<Vec<_>>().join(", "), first["flop"].as_str().unwrap_or(""), first["villain_model"]["size_warning"].as_str().unwrap_or("")));
+    }
     out["run_device"] = run_device;
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
     out["cancelled"] = json!(cancelled);
@@ -1776,6 +1781,9 @@ fn report_text(v: &Value) -> String {
     }
     if let Some(note) = v["storage_note"].as_str() {
         s.push_str(&format!("  note: {note}\n"));
+    }
+    if let Some(w) = v["size_warning"].as_str() {
+        s.push_str(&format!("  warning: {w}\n"));
     }
     let line = |name: &str, x: &Value| -> String {
         let f = |k: &str, l: &[String]| -> String {

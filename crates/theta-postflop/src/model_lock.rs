@@ -60,7 +60,7 @@ impl Game {
 
     fn lock_player_walk<T: Send>(&mut self, player: usize, skip: &(dyn Fn(&str) -> bool + Sync), f: &ModelFn<'_, T>, parallel: bool) -> Result<ModelLocks<T>, String> {
         if self.is_compressed() {
-            return Err("turn compression off before locking".into());
+            return Err("storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), else \"compact_avg\", which takes less memory than 16bit and keeps the average strategy the model is fitted to".into());
         }
         if self.t.fast_iso {
             self.sync_isomorphic();
