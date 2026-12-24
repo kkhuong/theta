@@ -157,6 +157,10 @@ pub(crate) fn flop_pko() -> Spot {
     Spot { pays: Pays::Pko, ..flop_label_small() }
 }
 
+pub(crate) fn flop_icm_net() -> Spot {
+    Spot { pays: Pays::IcmNet, ..flop_label_small() }
+}
+
 type SpotFn = fn() -> Spot;
 /// Called with an entry, its three reach rows, the reference's values and the terminal's scale (`pair_error`).
 type Each<'a> = &'a mut dyn FnMut(&Entry, &[Vec<f32>], &[f32], f64);
@@ -347,26 +351,72 @@ pub(crate) const RIVERS: [Case; 3] =
 pub(crate) const STREETS: [Case; 3] =
     [("turn_mtt", turn_mtt, 40, false), ("turn_iso_icm_net", turn_iso_icm_net, 40, false), ("flop_pko", flop_pko, 12, false)];
 
+/// (name, spot, folded players whose cards are modelled, 16 bits, low memory, the iterations to step from)
+type Steps = (&'static str, SpotFn, usize, bool, bool, &'static [u32]);
+pub(crate) const STEPS: [Steps; 6] = [
+    ("river_icm", river_icm, 0, false, false, &[0, 1, 5, 20, 100]),
+    ("river_pko", river_pko, 0, false, true, &[1, 20, 100]),
+    ("river_any", river_any, 0, false, false, &[1, 20, 100]),
+    ("river_ties", river_ties, 0, true, false, &[1, 20]),
+    ("turn_mtt_net", turn_mtt_net, 0, false, false, &[1, 10]),
+    ("turn_iso_icm_net", turn_iso_icm_net, 0, false, false, &[1, 10]),
+];
+/// With bunching: every storage on the rivers, reduced suits, and a flop (its turns' folds and every river have weights of
+/// their own). No 16 bits below a river: there the CPU rounds each player's regrets before the next one's turn, so a hand whose
+/// positive regrets round to 0 goes from one action to all of them, and one step is up to 0.3 of a decision's largest regret
+/// apart, bunching or not (`check_16_bit_bunching` instead).
+pub(crate) const BUNCHED_STEPS: [Steps; 7] = [
+    ("river_icm, 4 folded, 16 bits", river_icm, 4, true, false, &[1, 20]),
+    ("river_pko, 6 folded, low memory", river_pko, 6, false, true, &[1, 20, 100]),
+    ("river_any, 3 folded, 16 bits and low memory", river_any, 3, true, true, &[1, 20]),
+    ("turn_mtt_net, 5 folded, low memory", turn_mtt_net, 5, false, true, &[1, 10]),
+    ("turn_iso_icm_net, 6 folded", turn_iso_icm_net, 6, false, false, &[1, 10]),
+    // (Later a dozen of its 258,568 decisions have regrets within f32 rounding of 0, and split there, without bunching too.)
+    ("flop_icm_net, 3 folded", flop_icm_net, 3, false, false, &[1]),
+    ("flop_icm_net, 6 folded, low memory", flop_icm_net, 6, false, true, &[1]),
+];
+
+/// A 16-bit game with bunching: the device solves it in f32, so what it writes back is its solve of the f32 game, rounded
+/// (1 / 32767 of an action row's largest). Low memory too.
+pub(crate) fn check_16_bit_bunching(name: &str, solve: Solve) {
+    for (what, spot, k, low) in [("river", river_icm as SpotFn, 4, false), ("isomorphic turn", turn_iso_icm_net, 6, false), ("turn", turn_mtt, 2, true), ("flop", flop_pko, 3, true)] {
+        let state = |compress: bool| {
+            let mut g = bunched_in(&spot(), k, compress);
+            if low {
+                g.set_last_iterate();
+            }
+            solve(&mut g, 6).unwrap();
+            let p = plan::build(&g).unwrap();
+            let mut r = vec![0f32; p.state_len as usize];
+            let mut s = if p.sums { r.clone() } else { vec![] };
+            plan::gather_state(&g, &p, &mut r, &mut s);
+            (r, s, p)
+        };
+        let ((r, s, p), (r16, s16, _)) = (state(false), state(true));
+        let mut worst = 0f64;
+        for (full, short) in [(&r, &r16), (&s, &s16)].into_iter().filter(|(f, _)| !f.is_empty()) {
+            assert!(full != short, "{name} {what}: nothing was rounded");
+            for &v in &p.decisions {
+                let (o, n) = (p.soff[v as usize] as usize, p.nch[v as usize] as usize * p.n[p.player[v as usize] as usize] as usize);
+                let top = full[o..o + n].iter().fold(0f64, |m, &x| m.max(x.abs() as f64));
+                worst = full[o..o + n].iter().zip(&short[o..o + n]).fold(worst, |w, (&a, &b)| w.max((a as f64 - b as f64).abs() / top.max(1e-30)));
+            }
+        }
+        eprintln!("{name} {what}, {k} folded, low memory {low}: 16 bits within {worst:.2e} of f32");
+        assert!(worst < 3.2e-5, "{name} {what}: {worst:.2e}");
+    }
+}
+
 /// One iteration from the same state, at points along the CPU's solve: every decision's regrets and strategy sums
 /// against the CPU's, in f32, 16-bit and low-memory games. The strict check of a solve: no convergence hides or grows an
 /// error. The gaps are relative to the
 /// largest entry of the decision, or a thousandth of the tree's largest where that is more: a decision whose regrets nearly
 /// cancel shows only the last f32 bit of its values (turn_mtt_net at iteration 1: 1e-3 of regrets that small).
-pub(crate) fn check_pair_steps(name: &str, bar: f64, solve: Solve) {
-    // (name, spot, 16 bits, low memory, the iterations to step from)
-    type Steps = (&'static str, SpotFn, bool, bool, &'static [u32]);
-    let spots: [Steps; 6] = [
-        ("river_icm", river_icm, false, false, &[0, 1, 5, 20, 100]),
-        ("river_pko", river_pko, false, true, &[1, 20, 100]),
-        ("river_any", river_any, false, false, &[1, 20, 100]),
-        ("river_ties", river_ties, true, false, &[1, 20]),
-        ("turn_mtt_net", turn_mtt_net, false, false, &[1, 10]),
-        ("turn_iso_icm_net", turn_iso_icm_net, false, false, &[1, 10]),
-    ];
-    for (what, spot, compress, low, points) in spots {
+pub(crate) fn check_pair_steps(name: &str, bar: f64, spots: &[Steps], solve: Solve) {
+    for &(what, spot, folded, compress, low, points) in spots {
         for &at in points {
             let state = |gpu: bool| {
-                let mut g = spot().game(compress);
+                let mut g = if folded > 0 { bunched_in(&spot(), folded, compress) } else { spot().game(compress) };
                 if low {
                     g.set_last_iterate();
                 }
@@ -694,7 +744,9 @@ mod metal {
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_pairs_steps_match_the_cpu() {
         if gpu() {
-            check_pair_steps("metal", 1e-4, &solve_to);
+            check_pair_steps("metal", 1e-4, &STEPS, &solve_to);
+            check_pair_steps("metal", 1e-4, &BUNCHED_STEPS, &solve_to);
+            check_16_bit_bunching("metal", &solve_to);
         }
     }
 

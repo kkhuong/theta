@@ -527,7 +527,15 @@ mod tests {
     #[test]
     fn gpu3_cubecl_pairs_steps_match_the_cpu() {
         for (rt, c) in clients() {
-            check_pair_steps(&format!("cubecl-{rt}"), if df_off() { 1e-3 } else { 1e-4 }, &move |g, it| solve_to(c.clone(), g, it));
+            check_pair_steps(&format!("cubecl-{rt}"), if df_off() { 1e-3 } else { 1e-4 }, &STEPS, &move |g, it| solve_to(c.clone(), g, it));
+        }
+    }
+
+    #[test]
+    fn gpu3_cubecl_pairs_bunching_steps_match_the_cpu() {
+        for (rt, c) in clients() {
+            check_pair_steps(&format!("cubecl-{rt}"), if df_off() { 1e-3 } else { 1e-4 }, &BUNCHED_STEPS, &|g, it| solve_to(c.clone(), g, it));
+            check_16_bit_bunching(&format!("cubecl-{rt}"), &move |g, it| solve_to(c.clone(), g, it));
         }
     }
 

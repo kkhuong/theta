@@ -210,7 +210,12 @@ pub(crate) fn pot_worth(g: &Game) -> f64 {
 
 /// `spot`'s game with `k` folded players' cards modelled (`Game::set_bunching`, the marginal weights).
 pub(crate) fn bunched(spot: &Spot, k: usize) -> Game {
-    let mut g = spot.game(false);
+    bunched_in(spot, k, false)
+}
+
+/// The same, in 16-bit storage with `compress`.
+pub(crate) fn bunched_in(spot: &Spot, k: usize, compress: bool) -> Game {
+    let mut g = spot.game(compress);
     let b = crate::bunching_spots::weights(spot.board, k);
     g.set_bunching(k, &|dead| b.rho_mask(dead));
     g
