@@ -376,12 +376,13 @@ mod tests {
     /// then the last iterate's exploitability jumps for some tens of iterations and falls back, at a place one bit of
     /// rounding moves (KsKd5h, M3 Pro, 2026-12-24: Metal breadth-first 0.018 at 380 iterations, 0.271 at 400, 0.029 at
     /// 500, 0.010 at 800; without dead-card rivers the subtree kernel 0.523 at 450, 0.011 at 800). So
-    /// `Bar::LastIterate`'s limits (exploitability, EVs, frequencies) hold the median stop, which a passing jump leaves
-    /// alone and a solve that stays wrong does not. The better of the last two stops keeps the limits on EVs and
+    /// `Bar::LastIterate`'s limit on exploitability holds the best stop against the CPU's best (as `crate::li_best`), its
+    /// limits on EVs and frequencies the median stop: one jump passes, a solve that stays wrong does not. The better of
+    /// the last two stops keeps the limits on EVs and
     /// frequencies too, and exploitability below 1 % of the pot, so a solve that breaks only there fails. Not each stop:
     /// on 7c7dAh the CPU's own last iterate jumps for 10 to 30 iterations, less than the distance between two stops, to as
     /// much as 13 % of the pot, its EVs 6 % and its frequencies 30 points from a solve one bit of rounding away.
-    fn last_iterate_median(class: &str, make: &dyn Fn() -> Game) {
+    fn last_iterate_stops(class: &str, make: &dyn Fn() -> Game) {
         // On lavapipe (`medium`) 400 iterations of the flop take eight minutes of the step's forty: the stops end there.
         let stops: [u32; 5] = if spots() == "medium" { [240, 280, 320, 360, 400] } else { [400, 500, 600, 700, 800] };
         let median = |mut x: Vec<f64>| {
@@ -421,22 +422,25 @@ mod tests {
             }
             done = stop;
         }
-        let ec = median(ecs);
-        // [what, the median stop's limit, the better of the last two stops' limit]
+        assert!(ecs.iter().all(|e| e.is_finite()), "{class}: CPU {ecs:?}");
+        let best = |x: &[f64]| x.iter().copied().fold(f64::INFINITY, f64::min);
+        let ec = best(&ecs);
+        // (what, the limit on the best stop (exploitability) or the median one, the limit on the better of the last two)
         let limits = [("exploitability", 1.5 * ec + 2e-4 * pot, 1e-2 * pot), ("EV gap", 5e-3 * pot, 5e-3 * pot), ("frequencies (points)", 5.0, 5.0)];
         for (name, _, _, gaps) in runs {
             for (k, (what, mid, late)) in limits.into_iter().enumerate() {
                 let x: Vec<f64> = gaps.iter().map(|g| g[k]).collect();
-                let last = x[x.len() - 2..].iter().copied().fold(f64::INFINITY, f64::min);
-                eprintln!("{class} on {name}: {what} at the stops {x:.5?}, limits {mid:.5} (median) and {late:.5} (better of the last two)");
+                let last = best(&x[x.len() - 2..]);
+                let (typical, which) = if k == 0 { (best(&x), "best") } else { (median(x.clone()), "median") };
+                eprintln!("{class} on {name}: {what} at the stops {x:.5?}, limits {mid:.5} ({which}) and {late:.5} (better of the last two)");
                 assert!(last <= late, "{class} on {name}: {what} at the stops {x:?}, above {late} at the last two (exploitability CPU {ec})");
-                assert!(median(x.clone()) <= mid, "{class} on {name}: {what} at the stops {x:?}, the median above {mid} (exploitability CPU {ec})");
+                assert!(typical <= mid, "{class} on {name}: {what} at the stops {x:?}, the {which} above {mid} (exploitability CPU {ec})");
             }
         }
     }
 
     /// KsKd5h (paired, two suits alike) with its dead-card rivers merged and unmerged, the first iterations on each
-    /// kernel: the same EVs (M3 Pro: at most 1e-8 of the pot apart after 5). Later one bit of rounding moves the last iterate's jumps (`last_iterate_median`).
+    /// kernel: the same EVs (M3 Pro: at most 1e-8 of the pot apart after 5). Later one bit of rounding moves the last iterate's jumps (`last_iterate_stops`).
     #[test]
     #[cfg_attr(miri, ignore = "GPU")]
     fn a_paired_flop_with_dead_rivers_starts_as_the_unmerged_one() {
@@ -683,7 +687,7 @@ mod tests {
         };
         for &board in boards {
             all_kernels(&format!("reduced {board}"), &|| spot(board, false, true), 40, Bar::F32, &[]);
-            last_iterate_median(&format!("reduced {board} li"), &|| spot(board, true, true));
+            last_iterate_stops(&format!("reduced {board} li"), &|| spot(board, true, true));
         }
         // The compact storage (8-bit river rows, the last iterate) on a reduced turn.
         let compact = || {
@@ -691,7 +695,7 @@ mod tests {
             g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
             g
         };
-        all_kernels("reduced Kh 9h 5d 2d compact", &compact, 400, Bar::LastIterate, &[]);
+        last_iterate_stops("reduced Kh 9h 5d 2d compact", &compact);
         all_kernels("full flop 7c 7d 7h", &|| spot("7c 7d 7h", false, false), 40, Bar::F32, &[]);
     }
 }
