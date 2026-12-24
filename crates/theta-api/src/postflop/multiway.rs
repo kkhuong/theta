@@ -311,8 +311,8 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     }
     let setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode());
     let valuation = Valuation::new(model, &setup)?;
-    let baseline = if chip_ev { (0..n).map(|p| behind[seat[p]] as f64 / UNIT as f64).collect() } else { vec![0.0; n] };
-    let payoff = PayoffModel { value: Arc::new(PreflopValue { setup, valuation }), seat, behind, pot: units(pot), rake, baseline };
+    // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
+    let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation }), seat, behind, units(pot), rake)?;
     Ok(Parsed { cfg, ranges, names, payoff, chip_ev })
 }
 

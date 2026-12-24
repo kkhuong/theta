@@ -1550,7 +1550,8 @@ Limits: turn trees are ~45x a river tree and flop trees ~2000x (flops: one bet s
 1.9 GB, monotone 0.55 GB); a monotone flop reaches 0.7 % / 0.2 % of the pot max gain in ~6 / ~12 minutes on an idle
 M3 Pro, a rainbow one ~3.5x that, `results/engine2_2026-12-14.md`;
 two sizes on a rainbow flop need ~11 GB); ICM solves
-take about 1.4x the CPU of chip EV; suit-isomorphic cards are solved once (`isomorphism`, on by default, off with locks); 4-way chip-EV pots use an exact
+take about 1.4x the CPU of chip EV; suit-isomorphic cards are solved once (`isomorphism`, on by default, off with locks; tournament solves from the flop or turn made
+before 2026-12-24 with it on were wrong and need solving again, docs/reference/multiway.md); 4-way chip-EV pots use an exact
 conditioned showdown (a 4-way river with 90-470 combos per player: 40 s for 100 iterations), 4-way ICM a brute-force one (small ranges only). Benchmarks: `results/multiway_2026-12-14.md`.
 
 ## 11. GTO Wizard ranges

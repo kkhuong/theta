@@ -1,0 +1,56 @@
+
+running 1 test
+test gpu_multiway_cubecl::tests::review_twins_band ... icm full false at 1: largest gain 22.579 %; GPU from CPU: EV 0.00000 gain 0.00000; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 5: largest gain 9.673 %; GPU from CPU: EV 0.01354 gain 0.02928; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 10: largest gain 3.898 %; GPU from CPU: EV 0.03351 gain 0.02480; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 20: largest gain 1.027 %; GPU from CPU: EV 0.08537 gain 0.02280; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 40: largest gain 0.385 %; GPU from CPU: EV 0.03958 gain 0.02350; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 80: largest gain 0.101 %; GPU from CPU: EV 0.00413 gain 0.00208; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full false at 160: largest gain 0.023 %; GPU from CPU: EV 0.00149 gain 0.00291; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 1: largest gain 22.579 %; GPU from CPU: EV 0.00000 gain 0.00000; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 5: largest gain 9.673 %; GPU from CPU: EV 0.00546 gain 0.01683; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 10: largest gain 3.898 %; GPU from CPU: EV 0.02306 gain 0.03866; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 20: largest gain 1.026 %; GPU from CPU: EV 0.02727 gain 0.03783; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 40: largest gain 0.376 %; GPU from CPU: EV 0.01633 gain 0.01639; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 80: largest gain 0.101 %; GPU from CPU: EV 0.00319 gain 0.00137; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm full true at 160: largest gain 0.023 %; GPU from CPU: EV 0.00239 gain 0.00044; one step from the CPU's state: EV 0.000000 gain 0.000000
+icm CPU 40 iterations, weights moved 2.5e-7, full false, against the CPU's full tree: EV 0.002 0.003 0.003 0.004 0.004 0.005 0.005 0.014 | gain 0.008 0.010 0.020 0.023 0.023 0.023 0.023 0.025
+icm CPU 40 iterations, weights moved 2.5e-7, full true, against the CPU's full tree: EV 0.003 0.004 0.005 0.005 0.006 0.006 0.012 0.017 | gain 0.004 0.004 0.010 0.018 0.018 0.019 0.022 0.024
+icm CPU 40 iterations, weights moved 1.0e-6, full false, against the CPU's full tree: EV 0.006 0.006 0.007 0.007 0.008 0.009 0.012 0.015 | gain 0.008 0.011 0.011 0.013 0.013 0.013 0.014 0.019
+icm CPU 40 iterations, weights moved 1.0e-6, full true, against the CPU's full tree: EV 0.003 0.006 0.008 0.008 0.010 0.014 0.014 0.015 | gain 0.007 0.008 0.010 0.011 0.012 0.012 0.012 0.013
+icm CPU 160 iterations, weights moved 2.5e-7, full false, against the CPU's full tree: EV 0.000 0.000 0.000 0.000 0.001 0.001 0.001 0.001 | gain 0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.001
+icm CPU 160 iterations, weights moved 2.5e-7, full true, against the CPU's full tree: EV 0.000 0.000 0.000 0.000 0.000 0.000 0.001 0.001 | gain 0.000 0.000 0.000 0.000 0.000 0.000 0.001 0.001
+icm CPU 160 iterations, weights moved 1.0e-6, full false, against the CPU's full tree: EV 0.000 0.000 0.000 0.000 0.000 0.001 0.001 0.001 | gain 0.000 0.000 0.000 0.000 0.000 0.000 0.001 0.001
+icm CPU 160 iterations, weights moved 1.0e-6, full true, against the CPU's full tree: EV 0.000 0.000 0.001 0.001 0.001 0.001 0.001 0.002 | gain 0.000 0.000 0.000 0.001 0.001 0.001 0.001 0.002
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 294 filtered out; finished in 765.02s
+
+
+running 1 test
+test gpu_multiway_cubecl::tests::review_twins_band ... low full false at 1: largest gain 230.124 %; GPU from CPU: EV 0.00000 gain 0.00001; one step from the CPU's state: EV 0.000003 gain 0.026950
+low full false at 5: largest gain 58.520 %; GPU from CPU: EV 0.45918 gain 0.81810; one step from the CPU's state: EV 0.000001 gain 0.000001
+low full false at 10: largest gain 35.023 %; GPU from CPU: EV 1.38376 gain 0.80484; one step from the CPU's state: EV 0.000001 gain 0.000001
+low full false at 20: largest gain 11.611 %; GPU from CPU: EV 0.30372 gain 1.68064; one step from the CPU's state: EV 0.000001 gain 0.000003
+low full false at 40: largest gain 3.571 %; GPU from CPU: EV 0.02385 gain 0.74369; one step from the CPU's state: EV 0.000001 gain 0.000002
+low full false at 80: largest gain 1.440 %; GPU from CPU: EV 0.04858 gain 0.12610; one step from the CPU's state: EV 0.000000 gain 0.000000
+low full false at 160: largest gain 0.606 %; GPU from CPU: EV 0.02438 gain 0.19523; one step from the CPU's state: EV 0.000000 gain 0.000001
+low full true at 1: largest gain 230.124 %; GPU from CPU: EV 0.00000 gain 0.00000; one step from the CPU's state: EV 0.000003 gain 0.012451
+low full true at 5: largest gain 58.520 %; GPU from CPU: EV 0.21736 gain 0.53501; one step from the CPU's state: EV 0.000002 gain 0.000003
+low full true at 10: largest gain 35.023 %; GPU from CPU: EV 0.55284 gain 0.37528; one step from the CPU's state: EV 0.000001 gain 0.000002
+low full true at 20: largest gain 11.613 %; GPU from CPU: EV 1.02043 gain 1.95088; one step from the CPU's state: EV 0.000000 gain 0.000001
+low full true at 40: largest gain 3.398 %; GPU from CPU: EV 0.03838 gain 0.16104; one step from the CPU's state: EV 0.000000 gain 0.000001
+low full true at 80: largest gain 1.171 %; GPU from CPU: EV 0.02367 gain 0.08449; one step from the CPU's state: EV 0.000001 gain 0.000001
+low full true at 160: largest gain 0.470 %; GPU from CPU: EV 0.01779 gain 0.06666; one step from the CPU's state: EV 0.000000 gain 0.000000
+low CPU 40 iterations, weights moved 2.5e-7, full false, against the CPU's full tree: EV 0.004 0.010 0.017 0.020 0.037 0.184 0.367 0.367 | gain 0.029 0.077 0.090 0.106 0.205 0.317 0.621 0.621
+low CPU 40 iterations, weights moved 2.5e-7, full true, against the CPU's full tree: EV 0.012 0.013 0.013 0.019 0.023 0.025 0.025 0.031 | gain 0.054 0.061 0.073 0.093 0.093 0.103 0.105 0.142
+low CPU 40 iterations, weights moved 1.0e-6, full false, against the CPU's full tree: EV 0.004 0.009 0.012 0.020 0.022 0.022 0.024 0.029 | gain 0.052 0.057 0.065 0.071 0.131 0.151 0.163 0.270
+low CPU 40 iterations, weights moved 1.0e-6, full true, against the CPU's full tree: EV 0.010 0.010 0.011 0.011 0.020 0.021 0.063 0.505 | gain 0.012 0.030 0.035 0.052 0.058 0.073 0.295 0.865
+low CPU 160 iterations, weights moved 2.5e-7, full false, against the CPU's full tree: EV 0.006 0.007 0.015 0.015 0.018 0.021 0.021 0.021 | gain 0.074 0.098 0.128 0.133 0.230 0.230 0.427 0.566
+low CPU 160 iterations, weights moved 2.5e-7, full true, against the CPU's full tree: EV 0.004 0.004 0.013 0.015 0.015 0.041 0.041 0.336 | gain 0.055 0.079 0.161 0.177 0.218 0.380 0.380 3.427
+low CPU 160 iterations, weights moved 1.0e-6, full false, against the CPU's full tree: EV 0.004 0.014 0.027 0.028 0.042 0.163 0.177 0.245 | gain 0.045 0.109 0.382 0.398 0.616 0.618 2.284 2.784
+low CPU 160 iterations, weights moved 1.0e-6, full true, against the CPU's full tree: EV 0.005 0.011 0.015 0.016 0.016 0.023 0.037 0.051 | gain 0.040 0.043 0.063 0.082 0.128 0.324 0.457 0.682
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 294 filtered out; finished in 613.77s
+
