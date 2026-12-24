@@ -12,7 +12,7 @@
 //! theta builds the suit-isomorphic tree (`BuildOptions::default()`); `THETA_CHECK_FULL=1` builds the full tree and
 //! skips isomorphic cards while walking, `THETA_CHECK_COMPRESS=1` stores both engines in 16 bits, and with
 //! `--features gpu` (macOS) `THETA_CHECK_GPU=1` solves theta's side on the Metal prototype (river and turn spots).
-//! Kernel options (theta-postflop `kernel`): `THETA_CHECK_VARIANT=dcfr|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+` and
+//! Kernel options (theta-postflop `kernel`): `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+` and
 //! `THETA_CHECK_PRUNE=1` (regret-based pruning; exploitability is still measured without it).
 
 use std::collections::HashMap;

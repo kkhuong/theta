@@ -3,7 +3,7 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern,microtype}
 \usepackage{amsmath,amssymb}
-\usepackage{booktabs,caption,enumitem,xcolor}
+\usepackage{booktabs,caption,enumitem,float,xcolor}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.17}
 \usepackage[hidelinks]{hyperref}
@@ -26,7 +26,7 @@
 \noindent
 Poker solvers based on counterfactual regret minimization return an \emph{average} of the strategies they play while solving. The
 common choice, from discounted CFR, weights the strategy of iteration $t$ by $t^2$. We measure what happens in heads-up postflop
-poker when this is raised to $t^3$ or $t^4$ and nothing else changes. Over \Runs{} solves on 31 flops at two stack depths, 12 turns and 8 rivers,
+poker when this is raised to $t^3$ or $t^4$ and nothing else changes. In \Runs{} comparisons on 31 flops at two stack depths, 12 turns and 8 rivers, some in two storage formats,
 $t^4$ reached an exploitability of 0.1\,\% of the pot in a median of \SavFourB\,\% fewer iterations, and never needed more iterations than $t^2$. The change is one
 exponent and costs no memory. The saving in time was smaller in our test, because the new exponents did not yet run in the solver's fastest
 loop. The exponent is a known parameter and larger values have been used before; our contribution is the measurement on many real poker boards.
@@ -86,7 +86,7 @@ players. With $\gamma\to\infty$ only the last iteration would remain, which has 
 \centering
 \begin{tikzpicture}
 \begin{axis}[width=0.72\textwidth,height=5.4cm,xmin=0,xmax=1,ymin=0,ymax=5.2,xlabel={Iteration, as a share of all iterations},ylabel={Relative weight},
-  legend pos=north west,legend style={draw=none,font=\small},samples=80,domain=0:1,every axis plot/.append style={thick},tick label style={font=\small},label style={font=\small}]
+  legend pos=north west,legend cell align=left,legend style={draw=none,font=\small},samples=80,domain=0:1,every axis plot/.append style={thick},tick label style={font=\small},label style={font=\small}]
 \addplot[blue!60!black] {3*x^2};\addlegendentry{$t^2$ (usual)}
 \addplot[green!45!black,densely dashed] {4*x^3};\addlegendentry{$t^3$}
 \addplot[orange!85!black] {5*x^4};\addlegendentry{$t^4$}
@@ -98,9 +98,11 @@ players. With $\gamma\to\infty$ only the last iteration would remain, which has 
 
 \section{Earlier work}
 
-The original DCFR paper proves a convergence bound for its recommended exponents, including $\gamma=2$~\cite{dcfr}. Quadratic averaging was also its choice for CFR$^+$~\cite{cfrplus}. Later
-variants use larger values: DCFR$^+$ takes $\gamma=4$, and PDCFR$^+$ takes $\gamma=5$~\cite{pdcfr}. Hyperparameter schedules~\cite{hs} start $\gamma$ at 15 or 30 and lower it during the solve, and report faster convergence
-over many games. We were prompted by the open-source poker solver GTOpen~\cite{gtopen}, whose version 1.66.1 raised the exponent for flops and turns. We implemented the idea ourselves; no code was copied.
+The original DCFR paper proves a convergence bound with $\gamma=2$~\cite{dcfr}. The same paper also uses quadratic averaging for CFR$^+$~\cite{cfrplus}, which originally weighted iteration $t$ by $t$. Later
+variants use larger values: DCFR$^+$ takes $\gamma=4$, and PDCFR$^+$ takes $\gamma=5$; the same work also raises only the exponent of another variant, PCFR$^+$, from 2 to 5 and finds it better in nine of twelve games~\cite{pdcfr}.
+Hyperparameter schedules~\cite{hs} start $\gamma$ at 15 or 30 and lower it by 5 during the solve, and report faster convergence
+over many games. That paper also proves a bound for any $\gamma$ up to a fixed limit $U$; the bound grows in proportion to $U+1$. We were prompted by the open-source poker solver GTOpen~\cite{gtopen}, whose release notes for version 1.66.1
+report about 10\,\% fewer iterations on flops and turns from giving later iterations more weight. We implemented the idea ourselves; no code was copied.
 
 We therefore claim no new algorithm. What we add is a one-change comparison, with the regret update left alone, over many poker boards, streets and stack depths. We tested fixed exponents only,
 not schedules.
@@ -109,10 +111,10 @@ not schedules.
 
 \paragraph{Method.} Each spot is solved three times by the same program, with $\gamma=2$, 3 and 4 and $\alpha=1.5$, $\beta=0$ throughout. Every 5 iterations we compute the exploitability of the averaged strategy: the mean of what
 the two players could gain by a best response, in \% of the starting pot. We record the first check at or below 0.3\,\% and at or below 0.1\,\%. Exploitability is measured directly, so a stopped solve is as accurate as stated whatever the
-exponent. A saving below 5 iterations cannot be seen, which matters on spots that need few iterations.
+exponent. All counts are therefore multiples of 5, and a difference of a few iterations can show as 0 or as 5, which matters on spots that need few iterations.
 
 \paragraph{Spots.} Heads-up, chip EV, no ante and no rake, a fixed big-blind calling range against a fixed button opening range. The pot is 1,000 chips. Flops are solved with 3,500 behind and again with 1,000 behind, turns and rivers with 2,000
-behind. On flops a player may bet 75\,\% of the pot or go all-in; turns and rivers also allow 33\,\%. The only raise is all-in. The 31 flops are 11 rainbow, 7 two-tone, 5 monotone and 8 paired or three-of-a-kind boards.
+behind. In the flop solves a player may bet 75\,\% of the pot or go all-in, on every street; the turn and river solves also allow 33\,\%. The only raise is all-in. The 31 flops are 11 rainbow, 7 two-tone, 5 monotone and 8 paired or three-of-a-kind boards.
 Six of the deep flops, and all turns and rivers, were solved a second time with 16-bit storage, which makes \Runs{} runs. They ran on 16 virtual cores of an AMD EPYC~9655P.
 
 \section{Results}
@@ -128,12 +130,12 @@ Street & Storage & Runs & $t^3$ & $t^4$ & $t^3$ & $t^4$\\
 \rowsfrom gen_summary.tex 
 \bottomrule
 \end{tabular}
-\caption{Iterations saved against $t^2$, in \%: median (smallest--largest). The largest river savings come from one trivial board that needs only 10 to 15 iterations.}
+\caption{Iterations saved against $t^2$, in \%: median (smallest--largest). The river savings of 33 and 50\,\% come from one trivial board that needs only 10 to 15 iterations with $t^2$.}
 \label{tab:summary}
 \end{table}
 
 \begin{itemize}
-\item \textbf{Never more iterations.} In none of the \Runs{} runs, at neither accuracy, did $t^3$ or $t^4$ need more iterations than $t^2$. At 0.1\,\%, $t^4$ tied with $t^2$ in \EqualFourB{} runs (one river, in both storage formats) and was ahead in all the others (Figure~\ref{fig:scatter}).
+\item \textbf{Never more iterations.} In none of the \Runs{} runs, at either accuracy, did $t^3$ or $t^4$ need more iterations than $t^2$. At 0.1\,\%, $t^4$ tied with $t^2$ in \EqualFourB{} runs (one river, in both storage formats) and was ahead in all the others (Figure~\ref{fig:scatter}).
 \item \textbf{A modest saving.} The median for $t^4$ is \SavFourA\,\% at 0.3\,\% and \SavFourB\,\% at 0.1\,\%. It is largest on flops with one pot behind (\ShortFourB\,\%) and smallest on rivers (\RiverFourB\,\%).
 \item \textbf{$t^4$ is usually ahead of $t^3$.} At 0.1\,\% it needed fewer iterations in \FourUnderThree{} runs, the same in \FourTiesThree{}, and 5 more in \FourOverThree{}. So the best exponent is not simply ``as large as possible''.
 \item \textbf{No board type stands out} (Table~\ref{tab:types}).
@@ -143,12 +145,12 @@ Street & Storage & Runs & $t^3$ & $t^4$ & $t^3$ & $t^4$\\
 \centering
 \begin{tikzpicture}
 \begin{loglogaxis}[width=0.62\textwidth,height=0.56\textwidth,xmin=9,xmax=450,ymin=9,ymax=450,xlabel={Iterations with $t^2$},ylabel={Iterations with $t^4$},
-  xtick={10,30,100,300},ytick={10,30,100,300},xticklabels={10,30,100,300},yticklabels={10,30,100,300},legend pos=north west,legend style={draw=none,font=\small},tick label style={font=\small},label style={font=\small}]
+  xtick={10,30,100,300},ytick={10,30,100,300},xticklabels={10,30,100,300},yticklabels={10,30,100,300},legend pos=north west,legend cell align=left,legend style={draw=none,font=\small},tick label style={font=\small},label style={font=\small}]
 \input{gen_scatter.tex}
 \addplot[black,thin,domain=9:450]{x};\addlegendentry{Equal}
 \end{loglogaxis}
 \end{tikzpicture}
-\caption{Iterations to 0.1\,\% of the pot in all \Runs{} runs. Below the line, $t^4$ is faster.}
+\caption{Iterations to 0.1\,\% of the pot in all \Runs{} runs. Below the line, $t^4$ needs fewer.}
 \label{fig:scatter}
 \end{figure}
 
@@ -184,7 +186,7 @@ solve took \TwoSlow\,\% longer and the 16-bit solve \TwoFast\,\% less. Larger be
 \item \textbf{Simple trees.} Almost all flops have one bet size plus all-in. Full bet menus have not been tested.
 \item \textbf{One pair of ranges.} Narrow or polarised ranges may behave differently.
 \item \textbf{One kind of game.} No tournament payouts (ICM), rake, fixed (``nodelocked'') strategies, or pots with three players. With three players the usual convergence guarantee is missing in any case.
-\item \textbf{No worst-case bound.} DCFR's published bound is for $\gamma=2$. We do not prove one for larger values; we rely on measuring the exploitability of every answer.
+\item \textbf{Weaker worst-case bound.} The published bound that covers larger exponents~\cite{hs} is weaker for $t^4$ than for $t^2$, and it assumes that both players update at the same time, while our solver updates them in turn. We rely on measuring the exploitability of every answer.
 \item \textbf{Other accuracies.} We looked at 0.3\,\% and 0.1\,\%. Much tighter or much looser targets may differ.
 \item \textbf{Same exploitability, not same strategy.} Two solutions with equal exploitability can mix differently between actions of nearly equal value. We did not compare frequencies.
 \item \textbf{Status.} In Theta the exponents are options of the CPU solver. The default remains $t^2$.
@@ -206,7 +208,7 @@ Whether the full saving appears as time, and whether it holds for full bet menus
 \appendix
 \section{Every board}
 
-\begin{table}[!htbp]
+\begin{table}[H]
 \centering\small
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
@@ -220,7 +222,7 @@ Flop & $t^2$ & $t^3$ & $t^4$ & $t^2$ & $t^3$ & $t^4$\\
 \caption{Iterations to 0.1\,\% of the pot, flops, 32-bit storage.}
 \end{table}
 
-\begin{table}[!htbp]
+\begin{table}[H]
 \centering\small
 \begin{tabular}{@{}lrrrrrr@{}}
 \toprule
@@ -238,5 +240,5 @@ Board & $t^2$ & $t^3$ & $t^4$ & $t^2$ & $t^3$ & $t^4$\\
 
 \raggedright
 The measuring program is \path{crates/theta-postflop/examples/kernel_bench.rs}; the variants are \texttt{dcfr}, \texttt{dcfr-g3} and \texttt{dcfr-g4}. Raw results: \path{results/gpu_cloud_averaging_boards} (the \Runs{} runs) and
-\path{results/gpu_cloud_averaging_weight} (the earlier list). \path{tables.mjs}, next to this paper's source, writes the tables, Figure~\ref{fig:scatter} and the summary numbers from the raw files.
+\path{results/gpu_cloud_averaging_weight} (the earlier list, whose column names say 0.5 and 0.3 for the targets 0.3\,\% and 0.1\,\%). \path{tables.mjs}, next to this paper's source, writes the tables, Figure~\ref{fig:scatter} and the summary numbers from the raw files.
 \end{document}

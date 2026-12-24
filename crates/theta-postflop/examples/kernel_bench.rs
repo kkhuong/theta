@@ -1,7 +1,6 @@
-//! Time and iterations to 0.5 % and 0.3 % of the pot for the fast kernel's options (CFR variants,
-//! pruning) on theta-check's spots. Iteration counts are deterministic; times are medians of the
-//! interleaved repeats (iterating only: the exploitability checks, every 5 iterations, are not
-//! counted).
+//! Time and iterations to 0.5 % and 0.3 % of the pot (others: `THETA_KB_TARGETS=a,b`) for the fast kernel's options
+//! (CFR variants, pruning) on theta-check's spots. Iteration counts are deterministic; times are medians of the
+//! interleaved repeats (iterating only: the exploitability checks, every 5 iterations, are not counted).
 //!
 //!   cargo run --release -p theta-postflop --example kernel_bench -- SPOT CONFIGS [REPEATS]
 //!
@@ -76,7 +75,7 @@ fn parse(c: &str) -> KernelOptions {
     KernelOptions { variant, prune, last_iterate: false }
 }
 
-/// (iterations, iterate seconds) at the first check at or below 0.5 % and 0.3 %, pruned share.
+/// (iterations, iterate seconds) at the first check at or below each of `targets()`, pruned share.
 fn run(name: &str, opts: KernelOptions) -> ([(u32, f64); 2], f64, f64, f64) {
     let (cfg, max) = spot(name);
     let (o, i) = if name == "river_polar" {
@@ -150,7 +149,8 @@ fn main() {
                 times[ci][j].push(hit[j].1);
             }
             share[ci] = sh;
-            eprintln!("{name} {c}: 0.5% at {} it {:.2}s, 0.3% at {} it {:.2}s (last {e:.3}%), pruned {:.1}% of traverser actions, {tpi:.0} terminal sweeps per iteration", hit[0].0, hit[0].1, hit[1].0, hit[1].1, 100.0 * sh);
+            let [a, b] = targets();
+            eprintln!("{name} {c}: {a}% at {} it {:.2}s, {b}% at {} it {:.2}s (last {e:.3}%), pruned {:.1}% of traverser actions, {tpi:.0} terminal sweeps per iteration", hit[0].0, hit[0].1, hit[1].0, hit[1].1, 100.0 * sh);
         }
     }
     eprintln!("load at end {}", load());

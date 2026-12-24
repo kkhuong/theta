@@ -36,14 +36,14 @@ On a rented 16-core machine, every spot in both storage formats (`results/gpu_cl
 | turn_srp | 16-bit | 120 | 115 | 110 | 210 | 195 | 190 | 10 % |
 | flop_small (Kh7d2c) | f32 | 125 | 115 | 110 | 240 | 230 | 230 | 4 % |
 | flop_small (Kh7d2c) | 16-bit | 130 | 115 | 115 | 230 | 215 | 210 | 9 % |
-| flop_srp20 | f32 | 260 | 235 | 225 | 600 | 565 | 555 | 7 % |
+| flop_srp20 | f32 | 260 | 235 | 225 | 600 | 565 | 555 | 8 % |
 | flop_srp20 | 16-bit | 240 | 220 | 210 | 595 | 575 | 575 | 3 % |
 | flop_twotone (Ks7s2h) | f32 | 115 | 100 | 95 | 205 | 185 | 180 | 12 % |
 | flop_twotone (Ks7s2h) | 16-bit | 115 | 100 | 95 | 200 | 185 | 180 | 10 % |
 | flop_mono (Ks7s2s) | f32 | 110 | 100 | 95 | 200 | 185 | 180 | 10 % |
 | flop_mono (Ks7s2s) | 16-bit | 110 | 100 | 95 | 200 | 185 | 180 | 10 % |
 
-On flops the saving shrinks as the target tightens (12-17 % to 3-12 %), on the turn and river it does not; no spot got slower.
+On flops the saving shrinks as the target tightens (12-17 % to 3-12 %), on the turn and river it does not; no spot needed more iterations.
 
 ## Every kind of board (2026-12-24)
 
@@ -62,7 +62,7 @@ On flops the saving shrinks as the target tightens (12-17 % to 3-12 %), on the t
 | River, 16-bit | 8 | 7 % (0 to 20) | 8 % (0 to 50) | 4 % (3 to 33) | 7 % (0 to 33) |
 | All | 108 | 9 % | 11 % | 8 % | 11 % |
 
-- No run got slower in iterations, on any board type. The river's large values are one trivial board that needs 10 to 15 iterations.
+- No run needed more iterations, on any board type. The river's large values are one trivial board that needs 10 to 15 iterations.
 - t^4 beats t^3 as a rule; on 6 of the 108 runs it needs 5 iterations more than t^3 at 0.1 % (checks are 5 apart).
 - **Time is saved less than iterations so far:** t^4 takes 4 % less time than t^2 on flops (median), 11 % on short flops, 4 % on
   turns, and 4 % more on rivers (32-bit, to 0.1 %). On the one flop with two bet sizes (`flop_srp20`, first list) it took 9 % more in 32-bit

@@ -1099,12 +1099,14 @@ bounties) with per-player exploitability.
 **CFR variant and pruning** (theta-postflop `Game::set_cfr_variant` / `set_pruning` / `set_kernel_options`, then
 `iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr+` for
 the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
-theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
+theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
 `postflop_solve` parameters `"cfr_variant"` (default `"dcfr"`) and `"prune"` (default false), algorithm `"theta"` only;
 a `"device": "gpu"` solve with either falls back to the CPU with `run.device_note`). The default stays DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
 measured across river, turn and flop spots when deep targets count. `dcfr-pf` (postflop-solver's schedule) needs
 8-12 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; `linear` and `dcfr+` are
-no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. Regret-based pruning (`prune`: skip
+no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. `dcfr-g3` / `dcfr-g4` (experimental: `dcfr`
+with averaging weights t^3 / t^4; accepted by name, not in the parameter's listed values) need a median 8 / 11 % fewer
+iterations to 0.1 % pot, less of it in time so far (`results/averaging_weight_2026-12-23`). Regret-based pruning (`prune`: skip
 actions no hand plays at the traverser's decisions, revisit everything every 10th iteration) saves 8-16 % of the
 work per iteration on a turn but slows convergence below 0.1 %; off by default. Exploitability is always measured
 by an exact, unpruned best response, so a reported target is met. Tables: `results/kernel_2026-12-14.md`.
@@ -1118,7 +1120,7 @@ real spot of the suite (river, turn, flop, ICM river and turn), and more memory 
 hand for the adaptive ones), so the default stays `dcfr`; they win only on tiny spots at very deep targets.
 `"low_memory": true` keeps no strategy sums: half the solver state, never allocated (the tree is built without
 them), and the answer is the last iterate (the regret match of the regrets), with `cfr_variant` `dcfr+` unless
-another variant that keeps regrets at or above zero is given (`dcfr`, `dcfr-pf`, `linear` are refused). Measured to
+another variant that keeps regrets at or above zero is given (`dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear` are refused). Measured to
 0.3 % pot: 1.15x DCFR's time on a one-size flop, 1.5x on turns, 1.7x on the K72 flop with two sizes, at 0.53-0.55x
 the peak memory of a flop: for trees that do not fit otherwise. On tiny polarised toys the last iterate may not
 converge (exploitability is measured on the answer, so a solve says so). A `.theta`

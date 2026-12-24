@@ -5,6 +5,7 @@
 //! Variants (all with alternating updates and the strategy sum weighted by the player's own
 //! reach, like `Game::iterate`):
 //! - `Dcfr`: Brown & Sandholm 2019, alpha 1.5, beta 0 (negative regrets x 0.5), gamma 2. Default.
+//! - `DcfrG3`, `DcfrG4`: `Dcfr` with gamma 3 / 4 (results/averaging_weight_2026-12-23).
 //! - `DcfrPf`: postflop-solver's schedule: DCFR alpha 1.5, beta 0, gamma 3, with the strategy
 //!   sum restarted at iterations 1, 4, 16, 64, ... (counted from 0, as postflop-solver does).
 //! - `Linear`: linear CFR (DCFR alpha 1, beta 1, gamma 1).
@@ -135,7 +136,7 @@ impl CfrVariant {
         }
     }
 
-    /// Parse a name (`dcfr`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`; `_plus` for `+`
+    /// Parse a name (`dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`; `_plus` for `+`
     /// and `_` for `-` also accepted).
     pub fn parse(s: &str) -> Result<CfrVariant, String> {
         let k = s.trim().to_ascii_lowercase().replace("_plus", "+").replace('_', "-");
@@ -161,6 +162,11 @@ impl CfrVariant {
                 | CfrVariant::IroPrmPlus
                 | CfrVariant::IregPrmPlus
         )
+    }
+
+    /// Whether the variant keeps every regret at or above 0 (what a last-iterate solve needs: `low_memory`, compact).
+    pub fn clips_regrets(self) -> bool {
+        self.step(2).clip
     }
 
     /// Whether the variant has only a last iterate (no strategy sums: `IregPrmPlus`).
@@ -377,6 +383,25 @@ mod tests {
         assert_eq!(CfrVariant::parse("PCFR_PLUS").unwrap(), CfrVariant::PcfrPlus);
         assert_eq!(CfrVariant::parse("dcfr_pf").unwrap(), CfrVariant::DcfrPf);
         assert!(CfrVariant::parse("vanilla").is_err());
+    }
+
+    #[test]
+    fn only_the_dcfr_family_and_linear_keep_negative_regrets() {
+        let negative: Vec<&str> = CfrVariant::ALL.iter().filter(|v| !v.clips_regrets()).map(|v| v.name()).collect();
+        assert_eq!(negative, ["dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear"]);
+    }
+
+    /// The averaging exponent changes the strategy sums' discount and nothing else.
+    #[test]
+    fn heavier_averages_change_only_the_strategy_discount() {
+        for t in 1..200 {
+            let d = CfrVariant::Dcfr.step(t);
+            for (v, g) in [(CfrVariant::DcfrG3, 3), (CfrVariant::DcfrG4, 4)] {
+                let s = v.step(t);
+                assert_eq!(format!("{:?}", Step { strat: d.strat, ..s }), format!("{d:?}"));
+                assert!((s.strat as f64 - ((t - 1) as f64 / t as f64).powi(g)).abs() < 1e-7);
+            }
+        }
     }
 
     #[test]
