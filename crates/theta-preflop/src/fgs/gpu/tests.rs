@@ -106,6 +106,10 @@ fn cubecl_matches_the_cpu() {
                 let exact = precision == Precision::F64 && b.ieee();
                 device_matches_the_cpu(&mut b, precision, exact)
             }
+            // Apple GPUs have no f64: on a Mac the double-float half below is the whole test.
+            Err(e) if cfg!(target_os = "macos") && precision == Precision::F64 => {
+                eprintln!("{precision:?}: {e}")
+            }
             Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => {
                 panic!("THETA_GPU_TEST=1: {e}")
             }
