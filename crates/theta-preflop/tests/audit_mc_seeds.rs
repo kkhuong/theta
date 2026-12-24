@@ -88,3 +88,68 @@ fn no_two_runs_of_a_hand_deal_the_same_hands() {
         }
     }
 }
+
+/// What the first seat won in the deals of `run`.
+fn dealt(mc: &mut McSolver, run: impl FnOnce(&mut McSolver)) -> f64 {
+    let before = mc.ev_sum()[0];
+    run(mc);
+    mc.ev_sum()[0] - before
+}
+
+/// A reset within a call (nodelocks after some deals, then `reset`) clears the decisions' counts, not the solver's; the
+/// file has the former only. The run after the reset and the first one after reading the file back are two runs.
+#[test]
+fn a_reset_and_a_file_do_not_bring_a_seed_back() {
+    let mut mc = all_in();
+    let compat = mc.setup.compat;
+    let first = dealt(&mut mc, |mc| mc.run_parallel(20_000, 1, 9));
+    for node in &mut mc.nodes {
+        if let NodeKind::Decision(d) = &mut node.kind {
+            d.reset(true, compat);
+        }
+    }
+    let after = dealt(&mut mc, |mc| mc.run_parallel(20_000, 1, 9));
+    theta_preflop::mc::live::read_back(&mut mc).unwrap();
+    let later = dealt(&mut mc, |mc| mc.run_parallel(20_000, 1, 9));
+    assert!((after - first).abs() > 1e-3, "the run after the reset: {after}");
+    assert!((later - after).abs() > 1e-3, "the run after reading back: {later}");
+}
+
+/// Calls on one thread and on several, in turn on one hand: here a deal updates two decisions, so the updates one call
+/// counts are the deals another counts later.
+#[test]
+fn one_thread_and_several_in_turn_deal_new_hands() {
+    let mut mc = all_in();
+    let mut sums = Vec::new();
+    for run in 0..8 {
+        sums.push(dealt(&mut mc, |mc| {
+            if [1, 4, 6].contains(&run) {
+                mc.set_rng(mc.call_rng(9));
+                mc.run(20_000);
+            } else {
+                mc.run_parallel(20_000, 1, 9);
+            }
+        }));
+        theta_preflop::mc::live::read_back(&mut mc).unwrap();
+    }
+    for i in 0..sums.len() {
+        for j in 0..i {
+            assert!((sums[i] - sums[j]).abs() > 1e-3, "runs {j} and {i} both summed {}", sums[i]);
+        }
+    }
+}
+
+/// A branch solve on several threads starts from the updates of its decision, a number the whole hand's updates have been.
+#[test]
+fn a_branch_solve_has_no_runs_seed() {
+    let mut mc = all_in();
+    let decisions: Vec<usize> = (0..mc.nodes.len()).filter(|&i| mc.nodes[i].decision().is_some()).collect();
+    let mut seeds = Vec::new();
+    for _ in 0..4 {
+        seeds.push(mc.run_seed(9));
+        mc.run_parallel(20_000, 1, 9);
+        for &node in &decisions {
+            assert!(!seeds.contains(&mc.branch_seed(node, 9)), "node {node} after {} runs", seeds.len());
+        }
+    }
+}
