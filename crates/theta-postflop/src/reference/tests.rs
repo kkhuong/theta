@@ -407,6 +407,15 @@ mod fuzzed {
         done("multiway", 400, sweep(0..400, spot3::check, f64::MAX), small3);
     }
 
+    /// The edge cases of `fuzz::gen::EDGE_NAMES`, a few of each kind.
+    #[test]
+    #[cfg_attr(miri, ignore = "minutes of solving")]
+    fn random_edge_cases() {
+        use super::super::fuzz::gen::EDGE;
+        done("2-way edge cases", 28, sweep(EDGE..EDGE + 28, spot2::check, f64::MAX), small2);
+        done("multiway edge cases", 28, sweep(EDGE..EDGE + 28, spot3::check, f64::MAX), small3);
+    }
+
     /// THETA_FUZZ_SEEDS=20000 cargo test -p theta-postflop --profile fast-test --lib reference::tests::fuzzed -- --ignored --nocapture
     #[test]
     #[ignore = "the long search (THETA_FUZZ_SEEDS, default 20,000 of each kind: about an hour on 4 cores)"]
@@ -415,6 +424,9 @@ mod fuzzed {
         let to = from + env("THETA_FUZZ_SEEDS", 20_000);
         done("heads-up", 1, sweep(from..to, spot2::check, f64::MAX), small2);
         done("multiway", 1, sweep(from..to, spot3::check, f64::MAX), small3);
+        let (from, to) = (from + super::super::fuzz::gen::EDGE, from + (to - from) / 10 + super::super::fuzz::gen::EDGE);
+        done("2-way edge cases", 1, sweep(from..to, spot2::check, f64::MAX), small2);
+        done("multiway edge cases", 1, sweep(from..to, spot3::check, f64::MAX), small3);
     }
 
     /// The 8-bit rows of the compact storage rounded suit twins apart, the last iterate then played them differently for

@@ -193,4 +193,39 @@ mod tests {
             assert!((f.rho(m) - 1.0).abs() < 1e-12);
         }
     }
+
+    /// Four folded players' cards sampled by the engine against every way to deal them, listed: each weight within five
+    /// standard errors of a count of 200,000 deals.
+    #[test]
+    fn sampled_folded_hands_match_the_listing() {
+        use crate::bunching::{Bunching, BunchingMethod, Counting};
+        const N: u64 = 200_000;
+        let mut r = crate::reference::fuzz::gen::rng(9, 50);
+        let mut checked = 0;
+        for round in 0..4 {
+            let board = crate::reference::fuzz::gen::board(&mut r, 3).0;
+            let ranges: Vec<FoldedRange> = (0..4).map(|_| crate::reference::fuzz::gen::folded_of(&mut r, &board, 2)).collect();
+            let all = Folded::new(&ranges, &board, 4);
+            let engine = crate::reference::fuzz::spot2::engine_ranges(&ranges);
+            let Ok(b) = Bunching::build(&engine, &board, BunchingMethod::Marginal, Counting::Sampled(N)) else { continue };
+            checked += 1;
+            for _ in 0..200 {
+                let mut dead = 0u64;
+                for _ in 0..1 + r.below(4) {
+                    dead |= 1 << r.below(52);
+                }
+                dead &= !all.flop;
+                let random: f64 = {
+                    let j = dead.count_ones() as usize;
+                    let pairs = |n: usize| (n * (n - 1) / 2) as f64;
+                    (0..4).map(|i| pairs(49 - j - 2 * i) / pairs(49 - 2 * i)).product()
+                };
+                // The chance that none of the four holds a dead card, and its error over N deals.
+                let (want, got) = (all.rho(dead) * random, b.rho_mask(dead) * random);
+                let err = (want * (1.0 - want) / N as f64).sqrt();
+                assert!((want - got).abs() <= 5.0 * err + 1e-6, "round {round}, dead {dead:x}: listed {want}, sampled {got}, error {err}");
+            }
+        }
+        assert!(checked >= 3, "{checked}");
+    }
 }

@@ -511,6 +511,14 @@ impl Spec3 {
         }
     }
 
+    /// Money only: per player, what the engine's values are net of inside, and what it adds back in the EVs it reports.
+    /// (Marginal bunching weights do not add up exactly from one street to the next, so an EV depends a little on it.)
+    /// With `theta-3way-icm-baseline` merged the engine chooses it and reports whole equities: both are then
+    /// `g.ctx.add_back.clone()`.
+    fn net_of(&self, g: &Game) -> (Vec<f64>, Vec<f64>) {
+        (self.baseline(), vec![0.0; g.ctx.n])
+    }
+
     pub fn game(&self) -> Result<Game, String> {
         let ranges: Vec<Vec<f32>> = self.ranges.iter().map(|r| gen::weights(r)).collect();
         let payoff = PayoffModel {
@@ -555,7 +563,7 @@ impl Spec3 {
         let money = self.prizes.clone().map(|m| Money3 {
             behind: self.behind(),
             seat: self.seat(),
-            baseline: self.baseline(),
+            baseline: self.net_of(g).0,
             value: {
                 let memo: std::cell::RefCell<HashMap<Vec<i64>, Vec<f64>>> = Default::default();
                 Box::new(move |stacks, busted| {
@@ -980,7 +988,9 @@ pub(super) fn judge(spec: &Spec3, g: &Game, rg: &RefGame3, prof: &Profile3, r: &
     let left: f64 = rg.deals().iter().map(|h| rg.deal_weight(h)).sum();
     let bar = scale(spec) * (1e-6 + 1e-7 * all / left);
     let (gain, e) = gains(rg, prof, BEST_RESPONSE_HONOURS_LOCKS);
-    let (ee, ge) = g.exploitability();
+    let (mut ee, ge) = g.exploitability();
+    let back = if spec.prizes.is_some() { spec.net_of(g).1 } else { vec![0.0; rg.n] };
+    ee.iter_mut().zip(&back).for_each(|(e, b)| *e -= b);
     for p in 0..rg.n {
         r.bar("3-way EV", (e[p] - ee[p]).abs(), bar, || {
             format!("player {p}: reference {:.5}, engine {:.5}", e[p], ee[p])
@@ -995,7 +1005,7 @@ pub(super) fn judge(spec: &Spec3, g: &Game, rg: &RefGame3, prof: &Profile3, r: &
             );
         }
         let (v, w) = hand_values(rg, prof, p, false);
-        let he = g.hand_evs(p);
+        let he: Vec<f64> = g.hand_evs(p).iter().map(|x| x - back[p]).collect();
         let all: f64 = (0..rg.n)
             .filter(|&q| q != p)
             .map(|q| rg.weights[q].iter().sum::<f64>())
@@ -1342,7 +1352,8 @@ fn extra(
             let p = spec.seed as usize % rg.n;
             let (gain, e) = gains(rg, prof, true);
             let want = gain[p] + e[p];
-            let said = g.install_best_response(p);
+            let back = if spec.prizes.is_some() { spec.net_of(&g).1[p] } else { 0.0 };
+            let said = g.install_best_response(p) - back;
             r.tally.count("multiway best responses installed");
             let (qg, q) = spec.reference(&g, brute).unwrap();
             let got = gains(&qg, &q, true).1[p];
