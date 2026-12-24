@@ -7,10 +7,9 @@
 //! the host before anything is copied (`Plan::check`, `Snapshot::check`); the kernel's indices are what those checks
 //! cover.
 //!
-//! **Never run in the session that wrote it** (a Linux box without Metal): the source is checked against the twin as C++
-//! (`mc_gpu::tests::the_metal_source_run_as_cpp_is_the_twin`), this host code is type-checked for macOS only, and the
-//! tests below (`THETA_GPU_TEST=1` on a Mac) are the first run. results/preflop_mc_gpu_2026-12-23/README.md has the
-//! command.
+//! Written on a Linux box without Metal; first run on 2026-12-24 (Apple M3 Pro): the tests below pass. The source is also
+//! checked against the twin as C++ on any machine (`mc_gpu::tests::the_metal_source_run_as_cpp_is_the_twin`).
+//! results/preflop_mc_gpu_2026-12-23/README.md has the command.
 //!
 //! Unsafe gate (safety/unsafe_sites.toml): the views of shared buffers (`view`, length-checked, `&mut` to the handle, used
 //! only while no command runs), the byte view of plain slices, and the encoder's buffer bindings.

@@ -468,5 +468,10 @@ CubeCL builds of theta-preflop, theta-api, theta-cli and theta-server; on lavapi
 that code and test are main's. `pre-ci.sh` with clippy, check-docs, both scans. A trial merge after the ten branches ready on 2026-12-24 conflicts in `runpod.sh` (keep both
 changes of the variable line and this branch's `logs_raw`) and in the `ops_json` golden (record it again); resolved so, it type-checks.
 
-**Owed on a Mac**: section 7's list; the stream's change makes every Metal log a new one, and the deep spot is in the suite now.
+**Metal, first run** (2026-12-24, Apple M3 Pro, commit 7910343a2, whose engine code is the last one; logs on `theta-mac-checks-1224`,
+`results/mac_checks_2026-12-23/raw/03_preflop_mc_gpu.log`): the five device tests pass, so the native Metal kernel gives the twin's log bit for bit on
+every spot, the deep one included, and a dropped launch is no result. Of all `mc_gpu` tests 23 passed and one failed: the Metal source as C++ did not
+compile there (`metal_shim` defines `thread` away before Apple's `<vector>` names std::thread). Fixed by the Mac session (standard headers first); it passes on the Mac and
+here. **Still owed on a Mac**: the enumerated engine's `nash_gpu` tests on this branch, theta-api's `preflop_gpu` with `--features gpu`, `mc_gpu_bench` (accuracy and speed), `theta tune --thorough`.
+
 Pods: $0.265, $0.023 (stopped to add measurements) and $0.322 (`results/gpu_cloud/ledger.tsv`).
