@@ -902,11 +902,11 @@ fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<TreeSetup, S
     let isomorphic = fast && a.isomorphic.unwrap_or(true);
     e.set_isomorphic_build(isomorphic);
     // Dead-card rivers: as the device asked for allows, or as the save being opened has them (its rows only fit that
-    // tree; a kernel that does not take them builds them out when it starts, so the estimate counts that tree, and with
-    // bunching, which builds them out too).
+    // tree; a kernel that does not take them builds them out when it starts, so the estimate counts that tree. So do
+    // bunching and a player model put on afterwards (`storage::After`), which build them out too).
     let merges = device::merges_dead_rivers(&device::requested_device(a.device.as_deref()));
     e.set_dead_rivers(Some(a.dead_rivers.unwrap_or(merges)));
-    e.set_unmerged_estimate(!merges || a.bunching.as_ref().is_some_and(|b| !b.is_null()));
+    e.set_unmerged_estimate(!merges || a.bunching.as_ref().is_some_and(|b| !b.is_null()) || storage::after() != storage::After::Any);
     e.set_defer_v4_payload(fast);
     // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
     if !rounding_warnings(a)?.is_empty() {
@@ -986,7 +986,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
     let mut levers_bytes = if isomorphic { est.bytes_isomorphic_compact_levers } else { est.bytes_compact_levers };
     if let storage::After::Nodelocks(player) = storage::after() {
-        let count = if isomorphic { &est.count_isomorphic } else { &est.count };
+        let count = if isomorphic { &est.count_isomorphic_unmerged } else { &est.count };
         levers_bytes = storage::with_locks(levers_bytes, theta_postflop::estimate::model_lock_bytes(count, est.hands, player).game);
     }
     let (levers, mut compact_bytes, levers_reason) =

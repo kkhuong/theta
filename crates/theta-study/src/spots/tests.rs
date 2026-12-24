@@ -198,3 +198,29 @@ fn a_nan_ends_the_solve_with_an_error() {
         }
     }
 }
+
+/// A flop report against a player model, and bunching, build a tree's dead-card rivers out one by one after the build: what
+/// they need is counted on that tree, in f32 as in compact (merged the count would be under what the solve takes). A plain
+/// solve is counted merged.
+#[test]
+fn a_solve_that_a_model_builds_out_is_counted_built_out() {
+    if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+        return;
+    }
+    let bytes = |after: storage::After, storage: &str, dead: Option<bool>| {
+        let mut a: SolveArgs = crate::parse(&json!({
+            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
+            "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "66", "raise": "a"}},
+            "storage": storage, "device": "cpu", "threads": 1,
+        }))
+        .unwrap();
+        (a.estimate_only, a.dead_rivers) = (true, dead);
+        let (_, v) = storage::with_storage_for(after, || build_and_solve(&a, None)).unwrap();
+        v["estimate"]["memory_bytes"].as_u64().unwrap()
+    };
+    let model = storage::After::Nodelocks(1);
+    assert!(bytes(storage::After::Any, "f32", None) < bytes(storage::After::Any, "f32", Some(false)), "nothing merges here");
+    for s in ["f32", "compact"] {
+        assert_eq!(bytes(model, s, None), bytes(model, s, Some(false)), "{s}");
+    }
+}
