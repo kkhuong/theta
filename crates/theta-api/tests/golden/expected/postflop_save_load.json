@@ -110,7 +110,11 @@
           ],
           "check_times": "<masked>",
           "iterate_ms": "<masked>",
-          "cfr_variant": "dcfr-g4"
+          "cfr_variant": "dcfr-g4",
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          }
         },
         "root": {
           "path": "r:0",
@@ -394,7 +398,8 @@
         "  Check                   0.0%   EV 80.833",
         "  Bet 50 (50%)          100.0%   EV 82.491",
         "OOP 64.0 combos, EV 82.922, equity 0.759   IP 137.0 combos, EV 17.078, equity 0.241",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)",
+        "bunching: none, who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
       ]
     },
     {

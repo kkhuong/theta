@@ -4550,7 +4550,8 @@
         "bunching": {
           "method": "none",
           "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
-        }
+        },
+        "narrow_fold_flops": null
       },
       "text": [
         "best OOP flop size over 1 flops:",
@@ -4620,7 +4621,8 @@
         "bunching": {
           "method": "none",
           "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
-        }
+        },
+        "narrow_fold_flops": null
       },
       "text": [
         "best IP flop size over 1 flops:",
