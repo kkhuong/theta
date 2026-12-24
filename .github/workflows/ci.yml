@@ -131,6 +131,34 @@ jobs:
           left=$(git status --porcelain --untracked-files=all)
           if [ -n "$left" ]; then echo "$left"; exit 1; fi
 
+  # Windows trouble early (results/windows_kinds_2026-12-24): the tests that meet Windows itself (.config/nextest.toml, profile
+  # `windows-first`: paths, files, processes, sockets, the system's texts, and every test that failed only there) in one job that
+  # builds only their crates. Until 2026-12-24 a Windows failure was known 17 to 44 minutes into a run (median 35). Not on
+  # trains (ci/train-*), which run the core jobs only (the owner 2026-12-20).
+  windows-first:
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') && !startsWith(github.ref, 'refs/heads/ci/train-') }}
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test-windows-msvc # the shards' cache; shard 1 saves it
+          save-if: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - name: sqlite3 (theta-history reads VAULT's database through it, the golden tracker case too)
+        run: choco install sqlite --no-progress -y
+      - name: The tests that meet Windows
+        run: >-
+          cargo nextest run --profile windows-first --cargo-profile fast-test --locked --no-fail-fast
+          -p theta-update -p theta-ledger -p theta-runtime -p theta-library -p theta-save -p theta-hrc -p theta-history
+          -p theta-cli -p theta-server -p theta-api -p theta-preflop -p theta-pio
+
   # The portable GPU kernel (theta-postflop `gpu-cubecl`, CubeCL's wgpu runtime) on software adapters: Mesa lavapipe on Linux, WARP on Windows
   # (gpu.yml; also runs alone for a push to gpu/**).
   gpu:
@@ -468,7 +496,7 @@ jobs:
   # it or report it (docs/agents.md section 9). A new per-push job belongs in `needs` here.
   main-report:
     if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
-    needs: [test, gpu, setup, theta-check, x86-v3, satellites, windows-gnu, lint, unsafe-checks, kani]
+    needs: [test, windows-first, gpu, setup, theta-check, x86-v3, satellites, windows-gnu, lint, unsafe-checks, kani]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
