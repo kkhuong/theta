@@ -190,9 +190,12 @@ input[type="range"] { accent-color: var(--accent); }
 /* A dialog whose body may take the window's height (the range editor: header and footer stay in view). */
 .dlg-tall .dlg-body { max-height: calc(100vh - 150px); }
 .dlg footer { display: flex; justify-content: flex-end; gap: var(--s2); padding: 10px 16px; border-top: 1px solid var(--line); }
-.toasts { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 60; align-items: center; }
+.toasts { position: fixed; width: max-content; max-width: calc(100vw - 24px); bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 60; align-items: center; }
 .toast { background: var(--text); color: var(--bg); padding: 7px 12px; border-radius: var(--r); font-size: var(--fs-s); box-shadow: var(--shadow); transition: opacity 0.3s; max-width: 560px; }
-.toast-error { background: var(--danger); color: #fff; }
+.toast-error { background: var(--danger); color: #fff; padding-right: 34px; position: relative; line-height: 1.45; }
+.toast-x { position: absolute; top: 2px; right: 4px; width: 28px; height: 28px; border: 0; background: none; color: inherit; font-size: 16px; cursor: pointer; }
+.toast-x:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+dialog > .toasts { position: absolute; }
 .toast.out { opacity: 0; }
 
 /* ---------- shell ---------- */
@@ -381,6 +384,19 @@ input[type="range"] { accent-color: var(--accent); }
 .kv dt { color: var(--text-2); }
 .kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .err { color: var(--danger); font-size: var(--fs-s); }
+/* A problem (ui.js showProblem, problemEl): what is wrong, what to do, the technical text behind "Details". */
+.pr { line-height: 1.45; }
+.pr .pr-what { font-weight: 600; }
+.err.pr .pr-fix { color: var(--text); }
+.err.pr.pr-note { color: var(--text-2); }
+.pr-more { margin-top: 2px; }
+.pr-more summary { cursor: pointer; width: max-content; padding: 3px 0; color: var(--text-2); font-size: var(--fs-s); }
+.toast .pr-more summary { color: inherit; }
+.pr-more code { display: block; max-height: 9em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2); }
+.toast .pr-more code { color: inherit; }
+/* The field a problem is about, until it is edited. */
+[data-problem] { outline: 2px solid var(--danger); outline-offset: 1px; border-radius: var(--r); }
+@media (max-width: 640px) { .pr-more summary { padding: 12px 0; } .toast-x { width: 44px; height: 44px; } .toast-error { padding-right: 48px; } }
 .note { font-size: var(--fs-s); color: var(--text-2); border-left: 2px solid var(--line-strong); padding-left: 8px; }
 
 /* board picker */

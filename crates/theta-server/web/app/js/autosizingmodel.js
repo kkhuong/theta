@@ -1,5 +1,5 @@
 // theta app: the Auto sizes screen's model (autosizing.js): the request for postflop_auto_sizing from the Postflop form
-// and the screen's settings, and the operation's answer as the tables draw it. No DOM, no imports but simsmodel.js, so
+// and the screen's settings, and the operation's answer as the tables draw it. No DOM, no imports but simsmodel.js and problem.js, so
 // tests run it in plain node (crates/theta-server/tests/auto_sizing_model.mjs).
 //
 //   PRESETS, BET_MENU, RAISE_MENU          the preset list (operation preset + pot_type) and the size chips
@@ -16,6 +16,7 @@
 // Only fields the operation returns are drawn; a cell the answer cannot fill is left out.
 
 import { pct, orderActions } from './simsmodel.js';
+import { Problem } from './problem.js';
 
 /** The preset menu: the operation's `preset` and `pot_type`. "custom" sends the chips as `bets` / `raises`. */
 export const PRESETS = [
@@ -104,9 +105,9 @@ export const chipsOf = (fixed, sizes = []) => [...new Set([...fixed, ...sizes])]
  */
 export function requestOf(form, state, limits = {}) {
   const board = String(form?.board || '').replace(/\s+/g, '');
-  if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Error('Pick 3 to 5 board cards on the Postflop page.');
-  if (!(Number(form.pot) > 0) || !(Number(form.stack) > 0)) throw new Error('Enter the pot and the effective stack on the Postflop page.');
-  if (form.model === 'icm') throw new Error('Auto sizes measures chip EV: set the model to cEV on the Postflop page.');
+  if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick them on the Postflop page.' });
+  if (!(Number(form.pot) > 0) || !(Number(form.stack) > 0)) throw new Problem('The pot and the effective stack have to be above 0.', { fix: 'Enter them on the Postflop page.' });
+  if (form.model === 'icm') throw new Problem('Auto sizes measures chip EV.', { fix: 'Set the model to Chip EV on the Postflop page.' });
   const n = board.length / 2;
   const bets = {};
   for (const st of STREETS.slice(n - 3)) bets[st] = { bet: String(form.bets?.[st]?.[0] || ''), raise: String(form.bets?.[st]?.[1] || '') };

@@ -53,7 +53,7 @@ pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
             }
         }
         let classes = parse_range(hand, theta_preflop::compat::mode())
-            .ok_or(format!("not a hand or range: {hand:?}"))?;
+            .ok_or_else(|| theta_runtime::fault::said::range_part(hand).text(format!("not a hand or range: {hand:?}")))?;
         for (i, w) in combos_of(&classes).into_iter().enumerate() {
             if w > 0.0 {
                 out[i] = weight * w;

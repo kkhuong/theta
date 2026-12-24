@@ -40,13 +40,13 @@ pub fn card_index(r: char, s: char) -> Option<u8> {
 pub fn board_arg(text: &str) -> Result<Vec<u8>, String> {
     let c: Vec<char> = text.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
     if c.len() % 2 != 0 || !(6..=10).contains(&c.len()) {
-        return Err(format!("a board has 3 to 5 cards: \"{text}\""));
+        return Err(theta_runtime::fault::said::board(&format!("\"{}\" is not a board of 3 to 5 cards.", text.trim())).text(format!("a board has 3 to 5 cards: \"{text}\"")));
     }
     let mut out = Vec::new();
     for p in c.chunks(2) {
-        let card = card_index(p[0], p[1]).ok_or_else(|| format!("not a card: \"{}{}\"", p[0], p[1]))?;
+        let card = card_index(p[0], p[1]).ok_or_else(|| theta_runtime::fault::said::board(&format!("\"{}{}\" is not a card.", p[0], p[1])).text(format!("not a card: \"{}{}\"", p[0], p[1])))?;
         if out.contains(&card) {
-            return Err(format!("{}{} twice on the board", p[0], p[1]));
+            return Err(theta_runtime::fault::said::board("A card is on the board twice.").text(format!("{}{} twice on the board", p[0], p[1])));
         }
         out.push(card);
     }
@@ -1102,6 +1102,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let a: ReportArgs = crate::parse(&crate::inputs::resolve("postflop_report", args)?)?;
     let spot = report_spot(&a)?;
     let flops = flop_list(&a)?;
+    crate::spots::faults::check_flops(&spot, &flops)?;
     let key = serde_json::to_string(&json!({"spot": spot, "flops": flops, "why": a.why, "villain_model": a.villain_model})).unwrap_or_default();
     let threads = a.threads.unwrap_or(0);
     let solve_args = |flop: &str, handle: &str| -> Value {
@@ -1192,7 +1193,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
             Ok(o) => o.json,
             Err(e) => {
                 let _ = crate::spots::close(&json!({"handle": handle}));
-                return Err(format!("{flop}: {e}"));
+                return Err(theta_runtime::fault::within(flop, &e));
             }
         };
         if r["run"]["cancelled"] == true || cancel.load(Ordering::Relaxed) {
@@ -1213,7 +1214,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     }
                     Err(e) => {
                         let _ = crate::spots::close(&json!({"handle": handle}));
-                        return Err(format!("{flop}: villain_model: {e}"));
+                        return Err(theta_runtime::fault::within(flop, &format!("villain_model: {e}")));
                     }
                 }
             }

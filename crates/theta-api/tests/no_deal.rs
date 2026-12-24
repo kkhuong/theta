@@ -238,20 +238,31 @@ fn a_saved_spot_and_a_nodelock() {
     assert!(refused("postflop_solve_multiway", &a).contains("no three hands"));
 }
 
-/// A flop report: the flop that cannot be dealt is said, the others are solved.
+/// A flop report names the flop that cannot be dealt before it solves any.
 #[test]
 fn a_report_with_a_flop_that_cannot_be_dealt() {
     let mut a = two("", "KK", "KK");
     a.as_object_mut().unwrap().remove("board");
-    let a = json!({"spot": a, "flops": ["Kh7d2c", "Qh7d2c"]});
-    let r = theta_api::call("postflop_report", &a)
-        .map(|o| o.json)
-        .unwrap_or_else(|e| json!({ "error": e }));
-    println!("{r:#}");
-    assert!(!r.to_string().contains("NaN"), "{r}");
+    let a = json!({"spot": a, "flops": ["Qh7d2c", "Kh7d2c"]});
+    // The flop that cannot be dealt is the last: nothing is solved before it is found (a report took 49 s to get there).
+    let watch = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = watch.clone();
+    let control = theta_api::control::Control {
+        cancel: Default::default(),
+        progress: Some(std::sync::Arc::new(move |_: &Value| {
+            seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        })),
+    };
+    let e = theta_api::control::call_with("postflop_report", &a, control)
+        .map(|o| o.json.to_string())
+        .unwrap_err();
     assert!(
-        r.to_string()
-            .contains("no pair of live hands can be dealt on this board"),
-        "{r}"
+        e.starts_with("Kh7d2c: no pair of live hands can be dealt on this board"),
+        "{e}"
+    );
+    assert_eq!(
+        watch.load(std::sync::atomic::Ordering::Relaxed),
+        0,
+        "a flop was solved first"
     );
 }

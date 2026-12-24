@@ -104,7 +104,7 @@ impl Game {
             return Err(format!("trust {p}: between 0 and 1"));
         }
         if self.is_compressed() {
-            return Err("trust the read needs f32 storage: turn compression off first".into());
+            return Err(theta_runtime::fault::said::storage_lock().text("trust the read needs f32 storage: turn compression off first"));
         }
         if self.last_iterate || self.is_compact() {
             return Err("trust the read needs the average strategies: solve again without low_memory, with f32 storage".into());

@@ -28,7 +28,7 @@ import { h, field, text, toast, copyText, clear } from './ui.js';
 import { whyNot, isMc, isViewer, hasSolve, nameOf, workDialog, downloadServerFile, scratchPath, subtreeOf } from './handkit.js';
 import { fileIn, recent } from './files.js';
 
-const fail = (e) => toast(e.message, 'error');
+const fail = (e) => toast(e, 'error');
 const lazy = (mod, fn, ...args) => () => import(`./${mod}.js`).then((m) => m[fn](...args)).catch(fail);
 const item = (label, run, why, extra = {}) => ({ label, run, disabled: !!why, title: why || extra.title, keys: extra.keys });
 

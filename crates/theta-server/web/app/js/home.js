@@ -3,7 +3,7 @@
 // file); Continue (the last spots and the recent files: the desktop app's Open Recent list, with the autosaves of the
 // Sims folder, or this browser's); Favourites (Library spots) and the tournaments set up in the Quick MTT form.
 
-import { h, clear, store, kv } from './ui.js';
+import { h, clear, store, kv, problemEl } from './ui.js';
 import { recent } from './files.js';
 import { fs } from './api.js';
 import * as desktop from './desktop.js';
@@ -128,7 +128,7 @@ export function homePage() {
       }) : h('p', { class: 'sh-empty' }, 'Starred Library spots appear here.'));
     } catch (e) {
       libCount.textContent = '';
-      clear(favList, h('p', { class: 'sh-empty' }, e.message));
+      clear(favList, problemEl(e, { small: true }));
     }
   })();
 

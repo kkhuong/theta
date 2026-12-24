@@ -4,6 +4,7 @@
 import { capSettings, seatLabels, setCap } from './spot.js';
 import { betArgs, defaultBet } from './treeform.js';
 import { cashFields, capChips } from './cashgames.js';
+import { Problem } from './problem.js';
 
 export const CASH_PRESETS = {
   wa13: {
@@ -28,8 +29,8 @@ function applyCashPreset(id) {
 
 export async function argsOf(form, caps) {
   const n = form.players;
-  if (!(form.bb > 0) || !(form.sb >= 0)) throw new Error('Enter the blinds.');
-  form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Error(`${seatLabels(n)[i]}: enter a stack.`); });
+  if (!(form.bb > 0) || !(form.sb >= 0)) throw new Problem('The big blind has to be above 0 and the small blind 0 or more.', { fix: 'Enter the blinds.', field: 'blinds' });
+  form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Problem(`${seatLabels(n)[i]} needs a stack above 0.`, { fix: 'Enter it, or remove the seat.', field: `stacks.${i}` }); });
   if (form.thirdBlind && n < 4) throw new Error('A third blind needs at least 4 players.');
   const args = {
     stacks: form.stacks.map(Number), big_blind: Number(form.bb), small_blind: Number(form.sb),

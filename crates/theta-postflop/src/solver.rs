@@ -778,13 +778,13 @@ impl Game {
             let need = crate::bunching::GameBunching::exact_bytes([self.t.hands[0].len(), self.t.hands[1].len()], self.cfg.board.len());
             let limit = crate::bunching::exact_limit_bytes();
             if need > limit {
-                return Err(format!(
+                return Err(theta_runtime::fault::said::exact_bunching(need as f64 / 1e9, limit as f64 / 1e9).text(format!(
                     "exact bunching weights need {:.1} GB ({} x {} hands on every board), over the {:.1} GB limit (THETA_BUNCHING_EXACT_MB); use the marginal or the separable model",
                     need as f64 / 1e9,
                     self.t.hands[0].len(),
                     self.t.hands[1].len(),
                     limit as f64 / 1e9
-                ));
+                )));
             }
         }
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
@@ -1199,7 +1199,7 @@ impl Game {
     /// hands keep learning. Solving continues from the current state (`iterate`), no restart.
     pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), String> {
         if self.is_compressed() {
-            return Err("turn compression off before locking".into());
+            return Err(theta_runtime::fault::said::storage_lock().text("turn compression off before locking"));
         }
         let (player, n_act, packed8) = match self.walk_path(path)?.node {
             Node::Action(a) => (a.player, a.actions.len(), a.packed.as_deref().is_some_and(|p| p.is_fp8())),
@@ -1208,9 +1208,9 @@ impl Game {
         // A locked hand's row is written into the strategy sums, or a parked last-iterate game's regrets
         // (`park_last_iterate`); the compact storage's 8-bit river rows have neither (before 2026-12-20: a panic).
         if packed8 {
-            return Err(format!(
+            return Err(theta_runtime::fault::said::storage_lock().text(format!(
                 "{path}: the compact storage cannot lock a decision kept in 8-bit rows (the river); solve with low_memory or f32 storage to lock it"
-            ));
+            )));
         }
         let n = self.t.hands[player].len();
         if strategy.len() != n_act * n {

@@ -15,7 +15,7 @@
 //   refreshLadder(form)                            the payouts from the form's ladder settings (payout_ladder)
 
 import { run } from './api.js';
-import { h, fmt, field, num, text, select, segmented, button, toast } from './ui.js';
+import { h, fmt, field, num, text, select, segmented, button, toast, named } from './ui.js';
 import { defaultQuick, formFromSpotFile, requestOf, resizeTable, seatLabels, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
 
 const check = (label, checked, onChange, title) => h('label', { class: 'check', title: title || null }, h('input', { type: 'checkbox', checked: !!checked, onchange: (e) => onChange(e.target.checked) }), label);
@@ -93,7 +93,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     standText);
 
   // ---------- the field ----------
-  const leftIn = num(f.left, { min: 2, step: 1, label: 'Players left', onInput: (v) => { f.left = v; save(); } });
+  const leftIn = named('left', num(f.left, { min: 2, step: 1, label: 'Players left', onInput: (v) => { f.left = v; save(); } }));
   leftIn.classList.add('qt-big');
   const entriesIn = num(f.entries, { min: 2, step: 1, label: f.flight ? 'Flight entries' : 'Total entries', onInput: (v) => { f.entries = v; save(); ladderSoon(); } });
   const poolIn = num(f.prizePool, { min: 0, label: f.flight ? 'Flight prize pool' : 'Prize pool', onInput: (v) => { f.prizePool = v; save(); if (f.flight || f.payoutMode !== 'pasted') ladderSoon(); } });
@@ -147,7 +147,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     } catch (e) { fieldInfo.textContent = e.message; fieldInfo.classList.add('err'); }
   }
   const fieldSeg = segmented([['average', 'Average stack'], ['list', 'Field\'s stacks']], f.fieldMode, (v) => { f.fieldMode = v; onChange(); redraw(); }, { small: true, label: 'Field' });
-  const avgIn = num(f.avg, { min: 0, label: `Average stack (${unit})`, onInput: (v) => { f.avg = v; onChange(); } });
+  const avgIn = named('average', num(f.avg, { min: 0, label: `Average stack (${unit})`, onInput: (v) => { f.avg = v; onChange(); } }));
   const fieldArea = h('textarea', { class: 'mono qt-field', rows: 3, spellcheck: 'false', 'aria-label': 'Stacks of the field', placeholder: `The other tables' stacks in ${unit}, one per line or separated by commas` }, f.fieldText || '');
   fieldArea.addEventListener('input', () => {
     f.fieldText = fieldArea.value;
@@ -164,7 +164,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
       f.fieldMode = 'list';
       onChange(); redraw();
       toast(`${g.other_stacks.length} stacks generated`);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }, { kind: 'ghost sm', title: 'Fill the list with stacks generated from players left and the average (mtt_stacks), to edit' });
   const fieldRows = modelOf(f) === 'icm' ? [h('p', { class: 'small faint' }, 'Final table: everyone left is at this table, so the field is the table.')] : [
     h('div', { class: 'row qt-row' }, fieldSeg, genBtn),
@@ -198,7 +198,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     const hint = h('span', { class: 'qt-bb small faint' });
     const showHint = () => { hint.textContent = unit === 'chips' ? `${fmt.num(bbOf(Number(f.stacks[i])), 1)}bb` : ''; };
     showHint();
-    const input = num(f.stacks[i], { min: 0, label: `${l} stack (${unit})`, onInput: (v) => { f.stacks[i] = v; showHint(); onChange(); } });
+    const input = named(`stacks.${i}`, num(f.stacks[i], { min: 0, label: `${l} stack (${unit})`, onInput: (v) => { f.stacks[i] = v; showHint(); onChange(); } }));
     return { pos: l, input, hint };
   });
   const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Every player'], ['none', 'None']], f.anteKind, (v) => { f.anteKind = v; if (v === 'bb' && !(Number(f.ante) > 0)) f.ante = f.bb; onChange(); redraw(); }, { small: true, label: 'Ante' });
@@ -221,10 +221,10 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
       Object.assign(f, defaultQuick(), got.form);
       onChange(); redraw();
       toast(`Spot from ${got.name}: ${f.left} left, ${placesPaid(f)} paid`);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }, { kind: 'ghost sm', title: 'Load a GTOW ICM spot file (fixtures/gtow/icm/*.json) or nash arguments (.json) into the form' });
   const fullBtn = button('Full form…', async () => {
-    try { toFull(await requestOf(f, generate), f.name); } catch (e) { toast(e.message, 'error'); }
+    try { toFull(await requestOf(f, generate), f.name); } catch (e) { toast(e, 'error'); }
   }, { kind: 'ghost sm', title: 'Open this spot in the Tournament form (raise trees, bounties, FGS, more settings)' });
 
   live = {
@@ -235,9 +235,9 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
   showStanding(); showLadder(); showField(); showModel();
   if (!(f.payouts || []).length) ladderSoon();
 
-  const sbIn = num(f.sb, { min: 0, label: 'Small blind (chips)', onInput: (v) => { f.sb = v; onChange(); } });
-  const bbIn = num(f.bb, { min: 0, label: 'Big blind (chips)', onInput: (v) => { f.bb = v; onChange(); } });
-  const anteIn = num(f.ante, { min: 0, label: 'Ante (chips)', onInput: (v) => { f.ante = v; onChange(); } });
+  const sbIn = named('blinds.sb', num(f.sb, { min: 0, label: 'Small blind (chips)', onInput: (v) => { f.sb = v; onChange(); } }));
+  const bbIn = named('blinds.bb', num(f.bb, { min: 0, label: 'Big blind (chips)', onInput: (v) => { f.bb = v; onChange(); } }));
+  const anteIn = named('blinds.ante', num(f.ante, { min: 0, label: 'Ante (chips)', onInput: (v) => { f.ante = v; onChange(); } }));
   const orderSeg = f.anteKind === 'bb' ? segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbOrder || 'blind_first', (v) => { f.bbOrder = v; onChange(); redraw(); }, { small: true, label: 'Big blind ante order' }) : null;
   /** Players left from a button (the stepper, a stage): the field kept, the rest recomputed. */
   const setLeft = (v) => { f.left = Math.max(f.players, Math.round(v)); leftIn.value = f.left; save(); };

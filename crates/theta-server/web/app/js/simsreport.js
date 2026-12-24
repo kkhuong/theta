@@ -19,6 +19,7 @@
 
 import { run } from './api.js';
 import { h, clear, toast } from './ui.js';
+import { about, problemOf } from './problem.js';
 import { reportPrefs, reportArgs } from './report.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, isCard, boardCards } from './simsmodel.js';
 import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, valueOf, metricText, barPct } from './simsreportmodel.js';
@@ -138,7 +139,7 @@ export function createReports(o) {
         doc.via = steps[0]?.via || {};
         turns[boardCards(info.board).join('')] = doc;
         changed();
-      } catch (e) { toast(e.message, 'error'); if (cur?.kind === 'turn' && cur.doc.loading) close(); return; }
+      } catch (e) { toast(e, 'error'); if (cur?.kind === 'turn' && cur.doc.loading) close(); return; }
     }
     show('turn', side, doc);
   }
@@ -171,7 +172,7 @@ export function createReports(o) {
         doc.via = steps[1]?.via || {};
         rivers[`${boardCards(info.board).join('')} ${doc.card || ''}`] = doc;
         changed();
-      } catch (e) { toast(e.message, 'error'); if (cur?.kind === 'river' && cur.doc.loading) close(); return; }
+      } catch (e) { toast(e, 'error'); if (cur?.kind === 'river' && cur.doc.loading) close(); return; }
     }
     show('river', side, doc);
   }
@@ -197,7 +198,7 @@ export function createReports(o) {
 
   async function start() {
     let spot;
-    try { spot = o.spot(); } catch (e) { toast(e.message, 'error'); return; }
+    try { spot = o.spot(); } catch (e) { toast(e, 'error'); return; }
     const pref = reportPrefs();
     const args = reportArgs(spot, pref, set);
     try {
@@ -207,7 +208,7 @@ export function createReports(o) {
       clearInterval(poll);
       poll = setInterval(tick, 1000);
       draw();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   let ticking = false;
   async function tick() {
@@ -220,7 +221,7 @@ export function createReports(o) {
         const { args } = running;
         running = null;
         clearInterval(poll);
-        if (!done.ok) { toast(`Report failed: ${done.error}`, 'error'); draw(); return; }
+        if (!done.ok) { toast(about('Report', problemOf(done)), 'error'); draw(); return; }
         const r = await run('report_queue', { action: 'result', id: done.id });
         set = null;
         if (cur?.kind === 'flop') openFlop(r, args, cur.side);
@@ -237,7 +238,7 @@ export function createReports(o) {
     } catch { /* busy or restarting: next second */ } finally { ticking = false; }
   }
   async function stop() {
-    try { await run('report_queue', { action: 'stop' }); } catch (e) { toast(e.message, 'error'); }
+    try { await run('report_queue', { action: 'stop' }); } catch (e) { toast(e, 'error'); }
   }
 
   // ---------- the next street's report from the tree ----------
@@ -273,7 +274,7 @@ export function createReports(o) {
       const call = n2.actions.find((a) => a.kind === 'call');
       if (!call) throw new Error(`${pos.oop} cannot call here`);
       await open(`${at}:${chk.token}:${bet.token}:${call.token}`);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   /** A row's spot: the solved flop or card on the Sims screen; another flop goes to the setup. */

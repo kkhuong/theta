@@ -11,7 +11,7 @@
 //   st.el; st.load(handle, path, deco); st.matches(hand) -> bool for the active filter
 
 import { run } from './api.js';
-import { h, clear, fmt, segmented, store, toast } from './ui.js';
+import { h, clear, fmt, segmented, store, toast, problemEl } from './ui.js';
 import { blockerModel, rankCards, gridValue } from './blockersmodel.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -57,7 +57,7 @@ export function createStudy({ onFilter } = {}) {
     } catch (e) {
       if (my !== req) return;
       data = null;
-      clear(body, h('p', { class: 'small err' }, e.message));
+      clear(body, problemEl(e, { small: true }));
     }
   }
 

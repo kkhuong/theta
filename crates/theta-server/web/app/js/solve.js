@@ -17,6 +17,7 @@
 
 import { fs, joinPath, live, run as call, schemaOf } from './api.js';
 import { settings, displayArg, studyMode } from './settings.js';
+import { asProblem, problemOf } from './problem.js';
 
 /** Fast mode's sample count for Monte Carlo, from the server's nash schema (mode x-fast.mc_deals). */
 async function fastDeals() {
@@ -125,7 +126,7 @@ async function waitIdle(id, run, { onTick } = {}) {
   for (;;) {
     const status = await live.status(id);
     if (run !== current && run.role !== 'compare') return status;
-    if (status.state === 'failed') throw new Error(status.error || 'The calculation failed.');
+    if (status.state === 'failed') throw problemOf(status);
     if (status.state === 'idle') return status;
     run.progress = status.progress || null;
     run.state = status.state;
@@ -188,7 +189,7 @@ export async function solve(spot) {
   } catch (e) {
     if (run !== current) return;
     run.state = 'failed';
-    run.error = e.message;
+    run.error = asProblem(e);
   }
   remember();
   emit('state');
@@ -374,7 +375,7 @@ export async function cont(iterations, targetCi, opts = {}) {
     await autosaveRun(run);
   } catch (e) {
     run.state = 'failed';
-    run.error = e.message;
+    run.error = asProblem(e);
   }
   remember();
   emit('state');
@@ -467,7 +468,7 @@ export async function startCompare() {
     cmp.state = 'idle';
   } catch (e) {
     cmp.state = 'failed';
-    cmp.error = e.message;
+    cmp.error = asProblem(e).message;
   }
   emit('compare');
 }
@@ -607,7 +608,7 @@ export async function iterate({ iterations = 300, reset = false, algorithm = nul
     run.state = 'idle';
   } catch (e) {
     run.state = 'failed';
-    run.error = e.message;
+    run.error = asProblem(e);
   }
   remember();
   emit('state');
@@ -633,7 +634,7 @@ export async function applySteps(steps, { iterations = 0 } = {}) {
       emit('state');
       const answer = await live.run(run.session, { steps, wait: true, nodes: { open: [], depth: 0 } });
       run.revision = answer.revision;
-      if (answer.last?.error) throw new Error(answer.last.error);
+      if (answer.last?.error) throw problemOf(answer.last);
       if (iterations > 0) await sample(run, iterations, null, { threads: Number(settings.get('threads')) || 0 });
     } else {
       if (!run.session) throw new Error('Locks need a solve in this session (solve again).');
@@ -647,7 +648,7 @@ export async function applySteps(steps, { iterations = 0 } = {}) {
   } catch (e) {
     run.state = 'idle';
     emit('state');
-    throw new Error(e.body?.error || e.message);
+    throw e;
   }
   remember();
   emit('state');

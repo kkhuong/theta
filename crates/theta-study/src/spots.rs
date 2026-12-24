@@ -22,6 +22,8 @@ pub mod auto_sizing;
 pub mod bunching;
 mod engine;
 pub mod exploit;
+pub(crate) mod faults;
+use theta_runtime::fault::said;
 mod head_start;
 /// Exploit ladders: postflop_ladder, postflop_ladders (the node-locking method in steps).
 pub mod ladder;
@@ -309,10 +311,10 @@ fn get(handle: &str) -> Result<Arc<Mutex<Spot>>, String> {
     }
     found.ok_or_else(|| {
         let open = open_handles();
-        format!(
+        said::spot_gone().text(format!(
             "no postflop spot \"{handle}\" is open{}",
             if open.is_empty() { String::new() } else { format!(" (open: {})", open.join(", ")) }
-        )
+        ))
     })
 }
 
@@ -433,7 +435,7 @@ fn set_range(e: &mut Engine, who: &str, range: &Value) -> Result<(), String> {
 fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
     let t = text.trim();
     if t.is_empty() {
-        return Err(format!("the {who} range is empty"));
+        return Err(said::range_empty(who, faults::range_field(who)).text(format!("the {who} range is empty")));
     }
     let pio = e.cmd(&format!("set_range {who} {}", t.replace('\n', " ")));
     if pio.is_ok() {
@@ -452,11 +454,11 @@ fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
             })
             .collect();
         if terms.is_empty() {
-            return Err(format!("the {who} range \"{t}\" has no hands"));
+            return Err(said::range_text(who, faults::range_field(who), t).text(format!("the {who} range \"{t}\" has no hands")));
         }
         return e.cmd(&format!("set_range {who} {}", terms.join(","))).map(|_| ());
     }
-    Err(format!("the {who} range \"{t}\" is neither Pio nor HRC notation: {}", pio.unwrap_err()))
+    Err(faults::range_text(who, t, &pio.unwrap_err()))
 }
 
 // ---------------------------------------------------------------- bet sizes
@@ -489,7 +491,7 @@ fn size_tokens(v: &Value, what: &str) -> Result<Vec<String>, String> {
             let n = l.trim_end_matches('%');
             match n.parse::<f64>() {
                 Ok(x) if x > 0.0 && x.is_finite() => Ok(n.to_string()),
-                _ => Err(format!("{what}: \"{s}\" is not a size (a % of the pot, or \"a\" for all-in)")),
+                _ => Err(faults::bet_size(what, &s)),
             }
         })
         .collect()
@@ -854,7 +856,7 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     let threads = theta_preflop::resources::resolve_threads_for(w, a.threads.unwrap_or(0) as usize);
     e.cmd(&format!("set_threads {threads}"))?;
     let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
-    e.cmd(&format!("set_board {board}")).map_err(|m| format!("board \"{}\": {m}", a.board))?;
+    e.cmd(&format!("set_board {board}")).map_err(|m| faults::board(&a.board, &m))?;
     let cards = board.len() / 2;
     set_range(e, "OOP", &a.oop_range)?;
     set_range(e, "IP", &a.ip_range)?;
@@ -888,7 +890,10 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
 
 fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Value), String> {
     if !(a.pot > 0.0 && a.pot.is_finite()) || !(a.stack >= 0.0 && a.stack.is_finite()) {
-        return Err("pot must be positive and stack at least 0".into());
+        return Err(faults::pot_or_stack(a.pot).text("pot must be positive and stack at least 0"));
+    }
+    if a.stack == 0.0 && !a.estimate_only {
+        return Err(said::stack().text("the effective stack must be positive"));
     }
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
     let payoffs = match &a.equity {
@@ -1046,7 +1051,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                    json!({"estimate": estimate})));
     }
     if need_mb > limit_mb {
-        return Err(format!(
+        return Err(said::memory(need_mb, limit_mb).text(format!(
             "the tree needs about {need_mb:.0} MB in storage {}, more than the memory limit {limit_mb:.0} MB ({}; {storage_reason}{}); use fewer bet sizes, a lower cap, \
              or set memory_mb. Estimate: {estimate}",
             storage.name(),
@@ -1055,7 +1060,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                 None => "available memory unknown".into(),
             },
             if compact { format!("; compact levers {levers_reason}") } else { String::new() }
-        ));
+        )));
     }
     let mut kernel = kernel_options(a, compact)?;
     if compact_avg {
@@ -1110,7 +1115,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if let Some(why) = cpu_why {
         if let Some(d) = asked {
             if strict {
-                return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
+                return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
             }
             device.note = Some(format!("solved on the CPU: {why}"));
             device.warning = device::loud(&why);
@@ -1119,7 +1124,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if device.gpu && kernel != Default::default() && !li_on_gpu {
         let why = "cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, and dcfr+ with low_memory or storage compact)";
         if let Some(d) = asked.filter(|_| strict) {
-            return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
+            return Err(said::gpu().text(format!("{DEVICE_REFUSED}{d}: {why}")));
         }
         device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
     }
@@ -1159,7 +1164,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if let Some(r) = a.rake.as_ref().or(equity_rake.as_ref()) {
         if !(0.0..1.0).contains(&r.fraction) || r.cap.is_some_and(|c| !(c >= 0.0)) {
             let _ = e.cmd("free_tree");
-            return Err("rake: fraction in [0, 1) and cap at least 0".into());
+            return Err(said::rake().text("rake: fraction in [0, 1) and cap at least 0"));
         }
         e.cmd(&format!("set_rake {} {}", r.fraction, r.cap.unwrap_or(1e9)))?;
         // A pot won by a fold is raked unless no flop no drop (which does not apply postflop: the flop is out).
@@ -2666,7 +2671,7 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
 /// A native save (`.theta`): the tree is built from the settings in the file, then the file's
 /// numbers are put in (exact with precision f32), or with `resolve_again` solved anew.
 fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
-    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
+    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?);
     let index = theta_pio::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let meta = index.settings().clone();
     let mut spec = meta["spot"].clone();
@@ -2692,8 +2697,9 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
 }
 
 fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
+    std::fs::metadata(path).map_err(|e| said::file(path, &e).text(format!("{path}: {e}")))?;
     if theta_postflop::multiway::save::file_kind(path) == Some(theta_postflop::multiway::save::FLAG_MULTIWAY) {
-        return Err(format!("{path} is a multiway game: open it with postflop_load_multiway"));
+        return Err(said::file_kind("a pot with three or more players", None).text(format!("{path} is a multiway game: open it with postflop_load_multiway")));
     }
     if theta_save::native::is_theta_file(path) {
         return load_native(path, resolve_again);
@@ -2737,11 +2743,8 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
         }
     }
     e.cmd(&format!("load_tree {path}")).map_err(|m| {
-        if meta.is_none() {
-            format!("loading {path}: {m} (theta reads a .cfr with the settings it was built with: {} is missing; set them with upi and load_tree there)", sidecar(path))
-        } else {
-            format!("loading {path}: {m}")
-        }
+        let hint = if meta.is_some() { String::new() } else { format!(" (theta reads a .cfr with the settings it was built with: {} is missing; set them with upi and load_tree there)", sidecar(path)) };
+        said::file_unreadable(path).text(format!("loading {path}: {m}{hint}"))
     })?;
     let (pot, stack, board) = read_params(&mut e)?;
     // A spot saved under a payout model (ICM, bounties): its terminals pay the model's values again, so

@@ -146,7 +146,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       for (const [n, x] of Object.entries(r.hands || {})) { const k = CLASS_NAMES.indexOf(n); if (k >= 0) cls[k] = x; }
       apply(() => expandClasses(cls), { group: 'top' });
       topLabel.textContent = `${fmt.pct1(r.fraction ?? p / 100)}, ${fmt.combos(r.combos ?? p / 100 * 1326)} combos`;
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   let topTimer = null;
   topSlider.addEventListener('input', () => {
@@ -228,7 +228,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       const r = await run('gtow_range', { range: { file: path, line: line.value, actor: actor.value } });
       apply(() => Float64Array.from(r.weights));
       toast(`Imported ${fmt.combos(r.combos)} combos`);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   async function importFromSolve() {
@@ -258,7 +258,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     const m = libraryManager('ranges', {
       onChange: () => loadLib(),
       onUse: async (r) => {
-        try { const p = await parseRangeFull(r.range); apply(() => p.combos || expandClasses(p.classes)); toast(`${r.name}: in the editor`); } catch (e) { toast(e.message, 'error'); }
+        try { const p = await parseRangeFull(r.range); apply(() => p.combos || expandClasses(p.classes)); toast(`${r.name}: in the editor`); } catch (e) { toast(e, 'error'); }
       },
     });
     const keys = (e) => { if (e.key === 'Escape') return; e.stopPropagation(); };
@@ -293,7 +293,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       for (const r of rs) {
         const b = h('button', { type: 'button', class: 'lib-item', role: 'option', title: r.range }, h('span', null, r.name), h('span', { class: 'faint small' }, `${fmt.combos(r.combos)} c`));
         b.addEventListener('click', async () => {
-          try { const p = await parseRangeFull(r.range); apply(() => p.combos || expandClasses(p.classes)); } catch (e) { toast(e.message, 'error'); }
+          try { const p = await parseRangeFull(r.range); apply(() => p.combos || expandClasses(p.classes)); } catch (e) { toast(e, 'error'); }
         });
         b.addEventListener('contextmenu', (e) => { e.preventDefault(); setCompare(r.range, r.path); });
         libList.append(b);
@@ -311,7 +311,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       libRanges = r.ranges || [];
       drawLib();
       toast('Saved');
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   // compare
@@ -348,7 +348,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       showTab('compare');
       drawCompareInfo();
       draw();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   function drawCompareInfo() {
     if (!compare) { clear(compareInfo, 'Compare with a second range: right-click a saved range, or paste one.'); return; }
@@ -372,7 +372,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     if (!evs) { toast('Filter by edge needs the hands\' EVs: open the editor from a decision.'); return; }
     const factor = unit?.factor ?? 1;
     let first;
-    try { first = await run('filter_by_edge', { ev: evs, edge: 0, factor }); } catch (e) { toast(e.message, 'error'); return; }
+    try { first = await run('filter_by_edge', { ev: evs, edge: 0, factor }); } catch (e) { toast(e, 'error'); return; }
     const sl = first.slider || null;
     const slider = h('input', { type: 'range', min: 0, max: sl?.steps ?? 100, step: 1, value: Math.round(sl?.start ?? 0), 'aria-label': 'Edge', style: { width: '100%' } });
     const edgeIn = h('input', { type: 'number', step: 'any', value: 0, 'aria-label': `Edge${unit?.symbol ? ` (${unit.symbol})` : ''}` });
@@ -760,6 +760,6 @@ export function editorPage() {
       h('h1', null, 'Range editor'),
       h('span', { class: 'small muted' }, 'Drag to paint, right-click a hand for its combos, text and grid stay in sync')),
     ed.el));
-  if (fromHash) parseRangeFull(fromHash).then((p) => ed.set(p.combos || p.classes)).catch((e) => toast(e.message, 'error'));
+  if (fromHash) parseRangeFull(fromHash).then((p) => ed.set(p.combos || p.classes)).catch((e) => toast(e, 'error'));
   return { el, onKey: ed.onKey, dispose: ed.dispose };
 }

@@ -60,7 +60,7 @@ impl Game {
 
     fn lock_player_walk<T: Send>(&mut self, player: usize, skip: &(dyn Fn(&str) -> bool + Sync), f: &ModelFn<'_, T>, parallel: bool) -> Result<ModelLocks<T>, String> {
         if self.is_compressed() {
-            return Err("turn compression off before locking".into());
+            return Err(theta_runtime::fault::said::storage_lock().text("turn compression off before locking"));
         }
         if self.t.fast_iso {
             self.sync_isomorphic();

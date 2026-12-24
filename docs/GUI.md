@@ -25,6 +25,14 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   all-in `#6616bb`; bets and raises big→small `#b0574a #c9705f #da9083 #e4aba0`; call/check `#a5c9a2`;
   fold `#6da2c0`. A cell is split left→right from the most aggressive action to fold; a mixed hand is drawn as
   its mix, never as one colour. The cell's height shows the hand's weight in the range (reach), toggled with H.
+- **A problem says what is wrong and what to do** (2026-12-24, `js/problem.js`, `showProblem`, `problemEl` and `toast` in
+  `js/ui.js`): one plain sentence in the danger colour, one on what to do, in poker words (ranges, board, stacks, nodelock);
+  no code names, no JSON, no "NaN", no bare status number. The technical text is behind "Details". The form's field is
+  outlined and scrolled into view until it is edited (`named(argument, control)` gives a control its argument's name).
+  An error toast stays 10 s, can be closed, and stays while its details are open; with a dialog open it is shown in the dialog.
+  A solve a person or a limit ended is no error: the note says how accurate its strategy is ("Stopped. The strategy so
+  far is accurate to 1.8 % of the pot."). Screens act on an error's `code`, never on its text; a new check in a form throws
+  a `Problem` with `fix` and `field`.
 - **Dialogs close the usual ways** (decided 2026-12-17): Escape, Cancel, × or a click outside the dialog on its
   backdrop (`ui.js`, for every modal dialog, the shared one and the bespoke ones). Only a press and a release both
   outside count, so a drag that starts inside (painting the range grid) and ends outside never closes it. A dialog

@@ -861,7 +861,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         if a.refresh {
             s["cache"] = json!(false);
         }
-        let solved = op("postflop_solve", &s).map_err(|e| format!("{flop}: {e}"))?;
+        let solved = op("postflop_solve", &s).map_err(|e| theta_runtime::fault::within(flop, &e))?;
         if solved["run"]["cancelled"] == true {
             let _ = crate::spots::close(&json!({"handle": handle}));
             cancelled = true;

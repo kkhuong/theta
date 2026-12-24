@@ -21,7 +21,8 @@ import { decorate } from './actions.js';
 import { createRangeViewer, cardsText, parseRangeFull, importRange } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, combosIn, classMeans, comboRangeText, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { openRangeEditor } from './editor.js';
-import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv } from './ui.js';
+import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS, kv, showProblem, problemEl, clearProblem, named } from './ui.js';
+import { asProblem, Problem, stopText } from './problem.js';
 import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
@@ -83,7 +84,7 @@ export function postflopPage() {
 
   // ---------- spot builder ----------
   const formBody = h('div', { class: 'pane-body' });
-  const formErr = h('p', { class: 'err', hidden: true });
+  const formErr = h('div', { class: 'err', role: 'alert', hidden: true });
   const memEl = h('span', { class: 'small muted' });
   const estEl = h('p', { class: 'small muted', hidden: true });
   const estBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Build the tree and time a few iterations: memory, time and threads before solving' }, 'Estimate time');
@@ -112,7 +113,7 @@ export function postflopPage() {
 
   function boardPicker() {
     const shown = h('div', { class: 'board-row' });
-    const input = text(f.board, { mono: true, label: 'Board', placeholder: 'Kh7d2c' });
+    const input = named('board', text(f.board, { mono: true, label: 'Board', placeholder: 'Kh7d2c' }));
     const deck = h('div', { class: 'deck', role: 'group', 'aria-label': 'Pick board cards' });
     const cards = () => (f.board.match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
     function sync() {
@@ -172,7 +173,7 @@ export function postflopPage() {
         info.textContent = `${label}, ${fmt.combos(c)} combos`;
         txt.textContent = p.notation || f[who];
         drawMini(mini, classMeans(weights));
-      } catch (e) { info.textContent = `${label}: ${e.message}`; info.className = 'small err'; }
+      } catch (e) { clear(info, `${label}: ${asProblem(e).plain}`); info.className = 'small err'; }
     }
     async function edit() {
       const w = await openRangeEditor({ title: `${label} range`, initial: weights });
@@ -197,7 +198,8 @@ export function postflopPage() {
       save(); load();
     }, { kind: 'sm' });
     load();
-    return h('div', { class: 'rin' }, mini, h('div', { class: 'rin-side' }, info, txt, h('div', { class: 'rin-btns' }, button('Edit', edit, { kind: 'sm' }), paste, fromSolve)));
+    const box = named(`${who}_range`, h('div', { class: 'rin' }, mini, h('div', { class: 'rin-side' }, info, txt, h('div', { class: 'rin-btns' }, button('Edit', edit, { kind: 'sm' }), paste, fromSolve))));
+    return box;
   }
 
   function sizesSection() {
@@ -208,7 +210,7 @@ export function postflopPage() {
     const rows = [h('span'), h('span', { class: 'hdr' }, 'Bet % pot'), h('span', { class: 'hdr' }, 'Raise % pot')];
     for (const st of ['flop', 'turn', 'river']) {
       rows.push(h('span', { class: 'fld-l' }, st[0].toUpperCase() + st.slice(1)));
-      for (const i of [0, 1]) rows.push(text(f.bets[st][i], { mono: true, label: `${st} ${i ? 'raise' : 'bet'} sizes`, onInput: (v) => { f.bets[st][i] = v; f.preset = null; save(); } }));
+      for (const i of [0, 1]) rows.push(named(`bets.${st}.${i ? 'raise' : 'bet'}`, text(f.bets[st][i], { mono: true, label: `${st} ${i ? 'raise' : 'bet'} sizes`, onInput: (v) => { f.bets[st][i] = v; f.preset = null; save(); } })));
     }
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), presets, h('div', { class: 'sizes' }, rows),
       h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, onInput: (v) => { f.cap = v; save(); } })),
@@ -228,11 +230,11 @@ export function postflopPage() {
     const seats = f.folded === NOBODY ? 'nobody folded' : (f.folded?.folded || []).map((x) => x.seat).join(' ');
     const sources = [['', 'Not known'], ...(f.lineFolded ? [['line', 'Preflop line']] : []), ...(chartFolds(f) ? [['charts', '8-max charts']] : []), ...(chartFolds(f, null, true) ? [['charts3', '3-bet pot charts']] : [])];
     const pick = (v) => { f.folded = v === 'line' ? f.lineFolded : v === 'charts' || v === 'charts3' ? chartFolds(f, null, v === 'charts3') : null; save(); drawForm(); };
-    return h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards' }, 'Bunching effect'),
+    return named('bunching', h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards' }, 'Bunching effect'),
       segmented(BUNCHING, f.bunching || 'auto', (v) => { f.bunching = v; save(); drawForm(); }, { label: 'Bunching effect', small: true }),
       f.bunching === 'none' ? null : h('div', { class: 'grid2' },
         field('Folded players', select(sources, from, pick, { label: 'Folded players' }), from === 'line' ? seats : from === '' ? 'solved without' : null),
-        from.startsWith('charts') ? field('Depth (bb)', num(f.folded.depth_bb, { min: 1, step: 1, title: 'Effective stack before the flop: the nearest of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { if (v > 0) { f.folded = { ...f.folded, depth_bb: v }; save(); } } })) : null));
+        from.startsWith('charts') ? field('Depth (bb)', num(f.folded.depth_bb, { min: 1, step: 1, title: 'Effective stack before the flop: the nearest of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { if (v > 0) { f.folded = { ...f.folded, depth_bb: v }; save(); } } })) : null)));
   }
 
   function drawForm() {
@@ -244,16 +246,16 @@ export function postflopPage() {
           field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
           field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
-        h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => { f.pot = v; save(); } })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => { f.stack = v; save(); } }))),
+        h('div', { class: 'grid2' }, field('Pot', named('pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => { f.pot = v; save(); } }))), field('Effective stack', named('stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => { f.stack = v; save(); } })))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput('oop'), rangeInput('ip')),
       bunchingSection(),
       sizesSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
-        h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } })), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
+        h('div', { class: 'grid2' }, field('Rake (%)', named('rake', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } }))), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
         model,
-        f.model === 'icm' ? [field('Both players\' stacks (bb)', text(f.behind, { mono: true, placeholder: 'the effective stack each', onInput: (v) => { f.behind = v; save(); } }), 'out of position first'), field('Payouts, 1st first', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } })), field('Other stacks (bb)', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } }))] : null),
+        f.model === 'icm' ? [field('Both players\' stacks (bb)', named('table.stacks', text(f.behind, { mono: true, placeholder: 'the effective stack each', onInput: (v) => { f.behind = v; save(); } })), 'out of position first'), field('Payouts, 1st first', named('payouts', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } }))), field('Other stacks (bb)', named('table.other_stacks', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } })))] : null),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
         h('div', { class: 'grid3' }, studyMode() === 'fast'
@@ -264,8 +266,9 @@ export function postflopPage() {
 
   function argsOf({ noBoard = false } = {}) {
     const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
-    if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Error('Pick 3 to 5 board cards.');
-    if (!(f.pot > 0) || !(f.stack > 0)) throw new Error('Enter the pot and the effective stack.');
+    if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Problem('The board needs 3 to 5 cards.', { fix: 'Pick 3 for a flop, 4 for a turn or 5 for a river.', field: 'board' });
+    if (!(f.pot > 0)) throw new Problem('The pot has to be above 0.', { fix: 'Enter the pot in big blinds.', field: 'pot' });
+    if (!(f.stack > 0)) throw new Problem('The effective stack has to be above 0.', { fix: 'Enter what the shorter stack has left, in big blinds.', field: 'stack' });
     const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
@@ -300,8 +303,8 @@ export function postflopPage() {
   /** postflop_solve estimate_only (where the server has it): builds the tree and times a few iterations. */
   async function estimateTime() {
     let args;
-    try { args = argsOf(); } catch (e) { formErr.textContent = e.message; formErr.hidden = false; return; }
-    if (memInfo && memInfo.availableMb && memInfo.mb > memInfo.availableMb * 0.85) { toast('The tree does not fit in memory: no estimate.', 'error'); return; }
+    try { args = argsOf(); } catch (e) { showProblem(formErr, e, formBody); return; }
+    if (memInfo && memInfo.availableMb && memInfo.mb > memInfo.availableMb * 0.85) { showProblem(formErr, new Problem('This tree does not fit in the free memory, so its time cannot be measured.', { fix: 'Use fewer bet sizes, a lower cap or narrower ranges.', field: 'bets' }), formBody); return; }
     estEl.hidden = false;
     estEl.textContent = 'Building the tree and timing a few iterations…';
     estBtn.disabled = true;
@@ -311,7 +314,8 @@ export function postflopPage() {
       const range = Array.isArray(e.est_seconds_range) ? ` (${fmtSec(e.est_seconds_range[0])}–${fmtSec(e.est_seconds_range[1])})` : '';
       estEl.textContent = `About ${fmtSec(e.est_seconds)}${range} for ~${fmt.num(e.est_iterations, 0)} iterations on ${e.threads || 'all'} threads, ${fmtMb((e.memory_bytes || 0) / 1e6)}${e.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
     } catch (err) {
-      estEl.textContent = /estimate_only|unknown field/.test(err.message) ? 'This server cannot estimate the time yet (no estimate_only); memory is shown above.' : err.message;
+      estEl.hidden = true;
+      showProblem(formErr, err, formBody);
     } finally { estBtn.disabled = false; }
   }
 
@@ -338,9 +342,9 @@ export function postflopPage() {
 
   async function startSolve() {
     if (job) return;
-    formErr.hidden = true;
+    clearProblem(formErr, formBody);
     let args;
-    try { args = argsOf(); } catch (e) { formErr.textContent = e.message; formErr.hidden = false; return; }
+    try { args = argsOf(); } catch (e) { showProblem(formErr, e, formBody); return; }
     // Ask before a big tree.
     try {
       memInfo = await treeMemory(args);
@@ -386,12 +390,17 @@ export function postflopPage() {
       treeAuto = null;
       autosaveTree();
       showAccuracy(r, args);
-      toast(r.run?.cancelled ? 'Stopped: showing the strategy so far' : r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable`);
+      // A piece of a range the parser could not read is left out of the solve: said, never silent.
+      if (r.range_warnings?.length) {
+        const left = new Problem('Part of a range was not read, so this solve left it out.', { fix: 'Check that range in the editor and solve again.', field: r.range_warnings[0].range === f.ip ? 'ip_range' : 'oop_range', details: r.range_warnings.map((w) => `${w.range}: ${w.warning}`).join('\n') });
+        showProblem(formErr, left, formBody);
+        toast(left, 'error');
+      }
+      toast(stopText(r) || (r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable`));
       await go('r:0');
       if (simOn) showSims('r:0');
     } catch (e) {
-      formErr.textContent = e.message;
-      formErr.hidden = false;
+      showProblem(formErr, e, formBody);
     } finally {
       job = null;
       setBusy(false);
@@ -470,11 +479,10 @@ export function postflopPage() {
       solveTick++;
       autosaveTree();
       showAccuracy(r, args);
-      toast(r.run?.continued_from != null ? `Exact (continued the Fast solve): ${r.accuracy?.text || ''}` : `Exact: ${r.accuracy?.text || ''}`);
+      toast(stopText(r) || (r.run?.continued_from != null ? `Exact (continued the Fast solve): ${r.accuracy?.text || ''}` : `Exact: ${r.accuracy?.text || ''}`));
       await go(path);
     } catch (e) {
-      formErr.textContent = e.message;
-      formErr.hidden = false;
+      showProblem(formErr, e, formBody);
     } finally {
       job = null;
       setBusy(false);
@@ -484,7 +492,7 @@ export function postflopPage() {
   /** Fast packs: the server's packs, how many spots are ready; run one (a job), or open one of its spots. */
   async function openPacks() {
     let list;
-    try { list = (await run('fast_pack', { action: 'list' })).packs || []; } catch (e) { toast(e.message, 'error'); return; }
+    try { list = (await run('fast_pack', { action: 'list' })).packs || []; } catch (e) { toast(e, 'error'); return; }
     const body = h('div', { class: 'packs' });
     const draw = async (name) => {
       const p = await run('fast_pack', { action: 'show', pack: name });
@@ -503,7 +511,7 @@ export function postflopPage() {
     const closeDialog = () => body.closest('dialog')?.querySelector('header .icon-only')?.click();
     const pick = list.length ? list[0].name : null;
     if (!pick) { toast('No fast packs on this server'); return; }
-    draw(pick).catch((e) => clear(body, h('p', { class: 'err' }, e.message)));
+    draw(pick).catch((e) => clear(body, problemEl(e)));
     await dialog({ title: 'Fast packs', body: [h('p', { class: 'small muted' }, 'Spots solved ahead of time in Default mode (exact). During a break, the same spot answers at once, in Fast mode too. Answers are solved again after theta is updated.'),
       list.length > 1 ? segmented(list.map((p) => [p.name, p.name, p.title]), pick, (v) => draw(v), { label: 'Pack', small: true }) : null, body], width: 720, buttons: [['Close', null]] });
   }
@@ -517,7 +525,7 @@ export function postflopPage() {
     try {
       const r = await job.promise;
       toast(`${name}: ${r.ready} of ${r.spots} spots ready${r.failed?.length ? `, ${r.failed.length} failed` : ''}${r.cancelled ? ' (stopped)' : ''}`);
-    } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
+    } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
   }
 
   /** A pack spot into the form (pot, stack, ranges, sizes, board) and solved: the cache answers a ready spot. */
@@ -634,7 +642,7 @@ export function postflopPage() {
     store.set('postflop.simView', true);
     el.hidden = true;
     simHost.hidden = false;
-    sims.open(p).catch((e) => toast(e.message, 'error'));
+    sims.open(p).catch((e) => toast(e, 'error'));
     store.set('postflop.simPath', p);
   }
   /** The Sims reports on a screen (sims) or on their own page (rpHost). */
@@ -686,8 +694,8 @@ export function postflopPage() {
       else history.push({ path: p, node: n });
       draw();
     } catch (e) {
-      if (/no postflop spot/.test(e.message)) { handle = null; emptyState('The solved spot is gone (server restarted?): solve again'); return; }
-      toast(e.message, 'error');
+      if (e.code === 'gone') { handle = null; emptyState(`${e.plain} ${e.fix}`); return; }
+      toast(e, 'error');
     }
   }
 
@@ -948,7 +956,7 @@ export function postflopPage() {
       onExport: (format) => exportLadder(format),
       onSaved: async (i) => {
         const base = ladder.base?.handle || handle;
-        const r = await run('postflop_ladders', { handle: base, index: i }).catch((e) => { toast(e.message, 'error'); return null; });
+        const r = await run('postflop_ladders', { handle: base, index: i }).catch((e) => { toast(e, 'error'); return null; });
         if (!r) return;
         await ladderBack();
         ladder.record = r.ladder;
@@ -962,7 +970,7 @@ export function postflopPage() {
   async function runLadder() {
     if (!handle || job || node?.type !== 'decision') return;
     let args;
-    try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, saveTo: `work/ladders/${Date.now()}` }); } catch (e) { toast(e.message, 'error'); return; }
+    try { args = ladderArgs({ handle, line: path, leak: ladderSetup.leak, steps: ladderSetup.steps, earlier: ladderSetup.earlier, accuracy: f.accuracy, maxIterations: f.maxIterations, saveTo: `work/ladders/${Date.now()}` }); } catch (e) { toast(e, 'error'); return; }
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Ladder: solving the steps…');
@@ -974,7 +982,7 @@ export function postflopPage() {
       ladder = { ...ladder, record: r, base: { handle, path }, picked: 'theory', reply: 0, savedIndex: r.index, loadedFor: null };
       toast(r.cancelled ? 'Ladder stopped: the steps so far' : 'Ladder solved');
       draw();
-    } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); setStatus(); }
+    } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); setStatus(); }
   }
   /** Open a step's tree (Theory: back to the spot); the line stays the ladder's decision. */
   async function pickStep(c) {
@@ -991,7 +999,7 @@ export function postflopPage() {
       }
       ladder.picked = c.key;
       await switchHandle(h2);
-    } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
+    } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
   async function ladderBack() {
     if (!ladder.base) return;
@@ -1032,7 +1040,7 @@ export function postflopPage() {
       document.body.append(a);
       a.click();
       a.remove();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   async function goLine(p) {
@@ -1052,7 +1060,7 @@ export function postflopPage() {
       locks.solved();
       toast('Solved again');
       await go(path);
-    } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
+    } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
   }
 
   /** Play as model (models.js) as a job with the page's progress. */
@@ -1086,7 +1094,7 @@ export function postflopPage() {
       await locks.refresh();
       toast(level == null ? 'Trust the read: off' : `Trust ${Math.round((r.trust ?? 0) * 100)}%: ${r.hero} plays this level now`);
       await go(path);
-    } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
+    } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
   }
 
   function drawChance() {
@@ -1257,7 +1265,7 @@ export function postflopPage() {
       if (solveNow) locks.solved();
       toast(extra.unlock ? (solveNow ? 'Unlocked; solved again' : 'Unlocked: Re-solve when ready') : solveNow ? 'Nodelocked; solved again' : 'Nodelocked: Re-solve when ready');
       await go(path);
-    } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
+    } catch (e) { toast(e, 'error'); } finally { job = null; setBusy(false); }
   }
 
   /** The nodelock panel (nodelock.js): its edits run as postflop_lock jobs with this page's progress bar. */
@@ -1376,12 +1384,12 @@ export function postflopPage() {
       if (target.format === 'theta' && target.precision !== 'strategy16') treeFile = target.path;
       markTree(false);
       toast(`Saved ${r.file || target.path}${r.bytes ? ` (${(r.bytes / 1e6).toFixed(1)} MB)` : ''}`);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   async function openSaved() {
     const path = await openDialog({ kind: 'postflop' });
     if (!path) return;
-    try { await routeOpen(path, 'postflop', openTree); } catch (e) { toast(e.message, 'error'); }
+    try { await routeOpen(path, 'postflop', openTree); } catch (e) { toast(e, 'error'); }
   }
   async function openTree(path, kind) {
     if (kind === 'report') { await openSavedReport(path); return; }
@@ -1407,7 +1415,7 @@ export function postflopPage() {
       history.length = 0;
       await go('r:0');
       if (simOn) showSims('r:0');
-    } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
+    } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
 
   function back() { if (history.length > 1) go(history[history.length - 2].path); }
@@ -1423,7 +1431,7 @@ export function postflopPage() {
   /** The spot of the form without its board: what a flop report solves on every flop. */
   function reportSpot() {
     let args;
-    try { args = argsOf(); } catch (e) { if (!/board/i.test(e.message)) throw e; args = argsOf({ noBoard: true }); }
+    try { args = argsOf(); } catch (e) { if (e.field !== 'board') throw e; args = argsOf({ noBoard: true }); }
     const { board, ...spot } = args;
     void board;
     return spot;
@@ -1432,7 +1440,7 @@ export function postflopPage() {
    *  (settings, best size, compare, CSV, Insights). */
   function flopReport(classic = false) {
     let spot;
-    try { spot = reportSpot(); } catch (e) { toast(e.message, 'error'); return; }
+    try { spot = reportSpot(); } catch (e) { toast(e, 'error'); return; }
     if (classic) { showReport(spot, null); return; }
     reportPage((r) => r.showFlop(null, null, 'first'));
   }
@@ -1495,7 +1503,7 @@ export function postflopPage() {
       const solved = String(solveInfo?.board || '').replace(/\s+/g, '');
       if (handle && solved && (doc.flop?.flops || []).some((x) => x.flop === solved)) reportPage((r) => r.file(doc));
       else reportPage((r) => r.file(doc), { own: true });
-    } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
+    } catch (e) { toast(e, 'error'); } finally { setStatus(); }
   }
   async function saveReport() {
     if (!lastReport) { toast('Run or open a report first.'); return; }
@@ -1508,7 +1516,7 @@ export function postflopPage() {
       lastReport.path = target.path;
       recent.add({ path: target.path, kind: 'report', format: 'theta' });
       toast(`Saved ${r.path}`);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   // The tree on screen: its file (opened, or saved exact), its autosave in the Sims folder, and whether it changed since.
@@ -1536,13 +1544,13 @@ export function postflopPage() {
       recent.add({ path: treeFile, kind: 'postflop', format: 'theta' });
       markTree(false);
       toast(`Saved ${treeFile}`);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   async function exportAs(format) {
     if (format !== 'cfr' || !handle) { toast('Solve or open a spot first.'); return; }
     const target = await saveDialog({ kind: 'postflop', name: `Postflop ${String(solveInfo?.board || '').replace(/\s+/g, '')}`, title: 'Export to PioSOLVER', format: 'cfr' });
     if (!target) return;
-    try { await run('postflop_save', { handle, save: target.path }); toast(`Saved ${target.path}`); } catch (e) { toast(e.message, 'error'); }
+    try { await run('postflop_save', { handle, save: target.path }); toast(`Saved ${target.path}`); } catch (e) { toast(e, 'error'); }
   }
   const fileActions = {
     save: saveInPlace, saveAs: () => saveTree(), saveReport, exportAs,
@@ -1735,20 +1743,9 @@ function drawMini(canvas, w) {
   }
 }
 
-/** The tree's memory without building it: postflop_solve with a tiny memory_mb says what it needs. */
+/** The tree's memory without building it (postflop_solve estimate_only, in full precision). */
 export async function treeMemory(args) {
-  let mb = null;
-  try {
-    // A tree under the limit's rounding is built (tiny): read its size and free it.
-    const r = await run('postflop_solve', { ...args, memory_mb: 0.000001, max_iterations: 0, handle: 'gui-memory-check' });
-    mb = r.tree?.memory_mb ?? 0;
-    run('postflop_close', { handle: r.handle }).catch(() => {});
-  } catch (e) {
-    const m = /needs (?:about )?([\d.]+) MB/.exec(e.message);
-    if (!m) throw e;
-    mb = Number(m[1]);
-  }
-  if (mb == null) throw new Error('no estimate');
+  const mb = (await run('postflop_solve', { ...args, mode: 'default', storage: 'f32', estimate_only: true })).estimate.memory_bytes / 1e6;
   let availableMb = 0;
   try {
     const s = await fetch(new URL('../../api/server', import.meta.url)).then((r) => r.json());

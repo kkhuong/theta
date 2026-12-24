@@ -1,0 +1,328 @@
+//! What an error means to the person who meets it, beside its text.
+//!
+//! Every operation answers an error with a text (`Result<_, String>`), written for whoever called it: it may name
+//! arguments, storages or files. The command line, MCP and saved answers keep that text as it is. A [`Fault`] says the
+//! same for a person at the app: a stable [`Code`], the argument at fault (`field`), one plain sentence and one on what
+//! to do. It is made where the error is ([`Fault::text`], which gives the text back) and joined to the answer at the
+//! server's edge ([`annotate`]), so nothing in between has to carry it: an error passes through many layers that only
+//! know texts, some of which put a context in front of it (a flop of a report).
+//!
+//! The faults made last are kept by their text ([`KEPT`]). [`of`] finds the one whose text is in an answer's error. The
+//! texts are whole sentences with the names and numbers of their case: the same text is the same fault, whichever request
+//! made it. A fault no longer kept, or an error without one, is answered with its text alone, as before.
+
+pub mod said;
+
+use serde_json::{json, Value};
+use std::collections::VecDeque;
+use std::sync::{Mutex, PoisonError};
+
+/// Faults kept at most: many times what is made between an error and its answer.
+const KEPT: usize = 256;
+
+macro_rules! codes {
+    ($($(#[$doc:meta])* $name:ident = $text:literal,)*) => {
+        /// The kinds of errors the app tells apart. Their names (`as_str`) are part of the API: they are never renamed.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum Code { $($(#[$doc])* $name,)* }
+
+        impl Code {
+            /// Every code, for the docs and the tests.
+            pub const ALL: &'static [Code] = &[$(Code::$name,)*];
+
+            pub fn as_str(self) -> &'static str {
+                match self { $(Code::$name => $text,)* }
+            }
+        }
+    };
+}
+
+codes! {
+    /// A range with no hands in it.
+    RangeEmpty = "range_empty",
+    /// A range text that cannot be read.
+    RangeText = "range_text",
+    /// Every hand of a range uses a card of the board.
+    RangeOffBoard = "range_off_board",
+    /// The players cannot all hold a hand of their range at once.
+    NoDeal = "no_deal",
+    /// The board: too few or too many cards, a card twice, a card that is none.
+    Board = "board",
+    /// The pot or a stack is not above 0, or the stacks do not fit together.
+    Stacks = "stacks",
+    /// The blinds or antes.
+    Blinds = "blinds",
+    /// A bet size that cannot be read or used.
+    BetSize = "bet_size",
+    /// The rake.
+    Rake = "rake",
+    /// The prizes of a tournament model.
+    Payouts = "payouts",
+    /// A tournament model (FGS) that needs to know who sits where.
+    Seating = "seating",
+    /// The number of future hands of FGS.
+    FgsDepth = "fgs_depth",
+    /// The folded players' ranges (bunching).
+    Bunching = "bunching",
+    /// The solve needs more memory than there is, or than was allowed.
+    Memory = "memory",
+    /// A GPU was asked for and cannot be used.
+    Gpu = "gpu",
+    /// The solve's storage cannot take a nodelock or a player model.
+    StorageLock = "storage_lock",
+    /// A nodelock that cannot be made as asked.
+    Nodelock = "nodelock",
+    /// A player model that does not exist or cannot be used or changed.
+    Model = "model",
+    /// A solved spot, a hand or a match the server no longer has.
+    Gone = "gone",
+    /// A file that is not there.
+    FileMissing = "file_missing",
+    /// A file theta cannot read: damaged, or not one of its kinds.
+    FileUnreadable = "file_unreadable",
+    /// A file another page or operation opens.
+    FileKind = "file_kind",
+    /// A file another version of theta wrote.
+    FileVersion = "file_version",
+    /// A file outside the folder the server may use.
+    FileOutside = "file_outside",
+    /// Stopped before there was anything to show. Not a failure.
+    Stopped = "stopped",
+    /// Arguments the operation does not take: a program's mistake, not the user's.
+    BadRequest = "bad_request",
+    /// The solve gave values that are not numbers.
+    BrokeDown = "broke_down",
+    /// A bug in theta.
+    Internal = "internal",
+}
+
+/// An error as a person needs it. `plain`: one sentence on what is wrong; `fix`: one on what to do; `field`: the
+/// argument at fault, as the operation names it (`"oop_range"`, `"bets.river"`, `"players.1.range"`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fault {
+    pub code: Code,
+    pub field: Option<String>,
+    pub plain: String,
+    pub fix: Option<String>,
+}
+
+impl Fault {
+    pub fn new(code: Code, plain: impl Into<String>) -> Fault {
+        Fault {
+            code,
+            field: None,
+            plain: plain.into(),
+            fix: None,
+        }
+    }
+
+    pub fn field(mut self, field: impl Into<String>) -> Fault {
+        self.field = Some(field.into());
+        self
+    }
+
+    pub fn fix(mut self, fix: impl Into<String>) -> Fault {
+        self.fix = Some(fix.into());
+        self
+    }
+
+    /// The error's own text, for `Err(..)`; the fault is kept beside it.
+    pub fn text(self, text: impl Into<String>) -> String {
+        let text = text.into();
+        let mut kept = KEEP.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.retain(|(t, _)| *t != text);
+        if kept.len() >= KEPT {
+            kept.pop_front();
+        }
+        kept.push_back((text.clone(), self));
+        text
+    }
+
+    /// `"code"`, `"field"`, `"plain"` and `"fix"` (what is not known is left out).
+    pub fn json(&self) -> Value {
+        let mut out = json!({"code": self.code.as_str(), "plain": self.plain});
+        if let Some(f) = &self.field {
+            out["field"] = json!(f);
+        }
+        if let Some(f) = &self.fix {
+            out["fix"] = json!(f);
+        }
+        out
+    }
+}
+
+static KEEP: Mutex<VecDeque<(String, Fault)>> = Mutex::new(VecDeque::new());
+
+/// How the error of arguments an operation cannot read begins, and that of a panic: made in several crates.
+pub const BAD_ARGUMENTS: &str = "invalid arguments: ";
+pub const INTERNAL: &str = "internal error";
+
+/// The fault of an error text: the kept one whose text is in it, the longest first (the most said), then the latest;
+/// else what the fixed texts of this crate say.
+pub fn of(error: &str) -> Option<Fault> {
+    let kept = KEEP.lock().unwrap_or_else(PoisonError::into_inner);
+    let made = kept
+        .iter()
+        .filter(|(t, _)| !t.is_empty() && error.contains(t.as_str()))
+        .max_by_key(|(t, _)| t.len())
+        .map(|(_, f)| f.clone());
+    drop(kept);
+    made.or_else(|| {
+        if error.contains(crate::interrupt::STOPPED) {
+            Some(said::stopped())
+        } else if error.starts_with(BAD_ARGUMENTS) {
+            Some(said::bad_request())
+        } else if error.contains(INTERNAL) {
+            Some(said::internal())
+        } else {
+            None
+        }
+    })
+}
+
+/// `"{context}: {error}"`, the plain sentence with the context in front too.
+pub fn within(context: &str, error: &str) -> String {
+    let text = format!("{context}: {error}");
+    match of(error) {
+        Some(f) => Fault {
+            plain: format!("{context}: {}", f.plain),
+            ..f
+        }
+        .text(text),
+        None => text,
+    }
+}
+
+/// `error` with a fault, unless it has one already.
+pub fn or(error: String, fault: impl FnOnce() -> Fault) -> String {
+    if of(&error).is_some() {
+        error
+    } else {
+        fault().text(error)
+    }
+}
+
+/// The places an answer says an error in: its own, a live session's last steps, a report queue's finished reports.
+const PLACES: [&[&str]; 4] = [&[], &["last"], &["status"], &["status", "last"]];
+
+/// Puts the fault's fields beside every `"error"` text of an answer (its own, a live session's `last` steps, a report
+/// queue's `result.done`). The text stays as it is.
+pub fn annotate(answer: &mut Value) {
+    fn one(v: Option<&mut Value>) {
+        let Some(o) = v.and_then(Value::as_object_mut) else {
+            return;
+        };
+        let Some(fault) = o.get("error").and_then(Value::as_str).and_then(of) else {
+            return;
+        };
+        let Value::Object(fields) = fault.json() else {
+            return;
+        };
+        for (k, x) in fields {
+            o.entry(k).or_insert(x);
+        }
+    }
+    for place in PLACES {
+        one(place.iter().try_fold(&mut *answer, |v, k| v.get_mut(k)));
+    }
+    if let Some(list) = answer
+        .get_mut("result")
+        .and_then(|r| r.get_mut("done"))
+        .and_then(Value::as_array_mut)
+    {
+        list.iter_mut().for_each(|v| one(Some(v)));
+    }
+}
+
+/// Whether [`annotate`] has anything to look at: a big answer without an error is not copied for it.
+pub fn has_error(answer: &Value) -> bool {
+    let text = |v: &Value| v.get("error").is_some_and(Value::is_string);
+    PLACES.iter().any(|place| {
+        place
+            .iter()
+            .try_fold(answer, |v, k| v.get(k))
+            .is_some_and(text)
+    }) || answer
+        .get("result")
+        .and_then(|r| r.get("done"))
+        .and_then(Value::as_array)
+        .is_some_and(|l| l.iter().any(text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_text_stays_and_the_fault_is_found() {
+        let e = Fault::new(Code::RangeEmpty, "Hero's range is empty.")
+            .field("oop_range")
+            .fix("Add a hand.")
+            .text("test 1: the OOP range is empty");
+        assert_eq!(e, "test 1: the OOP range is empty");
+        let f = of(&format!("Kh7d2c: {e}")).unwrap();
+        assert_eq!(
+            (f.code, f.field.as_deref()),
+            (Code::RangeEmpty, Some("oop_range"))
+        );
+        assert_eq!(of("test 1: something else"), None);
+        let w = within("Kh7d2c", &e);
+        assert_eq!(w, "Kh7d2c: test 1: the OOP range is empty");
+        assert_eq!(of(&w).unwrap().plain, "Kh7d2c: Hero's range is empty.");
+        assert_eq!(
+            or(w, || unreachable!()),
+            "Kh7d2c: test 1: the OOP range is empty"
+        );
+        assert_eq!(
+            of("invalid arguments: missing field `x`").unwrap().code,
+            Code::BadRequest
+        );
+        assert_eq!(
+            of("the session failed: internal error: index 7")
+                .unwrap()
+                .code,
+            Code::Internal
+        );
+        assert_eq!(of(crate::interrupt::STOPPED).unwrap().code, Code::Stopped);
+        assert_eq!(
+            within("Kh7d2c", "test 1, no fault"),
+            "Kh7d2c: test 1, no fault"
+        );
+    }
+
+    #[test]
+    fn answers_get_the_fields_beside_the_text() {
+        let e = Fault::new(Code::Memory, "Too big.")
+            .fix("Fewer sizes.")
+            .text("test 2: needs 99 MB");
+        let mut v = json!({"error": e});
+        annotate(&mut v);
+        assert_eq!(
+            v,
+            json!({"error": "test 2: needs 99 MB", "code": "memory", "plain": "Too big.", "fix": "Fewer sizes."})
+        );
+        let mut v = json!({"state": "idle", "error": null, "last": {"error": e}, "result": {"done": [{"id": 1, "error": e}, {"id": 2, "error": null}]}});
+        annotate(&mut v);
+        assert_eq!(v["last"]["code"], "memory");
+        assert_eq!(v["result"]["done"][0]["fix"], "Fewer sizes.");
+        assert!(v["result"]["done"][1].get("code").is_none() && v.get("code").is_none());
+        assert!(
+            has_error(&v)
+                && !has_error(&json!({"error": null, "result": {"done": [{"error": null}]}}))
+        );
+        let mut v = json!({"error": "test 2, an error nobody described"});
+        annotate(&mut v);
+        assert_eq!(v, json!({"error": "test 2, an error nobody described"}));
+    }
+
+    #[test]
+    fn codes_are_words_of_their_own() {
+        let mut names: Vec<&str> = Code::ALL.iter().map(|c| c.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), Code::ALL.len());
+        assert!(names
+            .iter()
+            .all(|n| n.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')));
+    }
+}

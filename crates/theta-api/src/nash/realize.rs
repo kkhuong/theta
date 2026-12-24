@@ -36,7 +36,7 @@ fn flop_decision_for(requested: &str, r: &FlopRequest) -> Result<Option<theta_ru
     let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
     let class = match theta_postflop::flop_device::class("realize", &r.board, r.pot, r.eff_stack, &flop_bets(r), ranges, r.payoff.is_some(), r.target_pct) {
         Ok(c) => c,
-        Err(e) if requested == "gpu_only" => return Err(format!("{}gpu: {e}", theta_runtime::device::DEVICE_REFUSED)),
+        Err(e) if requested == "gpu_only" => return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu: {e}", theta_runtime::device::DEVICE_REFUSED))),
         Err(_) => return Ok(None),
     };
     theta_postflop::flop_device::decide(requested, &class).map(Some)
@@ -70,7 +70,7 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
     // A raked cash flop (chips) is solved on the CPU only (`solve_flop_evs_raked`).
     if let (None, Some((fraction, cap))) = (&r.payoff, r.rake) {
         if strict {
-            return Err(format!("{}gpu_only: flop {}: a raked flop is solved on the CPU", theta_runtime::device::DEVICE_REFUSED, r.board));
+            return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu_only: flop {}: a raked flop is solved on the CPU", theta_runtime::device::DEVICE_REFUSED, r.board)));
         }
         let rake = theta_postflop::realize::FlopRake { fraction, cap };
         let e = theta_postflop::realize::solve_flop_evs_raked(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, rake)?;
@@ -90,7 +90,7 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
     let solved = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, payoff)?;
     if strict {
         if let Some(why) = solved.gpu_refused {
-            return Err(format!("{}gpu_only: flop {}: {why}", theta_runtime::device::DEVICE_REFUSED, r.board));
+            return Err(theta_runtime::fault::said::gpu().text(format!("{}gpu_only: flop {}: {why}", theta_runtime::device::DEVICE_REFUSED, r.board)));
         }
     }
     let e = solved.evs;

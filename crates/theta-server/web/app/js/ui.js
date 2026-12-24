@@ -2,6 +2,7 @@
 // Plain ES module, no dependencies outside web/.
 
 import { jobs } from './api.js';
+import { asProblem, fieldNames, isStop, problemOf } from './problem.js';
 
 /** h('div', {class, onclick, ...}, ...children): an element. Never innerHTML. */
 export function h(tag, attrs = {}, ...children) {
@@ -159,16 +160,83 @@ export function button(label, onClick, { kind = '', title, ico, keys, disabled }
 // ---------- toasts ----------
 
 let toastHost = null;
+/** A short note at the bottom. An error (the Error itself, or its text) stays longer, can be closed and shows its details. */
 export function toast(message, kind = 'info') {
   if (!toastHost) {
     toastHost = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' });
     document.body.append(toastHost);
   }
-  const t = h('div', { class: `toast toast-${kind}` }, message);
-  toastHost.append(t);
-  setTimeout(() => t.classList.add('out'), kind === 'error' ? 6000 : 2600);
-  setTimeout(() => t.remove(), kind === 'error' ? 6400 : 3000);
+  if (kind === 'error' && isStop(message)) { message = message.plain; kind = 'info'; }
+  const error = kind === 'error';
+  const p = error ? asProblem(message) : null;
+  const t = h('div', { class: `toast toast-${kind}`, role: error ? 'alert' : null }, error ? problemBody(p) : message);
+  let timers = [];
+  const leave = (ms) => { timers = [setTimeout(() => t.classList.add('out'), ms), setTimeout(() => t.remove(), ms + 400)]; };
+  if (error) {
+    t.append(h('button', { type: 'button', class: 'toast-x', 'aria-label': 'Close', onclick: () => t.remove() }, '×'));
+    // Being read: it stays until it is closed.
+    t.querySelector('details')?.addEventListener('toggle', () => timers.forEach(clearTimeout));
+  }
+  // An open dialog is on top of everything outside it: its errors are shown in it.
+  const open = [...document.querySelectorAll('dialog[open]')].pop();
+  const host = error && open ? open.querySelector('.toasts') || open.appendChild(h('div', { class: 'toasts', role: 'status' })) : toastHost;
+  host.append(t);
+  leave(error ? 10000 : 2600);
 }
+
+// ---------- problems ----------
+
+/** What is wrong, what to do, and the technical text behind "Details". */
+function problemBody(p) {
+  return [h('span', { class: 'pr-what' }, p.plain), p.fix ? [' ', h('span', { class: 'pr-fix' }, p.fix)] : null,
+    p.details && p.details !== p.plain ? h('details', { class: 'pr-more' }, h('summary', null, 'Details'), h('code', null, p.details)) : null];
+}
+
+/** An error in the place of what could not be shown. */
+export function problemEl(e, { small = false } = {}) {
+  const p = asProblem(e);
+  return h('div', { class: `err pr${small ? ' small' : ''}${isStop(p) ? ' pr-note' : ''}`, role: 'alert' }, problemBody(p));
+}
+
+/** Takes the marks of an earlier problem off a form. */
+export function clearProblem(el, scope = null) {
+  if (el) { clear(el); el.hidden = true; el.classList.remove('pr-note'); }
+  for (const x of scope?.querySelectorAll('[data-problem]') || []) { delete x.dataset.problem; x.removeAttribute('aria-invalid'); }
+}
+
+/**
+ * Shows an error in `el` (a form's own line) and marks its field: the element of `scope` whose data-field is the error's
+ * `field` (or the part of it the form has: "bets.river.bet", else "bets.river", else "bets"). The mark goes at the next
+ * edit in it, and the field scrolls into view when it is out of sight.
+ */
+export function showProblem(el, e, scope = null) {
+  const p = asProblem(e);
+  clearProblem(el, scope);
+  clear(el, problemBody(p));
+  el.classList.toggle('pr-note', isStop(p));
+  el.classList.add('pr');
+  el.hidden = false;
+  if (!scope) return;
+  const all = [...scope.querySelectorAll('[data-field]')];
+  const names = fieldNames(p.field);
+  const both = p.field === 'ranges';
+  let hit = [];
+  for (const n of names) {
+    const found = all.filter((x) => x.dataset.field === n || (!both && x.dataset.field.startsWith(`${n}.`))).slice(0, 1);
+    hit = both ? [...hit, ...found] : found;
+    if (!both && hit.length) break;
+  }
+  for (const x of hit) {
+    x.dataset.problem = '1';
+    x.setAttribute('aria-invalid', 'true');
+    const off = () => { delete x.dataset.problem; x.removeAttribute('aria-invalid'); };
+    x.addEventListener('input', off, { once: true });
+  }
+  hit[0]?.scrollIntoView?.({ block: 'center' }); // (nearest would leave it under the form's sticky Solve bar)
+}
+
+/** Names a control for showProblem: the server's name of the argument it fills. */
+export function named(name, el) { el.dataset.field = name; return el; }
 
 // ---------- dialog ----------
 
@@ -282,7 +350,7 @@ export function runJob(op, args, onProgress) {
     for (;;) {
       const s = await jobs.status(id);
       if (s.state === 'done') { jobs.forget(id); return s.result; }
-      if (s.state === 'failed') { jobs.forget(id); throw new Error(s.error || `${op} failed`); }
+      if (s.state === 'failed') { jobs.forget(id); throw problemOf(s); }
       if (s.progress) onProgress?.(s.progress);
       await sleep(wait);
       wait = Math.min(wait + 60, 400);

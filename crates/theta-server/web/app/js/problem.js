@@ -1,0 +1,81 @@
+// theta app: what an error says to the person who meets it. No DOM and no imports: tests/problems.mjs runs it in node.
+//
+// The server answers an error with its text (`error`, written for programs) and, where it knows more, `code` (stable),
+// `plain` (what is wrong), `fix` (what to do) and `field` (the argument at fault); theta-runtime `fault`. The app shows
+// plain and fix, marks the field, and keeps the text behind "Details" (ui.js showProblem and toast). Nothing here looks
+// into the texts to find out what happened: that is what `code` is for.
+
+/** An error for a person: `message` is what every screen shows, `fix` part of it. */
+export class Problem extends Error {
+  /** `plain`: one sentence on what is wrong; `fix`: one on what to do; `field`: the form's field; `details`: the technical text. */
+  constructor(plain, { fix = '', field = null, code = null, details = '', status = null, body = null } = {}) {
+    super([plain, fix].filter(Boolean).join(' '));
+    this.name = 'Problem';
+    Object.assign(this, { plain, fix, field, code, details, status, body });
+  }
+}
+
+/** Texts no person can use: what a program printed instead of an answer. */
+const NOT_WORDS = /\bNaN\b|\bundefined\b|\[object |panicked|^\s*[{[]|null, expected|::/;
+
+export const INTERNAL = { plain: 'Something went wrong inside Theta. This is a bug, not your settings.', fix: 'Try again. If it happens again, report it with the details.' };
+export const OFFLINE = { plain: 'Theta is not answering.', fix: 'Check that it is still running, then try again.' };
+
+/** An error answer ({ error, code, plain, fix, field }: a refused call, a failed job, a live session's status) as a Problem. */
+export function problemOf(answer, { status = null, fallback = INTERNAL } = {}) {
+  const text = typeof answer?.error === 'string' ? answer.error.trim() : '';
+  const more = { field: answer?.field || null, code: answer?.code || null, status, body: answer };
+  if (answer?.plain) return new Problem(answer.plain, { ...more, fix: answer.fix || '', details: text });
+  if (!text) return new Problem(fallback.plain, { ...more, fix: fallback.fix, details: status ? `HTTP ${status}` : '' });
+  if (NOT_WORDS.test(text)) return new Problem(INTERNAL.plain, { ...more, fix: INTERNAL.fix, details: text });
+  // Nobody described this one yet: its own text, as a sentence.
+  return new Problem(sentence(text), more);
+}
+
+/** Any thrown thing as a Problem: one stays as it is, a script's own fault (a TypeError) is a bug and says so. */
+export function asProblem(e) {
+  if (e instanceof Problem) return e;
+  if (typeof e === 'string') return new Problem(sentence(e));
+  const own = e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError;
+  const text = String(e?.message || e || '');
+  if (own || !text || NOT_WORDS.test(text)) return new Problem(INTERNAL.plain, { fix: INTERNAL.fix, details: own ? `${e.name}: ${text}` : text });
+  return new Problem(sentence(text));
+}
+
+/** A capital first and a full stop last, unless the text starts with a name or a file. */
+function sentence(text) {
+  const t = /^[a-z]+[ ,;]/.test(text) ? text[0].toUpperCase() + text.slice(1) : text;
+  return /[.!?:)…]$/.test(t) ? t : `${t}.`;
+}
+
+/** Stopped before there was anything to show: a note, not an error. */
+export const isStop = (e) => e?.code === 'stopped';
+
+/** The problem on something the page is about ("Report", "Nodelock"): "Report: OOP's range is empty. Add hands to it." */
+export function about(what, e) {
+  const p = asProblem(e);
+  return new Problem(`${what}: ${p.plain}`, p);
+}
+
+/** The names of a form's fields a server field stands for, the exact one first: "bets.river.bet", "bets.river", "bets". */
+export function fieldNames(field) {
+  if (!field) return [];
+  if (field === 'ranges') return ['oop_range', 'ip_range'];
+  const parts = String(field).split('.');
+  return parts.map((_, i) => parts.slice(0, parts.length - i).join('.'));
+}
+
+/**
+ * How a postflop solve that a person or the clock ended stands: not an error, but how good its strategy is. null for one
+ * that reached its accuracy. `r`: the solve's result.
+ */
+export function stopText(r) {
+  const run = r?.run || {};
+  const pct = r?.exploitability_pct ?? r?.accuracy?.exploitability_pct;
+  const at = Number.isFinite(pct) ? `accurate to ${pct >= 10 ? Math.round(pct) : Number(pct.toPrecision(2))} % of the pot` : 'not measured yet';
+  const by = run.stopped_by || r?.accuracy?.stopped_by;
+  if (run.cancelled || r?.cancelled) return `Stopped. The strategy so far is ${at}.`;
+  if (by === 'time') return `Out of time. The strategy is ${at}.`;
+  if (by === 'iterations' || (run.converged === false && !by)) return `Out of iterations. The strategy is ${at}.`;
+  return null;
+}

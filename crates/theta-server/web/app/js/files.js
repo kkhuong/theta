@@ -15,6 +15,7 @@
 
 import { run, fs, joinPath, splitPath } from './api.js';
 import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
+import { about, Problem } from './problem.js';
 import { seatLabels } from './spot.js';
 import { fileBrowser, downloadWhenWritten } from './filebrowser.js';
 import * as desktop from './desktop.js';
@@ -111,7 +112,7 @@ export async function autosave({ kind, name, path = null, write, detail = 'theta
     desktop.noteRecent({ path: target, kind, detail });
     return target;
   } catch (e) {
-    toast(`Not saved to the Sims folder: ${e.message || e}`, 'error');
+    toast(about('Not saved to the Sims folder', e), 'error');
     return null;
   }
 }
@@ -238,7 +239,7 @@ export async function openDialog({ kind }) {
   if (!typed) return null;
   const path = await fileIn(typed);
   if (!OPEN_EXTS.includes(extOf(path))) {
-    toast(`Open a .theta, .hrcz, .hrcv, .json or .cfr file (${splitPath(path).name})`, 'error');
+    toast(new Problem(`Theta does not open ${splitPath(path).name}.`, { fix: 'Open a .theta, .hrcz, .hrcv, .json or .cfr file.' }), 'error');
     return null;
   }
   return path;
@@ -250,23 +251,10 @@ export async function openDialog({ kind }) {
  * postflop_load_multiway; the app has no multiway page yet).
  */
 export async function kindOf(path) {
-  // The file's own header (file_kind); an older server: by extension and by trying it.
-  try {
-    const k = await run('file_kind', { path });
-    if (k.kind === 'setup') return 'preflop';
-    if (k.kind) return k.kind;
-  } catch { /* below */ }
-  const ext = extOf(path);
-  if (ext === 'cfr') return 'postflop';
-  if (ext !== 'theta') return 'preflop';
-  try {
-    await run('hand_config', { path });
-    return 'preflop';
-  } catch (e) {
-    const m = e.message || '';
-    if (/multiway/.test(m)) return 'multiway';
-    return 'postflop';
-  }
+  // The file's own header (file_kind); one it does not know goes by its extension, and its page says what is wrong with it.
+  const k = await run('file_kind', { path }).catch(() => ({}));
+  if (k.kind === 'setup') return 'preflop';
+  return k.kind || (['cfr', 'theta'].includes(extOf(path)) ? 'postflop' : 'preflop');
 }
 
 /**
@@ -276,7 +264,7 @@ export async function kindOf(path) {
 export async function routeOpen(path, page, here) {
   const kind = await kindOf(path);
   if (kind === 'multiway') {
-    toast('A multiway game: open it with postflop_load_multiway (theta call, MCP or HTTP); the app has no multiway page yet.', 'error');
+    toast(new Problem('This file holds a pot with three or more players.', { fix: 'The app has no page for these yet.', details: 'It opens with the operation postflop_load_multiway (theta call, MCP or HTTP).' }), 'error');
     return;
   }
   const target = kind === 'report' ? 'postflop' : kind;

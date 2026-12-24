@@ -66,7 +66,7 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Unknown => write!(f, "no such live session (it was closed or has expired, or the server was restarted)"),
+            Error::Unknown => write!(f, "{}", theta_runtime::fault::said::hand_gone().text("no such live session (it was closed or has expired, or the server was restarted)")),
             Error::Busy => write!(f, "the session is calculating; wait for it or cancel the run"),
             Error::Failed(message) => write!(f, "the session failed: {message}"),
             Error::Rejected(message) => write!(f, "{message}"),

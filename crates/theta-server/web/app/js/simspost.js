@@ -11,7 +11,7 @@
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
 import { run } from './api.js';
-import { h, clear, toast, kv } from './ui.js';
+import { h, clear, toast, kv, problemEl } from './ui.js';
 import { createSimScreen, seg, cardChip, handPanel, ev2, pc1 } from './simscreen.js';
 import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
 import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
@@ -162,7 +162,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
         grid,
         h('div', { class: 'sm-runkey' }, h('span', null, `worse for ${runoutBy === 'other' ? pos[otherKey] : firstPos}`), h('span', { class: 'sm-runkey-bar', 'aria-hidden': 'true' }), h('span', null, 'better')),
         detail);
-    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, head, body);
   }
 
@@ -176,7 +176,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     if (!studyCache.has(key)) studyCache.set(key, run('postflop_study', { handle, line: n.path }).catch((e) => { studyCache.delete(key); throw e; }));
     studyCache.get(key).then((r) => {
       clear(body, curves(r, c), valuesTable(n));
-    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, h('div', { class: 'sm-ph' }, h('h2', null, 'Equity'), h('div', { class: 'sm-keys' }, h('span', null, h('i', { style: { background: OOP_C } }), pos.oop), h('span', null, h('i', { style: { background: IP_C } }), pos.ip))), body);
   }
   function curves(r, c) {
@@ -307,7 +307,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     whyCache.get(key).then((r) => {
       if (c.screen.sel !== cls || c.screen.node?.path !== n.path || insTab !== 'fold') return;
       clear(body, foldBody(c, n, call, fold, r, cls));
-    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    }).catch((e) => clear(body, problemEl(e, { small: true })));
     return h('div', null, head, body);
   }
   function foldBody(c, n, call, fold, r, cls) {

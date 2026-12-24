@@ -1,5 +1,5 @@
 // theta app: the Postflop form's data, without the page: its defaults and the one rule by which a spot comes into it
-// from elsewhere. No DOM and no imports but the cash games, so tests/study_units.mjs runs it in node.
+// from elsewhere. No DOM and no imports but the cash games and problem.js, so tests/study_units.mjs runs it in node.
 //
 // The rule (spotForm): a spot handed to the form replaces the whole form. What the spot does not give goes back to the
 // form's default; nothing is left over from the spot solved before. Only how to solve (accuracy, iterations, threads)
@@ -9,6 +9,7 @@
 // Every amount in the form is in big blinds. Sources in chips or dollars are converted here (inBb) and nowhere else.
 
 import { cashGame, capField } from './cashgames.js';
+import { Problem } from './problem.js';
 
 /** The sizes of a fresh form: a single-raised pot. */
 export const SRP_SIZES = { bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 };
@@ -198,7 +199,7 @@ const numbersIn = (text) => String(text ?? '').split(/[,\s]+/).filter(Boolean).m
 /** Rake, bet limits and ICM of a form as postflop_solve takes them. A cash game's dollars become big blinds here. */
 export function limitArgs(f) {
   const game = f.cash ? cashGame(f.cash) : null;
-  if (f.cash && !game) throw new Error(`Unknown cash game ${f.cash}.`);
+  if (f.cash && !game) throw new Problem('This cash game is not in the list any more.', { fix: 'Choose another preset, or None.', details: String(f.cash) });
   const dollars = (x) => (game ? inBb(x, game.bb) : null);
   const out = {};
   // What the form says wins over the cash game's own; a rake of 0 is no rake.
@@ -215,12 +216,15 @@ export function limitArgs(f) {
   if (Object.keys(caps).length) out.caps = caps;
   if (f.model === 'icm') {
     const payouts = numbersIn(f.payouts);
-    if (!payouts.length || payouts.some((x) => !(x >= 0))) throw new Error('ICM: enter the payouts.');
+    if (!payouts.length || payouts.some((x) => !(x >= 0))) throw new Problem('ICM needs the payouts.', { fix: 'Enter the prizes as numbers, first place first, with commas between them.', field: 'payouts' });
+    if (!payouts.some((x) => x > 0)) throw new Problem('Every payout is 0, so no result is worth more than another.', { fix: 'Enter the prizes, first place first, or choose Chip EV.', field: 'payouts' });
     const behind = numbersIn(f.behind);
-    if (behind.length && (behind.length !== 2 || behind.some((x) => !(x > 0)))) throw new Error('ICM: give both players\' stacks, out of position first, or leave them blank.');
-    if (behind.length && Math.min(...behind) < Number(f.stack) - 1e-9) throw new Error('ICM: a player\'s stack is smaller than the effective stack.');
+    if (behind.length && (behind.length !== 2 || behind.some((x) => !(x > 0)))) throw new Problem('ICM needs both players\' stacks, or neither.', { fix: 'Enter two numbers, out of position first, or leave the field blank.', field: 'table.stacks' });
+    if (behind.length && Math.min(...behind) < Number(f.stack) - 1e-9) throw new Problem('One player\'s stack is smaller than the effective stack.', { fix: 'The effective stack is the shorter of the two: lower it, or raise that player\'s stack.', field: 'table.stacks' });
+    const others = numbersIn(f.others);
+    if (others.some((x) => !(x >= 0))) throw new Problem('A stack of the other players is not a number of 0 or more.', { fix: 'Enter them in big blinds with commas between them.', field: 'table.other_stacks' });
     out.equity = { model: 'icm', payouts };
-    out.table = { ...(behind.length ? { stacks: behind } : {}), other_stacks: numbersIn(f.others) };
+    out.table = { ...(behind.length ? { stacks: behind } : {}), other_stacks: others };
   }
   return out;
 }

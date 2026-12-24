@@ -373,7 +373,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     }
     if a.engine == EngineArg::MonteCarlo {
         if a.device.as_deref().is_some_and(|d| d != "auto" && d != "cpu") {
-            return Err("device: the monte_carlo engine runs on the CPU (the GPU runs the enumerated engine's three-way updates)".into());
+            return Err(theta_runtime::fault::said::gpu().text("device: the monte_carlo engine runs on the CPU (the GPU runs the enumerated engine's three-way updates)"));
         }
         if a.bunching == Some(BunchingArg::None) {
             return Err("bunching: the monte_carlo engine deals every seat a hand, so the bunching effect is always in; \"none\" is for the enumerated engine".into());

@@ -4,7 +4,7 @@
 // Each page is a module whose `xxxPage()` returns { el, dispose?, onKey?(event) -> handled, openPath?(path, kind),
 // fileActions? (the File menu of the desktop app: desktop.js setFileActions) }.
 
-import { h, clear, icon, ICONS, dialog, store, toast } from './ui.js';
+import { h, clear, icon, ICONS, dialog, store, toast, problemEl } from './ui.js';
 import { menuButton } from './menu.js';
 import { settings } from './settings.js';
 import * as solver from './solve.js';
@@ -173,7 +173,7 @@ async function route() {
     store.set('lastPage', page);
   } catch (e) {
     console.error(e);
-    clear(main, h('div', { class: 'empty' }, h('h2', null, 'This page did not load'), h('p', { class: 'err' }, e.message)));
+    clear(main, h('div', { class: 'empty' }, h('h2', null, 'This page did not load'), problemEl(e)));
   }
 }
 window.addEventListener('hashchange', route);
@@ -258,7 +258,7 @@ installUpdates(updateEl, { busy });
 
 desktop.installDesktop({
   // A file from Finder / Explorer, a drop, Open… or Open Recent: to its page.
-  open: (path) => import('./files.js').then((f) => f.routeOpen(path, routeId, current?.openPath)).catch((e) => toast(e.message, 'error')),
+  open: (path) => import('./files.js').then((f) => f.routeOpen(path, routeId, current?.openPath)).catch((e) => toast(e, 'error')),
   menu: (id, message) => {
     if (id === 'error') toast(message, 'error');
     else if (id === 'new') location.hash = '#/';

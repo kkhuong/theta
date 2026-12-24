@@ -5,7 +5,7 @@
 //   consoleTool()  the Tools page tab: { el, run }
 
 import { getOperations, call } from './api.js';
-import { h, clear, field, button, store, copyText } from './ui.js';
+import { h, clear, field, button, store, copyText, showProblem } from './ui.js';
 
 const SHOWN = 200_000;
 
@@ -73,8 +73,7 @@ export function consoleTool() {
           h('pre', { class: 'mono small tl-pre tl-json' }, json.slice(0, SHOWN))));
     } catch (e) {
       status.textContent = '';
-      errEl.textContent = e.message;
-      errEl.hidden = false;
+      showProblem(errEl, e);
     } finally { runBtn.disabled = false; }
   }
   sel.addEventListener('change', () => pick(sel.value));
@@ -94,7 +93,7 @@ export function consoleTool() {
       drawList();
       pick(ops.find((o) => o.name === want)?.name || ops[0]?.name);
       drawList();
-    } catch (e) { errEl.textContent = e.message; errEl.hidden = false; }
+    } catch (e) { showProblem(errEl, e); }
   })();
   return { el: h('div', { class: 'tl-cols' }, left, right), run: runIt };
 }

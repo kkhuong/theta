@@ -15,7 +15,7 @@
 // GTOpen, Apache-2.0); reimplemented.
 
 import { run } from './api.js';
-import { h, clear, fmt, field, num, text, select, button, toast, dialog, progressBar, runJob, store } from './ui.js';
+import { h, clear, fmt, field, num, text, select, button, toast, dialog, progressBar, runJob, store, problemEl } from './ui.js';
 import { trustPanel } from './exploit.js';
 
 const PRE_ACTIONS = ['fold', 'call', 'raise', 'allin'];
@@ -64,7 +64,7 @@ export function modelsPage() {
   async function load(selectName) {
     try {
       models = await listModels(true);
-    } catch (e) { clear(listEl, h('p', { class: 'err' }, e.message)); return; }
+    } catch (e) { clear(listEl, problemEl(e)); return; }
     drawList();
     const want = selectName || current?.name || store.get('models.last', models[0]?.name);
     if (want) open(want);
@@ -88,7 +88,7 @@ export function modelsPage() {
       store.set('models.last', name);
       drawList();
       drawEditor();
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   function newModel() {
@@ -191,7 +191,7 @@ export function modelsPage() {
       current.dirty = false;
       current.isNew = false;
       await load(current.name);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   async function askName(title, value) {
@@ -203,13 +203,13 @@ export function modelsPage() {
   async function copy() {
     const to = await askName(`Copy ${current.name}`, `${current.name} copy`);
     if (!to) return;
-    try { await run('model_copy', { from: current.name, to }); current.dirty = false; await load(to); } catch (e) { toast(e.message, 'error'); }
+    try { await run('model_copy', { from: current.name, to }); current.dirty = false; await load(to); } catch (e) { toast(e, 'error'); }
   }
 
   async function remove() {
     const ok = await dialog({ title: `Delete ${current.name}?`, body: [h('p', null, 'The saved profile is removed. Solves that used it keep their results.')], buttons: [['Cancel', null], ['Delete', true, 'danger']] });
     if (!ok) return;
-    try { await run('model_delete', { name: current.name }); current = null; clear(editEl); await load(); } catch (e) { toast(e.message, 'error'); }
+    try { await run('model_delete', { name: current.name }); current = null; clear(editEl); await load(); } catch (e) { toast(e, 'error'); }
   }
 
   async function fromVault() {
@@ -243,7 +243,7 @@ export function modelsPage() {
       const r = await job.promise;
       toast(`${r.saved}: ${fmt.num(r.hands, 0)} hands, ${r.evidence.measured} numbers measured`);
       await load(r.saved);
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
 
   load();
@@ -370,7 +370,7 @@ export function playAsModelSection(opts) {
     try {
       const r = await opts.runJobFn('postflop_play_as_model', args);
       if (r) { toast(off ? 'Model off' : `${r.model.player} plays as ${r.model.model}: ${r.model.decisions} decisions locked`); opts.onDone?.(r); }
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e, 'error'); }
   }
   return body;
 }

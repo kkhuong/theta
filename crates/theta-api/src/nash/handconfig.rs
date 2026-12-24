@@ -531,7 +531,7 @@ fn abstraction_argument(settings: &Value) -> Option<String> {
 pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool), String> {
     if settings.get("handdata").is_none() {
         // StartHandFromSaveFileCommand's test of a `.json`.
-        return Err("The selected file is not a valid hand configuration.".into());
+        return Err(theta_runtime::fault::said::file_unreadable("This file").text("The selected file is not a valid hand configuration."));
     }
     let (setup, model) = theta_hrc::settings::hand_of(settings)?;
     let mut out = Map::new();

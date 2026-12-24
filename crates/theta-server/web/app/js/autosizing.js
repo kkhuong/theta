@@ -4,7 +4,7 @@
 // the full menu and with the chosen sizes) and EV, EQ and EQR by player. Numbers and short labels only; definitions are
 // tooltips. The model (request, table building) is autosizingmodel.js.
 
-import { h, clear, store, kv, runJob, progressBar, toast } from './ui.js';
+import { h, clear, store, kv, runJob, progressBar, toast, showProblem } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { limitArgs } from './postflopform.js';
 import { pct } from './simsmodel.js';
@@ -195,7 +195,7 @@ export function autoSizingPage() {
   async function run() {
     err.hidden = true;
     let req;
-    try { req = requestOf(form, state, limitArgs(form)); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
+    try { req = requestOf(form, state, limitArgs(form)); } catch (e) { showProblem(err, e); return; }
     const started = Date.now();
     const askedPreset = req.preset ? state.preset : null; // the settings can change while it runs
     runBtn.textContent = 'Stop';
@@ -215,7 +215,7 @@ export function autoSizingPage() {
       right.hidden = false;
       drawResult();
     } catch (e) {
-      if (!job.cancelled) { err.textContent = e.message; err.hidden = false; } else if (!gone) toast('Stopped');
+      if (!job.cancelled) { showProblem(err, e); } else if (!gone) toast('Stopped');
     } finally {
       clearInterval(tick);
       pb.el.hidden = true;

@@ -325,7 +325,7 @@ pub(super) fn action_index(actions: &[Value], key: &str) -> Result<usize, String
     };
     found.ok_or_else(|| {
         let names: Vec<&str> = actions.iter().filter_map(|a| a["label"].as_str()).collect();
-        format!("no action \"{key}\" here; the actions are {}", names.join(", "))
+        theta_runtime::fault::said::lock_action(key, &names.join(", ")).text(format!("no action \"{key}\" here; the actions are {}", names.join(", ")))
     })
 }
 
@@ -431,7 +431,7 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Re
     }
     if let Some(fl) = &a.frequency {
         if !(0.0..=1.0).contains(&fl.frequency) {
-            return Err("frequency: between 0 and 1".into());
+            return Err(theta_runtime::fault::said::lock_frequency().text("frequency: between 0 and 1"));
         }
         let k = action_index(&actions, &fl.action)?;
         if a.fit.as_deref() == Some("scale") {

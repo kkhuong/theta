@@ -225,15 +225,20 @@ impl Engine {
 
     /// Puts a native save's numbers into the built game (built from the file's settings).
     pub fn load_native(&self, path: &str) -> Result<(), String> {
-        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
+        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| theta_runtime::fault::said::file(path, &e).text(format!("{path}: {e}")))?);
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
     }
 
     /// Refuses the configured spot when no two hands of its ranges can be dealt on its board (theta-postflop `deals`).
     pub fn check_deals(&mut self, bunching: Option<&tp::bunching::Bunching>) -> Result<(), String> {
         let board = self.session.tree_config_mut().board.clone();
+        self.check_deals_on(&board, bunching)
+    }
+
+    /// The same on another board.
+    pub fn check_deals_on(&self, board: &[tp::cards::Card], bunching: Option<&tp::bunching::Bunching>) -> Result<(), String> {
         let r = self.session.ranges();
-        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], &board, bunching)
+        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], board, bunching)
     }
 
     /// Memory and time of the tree the current settings would build, without building it.

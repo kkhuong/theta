@@ -279,7 +279,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
         let mut out = vec![];
         for (i, f) in list.iter().enumerate() {
             let seat = f.get("seat").and_then(Value::as_str).map(str::to_string).unwrap_or(format!("folded {}", i + 1));
-            let r = range(f.get("range").ok_or(format!("bunching.folded[{i}]: no range"))?).map_err(|e| format!("bunching.folded[{i}]: {e}"))?;
+            let r = range(f.get("range").ok_or(format!("bunching.folded[{i}]: no range"))?).map_err(|e| theta_runtime::fault::said::folded_range(&seat).text(format!("bunching.folded[{i}]: {e}")))?;
             out.push((seat, r));
         }
         // Ranges read from a file before (`resolve`) keep the note of where they came from.
@@ -429,7 +429,7 @@ pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<B
         }
     };
     if b.rho_mask(cards.iter().fold(0u64, |m, &c| m | 1 << c)) == 0.0 {
-        return Err(format!("bunching: the folded players hold a card of the board {board} on every deal: this board cannot come with these folded ranges"));
+        return Err(theta_runtime::fault::said::folded_board().text(format!("bunching: the folded players hold a card of the board {board} on every deal: this board cannot come with these folded ranges")));
     }
     let o = info.as_object_mut().unwrap();
     o.insert("folded".into(), json!(f.iter().map(|x| x.0.clone()).collect::<Vec<_>>()));

@@ -468,7 +468,7 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
             if !spot.locked.is_empty() {
                 let e = "node locks are not on the CPU+GPU split (device gpu runs them)";
                 if REQUIRED.with(|r| r.get()) {
-                    return Err(format!("{DEVICE_REFUSED}both: {e}"));
+                    return Err(theta_runtime::fault::said::gpu().text(format!("{DEVICE_REFUSED}both: {e}")));
                 }
                 spot.device.solve_note = Some(format!("device both refused: {e}; solved on the CPU"));
                 return Ok((None, None));
@@ -482,7 +482,7 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
             };
             if let Some(e) = refused {
                 if REQUIRED.with(|r| r.get()) {
-                    return Err(format!("{DEVICE_REFUSED}both: {e}"));
+                    return Err(theta_runtime::fault::said::gpu().text(format!("{DEVICE_REFUSED}both: {e}")));
                 }
                 let (class, bytes) = (spot.device.class.take(), spot.device.tree_bytes);
                 spot.device = Device { class, tree_bytes: bytes, warning: loud(&format!("device both refused: {e}")), ..Device::cpu(Some(format!("device both refused: {e}; solved on the CPU"))) };
@@ -494,7 +494,7 @@ pub(super) fn start(spot: &mut super::Spot) -> Result<(Option<engine::Gpu>, Opti
     if spot.device.gpu && spot.device.both.is_none() {
         match spot.engine.gpu_start() {
             Ok(g) => gpu = Some(g),
-            Err(e) if REQUIRED.with(|r| r.get()) || spot.device.strict => return Err(format!("{DEVICE_REFUSED}{}: {e}", spot.device.name())),
+            Err(e) if REQUIRED.with(|r| r.get()) || spot.device.strict => return Err(theta_runtime::fault::said::gpu().text(format!("{DEVICE_REFUSED}{}: {e}", spot.device.name()))),
             Err(e) => spot.device.solve_note = Some(format!("solved on the CPU: {e}")),
         }
     }

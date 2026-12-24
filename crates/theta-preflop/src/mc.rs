@@ -1465,10 +1465,10 @@ impl McSolver {
     ) -> Result<(Self, Vec<Option<usize>>), String> {
         let n = setup.players();
         if !(2..=10).contains(&n) {
-            return Err("between 2 and 10 players are supported".into());
+            return Err(theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
         }
         if setup.stacks.iter().any(|&s| s <= 0) || setup.big_blind <= 0 || setup.small_blind < 0 || setup.ante < 0 {
-            return Err("stacks and blinds must be positive".into());
+            return Err(crate::faults::stacks_or_blinds(&setup).text("stacks and blinds must be positive"));
         }
         let valuation = Valuation::new(model, &setup)?;
         crate::interrupt::phase("tree")?;
@@ -1477,7 +1477,7 @@ impl McSolver {
         build_given(&mut nodes, &Position::new(&setup), 0, tree, &mut map, &setup, &valuation, &*abstraction)?;
         nodes.shrink_to_fit();
         if nodes[0].decision().is_none() {
-            return Err("nobody has a decision in this hand".into());
+            return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
         let solver =
             McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() };
@@ -1593,13 +1593,13 @@ impl McSolver {
     ) -> Result<Self, String> {
         let n = setup.players();
         if !(2..=10).contains(&n) {
-            return Err("between 2 and 10 players are supported".into());
+            return Err(theta_runtime::fault::said::players().text("between 2 and 10 players are supported"));
         }
         if max_active < 2 {
             return Err("max_active must be at least 2".into());
         }
         if setup.stacks.iter().any(|&s| s <= 0) || setup.big_blind <= 0 || setup.small_blind < 0 || setup.ante < 0 {
-            return Err("stacks and blinds must be positive".into());
+            return Err(crate::faults::stacks_or_blinds(&setup).text("stacks and blinds must be positive"));
         }
         let valuation = Valuation::new(model, &setup)?;
         crate::interrupt::phase("tree")?;
@@ -1630,7 +1630,7 @@ impl McSolver {
         // No room beyond the nodes: what the tree holds is what `tree_sizes` predicts.
         nodes.shrink_to_fit();
         if nodes[0].decision().is_none() {
-            return Err("nobody has a decision in this hand".into());
+            return Err(theta_runtime::fault::said::no_decision().text("nobody has a decision in this hand"));
         }
         Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() })
     }
