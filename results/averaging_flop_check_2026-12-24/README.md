@@ -49,4 +49,4 @@ an average was over 1.5 times its next target at the last one.
 
 ---
 
-*(No result yet, and none looked at: the pod had time for 5 of the 58 spots only it was given; 139 of 192 are done and in `raw/spots.tsv`, unscored. The other 53, all with one pot or more behind, run one at a time on the cloud session's own machine, at no cost. The rule above stands.)*
+*(No result yet, and none looked at: the pod had time for only 5 of its 58 heavy spots; 162 of 192 are done (08:34 UTC) and in `raw/spots.tsv`, unscored. The other 30, all with one pot or more behind, run one at a time on the cloud session's own machine, at no cost. The rule above stands.)*
