@@ -475,3 +475,40 @@ compile there (`metal_shim` defines `thread` away before Apple's `<vector>` name
 here. **Still owed on a Mac**: the enumerated engine's `nash_gpu` tests on this branch, theta-api's `preflop_gpu` with `--features gpu`, `mc_gpu_bench` (accuracy and speed), `theta tune --thorough`.
 
 Pods: $0.265, $0.023 (stopped to add measurements) and $0.322 (`results/gpu_cloud/ledger.tsv`).
+
+## 9. Third review (2026-12-24, of 9d05dc454: the commits after c0a206048)
+
+By a separate session that wrote none of the work (session_01NocKKMhQE4YpMa8DuawhYj coordinates; the author of section 8 is
+session_01NocKKMAZbRQMLyJVLE3QXm). No fault found in the kernels, the bounds or the Mac test harness. One comment was wrong and is
+corrected in a commit of the review's own (a test's comment only, not read by anyone else).
+
+**The deal streams.** A count written from the kernels' formulas in C++, sharing no code with the branch:
+
+- 134,217,728 deals (8,192 launches of 16,384, random 64-bit keys): no state repeats, of the deals or of the extra boards, and no two
+  streams overlap within 200 words. The old 32-bit state repeats 2,074,046 times in as many deals.
+- Keys chosen to be bad: only when the key's two halves differ by exactly the kernel's constant 0xA511E9B3 does a launch fall back to 32 bits. The keys
+  come from the engine's 64-bit generator, so that is one launch in 4 billion.
+- Bias, 16.8 million deals: the first combo, 20 card draws, one deal against the next, a deal against the same deal of the next launch, two draws of one deal, the
+  dealt against the extra board, the 32 bits of a word. All within chance (the first combo gave 2.4 standard deviations, and 0.07 over 12 further sets of keys).
+- The three kernels: the hands of 9,000 deals under three keys, worked out from the formula outside the kernels, are the hands in the log of
+  the twin, of `mc.metal` run as C++ and of CubeCL on lavapipe.
+
+**The bounds.** On lavapipe launches of 262,144 and 1,048,576 deals give the twin's log and EVs bit for bit. 4,194,240 deals (the new limit) and a log of
+2^32 words are errors there (the software device refuses the buffer), never a wrong result, and the next launch is good again; 4,194,241 deals are refused before the
+launch. A launch at the limit has not run on a real GPU. The default batch (16,384) is far below all of this.
+
+**Planted errors**, the review's own (`raw/planted_errors_review3_2026-12-24.txt`): all 14 that change a deal are caught.
+
+**Corrected**: `estimator_tests::BAR` said chance passes 5 standard errors in less than one run in a hundred with "a few thousand" quantities. There are 23,919:
+at most one in seventy. The seeds are fixed, so the test does not flicker.
+
+**Noted, not changed**: `THETA_MC_GPU_BATCH` changes which regrets a deal sees, so a seed's result, and is not in the solve cache's key. An answer from the cache
+then differs by sampling noise from a run with the variable set.
+
+**Checks**: merged with `theta-cache-key-device` onto main 5b176dfe8 (no conflicts), the whole CPU workspace suite passes (220 test programs, 1,817 tests, `golden_api`
+included, from the foreground). On lavapipe the five device tests, theta-api's `preflop_mc_gpu`, `preflop_gpu` and `device_env_strict` pass. All targets type-check without
+warnings for Windows and macOS (default features); with `gpu,gpu-cubecl` on macOS and `gpu-cubecl` on Windows and Linux (theta-preflop, theta-api, theta-study)
+the only warnings are main's, in theta-postflop's `gpu_cubecl.rs`. The bundle script packs with and without `--api` (not built on a pod). Clippy has nothing on the changed
+lines, in the CPU and the CubeCL build; rustfmt, check-docs and both scans are clean. **Not run**: `check-arch.sh`, public CI, NVIDIA, Metal.
+
+**Still owed on a Mac**: what section 8 lists, unchanged.
