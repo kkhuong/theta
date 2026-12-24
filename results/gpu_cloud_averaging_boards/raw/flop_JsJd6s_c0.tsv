@@ -1,0 +1,4 @@
+spot	config	it_0.3	s_0.3	it_0.1	s_0.1	pruned_share	terminals_per_it	reps
+flop:JsJd6s	dcfr	120	5.2878	210	9.0895	0.000	0	1
+flop:JsJd6s	dcfr-g3	110	5.2407	195	9.2539	0.000	0	1
+flop:JsJd6s	dcfr-g4	105	5.3306	190	9.2823	0.000	0	1

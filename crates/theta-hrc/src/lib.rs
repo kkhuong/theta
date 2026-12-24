@@ -48,7 +48,12 @@ pub trait HrcSave: Sized {
     fn viewer(&self) -> Save;
     /// A solver that continues where the file left off: the hand and equity model from the settings, the
     /// tree and the numbers from the file; `abstraction` must be the one the hand was solved with.
-    fn solver(&self, abstraction: Box<dyn Buckets>, sampling: Sampling, rng: Rng) -> Result<McSolver, String>;
+    fn solver(
+        &self,
+        abstraction: Box<dyn Buckets>,
+        sampling: Sampling,
+        rng: Rng,
+    ) -> Result<McSolver, String>;
     /// Counts for [`HrcSave::add_postflop_data`], without changing anything.
     fn postflop_data(&self) -> PostflopData;
     /// HRC's "Add Postflop Strategy Data" ([`edit`]); the number of nodes converted.
@@ -75,7 +80,12 @@ impl HrcSave for Save {
     fn viewer(&self) -> Save {
         viewer::viewer(self)
     }
-    fn solver(&self, abstraction: Box<dyn Buckets>, sampling: Sampling, rng: Rng) -> Result<McSolver, String> {
+    fn solver(
+        &self,
+        abstraction: Box<dyn Buckets>,
+        sampling: Sampling,
+        rng: Rng,
+    ) -> Result<McSolver, String> {
         solver(self, abstraction, sampling, rng)
     }
     fn postflop_data(&self) -> PostflopData {
@@ -101,10 +111,16 @@ impl HrcSave for Save {
 /// As in HRC, the result is close to the saved solver but not the same:
 /// the file has single-precision numbers, for the equities at the end
 /// of the hand too.
-fn solver(save: &Save, abstraction: Box<dyn Buckets>, sampling: Sampling, rng: Rng) -> Result<McSolver, String> {
+fn solver(
+    save: &Save,
+    abstraction: Box<dyn Buckets>,
+    sampling: Sampling,
+    rng: Rng,
+) -> Result<McSolver, String> {
     let (setup, model) = settings::hand_of(&save.settings)?;
     let subtree = settings::subtree_of(&save.settings, setup.players())?;
-    let (mut solver, map) = McSolver::from_tree(setup, model, &save.tree()?, abstraction, sampling, rng)?;
+    let (mut solver, map) =
+        McSolver::from_tree(setup, model, &save.tree()?, abstraction, sampling, rng)?;
     for (id, saved) in save.nodes.iter().enumerate() {
         if id % 1024 == 0 {
             theta_preflop::interrupt::check()?;
@@ -115,9 +131,19 @@ fn solver(save: &Save, abstraction: Box<dyn Buckets>, sampling: Sampling, rng: R
         let node = &mut solver.nodes[index];
         let path = node.path_string();
         match (&mut node.kind, &saved.body) {
-            (NodeKind::Decision(d), Body::Decision { street, player, data, .. }) => {
+            (
+                NodeKind::Decision(d),
+                Body::Decision {
+                    street,
+                    player,
+                    data,
+                    ..
+                },
+            ) => {
                 if (d.street, d.actor) != (usize::from(*street), usize::from(*player)) {
-                    return Err(format!("after [{path}] the file has player {player} on street {street} to act"));
+                    return Err(format!(
+                        "after [{path}] the file has player {player} on street {street} to act"
+                    ));
                 }
                 let Some(data) = data else { continue };
                 let actions = d.children.len();
@@ -132,18 +158,25 @@ fn solver(save: &Save, abstraction: Box<dyn Buckets>, sampling: Sampling, rng: R
                     None => return Err(format!("the node after [{path}] has data of the unsupported type {}", data.kind)),
                 }
                 let values: Vec<f64> = data.values.iter().map(|&v| f64::from(v)).collect();
-                d.restore(data.kind, &values).map_err(|e| format!("after [{path}]: {e}"))?;
+                d.restore(data.kind, &values)
+                    .map_err(|e| format!("after [{path}]: {e}"))?;
                 for (action, frequencies) in &data.locked {
                     let frequencies: Vec<f64> = frequencies.iter().map(|&f| f64::from(f)).collect();
-                    d.lock(*action, &frequencies).map_err(|e| format!("after [{path}]: {e}"))?;
+                    d.lock(*action, &frequencies)
+                        .map_err(|e| format!("after [{path}]: {e}"))?;
                 }
             }
             (NodeKind::End(end), Body::End { data }) => {
                 let Some(data) = data else { continue };
                 let values: Vec<f64> = data.values.iter().map(|&v| f64::from(v)).collect();
-                end.restore(&values).map_err(|e| format!("after [{path}]: {e}"))?;
+                end.restore(&values)
+                    .map_err(|e| format!("after [{path}]: {e}"))?;
             }
-            _ => return Err(format!("the node after [{path}] is not what the file says it is")),
+            _ => {
+                return Err(format!(
+                    "the node after [{path}] is not what the file says it is"
+                ))
+            }
         }
     }
     // A postflop calculation goes on dealing from its ranges around its board.

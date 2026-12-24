@@ -12,25 +12,46 @@ pub fn default_db() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("VAULT_DB").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(p));
     }
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/Hand Vault/hand-vault.db"))
+    std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join("Library/Application Support/Hand Vault/hand-vault.db"))
 }
 
 /// Runs a read-only query with the `sqlite3` program; one line per row, columns split by tabs.
 pub fn query(db: &std::path::Path, sql: &str) -> Result<Vec<String>, String> {
     if !db.is_file() {
-        return Err(format!("no VAULT database at {} (give db, or set VAULT_DB)", db.display()));
+        return Err(format!(
+            "no VAULT database at {} (give db, or set VAULT_DB)",
+            db.display()
+        ));
     }
-    let path = db.to_string_lossy().replace('%', "%25").replace('?', "%3f").replace('#', "%23");
+    let path = db
+        .to_string_lossy()
+        .replace('%', "%25")
+        .replace('?', "%3f")
+        .replace('#', "%23");
     let mut last = String::new();
     for mode in ["mode=ro", "mode=ro&immutable=1"] {
         let out = std::process::Command::new("sqlite3")
-            .args(["-readonly", "-batch", "-noheader", "-separator", "\t", "-cmd", "PRAGMA query_only=1;"])
+            .args([
+                "-readonly",
+                "-batch",
+                "-noheader",
+                "-separator",
+                "\t",
+                "-cmd",
+                "PRAGMA query_only=1;",
+            ])
             .arg(format!("file:{path}?{mode}"))
             .arg(sql)
             .output()
-            .map_err(|e| format!("VAULT is read with the sqlite3 program, which did not run: {e}"))?;
+            .map_err(|e| {
+                format!("VAULT is read with the sqlite3 program, which did not run: {e}")
+            })?;
         if out.status.success() {
-            return Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::to_string).collect());
+            return Ok(String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(str::to_string)
+                .collect());
         }
         last = String::from_utf8_lossy(&out.stderr).trim().to_string();
     }

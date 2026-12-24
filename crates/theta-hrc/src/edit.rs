@@ -6,8 +6,8 @@
 //! result is the file HRC writes after loading the hand, running the command
 //! and saving.
 
-use theta_save::{Body, DecisionData, Save};
 use serde_json::{json, Value};
+use theta_save::{Body, DecisionData, Save};
 
 /// `NodeStrategyStore.c()` of the store that keeps strategy sums for the node only.
 pub const NODE_SUMS: u32 = 25;
@@ -15,7 +15,8 @@ pub const NODE_SUMS: u32 = 25;
 pub const NODE_AND_BUCKET_SUMS: u32 = 27;
 
 /// HRC's message when there is nothing to convert.
-pub const NOTHING_TO_CONVERT: &str = "This hand either doesn't have postflop nodes or it was already converted.";
+pub const NOTHING_TO_CONVERT: &str =
+    "This hand either doesn't have postflop nodes or it was already converted.";
 /// HRC's status line for a node that would gain from the conversion (`RangeView`).
 pub const NO_AVERAGES: &str = "This node did not store averaged strategy data and may display poor mixed strategies postflop. \
                                Use 'Hand: Add Postflop Strategy Data' to improve accuracy.";
@@ -51,7 +52,15 @@ pub struct PostflopData {
 pub(crate) fn postflop_data(save: &Save) -> PostflopData {
     let mut out = PostflopData::default();
     for node in &save.nodes {
-        let Body::Decision { street, children, data, .. } = &node.body else { continue };
+        let Body::Decision {
+            street,
+            children,
+            data,
+            ..
+        } = &node.body
+        else {
+            continue;
+        };
         if *street == 0 {
             continue;
         }
@@ -76,7 +85,14 @@ pub(crate) fn postflop_data(save: &Save) -> PostflopData {
 pub(crate) fn add_postflop_data(save: &mut Save) -> Result<usize, String> {
     let mut converted = 0;
     for (id, node) in save.nodes.iter_mut().enumerate() {
-        let Body::Decision { children, data: Some(data), .. } = &mut node.body else { continue };
+        let Body::Decision {
+            children,
+            data: Some(data),
+            ..
+        } = &mut node.body
+        else {
+            continue;
+        };
         if data.kind != NODE_SUMS || !data.locked.is_empty() {
             continue;
         }
@@ -85,9 +101,13 @@ pub(crate) fn add_postflop_data(save: &mut Save) -> Result<usize, String> {
             return Err(format!("node {id} has a single action"));
         }
         if store_len(NODE_SUMS, n, buckets) != Some(data.values.len()) {
-            return Err(format!("node {id}: {} values for {buckets} buckets and {n} actions", data.values.len()));
+            return Err(format!(
+                "node {id}: {} values for {buckets} buckets and {n} actions",
+                data.values.len()
+            ));
         }
-        let mut values = Vec::with_capacity(store_len(NODE_AND_BUCKET_SUMS, n, buckets).unwrap_or(0));
+        let mut values =
+            Vec::with_capacity(store_len(NODE_AND_BUCKET_SUMS, n, buckets).unwrap_or(0));
         // The counter restarts from the rounded value (`mB.b()`), which is what gets written.
         values.push(theta_preflop::jmath::round(f64::from(data.values[0])) as f32);
         values.extend_from_slice(&data.values[1..1 + n]);
@@ -101,7 +121,11 @@ pub(crate) fn add_postflop_data(save: &mut Save) -> Result<usize, String> {
                 sum += p;
             }
             for p in positive {
-                values.push(if sum > 0.0 { (p / sum) as f32 } else { (1.0 / n as f64) as f32 });
+                values.push(if sum > 0.0 {
+                    (p / sum) as f32
+                } else {
+                    (1.0 / n as f64) as f32
+                });
             }
         }
         data.kind = NODE_AND_BUCKET_SUMS;
@@ -117,7 +141,10 @@ pub(crate) fn abstractions(save: &Save) -> Option<Vec<(i64, Option<String>)>> {
     (1..=3)
         .map(|street| {
             let entry = list.iter().find(|e| e["street"] == street)?;
-            Some((entry["buckets"].as_i64()?, entry["id"].as_str().map(str::to_string)))
+            Some((
+                entry["buckets"].as_i64()?,
+                entry["id"].as_str().map(str::to_string),
+            ))
         })
         .collect()
 }
@@ -128,29 +155,59 @@ pub(crate) fn abstractions(save: &Save) -> Option<Vec<(i64, Option<String>)>> {
 /// buckets, without locks, and the settings name the new abstractions.
 /// Returns the decisions reset per street. HRC offers this for whole
 /// hands solved with postflop betting only.
-pub(crate) fn change_abstraction(save: &mut Save, new: &[(usize, String); 3]) -> Result<[usize; 4], String> {
+pub(crate) fn change_abstraction(
+    save: &mut Save,
+    new: &[(usize, String); 3],
+) -> Result<[usize; 4], String> {
     if save.settings.get("subtree").is_some_and(|s| !s.is_null()) {
-        return Err("Changing abstractions is not yet possiblle for postflop calculations, coming soon.".into());
+        return Err(
+            "Changing abstractions is not yet possiblle for postflop calculations, coming soon."
+                .into(),
+        );
     }
     let old = abstractions(save)
         .ok_or("This hand has been calculated with the postflop mode disabled, this operation is not available.")?;
     let mut reset = [0usize; 4];
     for (id, node) in save.nodes.iter_mut().enumerate() {
-        let Body::Decision { street, children, data, .. } = &mut node.body else { continue };
+        let Body::Decision {
+            street,
+            children,
+            data,
+            ..
+        } = &mut node.body
+        else {
+            continue;
+        };
         let street = usize::from(*street);
-        if street == 0 || street > 3 || old[street - 1].1.as_deref() == Some(new[street - 1].1.as_str()) {
+        if street == 0
+            || street > 3
+            || old[street - 1].1.as_deref() == Some(new[street - 1].1.as_str())
+        {
             continue;
         }
         let Some(data) = data else { continue };
         let buckets = new[street - 1].0;
-        let len = store_len(data.kind, children.len(), buckets)
-            .ok_or_else(|| format!("node {id} has data of type {}, which cannot be reset to another abstraction", data.kind))?;
-        *data = DecisionData { kind: data.kind, buckets, locked: Vec::new(), values: vec![0.0; len] };
+        let len = store_len(data.kind, children.len(), buckets).ok_or_else(|| {
+            format!(
+                "node {id} has data of type {}, which cannot be reset to another abstraction",
+                data.kind
+            )
+        })?;
+        *data = DecisionData {
+            kind: data.kind,
+            buckets,
+            locked: Vec::new(),
+            values: vec![0.0; len],
+        };
         reset[street] += 1;
     }
     // `eB`: the list anew, the preflop entry with its 169 hand classes.
     let mut list = vec![json!({"street": 0, "buckets": 169})];
-    list.extend(new.iter().enumerate().map(|(i, (buckets, id))| json!({"street": i + 1, "buckets": buckets, "id": id})));
+    list.extend(
+        new.iter()
+            .enumerate()
+            .map(|(i, (buckets, id))| json!({"street": i + 1, "buckets": buckets, "id": id})),
+    );
     save.settings["engine"]["configuration"] = json!({"abstractions": Value::Array(list)});
     Ok(reset)
 }
@@ -165,7 +222,17 @@ mod tests {
         let decision = |street: u8, kind: u32, buckets: usize, values: Vec<f32>| SavedNode {
             parent: None,
             actions: Vec::new(),
-            body: Body::Decision { street, player: 0, children: vec![Some(1), Some(2)], data: Some(DecisionData { kind, buckets, locked: Vec::new(), values }) },
+            body: Body::Decision {
+                street,
+                player: 0,
+                children: vec![Some(1), Some(2)],
+                data: Some(DecisionData {
+                    kind,
+                    buckets,
+                    locked: Vec::new(),
+                    values,
+                }),
+            },
         };
         Save {
             settings: json!({"engine": {"type": "montecarlo", "configuration": {"abstractions": [
@@ -182,18 +249,41 @@ mod tests {
     #[test]
     fn conversion_and_reset() {
         let mut s = save();
-        assert_eq!(s.postflop_data(), PostflopData { decisions: 2, with_data: 2, without_averages: 2, added_values: 8 });
+        assert_eq!(
+            s.postflop_data(),
+            PostflopData {
+                decisions: 2,
+                with_data: 2,
+                without_averages: 2,
+                added_values: 8
+            }
+        );
         assert_eq!(s.add_postflop_data().unwrap(), 2);
-        let Body::Decision { data: Some(d), .. } = &s.nodes[1].body else { panic!() };
+        let Body::Decision { data: Some(d), .. } = &s.nodes[1].body else {
+            panic!()
+        };
         assert_eq!(d.kind, 27);
-        assert_eq!(d.values, [7.0, 3.0, 4.0, 1.0, 3.0, 0.25, 0.75, -2.0, -5.0, 0.5, 0.5]);
+        assert_eq!(
+            d.values,
+            [7.0, 3.0, 4.0, 1.0, 3.0, 0.25, 0.75, -2.0, -5.0, 0.5, 0.5]
+        );
         assert_eq!(s.postflop_data().without_averages, 0);
         assert_eq!(s.add_postflop_data().unwrap(), 0);
         // The turn gets another abstraction: its node is emptied, the flop's is kept.
-        let reset = s.change_abstraction(&[(2, "f".into()), (3, "t2".into()), (2, "r".into())]).unwrap();
+        let reset = s
+            .change_abstraction(&[(2, "f".into()), (3, "t2".into()), (2, "r".into())])
+            .unwrap();
         assert_eq!(reset, [0, 0, 1, 0]);
-        let Body::Decision { data: Some(d), .. } = &s.nodes[2].body else { panic!() };
-        assert_eq!((d.kind, d.buckets, d.values.len()), (27, 3, 1 + 2 + 2 * 3 * 2));
-        assert_eq!(s.settings["engine"]["configuration"]["abstractions"][2], json!({"street": 2, "buckets": 3, "id": "t2"}));
+        let Body::Decision { data: Some(d), .. } = &s.nodes[2].body else {
+            panic!()
+        };
+        assert_eq!(
+            (d.kind, d.buckets, d.values.len()),
+            (27, 3, 1 + 2 + 2 * 3 * 2)
+        );
+        assert_eq!(
+            s.settings["engine"]["configuration"]["abstractions"][2],
+            json!({"street": 2, "buckets": 3, "id": "t2"})
+        );
     }
 }

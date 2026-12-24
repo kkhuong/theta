@@ -9,17 +9,35 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 fn send(addr: SocketAddr, method: &str, path: &str, body: &Value) -> (u16, Value) {
-    let body = if body.is_null() { String::new() } else { body.to_string() };
+    let body = if body.is_null() {
+        String::new()
+    } else {
+        body.to_string()
+    };
     let mut stream = TcpStream::connect(addr).unwrap();
-    stream.set_read_timeout(Some(Duration::from_secs(120))).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(120)))
+        .unwrap();
     let head = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", body.len());
     stream.write_all(head.as_bytes()).unwrap();
     stream.write_all(body.as_bytes()).unwrap();
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).unwrap();
-    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("end of headers");
-    let status = std::str::from_utf8(&raw[..split]).unwrap().split(' ').nth(1).unwrap().parse().unwrap();
-    (status, serde_json::from_slice(&raw[split + 4..]).expect("JSON body"))
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("end of headers");
+    let status = std::str::from_utf8(&raw[..split])
+        .unwrap()
+        .split(' ')
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&raw[split + 4..]).expect("JSON body"),
+    )
 }
 
 struct Server {
@@ -38,15 +56,27 @@ impl Drop for Server {
 fn start(name: &str) -> Server {
     let dir = theta_runtime::tempdir::TempDir::new(&format!("shutdown-{name}"));
     let mut child = Command::new(env!("CARGO_BIN_EXE_theta-website"))
-        .args(["http", "--addr", "127.0.0.1:0", "--workspace", dir.to_str().unwrap()])
+        .args([
+            "http",
+            "--addr",
+            "127.0.0.1:0",
+            "--workspace",
+            dir.to_str().unwrap(),
+        ])
         .env("THETA_NO_UPDATE_CHECK", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .expect("start theta-website");
     let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
-    let url = line.trim().strip_prefix("listening on http://").unwrap_or_else(|| panic!("{line}")).trim_end_matches('/');
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let url = line
+        .trim()
+        .strip_prefix("listening on http://")
+        .unwrap_or_else(|| panic!("{line}"))
+        .trim_end_matches('/');
     let addr = url.parse().unwrap();
     Server { child, addr, dir }
 }
@@ -59,14 +89,22 @@ fn session(server: &Server) -> (String, String) {
     let (status, started) = send(server.addr, "POST", "/api/live", &hand);
     assert_eq!(status, 202, "{started}");
     let id = started["session"].as_str().unwrap().to_string();
-    let (_, state) = send(server.addr, "GET", &format!("/api/live/{id}/wait"), &Value::Null);
+    let (_, state) = send(
+        server.addr,
+        "GET",
+        &format!("/api/live/{id}/wait"),
+        &Value::Null,
+    );
     assert_eq!(state["state"], "idle", "{state}");
     (id, work)
 }
 
 fn signal(server: &mut Server, name: &str) -> String {
     // kill by its absolute path: under load a spawn by name failed once with NotFound (the PATH search), 2026-12-22.
-    let kill = ["/bin/kill", "/usr/bin/kill"].into_iter().find(|p| std::path::Path::new(p).exists()).unwrap_or("kill");
+    let kill = ["/bin/kill", "/usr/bin/kill"]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).exists())
+        .unwrap_or("kill");
     let killed = Command::new(kill)
         .args([&format!("-{name}"), &server.child.id().to_string()])
         .status()
@@ -77,17 +115,28 @@ fn signal(server: &mut Server, name: &str) -> String {
         if let Some(status) = server.child.try_wait().unwrap() {
             break status;
         }
-        assert!(started.elapsed() < Duration::from_secs(60), "the server did not stop");
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "the server did not stop"
+        );
         std::thread::sleep(Duration::from_millis(20));
     };
     let mut stderr = String::new();
-    server.child.stderr.take().unwrap().read_to_string(&mut stderr).unwrap();
+    server
+        .child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut stderr)
+        .unwrap();
     assert!(status.success(), "{status:?}: {stderr}");
     stderr
 }
 
 fn load(work: &str) -> Value {
-    theta_api::call("load", &json!({"path": work, "detail": ["evs"]})).expect("the working file loads").json
+    theta_api::call("load", &json!({"path": work, "detail": ["evs"]}))
+        .expect("the working file loads")
+        .json
 }
 
 /// A hand with a finished run that is not written yet: the signal writes it.
@@ -99,11 +148,27 @@ fn idle_hand_is_written(name: &str) {
     let (status, ran) = send(server.addr, "POST", &format!("/api/live/{id}/run"), &run);
     assert_eq!(status, 200, "{ran}");
     assert_eq!(ran["dirty"], true);
-    assert_eq!(std::fs::read(&work).unwrap(), before, "not written before the signal");
-    let (_, shown) = send(server.addr, "POST", &format!("/api/live/{id}/result"), &json!({"detail": ["evs"]}));
+    assert_eq!(
+        std::fs::read(&work).unwrap(),
+        before,
+        "not written before the signal"
+    );
+    let (_, shown) = send(
+        server.addr,
+        "POST",
+        &format!("/api/live/{id}/result"),
+        &json!({"detail": ["evs"]}),
+    );
     let stderr = signal(&mut server, name);
-    assert!(stderr.contains(&format!("stopping ({name}): wrote {work}")), "{stderr}");
-    assert_eq!(load(&work), shown["result"], "the working file holds the run");
+    assert!(
+        stderr.contains(&format!("stopping ({name}): wrote {work}")),
+        "{stderr}"
+    );
+    assert_eq!(
+        load(&work),
+        shown["result"],
+        "the working file holds the run"
+    );
 }
 
 #[test]
@@ -139,7 +204,11 @@ fn a_running_hand_is_written_too() {
     let stderr = signal(&mut server, "SIGTERM");
     assert!(stderr.contains(&format!("wrote {work}")), "{stderr}");
     let file = load(&work);
-    assert!(deals(&file) > at_start, "{} deals, {at_start} at the start", deals(&file));
+    assert!(
+        deals(&file) > at_start,
+        "{} deals, {at_start} at the start",
+        deals(&file)
+    );
 }
 
 /// The restart after an update writes the hands first; when it fails, the server goes on taking runs.

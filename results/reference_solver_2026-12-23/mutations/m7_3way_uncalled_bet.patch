@@ -1,0 +1,12 @@
+diff --git a/theta/crates/theta-postflop/src/multiway/payoff.rs b/theta/crates/theta-postflop/src/multiway/payoff.rs
+index 897a1879..5f72c8c5 100644
+--- a/theta/crates/theta-postflop/src/multiway/payoff.rs
++++ b/theta/crates/theta-postflop/src/multiway/payoff.rs
+@@ -106,7 +106,6 @@ impl PayoffModel {
+             let second = (0..seats).filter(|&p| p != top).map(|p| invested[p]).max().unwrap_or(0);
+             if invested[top] > second {
+                 start_stacks[top] += invested[top] - second;
+-                invested[top] = second;
+             }
+         }
+         let final_stacks = start_stacks.clone();

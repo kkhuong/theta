@@ -1,0 +1,5 @@
+load at start 
+turn:QsJs7d8c dcfr: 0.5% at 90 it 0.28s, 0.3% at 160 it 0.50s (last 0.100%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+turn:QsJs7d8c dcfr-g3: 0.5% at 80 it 0.26s, 0.3% at 150 it 0.50s (last 0.098%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+turn:QsJs7d8c dcfr-g4: 0.5% at 80 it 0.26s, 0.3% at 150 it 0.50s (last 0.097%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 
