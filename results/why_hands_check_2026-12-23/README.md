@@ -157,3 +157,20 @@ sampled and so not suit-symmetric; the strategies differ as the parts do.
 four flops with interchangeable suits, and drops 2.8 % and 6.1 % of all names, nearly all of them right; 5 % leaves the same 28
 on rivers and drops 8.5 %. Not worth it. What would remove them is naming a kind of hand only when it takes the reply at least 0.5 %
 of the time, the checker's own bar: by definition no true name is lost, and the cost is one more number per name from the engine. Proposed, not done.
+
+**Merging.** Tried on main f620b2411 with the ten READY branches in their order, then this one: the only conflict is
+`theta-cli/tests/golden/ops_json.txt` (one line, every branch that changes a description meets there): record it again
+(`GOLDEN_UPDATE=1`, `golden_cli`). `golden_api`, `golden_cli`, `exploit`, `my_hands`, theta-server, theta-study, the WHY tests and
+`pages.mjs` pass on that merge. Two things for whoever merges:
+
+- `theta-cloud-study-ui-1223` adds a Fold view (`web/app/js/foldmodel.js`) with the words of bug 3: "Ahead", "Catches up", "Loses later", "behind
+  now". They are untrue for the same hands. Once both are in, `FOLD_PARTS` takes its words from here:
+  `['value', 'draw', 'split', 'pays', 'bloat'].map((key) => ({ key, ...partWords(key, { closes: true }) }))`, and the labels in
+  `tests/study_views_model.mjs` follow. Tried on the merge: theta-server's tests pass.
+- `theta-bunching-default` also meets it in `theta-study/src/myhands.rs` (the description of `why`: keep this branch's line and the new
+  `bunching` entry) and `docs/operations.md` (generated). `theta-report-locked-gpu` and `theta-fgs-auto-depth`: `ops_json.txt` only.
+
+**Run on the final code:** the workspace suite (`cargo test --profile fast-test --workspace`; its one failure was the golden of finding 2,
+recorded again since and passing), `golden_api`, `golden_cli`, `pre-ci.sh` (clippy, arch, paths, secrets, operations page), `check-docs.sh`.
+Not run: public CI, any GPU build (this branch changes no kernel; WHY itself runs on the CPU after a GPU solve), macOS and Windows.
+Metal check owed: `postflop_why` after a flop solved on Metal against the same after a CPU solve, below a turn that breaks a suit swap (JsJd4c 3s).
