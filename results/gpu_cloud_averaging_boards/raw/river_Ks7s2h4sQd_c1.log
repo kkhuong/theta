@@ -1,0 +1,5 @@
+load at start 
+river:Ks7s2h4sQd dcfr: 0.5% at 60 it 0.01s, 0.3% at 105 it 0.01s (last 0.094%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+river:Ks7s2h4sQd dcfr-g3: 0.5% at 55 it 0.01s, 0.3% at 95 it 0.01s (last 0.098%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+river:Ks7s2h4sQd dcfr-g4: 0.5% at 55 it 0.01s, 0.3% at 95 it 0.01s (last 0.093%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

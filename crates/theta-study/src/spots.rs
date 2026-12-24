@@ -703,7 +703,7 @@ fn kernel_options(a: &SolveArgs, compact: bool) -> Result<theta_postflop::kernel
     if variant == CfrVariant::IregPrmPlus {
         return Err("cfr_variant ireg-prm+ is not offered: it does not converge on turns (results/experiments_2026-12-14.md, E2); iro-prm+ is the scale-invariant variant".into());
     }
-    if low && matches!(variant, CfrVariant::Dcfr | CfrVariant::DcfrPf | CfrVariant::Linear) {
+    if low && !variant.clips_regrets() {
         return Err(format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory; pcfr+, sapcfr+, ...), not {}", variant.name()));
     }
     Ok(theta_postflop::kernel::KernelOptions {
@@ -962,7 +962,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let low_memory_bytes = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
     let variant_ok = match a.cfr_variant.as_deref() {
-        Some(v) => !matches!(theta_postflop::kernel::CfrVariant::parse(v)?, theta_postflop::kernel::CfrVariant::Dcfr | theta_postflop::kernel::CfrVariant::DcfrPf | theta_postflop::kernel::CfrVariant::Linear),
+        Some(v) => theta_postflop::kernel::CfrVariant::parse(v)?.clips_regrets(),
         None => true,
     };
     let options = storage::Options {
