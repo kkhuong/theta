@@ -82,6 +82,63 @@ pub(crate) fn identity_mirrors(n: &Node) -> usize {
     }
 }
 
+/// The largest gap between two trees' regrets at the decisions above the river (the same decisions, merged or not), as a
+/// share of the pot times the hand weight the acting player faces. Not diluted by how rarely a line is reached, so one
+/// wrong mirror under one turn card shows, which the root's EVs average away.
+fn regret_gap_above_rivers(a: &Game, b: &Game) -> f64 {
+    fn walk(g: &Game, x: &Node, y: &Node, worst: &mut f64) {
+        match (x, y) {
+            (Node::Action(x), Node::Action(y)) => {
+                let faced: f64 = g.t.weights[1 - x.player].iter().map(|&w| w as f64).sum();
+                assert_eq!(x.regrets.len(), y.regrets.len());
+                for (p, q) in x.regrets.iter().zip(y.regrets.iter()) {
+                    *worst = worst.max((p - q).abs() as f64 / (g.cfg.pot * faced));
+                }
+                for (x, y) in x.children.iter().zip(&y.children) {
+                    walk(g, x, y, worst);
+                }
+            }
+            (Node::Chance(x), Node::Chance(y)) if x.board.len() == 3 => {
+                assert_eq!(x.cards[..], y.cards[..]);
+                for (x, y) in x.children().iter().zip(y.children()) {
+                    walk(g, x, y, worst);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut worst = 0.0;
+    walk(a, &a.root, &b.root, &mut worst);
+    worst
+}
+
+/// Plants the defect the regret bar is there for: the `nth` dead-card river's mirror (in tree order) reads the next
+/// built river instead of its own. Returns the card.
+fn misplace_one_mirror(n: &mut Node, nth: &mut usize) -> Option<crate::cards::Card> {
+    match n {
+        Node::Action(a) => a
+            .children
+            .iter_mut()
+            .find_map(|c| misplace_one_mirror(c, nth)),
+        Node::Chance(c) if c.board.len() == 4 => {
+            let built = c.cards.len();
+            for m in c.mirrors.iter_mut().filter(|m| m.pair == IDENTITY_PAIR) {
+                if *nth == 0 {
+                    m.rep = (m.rep + 1) % built;
+                    return Some(m.card);
+                }
+                *nth -= 1;
+            }
+            None
+        }
+        Node::Chance(c) => c
+            .children_mut()
+            .iter_mut()
+            .find_map(|c| misplace_one_mirror(c, nth)),
+        _ => None,
+    }
+}
+
 /// Whether a test is left out: a dead-card river is a river deal, so every test here needs a turn or a flop, and
 /// `THETA_GPU_TEST_SPOTS=small` runs rivers only.
 fn skip_chance_nodes() -> bool {
@@ -336,8 +393,8 @@ fn dead_river_trees_with_a_nodelock_match_the_unmerged_tree() {
 /// within 1e-6 of the pot of each other (measured: equal after 1, about 1e-8 of the pot after 2). Later the f32 runs
 /// drift apart chaotically, merged or not, as each drifts from the CPU (results/dead_rivers_gpu_2026-12-23). The last
 /// iterate too (its own shader on Metal), where the bar on a finished solve is wide; after 2 iterations by its EVs alone.
-/// What it sees is a rule applied wrongly throughout (every mirror at the wrong river, hands shifted); exactly one wrong
-/// mirror in the whole flop tree moves the EVs by 8e-8 of the pot, inside rounding, and is not caught.
+/// Exactly one wrong mirror in the whole flop tree moves the EVs by 8e-8 of the pot, inside rounding: the regrets above
+/// the rivers after 1 iteration see it (`REGRET_BAR`), which three planted ones prove on every kernel.
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn dead_river_trees_match_the_unmerged_tree_in_the_first_iterations() {
@@ -377,7 +434,37 @@ fn dead_river_trees_match_the_unmerged_tree_in_the_first_iterations() {
         assert_eq!(identity_mirrors(&g.root) > 0, dead);
         g
     };
+    /// Of `regret_gap_above_rivers` after 1 iteration.
+    const REGRET_BAR: f64 = 1e-6;
     for (name, run) in gpu_check::kernels() {
+        for li in [false, true] {
+            let solve = |mut g: Game| {
+                g.unpark_last_iterate();
+                g.settle();
+                run(&mut g, 1).unwrap_or_else(|e| panic!("{name}: {e}"));
+                g.unpark_last_iterate();
+                g
+            };
+            let unmerged = solve(mk(false, li));
+            let right = regret_gap_above_rivers(&solve(mk(true, li)), &unmerged);
+            eprintln!("{name}, last iterate {li}: regrets above the rivers, merged vs unmerged: {right:.1e}");
+            assert!(
+                right < REGRET_BAR,
+                "{name}, last iterate {li}: regrets above the rivers {right:.1e} apart"
+            );
+            let mirrors = identity_mirrors(&mk(true, li).root);
+            for nth in [0, mirrors / 2, mirrors - 1] {
+                let mut g = mk(true, li);
+                let card =
+                    misplace_one_mirror(&mut g.root, &mut { nth }).expect("a dead-card river");
+                let wrong = regret_gap_above_rivers(&solve(g), &unmerged);
+                eprintln!("{name}, last iterate {li}: mirror {nth} of {mirrors} ({}) misplaced: {wrong:.1e}", crate::cards::card_str(card));
+                assert!(
+                    wrong > 3.0 * REGRET_BAR,
+                    "{name}, last iterate {li}: one wrong mirror not seen ({wrong:.1e})"
+                );
+            }
+        }
         for (n, li) in [(1u32, false), (2, false), (1, true), (2, true)] {
             let name = if li {
                 format!("{name} last iterate")
