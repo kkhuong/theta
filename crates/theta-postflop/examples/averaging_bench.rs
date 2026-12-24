@@ -550,7 +550,9 @@ fn drawn(turn: bool, seed: u64) -> (String, Game, f64) {
 
 fn wide(turn: bool, from: u64, to: u64) {
     println!("spot\ttexture\tranges\tspr\tmenu\ttwist\tweight\t{}\tsecs_per_it", TARGETS[..6].iter().map(|t| format!("it_{t}")).collect::<Vec<_>>().join("\t"));
-    for seed in from..to {
+    // `THETA_AB_SKIP=S`: spots over S seconds an iteration are named on stderr and left out (their size, not the weight, decides).
+    let skip: f64 = std::env::var("THETA_AB_SKIP").map_or(f64::MAX, |v| v.parse().unwrap());
+    'spots: for seed in from..to {
         for v in VARIANTS {
             let (text, mut g, scale) = drawn(turn, seed);
             g.set_kernel_options(opts(v));
@@ -562,6 +564,10 @@ fn wide(turn: bool, from: u64, to: u64) {
                 (0..n).for_each(|_| g.iterate());
                 secs += t.elapsed().as_secs_f64();
                 done += n;
+                if done == n && secs > skip * n as f64 && v == CfrVariant::Dcfr {
+                    eprintln!("left out, {:.2} s an iteration: {text}", secs / n as f64);
+                    continue 'spots;
+                }
                 let e = pct(&g, scale);
                 for (h, t) in hit.iter_mut().zip(TARGETS) {
                     if *h == 0 && e <= t {

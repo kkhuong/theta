@@ -1,4 +1,4 @@
-// The README's tables from raw/ (averaging_bench's output): node tables.mjs [cases|quality|spots|starts|times POD_RAW]
+// The README's tables from raw/ (averaging_bench's output): node tables.mjs [cases|quality|spots|wide flop|turn [texture|ranges|spr|menu|twist]|starts|times POD_RAW]
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,6 +76,33 @@ function spots() {
   sweep("all flops", g);
 }
 
+/** The wide sweep, one line per group and target. Time: iterations times the spot's own seconds an iteration (t^2's), so one clock for all three. */
+function wide(street, by) {
+  const d = new Map();
+  for (const r of raw(new RegExp(`^wide_${street}`))) {
+    if (r[0] === "spot" || r.length !== 14) continue;
+    const k = r.slice(0, 6).join("|");
+    if (!d.has(k)) d.set(k, { texture: r[1], ranges: r[2], spr: `${r[3]} pots`, menu: r[4], twist: r[5] });
+    d.get(k)[r[6]] = { it: r.slice(7, 13).map(Number), secs: +r[13] };
+  }
+  const v = [...d.values()].filter((x) => W.every((w) => x[w]));
+  const groups = { [`all ${street}s`]: v };
+  if (by) for (const x of v) (groups[x[by]] ??= []).push(x);
+  console.log(`\n| ${street}${by ? `, by ${by}` : ""} | Target | n | t^3: median saved | time saved | worse | over 10 % worse | worst | t^4: median saved | time saved | worse (one check step) | over 10 % worse | worst |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|`);
+  for (const [name, g] of Object.entries(groups)) for (const i of by ? [2, 3] : [0, 1, 2, 3, 4, 5]) {
+    const hit = g.filter((x) => W.every((w) => x[w].it[i] > 0));
+    if (!hit.length) continue;
+    const col = W.slice(1).map((w) => {
+      const ratio = hit.map((x) => x[w].it[i] / x.dcfr.it[i]), worse = hit.filter((x) => x[w].it[i] > x.dcfr.it[i]);
+      // One check step: 5 iterations up to 200, 2.5 % after.
+      const step = worse.filter((x) => x[w].it[i] - x.dcfr.it[i] <= Math.max(5, Math.floor(x.dcfr.it[i] / 200) * 5)).length;
+      const time = (u) => sum(hit.map((x) => x[u].it[i] * x.dcfr.secs)), bad = ratio.filter((q) => q > 1.1).length;
+      return `${(100 * (1 - median(ratio))).toFixed(1)} % | ${saved(time("dcfr"), time(w)).toFixed(1)} % | ${worse.length} (${step}) | ${bad} (${((100 * bad) / hit.length).toFixed(1)} %) | ${Math.max(...ratio).toFixed(2)}x`;
+    });
+    console.log(`| ${name} | ${T[i]} % | ${hit.length} | ${col.join(" | ")} |`);
+  }
+}
+
 function starts() {
   const all = raw(/^starts/).filter((r) => r[0] !== "spot");
   console.log("| Street | Start | Target | n | t^2, median iterations | t^3 | t^4 | t^3 worse than t^2 | t^4 worse than t^2 |\n|---|---|---|---|---|---|---|---|---|");
@@ -124,5 +151,5 @@ function times(dir) {
   }
 }
 
-const [what = "spots", dir] = process.argv.slice(2);
-({ cases: showCases, quality, spots, starts, times: () => times(dir) })[what]();
+const [what = "spots", dir, by] = process.argv.slice(2);
+({ cases: showCases, quality, spots, wide: () => wide(dir, by), starts, times: () => times(dir) })[what]();

@@ -1,0 +1,42 @@
+spot	texture	ranges	spr	menu	twist	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0.02	secs_per_it
+0:8h8d3c	paired	wide v wide	15	75	plain	dcfr	175	325	430	765	1135	0	1.039276
+spot	texture	ranges	spr	menu	twist	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0.02	secs_per_it
+1000:Jh6d2c	dry high	polar v condensed	15	50, donk 33	bunching	dcfr	195	275	340	645	990	0	1.106967
+spot	texture	ranges	spr	menu	twist	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0.02	secs_per_it
+2003:9h8h7c	wet two tone	polar v condensed	0.5	75	rake	dcfr	10	10	15	20	25	0	0.006717
+2003:9h8h7c	wet two tone	polar v condensed	0.5	75	rake	dcfr-g3	10	10	15	15	20	0	0.006659
+2003:9h8h7c	wet two tone	polar v condensed	0.5	75	rake	dcfr-g4	10	10	15	15	15	0	0.006873
+2004:JsTs8d	wet two tone	polar v condensed	15	75	plain	dcfr	85	120	150	240	340	0	0.065423
+2004:JsTs8d	wet two tone	polar v condensed	15	75	plain	dcfr-g3	80	115	140	215	305	0	0.065036
+2004:JsTs8d	wet two tone	polar v condensed	15	75	plain	dcfr-g4	80	110	135	205	295	0	0.065546
+2006:8h8d3c	paired	narrow	0.5	50, donk 33	plain	dcfr	15	15	20	45	55	0	0.012918
+2006:8h8d3c	paired	narrow	0.5	50, donk 33	plain	dcfr-g3	10	15	15	45	50	0	0.012864
+2006:8h8d3c	paired	narrow	0.5	50, donk 33	plain	dcfr-g4	10	15	15	45	50	0	0.012917
+2009:AhTd5c	ace high	narrow	0.5	50, donk 33	16bit	dcfr	10	15	20	30	45	0	0.029241
+2009:AhTd5c	ace high	narrow	0.5	50, donk 33	16bit	dcfr-g3	10	15	15	30	50	0	0.029412
+2009:AhTd5c	ace high	narrow	0.5	50, donk 33	16bit	dcfr-g4	10	15	15	40	50	0	0.029366
+2019:QhJdTc	broadway	condensed v polar	0.5	50, donk 33	nodelock	dcfr	20	30	35	60	80	0	0.012581
+2019:QhJdTc	broadway	condensed v polar	0.5	50, donk 33	nodelock	dcfr-g3	20	30	35	55	70	0	0.012564
+spot	texture	ranges	spr	menu	twist	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0.02	secs_per_it
+3000:9h6d2c	nine high	wide v wide	0.5	75	rake	dcfr	10	15	15	20	25	0	0.084242
+3000:9h6d2c	nine high	wide v wide	0.5	75	rake	dcfr-g3	10	15	15	20	25	0	0.084312
+3000:9h6d2c	nine high	wide v wide	0.5	75	rake	dcfr-g4	10	15	15	20	25	0	0.084323
+3001:KhKdKc	trips	wide v narrow	0.5	75	nodelock	dcfr	15	25	30	45	60	0	0.060299
+3001:KhKdKc	trips	wide v narrow	0.5	75	nodelock	dcfr-g3	15	25	30	40	55	0	0.060209
+3001:KhKdKc	trips	wide v narrow	0.5	75	nodelock	dcfr-g4	20	25	25	40	50	0	0.060064
+3002:Ks8s3d	two tone	4bet pot	1	50, raise 60	16bit	dcfr	40	60	75	125	180	0	0.061191
+3002:Ks8s3d	two tone	4bet pot	1	50, raise 60	16bit	dcfr-g3	40	55	70	120	160	0	0.061340
+3002:Ks8s3d	two tone	4bet pot	1	50, raise 60	16bit	dcfr-g4	40	55	70	115	155	0	0.061164
+spot	texture	ranges	spr	menu	twist	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0.02	secs_per_it
+4000:QhJh6c	two tone	3bet pot	2	75	plain	dcfr	45	60	75	125	180	0	0.066594
+4000:QhJh6c	two tone	3bet pot	2	75	plain	dcfr-g3	40	55	65	115	170	0	0.067172
+4000:QhJh6c	two tone	3bet pot	2	75	plain	dcfr-g4	40	50	65	115	165	0	0.066728
+4002:Ac5d3h	ace high	wide v narrow	0.5	50, donk 33	nodelock	dcfr	15	15	20	40	50	0	0.064307
+4002:Ac5d3h	ace high	wide v narrow	0.5	50, donk 33	nodelock	dcfr-g3	15	15	20	40	50	0	0.064249
+4002:Ac5d3h	ace high	wide v narrow	0.5	50, donk 33	nodelock	dcfr-g4	15	15	20	45	60	0	0.063656
+4005:5h4d3c	low connected	narrow	1	75	icm	dcfr	45	60	75	110	145	0	0.105696
+4005:5h4d3c	low connected	narrow	1	75	icm	dcfr-g3	40	55	70	100	130	0	0.105569
+spot	texture	ranges	spr	menu	twist	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0.02	secs_per_it
+0:8h8d3c	paired	wide v wide	15	75	plain	dcfr	175	325	430	765	1135	0	1.039276
+spot	texture	ranges	spr	menu	twist	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0.02	secs_per_it
+1000:Jh6d2c	dry high	polar v condensed	15	50, donk 33	bunching	dcfr	195	275	340	645	990	0	1.106967
