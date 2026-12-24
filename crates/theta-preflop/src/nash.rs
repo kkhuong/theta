@@ -652,6 +652,8 @@ struct EndBunch {
     table: Arc<Vec<f64>>,
     /// [`bunch::TwoWay::norm`]: each class's weights are divided by it.
     norm: Arc<Vec<f64>>,
+    /// The table without folders.
+    plain: &'static [f64],
 }
 
 /// Reach and card-removal weights of three players who all put chips in,
@@ -1655,6 +1657,9 @@ impl End {
                 if let Some(triple) = &self.triple {
                     evs.weight = triple.weights(player);
                     evs.kind = 3;
+                    if let Some(local) = local {
+                        self.fill_blocked(local, &self.equity[player], &mut evs);
+                    }
                 }
                 evs
             }
@@ -2625,6 +2630,7 @@ impl Solver {
                         folds: Vec::new(),
                         table: Arc::new(Vec::new()),
                         norm: Arc::new(Vec::new()),
+                        plain: two_way(compat),
                     }));
                 }
                 _ if had => end.rebuild_two_way(compat)?,

@@ -254,7 +254,7 @@ Owed: a reader for the review's commits, and on the Mac the `nash_gpu` line unde
 ## Second review: the review's commits (2026-12-24, session_01NocKKNr1gTBFHvgxh4qsu5, of c0996e2fb..61a627ac6)
 
 By a session that wrote none of it. **The live warnings, the test of both engines, the smaller bad-input case and the docs are right. The allowance of
-e84ef33c was not enough and is replaced. That commit is unread.**
+e84ef33c was not enough and is replaced, and one more fault that gave up ordinary hands is fixed. Those commits are unread.**
 
 **Is the excess only the folders' conditioning? Yes.** 99 random hands (90 with 3 to 6 players, 9 with 7 to 9; 5 to 150bb, 8 to 45bb with 7 or more; ante none, 0.1bb or 0.125bb each,
 or 1bb from the big blind; ChipEV and ICM; 30 iterations) were solved with the bunching effect, then got the plain tables back with their strategies untouched. Every node then
@@ -289,6 +289,13 @@ iteration 22: 0.00086 against 0.00051. Now a node that fails the ordinary bound 
 So a loose check cannot stand for the strict one. `the_excess_is_only_the_folders_conditioning` does: it solves a hand of nine and one of five and holds them to the strict check with the
 plain tables back in.
 
+### One more way a hand was given up
+
+"the solve broke down: a player's best-response gain is NaN": 1 of 39 ordinary hands (3 to 6 players, 8 to 80bb, ante 0.125bb each or 1bb from the big blind, ChipEV and ICM, default bunching, 20 iterations), on
+main too. At a showdown after a third player raised and folded, a class counts by all three ranges but is valued by the bunched table. Where the live hands block nearly all of what
+that player folds, the table is empty for a class that still counts: a weight without a value. Such a class now has the plain table's value (`End::fill_blocked`;
+test `a_class_the_folder_blocks_has_a_value`). Of the same 39 hands 36 keep every bit and two that passed through such a class on the way move by up to 0.003 chips (1bb = 100).
+
 ### What the excess does to the values
 
 It is not only a matter of the check. A bunched call carries the conditioning and the fold beside it does not, so **the solve lets the last player fold too seldom**: with an excess, never.
@@ -308,5 +315,5 @@ Example, nine players, big blind ante 1bb: `[F, F, F, F, F, C100, F, R220, F, R9
 often as with the plain tables, which is what solver.md says is meant, the folders still change whom it meets and the board, the strict check holds again, and the values above come
 closer to the dealt ones. It would change the numbers of every default solve with folders a little. The bias is older than this branch; Monte Carlo solves do not have it.
 
-**Checks:** all 126 test programs of theta-preflop and theta-api, 626 passed, 0 failed, 19 ignored.
+**Checks:** all 130 test programs of theta-preflop, theta-api and theta-cli, 637 passed, 0 failed, 19 ignored; clippy, check-arch and both scans clean.
 **Not checked:** the quotation of the TDA rule, and the first review's simulator.

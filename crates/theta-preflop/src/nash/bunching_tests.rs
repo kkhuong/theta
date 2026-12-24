@@ -195,3 +195,38 @@ fn the_bound_grows_with_the_folders() {
     }
     assert!(most[7] > 2.5, "{most:?}");
 }
+
+/// Two players all-in after a raiser folded to them: the live hands block nearly all of what the raiser folds, and a class that
+/// counts by the three ranges had no value in the bunched table ("best-response gain is NaN", the whole solve refused).
+#[test]
+fn a_class_the_folder_blocks_has_a_value() {
+    let stacks = [108_287, 330_017, 291_161, 545_194, 518_534, 465_854];
+    let mut setup = HandSetup::new(stacks.to_vec(), 15_000, 7_500, 1_875).with_compat(Compat::Fixed);
+    setup.ante_type = crate::betting::AnteType::BigBlindBlindFirst;
+    let rules = TreeRules::General(GeneralRules::default());
+    let model = EquityModel::ChipEv { rake: None };
+    let mut s = Solver::with_rules(setup, model, 3, AlgorithmKind::FictitiousPlay, &rules, CheckRules::app(false)).unwrap();
+    s.set_bunching(Bunching::Folded).unwrap();
+    let mut blocked = 0;
+    for _ in 0..30 {
+        s.iterate(1).unwrap();
+        for node in &s.nodes {
+            let NodeKind::End(end) = &node.kind else { continue };
+            if end.kind != EndKind::Showdown2 || end.triple.is_none() {
+                continue;
+            }
+            for (local, &p) in node.players.iter().enumerate() {
+                let evs = end.hand_evs(p, Some(local));
+                let (low, high) = end.equity[p].iter().fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+                for h in (0..N).filter(|&h| evs.weight[h] > EPS) {
+                    assert!(evs.ev[h] >= low - 1e-9 && evs.ev[h] <= high + 1e-9, "{}: {}", node.path_string(), evs.ev[h]);
+                    blocked += usize::from(end.table[local][h * 3..h * 3 + 3].iter().sum::<f64>() <= EPS);
+                }
+            }
+        }
+    }
+    assert!(blocked > 0, "the hand no longer has such a class");
+    for p in 0..6 {
+        assert!(s.exploitability(p).unwrap().is_finite());
+    }
+}

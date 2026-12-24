@@ -24,6 +24,33 @@ impl EndBunch {
     }
 }
 
+impl End {
+    /// A showdown after a third player folded counts classes by all three ranges and values them by the bunched table. Where
+    /// the live hands block nearly all of what that player folds, the table can have nothing for a class that still counts: its
+    /// value is then the one of the plain table. Without it the player's best response was not a number.
+    pub(super) fn fill_blocked(&self, local: usize, equity: &[f64], evs: &mut HandEvs) {
+        let Some(b) = &self.bunch else { return };
+        for h in 0..N {
+            if evs.weight[h] <= EPS || !evs.ev[h].is_nan() {
+                continue;
+            }
+            let (mut sum, mut weight) = (0.0, 0.0);
+            for (o, reach) in self.reach[1 - local].iter().enumerate() {
+                for k in 0..3 {
+                    // From this player's side: tie, win, loss.
+                    let w = reach * b.plain[(h * N + o) * 3 + k];
+                    let outcome = if k == 0 || local == 0 { k } else { 3 - k };
+                    sum += w * equity[outcome];
+                    weight += w;
+                }
+            }
+            if weight > 0.0 {
+                evs.ev[h] = sum / weight;
+            }
+        }
+    }
+}
+
 impl Solver {
     /// Combines a node's children for `player` under the solve's check; where the loose one fails, under what the node's
     /// own bunching tables allow.
