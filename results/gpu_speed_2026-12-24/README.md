@@ -5,7 +5,23 @@ Branch `theta-gpu-speed-1224`. Heads-up first, then 3-way, on CubeCL's CUDA runt
 **Ante structure**: none. Every spot starts postflop with the dead money in the pot (1000 chips; river_polar 100; the 3-way
 spots 9 to 12). Chip EV unless a row says otherwise.
 
-@@HEADLINE@@
+**Real-size trees were slow on the GPU because of how the tree was cut up, not because of the arithmetic.** On an RTX 4090
+(CUDA), before against after, same machine, rotated runs:
+
+| spot | before, ms per iteration | after | faster |
+|---|---|---|---|
+| flop, 33 / 75 % and a raise (1.8 M nodes) | 707 | 66.7 | **10.6x** |
+| turn, four bets and a raise | 25.2 | 1.82 | **13.8x** |
+| flop, one bet a street | 18.7 | 8.31 | **2.3x** |
+| turn, 33 / 75 % | 0.785 | 0.390 | **2.0x** |
+| river, six bets, two raises | 0.140 | 0.087 | **1.6x** |
+| small river | 0.0598 | 0.0592 | 1.01x |
+| 3-way river (two trees) | 1.93, 3.40 | 0.54, 0.92 | **3.6x, 3.7x** |
+| 3-way turn (two trees) | 3.17, 7.67 | 1.97, 5.75 | **1.6x, 1.3x** |
+| 3-way flops | 138, 170 | 138, 170 | 1.0x |
+
+Exploitability after the same number of iterations is the same to about four digits, or inside the CPU's own rounding spread
+where it differs (Accuracy, below). No spot measured on CUDA became slower by more than 0.4 %. No solver default changed.
 
 ## The profile, before any change
 
@@ -53,15 +69,82 @@ Also tried in the profile and not taken:
 
 ## The changes
 
-@@CHANGES@@
+1. **The tiered cut** (`subtree_plan/tiers.rs`, CubeCL). Units are small and hold one river board each; the nodes above them are
+   cut into tiers of walks that run side by side, one launch a tier; the sizes are the least of an estimate that knows the
+   card's multiprocessor count. *Why it helped*: the largest unit no longer holds up the card, and the serial top walk is gone
+   (turn: 0.32 to about 0.05 ms). An upper walk also reads its leaves without asking for their reach, and a card over leaves
+   sums eight at a time. Same bits as any other cut.
+2. **The walk as a loop** (`gpu_cubecl/flat.rs`), with two hands a thread, for trees of at least 5 terminals per
+   multiprocessor. `visit` was inlined once a level with a sweep in each copy: 128 registers, 395 KB of PTX on turn_big. The loop
+   needs 72 registers at one hand a thread and 90 KB. *Why it helped*: two workgroups fit a multiprocessor, so one computes
+   while the other waits for memory. *Where it did not*: rivers have too few units to fill the card, and the loop is 1.1 to
+   1.7x slower there, so they keep `visit` (crossover measured between 409 and 722 terminals on this card).
+3. **Less traffic per step.** Only the root's value row is read back after a step (a mark is NaN and carries up from any walk that did
+   not run), and large trees' marks are written by the device. *It helped less than hoped*: a step of 10 iterations adds
+   0.30 ms on the turn instead of 0.54, but 0.18 on the small river instead of 0.20 (pods 2 and 1, different hosts), so what is
+   left is CubeCL's own round trip. A new game's zero rows are written by the device, and rows are copied on every core: on
+   flop_real set-up fell from 3.1 to 1.7 to 2.2 s, and a check's copy of the sums from 1.3 to about 0.35 s.
+4. **One kernel per workgroup width.** A row of hands is padded to the workgroup's width, so the same tree on another board does
+   not compile again. This costs nothing measurable. *Tried and dropped*: rounding the levels and actions up to 4 as well, to
+   share kernels between trees; it cost 8 % (turn_big), 12 to 19 % (turn) and 41 % (flop) (`x_sizes.txt`).
+5. **3-way: a pass's terminals at once** (`Plan3::fused`), where their value rows fit in 128 MB; 512 units instead of 256 for
+   launches with fewer terminals than multiprocessors; no wait between checks. *Why it helped*: a terminal needs only the
+   reaches, so a river's 8 depths of terminals need not wait for one another. *Where it did not*: a flop's terminals already fill the
+   card depth by depth, and stay as they were. Same bits.
 
 ## Before and after
 
-@@TABLES@@
+Full tables with spreads, storages, ICM, exact bunching and Vulkan: [summary.md](summary.md) (from `summary.py`). Each figure is a
+fresh process; before and after are rotated every repeat. "Before" is the public mirror's main 61deea21 (the same kernels as
+this branch's start) with this branch's bench. The turn, flop and 3-way rows are from the code one small commit before the
+last (which removed the tiers' code from river kernels and copies small marks from the host); the river rows were measured
+again on the last (`ab_rivers_final.jsonl`).
+
+- **Storages** (turn, turn_big): low_memory 2.3x and 15x, 16-bit 1.8x and 12x, compact 1.7x and 12x. ICM turn 2.1x. Exact
+  bunching: turn 1.2x, river 0.4 % slower (0.3497 against 0.3511 ms; its terminals are a direct loop these changes do not touch).
+- **Vulkan on the same card**: turn 1.75x, turn_big 8.1x, flop 1.6x, river_big 1.65x. The small river read 2 % slower (0.0756
+  against 0.0771 ms, three runs each, overlapping): not settled.
+- **First solve of a shape** (kernel compile and first iteration): turns 1.1 to 1.8 s before, 0.5 after; flops 2.2 to 3.5 s before,
+  0.6 to 0.8 after; rivers unchanged; river_polar 0.72 s before, 0.94 after (it is now one deeper unit).
+
+Whole heads-up solves, seconds, set-up to written back, kernels already compiled, a check every 25 iterations
+(different rented hosts, so the CPU's part is not comparable; `solve_*.txt`, pod 1's `hu_*.txt`):
+
+| spot | before: iterations, seconds | after: iterations, seconds |
+|---|---|---|
+| river_big, to 0.3 % | 100, 0.021 | 100, 0.014 |
+| turn, to 0.3 % | 125, 0.18 | 125, 0.12 |
+| turn_big, to 0.3 % | 275, 7.2 | 275, 0.92 |
+| flop, to 0.3 % | 75, 2.96 | 75, 1.76 |
+| flop_real | 125 (0.663 %), 111 | 150 (0.454 %), 17.6; 200 (0.217 %), 25.2 |
+
+On flop_real about 40 % of a solve is now the host: set-up, copies of the sums at each check, the CPU's checks.
+
+@@CARD2@@
 
 ## Accuracy
 
-@@ACCURACY@@
+- **The cut and the walk change no bit.** `cut_and_flat_keep_the_bits` compares six combinations of cut and walk with the old ones on
+  f32, low_memory, compact, 16-bit, locked, reduced and bunched games; it passes on software Vulkan and on CUDA. On the 4090
+  the bits also stayed equal over 275 iterations of turn and turn_big at one workgroup size.
+- **Two hands a thread changes the last bits**, because the prefix sums are then added in other groups (as the plane sweep's
+  always were). Whether that matters: turn_big, 24 runs each, the ranges nudged by one f32 step in 23 of them:
+
+  | turn_big | iterations to 0.3 % (mean) | exploitability at 300 iterations, % of the pot: median (least-most) |
+  |---|---|---|
+  | CPU | 249 | 0.188 (0.150-0.346) |
+  | GPU, a hand a thread (as before) | 247 | 0.193 (0.159-0.232) |
+  | GPU, two hands a thread (now) | 242 | 0.188 (0.162-0.314) |
+
+  One run in 24 missed 0.3 % by iteration 300 on the CPU and one with the new kernel. On the flop, four runs each, CPU and GPU agree within
+  0.0013 % of the pot at every check.
+- **CUDA tests** (RTX 4090, final code, `tests_cuda.txt`): 46 pass, 1 fails, 2 ignored. The failure is **not from this work**:
+  `gpu_cubecl_cuda_bunching_matches_the_cpu_kernel`, exact bunching on a turn in low_memory, 10 iterations: 8.93487 against the CPU's
+  9.25983, bar 0.01. The untouched starting code gives the same 8.93487 on the same card (`bunching_base.txt`). It passes on
+  software Vulkan. Open; the bar was not touched.
+- **Software Vulkan** (lavapipe, here): 59 pass. `realize::tests::gpu_flop_solve_matches_the_cpu` cannot run in this container (one
+  315 MB buffer, the adapter allows 128 MB), before this branch either; it passes on the 4090. The 3-way solver tests are
+  skipped on Vulkan by design; the fused terminals' bit test runs there in f32.
 
 ## CubeCL has no bounds checks on CUDA
 
@@ -71,4 +154,22 @@ CUDA runs checked at a cost of 6 to 8 %: that was the difference between two ren
 starts only if the plan passes `subtree_plan::bounds::check`, as native Metal already required; a plan that fails is refused
 with the reason and the CPU solves. The 3-way kernels have no such proof; they rest on the plan's construction and the tests.
 
-@@REST@@
+## Not done, not checked
+
+- **Metal.** Tiers are in the native subtree kernel behind `THETA_METAL_TIERS=CORES`, the 3-way fused terminals behind
+  `THETA_GPU3_FUSE=1`; both off there until a Mac has run and timed them. The Rust side type-checks for macOS; **the shader text
+  has never been compiled**. What to run: `MAC_CHECKS.md` in the monorepo, item 10. The loop walk is not ported: Metal sends
+  turns and flops to its breadth-first kernel.
+- **`auto` for 3-way** still starts at 10,000 decisions. The measured rivers (65 decisions and up) now beat the CPU per iteration;
+  lowering the minimum is a default, so it was left alone. Heads-up `auto` follows `theta tune`, which must be run again.
+- **AMD and Intel cards, Windows / DX12**: not run.
+- **Next, by the profile**: the terminal sweep (now most of every real tree); folds that skip the sorted row; a GPU best
+  response, so that a check needs no copy of the sums; the 3-way terminal kernel's double-float work on flops. CubeCL can
+  keep compiled kernels on disk (feature `persistence`), at the price of an SQLite dependency; not tried.
+
+## Reproduce
+
+`scripts/gpu-cloud/gpu_speed_session.sh` in a pod runs `gpu_speed_jobs.sh` (its header names the commits of the earlier job lists);
+`examples/gpu_profile.rs` has the profile, variants, whole solves and the rounding trace; `gpu_ptx_info.c` the registers.
+
+**Cost**: @@COST@@

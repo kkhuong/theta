@@ -34,8 +34,10 @@ def profile():
 
 
 profile()
-for pod in sorted(HERE.glob("raw/*/raw/ab.jsonl")):
-    print(f"## {pod.parent.parent.name}\n")
+NOTES = {"ab.jsonl": "", "ab_rivers_final.jsonl": ", rivers again on the last commit's kernel", "ab_vulkan.jsonl": ", Vulkan (CubeCL's wgpu runtime)"}
+files = [p.parent / n for p in sorted(HERE.glob("raw/*/raw/ab.jsonl")) for n in NOTES if (p.parent / n).exists()]
+for pod in files:
+    print(f"## {pod.parent.parent.name}{NOTES[pod.name]}\n")
     print("    " + (pod.parent.parent / "machine.txt").read_text().strip().replace("\n", "\n    ") + "\n")
     runs = {}
     for line in pod.read_text().splitlines():
@@ -59,6 +61,9 @@ for pod in sorted(HERE.glob("raw/*/raw/ab.jsonl")):
         same = "" if all(len({d["bits"] for d in r[s]}) == 1 for s in r) else " (repeats differ)"
         print(f"| {k[0].replace('cc_min', 'Vulkan').replace('cc_cuda', 'CUDA')} | {k[1]} | {k[2]} | {k[3]} | {span(ms['old'])} | {span(ms['new'])} "
               f"| **{st.median(ms['old']) / st.median(ms['new']):.2f}x** | {len(ms['old'])} + {len(ms['new'])} | {gain['old']:.4g} / {gain['new']:.4g}{same} | {first['old']:.0f} / {first['new']:.0f} |")
+    if pod.name != "ab.jsonl":
+        print()
+        continue
     rows = []
     for spot in WAY3:
         v = {}
