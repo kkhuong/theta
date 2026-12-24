@@ -664,6 +664,7 @@ Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or t
 | `iterations` | integer |  | `0` | Deals to sample on top of what the file has. |
 | `threads` | integer |  | `0` | 1 gives a repeatable run, 0 uses every core. |
 | `sampling` | "plain" \| "explore" \| "pruned" |  | `"pruned"` |  |
+| `runouts` | integer |  |  | As for nash: boards each showdown is valued over. The file does not keep it, so a hand solved with another number is sampled on with the default 8 unless it is given again. |
 | `rng_state` | array of integer |  |  |  |
 | `seed` | integer |  | `1` |  |
 | `full` | boolean |  | `false` | As for nash. |

@@ -8,6 +8,7 @@
 //   def      the value that sends nothing: the server's own default; `defText(f)` names it where it is blank
 //   help     one line: what it does and what it costs
 //   off(f)   why the setting has no effect or is refused with another one here ('' when it works); it is not sent then
+//   under    the key of the setting it details: out of sight while it has no effect and is not changed
 //   how      it says how to solve, not what: it stays when another spot comes in
 //   send(value, args, f)  how it is sent when that is not args[arg] = value
 

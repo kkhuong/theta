@@ -1,6 +1,6 @@
 // theta app: the quick tournament form's model (ROADMAP "GTO Wizard-style ICM setup", items 1-2):
 // payouts, entries, players left, the field (average or its stacks), the table's stacks in our
-// position names, blinds and antes, and the nash request it stands for. No DOM and no imports, so
+// position names, blinds and antes, and the nash request it stands for. No DOM, so
 // tests run it in plain node (crates/theta-server/tests/tourney_form.rs).
 //
 //   defaultQuick()                      a new form
@@ -22,6 +22,8 @@
 //
 // Units: chips everywhere (blinds, ante, payouts in the prize pool's currency); the table's and the
 // field's stacks in chips or in big blinds (form.unit), sent as chips.
+
+import { applySettings, moreFrom } from './preflopsettings.js';
 
 /** The Small blind field of a spot form: greyed out (disabled, value kept) while "Dead small blind" is ticked. */
 export const sbFieldState = (form) => ({ disabled: !!form.skipSb, title: form.skipSb ? 'Dead small blind: no small blind is posted' : '' });
@@ -50,6 +52,8 @@ export function defaultQuick() {
     // the table
     unit: 'chips', players: 8, stacks: [50000, 38000, 62000, 21000, 45000, 30000, 74000, 26000], names: [],
     sb: 1000, bb: 2000, anteKind: 'bb', ante: 2000, bbOrder: 'blind_first',
+    // the Advanced settings that differ from their defaults (preflopsettings.js)
+    more: {},
   };
 }
 
@@ -150,7 +154,7 @@ export async function requestOf(form, generate) {
   if (!payouts.length || payouts.some((p) => !(p >= 0))) throw new Error('Payouts: paste the lobby\'s ladder or make a standard one.');
   if (left === n) {
     args.equity = { model: 'icm', payouts: payouts.slice(0, left) };
-    return args;
+    return applySettings(args, 'enumerated', form.more, { chips: bb });
   }
   let other;
   if (form.fieldMode === 'list') {
@@ -163,8 +167,11 @@ export async function requestOf(form, generate) {
     other = gen.other_stacks.map((x) => Math.round(x));
   }
   args.equity = { model: 'mtt_icm', payouts: payouts.slice(0, left), other_stacks: other };
-  return args;
+  return applySettings(args, 'enumerated', form.more, { chips: bb });
 }
+
+/** What the Advanced settings' reasons need to know of the form: always the enumerated engine, push or fold. */
+export const contextOfForm = (form) => ({ mc: false, tree: 'push_fold', post: 'off', chip: false, field: Math.round(num(form.left)) > form.players });
 
 /** A quick form from plain nash arguments ({stacks, big_blind, small_blind, ante, ante_type, equity}). */
 function fromNash(a, f) {
@@ -189,6 +196,7 @@ function fromNash(a, f) {
   f.entries = Math.max(f.left, f.payouts.length);
   f.fieldMode = others.length ? 'list' : 'average';
   f.fieldText = others.join('\n');
+  f.more = moreFrom(a);
   const all = [...f.stacks, ...others];
   f.avg = Math.round(all.reduce((x, y) => x + y, 0) / all.length);
   return f;

@@ -307,6 +307,7 @@ simple postflop bet rules.
   same game in expectation with less noise: on the 8-max 20bb Octopi benchmark the same distance to a 100M-deal
   reference takes 1.45-1.9x fewer deals (1.2-1.5x less time; the key frequencies vary across seeds at 10M as much as
   with 1 runout at 30M), in push/fold about 3x fewer (2x less time); each deal costs 15-50% more CPU.
+  A saved hand does not keep the number: `load` takes `runouts` too, for sampling it on.
   `runouts: 1` is HRC's sampler; HRC mode (`THETA_COMPAT=hrc`) and postflop calculations always use 1.
   Reference: [solver reference](reference/solver.md), "Several runouts per showdown"; `results/mc_cache_2026-12-14.md`.
 - A repeated `nash` (same arguments and seed) is answered from the solve cache (section 15, "Solve cache").

@@ -26,14 +26,14 @@ nash.splash	app	spot.js
 nash.skip_sb	app	spot.js
 nash.moving_button	app	spot.js
 nash.equity	app	spot.js
-nash.equity.model	part	spot.js | chip EV, ICM, tournament ICM and FGS: no satellite model of its own (flat prizes stand in), no continuation
+nash.equity.model	app	spot.js
 nash.equity.rake	app	spotform.js
 nash.equity.rake.fraction	app	cash.js
 nash.equity.rake.cap	app	spot.js
 nash.equity.rake.type	app	spot.js
-nash.equity.seats	todo	satellite with bubble cash or a target stack (milestone)
-nash.equity.seat_value	todo	satellite with bubble cash or a target stack (milestone)
-nash.equity.extra	todo	satellite with bubble cash or a target stack (milestone)
+nash.equity.seats	app	spot.js
+nash.equity.seat_value	app	spot.js
+nash.equity.extra	app	spot.js
 nash.equity.other_stacks	app	spot.js
 nash.equity.bounty	app	spot.js
 nash.equity.bounty.type	app	spot.js
@@ -41,13 +41,13 @@ nash.equity.bounty.amount	app	spot.js
 nash.equity.bounty.bounties	app	spot.js
 nash.equity.bounty.factor	app	spot.js
 nash.equity.other_bounty	app	spot.js
-nash.equity.milestone	todo	satellite with bubble cash or a target stack (milestone)
-nash.equity.milestone.*	todo	satellite with bubble cash or a target stack (milestone)
+nash.equity.milestone	app	spot.js
+nash.equity.milestone.target	app	spot.js
 nash.equity.payouts	app	spot.js
-nash.equity.method	todo	how the tournament ICM is computed
-nash.equity.players	todo	the continuation model
-nash.equity.steps	todo	the continuation model
-nash.equity.max_active	todo	the continuation model
+nash.equity.method	app	preflopsettings.js
+nash.equity.players	app	spot.js
+nash.equity.steps	app	spot.js
+nash.equity.max_active	app	spot.js
 nash.equity.depth	app	spot.js
 nash.equity.depth_3way	app	spot.js
 nash.equity.depth_rules	app	spot.js
@@ -61,12 +61,12 @@ nash.tree.type	app	spot.js
 nash.tree.source	app	treeform.js
 nash.tree.settings	app	spot.js
 nash.tree.max_bet	app	spot.js
-nash.tree.max_bet_total	todo	most a player may put in on a street (live caps)
+nash.tree.max_bet_total	app	preflopsettings.js#max_bet_total
 nash.tree.max_raises_per_street	app	spot.js
 nash.tree.bet_increment	app	spot.js
 nash.tree.min_bet	app	spot.js
 nash.tree.postflop_max_bet	app	spot.js
-nash.tree.postflop_max_bet_total	todo	most a player may put in on a street (live caps)
+nash.tree.postflop_max_bet_total	app	preflopsettings.js
 nash.tree.postflop_max_raises_per_street	app	spot.js
 nash.tree.postflop_bet_increment	app	spot.js
 nash.tree.postflop_min_bet	app	spot.js
@@ -110,7 +110,7 @@ nash.postflop.postflop_allow_donk_prev_aggression	app	treeform.js
 nash.postflop.postflop_add_allin_spr	app	cash.js
 nash.postflop.postflop_max_bets_per_street	app	treeform.js
 nash.postflop.postflop_max_bet	app	spot.js
-nash.postflop.postflop_max_bet_total	todo	most a player may put in on a street (live caps)
+nash.postflop.postflop_max_bet_total	app	preflopsettings.js
 nash.postflop.postflop_max_raises_per_street	app	spot.js
 nash.postflop.postflop_bet_increment	app	spot.js
 nash.postflop.postflop_min_bet	app	spot.js
@@ -127,24 +127,30 @@ nash.postflop.postflop_river_donk	app	treeform.js#postflop_allow_donk
 nash.postflop.postflop_low_spr_threshold	app	treeform.js#postflop_allow_donk
 nash.postflop.postflop_low_spr_bet	app	treeform.js#postflop_allow_donk
 nash.postflop.postflop_low_spr_raise	app	treeform.js#postflop_allow_donk
-nash.postflop.flops	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.rounds	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.round_iterations	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.bets	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.bets.*	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.target_pct	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.max_iterations	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.min_frequency	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.floor	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.max_spots	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.damping	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.smooth	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.average	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.three_way	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.tournament	todo	preflop with exact postflop values (realization, leaf net)
-nash.postflop.nodelocks_in_rounds	todo	preflop with exact postflop values (realization, leaf net)
+nash.postflop.flops	app	preflopsettings.js
+nash.postflop.rounds	app	preflopsettings.js#rounds
+nash.postflop.round_iterations	app	preflopsettings.js#round_iterations
+nash.postflop.bets	app	preflopsettings.js#bets
+nash.postflop.bets.flop	app	preflopsettings.js
+nash.postflop.bets.turn	app	preflopsettings.js
+nash.postflop.bets.river	app	preflopsettings.js
+nash.postflop.bets.raise	app	preflopsettings.js
+nash.postflop.bets.donk	app	preflopsettings.js
+nash.postflop.bets.allin	app	preflopsettings.js
+nash.postflop.bets.cap	app	preflopsettings.js#cap
+nash.postflop.target_pct	app	preflopsettings.js#target_pct
+nash.postflop.max_iterations	app	preflopsettings.js#max_iterations
+nash.postflop.min_frequency	app	preflopsettings.js#min_frequency
+nash.postflop.floor	app	preflopsettings.js#floor
+nash.postflop.max_spots	app	preflopsettings.js#max_spots
+nash.postflop.damping	app	preflopsettings.js#damping
+nash.postflop.smooth	app	preflopsettings.js#smooth
+nash.postflop.average	app	preflopsettings.js
+nash.postflop.three_way	app	preflopsettings.js
+nash.postflop.tournament	app	preflopsettings.js
+nash.postflop.nodelocks_in_rounds	out	the app nodelocks the solved hand, and one with flop values cannot be sampled on
 nash.postflop.cache_dir	out	the solves of the flops are kept in the theta folder
-nash.postflop.icm	todo	preflop with exact postflop values (realization, leaf net)
+nash.postflop.icm	app	preflopsettings.js
 nash.locks	out	nodelocks are set on the solved hand, as steps
 nash.locks[].*	out	nodelocks are set on the solved hand, as steps
 nash.models	app	preflop.js
@@ -152,20 +158,20 @@ nash.models.seats	app	spot.js
 nash.models.hero	app	preflop.js
 nash.models.trust	app	preflop.js
 nash.models.dir	out	the models folder is fixed in the app
-nash.models.equilibrium_iterations	todo	iterations of the solve that ranks the hands of a player model
+nash.models.equilibrium_iterations	app	models.js
 nash.lock_after	out	nodelocks are set on the solved hand, as steps
 nash.engine	app	spot.js
 nash.iterations	app	spot.js
 nash.threads	app	solve.js
-nash.memory_mb	todo	memory limit of a Monte Carlo tree
-nash.sampling	part	preflop.js#sampling | only in Run options after a solve, not in the setup
-nash.runouts	todo	Monte Carlo: boards per showdown
+nash.memory_mb	app	preflopsettings.js
+nash.sampling	app	preflopsettings.js
+nash.runouts	app	preflopsettings.js
 nash.rng_state	out	only to repeat a run bit for bit
-nash.algorithm	part	preflop.js#algorithm | only in Run options after a solve, not in the setup
-nash.seed	part	preflop.js#seed | only in Run options, for CFR+
-nash.device	todo	CPU or GPU
+nash.algorithm	app	preflopsettings.js
+nash.seed	app	preflopsettings.js
+nash.device	app	preflopsettings.js
 nash.max_active	app	spot.js
-nash.bunching	todo	bunching of the enumerated engine
+nash.bunching	app	preflopsettings.js
 nash.check_nodes	app	spot.js
 nash.abstraction	app	spot.js
 nash.frequency_locks	out	nodelocks are set on the solved hand, as steps
@@ -255,12 +261,12 @@ nash.plots	app	handtools.js
 nash.plots[].type	app	spot.js
 nash.plots[].node	app	solve.js
 nash.plots[].action	app	solve.js
-nash.plots[].response_node	todo	plots against another node of the tree
-nash.plots[].response_action	todo	plots against another node of the tree
-nash.plots[].equity_node	todo	plots against another node of the tree
-nash.plots[].equity_action	todo	plots against another node of the tree
+nash.plots[].response_node	app	plots.js
+nash.plots[].response_action	app	plots.js
+nash.plots[].equity_node	app	plots.js
+nash.plots[].equity_action	app	plots.js
 nash.plots[].hands	app	solve.js
-nash.cache	todo	answer from the solve cache, or solve again
+nash.cache	out	the app solves in live hands, which never answer from the solve cache
 nash.mode	app	solve.js
 convert	app	solve.js#convert
 convert.input	app	solve.js
@@ -273,8 +279,9 @@ load.path	app	handkit.js
 load.iterations	app	solve.js
 load.threads	app	solve.js
 load.sampling	app	solve.js
+load.runouts	app	solve.js
 load.rng_state	out	only to repeat a run bit for bit
-load.seed	out	only to repeat a run bit for bit
+load.seed	app	solve.js
 load.full	out	for scripts: the app asks for the decision on screen
 load.save	app	handtools.js
 load.raw	out	for scripts: the app asks for the decision on screen

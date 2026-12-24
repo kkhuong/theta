@@ -12,3 +12,6 @@ export function usedSettings(r, args) {
 
 /** The same as a dialog, the reasons written out (the Sims screen; no tooltips on a phone). */
 export const showUsed = (r, args) => dialog({ title: 'Solved with', body: usedList(usedRows(r, args), true), width: 460 });
+
+/** Rows made elsewhere (a preflop hand's, usedmodel.js usedPreflop) in the same dialog. */
+export const showUsedRows = (rows) => dialog({ title: 'Solved with', body: usedList(rows, true), width: 460 });

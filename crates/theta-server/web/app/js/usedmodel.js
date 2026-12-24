@@ -3,19 +3,20 @@
 import { changedOf, readSettings } from './advancedmodel.js';
 import { POSTFLOP_SETTINGS } from './postflopsettings.js';
 import { bunchingLabel } from './postflopform.js';
+import { contextOf, preflopSettings } from './preflopsettings.js';
 
 const n = (x, d = 0) => Number(x).toLocaleString('en-US', { maximumFractionDigits: d });
 const STORAGE = { f32: '32-bit', '16bit': '16-bit', compact: 'compact', compact_avg: 'compact, averaged' };
 const SHOWN = ['device', 'gpuShare', 'storage', 'lowMemory', 'algorithm', 'variant'];
 
 /** The payout model of a request in words: "Tournament ICM, 2,891 left, 436 paid, progressive KO". */
-export function payoutsText(equity, table) {
+export function payoutsText(equity, table, bigBlind = 1) {
   if (!equity || equity.model === 'chip_ev') return 'Chip EV';
   const here = table?.table_stacks?.length ?? 2 + (table?.other_stacks || []).filter((x) => x > 0).length;
   const left = here + (equity.other_stacks?.length || 0);
   const name = { icm: 'ICM', mtt_icm: 'Tournament ICM', fgs: 'FGS', continuation: 'Continuation model', satellite: 'Satellite' }[equity.model] || equity.model;
   const parts = [name, `${n(left)} left`];
-  if (equity.model === 'satellite') parts.push(`${n(equity.seats)} seats`, equity.milestone ? `target ${n(equity.milestone.target, 2)}` : '');
+  if (equity.model === 'satellite') parts.push(`${n(equity.seats)} seats`, equity.milestone ? `target ${n(equity.milestone.target / bigBlind, 2)}bb` : '');
   else parts.push(`${n(equity.payouts.filter((x) => x > 0).length)} paid`);
   if (equity.model === 'fgs') parts.push(equity.depth != null ? `${equity.depth} hands ahead` : 'automatic depth');
   if (equity.bounty) parts.push(equity.bounty.type === 'progressive' ? 'progressive KO' : `knockout ${n(equity.bounty.amount, 2)}`);
@@ -40,5 +41,31 @@ export function usedRows(r, args) {
   const form = { ...s, board: spot.board, model: spot.equity && spot.equity.model !== 'chip_ev' ? 'icm' : 'chip' };
   const rest = changedOf(POSTFLOP_SETTINGS, form).filter((x) => !SHOWN.includes(x.key));
   if (rest.length) rows.push(['Also changed', rest.map((x) => x.label).join(', '), '']);
+  return rows;
+}
+
+/**
+ * The same of a preflop hand: `args` its nash arguments, `engine`, `result` its answer as shown, `did` = { deals,
+ * iterations, ci, stopped }: what the runs so far did.
+ */
+export function usedPreflop({ args = {}, engine, result = {}, did = {} }) {
+  const bb = args.big_blind || 1;
+  const mc = engine === 'monte_carlo';
+  const rows = [['Engine', mc ? 'Monte Carlo' : 'Enumerated (exact)', mc ? 'Sampled: the noise shrinks with more deals' : 'Every all-in between hand classes, at most 3 players a pot']];
+  const ex = Array.isArray(result.exploitability) && result.exploitability.length ? Math.max(...result.exploitability) : null;
+  const how = mc ? [did.deals != null ? `${n(did.deals)} deals` : '', did.ci != null && Number.isFinite(did.ci) ? `CI ${n(did.ci, 2)}` : '']
+    : [did.iterations != null ? `${n(did.iterations)} iterations` : '', ex != null ? `largest exploitability ${n(ex, ex < 0.01 ? 4 : 3)} ${result.unit?.symbol || ''}`.trim() : ''];
+  rows.push(['Accuracy', [...how, did.stopped ? 'stopped early' : ''].filter(Boolean).join(', '), '']);
+  rows.push(['Payouts', payoutsText(args.equity, { table_stacks: args.stacks || [] }, bb), '']);
+  const b = mc ? 'dealt' : result.bunching || args.bunching;
+  if (b) rows.push(['Bunching', b === 'none' ? 'Off' : 'On', { dealt: 'Every seat is dealt a hand', folded: 'The hands of the players who folded leave the deck in 2-way showdowns', none: 'Only the live hands leave the deck' }[b] || '']);
+  if (mc) rows.push(['After the flop', { off: args.tree?.type === 'script' ? 'As the script says' : 'Checked down', basic: 'The betting tree', general: 'The betting tree', realization: 'Exact flop solves', leafnet: 'Leaf net' }[args.postflop?.type || 'off'], '']);
+  const run = result.run;
+  rows.push(['Solved on', { gpu: 'GPU', both: 'CPU and GPU' }[run?.device] || 'CPU', run?.device_warning || run?.device_note || '']);
+  const list = preflopSettings({ unit: 'bb', chips: bb });
+  const all = { ...readSettings(list, args), ...contextOf(args, engine) };
+  const rest = changedOf(list, all).filter((s) => !['bunching', 'flopValues', 'device'].includes(s.key));
+  const value = (s) => (s.kind === 'grid' ? '' : ` ${s.kind === 'select' ? s.options.find((o) => String(o[0]) === String(all[s.key]))?.[1] : `${n(all[s.key], 3)}${s.unit ? ` ${s.unit}` : ''}`}`);
+  if (rest.length) rows.push(['Also changed', rest.map((s) => `${s.label}:${value(s) || ' own'}`).join(', '), '']);
   return rows;
 }

@@ -280,7 +280,8 @@ export function seatModelsSection(state, seats, onChange) {
       any ? h('div', { class: 'row', style: { alignItems: 'center', gap: '6px' } }, h('label', { class: 'chk small' }, chk, ' Trust the read'), slider, out) : null,
       any ? h('p', { class: 'small faint' }, trustOn
         ? 'Each modelled seat plays its model this often and adapts otherwise; the hero solves against both (restricted Nash response).'
-        : 'Modelled seats play their models (locked); everyone else adapts: the maximal exploit. A first solve without models picks the hands.') : null);
+        : 'Modelled seats play their models (locked); everyone else adapts: the maximal exploit. A first solve without models picks the hands.') : null,
+      any ? field('Iterations of the first solve', num(state.iterations ?? '', { min: 1, step: 50, label: 'Iterations of the first solve', placeholder: 'as the solve', onInput: (v) => { state.iterations = v ?? ''; onChange(); } }), 'the solve without models that picks each model\'s hands') : null);
   }
   return sec;
 }
@@ -292,6 +293,11 @@ export function modelsArg(state) {
   const m = { seats: { ...seats } };
   if (state.hero != null) m.hero = String(state.hero);
   if (state.trust != null && state.hero != null) m.trust = state.trust;
+  if (String(state.iterations ?? '').trim() !== '') {
+    const x = Number(state.iterations);
+    if (!Number.isInteger(x) || x < 1) throw Object.assign(new Error('Player models, iterations of the first solve: a whole number of at least 1, or blank.'), { arg: 'models.equilibrium_iterations' });
+    m.equilibrium_iterations = x;
+  }
   return m;
 }
 

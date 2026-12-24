@@ -42,6 +42,25 @@ Advanced, nodelocks, save and open; the result on the Sims screen; hand-over fro
 Limits of the solver, which the page says: no equity and no EV per action; under tournament payouts every iteration is run (the
 accuracy target counts in chip EV only). It has no continuation model and no target-stack satellites.
 
+## Preflop
+All three setups (Quick MTT, Tournament, Cash) have the Advanced section; the Tournament form has satellites with bubble cash or a target
+stack, and the continuation model; player models have the iterations of their first solve; "Solved with" says what a hand was solved with.
+`preflop_advanced.png`, `preflop_payouts.png`, `preflop_setup_phone.png`.
+
+| Check | Result |
+|---|---|
+| 11 payout models from the Tournament form against the same hand written by hand as an API call (`tests/preflop_settings.rs`, 3 players, exact engine) | the same EVs and strategy; all 11 also run on Monte Carlo |
+| Every setting alone and every pair, on 6 hands (exact and Monte Carlo, push or fold and full trees, chip EV, ICM, a field) and with the flops valued | what the form lets through is solved; what it stops or greys out is refused or changes nothing |
+| 12 settings alone | each changes the answer |
+| Page test `preflop-advanced`; `w1-mc`, `w1-pushfold`, `tourney`, `w3-cash`, `w3-mtt`, `preflop` | pass |
+
+`load` got `runouts` (boards per showdown): without it a hand solved with another number went on with 8 when it was sampled further.
+A blank "Max bet", "Bet steps" or "Smallest bet" in the Cash form was sent as a cap of 0, which the solver refuses; blank is now no cap.
+Older page test that fails the same way on the base version: `w3-tournament` 1 check (a renamed text).
+
+The settings of the exact flop solves were measured once (a flop solve takes half a minute of a core, so the test only checks that the hand
+is taken): 2 players, 6bb, one flop. Of 14, 11 change the EVs alone; `max_spots`, `target_pct` and `three_way` do not on that hand (it has
+one 2-way pot, 20 iterations end before the target, and there is no third player).
 **Schema gap:** `postflop_solve_multiway` takes settings its published schema does not name (algorithm, low_memory, compress,
 isomorphism, spike_guard, spike_grace, mccfr_samples, round_to, evaluator, detail_depth, lines, hand_evs, check_every). The page has
 the useful ones, but the coverage test cannot see them.

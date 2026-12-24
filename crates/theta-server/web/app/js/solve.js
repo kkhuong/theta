@@ -17,6 +17,7 @@
 
 import { fs, joinPath, live, run as call, schemaOf } from './api.js';
 import { settings, displayArg, studyMode } from './settings.js';
+import { chipTwin, notSampledOn } from './preflopsettings.js';
 
 /** Fast mode's sample count for Monte Carlo, from the server's nash schema (mode x-fast.mc_deals). */
 async function fastDeals() {
@@ -252,6 +253,7 @@ async function solveMc(run) {
     }
   }
   const work = await workFile(spot);
+  if (!spot.open && notSampledOn(spot.args)) { await solveValued(run, work); return; }
   const create = spot.open
     ? { path: spot.open, work, autosave_seconds: autosave() }
     : { ...spot.args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: autosave(), mode: spot.mode || studyMode() };
@@ -266,8 +268,31 @@ async function solveMc(run) {
     run.state = 'idle';
     return;
   }
-  const deals = spot.iterations || ((spot.mode || studyMode()) === 'fast' ? await fastDeals() : 1_000_000);
+  const deals = await defaultDeals(spot);
   await sample(run, deals, spot.targetCi, { threads: Number(settings.get('threads')) || 0 });
+  run.saved = false;
+}
+
+const defaultDeals = async (spot) => spot.iterations || ((spot.mode || studyMode()) === 'fast' ? await fastDeals() : 1_000_000);
+
+/** A hand with exact flop values (or the leaf net's): the rounds and every deal in one go, as nash does it (the values are not kept). */
+async function solveValued(run, work) {
+  const { spot } = run;
+  const iterations = await defaultDeals(spot);
+  run.target = iterations;
+  run.userTarget = !!spot.targetCi;
+  run.valuing = true;
+  run.session = await live.create({
+    ...spot.args, engine: 'monte_carlo', iterations, threads: Number(settings.get('threads')) || 0, work, autosave_seconds: 0, mode: spot.mode || studyMode(),
+    ...(spot.targetCi ? { target_ci: spot.targetCi, ci_interval: Math.max(500_000, Math.round(iterations / 20)) } : {}),
+  });
+  run.created = Date.now();
+  run.state = 'building';
+  emit('state');
+  const status = await waitIdle(run.session, run, { onTick: () => emit('progress') });
+  run.revision = status.revision;
+  run.deals = status.deals;
+  run.cancelled = !!run.cancelled;
   run.saved = false;
 }
 
@@ -278,7 +303,9 @@ async function sample(run, iterations, targetCi, { reset = null, sampling = null
   let finished = false;
   const body = { iterations, wait: true, nodes: { open: [], depth: 0 } };
   if (reset && reset !== 'none') body.reset = reset;
-  if (sampling) body.sampling = sampling;
+  // The hand's own Advanced settings, unless this run says otherwise: the server keeps none of them between runs.
+  if (sampling || run.spot.args?.sampling) body.sampling = sampling || run.spot.args.sampling;
+  for (const k of ['runouts', 'seed']) if (run.spot.args?.[k] != null) body[k] = run.spot.args[k];
   if (threads) body.threads = threads;
   // Selected subtree: only deals that reach the decision, from it down (HRC's Solve Selected Branch).
   if (branch) { body.iterations = 0; body.solve_branch = { node: branch, iterations, reset: reset || 'none' }; delete body.reset; }
@@ -356,6 +383,7 @@ async function ensureSession(run) {
 export async function cont(iterations, targetCi, opts = {}) {
   const run = current;
   if (!run || run.spot.engine !== 'monte_carlo' || run.state !== 'idle') return;
+  if (notSampledOn(run.spot.args)) throw new Error(notSampledOn(run.spot.args));
   try {
     await ensureSession(run);
     if (run !== current) return;
@@ -436,7 +464,7 @@ export async function startCompare() {
   const run = current;
   if (!run || run.compare) return;
   const spot = run.spot;
-  const args = { ...spot.args, equity: { model: 'chip_ev' } };
+  const args = chipTwin(spot.args);
   const cmp = { role: 'compare', state: 'building', session: null, revision: 0, progress: null, error: null };
   run.compare = cmp;
   emit('compare');
@@ -444,21 +472,25 @@ export async function startCompare() {
     if (spot.engine === 'monte_carlo') {
       const info = await fs.info();
       const work = joinPath(info.work, `preflop-cmp-${Date.now().toString(36)}.hrcz`, info.separator);
-      cmp.session = await live.create({ ...args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: 0 });
-      await waitIdle(cmp.session, cmp, { onTick: () => emit('compare') });
-      cmp.state = 'running';
-      emit('compare');
       const samples = Math.max(200_000, Math.min(run.iterations || spot.iterations || 1_000_000, 50_000_000));
-      const request = live.run(cmp.session, { iterations: samples, wait: true, nodes: { open: [], depth: 0 } });
-      let finished = false;
-      request.then(() => { finished = true; }, () => { finished = true; });
-      while (!finished) {
-        await Promise.race([request.catch(() => {}), sleep(500)]);
-        const status = await live.status(cmp.session).catch(() => null);
-        if (status) { cmp.progress = status.progress; emit('compare'); }
+      const whole = !!notSampledOn(args);
+      cmp.session = await live.create({ ...args, engine: 'monte_carlo', iterations: whole ? samples : 0, work, autosave_seconds: 0 });
+      const built = await waitIdle(cmp.session, cmp, { onTick: () => emit('compare') });
+      cmp.revision = built.revision;
+      if (!whole) {
+        cmp.state = 'running';
+        emit('compare');
+        const own = Object.fromEntries(['sampling', 'runouts', 'seed'].filter((k) => args[k] != null).map((k) => [k, args[k]]));
+        const request = live.run(cmp.session, { iterations: samples, ...own, wait: true, nodes: { open: [], depth: 0 } });
+        let finished = false;
+        request.then(() => { finished = true; }, () => { finished = true; });
+        while (!finished) {
+          await Promise.race([request.catch(() => {}), sleep(500)]);
+          const status = await live.status(cmp.session).catch(() => null);
+          if (status) { cmp.progress = status.progress; emit('compare'); }
+        }
+        cmp.revision = (await request).revision;
       }
-      const answer = await request;
-      cmp.revision = answer.revision;
     } else {
       cmp.session = await live.create({ ...args, iterations: spot.iterations || 300 });
       const status = await waitIdle(cmp.session, cmp, { onTick: () => emit('compare') });
@@ -625,6 +657,8 @@ export async function applySteps(steps, { iterations = 0 } = {}) {
   if (!run) throw new Error('Solve or open a hand first.');
   if (busy()) throw new Error('Wait for the solve to finish (or stop it).');
   const mc = run.spot.engine === 'monte_carlo';
+  // Before anything is changed: a node change is worth nothing when the others cannot adapt to it.
+  if (mc && iterations > 0 && notSampledOn(run.spot.args)) throw new Error(notSampledOn(run.spot.args));
   try {
     if (mc) {
       await ensureSession(run);
@@ -653,6 +687,9 @@ export async function applySteps(steps, { iterations = 0 } = {}) {
   emit('state');
   emit('result');
 }
+
+/** What the hand on screen was solved with (usedmodel.js usedPreflop takes it with the answer). */
+export const solvedWith = (result) => { const r = current; return r && { args: r.spot.args || {}, engine: r.spot.engine, result: result || {}, did: { deals: r.deals ?? result?.iterations, iterations: r.iterations ?? result?.iterations, ci: r.ci ?? result?.ci, stopped: r.cancelled } }; };
 
 /** The hand as operations take it: 'live:<id>' for a Monte Carlo session, else its file. */
 export function handPath() {

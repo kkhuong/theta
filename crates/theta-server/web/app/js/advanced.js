@@ -32,12 +32,15 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
   // Escape in the search clears it, and does not reach the page (which stops a solve with it).
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); search.value = ''; find(); } });
 
+  /** A setting that only details another one (`under`) stays out of the way until that one is chosen; the search finds it. */
+  const tucked = (s, f) => !!s.under && !!reasonOff(s, f) && !isChanged(s, f);
   function find() {
     const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     let any = false;
+    const f = form();
     for (const p of parts) {
       let here = false;
-      for (const x of p.list) { const on = words.every((w) => x.words.includes(w)); x.el.hidden = !on; here ||= on; }
+      for (const x of p.list) { const on = words.every((w) => x.words.includes(w)) && (words.length > 0 || !tucked(x.s, f)); x.el.hidden = !on; here ||= on; }
       p.el.hidden = !here;
       any ||= here;
     }
@@ -46,6 +49,7 @@ export function advancedSection({ id = 'advanced', title = 'Advanced', settings,
   function refresh() {
     const f = form();
     for (const x of fields) x.refresh(f);
+    find();
     const n = changedOf(settings, f).length;
     const off = idleOf(settings, f);
     count.hidden = !n;
@@ -145,7 +149,9 @@ function focusField(el) {
 /** Opens and focuses the field of an API argument ("equity.payouts"; else the one of its parent), in the form on screen. */
 export function showArg(arg) {
   for (let at = String(arg || ''); at; at = at.includes('.') ? at.slice(0, at.lastIndexOf('.')) : '') {
-    const el = [...document.querySelectorAll('[data-arg]')].find((x) => x.dataset.arg.split(' ').includes(at));
+    // A page may keep a second form out of sight (the tournament setup and the full form): the one shown counts.
+    const all = [...document.querySelectorAll('[data-arg]')].filter((x) => x.dataset.arg.split(' ').includes(at));
+    const el = all.find((x) => !x.closest('[hidden]')) || all[0];
     if (el) { focusField(el); return true; }
   }
   return false;
