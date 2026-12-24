@@ -7,23 +7,17 @@ use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-/// The three-way table as the solver finds it (a file, or the one built into the program). Looking for the file `3wh.dat`
-/// skipped every test here in each checkout without HRC's copy of it.
-fn have_tables() -> bool {
-    theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_ok()
-}
+// Nothing here is skipped: the three-way table FGS needs is built into the program (`3wh.tdat`), and looking for HRC's
+// file `3wh.dat` skipped every test in each checkout without a copy of it.
 
 fn nash(stacks: &[i64], equity: Value) -> Result<Value, String> {
-    let args = json!({"stacks": stacks, "big_blind": 100, "small_blind": 50, "iterations": 30, "equity": equity});
+    // Few iterations: the depth is in the values of the hand's ends, before the first one.
+    let args = json!({"stacks": stacks, "big_blind": 100, "small_blind": 50, "iterations": 3, "equity": equity});
     theta_api::call("nash", &args).map(|o| o.json)
 }
 
 #[test]
 fn depths_from_0_to_20() {
-    if !have_tables() {
-        eprintln!("the three-way table is not available; skipping");
-        return;
-    }
     let stacks = [1500, 1200, 490];
     let payouts = json!([50, 30, 20]);
     // Depth 0: nothing is simulated, the end states are valued by ICM.
@@ -47,10 +41,6 @@ fn depths_from_0_to_20() {
 /// players 2, more players 1. A depth or rules of your own replace that.
 #[test]
 fn the_depth_is_automatic_unless_given() {
-    if !have_tables() {
-        eprintln!("the three-way table is not available; skipping");
-        return;
-    }
     let all = [1500, 1200, 490, 900, 1100, 700, 1300, 800];
     // The solve's EVs (bubble factors would not do: under FGS they are plain ICM's, whatever the depth).
     let ev = |players: usize, depth: Value| {
@@ -66,6 +56,14 @@ fn the_depth_is_automatic_unless_given() {
         assert_eq!(ev(players, json!({"depth_rules": "auto"})), given, "{players} players");
         assert_ne!(ev(players, json!({"depth": auto - 1})), given, "{players} players: the depth makes no difference");
     }
+    // Every table size, by the number a hand's settings (HRC's) name.
+    let named: Vec<u64> = (2..=10)
+        .map(|players| {
+            let hand = json!({"stacks": vec![1000; players], "big_blind": 100, "small_blind": 50, "equity": {"model": "fgs", "payouts": [50, 30, 20]}});
+            call("hand_config", json!({"nash": hand}))["settings"]["eqmodel"]["depth"].as_u64().unwrap()
+        })
+        .collect();
+    assert_eq!(named, [3, 3, 3, 2, 2, 2, 1, 1, 1]);
     // Rules of your own.
     assert_eq!(ev(4, json!({"depth_rules": "2,10,2"})), ev(4, json!({"depth": 2})));
 }
@@ -74,10 +72,6 @@ fn the_depth_is_automatic_unless_given() {
 /// also while the next hands are being valued on other threads.
 #[test]
 fn a_deep_simulation_can_be_stopped() {
-    if !have_tables() {
-        eprintln!("the three-way table is not available; skipping");
-        return;
-    }
     let control = Control::default();
     let cancel = control.cancel.clone();
     let args = json!({
@@ -94,4 +88,8 @@ fn a_deep_simulation_can_be_stopped() {
     assert!(took < Duration::from_secs(60), "stopping took {took:?}");
     let error = out.unwrap_err();
     assert!(error.contains("stopped"), "{error}");
+}
+
+fn call(op: &str, args: Value) -> Value {
+    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
