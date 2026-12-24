@@ -363,8 +363,20 @@ fn self_check(device: &mut dyn Backend) -> Result<Option<String>, String> {
         ("50 rounds", rounds(50), solved),
         ("the threshold averages", vec![HALF], settled),
     ] {
-        device.start(table, &batch, &rounds)?;
-        let got = device.finish()?;
+        let ran = device
+            .start(table, &batch, &rounds)
+            .and_then(|()| device.finish());
+        let got = match ran {
+            Ok(got) => got,
+            // Not a passing failure: a device that writes past its buffers is refused for good.
+            Err(e) if theta_runtime::gpu_fault::is_past_end(&e) => {
+                return Ok(Some(format!(
+                    "{}: failed FGS's check ({what}: {e})",
+                    device.name()
+                )))
+            }
+            Err(e) => return Err(e),
+        };
         if got.len() != want.len() {
             return Ok(Some(format!(
                 "{}: failed FGS's check against the CPU ({what}: {} values for {})",

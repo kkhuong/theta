@@ -344,3 +344,108 @@ fn the_proof_costs() {
         );
     }
 }
+
+/// The words asked for, against numbers written out here: buffers are made from them and compared with them, so a wrong one would
+/// certify itself.
+#[test]
+fn the_words_asked_for_are_the_kernels() {
+    let (_, plan) = plan_of(&accuracy::spots(true)[0], 8);
+    let (seats, nodes) = (3, plan.nodes.len() / 4);
+    let last = |f: &dyn Fn(&[u32]) -> usize| plan.nodes.chunks(4).map(f).max().unwrap();
+    let need = Proven::of(&plan)
+        .and_then(|p| p.admit(&plan, &snapshot(&plan), &LAUNCH))
+        .unwrap()
+        .need;
+    assert_eq!(
+        (plan.seats, need.nodes, need.pexp),
+        (seats, 4 * nodes, nodes)
+    );
+    assert_eq!((need.combos, need.evtab, need.hashoff), (3978, 131_072, 64));
+    // One past the last word the last deal and the last entry write: 200 deals, 20,000 entries of 3 words and two rows.
+    assert_eq!((need.ev, need.ctl), (199 * seats + 2 + 1, 2));
+    assert_eq!(need.log, 19_999 * plan.stride() + 3 + 2 * plan.amax);
+    // One past the furthest word a node points at.
+    let decision = |w: &[u32]| w[0] & 0xFF == DECISION;
+    let n = |w: &[u32]| (w[1] & 0xFF) as usize;
+    assert!(need.kids >= last(&|w| if decision(w) { w[2] as usize + n(w) } else { 0 }));
+    assert!(
+        need.ends
+            >= last(&|w| if decision(w) {
+                0
+            } else {
+                w[2] as usize + 2 * n(w)
+            })
+    );
+    assert!(
+        need.regrets
+            >= last(&|w| if decision(w) {
+                w[3] as usize + 168 * n(w) + n(w)
+            } else {
+                0
+            })
+    );
+    assert!(
+        need.eq
+            >= last(&|w| if decision(w) {
+                0
+            } else {
+                w[3] as usize + 3usize.pow(n(w) as u32 - 1) * seats
+            })
+    );
+}
+
+/// [`updates`] against the most entries any choice of the walk's draws can write, counted from the walk itself, on trees where every
+/// decision may value its first action as a first walk too.
+#[test]
+fn the_update_bound_covers_every_draw() {
+    fn most(p: &Plan, node: u32, of: Option<u32>) -> u32 {
+        let w = &p.nodes[node as usize * NODE_STRIDE..][..NODE_STRIDE];
+        if w[0] & 0xFF != DECISION {
+            return 0;
+        }
+        let (n, actor) = ((w[1] & 0xFF) as usize, w[1] >> 8);
+        let kids = &p.kids[w[2] as usize..][..n];
+        let max = |who| kids.iter().map(|&k| most(p, k, who)).max().unwrap();
+        match of {
+            // The first walk: the sampled action as itself, and the first one when the draw says so.
+            None => (0..n)
+                .flat_map(|sampled| {
+                    [
+                        (sampled, false),
+                        (sampled, w[0] & FLAG_CHECK_CONTINUES != 0),
+                    ]
+                })
+                .map(|(sampled, first)| {
+                    let one = |(a, &k): (usize, &u32)| {
+                        most(p, k, (a != sampled && !(first && a == 0)).then_some(actor))
+                    };
+                    1 + kids.iter().enumerate().map(one).sum::<u32>()
+                })
+                .max()
+                .unwrap(),
+            Some(player) if player == actor => {
+                let own: u32 = kids.iter().map(|&k| most(p, k, of)).sum();
+                (1 + own).max(max(of))
+            }
+            Some(_) => max(of),
+        }
+    }
+    for spot in accuracy::kernel_spots() {
+        let (_, mut plan) = plan_of(&spot, 1);
+        for flagged in [false, true] {
+            if flagged {
+                let words = plan.nodes.chunks_mut(NODE_STRIDE);
+                words
+                    .filter(|w| w[0] & 0xFF == DECISION)
+                    .for_each(|w| w[0] |= FLAG_CHECK_CONTINUES);
+            }
+            plan.check().unwrap();
+            let (real, bound) = (most(&plan, 0, None), updates(&plan));
+            assert!(
+                real <= bound,
+                "{}: {real} updates, bound {bound}",
+                spot.name
+            );
+        }
+    }
+}

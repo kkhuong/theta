@@ -253,6 +253,7 @@ impl Proven {
                 deals: launch.deals,
                 capacity: launch.capacity,
                 stride: stride as u32,
+                _proven: (),
             },
         })
     }
@@ -300,6 +301,8 @@ pub(super) struct Fits {
     pub deals: u32,
     pub capacity: u32,
     pub stride: u32,
+    /// Private: only this module can make one.
+    _proven: (),
 }
 
 #[cfg(test)]

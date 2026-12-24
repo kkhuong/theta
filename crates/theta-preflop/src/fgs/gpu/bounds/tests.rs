@@ -417,3 +417,41 @@ fn the_proof_costs() {
         );
     }
 }
+
+/// The words asked for, against numbers written out here: some buffers are made from them and compared with them, so a wrong one
+/// would certify itself. 4 players: 6 calls, 4 overcalls, 14 searches, 4 (4 + 3 x 6 + 13 x 4) = 296 end equities; 33 hands in 2 groups of 32.
+#[test]
+fn the_words_asked_for_are_the_kernels() {
+    let shape = Shape::new(4);
+    let groups = groups(&shape, 33);
+    let batch = Batch {
+        shape: &shape,
+        groups: &groups,
+    };
+    let need = admit(table(), &batch, &rounds(5)).unwrap().need;
+    let elements = 14 * 33;
+    let want = Buffers {
+        ix: 2 * 16 + 78 + 14,
+        tab: 2 * (57_629 + 14 * 818_805),
+        eq: 2 * 296 * 64,
+        thr: elements,
+        avg: elements,
+        answer: elements,
+        list: elements,
+        count: 14 * 5,
+        out: 2 * 4 * 33,
+    };
+    assert_eq!(need, want);
+}
+
+/// A row of several overcalls has to fit as a whole, not its first one alone.
+#[test]
+fn a_row_of_overcalls_fits_to_its_end() {
+    let mut s = Shape::new(5);
+    // The overcalls after (0, 0): three of them, moved so that only the first is a search.
+    s.ix[25] = s.searches as u32 - 1;
+    assert!(walk(&s).is_err());
+    assert!(shape(&s)
+        .unwrap_err()
+        .contains("the overcalls after (0, 0)"));
+}

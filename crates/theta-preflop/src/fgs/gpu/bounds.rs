@@ -233,6 +233,7 @@ pub(super) fn admit(tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<
             size: s.size as u32,
             searches: s.searches as u32,
             hands: hands as u32,
+            _proven: (),
         },
     })
 }
@@ -276,6 +277,8 @@ pub(super) struct Fits {
     pub size: u32,
     pub searches: u32,
     pub hands: u32,
+    /// Private: only this module can make one.
+    _proven: (),
 }
 
 #[cfg(test)]

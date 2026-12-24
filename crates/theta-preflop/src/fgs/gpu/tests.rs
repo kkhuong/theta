@@ -679,6 +679,8 @@ enum Fault {
     /// `start` or `finish` is an error.
     Start,
     Finish,
+    /// It wrote past the end of a buffer: the guard words say so.
+    PastEnd,
     /// The kernel never wrote its results (they are NaN) or wrote too few.
     Unwritten,
     Short,
@@ -730,6 +732,7 @@ impl Backend for Broken {
         if self.good == 0 {
             match self.fault {
                 Fault::Finish => return Err("lost the device".into()),
+                Fault::PastEnd => theta_runtime::gpu_fault::guard_holds(&[0; 64], "thr")?,
                 Fault::Unwritten => out.fill(f64::NAN),
                 Fault::Short => out.truncate(1),
                 Fault::Rounded => out.iter_mut().for_each(|x| *x = *x as f32 as f64),
@@ -895,8 +898,13 @@ fn a_passing_failure_does_not_refuse_a_device_for_good() {
     checked_device(&mut device, &refused, good).unwrap();
     assert!(device.is_some());
     device = None;
-    let e = checked_device(&mut device, &refused, || Ok(broken(Fault::Rounded))).unwrap_err();
-    assert_eq!(checked_device(&mut device, &refused, good), Err(e));
+    // One that computes something else, or writes past its buffers, is.
+    for fault in [Fault::Rounded, Fault::PastEnd] {
+        let refused = OnceLock::new();
+        let e = checked_device(&mut device, &refused, || Ok(broken(fault))).unwrap_err();
+        assert!(fault != Fault::PastEnd || e.contains("past the end"), "{e}");
+        assert_eq!(checked_device(&mut device, &refused, good), Err(e));
+    }
 }
 
 /// A decision looks for the device once at most, and says why it failed: a card that fails pays for a whole check each time.

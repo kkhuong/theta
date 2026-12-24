@@ -41,9 +41,14 @@ pub fn guard_holds(guard: &[u32], what: &str) -> Result<(), String> {
     if guard.len() == GUARD && guard.iter().all(|&w| w == GUARD_WORD) {
         return Ok(());
     }
-    Err(format!(
-        "the kernel wrote past the end of its buffer `{what}`"
-    ))
+    Err(format!("{PAST_END} `{what}`"))
+}
+
+const PAST_END: &str = "the kernel wrote past the end of its buffer";
+
+/// Whether an error is [`guard_holds`]'s: the device ran the work and did something else with it, which trying again does not cure.
+pub fn is_past_end(error: &str) -> bool {
+    error.contains(PAST_END)
 }
 
 /// How an injected step fails.

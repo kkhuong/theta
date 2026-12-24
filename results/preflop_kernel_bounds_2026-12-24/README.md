@@ -146,4 +146,16 @@ And CubeCL's Metal runtime (the guard words' write into part of a buffer has not
   the merge** (and its `.filter(|_| !cfg!(test))`), with the "FGS is refused there" notes in that branch's README and `gpu.yml`. Tried on a scratch merge: it builds and runs as above.
   3-way postflop keeps its refusal until `theta-gpu-speed-1224`'s proof lands.
 - `theta-fgs-postflop-seating` and `theta-continuation-seating` do not touch these files; the thresholds they force are 0 or 168, which the proof takes. Not run together.
-- **Independent review owed.**
+
+## Independent review (2026-12-24)
+
+By a session that wrote none of this (session_01NocKKKu1g4mDXJZK7AT3eq), at ff811767: **ready as code**: no wrong bound, no way around the proof, no changed answer found. It took checks out of the two
+`bounds.rs` one at a time; five went unnoticed, mostly because buffers are made from the lengths the proof asks for and then compared with them, so a wrong length certified itself. Done about it:
+
+- Its four tests are in: the lengths against numbers written out by hand (both kernels), a row of overcalls to its end, the bound on a deal's log entries against every draw of the walk. Each of the five mistakes, planted again, now
+  fails a test.
+- A `Fits` has a private field, so that really only the proof can make one.
+- FGS's start-up check refuses a device whose guard words were overwritten for good; before, the next solve tried it again.
+
+Run again after it: theta-preflop's unit tests with the CubeCL kernels on software Vulkan 187 passed, theta-runtime 72, the API's Monte Carlo 11 and FGS 3; type-checks of both crates for both Mac targets. The kernels
+themselves did not change. **The two code changes still need a second reader.**

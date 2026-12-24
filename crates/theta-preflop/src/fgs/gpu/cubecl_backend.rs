@@ -1029,6 +1029,7 @@ impl CubeclBackend {
             size,
             searches,
             hands: lanes,
+            ..
         } = go;
         let cube = CubeDim::new_1d(64);
         for (k, r) in rounds.iter().enumerate() {
