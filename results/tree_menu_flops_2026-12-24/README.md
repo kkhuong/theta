@@ -42,7 +42,18 @@ BTN's error is the negative.
 3. **The stop only matters once the tree is fixed.** For A0 the 2 % stop adds 0.1-0.2 points; for A it adds 0.3-0.4, for C33 0.4-0.6. C33 at today's stop is still -0.57 / 0.61 at 25bb.
 4. **Monotone flops were not the problem.** Today's tree is low on every flop at 25bb, least on monotone and connected ones.
 5. **In 3-bet pots A0 is as good as the bigger trees** (mean size of the error 0.37 % at 60bb and 0.29 % at 100bb; the others 0.20-0.34 %).
-6. **Does the strategy suffer too, or only the EV?** Still being solved (nodelocked flop strategies, 12bb Kh7d2c and 25bb Kh7h2h).
+6. **The strategy suffers too, not only the EV.** Each tree's flop strategy was nodelocked into RICH for one player at a time, with the turn and river solved again and the opponent free to exploit it
+   (two flops; % of the pot lost, after taking off what the same test costs RICH's own strategy, 0.1-0.3):
+
+   | flop strategy of | 12bb Kh7d2c, BB / BTN | 25bb Kh7h2h, BB / BTN |
+   |---|---|---|
+   | A0 (today) | 0.73 / 1.14 | 0.40 / 0.57 |
+   | A | 0.04 / 0.38 | 0.06 / 1.12 |
+   | C33 | -0.01 / 0.34 | 0.05 / 0.46 |
+
+   With the flop raise in the tree the BB's flop strategy costs next to nothing; today's costs 0.4-0.7. So at 12bb the EV label is fine but the strategy behind it is not. The BTN numbers are upper bounds: after 100 more
+   iterations RICH was still 0.4-1.7 % from converged there, so the order of the trees for the BTN at 25bb means nothing. Only lines whose bets the small tree has are nodelocked; against other sizes RICH plays freely.
+   (Answering an unseen size with the nearest known one instead costs 3-30 %, `raw/loss_nearest`: that measures the translation, not the strategy.)
 
 ## Single-raised pots by flop type and stack
 
@@ -152,6 +163,7 @@ A0's 2 % stop adds only 0.02-0.08 points there. It is a little low on dry king- 
 - Stack-to-pot ratios between 4.0 and 5.1, and above 7.7 inside the generator's range (up to 15). Other flop raise sizes than 60 %: RICH has only that one too, so the gain from the raise is measured against a reference that shares it.
 - Only BTN against BB, equal stacks, ChipEV. The training data is ICM. No 60bb single-raised pots, no 3-bet pots under 60bb. 100bb 7h7d3h RICH stopped at its 1000-iteration cap at 0.204 %.
 - **Whether better labels give a better net was not tested**, nor whether 4-6x dearer labels beat 4-6x more of today's labels, nor per-hand label errors: everything above is the EV of the whole range.
+- The nodelock test covers two flops, both king-high, none of them paired, and none at 40bb.
 - No GPU was tried.
 
 ## Checks on the method
@@ -159,7 +171,7 @@ A0's 2 % stop adds only 0.02-0.08 points there. It is a little low on dry king- 
 - **First round re-read:** all 122 flop rows are consistent (same ranges, pot, stacks, raises and all-in; only the menu differs), signs and scripts are right. One sentence on its error bounds was wrong and is corrected in its own commit.
 - **16-bit against f32:** Kh7h2c RICH -0.004 %, 7h6h5h RICH +0.001 %, Kh7h2h RICH -0.005 % of the pot. Agree well within the noise, so RICH ran in 16-bit; its accuracy is 0.10 % at 12 and 25bb, 0.15 % at 40 and 100bb.
 - **Faster CPU engine** (`theta-cpu-speed-1223`): same EVs, exploitability and iteration counts as this branch on A and C (Kh7h2h 25bb, f32 and 16-bit); about 1.45x as fast. **All new rows and times here are from that engine**, which is not merged on this branch; its comparison rows were not kept.
-- **Nodelock test:** RICH's own strategy nodelocked into RICH loses 0.000003-0.000004 % of the pot (Kh7h2h, 60bb 3-bet pot).
+- **Nodelock test:** RICH's own strategy nodelocked into RICH loses 0.000003-0.000004 % of the pot (Kh7h2h, 60bb 3-bet pot). In the flop-only test RICH is solved on for 100 iterations, and its own strategy then costs 0.09-0.33 %: the noise of that test.
 - **Rented machines:** two CPU pods, $1.45 + $1.43 = **$2.89** of the $5 (Runpod billing); both terminated, files checksummed (`raw/pod2/SHA256SUMS`), rows in `../gpu_cloud/ledger.tsv`.
 
 ## Review
