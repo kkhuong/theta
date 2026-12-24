@@ -2244,7 +2244,7 @@ mod tests {
     /// The device keeps suit twins equal itself. In compensated f32, so that it runs on software Vulkan too: whether twins
     /// get the same bits does not depend on how the terminals sum.
     #[test]
-    fn gpu3_cubecl_ties_suit_twins_on_the_device() {
+    fn gpu3_cubecl_suit_twins_are_tied_on_the_device() {
         for (rt, c) in test_clients() {
             let g = turn_iso().game(false);
             let mut s = GpuMultiwayCubecl::with_options(c, &g, false).unwrap();

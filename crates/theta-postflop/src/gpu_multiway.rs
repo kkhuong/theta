@@ -581,7 +581,7 @@ mod tests {
 
     /// The device keeps suit twins equal itself (`check_device_twins`), read before the write-back ties them.
     #[test]
-    fn gpu3_ties_suit_twins_on_the_device() {
+    fn gpu3_suit_twins_are_tied_on_the_device() {
         use crate::gpu_multiway_check as c;
         if !GpuMultiway::available() {
             eprintln!("no Metal device: skipped");

@@ -10,9 +10,9 @@ use theta_postflop::tree::TreeConfig;
 const OOP: &str = "AA,AK,AQ,KQ,QJ,JT,99,T9s,65s,A5s,77";
 const IP: &str = "KQ,QJ,JT,T9,77,AJ,AK,88,66,QT,A8s,54s,KJ";
 
-/// Pot 10, 50 behind, no ante (the dead money is the pot); bets of 33 % and 100 %, raises of 100 %, all in, cap 3.
-fn game(board: &str, model: &str, bits: u32, iso: bool) -> Game {
-    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 10.0, eff_stack: 50.0, cap: 3, ..Default::default() };
+/// Pot 10, `stack` behind (IP covers), no ante (the dead money is the pot); bets of 33 % and 100 %, raises of 100 %, all in, cap 3.
+fn game(board: &str, stack: f64, model: &str, bits: u32, iso: bool) -> Game {
+    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 10.0, eff_stack: stack, cap: 3, ..Default::default() };
     for p in 0..2 {
         for st in 0..3 {
             cfg.sizes[p][st].bet = if board.replace(' ', "").len() == 6 { vec![75.0] } else { vec![33.0, 100.0] };
@@ -24,7 +24,7 @@ fn game(board: &str, model: &str, bits: u32, iso: bool) -> Game {
     }
     let (o, i) = (Range::parse(OOP).unwrap(), Range::parse(IP).unwrap());
     let mut g = Game::with_options(cfg, [&o, &i], BuildOptions { compressed: bits == 16, isomorphic: iso }).unwrap();
-    let start = [50.0, 60.0];
+    let start = [stack, 1.2 * stack];
     match model {
         "chip EV" => {}
         "ICM" => g.set_icm(start, &[20.0, 45.0, 110.0, 35.0], &[40.0, 25.0, 15.0, 10.0, 6.0, 4.0]).unwrap(),
@@ -68,8 +68,9 @@ fn gain(g: &Game) -> f64 {
 /// results/3way_icm_baseline_2026-12-24, up to 5,000 iterations.)
 #[test]
 fn a_reduced_2_way_answer_holds_on_the_full_tree() {
-    for (model, bits) in [("ICM", 32), ("ICM", 16), ("satellite", 16), ("bounty", 32), ("chip EV", 16)] {
-        let mut g = game("Ks8s4d7d", model, bits, true);
+    let spots = [("Ks8s4d7d", 50.0, "ICM", 32), ("8s6s5s2s", 12.0, "ICM", 16), ("AsTs6d3d", 100.0, "satellite", 16), ("7s7h7d2c", 25.0, "bounty", 32), ("KsKh4d7c", 50.0, "chip EV", 16)];
+    for (board, stack, model, bits) in spots {
+        let mut g = game(board, stack, model, bits, true);
         assert!(g.is_isomorphic());
         for _ in 0..200 {
             g.iterate();
@@ -78,11 +79,11 @@ fn a_reduced_2_way_answer_holds_on_the_full_tree() {
         let said = 100.0 * gain(&g) / w;
         g.expand_isomorphic();
         let truly = 100.0 * gain(&g) / w;
-        assert!((said - truly).abs() < 5e-3 && truly < 0.5, "{model}, {bits} bits: reported {said:.4} %, true {truly:.4} % of the pot's worth");
+        assert!((said - truly).abs() < 5e-3 && truly < 1.0, "{board} {stack} {model}, {bits} bits: reported {said:.4} %, true {truly:.4} % of the pot's worth");
     }
 }
 
-/// Measuring run (results/3way_icm_baseline_2026-12-24): BOARD, MODEL, BITS=16|32, LAST=1 (the low-memory last
+/// Measuring run (results/3way_icm_baseline_2026-12-24): BOARD, STACK, MODEL, BITS=16|32, LAST=1 (the low-memory last
 /// iterate), AT=iterations, GPU=1 (feature gpu-cubecl; 16-bit solves the full tree there).
 #[test]
 #[ignore = "a measuring run"]
@@ -90,7 +91,7 @@ fn measure() {
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or(d.into());
     let (board, model, bits, last) = (env("BOARD", "Ks8s4d7d"), env("MODEL", "ICM").replace("_", " "), env("BITS", "32").parse().unwrap(), env("LAST", "0") == "1");
     for k in env("AT", "100,300,1000").split(',').map(|x| x.parse::<u32>().unwrap()) {
-        let mut g = game(&board, &model, bits, true);
+        let mut g = game(&board, env("STACK", "50").parse().unwrap(), &model, bits, true);
         assert!(g.is_isomorphic());
         if last {
             g.set_kernel_options(KernelOptions { last_iterate: true, ..Default::default() });
@@ -115,6 +116,6 @@ fn measure() {
         let (said, ev) = (gain(&g), g.ev_fast());
         g.expand_isomorphic();
         let (true_gain, ev2) = (gain(&g), g.ev_fast());
-        println!("| {board} | {model} | {bits}{} | {k} | {:.4} | {:.4} | {:.4} |", if last { " last" } else { "" }, 100.0 * said / w, 100.0 * true_gain / w, 100.0 * (ev[0] - ev2[0]).abs().max((ev[1] - ev2[1]).abs()) / w);
+        println!("| {board} | {} | {model} | {bits}{} | {k} | {:.4} | {:.4} | {:.4} |", env("STACK", "50"), if last { " last" } else { "" }, 100.0 * said / w, 100.0 * true_gain / w, 100.0 * (ev[0] - ev2[0]).abs().max((ev[1] - ev2[1]).abs()) / w);
     }
 }

@@ -1,6 +1,6 @@
 //! 3-way answers solved with suits reduced (the default) hold on the real, full tree: the true gain, suit twins, the EVs
 //! reported, for chip EV and every tournament model, f32 and 16-bit storage. Until 2026-12-24 tournament solves from the
-//! flop or turn ended 5 to 14 % of the pot's worth from equilibrium and reported about 1 %
+//! flop or turn ended up to 40 % of the pot's worth from equilibrium and reported a fraction of it
 //! (results/3way_icm_baseline_2026-12-24: whole equities in f32 set suit twins apart, and nothing kept them together).
 //! No ante in any spot: the dead money is the pot.
 
@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use theta_api::postflop::multiway::{parse, report, solve};
 use theta_postflop::multiway::payoff::code_of;
 use theta_postflop::multiway::save::{install_file, save_file, Options, Precision};
+use theta_postflop::multiway::solver::Game;
 use theta_postflop::multiway::tree::EndKey;
 
 /// `iters` iterations of the reduced tree: suit twins play exactly alike, so the gain it reports is the true one, and
@@ -251,8 +252,21 @@ fn saves_keep_suit_twins_equal() {
     }
 }
 
+#[cfg(feature = "gpu-cubecl")]
+fn on_the_gpu(g: &mut Game, iterations: u32) {
+    let (client, _) = theta_postflop::gpu_cubecl::device().unwrap();
+    let mut s = theta_postflop::gpu_multiway_cubecl::GpuMultiwayCubecl::with_options(client, g, false).unwrap();
+    s.iterate(iterations - g.iterations).unwrap();
+    s.write_back(g).unwrap();
+}
+#[cfg(not(feature = "gpu-cubecl"))]
+fn on_the_gpu(_: &mut Game, _: u32) {
+    panic!("GPU=1 needs the feature gpu-cubecl");
+}
+
 /// Measuring run (results/3way_icm_baseline_2026-12-24): BOARD, MODEL (part of its name), BITS=16, AT=100,300 iterations;
-/// STACKS=50,35,60; WHOLE=1: whole equities in f32, as before the fix; FULL=1: the full tree solved.
+/// STACKS=50,35,60; WHOLE=1: whole equities in f32, as before the fix; FULL=1: the full tree solved;
+/// GPU=1 (feature gpu-cubecl): on the 3-way GPU kernel, in compensated f32 so that software Vulkan runs it too.
 #[test]
 #[ignore = "a measuring run"]
 fn measure() {
@@ -270,6 +284,9 @@ fn measure() {
     let mut secs = 0.0;
     for k in env("AT", "100,300").split(',').map(|x| x.parse::<u32>().unwrap()) {
         let t0 = std::time::Instant::now();
+        if env("GPU", "0") == "1" {
+            on_the_gpu(&mut g, k);
+        }
         while g.iterations < k {
             g.iterate()
         }
