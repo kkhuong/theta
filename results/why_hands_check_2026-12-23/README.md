@@ -206,7 +206,8 @@ My Hands needed more than 120 s on four busy cores, so that wait is longer now.
 **`theta-why-fold-words`** is this branch merged with `theta-cloud-study-ui-1223` (e99572525), plus the follow-up. Its words were right, but as
 column headings they ran into each other at every width, and at 1180 px the table's numbers did not fit either. Each hand class now stands
 over its numbers, with short headings ("Fav. gains", "Dog loses"; the full words in the tooltips). Seen on a solved turn (Ks9s4d2c, pot 20, 60
-behind, no further ante, BTN facing b75) at 390, 1180 and 1440 px: nothing overflows. Its own test results are on that branch.
+behind, no further ante, BTN facing b75) at 390, 1180 and 1440 px: nothing overflows. On this merge theta-server's 66 tests pass (the
+SIGINT one only when not started from a shell's background job, where that signal is ignored), and so does `pre-ci.sh`.
 
 Run on the final code (Linux, CPU): theta-study, theta-server (`why_model`, `http`, lib), theta-postflop (lib, `why_brute`), theta-api (lib, `exploit`,
 `my_hands`, `golden_api`) and `golden_cli`: 403 tests, none failed. GPU builds, macOS, Windows and public CI were not run. The Metal check above is still owed.
