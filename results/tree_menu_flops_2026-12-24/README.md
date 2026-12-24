@@ -50,3 +50,6 @@ worst flop, other positions or ranges, or what happens at real 25bb ranges.
   9h8d6c, Kh7h2h.
 - 100bb (5.5bb pot, 97.5bb behind; the study's 100bb ranges): AhTh4c, 7h7d3h, 8h4h2c, Kh7h2h, as far as the money goes.
 - At these depths there are too few flops for the pass rule: they show the direction only.
+
+**Candidate chosen after seeing data** (04:58 UTC, from the sizes tried on Kh7h2h 25bb and Qh8h5h 40bb, both monotone): **D** = C plus a river b33 (flop b33, turn b75, river
+b33 b75), run on every flop; and flop b33, turn b75, river b33 alone as the version of the same cost as C.

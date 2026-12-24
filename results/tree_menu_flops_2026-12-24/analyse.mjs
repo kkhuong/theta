@@ -4,7 +4,7 @@ const here = new URL("./", import.meta.url).pathname, old = here + "../tree_menu
 const by = {}; // spot -> tree -> row (f32 wins over 16-bit, else the more accurate)
 const all = [];
 const load = (dir, from, keep) => { for (const f of fs.readdirSync(dir).filter(f => /^flop_.*\.jsonl$/.test(f) && keep(f))) for (const l of fs.readFileSync(dir + f, "utf8").split("\n").filter(Boolean)) {
-  const r = JSON.parse(l); r.from = from; all.push(r); const t = (by[r.spot] ??= {}), o = t[r.tree];
+  const r = JSON.parse(l); r.from = from; r.tree = { "x:33/75/33+75": "D", "x:33/75/33": "C33" }[r.tree] ?? r.tree; all.push(r); const t = (by[r.spot] ??= {}), o = t[r.tree];
   if (!o || (o.compressed_16bit && !r.compressed_16bit) || (o.compressed_16bit === r.compressed_16bit && r.exploitability_pct < o.exploitability_pct)) t[r.tree] = r; } };
 for (const d of ["raw/", "raw/pod1/", "raw/pod2/", "raw/16bit/", "raw/small/"]) if (fs.existsSync(here + d)) load(here + d, d, () => true);
 load(old, "first", f => /srp(25|40)_(7h6h5h|Kh7h2h|Ah8h3h|Qh8h5h)/.test(f));
