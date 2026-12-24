@@ -849,13 +849,6 @@ pub fn solve_schema() -> Value {
     })
 }
 
-/// A player's range as the engine has it (1326 weights, theta's combo order), before the tree is built.
-fn live_range(e: &mut Engine, who: &str) -> Result<Vec<f32>, String> {
-    let text = e.cmd(&format!("show_range {who}"))?;
-    let w: Vec<f32> = text.split_whitespace().filter_map(|x| x.parse().ok()).collect();
-    if w.len() == NUM_COMBOS { Ok(w) } else { Err(format!("the {who} range: {} weights", w.len())) }
-}
-
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
 fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     // Pio's walks run on UPI's threads; theta's kernel on its own pool (engine.rs), each with the
@@ -1067,13 +1060,14 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             if compact { format!("; compact levers {levers_reason}") } else { String::new() }
         ));
     }
-    // Folds too narrow for the cheap bunching method: `bunching::narrow` says so, and decides what to solve with instead (today: a warning).
-    let narrow = match bunching {
-        Some(b) => bunching::narrow(b, &a.board, &[live_range(&mut e, "OOP")?, live_range(&mut e, "IP")?])?,
-        None => None,
-    };
-    if let Some(instead) = narrow.as_ref().zip(bunching).and_then(|(n, b)| n.instead(b)) {
-        return build_and_solve(&SolveArgs { bunching: Some(instead), ..a.clone() }, handle_hint);
+    // Folds too narrow for the cheap bunching method: `bunching::narrow` says so, and decides what to solve with instead.
+    let narrow = bunching.map(|b| bunching::narrow_of(b, &a.board, &mut e)).transpose()?.flatten();
+    if let Some((n, instead)) = narrow.as_ref().zip(bunching).and_then(|(n, b)| Some((n, n.instead(b)?))) {
+        // Where exact cannot run (its weights over the memory limit, say) the cheap method does, with the warning.
+        if let Ok((spot, mut info)) = build_and_solve(&SolveArgs { bunching: Some(instead), ..a.clone() }, handle_hint) {
+            info["run"]["bunching"]["why_exact"] = json!(n.why_exact());
+            return Ok((spot, info));
+        }
     }
     let mut kernel = kernel_options(a, compact)?;
     if compact_avg {
@@ -1190,14 +1184,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         set_payoffs(&mut e, p)?;
     }
     if let Some(b) = bunching {
-        let (tables, mut info) = bunching::build(b, &a.board, false)?;
-        e.set_bunching(&tables)?;
-        if let (Some(i), Some(m)) = (info.as_object_mut(), estimate["bunching"].as_object()) {
-            for (k, v) in m {
-                i.entry(k.clone()).or_insert(v.clone());
-            }
-        }
-        estimate["bunching"] = info;
+        bunching::set(b, &a.board, &mut e, &mut estimate["bunching"])?;
     }
     if compact_avg {
         e.enable_compact_sums()?;
@@ -1939,12 +1926,7 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     if let Some(st) = est["storage"].as_str().filter(|st| *st != "f32") {
         text.push_str(&format!("\nstorage {st}: {}", est["storage_reason"].as_str().unwrap_or("")));
     }
-    if let Some(line) = bunching::used_text(&info["run"]["bunching"]) {
-        text.push_str(&format!("\n{line}"));
-    }
-    if let Some(w) = info["run"]["bunching"]["warning"].as_str() {
-        text.push_str(&format!("\nwarning: {w}"));
-    }
+    text.push_str(&bunching::run_text(&info["run"]["bunching"]));
     if let Some(line) = crate::spike_guard::run_text(&info["run"]) {
         text.push_str(&format!("\n{line}"));
     }

@@ -84,7 +84,7 @@ fn main() {
                         }
                     }
                     let text: String = board.iter().map(|&c| card_str(c)).collect();
-                    let mut show = |folds: &str, t: &Bunching| {
+                    let show = |folds: &str, t: &Bunching| {
                         for n in [3, 5] {
                             let hands = |r: &[f64]| -> Vec<((Card, Card), f32)> { (0..52u8).flat_map(|x| (0..x).map(move |y| (x, y))).map(|(x, y)| ((x, y), r[combo_index(x, y)] as f32)).filter(|h| h.1 > 0.0).collect() };
                             let share = misdealt_share(t, &board[..n], &[&hands(&a), &hands(&b)]);

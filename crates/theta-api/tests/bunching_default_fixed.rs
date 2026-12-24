@@ -400,6 +400,24 @@ fn narrow_folds_are_warned_of() {
     warned(&cheap.json, &cheap.json["run"]["bunching"]);
     assert!(cheap.text.contains("cheap bunching method can be off"), "{}", cheap.text);
     let exact = call("postflop_solve", spot("exact"));
+    // Without a word on the method Theta takes exact by itself on rivers and turns and says why; on a flop it warns.
+    let unsaid = |board: &str| {
+        let mut a = spot("");
+        a["bunching"].as_object_mut().unwrap().remove("method");
+        (a["board"], a["bets"]) = (json!(board), json!({"flop": {"bet": "a"}, "turn": {"bet": "a"}, "river": {"bet": "75", "raise": "a"}}));
+        a
+    };
+    let own = theta_api::call("postflop_solve", &unsaid("Kh7d2c5s9h")).unwrap();
+    assert_eq!((&own.json["run"]["bunching"]["method"], &own.json["game_value"]), (&json!("exact"), &exact["game_value"]));
+    assert!(own.json["run"]["bunching"]["why_exact"].as_str().unwrap().contains("exact by itself") && own.text.contains("exact by itself") && own.json.get("warnings").is_none());
+    assert_eq!(call("postflop_solve", unsaid("Kh7d2c5s"))["run"]["bunching"]["method"], "exact");
+    let flop = call("postflop_solve", unsaid("Kh7d2c"));
+    assert_eq!(flop["run"]["bunching"]["method"], "marginal");
+    assert!(flop["run"]["bunching"]["warning"].as_str().unwrap().contains("slow from a flop"));
+    // Opened again and solved again: still Theta's choice, still exact.
+    let again = theta_study::inputs::resolve("postflop_solve", &unsaid("Kh7d2c5s9h")).unwrap();
+    assert_eq!((&again["bunching"]["by_default"], &again["bunching"]["method"]), (&json!(true), &json!("marginal")));
+    assert_eq!(call("postflop_solve", again)["run"]["bunching"]["method"], "exact");
     assert!(exact["run"]["bunching"].get("warning").is_none() && exact.get("warnings").is_none());
     let ev = |r: &Value| r["game_value"]["oop"].as_f64().unwrap();
     assert!((ev(&cheap.json) - ev(&exact)).abs() > 5.0, "{} {}", ev(&cheap.json), ev(&exact));
@@ -417,7 +435,9 @@ fn narrow_folds_are_warned_of() {
             "players": (["SB", "BB", "BTN"].iter().zip(ranges).map(|(s, r)| json!({"name": s, "stack": 1800, "range": r})).collect::<Vec<_>>())}))["bunching"].clone()
     };
     let b = three(["AK,88", "KQ,66", "JJ,TT"], json!({"folded": [{"seat": "CO", "range": "KK"}]}));
-    assert!(b["warning"].as_str().unwrap().contains("no exact method"), "{b}");
+    assert!(b["warning"].as_str().unwrap().contains("no exact method") && b.get("note").is_none(), "{b}");
+    let b = three(["AK,88", "KQ,66", "JJ,TT"], json!({"folded": [{"seat": "CO", "range": "KK"}], "method": "exact"}));
+    assert!(b["method"] == "marginal" && b["note"].as_str().unwrap().contains("asked for exact"), "{b}");
     let wide = "22-JJ,A2s-AJs,K5s+,Q7s+,J8s+,T8s+,97s+,87s,76s,65s,A8o-AQo,KTo+,QTo+,JTo";
     let b = three([wide, wide, "22+,A2s+,K9s+,Q9s+,J9s+,T9s,98s,87s,ATo+,KJo+,QJo"], json!({"default": "8max", "in_pot": ["SB", "BB", "BTN"], "depth_bb": 20}));
     assert!(b["misdealt_share"].as_f64().unwrap() > 0.0 && b.get("warning").is_none(), "{b}");

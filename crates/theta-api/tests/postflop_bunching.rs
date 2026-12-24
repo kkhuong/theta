@@ -320,7 +320,11 @@ fn the_resolved_arguments_name_the_method() {
         }
         b
     };
-    assert_eq!(r(of(None)), r(of(Some("marginal"))));
+    // The program's choice says so (narrow folds may turn it into exact), a named method does not.
+    let mut chosen = r(of(Some("marginal")));
+    assert_eq!(chosen.get("by_default"), None);
+    chosen["by_default"] = json!(true);
+    assert_eq!(r(of(None)), chosen);
     assert_ne!(r(of(None)), r(of(Some("separable"))));
     assert_eq!(r(of(Some("none"))), json!("none"));
     // A calling program's own default gives way to HRC mode (cargo test's).

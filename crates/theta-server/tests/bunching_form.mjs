@@ -60,6 +60,7 @@ eq('a fresh form knows', [P.asksFolds(P.freshForm()), P.foldsText(P.freshForm())
 const backForm = (bunching, seats) => P.spotForm(null, P.solveSpotFields({ board: 'Kh7d2c', pot: 550, stack: 1800, oop_range: 'AA', ip_range: 'KK', bets: {}, cap: 2, bunching, seats }, 100).fields);
 const back = (bunching, seats) => P.bunchingArg(backForm(bunching, seats));
 eq('back: marginal', back({ ...folds, method: 'marginal' }), { ...folds, method: 'marginal', by_default: true });
+eq('back: exact by the server itself is On', back({ ...folds, method: 'exact', by_default: true }), { ...folds, method: 'marginal', by_default: true });
 eq('back: separable', back({ ...folds, method: 'separable' }), { ...folds, method: 'separable' });
 eq('back: off', back('none'), 'none');
 eq('back: nobody folded', back('nobody folded'), 'nobody folded');

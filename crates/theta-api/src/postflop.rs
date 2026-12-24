@@ -218,6 +218,10 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
             if let Some(n) = crate::postflop_bunching::narrow(&b, &board, &multiway::ranges(&a)?)? {
                 n.report(&mut info);
             }
+            // (The owner, 2026-12-24: keep the cheap method for three players and say so.)
+            if let Some(m) = b["method"].as_str().filter(|m| *m != "marginal") {
+                info["note"] = json!(format!("asked for {m}: three and more players are always solved with the marginal method"));
+            }
             let k = tables.folded();
             let setup = move |g: &mut theta_postflop::multiway::Game| -> Result<(), String> {
                 g.set_bunching(k, &|m| tables.rho_mask(m));

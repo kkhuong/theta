@@ -47,7 +47,7 @@ const round = (x) => Math.round(x * 1e4) / 1e4;
 
 /** The bunching settings: value, label, tooltip. */
 export const BUNCHING = [
-  ['auto', 'On (fast)', 'Marginal: each hand is weighted by how likely the folded players hold none of its cards. 1.1 to 2 times the time, CPU and GPU'],
+  ['auto', 'On (fast)', 'Marginal: each hand is weighted by how likely the folded players hold none of its cards. 1.1 to 2 times the time. Where the folded players hold cards both players need, turns and rivers solve exactly by themselves'],
   ['none', 'Off', 'The folded players\' cards are random'],
   ['separable', 'More exact', 'Separable: also the card pairs between the two hands. About 5x the time, CPU only'],
   ['exact', 'Exact', 'A weight for every pair of hands. Much slower the earlier the street'],
@@ -199,7 +199,7 @@ export function bunchingArg(f) {
   if (count && count !== 'exact' && !(Number.isInteger(Number(count)) && Number(count) >= 1000)) throw Object.assign(new Error('Bunching: 1,000 deals or more, or blank.'), { arg: 'bunching.counting' });
   const how = { ...(count ? { counting: count === 'exact' ? 'exact' : { samples: Number(count) } } : {}), ...(f.bunching && f.bunching !== 'auto' ? { method: f.bunching } : {}) };
   // Without folds a method alone is an error on the server: nothing is sent, and the answer says what is missing.
-  if (!f.folded) return Object.keys(how).length && seatsArg(f) ? { method: 'marginal', ...how } : undefined;
+  if (!f.folded) return Object.keys(how).length && seatsArg(f) ? { method: 'marginal', ...(how.method ? {} : { by_default: true }), ...how } : undefined;
   if (f.folded === NOBODY || f.folded.method === 'none') return f.folded;
   return { ...f.folded, method: 'marginal', ...(how.method ? {} : { by_default: true }), ...how };
 }
@@ -224,8 +224,9 @@ export function bunchingFields(b, seats) {
   if (b === 'none' || (b?.method === 'none' && !b.reason)) return { ...s, bunching: 'none' };
   if (b === NOBODY) return seats ? { ...s, bunching: 'auto' } : { bunching: 'auto', folded: NOBODY, lineFolded: NOBODY };
   if (!b || typeof b !== 'object') return s;
-  const { method, by_default: _, counting, ...folded } = b;
-  const how = { bunching: !method || method === 'marginal' || method === 'none' ? 'auto' : method, bunchCount: counting === 'exact' ? 'exact' : counting?.samples ? String(counting.samples) : '' };
+  const { method, by_default: own, counting, ...folded } = b;
+  // (Exact by the server's own choice, for narrow folds, is still the form's On.)
+  const how = { bunching: !method || method === 'marginal' || method === 'none' || (own && method === 'exact') ? 'auto' : method, bunchCount: counting === 'exact' ? 'exact' : counting?.samples ? String(counting.samples) : '' };
   // The charts by the seats: worked out again from them, so that a changed position or pot counts.
   if (seats && (b.read_from?.source === 'seats' || method === 'none')) return { ...s, ...how };
   if (method === 'none') return { ...s, ...how, folded: b, lineFolded: b };
@@ -243,7 +244,7 @@ export function bunchingLabel(r) {
   const name = { marginal: 'Bunching', separable: 'Bunching, more exact', exact: 'Bunching, exact' }[b.method] || 'Bunching';
   // Folds too narrow for the cheap method (the server's measure): its own words, shown and not only in the tooltip.
   const warning = b.warning || null;
-  return { label: warning ? `${name}, unsure` : name, ...(warning ? { warning } : {}), tip: [warning, seats.length ? `Folded ${seats.join(' ')}` : null, b.left_out?.length ? `Random cards ${b.left_out.join(' ')}` : null, b.default || b.source === 'default' ? `8-max charts, ${b.depth_bb}bb` : b.line || b.read_from?.line || null].filter(Boolean).join('\n') };
+  return { label: warning ? `${name}, unsure` : name, ...(warning ? { warning } : {}), tip: [warning || b.why_exact, seats.length ? `Folded ${seats.join(' ')}` : null, b.left_out?.length ? `Random cards ${b.left_out.join(' ')}` : null, b.default || b.source === 'default' ? `8-max charts, ${b.depth_bb}bb` : b.line || b.read_from?.line || null].filter(Boolean).join('\n') };
 }
 
 /** The form after a spot came in: `spot` holds form fields (null: not given); `form` is the form before it. */
