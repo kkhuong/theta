@@ -1989,7 +1989,7 @@ pub struct DeviceInfo {
     pub name: String,
     /// A software GPU (Mesa lavapipe / llvmpipe, Microsoft WARP): never faster than the CPU it runs on.
     pub software: bool,
-    /// Its buffers take the host's memory (a software or an integrated GPU), so the copies a run makes count there.
+    /// Its buffers take the host's memory (a software or an integrated GPU, a Mac's), so the copies a run makes count there.
     pub host_memory: bool,
     /// Why the preferred runtime was not used (CUDA built but its driver did not start): a loud note, never silent.
     pub fallback: Option<String>,
@@ -2104,7 +2104,8 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                     // By name, and (wgpu) by the adapter's own kind: a CPU adapter is software whatever its name.
                     let software = ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| lower.contains(s))
                         || (r == "wgpu" && WGPU_SOFTWARE.load(std::sync::atomic::Ordering::Relaxed));
-                    let host_memory = software || (r == "wgpu" && WGPU_INTEGRATED.load(std::sync::atomic::Ordering::Relaxed));
+                    // (CubeCL's own Metal runtime copies the rows within a Mac's one memory.)
+                    let host_memory = software || r == "metal" || (r == "wgpu" && WGPU_INTEGRATED.load(std::sync::atomic::Ordering::Relaxed));
                     let fallback = (!failed.is_empty()).then(|| failed.join("; "));
                     if let Some(f) = &fallback {
                         eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");

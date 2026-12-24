@@ -294,6 +294,12 @@ impl Engine {
         *self.pool.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
+    /// Whether a solve's threads are still kept ([`Engine::release_pool`]).
+    #[cfg(test)]
+    pub fn holds_threads(&self) -> bool {
+        self.pool.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
     /// `n` iterations of theta's fast DCFR kernel on `threads` threads (0: theta's thread setting,
     /// [`theta_preflop::resources::threads`]).
     pub fn fast_iterate(&self, n: u64, threads: usize) -> Result<(), String> {

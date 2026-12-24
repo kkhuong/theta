@@ -91,7 +91,12 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     let first_street = spot.board.len() / 2;
     let keep = |path: &str| user_locks.iter().any(|l| l == path);
-    let info = spot.engine.with_game_on(spot.threads, |g| lock_model(g, p, &profile, aggressor, streets.as_deref(), first_street, &keep))??;
+    let info = spot.engine.with_game_on(spot.threads, |g| lock_model(g, p, &profile, aggressor, streets.as_deref(), first_street, &keep));
+    // No solve follows that would let the threads go: an open spot keeps none between calls.
+    if max_iterations == 0 || !matches!(info, Ok(Ok(_))) {
+        spot.engine.release_pool();
+    }
+    let info = info??;
     let who = if p == 0 { "OOP" } else { "IP" };
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
@@ -190,6 +195,22 @@ pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A model put on a spot, solved against (a second solve, or one walk) or not at all: the spot keeps no threads after.
+    #[test]
+    fn a_model_leaves_no_threads_on_the_spot() {
+        let h = "t-model-threads";
+        crate::spots::solve(&json!({"handle": h, "board": "Ks9d5c2h2d", "pot": 20, "stack": 40, "oop_range": "AA-22,AK,KQ,QJ,JT", "ip_range": "AA-22,AK,KQ,QJ,T9",
+            "bets": {"river": {"bet": "50", "raise": "100"}}, "cap": 2, "accuracy": 1, "max_iterations": 50, "threads": 2}))
+        .unwrap();
+        let free = json!({"postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6}}});
+        let fixed = json!({"postflop": {"any": {"stab": 0.6, "cbet": 0.6, "lead": 0.6, "fold_to_bet": 0.4, "raise_vs_bet": 0.1, "fold_to_raise": 0.5, "reraise": 0.1}}});
+        for (model, max) in [(&free, 0), (&fixed, 0), (&free, 20), (&fixed, 20)] {
+            run(&json!({"handle": h, "model": model, "player": "ip", "max_iterations": max})).unwrap();
+            assert!(!get(h).unwrap().lock().unwrap().engine.holds_threads(), "max_iterations {max}, {model}");
+        }
+        crate::spots::close(&json!({"handle": h})).unwrap();
+    }
 
     /// The play as model of a river spot by a model without raise numbers (decisions facing a raise stay free): the
     /// re-solve restarts the hero cold; stopped short (2 iterations, as a cancel leaves it) the run says the hero's
