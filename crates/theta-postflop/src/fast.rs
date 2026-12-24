@@ -453,6 +453,19 @@ fn action_down_into(a: &crate::tree::ActionNode, n: usize, base: &[f32], mut unp
     }
 }
 
+/// The value of a traverser's decision: the strategy-weighted sum of the action rows.
+fn played_value(cfv: &[f32], strat: &[f32], out: &mut [f32]) {
+    let n = out.len();
+    for ((o, &c), &s) in out.iter_mut().zip(&cfv[..n]).zip(&strat[..n]) {
+        *o = c * s;
+    }
+    for (crow, srow) in cfv[n..].chunks_exact(n).zip(strat[n..].chunks_exact(n)) {
+        for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
+            *o += c * s;
+        }
+    }
+}
+
 /// The sum of the action rows `cfv` into `out` (the opponent's decision).
 fn sum_rows(cfv: &[f32], out: &mut [f32]) {
     let nt = out.len();
@@ -491,15 +504,7 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
                 }
             }
         }
-        // Node value: strategy-weighted sum of the action values.
-        for ((o, &c), &s) in out.iter_mut().zip(&cfv[..n]).zip(&strat[..n]) {
-            *o = c * s;
-        }
-        for (crow, srow) in cfv[n..].chunks_exact(n).zip(strat[n..].chunks_exact(n)) {
-            for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
-                *o += c * s;
-            }
-        }
+        played_value(cfv, strat, out);
         // A locked node keeps the regret-match it had. Children still see that
         // strategy, and the opponent's reach still flows through it.
         if !a.locked {

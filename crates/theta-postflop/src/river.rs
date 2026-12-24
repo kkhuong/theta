@@ -1,4 +1,4 @@
-//! `walk` over a river subtree in three phases, so its terminals are valued several at a time (`lanes.rs`):
+//! `walk` (and `variants::walk_k`, `br_walk`) over a river subtree in three phases, so its terminals are valued several at a time (`lanes.rs`):
 //!
 //! 1. **down**: every decision's strategy and reaches, depth-first, into one scratch block; each terminal the
 //!    opponent reaches becomes a job (its reach row, its payoff, where its values go);
@@ -15,7 +15,8 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use super::{action_down_into, action_up, br_own, br_reach, fold_call, fold_into, lanes, no_reach, showdown_into, sum_rows, walk_nodes, Buf, Discount, Pay, Tables};
+use super::variants::{self, update_k, walk_k_nodes};
+use super::{action_down_into, action_up, br_own, br_reach, fold_call, fold_into, lanes, no_reach, played_value, showdown_into, sum_rows, walk_nodes, Buf, Discount, Pay, Tables};
 use crate::simd::v;
 use crate::tree::{Node, Showdown};
 
@@ -87,16 +88,36 @@ fn take(v: &mut Vec<f32>, at: &mut usize, len: usize) -> usize {
     s
 }
 
+/// The update a walk makes at the traverser's decisions.
+#[derive(Clone, Copy)]
+enum Rule<'a> {
+    /// `fast::walk`'s DCFR.
+    Dcfr(Discount),
+    /// `variants::walk_k`'s step (without predictions or pruning).
+    Step(variants::Ctx<'a>),
+}
+
 #[derive(Clone, Copy)]
 struct Ctx<'a> {
     g: &'a Tables,
     trav: usize,
-    d: Discount,
+    rule: Rule<'a>,
     pay: Pay<'a>,
 }
 
 /// `walk` at a river decision the opponent reaches, without bunching weights.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn walk(g: &Tables, node: &mut Node, trav: usize, reach_t: &[f32], reach_o: &[f32], d: Discount, pay: Pay<'_>, out: &mut [f32]) {
+    phases(Ctx { g, trav, rule: Rule::Dcfr(d), pay }, node, reach_t, reach_o, out)
+}
+
+/// `variants::walk_k` at such a decision, for a step without predictions or pruning.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn walk_k(g: &Tables, node: &mut Node, trav: usize, reach_t: &[f32], reach_o: &[f32], ctx: variants::Ctx<'_>, pay: Pay<'_>, out: &mut [f32]) {
+    phases(Ctx { g, trav, rule: Rule::Step(ctx), pay }, node, reach_t, reach_o, out)
+}
+
+fn phases(c: Ctx<'_>, node: &mut Node, reach_t: &[f32], reach_o: &[f32], out: &mut [f32]) {
     let mut s = Scratch::cleared();
     let (nt, no) = (reach_t.len(), reach_o.len());
     let (mut rows, mut vals, mut dec) = (0, 0, 0);
@@ -105,21 +126,24 @@ pub(super) fn walk(g: &Tables, node: &mut Node, trav: usize, reach_t: &[f32], re
     s.rows[rt..rt + nt].copy_from_slice(reach_t);
     s.rows[ro..ro + no].copy_from_slice(reach_o);
     let root = take(&mut s.vals, &mut vals, nt);
-    let c = Ctx { g, trav, d, pay };
     down(&c, node, &mut s, (&mut rows, &mut vals, &mut dec), rt, ro, root);
-    terminals(g, trav, &mut s);
+    terminals(c.g, c.trav, &mut s);
     up(&c, node, &mut s, &mut 0, root);
     out.copy_from_slice(&s.vals[root..root + nt]);
     SCRATCH.set(Some(s));
 }
 
 fn down(c: &Ctx<'_>, node: &mut Node, s: &mut Scratch, at: (&mut usize, &mut usize, &mut usize), rt: usize, ro: usize, out: usize) {
-    let &Ctx { g, trav, d, pay } = c;
+    let &Ctx { g, trav, rule, pay } = c;
     let (nt, no) = (g.hands[trav].len(), g.hands[1 - trav].len());
     let own = matches!(node, Node::Action(a) if a.player == trav);
     if !own && no_reach(&s.rows[ro..ro + no]) {
         // `walk_nodes` at an unreached node: worth 0, our decisions below still learn (`zero_opponent`).
-        walk_nodes(g, node, trav, &s.rows[rt..rt + nt], &s.rows[ro..ro + no], d, pay, &mut s.vals[out..out + nt]);
+        let (reach_t, reach_o, out) = (&s.rows[rt..rt + nt], &s.rows[ro..ro + no], &mut s.vals[out..out + nt]);
+        match rule {
+            Rule::Dcfr(d) => walk_nodes(g, node, trav, reach_t, reach_o, d, pay, out),
+            Rule::Step(k) => walk_k_nodes(g, node, None, trav, reach_t, reach_o, k, pay, out),
+        }
         s.steps.push(Step::Leaf);
         return;
     }
@@ -148,7 +172,8 @@ fn down(c: &Ctx<'_>, node: &mut Node, s: &mut Scratch, at: (&mut usize, &mut usi
                     let dst = if a.packed.is_some() { Some(&mut s.dec[dc..dc + n_act * n]) } else { None };
                     action_down_into(a, n, &above[rt..rt + n], dst, st, re);
                 }
-                let pair = fold_call(g, &a.children, trav);
+                // `walk_k` values a fold and a showdown apart (other last bits).
+                let pair = if matches!(rule, Rule::Dcfr(_)) { fold_call(g, &a.children, trav) } else { None };
                 s.steps.push(Step::Ours { cfv, strat, dec: dc, pair, reach_o: ro });
                 if let Some(p) = pair {
                     show_pair(s, &a.children, p, trav, pay, ro, cfv, nt);
@@ -258,7 +283,7 @@ fn folds<const K: usize>(g: &Tables, trav: usize, batch: &[Fold], rows: &[f32], 
 }
 
 fn up(c: &Ctx<'_>, node: &mut Node, s: &mut Scratch, step: &mut usize, out: usize) {
-    let &Ctx { g, trav, d, pay } = c;
+    let &Ctx { g, trav, rule, pay } = c;
     let this = s.steps[*step];
     *step += 1;
     let (cfv, pair) = match this {
@@ -280,8 +305,18 @@ fn up(c: &Ctx<'_>, node: &mut Node, s: &mut Scratch, step: &mut usize, out: usiz
         Step::Ours { strat, dec, reach_o, .. } => {
             let (st, re) = s.rows[strat..strat + 2 * len].split_at(len);
             let un = a.packed.is_some().then(|| &mut s.dec[dec..dec + len]);
-            let no = g.hands[1 - trav].len();
-            action_up(g, a, trav, &s.rows[reach_o..reach_o + no], d, pay, (st, un, re), cfv, out)
+            match rule {
+                Rule::Dcfr(d) => {
+                    let no = g.hands[1 - trav].len();
+                    action_up(g, a, trav, &s.rows[reach_o..reach_o + no], d, pay, (st, un, re), cfv, out)
+                }
+                Rule::Step(k) => {
+                    played_value(cfv, st, out);
+                    if !a.locked {
+                        update_k(a, nt, k, (un, re), cfv, out, None, None, None);
+                    }
+                }
+            }
         }
         _ => sum_rows(cfv, out),
     }
@@ -374,6 +409,7 @@ mod tests {
     use super::super::{br_nodes, walk_nodes};
     use super::*;
     use crate::cards::parse_board;
+    use crate::kernel::{CfrVariant, Kernel, KernelOptions};
     use crate::range::Range;
     use crate::tree::TreeConfig;
 
@@ -410,13 +446,14 @@ mod tests {
     }
 
     /// The phases against the node-by-node walks, both players, iteration by iteration: node values, every stored
-    /// regret and sum, best-response and average values. Storages, a rake, a utility, a range
+    /// regret and sum, best-response and average values. DCFR and `walk_k` (DCFR+), both storages, a rake, a utility, a range
     /// locked to never bet (so subtrees go unreached), boards with ties (a board that plays).
     #[test]
     fn river_phases_give_the_recursive_bits() {
         let its = if cfg!(miri) { 2 } else { 25 };
         for (case, board) in ["Kh 7d 2c 5s 9h", "8h 8d 3c 3s Ah", "Ts Js Qs Ks As", "Qh 9h 4h 2h 7c"].into_iter().enumerate() {
-            for compressed in [false, true] {
+            for (compressed, variant) in [(false, None), (true, None), (false, Some(CfrVariant::DcfrPlus)), (true, Some(CfrVariant::DcfrPlus))] {
+                let kernel = Kernel::new(KernelOptions { variant: variant.unwrap_or_default(), ..Default::default() });
                 if compressed && case == 3 {
                     continue; // locks need f32 storage
                 }
@@ -447,8 +484,14 @@ mod tests {
                                 None => super::super::PayKind::Chips(super::super::Rake { fraction: g.rake_fraction, cap: g.rake_cap }, g.rake_folds),
                             };
                             let pay = Pay::new(kind, &g.cfg.board);
-                            let f = if phases { walk } else { walk_nodes };
-                            f(&g.t, &mut g.root, trav, &g.t.weights[trav], &g.t.weights[1 - trav], d, pay, out);
+                            let (rt, ro) = (&g.t.weights[trav], &g.t.weights[1 - trav]);
+                            let k = variants::Ctx::unpruned(&kernel, t);
+                            match (variant.is_some(), phases) {
+                                (false, true) => walk(&g.t, &mut g.root, trav, rt, ro, d, pay, out),
+                                (false, false) => walk_nodes(&g.t, &mut g.root, trav, rt, ro, d, pay, out),
+                                (true, true) => walk_k(&g.t, &mut g.root, trav, rt, ro, k, pay, out),
+                                (true, false) => walk_k_nodes(&g.t, &mut g.root, None, trav, rt, ro, k, pay, out),
+                            }
                             let br = if phases { br_walk } else { br_nodes };
                             let mut more = vec![];
                             for avg in [false, true] {
@@ -460,12 +503,12 @@ mod tests {
                         };
                         let ba = run(&mut a, &mut va, true);
                         let bb = run(&mut b, &mut vb, false);
-                        assert_eq!(bits(&va), bits(&vb), "values: board {board}, 16-bit {compressed}, iteration {t}, player {trav}");
-                        assert_eq!(ba, bb, "best response / average: board {board}, 16-bit {compressed}, iteration {t}, player {trav}");
+                        assert_eq!(bits(&va), bits(&vb), "values: board {board}, 16-bit {compressed}, {variant:?}, iteration {t}, player {trav}");
+                        assert_eq!(ba, bb, "best response / average: board {board}, 16-bit {compressed}, {variant:?}, iteration {t}, player {trav}");
                         let (mut ra, mut rb) = (vec![], vec![]);
                         rows(&a.root, &mut ra);
                         rows(&b.root, &mut rb);
-                        assert!(ra == rb, "stored rows: board {board}, 16-bit {compressed}, iteration {t}, player {trav}");
+                        assert!(ra == rb, "stored rows: board {board}, 16-bit {compressed}, {variant:?}, iteration {t}, player {trav}");
                         assert!(ra.iter().any(|&x| x != 0));
                     }
                 }
