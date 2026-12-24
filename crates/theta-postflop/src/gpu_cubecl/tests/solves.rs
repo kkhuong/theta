@@ -79,6 +79,16 @@ fn suite<R: Runtime<Device: Default>>() {
     assert!((ec - eg).abs() <= 0.25 * ec + 0.02, "low_memory: exploitability {ec} vs {eg}");
 }
 
+/// How two runs' result words differ (a bit-equality failure's message): how many, and the largest relative difference.
+fn bit_diff(x: &[u32], y: &[u32]) -> String {
+    let n = x.iter().zip(y).filter(|(p, q)| p != q).count();
+    let rel = x.iter().zip(y).map(|(p, q)| {
+        let (p, q) = (f32::from_bits(*p) as f64, f32::from_bits(*q) as f64);
+        (p - q).abs() / p.abs().max(q.abs()).max(1e-30)
+    }).fold(0.0f64, f64::max);
+    format!("{n} of {} words differ, relative {rel:.2e}", x.len())
+}
+
 /// The caching (node records, coefficients, layouts) changes no bit, with and without the plane sweep, at the
 /// device's workgroup memory and at smaller devices' (mixed cached and uncached units, one set of sweep rows), and
 /// garbage in workgroup memory changes nothing either; WARP refuses the cache. On a Mac with the native kernel
@@ -112,14 +122,6 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
         Some((shape, b, g.exploitability_per_player().iter().sum::<f64>()))
     };
     // How two runs differ: a few ulps (the compiler fused differently) or wrong values.
-    let diff = |x: &[u32], y: &[u32]| {
-        let n = x.iter().zip(y).filter(|(p, q)| p != q).count();
-        let rel = x.iter().zip(y).map(|(p, q)| {
-            let (p, q) = (f32::from_bits(*p) as f64, f32::from_bits(*q) as f64);
-            (p - q).abs() / p.abs().max(q.abs()).max(1e-30)
-        }).fold(0.0f64, f64::max);
-        format!("{n} of {} words differ, relative {rel:.2e}", x.len())
-    };
     let props = client::<R>().properties().hardware.clone();
     eprintln!("device: {} bytes of workgroup memory, {} threads per cube, planes {}-{}", props.max_shared_memory_size, props.max_units_per_cube, props.plane_size_min, props.plane_size_max);
     let warp = is_warp(&client::<R>());
@@ -140,17 +142,17 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
                     for (cache, b) in [(false, &b0), (true, &b1)] {
                         let p = run(&**make, Variant { plane: Some(plane), cache: Some(cache), wg_limit: None, poison: true, ..Default::default() }).unwrap().1;
                         if &p != b {
-                            bad.push(format!("{what}: garbage in workgroup memory changed the bits (plane {plane}, cache {cache}): {}", diff(b, &p)));
+                            bad.push(format!("{what}: garbage in workgroup memory changed the bits (plane {plane}, cache {cache}): {}", bit_diff(b, &p)));
                         }
                     }
                     out.push(b0.clone());
                     out.push(b1.clone());
                 } else if b0 != out[if plane { 2 } else { 0 }] {
-                    bad.push(format!("{what}: {limit:?} bytes of workgroup memory changed the bits (plane {plane}): {}", diff(&out[if plane { 2 } else { 0 }], &b0)));
+                    bad.push(format!("{what}: {limit:?} bytes of workgroup memory changed the bits (plane {plane}): {}", bit_diff(&out[if plane { 2 } else { 0 }], &b0)));
                 }
                 if b0 != b1 {
                     let again = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit, ..Default::default() }).unwrap().1;
-                    bad.push(format!("{what}: the cache changed the bits (limit {limit:?}, plane {plane}): {}; cached again: {}", diff(&b0, &b1), diff(&b1, &again)));
+                    bad.push(format!("{what}: the cache changed the bits (limit {limit:?}, plane {plane}): {}; cached again: {}", bit_diff(&b0, &b1), bit_diff(&b1, &again)));
                 }
             }
         }
@@ -325,26 +327,34 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 g.set_bunching(&b).unwrap();
                 g
             };
+            // The turn's last iterate is compared early: from about iteration 20 rounding decides where it is. At 80 the
+            // CPU alone ends anywhere from 0.25 to 0.81 when the pot moves by 1e-6 of itself, at 10 within 0.001 of 9.26
+            // (results/zero_reach_landing_2026-12-23.md).
+            let early = li && board.len() < 14;
+            let iters = if early { 10 } else { 80 };
             let (mut cpu, mut g) = (game(), game());
-            for _ in 0..80 {
+            for _ in 0..iters {
                 cpu.iterate();
             }
             let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
             assert!(s.shape().bx);
-            s.iterate(80).unwrap();
+            s.iterate(iters).unwrap();
             s.finish(&mut g).unwrap();
             let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
             let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
             eprintln!("bunching {board} li {li}: exploitability {ec:.5} vs {eg:.5}, OOP EV {:.5} vs {:.5}", vc[0], vg[0]);
-            let tol = 2e-3 * cpu.cfg.pot + 0.1 * ec;
+            let tol = if early { 0.01 } else { 2e-3 * cpu.cfg.pot + 0.1 * ec };
             assert!((ec - eg).abs() < tol, "{board}: exploitability {ec} vs {eg}");
             for p in 0..2 {
                 assert!((vc[p] - vg[p]).abs() < tol, "{board}: values {vc:?} vs {vg:?}");
                 let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
                 let (hg, _) = g.node_hand_evs("r:0", p).unwrap();
+                let hand_tol = if early { 0.05 } else { 0.5 + ec };
+                let gap = (0..hc.len()).filter(|&h| wc[h] > 0.0 && hc[h].is_finite()).map(|h| (hc[h] - hg[h]).abs()).fold(0.0, f64::max);
+                eprintln!("  player {p}: largest hand EV gap {gap:.2e} (bar {hand_tol:.2e})");
                 for h in 0..hc.len() {
                     if wc[h] > 0.0 && hc[h].is_finite() {
-                        assert!((hc[h] - hg[h]).abs() < 0.5 + ec, "{board} player {p} hand {h}: {} vs {}", hc[h], hg[h]);
+                        assert!((hc[h] - hg[h]).abs() < hand_tol, "{board} player {p} hand {h}: {} vs {}", hc[h], hg[h]);
                     }
                 }
             }
@@ -359,7 +369,7 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 bits(&g.root, &mut b);
                 match &first {
                     None => first = Some(b),
-                    Some(f) => assert!(f == &b, "bunching {board}: units {units} gave other bits"),
+                    Some(f) => assert!(f == &b, "bunching {board} li {li}: units {units} gave other bits: {}", bit_diff(f, &b)),
                 }
             }
         }
@@ -531,6 +541,58 @@ fn gpu_cubecl_wgsl_compact_matches_the_cpu_kernel() {
     compact_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
 }
 
+/// Marginal bunching (`Shape::mq`) against the CPU kernel on every storage, reduced trees, ICM and a nodelock
+/// (`bunching_spots`), with the same bits for any cut of a turn. `THETA_GPU_TEST_SPOTS=small`: no flops.
+fn marginal_suite<R: Runtime<Device: Default>>() {
+    use crate::bunching_spots::{agrees_with_the_cpu, spots};
+    if !gpu_or_skip::<R>() {
+        return;
+    }
+    let small = std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small");
+    let list = spots(!small);
+    agrees_with_the_cpu(&list, &mut |g, iters| {
+        let reduced = g.is_isomorphic() && !g.is_compressed();
+        let mut s = CubeclSolver::new(client::<R>(), g)?;
+        assert!(s.shape().mq && !s.shape().bx && s.shape().mr == reduced);
+        s.iterate(iters)?;
+        s.finish(g)
+    });
+    let turn = list.iter().find(|s| s.name == "two-tone turn f32").unwrap();
+    let mut first: Option<Vec<u32>> = None;
+    for units in [1, 6, 48] {
+        let mut g = turn.make(true);
+        let mut s = CubeclSolver::with_options(client::<R>(), &mut g, Some(units)).unwrap();
+        s.iterate(10).unwrap();
+        s.finish(&mut g).unwrap();
+        let mut b = vec![];
+        bits(&g.root, &mut b);
+        match &first {
+            None => first = Some(b),
+            Some(f) => assert!(f == &b, "marginal bunching: units {units} gave other bits: {}", bit_diff(f, &b)),
+        }
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgsl_marginal_bunching_matches_the_cpu_kernel() {
+    marginal_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+}
+
+#[cfg(feature = "gpu-cubecl-metal")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_metal_marginal_bunching_matches_the_cpu_kernel() {
+    marginal_suite::<cubecl::metal::MetalRuntime>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_cuda_marginal_bunching_matches_the_cpu_kernel() {
+    marginal_suite::<cubecl::cuda::CudaRuntime>();
+}
+
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_bunching_matches_the_cpu_kernel() {
@@ -594,7 +656,7 @@ fn chunked_bits<R: Runtime<Device: Default>>() {
             bits(&g.root, &mut b);
             assert!(b.iter().any(|&w| w != 0), "{what}: all zero");
             if let Some(f) = out.first() {
-                assert!(f == &b, "{what}: chunk {chunk:?} changed the bits");
+                assert!(f == &b, "{what}: chunk {chunk:?} changed the bits: {}", bit_diff(f, &b));
             }
             out.push(b);
         }

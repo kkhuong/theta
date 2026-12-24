@@ -166,6 +166,8 @@ struct Ctx {
     device const uint *mir; device const uint *perm; device const uint *orb; threadgroup float *MR;
     // The locked decisions' entries (`subtree_plan::Plan::lk`; LOCKS).
     device const float *lk;
+    // Marginal bunching's hand weights (`subtree_plan::Plan::mq`; MARG).
+    device const float *mq;
     threadgroup float *W; threadgroup float *red; threadgroup float4 *cf;
     uint t, o, nt, no, toff, ooff, lid, sg, ln, par, tb;
     bool top;
@@ -549,6 +551,23 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
         }
         return r;
     }
+#if MARG
+    // Marginal bunching: the opponent's reach and our values times the hands' weights on this board (`roff`: its block
+    // in `mq`; 0 for a hand touching the board; `rho(B)` is in the coefficients).
+    if (kind >= FOLD) {
+        device const float *mw = c.mq + vn.roff;
+        for (uint q = 0; q < HPT; q++) {
+            uint h = c.lid + q * TG;
+            ro.x[q] = h < c.no ? ro.x[q] * mw[c.ooff + h] : 0.0f;
+        }
+        Row w = sweep(c, v, vn, kind, ro);
+        for (uint q = 0; q < HPT; q++) {
+            uint h = c.lid + q * TG;
+            if (h < c.nt) w.x[q] *= mw[c.toff + h];
+        }
+        return w;
+    }
+#endif
     if (kind >= FOLD) return sweep(c, v, vn, kind, ro);
     // A decision or a chance node: one loop over the children with one call of the next level (one call site per
     // level, so inlining stays linear in the depth).
@@ -720,7 +739,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
                  device const uint *mir [[buffer(19)]], device const uint *perm [[buffer(20)]], device const uint *orb [[buffer(21)]],
                  device const float *lk [[buffer(22)]],
                  device short *r16 [[buffer(23)]], device ushort *s16 [[buffer(24)]], device float *sc16 [[buffer(25)]],
-                 device float *ss16 [[buffer(26)]],
+                 device float *ss16 [[buffer(26)]], device const float *mq [[buffer(27)]],
                  uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]],
                  uint sg [[simdgroup_index_in_threadgroup]], uint ln [[thread_index_in_simdgroup]]) {
     // The sweep's rows (NB = 2: two sets, used by alternate terminals, so a terminal needs no barrier before it
@@ -733,7 +752,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
     threadgroup float4 CF[NCAP];
     threadgroup float MRrow[MIRRORS ? MAXH : 1];
     Ctx c;
-    c.mir = mir; c.perm = perm; c.orb = orb; c.MR = MRrow; c.lk = lk;
+    c.mir = mir; c.perm = perm; c.orb = orb; c.MR = MRrow; c.lk = lk; c.mq = mq;
     c.p = &p;
     c.t = p.trav; c.o = 1 - p.trav;
     c.nt = c.t == 0 ? p.n0 : p.n1; c.no = c.t == 0 ? p.n1 : p.n0;
@@ -890,6 +909,8 @@ pub struct SubtreeSolver {
     orb: Buffer,
     /// The locked decisions' entries (`subtree_plan::Plan::lk`).
     lk: Buffer,
+    /// Marginal bunching's hand weights per board (`subtree_plan::Plan::mq`).
+    mq: Buffer,
     shared_fp8: Option<BlockRef<i16>>,
     act_r8: Vec<u32>,
     rows8: usize,
@@ -915,7 +936,7 @@ impl SubtreeSolver {
         MTLCreateSystemDefaultDevice().is_some()
     }
 
-    /// Flatten `game` onto the GPU (chip EV or a utility table, no bunching; locks as the CPU's; f32 storage with or
+    /// Flatten `game` onto the GPU (chip EV or a utility table; marginal bunching; locks as the CPU's; f32 storage with or
     /// without strategy sums, the compact storage's 8-bit river rows or (2026-12-21) the 16-bit storage's rows), starting
     /// from its current regrets, sums and iteration count. A suit-isomorphic (reduced) tree stays reduced: its left-out
     /// cards are read through their twins (`subtree_plan::Plan::mir`), as the CPU does.
@@ -1019,11 +1040,12 @@ impl SubtreeSolver {
                 nb,
                 sweep,
                 format!(
-                    "#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define LOCKS {}\n#define R16ROWS {}\n#define STOCH {}\n#define EXACT16 {}\n",
+                    "#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define LOCKS {}\n#define MARG {}\n#define R16ROWS {}\n#define STOCH {}\n#define EXACT16 {}\n",
                     units.len(),
                     r8rows as u32,
                     mirrors as u32,
                     !plan.lk.is_empty() as u32,
+                    !plan.mq.is_empty() as u32,
                     r16rows as u32,
                     crate::tree::stochastic_mode(),
                     crate::tree::exact_dither() as u32
@@ -1075,6 +1097,7 @@ impl SubtreeSolver {
                 r8: r8rows,
                 r16: r16rows,
                 bx: false,
+                mq: !plan.mq.is_empty(),
                 locks: !plan.lk.is_empty(),
                 metal_layout: true,
             };
@@ -1087,7 +1110,7 @@ impl SubtreeSolver {
                 vrow: slots as usize * maxh,
                 fp8: if r16rows { plan.fp16_len } else { fp8_len },
                 sc8: if r16rows { rows16 } else { rows8 },
-                bmat: 0,
+                bmat: plan.mq.len(),
             };
             bounds::check(&plan, &limits, None, lens)?;
         }
@@ -1140,6 +1163,7 @@ impl SubtreeSolver {
             perm: buffer(&dev, &plan.perm)?,
             orb: buffer(&dev, &plan.orb)?,
             lk: buffer(&dev, &plan.lk)?,
+            mq: buffer(&dev, &plan.mq)?,
             shared_fp8,
             act_r8: plan.act_r8.clone(),
             rows8,
@@ -1233,7 +1257,7 @@ impl SubtreeSolver {
         f32_copies
             + fp8_copies
             + if self.rows16 > 0 { self.r16.length() + self.s16.length() + self.sc16.length() + self.ss16.length() } else { 0 }
-            + [&self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb, &self.lk, &self.nodes, &self.topt, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg, &self.unit_list, &self.coefs, &self.ulay]
+            + [&self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb, &self.lk, &self.mq, &self.nodes, &self.topt, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg, &self.unit_list, &self.coefs, &self.ulay]
                 .iter()
                 .map(|b| b.length())
                 .sum::<usize>()
@@ -1257,7 +1281,7 @@ impl SubtreeSolver {
             &self.nodes, &self.topt, &self.regrets, &self.ssum, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg,
             &self.unit_list, &self.coefs, &self.ulay, &self.fp8, &self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb,
             &self.lk,
-            &self.r16, &self.s16, &self.sc16, &self.ss16,
+            &self.r16, &self.s16, &self.sc16, &self.ss16, &self.mq,
         ];
         for (i, b) in bufs.into_iter().enumerate() {
             // SAFETY: binds a live buffer of ours at offset 0 to slot `i + 1`; the kernel reads within the lengths the
@@ -2177,6 +2201,22 @@ mod tests {
         for units in [1, 6, 48] {
             compare(&|| game("Ks 7d 2c 5h", &[50.0], 2, false), Some(units), true, false, &format!("turn units {units}"));
         }
+    }
+
+    /// Marginal bunching on the subtree kernel against the CPU, every storage (`bunching_spots`).
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn subtree_matches_the_cpu_kernel_with_marginal_bunching() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        crate::bunching_spots::agrees_with_the_cpu(&crate::bunching_spots::spots(true), &mut |g, iters| {
+            let mut s = SubtreeSolver::new(g)?;
+            s.iterate(iters)?;
+            s.finish(g);
+            Ok(())
+        });
     }
 
     /// The compact storage (DCFR+ last iterate, 8-bit river rows encoded in the kernel) on the subtree kernel tracks

@@ -912,6 +912,10 @@
           "Kh7d2c",
           "As8s3d"
         ],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+        },
         "flops_asked": 2,
         "run_device": {
           "requested": "auto",
@@ -1415,6 +1419,10 @@
           "Kh7d2c",
           "As8s3d"
         ],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+        },
         "flops_asked": 2,
         "run_device": {
           "requested": "auto",

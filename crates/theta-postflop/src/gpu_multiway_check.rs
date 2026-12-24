@@ -208,6 +208,49 @@ pub(crate) fn pot_worth(g: &Game) -> f64 {
     if plan::any_pairs(g) { plan::stakes(g).0 } else { g.ctx.cfg.pot as f64 / UNIT as f64 }
 }
 
+/// `spot`'s game with `k` folded players' cards modelled (`Game::set_bunching`, the marginal weights).
+pub(crate) fn bunched(spot: &Spot, k: usize) -> Game {
+    let mut g = spot.game(false);
+    let b = crate::bunching_spots::weights(spot.board, k);
+    g.set_bunching(k, &|dead| b.rho_mask(dead));
+    g
+}
+
+/// The 3-way bunching spots: (name, spot, folded players). Six on the river: two move its EVs by only 0.05 % of the pot.
+pub(crate) fn bunching_spots() -> [(&'static str, Spot, usize); 3] {
+    [("river", river_wide(), 6), ("turn", turn_small(), 5), ("isomorphic turn", turn_iso(), 5)]
+}
+
+/// Bunching on the 3-way kernels: every terminal of a river, a turn and an isomorphic turn within `tol` of the CPU's
+/// `bunching::eval`, then the solves; after two iterations each is at least a hundred times nearer to the CPU's than
+/// the CPU's without bunching is (a kernel that ignored the weights would fail). `solver` puts a game on the GPU.
+pub(crate) fn check_bunching(eval: &mut dyn FnMut(&Game) -> Box<dyn TermEval>, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) {
+    const EARLY: u32 = 2;
+    for (name, spot, k) in bunching_spots() {
+        let g = bunched(&spot, k);
+        let mut be = eval(&g);
+        assert!(!be.plan().mq.is_empty());
+        let (worst, n) = check_terminals(&g, be.as_mut(), 77, 1e-6);
+        eprintln!("{name}: {n} terminals, worst {worst:.1e}");
+        check_solve(name, &|| bunched(&spot, k), 100, false, solve, 0.2);
+        // Did the solve use the weights: after a few iterations the two agree to rounding. After 100 they no longer tell: a
+        // 1e-6 change of the CPU's own starting weights moves its EVs by 0.04 % of the pot, bunching by 0.2 %
+        // (results/bunching_default_2026-12-24, raw/3way_divergence.txt).
+        let (mut on, mut off, mut gpu) = (bunched(&spot, k), spot.game(false), bunched(&spot, k));
+        for _ in 0..EARLY {
+            on.iterate();
+            off.iterate();
+        }
+        solve(&mut gpu, EARLY).unwrap();
+        let pot = on.ctx.cfg.pot as f64 / UNIT as f64;
+        let evs = on.exploitability().0;
+        let apart = |g: &Game| g.exploitability().0.iter().zip(&evs).map(|(x, y)| (x - y).abs() / pot * 100.0).fold(0.0, f64::max);
+        let (near, far) = (apart(&gpu), apart(&off));
+        eprintln!("{name}: after {EARLY} iterations the GPU is {near:.6} % of the pot away, no bunching {far:.3} %");
+        assert!(near < 1e-3 && far > 100.0 * near, "{name}: {near} % of the pot from the CPU, no bunching {far}");
+    }
+}
+
 /// A backend's single-terminal evaluation (`GpuMultiway::eval_terminal`).
 pub(crate) trait TermEval {
     fn plan(&self) -> &Plan3;
@@ -225,11 +268,23 @@ pub(crate) fn check_terminals(game: &Game, be: &mut dyn TermEval, seed: u64, tol
         let p = be.plan();
         p.term.iter().flat_map(|&(lo, hi)| (lo..hi).map(|at| (at, p.tpay[at as usize], p.tctx[at as usize]))).collect()
     };
+    // Every node's board: the root's and the cards dealt above it.
+    let boards: Vec<u64> = {
+        let p = be.plan();
+        let mut b = vec![ctx.board_mask; p.nodes as usize];
+        for v in 1..b.len() {
+            let u = p.par[v] as usize;
+            b[v] = b[u] | if p.kind[u] == plan::CHANCE { 1 << p.edge[v] } else { 0 };
+        }
+        b
+    };
     for (at, pay, cx) in entries {
         for trav in 0..3u32 {
             let reach: Vec<Vec<f32>> = ctx.hands.iter().map(|h| h.iter().map(|_| if rng.next() < 0.3 { 0.0 } else { rng.next() }).collect()).collect();
             let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
             let river = (cx as usize) < ctx.rivers.len();
+            // With bunching the terminal's own board picks the weights (a fold's too).
+            let board = if ctx.bunching.is_some() { boards[be.plan().list[at as usize] as usize] } else if river { ctx.rivers[cx as usize].board } else { ctx.board_mask };
             let t = Terminal {
                 trav: trav as usize,
                 hands: &ctx.hands,
@@ -238,12 +293,12 @@ pub(crate) fn check_terminals(game: &Game, be: &mut dyn TermEval, seed: u64, tol
                 reach: &refs,
                 table: &ctx.payoffs[pay as usize],
                 folded: &ctx.folded[pay as usize],
-                board: if river { ctx.rivers[cx as usize].board } else { ctx.board_mask },
+                board,
                 order: Some(if river { &ctx.rivers[cx as usize].order } else { &ctx.natural }),
             };
             let n = ctx.hands[trav as usize].len();
             let mut cpu = vec![0f32; n];
-            t.eval(Kind::Fast, &mut cpu);
+            crate::multiway::bunching::eval(ctx.bunching.as_deref(), &t, Kind::Fast, &mut cpu);
             let gpu = be.eval(at, trav, [&reach[0], &reach[1], &reach[2]]);
             let scale = cpu.iter().map(|x| x.abs() as f64).fold(1e-30, f64::max);
             // What failed, by hand, with the payoffs: one kernel path covers each pattern of live hands.
@@ -619,6 +674,15 @@ mod metal {
     fn gpu3_matches_the_cpu_below_lines_an_opponent_left() {
         if gpu() {
             check_zero_reach("river_zero_reach", &solve_to);
+        }
+    }
+
+    /// Bunching (the marginal weights of the players who folded preflop) against the CPU.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_matches_the_cpu_with_bunching() {
+        if gpu() {
+            check_bunching(&mut |g| Box::new(GpuMultiway::new(g).unwrap()), &solve_to);
         }
     }
 

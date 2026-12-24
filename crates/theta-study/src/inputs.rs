@@ -35,8 +35,18 @@ pub fn resolve(name: &str, args: &Value) -> Result<Value, String> {
     Ok(a)
 }
 
-/// [`resolve`] of a spot's own arguments.
+/// [`resolve`] of a spot's own arguments. A spot without `bunching` whose ranges name the preflop line gets the line's
+/// folded players ([`bunching::from_ranges`]).
 pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
+    // Nothing said of the folded players (at most a method): the ranges' line may name them.
+    if spot.get("bunching").is_none_or(|b| b.is_null() || bunching::names_nobody(b)) {
+        if let Some(mut b) = bunching::from_ranges(spot) {
+            if let Some(b) = b.as_object_mut() {
+                b.extend(spot["bunching"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), v.clone())));
+            }
+            spot["bunching"] = b;
+        }
+    }
     if spot["runout_bets"].get("file").is_some() {
         spot["runout_bets"] = Value::Array(runout::rules_json(&spot["runout_bets"])?);
     }
@@ -45,7 +55,7 @@ pub fn resolve_spot(spot: &mut Value) -> Result<(), String> {
             resolve_range(&mut spot[who]).map_err(|e| format!("{who}: {e}"))?;
         }
     }
-    if let Some(b) = spot.get_mut("bunching").filter(|b| b.is_object()) {
+    if let Some(b) = spot.get_mut("bunching").filter(|b| !b.is_null()) {
         bunching::resolve(b)?;
     }
     Ok(())

@@ -78,6 +78,9 @@ pub struct Shape {
     /// Exact bunching: every terminal is a direct loop over the opponent's hands weighted by its board's matrix
     /// (`subtree_plan::BunchingTables`) instead of the prefix-sum sweep.
     pub bx: bool,
+    /// Marginal bunching (`Plan::mq`, in the `bmat` buffer): the sweep's opponent reaches and its values are multiplied
+    /// by the hands' weights on the terminal's board.
+    pub mq: bool,
     /// The 16-bit storage (2026-12-21; every decision): each entry's i16 regret and u16 strategy sum in one u32 word of
     /// the packed-row buffer (`fp8`: regret in the low half), the row's scales at `sc8[2 aux]` and `sc8[2 aux + 1]`;
     /// decoded as `Packed::load_regrets` / `load_strat`, encoded as `store_regrets` / `store_strat` (`encode16`).
@@ -558,13 +561,14 @@ fn load_lay(tab: &[u32], c: &Ctx, l: usize, #[comptime] s: Shape) -> Lay {
     Lay { e, w, cb, cbn, ns: tab[sgb + 53] }
 }
 
-/// Whether some opponent hand has reach (three flags in rotation, as the WGSL kernel).
+/// Whether some hand of either player has reach (three flags in rotation, as the WGSL kernel): one flag and one barrier
+/// for both players.
 #[cube]
-fn any_reach(ro: &Array<f32>, c: &mut Ctx, wg: &mut Wg, #[comptime] s: Shape) -> bool {
+fn any_reach(ro: &Array<f32>, rt: &Array<f32>, c: &mut Ctx, wg: &mut Wg, #[comptime] s: Shape) -> bool {
     let mut hit = false;
     #[unroll]
     for q in 0..s.hpt {
-        if ro[q] > 0.0 {
+        if ro[q] > 0.0 || rt[q] > 0.0 {
             hit = true;
         }
     }
@@ -1094,10 +1098,7 @@ fn visit(
         if !travdec && kind < FOLD {
             // Worth 0 without opponent reach, but walked on while the traverser reaches it: its decisions below learn
             // (the CPU's `fast::zero_opponent`, results/b200_stall_2026-12-23). `live` is the same in every thread.
-            live = any_reach(ro, c, wg, s);
-            if !live {
-                live = any_reach(rt, c, wg, s);
-            }
+            live = any_reach(ro, rt, c, wg, s);
         }
         if !live {
             zero_row(out, s);
@@ -1126,7 +1127,29 @@ fn visit(
                 let mat = nd(tab, c, wg, v, 2usize);
                 sweep_bx(tab, bmat, c, wg, v, lc, aux, mat, kind, ro, out, s);
             } else {
-                terminal_sweep(tab, c, wg, lays, v, lc, aux, kind, ro, out, s);
+                if comptime!(s.mq) {
+                    // Marginal bunching: both players' weights on this board (0 for a hand touching it).
+                    let mq = nd(tab, c, wg, v, 2usize) as usize;
+                    let mut rq = Array::<f32>::new(s.hpt);
+                    #[unroll]
+                    for q in 0..s.hpt {
+                        let h = c.lid + q * s.tg;
+                        rq[q] = 0.0;
+                        if h < c.no {
+                            rq[q] = ro[q] * bmat[mq + c.ooff + h];
+                        }
+                    }
+                    terminal_sweep(tab, c, wg, lays, v, lc, aux, kind, &rq, out, s);
+                    #[unroll]
+                    for q in 0..s.hpt {
+                        let h = c.lid + q * s.tg;
+                        if h < c.nt {
+                            out[q] = out[q] * bmat[mq + c.toff + h];
+                        }
+                    }
+                } else {
+                    terminal_sweep(tab, c, wg, lays, v, lc, aux, kind, ro, out, s);
+                }
             }
         } else {
             let na = (kp >> 16) as usize;
@@ -1562,8 +1585,8 @@ fn walk(
             ro[q] = f32::reinterpret(tab[off_weights + ooff + h]);
         }
     }
-    // A unit: the reaches along the path from the root (a node above that is not the traverser's decision and that no
-    // opponent hand reaches stops the walk, and the unit is worth 0).
+    // A unit: the reaches along the path from the root (a node above that is not the traverser's decision and that
+    // neither player's hands reach stops the walk, and the unit is worth 0).
     let mut cut = false;
     if !is_top && du > 0 {
         let mut path = Array::<u32>::new(s.dmax);
@@ -1584,10 +1607,7 @@ fn walk(
             let atrav = ak == ACTION && ((akp >> 8) & 15) == ct;
             let mut go = true;
             if !atrav {
-                go = any_reach(&ro, &mut c, &mut wg, s);
-                if !go {
-                    go = any_reach(&rt, &mut c, &mut wg, s);
-                }
+                go = any_reach(&ro, &rt, &mut c, &mut wg, s);
             }
             if !go {
                 cut = true;
@@ -1832,8 +1852,8 @@ pub struct CubeclSolver {
     proof: Vec<(usize, usize)>,
     /// `UNWRITTEN` marks for the value rows, made once (`iterate` uploads them before every step).
     marks: Vec<f32>,
-    /// The compact storage's 8-bit rows (u32 words, four codes each) and their scales; exact bunching's matrices. One
-    /// word or float when the tree has none.
+    /// The compact storage's 8-bit rows (u32 words, four codes each) and their scales; exact bunching's matrices or the
+    /// marginal weights. One word or float when the tree has none.
     fp8: Handle,
     fp8_len: usize,
     sc8: Handle,
@@ -2163,8 +2183,9 @@ impl CubeclSolver {
         self.sums_note.as_deref()
     }
 
-    /// Flatten `game` onto the client's device: chip EV or a utility table, node locks, exact bunching, in f32 storage
-    /// with or without strategy sums, compact storage (last iterate) or 16-bit storage (without bunching or locks).
+    /// Flatten `game` onto the client's device: chip EV or a utility table, node locks, marginal or exact bunching, in f32
+    /// storage with or without strategy sums, compact storage (last iterate) or 16-bit storage (without locks or exact
+    /// bunching).
     /// Everything else is refused with the reason (`subtree_plan::prepare_full`).
     pub fn new(client: Client, game: &mut Game) -> Result<Self, String> {
         Self::with_options(client, game, None)
@@ -2181,7 +2202,8 @@ impl CubeclSolver {
         // A suit-isomorphic tree stays reduced (`Shape::mr`, 2026-12-22), as on the Metal kernels, except with exact
         // bunching (its terminals' matrices are the full tree's) and in the 16-bit storage (theta-study's
         // `gpu_solves_reduced` counts both as the full tree).
-        let keep_reduced = game.bunching().is_none() && !game.is_compressed();
+        let exact = subtree_plan::exact_bunching(game);
+        let keep_reduced = !exact && !game.is_compressed();
         let li = subtree_plan::prepare_full(game, true, true, keep_reduced, true)?;
         let mirrors = game.is_isomorphic();
         // An open bug: on WARP (Windows' software D3D12 adapter), 16-bit storage solves 47 points of frequency away from
@@ -2218,7 +2240,7 @@ impl CubeclSolver {
         let wide = workgroup_bytes(maxh, tg, 1, parts, true, mirrors);
         let sums_note = if !subtree_plan::split_sums() || variant.f32_sums {
             Some("f32 terminal sums asked for".to_string())
-        } else if game.bunching().is_some() {
+        } else if exact {
             // Exact bunching's terminals (`sweep_bx`) do not use the split rows: they would only cost memory.
             Some("f32 terminal sums: exact bunching's terminals have no split sums".to_string())
         } else if wide > wg_limit {
@@ -2261,6 +2283,8 @@ impl CubeclSolver {
         // matrices' length from `lens.bmat`).
         let (mats, bun) = match bun {
             Some(mut b) => (std::mem::take(&mut b.mats), Some(b)),
+            // Marginal weights take the same buffer (never both).
+            None if shape.mq => (plan.mq.clone(), None),
             None => (vec![0.0], None),
         };
         // The unchecked launch only for a plan whose every index is in range (`bounds::check`); any other plan runs
@@ -2283,7 +2307,7 @@ impl CubeclSolver {
         };
         let page = client.properties().memory.max_page_size;
         if 4 * mats.len() as u64 > page {
-            return Err(format!("CubeCL: exact bunching's weights take {} MB, over the {} MB one buffer of this device may hold", 4 * mats.len() as u64 / 1_000_000, page / 1_000_000));
+            return Err(format!("CubeCL: the bunching weights take {} MB, over the {} MB one buffer of this device may hold", 4 * mats.len() as u64 / 1_000_000, page / 1_000_000));
         }
         let entries = plan.entries.max(1);
         let ssum_len = if li { 4 } else { entries };

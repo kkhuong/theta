@@ -238,6 +238,13 @@ inner_command() {
 }
 start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
 
+# The mirror's last 100 commits as "tree commit", over git (cloud sessions: GitHub's API is closed to them).
+mirror_trees() {
+  local d; d=$(mktemp -d) && git init -q --bare "$d" \
+    && git -C "$d" fetch -q --depth 100 --filter=tree:0 "$MIRROR" main && git -C "$d" log --format='%T %H' FETCH_HEAD
+  local rc=$?; rm -rf "$d"; return $rc
+}
+
 mirror_head() { git ls-remote "$MIRROR" refs/heads/main 2>/dev/null | cut -f1; }
 
 pod_body() { # name stop_at
@@ -280,8 +287,8 @@ LAUNCHED=""
 resolve_code() {
   local base_ref=${THETA_CODE_BASE:-origin/main} mb c tree map
   mb=$(git -C "$THETA" merge-base HEAD "$base_ref") || die "--code: no merge base of HEAD and $base_ref"
-  map=$(curl -fsS "https://api.github.com/repos/kkhuong/theta/commits?sha=main&per_page=100" | jq -r '.[] | "\(.commit.tree.sha) \(.sha)"') \
-    || die "--code: could not read the mirror's commits"
+  map=$(curl -fsS "https://api.github.com/repos/kkhuong/theta/commits?sha=main&per_page=100" 2>/dev/null | jq -r '.[] | "\(.commit.tree.sha) \(.sha)"') \
+    || map=$(mirror_trees) || die "--code: could not read the mirror's commits"
   for c in $(git -C "$THETA" rev-list --first-parent -n 200 "$mb"); do
     tree=$(git -C "$THETA" rev-parse "$c:theta" 2>/dev/null) || continue
     COMMIT=$(echo "$map" | awk -v t="$tree" '$1 == t { print $2; exit }')
@@ -290,6 +297,15 @@ resolve_code() {
   [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
   "$THETA/scripts/secret-scan.sh" "$c..HEAD" >&2 || die "--code: the credential scan refused $c..HEAD: nothing was sent"
   PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' | gzip -9 | base64 | tr -d '\n')
+  if [ ${#PATCH_B64} -gt 90000 ] && [ "$SSH" != 1 ]; then
+    # Runpod takes a request of at most 100 KB (HTTP 413, 2026-12-24). A script pod builds without the branch's new
+    # results, Markdown and THETA_PATCH_EXCLUDE (paths the job does not build), with one line of context.
+    local skip=(':(exclude)results' ':(exclude)*.md') x
+    for x in ${THETA_PATCH_EXCLUDE:-}; do skip+=(":(exclude)$x"); done
+    PATCH_B64=$(git -C "$THETA" diff -U1 --binary "$c" HEAD --relative=theta -- . "${skip[@]}" | gzip -9 | base64 | tr -d '\n')
+    note "code: the patch leaves out results/, Markdown and '${THETA_PATCH_EXCLUDE:-}' (Runpod's request limit)"
+    [ ${#PATCH_B64} -le 90000 ] || die "--code: the patch is still ${#PATCH_B64} bytes (over 90 KB): name paths the job does not build in THETA_PATCH_EXCLUDE, or push the branch with ci-branch.sh and pass --commit"
+  fi
   if [ ${#PATCH_B64} -gt 262144 ]; then
     # Too big for the pod's environment: an ssh box takes it over ssh once ready (`push_patch`); a script pod cannot.
     [ "$SSH" = 1 ] || die "--code: the patch is ${#PATCH_B64} bytes base64 (over 256 KB): push the branch with ci-branch.sh and pass --commit"
@@ -468,7 +484,8 @@ logs_raw() { # pod follow
   local args=(-sS -N -H 'Accept: text/event-stream')
   [ "$2" = 1 ] || args+=(-m 60)
   [ "$DRY" = 1 ] && { echo "--- dry run: GET $V2/pods/$1/logs?source=container&tail=5000 (Authorization: Bearer <redacted>)" >&2; return 0; }
-  curl "${args[@]}" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
+  # The key's pipe belongs to the curl command itself: bash 5 closes one opened in an array assignment at its end.
+  curl -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") "${args[@]}" "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
 }
 
 cmd_logs() { logs_raw "$POD_ARG" "$FOLLOW"; }
@@ -516,7 +533,7 @@ fetch_from_text() { # file
   tar -C "$dest" -xzf "$tmp/$name"
   rm -rf "$tmp"
   echo "results: $dest/$(echo "$name" | sed 's/\.tgz$//')/ (checksum ok)"
-  [ -f "$dest/${name%.tgz}/summary.txt" ] && cat "$dest/${name%.tgz}/summary.txt"
+  [ ! -f "$dest/${name%.tgz}/summary.txt" ] || cat "$dest/${name%.tgz}/summary.txt"
 }
 
 # --- Results kept on this Mac -----------------------------------------------------------------------------------------

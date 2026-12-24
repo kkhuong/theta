@@ -11,6 +11,8 @@ pub use arena_fast as arena;
 #[cfg(feature = "checked-kernels")]
 pub use arena_checked as arena;
 pub mod bunching;
+#[cfg(test)]
+mod bunching_spots;
 /// When a solve checks its exploitability (the plain spacing as a grid, checks before the predicted target left out).
 pub mod check_timing;
 /// Convergence read from a solve's exploitability checks; the spike guard of the last-iterate modes.

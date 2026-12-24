@@ -6,17 +6,17 @@
       "op": "postflop_solve",
       "json": {
         "game_value": {
-          "oop": 10.1347513,
+          "oop": 10.1347514,
           "ip": 9.86524849
         },
         "best_response": {
           "oop": 10.1672253,
           "ip": 9.892289
         },
-        "exploitability": 0.0297571361,
-        "exploitability_pct": 0.14878568,
+        "exploitability": 0.0297571466,
+        "exploitability_pct": 0.148785733,
         "gain": {
-          "oop": 0.0324739606,
+          "oop": 0.0324738973,
           "ip": 0.0270405027
         },
         "units": "chips",
@@ -89,11 +89,11 @@
             },
             {
               "iteration": 50,
-              "exploitability_pct": 1.85613453
+              "exploitability_pct": 1.85613505
             },
             {
               "iteration": 96,
-              "exploitability_pct": 0.931795059
+              "exploitability_pct": 0.93179556
             },
             {
               "iteration": 187,
@@ -101,11 +101,15 @@
             },
             {
               "iteration": 233,
-              "exploitability_pct": 0.14878568
+              "exploitability_pct": 0.148785733
             }
           ],
           "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "iterate_ms": "<masked>",
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          }
         },
         "root": {
           "path": "r:0",
@@ -132,7 +136,7 @@
               "action": "check",
               "label": "Check",
               "frequency": 0.664232623,
-              "ev": 8.24528756
+              "ev": 8.24528757
             },
             {
               "token": "b10",
@@ -249,14 +253,14 @@
                 0.0744505078,
                 1.09553105e-6
               ],
-              "ev": 9.99062175,
+              "ev": 9.99062173,
               "equity": 0.607142866,
               "action_ev": [
-                9.9938017,
+                9.99380168,
                 9.951123,
                 7.98360122
               ],
-              "eqr": 0.822757074
+              "eqr": 0.822757073
             },
             "A8s": {
               "combos": 4.0,
@@ -265,14 +269,14 @@
                 0.0231437478,
                 0.00168331474
               ],
-              "ev": 1.36854924,
+              "ev": 1.36854923,
               "equity": 0.202564105,
               "action_ev": [
-                1.37864492,
+                1.37864491,
                 1.08969662,
                 -0.646118169
               ],
-              "eqr": 0.337806453
+              "eqr": 0.337806451
             },
             "AKo": {
               "combos": 9.0,
@@ -300,7 +304,7 @@
               "ev": 33.8344167,
               "equity": 0.994791687,
               "action_ev": [
-                32.4626198,
+                32.46262,
                 33.8548573,
                 32.7905604
               ],
@@ -512,7 +516,7 @@
                 0.0620422664,
                 -2.33934689
               ],
-              "eqr": 0.0451714887
+              "eqr": 0.0451714886
             },
             "ATo": {
               "combos": 12.0,
@@ -560,7 +564,7 @@
                 0.0620422664,
                 -2.33934689
               ],
-              "eqr": 0.0451714887
+              "eqr": 0.0451714886
             },
             "TT": {
               "combos": 6.0,
@@ -601,14 +605,14 @@
                 0.0744505078,
                 1.09553105e-6
               ],
-              "ev": 9.99062175,
+              "ev": 9.99062173,
               "equity": 0.607142866,
               "action_ev": [
-                9.9938017,
+                9.99380168,
                 9.951123,
                 7.98360122
               ],
-              "eqr": 0.822757074
+              "eqr": 0.822757073
             },
             "K9o": {
               "combos": 7.0,
@@ -633,14 +637,14 @@
                 0.0846460685,
                 0.0163899176
               ],
-              "ev": 28.8276712,
+              "ev": 28.8276715,
               "equity": 0.981308401,
               "action_ev": [
-                28.8877551,
+                28.8877553,
                 28.5506784,
                 26.9627368
               ],
-              "eqr": 1.4688385
+              "eqr": 1.46883851
             },
             "98s": {
               "combos": 3.0,
@@ -665,14 +669,14 @@
                 0.0231437478,
                 0.00168331474
               ],
-              "ev": 1.36854924,
+              "ev": 1.36854923,
               "equity": 0.202564105,
               "action_ev": [
-                1.37864492,
+                1.37864491,
                 1.08969662,
                 -0.646118169
               ],
-              "eqr": 0.337806453
+              "eqr": 0.337806451
             },
             "88": {
               "combos": 6.0,
@@ -777,14 +781,14 @@
                 0.00795929041,
                 0.0192526579
               ],
-              "ev": 39.1909129,
+              "ev": 39.1909135,
               "equity": 1.0,
               "action_ev": [
-                39.2456434,
+                39.245644,
                 37.1393821,
                 37.2734359
               ],
-              "eqr": 1.95954564
+              "eqr": 1.95954567
             }
           },
           "players": {
@@ -841,7 +845,7 @@
             },
             "ip": {
               "combos": 227.0,
-              "ev": 9.86524862,
+              "ev": 9.86524861,
               "equity": 0.472417661,
               "grid": {
                 "AA": 6.0,
@@ -883,7 +887,7 @@
                 "22": 1.0
               },
               "values": {
-                "ev": 9.86524862,
+                "ev": 9.86524861,
                 "eq": 0.472417661,
                 "eqr": 1.0441236
               }
@@ -901,7 +905,8 @@
         "  Bet 10 (50%)           33.5%   EV 13.792",
         "  All-in 200              0.1%   EV 16.980",
         "OOP 235.0 combos, EV 10.135, equity 0.528   IP 227.0 combos, EV 9.865, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 96.0% (P 20)   IP 104.4% (P 20)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 96.0% (P 20)   IP 104.4% (P 20)",
+        "bunching: none, who folded before the flop is not known (only the ranges in the pot are)"
       ]
     },
     {
@@ -1741,17 +1746,17 @@
         "handle": "g-levels",
         "results": {
           "game_value": {
-            "oop": 10.1347513,
+            "oop": 10.1347514,
             "ip": 9.86524849
           },
           "best_response": {
             "oop": 10.1672253,
             "ip": 9.892289
           },
-          "exploitability": 0.0297571361,
-          "exploitability_pct": 0.14878568,
+          "exploitability": 0.0297571466,
+          "exploitability_pct": 0.148785733,
           "gain": {
-            "oop": 0.0324739606,
+            "oop": 0.0324738973,
             "ip": 0.0270405027
           },
           "units": "chips",
@@ -2645,17 +2650,17 @@
         "handle": "g-levels",
         "results": {
           "game_value": {
-            "oop": 10.1347513,
+            "oop": 10.1347514,
             "ip": 9.86524849
           },
           "best_response": {
             "oop": 10.1672253,
             "ip": 9.892289
           },
-          "exploitability": 0.0297571361,
-          "exploitability_pct": 0.14878568,
+          "exploitability": 0.0297571466,
+          "exploitability_pct": 0.148785733,
           "gain": {
-            "oop": 0.0324739606,
+            "oop": 0.0324738973,
             "ip": 0.0270405027
           },
           "units": "chips",
@@ -3426,17 +3431,17 @@
         "handle": "g-levels",
         "results": {
           "game_value": {
-            "oop": 10.1347513,
+            "oop": 10.1347514,
             "ip": 9.86524849
           },
           "best_response": {
             "oop": 10.1672253,
             "ip": 9.892289
           },
-          "exploitability": 0.0297571361,
-          "exploitability_pct": 0.14878568,
+          "exploitability": 0.0297571466,
+          "exploitability_pct": 0.148785733,
           "gain": {
-            "oop": 0.0324739606,
+            "oop": 0.0324738973,
             "ip": 0.0270405027
           },
           "units": "chips",
@@ -3559,7 +3564,11 @@
             }
           ],
           "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "iterate_ms": "<masked>",
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          }
         },
         "root": {
           "path": "r:0",
@@ -4263,7 +4272,8 @@
         "  Check                  66.6%   EV 8.366",
         "  Bet 10 (50%)           33.4%   EV 13.602",
         "OOP 235.0 combos, EV 10.138, equity 0.528   IP 227.0 combos, EV 9.862, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 96.1% (P 20)   IP 104.4% (P 20)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 96.1% (P 20)   IP 104.4% (P 20)",
+        "bunching: none, who folded before the flop is not known (only the ranges in the pot are)"
       ]
     },
     {
@@ -5181,7 +5191,11 @@
             }
           ],
           "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "iterate_ms": "<masked>",
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          }
         },
         "root": {
           "path": "r:0",
@@ -5885,7 +5899,8 @@
         "  Check                  66.6%   EV 8.366",
         "  Bet 10 (50%)           33.4%   EV 13.602",
         "OOP 235.0 combos, EV 10.138, equity 0.528   IP 227.0 combos, EV 9.862, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 96.1% (P 20)   IP 104.4% (P 20)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 96.1% (P 20)   IP 104.4% (P 20)",
+        "bunching: none, who folded before the flop is not known (only the ranges in the pot are)"
       ]
     },
     {
@@ -6807,7 +6822,11 @@
             }
           ],
           "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "iterate_ms": "<masked>",
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          }
         },
         "root": {
           "path": "r:0",
@@ -7603,7 +7622,8 @@
         "  Bet 10 (50%)           31.8%   EV 14.084",
         "  All-in 200              0.0%   EV 13.235",
         "OOP 235.0 combos, EV 10.149, equity 0.528   IP 227.0 combos, EV 9.851, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 96.2% (P 20)   IP 104.3% (P 20)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 96.2% (P 20)   IP 104.3% (P 20)",
+        "bunching: none, who folded before the flop is not known (only the ranges in the pot are)"
       ]
     },
     {

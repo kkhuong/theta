@@ -37,6 +37,8 @@ pub(crate) struct Limits {
     pub r8: bool,
     pub r16: bool,
     pub bx: bool,
+    /// Marginal bunching (`Plan::mq`, bound where `Lens::bmat` counts).
+    pub mq: bool,
     pub locks: bool,
     /// The native Metal kernel's buffers (gpu_subtree): 8-bit rows one i16 per element (`roff` in i16s, `Lens::fp8`
     /// their count), 16-bit rows in separate i16 / u16 arrays of `fp16_len` (`Lens::fp8`) with one regret and one sum
@@ -90,6 +92,9 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
     if s.bx != bun.is_some() {
         return fail("exact bunching's tables and the shape disagree".into());
     }
+    if s.mq != !plan.mq.is_empty() || (s.mq && s.bx) || (s.mq && lens.bmat < plan.mq.len()) {
+        return fail(format!("marginal bunching's {} weights in a buffer of {}, shape {s:?}", plan.mq.len(), lens.bmat));
+    }
     // Layouts (`load_lay`, `sweep`): as the WGSL kernel's.
     let nl = plan.loff.len() / 4;
     if nl == 0 || plan.seg.len() < nl * 2 * 54 {
@@ -131,6 +136,9 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
                     let l = (g.lc & 0xFF_FFFF) as usize;
                     if l >= nl || 2 * g.aux as usize + 1 >= plan.coefs.len() {
                         return fail(format!("{}: layout {l} of {nl}, coefficients {} of {}", at(), g.aux, plan.coefs.len()));
+                    }
+                    if s.mq && g.roff as usize + n[0] + n[1] > plan.mq.len() {
+                        return fail(format!("{}: bunching weights at {} of {}", at(), g.roff, plan.mq.len()));
                     }
                     if let Some(b) = bun {
                         // `sweep_bx`: the board's matrix (both orientations) and, at a showdown, the layout's strengths.

@@ -27,6 +27,13 @@ for b in ["Ac9d4h", "Kh7d2c", "7h6h5c"]:
     pf("3bp_bb_btn_" + b, "3bp", "3-bet pot BB 11bb vs BTN call, 100bb (BB OOP)", b, 22.5, 89, BB_3BET, BTN_CALL_3BET, 0.3, TWO)
 for b in ["Ts8c4d", "QhJh3c", "9s9d4c"]:
     pf("3bp_co_btn_" + b, "3bp", "3-bet pot BTN 8bb vs CO call, 100bb (CO OOP)", b, 17.5, 92, CO_CALL_3BET, BTN_3BET_CO, 0.3, TWO)
+# The b200 stall (results/b200_stall_2026-12-23, examples/b200_stall.rs `80,200`): IP's flop bets b80, b200 and all-in,
+# OOP checks the flop (raise 60 %, no flop all-in), IP re-raises all-in only; turn and river b75 and all-in, raises
+# all-in; cap 3. Stalled at about 6.7 % of the pot before the zero-reach fix (0.114 % at 200 iterations after it).
+STALL = {"oop": {"flop": {"bet": "", "raise": "60"}}, "ip": {"flop": {"bet": "80,200,a", "raise": "60 | a"}},
+         "turn": {"bet": "75,a", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}
+pf("3bp_co_btn_Ts8c4d_b80_b200", "3bp", "3-bet pot BTN 8bb vs CO call, 100bb (CO OOP), IP's flop bets b80 + b200 (the b200 stall)",
+   "Ts8c4d", 17.5, 92, CO_CALL_3BET, BTN_3BET_CO, 0.3, STALL, 1000, {"cap": 3})
 for b in ["Kh7d2c", "8h6h5c", "As5d3c", "QdTd7c"]:
     pf("srp40_" + b, "srp40", "SRP BTN 2.2bb vs BB, 40bb", b, 4.9, 37.8, BB_VS_BTN_40, BTN_OPEN_40, 0.5)
 TR = {"turn": {"bet": "33,75", "raise": "60"}, "river": {"bet": "50,100", "raise": "60"}}
@@ -100,7 +107,9 @@ nash("raise_tree_hu_20bb", "heads-up 20bb, raise 2bb or all-in tree, no ante", {
 # Cash and bunching.
 pf("cash_rake_srp_Kh7d2c", "srp100", "cash 3-5-10 rake preset (10 %, $6 cap), SRP BTN vs BB 100bb (1bb = 10 chips: $10)", "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5, SMALL, 1000,
    {"rake": {"fraction": 0.1, "cap": 6}})
-pf("bunching_srp_Kh7d2c", "srp100", "SRP BTN vs BB with bunching (theta's 8-max default folding ranges, 100bb)", "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5, SMALL, 1000,
-   {"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 100}})
+pf("bunching_srp_Kh7d2c", "srp100", "SRP BTN vs BB with bunching (theta's 8-max default folding ranges, 100bb; separable)", "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5, SMALL, 1000,
+   {"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 100, "method": "separable"}})
+pf("bunching_marginal_srp_Kh7d2c", "srp100", "the same with the default method (marginal)", "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN, 0.5, SMALL, 1000,
+   {"bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 100, "method": "marginal"}})
 json.dump({"about": "Solver-quality regression suite spots (examples/quality_suite/main.rs). Generated; 1bb = 10 chips in postflop spots.", "spots": spots}, open(sys.argv[1], "w"), indent=1)
 print(len(spots), "spots")

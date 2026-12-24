@@ -15,7 +15,7 @@
 // (locks, edits, prunes) are nodecmds.js, on push/fold and full trees alike.
 
 import { handTree, joinPath as childPath, postflopPlace } from './hand.js';
-import { flopSpotFields } from './postflopform.js';
+import { flopSpotFields, lineFolds } from './postflopform.js';
 import { seatLabels } from './spot.js';
 import { createSpotForm } from './spotform.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
@@ -635,13 +635,15 @@ export function preflopPage() {
     if (live.length !== 2 || live.some((i) => st.allIn?.[i] || !(st.stacks[i] > 0))) return null;
     const [oop, ip] = live.sort((x, y) => postflopPlace(n, spot.args.skip_sb, x) - postflopPlace(n, spot.args.skip_sb, y));
     const steps = [...lineOf(last.nodes, last.root, path).slice(0, -1), { node, taken: a.index }];
-    const { weights } = rangesAt(spot, steps);
+    const { weights, folded } = rangesAt(spot, steps);
+    const where = `${lineText(steps, seats)} (${spot.name || 'preflop'})`;
     return {
       ...flopSpotFields({
         args: spot.args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip),
         oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'), oopSeat: seats[oop], ipSeat: seats[ip],
+        folded: lineFolds(seats.map((seat, i) => ({ seat, range: folded[i] ? rangeText(weights[i], 'pio') : null })), where),
       }),
-      oopSeat: seats[oop], ipSeat: seats[ip], where: `${lineText(steps, seats)} (${spot.name || 'preflop'})`,
+      oopSeat: seats[oop], ipSeat: seats[ip], where,
     };
   }
 

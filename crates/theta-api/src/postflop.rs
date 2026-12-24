@@ -63,7 +63,7 @@ pub(crate) fn multiway_schema() -> Value {
             "caps": {"type": "object", "description": "max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet."},
             "rake": {"type": "object", "description": "{fraction, cap}"},
             "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills rake and caps."},
-            "bunching": {"type": "object", "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting). Always the marginal model (each hand's weight; no cross terms between the live hands)."},
+            "bunching": {"type": ["object", "string"], "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting; \"none\": off). Left out: none, and the answer's bunching says so (a multiway spot does not name the preflop line). Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU."},
             "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
             "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
             "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
@@ -71,7 +71,7 @@ pub(crate) fn multiway_schema() -> Value {
             "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
             "memory_limit_mb": {"type": "number", "description": "Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available)."},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core."},
-            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "Where the solve iterates (absent: the CPU). gpu: a 3-player solve, chip EV or any tournament payoff, on the Apple GPU (a theta built with --features gpu, macOS) or on an NVIDIA one (--features gpu-cubecl-cuda); what it does not run (locks, bunching, mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: the GPU for the chip-EV trees it measured faster on."},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "Where the solve iterates (absent: the CPU). gpu: a 3-player solve, chip EV or any tournament payoff, on the Apple GPU (a theta built with --features gpu, macOS) or on an NVIDIA one (--features gpu-cubecl-cuda); bunching included; what it does not run (locks, mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: the GPU for the chip-EV trees it measured faster on."},
             "save": {"type": "string", "description": "After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it."},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing."},
         }
@@ -175,9 +175,17 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
         a["save_settings"] = settings;
     }
     a.as_object_mut().unwrap().remove("cash");
-    let bunching = a.as_object_mut().unwrap().remove("bunching").filter(|b| !b.is_null());
+    let asked = a.as_object_mut().unwrap().remove("bunching");
+    let bunching = match &asked {
+        Some(b) if crate::postflop_bunching::method(b)?.is_some() => Some(b.clone()),
+        _ => None,
+    };
     let out = match bunching {
-        None => multiway::solve(a)?,
+        None => {
+            let mut out = multiway::solve(a)?;
+            out["bunching"] = crate::postflop_bunching::used(&Value::Null, false, crate::postflop_bunching::why_none(asked.as_ref(), true));
+            out
+        }
         Some(b) => {
             let board = a["board"].as_str().ok_or("board: a string")?.to_string();
             let (tables, info) = crate::postflop_bunching::build(&b, &board, true)?;

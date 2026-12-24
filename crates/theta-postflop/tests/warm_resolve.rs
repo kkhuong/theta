@@ -184,6 +184,22 @@ fn edit_refusal_follows_the_measured_cases() {
     let r = [Range::parse("AA,KK,QQ").unwrap(), Range::parse(BTN_OPEN).unwrap()];
     let other = Game::with_options(c.clone(), [&r[0], &r[1]], BuildOptions { compressed: false, isomorphic: true }).unwrap();
     assert!(edit_refusal(&old, &other).is_some());
+    // Bunching: only the marginal method with the same folded players on both.
+    {
+        use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod};
+        let folds = |depth: f64| -> Vec<Range> { default_folded("8max", &["BTN", "BB"], depth).unwrap().0.into_iter().skip(3).map(|f| f.1).collect() };
+        let bunched = |depth: f64, m: BunchingMethod| {
+            let mut g = build(&c);
+            g.set_bunching(&Bunching::new(&folds(depth), &c.board, m).unwrap()).unwrap();
+            g
+        };
+        let mut old = bunched(20.0, BunchingMethod::Marginal);
+        solve(&mut old, 2.0);
+        assert_eq!(edit_refusal(&old, &bunched(20.0, BunchingMethod::Marginal)), None);
+        for new in [build(&c), bunched(100.0, BunchingMethod::Marginal), bunched(20.0, BunchingMethod::Separable)] {
+            assert!(edit_refusal(&old, &new).is_some());
+        }
+    }
     // Chips against payoffs.
     let mut icm = build(&c);
     icm.set_icm([2000.0, 2000.0], &[3000.0, 1500.0], &[50.0, 30.0, 20.0]).unwrap();

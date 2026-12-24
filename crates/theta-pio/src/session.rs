@@ -669,6 +669,7 @@ impl Session {
     }
 
     fn dispatch(&mut self, cmd: &str, args: &[&str]) -> Result<String, String> {
+        self.refuse_with_bunching(cmd)?;
         match cmd {
             "help" => Ok(HELP.to_string()),
             "echo" => Ok(args.join(" ")),
@@ -6891,6 +6892,19 @@ impl Session {
                 g
             }
         }
+    }
+
+    /// Commands whose numbers weigh hands or runouts: Pio's walks know no bunching weights, so on a game solved with them
+    /// they answer nothing rather than another game's numbers.
+    fn refuse_with_bunching(&self, command: &str) -> Result<(), String> {
+        const WEIGHED: [&str; 11] = [
+            "calc_results", "calc_results_bench", "calc_ev", "calc_ev_pp", "calc_mes", "calc_eq_node", "calc_global_freq", "calc_line_freq", "calc_matchups_line",
+            "calc_card_probs", "show_all_freqs",
+        ];
+        if WEIGHED.contains(&command) && self.gate.state() != 1 && self.game_lock().as_ref().is_some_and(|g| g.bunching().is_some()) {
+            return Err(format!("{command} knows no bunching weights, and this tree was solved with them: read it with theta's own commands (postflop_node)"));
+        }
+        Ok(())
     }
 
     fn game_ref(&self) -> Result<std::sync::MutexGuard<'_, Option<PioGame>>, String> {

@@ -12,8 +12,7 @@
 //!
 //! Payoffs: chip EV (with rake) or a utility table (`Game::payoff`: ICM, bounties, any per-terminal
 //! win / lose / split values, which enter the terminal coefficients exactly as in fast.rs).
-//! Limits: no locks, no bunching, f32 storage, the
-//! full tree (an isomorphic game is expanded first). Unified memory: every buffer is shared
+//! Bunching: the marginal weights (`term_ps`) or the exact ones (`term_bx`, the full tree). Unified memory: every buffer is shared
 //! (`StorageModeShared`). The regrets and strategy sums are not copied at all when the game's
 //! arenas allow it (`crate::arena`: one block each, page-aligned, the usual case after a build):
 //! the GPU's two buffers then wrap the game's own arenas (`newBufferWithBytesNoCopy`), each
@@ -390,6 +389,9 @@ kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [
                     device const uint *rslot [[buffer(12)]], device const OH *oh [[buffer(13)]],
                     device const TH *th [[buffer(14)]], device const uint *loff [[buffer(15)]],
                     device const ushort *seg [[buffer(16)]],
+#if MARG
+                    device const float *mq [[buffer(17)]], device const uint *mqoff [[buffer(18)]],
+#endif
                     uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]],
                     uint sg [[simdgroup_index_in_threadgroup]], uint ln [[thread_index_in_simdgroup]]) {
     threadgroup SF S[PS_MAXH + 1];
@@ -405,7 +407,15 @@ kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [
     bool mul = !below_chance && player[u] == opp;
     device const float *rp = reach + roff(p, rslot[below_chance ? v : u], opp);
     device const float *sp = strat + soff[u] + edge[v] * no;
+#if MARG
+    // Marginal bunching: both players' hand weights on the terminal's board (`subtree_plan::Plan::mq`; `rho(B)` is in
+    // the coefficients).
+    device const float *mwo = mq + mqoff[v] + (opp == 0 ? 0 : p.n0);
+    device const float *mwt = mq + mqoff[v] + (trav == 0 ? 0 : p.n0);
+    #define RO(j) ((mul ? rp[j] * sp[j] : rp[j]) * mwo[j])
+#else
     #define RO(j) (mul ? rp[j] * sp[j] : rp[j])
+#endif
     device float *out = cfv + v * p.maxh;
     float4 cf = coef[v * 2 + trav];
     bool fold = kind[v] == FOLD;
@@ -484,6 +494,9 @@ kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [
                 val = SPAY(cf, wv, matched - upto, matched);
             }
         }
+#if MARG
+        val *= mwt[h];
+#endif
         out[h] = val;
     }
     #undef RO
@@ -1032,6 +1045,8 @@ pub struct GpuSolver {
     sym: bool,
     /// Exact bunching: terminals use `term_bx` with the matrices in `Bufs::bmat`.
     bunched: bool,
+    /// Marginal bunching: terminals use `term_ps` with the weights in `Bufs::mq` (no other terminal kernel reads them).
+    marginal: bool,
     /// Terminal kernel: `term_ps` (prefix sums over the sweep layouts, O(m_o + m_p) per terminal; the default),
     /// else `term_tg` / `term` / `term2` as below. `GpuSolver::set_prefix_terminals`.
     ps: bool,
@@ -1145,6 +1160,9 @@ struct Bufs {
     /// terminal's offset into it.
     bmat: Buffer,
     boff: Buffer,
+    /// Marginal bunching: per board both players' hand weights (`subtree_plan::Plan::mq`), and each terminal's block.
+    mq: Buffer,
+    mqoff: Buffer,
     /// The prefix-sum terminal kernel's sweep layouts (`subtree_plan::layouts`): opponent entries, traverser
     /// entries, each layout's offsets into both, each layout's card segment bounds and valid count.
     ps_oh: Buffer,
@@ -1454,7 +1472,7 @@ impl GpuSolver {
     /// (`term_ps`) has them, so a run forced onto `term_tg` or the direct kernel (`set_prefix_terminals(false)`,
     /// `set_direct_terminals(true)`) or onto exact bunching's `term_bx` reports f32.
     pub fn split_sums(&self) -> bool {
-        self.split && self.ps && !self.direct && !self.bunched
+        self.split && !self.bunched && (self.marginal || (self.ps && !self.direct))
     }
 
     /// Whether this machine has a Metal device.
@@ -1470,7 +1488,7 @@ impl GpuSolver {
 
     /// Flatten `game` (chip EV, no locks) onto the GPU, starting from its current regrets and
     /// strategy sums and iteration count. A suit-isomorphic build stays reduced (its left-out cards are read through
-    /// their twins, as the CPU does, `ChanceNode::mirrors`); with bunching it is expanded first.
+    /// their twins, as the CPU does, `ChanceNode::mirrors`); with exact bunching it is expanded first.
     pub fn new(game: &mut Game) -> Result<GpuSolver, String> {
         Self::build(game, true, true)
     }
@@ -1499,11 +1517,10 @@ impl GpuSolver {
         if game.is_compressed() {
             return Err("the GPU has f32 and compact storage only (16-bit runs on the CPU)".into());
         }
-        if let Some(b) = game.bunching() {
-            if b.method != crate::bunching::BunchingMethod::Exact {
-                return Err(format!("the GPU has exact bunching only (method {:?} runs on the CPU)", b.method));
-            }
+        if let Some(why) = crate::subtree_plan::bunching_refusal(game, true) {
+            return Err(why);
         }
+        let (exact, marginal) = (crate::subtree_plan::exact_bunching(game), game.bunching().is_some_and(|b| b.method == crate::bunching::BunchingMethod::Marginal));
         if game.trust().is_some() {
             return Err("the trust-the-read game runs on the CPU".into());
         }
@@ -1512,9 +1529,9 @@ impl GpuSolver {
         // unparked first (a parked last-iterate game keeps its regrets where the restart writes the sums).
         game.unpark_last_iterate();
         game.settle();
-        // A reduced tree stays reduced (the chance nodes' mirrors below), except with bunching, whose weights the
+        // A reduced tree stays reduced (the chance nodes' mirrors below), except with exact bunching, whose weights the
         // terminal kernel reads per dealt board.
-        if !keep_reduced || game.bunching().is_some() {
+        if !keep_reduced || exact {
             game.expand_isomorphic();
         }
         // The GPU flattens the tree node by node: the compact storage's shared river subtrees are built for good (the
@@ -1529,7 +1546,7 @@ impl GpuSolver {
         let locks = crate::subtree_plan::has_locks(game);
         // The prefix-sum terminal kernel's threadgroup rows are sized by the larger range (`term_ps`).
         let source = |xsum: bool| {
-            format!("#define PS_MAXH {}\n#define LOCKS {}\n#define XSUM {}\n{SPLIT_METAL}\n{SHADER}", maxh.max(1), locks as u32, xsum as u32)
+            format!("#define PS_MAXH {}\n#define LOCKS {}\n#define MARG {}\n#define XSUM {}\n{SPLIT_METAL}\n{SHADER}", maxh.max(1), locks as u32, marginal as u32, xsum as u32)
         };
         let lib = dev
             .newLibraryWithSource_options_error(&NSString::from_str(&source(false)), None)
@@ -1618,7 +1635,19 @@ impl GpuSolver {
         // Locks (`subtree_plan::lock_entry`): each decision's entry in `lk` (u32::MAX: none).
         let mut lkoff = vec![u32::MAX; nn];
         let mut lk: Vec<f32> = vec![];
+        // Marginal bunching: each terminal's block of hand weights, its board's `rho(B)` in its coefficients.
+        let mut marg = crate::subtree_plan::Marginals::new(game);
+        let mut mqoff = vec![0u32; if marginal { nn } else { 0 }];
         for (v, &(node, par, e, c)) in order.iter().enumerate() {
+            marg.enter(v, par, c);
+            if marginal && matches!(node, Node::Fold { .. } | Node::Showdown { .. }) {
+                let (at, rb) = marg.terminal(v)?;
+                mqoff[v] = at;
+                let k = terminal_coefs(game, node);
+                for t in 0..2 {
+                    coef[v * 2 + t] = k[t].map(|x| (x as f64 * rb) as f32);
+                }
+            }
             parent[v] = par;
             edge[v] = e;
             card[v] = c;
@@ -1723,16 +1752,20 @@ impl GpuSolver {
                 Node::Fold { .. } => {
                     kind[v] = FOLD;
                     terms.push(v as u32);
-                    let c = terminal_coefs(game, node);
-                    coef[v * 2] = c[0];
-                    coef[v * 2 + 1] = c[1];
+                    if !marginal {
+                        let c = terminal_coefs(game, node);
+                        coef[v * 2] = c[0];
+                        coef[v * 2 + 1] = c[1];
+                    }
                 }
                 Node::Showdown { table, .. } => {
                     kind[v] = SHOW;
                     terms.push(v as u32);
-                    let c = terminal_coefs(game, node);
-                    coef[v * 2] = c[0];
-                    coef[v * 2 + 1] = c[1];
+                    if !marginal {
+                        let c = terminal_coefs(game, node);
+                        coef[v * 2] = c[0];
+                        coef[v * 2 + 1] = c[1];
+                    }
                     let key = std::sync::Arc::as_ptr(table) as u64;
                     let b = match boards.iter().position(|&k| k == key) {
                         Some(b) => b,
@@ -1751,7 +1784,7 @@ impl GpuSolver {
         // strength: put back).
         let mut bmat: Vec<f32> = vec![];
         let mut boff = vec![0u64; nn];
-        if let Some(bun) = game.bunching() {
+        if let Some(bun) = game.bunching().filter(|_| exact) {
             let root_mask = game.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
             let mut mask = vec![root_mask; nn];
             let mut at: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
@@ -1778,7 +1811,7 @@ impl GpuSolver {
                                     }
                                 }
                             }
-                            _ => return Err("the GPU has exact bunching only".into()),
+                            _ => return Err("exact bunching without its matrices".into()),
                         }
                         bmat.extend(nat);
                         at.insert(key, o);
@@ -1911,7 +1944,9 @@ impl GpuSolver {
                 maxh,
                 slots,
                 li,
-                bunching: game.bunching().is_some(),
+                bunching: exact,
+                mqoff: &mqoff,
+                mq: marg.mq.len(),
                 strat: entries,
                 regrets,
                 ssum: match &shared {
@@ -1968,6 +2003,8 @@ impl GpuSolver {
             scratch: zeros(&dev, 16)?,
             bmat: buffer(&dev, &bmat)?,
             boff: buffer(&dev, &boff)?,
+            mq: buffer(&dev, &marg.mq)?,
+            mqoff: buffer(&dev, &mqoff)?,
             ps_oh: buffer(&dev, &ps_oh)?,
             ps_th: buffer(&dev, &ps_th)?,
             ps_loff: buffer(&dev, &ps_loff)?,
@@ -2083,7 +2120,7 @@ impl GpuSolver {
             }
         }
         Ok(GpuSolver {
-            split: crate::subtree_plan::split_sums() && game.bunching().is_none(),
+            split: crate::subtree_plan::split_sums() && !exact,
             queue: dev.newCommandQueue().ok_or("no Metal command queue")?,
             rm: pipe("rm")?,
             down: pipe("down")?,
@@ -2097,7 +2134,8 @@ impl GpuSolver {
             term_bx: pipe("term_bx")?,
             symm: pipe("symm")?,
             sym: reduced && nmask.iter().any(|&m| m != 0),
-            bunched: game.bunching().is_some(),
+            bunched: exact,
+            marginal,
             ps: true,
             tg: true,
             direct: false,
@@ -2210,6 +2248,7 @@ impl GpuSolver {
         rows + self.slots as usize * (self.n[0] + self.n[1]) as usize * 4 + nn * self.maxh as usize * 4 + nn * 48
             + self.b.scratch.length()
             + self.b.bmat.length()
+            + self.b.mq.length()
             + self.b.ps_oh.length()
             + self.b.ps_th.length()
             + self.b.ps_loff.length()
@@ -2347,7 +2386,7 @@ impl GpuSolver {
                         set!(i + 1, b);
                     }
                     grid2!(self.maxh, self.terms);
-                } else if self.direct {
+                } else if self.direct && !self.marginal {
                     enc.setComputePipelineState(&self.term2);
                     params!(&Params { count: self.terms, ..base });
                     for (i, b) in [
@@ -2360,8 +2399,12 @@ impl GpuSolver {
                         set!(i + 1, b);
                     }
                     grid2!(self.maxh, self.terms);
-                } else if self.ps {
+                } else if self.ps || self.marginal {
                     enc.setComputePipelineState(&self.term_ps);
+                    if self.marginal {
+                        set!(17, &self.b.mq);
+                        set!(18, &self.b.mqoff);
+                    }
                     params!(&Params { count: self.terms, ..base });
                     for (i, b) in [
                         &self.b.terms, &self.b.kind, &self.b.coef, &self.b.reach, &self.b.cfv, &self.b.board, &self.b.parent, &self.b.player,
@@ -2507,7 +2550,7 @@ impl GpuSolver {
     /// the game's regrets come back in the room those buffers held (the peak stays at the
     /// solve's own).
     pub fn finish(mut self, game: &mut Game) -> Result<(), String> {
-        for b in [&mut self.b.cfv, &mut self.b.reach, &mut self.b.strat, &mut self.b.scratch, &mut self.b.bmat] {
+        for b in [&mut self.b.cfv, &mut self.b.reach, &mut self.b.strat, &mut self.b.scratch, &mut self.b.bmat, &mut self.b.mq] {
             *b = zeros(&self.dev, 16)?;
         }
         self.copy_back(game, true);

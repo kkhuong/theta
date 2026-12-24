@@ -51,6 +51,39 @@ are in `target-native/release/` (a build tuned for your processor, used only whe
 `--portable` skips it) or `target/release/`; the summary names the folder. Without it, `cargo build --release` builds the
 CPU-only programs ([docs/PLATFORMS.md](docs/PLATFORMS.md), "Setup").
 
+## CPU and GPU: what still runs only on the CPU
+
+Every solve works on the CPU. With `device: gpu`, a solve the GPU cannot take runs on the CPU and says why; `gpu_only` refuses
+instead. (The preflop Monte Carlo engine refuses `gpu` too.) The GPU means Metal on a Mac and CubeCL (NVIDIA CUDA, Vulkan, DX12)
+elsewhere. State of 2026-12-24:
+
+| Area | Only on the CPU | GPU version |
+|---|---|---|
+| **2 players to the flop** | Bunching with the `separable` method (the default, `marginal`, and `exact` run on the GPU) | CPU on purpose (`marginal` is close and 4 times faster) |
+| | Exact bunching together with 16-bit storage | open |
+| | Dead-card rivers (optional, off by default) | built, in review |
+| | CFR variants other than DCFR (DCFR+ runs on the GPU with `low_memory` or compact storage), the faster averaging being tested, pruning, compact storage that keeps averages (`compact_avg`) | open |
+| | "Trust the read" solves; per-action incentives, and the "least exploitable" nodelock fit that uses them | open |
+| | Spots where a hand blocks nearly all of the opponent's range (under 0.1 % left) | CPU on purpose (accuracy) |
+| | Pio's own algorithms, and every solve in `theta-upi` | CPU on purpose |
+| **3 players to the flop** | Nodelocks and timed unlocks | built, passed on NVIDIA (CUDA); Metal check left |
+| | ICM and bounty payoffs | open |
+| | Predictive CFR variants and MCCFR | open |
+| **4 players to the flop** | Everything | open |
+| **Preflop** | Monte Carlo engine | built, review findings being fixed |
+| | FGS's simulation of the next hands, continuation values, the push/fold review of imported hands | open |
+| | The bunching effect in the enumerated engine | built, not merged |
+| | The enumerated engine off a Mac (Linux, Windows); on a Mac only its three-way showdown work runs on the GPU, with ICM and bounties too | open |
+| | HRC mode | CPU on purpose |
+| **Preflop with solved flops** | Raked flops, 3-way flops and the leaf nets themselves | open |
+| **Play** | All of Theta's own solving during a hand | open |
+| **CPU and GPU on one solve** (`device: both`) | Everything off a Mac; on a Mac all 3-player and preflop solves, and 2-player solves with nodelocks, `separable` or `exact` bunching, 16-bit storage or `compact_avg` | open |
+| **Flop reports** | Reports against a player model, or in 16-bit or compact storage, are not shared between CPU and GPU (`both`). With `gpu`, player-model reports do run on the GPU, except a read trusted less than 100 % | open |
+
+Reading a finished solve (EV, EQ, EQR, WHY, blockers) is CPU work and quick; 2-player exploitability checks during a GPU solve
+also run on the CPU. `auto` takes the GPU only where it measured faster, and never for 2-player nodelocks, so a GPU version does
+not always mean a faster solve. 3-player solves use the CPU unless `device` is given. Details: [docs/PLATFORMS.md](docs/PLATFORMS.md).
+
 ## Quick start
 
     theta icm --stacks 5000,3000,2000 --payouts 50,30,20                 # ICM equity of three stacks
@@ -79,6 +112,7 @@ uses all cores; it refuses a solve that would not fit in memory before starting 
 ## How it works
 
 - **[Theta Solver: how it works and how it is built](pdf/theta_solver.pdf)** (PDF guide, 63 pages): what Theta does; how a solver works, from game trees and regret matching to CFR step by step, fictitious play, and why preflop is different; how Theta is built (layers, crates, contracts, guardrails); every technique with what it buys, its costs and whether it is on by default; the experiments and checks against postflop-solver, GTO Wizard and Octopi; a comparison with other solvers; exercises with answers. Sources: [docs/guide/](docs/guide/).
+- **[A cheap correction for the bunching effect](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.pdf)** (PDF paper): how folded cards change a postflop solve, a method that accounts for them at about 1.1 times the time per iteration, the maths, and what it loses on 35 flops. Source: [LaTeX](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.tex).
 
 ## Research
 
@@ -441,19 +475,21 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 </details>
 
 <details>
-<summary><b>Bunching</b> · 2026-12-14 · Shipped (opt-in)</summary>
+<summary><b>Bunching</b> · 2026-12-24 · Shipped (on by default)</summary>
 
 **Question:** Folded players tend to hold weak cards, so the live hands are a bit stronger. Does that change postflop play?
 
 **What we found** (BTN vs BB, 8-max, BB ante 1bb)
 - [Theta] A little: EVs move by less than 0.1bb, under 1.5 % of the pot.
 - [Theta] Ace-high boards move most. On A♥8♦4♣ at 20bb the BTN c-bets 94 % of the time instead of 87 %.
+- [Theta] Playing the no-bunching strategy still gives a perfect opponent something: 0.4-4.4 % of the pot per player on 35 flops (average 1.4 %; six folded players, chip EV, no ante after the flop).
+- [Theta] The cheap `marginal` method cuts that to 0.02 % on average and 0.07 % at worst, measured against the finer `separable` method, for about 1.1 times the time per iteration (`separable`: 4.8 times).
 
-**Verdict:** Adopted as an option on heads-up and 3-way postflop solves; off by default.
+**Verdict:** On by default (`marginal`) for 2-player postflop solves that know who folded: flops opened from a preflop line, My Hands, ranges read from one saved preflop line. Two typed ranges solve without it, and the answer says so. `none`, `separable` and `exact` stay as options.
 
-**Our take (opinion):** Safe to ignore at the table, apart from c-betting ace-high boards slightly more after folds around.
+**Our take (opinion):** The adjustments are too small to memorise, apart from c-betting ace-high boards slightly more after folds around; in a solver, the cheap method makes it nearly free to include.
 
-**Sources:** [results](results/bunching_2026-12-14.md).
+**Sources:** [paper](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.pdf), [results](results/bunching_2026-12-14.md).
 
 </details>
 

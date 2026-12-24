@@ -29,11 +29,15 @@
 //!   `1 / (cards left)` and every terminal's opponent reach is weighted by `rho` of its dead
 //!   cards: the street-by-street sums are then the exact joint probability (for one exact group).
 //!
-//! Two ways to use the weights in the solver (`BunchingMethod`):
+//! Three ways to use the weights in the solver (`BunchingMethod`):
 //! - `Exact`: a weight per (OOP hand, IP hand) pair per board, from the 4-, 5- and 6-card
 //!   tables: terminal evaluation is `O(hands^2)` and the matrices take `4 * n_oop * n_ip` bytes
 //!   per board (every turn and river card of a flop: about 1,200 boards). River and turn roots.
-//! - `Separable` (default): `rho(B + h + g) ~ rho(B + h) rho(B + g) / rho(B) * (1 + sum over
+//! - `Marginal` (default, the owner 2026-12-24): each hand's own weight `rho(B + h) / rho(B)` and the board's `rho(B)`,
+//!   no interaction between the two hands: the ordinary terminal sweep on reweighted reaches, on every GPU kernel too.
+//!   Leaves 0.017 % of the pot of the 1.40 % that ignoring bunching loses (35 flops,
+//!   `results/bunching_more_spots_2026-12-23`).
+//! - `Separable`: `rho(B + h + g) ~ rho(B + h) rho(B + g) / rho(B) * (1 + sum over
 //!   x in h, y in g of K_xy)` with `K_xy = rho(B + x + y) rho(B) / (rho(B + x) rho(B + y)) - 1`
 //!   (exact for each hand's own two cards and every pair of cards; drops the interactions of
 //!   three or more cards, linear in `K`). Terminal evaluation stays a sweep over the opponent's
@@ -259,25 +263,25 @@ impl Group {
 /// How the bunching weights enter the solver (module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum BunchingMethod {
-    /// Pairwise card model: `O(hands x 52)` per terminal, small tables (default).
-    #[default]
+    /// Pairwise card model: `O(hands x 52)` per terminal, small tables (the default until 2026-12-24). CPU only.
     Separable,
     /// A weight per hand pair and board: `O(hands^2)` per terminal, `4 * n_oop * n_ip` bytes per
     /// board.
     Exact,
     /// The separable model without the cross terms between the two hands (`K = 0`): each hand's
     /// weight `rho(B + h) / rho(B)` and the board's `rho(B)`. The ordinary terminal sweep on
-    /// reweighted reaches (about 1.2x the time of no bunching); what theta-multiway uses.
+    /// reweighted reaches (about 1.13x the time of no bunching); what multiway uses.
+    #[default]
     Marginal,
 }
 
 impl BunchingMethod {
     pub fn parse(s: &str) -> Result<BunchingMethod, String> {
         match s {
-            "separable" | "fast" | "default" => Ok(BunchingMethod::Separable),
+            "separable" | "fast" => Ok(BunchingMethod::Separable),
             "exact" => Ok(BunchingMethod::Exact),
-            "marginal" => Ok(BunchingMethod::Marginal),
-            _ => Err(format!("unknown bunching method '{s}' (separable, marginal or exact)")),
+            "marginal" | "default" => Ok(BunchingMethod::Marginal),
+            _ => Err(format!("unknown bunching method '{s}' (marginal, separable, exact or none)")),
         }
     }
 }
@@ -308,8 +312,17 @@ pub enum Counting {
     Sampled(u64),
 }
 
-/// Accepted deals of `Counting::Auto` beyond three folded players.
+/// Accepted deals of `Counting::Auto` beyond three folded players (the separable model).
 pub const DEFAULT_SAMPLES: u64 = 4_000_000;
+
+/// The same for `Marginal`, whose own error is larger: 500,000 deals cost a solved strategy at most 0.005 % of the pot against
+/// 16 M (results/bunching_default_2026-12-24, two rivers and two turns, six folded players) and count 8 times faster.
+pub const MARGINAL_SAMPLES: u64 = 500_000;
+
+/// The deals `Counting::Auto` counts for a method, beyond three folded players.
+pub fn auto_samples(method: BunchingMethod) -> u64 {
+    if method == BunchingMethod::Marginal { MARGINAL_SAMPLES } else { DEFAULT_SAMPLES }
+}
 
 /// Memory and time of `Bunching::new` (`Bunching::estimate`).
 #[derive(Clone, Debug)]
@@ -352,7 +365,7 @@ impl Bunching {
     /// `new` with a chosen way of counting the folded players' cards.
     pub fn build(folded: &[Range], board: &[Card], method: BunchingMethod, counting: Counting) -> Result<Bunching, String> {
         let counting = match counting {
-            Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(DEFAULT_SAMPLES),
+            Counting::Auto if folded.len() > 3 && method != BunchingMethod::Exact => Counting::Sampled(auto_samples(method)),
             Counting::Auto => Counting::Groups(3),
             c => c,
         };
@@ -464,8 +477,14 @@ impl Bunching {
 
     /// `rho` of a set of dead cards (52-card mask; flop cards are ignored): the folded players'
     /// weight of avoiding them relative to random folded hands. 1 without folded players.
+    ///
+    /// Suit twins get the same bits: folded ranges are suit-symmetric, so a dead set and its image under a suit swap
+    /// that keeps the flop (or takes the flop into the dead board) are worth the same, but sampled counts differ by
+    /// their noise, and even exact ones by rounding. Both read one table entry (`twin`), so a suit-isomorphic tree,
+    /// which reads a left-out card through its twin, is exactly the full tree with bunching too (2026-12-24).
     pub fn rho_mask(&self, dead: u64) -> f64 {
-        let d = Compress { flop: self.flop }.mask(dead & !flop_mask(self.flop));
+        let flop = flop_mask(self.flop);
+        let d = Compress { flop: self.flop }.mask(twin(dead | flop, flop) & !flop);
         let n = d.count_ones() as usize;
         if !self.exact.is_empty() && (4..=6).contains(&n) {
             return self.exact[n - 4][rank_of(d)] as f64;
@@ -638,6 +657,34 @@ impl Bunching {
 /// The cards of a flop as a mask.
 pub fn flop_mask(flop: [Card; 3]) -> u64 {
     flop.iter().fold(0u64, |m, &c| m | 1 << c)
+}
+
+/// The 24 ways to rename the suits (`p[s]`: suit `s`'s new name).
+const SUIT_NAMES: [[u8; 4]; 24] = {
+    let mut t = [[0u8; 4]; 24];
+    let (mut n, mut i) = (0, 0);
+    while i < 256 {
+        let p = [(i >> 6) as u8 & 3, (i >> 4) as u8 & 3, (i >> 2) as u8 & 3, i as u8 & 3];
+        if 1u8 << p[0] | 1 << p[1] | 1 << p[2] | 1 << p[3] == 15 {
+            t[n] = p;
+            n += 1;
+        }
+        i += 1;
+    }
+    t
+};
+
+/// The one of `cards`' suit renamings holding the flop that stands for them all (the smallest mask). `cards` holds the
+/// flop.
+fn twin(cards: u64, flop: u64) -> u64 {
+    const RANKS: u64 = 0x1111_1111_1111_1111;
+    let suit = [0, 1, 2, 3].map(|s| cards >> s & RANKS);
+    SUIT_NAMES
+        .iter()
+        .map(|p| (0..4).fold(0, |m, s| m | suit[s] << p[s]))
+        .filter(|m| m & flop == flop)
+        .min()
+        .unwrap_or(cards)
 }
 
 /// Whether a range gives every combo of a hand class the same weight (needed so the weights
@@ -846,6 +893,28 @@ mod tests {
             let (a, b) = (exact.rho(&d), s1.rho(&d));
             assert!((a - b).abs() < 0.004, "{dead}: exact {a} sampled {b}");
             assert_eq!(b, s2.rho(&d), "sampling is deterministic");
+        }
+    }
+
+    /// A dead set and its suit twins weigh the same to the bit, sampled or counted: the swaps the flop keeps (a paired
+    /// and a monotone flop), and one only the whole board keeps (the turn completes Kh 5d 5h to a board hearts and
+    /// diamonds swap on). A set that is no twin does not.
+    #[test]
+    fn suit_twins_weigh_the_same() {
+        let (f, _) = default_folded("8max", &["BTN", "BB"], 20.0).unwrap();
+        let f: Vec<Range> = f.iter().map(|x| x.1.clone()).collect();
+        for (k, counting) in [(6, Counting::Sampled(200_000)), (2, Counting::Groups(3))] {
+            for (flop, a, b, other) in [
+                ("KsKd5h", "AsQd", "AdQs", "AsQs"),
+                ("KsKd5h", "KcTsAsQd", "KcTdAdQs", "KcTdAsQd"),
+                ("Qh7h5h", "AsKdTc", "AcKsTd", "AsKsTc"),
+                ("Kh5d5h", "KdAhQd", "KdAdQh", "KdAhQh"),
+            ] {
+                let t = Bunching::build(&f[..k], &parse_board(flop).unwrap(), BunchingMethod::Marginal, counting).unwrap();
+                let rho = |s: &str| t.rho(&parse_board(s).unwrap());
+                assert_eq!(rho(a).to_bits(), rho(b).to_bits(), "{k} folded, {flop}: {a} {b}");
+                assert_ne!(rho(a), rho(other), "{k} folded, {flop}: {a} {other}");
+            }
         }
     }
 

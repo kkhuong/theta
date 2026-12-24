@@ -101,10 +101,18 @@ fn exact_bunching_goes_to_the_gpu_and_agrees() {
 #[test]
 fn unsupported_settings_fall_back_to_the_cpu() {
     let mut s = spot("Ks 7d 2c 5h 9s", "gpu", 20);
-    s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20});
+    s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "separable"});
     let r = call("postflop_solve", s);
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("bunching"), "{}", r["run"]);
+    // The default method runs on the GPU, in every storage.
+    for storage in ["f32", "16bit", "compact"] {
+        let mut s = spot("Ks 7d 2c 5h 9s", "gpu", 20);
+        s["storage"] = json!(storage);
+        s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20});
+        let r = call("postflop_solve", s);
+        assert_eq!((r["run"]["device"].as_str(), r["run"]["bunching"]["method"].as_str()), (Some("gpu"), Some("marginal")), "{storage}: {}", r["run"]);
+    }
     // auto on a small river keeps the CPU.
     let auto = call("postflop_solve", spot("Ks 7d 2c 5h 9s", "auto", 10));
     assert_eq!(auto["run"]["device"], "cpu", "{}", auto["run"]);

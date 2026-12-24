@@ -5,7 +5,8 @@
 // denial, draw and the costs of each bet or raise against the check or call).
 //
 //   postflopSims({ handle, info, pos, model, edit, classic, flopReport, turnReport, riverReport, stop }) -> the sim screen
-//   (stop() -> simsmodel.js stopLabel of the solve: Settled / Target on the spot card)
+//   (stop() -> simsmodel.js stopLabel of the solve: Settled / Target on the spot card; bunching() -> postflopform.js
+//   bunchingLabel: what the solve did about the folded players' cards)
 //   (the reports, simsreport.js: flopReport(node) from the FLOP card or a flop decision's Report, turnReport(card) /
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
@@ -17,7 +18,7 @@ import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardT
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport, riverReport, stop = () => null }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport, riverReport, stop = () => null, bunching = () => null }) {
   const ctx = { pos, stack: info.stack, pot0: info.pot };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   const runoutCache = new Map();
@@ -52,6 +53,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       sub2: info.name || '',
       tag: unit, tagTip: model === 'icm' ? 'ICM solve' : 'Chip EV solve',
       stop: stop(),
+      bunching: bunching(),
     }),
     edit,
     cardTools: (n) => (n?.type === 'decision' ? [
