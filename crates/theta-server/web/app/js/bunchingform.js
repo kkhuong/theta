@@ -20,21 +20,21 @@ function sourcesOf(f) {
 }
 const pickSource = (f, v) => (v === 'line' ? f.lineFolded : v === 'charts' || v === 'charts3' ? chartFolds(f, null, v === 'charts3') : v === 'file' ? { from_preflop: { file: '', node: '' } } : v === 'gtow' ? { from_gtow: { file: '', line: '' } } : null);
 
-export function bunchingSection({ f, save, redraw }) {
+export function bunchingSection({ f, save, redraw, multiway = false }) {
   const from = foldsFrom(f);
   const off = bunchingOff(f);
   const line = h('p', { class: `small${asksFolds(f) ? ' warn-text' : ' muted'} bf-line`, role: 'status' }, off ? `Not used: ${off}` : f.bunching === 'none' ? 'The folded players\' cards are random' : foldsText(f));
   const put = () => { line.textContent = foldsText(f); save(); };
   const change = (part) => { f.folded = { ...f.folded, ...part }; put(); };
   // Exact weighs every pair of hands on every board to come: not from a flop.
-  const seg = segmented(BUNCHING, f.bunching || 'auto', (v) => { f.bunching = v; save(); redraw(); }, { label: 'Bunching effect', small: true });
+  const seg = segmented(multiway ? BUNCHING.slice(0, 2) : BUNCHING, f.bunching || 'auto', (v) => { f.bunching = v; save(); redraw(); }, { label: 'Bunching effect', small: true });
   const exact = seg.querySelector('[data-value="exact"]');
   if (exact && cards(f) === 3) { exact.disabled = true; exact.title = 'Exact: from the turn or the river on'; }
   const more = [];
   if (f.bunching !== 'none' && !off) {
     more.push(h('div', { class: 'grid2' }, field('Who folded', select(sourcesOf(f), from, (v) => { f.folded = pickSource(f, v); save(); redraw(); }, { label: 'Who folded' })),
       from.startsWith('charts') ? field('Before the flop (bb)', num(f.folded.depth_bb, { min: 1, step: 1, label: 'Stacks before the flop', title: 'The nearest of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { if (v > 0) change({ depth_bb: v }); } }), 'the effective stack') : h('span')));
-    if (from === '') more.push(h('p', { class: 'small faint' }, 'Set the two positions above for Theta\'s charts, or take the spot from a preflop solve. The form asks before it solves.'));
+    if (from === '') more.push(h('p', { class: 'small faint' }, 'Set the positions above for Theta\'s charts, or take the spot from a preflop solve. The form asks before it solves.'));
     if (from === 'file') more.push(...fileFields('from_preflop', 'node', 'The last decision', 'its number, or its line: F, F, R250', 'preflop'));
     if (from === 'gtow') more.push(...fileFields('from_gtow', 'line', 'The preflop line', 'GTO Wizard codes: F-F-F-F-F-R2-F-C'));
     // Rarely changed: a table of fewer than eight, and how the deals are counted.
@@ -65,15 +65,16 @@ export function bunchingSection({ f, save, redraw }) {
 export async function askFolds(f) {
   if (!asksFolds(f)) return true;
   const g = structuredClone(f);
+  const seats = g.live ? g.live.map((_, i) => [`Player ${i + 1}`, () => g.live[i], (v) => { g.live[i] = v; }])
+    : [['Out of position', () => g.oopPos, (v) => { g.oopPos = v; }], ['In position', () => g.ipPos, (v) => { g.ipPos = v; }]];
   const body = h('div', { class: 'bf-ask' });
   const draw = () => {
     g.folded = chartFolds(g);
-    clear(body, h('p', { class: 'small' }, 'Bunching is on: the cards of the players who folded count. Where do the two players sit?'),
-      h('div', { class: 'grid3' }, field('Out of position', select(POSITIONS.map((p) => [p, p]), g.oopPos, (v) => { g.oopPos = v; draw(); }, { label: 'Out of position' })),
-        field('In position', select(POSITIONS.map((p) => [p, p]), g.ipPos, (v) => { g.ipPos = v; draw(); }, { label: 'In position' })),
+    clear(body, h('p', { class: 'small' }, 'Bunching is on: the cards of the players who folded count. Where do the players of the pot sit?'),
+      h('div', { class: 'grid3' }, seats.map(([label, get, set]) => field(label, select(POSITIONS.map((p) => [p, p]), get(), (v) => { set(v); draw(); }, { label }))),
         field('Before the flop (bb)', num(g.folded?.depth_bb ?? '', { min: 1, label: 'Stacks before the flop', onInput: (v) => { if (v > 0 && g.folded) { g.folded.depth_bb = v; said.textContent = foldsText(g); } } }))),
       said);
-    said.textContent = g.folded ? foldsText(g) : 'The charts have no pot of these two seats: choose others, or solve without.';
+    said.textContent = g.folded ? foldsText(g) : 'The charts have no pot of these seats: choose others, or solve without.';
   };
   const said = h('p', { class: 'small muted', role: 'status' });
   draw();
@@ -82,7 +83,8 @@ export async function askFolds(f) {
     if (!go) return false;
     if (go === 'none') { f.bunching = 'none'; return true; }
     if (!g.folded) continue;
-    Object.assign(f, { oopPos: g.oopPos, ipPos: g.ipPos });
+    if (g.live) f.players.forEach((p, i) => { p.pos = g.live[i]; });
+    Object.assign(f, g.live ? { live: g.live } : { oopPos: g.oopPos, ipPos: g.ipPos });
     movePositions(f);
     f.folded = g.folded;
     return true;

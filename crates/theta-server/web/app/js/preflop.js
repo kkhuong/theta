@@ -16,6 +16,7 @@
 
 import { handTree, joinPath as childPath, postflopPlace } from './hand.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
+import { flopSpot as multiwayFlop, livePlayers } from './multiwaymodel.js';
 import { seatLabels } from './spot.js';
 import { createSpotForm } from './spotform.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
@@ -539,7 +540,7 @@ export function preflopPage() {
     // A call that ends the preflop betting with two players and chips behind: study the flop.
     for (const a of deco) {
       const flop = flopSpot(spot, htree, node, a, seats);
-      if (flop) actsEl.append(button(`Flop after ${a.label} →`, () => { handoff.postflop = flop; location.hash = '#/postflop'; }, { kind: 'ghost', title: `Open Postflop with ${flop.oopSeat} (OOP) and ${flop.ipSeat} (IP): pot ${fmt.bb(flop.pot)} bb, ${fmt.bb(flop.stack)} bb behind, their ranges after this line` }));
+      if (flop) actsEl.append(button(`Flop after ${a.label} →`, () => studyFlop(flop), { kind: 'ghost', title: `Open ${flop.multiway ? `3-way with ${flop.names.join(', ')}` : `Postflop with ${flop.oopSeat} (OOP) and ${flop.ipSeat} (IP)`}: pot ${fmt.bb(flop.fields.pot)} bb, the stacks behind and the ranges after this line` }));
     }
     // the grid (postflop decisions of a full tree: on the board chosen)
     const bdata = boardData && boardData.path === path ? boardData : null;
@@ -624,7 +625,13 @@ export function preflopPage() {
     solver.view(next).then((v) => { if (v.nodes.has(next)) show(next); else toast(`${a.label}: the hand ends here.`); }).catch((e) => toast(e.message, 'error'));
   }
 
-  /** The postflop spot after action `a` when it closes the preflop betting heads-up with chips behind. */
+  /** Opens a flop spot on its page: two players, or three and four. */
+  function studyFlop(spot) {
+    if (spot.multiway) handoff.multiway = spot; else handoff.postflop = spot;
+    location.hash = spot.multiway ? '#/multiway' : '#/postflop';
+  }
+
+  /** The postflop spot after action `a` when it closes the preflop betting with two to four players and chips behind. */
   function flopSpot(spot, htree, node, a, seats) {
     if (a.kind !== 'call' && a.kind !== 'check') return null;
     const entry = htree.entryOf(path, a.index);
@@ -632,16 +639,20 @@ export function preflopPage() {
     const st = entry.state;
     const n = spot.args.stacks.length;
     const live = [...Array(n).keys()].filter((i) => !st.folded[i]);
-    if (live.length !== 2 || live.some((i) => st.allIn?.[i] || !(st.stacks[i] > 0))) return null;
+    if (live.length < 2 || live.length > 4 || live.some((i) => st.allIn?.[i] || !(st.stacks[i] > 0))) return null;
     const [oop, ip] = live.sort((x, y) => postflopPlace(n, spot.args.skip_sb, x) - postflopPlace(n, spot.args.skip_sb, y));
     const steps = [...lineOf(last.nodes, last.root, path).slice(0, -1), { node, taken: a.index }];
     const { weights, folded } = rangesAt(spot, steps);
     const where = `${lineText(steps, seats)} (${spot.name || 'preflop'})`;
+    const lineFolded = lineFolds(seats.map((seat, i) => ({ seat, range: folded[i] ? rangeText(weights[i], 'pio') : null })), where);
+    if (live.length > 2) {
+      return { multiway: true, ...multiwayFlop({ args: spot.args, pot: st.pot, table: st.stacks, folded: lineFolded, players: livePlayers({ args: spot.args, st, live, seats, range: (i) => rangeText(weights[i], 'pio') }) }), where, names: live.map((i) => seats[i]) };
+    }
     return {
       ...flopSpotFields({
         args: spot.args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip), table: st.stacks, seats: [oop, ip],
         oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'), oopSeat: seats[oop], ipSeat: seats[ip],
-        folded: lineFolds(seats.map((seat, i) => ({ seat, range: folded[i] ? rangeText(weights[i], 'pio') : null })), where),
+        folded: lineFolded,
       }),
       oopSeat: seats[oop], ipSeat: seats[ip], where,
     };
@@ -1134,7 +1145,7 @@ export function preflopPage() {
       sims = preflopSims({
         edit: () => (form.kind === 'quick' ? showSetup() : showClassic()),
         classic: (q, t) => { showClassic(); if (t && t !== tab) { tabSeg.setValue(t); setTab(t); } show(q); },
-        flop: (spot) => { handoff.postflop = spot; location.hash = '#/postflop'; },
+        flop: studyFlop,
       });
       simsRun = r;
       simsRev = r.revision;

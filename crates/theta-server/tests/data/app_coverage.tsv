@@ -660,10 +660,44 @@ postflop_load.resolve	todo	solve a rounded file again for the exact tree
 postflop_load.hands	out	the grid asks postflop_node for the hands
 postflop_close	app	postflop.js#postflop_close
 postflop_close.handle	app	postflop.js
-postflop_solve_multiway	todo	3-way postflop: no screen for it
-postflop_solve_multiway.*	todo	3-way postflop: no screen for it
-postflop_load_multiway	todo	3-way postflop: no screen for it
-postflop_load_multiway.*	todo	3-way postflop: no screen for it
+postflop_solve_multiway	app	multiway.js#postflop_solve_multiway
+postflop_solve_multiway.board	app	multiwaymodel.js
+postflop_solve_multiway.pot	app	multiwaymodel.js
+postflop_solve_multiway.players	app	multiwaymodel.js
+postflop_solve_multiway.bets	app	multiwaymodel.js
+postflop_solve_multiway.cap	app	multiwaymodel.js
+postflop_solve_multiway.rake	app	multiwaymodel.js
+postflop_solve_multiway.caps	app	multiwaymodel.js
+postflop_solve_multiway.bunching	app	multiwaymodel.js
+postflop_solve_multiway.equity	app	multiwaymodel.js
+postflop_solve_multiway.iterations	app	multiwaymodel.js
+postflop_solve_multiway.target_exploitability	app	multiwaymodel.js
+postflop_solve_multiway.threads	app	multiwaymodel.js
+postflop_solve_multiway.locks	app	multiwaymodel.js
+postflop_solve_multiway.allin_threshold	app	multiwaysettings.js
+postflop_solve_multiway.memory_limit_mb	app	multiwaysettings.js
+postflop_solve_multiway.device	app	multiwaysettings.js
+postflop_solve_multiway.cache	app	multiwaysettings.js
+postflop_solve_multiway.estimate_only	app	multiway.js
+postflop_solve_multiway.save	app	multiway.js
+postflop_solve_multiway.cash	app	multiwaymodel.js#limitArgs
+postflop_solve_multiway.others	out	the page seats everyone (table_stacks and seat), which FGS needs too
+postflop_solve_multiway.table_stacks	app	multiwaymodel.js
+postflop_solve_multiway.blinds	app	multiwaymodel.js
+postflop_solve_multiway.moving_button	app	multiwaymodel.js
+postflop_solve_multiway.save_precision	out	Save… has the precision; the working file is exact
+postflop_load_multiway	app	multiway.js#postflop_load_multiway
+postflop_load_multiway.file	app	multiway.js
+postflop_load_multiway.lines	app	multiway.js
+postflop_load_multiway.hand_evs	app	multiway.js
+postflop_load_multiway.detail_depth	app	multiway.js
+postflop_load_multiway.save	app	multiway.js
+postflop_load_multiway.save_precision	app	multiway.js
+postflop_load_multiway.iterations	todo	solve a saved 3-way spot further
+postflop_load_multiway.target_exploitability	todo	solve a saved 3-way spot further
+postflop_load_multiway.check_every	out	the check interval changes only the speed of the solve; the server picks it
+postflop_load_multiway.threads	out	reading a decision is quick
+postflop_load_multiway.memory_limit_mb	out	the file was solved on this computer or is refused by the server
 gtow_range	app	rangeviewer.js#gtow_range
 gtow_range.range	app	rangeviewer.js
 gtow_range.range.text	app	rangeviewer.js

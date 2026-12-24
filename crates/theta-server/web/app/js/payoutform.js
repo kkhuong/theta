@@ -5,9 +5,9 @@
 //   payoutSection({ f, save, redraw })   the section's nodes; f is edited in place
 import { run } from './api.js';
 import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
-import { ANTES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, numbersIn, playsOn, positionOf, resizeTable, seatOf, standing, tableSize } from './payouts.js';
+import { ANTES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, resizeTable, seatOf, standing, tableSize } from './payouts.js';
 
-export function payoutSection({ f, save, redraw }) {
+export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]), target = true }) {
   const where = h('span', { class: 'small muted', role: 'status' });
   const note = () => { where.textContent = standing(f); };
   const set = (k) => (v) => { f[k] = v ?? ''; save(); note(); };
@@ -16,10 +16,10 @@ export function payoutSection({ f, save, redraw }) {
   const tf = (label, k, name, { hint, ...o } = {}) => arg(name, field(label, text(f[k], { mono: true, label, ...o, onInput: set(k) }), hint));
   const check = (label, k, name, title) => arg(name, h('label', { class: 'check', title }, h('input', { type: 'checkbox', checked: !!f[k], onchange: (e) => { f[k] = e.target.checked; save(); redraw(); } }), label));
 
-  const model = arg('equity.model', select(MODELS.map(([v, l]) => [v, l]), f.model, (v) => {
+  const model = arg('equity.model', select(MODELS.filter((m) => models.includes(m[0])).map(([v, l]) => [v, l]), f.model, (v) => {
     f.model = v;
     // The next hands are played from the seats: a table of the stacks known so far, to correct.
-    if (playsOn(f) && !numbersIn(f.table).length) seatTheStacks(f);
+    if (bySeat(f) && !numbersIn(f.table).length) seatTheStacks(f);
     save(); redraw();
   }, { label: 'Payout model' }));
   const tip = MODELS.find((m) => m[0] === f.model)?.[2];
@@ -31,13 +31,14 @@ export function payoutSection({ f, save, redraw }) {
 
   if (f.model === 'satellite') {
     out.push(h('div', { class: 'grid3' }, nf('Seats', 'satSeats', 'equity.seats', { min: 1, step: 1 }), nf('A seat is worth', 'satValue', 'equity.seat_value', { min: 0, hint: 'EVs are in this' }),
-      arg('equity.milestone.target', field('Target stack (bb)', num(f.satTarget, { min: 0, label: 'Target stack', onInput: (v) => { const had = String(f.satTarget ?? '') !== ''; set('satTarget')(v); if (had !== (v != null)) redraw(); } }), 'blank: none; reaching it wins a seat'))),
+      target ? arg('equity.milestone.target', field('Target stack (bb)', num(f.satTarget, { min: 0, label: 'Target stack', onInput: (v) => { const had = String(f.satTarget ?? '') !== ''; set('satTarget')(v); if (had !== (v != null)) redraw(); } }), 'blank: none; reaching it wins a seat')) : h('span')),
     tf('Prizes after the seats', 'satExtra', 'equity.extra', { placeholder: 'none', hint: 'bubble cash, best first' }));
   } else out.push(tf('Payouts, 1st first', 'payouts', 'equity.payouts', { placeholder: '50, 30, 20', hint: 'all of them, or the ones still open' }));
 
   // ---------- the stacks ----------
   const seated = bySeat(f);
-  out.push(h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Stacks behind (bb)'),
+  if (f.live) out.push(h('span', { class: 'fld-l' }, 'Everyone\'s stacks behind (bb)'));
+  else out.push(h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Stacks behind (bb)'),
     segmented([['list', 'As a list'], ['seat', 'By seat']], seated ? 'seat' : 'list', (v) => {
       if (playsOn(f) && v === 'list') { toast('The next hands are played from the seats.'); redraw(); return; }
       f.seated = v === 'seat';
@@ -82,18 +83,19 @@ export function payoutSection({ f, save, redraw }) {
   return out;
 }
 
-/** A first table from the list of stacks: the two players in their seats, the others in the rest as they are listed. */
+/** A first table from the list of stacks: the players of the pot in their seats, the others in the rest as they are listed. */
 export function seatTheStacks(f) {
   const others = numbersIn(f.others).filter((x) => x > 0);
   const behind = numbersIn(f.behind);
-  const both = behind.length === 2 ? behind : [Number(f.stack) || 0, Number(f.stack) || 0];
+  const live = livePositions(f);
+  const own = f.players ? f.players.map((p) => Number(p.stack) || 0) : behind.length === 2 ? behind : live.map(() => Number(f.stack) || 0);
   const back = (p) => POSITIONS.indexOf(p);
   // The others given, else everyone dealt in (who folded says it), else as many seats as the two positions need.
-  let n = Math.min(9, others.length ? 2 + others.length : dealtIn(f));
-  while (n < 9 && [f.oopPos, f.ipPos].some((p) => seatOf(p, n, f.deadSb) < 0)) n++;
+  let n = Math.min(9, others.length ? live.length + others.length : dealtIn(f));
+  while (n < 9 && live.some((p) => seatOf(p, n, f.deadSb) < 0)) n++;
   const xs = Array(n).fill(null);
-  [f.oopPos, f.ipPos].forEach((p, i) => { const s = seatOf(p, n, f.deadSb); if (s >= 0 && back(p) >= 0) xs[s] = both[i]; });
-  for (let i = 0; i < n; i++) if (xs[i] == null) xs[i] = others.shift() ?? (Number(f.stack) || 0);
+  live.forEach((p, i) => { const s = seatOf(p, n, f.deadSb); if (s >= 0 && back(p) >= 0) xs[s] = own[i]; });
+  for (let i = 0; i < n; i++) if (xs[i] == null) xs[i] = others.shift() ?? (Number(f.stack) || Math.max(...own));
   f.table = xs.join(', ');
 }
 
@@ -106,7 +108,7 @@ function seatTable({ f, save, redraw, note, arg }) {
   const put = (list, k, i) => (v) => { list[i] = v ?? 0; for (let j = 0; j < n; j++) list[j] ??= 0; f[k] = list.slice(0, n).join(', '); save(); note(); };
   const rows = Array.from({ length: n }, (_, i) => {
     const pos = positionOf(i, n, f.deadSb) || `Seat ${i + 1}`;
-    const role = pos === f.oopPos || (n === 2 && i === 1) ? 'OOP' : pos === f.ipPos || (n === 2 && i === 0) ? 'IP' : '';
+    const role = f.live ? (f.live.includes(pos) ? 'in' : '') : pos === f.oopPos || (n === 2 && i === 1) ? 'OOP' : pos === f.ipPos || (n === 2 && i === 0) ? 'IP' : '';
     return h('tr', { class: role ? 'in' : null }, h('th', { scope: 'row' }, pos), h('td', { class: 'small muted' }, role),
       h('td', null, num(stacks[i], { min: 0, label: `Stack of the ${pos}`, onInput: put(stacks, 'table', i) })),
       pko ? h('td', null, num(bounties[i] ?? '', { min: 0, label: `Bounty of the ${pos}`, onInput: put(bounties, 'bounties', i) })) : null);
