@@ -112,7 +112,7 @@ uses all cores; it refuses a solve that would not fit in memory before starting 
 ## How it works
 
 - **[Theta Solver: how it works and how it is built](pdf/theta_solver.pdf)** (PDF guide, 63 pages): what Theta does; how a solver works, from game trees and regret matching to CFR step by step, fictitious play, and why preflop is different; how Theta is built (layers, crates, contracts, guardrails); every technique with what it buys, its costs and whether it is on by default; the experiments and checks against postflop-solver, GTO Wizard and Octopi; a comparison with other solvers; exercises with answers. Sources: [docs/guide/](docs/guide/).
-- **[A cheap correction for the bunching effect](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.pdf)** (PDF paper, 7 pages, draft): how folded cards change a postflop solve, a method that accounts for them at about 1.1 times the time per iteration, the maths, and what it loses on 16 flops. Source: [LaTeX](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.tex).
+- **[A cheap correction for the bunching effect](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.pdf)** (PDF paper, draft): how folded cards change a postflop solve, a method that accounts for them at about 1.1 times the time per iteration, the maths, and what it loses on 16 flops. Source: [LaTeX](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.tex).
 
 ## Research
 
