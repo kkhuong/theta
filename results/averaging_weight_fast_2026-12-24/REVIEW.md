@@ -5,7 +5,7 @@ the commit that makes t^4 the default for 2-way solves that start on the turn). 
 
 ## Verdict
 
-**The default stands**: turns pass the rule again on a separate set of spots, and one regression (1 below) is fixed.
+**READY is on hold** for the late-jump question (last entry of "Not checked"). By the rule fixed beforehand the default stands: turns pass the rule again on a separate set of spots, and one regression (1 below) is fixed.
 
 ## Found and fixed
 
@@ -132,3 +132,6 @@ Game values move by at most 0.06 % of the pot, strategies on the played lines by
 - Metal: `MAC_CHECKS.md` item 11.
 - Play's turn re-solves under t^4, 3-way flops, flops with full menus.
 - The merge with main: waits for the merge train of 2026-12-24.
+- **Averages that get worse again after reaching a target** (raised by the late-jump study, branch `theta-late-jumps`: 7 of 32 turn solves with t^2 and 11 of 32 with t^4, below about 0.12 % of the pot). Both sets of turns here keep only the first check
+  at or below each target, so they cannot show it. Indirectly: from 0.1 to 0.05 % the 550 wide turns take 1.43 (t^2) and 1.45 (t^4) times the iterations at the median, 1.71 and 1.83 at the 95th percentile, and over 2.5 times on 0 and 2 spots. The table "On the solver's own
+  checks" assumes no rise after the first crossing; it is too favourable to both weights if rises are common. A solve that stops at its target reports the exploitability measured there, so a stopped answer is not affected.
