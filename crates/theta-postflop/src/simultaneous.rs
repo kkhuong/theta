@@ -77,6 +77,7 @@ impl Game {
         }
         // OOP's updated regrets back.
         swap(&mut self.root, &mut start);
+        self.tie_suit_twins();
         Ok(())
     }
 }

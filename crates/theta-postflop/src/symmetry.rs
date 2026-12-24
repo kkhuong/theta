@@ -11,7 +11,9 @@
 //! `NodeExtra` is taken apart field by field in the two functions below, without `..`: a new kind of attachment does
 //! not compile until it says how it behaves under a swap.
 
+use super::rnr::Alt;
 use super::{fast, first_f32_row, has_mirrors, next_stamp, Game};
+use crate::bunching::BunchingMethod;
 use crate::tree::{live_pairs, Builder, Node, NodeExtra, NodeLock};
 
 /// Whether suit twins (`perm`) are treated alike.
@@ -157,19 +159,17 @@ impl Game {
         self.reduced && has_dead_rivers(&self.root)
     }
 
-    /// After every iteration in a storage that rounds regrets by hand index (compact's 8-bit river rows; 16 bits with
-    /// `THETA_STOCHASTIC_ROUNDING=1`): gives suit twins (one orbit of the swaps a flop or turn decision's board keeps)
-    /// equal rows there. A left-out card is read through its twin with the hands' suits swapped, which is exact only
-    /// while the decisions above the deal play twins alike; the rounding gives twins different noise and the solve
-    /// amplifies it: until 2026-12-24 Ks7s2c4c in compact storage reported 0.66 % of the pot where the answer written
-    /// out on the full tree gave up 2.28 % (`tests/compact_twins.rs`, `tests/suit_twins_2way.rs`). A predictive variant's
-    /// predictions are left alone: their noise is one iteration old and never adds up. The GPU kernels do the same with `subtree_plan::orbit_table`; f32 regrets, and 16-bit ones
-    /// rounded to nearest, stay equal by themselves (the f64 sums give twins the same f32). A river decision deals no
-    /// card: nothing to do there.
+    /// After every iteration that can set suit twins apart (`sets_twins_apart`): gives suit twins (one orbit of the swaps a
+    /// flop or turn decision's board keeps) equal rows there, the free villain's of "trust the read" too. A left-out card
+    /// is read through its twin with the hands' suits swapped, which is exact only while the decisions above the deal play
+    /// twins alike; twins get different noise and the solve amplifies it: until 2026-12-24 Ks7s2c4c in compact storage
+    /// reported 0.66 % of the pot where the answer written out on the full tree gave up 2.28 % (`tests/compact_twins.rs`,
+    /// `tests/suit_twins_2way.rs`), and 8s6s5s2s with separable bunching under ICM 0.008 % where it gave up 0.13 %
+    /// (`tests/bunching_baseline_2way.rs`). A predictive variant's predictions are left alone: their noise is one iteration
+    /// old and never adds up. The GPU kernels do the same with `subtree_plan::orbit_table`. A river decision deals no card:
+    /// nothing to do there.
     pub(super) fn tie_suit_twins(&mut self) {
-        let skips_cards = self.reduced || self.t.fast_iso;
-        let rounds = self.is_compact() || (self.is_compressed() && crate::tree::stochastic_rounding());
-        if !skips_cards || !self.t.sym.contains(&true) || !rounds {
+        if !self.sets_twins_apart() {
             return;
         }
         /// The hands of each orbit with two or more, under the swaps `live`.
@@ -217,7 +217,8 @@ impl Game {
             }
         }
         type Known = std::collections::HashMap<(usize, [bool; 6]), Vec<Vec<u32>>>;
-        fn walk(g: &super::Tables, n: &mut Node, known: &mut Known) {
+        /// `free`: the free villain's rows below `n` ("trust the read").
+        fn walk(g: &super::Tables, n: &mut Node, free: Option<&mut Alt>, known: &mut Known) {
             match n {
                 Node::Action(a) => {
                     let live = live_pairs(&a.board[g.root_cards..], &g.sym);
@@ -235,13 +236,43 @@ impl Game {
                         tie_codes(&mut pk.regrets, hands, orbits);
                         tie_codes(&mut pk.strat, hands, orbits);
                     }
-                    a.children.iter_mut().for_each(|c| walk(g, c, known));
+                    let mut free = match free {
+                        Some(Alt::Action { regrets, strat_sum, children }) => {
+                            tie(regrets, hands, orbits);
+                            tie(strat_sum, hands, orbits);
+                            children.iter_mut()
+                        }
+                        _ => Default::default(),
+                    };
+                    a.children.iter_mut().for_each(|c| walk(g, c, free.next(), known));
                 }
-                Node::Chance(c) if c.board.len() == 3 => c.children_mut().iter_mut().for_each(|c| walk(g, c, known)),
+                Node::Chance(c) if c.board.len() == 3 => {
+                    let mut free = match free {
+                        Some(Alt::Chance(children)) => children.iter_mut(),
+                        _ => Default::default(),
+                    };
+                    c.children_mut().iter_mut().for_each(|c| walk(g, c, free.next(), known));
+                }
                 _ => {}
             }
         }
-        walk(&self.t, &mut self.root, &mut Known::new());
+        walk(&self.t, &mut self.root, self.trust.as_deref_mut().map(|t| &mut t.alt), &mut Known::new());
+    }
+
+    /// Whether an iteration can give suit twins different rows on a tree that reads left-out cards through them:
+    /// - a storage that rounds regrets by hand index (compact's 8-bit river rows; 16 bits with
+    ///   `THETA_STOCHASTIC_ROUNDING=1`);
+    /// - separable bunching in any storage: its terminal sweep adds and subtracts products of f64 weights in the order of the
+    ///   hands and cards, which differs between twins, so now and then their f32 values are a rounding apart.
+    ///
+    /// Otherwise f32 regrets, and 16-bit ones rounded to nearest, stay equal by themselves: the sums are f64 sums of f32
+    /// numbers and give twins the same f32. Measured equal to the bit too with marginal and exact bunching
+    /// (results/2way_bunching_baseline_2026-12-24, "Suit twins").
+    fn sets_twins_apart(&self) -> bool {
+        let skips_cards = (self.reduced || self.t.fast_iso) && self.t.sym.contains(&true);
+        let rounds = self.is_compact() || (self.is_compressed() && crate::tree::stochastic_rounding());
+        let separable = self.t.bunching.as_deref().is_some_and(|b| b.method == BunchingMethod::Separable);
+        skips_cards && (rounds || separable)
     }
 
     /// `attachments_symmetric`, or the full tree.

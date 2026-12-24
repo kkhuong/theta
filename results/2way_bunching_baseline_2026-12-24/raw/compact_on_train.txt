@@ -1,0 +1,14 @@
+Compact storage (both levers, dcfr+ last iterate, 2,000 iterations, no bunching) on b9c986d5c with the compact_levers commit:
+| device | board | OOP deep | payoffs | iterations | gain reported | true (full tree) |, % of the pot (chips) or of its worth (icm)
+| CubeCL, software Vulkan | 8s6s5s2s | 12 | chips | 2000 | 0.0988 | 0.0988 |
+| CubeCL, software Vulkan | 8s6s5s2s | 12 | icm | 2000 | 0.1314 | 0.1314 |
+| CubeCL, software Vulkan | Ks8s4s7s | 100 | chips | 2000 | 0.4814 | 0.4814 |
+| CubeCL, software Vulkan | Ks8s4s7s | 100 | icm | 2000 | 0.3936 | 0.3936 |
+| CubeCL, software Vulkan | Ks8s4d7d | 50 | chips | 2000 | 0.2616 | 0.2616 |
+| CubeCL, software Vulkan | Ks8s4d7d | 50 | icm | 2000 | 0.2486 | 0.2486 |
+| cpu | 8s6s5s2s | 12 | chips | 2000 | 0.0762 | 0.0762 |
+| cpu | 8s6s5s2s | 12 | icm | 2000 | 0.0918 | 0.0918 |
+| cpu | Ks8s4d7d | 50 | chips | 2000 | 0.2428 | 0.2428 |
+| cpu | Ks8s4d7d | 50 | icm | 2000 | 0.2422 | 0.2422 |
+| cpu | Ks8s4s7s | 100 | chips | 2000 | 0.3838 | 0.3838 |
+| cpu | Ks8s4s7s | 100 | icm | 2000 | 0.3248 | 0.3248 |
