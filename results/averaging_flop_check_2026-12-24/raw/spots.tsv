@@ -28,6 +28,9 @@
 9	general	7s9d3s	wide v narrow	4	33 75 125	icm	dcfr	180	245	420	0.548105
 9	general	7s9d3s	wide v narrow	4	33 75 125	icm	dcfr-g3	165	225	380	0.548105
 9	general	7s9d3s	wide v narrow	4	33 75 125	icm	dcfr-g4	160	205	365	0.548105
+10	general	TdQhJs	capped v wide	10	33 75, raise 60	nodelock	dcfr	175	265	480	0.877720
+10	general	TdQhJs	capped v wide	10	33 75, raise 60	nodelock	dcfr-g3	165	260	460	0.877720
+10	general	TdQhJs	capped v wide	10	33 75, raise 60	nodelock	dcfr-g4	160	260	460	0.877720
 11	general	KcTh7c	narrow	2	33 75 125	16bit	dcfr	80	95	150	0.158887
 11	general	KcTh7c	narrow	2	33 75 125	16bit	dcfr-g3	80	95	140	0.158887
 11	general	KcTh7c	narrow	2	33 75 125	16bit	dcfr-g4	80	95	135	0.158887
@@ -46,6 +49,9 @@
 16	general	6s3h4d	wide v wide	1	33 75, raise 60	nodelock	dcfr	45	55	85	0.291631
 16	general	6s3h4d	wide v wide	1	33 75, raise 60	nodelock	dcfr-g3	40	50	75	0.291631
 16	general	6s3h4d	wide v wide	1	33 75, raise 60	nodelock	dcfr-g4	40	45	75	0.291631
+17	general	3cAhAd	wide v narrow	3	33 75 125	16bit	dcfr	145	235	420	0.882486
+17	general	3cAhAd	wide v narrow	3	33 75 125	16bit	dcfr-g3	135	165	400	0.882486
+17	general	3cAhAd	wide v narrow	3	33 75 125	16bit	dcfr-g4	130	160	395	0.882486
 18	general	AdKcKd	capped v wide	4	50 100, donk 33	plain	dcfr	150	190	395	0.597119
 18	general	AdKcKd	capped v wide	4	50 100, donk 33	plain	dcfr-g3	140	175	380	0.597119
 18	general	AdKcKd	capped v wide	4	50 100, donk 33	plain	dcfr-g4	135	165	375	0.597119
@@ -370,6 +376,9 @@
 127	bunching	6c6h6d	4bet pot	6	33 75 125	bunching	dcfr	215	285	910	0.318672
 127	bunching	6c6h6d	4bet pot	6	33 75 125	bunching	dcfr-g3	205	265	795	0.318672
 127	bunching	6c6h6d	4bet pot	6	33 75 125	bunching	dcfr-g4	210	265	735	0.318672
+128	bunching	9h8c6s	wide v wide	3	33 75	bunching	dcfr	100	135	280	0.873882
+128	bunching	9h8c6s	wide v wide	3	33 75	bunching	dcfr-g3	90	120	260	0.873882
+128	bunching	9h8c6s	wide v wide	3	33 75	bunching	dcfr-g4	90	120	255	0.873882
 129	bunching	2cQh9c	wide v narrow	1.5	33 75, raise 60	bunching	dcfr	60	80	130	0.761406
 129	bunching	2cQh9c	wide v narrow	1.5	33 75, raise 60	bunching	dcfr-g3	55	70	120	0.761406
 129	bunching	2cQh9c	wide v narrow	1.5	33 75, raise 60	bunching	dcfr-g4	55	70	115	0.761406
@@ -418,6 +427,9 @@
 144	bunching	2s5c5h	wide v wide	2	33 75, raise 60	bunching	dcfr	75	95	155	0.449030
 144	bunching	2s5c5h	wide v wide	2	33 75, raise 60	bunching	dcfr-g3	70	85	140	0.449030
 144	bunching	2s5c5h	wide v wide	2	33 75, raise 60	bunching	dcfr-g4	65	80	135	0.449030
+145	bunching	6dTs5h	wide v narrow	15	50 100, donk 33	bunching	dcfr	240	315	810	0.895388
+145	bunching	6dTs5h	wide v narrow	15	50 100, donk 33	bunching	dcfr-g3	230	300	530	0.895388
+145	bunching	6dTs5h	wide v narrow	15	50 100, donk 33	bunching	dcfr-g4	230	305	540	0.895388
 146	bunching	9d5dQh	capped v wide	1	33 75 125	bunching	dcfr	50	60	120	0.389666
 146	bunching	9d5dQh	capped v wide	1	33 75 125	bunching	dcfr-g3	45	55	110	0.389666
 146	bunching	9d5dQh	capped v wide	1	33 75 125	bunching	dcfr-g4	45	55	110	0.389666
