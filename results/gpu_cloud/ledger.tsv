@@ -51,3 +51,4 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-22T17:11:29Z	17xdgpc0abi63h	CPU cpu3c x16	secure	0.48	37	0.296	estimate (rate x minutes)	-	
 2026-12-22T20:16:31Z	wpr6nx73qgltsn	CPU cpu3c x16	secure	0.48	42	0.336	estimate (rate x minutes)	-	
 2026-12-24T08:05:35Z	tv9rwhadp45f2a	NVIDIA GeForce RTX 4090	secure	0.89	16	0.237	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	run
+2026-12-24T08:15:23Z	nnorqlqox6s16d	NVIDIA RTX A5000	secure	0.27	9	0.041	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	run
