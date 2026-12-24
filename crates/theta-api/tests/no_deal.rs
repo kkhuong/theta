@@ -267,7 +267,7 @@ fn a_saved_spot_and_a_nodelock() {
     assert!(refused("postflop_solve_multiway", &a).contains("no three hands"));
 }
 
-/// A flop report: the flop that cannot be dealt is said, the others are solved.
+/// A flop report ends at a flop that cannot be dealt, and names the reason (skipping such flops comes later).
 #[test]
 fn a_report_with_a_flop_that_cannot_be_dealt() {
     let mut a = two("", "KK", "KK");
