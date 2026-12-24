@@ -24,8 +24,9 @@ fn look(temp: &Temp, remote: &Path) -> std::path::PathBuf {
 
 /// Another program publishes its file the way VAULT does: a new single commit, forced.
 fn other_program_publishes(temp: &Temp, remote: &Path, files: &[(&str, &[u8])]) {
-    let dir = temp.path("other-program");
-    let _ = std::fs::remove_dir_all(&dir);
+    // A folder of its own each time: one that could not be removed (git's files are read-only) would publish its old files too.
+    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let dir = temp.path(&format!("other-program-{}", COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
     std::fs::create_dir_all(&dir).unwrap();
     sh(&dir, &["init", "--quiet", "--initial-branch=main"]);
     who(&dir);
