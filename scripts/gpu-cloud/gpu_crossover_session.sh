@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Where `auto` should take the GPU (results/gpu_crossover_2026-12-24), run INSIDE an NVIDIA container by
 # scripts/gpu-cloud/runpod.sh: whole 3-way solves of 12 to 10,410 decisions on both devices (gpu3_cubecl_bench, RACE), whole
-# 2-way solves on both (gpu_profile, solve and cpusolve), at 8 and 16 CPU threads. No ante: postflop.
+# 2-way solves on both (gpu_profile, solve and cpusolve), at two CPU thread counts within the container's quota. No ante: postflop.
 set -uo pipefail
 MINUTES=${THETA_BENCH_MINUTES:-40}
 THETA=$(cd "$(dirname "$0")/../.." && pwd)
