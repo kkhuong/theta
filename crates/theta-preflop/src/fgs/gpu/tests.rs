@@ -194,3 +194,121 @@ fn the_metal_source_run_as_cpp_matches_the_cpu() {
     };
     device_matches_the_cpu(&mut shim, Precision::DoubleFloat);
 }
+
+/// A device for one [`Run`] ([`Run::test_device`]).
+#[derive(Default)]
+pub(super) struct Stand(pub(super) Mutex<Option<Box<dyn Backend>>>);
+
+impl std::fmt::Debug for Stand {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("Stand")
+    }
+}
+
+/// How a [`Broken`] device fails at its last good batch's successor.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Fault {
+    /// `start` or `finish` is an error.
+    Start,
+    Finish,
+    /// The kernel never wrote its results (they are NaN) or wrote too few.
+    Unwritten,
+    Short,
+}
+
+/// `inner` until `good` batches are done, then `fault`.
+struct Broken {
+    inner: CppShim,
+    good: usize,
+    fault: Fault,
+}
+
+impl Backend for Broken {
+    fn name(&self) -> String {
+        "a device that breaks".into()
+    }
+
+    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String> {
+        if self.good == 0 && self.fault == Fault::Start {
+            return Err("lost the device".into());
+        }
+        self.inner.start(tables, batch, rounds)
+    }
+
+    fn finish(&mut self) -> Result<Vec<f64>, String> {
+        let mut out = self.inner.finish()?;
+        if self.good == 0 {
+            match self.fault {
+                Fault::Finish => return Err("lost the device".into()),
+                Fault::Unwritten => out.fill(f64::NAN),
+                Fault::Short => out.truncate(1),
+                Fault::Start => {}
+            }
+        }
+        self.good = self.good.saturating_sub(1);
+        Ok(out)
+    }
+
+    fn clear(&mut self) {
+        self.inner.clear();
+    }
+}
+
+/// A device that fails, at once or after good batches, in every way: the CPU values the rest, the answer is right and says
+/// what happened; under gpu_only it is an error.
+#[test]
+fn a_failing_device_leaves_the_rest_to_the_cpu() {
+    let bb = 200_000i64;
+    let mut setup = HandSetup::new(vec![9 * bb, 14 * bb, 6 * bb, 11 * bb], bb, bb / 2, bb);
+    setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
+    let payouts = vec![50.0, 30.0, 20.0];
+    let value = |calc: &Calculator| calc.value(&setup.stacks, false, 1, None);
+    let want = value(&Calculator::new(&setup, payouts.clone(), 2, 1, None).unwrap()).unwrap();
+    for (good, fault) in [(0, Fault::Start), (0, Fault::Finish), (1, Fault::Unwritten), (1, Fault::Short), (100, Fault::Finish)] {
+        for strict in [false, true] {
+            let Some(inner) = CppShim::new() else {
+                eprintln!("no C++ compiler; skipping");
+                return;
+            };
+            let device: Box<dyn Backend> = Box::new(Broken { inner, good, fault });
+            let run = std::sync::Arc::new(Run {
+                decision: Some(RunDevice { device: "gpu".into(), ..RunDevice::default() }),
+                strict,
+                test_device: Stand(Mutex::new(Some(device))),
+                ..Run::new(1)
+            });
+            let got = with(&run, || value(&Calculator::new(&setup, payouts.clone(), 2, 1, None).unwrap()));
+            let (stats, block) = (run.stats(), run.block().unwrap());
+            let breaks = good < 100;
+            assert_eq!(stats.failed.is_some(), breaks, "{fault:?}");
+            assert_eq!(!block["gpu_failure"].is_null(), breaks, "{block}");
+            assert_eq!(block["device"], if stats.hands > 0 { "gpu" } else { "cpu" }, "{block}");
+            assert_eq!(stats.hands > 0, good > 0);
+            if breaks && strict {
+                let e = got.unwrap_err();
+                assert!(e.contains("gpu_only"), "{e}");
+            } else {
+                let gap = got.unwrap().iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+                assert!(gap < DF_GAP, "{fault:?}: {gap}");
+            }
+        }
+    }
+}
+
+/// Batches under `min_hands` stay on the CPU and are counted; HRC's mode and the classic order of work are refused.
+#[test]
+fn small_batches_and_refusals() {
+    let bb = 200_000i64;
+    let setup = HandSetup::new(vec![9 * bb, 14 * bb, 6 * bb], bb, bb / 2, bb);
+    let run = std::sync::Arc::new(Run { decision: Some(RunDevice { device: "gpu".into(), ..RunDevice::default() }), ..Run::new(1_000_000) });
+    let calc = || Calculator::new(&setup, vec![50.0, 30.0], 2, 1, None).unwrap().value(&setup.stacks, false, 1, None).unwrap();
+    assert_eq!(with(&run, calc), calc());
+    let block = run.block().unwrap();
+    assert!(run.stats().small > 0 && run.stats().hands == 0);
+    assert_eq!(block["device"], "cpu");
+    assert!(block["device_note"].as_str().unwrap().contains("1000000"), "{block}");
+    assert!(refusal(Compat::Hrc).unwrap().contains("HRC"));
+    let before = set_mode(Some(FgsMode::Classic));
+    assert!(refusal(Compat::Fixed).unwrap().contains("classic"));
+    set_mode(before);
+}

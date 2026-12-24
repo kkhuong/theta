@@ -328,6 +328,9 @@ pub struct Run {
     /// Bytes of end equities per batch: the device is busier with more hands at once.
     pub batch_bytes: usize,
     stats: Mutex<Stats>,
+    /// Tests: a device in place of the process's own.
+    #[cfg(test)]
+    test_device: tests::Stand,
 }
 
 /// Hands per CPU thread a batch needs before the device is the faster one (results/fgs_gpu_2026-12-24): a round costs a
@@ -349,7 +352,7 @@ impl Run {
             strict: d.strict,
             min_hands: MIN_HANDS_PER_THREAD * threads,
             batch_bytes: BATCH_BYTES,
-            stats: Mutex::default(),
+            ..Run::default()
         }
     }
 
@@ -504,11 +507,20 @@ impl Calculator {
             let fail = &fail;
             let rounds = &rounds;
             scope.spawn(move || {
-                let mut device = match backend() {
+                #[cfg(test)]
+                let mut stand = run.test_device.0.lock().unwrap();
+                #[cfg(test)]
+                let own = if stand.is_some() { Ok(None) } else { backend().map(Some) };
+                #[cfg(not(test))]
+                let own = backend().map(Some);
+                let mut own = match own {
                     Ok(d) => d,
                     Err(e) => return fail(e),
                 };
-                let device = device.as_mut().expect("made above");
+                let device = own.as_mut().and_then(|d| d.as_mut());
+                #[cfg(test)]
+                let device = device.or(stand.as_mut());
+                let device = device.expect("made above");
                 let store = |out: Vec<f64>, n: usize, items: &[&Item]| -> Result<(), String> {
                     if out.len() != items.len() * n {
                         return Err(format!("the FGS kernel gave {} values for {} hands", out.len(), items.len()));
