@@ -9,7 +9,7 @@ Decided 2026-12-24: WGSL goes on every platform where something better exists. P
 | Vulkan: AMD, Intel, NVIDIA without CUDA | WGSL | **SPIR-V**, or refused with the reason; never WGSL |
 | DX12: Windows without a Vulkan driver, CI's WARP | WGSL | WGSL, **unchanged: a decision is needed** (below) |
 
-RESULT
+The run on a real card (RTX 4090, `raw/`) is in progress; its results go here before review.
 
 ## What changed
 
