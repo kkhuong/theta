@@ -306,14 +306,14 @@ fn after_call<F: Float>(
             call,
             thr[(over * at.hands + at.hand) as usize] & 255u32,
             both,
-            V::<F> { hi: hi, lo: lo },
+            V::<F> { hi, lo },
             z,
             mode,
         );
         hi = v.hi;
         lo = v.lo;
     }
-    V::<F> { hi: hi, lo: lo }
+    V::<F> { hi, lo }
 }
 
 /// The value once overcaller number `slot` decides with threshold `c`: the three-way showdown with its frequency,
@@ -386,7 +386,7 @@ fn three_way<F: Float>(
         hi = v.hi;
         lo = v.lo;
     }
-    V::<F> { hi: hi, lo: lo }
+    V::<F> { hi, lo }
 }
 
 /// `after_push(player, i, skip)` at the push threshold `push`.
@@ -423,12 +423,12 @@ fn after_push<F: Float>(
             let x = after_call::<F>(
                 ix, tab, eq, thr, at, player, i, jj, 0u32, push, call, z, mode,
             );
-            let v = mix::<F>(x, q, V::<F> { hi: hi, lo: lo }, z, mode);
+            let v = mix::<F>(x, q, V::<F> { hi, lo }, z, mode);
             hi = v.hi;
             lo = v.lo;
         }
     }
-    V::<F> { hi: hi, lo: lo }
+    V::<F> { hi, lo }
 }
 
 /// `value(player, seat)`: everyone up to `seat` has folded.
@@ -456,14 +456,14 @@ fn value<F: Float>(
         let v = mix::<F>(
             x,
             load::<F>(tab, TAB_CUM + push, mode),
-            V::<F> { hi: hi, lo: lo },
+            V::<F> { hi, lo },
             z,
             mode,
         );
         hi = v.hi;
         lo = v.lo;
     }
-    V::<F> { hi: hi, lo: lo }
+    V::<F> { hi, lo }
 }
 
 /// The searching player's value with its threshold at `t` (`folded`: its value when it folds).
@@ -543,7 +543,7 @@ fn candidate<F: Float>(
             lo = v.lo;
         }
     }
-    V::<F> { hi: hi, lo: lo }
+    V::<F> { hi, lo }
 }
 
 /// Whether a threshold the search `(kind, i, jj, kk)` reads moved in the last round: for a push those of every row from
@@ -634,8 +634,8 @@ fn choose(
         let s = pos / hands;
         let at = At {
             hand: pos % hands,
-            hands: hands,
-            n: n,
+            hands,
+            n,
             pairs: 0u32,
             size: 0u32,
         };
@@ -685,10 +685,10 @@ fn search<F: Float>(
     if s < searches && pos % hands < count[(first + s) as usize] {
         let at = At {
             hand: list[pos as usize],
-            hands: hands,
-            n: n,
-            pairs: pairs,
-            size: size,
+            hands,
+            n,
+            pairs,
+            size,
         };
         let element = (s * hands + at.hand) as usize;
         let original = thr[element] & 255u32;
@@ -817,10 +817,10 @@ fn values<F: Float>(
     if pos < hands * n {
         let at = At {
             hand: pos % hands,
-            hands: hands,
-            n: n,
-            pairs: pairs,
-            size: size,
+            hands,
+            n,
+            pairs,
+            size,
         };
         let player = pos / hands;
         let v = value::<F>(ix, tab, eq, thr, at, player, 0u32, z, mode);

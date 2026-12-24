@@ -62,7 +62,7 @@ whole solve at about 4x (ft9 depth 2) to 6x (ft6 depth 3) with the CPU's part un
 kernel, 0.32 us with the transfers and the first launch's compile; double-float 0.069 / 0.17 us. Largest gap 1.7e-12 (prizes of
 206). E20b's bar (2.5 us) is passed, but FGS keeps ICM on the CPU: see "Left".
 
-**Threshold step** (50 rounds, distinct hands with stacks of 6-25bb; `cores` = how many of that machine's cores the card equals):
+**Threshold step** (50 rounds; 256 different hands with stacks of 6-25bb, repeated to fill the batch; the CPU's time from the first 64; `cores` = how many of that machine's cores the card equals):
 
 | players | hands in the batch | CPU, ms per hand and core | CUDA f64, ms per hand | of it transfers | cores | Vulkan f64: cores |
 |---|---|---|---|---|---|---|
