@@ -266,15 +266,80 @@ pub(super) trait Backend: Send {
     }
 }
 
-/// The process's device for FGS: kept, so that its tables and compiled kernels serve every later solve.
+/// The process's device for FGS: kept, so that its tables and compiled kernels serve every later solve. A new one first has to
+/// pass [`self_check`]; one that does not is refused for good, with the reason.
 fn backend() -> Result<std::sync::MutexGuard<'static, Option<Box<dyn Backend>>>, String> {
     static DEVICE: Mutex<Option<Box<dyn Backend>>> = Mutex::new(None);
+    static REFUSED: OnceLock<String> = OnceLock::new();
     let mut d = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(why) = REFUSED.get() {
+        return Err(why.clone());
+    }
     if d.is_none() {
-        *d = Some(new_backend()?);
+        let mut new = new_backend()?;
+        if let Err(why) = self_check(&mut *new) {
+            return Err(REFUSED.get_or_init(|| why).clone());
+        }
+        *d = Some(new);
     }
     Ok(d)
 }
+
+/// The largest gap to the CPU, as a share of the prize pool, a device may have in [`self_check`] (the kernels: under 1e-14).
+const CHECK_GAP: f64 = 1e-11;
+
+/// Whether the device's arithmetic is what the kernels need, tried once per process: 33 hands of 4 players, 50 rounds, against
+/// the CPU. No standard promises it: WGSL and Vulkan let a compiler reorder sums (the kernels hide them from it, `fixed`) and leave
+/// open how one is rounded, and double-float falls back to f32's seven digits, in silence, where either goes wrong.
+fn self_check(device: &mut dyn Backend) -> Result<(), String> {
+    const N: usize = 4;
+    const BB: i64 = 200_000;
+    let table = tables(Compat::Fixed)?;
+    let shape = Shape::new(N);
+    let (mut groups, mut want): (Vec<Group>, Vec<f64>) = Default::default();
+    for h in 0..LANES as i64 + 1 {
+        let stacks = (0..N as i64)
+            .map(|i| BB * (2 + (h * 7 + i * 5) % 20) + h * 1_310 + i * 70)
+            .collect();
+        let mut setup = HandSetup::new(stacks, BB, BB / 2, BB).with_compat(Compat::Fixed);
+        setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
+        let calc = Calculator::new(&setup, vec![0.5, 0.3, 0.2], 1, 1, None)?;
+        let solver = || -> Result<ThresholdSolver<'static>, String> {
+            let end = calc.end_equities_batched(&setup, 1, None)?;
+            Ok(ThresholdSolver::new(&setup, end, table))
+        };
+        if h % LANES as i64 == 0 {
+            groups.push(Group::new(&shape));
+        }
+        groups.last_mut().expect("pushed").push(&shape, &solver()?);
+        let mut s = solver()?.with_memo();
+        for _ in 0..50 {
+            s.iterate();
+        }
+        want.extend((0..N).map(|p| s.value(p, 0)));
+    }
+    let batch = Batch {
+        shape: &shape,
+        groups: &groups,
+    };
+    device.start(table, &batch, &rounds(50))?;
+    let got = device.finish()?;
+    // Not `f64::max`, which passes over a NaN.
+    let right = |(a, b): (&f64, &f64)| (a - b).abs() <= CHECK_GAP;
+    if got.len() == want.len() && want.iter().zip(&got).all(right) {
+        return Ok(());
+    }
+    let gap = want
+        .iter()
+        .zip(&got)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f64::max);
+    Err(format!(
+        "{}: its arithmetic failed FGS's check against the CPU (off by {gap:.1e} of the prizes; {CHECK_GAP:.0e} is allowed)",
+        device.name()
+    ))
+}
+
 
 /// Native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else CubeCL (CUDA, Vulkan, DX12).
 #[allow(unreachable_code)]

@@ -290,10 +290,15 @@ pub(super) struct CppShim {
 impl CppShim {
     /// None: no C++ compiler here.
     pub(super) fn new() -> Option<CppShim> {
+        CppShim::with(&["-O2", "-ffp-contract=off"])
+    }
+
+    fn with(options: &[&str]) -> Option<CppShim> {
         let dir = theta_runtime::tempdir::TempDir::new("fgs-metal-cpp");
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/fgs/gpu");
         let out = std::process::Command::new("c++")
-            .args(["-std=c++17", "-O2", "-ffp-contract=off", "-w"])
+            .args(["-std=c++17", "-w"])
+            .args(options)
             .arg("-I")
             .arg(src.join("metal_shim"))
             .arg("-I")
@@ -408,6 +413,37 @@ impl Backend for CppShim {
     }
 }
 
+/// The check a device has to pass before its first solve: the kernels do; the same shader from a compiler that reorders sums, as WGSL
+/// allows, does not, nor does a device that gives f32's digits, too few results or none.
+#[test]
+fn a_device_with_other_arithmetic_is_refused() {
+    let Some(mut shim) = CppShim::new() else {
+        eprintln!("no C++ compiler; skipping");
+        return;
+    };
+    self_check(&mut shim).unwrap();
+    let e = self_check(&mut CppShim::with(&["-O2", "-ffast-math"]).unwrap()).unwrap_err();
+    eprintln!("{e}");
+    assert!(e.contains("arithmetic"), "{e}");
+    for fault in [Fault::Rounded, Fault::Unwritten, Fault::Short] {
+        let inner = CppShim::new().unwrap();
+        let mut broken = Broken {
+            inner,
+            good: 0,
+            fault,
+        };
+        assert!(self_check(&mut broken).is_err(), "{fault:?}");
+    }
+    #[cfg(feature = "gpu-cubecl")]
+    for precision in [Precision::F64, Precision::DoubleFloat] {
+        if let Ok(mut b) = cubecl_backend::CubeclBackend::new(precision) {
+            let t = std::time::Instant::now();
+            self_check(&mut b).unwrap();
+            eprintln!("{}: {:.3} s", b.name(), t.elapsed().as_secs_f64());
+        }
+    }
+}
+
 /// Metal may fuse a product into the sum after it even with fast math off. In the averages that moves a last bit, and one at a half
 /// then rounds to another threshold (about one threshold in 15,000 in a solve).
 #[test]
@@ -474,6 +510,8 @@ enum Fault {
     /// The kernel never wrote its results (they are NaN) or wrote too few.
     Unwritten,
     Short,
+    /// The low parts are lost.
+    Rounded,
 }
 
 /// `inner` until `good` batches are done, then `fault`.
@@ -502,6 +540,7 @@ impl Backend for Broken {
                 Fault::Finish => return Err("lost the device".into()),
                 Fault::Unwritten => out.fill(f64::NAN),
                 Fault::Short => out.truncate(1),
+                Fault::Rounded => out.iter_mut().for_each(|x| *x = *x as f32 as f64),
                 Fault::Start => {}
             }
         }
