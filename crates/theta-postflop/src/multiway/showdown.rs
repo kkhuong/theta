@@ -286,7 +286,7 @@ thread_local! {
 /// are cancellation noise of the f64 sums (~1e-14 of the scale); they are set to exactly 0, so that a hand
 /// whose true value is 0 (every opponent pair blocked) gets 0, as with direct sums. Regret matching sees
 /// exact ties there instead of signs of noise.
-const SNAP: f64 = 1e-12;
+pub(super) const SNAP: f64 = 1e-12;
 
 fn snap(v: f64, tol: f64) -> f64 {
     if v.abs() <= tol {

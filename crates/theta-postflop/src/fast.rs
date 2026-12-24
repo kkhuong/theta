@@ -43,6 +43,12 @@ pub(super) mod why_walk;
 /// `checked-kernels` feature selects its bounds-checked twin (same bits; safety/unsafe_sites.toml).
 #[path = "sweep.rs"]
 mod sweep;
+/// Several terminals of one river board in one sweep, one per SIMD lane.
+#[path = "lanes.rs"]
+mod lanes;
+/// `walk` over a river subtree in phases, its terminals in lanes.
+#[path = "river.rs"]
+mod river;
 #[cfg(not(feature = "checked-kernels"))]
 use sweep::showdown_into;
 #[cfg(feature = "checked-kernels")]
@@ -253,7 +259,7 @@ fn zero_opponent(g: &Tables, node: &mut Node, trav: usize, reach_t: &[f32], reac
             let nt = g.hands[trav].len();
             let one = |child: &mut Node| {
                 let mut row = Buf::new(nt);
-                walk(g, child, trav, reach_t, reach_o, d, pay, &mut row);
+                walk_nodes(g, child, trav, reach_t, reach_o, d, pay, &mut row);
             };
             if a.board.len() < crate::kernel::split_below() && a.children.len() > 1 {
                 a.children.par_iter_mut().for_each(one);
@@ -266,8 +272,34 @@ fn zero_opponent(g: &Tables, node: &mut Node, trav: usize, reach_t: &[f32], reac
 }
 
 /// Values of `trav` at `node` into `out` (one entry per `trav` hand), updating `trav`'s regrets
-/// and strategy sums on the way.
+/// and strategy sums on the way. River subtrees go through `river::walk` (the same bits).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn walk(
+    g: &Tables,
+    node: &mut Node,
+    trav: usize,
+    reach_t: &[f32],
+    reach_o: &[f32],
+    d: Discount,
+    pay: Pay<'_>,
+    out: &mut [f32],
+) {
+    if river_in_phases(g, node) && !no_reach(reach_o) {
+        return river::walk(g, node, trav, reach_t, reach_o, d, pay, out);
+    }
+    walk_nodes(g, node, trav, reach_t, reach_o, d, pay, out)
+}
+
+/// Whether a walk takes `node` as a whole river subtree (`river.rs`): a river decision, no bunching weights (they
+/// weigh pairs per board), and no split of river nodes across threads (`kernel::set_split_below(6)`).
+#[inline]
+fn river_in_phases(g: &Tables, node: &Node) -> bool {
+    matches!(node, Node::Action(a) if a.board.len() == 5) && g.bunching.is_none() && crate::kernel::split_below() <= 5
+}
+
+/// `walk` node by node: every street but the river, and river nodes `river_in_phases` does not take.
+#[allow(clippy::too_many_arguments)]
+fn walk_nodes(
     g: &Tables,
     node: &mut Node,
     trav: usize,
@@ -347,9 +379,9 @@ pub(super) fn walk(
                     return;
                 }
                 if p == trav {
-                    walk(g, child, trav, r, reach_o, d, pay, row)
+                    walk_nodes(g, child, trav, r, reach_o, d, pay, row)
                 } else {
-                    walk(g, child, trav, reach_t, r, d, pay, row)
+                    walk_nodes(g, child, trav, reach_t, r, d, pay, row)
                 }
             };
             if par && n_act > 1 {
@@ -366,7 +398,8 @@ pub(super) fn walk(
             if let Some(fs) = pair {
                 fold_call_rows(g, &a.children, fs, trav, reach_o, pay, &mut cfv, nt);
             }
-            action_up(g, a, trav, reach_o, d, pay, &mut down, &mut cfv, out);
+            let Down { strat, unpacked, reach } = &mut down;
+            action_up(g, a, trav, reach_o, d, pay, (strat, unpacked.as_deref_mut(), reach), &mut cfv, out);
         }
     }
 }
@@ -386,13 +419,22 @@ fn action_down(g: &Tables, a: &crate::tree::ActionNode, trav: usize, reach_t: &[
     let n_act = a.actions.len();
     let n = g.hands[p].len();
     let mut strat = Buf::new(n_act * n);
+    let mut unpacked = a.packed.is_some().then(|| Buf::new(n_act * n));
+    let mut reach = Buf::new(n_act * n);
+    // Reach of the acting player after each action.
+    let base = if p == trav { reach_t } else { reach_o };
+    action_down_into(a, n, base, unpacked.as_deref_mut(), &mut strat, &mut reach);
+    Down { strat, unpacked, reach }
+}
+
+/// `action_down` into the caller's rows: the strategy of `a`'s player (`n` hands), its reach `base` times the strategy
+/// and, from packed storage, the decoded regrets (`unpacked`, given exactly when `a.packed` is).
+fn action_down_into(a: &crate::tree::ActionNode, n: usize, base: &[f32], mut unpacked: Option<&mut [f32]>, strat: &mut [f32], reach: &mut [f32]) {
     // 16-bit storage (`Game::set_compression`): decode the regrets first.
-    let unpacked = a.packed.as_ref().map(|pk| {
-        let mut b = Buf::new(n_act * n);
-        pk.load_regrets(&mut b);
-        b
-    });
-    regret_match_into(unpacked.as_deref().unwrap_or(&a.regrets[..]), n, &mut strat);
+    if let Some(pk) = a.packed.as_ref() {
+        pk.load_regrets(unpacked.as_deref_mut().expect("a row for the decoded regrets"));
+    }
+    regret_match_into(unpacked.as_deref().unwrap_or(&a.regrets[..]), n, strat);
     // Locked hands play their locked rows.
     if let Some(l) = a.strategy_lock() {
         for (srow, lrow) in strat.chunks_exact_mut(n).zip(l.strategy.chunks_exact(n)) {
@@ -403,28 +445,37 @@ fn action_down(g: &Tables, a: &crate::tree::ActionNode, trav: usize, reach_t: &[
             }
         }
     }
-    // Reach of the acting player after each action.
-    let base = if p == trav { reach_t } else { reach_o };
     // One pass (strategy x reach), not a copy and then a multiply: the same products.
-    let mut reach = Buf::new(n_act * n);
     for (row, srow) in reach.chunks_exact_mut(n).zip(strat.chunks_exact(n)) {
         for ((r, &x), &b) in row.iter_mut().zip(srow).zip(base) {
             *r = x * b;
         }
     }
-    Down { strat, unpacked, reach }
 }
+
+/// The sum of the action rows `cfv` into `out` (the opponent's decision).
+fn sum_rows(cfv: &[f32], out: &mut [f32]) {
+    let nt = out.len();
+    out.copy_from_slice(&cfv[..nt]);
+    for row in cfv[nt..].chunks_exact(nt) {
+        for (o, &c) in out.iter_mut().zip(row) {
+            *o += c;
+        }
+    }
+}
+
+/// `Down`'s rows as `action_up` takes them: strategy, decoded regrets, reaches.
+type DownRows<'a> = (&'a [f32], Option<&'a mut [f32]>, &'a [f32]);
 
 /// The second half of `walk` at a decision: the node value into `out` from the children's
 /// values `cfv` (rows of `out.len()`), and at the traverser's own decision the regret and
 /// strategy-sum updates.
 #[allow(clippy::too_many_arguments)]
-fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: &[f32], d: Discount, pay: Pay<'_>, down: &mut Down, cfv: &mut [f32], out: &mut [f32]) {
+fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: &[f32], d: Discount, pay: Pay<'_>, down: DownRows<'_>, cfv: &mut [f32], out: &mut [f32]) {
     let p = a.player;
     let n_act = a.actions.len();
     let n = g.hands[p].len();
-    let nt = out.len();
-    let Down { strat, unpacked, reach } = down;
+    let (strat, mut unpacked, reach) = down;
     if p == trav {
         // Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit):
         // each action's value gains incentive x the hand's matchup, before the regret
@@ -515,18 +566,22 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
             }
         }
     } else {
-        out.copy_from_slice(&cfv[..nt]);
-        for row in cfv[nt..].chunks_exact(nt) {
-            for (o, &c) in out.iter_mut().zip(row) {
-                *o += c;
-            }
-        }
+        sum_rows(cfv, out);
     }
 }
 
 /// Best-response values of `trav` against the opponent's average strategy (`Mode::BestResponse`
 /// of `values`, in f32 with this file's terminals and parallel split).
+/// River subtrees go through `river::br_walk` (the same bits).
 pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, avg: bool, out: &mut [f32]) {
+    if river_in_phases(g, node) && !no_reach(reach_o) {
+        return river::br_walk(g, node, trav, reach_o, pay, avg, out);
+    }
+    br_nodes(g, node, trav, reach_o, pay, avg, out)
+}
+
+/// `br_walk` node by node (as `walk_nodes`).
+fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, avg: bool, out: &mut [f32]) {
     // Anything but our own decision is worth 0 without opponent reach (our decisions still
     // discount their regrets). Reach is never negative, so the max is a branch-free test.
     let pruned = !matches!(node, Node::Action(a) if a.player == trav);
@@ -589,7 +644,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
                 let pair = fold_call(g, &a.children, trav);
                 let run = |(i, (row, child)): (usize, (&mut [f32], &Node))| {
                     if !pair.is_some_and(|(f, s)| i == f || i == s) {
-                        br_walk(g, child, trav, reach_o, pay, avg, row)
+                        br_nodes(g, child, trav, reach_o, pay, avg, row)
                     }
                 };
                 if par {
@@ -600,51 +655,58 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
                 if let Some(fs) = pair {
                     fold_call_rows(g, &a.children, fs, trav, reach_o, pay, &mut cfv, nt);
                 }
-                if avg {
-                    let mut st = Buf::new(a.actions.len() * n);
-                    average_of(a, n, &mut st);
-                    out.fill(0.0);
-                    for (crow, srow) in cfv.chunks_exact(nt).zip(st.chunks_exact(n)) {
-                        for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
-                            *o += c * s;
-                        }
-                    }
-                } else {
-                    out.copy_from_slice(&cfv[..nt]);
-                    for row in cfv[nt..].chunks_exact(nt) {
-                        for (o, &c) in out.iter_mut().zip(row) {
-                            *o = theta_runtime::gains::max32(*o, c);
-                        }
-                    }
-                    // A best response cannot deviate where the strategy is locked.
-                    if let Some(l) = a.strategy_lock() {
-                        for h in 0..n {
-                            if l.mask[h] {
-                                out[h] = (0..a.children.len()).map(|i| cfv[i * nt + h] * l.strategy[i * n + h]).sum();
-                            }
-                        }
-                    }
-                }
+                br_own(a, avg, &cfv, out);
             } else {
                 let mut reach = Buf::new(a.actions.len() * n);
-                average_of(a, n, &mut reach);
-                for row in reach.chunks_exact_mut(n) {
-                    for (r, &b) in row.iter_mut().zip(reach_o) {
-                        *r *= b;
-                    }
-                }
-                let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| br_walk(g, child, trav, r, pay, avg, row);
+                br_reach(a, n, reach_o, &mut reach);
+                let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| br_nodes(g, child, trav, r, pay, avg, row);
                 if par {
                     cfv.par_chunks_mut(nt).zip(a.children.par_iter().zip(reach.par_chunks(n))).for_each(run);
                 } else {
                     cfv.chunks_mut(nt).zip(a.children.iter().zip(reach.chunks(n))).for_each(run);
                 }
-                out.copy_from_slice(&cfv[..nt]);
-                for row in cfv[nt..].chunks_exact(nt) {
-                    for (o, &c) in out.iter_mut().zip(row) {
-                        *o += c;
-                    }
-                }
+                sum_rows(&cfv, out);
+            }
+        }
+    }
+}
+
+/// `br_walk` at the opponent's decision: its reach after each action, the average strategy times `reach_o`.
+fn br_reach(a: &crate::tree::ActionNode, n: usize, reach_o: &[f32], reach: &mut [f32]) {
+    average_of(a, n, reach);
+    for row in reach.chunks_exact_mut(n) {
+        for (r, &b) in row.iter_mut().zip(reach_o) {
+            *r *= b;
+        }
+    }
+}
+
+/// `br_walk` at the traverser's decision: the action rows `cfv` weighted by the average strategy (`avg`), or the
+/// best action's value per hand.
+fn br_own(a: &crate::tree::ActionNode, avg: bool, cfv: &[f32], out: &mut [f32]) {
+    let n = out.len();
+    if avg {
+        let mut st = Buf::new(a.actions.len() * n);
+        average_of(a, n, &mut st);
+        out.fill(0.0);
+        for (crow, srow) in cfv.chunks_exact(n).zip(st.chunks_exact(n)) {
+            for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
+                *o += c * s;
+            }
+        }
+        return;
+    }
+    out.copy_from_slice(&cfv[..n]);
+    for row in cfv[n..].chunks_exact(n) {
+        for (o, &c) in out.iter_mut().zip(row) {
+            *o = theta_runtime::gains::max32(*o, c);
+        }
+    }
+    // A best response cannot deviate where the strategy is locked.
+    if let Some(l) = a.strategy_lock() {
+        for h in 0..n {
+            if l.mask[h] {
+                out[h] = (0..a.children.len()).map(|i| cfv[i * n + h] * l.strategy[i * n + h]).sum();
             }
         }
     }
@@ -2154,7 +2216,7 @@ mod tests {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             seed
         };
-        let reps = 20000;
+        let reps = 4000;
         let time = |f: &mut dyn FnMut()| {
             let mut best = f64::MAX;
             for _ in 0..7 {
@@ -2199,6 +2261,19 @@ mod tests {
                 showdown_batch::<8>(&g.t, table, trav, std::array::from_fn(|k| &rs[k][..]), coef, &mut o);
             });
             assert_eq!(outs, want, "batch of 8 = separate sweeps, bit for bit");
+            let t_l4 = time(&mut || {
+                for h in 0..2 {
+                    let (mut r, mut v) = (Buf::new(4 * reach.len()), Buf::new(4 * n));
+                    let (r, v) = (r.as_chunks_mut::<4>().0, v.as_chunks_mut::<4>().0);
+                    crate::simd::v::interleave::<4>(std::array::from_fn(|k| &rs[4 * h + k][..]), r);
+                    lanes::showdowns::<4>(&g.t, table, trav, std::hint::black_box(r), [coef[0]; 4], v);
+                    for k in 0..4 {
+                        crate::simd::v::lane(v, k, &mut outs[4 * h + k]);
+                    }
+                }
+            });
+            assert_eq!(outs, want, "4 lanes = separate sweeps, bit for bit");
+            println!("  lanes of 4: {t_l4:.0} ns");
             println!("  8 showdowns: separate {t_sep:.0} ns, batches of 4 {t_b4:.0} ns, one batch of 8 {t_b8:.0} ns");
         }
     }
