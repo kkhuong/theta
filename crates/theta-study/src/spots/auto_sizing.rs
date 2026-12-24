@@ -355,61 +355,86 @@ struct St {
     prev: Option<usize>,
 }
 
-/// Whether a live game's caps changed a bet's size (`TreeConfig::caps`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Cut {
-    No,
-    /// The biggest bet allowed: a bigger size was cut down to it.
-    Down,
-    /// The smallest bet allowed: a smaller size was raised to it.
-    Up,
+/// The chips of a decision, for [`menu_size`]: what each has put in on the street (`mine`, `theirs`), the pot with it, and
+/// the total of an all-in.
+struct Chips {
+    mine: f64,
+    theirs: f64,
+    pot: f64,
+    all_in: f64,
 }
 
-/// The menu size a bet of `pct` % of the pot came from: the nearest one (chips are rounded to the spot's unit). The
-/// biggest bet allowed is the smallest size at or over it, else the all-in, which is then that bet; the smallest bet
-/// allowed is the biggest size at or under it. (The nearest size may be another bet of the same decision.)
-fn menu_size(menu: &[Size], pct: f64, cut: Cut) -> Option<Size> {
-    let sizes = || {
-        menu.iter()
-            .filter_map(|s| if let Size::Pct(m) = s { Some(*m) } else { None })
-    };
-    let by = |x: &f64, y: &f64| x.partial_cmp(y).unwrap();
-    let from = match cut {
-        Cut::No => None,
-        Cut::Down => match sizes().filter(|m| *m >= pct - 0.05).min_by(by) {
-            None => return Some(Size::AllIn),
-            x => x,
-        },
-        Cut::Up => sizes().filter(|m| *m <= pct + 0.05).max_by(by),
-    };
-    from.or_else(|| sizes().min_by(|x, y| (x - pct).abs().partial_cmp(&(y - pct).abs()).unwrap()))
-        .map(Size::Pct)
-}
-
-/// How the caps changed the bet or raise to `t`, under the all-in `all_in`, on a street whose largest bet is `largest`
-/// (whole steps, as the tree rounds them inside the limits).
-fn cut_of(cfg: &theta_postflop::tree::TreeConfig, largest: f64, all_in: f64, t: f64) -> Cut {
-    let caps = &cfg.caps;
-    let unit = if cfg.chip_unit > 0.0 {
-        cfg.chip_unit
-    } else {
-        1.0
-    };
-    let step = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit);
-    let top = [caps.max_bet.map(|by| largest + by), caps.max_bet_total]
-        .into_iter()
-        .flatten()
-        .fold(all_in, f64::min);
-    if top < all_in && t > top - step + 1e-9 {
-        Cut::Down
-    } else if caps
-        .min_bet
-        .is_some_and(|by| t < largest + by + step - 1e-9)
-    {
-        Cut::Up
-    } else {
-        Cut::No
+impl Chips {
+    /// A bet or raise to `t` as % of the pot: a raise over the bet, of the pot after calling it.
+    fn pct(&self, t: f64) -> f64 {
+        let (base, pot) = self.base();
+        (t - base) / pot * 100.0
     }
+
+    fn base(&self) -> (f64, f64) {
+        let owed = self.theirs - self.mine;
+        if owed > 1e-9 {
+            (self.theirs, self.pot + owed)
+        } else {
+            (self.mine, self.pot)
+        }
+    }
+
+    /// The total a menu size plays under a live game's caps, as the tree's own `apply_caps` works it out: cut down to the
+    /// largest bet, raised to the smallest (`min_bet`, a full raise), in whole steps.
+    fn under_caps(&self, cfg: &theta_postflop::tree::TreeConfig, size: Size) -> f64 {
+        let caps = &cfg.caps;
+        let largest = self.mine.max(self.theirs);
+        let unit = if cfg.chip_unit > 0.0 {
+            cfg.chip_unit
+        } else {
+            1.0
+        };
+        let step = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit);
+        let top = [caps.max_bet.map(|by| largest + by), caps.max_bet_total]
+            .into_iter()
+            .flatten()
+            .fold(self.all_in, f64::min);
+        let full_raise = (self.theirs - self.mine).max(unit);
+        let low = largest + caps.min_bet.unwrap_or(0.0).max(full_raise);
+        let (base, pot) = self.base();
+        let x = match size {
+            Size::Pct(m) => base + m / 100.0 * pot,
+            Size::AllIn => f64::INFINITY,
+        };
+        if x >= top && top == self.all_in {
+            return self.all_in;
+        }
+        let nearest = (x.min(top) / step + 0.5).floor() * step;
+        let hi = (top / step + 1e-9).floor() * step;
+        nearest.max((low / step - 1e-9).ceil() * step).min(hi)
+    }
+}
+
+/// The menu size a bet to `t` came from: the nearest one (chips are rounded to the spot's unit). Under a live game's caps
+/// a bet can be far from its size, and nearer to another bet's: it is the nearest of the sizes that play it, the all-in
+/// (then the largest bet allowed) when no other does.
+fn menu_size(
+    menu: &[Size],
+    cfg: &theta_postflop::tree::TreeConfig,
+    at: &Chips,
+    t: f64,
+) -> Option<Size> {
+    let pct = at.pct(t);
+    let nearest = |plays_it: &dyn Fn(&Size) -> bool| {
+        menu.iter()
+            .filter(|s| plays_it(s))
+            .filter_map(|s| if let Size::Pct(m) = s { Some(*m) } else { None })
+            .min_by(|x, y| (x - pct).abs().partial_cmp(&(y - pct).abs()).unwrap())
+            .map(Size::Pct)
+    };
+    if cfg.caps.is_off() {
+        return nearest(&|_| true);
+    }
+    let plays_it = |s: &Size| (at.under_caps(cfg, *s) - t).abs() < 1e-6;
+    nearest(&plays_it)
+        .or_else(|| menu.iter().copied().find(plays_it))
+        .or_else(|| nearest(&|_| true))
 }
 
 /// The decision's slot and each action's menu size, when it is in `menus`.
@@ -440,23 +465,20 @@ fn classify(
     };
     let menu = menus.get(&slot)?;
     let sb = [a.invested[0] - st.s0, a.invested[1] - st.s0];
-    let pot_now = cfg.pot + a.invested[0] + a.invested[1];
-    let f = sb[o] - sb[p];
     let all_in = cfg.eff_stack - st.s0;
-    let pct_of = |t: f64| {
-        if f > 1e-9 {
-            (t - sb[o]) / (pot_now + f) * 100.0
-        } else {
-            (t - sb[p]) / pot_now * 100.0
-        }
+    let at = Chips {
+        mine: sb[p],
+        theirs: sb[o],
+        pot: cfg.pot + a.invested[0] + a.invested[1],
+        all_in,
     };
-    let allin_pct = pct_of(all_in);
+    let allin_pct = at.pct(all_in);
     let sizes = a
         .actions
         .iter()
         .map(|x| match *x {
             Action::Bet(t) if t >= all_in - 1e-6 => Some(Size::AllIn),
-            Action::Bet(t) => menu_size(menu, pct_of(t), cut_of(cfg, sb[0].max(sb[1]), all_in, t)),
+            Action::Bet(t) => menu_size(menu, cfg, &at, t),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -1061,6 +1083,12 @@ fn decisions_json(
     let root_pot = spot.pot;
     let cfg = spot.engine.with_game(|g| g.cfg.clone())?;
     let unit = cfg.pot / root_pot; // the engine's chips per chip of the spot
+    let at = Chips {
+        mine: 0.0,
+        theirs: 0.0,
+        pot: cfg.pot,
+        all_in: cfg.eff_stack,
+    };
     let mut out = vec![];
     for path in settled::tracked_decisions(spot, false) {
         let n = node_report(spot, &path, vec![], false)?;
@@ -1076,9 +1104,9 @@ fn decisions_json(
             .flatten()
             .map(|a| {
                 // A size by its menu name, as in `chosen` (b33 of 5.5 is 1.82 chips, 33.1 % of the pot).
-                let size = match (a["allin"] == true, a["pct_pot"].as_f64()) {
+                let size = match (a["allin"] == true, a["amount"].as_f64()) {
                     (true, _) => json!("allin"),
-                    (_, Some(pct)) => menu.and_then(|m| menu_size(m, pct, cut_of(&cfg, 0.0, cfg.eff_stack, a["amount"].as_f64().unwrap_or(0.0) * unit))).map_or_else(|| a["size"].clone(), |s| json!(label(Kind::Bet, s))),
+                    (_, Some(t)) if a["action"] == "bet" => menu.and_then(|m| menu_size(m, &cfg, &at, t * unit)).map_or_else(|| a["size"].clone(), |s| json!(label(Kind::Bet, s))),
                     _ => a["action"].clone(),
                 };
                 json!({"action": a["action"], "size": size, "amount_bb": a["amount"].as_f64().map(|x| r3(x / bb)), "frequency": a["frequency"].as_f64().map(r4)})

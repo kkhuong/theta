@@ -348,7 +348,7 @@ fn bets_at_a_live_games_caps_keep_their_own_names() {
         &'static str,
         &'static [(&'static str, f64)],
     );
-    let cases: [Case; 5] = [
+    let cases: [Case; 7] = [
         (
             10.0,
             30.0,
@@ -370,6 +370,21 @@ fn bets_at_a_live_games_caps_keep_their_own_names() {
             json!({"max_bet": 16}),
             "33,50,a",
             &[("b33", 9.9), ("b50", 15.0), ("allin", 16.0)],
+        ),
+        // One chip step apart: the size itself, and the all-in cut down to the cap.
+        (
+            30.0,
+            90.0,
+            json!({"max_bet": 10}),
+            "20,33.3,a",
+            &[("b20", 6.0), ("b33.3", 9.99), ("allin", 10.0)],
+        ),
+        (
+            30.0,
+            90.0,
+            json!({"min_bet": 5}),
+            "10,16.7,a",
+            &[("b10", 5.0), ("b16.7", 5.01), ("allin", 90.0)],
         ),
         (
             10.0,
@@ -431,6 +446,49 @@ fn a_cap_is_one_size_on_a_later_street() {
                 .all(|n| ["b33", "b50", "allin"].contains(&n.as_str())
                     || slot["slot"].as_str().unwrap().contains("raise")),
             "{slot}"
+        );
+    }
+    call("postflop_close", &json!({"handle": out["handle"]}));
+}
+
+/// Every size of the menu stays its own under caps: raises lifted to a full raise (r25 over a pot-sized bet: 20 chips, r40:
+/// 22), and with the all-in not in the menu a size at the cap (b38 in whole chips is 4), which can be the one kept.
+#[test]
+fn caps_lose_no_size_of_the_menu() {
+    let base = |caps: Value| {
+        let mut b = spot("Kh7d2c5s9h", 90.0);
+        b["caps"] = caps;
+        b
+    };
+    let out = call(
+        "postflop_auto_sizing",
+        &json!({"spot": base(json!({"max_bet": 40})), "bets": "100,a", "raises": "25,40,a", "single": [], "max_raises": 3, "rounds": 1}),
+    );
+    let raises = &out["stages"][1]["rounds"][0]["slots"];
+    for slot in raises
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["slot"].as_str().unwrap().ends_with("raise"))
+    {
+        for r in ["r25", "r40"] {
+            assert!(slot["use"][r].is_number(), "{r}: {slot}");
+        }
+    }
+    call("postflop_close", &json!({"handle": out["handle"]}));
+    let out = call(
+        "postflop_auto_sizing",
+        &json!({"spot": base(json!({"max_bet": 4, "bet_increment": 1})), "bets": "20,38", "raises": "55", "single": [], "max_bets": 1, "allin": "choose", "choose_raises": false}),
+    );
+    assert_eq!(
+        bets_of(&out["rich"]["decisions"][0]),
+        [("b20", 2.0), ("b38", 4.0)]
+    );
+    for d in out["simplified"]["decisions"].as_array().unwrap() {
+        let got = bets_of(d);
+        assert!(
+            got.len() == 1 && [("b20", 2.0), ("b38", 4.0)].contains(&got[0]),
+            "{d}"
         );
     }
     call("postflop_close", &json!({"handle": out["handle"]}));

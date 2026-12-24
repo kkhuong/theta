@@ -213,8 +213,8 @@ export function spotFacts(ctx) {
  */
 export function buildResult(result, ctx = {}) {
   const pos = { OOP: ctx.pos?.oop || 'OOP', IP: ctx.pos?.ip || 'IP' };
-  // Under a largest bet (a cash game's cap) the menu's all-in is that bet.
-  const name = (label) => (label === 'allin' && Number(ctx.maxBet) > 0 ? 'Max bet' : sizeText(label));
+  // Under a largest bet (a cash game's cap) smaller than the stack, the menu's all-in is that bet.
+  const name = (label) => (label === 'allin' && Number(ctx.maxBet) > 0 && Number(ctx.maxBet) < Number(ctx.stack) ? 'Max bet' : sizeText(label));
   const rich = result.rich || {};
   const simple = result.simplified || {};
 

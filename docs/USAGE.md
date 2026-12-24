@@ -962,8 +962,8 @@ one call:
   - `split`, beside `use` in `chosen` and in each round's slots: how all of the slot's decisions split, most aggressive
     first (`allin`, sizes big to small, `call` or `check`, `fold`), adding up to 1. A slot nobody gets to has none (the
     raises where every bet is all-in).
-  - With a live game's caps (`spot.caps`) a bet cut down to the largest one allowed has the name of the menu size it came
-    from; when no size is as big, `allin` is that largest bet (**Max bet** on the screen).
+  - With a live game's caps (`spot.caps`) a bet cut down or raised to a limit has the name of the menu size it came from;
+    when no size reaches the largest bet, `allin` is that bet (**Max bet** on the screen).
 
   As a job its progress is each solve's own plus `auto_sizing` (`street`, `stage` `bets` / `raises` / `chosen`, `round`
   of `rounds`, `part` `solve` / `measure`, `step` of at most `steps`, `fraction` of the whole run). A cancel ends it
