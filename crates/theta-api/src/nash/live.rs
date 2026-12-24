@@ -356,7 +356,18 @@ pub fn create(args: &Value) -> Result<String, String> {
     if let Some(m) = mode {
         modes().lock().unwrap().insert(id.clone(), (m, args.clone()));
     }
+    // Amounts no count of the chips holds: said in every result, as `nash` says it.
+    let rounded = NashArgs::deserialize(args).map(|a| super::rounding_warnings(&a)).unwrap_or_default();
+    if !rounded.is_empty() {
+        roundings().lock().unwrap().insert(id.clone(), rounded);
+    }
     Ok(id)
+}
+
+/// The rounding warnings of the sessions that have any.
+fn roundings() -> &'static Mutex<HashMap<String, Vec<Value>>> {
+    static ROUNDINGS: OnceLock<Mutex<HashMap<String, Vec<Value>>>> = OnceLock::new();
+    ROUNDINGS.get_or_init(Default::default)
 }
 
 /// The study mode a session was created with, and its arguments (for the result's `accuracy`).
@@ -365,8 +376,11 @@ fn modes() -> &'static Mutex<HashMap<String, (theta_study::mode::Mode, Value)>> 
     MODES.get_or_init(Default::default)
 }
 
-/// Adds `mode` and `accuracy` to a session's result when it was created with a mode.
+/// Adds `mode` and `accuracy` to a session's result when it was created with a mode, and its rounding warnings.
 fn describe_mode(id: &str, mut value: Value) -> Result<Value, Error> {
+    if let Some(rounded) = roundings().lock().unwrap().get(id) {
+        super::add_warnings(&mut value["result"], rounded.clone());
+    }
     if let Some((m, args)) = modes().lock().unwrap().get(id).cloned() {
         theta_study::mode::describe("nash", m, theta_study::mode::Source::Asked, &args, &mut value, &mut String::new()).map_err(Error::Failed)?;
     }
@@ -482,6 +496,7 @@ pub fn cancel(id: &str) -> bool {
 /// Forgets a session and frees its memory (a run in progress is stopped; a Monte Carlo hand is
 /// not written to its working file). False for an unknown session.
 pub fn close(id: &str) -> bool {
+    roundings().lock().unwrap().remove(id);
     modes().lock().unwrap().remove(id);
     match registry().lock().unwrap().sessions.remove(id) {
         Some(session) => {

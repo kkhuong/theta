@@ -1228,7 +1228,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if quick && run.get("spike_guard").is_none() {
         spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
     }
-    let mut warnings = Vec::<String>::new();
+    let mut warnings = spot.payoffs.as_ref().map(|p| p.warnings.clone()).unwrap_or_default();
     if !fast && a.stack >= 1.0 && a.stack.fract() != 0.0 {
         warnings.push(format!(
             "stack {}: Pio's algorithms build whole chips (UPI's set_eff_stack), so the all-in is {}; give amounts in smaller units or use algorithm \"theta\" for the exact stack",

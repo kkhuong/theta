@@ -50,7 +50,7 @@ fn compare(g: &Game, a: &Node, b: &Node, reach: &[Vec<f32>], line: &str, gaps: &
             for (k, act) in y.actions.iter().enumerate() {
                 let mut r = reach.to_vec();
                 r[p].iter_mut().zip(&t[k * n..]).for_each(|(x, q)| *x *= q);
-                compare(g, &x.children[k], &y.children[k], &r, &format!("{line} {}", act.token(y.chip)), gaps, street);
+                compare(g, &x.children[k], &y.children[k], &r, &format!("{line} {}", act.token(g.ctx.cfg.chip)), gaps, street);
             }
         }
         (Node::Chance(x), Node::Chance(y)) => {

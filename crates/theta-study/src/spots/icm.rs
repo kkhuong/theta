@@ -102,6 +102,8 @@ pub struct Payoffs {
     setup: HandSetup,
     behind: [i64; 2],
     others: Vec<i64>,
+    /// Amounts of the table that no count of the chips holds.
+    pub warnings: Vec<String>,
     cache: Mutex<HashMap<EndState, [f64; 2]>>,
 }
 
@@ -133,6 +135,7 @@ impl Payoffs {
             valuation,
             setup,
             behind: [units(behind[0]), units(behind[1])],
+            warnings: crate::equity::rounding_warnings(&amounts, grain).iter().filter_map(|w| w["message"].as_str().map(str::to_string)).collect(),
             others: table.other_stacks.iter().map(|&s| units(s)).collect(),
             cache: Mutex::default(),
         })

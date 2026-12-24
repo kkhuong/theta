@@ -123,6 +123,7 @@ fn rows(decisions: &[Decision], start: usize) -> Vec<[usize; 2]> {
 pub fn run(a: PreviewArgs) -> Result<Output, String> {
     let args: NashArgs = NashArgs::deserialize(&a.nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let setup = super::handconfig::hand_of_arguments(&args)?;
+    let rounded = super::rounding_warnings(&args);
     let players = setup.players();
     let auto_depth = super::fgsdepth::of_arguments(&args.equity, players)?;
     let mut model = args.equity.into_model(setup.grain)?;
@@ -223,6 +224,9 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
     });
     if a.lines {
         value["lines"] = json!(lines);
+    }
+    if !rounded.is_empty() {
+        value["warnings"] = Value::Array(rounded);
     }
     let mut text = format!(
         "{} decisions (preflop {}, flop {}, turn {}, river {}), {} ends\n",

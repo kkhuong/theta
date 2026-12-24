@@ -48,10 +48,13 @@ operation directly. Add `--json` for machine-readable output.
 ## 2. Conventions
 
 - **Amounts are in chips** (stacks, blinds, ante, sizes, ChipEV results). Under ICM, FGS and bounty models, EVs are in
-  the unit of the payouts (payouts 50/30/20 give EVs that add up to 100). The preflop engines keep amounts in
-  hundredths of a chip: with `"big_blind": 1` an ante of 0.125 is played as 0.13, and the answer has a warning
-  (`amount_rounded`). Give such hands in chips (`"big_blind": 100, "ante": 12.5`), as the app does. Amounts from 1e13
-  chips, above 0 but under a hundredth of a chip, a small blind larger than the big blind and more than ten players are refused.
+  the unit of the payouts (payouts 50/30/20 give EVs that add up to 100). Amounts in big
+  blinds are fine: `"big_blind": 1` with `"ante": 0.125` is the hand with 100 and 12.5, to the bit. The preflop engines count
+  hundredths of a chip; a hand that needs more is counted 100 or 10,000 times finer, down to a millionth of a chip, and
+  answers, labels and saves stay in your chips. What even that cannot hold (a third of a chip) is played as the nearest
+  amount, with a warning (`amount_rounded`). With stacks from 1e10 chips hundredths are the finest. Refused: amounts from 1e13
+  chips, amounts so small that nothing is left of them, a small blind larger than the big blind, more than ten players.
+  Sizes that follow the action (`3x`, `90%`) are rounded to what the hand is counted in. HRC mode keeps HRC's hundredths.
 - **Seats** are listed in action order ending with the blinds: `[..., CO, BTN, SB, BB]`; heads-up `[SB, BB]`. Stacks
   are before posting.
 - **Ranges:** `"22+, A2s+, KTo+"`, spans `"K8o-K2o"`, weights `"76s:0.5"`, single combos `"AsKd"`. See section 3.
@@ -181,6 +184,9 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   `theta nash --stacks 20,20,20 --blinds 1,0.5,1 --ante-type bb-blind-first --splash 3` (the pot before the first
   action is 0.5 + 1 + 1 + 3 = 5.5bb). Saves and HRC hand configs keep it as a theta-only `handdata.splash` (in
   hundredths of a chip), written only when there is one; HRC itself has no splash pot.
+- **Saves and exports of a hand counted finer** (big blind 1, ante 0.125) hold the same hand in larger chips and say so:
+  `handdata.chipScale` is 100 or 10000, and the amounts in the settings, the save's tree and `json_export` are divided by it to
+  get yours. Theta does that when it opens them; HRC ignores the key and opens the larger hand, the same game.
 - **Sizes that follow the action** (general tree, not in HRC; after GTOpen): `caller_extra` (a share, default 0) makes a
   3-bet or later raise add that share of what the callers of the raise it faces have put in: 3x an open of 3 is 9,
   over two callers with `caller_extra: 1` it is 15 (9 + 3 + 3). A call all-in for less counts for what it put in;

@@ -72,7 +72,7 @@ fn the_average_is_weighted_by_the_players_own_reach() {
     let Node::Action(root) = &g.root else {
         panic!("player 0 acts first")
     };
-    let check = root.actions[0].token(root.chip);
+    let check = root.actions[0].token(theta_postflop::multiway::tree::UNIT);
     assert_eq!(check, "x");
     let mut rng = 0x9E37_79B9_7F4A_7C15u64;
     lock(&mut g, "", 0, &[0.01, 0.99]);

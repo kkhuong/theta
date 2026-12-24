@@ -506,8 +506,8 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         }
         let mut unlock_at: Vec<(u32, String)> = vec![];
         for l in locks(&args, &parsed.names)? {
-            let a = theta_postflop::multiway::tree::find_mut(&mut g.root, &l.line)?;
-            let tokens = a.tokens();
+            let a = theta_postflop::multiway::tree::find_mut(&mut g.root, &l.line, parsed.cfg.chip)?;
+            let tokens = a.tokens(parsed.cfg.chip);
             let mut strategy = vec![vec![0f32; 1326]; tokens.len()];
             for (tok, w) in &l.strategy {
                 let i = tokens.iter().position(|t| t == tok).ok_or(format!("line '{}' has no action '{tok}' ({})", l.line, tokens.join(" ")))?;
@@ -606,7 +606,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         // Strategies on the first street (until the first card is dealt), and any `lines` asked for.
         let mut paths: Vec<(String, bool)> = vec![];
         let mut path = vec![];
-        walk(&g.root, &mut path, &mut |path, _| {
+        walk(&g.root, parsed.cfg.chip, &mut path, &mut |path, _| {
             if !path.iter().any(|t| t.starts_with('/')) {
                 paths.push((path.join("-"), path.len() < detail));
             }
@@ -704,6 +704,7 @@ pub fn settings_of(args: &Value) -> Value {
 /// at this node), each player's range size here, and with `full` the per-combo and per-class strategy.
 pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Value, String> {
     use theta_postflop::multiway::tree::Node;
+    let chip = g.ctx.cfg.chip;
     let n = g.ctx.n;
     let mut reach: Vec<Vec<f64>> = g.ctx.init.iter().map(|v| v.iter().map(|&x| x as f64).collect()).collect();
     let mut node = &g.root;
@@ -711,8 +712,8 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
         node = match node {
             Node::Action(a) => {
-                let i = a.actions.iter().position(|x| x.token(a.chip) == tok).ok_or_else(|| {
-                    format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens().join(" "))
+                let i = a.actions.iter().position(|x| x.token(chip) == tok).ok_or_else(|| {
+                    format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens(chip).join(" "))
                 })?;
                 let nh = g.ctx.hands[a.player].len();
                 let avg = a.average_strategy(nh);
@@ -765,8 +766,8 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     let mut o = json!({
         "path": line,
         "player": names[p],
-        "pot": fmt_units(a.pot, a.chip),
-        "actions": a.tokens(),
+        "pot": fmt_units(a.pot, chip),
+        "actions": a.tokens(chip),
         "frequencies": freq,
         "range_combos": (0..n).map(|q| (reach[q].iter().sum::<f64>() * 1e3).round() / 1e3).collect::<Vec<_>>(),
     });

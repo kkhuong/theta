@@ -753,6 +753,10 @@ pub fn run(a: HandConfigArgs) -> Result<Output, String> {
     if let Some(arguments) = &a.nash {
         let settings = settings_of(arguments)?;
         let mut value = json!({"settings": settings});
+        let rounded = NashArgs::deserialize(arguments).map(|a| super::rounding_warnings(&a)).unwrap_or_default();
+        if !rounded.is_empty() {
+            value["warnings"] = Value::Array(rounded);
+        }
         let mut text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
         if let Some(file) = &a.save {
             write_settings(file, &settings)?;

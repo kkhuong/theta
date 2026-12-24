@@ -199,12 +199,17 @@ pub fn run(a: NashArgs) -> Result<Output, String> {
         for w in &rounded {
             out.text.push_str(&format!("\nwarning: {}", w["message"].as_str().unwrap_or_default()));
         }
-        match out.json["warnings"].as_array_mut() {
-            Some(list) => list.extend(rounded),
-            None => out.json["warnings"] = Value::Array(rounded),
-        }
+        add_warnings(&mut out.json, rounded);
     }
     Ok(out)
+}
+
+/// Puts `more` with the warnings an answer has.
+fn add_warnings(answer: &mut Value, more: Vec<Value>) {
+    match answer["warnings"].as_array_mut() {
+        Some(list) => list.extend(more),
+        None => answer["warnings"] = Value::Array(more),
+    }
 }
 
 fn solve(a: NashArgs) -> Result<Output, String> {

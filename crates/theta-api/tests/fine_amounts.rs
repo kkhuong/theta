@@ -445,6 +445,10 @@ fn the_finest_amount_and_the_largest() {
     let third = warning(json!({"ante": 1.0 / 3.0}));
     assert_eq!(third[0]["code"], "amount_rounded");
     assert!(third[0]["message"].as_str().unwrap().contains("played as 0.333333"), "{third}");
+    let nash = json!({"nash": {"stacks": [10, 10], "big_blind": 1, "small_blind": 1.0 / 3.0}});
+    for op in ["tree_preview", "hand_config"] {
+        assert_eq!(call(op, &nash).unwrap()["warnings"][0]["code"], "amount_rounded", "{op}");
+    }
     // A stack so large that only hundredths are left: the ante is rounded and said, or refused when nothing is left of it.
     let rich = |ante: f64| solve(json!({"stacks": [2e10, 2e10], "ante": ante}));
     assert!(rich(0.125).unwrap()["warnings"][0]["message"].as_str().unwrap().contains("played as 0.13"));

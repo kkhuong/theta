@@ -972,7 +972,8 @@ A script defines these functions; each gets a decision context:
 | `canFlatCallPostflop(ctx)` | optional; true if missing |
 | `hasNextStreetBetting(ctx)` | asked when a street's betting is over: false means the hand is checked down |
 
-Amounts are integers in hundredths of a chip and mean the total bet raised to. The tree builder
+Amounts are integers in hundredths of a chip and mean the total bet raised to. In a hand counted finer (an ante of 0.125
+with a big blind of 1) a script still sees hundredths of your chips, then not always whole (12.5), and may return such sizes. The tree builder
 moves each size into the legal range (minimum raise to all-in), sorts them and drops duplicates.
 Seats are numbered in action order, the big blind last. Globals: `FOLD`, `CHECK`, `CALL`, `RAISE`
 (compare with `==`), `PREFLOP`, `FLOP`, `TURN`, `RIVER` (0 to 3).

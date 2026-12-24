@@ -135,8 +135,6 @@ pub struct ActionNode {
     pub strat_sum: Row<f32>,
     /// Pot (units) when the decision is made, for display.
     pub pot: i64,
-    /// The tree's [`TreeConfig::chip`], for the actions as text.
-    pub chip: i64,
     /// Work below this node (terminal evaluations x hands), set by the solver: decides parallelism.
     pub work: u64,
     /// Node lock: these hands play this fixed strategy (current and average); the others learn.
@@ -285,9 +283,9 @@ impl Deref for Decoded<'_> {
 }
 
 impl ActionNode {
-    /// The actions as text ([`Act::token`]).
-    pub fn tokens(&self) -> Vec<String> {
-        self.actions.iter().map(|a| a.token(self.chip)).collect()
+    /// The actions as text ([`Act::token`]; `chip`: [`TreeConfig::chip`]).
+    pub fn tokens(&self, chip: i64) -> Vec<String> {
+        self.actions.iter().map(|a| a.token(chip)).collect()
     }
 
     /// Regrets and strategy sums as f32 (decoded when packed).
@@ -408,13 +406,13 @@ impl ActionNode {
 }
 
 /// The node at `line` (tokens joined by '-': `x`, `c`, `f`, `b<total>`, `/Kh` for a dealt card).
-pub fn find_mut<'n>(node: &'n mut Node, line: &str) -> Result<&'n mut ActionNode, String> {
+pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut ActionNode, String> {
     let mut cur = node;
     for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
         cur = match cur {
             Node::Action(a) => {
-                let i = a.actions.iter().position(|x| x.token(a.chip) == tok).ok_or_else(|| {
-                    format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens().join(" "))
+                let i = a.actions.iter().position(|x| x.token(chip) == tok).ok_or_else(|| {
+                    format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens(chip).join(" "))
                 })?;
                 &mut a.children[i]
             }
@@ -746,7 +744,6 @@ impl<'a> Builder<'a> {
             regrets: Row::new(),
             strat_sum: Row::new(),
             pot: pot_now,
-            chip: cfg.chip,
             work: 0,
             lock: None,
             packed: None,
@@ -834,21 +831,21 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// Visit every action node (path tokens joined by '-', chance cards as `/Kh/`).
-pub fn walk<'n>(node: &'n Node, path: &mut Vec<String>, f: &mut dyn FnMut(&[String], &'n ActionNode)) {
+/// Visit every action node (path tokens joined by '-', chance cards as `/Kh/`); `chip`: the tree's [`TreeConfig::chip`].
+pub fn walk<'n>(node: &'n Node, chip: i64, path: &mut Vec<String>, f: &mut dyn FnMut(&[String], &'n ActionNode)) {
     match node {
         Node::Action(a) => {
             f(path, a);
             for (act, c) in a.actions.iter().zip(&a.children) {
-                path.push(act.token(a.chip));
-                walk(c, path, f);
+                path.push(act.token(chip));
+                walk(c, chip, path, f);
                 path.pop();
             }
         }
         Node::Chance(c) => {
             for (card, ch) in c.cards.iter().zip(&c.children) {
                 path.push(format!("/{}", crate::cards::card_str(*card)));
-                walk(ch, path, f);
+                walk(ch, chip, path, f);
                 path.pop();
             }
         }

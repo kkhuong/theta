@@ -782,7 +782,7 @@ impl Game {
     /// (per action, per combo index 0..1326: weights, normalised per combo). Replaces an earlier lock.
     pub fn lock(&mut self, line: &str, player: usize, strategy: &[Vec<f32>], mask: &[bool]) -> Result<(), String> {
         let hands = self.ctx.hands[player].clone();
-        let a = crate::multiway::tree::find_mut(&mut self.root, line)?;
+        let a = crate::multiway::tree::find_mut(&mut self.root, line, self.ctx.cfg.chip)?;
         if a.player != player {
             return Err(format!("line '{line}' is player {}'s decision, not player {player}'s", a.player));
         }
@@ -812,7 +812,7 @@ impl Game {
 
     /// Remove the lock at `line`: its hands learn again from where the regrets are.
     pub fn unlock(&mut self, line: &str) -> Result<(), String> {
-        crate::multiway::tree::find_mut(&mut self.root, line)?.lock = None;
+        crate::multiway::tree::find_mut(&mut self.root, line, self.ctx.cfg.chip)?.lock = None;
         Ok(())
     }
 
@@ -1714,7 +1714,7 @@ pub(crate) mod zero_reach_tests {
     }
 
     fn node<'a>(g: &'a mut Game, line: &str) -> &'a mut ActionNode {
-        crate::multiway::tree::find_mut(&mut g.root, line).unwrap()
+        crate::multiway::tree::find_mut(&mut g.root, line, UNIT).unwrap()
     }
 
     /// (largest |average - regret match| over the node's hands, largest |regret match - uniform|).
@@ -1782,7 +1782,7 @@ pub(crate) mod zero_reach_tests {
     impl Game {
         fn root_bet_token(&self) -> String {
             match &self.root {
-                Node::Action(a) => a.tokens().into_iter().find(|t| t.starts_with('b')).unwrap(),
+                Node::Action(a) => a.tokens(self.ctx.cfg.chip).into_iter().find(|t| t.starts_with('b')).unwrap(),
                 _ => unreachable!(),
             }
         }

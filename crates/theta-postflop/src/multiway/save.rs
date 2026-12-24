@@ -90,10 +90,10 @@ pub fn file_kind(path: impl AsRef<std::path::Path>) -> Option<u16> {
 }
 
 /// The decisions in file order with their paths.
-fn decisions(root: &Node) -> Vec<(String, &ActionNode)> {
+fn decisions(root: &Node, chip: i64) -> Vec<(String, &ActionNode)> {
     let mut out = Vec::new();
     let mut path = Vec::new();
-    crate::multiway::tree::walk(root, &mut path, &mut |p, a| out.push((p.join("-"), a)));
+    crate::multiway::tree::walk(root, chip, &mut path, &mut |p, a| out.push((p.join("-"), a)));
     out
 }
 
@@ -245,7 +245,7 @@ fn unplanes(p: &[u8]) -> Vec<u8> {
 /// Writes `game` with `settings` (the JSON arguments it is rebuilt from).
 pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: Options) -> Result<(), String> {
     use rayon::prelude::*;
-    let list = decisions(&game.root);
+    let list = decisions(&game.root, game.ctx.cfg.chip);
     let mut groups = Vec::new();
     let (mut start, mut size) = (0usize, 0usize);
     for (i, (_, a)) in list.iter().enumerate() {
@@ -524,7 +524,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
 pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
     let index = Index::read(r)?;
     let records = index.all(r)?;
-    let paths: Vec<String> = decisions(&game.root).into_iter().map(|(p, _)| p).collect();
+    let paths: Vec<String> = decisions(&game.root, game.ctx.cfg.chip).into_iter().map(|(p, _)| p).collect();
     if paths.len() != records.len() {
         return Err(format!(
             "the file has {} decisions, the tree built from its settings {}: not the same game (isomorphism or theta version?)",
