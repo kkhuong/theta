@@ -5,7 +5,7 @@ the commit that makes t^4 the default for 2-way solves that start on the turn). 
 
 ## Verdict
 
-**The default stands** (the CubeCL library tests on Vulkan are still running): turns pass the rule again on a separate set of spots, and one regression (1 below) is fixed.
+**The default stands**: turns pass the rule again on a separate set of spots, and one regression (1 below) is fixed.
 
 ## Found and fixed
 
@@ -123,7 +123,9 @@ Game values move by at most 0.06 % of the pot, strategies on the played lines by
 - Clippy (CPU and CubeCL builds): no warning on a line this branch adds.
 - check-arch, secret-scan, path-scan: clean.
 - Full CPU workspace suite: 1,764 passed, 0 failed, 33 skipped; doctests pass.
-- Pending: the CubeCL library tests on Vulkan, check-docs.
+- CubeCL library tests on software Vulkan (`gpu`, `averaging`, `each_device`): 70 passed, 1 failed, 1 ignored. The failure, `realize::tests::gpu_flop_solve_matches_the_cpu` (a flop, t^2), is the same alone on main 4dbf27194 with the same message ("The bytes were never written"): the driver cannot allocate one large buffer.
+- check-docs passes and `operations.md` is what the release build prints.
+- To do after the merge with main: the suite, `turn_default_weight` on Vulkan, clippy and the scans again.
 
 ## Not checked
 
