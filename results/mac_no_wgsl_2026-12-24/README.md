@@ -47,7 +47,7 @@ on the M3 Pro on main 5b176dfe8, before this change.
 | `unchecked_is_the_checked_bits` | `unchecked_is_the_checked_bits` | `checked_reduced_runs_give_the_same_bits` |
 
 3-way (`gpu3_cubecl_*`) ran on CubeCL's Metal runtime on a Mac already. The new native test closes the one gap: the case WGSL
-missed (turn, bunching, last iterate) had no native Metal test. It has the CubeCL suite's bars and **has not run on Metal yet**.
+missed (turn, bunching, last iterate) had no native Metal test. It missed its first bar on Metal and was changed: see "After the Mac's run".
 
 New: `a_mac_refuses_the_wgsl_route_by_name` and `a_tuning_file_of_the_wgsl_route_is_not_trusted` (every system),
 `theta-api/tests/mac_no_wgsl.rs` (macOS: 2-way, 3-way and preflop with `gpu_only`, `gpu`, `cpu`).
@@ -61,6 +61,25 @@ New: `a_mac_refuses_the_wgsl_route_by_name` and `a_tuning_file_of_the_wgsl_route
 - **New in the `lint` job (Linux): `scripts/check-mac-gpu.sh --type-check`.** It asks cargo what a Mac GPU build links (no
   wgpu; Linux and Windows still have it) and type-checks that build with its tests. With `cubecl/wgpu` put back into the feature it fails on both Mac targets (tried).
 - Metal results themselves still come only from a real Mac.
+
+## After the Mac's run
+
+On the M3 Pro 118 of 119 GPU tests passed at 996335c26. The miss was the new native test: last iterate, exact bunching, turn Ks7d2c5h, 10 iterations: exploitability
+9.209 against the CPU's 9.260 % of the pot (bar 0.01). The Mac session traced it to **exact ties, not wrong values**: after iteration 2, 144 of 77,600 rows play otherwise, all at one
+river decision whose two regrets are exactly 0 on the CPU (50/50) and about 8e-6 apart on native Metal (100/0). Every other row agrees, and putting only
+those rows into the CPU's solve gives Metal's gap. CUDA misses the same comparison for the same reason
+(`theta-cuda-bunching-low-memory` 43027ea93, whose form this test now has):
+
+- **One iteration from the CPU's own state**, after 0, 1, 2, 4, 9 and 39 iterations: every regret within 1e-5 of the largest (`gpu_step_check`, for every kernel). The second player's rows are
+  compared where the first player's strategies agree, and more than half of the states must allow that. This is the strict part.
+- **Whole solves**: the river at 80 iterations as before; the turn at 320, where it has converged: both under 0.12 % of the pot, and the bars every other
+  bunching solve has (exploitability and EVs 0.2 + a tenth of the exploitability, hand EVs 0.5 + it). Those are wider than the removed 0.01 and 0.05 at iteration 10.
+
+The check has its own tests on every machine: the CPU agrees with itself, and regrets 0.01 % off fail. **The changed native test has not run on Metal yet.** The command, for the Mac:
+
+    THETA_GPU_TEST=1 cargo test --profile fast-test --locked -p theta-postflop --features gpu,gpu-cubecl --lib -- gpu_low_memory_matches_the_cpu_kernel_with_exact_bunching gpu_step_check --nocapture --test-threads 1
+
+It should run 3 tests. If it stops at "the second player compared at N of 6 states only", ties hid too much of the second player: send the `step` lines, do not lower the count.
 
 ## Checked here (Linux, no Mac)
 

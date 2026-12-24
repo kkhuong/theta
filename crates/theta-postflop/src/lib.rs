@@ -72,6 +72,9 @@ pub mod gpu_df_cube;
 /// The 3-player kernels in CubeCL (feature `gpu-cubecl`) over the native Metal 3-way solver's host plan (2026-12-21).
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_multiway_cubecl;
+/// Tests: one iteration of a GPU kernel against the CPU's from the same state (2026-12-24).
+#[cfg(test)]
+pub(crate) mod gpu_step_check;
 /// Node locks on the GPU kernels against the CPU (Metal, CubeCL; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_lock_tests;
