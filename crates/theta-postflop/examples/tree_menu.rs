@@ -5,6 +5,8 @@
 //!   tree_menu list
 //!   tree_menu estimate SPOT TREE
 //!   tree_menu flop SPOT OUT_DIR [--trees RICH,A,B,C,A0] [--accuracy PCT] [--max-iters N] [--every N] [--low-memory] [--compressed]
+//!       [--loss]        after RICH (f32, first in --trees): each later tree's strategy nodelocked into RICH (SELF = RICH's own: loses 0)
+//!       [--loss-flop N] the same with only the flop decisions nodelocked and RICH solved on for N iterations
 //!   tree_menu sub SPOT OUT_DIR [--accuracy PCT] [--max-iters N]       # turn / river roots, RICH vs one-size vs all-in
 //!
 //! Trees (sizes are % of the pot, the same menu for both players, all-in always offered, raises as tree_study's config:
@@ -154,7 +156,7 @@ fn config(spot: &Spot, board: &str, pot_bb: f64, stack_bb: f64, mn: &Menu, first
         donk: None,
         allin: true,
     };
-    let _ = (spot, first_street);
+    let _ = (spot, first_street); // not needed: board, pot and stack are arguments
     let p = [street(0), street(1), street(2)];
     TreeConfig {
         board: parse_board(board).unwrap(),
@@ -197,6 +199,15 @@ fn build_as(spot: &Spot, cfg: TreeConfig, low_memory: bool, compressed: bool) ->
 
 /// Solves to `pct` % of the pot (checked every `every` iterations, at most `max`): (iterations, exploitability chips, seconds).
 fn solve(g: &mut Game, pct: f64, max: u32, every: u32) -> (u32, f64, f64) {
+    let (it, e, secs, _) = solve_traced(g, pct, max, every, false);
+    (it, e, secs)
+}
+
+/// `solve`; with `trace`, also [iteration, exploitability % pot, OOP EV % pot, OOP gap, IP gap (% pot)] at each check (the
+/// time spent on those extra EV walks is not counted in the seconds).
+fn solve_traced(g: &mut Game, pct: f64, max: u32, every: u32, trace: bool) -> (u32, f64, f64, Vec<Value>) {
+    let mut log = vec![];
+    let mut extra = 0.0;
     let t0 = Instant::now();
     let target = pct / 100.0 * g.cfg.pot;
     let mut it = 0;
@@ -204,12 +215,19 @@ fn solve(g: &mut Game, pct: f64, max: u32, every: u32) -> (u32, f64, f64) {
         g.iterate();
         it += 1;
         if it % every == 0 || it >= max {
-            let e = g.exploitability_fast().0;
+            let (e, br) = g.exploitability_fast();
+            if trace {
+                let t1 = Instant::now();
+                let ev = g.ev_fast();
+                let p = |x: f64| (x / g.cfg.pot * 1e6).round() / 1e4;
+                log.push(json!([it, p(e), p(ev[0]), p(br[0] - ev[0]), p(br[1] - ev[1])]));
+                extra += t1.elapsed().as_secs_f64();
+            }
             if it % 100 == 0 {
                 eprintln!("  it {it}: {:.3}% pot, {:.0}s", e / g.cfg.pot * 100.0, t0.elapsed().as_secs_f64());
             }
             if e <= target || it >= max {
-                return (it, e, t0.elapsed().as_secs_f64());
+                return (it, e, t0.elapsed().as_secs_f64() - extra, log);
             }
         }
     }
@@ -278,9 +296,14 @@ fn flop(args: &[String]) {
         .open(out_dir.join(format!("flop_{}.jsonl", spot.name))).unwrap();
     let loss_on = args.iter().any(|a| a == "--loss");
     let snap = out_dir.join(format!(".{}.rich.theta", spot.name));
+    let loss_flop: u32 = opt(args, "--loss-flop").map(|x| x.parse().unwrap()).unwrap_or(0);
+    assert!(!(loss_on && c16), "--loss locks need f32 rows");
     let mut rich: Option<(Game, TreeConfig, [f64; 2])> = None;
+    let mut rich_run = (0u32, 0f64);
     for name in &trees {
-        let mn = legal_menu(name, spot.pot_bb);
+        let own = name == "SELF"; // the method's check: RICH's own strategy
+        assert!(!own || rich.is_some(), "SELF needs --loss and RICH before it");
+        let mn = legal_menu(if own { "RICH" } else { name }, spot.pot_bb);
         let t0 = Instant::now();
         let mut cfg = config(spot, spot.board, spot.pot_bb, spot.stack_bb, &mn, 0);
         if ip_only {
@@ -288,7 +311,15 @@ fn flop(args: &[String]) {
         }
         let mut g = build_as(spot, cfg, low, c16);
         let build_s = t0.elapsed().as_secs_f64();
-        let (it, e, secs) = solve(&mut g, pct, max, every);
+        let (it, e, secs, log) = if own {
+            theta_postflop::save::install(&mut g, &mut std::fs::File::open(&snap).unwrap()).unwrap();
+            (rich_run.0, rich_run.1, 0.0, vec![])
+        } else {
+            solve_traced(&mut g, pct, max, every, true)
+        };
+        if name == "RICH" {
+            rich_run = (it, e);
+        }
         let mut line = measure(&g, pot);
         let mut loss_json = Value::Null;
         let mem = g.memory_bytes();
@@ -302,12 +333,17 @@ fn flop(args: &[String]) {
             keep_rich = Some(br);
         } else if let Some((f, rcfg, f_br)) = rich.as_mut().filter(|_| loss_on) {
             let t1 = Instant::now();
-            let (l, info) = nodelock_loss(f, &g, spot, rcfg, &snap, low, *f_br);
-            loss_json = json!({"ev_loss_bb": [l[0] / BB, l[1] / BB], "ev_loss_pct_pot": [l[0] / pot * 100.0, l[1] / pot * 100.0], "locks": info, "lock_s": t1.elapsed().as_secs_f64()});
+            let (l, info) = nodelock_loss(f, &g, spot, rcfg, &snap, low, *f_br, None);
+            let flop_only = (loss_flop > 0).then(|| {
+                let (l, info) = nodelock_loss(f, &g, spot, rcfg, &snap, low, *f_br, Some(loss_flop));
+                json!({"ev_loss_pct_pot": [l[0] / pot * 100.0, l[1] / pot * 100.0], "locks": info})
+            });
+            loss_json = json!({"flop_only": flop_only, "ev_loss_bb": [l[0] / BB, l[1] / BB], "ev_loss_pct_pot": [l[0] / pot * 100.0, l[1] / pot * 100.0], "locks": info, "lock_s": t1.elapsed().as_secs_f64()});
         }
         if let Some(br) = keep_rich { rich = Some((g, config(spot, spot.board, spot.pot_bb, spot.stack_bb, &mn, 0), br)); }
         let o = line.as_object_mut().unwrap();
         o.insert("nodelock".into(), loss_json);
+        o.insert("trace".into(), json!(log)); // [iteration, exploitability, OOP EV, OOP gap, IP gap], % of the pot
         o.insert("kind".into(), json!("flop"));
         o.insert("spot".into(), json!(spot.name));
         o.insert("about".into(), json!(spot.about));
@@ -627,7 +663,10 @@ impl Translator<'_> {
 
 /// Per-player EV loss of S's strategy nodelocked into F (every decision of that player, every runout), the other
 /// player best-responding exactly in F. Returns (loss chips [OOP, IP], per-player info). F is left at its snapshot.
-fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, snap: &std::path::Path, low: bool, f_br: [f64; 2]) -> ([f64; 2], Vec<Value>) {
+/// `flop_only` = Some(n): only the flop decisions are nodelocked, F is solved on for n iterations with them, and the loss is
+/// the opponent's best response afterwards minus F's own: what S's flop strategy costs with good turn and river play.
+#[allow(clippy::too_many_arguments)]
+fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, snap: &std::path::Path, low: bool, f_br: [f64; 2], flop_only: Option<u32>) -> ([f64; 2], Vec<Value>) {
     let mut loss = [0.0f64; 2];
     let mut info = vec![];
     for p in 0..2 {
@@ -636,6 +675,9 @@ fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, sna
         let shared = Mutex::new(tr);
         let locked = f
             .lock_player_with(p, &|_| false, &|n, _avg, _reach| {
+                if flop_only.is_some() && n.board_len > 3 {
+                    return (None, ());
+                }
                 let mut tr = shared.lock().unwrap();
                 match tr.rows(n.path, p, n.tokens, nh) {
                     Ok(r) => { tr.mapped += 1; (Some(r), ()) }
@@ -644,9 +686,14 @@ fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, sna
             })
             .unwrap();
         let tr = shared.into_inner().unwrap();
+        for _ in 0..flop_only.unwrap_or(0) {
+            f.iterate();
+        }
         let (_, br) = f.exploitability_fast();
+        let ev = f.ev_fast();
         loss[p] = br[1 - p] - f_br[1 - p];
-        info.push(json!({"player": if p == 0 { "OOP" } else { "IP" }, "decisions_locked": locked.locked.len(), "translated": tr.mapped,
+        info.push(json!({"gap_pct_pot": [(br[0] - ev[0]) / f.cfg.pot * 100.0, (br[1] - ev[1]) / f.cfg.pot * 100.0],
+                         "player": if p == 0 { "OOP" } else { "IP" }, "decisions_locked": locked.locked.len(), "translated": tr.mapped,
                          "left_at_reference_strategy": tr.fallbacks}));
         f.unlock_player(p, &|_| false);
         if !f.is_isomorphic() {
