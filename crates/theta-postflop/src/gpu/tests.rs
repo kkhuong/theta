@@ -630,6 +630,23 @@ fn gpu_matches_the_cpu_kernel_with_exact_bunching() {
     }
 }
 
+/// Marginal bunching on the breadth-first kernel against the CPU (`bunching_spots`; 16-bit storage is the subtree
+/// kernel's).
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn gpu_matches_the_cpu_kernel_with_marginal_bunching() {
+    if !GpuSolver::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    let list: Vec<_> = crate::bunching_spots::spots(true).into_iter().filter(|s| s.storage != "16bit").collect();
+    crate::bunching_spots::agrees_with_the_cpu(&list, &mut |g, iters| {
+        let mut s = GpuSolver::new(g)?;
+        s.iterate(iters)?;
+        s.finish(g)
+    });
+}
+
 // ------------------------------------------------------------ the last-iterate mode (low_memory, compact)
 
 /// Rows encoded by the GPU's 8-bit encoder (`enc8_rows`: the `encode_row` of `up8`): (words, scale) per row.

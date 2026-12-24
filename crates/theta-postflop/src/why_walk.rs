@@ -16,8 +16,8 @@
 //! `f32(cw * W + cl * L + cm * matched)` / `f32(u * matched)` from f64 sums of the piece's reach.
 //! For a one-hand piece those sums hold one f32 each, so the result is bit-identical; for an orbit
 //! (2-6 hands) the f64 sums of a few f32 numbers are exact in practice, and the test
-//! `why_walk_matches_the_piece_walks` checks bit equality on isomorphic trees. Without bunching
-//! only (`Game::why` falls back to the piece walks with bunching weights).
+//! `why_walk_matches_the_piece_walks` checks bit equality on isomorphic trees. Marginal bunching
+//! weights the terminals here as `br_walk` does (2026-12-24); separable and exact weights fall back to the piece walks.
 
 use rayon::prelude::*;
 
@@ -70,6 +70,114 @@ pub(crate) fn walk(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f
         out.fill(0.0);
         return;
     }
+    match node {
+        Node::Fold { .. } | Node::Showdown { .. } => match g.bunching.as_deref().and_then(|b| b.at(pay.board).marginal()) {
+            None => terminal(g, node, trav, cols, reach, pay, &live[..k], out),
+            // Marginal bunching, as `fold_terminal` / `showdown_terminal`: the members' reach and our values times the
+            // hands' weights on this board.
+            Some((rb, q)) => {
+                let mut ro = Buf::copy_of(reach);
+                for (r, &j) in ro.iter_mut().zip(cols.members) {
+                    *r *= q[1 - trav][j as usize];
+                }
+                terminal(g, node, trav, cols, &ro, pay, &live[..k], out);
+                out.chunks_exact_mut(n).for_each(|col| super::marginal_scale(col, rb, &q[trav]));
+            }
+        },
+        Node::Chance(ch) => {
+            let nc = ch.cards.len();
+            let mut rows = Buf::new(nc * k * n);
+            let reps = iso_reps(g, &ch.board, &ch.cards);
+            // Shared river subtrees (compact storage) as instances (`crate::rivers`).
+            ch.par_children(rows.chunks_mut(k * n).collect(), |i, card, child, row| {
+                if reps.as_ref().is_some_and(|r| r[i].is_some()) {
+                    return;
+                }
+                let mut ro = Buf::copy_of(reach);
+                for (r, &mj) in ro.iter_mut().zip(cols.mmask) {
+                    if mj & 1u64 << card != 0 {
+                        *r = 0.0;
+                    }
+                }
+                child.with(|child| walk(g, child, trav, cols, &ro, pay.deal(card), row));
+                for col in row.chunks_exact_mut(n) {
+                    for &h in &g.card_hands[trav][card as usize] {
+                        col[h as usize] = 0.0;
+                    }
+                }
+            });
+            let mut sum = vec![0.0f64; n];
+            for (c, col) in out.chunks_exact_mut(n).enumerate() {
+                if !live[c] {
+                    col.fill(0.0);
+                    continue;
+                }
+                chance_sum_into(g, trav, |i| &rows[(i * k + c) * n..(i * k + c + 1) * n], nc, reps.as_deref(), &ch.mirrors, &mut sum);
+                for (o, s) in col.iter_mut().zip(&sum) {
+                    *o = (s * ch.weight) as f32;
+                }
+            }
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let np = g.hands[p].len();
+            let na = a.children.len();
+            let par = a.board.len() < crate::kernel::split_below() && na > 1;
+            let mut rows = Buf::new(na * k * n);
+            if p == trav {
+                let run = |(row, child): (&mut [f32], &Node)| walk(g, child, trav, cols, reach, pay, row);
+                if par {
+                    rows.par_chunks_mut(k * n).zip(a.children.par_iter()).for_each(run);
+                } else {
+                    rows.chunks_mut(k * n).zip(a.children.iter()).for_each(run);
+                }
+                let mut st = Buf::new(na * np);
+                super::average_of(a, np, &mut st);
+                out.fill(0.0);
+                for (crows, srow) in rows.chunks_exact(k * n).zip(st.chunks_exact(np)) {
+                    for (col, crow) in out.chunks_exact_mut(n).zip(crows.chunks_exact(n)) {
+                        for ((o, &x), &s) in col.iter_mut().zip(crow).zip(srow) {
+                            *o += x * s;
+                        }
+                    }
+                }
+            } else {
+                let mut st = Buf::new(na * np);
+                super::average_of(a, np, &mut st);
+                // Each child's member reach: the strategy times the reach (`br_walk`'s order).
+                let mut rch = Buf::new(na * reach.len());
+                for (rrow, srow) in rch.chunks_exact_mut(reach.len()).zip(st.chunks_exact(np)) {
+                    for ((r, &j), &b) in rrow.iter_mut().zip(cols.members).zip(reach) {
+                        *r = srow[j as usize];
+                        *r *= b;
+                    }
+                }
+                let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| walk(g, child, trav, cols, r, pay, row);
+                if par {
+                    rows.par_chunks_mut(k * n).zip(a.children.par_iter().zip(rch.par_chunks(reach.len()))).for_each(run);
+                } else {
+                    rows.chunks_mut(k * n).zip(a.children.iter().zip(rch.chunks(reach.len()))).for_each(run);
+                }
+                out.copy_from_slice(&rows[..k * n]);
+                for crows in rows[k * n..].chunks_exact(k * n) {
+                    for (o, &x) in out.iter_mut().zip(crows) {
+                        *o += x;
+                    }
+                }
+                for (c, col) in out.chunks_exact_mut(n).enumerate() {
+                    if !live[c] {
+                        col.fill(0.0);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// [`walk`] at a fold or a showdown (`reach` with the bunching weights in, `live` the columns with reach).
+#[allow(clippy::too_many_arguments)]
+fn terminal(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f32], pay: Pay<'_>, live: &[bool], out: &mut [f32]) {
+    let n = out.len() / cols.len();
     match node {
         Node::Fold { folder, pot, invested, .. } => {
             let u = pay.fold(trav, *folder, *pot, *invested);
@@ -179,92 +287,6 @@ pub(crate) fn walk(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f
                 }
             }
         }
-        Node::Chance(ch) => {
-            let nc = ch.cards.len();
-            let mut rows = Buf::new(nc * k * n);
-            let reps = iso_reps(g, &ch.board, &ch.cards);
-            // Shared river subtrees (compact storage) as instances (`crate::rivers`).
-            ch.par_children(rows.chunks_mut(k * n).collect(), |i, card, child, row| {
-                if reps.as_ref().is_some_and(|r| r[i].is_some()) {
-                    return;
-                }
-                let mut ro = Buf::copy_of(reach);
-                for (r, &mj) in ro.iter_mut().zip(cols.mmask) {
-                    if mj & 1u64 << card != 0 {
-                        *r = 0.0;
-                    }
-                }
-                child.with(|child| walk(g, child, trav, cols, &ro, pay.deal(card), row));
-                for col in row.chunks_exact_mut(n) {
-                    for &h in &g.card_hands[trav][card as usize] {
-                        col[h as usize] = 0.0;
-                    }
-                }
-            });
-            let mut sum = vec![0.0f64; n];
-            for (c, col) in out.chunks_exact_mut(n).enumerate() {
-                if !live[c] {
-                    col.fill(0.0);
-                    continue;
-                }
-                chance_sum_into(g, trav, |i| &rows[(i * k + c) * n..(i * k + c + 1) * n], nc, reps.as_deref(), &ch.mirrors, &mut sum);
-                for (o, s) in col.iter_mut().zip(&sum) {
-                    *o = (s * ch.weight) as f32;
-                }
-            }
-        }
-        Node::Action(a) => {
-            let p = a.player;
-            let np = g.hands[p].len();
-            let na = a.children.len();
-            let par = a.board.len() < crate::kernel::split_below() && na > 1;
-            let mut rows = Buf::new(na * k * n);
-            if p == trav {
-                let run = |(row, child): (&mut [f32], &Node)| walk(g, child, trav, cols, reach, pay, row);
-                if par {
-                    rows.par_chunks_mut(k * n).zip(a.children.par_iter()).for_each(run);
-                } else {
-                    rows.chunks_mut(k * n).zip(a.children.iter()).for_each(run);
-                }
-                let mut st = Buf::new(na * np);
-                super::average_of(a, np, &mut st);
-                out.fill(0.0);
-                for (crows, srow) in rows.chunks_exact(k * n).zip(st.chunks_exact(np)) {
-                    for (col, crow) in out.chunks_exact_mut(n).zip(crows.chunks_exact(n)) {
-                        for ((o, &x), &s) in col.iter_mut().zip(crow).zip(srow) {
-                            *o += x * s;
-                        }
-                    }
-                }
-            } else {
-                let mut st = Buf::new(na * np);
-                super::average_of(a, np, &mut st);
-                // Each child's member reach: the strategy times the reach (`br_walk`'s order).
-                let mut rch = Buf::new(na * reach.len());
-                for (rrow, srow) in rch.chunks_exact_mut(reach.len()).zip(st.chunks_exact(np)) {
-                    for ((r, &j), &b) in rrow.iter_mut().zip(cols.members).zip(reach) {
-                        *r = srow[j as usize];
-                        *r *= b;
-                    }
-                }
-                let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| walk(g, child, trav, cols, r, pay, row);
-                if par {
-                    rows.par_chunks_mut(k * n).zip(a.children.par_iter().zip(rch.par_chunks(reach.len()))).for_each(run);
-                } else {
-                    rows.chunks_mut(k * n).zip(a.children.iter().zip(rch.chunks(reach.len()))).for_each(run);
-                }
-                out.copy_from_slice(&rows[..k * n]);
-                for crows in rows[k * n..].chunks_exact(k * n) {
-                    for (o, &x) in out.iter_mut().zip(crows) {
-                        *o += x;
-                    }
-                }
-                for (c, col) in out.chunks_exact_mut(n).enumerate() {
-                    if !live[c] {
-                        col.fill(0.0);
-                    }
-                }
-            }
-        }
+        _ => unreachable!("a fold or a showdown"),
     }
 }
