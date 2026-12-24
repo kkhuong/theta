@@ -1,0 +1,9 @@
+{"stage":"early","n":9060327,"players_left":1625,"worth_seconds":0.00023903,"inputs_bytes":34334}
+{"stage":"middle","n":9060616,"players_left":319,"worth_seconds":0.000104491,"inputs_bytes":25938}
+{"stage":"approach","n":9060437,"players_left":170,"worth_seconds":0.000055462,"inputs_bytes":25131}
+{"stage":"bubble","n":9060205,"players_left":168,"worth_seconds":0.000056452,"inputs_bytes":25109}
+{"stage":"in_money","n":9060746,"players_left":212,"worth_seconds":0.00011563,"inputs_bytes":25767}
+{"stage":"deep","n":9060070,"players_left":35,"worth_seconds":0.00002986,"inputs_bytes":23582}
+{"stage":"tables_3_2","n":9061036,"players_left":12,"worth_seconds":0.00003002,"inputs_bytes":23303}
+{"stage":"final_table","n":9060026,"players_left":4,"worth_seconds":3.597e-6,"inputs_bytes":23263}
+{"stage":"heads_up","n":9063599,"players_left":2,"worth_seconds":5.67e-6,"inputs_bytes":23219}

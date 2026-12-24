@@ -6,7 +6,9 @@
 //!   RAYON_NUM_THREADS=1 cargo run --profile fast-test -p theta-api --example datagen_mtt_icm_check -- grid 0/4
 //!   ... -- safe 0/4      near-safe satellites and big fields, both ways round
 //!   ... -- worth         what valuing the field costs, without a solve
-//!   ... -- sweep         20,000 draws of mixes 6 and 8: how little a pot can be worth, and how many spots are refused for it
+//!   ... -- sweep [6|8]   20,000 draws of a mix: how little a pot can be worth, how many spots are refused for it, and how much
+//!                        losing the stack costs next to it
+//!   ... -- stake 0/4     invented spots (mix 8) solved by how much losing the stack costs next to the pot, a decade at a time
 //!
 //! `K/N` takes every N-th case from K on: run N processes with one thread each. `--cost` leaves the direct solve out;
 //! `--target T` stops both solves at T % of the pot (default: the mix's own, and 0.1 for the direct one).
@@ -52,6 +54,21 @@ fn find(stage: &str, depth: usize, flop: &str, covering: &str) -> (u64, Inputs) 
         }
     }
     panic!("no {stage} spot at {lo}-{hi} bb on a {flop} flop with {covering} covering");
+}
+
+/// What losing the pot and the effective stack costs a player beyond losing the pot, in pots (of what the pot is worth to that
+/// player): the larger of the two players'.
+fn stake(icm: &theta_postflop::realize::FlopIcm, pot: f64) -> f64 {
+    let w = icm.worth(pot).expect("numbers");
+    let eff = icm.behind[0].min(icm.behind[1]);
+    let of = |p: usize| {
+        let mut end = icm.behind.to_vec();
+        end[p] -= eff;
+        end[1 - p] += pot + eff;
+        let v = theta_payout::mtt_de::equities_less(&icm.payouts, &[end], &icm.others, w[p].base).expect("equities")[0][p];
+        (w[p].lose - v) / w[p].swing
+    };
+    of(0).max(of(1))
 }
 
 fn weighted(order: &[usize], w: &[f32], v: impl Fn(usize) -> f64) -> f64 {
@@ -222,10 +239,10 @@ fn main() {
             }
         }
         "sweep" => {
-            for id in [6u32, 8] {
+            for id in [6u32, 8].into_iter().filter(|id| args.get(1).is_none_or(|a| *a == id.to_string())) {
                 let draw = mixes::find(mixes::builtin(), id).expect("a mix").draw.as_ref().expect("a drawn mix");
                 // Per stage: spots, refused, and each spot's smaller pot worth against its chip share of the prizes left.
-                let mut by = std::collections::BTreeMap::<String, (usize, usize, Vec<f64>)>::new();
+                let mut by = std::collections::BTreeMap::<String, (usize, usize, Vec<f64>, Vec<f64>)>::new();
                 for n in FIRST..FIRST + 20_000 {
                     let s = draw.draw(n);
                     let (icm, c) = (s.flop_icm().expect("ICM"), s.v3.as_ref().expect("int-v3"));
@@ -241,14 +258,42 @@ fn main() {
                     let least = w[0].swing.min(w[1].swing);
                     row.1 += usize::from(high <= low || least < theta_postflop::realize::MIN_POT_WORTH * (high - low));
                     row.2.push(least / (at_stake * pot / chips).max(f64::MIN_POSITIVE));
+                    row.3.push(stake(&icm, pot));
                 }
-                for (stage, (spots, refused, mut share)) in by {
+                for (stage, (spots, refused, mut share, mut stake)) in by {
                     share.sort_by(f64::total_cmp);
+                    stake.sort_by(f64::total_cmp);
                     let q = |x: f64| share[((share.len() - 1) as f64 * x) as usize];
-                    println!("{}", json!({"mix": id, "stage": stage, "spots": spots, "refused": refused, "pot_worth_over_chip_share": {"min": q(0.0), "p1": q(0.01), "p10": q(0.1), "p50": q(0.5)}}));
+                    let s = |x: f64| stake[((stake.len() - 1) as f64 * x) as usize];
+                    let over: Vec<usize> = (2..9).map(|d| stake.iter().filter(|&&r| r >= 10f64.powi(d)).count()).collect();
+                    println!("{}", json!({"mix": id, "stage": stage, "spots": spots, "refused": refused, "pot_worth_over_chip_share": {"min": q(0.0), "p1": q(0.01), "p10": q(0.1), "p50": q(0.5)},
+                        "stack_loss_in_pots": {"p50": s(0.5), "p90": s(0.9), "p99": s(0.99), "max": s(1.0)}, "spots_from_1e2_to_1e8": over}));
                 }
             }
         }
-        other => panic!("{other:?}: grid, safe, worth or sweep"),
+        // Cheap spots (a monotone flop, ranges that treat suits alike), first cap only: does the solve still converge?
+        "stake" => {
+            let mix = mixes::find(mixes::builtin(), 8).expect("mix 8");
+            let draw = mix.draw.as_ref().expect("a drawn mix");
+            for d in (0..9).filter(|&d| mine(d)) {
+                let (lo, hi) = (10f64.powi(d as i32), 10f64.powi(d as i32 + 1));
+                let found = (FIRST..FIRST + 39_999).find_map(|n| {
+                    let s = draw.draw(n);
+                    if s.provenance.combo_noise || texture(&s.board) != "monotone" {
+                        return None;
+                    }
+                    let r = stake(&s.flop_icm()?, s.pot_bb as f64);
+                    (lo..hi).contains(&r).then_some((n, s, r))
+                });
+                let Some((n, s, r)) = found else {
+                    println!("{}", json!({"case": format!("no spot from {lo:e} to {hi:e}")}));
+                    continue;
+                };
+                let mut i = Inputs::new(mix, &s).expect("inputs");
+                i.solver.retry_max_iterations = 0;
+                report(json!({"stack_loss_in_pots": r}), Some(n), &i, false);
+            }
+        }
+        other => panic!("{other:?}: grid, safe, worth, sweep or stake"),
     }
 }
