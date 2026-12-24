@@ -404,3 +404,28 @@ fn a_hand_that_goes_on_deals_new_hands() {
     let distinct: std::collections::HashSet<_> = keys.iter().collect();
     assert_eq!((keys.len(), distinct.len()), (15, 15));
 }
+
+/// A reset within a call clears the decisions' counts, not the solver's; a file has the former only. The launches after the
+/// reset and those after reading the file back have keys of their own.
+#[test]
+fn a_reset_and_a_file_do_not_bring_a_launchs_key_back() {
+    let device = Device::new(None);
+    let mut s = hand(0);
+    let compat = s.setup.compat;
+    for step in 0..3 {
+        s.choose_device("gpu_only", None).unwrap();
+        sample(&mut s, 3000).unwrap();
+        if step == 0 {
+            for node in &mut s.nodes {
+                if let crate::mc::NodeKind::Decision(d) = &mut node.kind {
+                    d.reset(true, compat);
+                }
+            }
+        } else {
+            crate::mc::live::read_back(&mut s).unwrap();
+        }
+    }
+    let keys = device.0.borrow().keys.clone();
+    let distinct: std::collections::HashSet<_> = keys.iter().collect();
+    assert_eq!(distinct.len(), keys.len());
+}
