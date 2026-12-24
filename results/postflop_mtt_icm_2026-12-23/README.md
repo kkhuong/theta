@@ -60,8 +60,9 @@ A field where every place left pays the same is refused too. `Game::set_icm` its
 | theta-postflop `realize::tests` and `payoff::tests` (CPU), with a field of 180, 27 paid: far from the money and on the bubble | 17 passed, 1 ignored (a measurement), counted without the GPU test below (the first version of this note said 19, a count this filter does not give: 4 of the 17 are new) |
 | Golden answers with ICM (`icm_eval`, `my_hands_icm`, `nash_leafnet_icm`, `nash_pushfold_3way_icm`) and `postflop_solve_node` | unchanged |
 | CubeCL against the CPU (lavapipe), `utility_tables_against_the_cpu`: ICM, a field of 120 with 18 paid, a near-safe satellite, a river of split pots where busting pays, a bounty ([cubecl_lavapipe.txt](cubecl_lavapipe.txt)) | passes: each player's EV within 0.032 % and exploitability within 0.004 % of what the pot is worth to them, frequencies within 0.45 points |
-| NVIDIA (A40, first version f8acee6c1, on branch `theta-nvidia-checks-1223`), the field of 120 | passes: frequencies on the turn within 0.058 points on Vulkan and 0.030 on CUDA, the same on the river; the cases added on 2026-12-24 have not run there |
-| The whole flop solve on a GPU (`gpu_flop_solve_matches_the_cpu`) | not checked: lavapipe fails on the first flop tree, a chip one, so it never reaches ICM; owed on NVIDIA and Metal |
+| NVIDIA A40 (2026-12-24, driver 595.112.13, [nvidia_a40/](nvidia_a40/summary.txt)), the same cases and whole equities just under `FAR` | passes: EVs within 0.028 % on CUDA and 0.096 % on Vulkan (the near-safe satellite on the river, close to the 0.1 % bar: Vulkan has f32 sums), frequencies within 0.13 and 0.70 points |
+| The whole flop solve on a GPU (`gpu_flop_solve_matches_the_cpu`: chips and ICM, a paired and a two-tone flop) | passes on the A40, CUDA and Vulkan. Lavapipe fails on the first flop tree, a chip one, with a CubeCL memory error; so it does on main |
+| Answers solved with suits reduced, written out on the full tree (below) | true gain = reported gain on the CPU, CUDA, Vulkan and lavapipe |
 | Metal | not run; the same tests cover it |
 
 **The GPU test's bar** was 0.2 prize units, more than a whole pot in the tournament spot, so it could not fail on EVs. It is now 0.1 %
@@ -81,4 +82,36 @@ that pay nothing then count: 3.7 s for 2,000 left and 1,200 seats, on a busy 4-c
 - `leafnet::icm_features` and `tournament_features_icm` take any field size (they asked for 2^180 states with 180 players). Up
   to 10 players they are unchanged, so for a near-safe player there they still come from whole equities, right to about 1e-16
   of a seat.
-- `postflop_solve` does not refuse a pot worth nothing: it solves it, and any strategy is then as good as another.
+- `postflop_solve` and `Game::set_icm` do not refuse a pot worth nothing: they solve it, and any strategy is then as good as another.
+  That is right for a solver (there is no wrong answer, and a label is the only thing that divides by the pot's worth), but
+  `postflop_solve` does not tell the player so.
+
+## Second review (2026-12-24, of 5cc1b9c02)
+
+By a session that did not write the work. No fault in the ICM values, the payoff table or its readers. One fault next to them, fixed here.
+
+- **Fixed: `postflop_solve` counted a pot worth under 1e-9 payout units as worth 1e-9.** With prizes of 1 a seat, a 700 bb stack's pot
+  (150 left, 100 seats) is worth 2.4e-10 of a seat, so the exploitability shown was a quarter of the real one, and with stacks of 2
+  million bb the solve stopped as converged after 10 iterations. The floor is now a trillionth of what the players hold, so the answer
+  no longer depends on the prizes' unit (`crates/theta-api/tests/postflop_payout_units.rs`).
+- **ICM values** (`crates/theta-payout/tests/tournament_icm_independent.rs`): 400 fields of 2 to 14 players with ties, busts, satellites and stacks
+  over seven orders of magnitude, within 1.2e-13 of first prize of a separately written recursion; 180 and 420 left with flat, top-heavy and
+  one-off-the-bubble prizes, even and very uneven stacks, against a dense Simpson integral, within 1e-9 of first prize; 300 left
+  within 1.3 and 1.8 standard errors of 60,000 drawn finishing orders; the pot's worth to a safe stack in a field of 150 within 1e-5 of itself.
+- **Whole equities and reduced suits.** 3-way tournament solves with suits reduced are wrong because f32 sets suit twins apart
+  (`results/3way_icm_gpu_2026-12-24`). 2-way postflop is not affected. The same ICM game was paid with a constant added, so that
+  losing the pot leaves 0 to 1,000 times what the pot is worth, solved reduced, and measured on the full tree
+  (`crates/theta-postflop/tests/icm_reduced_true_gain.rs`, `sweep`; [reduced_suits_cpu.txt](reduced_suits_cpu.txt)): turns and flops, two-tone, monotone,
+  paired and rainbow, f32 and 16-bit, 150 to 300 iterations: reported and true gain within 0.0003 % of the pot. The largest gap is 0.007 %
+  (16-bit, 99 times, 3,000 iterations). Why: the CPU sums a terminal in f64 and rounds once; CubeCL solves the full tree; the
+  Metal kernels tie suit twins at every decision (`subtree_plan::orbit_table`).
+- **The threshold (`FAR`) is a sound design here**: both sides give the same answers, and ordinary spots keep their bits. The 3-way kernels need
+  more: the equity always taken off, and twins tied as the 2-way Metal kernels do (branch `theta-3way-icm-baseline`).
+- **The GPU bar**, with the reviewer's own errors on four spots: winning, losing, random, one player's and all-in-only payoffs. Random errors and
+  a wrong win are caught from 1 % of a pot, the others from 1 to 10 % (all-in-only losses on the satellite from 30 %). It cannot see
+  payoffs all scaled alike or a constant added, which change no strategy: EVs are always read on the CPU.
+- **Goldens**: `golden_api` passes as a whole (6 of 6). `models_postflop` and `postflop_exploit_trust_why` fail when run alone because their recorded answers name
+  models and a handle that earlier cases of the shard leave behind; theta-api is the same on main.
+- **Metal checks owed**, from `theta/` (the last one covers answers solved reduced, which only Metal keeps reduced on the GPU):
+
+      THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu,gpu-cubecl,gpu-cubecl-metal --lib -- utility_tables_against_the_cpu gpu_flop_solve_matches_the_cpu a_reduced_tournament_answer --nocapture --test-threads 1
