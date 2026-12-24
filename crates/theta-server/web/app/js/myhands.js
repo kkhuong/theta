@@ -357,10 +357,12 @@ export function myHandsPage() {
       return h('div', { class: 'mh-why-row', title: t.tip }, h('span', { class: `sw${sign > 0 ? '' : ' cost'}`, style: sign > 0 ? { background: x.color } : null }), h('span', null, t.label), h('span', { class: 'num' }, fmt.signed(v, 2)), h('span', { class: 'faint' }, f ? `from ${f}` : ''));
     };
     const mark = (side) => (w.yours === side ? h('span', { class: 'faint' }, ' (yours)') : null);
+    // `best` is about the other action, which is the quieter one when yours is the louder.
+    const best = (side) => (w.best && w.yours !== side ? h('span', { class: 'mh-tag', title: 'The solve\'s best action with your hand' }, 'Best') : null);
     const kind = [w.kind, w.bet && w.bet !== 'none' ? w.bet : null].filter(Boolean).join(', ');
     const head = w.other == null
       ? [`${w.target} over ${w.base}`, /bet|raise|all-in/i.test(d.action || '') ? '' : ' (the solve\'s most played bet)']
-      : [w.best ? h('span', { class: 'mh-tag', title: 'The solve\'s best action with your hand' }, 'Best') : null, w.target, mark('target'), ' over ', w.base, mark('base')];
+      : [best('target'), w.target, mark('target'), ' over ', best('base'), w.base, mark('base')];
     return h('details', { class: 'mh-why', open: true },
       h('summary', { title: w.edge_bb != null ? `Your EV minus ${w.other}'s: ${fmt.signed(w.edge_bb, 2)} bb` : null }, h('b', null, 'Why '), ...head, ': ',
         h('span', { class: 'num' }, `${fmt.signed(w.gain_bb, 2)} bb`), kind ? `, ${kind}` : '', w.frequency != null && !w.closes ? `, ${fmt.pct(w.frequency)}` : ''),
