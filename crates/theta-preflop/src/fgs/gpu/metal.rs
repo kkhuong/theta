@@ -4,9 +4,9 @@
 //! One command buffer holds [`ROUNDS`] rounds, so that no single one keeps the GPU for long; each is waited for and its
 //! status checked (`metal_submit`).
 //!
-//! **Never run in the session that wrote it** (a Linux box without Metal): the shader is checked as C++
-//! (`the_metal_source_run_as_cpp_matches_the_cpu`), this host code is type-checked for macOS only, and the tests at the end
-//! (`THETA_GPU_TEST=1` on a Mac) are its first run. results/fgs_gpu_2026-12-24/README.md has the commands.
+//! Written on a Linux box without Metal; first run on 2026-12-24 (Apple M3 Pro): the tests at the end pass (`THETA_GPU_TEST=1`). The
+//! shader is also checked as C++ on any machine (`the_metal_source_run_as_cpp_matches_the_cpu`). Not timed yet:
+//! results/fgs_gpu_2026-12-24/README.md has the commands.
 //!
 //! Unsafe gate (safety/unsafe_sites.toml): the views of shared buffers (length-checked, `&mut` to the handle, used only
 //! while no command runs) and the encoder's bindings.

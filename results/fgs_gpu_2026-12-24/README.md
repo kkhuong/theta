@@ -21,7 +21,7 @@ there; ft6 depth 3 9.5 s and 9.84 s, results/speed_fgs_icm_2026-12-16):
 - **Deeper than that, CUDA wins**: 3.0x on ft9 depth 2, 3.7x on ft6 depth 3, 2.9x on 8 players at depth 2 with a next blind level. **Every
   end equity has the CPU's bits.**
 - **Vulkan on the same card** is 1.5 to 2.7x faster than the CPU on the three big trees and right to 1e-14 (f64) or 4e-13 (double-float).
-- **A Mac has not been measured** (section 6).
+- **A Mac has not been timed** (section 6); its values are right.
 - **The CPU stays the default**: `auto` takes the GPU only for a class `theta tune` measured faster on that machine.
 
 ## Whole trees
@@ -143,7 +143,8 @@ values what is left and `run.fgs.gpu_failure` says so; `gpu_only` makes it an er
 
 The review changed `fgs.metal` (the averages) and added the check a device passes first; the first command below runs both.
 
-Metal has not run. Checked without a Mac: the shader compiled as C++ against the CPU, the host code type-checked for macOS. gpu.yml's
+The kernel tests of 9c09b18e pass on Metal (Apple M3 Pro, 2026-12-24; `results/mac_checks_2026-12-23/raw/15b_fgs_harness_fixed.log` on
+`theta-mac-checks-1224`): whole trees within 4.1e-13 of the CPU. Owed: the tests again on the reviewed code, and every timing. gpu.yml's
 `preflop-mc-metal` job now runs the FGS tests too, on GitHub's macOS runner (not run yet: it needs a public CI run). On the M3 Pro:
 
     THETA_GPU_TEST=1 cargo test --release -p theta-preflop --features gpu --lib -- fgs::gpu --nocapture --test-threads 1
@@ -188,7 +189,8 @@ Machine: 4 cores of a cloud Linux box, Mesa lavapipe 25.2.8 as the Vulkan device
    first solve and is refused over 1e-11 of the prizes.
 2. *Metal could fuse the threshold averages*, the fault run 1 found on NVIDIA's Vulkan driver and fixed for CubeCL only: Metal may contract
    a product into the sum with fast math off (`gpu_split_sums.metal` switches it off for that reason). Fused, 8 % of the averages move by a last
-   bit and about 1 threshold in 15,000 rounds another way in some round.
+   bit and about 1 threshold in 15,000 rounds another way in some round. The Mac's log of the unfixed shader shows Metal
+   fusing products: its gaps on the seven trees of the tests are those of the C++ build with products fused, digit for digit, not those of the build without.
 3. *Batches were 256 MB whatever the device.* Where a buffer may have 128 MB (WebGPU's default, lavapipe) the first full batch of a deep
    solve failed and the CPU did the rest. Now they fit the device's largest buffer.
 4. *Tiny prizes were wrong in silence in double-float*: off by 1e-5 of the prizes at a pool of 1e-38, by tenths at 1e-42. Pools outside 1e-25 to 1e30 stay on the
@@ -224,7 +226,8 @@ On that merge the automatic depth is the same on both devices, for 3, 4 and 5 pl
 
 **Tests run** (fast-test profile): the whole workspace on the final merge, 1,804 of 1,804 (golden_cli, golden_api with sqlite3); with `gpu-cubecl` on lavapipe the FGS and preflop
 Monte Carlo kernels (38), postflop's CubeCL kernels (30), theta-api's `fgs_gpu` and `preflop_mc_gpu`, tune's race; clippy on the changed
-crates, check-arch, check-docs, secret-scan, path-scan. **Not run**: anything on a Mac, DX12 or a real card since the review's changes (the check at the
+crates, check-arch, check-docs, secret-scan, path-scan. The commits after that run touch two test files, the C++ harness (a Mac session's fix: it did not
+compile with Apple's headers) and texts; the tests they concern ran again. **Not run**: anything on a Mac, DX12 or a real card since the review's changes (the check at the
 start has only run on lavapipe and on the Metal source as C++, with noise a hundred times a device's own error added), public CI, the full suite of the
 trial merge.
 
