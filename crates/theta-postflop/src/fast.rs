@@ -1566,6 +1566,44 @@ mod tests {
         }
     }
 
+    /// What a save holds of a compact_avg row (its decoded regrets and sums) stores back as the same row, one with no
+    /// regrets included: until 2026-12-23 that one came back with its sums as regrets, and every row's sums were rounded
+    /// again, so a reloaded solve went on differently (results/reference_fuzz_2026-12-23, bug 10).
+    #[test]
+    fn compact_sums_rows_store_back_as_they_were() {
+        let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, turn_game);
+        g.enable_compact_sums().unwrap();
+        g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+        for _ in 0..3 {
+            g.iterate();
+        }
+        fn rows(n: &mut Node, seen: &mut usize) {
+            match n {
+                Node::Action(a) => {
+                    if let Some(p) = a.packed.as_deref_mut() {
+                        *seen += 1;
+                        let len = p.entries();
+                        if *seen % 5 == 0 {
+                            p.store_regrets(&vec![0.0; len], 0);
+                        }
+                        let (mut r, mut s) = (vec![0.0f32; len], vec![0.0f32; len]);
+                        p.load_regrets(&mut r);
+                        p.load_strat(&mut s);
+                        let before = (p.regrets.to_vec(), p.strat.to_vec());
+                        p.store(&r, &s);
+                        assert!((p.regrets.to_vec(), p.strat.to_vec()) == before, "row {seen}");
+                    }
+                    a.children.iter_mut().for_each(|c| rows(c, seen));
+                }
+                Node::Chance(c) => c.children_mut().iter_mut().for_each(|c| rows(c, seen)),
+                _ => {}
+            }
+        }
+        let mut seen = 0;
+        rows(&mut g.root, &mut seen);
+        assert!(seen > 100, "{seen}");
+    }
+
     /// Storage compact_avg (`Game::enable_compact_sums`, results/storage_compare_2026-12-20): the compact tree with
     /// strategy sums under DCFR+ with its average follows the same solve in f32 storage with f32 sums (the safe
     /// reference): the sums are allocated beside every 8-bit row (2 bytes per river entry plus a scale), the readers

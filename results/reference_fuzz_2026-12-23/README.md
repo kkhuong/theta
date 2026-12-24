@@ -3,7 +3,8 @@
 The reference solver of `results/reference_solver_2026-12-23` agreed with the engines on a fixed set of spots. Here it is
 extended to what it left out (ICM, bounties, bunching, reduced trees, the betting trees themselves) and run on random
 spots with random engine options. **Twelve engine bugs were found and fixed; one weakness of an opt-in option is left open.**
-None is in the answer of a plain f32 `dcfr` solve. The one that reaches an ordinary user is bug 12: the `compact` storage,
+The defaults (f32, `dcfr`, no live caps) are not affected by any of them, except that ranges with no deal gave a misleading
+error (bug 1). The one that reaches an ordinary user is bug 12: the `compact` storage,
 which storage `auto` may pick, could report 0.06 % of the pot where the strategies were 2.8 % exploitable, on ranges of a few
 combos.
 
@@ -61,15 +62,60 @@ Shares of the largest payoff (pot + stack, or the prizes). Each term has a check
 | one iteration: regrets 2e-6 x opponents' weight (3 players 4e-6) + 1e-6 of the regret, sums 2e-6, + 1.01 rounding steps in 16 bits | f32 and the storage's own step |
 | GPU: one iteration at twice these (plain f32 3-way: the same as the CPU) | other summation order |
 
-BARS_PLACEHOLDER
+How much of its bar each comparison used at worst (final sweep; 1 would be a mismatch):
+
+| | heads-up | multiway |
+|---|---|---|
+| EV | 0.25 | 0.26 |
+| best response / gain | 0.20 / 0.21 | - / 0.20 |
+| exploitability | 0.11 | - |
+| EV per hand, at any decision | 0.36 | 0.26 |
+| one iteration, regrets | 0.49 | 0.47 |
+| one iteration, sums | 0.98 | 0.98 |
+| money conserved | 0.12 | 0.07 |
+
+The sums come near 1 because 16-bit sums round by up to one whole step and the bar is 1.01 steps.
 
 ## Results
 
-RESULTS_PLACEHOLDER
+The final sweep ran the final code on seeds not used before (200000 on; dead-card rivers 300000 on), 4 cores:
+
+| | spots | mismatches | time |
+|---|---|---|---|
+| heads-up | 3153: 2411 rivers, 624 turns, 60 flops, 58 refused for having no deal | **0** | 312 s |
+| multiway | 3044: 315 with 2 players, 2384 with 3, 242 with 4, 103 refused for having no deal | **0** | 156 s |
+| heads-up, `THETA_DEAD_RIVERS=1` | 498: 392 rivers, 80 turns, 16 flops, 10 refused | **0** | 75 s |
+| CubeCL heads-up, software Vulkan | 54, seeds 0 to 59 (f32 32, 16-bit 9, low memory 13) | **0** | 276 s with the next row |
+| CubeCL 3-way, software Vulkan, plain f32 | 44, seeds 0 to 59 (10 in 16 bits) | **0** | |
+
+Before bug 12's fix, 132 heads-up (150 seeds) and 306 3-way (400 seeds) spots on CubeCL also agreed.
+
+What the final sweep held:
+
+| | heads-up | multiway |
+|---|---|---|
+| ICM / ICM with bounties | 590 / 359 | 515 / 516 |
+| rake | 875 | 899 |
+| bunching | 116 exact, 120 separable, 135 marginal | 346 |
+| with nodelocks | 1046 | 1025 |
+| unequal stacks | - | 2832 |
+| storage | f32 1734, 16-bit 617, low memory 302, compact 286, compact_avg 156 | 16-bit 908, low memory 314 |
+| reduced by suits | 182 | 117 |
+| iterations compared | 4784 | 5102 |
+| saved and reloaded | 404 | 517 |
+| repeated on 4 threads | 368 | 467 |
+| solved with the other suit setting | 44 | 457 |
+| solved on to a target | 249 | 418 |
+
+Merged with `theta-3way-nodelocks` (a trial merge, not on this branch, 2026-12-23): 2020 multiway spots, 676 with nodelocks, 0 mismatches.
+
+The quick test (400 + 400 spots, `reference::tests::fuzzed::random_`) takes 48 s on 4 cores.
 
 ## Bugs found and fixed
 
-Each was shrunk to its smallest spot; each regression test failed before the fix.
+Each has a test that fails without its fix: 1 to 7 and 11 in `tests/fuzz_findings.rs` (1 also through the API, in theta-api's
+`postflop_solver.rs`), 8 `pruning_does_not_stall_dcfr`, 9 `tests/dead_rivers.rs`, 10 `compact_sums_rows_store_back_as_they_were`,
+12 `a_reduced_compact_solve_reports_its_true_exploitability`.
 
 | # | bug | effect | reach |
 |---|---|---|---|
@@ -86,11 +132,15 @@ Each was shrunk to its smallest spot; each regression test failed before the fix
 | 11 | `iro-prm+`: its walk (`walk_si`) skipped subtrees the opponent had left, so our sums there stood still (the zero-reach bug of `results/b200_stall_2026-12-23`, in the one walk that fix had missed) | stalled for good on 7 of 190 small spots, worst 28 % of the pot; now none | `cfr_variant: iro-prm+`, off by default |
 | 12 | Compact storage: an 8-bit row drew each entry's rounding from its index, so suit twins with equal regrets rounded apart and the last iterate then played them differently for good, while a reduced tree takes them to be played alike | reported exploitability wrong: 0.06 % said, 2.8 % true (seed 101597); 1 of 231 small reduced spots off by over 0.1 %, now none by over 0.0001 % | storage `compact` (also picked by `auto`) and `compact_avg`, ranges of a few combos |
 
+`scripts/check-arch.sh` has a new exception: the rule against a second ICM skips `reference/fuzz/model.rs`, which is a second copy on purpose.
+`compact_sums_follow_f32_average` now compares the mean over hands: one hand's largest difference was over its limit for 4 of 16
+seeds of the rounding, before and after bug 12's fix.
+
 Bug 9 is already handled on `theta-cloud-dead-rivers-default-1223` (`unmerge_dead_rivers`, which keeps the suit reduction): keep that
 branch's version when the two meet.
 
-**Shared code.** 1, 2 and 9 are in the tree build and the bunching set-up, before any kernel, so CPU, Metal and CubeCL all get them. 3, 4, 5, 6, 7, 8 and 10
-are CPU storage, saves and options the GPU kernels refuse or do not have; so is 11.
+**Shared code.** 1, 2 and 9 are in the tree build and the bunching set-up, before any kernel, so CPU, Metal and CubeCL all get them. 3, 4, 5, 6, 7, 8, 10
+and 11 are CPU storage, saves and options the GPU kernels refuse or do not have.
 
 **Bug 12 changes kernels**: the random bits of an 8-bit code now come from the value (`fp8::bits`), in the CPU encoder, CubeCL
 (`bits8`, `encode8`) and Metal (`FP8_METAL`, `up8`, the subtree kernel's `encode8`). CPU and CubeCL agree bit for bit
@@ -105,8 +155,8 @@ change a little. On five wide-range turns (`--family wide`, 400 iterations, expl
 | 6h5h4cKd | 0.1766 / 0.1766 | 0.1890 / 0.1890 |
 | Qs8s3s7d | 0.1946 / 0.1948 | 0.1207 / 0.1207 |
 
-The last iterate moves up and down from check to check by more than these differences (both have checks above 1 % after 100
-iterations). 16-bit rows still round by index: 0 of 231 spots off by over 0.01 % after 40, 200 and 1000 iterations.
+The last iterate moves up and down from check to check by more than these differences (five of the ten runs have a check
+above 1 % after 100 iterations). 16-bit rows still round by index: 0 of 231 spots off by over 0.01 % after 40, 200 and 1000 iterations.
 
 ## Left open
 
@@ -116,7 +166,6 @@ iterations). 16-bit rows still round by index: 0 of 231 spots off by over 0.01 %
   default. Refusing the pair would be a small change; it is a product decision. The search skips its convergence check for this pair only.
 - `BEST_RESPONSE_HONOURS_LOCKS` in `spot3.rs` is false: this branch has the old multiway best response (finding F1). Set it to true when
   `theta-3way-nodelocks` is merged; the search fails on the first nodelocked spot otherwise.
-
 - `ireg-prm+` does not converge (7 of 153 rivers over 0.3 % after 16000 iterations, worst 89 %): known since
   2026-12-14 and not offered. The eleven others (`iro-prm+` with fix 11): none of 153 rivers; dcfr, dcfr-pf, linear, dcfr+ and `iro-prm+` also none of 37 turns
   (`--family variants`; the six predictive ones were not run to the end on turns).

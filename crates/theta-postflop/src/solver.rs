@@ -183,17 +183,6 @@ impl Game {
         Ok(g)
     }
 
-    /// An error when every pair of hands shares a card: no deal exists and every value is 0 / 0 (as the multiway build
-    /// refuses). `new` does not call it: theta-pio builds such trees as PioSOLVER does and answers "undefined".
-    /// Stops at the first pair that can be dealt, so only ranges of a few combos are walked at length.
-    pub fn check_deal(&self) -> Result<(), String> {
-        let [x, y] = &self.t.hands;
-        if x.iter().any(|&(a, b)| y.iter().any(|&(c, d)| a != c && a != d && b != c && b != d)) {
-            return Ok(());
-        }
-        Err("no deal: the two ranges share all their cards (no hands for both players at once)".into())
-    }
-
     /// `new` with 16-bit storage from the start (`set_compression(true)` without ever
     /// allocating the f32 vectors): about half the memory of `new`.
     pub fn new_compressed(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {

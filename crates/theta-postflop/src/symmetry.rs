@@ -108,6 +108,19 @@ impl Game {
     }
 }
 
+impl Game {
+    /// An error when every pair of hands shares a card: no deal exists and every value is 0 / 0 (as the multiway build
+    /// refuses). `new` does not call it: theta-pio builds such trees as PioSOLVER does and answers "undefined".
+    /// Stops at the first pair that can be dealt, so only ranges of a few combos are walked at length.
+    pub fn check_deal(&self) -> Result<(), String> {
+        let [x, y] = &self.t.hands;
+        if x.iter().any(|&(a, b)| y.iter().any(|&(c, d)| a != c && a != d && b != c && b != d)) {
+            return Ok(());
+        }
+        Err("no deal: the two ranges share all their cards (no hands for both players at once)".into())
+    }
+}
+
 /// Whether a reduced tree holds dead-card rivers (`tree::IDENTITY_PAIR` mirrors; `Builder::dead_rivers`).
 pub(super) fn has_dead_rivers(n: &Node) -> bool {
     match n {
