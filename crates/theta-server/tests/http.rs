@@ -1,10 +1,10 @@
 //! The HTTP API and the embedded GUI, over a real socket on a free port.
 
-use theta_server::http::{HttpServer, MAX_BODY_BYTES};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
+use theta_server::http::{HttpServer, MAX_BODY_BYTES};
 
 struct Reply {
     status: u16,
@@ -14,7 +14,10 @@ struct Reply {
 
 impl Reply {
     fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
     }
 
     fn json(&self) -> Value {
@@ -33,28 +36,62 @@ fn start() -> HttpServer {
 
 fn connect(addr: SocketAddr) -> TcpStream {
     let stream = TcpStream::connect(addr).unwrap();
-    stream.set_read_timeout(Some(Duration::from_secs(120))).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(120)))
+        .unwrap();
     stream
 }
 
 fn read_reply(mut stream: TcpStream) -> Reply {
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).unwrap();
-    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("end of headers");
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("end of headers");
     let head = std::str::from_utf8(&raw[..split]).unwrap();
     let mut lines = head.split("\r\n");
-    let status = lines.next().unwrap().split(' ').nth(1).unwrap().parse().unwrap();
-    let headers = lines.map(|l| l.split_once(": ").unwrap()).map(|(k, v)| (k.to_string(), v.to_string())).collect();
-    let reply = Reply { status, headers, body: raw[split + 4..].to_vec() };
-    let length: usize = reply.header("Content-Length").expect("Content-Length").parse().unwrap();
-    assert!(reply.body.len() == length || reply.body.is_empty(), "body does not match Content-Length");
+    let status = lines
+        .next()
+        .unwrap()
+        .split(' ')
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap();
+    let headers = lines
+        .map(|l| l.split_once(": ").unwrap())
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    let reply = Reply {
+        status,
+        headers,
+        body: raw[split + 4..].to_vec(),
+    };
+    let length: usize = reply
+        .header("Content-Length")
+        .expect("Content-Length")
+        .parse()
+        .unwrap();
+    assert!(
+        reply.body.len() == length || reply.body.is_empty(),
+        "body does not match Content-Length"
+    );
     reply
 }
 
-fn send(addr: SocketAddr, method: &str, path: &str, extra_headers: &[(&str, &str)], body: &[u8]) -> Reply {
+fn send(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    extra_headers: &[(&str, &str)],
+    body: &[u8],
+) -> Reply {
     let mut stream = connect(addr);
-    let mut head =
-        format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+    let mut head = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Length: {}\r\n",
+        body.len()
+    );
     for (name, value) in extra_headers {
         head.push_str(&format!("{name}: {value}\r\n"));
     }
@@ -74,7 +111,13 @@ fn get(addr: SocketAddr, path: &str) -> Reply {
 }
 
 fn post(addr: SocketAddr, path: &str, body: &Value) -> Reply {
-    send(addr, "POST", path, &[("Content-Type", "application/json")], body.to_string().as_bytes())
+    send(
+        addr,
+        "POST",
+        path,
+        &[("Content-Type", "application/json")],
+        body.to_string().as_bytes(),
+    )
 }
 
 /// Resolves the module path `spec` imported by the module at `from` ("/app/js/main.js").
@@ -100,7 +143,10 @@ fn imports_of(script: &str) -> Vec<String> {
     for line in script.lines() {
         let line = line.trim();
         if let Some((_, rest)) = line.split_once(" from '") {
-            if line.starts_with("import ") || line.starts_with("} from ") || line.starts_with("export ") {
+            if line.starts_with("import ")
+                || line.starts_with("} from ")
+                || line.starts_with("export ")
+            {
                 found.push(rest.split('\'').next().unwrap().to_string());
             }
         }
@@ -124,7 +170,10 @@ fn serves_the_app_and_every_module_it_imports() {
 
     let page = get(addr, "/app/");
     assert_eq!(page.status, 200);
-    assert_eq!(page.header("Content-Type"), Some("text/html; charset=utf-8"));
+    assert_eq!(
+        page.header("Content-Type"),
+        Some("text/html; charset=utf-8")
+    );
     assert!(page.text().starts_with("<!doctype html>"));
     assert!(page.header("Content-Security-Policy").is_some());
     assert_eq!(get(addr, "/app/index.html").body, page.body);
@@ -132,7 +181,12 @@ fn serves_the_app_and_every_module_it_imports() {
 
     // Every stylesheet and classic script the page links, and the favicon.
     for piece in page.text().split(['"', '\'']) {
-        let wanted = if piece.ends_with(".css") || piece.ends_with(".js") || piece.ends_with(".svg") { resolve("/app/index.html", piece) } else { continue };
+        let wanted = if piece.ends_with(".css") || piece.ends_with(".js") || piece.ends_with(".svg")
+        {
+            resolve("/app/index.html", piece)
+        } else {
+            continue;
+        };
         let reply = get(addr, &wanted);
         assert_eq!(reply.status, 200, "{wanted}");
         let expected = match wanted.rsplit('.').next().unwrap() {
@@ -153,16 +207,32 @@ fn serves_the_app_and_every_module_it_imports() {
         }
         let reply = get(addr, &path);
         assert_eq!(reply.status, 200, "{path}");
-        assert_eq!(reply.header("Content-Type"), Some("text/javascript; charset=utf-8"), "{path}");
+        assert_eq!(
+            reply.header("Content-Type"),
+            Some("text/javascript; charset=utf-8"),
+            "{path}"
+        );
         for spec in imports_of(reply.text()) {
             todo.push(resolve(&path, &spec));
         }
     }
-    assert!(seen.len() > 40, "main.js reaches the app's modules: {seen:?}");
-    for page in ["preflop", "postflop", "editor", "play", "myhands", "models", "tools", "library", "importer", "help", "api"] {
-        assert!(seen.contains(&format!("/app/js/{page}.js")), "{page}.js is reached: {seen:?}");
+    assert!(
+        seen.len() > 40,
+        "main.js reaches the app's modules: {seen:?}"
+    );
+    for page in [
+        "preflop", "postflop", "editor", "play", "myhands", "models", "tools", "library",
+        "importer", "help", "api",
+    ] {
+        assert!(
+            seen.contains(&format!("/app/js/{page}.js")),
+            "{page}.js is reached: {seen:?}"
+        );
     }
-    assert!(seen.iter().all(|p| p.starts_with("/app/js/")), "the app uses only its own modules: {seen:?}");
+    assert!(
+        seen.iter().all(|p| p.starts_with("/app/js/")),
+        "the app uses only its own modules: {seen:?}"
+    );
 }
 
 #[test]
@@ -191,10 +261,18 @@ fn serves_the_gui() {
     assert_eq!(send(addr, "POST", "/", &[], b"").status, 405);
 
     // The older interfaces' files are gone.
-    for path in ["/js/main.js", "/js/api.js", "/style.css", "/js/ui-choice.js"] {
+    for path in [
+        "/js/main.js",
+        "/js/api.js",
+        "/style.css",
+        "/js/ui-choice.js",
+    ] {
         assert_eq!(get(addr, path).status, 404, "{path}");
     }
-    assert_eq!(get(addr, "/favicon.svg").header("Content-Type"), Some("image/svg+xml"));
+    assert_eq!(
+        get(addr, "/favicon.svg").header("Content-Type"),
+        Some("image/svg+xml")
+    );
     let ico = get(addr, "/favicon.ico");
     assert_eq!(ico.header("Content-Type"), Some("image/x-icon"));
     assert!(ico.body.starts_with(&[0, 0, 1, 0]), "an ICO file");
@@ -236,8 +314,18 @@ fn runs_operations() {
     assert_eq!(range["result"]["notation"], "AA, AKs");
     assert!(range["text"].as_str().unwrap().contains("10 combos"));
 
-    let icm = post(addr, "/api/icm", &json!({"stacks": [5000, 3000, 2000], "payouts": [50, 30, 20]})).json();
-    let total: f64 = icm["result"]["equities"].as_array().unwrap().iter().map(|e| e.as_f64().unwrap()).sum();
+    let icm = post(
+        addr,
+        "/api/icm",
+        &json!({"stacks": [5000, 3000, 2000], "payouts": [50, 30, 20]}),
+    )
+    .json();
+    let total: f64 = icm["result"]["equities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e.as_f64().unwrap())
+        .sum();
     assert!((total - 100.0).abs() < 1e-9);
 
     // The same answer as calling the API crate directly: the server adds nothing.
@@ -247,9 +335,18 @@ fn runs_operations() {
     let nash = nash.json();
     let direct = theta_api::call("nash", &args).unwrap();
     // Compared as text: parsing a float back can differ from the original in the last bit.
-    assert_eq!(nash["result"].to_string(), reparsed(&direct.json).to_string());
+    assert_eq!(
+        nash["result"].to_string(),
+        reparsed(&direct.json).to_string()
+    );
     assert_eq!(nash["text"], direct.text);
-    assert_eq!(nash["result"]["nodes"][0]["actions"][1]["strategy"].as_array().unwrap().len(), 169);
+    assert_eq!(
+        nash["result"]["nodes"][0]["actions"][1]["strategy"]
+            .as_array()
+            .unwrap()
+            .len(),
+        169
+    );
 }
 
 /// A long calculation as a job: started, watched, stopped, forgotten.
@@ -281,11 +378,24 @@ fn jobs_report_progress_and_can_be_cancelled() {
     assert_eq!(running["state"], "running");
     assert_eq!(running["operation"], "nash");
     assert_eq!(running["progress"]["target_ci"], 0.0001);
-    assert!(running["progress"]["status"].as_str().unwrap().starts_with("CI: "));
+    assert!(running["progress"]["status"]
+        .as_str()
+        .unwrap()
+        .starts_with("CI: "));
 
     // Stopping is a POST, refused from another site like every other one.
     let cancel = format!("{path}/cancel");
-    assert_eq!(send(addr, "POST", &cancel, &[("Origin", "http://evil.example")], b"").status, 403);
+    assert_eq!(
+        send(
+            addr,
+            "POST",
+            &cancel,
+            &[("Origin", "http://evil.example")],
+            b""
+        )
+        .status,
+        403
+    );
     assert_eq!(get(addr, &cancel).status, 405);
     let stopping = send(addr, "POST", &cancel, &[], b"");
     assert_eq!(stopping.status, 200);
@@ -302,16 +412,27 @@ fn jobs_report_progress_and_can_be_cancelled() {
     assert_eq!(send(addr, "POST", &cancel, &[], b"").status, 404);
 
     // What cannot be started.
-    assert_eq!(post(addr, "/api/jobs/no_such_operation", &json!({})).status, 404);
+    assert_eq!(
+        post(addr, "/api/jobs/no_such_operation", &json!({})).status,
+        404
+    );
     assert_eq!(get(addr, "/api/jobs/nash").status, 405);
-    assert_eq!(send(addr, "POST", "/api/jobs/nash", &[], b"{not json").status, 400);
+    assert_eq!(
+        send(addr, "POST", "/api/jobs/nash", &[], b"{not json").status,
+        400
+    );
     // Refused arguments show when the job is asked for.
-    let bad = post(addr, "/api/jobs/icm", &json!({"stacks": "many"})).json()["job"].as_u64().unwrap();
+    let bad = post(addr, "/api/jobs/icm", &json!({"stacks": "many"})).json()["job"]
+        .as_u64()
+        .unwrap();
     let begun = std::time::Instant::now();
     loop {
         let status = get(addr, &format!("/api/jobs/{bad}")).json();
         if status["state"] == "failed" {
-            assert!(status["error"].as_str().unwrap().contains("invalid arguments"));
+            assert!(status["error"]
+                .as_str()
+                .unwrap()
+                .contains("invalid arguments"));
             break;
         }
         assert!(begun.elapsed().as_secs() < 60);
@@ -340,14 +461,28 @@ fn jobs_can_be_cancelled_while_they_build() {
     };
     // Stops the job as soon as it reports the phase; returns the report and how the job ended.
     let stop_in = |operation: &str, args: &Value, phase: &str| {
-        let job = post(addr, &format!("/api/jobs/{operation}"), args).json()["job"].as_u64().unwrap();
+        let job = post(addr, &format!("/api/jobs/{operation}"), args).json()["job"]
+            .as_u64()
+            .unwrap();
         let path = format!("/api/jobs/{job}");
-        let reported = wait_for(&path, &|s| s["progress"]["phase"] == phase || s["state"] != "running");
-        assert_eq!(reported["state"], "running", "{operation} was over before it reported \"{phase}\": {reported}");
-        assert_eq!(send(addr, "POST", &format!("{path}/cancel"), &[], b"").status, 200);
+        let reported = wait_for(&path, &|s| {
+            s["progress"]["phase"] == phase || s["state"] != "running"
+        });
+        assert_eq!(
+            reported["state"], "running",
+            "{operation} was over before it reported \"{phase}\": {reported}"
+        );
+        assert_eq!(
+            send(addr, "POST", &format!("{path}/cancel"), &[], b"").status,
+            200
+        );
         let stopped = std::time::Instant::now();
         let ended = wait_for(&path, &|s| s["state"] != "running");
-        assert!(stopped.elapsed().as_secs() < 60, "took {:?} to stop", stopped.elapsed());
+        assert!(
+            stopped.elapsed().as_secs() < 60,
+            "took {:?} to stop",
+            stopped.elapsed()
+        );
         assert_eq!(send(addr, "DELETE", &path, &[], b"").status, 200);
         (reported["progress"].clone(), ended)
     };
@@ -362,8 +497,18 @@ fn jobs_can_be_cancelled_while_they_build() {
         "iterations": 5,
     });
     let (progress, ended) = stop_in("nash", &tournament, "tree");
-    assert_eq!((&progress["status"], &progress["building"], &progress["deals"]), (&json!("Building the tree"), &json!(true), &json!(0)));
-    assert_eq!((&ended["state"], &ended["error"]), (&json!("failed"), &json!(STOPPED)));
+    assert_eq!(
+        (
+            &progress["status"],
+            &progress["building"],
+            &progress["deals"]
+        ),
+        (&json!("Building the tree"), &json!(true), &json!(0))
+    );
+    assert_eq!(
+        (&ended["state"], &ended["error"]),
+        (&json!("failed"), &json!(STOPPED))
+    );
     assert!(ended.get("result").is_none());
 
     // The equity tables of the enumerated engine: ten players, 15,000 nodes.
@@ -375,7 +520,10 @@ fn jobs_can_be_cancelled_while_they_build() {
     });
     let (progress, ended) = stop_in("nash", &tables, "equities");
     assert_eq!(progress["status"], "Calculating the equity tables");
-    assert_eq!((&ended["state"], &ended["error"]), (&json!("failed"), &json!(STOPPED)));
+    assert_eq!(
+        (&ended["state"], &ended["error"]),
+        (&json!("failed"), &json!(STOPPED))
+    );
 
     // A saved hand of 30,000 decisions: read, built and then shown, which is what takes long.
     let td = theta_runtime::tempdir::TempDir::new("http-cancel");
@@ -388,7 +536,10 @@ fn jobs_can_be_cancelled_while_they_build() {
     // Built to be saved, and given up once the file is written and the result is being made.
     let (progress, ended) = stop_in("nash", &large, "results");
     assert_eq!(progress["status"], "Preparing the results");
-    assert_eq!((&ended["state"], &ended["error"]), (&json!("failed"), &json!(STOPPED)));
+    assert_eq!(
+        (&ended["state"], &ended["error"]),
+        (&json!("failed"), &json!(STOPPED))
+    );
     assert!(file.exists());
     let load = json!({"path": file.to_str().unwrap()});
     for phase in ["tree", "results"] {
@@ -397,13 +548,24 @@ fn jobs_can_be_cancelled_while_they_build() {
         assert!(ended["error"].as_str().unwrap().ends_with(STOPPED));
     }
     // Stopped at once: whichever phase it is in, it ends without a result.
-    let job = post(addr, "/api/jobs/load", &load).json()["job"].as_u64().unwrap();
+    let job = post(addr, "/api/jobs/load", &load).json()["job"]
+        .as_u64()
+        .unwrap();
     let path = format!("/api/jobs/{job}");
-    assert_eq!(send(addr, "POST", &format!("{path}/cancel"), &[], b"").status, 200);
+    assert_eq!(
+        send(addr, "POST", &format!("{path}/cancel"), &[], b"").status,
+        200
+    );
     let ended = wait_for(&path, &|s| s["state"] != "running");
     assert_eq!(ended["state"], "failed");
-    assert!(ended["error"].as_str().unwrap().ends_with(STOPPED), "{ended}");
-    assert!(["loading", "tree", "results"].contains(&ended["progress"]["phase"].as_str().unwrap()), "{ended}");
+    assert!(
+        ended["error"].as_str().unwrap().ends_with(STOPPED),
+        "{ended}"
+    );
+    assert!(
+        ["loading", "tree", "results"].contains(&ended["progress"]["phase"].as_str().unwrap()),
+        "{ended}"
+    );
 }
 
 /// A job of the enumerated engine reports each iteration and stops when asked, keeping what it has.
@@ -415,7 +577,9 @@ fn enumerated_jobs_report_iterations_and_can_be_cancelled() {
         "stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "engine": "enumerated",
         "iterations": 50_000_000u64,
     });
-    let job = post(addr, "/api/jobs/nash", &args).json()["job"].as_u64().unwrap();
+    let job = post(addr, "/api/jobs/nash", &args).json()["job"]
+        .as_u64()
+        .unwrap();
     let path = format!("/api/jobs/{job}");
     let begun = std::time::Instant::now();
     let wait_for = |wanted: &dyn Fn(&Value) -> bool| loop {
@@ -432,19 +596,33 @@ fn enumerated_jobs_report_iterations_and_can_be_cancelled() {
     assert_eq!(progress["phase"], "enumerated");
     assert_eq!(progress["total"], 50_000_000u64);
     let iteration = progress["iteration"].as_u64().unwrap();
-    assert_eq!(progress["status"], format!("Iteration {iteration}/50000000"));
+    assert_eq!(
+        progress["status"],
+        format!("Iteration {iteration}/50000000")
+    );
     assert!(progress["fraction"].as_f64().unwrap() > 0.0);
     // HRC's "Max. Exploit" while it runs, and no step: this is the first run.
-    assert!(progress["max_exploit"].as_f64().is_some_and(|x| x >= 0.0), "{progress}");
+    assert!(
+        progress["max_exploit"].as_f64().is_some_and(|x| x >= 0.0),
+        "{progress}"
+    );
     assert!(progress["step"].is_null());
 
-    assert_eq!(send(addr, "POST", &format!("{path}/cancel"), &[], b"").status, 200);
+    assert_eq!(
+        send(addr, "POST", &format!("{path}/cancel"), &[], b"").status,
+        200
+    );
     let done = wait_for(&|s| s["state"] != "running");
     assert_eq!(done["state"], "done");
     assert_eq!(done["result"]["cancelled"], true);
     let iterations = done["result"]["iterations"].as_u64().unwrap();
-    assert!(iterations >= iteration && iterations < 50_000_000, "{iterations}");
-    assert!(done["result"]["nodes"].as_array().is_some_and(|n| !n.is_empty()));
+    assert!(
+        iterations >= iteration && iterations < 50_000_000,
+        "{iterations}"
+    );
+    assert!(done["result"]["nodes"]
+        .as_array()
+        .is_some_and(|n| !n.is_empty()));
     assert_eq!(send(addr, "DELETE", &path, &[], b"").status, 200);
 
     // A run that continues another (an `iterate` step) is reported and stopped the same way.
@@ -452,7 +630,9 @@ fn enumerated_jobs_report_iterations_and_can_be_cancelled() {
         "stacks": [1500, 1500, 1500], "big_blind": 100, "small_blind": 50, "engine": "enumerated", "iterations": 3,
         "steps": [{"iterate": {"iterations": 50_000_000u64}}],
     });
-    let job = post(addr, "/api/jobs/nash", &args).json()["job"].as_u64().unwrap();
+    let job = post(addr, "/api/jobs/nash", &args).json()["job"]
+        .as_u64()
+        .unwrap();
     let path = format!("/api/jobs/{job}");
     let wait_for = |wanted: &dyn Fn(&Value) -> bool| loop {
         let status = get(addr, &path).json();
@@ -462,19 +642,31 @@ fn enumerated_jobs_report_iterations_and_can_be_cancelled() {
         assert!(begun.elapsed().as_secs() < 120, "{status}");
         std::thread::sleep(Duration::from_millis(20));
     };
-    let running = wait_for(&|s| s["progress"]["step"] == 0 && s["progress"]["iteration"].as_u64().is_some_and(|i| i > 1));
+    let running = wait_for(&|s| {
+        s["progress"]["step"] == 0 && s["progress"]["iteration"].as_u64().is_some_and(|i| i > 1)
+    });
     assert_eq!(running["progress"]["total"], 50_000_000u64);
-    assert_eq!(send(addr, "POST", &format!("{path}/cancel"), &[], b"").status, 200);
+    assert_eq!(
+        send(addr, "POST", &format!("{path}/cancel"), &[], b"").status,
+        200
+    );
     let done = wait_for(&|s| s["state"] != "running");
     assert_eq!(done["result"]["cancelled"], true);
     let iterations = done["result"]["iterations"].as_u64().unwrap();
     assert!(iterations > 3 && iterations < 50_000_000, "{iterations}");
     // The last report says how many iterations of the step were done.
-    assert_eq!(done["progress"]["iteration"].as_u64().unwrap() + 3, iterations);
+    assert_eq!(
+        done["progress"]["iteration"].as_u64().unwrap() + 3,
+        iterations
+    );
     assert_eq!(send(addr, "DELETE", &path, &[], b"").status, 200);
 
     // Without a job the same call is not marked.
-    let plain = post(addr, "/api/nash", &json!({"stacks": [1500, 1500], "big_blind": 100, "small_blind": 50, "iterations": 5}));
+    let plain = post(
+        addr,
+        "/api/nash",
+        &json!({"stacks": [1500, 1500], "big_blind": 100, "small_blind": 50, "iterations": 5}),
+    );
     assert_eq!(plain.status, 200);
     assert!(plain.json()["result"].get("cancelled").is_none());
 }
@@ -511,59 +703,159 @@ fn file_endpoints_list_read_and_write() {
 
     // Directories first, then names without regard to case; hidden files on request.
     let listing = get(addr, &format!("/api/fs/list?path={}", at(""))).json();
-    let names: Vec<&str> = listing["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> = listing["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap())
+        .collect();
     assert_eq!(names, ["sub dir", "A.json", "b hand.hrcz"]);
     assert_eq!(listing["entries"][0]["dir"], true);
     assert_eq!(listing["entries"][0]["size"], Value::Null);
     assert_eq!(listing["entries"][2]["size"], 3);
     assert!(listing["entries"][2]["modified"].as_u64().unwrap() > 1_600_000_000);
-    assert!(listing["entries"][2]["path"].as_str().unwrap().ends_with("b hand.hrcz"));
+    assert!(listing["entries"][2]["path"]
+        .as_str()
+        .unwrap()
+        .ends_with("b hand.hrcz"));
     assert!(listing["parent"].is_string());
     let hidden = get(addr, &format!("/api/fs/list?path={}&hidden=1", at(""))).json();
     assert_eq!(hidden["entries"].as_array().unwrap().len(), 4);
-    assert_eq!(get(addr, &format!("/api/fs/list?path={}", at("nowhere"))).status, 404);
-    assert_eq!(get(addr, "/api/fs/list").status, 200, "without a path: the workspace");
+    assert_eq!(
+        get(addr, &format!("/api/fs/list?path={}", at("nowhere"))).status,
+        404
+    );
+    assert_eq!(
+        get(addr, "/api/fs/list").status,
+        200,
+        "without a path: the workspace"
+    );
 
     let stat = get(addr, &format!("/api/fs/stat?path={}", at("b hand.hrcz"))).json();
-    assert_eq!((stat["exists"].clone(), stat["dir"].clone(), stat["size"].clone()), (json!(true), json!(false), json!(3)));
-    assert_eq!(get(addr, &format!("/api/fs/stat?path={}", at("sub dir"))).json()["dir"], true);
-    assert_eq!(get(addr, &format!("/api/fs/stat?path={}", at("nothing"))).json()["exists"], false);
+    assert_eq!(
+        (
+            stat["exists"].clone(),
+            stat["dir"].clone(),
+            stat["size"].clone()
+        ),
+        (json!(true), json!(false), json!(3))
+    );
+    assert_eq!(
+        get(addr, &format!("/api/fs/stat?path={}", at("sub dir"))).json()["dir"],
+        true
+    );
+    assert_eq!(
+        get(addr, &format!("/api/fs/stat?path={}", at("nothing"))).json()["exists"],
+        false
+    );
     assert_eq!(get(addr, "/api/fs/stat").status, 400);
 
     // A download is an attachment under the file's name.
-    let file = get(addr, &format!("/api/fs/download?path={}", at("b hand.hrcz")));
+    let file = get(
+        addr,
+        &format!("/api/fs/download?path={}", at("b hand.hrcz")),
+    );
     assert_eq!(file.status, 200);
     assert_eq!(file.body, b"abc");
-    assert_eq!(file.header("Content-Type"), Some("application/octet-stream"));
+    assert_eq!(
+        file.header("Content-Type"),
+        Some("application/octet-stream")
+    );
     let disposition = file.header("Content-Disposition").unwrap();
-    assert!(disposition.contains("filename=\"b hand.hrcz\"") && disposition.contains("filename*=UTF-8''b%20hand.hrcz"), "{disposition}");
-    assert_eq!(get(addr, &format!("/api/fs/download?path={}", at("nothing"))).status, 404);
+    assert!(
+        disposition.contains("filename=\"b hand.hrcz\"")
+            && disposition.contains("filename*=UTF-8''b%20hand.hrcz"),
+        "{disposition}"
+    );
+    assert_eq!(
+        get(addr, &format!("/api/fs/download?path={}", at("nothing"))).status,
+        404
+    );
 
     // Writing a file at a path: an existing one only with overwrite.
     let target = format!("/api/fs/upload?path={}", at("sub dir/new.json"));
     let written = send(addr, "POST", &target, &[], b"{\"a\":1}");
     assert_eq!(written.status, 200);
     assert_eq!(written.json()["size"], 7);
-    assert_eq!(std::fs::read(dir.join("sub dir/new.json")).unwrap(), b"{\"a\":1}");
+    assert_eq!(
+        std::fs::read(dir.join("sub dir/new.json")).unwrap(),
+        b"{\"a\":1}"
+    );
     assert_eq!(send(addr, "POST", &target, &[], b"x").status, 409);
     // A "name" next to the "path" did not make the overwrite check skip.
-    assert_eq!(send(addr, "POST", &format!("{target}&name=other.json"), &[], b"y").status, 409);
-    assert_eq!(std::fs::read(dir.join("sub dir/new.json")).unwrap(), b"{\"a\":1}");
-    assert_eq!(send(addr, "POST", &format!("{target}&overwrite=1"), &[], b"x").status, 200);
+    assert_eq!(
+        send(
+            addr,
+            "POST",
+            &format!("{target}&name=other.json"),
+            &[],
+            b"y"
+        )
+        .status,
+        409
+    );
+    assert_eq!(
+        std::fs::read(dir.join("sub dir/new.json")).unwrap(),
+        b"{\"a\":1}"
+    );
+    assert_eq!(
+        send(addr, "POST", &format!("{target}&overwrite=1"), &[], b"x").status,
+        200
+    );
     assert_eq!(std::fs::read(dir.join("sub dir/new.json")).unwrap(), b"x");
-    assert_eq!(send(addr, "POST", &format!("/api/fs/upload?path={}", at("sub dir")), &[], b"x").status, 400);
+    assert_eq!(
+        send(
+            addr,
+            "POST",
+            &format!("/api/fs/upload?path={}", at("sub dir")),
+            &[],
+            b"x"
+        )
+        .status,
+        400
+    );
     assert_eq!(send(addr, "POST", "/api/fs/upload", &[], b"x").status, 400);
     // A body larger than an operation's arguments may be is accepted here, and only here.
     let big = vec![b'x'; MAX_BODY_BYTES + 1];
-    assert_eq!(send(addr, "POST", &format!("/api/fs/upload?path={}&overwrite=1", at("big.bin")), &[], &big).status, 200);
-    assert_eq!(std::fs::metadata(dir.join("big.bin")).unwrap().len(), big.len() as u64);
+    assert_eq!(
+        send(
+            addr,
+            "POST",
+            &format!("/api/fs/upload?path={}&overwrite=1", at("big.bin")),
+            &[],
+            &big
+        )
+        .status,
+        200
+    );
+    assert_eq!(
+        std::fs::metadata(dir.join("big.bin")).unwrap().len(),
+        big.len() as u64
+    );
     assert_eq!(send(addr, "POST", "/api/fs/mkdir", &[], &big).status, 413);
 
     // An upload by name goes into the work directory, never over an earlier one, never out of it.
     let name = format!("pie-test-{}.hrcz", std::process::id());
-    let first = send(addr, "POST", &format!("/api/fs/upload?name=..%2F..%2F{name}"), &[], b"one").json();
-    let second = send(addr, "POST", &format!("/api/fs/upload?name={name}"), &[], b"two").json();
-    let (first, second) = (first["path"].as_str().unwrap().to_string(), second["path"].as_str().unwrap().to_string());
+    let first = send(
+        addr,
+        "POST",
+        &format!("/api/fs/upload?name=..%2F..%2F{name}"),
+        &[],
+        b"one",
+    )
+    .json();
+    let second = send(
+        addr,
+        "POST",
+        &format!("/api/fs/upload?name={name}"),
+        &[],
+        b"two",
+    )
+    .json();
+    let (first, second) = (
+        first["path"].as_str().unwrap().to_string(),
+        second["path"].as_str().unwrap().to_string(),
+    );
     let uploads = std::path::Path::new(info["work"].as_str().unwrap()).join("uploads");
     assert_eq!(std::path::Path::new(&first), uploads.join(&name));
     assert_ne!(first, second);
@@ -572,11 +864,20 @@ fn file_endpoints_list_read_and_write() {
 
     // Only files of the work directory are removed.
     for path in [&first, &second] {
-        assert_eq!(post(addr, "/api/fs/remove", &json!({"path": path})).json()["removed"], true);
+        assert_eq!(
+            post(addr, "/api/fs/remove", &json!({"path": path})).json()["removed"],
+            true
+        );
         assert!(!std::path::Path::new(path).exists());
     }
-    assert_eq!(post(addr, "/api/fs/remove", &json!({"path": first})).json()["removed"], false);
-    assert_eq!(post(addr, "/api/fs/remove", &json!({"path": dir.join("A.json")})).status, 403);
+    assert_eq!(
+        post(addr, "/api/fs/remove", &json!({"path": first})).json()["removed"],
+        false
+    );
+    assert_eq!(
+        post(addr, "/api/fs/remove", &json!({"path": dir.join("A.json")})).status,
+        403
+    );
     assert!(dir.join("A.json").exists());
     assert_eq!(post(addr, "/api/fs/remove", &json!({})).status, 400);
 
@@ -588,10 +889,15 @@ fn file_endpoints_list_read_and_write() {
     assert_eq!(send(addr, "POST", "/api/fs/info", &[], b"").status, 405);
     assert_eq!(get(addr, "/api/fs/mkdir").status, 405);
     assert_eq!(get(addr, "/api/fs/nothing").status, 404);
-    let foreign = send(addr, "POST", &format!("{target}&overwrite=1"), &[("Origin", "http://evil.example")], b"y");
+    let foreign = send(
+        addr,
+        "POST",
+        &format!("{target}&overwrite=1"),
+        &[("Origin", "http://evil.example")],
+        b"y",
+    );
     assert_eq!(foreign.status, 403);
     assert_eq!(std::fs::read(dir.join("sub dir/new.json")).unwrap(), b"x");
-
 }
 
 /// Open, save, rename and duplicate as the GUI does them: through the operations, on files.
@@ -615,29 +921,57 @@ fn hands_are_saved_loaded_renamed_and_duplicated() {
     let built = ok("nash", build);
     assert!(built["nodes"].as_array().is_some_and(|n| !n.is_empty()));
     // A run continues the file.
-    let more = ok("load", json!({"path": path("work.hrcz"), "iterations": 50_000, "threads": 1, "save": path("work.hrcz")}));
+    let more = ok(
+        "load",
+        json!({"path": path("work.hrcz"), "iterations": 50_000, "threads": 1, "save": path("work.hrcz")}),
+    );
     assert_eq!(more["nodes"][0]["visits"], 50_000);
     // Save As: a complete save is a copy; a viewer save and a hand config are written from it.
-    ok("duplicate_hand", json!({"path": path("work.hrcz"), "to": path("saved.hrcz"), "overwrite": true}));
-    ok("load", json!({"path": path("saved.hrcz"), "save_viewer": path("view.hrcv")}));
+    ok(
+        "duplicate_hand",
+        json!({"path": path("work.hrcz"), "to": path("saved.hrcz"), "overwrite": true}),
+    );
+    ok(
+        "load",
+        json!({"path": path("saved.hrcz"), "save_viewer": path("view.hrcv")}),
+    );
     let config = ok("hand_config", json!({"path": path("saved.hrcz")}));
     assert_eq!(config["nash"]["stacks"], json!([1000.0, 1000.0]));
-    ok("hand_config", json!({"nash": config["nash"], "save": path("config.json")}));
-    assert_eq!(ok("hand_config", json!({"path": path("config.json")}))["nash"]["big_blind"], config["nash"]["big_blind"]);
-    assert_eq!(ok("load", json!({"path": path("view.hrcv")}))["viewer"], true);
+    ok(
+        "hand_config",
+        json!({"nash": config["nash"], "save": path("config.json")}),
+    );
+    assert_eq!(
+        ok("hand_config", json!({"path": path("config.json")}))["nash"]["big_blind"],
+        config["nash"]["big_blind"]
+    );
+    assert_eq!(
+        ok("load", json!({"path": path("view.hrcv")}))["viewer"],
+        true
+    );
     // Rename keeps folder and extension.
-    let renamed = ok("rename_hand", json!({"path": path("saved.hrcz"), "name": "other name"}));
+    let renamed = ok(
+        "rename_hand",
+        json!({"path": path("saved.hrcz"), "name": "other name"}),
+    );
     assert_eq!(renamed["path"], path("other name.hrcz"));
     assert!(!dir.join("saved.hrcz").exists());
-    assert_eq!(ok("load", json!({"path": path("other name.hrcz")}))["nodes"][0]["visits"], 50_000);
-
+    assert_eq!(
+        ok("load", json!({"path": path("other name.hrcz")}))["nodes"][0]["visits"],
+        50_000
+    );
 }
 
 #[test]
 fn reports_errors_as_json() {
     let server = start();
     let addr = server.addr();
-    let error = |reply: &Reply| reply.json()["error"].as_str().expect("error message").to_string();
+    let error = |reply: &Reply| {
+        reply.json()["error"]
+            .as_str()
+            .expect("error message")
+            .to_string()
+    };
 
     let unknown = post(addr, "/api/nope", &json!({}));
     assert_eq!(unknown.status, 404);
@@ -651,13 +985,20 @@ fn reports_errors_as_json() {
     assert_eq!(missing.status, 400);
     assert!(error(&missing).contains("missing field `range`"));
     // No body at all is the same as no arguments.
-    assert_eq!(error(&send(addr, "POST", "/api/range", &[], b"")), error(&missing));
+    assert_eq!(
+        error(&send(addr, "POST", "/api/range", &[], b"")),
+        error(&missing)
+    );
 
     let rejected = post(addr, "/api/range", &json!({"range": "not a range"}));
     assert_eq!(rejected.status, 400);
     assert_eq!(error(&rejected), "not a valid range");
 
-    let extra = post(addr, "/api/icm", &json!({"stacks": [1], "payouts": [1], "bogus": true}));
+    let extra = post(
+        addr,
+        "/api/icm",
+        &json!({"stacks": [1], "payouts": [1], "bogus": true}),
+    );
     assert_eq!(extra.status, 400);
     assert!(error(&extra).contains("bogus"));
 
@@ -665,7 +1006,13 @@ fn reports_errors_as_json() {
     assert_eq!(wrong_method.status, 405);
     assert_eq!(wrong_method.header("Allow"), Some("POST"));
 
-    let too_large = send(addr, "POST", "/api/range", &[], &vec![b' '; MAX_BODY_BYTES + 1]);
+    let too_large = send(
+        addr,
+        "POST",
+        "/api/range",
+        &[],
+        &vec![b' '; MAX_BODY_BYTES + 1],
+    );
     assert_eq!(too_large.status, 413);
     assert!(error(&too_large).contains("larger than"));
 }
@@ -675,12 +1022,23 @@ fn refuses_posts_from_other_origins() {
     let server = start();
     let addr = server.addr();
     let body = json!({"range": "AA"}).to_string();
-    let with_origin = |origin: &str| send(addr, "POST", "/api/range", &[("Origin", origin)], body.as_bytes());
+    let with_origin = |origin: &str| {
+        send(
+            addr,
+            "POST",
+            "/api/range",
+            &[("Origin", origin)],
+            body.as_bytes(),
+        )
+    };
 
     assert_eq!(with_origin(&format!("http://{addr}")).status, 200);
     let foreign = with_origin("https://example.com");
     assert_eq!(foreign.status, 403);
-    assert!(foreign.json()["error"].as_str().unwrap().contains("cross-origin"));
+    assert!(foreign.json()["error"]
+        .as_str()
+        .unwrap()
+        .contains("cross-origin"));
     assert_eq!(with_origin("null").status, 403);
 }
 
@@ -704,7 +1062,8 @@ fn requests_do_not_block_each_other() {
     std::thread::sleep(Duration::from_millis(200));
 
     let mut fast = connect(addr);
-    fast.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    fast.set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
     let head = format!(
         "POST /api/range HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
@@ -721,14 +1080,21 @@ fn read_one(stream: &mut TcpStream) -> (u16, Vec<u8>) {
     let mut raw = Vec::new();
     let mut byte = [0u8; 1];
     while !raw.ends_with(b"\r\n\r\n") {
-        assert_eq!(stream.read(&mut byte).expect("reply headers"), 1, "connection closed inside the headers");
+        assert_eq!(
+            stream.read(&mut byte).expect("reply headers"),
+            1,
+            "connection closed inside the headers"
+        );
         raw.push(byte[0]);
     }
     let head = std::str::from_utf8(&raw).unwrap();
     let status = head.split(' ').nth(1).unwrap().parse().unwrap();
     let length: usize = head
         .lines()
-        .find_map(|l| l.split_once(": ").filter(|(k, _)| k.eq_ignore_ascii_case("Content-Length")))
+        .find_map(|l| {
+            l.split_once(": ")
+                .filter(|(k, _)| k.eq_ignore_ascii_case("Content-Length"))
+        })
         .expect("Content-Length")
         .1
         .parse()
@@ -743,14 +1109,23 @@ fn a_connection_serves_several_requests() {
     let server = start();
     let addr = server.addr();
     let mut stream = connect(addr);
-    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
     for range in ["AA", "KK+", "AKs"] {
         let body = json!({ "range": range }).to_string();
-        write!(stream, "POST /api/range HTTP/1.1\r\nHost: {addr}\r\nContent-Length: {}\r\n\r\n{body}", body.len())
-            .unwrap();
+        write!(
+            stream,
+            "POST /api/range HTTP/1.1\r\nHost: {addr}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
         let (status, reply) = read_one(&mut stream);
         assert_eq!(status, 200);
-        assert_eq!(serde_json::from_slice::<Value>(&reply).unwrap()["result"]["notation"], range);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&reply).unwrap()["result"]["notation"],
+            range
+        );
     }
     write!(stream, "GET /app/app.css HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
     assert_eq!(read_one(&mut stream).0, 200);
@@ -770,15 +1145,24 @@ fn simultaneous_connections_are_all_served() {
                     scope.spawn(|| {
                         go.wait();
                         let mut stream = connect(addr);
-                        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-                        write!(stream, "GET /app/js/main.js HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
+                        stream
+                            .set_read_timeout(Some(Duration::from_secs(5)))
+                            .unwrap();
+                        write!(
+                            stream,
+                            "GET /app/js/main.js HTTP/1.1\r\nHost: {addr}\r\n\r\n"
+                        )
+                        .unwrap();
                         let status = read_one(&mut stream).0;
                         // Returned still open, so the connections of a round overlap.
                         (status, stream)
                     })
                 })
                 .collect();
-            let replies: Vec<_> = clients.into_iter().map(|client| client.join().unwrap()).collect();
+            let replies: Vec<_> = clients
+                .into_iter()
+                .map(|client| client.join().unwrap())
+                .collect();
             assert!(replies.iter().all(|(status, _)| *status == 200));
         });
     }
@@ -787,10 +1171,14 @@ fn simultaneous_connections_are_all_served() {
 /// Sends raw bytes and returns the status line of whatever comes back before the server closes.
 fn raw(addr: SocketAddr, request: &[u8]) -> String {
     let mut stream = connect(addr);
-    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
     stream.write_all(request).unwrap();
     let mut reply = String::new();
-    stream.read_to_string(&mut reply).expect("the server closes the connection after this reply");
+    stream
+        .read_to_string(&mut reply)
+        .expect("the server closes the connection after this reply");
     reply.lines().next().unwrap_or("").to_string()
 }
 
@@ -799,19 +1187,40 @@ fn malformed_and_unsupported_requests() {
     let server = start();
     let addr = server.addr();
     assert_eq!(raw(addr, b"hello\r\n\r\n"), "HTTP/1.1 400 Bad Request");
-    assert_eq!(raw(addr, b"GET / HTTP/2\r\n\r\n"), "HTTP/1.1 400 Bad Request");
-    assert_eq!(raw(addr, b"GET / HTTP/1.1\r\nno colon here\r\n\r\n"), "HTTP/1.1 400 Bad Request");
-    assert_eq!(raw(addr, b"POST /api/range HTTP/1.1\r\nContent-Length: many\r\n\r\n"), "HTTP/1.1 400 Bad Request");
     assert_eq!(
-        raw(addr, b"POST /api/range HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"),
+        raw(addr, b"GET / HTTP/2\r\n\r\n"),
+        "HTTP/1.1 400 Bad Request"
+    );
+    assert_eq!(
+        raw(addr, b"GET / HTTP/1.1\r\nno colon here\r\n\r\n"),
+        "HTTP/1.1 400 Bad Request"
+    );
+    assert_eq!(
+        raw(
+            addr,
+            b"POST /api/range HTTP/1.1\r\nContent-Length: many\r\n\r\n"
+        ),
+        "HTTP/1.1 400 Bad Request"
+    );
+    assert_eq!(
+        raw(
+            addr,
+            b"POST /api/range HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
+        ),
         "HTTP/1.1 501 Not Implemented"
     );
     let mut long = b"GET / HTTP/1.1\r\nX-Padding: ".to_vec();
     long.extend(std::iter::repeat_n(b'a', 64 << 10));
     long.extend(b"\r\n\r\n");
-    assert_eq!(raw(addr, &long), "HTTP/1.1 431 Request Header Fields Too Large");
+    assert_eq!(
+        raw(addr, &long),
+        "HTTP/1.1 431 Request Header Fields Too Large"
+    );
     // HTTP/1.0 gets its reply and the connection is closed without being asked.
-    assert_eq!(raw(addr, b"GET /app/app.css HTTP/1.0\r\n\r\n"), "HTTP/1.1 200 OK");
+    assert_eq!(
+        raw(addr, b"GET /app/app.css HTTP/1.0\r\n\r\n"),
+        "HTTP/1.1 200 OK"
+    );
     // The server is none the worse for any of it.
     assert_eq!(get(addr, "/app/").status, 200);
 }
@@ -823,7 +1232,9 @@ fn expect_continue() {
     let addr = server.addr();
     let body = json!({"range": "QQ+"}).to_string();
     let mut stream = connect(addr);
-    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
     write!(stream, "POST /api/range HTTP/1.1\r\nHost: {addr}\r\nExpect: 100-continue\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", body.len())
         .unwrap();
     let mut interim = [0u8; 25];
@@ -844,13 +1255,26 @@ fn stops_when_dropped() {
         std::thread::sleep(Duration::from_millis(20));
         TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_err()
     });
-    assert!(refused, "the port still accepts connections after the server was dropped");
+    assert!(
+        refused,
+        "the port still accepts connections after the server was dropped"
+    );
 }
 
 /// One request with the `Host` header given (or none), as a page under another name sends it.
-fn send_to_host(addr: SocketAddr, method: &str, path: &str, host: Option<&str>, extra: &[(&str, &str)], body: &[u8]) -> Reply {
+fn send_to_host(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    host: Option<&str>,
+    extra: &[(&str, &str)],
+    body: &[u8],
+) -> Reply {
     let mut stream = connect(addr);
-    let mut head = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+    let mut head = format!(
+        "{method} {path} HTTP/1.1\r\nConnection: close\r\nContent-Length: {}\r\n",
+        body.len()
+    );
     if let Some(host) = host {
         head.push_str(&format!("Host: {host}\r\n"));
     }
@@ -875,7 +1299,10 @@ fn refuses_api_requests_addressed_to_unknown_hosts() {
     let secret = dir.join("secret.txt");
     std::fs::write(&secret, b"private").unwrap();
     let download = format!("/api/fs/download?path={}", query(&secret.to_string_lossy()));
-    let upload = format!("/api/fs/upload?path={}&overwrite=1", query(&secret.to_string_lossy()));
+    let upload = format!(
+        "/api/fs/upload?path={}&overwrite=1",
+        query(&secret.to_string_lossy())
+    );
     let range = json!({"range": "AA"}).to_string();
 
     let evil = format!("evil.example:{port}");
@@ -883,44 +1310,165 @@ fn refuses_api_requests_addressed_to_unknown_hosts() {
     let refused = |reply: Reply, what: &str| {
         assert_eq!(reply.status, 403, "{what}");
         let message = reply.json()["error"].as_str().unwrap().to_string();
-        assert!(message.contains("--allow-host") && message.contains("localhost"), "{what}: {message}");
+        assert!(
+            message.contains("--allow-host") && message.contains("localhost"),
+            "{what}: {message}"
+        );
     };
     // Reads.
-    refused(send_to_host(addr, "GET", &download, Some(&evil), &[], b""), "download");
-    refused(send_to_host(addr, "GET", "/api/fs/list", Some(&evil), &[], b""), "list");
-    refused(send_to_host(addr, "GET", "/api/fs/info", Some(&evil), &[], b""), "info");
-    refused(send_to_host(addr, "GET", "/api/operations", Some(&evil), &[], b""), "operations");
-    refused(send_to_host(addr, "GET", "/api/jobs/1", Some(&evil), &[], b""), "job status");
-    refused(send_to_host(addr, "GET", "/api/server", Some(&evil), &[], b""), "server");
-    assert_eq!(send_to_host(addr, "HEAD", "/api/operations", Some(&evil), &[], b"").status, 403);
+    refused(
+        send_to_host(addr, "GET", &download, Some(&evil), &[], b""),
+        "download",
+    );
+    refused(
+        send_to_host(addr, "GET", "/api/fs/list", Some(&evil), &[], b""),
+        "list",
+    );
+    refused(
+        send_to_host(addr, "GET", "/api/fs/info", Some(&evil), &[], b""),
+        "info",
+    );
+    refused(
+        send_to_host(addr, "GET", "/api/operations", Some(&evil), &[], b""),
+        "operations",
+    );
+    refused(
+        send_to_host(addr, "GET", "/api/jobs/1", Some(&evil), &[], b""),
+        "job status",
+    );
+    refused(
+        send_to_host(addr, "GET", "/api/server", Some(&evil), &[], b""),
+        "server",
+    );
+    assert_eq!(
+        send_to_host(addr, "HEAD", "/api/operations", Some(&evil), &[], b"").status,
+        403
+    );
     // Writes, with the origin a rebinding page has: the same as its host.
-    refused(send_to_host(addr, "POST", &upload, Some(&evil), &[("Origin", &evil_origin)], b"overwritten"), "upload");
-    refused(send_to_host(addr, "POST", "/api/range", Some(&evil), &[("Origin", &evil_origin)], range.as_bytes()), "operation");
-    refused(send_to_host(addr, "POST", "/api/jobs/range", Some(&evil), &[("Origin", &evil_origin)], range.as_bytes()), "job");
-    refused(send_to_host(addr, "POST", "/api/fs/mkdir", Some(&evil), &[], b"{\"path\":\"/tmp/x\"}"), "mkdir");
+    refused(
+        send_to_host(
+            addr,
+            "POST",
+            &upload,
+            Some(&evil),
+            &[("Origin", &evil_origin)],
+            b"overwritten",
+        ),
+        "upload",
+    );
+    refused(
+        send_to_host(
+            addr,
+            "POST",
+            "/api/range",
+            Some(&evil),
+            &[("Origin", &evil_origin)],
+            range.as_bytes(),
+        ),
+        "operation",
+    );
+    refused(
+        send_to_host(
+            addr,
+            "POST",
+            "/api/jobs/range",
+            Some(&evil),
+            &[("Origin", &evil_origin)],
+            range.as_bytes(),
+        ),
+        "job",
+    );
+    refused(
+        send_to_host(
+            addr,
+            "POST",
+            "/api/fs/mkdir",
+            Some(&evil),
+            &[],
+            b"{\"path\":\"/tmp/x\"}",
+        ),
+        "mkdir",
+    );
     // A large upload body is read into memory before the host and origin checks: it was accepted (up to 512 MiB) from
     // any host or site; now only a body an operation may have.
     let big = vec![b'x'; MAX_BODY_BYTES + 1];
-    assert_eq!(send_to_host(addr, "POST", &upload, Some(&evil), &[], &big).status, 413, "unknown host");
-    assert_eq!(send(addr, "POST", &upload, &[("Origin", "http://evil.example")], &big).status, 413, "other site");
+    assert_eq!(
+        send_to_host(addr, "POST", &upload, Some(&evil), &[], &big).status,
+        413,
+        "unknown host"
+    );
+    assert_eq!(
+        send(
+            addr,
+            "POST",
+            &upload,
+            &[("Origin", "http://evil.example")],
+            &big
+        )
+        .status,
+        413,
+        "other site"
+    );
     assert_eq!(std::fs::read(&secret).unwrap(), b"private");
     // Names that only look like the server's, a missing header, an unknown operation.
-    for host in ["127.0.0.1.evil.example", "localhost.evil.example", "127.0.0.2", "0.0.0.0", "evil.example/127.0.0.1", ""] {
-        refused(send_to_host(addr, "GET", "/api/operations", Some(host), &[], b""), host);
+    for host in [
+        "127.0.0.1.evil.example",
+        "localhost.evil.example",
+        "127.0.0.2",
+        "0.0.0.0",
+        "evil.example/127.0.0.1",
+        "",
+    ] {
+        refused(
+            send_to_host(addr, "GET", "/api/operations", Some(host), &[], b""),
+            host,
+        );
     }
-    refused(send_to_host(addr, "GET", "/api/operations", None, &[], b""), "no Host header");
-    refused(send_to_host(addr, "POST", "/api/no_such_operation", Some(&evil), &[], b"{}"), "unknown operation");
+    refused(
+        send_to_host(addr, "GET", "/api/operations", None, &[], b""),
+        "no Host header",
+    );
+    refused(
+        send_to_host(
+            addr,
+            "POST",
+            "/api/no_such_operation",
+            Some(&evil),
+            &[],
+            b"{}",
+        ),
+        "unknown operation",
+    );
 
     // The names the server has.
-    for host in [format!("127.0.0.1:{port}"), format!("localhost:{port}"), "LOCALHOST".to_string(), format!("[::1]:{port}"), "localhost.".to_string()]
-    {
-        assert_eq!(send_to_host(addr, "GET", "/api/operations", Some(&host), &[], b"").status, 200, "{host}");
+    for host in [
+        format!("127.0.0.1:{port}"),
+        format!("localhost:{port}"),
+        "LOCALHOST".to_string(),
+        format!("[::1]:{port}"),
+        "localhost.".to_string(),
+    ] {
+        assert_eq!(
+            send_to_host(addr, "GET", "/api/operations", Some(&host), &[], b"").status,
+            200,
+            "{host}"
+        );
         let origin = format!("http://{host}");
-        let posted = send_to_host(addr, "POST", "/api/range", Some(&host), &[("Origin", &origin)], range.as_bytes());
+        let posted = send_to_host(
+            addr,
+            "POST",
+            "/api/range",
+            Some(&host),
+            &[("Origin", &origin)],
+            range.as_bytes(),
+        );
         assert_eq!(posted.status, 200, "{host}");
     }
     let read = send_to_host(addr, "GET", &download, Some("localhost"), &[], b"");
-    assert_eq!((read.status, read.body.as_slice()), (200, b"private".as_slice()));
+    assert_eq!(
+        (read.status, read.body.as_slice()),
+        (200, b"private".as_slice())
+    );
     let status = send_to_host(addr, "GET", "/api/server", Some("localhost"), &[], b"").json();
     assert_eq!(status["pid"], std::process::id());
     assert!(status["memory"].is_object());
@@ -929,26 +1477,59 @@ fn refuses_api_requests_addressed_to_unknown_hosts() {
 
     // The page itself holds nothing private and is served under any name, so that the
     // refusal of its first API request can say what to do.
-    assert_eq!(send_to_host(addr, "GET", "/app/", Some(&evil), &[], b"").status, 200);
+    assert_eq!(
+        send_to_host(addr, "GET", "/app/", Some(&evil), &[], b"").status,
+        200
+    );
 }
 
 #[test]
 fn allow_host_adds_names() {
-    let options = theta_server::http::Options { log_requests: false, allow_hosts: vec!["Solver.lan".into(), "10.1.2.3:99".into()] };
+    let options = theta_server::http::Options {
+        log_requests: false,
+        allow_hosts: vec!["Solver.lan".into(), "10.1.2.3:99".into()],
+    };
     let server = HttpServer::bind_with("127.0.0.1:0", options).expect("bind a free port");
     let addr = server.addr();
-    assert_eq!(server.allowed_hosts(), ["10.1.2.3", "127.0.0.1", "[::1]", "localhost", "solver.lan"]);
+    assert_eq!(
+        server.allowed_hosts(),
+        ["10.1.2.3", "127.0.0.1", "[::1]", "localhost", "solver.lan"]
+    );
     for host in ["solver.lan:8787", "SOLVER.LAN", "10.1.2.3", "localhost"] {
-        assert_eq!(send_to_host(addr, "GET", "/api/operations", Some(host), &[], b"").status, 200, "{host}");
+        assert_eq!(
+            send_to_host(addr, "GET", "/api/operations", Some(host), &[], b"").status,
+            200,
+            "{host}"
+        );
     }
     let body = json!({"range": "AA"}).to_string();
-    let posted = send_to_host(addr, "POST", "/api/range", Some("solver.lan:8787"), &[("Origin", "http://solver.lan:8787")], body.as_bytes());
+    let posted = send_to_host(
+        addr,
+        "POST",
+        "/api/range",
+        Some("solver.lan:8787"),
+        &[("Origin", "http://solver.lan:8787")],
+        body.as_bytes(),
+    );
     assert_eq!(posted.status, 200);
     // An allowed host does not make another site's origin acceptable.
-    let foreign = send_to_host(addr, "POST", "/api/range", Some("solver.lan:8787"), &[("Origin", "http://evil.example")], body.as_bytes());
+    let foreign = send_to_host(
+        addr,
+        "POST",
+        "/api/range",
+        Some("solver.lan:8787"),
+        &[("Origin", "http://evil.example")],
+        body.as_bytes(),
+    );
     assert_eq!(foreign.status, 403);
-    assert!(foreign.json()["error"].as_str().unwrap().contains("cross-origin"));
-    assert_eq!(send_to_host(addr, "GET", "/api/operations", Some("other.lan"), &[], b"").status, 403);
+    assert!(foreign.json()["error"]
+        .as_str()
+        .unwrap()
+        .contains("cross-origin"));
+    assert_eq!(
+        send_to_host(addr, "GET", "/api/operations", Some("other.lan"), &[], b"").status,
+        403
+    );
 }
 
 /// A hand of the enumerated engine kept by the server: started, watched and looked into while it
@@ -976,7 +1557,11 @@ fn live_sessions_keep_the_hand() {
         reply.json()
     };
 
-    let started = post(addr, "/api/live", &with(json!({"iterations": 50_000_000u64})));
+    let started = post(
+        addr,
+        "/api/live",
+        &with(json!({"iterations": 50_000_000u64})),
+    );
     assert_eq!(started.status, 202, "{}", started.text());
     let id = started.json()["session"].as_str().unwrap().to_string();
     let path = format!("/api/live/{id}");
@@ -994,57 +1579,149 @@ fn live_sessions_keep_the_hand() {
     // Progress as a job has it.
     let running = wait_for(&|s| s["progress"]["iteration"].as_u64().is_some_and(|i| i > 1));
     let progress = &running["progress"];
-    assert_eq!((&running["state"], &progress["phase"], &progress["total"]), (&json!("running"), &json!("enumerated"), &json!(50_000_000u64)));
-    assert_eq!(progress["status"], format!("Iteration {}/50000000", progress["iteration"]));
-    assert!(progress["max_exploit"].as_f64().is_some_and(|x| x >= 0.0) && progress["step"].is_null(), "{progress}");
+    assert_eq!(
+        (&running["state"], &progress["phase"], &progress["total"]),
+        (
+            &json!("running"),
+            &json!("enumerated"),
+            &json!(50_000_000u64)
+        )
+    );
+    assert_eq!(
+        progress["status"],
+        format!("Iteration {}/50000000", progress["iteration"])
+    );
+    assert!(
+        progress["max_exploit"].as_f64().is_some_and(|x| x >= 0.0) && progress["step"].is_null(),
+        "{progress}"
+    );
     // A look at the hand while it runs: `nash` after that many iterations.
     let snapshot = post(addr, &format!("{path}/result"), &view);
     assert_eq!(snapshot.status, 200, "{}", snapshot.text());
     let snapshot = snapshot.json();
     let done = snapshot["iterations"].as_u64().unwrap();
-    assert_eq!((&snapshot["state"], &snapshot["progress"]["iteration"]), (&json!("running"), &json!(done)));
+    assert_eq!(
+        (&snapshot["state"], &snapshot["progress"]["iteration"]),
+        (&json!("running"), &json!(done))
+    );
     let replay = nash(json!({"iterations": done}));
-    assert!(snapshot["result"] == replay["result"] && snapshot["text"] == replay["text"], "snapshot after {done} iterations");
+    assert!(
+        snapshot["result"] == replay["result"] && snapshot["text"] == replay["text"],
+        "snapshot after {done} iterations"
+    );
     // Steps have to wait; the server's own report counts the session.
-    assert_eq!(post(addr, &format!("{path}/steps"), &json!({"steps": []})).status, 409);
+    assert_eq!(
+        post(addr, &format!("{path}/steps"), &json!({"steps": []})).status,
+        409
+    );
     let server_status = get(addr, "/api/server").json();
-    assert!(server_status["live"]["count"].as_u64() >= Some(1) && server_status["live"]["bytes"].as_u64() > Some(1000), "{server_status}");
+    assert!(
+        server_status["live"]["count"].as_u64() >= Some(1)
+            && server_status["live"]["bytes"].as_u64() > Some(1000),
+        "{server_status}"
+    );
     assert!(server_status["live"].get("sessions").is_none());
     let listed = get(addr, "/api/live").json();
-    assert!(listed["sessions"].as_array().unwrap().iter().any(|s| s["session"] == json!(id) && s["state"] == "running"));
+    assert!(listed["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|s| s["session"] == json!(id) && s["state"] == "running"));
 
     // Stopping is a POST, refused from another site like every other one.
     let cancel = format!("{path}/cancel");
-    assert_eq!(send(addr, "POST", &cancel, &[("Origin", "http://evil.example")], b"").status, 403);
+    assert_eq!(
+        send(
+            addr,
+            "POST",
+            &cancel,
+            &[("Origin", "http://evil.example")],
+            b""
+        )
+        .status,
+        403
+    );
     assert_eq!(get(addr, &cancel).status, 405);
-    assert_eq!(send(addr, "POST", &cancel, &[], b"").json(), json!({"session": id, "cancelling": true}));
+    assert_eq!(
+        send(addr, "POST", &cancel, &[], b"").json(),
+        json!({"session": id, "cancelling": true})
+    );
     let stopped = get(addr, &format!("{path}/wait")).json();
     let first = stopped["iterations"].as_u64().unwrap();
-    assert_eq!((&stopped["state"], &stopped["last"]["cancelled"], &stopped["revision"]), (&json!("idle"), &json!(true), &json!(1)));
+    assert_eq!(
+        (
+            &stopped["state"],
+            &stopped["last"]["cancelled"],
+            &stopped["revision"]
+        ),
+        (&json!("idle"), &json!(true), &json!(1))
+    );
     assert!(first >= done && first < 50_000_000);
 
     // One step on the hand as it is, with the result in the same answer.
     let lock = json!({"lock": {"node": 0, "action": 1, "range": "TT+, AQs+"}});
-    let locked = post(addr, &format!("{path}/steps"), &json!({"steps": [lock], "wait": true, "view": view}));
+    let locked = post(
+        addr,
+        &format!("{path}/steps"),
+        &json!({"steps": [lock], "wait": true, "view": view}),
+    );
     assert_eq!(locked.status, 200, "{}", locked.text());
     let locked = locked.json();
-    assert_eq!((&locked["state"], &locked["revision"], &locked["last"]["applied"]), (&json!("idle"), &json!(2), &json!(1)));
+    assert_eq!(
+        (
+            &locked["state"],
+            &locked["revision"],
+            &locked["last"]["applied"]
+        ),
+        (&json!("idle"), &json!(2), &json!(1))
+    );
     assert_eq!(locked["result"]["nodes"][0]["actions"][1]["locked"], true);
     assert!(locked["result"] == nash(json!({"iterations": first, "steps": [lock]}))["result"]);
     // A step that is refused changes nothing.
-    let refused = post(addr, &format!("{path}/steps"), &json!({"steps": [{"unlock": {"node": 0, "action": 1}}, {"best_response": {"node": 0, "action": 0}}], "wait": true}));
+    let refused = post(
+        addr,
+        &format!("{path}/steps"),
+        &json!({"steps": [{"unlock": {"node": 0, "action": 1}}, {"best_response": {"node": 0, "action": 0}}], "wait": true}),
+    );
     assert_eq!(refused.status, 400);
     let refused = refused.json();
-    assert!(refused["error"].as_str().unwrap().contains("first action"), "{refused}");
-    assert_eq!((&refused["status"]["revision"], &refused["status"]["last"]["applied"]), (&json!(2), &json!(0)));
+    assert!(
+        refused["error"].as_str().unwrap().contains("first action"),
+        "{refused}"
+    );
+    assert_eq!(
+        (
+            &refused["status"]["revision"],
+            &refused["status"]["last"]["applied"]
+        ),
+        (&json!(2), &json!(0))
+    );
     // Running on: in the background, with the step's own count of iterations.
     let more = json!({"iterate": {"iterations": 12}});
     let best = json!({"best_response": {"node": 1, "action": 1}});
-    let going = post(addr, &format!("{path}/steps"), &json!({"steps": [more, best]}));
+    let going = post(
+        addr,
+        &format!("{path}/steps"),
+        &json!({"steps": [more, best]}),
+    );
     assert_eq!(going.status, 202, "{}", going.text());
     let settled = get(addr, &format!("{path}/wait")).json();
-    assert_eq!((&settled["state"], &settled["revision"], &settled["iterations"]), (&json!("idle"), &json!(3), &json!(first + 12)));
-    assert_eq!((&settled["progress"]["step"], &settled["progress"]["iteration"], &settled["progress"]["done"]), (&json!(0), &json!(12), &json!(true)));
+    assert_eq!(
+        (
+            &settled["state"],
+            &settled["revision"],
+            &settled["iterations"]
+        ),
+        (&json!("idle"), &json!(3), &json!(first + 12))
+    );
+    assert_eq!(
+        (
+            &settled["progress"]["step"],
+            &settled["progress"]["iteration"],
+            &settled["progress"]["done"]
+        ),
+        (&json!(0), &json!(12), &json!(true))
+    );
     let after = post(addr, &format!("{path}/result"), &view).json();
     let replay = nash(json!({"iterations": first, "steps": [lock, more, best]}));
     assert!(after["result"] == replay["result"] && after["text"] == replay["text"]);
@@ -1059,35 +1736,117 @@ fn live_sessions_keep_the_hand() {
     assert!(plain["result"].get("unit").is_none() && plain["result"]["iterations"] == first + 12);
 
     // What is refused.
-    assert_eq!(post(addr, &format!("{path}/result"), &json!({"detail": ["all"]})).status, 400);
-    assert_eq!(post(addr, &format!("{path}/steps"), &json!({"steps": [{"shove": 1}]})).status, 400);
-    assert_eq!(post(addr, &format!("{path}/steps"), &json!({"steps": [], "view": {}})).status, 400);
-    assert_eq!(post(addr, &format!("{path}/steps"), &json!({"moves": []})).status, 400);
-    assert_eq!(send(addr, "POST", &format!("{path}/steps"), &[], b"{not json").status, 400);
+    assert_eq!(
+        post(addr, &format!("{path}/result"), &json!({"detail": ["all"]})).status,
+        400
+    );
+    assert_eq!(
+        post(
+            addr,
+            &format!("{path}/steps"),
+            &json!({"steps": [{"shove": 1}]})
+        )
+        .status,
+        400
+    );
+    assert_eq!(
+        post(
+            addr,
+            &format!("{path}/steps"),
+            &json!({"steps": [], "view": {}})
+        )
+        .status,
+        400
+    );
+    assert_eq!(
+        post(addr, &format!("{path}/steps"), &json!({"moves": []})).status,
+        400
+    );
+    assert_eq!(
+        send(addr, "POST", &format!("{path}/steps"), &[], b"{not json").status,
+        400
+    );
     assert_eq!(send(addr, "PUT", &path, &[], b"").status, 405);
     assert_eq!(get(addr, &format!("{path}/steps")).status, 405);
     assert_eq!(get(addr, &format!("{path}/nothing")).status, 404);
-    assert_eq!(post(addr, "/api/live", &json!({"stacks": [1000]})).status, 400);
-    assert_eq!(post(addr, "/api/live", &with(json!({"engine": "monte_carlo", "save": "x.hrcz"}))).status, 400);
-    assert_eq!(send(addr, "POST", "/api/live", &[("Origin", "http://evil.example")], hand.to_string().as_bytes()).status, 403);
-    assert_eq!(send(addr, "DELETE", &path, &[("Origin", "http://evil.example")], b"").status, 403);
+    assert_eq!(
+        post(addr, "/api/live", &json!({"stacks": [1000]})).status,
+        400
+    );
+    assert_eq!(
+        post(
+            addr,
+            "/api/live",
+            &with(json!({"engine": "monte_carlo", "save": "x.hrcz"}))
+        )
+        .status,
+        400
+    );
+    assert_eq!(
+        send(
+            addr,
+            "POST",
+            "/api/live",
+            &[("Origin", "http://evil.example")],
+            hand.to_string().as_bytes()
+        )
+        .status,
+        403
+    );
+    assert_eq!(
+        send(
+            addr,
+            "DELETE",
+            &path,
+            &[("Origin", "http://evil.example")],
+            b""
+        )
+        .status,
+        403
+    );
     // A tree that cannot be built fails the session, which says why.
-    let bad = post(addr, "/api/live", &with(json!({"save": "x.hrcz"}))).json()["session"].as_str().unwrap().to_string();
+    let bad = post(addr, "/api/live", &with(json!({"save": "x.hrcz"}))).json()["session"]
+        .as_str()
+        .unwrap()
+        .to_string();
     let failed = get(addr, &format!("/api/live/{bad}/wait")).json();
     assert_eq!(failed["state"], "failed");
     assert!(failed["error"].as_str().unwrap().contains("monte_carlo"));
     let reply = post(addr, &format!("/api/live/{bad}/result"), &view);
     assert_eq!(reply.status, 409);
-    assert!(reply.json()["error"].as_str().unwrap().contains("monte_carlo"));
-    assert_eq!(send(addr, "DELETE", &format!("/api/live/{bad}"), &[], b"").status, 200);
+    assert!(reply.json()["error"]
+        .as_str()
+        .unwrap()
+        .contains("monte_carlo"));
+    assert_eq!(
+        send(addr, "DELETE", &format!("/api/live/{bad}"), &[], b"").status,
+        200
+    );
 
     // Forgotten: every route says so, as after a restart of the server.
-    assert_eq!(send(addr, "DELETE", &path, &[], b"").json(), json!({"session": id}));
-    for (method, route) in [("GET", ""), ("GET", "/wait"), ("POST", "/steps"), ("POST", "/result"), ("POST", "/cancel"), ("DELETE", "")] {
-        let body: &[u8] = if route == "/steps" { b"{\"steps\":[]}" } else { b"" };
+    assert_eq!(
+        send(addr, "DELETE", &path, &[], b"").json(),
+        json!({"session": id})
+    );
+    for (method, route) in [
+        ("GET", ""),
+        ("GET", "/wait"),
+        ("POST", "/steps"),
+        ("POST", "/result"),
+        ("POST", "/cancel"),
+        ("DELETE", ""),
+    ] {
+        let body: &[u8] = if route == "/steps" {
+            b"{\"steps\":[]}"
+        } else {
+            b""
+        };
         let reply = send(addr, method, &format!("{path}{route}"), &[], body);
         assert_eq!(reply.status, 404, "{method} {route}");
-        assert!(reply.json()["error"].as_str().unwrap().contains("no such live session"));
+        assert!(reply.json()["error"]
+            .as_str()
+            .unwrap()
+            .contains("no such live session"));
     }
 }
 
@@ -1096,19 +1855,38 @@ fn live_sessions_keep_the_hand() {
 #[test]
 fn http_compat_option_sets_the_mode() {
     use std::io::BufRead;
-    for (option, env, expected) in [(Some("hrc"), None, "hrc"), (Some("fixed"), Some("hrc"), "fixed"), (None, None, "fixed"), (None, Some("hrc"), "hrc")] {
+    for (option, env, expected) in [
+        (Some("hrc"), None, "hrc"),
+        (Some("fixed"), Some("hrc"), "fixed"),
+        (None, None, "fixed"),
+        (None, Some("hrc"), "hrc"),
+    ] {
         let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_theta-website"));
-        command.args(["http", "--addr", "127.0.0.1:0"]).env("THETA_NO_UPDATE_CHECK", "1").env_remove("THETA_COMPAT");
+        command
+            .args(["http", "--addr", "127.0.0.1:0"])
+            .env("THETA_NO_UPDATE_CHECK", "1")
+            .env_remove("THETA_COMPAT");
         if let Some(option) = option {
             command.args(["--compat", option]);
         }
         if let Some(env) = env {
             command.env("THETA_COMPAT", env);
         }
-        let mut child = command.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn().unwrap();
+        let mut child = command
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
         let mut line = String::new();
-        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
-        let addr: SocketAddr = line.trim().trim_start_matches("listening on http://").trim_end_matches('/').parse().unwrap();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let addr: SocketAddr = line
+            .trim()
+            .trim_start_matches("listening on http://")
+            .trim_end_matches('/')
+            .parse()
+            .unwrap();
         let status = send_to_host(addr, "GET", "/api/server", Some("localhost"), &[], b"").json();
         let _ = child.kill();
         let _ = child.wait();
@@ -1130,9 +1908,14 @@ fn live_monte_carlo_hands_take_runs() {
     let id = started.json()["session"].as_str().unwrap().to_string();
     let path = format!("/api/live/{id}");
     let state = get(addr, &format!("{path}/wait")).json();
-    assert_eq!((&state["engine"], &state["state"], &state["dirty"]), (&json!("monte_carlo"), &json!("idle"), &json!(false)), "{state}");
+    assert_eq!(
+        (&state["engine"], &state["state"], &state["dirty"]),
+        (&json!("monte_carlo"), &json!("idle"), &json!(false)),
+        "{state}"
+    );
     // A run with wait answers what load with save answers on the working file.
-    let run = json!({"iterations": 20000, "threads": 1, "rng_state": [1, 2, 3, 4], "detail": ["evs"]});
+    let run =
+        json!({"iterations": 20000, "threads": 1, "rng_state": [1, 2, 3, 4], "detail": ["evs"]});
     let mut with_wait = run.clone();
     with_wait["wait"] = json!(true);
     let ran = post(addr, &format!("{path}/run"), &with_wait);
@@ -1142,12 +1925,25 @@ fn live_monte_carlo_hands_take_runs() {
     on_file["save"] = json!(dir.join("copy.hrcz").to_str().unwrap());
     let file = post(addr, "/api/load", &on_file);
     assert_eq!(ran.json()["result"], file.json()["result"]);
-    assert_eq!((ran.json()["revision"].as_u64(), ran.json()["dirty"].as_bool()), (Some(1), Some(true)));
+    assert_eq!(
+        (
+            ran.json()["revision"].as_u64(),
+            ran.json()["dirty"].as_bool()
+        ),
+        (Some(1), Some(true))
+    );
     // Views, operations on live:<id>, and the working file written on request.
     let shown = post(addr, &format!("{path}/result"), &json!({"detail": ["evs"]}));
     assert_eq!(shown.status, 200);
-    assert_eq!(post(addr, &format!("{path}/result"), &json!({"iterations": 5})).status, 400);
-    let stats = post(addr, "/api/line_stats", &json!({"path": format!("live:{id}"), "node": "0", "hands": 500, "threads": 1}));
+    assert_eq!(
+        post(addr, &format!("{path}/result"), &json!({"iterations": 5})).status,
+        400
+    );
+    let stats = post(
+        addr,
+        "/api/line_stats",
+        &json!({"path": format!("live:{id}"), "node": "0", "hands": 500, "threads": 1}),
+    );
     assert_eq!(stats.status, 200, "{}", stats.text());
     let saved = post(addr, &format!("{path}/save"), &json!({}));
     assert_eq!(saved.status, 200, "{}", saved.text());
@@ -1155,7 +1951,10 @@ fn live_monte_carlo_hands_take_runs() {
     let read = post(addr, "/api/load", &json!({"path": work, "detail": ["evs"]}));
     assert_eq!(read.json()["result"], shown.json()["result"]);
     // Steps are for the enumerated engine; runs for this one.
-    assert_eq!(post(addr, &format!("{path}/steps"), &json!({"steps": []})).status, 400);
+    assert_eq!(
+        post(addr, &format!("{path}/steps"), &json!({"steps": []})).status,
+        400
+    );
     assert_eq!(get(addr, &format!("{path}/run")).status, 405);
     assert_eq!(send(addr, "DELETE", &path, &[], b"").status, 200);
     assert_eq!(post(addr, &format!("{path}/run"), &run).status, 404);
@@ -1175,17 +1974,40 @@ fn results_can_be_limited_to_some_decisions() {
     saving["save"] = json!(work);
     let whole = post(addr, "/api/nash", &saving).json()["result"].clone();
     let by_path = |result: &Value| -> Vec<(String, Value)> {
-        result["nodes"].as_array().unwrap().iter().map(|n| (n["path"].as_str().unwrap().to_string(), n.clone())).collect()
+        result["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| (n["path"].as_str().unwrap().to_string(), n.clone()))
+            .collect()
     };
     let all = by_path(&whole);
     let node = |path: &str| all.iter().find(|(p, _)| p == path).unwrap().1.clone();
     let is_decision = |path: &str| all.iter().any(|(p, _)| p == path);
     let root = all[0].0.clone();
-    let labels: Vec<String> = node(&root)["actions"].as_array().unwrap().iter().map(|a| a["action"].as_str().unwrap().to_string()).collect();
-    let raise = labels.iter().find(|a| a.starts_with('R') && is_decision(&format!("[{a}]"))).unwrap().clone();
-    let first_child = labels.iter().map(|a| format!("[{a}]")).find(|p| is_decision(p) && *p != format!("[{raise}]")).unwrap();
-    let below_raise: Vec<String> =
-        node(&format!("[{raise}]"))["actions"].as_array().unwrap().iter().map(|a| format!("[{raise}, {}]", a["action"].as_str().unwrap())).filter(|p| is_decision(p)).collect();
+    let labels: Vec<String> = node(&root)["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["action"].as_str().unwrap().to_string())
+        .collect();
+    let raise = labels
+        .iter()
+        .find(|a| a.starts_with('R') && is_decision(&format!("[{a}]")))
+        .unwrap()
+        .clone();
+    let first_child = labels
+        .iter()
+        .map(|a| format!("[{a}]"))
+        .find(|p| is_decision(p) && *p != format!("[{raise}]"))
+        .unwrap();
+    let below_raise: Vec<String> = node(&format!("[{raise}]"))["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| format!("[{raise}, {}]", a["action"].as_str().unwrap()))
+        .filter(|p| is_decision(p))
+        .collect();
     // nash: the first decision, the decisions below an open one, the selected one; the summary as always.
     let mut part = hand.clone();
     part["nodes"] = json!({"open": [format!("[{raise}]")], "selected": first_child, "depth": 1});
@@ -1204,25 +2026,57 @@ fn results_can_be_limited_to_some_decisions() {
     }
     assert_eq!(result["ev"], whole["ev"]);
     assert_eq!(result["memory"]["decisions"], whole["memory"]["decisions"]);
-    assert_eq!(result["selection"]["decisions"].as_u64().unwrap() as usize, all.len());
+    assert_eq!(
+        result["selection"]["decisions"].as_u64().unwrap() as usize,
+        all.len()
+    );
     assert_eq!(result["selection"]["root"], json!(root));
     // load and a live session's /result, and a run's result with wait.
-    let loaded = post(addr, "/api/load", &json!({"path": work, "nodes": {"open": [], "selected": 1}})).json()["result"].clone();
+    let loaded = post(
+        addr,
+        "/api/load",
+        &json!({"path": work, "nodes": {"open": [], "selected": 1}}),
+    )
+    .json()["result"]
+        .clone();
     assert_eq!(by_path(&loaded).len(), 2);
-    let started = post(addr, "/api/live", &json!({"path": work, "autosave_seconds": 0}));
+    let started = post(
+        addr,
+        "/api/live",
+        &json!({"path": work, "autosave_seconds": 0}),
+    );
     let id = started.json()["session"].as_str().unwrap().to_string();
     let path = format!("/api/live/{id}");
     assert_eq!(get(addr, &format!("{path}/wait")).json()["state"], "idle");
-    let shown = post(addr, &format!("{path}/result"), &json!({"nodes": {"open": [0], "depth": 0}, "detail": ["evs"]}));
+    let shown = post(
+        addr,
+        &format!("{path}/result"),
+        &json!({"nodes": {"open": [0], "depth": 0}, "detail": ["evs"]}),
+    );
     assert_eq!(shown.status, 200, "{}", shown.text());
     assert_eq!(by_path(&shown.json()["result"]).len(), 1);
-    let ran = post(addr, &format!("{path}/run"), &json!({"iterations": 1000, "threads": 1, "seed": 2, "wait": true, "nodes": {"open": ["[]"]}}));
+    let ran = post(
+        addr,
+        &format!("{path}/run"),
+        &json!({"iterations": 1000, "threads": 1, "seed": 2, "wait": true, "nodes": {"open": ["[]"]}}),
+    );
     assert_eq!(ran.status, 200, "{}", ran.text());
-    let children = labels.iter().filter(|a| is_decision(&format!("[{a}]"))).count();
+    let children = labels
+        .iter()
+        .filter(|a| is_decision(&format!("[{a}]")))
+        .count();
     assert_eq!(by_path(&ran.json()["result"]).len(), 1 + children);
     assert_eq!(ran.json()["result"]["selection"]["missing"], json!([]));
     // Not a selection: refused.
-    assert_eq!(post(addr, &format!("{path}/result"), &json!({"nodes": {"open": "[]"}})).status, 400);
+    assert_eq!(
+        post(
+            addr,
+            &format!("{path}/result"),
+            &json!({"nodes": {"open": "[]"}})
+        )
+        .status,
+        400
+    );
     assert_eq!(send(addr, "DELETE", &path, &[], b"").status, 200);
 }
 
@@ -1230,7 +2084,8 @@ fn results_can_be_limited_to_some_decisions() {
 fn live_steps_with_a_bad_view_change_nothing() {
     let server = start();
     let addr = server.addr();
-    let hand = json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "iterations": 50});
+    let hand =
+        json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "iterations": 50});
     let started = post(addr, "/api/live", &hand);
     assert_eq!(started.status, 202, "{}", started.text());
     let id = started.json()["session"].as_str().unwrap().to_string();
@@ -1238,13 +2093,31 @@ fn live_steps_with_a_bad_view_change_nothing() {
     assert_eq!(before["state"], "idle", "{before}");
     let steps = json!([{"lock": {"node": "", "action": 1, "range": "22+"}}, {"iterate": {"iterations": 10}}]);
     // `view` is an object of result arguments; `true` is refused before the steps are done.
-    let refused = post(addr, &format!("/api/live/{id}/steps"), &json!({"steps": steps, "wait": true, "view": true}));
+    let refused = post(
+        addr,
+        &format!("/api/live/{id}/steps"),
+        &json!({"steps": steps, "wait": true, "view": true}),
+    );
     assert_eq!(refused.status, 400, "{}", refused.text());
     let after = get(addr, &format!("/api/live/{id}/wait")).json();
-    assert_eq!((&after["revision"], &after["iterations"]), (&before["revision"], &before["iterations"]), "{after}");
+    assert_eq!(
+        (&after["revision"], &after["iterations"]),
+        (&before["revision"], &before["iterations"]),
+        "{after}"
+    );
     // The same steps with a good view are done and shown.
-    let done = post(addr, &format!("/api/live/{id}/steps"), &json!({"steps": steps, "wait": true, "view": {}}));
+    let done = post(
+        addr,
+        &format!("/api/live/{id}/steps"),
+        &json!({"steps": steps, "wait": true, "view": {}}),
+    );
     assert_eq!(done.status, 200, "{}", done.text());
-    assert_eq!(done.json()["result"]["nodes"][0]["actions"][1]["range"], "22+");
-    assert_eq!(send(addr, "DELETE", &format!("/api/live/{id}"), &[], b"").status, 200);
+    assert_eq!(
+        done.json()["result"]["nodes"][0]["actions"][1]["range"],
+        "22+"
+    );
+    assert_eq!(
+        send(addr, "DELETE", &format!("/api/live/{id}"), &[], b"").status,
+        200
+    );
 }

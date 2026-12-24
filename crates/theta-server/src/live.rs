@@ -44,8 +44,8 @@
 //! was restarted. Whoever keeps the steps of a session can then start a new one with them (a
 //! Monte Carlo hand: from its working file).
 
-use theta_api::live::{self, Error};
 use serde_json::{json, Value};
+use theta_api::live::{self, Error};
 
 pub enum Answer {
     Json(u16, Value),
@@ -67,16 +67,24 @@ fn body_json(body: &[u8]) -> Result<Value, Answer> {
     if body.iter().all(u8::is_ascii_whitespace) {
         return Ok(Value::Null);
     }
-    let value: Value = serde_json::from_slice(body).map_err(|e| Answer::Json(400, json!({"error": format!("the request body is not valid JSON: {e}")})))?;
+    let value: Value = serde_json::from_slice(body).map_err(|e| {
+        Answer::Json(
+            400,
+            json!({"error": format!("the request body is not valid JSON: {e}")}),
+        )
+    })?;
     // 400 as the same check gives `POST /api/<operation>` (it was 403 here and for jobs: one refusal, two codes).
-    crate::files::confine_request(value).map_err(|message| Answer::Json(400, json!({"error": message})))
+    crate::files::confine_request(value)
+        .map_err(|message| Answer::Json(400, json!({"error": message})))
 }
 
 /// Answers a request below `/api/live`; `rest` is the path after it, without the leading slash.
 pub fn handle(method: &str, rest: &str, body: &[u8]) -> Answer {
     let reading = method == "GET" || method == "HEAD";
     let unknown = || failure(Error::Unknown);
-    let (id, action) = rest.split_once('/').map_or((rest, None), |(id, action)| (id, Some(action)));
+    let (id, action) = rest
+        .split_once('/')
+        .map_or((rest, None), |(id, action)| (id, Some(action)));
     if id.is_empty() {
         return match method {
             _ if action.is_some() => Answer::Json(404, json!({"error": "nothing there"})),
@@ -92,7 +100,9 @@ pub fn handle(method: &str, rest: &str, body: &[u8]) -> Answer {
         };
     }
     match action {
-        None if reading => live::status(id).map_or_else(unknown, |status| Answer::Json(200, status)),
+        None if reading => {
+            live::status(id).map_or_else(unknown, |status| Answer::Json(200, status))
+        }
         None if method == "DELETE" => {
             if live::close(id) {
                 Answer::Json(200, json!({"session": id}))
@@ -101,9 +111,13 @@ pub fn handle(method: &str, rest: &str, body: &[u8]) -> Answer {
             }
         }
         None => Answer::MethodNotAllowed("GET, HEAD, DELETE"),
-        Some("wait") if reading => live::wait(id).map_or_else(unknown, |status| Answer::Json(200, status)),
+        Some("wait") if reading => {
+            live::wait(id).map_or_else(unknown, |status| Answer::Json(200, status))
+        }
         Some("wait") => Answer::MethodNotAllowed("GET, HEAD"),
-        Some("cancel" | "steps" | "result" | "run" | "save") if method != "POST" => Answer::MethodNotAllowed("POST"),
+        Some("cancel" | "steps" | "result" | "run" | "save") if method != "POST" => {
+            Answer::MethodNotAllowed("POST")
+        }
         Some("cancel") => {
             if live::cancel(id) {
                 Answer::Json(200, json!({"session": id, "cancelling": true}))
@@ -150,7 +164,10 @@ fn run(id: &str, mut request: Value) -> Answer {
             Answer::Json(400, json!({"error": error.to_string(), "status": status}))
         }
         Err(error) => failure(error),
-        Ok(None) => live::status(id).map_or_else(|| failure(Error::Unknown), |status| Answer::Json(202, status)),
+        Ok(None) => live::status(id).map_or_else(
+            || failure(Error::Unknown),
+            |status| Answer::Json(202, status),
+        ),
         Ok(Some(answer)) => {
             let mut status = live::status(id).unwrap_or_else(|| json!({}));
             status["result"] = answer["result"].clone();
@@ -162,8 +179,14 @@ fn run(id: &str, mut request: Value) -> Answer {
 
 fn steps(id: &str, request: &Value) -> Answer {
     let known = ["steps", "wait", "view"];
-    let Some(object) = request.as_object().filter(|o| o.keys().all(|k| known.contains(&k.as_str()))) else {
-        return Answer::Json(400, json!({"error": "expected {\"steps\": [..], \"wait\": false, \"view\": {..}}"}));
+    let Some(object) = request
+        .as_object()
+        .filter(|o| o.keys().all(|k| known.contains(&k.as_str())))
+    else {
+        return Answer::Json(
+            400,
+            json!({"error": "expected {\"steps\": [..], \"wait\": false, \"view\": {..}}"}),
+        );
     };
     let wait = match object.get("wait") {
         None => false,
@@ -172,7 +195,10 @@ fn steps(id: &str, request: &Value) -> Answer {
     };
     let view = object.get("view").filter(|view| !view.is_null());
     if view.is_some() && !wait {
-        return Answer::Json(400, json!({"error": "view needs wait: the result is that of the hand after the steps"}));
+        return Answer::Json(
+            400,
+            json!({"error": "view needs wait: the result is that of the hand after the steps"}),
+        );
     }
     // A view that cannot be shown refuses the request before the steps change the hand.
     if let Some(Err(error)) = view.map(live::check_view) {
@@ -182,11 +208,18 @@ fn steps(id: &str, request: &Value) -> Answer {
         return failure(error);
     }
     if !wait {
-        return live::status(id).map_or_else(|| failure(Error::Unknown), |status| Answer::Json(202, status));
+        return live::status(id).map_or_else(
+            || failure(Error::Unknown),
+            |status| Answer::Json(202, status),
+        );
     }
-    let Some(mut status) = live::wait(id) else { return failure(Error::Unknown) };
+    let Some(mut status) = live::wait(id) else {
+        return failure(Error::Unknown);
+    };
     if status["state"] == "failed" {
-        return failure(Error::Failed(status["error"].as_str().unwrap_or_default().to_string()));
+        return failure(Error::Failed(
+            status["error"].as_str().unwrap_or_default().to_string(),
+        ));
     }
     if let Some(error) = status["last"]["error"].as_str() {
         return Answer::Json(400, json!({"error": error, "status": status}));

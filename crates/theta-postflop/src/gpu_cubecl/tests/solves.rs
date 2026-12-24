@@ -95,6 +95,7 @@ fn bit_diff(x: &[u32], y: &[u32]) -> String {
 /// built, the plane sweep with the cache gives the native Metal kernel's bits (river, wide river, turn; f32 and
 /// low_memory).
 fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+    let _ = native; // read only where the native Metal kernel is built
     if !gpu_or_skip::<R>() {
         return;
     }

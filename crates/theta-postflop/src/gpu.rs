@@ -2285,9 +2285,12 @@ impl GpuSolver {
         macro_rules! params {
             ($p:expr) => {{
                 let p: &Params = $p;
-                // SAFETY: copies `size_of::<Params>()` bytes from the live `p` into the command (setBytes copies at
-                // once); `Params` is `repr(C)` plain numbers, as the shader declares it.
-                unsafe { enc.setBytes_length_atIndex(NonNull::from(p).cast::<c_void>(), std::mem::size_of::<Params>(), 0) }
+                // The pointer and the size are made outside the unsafe block: it holds the one unsafe call.
+                let ptr = NonNull::from(p).cast::<c_void>();
+                let size = std::mem::size_of::<Params>();
+                // SAFETY: copies `size` (`size_of::<Params>()`) bytes from the live `p` into the command (setBytes
+                // copies at once); `Params` is `repr(C)` plain numbers, as the shader declares it.
+                unsafe { enc.setBytes_length_atIndex(ptr, size, 0) }
             }};
         }
         macro_rules! grid2 {

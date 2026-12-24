@@ -1,12 +1,15 @@
 //! PKR tournaments (`C_nC_`).
 
-use super::{actor, action, empty_seats, find, index_of, order, put, street_from_zero, substring, Parser, State};
-use theta_preflop::betting::ActionKind;
+use super::{
+    action, actor, empty_seats, find, index_of, order, put, street_from_zero, substring, Parser,
+    State,
+};
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
 use crate::jtext::{cards, decimal, lines, parse_double, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
+use theta_preflop::betting::ActionKind;
 
 pub(crate) struct Pkr {
     head: Pattern,
@@ -27,14 +30,23 @@ impl Pkr {
                 r"()(?:Table[^\d]*(\d+)([^\n\r]*)[\n\r]+)?Starting Hand \#(\d+)[\n\r]+(?:Table[^\d]*(\d+)([^\n\r]*)[\n\r]+)?(?:Table Size: \d+ seats[\n\r]+)?Start time of hand: ([\w\:\ ]+)[\n\r]+Last Hand (?:n/a|#\d+)[\n\r]+Game Type\: HOLD\'EM[\n\r]+Limit Type\: NO LIMIT[\n\r]+Table Type\: TOURNAMENT[\n\r]+Money Type\: (?:TOURNAMENT CHIPS|Tournament chips)[\n\r]+(?:Tournament Buy-in\: [\€\$]([\d\,\.]+)(?:\+[\€\$]([\d\,\.]+))[\n\r]+)?(?:Tournament Runners\: (\d+)[\n\r]+)?Blinds are now ([\d\,]+) / ([\d\,]+)[\n\r]+Button is at seat (\d+)[\n\r]+(?:Seat \d+\: [^\n\r]+[\n\r]+)*(?:Shuffling Deck[\n\r]+)?Moving Button to seat (\d+)[\n\r]+",
                 f,
             ),
-            seat: Pattern::new(r".*?(Seat (\d{1,2}): ([^\t\n\x0B\f\r]+?) \- ([\d\,]+))(.*)", f),
-            blind: Pattern::new(r".*?\s+([^\t\n\x0B\f\r]+?) posts (small|big) blind \(([\d\,]+)\)\s", f),
+            seat: Pattern::new(
+                r".*?(Seat (\d{1,2}): ([^\t\n\x0B\f\r]+?) \- ([\d\,]+))(.*)",
+                f,
+            ),
+            blind: Pattern::new(
+                r".*?\s+([^\t\n\x0B\f\r]+?) posts (small|big) blind \(([\d\,]+)\)\s",
+                f,
+            ),
             ante: Pattern::new(r".*? posts ante of ([\d\,]+)\s", f),
             action: Pattern::new(
                 r"([^\t\n\x0B\f\r]+?) (folds|calls ([\d\,]+)|raises to ([\d\,]+)|bets ([\d\,]+)|checks)( \(all-in\))?",
                 0,
             ),
-            dealt: Pattern::new(r"Dealing (\[[\w\ ]+\]\[[\w\ ]+\]) to ([^\t\n\x0B\f\r]+?)", 0),
+            dealt: Pattern::new(
+                r"Dealing (\[[\w\ ]+\]\[[\w\ ]+\]) to ([^\t\n\x0B\f\r]+?)",
+                0,
+            ),
             board: Pattern::new(r"Dealing (Flop|Turn|River) (\[[\w\ ]+\] )?\[([\w\ ]+)\]", 0),
             date: SimpleDateFormat::new("dd MMM yyyy HH:mm:ss"),
         }
@@ -60,7 +72,10 @@ impl Parser for Pkr {
         hand.blind_chips[0] = decimal(m.group(12))?;
         hand.blind_chips[1] = decimal(m.group(11))?;
         let stamp = m.group(7).unwrap_or("");
-        let date = self.date.parse_plain(stamp).ok_or_else(|| format!("date \"{stamp}\""))?;
+        let date = self
+            .date
+            .parse_plain(stamp)
+            .ok_or_else(|| format!("date \"{stamp}\""))?;
         hand.date = Some(date);
         let mut tournament = Tournament::new(Some(name), Some(date));
         let plain = |g: Option<&str>| parse_double(g.map(|s| s.replace(',', "")).as_deref());
@@ -80,10 +95,16 @@ impl Parser for Pkr {
         let mut m = self.seat.matcher(text);
         while m.looking_at() {
             let number = parse_int(m.group(2))?;
-            let slot = usize::try_from(number as i64 - 1).ok().and_then(|i| seats.get(i));
+            let slot = usize::try_from(number as i64 - 1)
+                .ok()
+                .and_then(|i| seats.get(i));
             if slot.ok_or("seat out of bounds")?.is_none() {
                 let stack = decimal(m.group(4))?;
-                put(&mut seats, number as i64 - 1, Seat::new(m.group(3).unwrap_or(""), number, stack))?;
+                put(
+                    &mut seats,
+                    number as i64 - 1,
+                    Seat::new(m.group(3).unwrap_or(""), number, stack),
+                )?;
             }
             m.region(m.end(1), m.end(0));
         }
@@ -116,24 +137,46 @@ impl Parser for Pkr {
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
                 let all_in = m.group(6).is_some();
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else { continue };
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                    continue;
+                };
                 if verb.starts_with("checks") {
-                    hand.events.push(action(player, ActionKind::Check, 0.0, false)?);
+                    hand.events
+                        .push(action(player, ActionKind::Check, 0.0, false)?);
                 } else if verb.starts_with("folds") {
-                    hand.events.push(action(player, ActionKind::Fold, 0.0, false)?);
+                    hand.events
+                        .push(action(player, ActionKind::Fold, 0.0, false)?);
                 } else if verb.starts_with("calls") {
-                    hand.events.push(action(player, ActionKind::Call, decimal(m.group(3))?, all_in)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Call,
+                        decimal(m.group(3))?,
+                        all_in,
+                    )?);
                 } else if verb.starts_with("bets") {
-                    hand.events.push(action(player, ActionKind::Raise, decimal(m.group(5))?, all_in)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Raise,
+                        decimal(m.group(5))?,
+                        all_in,
+                    )?);
                 } else if verb.starts_with("raises") {
-                    hand.events.push(action(player, ActionKind::Raise, decimal(m.group(4))?, all_in)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Raise,
+                        decimal(m.group(4))?,
+                        all_in,
+                    )?);
                 }
                 continue;
             }
             let mut m = self.board.matcher(line);
             if m.matches() {
                 let street = street_from_zero(m.group(1).unwrap_or(""));
-                hand.events.push(Event::Board { street, cards: cards(m.group(3))? });
+                hand.events.push(Event::Board {
+                    street,
+                    cards: cards(m.group(3))?,
+                });
                 continue;
             }
             let mut m = self.dealt.matcher(line);

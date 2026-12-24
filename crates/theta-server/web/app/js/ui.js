@@ -277,6 +277,7 @@ export function runJob(op, args, onProgress) {
   let cancelled = false;
   const promise = (async () => {
     id = await jobs.start(op, args);
+    if (cancelled) await jobs.cancel(id).catch(() => {}); // cancelled before the job had its number
     let wait = 120;
     for (;;) {
       const s = await jobs.status(id);

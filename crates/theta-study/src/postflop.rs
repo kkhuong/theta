@@ -1576,7 +1576,9 @@ pub fn aggregate(rows: &[Value]) -> Value {
     // WHY by kind of hand over the flops that have it: weights flop weight x the kind's combos.
     let why = |side: &str, key: &str| -> Value {
         let mut kinds: Vec<String> = Vec::new();
-        let mut acc: HashMap<String, (f64, f64, HashMap<String, f64>, usize)> = HashMap::new();
+        // The parts keep the order the lines list them in (a list, not a HashMap: its order changed from run to run).
+        type Sums = (f64, f64, Vec<(String, f64)>, usize);
+        let mut acc: HashMap<String, Sums> = HashMap::new();
         let mut flops = 0;
         for r in rows {
             let Some(lines) = r[side][key]["lines"].as_array() else { continue };
@@ -1589,12 +1591,16 @@ pub fn aggregate(rows: &[Value]) -> Value {
                 if !kinds.contains(&kind) {
                     kinds.push(kind.clone());
                 }
-                let e = acc.entry(kind).or_insert((0.0, 0.0, HashMap::new(), 0));
+                let e = acc.entry(kind).or_insert((0.0, 0.0, Vec::new(), 0));
                 e.0 += x * combos;
                 e.1 += x * combos * f;
                 e.3 += 1;
                 for (part, v) in l["bet_parts"].as_object().into_iter().flatten() {
-                    *e.2.entry(part.clone()).or_default() += x * combos * f * v.as_f64().unwrap_or(0.0);
+                    let add = x * combos * f * v.as_f64().unwrap_or(0.0);
+                    match e.2.iter_mut().find(|(p, _)| p == part) {
+                        Some((_, sum)) => *sum += add,
+                        None => e.2.push((part.clone(), add)),
+                    }
                 }
             }
         }
@@ -1658,6 +1664,23 @@ fn report_text(v: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The report's WHY parts come out in the order the lines list them, the same every time (they were summed in a
+    /// HashMap, whose order changed from run to run and made the goldens differ by key order alone).
+    #[test]
+    fn aggregate_why_parts_keep_their_order() {
+        let parts = ["value", "denial", "bluff", "draw", "lost", "pays", "bloat", "raised", "split"];
+        let bet_parts: serde_json::Map<String, Value> = parts.iter().enumerate().map(|(i, p)| (p.to_string(), json!(0.01 * (i + 1) as f64))).collect();
+        let line = |kind: &str| json!({"kind": kind, "combos": 6.0, "frequency": 0.5, "bet_parts": bet_parts});
+        let rows: Vec<Value> = (0..3).map(|_| json!({"weight": 1.0, "oop": {"why": {"lines": [line("Top pair"), line("Flush draw")]}}})).collect();
+        let first = serde_json::to_string(&aggregate(&rows)["why"]).unwrap();
+        for _ in 0..20 {
+            assert_eq!(serde_json::to_string(&aggregate(&rows)["why"]).unwrap(), first);
+        }
+        let out = aggregate(&rows);
+        let keys: Vec<&str> = out["why"]["oop"]["lines"][0]["bet_parts"].as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(keys, parts);
+    }
 
     #[test]
     fn grading_rules() {

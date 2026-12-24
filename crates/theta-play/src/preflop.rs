@@ -8,14 +8,14 @@
 //! A human size that is not in the blueprint is mapped to the nearest one (log of the raise-to
 //! ratio); theta's own raises are scaled back to the table (`translate`).
 
-use theta_preflop::play_matrix::{MGame, Matrix};
 use crate::rules::{Move, Structure, Table};
 use crate::session::THETA;
 use crate::tree::{self, StreetTree};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
-use theta_runtime::registry::{self, Limits, Registry};
 use theta_preflop::hands::{class_of_cards, NUM_CLASSES};
+use theta_preflop::play_matrix::{MGame, Matrix};
+use theta_runtime::registry::{self, Limits, Registry};
 
 /// The out-of-position player's lost share of its equity when the flop comes (deep stacks).
 pub const PREFLOP_DISCOUNT: f64 = 0.10;
@@ -62,7 +62,9 @@ fn root_table(s: &Structure) -> Table {
 
 fn build(s: &Structure) -> (Table, StreetTree, MGame) {
     let root = root_table(s);
-    let tree = tree::build(&root, &tree::preflop_menu, &[], &|t: &Table| tree::leaf_discount(t, PREFLOP_DISCOUNT));
+    let tree = tree::build(&root, &tree::preflop_menu, &[], &|t: &Table| {
+        tree::leaf_discount(t, PREFLOP_DISCOUNT)
+    });
     let n = NUM_CLASSES;
     let mut w = vec![0.0f32; n * n];
     let mut e = vec![0.0f32; n * n];
@@ -76,7 +78,12 @@ fn build(s: &Structure) -> (Table, StreetTree, MGame) {
         }
     }
     // Seat 1 (big blind) is out of position after the flop.
-    let game = MGame::new(tree.nodes.clone(), Matrix::new(n, n, w, &e), [vec![1.0; n], vec![1.0; n]], 1);
+    let game = MGame::new(
+        tree.nodes.clone(),
+        Matrix::new(n, n, w, &e),
+        [vec![1.0; n], vec![1.0; n]],
+        1,
+    );
     (root, tree, game)
 }
 
@@ -88,7 +95,14 @@ fn memory() -> &'static Blueprints {
     static MEMORY: OnceLock<&'static Blueprints> = OnceLock::new();
     MEMORY.get_or_init(|| {
         let n = registry::setting("PLAY_BLUEPRINTS", 8).max(1) as usize;
-        Registry::new("play.blueprints", Limits { max_entries: n, ..Default::default() }).global()
+        Registry::new(
+            "play.blueprints",
+            Limits {
+                max_entries: n,
+                ..Default::default()
+            },
+        )
+        .global()
     })
 }
 
@@ -105,7 +119,9 @@ pub fn blueprint(s: &Structure) -> Arc<Blueprint> {
         .as_ref()
         .and_then(|f| std::fs::read(f).ok())
         .and_then(|b| serde_json::from_slice(&b).ok())
-        .filter(|st: &Stored| st.version == VERSION && st.structure == *s && st.strategies.len() == tree.nodes.len());
+        .filter(|st: &Stored| {
+            st.version == VERSION && st.structure == *s && st.strategies.len() == tree.nodes.len()
+        });
     let (iterations, exploitability) = if let Some(st) = stored {
         for (i, strat) in st.strategies.into_iter().enumerate() {
             if !strat.is_empty() {
@@ -122,7 +138,15 @@ pub fn blueprint(s: &Structure) -> Arc<Blueprint> {
             structure: s.clone(),
             iterations: game.iteration,
             exploitability: ex,
-            strategies: (0..tree.nodes.len()).map(|i| if tree.nodes[i].player.is_some() { game.average(i) } else { vec![] }).collect(),
+            strategies: (0..tree.nodes.len())
+                .map(|i| {
+                    if tree.nodes[i].player.is_some() {
+                        game.average(i)
+                    } else {
+                        vec![]
+                    }
+                })
+                .collect(),
         };
         // A solve that broke down (a NaN) is never kept on disk.
         if let Some(f) = file.as_ref().filter(|_| ex.is_finite()) {
@@ -136,7 +160,13 @@ pub fn blueprint(s: &Structure) -> Arc<Blueprint> {
         }
         (game.iteration, ex)
     };
-    let b = Arc::new(Blueprint { tree, game, root, exploitability, iterations });
+    let b = Arc::new(Blueprint {
+        tree,
+        game,
+        root,
+        exploitability,
+        iterations,
+    });
     mem.insert(k, b.clone(), 0);
     b
 }
@@ -160,8 +190,15 @@ pub fn map_line(b: &Blueprint, t: &Table, own: &[Option<usize>]) -> Vec<(usize, 
             break;
         }
         let moves = &b.tree.moves[i];
-        let took = if act.seat == THETA { own.next().copied().flatten() } else { None };
-        let raise = matches!(act.kind, crate::rules::Kind::Bet | crate::rules::Kind::Raise) && !act.allin;
+        let took = if act.seat == THETA {
+            own.next().copied().flatten()
+        } else {
+            None
+        };
+        let raise = matches!(
+            act.kind,
+            crate::rules::Kind::Bet | crate::rules::Kind::Raise
+        ) && !act.allin;
         if let Some(a) = took.filter(|&a| raise && matches!(moves.get(a), Some(Move::RaiseTo(_)))) {
             out.push((a, false));
             i = b.tree.nodes[i].children[a];
@@ -179,7 +216,11 @@ pub fn map_line(b: &Blueprint, t: &Table, own: &[Option<usize>]) -> Vec<(usize, 
                 let mut best_d = f64::INFINITY;
                 for (k, m) in moves.iter().enumerate() {
                     if let Move::RaiseTo(x) = m {
-                        let d = if act.allin && b.allin_to(*x) { -1.0 } else { theta_runtime::jmath::ln((to as f64) / (*x as f64)).abs() };
+                        let d = if act.allin && b.allin_to(*x) {
+                            -1.0
+                        } else {
+                            theta_runtime::jmath::ln((to as f64) / (*x as f64)).abs()
+                        };
                         if d < best_d {
                             best_d = d;
                             best = Some(k);
@@ -188,13 +229,22 @@ pub fn map_line(b: &Blueprint, t: &Table, own: &[Option<usize>]) -> Vec<(usize, 
                 }
                 match best {
                     Some(k) => (k, moves[k] != mv),
-                    None => (moves.iter().position(|m| *m == Move::Call).unwrap_or(0), true),
+                    None => (
+                        moves.iter().position(|m| *m == Move::Call).unwrap_or(0),
+                        true,
+                    ),
                 }
             }
             mv => match moves.iter().position(|m| *m == mv) {
                 Some(k) => (k, false),
                 // A check where the blueprint calls (or the other way round): the passive move.
-                None => (moves.iter().position(|m| matches!(m, Move::Call | Move::Check)).unwrap_or(0), true),
+                None => (
+                    moves
+                        .iter()
+                        .position(|m| matches!(m, Move::Call | Move::Check))
+                        .unwrap_or(0),
+                    true,
+                ),
             },
         };
         out.push((a, mapped));
@@ -216,7 +266,11 @@ impl Blueprint {
 
     /// The blueprint seat (0 = button) of a table seat.
     pub fn seat(t: &Table, seat: usize) -> usize {
-        if seat == t.button { 0 } else { 1 }
+        if seat == t.button {
+            0
+        } else {
+            1
+        }
     }
 
     /// Each class's probability of each action at the node reached by `path` (actions x 169).
@@ -243,12 +297,16 @@ pub fn translate(b: &Blueprint, node: usize, mv: Move, t: &Table) -> Move {
     match mv {
         Move::RaiseTo(x) => {
             let Some(l) = t.legal() else { return mv };
-            let Some((lo, hi)) = l.raise else { return Move::Call };
+            let Some((lo, hi)) = l.raise else {
+                return Move::Call;
+            };
             if b.allin_to(x) {
                 return Move::RaiseTo(hi);
             }
             let n = &b.tree.nodes[node];
-            let bp_faced = (0..2).map(|p| b.root.street_bet[p] as f64 + n.inv[p]).fold(0.0, f64::max);
+            let bp_faced = (0..2)
+                .map(|p| b.root.street_bet[p] as f64 + n.inv[p])
+                .fold(0.0, f64::max);
             let ratio = x as f64 / bp_faced.max(1.0);
             let to = ((t.max_bet() as f64) * ratio).round() as i64;
             let to = to.clamp(lo, hi);

@@ -14,7 +14,9 @@ pub(crate) fn read<R: Read + Seek>(mut reader: R) -> Result<Save, String> {
     let mut head = [0u8; 8];
     let start = reader.stream_position().map_err(|e| e.to_string())?;
     let theta = reader.read_exact(&mut head).is_ok() && is_theta(&head);
-    reader.seek(std::io::SeekFrom::Start(start)).map_err(|e| e.to_string())?;
+    reader
+        .seek(std::io::SeekFrom::Start(start))
+        .map_err(|e| e.to_string())?;
     if theta {
         return Save::read_theta(reader);
     }
@@ -51,7 +53,9 @@ pub fn convert(input: &str, output: &str, options: Options) -> Result<Value, Str
     if theta {
         save.write_theta_file(output, options)?;
     } else {
-        if is_theta_file(input) && Precision::parse(&read_meta_precision(input)).ok() == Some(Precision::Strategy16) {
+        if is_theta_file(input)
+            && Precision::parse(&read_meta_precision(input)).ok() == Some(Precision::Strategy16)
+        {
             return Err(format!("{input} holds 16-bit strategies only; a .hrcz needs the full numbers (write it with precision f32)"));
         }
         write_file(&save, output)?;
@@ -81,16 +85,21 @@ pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String
         let index = Index::read(&mut file).map_err(|e| format!("{}: {e}", path.display()))?;
         return serde_json::to_string_pretty(&index.settings).map_err(|e| e.to_string());
     }
-    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| format!("{}: not a save file: {e}", path.display()))?;
+    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file))
+        .map_err(|e| format!("{}: not a save file: {e}", path.display()))?;
     let mut text = String::new();
-    zip.by_name("settings.json").map_err(|e| format!("settings.json: {e}"))?.read_to_string(&mut text).map_err(|e| format!("settings.json: {e}"))?;
+    zip.by_name("settings.json")
+        .map_err(|e| format!("settings.json: {e}"))?
+        .read_to_string(&mut text)
+        .map_err(|e| format!("settings.json: {e}"))?;
     Ok(text)
 }
 
 /// The settings of a save file of either format, without reading its nodes.
 pub fn settings_of_file(path: impl AsRef<std::path::Path>) -> Result<Value, String> {
     let text = settings_text_of_file(path.as_ref())?;
-    serde_json::from_str(&format::bare_nan_to_null(&text)).map_err(|e| format!("settings.json: {e}"))
+    serde_json::from_str(&format::bare_nan_to_null(&text))
+        .map_err(|e| format!("settings.json: {e}"))
 }
 
 #[cfg(test)]
@@ -103,13 +112,19 @@ mod tests {
     #[test]
     fn write_file_uses_a_temporary_file_of_its_own() {
         let dir = theta_runtime::tempdir::TempDir::new("hrc-files-write");
-        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/mc_hu_simple_tree.hrcz");
+        let fixture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/mc_hu_simple_tree.hrcz"
+        );
         let save = read_file(fixture).unwrap();
         let target = dir.join("hand.hrcz");
         std::fs::create_dir_all(dir.join("hand.hrcz.tmp")).unwrap();
         write_file(&save, &target).unwrap();
         assert_eq!(read_file(&target).unwrap().nodes.len(), save.nodes.len());
-        let left: Vec<String> = std::fs::read_dir(&*dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let left: Vec<String> = std::fs::read_dir(&*dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(left.len(), 2, "only the file and the folder: {left:?}");
     }
 }

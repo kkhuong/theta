@@ -23,12 +23,12 @@
 //! The server reads the public version file by itself only after [`start_checking`]: a
 //! server that a test or another program starts makes no request to anywhere.
 
-use theta_update::{Failed, Updater};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use theta_update::{Failed, Updater};
 
 /// How often the public version file is read, and how soon after the start.
 const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
@@ -64,13 +64,20 @@ struct Shared {
 
 fn shared() -> MutexGuard<'static, Shared> {
     static SHARED: OnceLock<Mutex<Shared>> = OnceLock::new();
-    SHARED.get_or_init(Mutex::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    SHARED
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// A number that is another one after every start of the server.
 pub fn boot() -> u64 {
     static BOOT: OnceLock<u64> = OnceLock::new();
-    *BOOT.get_or_init(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_micros() as u64))
+    *BOOT.get_or_init(|| {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_micros() as u64)
+    })
 }
 
 /// The version this program was built from.
@@ -129,13 +136,15 @@ pub fn start_checking() {
         return;
     }
     STARTED.call_once(|| {
-        let _ = std::thread::Builder::new().name("theta-update-check".into()).spawn(|| {
-            std::thread::sleep(FIRST_CHECK_AFTER);
-            loop {
-                check_now();
-                std::thread::sleep(CHECK_EVERY);
-            }
-        });
+        let _ = std::thread::Builder::new()
+            .name("theta-update-check".into())
+            .spawn(|| {
+                std::thread::sleep(FIRST_CHECK_AFTER);
+                loop {
+                    check_now();
+                    std::thread::sleep(CHECK_EVERY);
+                }
+            });
     });
 }
 
@@ -208,7 +217,12 @@ fn running() -> usize {
     let jobs = jobs.into_iter().filter(|id| job_runs(*id)).count();
     let live = theta_api::live::summary()["sessions"]
         .as_array()
-        .map_or(0, |sessions| sessions.iter().filter(|s| s["state"] == "running" || s["state"] == "building").count());
+        .map_or(0, |sessions| {
+            sessions
+                .iter()
+                .filter(|s| s["state"] == "running" || s["state"] == "building")
+                .count()
+        });
     jobs + live + waited_on
 }
 
@@ -227,7 +241,11 @@ pub fn status() -> Value {
     value["built"] = json!(shared.updater.as_ref().map_or(built_version(), |u| u.built));
     let manual = shared.updater.as_ref().is_some_and(|u| u.manual);
     value["manual"] = json!(manual);
-    value["instructions"] = json!(shared.updater.as_ref().filter(|u| u.manual).map(|u| theta_update::updater::manual_instructions(&u.root)));
+    value["instructions"] = json!(shared
+        .updater
+        .as_ref()
+        .filter(|u| u.manual)
+        .map(|u| theta_update::updater::manual_instructions(&u.root)));
     value["step"] = Value::Null;
     value["recover"] = Value::Null;
     match shared.phase.clone().unwrap_or(Phase::Idle) {
@@ -282,9 +300,13 @@ fn run_update(updater: Arc<Updater>) {
                     std::thread::sleep(RESTART_AFTER);
                     let why = restart();
                     set_phase(Phase::Failed(Failed {
-                        message: format!("The update is built, but the program couldn't restart itself: {why}"),
+                        message: format!(
+                            "The update is built, but the program couldn't restart itself: {why}"
+                        ),
                         pulled: true,
-                        recover: Some("Stop it and start it again to use the new version.".to_string()),
+                        recover: Some(
+                            "Stop it and start it again to use the new version.".to_string(),
+                        ),
                     }));
                 }
             }
@@ -308,7 +330,8 @@ pub fn handle(method: &str, what: &str, body: &[u8]) -> Answer {
             Answer::Json(200, status())
         }
         "apply" if method == "POST" => {
-            let force = serde_json::from_slice::<Value>(body).is_ok_and(|body| body["force"] == true);
+            let force =
+                serde_json::from_slice::<Value>(body).is_ok_and(|body| body["force"] == true);
             let updater = match updater() {
                 Ok(updater) => updater,
                 Err(error) => return Answer::Json(500, json!({"error": error})),
@@ -323,7 +346,10 @@ pub fn handle(method: &str, what: &str, body: &[u8]) -> Answer {
             let running = running();
             let mut shared = shared();
             if matches!(shared.phase, Some(Phase::Updating(_) | Phase::Restarting)) {
-                return Answer::Json(409, json!({"error": "An update is already being installed."}));
+                return Answer::Json(
+                    409,
+                    json!({"error": "An update is already being installed."}),
+                );
             }
             if running > 0 && !force {
                 let error = format!(
@@ -335,14 +361,21 @@ pub fn handle(method: &str, what: &str, body: &[u8]) -> Answer {
             }
             shared.phase = Some(Phase::Updating("Starting…".to_string()));
             drop(shared);
-            let spawned = std::thread::Builder::new().name("theta-update".into()).spawn(move || run_update(updater));
+            let spawned = std::thread::Builder::new()
+                .name("theta-update".into())
+                .spawn(move || run_update(updater));
             if let Err(error) = spawned {
-                set_phase(Phase::Failed(Failed::from(format!("The update could not be started: {error}"))));
+                set_phase(Phase::Failed(Failed::from(format!(
+                    "The update could not be started: {error}"
+                ))));
             }
             Answer::Json(202, status())
         }
         "check" | "apply" => Answer::MethodNotAllowed("POST"),
-        _ => Answer::Json(404, json!({"error": format!("nothing at /api/update/{what}")})),
+        _ => Answer::Json(
+            404,
+            json!({"error": format!("nothing at /api/update/{what}")}),
+        ),
     }
 }
 
@@ -424,10 +457,30 @@ mod tests {
             std::fs::create_dir_all(root.join(dir)).unwrap();
             std::fs::write(root.join(dir).join("theta-website"), b"").unwrap();
         }
-        assert!(update_rebuilds(&root.join("target/release/theta-website"), root, None));
-        assert!(!update_rebuilds(&root.join("target/debug/theta-website"), root, None));
-        assert!(!update_rebuilds(&root.join("elsewhere/release/theta-website"), root, None));
-        assert!(update_rebuilds(&root.join("elsewhere/release/theta-website"), root, Some(std::path::Path::new("elsewhere"))));
-        assert!(!update_rebuilds(&root.join("target/release/theta-website"), root, Some(&root.join("elsewhere"))));
+        assert!(update_rebuilds(
+            &root.join("target/release/theta-website"),
+            root,
+            None
+        ));
+        assert!(!update_rebuilds(
+            &root.join("target/debug/theta-website"),
+            root,
+            None
+        ));
+        assert!(!update_rebuilds(
+            &root.join("elsewhere/release/theta-website"),
+            root,
+            None
+        ));
+        assert!(update_rebuilds(
+            &root.join("elsewhere/release/theta-website"),
+            root,
+            Some(std::path::Path::new("elsewhere"))
+        ));
+        assert!(!update_rebuilds(
+            &root.join("target/release/theta-website"),
+            root,
+            Some(&root.join("elsewhere"))
+        ));
     }
 }

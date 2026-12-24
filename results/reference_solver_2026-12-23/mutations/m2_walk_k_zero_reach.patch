@@ -1,0 +1,13 @@
+diff --git a/theta/crates/theta-postflop/src/variants.rs b/theta/crates/theta-postflop/src/variants.rs
+index fce9cdba..f44978ce 100644
+--- a/theta/crates/theta-postflop/src/variants.rs
++++ b/theta/crates/theta-postflop/src/variants.rs
+@@ -303,7 +303,7 @@ fn walk_k(
+         // Worth 0; our decisions below still learn while we reach them (`fast::zero_opponent`,
+         // results/b200_stall_2026-12-23).
+         out.fill(0.0);
+-        if no_reach(reach_t) {
++        if true {
+             return;
+         }
+         match node {
