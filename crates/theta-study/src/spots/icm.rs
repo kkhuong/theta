@@ -80,7 +80,6 @@ impl Payoffs {
     /// `equity` as nash takes it, the table, the pot and the effective stack of the spot.
     pub fn new(equity: &Value, table: &TableArgs, pot: f64, stack: f64) -> Result<Payoffs, String> {
         let args: crate::equity::EquityArgs = crate::parse(equity).map_err(|e| format!("equity: {e}"))?;
-        let model: EquityModel = args.into_model()?;
         let behind = table.stacks.unwrap_or([stack, stack]);
         if behind.iter().chain(&table.other_stacks).any(|s| !(s.is_finite() && *s >= 0.0)) {
             return Err("table: stacks must be at least 0".into());
@@ -90,6 +89,7 @@ impl Payoffs {
         }
         let mut start = vec![units(behind[0] + pot / 2.0), units(behind[1] + pot / 2.0)];
         start.extend(table.other_stacks.iter().map(|&s| units(s)));
+        let model: EquityModel = args.into_model(2 + table.other_stacks.iter().filter(|s| **s > 0.0).count())?;
         let bb = table.big_blind.unwrap_or(pot / 10.0).max(0.01);
         let setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb / 2.0)), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode());
         let valuation = Valuation::new(model, &setup)?;

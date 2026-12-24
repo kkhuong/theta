@@ -93,7 +93,11 @@ pub fn save(args: &Value) -> Result<Output, String> {
     }
     let report = Report {
         title: a.title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| stem(path)),
-        request: a.request.unwrap_or(Value::Null),
+        request: {
+            let mut request = a.request.unwrap_or(Value::Null);
+            crate::equity::name_fgs_depth(&mut request);
+            request
+        },
         flop: a.flop,
         turn: a.turn.unwrap_or_default(),
         river: a.river.unwrap_or_default(),
@@ -117,7 +121,8 @@ pub fn save(args: &Value) -> Result<Output, String> {
 /// `postflop_report_load`.
 pub fn load(args: &Value) -> Result<Output, String> {
     let a: PathArgs = crate::parse(args)?;
-    let (report, saved_at) = Report::read_file(&a.path)?;
+    let (mut report, saved_at) = Report::read_file(&a.path)?;
+    crate::equity::saved_fgs_depth(&mut report.request);
     let flops = flop_count(&report.flop);
     let text = format!(
         "{}: {} flops, {} turn and {} river reports",

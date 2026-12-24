@@ -47,15 +47,16 @@ pub enum EquityArgs {
     },
     Fgs {
         payouts: Vec<f64>,
-        #[serde(default = "default_depth")]
-        depth: usize,
-        #[serde(default = "default_depth")]
+        /// Hands simulated; none: the depth rules by the number of players (`fgs_depth`).
+        #[serde(default)]
+        depth: Option<usize>,
+        #[serde(default = "default_depth_3way")]
         depth_3way: usize,
         #[serde(default)]
         next_level: Option<NextLevelArgs>,
         #[serde(default)]
         bounty: Option<BountyArgs>,
-        /// HRC's "Auto Depth": the depth comes from these rules and the number of players (`fgsdepth`).
+        /// HRC's "Auto Depth" with other rules than its own; they win over `depth`.
         #[serde(default)]
         depth_rules: Option<String>,
     },
@@ -81,8 +82,70 @@ pub enum MttMethodArg {
     De,
 }
 
-pub fn default_depth() -> usize {
+pub fn default_depth_3way() -> usize {
     1
+}
+
+/// The FGS depth of an `equity` argument at a table of `players`: `depth_rules` if given, else `depth`, else HRC's
+/// default rules ("Auto Depth": 2 to 4 players 3 hands ahead, 5 to 7 players 2, more players 1).
+pub fn fgs_depth(depth: Option<usize>, rules: Option<&str>, players: usize) -> Result<usize, String> {
+    let rules = match (rules, depth) {
+        (None, Some(depth)) => return Ok(depth),
+        (rules, _) => theta_hrc::fgsdepth::rules_of(rules.unwrap_or("auto"))?,
+    };
+    let (depth, _) = theta_hrc::fgsdepth::depth_for(&rules, players);
+    usize::try_from(depth).map_err(|_| format!("the depth rules give a depth of {depth}"))
+}
+
+/// The players at the table of a solving call: `nash`'s `stacks`, the 3-way solver's `table_stacks`, else a spot's two
+/// players and `table.other_stacks` (as `spots::icm::Payoffs::new` counts them: a seat without chips is no player).
+fn table_players(args: &Value) -> usize {
+    let len = |v: &Value| v.as_array().map(Vec::len);
+    let given = len(&args["stacks"]).or_else(|| len(&args["table_stacks"]).filter(|n| *n > 0));
+    let others = || args["table"]["other_stacks"].as_array().map_or(0, |s| s.iter().filter(|s| s.as_f64() > Some(0.0)).count());
+    given.unwrap_or_else(|| 2 + others())
+}
+
+/// The FGS `equity` of a call's arguments or, in a report's, of its `spot`, with the players at that table.
+fn fgs_equity(args: &mut Value) -> Option<(&mut serde_json::Map<String, Value>, usize)> {
+    let args = if args["equity"].is_null() && args["spot"].is_object() { &mut args["spot"] } else { args };
+    let players = table_players(args);
+    let equity = args.get_mut("equity")?.as_object_mut()?;
+    (equity.get("model").and_then(Value::as_str) == Some("fgs")).then_some((equity, players))
+}
+
+/// Writes the FGS depth these arguments mean as `depth` (and drops `depth_rules`): for files, which must open with the
+/// depth they were solved with whatever the default becomes, and for the cache's key, where the same depth said in
+/// different ways is one question. Arguments the solver refuses stay as they are.
+pub fn name_fgs_depth(args: &mut Value) {
+    let Some((equity, players)) = fgs_equity(args) else { return };
+    let get = |k: &str| equity.get(k).filter(|v| !v.is_null());
+    let depth = match get("depth") {
+        None => None,
+        Some(d) => match d.as_u64().or_else(|| d.as_f64().filter(|d| *d >= 0.0 && d.fract() == 0.0).map(|d| d as u64)) {
+            Some(d) => Some(d as usize),
+            None => return,
+        },
+    };
+    let rules = match get("depth_rules") {
+        None => None,
+        Some(Value::String(rules)) => Some(rules.as_str()),
+        Some(_) => return,
+    };
+    if let Ok(depth) = fgs_depth(depth, rules, players) {
+        equity.insert("depth".into(), json!(depth));
+        equity.remove("depth_rules");
+    }
+}
+
+/// The arguments kept in a postflop or report file, with the FGS depth it was solved with. Files name the depth since
+/// 2026-12-24 ([`name_fgs_depth`]); in an older one a missing depth is 1, and `depth_rules` was not followed postflop.
+pub fn saved_fgs_depth(args: &mut Value) {
+    let Some((equity, _)) = fgs_equity(args) else { return };
+    if equity.get("depth").is_none_or(Value::is_null) {
+        equity.insert("depth".into(), json!(1));
+    }
+    equity.remove("depth_rules");
 }
 
 #[derive(Deserialize)]
@@ -114,7 +177,7 @@ pub fn default_factor() -> f64 {
 
 impl EquityArgs {
     /// The engine's equity model for these arguments (amounts in chips become hundredths).
-    pub fn into_model(self) -> Result<EquityModel, String> {
+    pub fn into_model(self, players: usize) -> Result<EquityModel, String> {
         Ok(match self {
             EquityArgs::Icm { payouts, bounty } => {
                 check_payouts(&payouts)?;
@@ -163,8 +226,9 @@ impl EquityArgs {
                     None => EquityModel::Icm { payouts, bounty: bounty.map(Into::into) },
                 }
             }
-            EquityArgs::Fgs { payouts, depth, depth_3way, next_level, bounty, depth_rules: _ } => {
+            EquityArgs::Fgs { payouts, depth, depth_3way, next_level, bounty, depth_rules } => {
                 check_payouts(&payouts)?;
+                let depth = fgs_depth(depth, depth_rules.as_deref(), players)?;
                 let next_level = next_level.map(|l| theta_preflop::fgs::NextLevel {
                     at_depth: l.at_depth,
                     big_blind: units(l.big_blind),
@@ -348,12 +412,12 @@ pub fn schema() -> Value {
                 "properties": {
                     "model": {"const": "fgs"},
                     "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
-                    "depth": {"type": "integer", "default": 1, "minimum": 0, "maximum": 20, "description": "Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled."},
+                    "depth": {"type": "integer", "minimum": 0, "maximum": 20, "description": "Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled."},
                     "depth_3way": {"type": "integer", "default": 1, "description": "Three-way pots are followed up only while the depth is below this."},
                     "depth_rules": {
                         "type": "string",
-                        "description": "HRC's \"Auto Depth\": take the depth from depth rules and the number of players \
-                                        instead of depth. \"auto\" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, \
+                        "description": "Your own rules for the automatic depth, used instead of depth. \"auto\" (the same as giving \
+                                        neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, \
                                         otherwise 1); or give rules as \"min players,max players,depth;..\", the first \
                                         that matches counts (see the fgs_depth operation)."
                     },

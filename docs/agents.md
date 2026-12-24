@@ -259,7 +259,7 @@ All of these were run. They are shown as arguments for `theta --json call <opera
            {"path": "[F]", "seat": "SB", "actions": [..]}, ..]}
 ```
 
-Other models: `{"model": "chip_ev"}` (the default; `rake` optional), `{"model": "fgs", "payouts": [..], "depth": 2}`,
+Other models: `{"model": "chip_ev"}` (the default; `rake` optional), `{"model": "fgs", "payouts": [..]}` (depth automatic by players; `"depth": 2` fixes it),
 `{"model": "mtt_icm", "payouts": [..], "other_stacks": [..]}`; each takes `bounty`.
 `structure` turns a payout list or a built-in structure into the `equity` object.
 

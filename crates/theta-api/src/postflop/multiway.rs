@@ -89,8 +89,8 @@ fn bounty(v: Option<&Value>) -> Result<Option<Bounty>, String> {
     }
 }
 
-/// The `equity` object of the `nash` operation (theta-api), plus the postflop rake.
-fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), String> {
+/// The `equity` object of the `nash` operation (theta-api) at a table of `players`, plus the postflop rake.
+fn equity_model(v: Option<&Value>, players: usize) -> Result<(EquityModel, Option<(f64, f64)>), String> {
     let default = json!({"model": "chip_ev"});
     let v = v.filter(|v| !v.is_null()).unwrap_or(&default);
     let payouts = || -> Result<Vec<f64>, String> {
@@ -168,11 +168,19 @@ fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), 
                 }),
                 None => None,
             };
+            let depth = match num(v, "depth")? {
+                Some(d) if d < 0.0 || d.fract() != 0.0 => return Err(format!("the FGS depth must be a whole number from 0 to 20, not {d}")),
+                d => d.map(|d| d as usize),
+            };
+            let rules = match v.get("depth_rules").filter(|r| !r.is_null()) {
+                Some(r) => Some(r.as_str().ok_or("'depth_rules' must be a text (\"auto\" or \"min players,max players,depth;..\")")?),
+                None => None,
+            };
             (
                 EquityModel::Fgs {
                     payouts: payouts()?,
                     bounty: bounty(v.get("bounty"))?,
-                    depth: num(v, "depth")?.unwrap_or(1.0) as usize,
+                    depth: theta_study::equity::fgs_depth(depth, rules, players)?,
                     depth_3way: num(v, "depth_3way")?.unwrap_or(1.0) as usize,
                     next_level,
                 },
@@ -287,7 +295,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     if start.iter().any(|&s| s <= 0) {
         return Err("every seat needs chips at the start of the hand (give 'invested' for a player all-in preflop)".into());
     }
-    let (model, eq_rake) = equity_model(args.get("equity"))?;
+    let (model, eq_rake) = equity_model(args.get("equity"), start.len())?;
     let chip_ev = matches!(model, EquityModel::ChipEv { .. });
     let rake = match args.get("rake").filter(|r| !r.is_null()) {
         Some(r) => Some((num(r, "fraction")?.unwrap_or(0.0), num(r, "cap")?.unwrap_or(f64::INFINITY))),
@@ -630,16 +638,22 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
 /// The arguments a save keeps (what rebuilds the game): `save_settings` when the caller gives
 /// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys and the
 /// `device` (another machine may open the file).
+///
+/// The FGS depth is kept as the number it was solved with.
 pub fn settings_of(args: &Value) -> Value {
-    if let Some(s) = args.get("save_settings").filter(|s| s.is_object()) {
-        return s.clone();
-    }
-    let mut s = args.clone();
-    if let Some(m) = s.as_object_mut() {
-        for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
-            m.remove(k);
+    let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
+        Some(s) => s.clone(),
+        None => {
+            let mut s = args.clone();
+            if let Some(m) = s.as_object_mut() {
+                for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
+                    m.remove(k);
+                }
+            }
+            s
         }
-    }
+    };
+    theta_study::equity::name_fgs_depth(&mut s);
     s
 }
 

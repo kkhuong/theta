@@ -197,3 +197,33 @@ fn ranges_and_ignored_fields_are_normalised() {
     unseeded.as_object_mut().unwrap().remove("seed");
     assert_eq!(cache.key("nash", &mc(1)), cache.key("nash", &unseeded), "the default seed is 1");
 }
+
+/// The FGS depth is keyed by its number, so no answer solved at depth 1 stands for a request without a depth (which meant
+/// 1 until 2026-12-24), and one depth said in different ways is one question.
+#[test]
+fn the_fgs_depth_is_keyed_by_its_number() {
+    let cache = Cache { dir: "/nonexistent".into(), limit_bytes: 0, version: "1".into(), build: "a".into() };
+    let one_question = |op: &str, args: &dyn Fn(Value) -> Value, depth: u64| {
+        let key = |more: Value| {
+            let mut equity = json!({"model": "fgs", "payouts": [50, 30, 20]});
+            equity.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            cache.key(op, &args(equity))
+        };
+        let bare = key(json!({}));
+        for same in [json!({"depth": depth}), json!({"depth": null}), json!({"depth_rules": "auto"}), json!({"depth_rules": "default"}),
+                     json!({"depth_rules": "2,4,3;5,7,2;2,10,1"}), json!({"depth": 1, "depth_rules": "auto"})] {
+            assert_eq!(key(same.clone()), bare, "{op}: {same}");
+        }
+        for other in [json!({"depth": depth + 1}), json!({"depth_rules": "2,10,0"}), json!({"depth_3way": 2})] {
+            assert_ne!(key(other.clone()), bare, "{op}: {other}");
+        }
+    };
+    one_question("nash", &|e| json!({"stacks": [10, 10, 10], "equity": e}), 3);
+    one_question("nash", &|e| json!({"stacks": [10, 10, 10, 10, 10], "equity": e}), 2);
+    one_question("nash", &|e| json!({"stacks": vec![10; 8], "equity": e}), 1);
+    one_question("postflop_solve", &|e| json!({"pot": 5, "equity": e}), 3);
+    one_question("postflop_solve", &|e| json!({"pot": 5, "equity": e, "table": {"other_stacks": [10, 10, 10]}}), 2);
+    one_question("postflop_report", &|e| json!({"spot": {"pot": 5, "equity": e, "table": {"other_stacks": [10, 10, 10]}}}), 2);
+    one_question("postflop_solve_multiway", &|e| json!({"pot": 5, "equity": e, "table_stacks": vec![10; 8]}), 1);
+    assert_eq!(canonical("nash", &json!({"stacks": [10, 10], "equity": {"model": "icm", "payouts": [1]}}))["equity"], json!({"model": "icm", "payouts": [1]}));
+}

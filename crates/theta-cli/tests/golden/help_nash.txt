@@ -54,8 +54,8 @@ Options:
           With --icm: stacks at the other tables, in chips. Switches to MTT ICM
       --other-bounty <OTHER_BOUNTY>
           With --mtt-others and --pko: average bounty on the players at the other tables [default: 0]
-      --fgs <FGS>
-          With --icm: Future Game Simulation over this many future hands
+      --fgs [<DEPTH>]
+          With --icm: Future Game Simulation. Alone or "auto": the depth follows the number of players (2 to 4: 3 hands ahead, 5 to 7: 2, more: 1). Or a depth (--fgs 2), or your own rules (--fgs "2,4,3;5,7,2;2,10,1": min players, max players, depth)
       --fgs-3way <FGS_3WAY>
           With --fgs: three-way pots are followed up only while the depth is below this [default: 1]
       --fgs-next-level <FGS_NEXT_LEVEL>
