@@ -11,6 +11,10 @@
 //!   `starts`: head starts (`warm::carry`) after stack, pot and bet-size edits on rivers and turns.
 //! - `wide flop|turn FROM TO`: spots drawn over every texture, eight pairs of ranges, 0.5 to 15 pots behind, five menus (donk bets, raises),
 //!   and on about half of them one of: rake, ICM, bounties, a nodelock, bunching, 16-bit storage. The last column is the seconds an iteration took.
+//! - `review FROM TO`: the independent review's turns (another generator: any board, slices of a hand ranking, continuous stacks, random
+//!   sizes), t^2 against t^4, each with its own seconds.
+//! - `gpu [ITERATIONS]` (a build with `gpu-cubecl-cuda`, `gpu-cubecl` or `gpu`): turns under t^2 and t^4 on the GPU and on the CPU, iterations and
+//!   seconds to 0.3 and 0.1 % of the pot and the exploitability after ITERATIONS (3,000), always measured by the CPU's best response.
 //! - `three [FILTER]`: the 3-way CPU engine (the largest best-response gain, % of the pot).
 //! - `time SPOTS REPEATS TARGET`: seconds to the target (SPOTS: KIND:BOARD, `timed`) in rotated order (iterating only, checks apart), f32 and 16-bit;
 //!   `dcfr-general` / `dcfr-g4-general` are the same weights through the general kernel.
@@ -583,6 +587,100 @@ fn wide(turn: bool, from: u64, to: u64) {
     }
 }
 
+/// The reviewer's own turns, drawn another way than [`drawn`]: any four cards, each player a slice of the hands ranked by
+/// preflop strength (from a random top to a random bottom) plus random low suited combos, continuous stacks, random sizes,
+/// raises and rake, and on some a nodelock at random frequencies or 16-bit storage.
+fn review(seed: u64) -> (String, Game) {
+    let mut r = Rng(seed.wrapping_mul(0x8CB9_2BA7_2F3D_8DD7) ^ 0x5851_F42D_4C95_7F2D);
+    let mut deck: Vec<u8> = (0..52).collect();
+    let board: Vec<u8> = (0..4).map(|_| deck.swap_remove(r.below(deck.len()))).collect();
+    let text: String = board.iter().map(|&c| theta_postflop::cards::card_str(c)).collect();
+    // Hands of two cards by rank value, a pair bonus and suitedness: a rough preflop order, enough to draw ranges from.
+    let score = |c: usize| {
+        let (a, b) = theta_postflop::cards::combo_cards(c);
+        let (hi, lo) = ((a / 4).max(b / 4) as f64, (a / 4).min(b / 4) as f64);
+        if hi == lo { 14.0 + 1.6 * hi } else { hi + 0.75 * lo + if a % 4 == b % 4 { 2.5 } else { 0.0 } - 0.35 * (hi - lo).min(5.0) }
+    };
+    let mut order: Vec<usize> = (0..1326).collect();
+    order.sort_by(|&x, &y| score(y).total_cmp(&score(x)));
+    let mut range = || {
+        let (top, width) = (if r.unit() < 0.5 { 0.0 } else { 0.12 * r.unit() }, 0.05 + 0.35 * r.unit());
+        let bluffs = 0.15 * r.unit();
+        let mut x = Range(vec![0.0; 1326]);
+        for (i, &c) in order.iter().enumerate() {
+            let at = i as f64 / 1326.0;
+            let (a, b) = theta_postflop::cards::combo_cards(c);
+            if (top..top + width).contains(&at) {
+                x.0[c] = if r.unit() < 0.8 { 1.0 } else { (0.1 + 0.9 * r.unit()) as f32 };
+            } else if at > top + width && a % 4 == b % 4 && r.unit() < bluffs {
+                x.0[c] = (0.25 + 0.75 * r.unit()) as f32;
+            }
+        }
+        (format!("{:.0}-{:.0}%+{:.0}", 100.0 * top, 100.0 * (top + width), 100.0 * bluffs), x)
+    };
+    let ((ta, a), (tb, b)) = (range(), range());
+    let spr = 0.3 * 40f64.powf(r.unit());
+    let mut bets: Vec<f64> = (0..1 + r.below(3)).map(|_| (20.0 + 150.0 * r.unit()).round()).collect();
+    bets.sort_by(f64::total_cmp);
+    let raises: Vec<f64> = if r.unit() < 0.5 { vec![(40.0 + 80.0 * r.unit()).round()] } else { vec![] };
+    let cfg = TreeConfig { board, ..config("2c3c4c", 1000.0, (1000.0 * spr).round(), &bets, &raises, 1 + r.below(3) as u32) };
+    let sixteen = r.unit() < 0.2;
+    let mut g = Game::with_options(cfg, [&a, &b], BuildOptions { compressed: sixteen, isomorphic: true }).unwrap();
+    let rake = if r.unit() < 0.3 { 0.01 + 0.05 * r.unit() } else { 0.0 };
+    (g.rake_fraction, g.rake_cap) = (rake, 100.0);
+    let lock = r.unit() < 0.15;
+    if lock {
+        let (_, mut st) = g.strategy_at("r:0").unwrap();
+        let n = g.t.hands[0].len();
+        let k = st.len() / n;
+        for h in 0..n {
+            let w: Vec<f64> = (0..k).map(|_| r.unit()).collect();
+            (0..k).for_each(|i| st[i * n + h] = (w[i] / w.iter().sum::<f64>()) as f32);
+        }
+        g.lock_strategy("r:0", &st, None).unwrap();
+    }
+    (format!("{seed}:{text}\t{ta} v {tb}\t{spr:.2}\t{bets:?}/{raises:?}\trake {:.1}% 16bit {sixteen} lock {lock}", 100.0 * rake), g)
+}
+
+/// t^2 against t^4 on [`review`]'s turns, each on its own clock (the order alternates): iterations and iterating seconds to
+/// 1, 0.5, 0.3 and 0.1 % of the pot (0: not within 2,000). `THETA_AB_SKIP=S` as in [`wide`].
+fn review_run(from: u64, to: u64) {
+    println!("spot\tranges\tspr\tmenu\ttwist\tweight\t{0}\t{1}", TARGETS[..4].iter().map(|t| format!("it_{t}")).collect::<Vec<_>>().join("\t"), TARGETS[..4].iter().map(|t| format!("s_{t}")).collect::<Vec<_>>().join("\t"));
+    let skip: f64 = std::env::var("THETA_AB_SKIP").map_or(f64::MAX, |v| v.parse().unwrap());
+    for seed in from..to {
+        let (text, mut g) = review(seed);
+        let t = Instant::now();
+        (0..5).for_each(|_| g.iterate());
+        if t.elapsed().as_secs_f64() > 5.0 * skip {
+            eprintln!("left out, {:.2} s an iteration: {text}", t.elapsed().as_secs_f64() / 5.0);
+            continue;
+        }
+        let mut order = [CfrVariant::Dcfr, CfrVariant::DcfrG4];
+        if seed % 2 == 1 {
+            order.reverse();
+        }
+        for v in order {
+            let (text, mut g) = review(seed);
+            g.set_kernel_options(opts(v));
+            let (mut hit, mut at, mut done, mut secs) = ([0u32; 4], [0.0; 4], 0, 0.0);
+            while hit[3] == 0 && done < 2000 {
+                let n = gap(done);
+                let t = Instant::now();
+                (0..n).for_each(|_| g.iterate());
+                secs += t.elapsed().as_secs_f64();
+                done += n;
+                let e = pct(&g, 1000.0);
+                for i in 0..4 {
+                    if hit[i] == 0 && e <= TARGETS[i] {
+                        (hit[i], at[i]) = (done, secs);
+                    }
+                }
+            }
+            println!("{text}\t{}\t{}\t{}", v.name(), hit.map(|h| h.to_string()).join("\t"), at.map(|h| format!("{h:.5}")).join("\t"));
+        }
+    }
+}
+
 fn three(filter: &str) {
     for class in ["river", "river_growing", "river_big", "turn_mid", "flop"].into_iter().filter(|c| c.contains(filter)) {
         for a in [Algorithm::Dcfr, Algorithm::DcfrG3, Algorithm::DcfrG4] {
@@ -661,6 +759,58 @@ fn time(spots: &str, repeats: usize, target: f64) {
     }
 }
 
+/// The default turn on the GPU against the CPU (module docs).
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+fn gpu(last: u32) {
+    use theta_postflop::gpu_kernel::GpuRun;
+    if let Some(why) = GpuRun::unavailable_reason() {
+        panic!("no GPU: {why}");
+    }
+    println!("spot\tstorage\tdevice\tweight\tit_0.3\tit_0.1\ts_0.3\ts_0.1\ts_per_iteration\tpct_at_{last}\tev_oop");
+    for name in ["turn:Kh7d2c5s", "turn:QsJs7d8c", "turn:9s7s4s2s", "turn:KhKd7c7s", "menu:Kh7d2c5s"] {
+        for sixteen in [false, true] {
+            for (device, v) in [("cpu", CfrVariant::Dcfr), ("cpu", CfrVariant::DcfrG4), ("gpu", CfrVariant::Dcfr), ("gpu", CfrVariant::DcfrG4)] {
+                let mut g = build(&timed(name), [BB_DEF, BTN_OPEN], !sixteen, sixteen);
+                g.set_kernel_options(opts(v));
+                g.settle();
+                let mut run = (device == "gpu").then(|| GpuRun::start(&mut g).unwrap());
+                let (mut hit, mut at, mut done, mut secs) = ([0u32; 2], [0.0; 2], 0, 0.0);
+                while done < last {
+                    // Checks 5 apart to 300, then every 100.
+                    let n = if done < 300 { 5 } else { 100.min(last - done) };
+                    let t = Instant::now();
+                    match run.as_mut() {
+                        Some(r) => {
+                            r.iterate(n).unwrap();
+                            r.sync_strategy_sums(&mut g).unwrap();
+                        }
+                        None => (0..n).for_each(|_| g.iterate()),
+                    }
+                    secs += t.elapsed().as_secs_f64();
+                    done += n;
+                    let e = pct(&g, 1000.0);
+                    assert!(e.is_finite());
+                    for (i, target) in [0.3, 0.1].into_iter().enumerate() {
+                        if hit[i] == 0 && e <= target {
+                            (hit[i], at[i]) = (done, secs);
+                        }
+                    }
+                }
+                if let Some(r) = run {
+                    r.finish(&mut g).unwrap();
+                }
+                assert_eq!((g.iteration, Some(g.averaging())), (last, v.averaging()));
+                println!("{name}\t{}\t{device}\t{}\t{}\t{}\t{:.4}\t{:.4}\t{:.6}\t{:.6}\t{:.4}", if sixteen { "16bit" } else { "f32" }, v.name(), hit[0], hit[1], at[0], at[1], secs / done as f64, pct(&g, 1000.0), g.ev_fast()[0]);
+            }
+        }
+    }
+}
+
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+fn gpu(_: u32) {
+    panic!("this build has no GPU kernel (--features gpu-cubecl-cuda, gpu-cubecl or gpu)");
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map(String::as_str);
@@ -682,6 +832,8 @@ fn main() {
             header("spot");
             fuzz(arg(1).unwrap().parse().unwrap(), arg(2).unwrap().parse().unwrap(), flop);
         }
+        Some("gpu") => gpu(arg(1).map_or(3000, |n| n.parse().unwrap())),
+        Some("review") => review_run(arg(1).unwrap().parse().unwrap(), arg(2).unwrap().parse().unwrap()),
         Some("wide") => wide(arg(1) == Some("turn"), arg(2).unwrap().parse().unwrap(), arg(3).unwrap().parse().unwrap()),
         Some("starts") => starts(),
         Some("three") => {
@@ -692,6 +844,6 @@ fn main() {
             println!("spot\tstorage\tweight\trepeat\tplace\ttarget\titerations\tseconds\tcheck_seconds");
             time(arg(1).unwrap(), arg(2).unwrap().parse().unwrap(), arg(3).unwrap().parse().unwrap());
         }
-        _ => panic!("cases | fuzz | polar | flops | wide | starts | three | time (see the file's header)"),
+        _ => panic!("cases | fuzz | polar | flops | wide | review | starts | three | gpu | time (see the file's header)"),
     }
 }
