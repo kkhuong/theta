@@ -937,6 +937,32 @@ mod tests {
         run(&mut Broken { done: 0, says }, &mut g, &plan, true, &mut |_| {})
     }
 
+    /// `hold_from`: the same solve up to its iteration, another after it, and never on the GPU.
+    #[test]
+    #[cfg_attr(miri, ignore = "solves a river: too slow under Miri")]
+    fn hold_from_starts_at_its_iteration_and_stays_on_the_cpu() {
+        let new = |hold| {
+            let mut g = crate::gpu_multiway_check::river_growing().game(false);
+            g.hold_from = hold;
+            g
+        };
+        let (mut a, mut b) = (new(None), new(Some(9)));
+        assert!(unsupported(&a).is_none());
+        assert!(unsupported(&b).is_some_and(|w| w.contains("hold_from")));
+        let regrets = |g: &Game| match &g.root {
+            Node::Action(n) => n.regrets.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+            _ => panic!("the root decides"),
+        };
+        for _ in 0..8 {
+            a.iterate();
+            b.iterate();
+        }
+        assert!(regrets(&a) == regrets(&b), "changed before its iteration");
+        a.iterate();
+        b.iterate();
+        assert!(regrets(&a) != regrets(&b), "no effect at its iteration");
+    }
+
     #[test]
     #[cfg_attr(miri, ignore = "solves a river: too slow under Miri")]
     fn gpu3_a_failed_backend_is_an_error_not_a_solved_spot() {

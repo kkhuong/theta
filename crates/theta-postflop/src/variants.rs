@@ -1146,6 +1146,60 @@ mod tests {
         let _ = discount(CfrVariant::Dcfr.step(3));
     }
 
+    /// `set_regret_hold(Some(n))`: the same bits up to iteration n - 1, in every storage and mode, then only the discount of the
+    /// positive regrets is gone (their sum grows past the default's) and the solve still converges.
+    #[test]
+    fn regret_hold_starts_at_its_iteration() {
+        let dcfr = KernelOptions::default();
+        let last = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+        let t4 = KernelOptions { variant: CfrVariant::DcfrG4, prune: None, last_iterate: false };
+        for opts in [dcfr, t4, last] {
+            let new = |hold| {
+                let mut g = turn();
+                g.set_kernel_options(opts);
+                g.set_regret_hold(hold);
+                g
+            };
+            let (mut a, mut b) = (new(None), new(Some(9)));
+            #[cfg(any(feature = "gpu", feature = "gpu-cubecl"))]
+            {
+                let mode = |g: &Game| crate::subtree_plan::last_iterate_mode(g);
+                assert!(mode(&b).is_err_and(|w| w.contains("set_regret_hold")), "{opts:?}: the GPU would solve without it");
+                assert!(!mode(&a).is_err_and(|w| w.contains("set_regret_hold")));
+            }
+            for _ in 0..8 {
+                a.iterate();
+                b.iterate();
+            }
+            assert!(bits(&a) == bits(&b), "{opts:?}: changed before its iteration");
+            a.iterate();
+            b.iterate();
+            assert!(bits(&a) != bits(&b), "{opts:?}: no effect at its iteration");
+            for _ in 9..60 {
+                a.iterate();
+                b.iterate();
+            }
+            let sum = |g: &Game| {
+                let mut s = 0.0;
+                fn go(n: &Node, s: &mut f64) {
+                    match n {
+                        Node::Action(a) => {
+                            *s += a.regrets.iter().map(|&r| r.max(0.0) as f64).sum::<f64>();
+                            a.children.iter().for_each(|c| go(c, s));
+                        }
+                        Node::Chance(c) => c.children().iter().for_each(|c| go(c, s)),
+                        _ => {}
+                    }
+                }
+                go(&g.root, &mut s);
+                s
+            };
+            assert!(sum(&b) > sum(&a), "{opts:?}: {} against {}", sum(&b), sum(&a));
+            let (ea, eb) = (a.exploitability_fast().0, b.exploitability_fast().0);
+            assert!(eb < 2.0 * ea, "{opts:?}: {eb} against {ea}");
+        }
+    }
+
     /// The average is never read back: with t^2, t^3 and t^4 the regrets (so every iteration's strategy) are the same
     /// bits, in f32 and in 16-bit storage, and only the sums differ.
     #[test]
