@@ -1,0 +1,11 @@
+date_utc: 2026-12-24T05:49:01Z
+pod: 35gh7n7cp9qo2q
+commit: none given at launch
+patch_sha256: none in the environment
+launched_from: eb3543a96a808370392155e330447b72b4fb5fd0 (uncommitted changes)
+cpu_model: AMD EPYC 9575F 64-Core Processor
+cpu_threads: 16
+cpu_quota: max 100000
+memory_kb: 527605572
+gpu: none
+os: Ubuntu 24.04.5 LTS, kernel 6.8.0-149-generic
