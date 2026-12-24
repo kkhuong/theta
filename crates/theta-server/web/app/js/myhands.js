@@ -23,16 +23,7 @@ import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
 import { POSITIONS, spotForm, solveSpotFields } from './postflopform.js';
-import { REASONS, COSTS } from './exploit.js';
-
-/** A call explained against the fold: the call's parts in its own words (GTOpen 1.52.0's). */
-const CALL_WORDS = {
-  value: { label: 'Ahead', tip: 'Hands you beat now: the call wins against them' },
-  draw: { label: 'Catches up', tip: 'Hands ahead of you now that the call still gains against by the river' },
-  pays: { label: 'Loses', tip: 'Hands ahead of you that stay ahead: the call pays them' },
-  bloat: { label: 'Loses later', tip: 'Hands you beat now that win by the river' },
-  split: { label: 'Chops', tip: 'The same hand: the call splits the pot with it' },
-};
+import { REASONS, COSTS, partWords, baseOf, handNames } from './whymodel.js';
 
 /** Tooltips of the ODDS rows: the definitions (formulas in docs/reference/my_hands_odds.md). */
 const ODDS_TIPS = {
@@ -356,8 +347,8 @@ export function myHandsPage() {
    *  `d.why` (the bet against the check). A call against the fold (`closes`) reads in the call's own words. */
   function whyBlock(d, w) {
     const parts = w.parts || {};
-    const from = (key) => (w.who?.[key] || []).slice().sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2).map((o) => o.kind).join(', ');
-    const words = (x) => (w.closes && CALL_WORDS[x.key]) || x;
+    const from = (key) => handNames(w, key).join(', ');
+    const words = (x) => partWords(x.key, { river: d.street === 'river', closes: !!w.closes, base: baseOf(w.base) });
     const row = (x, sign) => {
       const v = parts[x.key] || 0;
       if (Math.abs(v) < 0.005) return null;

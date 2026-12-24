@@ -1,0 +1,109 @@
+// theta app: the words of a WHY split (`postflop_why`, "Insights"), without the page: tested in node
+// (crates/theta-server/tests/why_model.mjs) and read by the checker (scripts/why-hands-check).
+//
+//   REASONS, COSTS                 the parts of a gain, with the colours of the Insights view
+//   partWords(part, ctx)           { label, tip } of a part. ctx: river, closes (a call over the fold), base ('check',
+//                                  'call', 'fold' or 'bet': the action compared with)
+//   baseOf(label)                  that word for an action's label ("Check", "Call 2", "Bet 4 (33%)")
+//   lineNames(line, part)          the kinds of hand worth naming behind a line's part
+//   handNames(split, part)         the same for one hand's split ({ parts, who })
+//   classWhy(rows)                 a grid cell's combos as one split: the parts, the gain, and what the combos are
+//   classHeading(cls, columns)     that cell in words, for one or more bets
+//
+// "Worse" and "better" are the split's own test, all-in equity (docs/USAGE.md `postflop_why`): a flush draw with two
+// overcards can be the favourite against a pair, so the words never say who is ahead "now".
+
+/** What a bet gains, in the order of postflop_why's parts; colours only for this view (not actions). */
+export const REASONS = [
+  { key: 'value', label: 'Value', color: '#2f8f83', ink: '#ffffff' },
+  { key: 'bluff', label: 'Bluff', color: '#c0703f', ink: '#ffffff' },
+  { key: 'denial', label: 'Equity denial', color: '#7b68b5', ink: '#ffffff' },
+  { key: 'draw', label: 'Called by better', color: '#c9a33a', ink: '#16181b' },
+  { key: 'split', label: 'Split', color: '#5f8fb8', ink: '#ffffff' },
+];
+export const COSTS = [
+  { key: 'pays', label: 'Pays off' },
+  { key: 'raised', label: 'Raised' },
+  { key: 'lost', label: 'Lost action' },
+  { key: 'bloat', label: 'Bloat' },
+];
+
+const CALL = {
+  value: { label: 'Favourite', tip: 'Hands you have more than half the equity against: the call wins chips from them' },
+  draw: { label: 'Underdog, gains', tip: 'Hands you have at most half the equity against, and the call still wins chips from them' },
+  pays: { label: 'Underdog, loses', tip: 'Hands you have at most half the equity against: the call loses chips to them' },
+  bloat: { label: 'Favourite, loses', tip: 'Hands you have more than half the equity against, and the call still loses chips to them' },
+  split: { label: 'Chops', tip: 'The same hand: the call splits the pot with it' },
+};
+
+export function partWords(part, { river = false, closes = false, base = 'check' } = {}) {
+  if (closes && CALL[part]) return CALL[part];
+  const than = base === 'bet' ? 'smaller bet' : base;
+  switch (part) {
+    case 'value': return { label: 'Value', tip: 'Worse hands call or raise' };
+    case 'bluff': return { label: 'Bluff', tip: river ? 'Better hands fold, to the bet or to a raise back' : 'Better hands fold' };
+    case 'denial': return river
+      ? { label: 'Folds out worse', tip: `Worse hands or the same hand fold, and that beats the ${than}` }
+      : { label: 'Equity denial', tip: 'Worse hands or the same hand fold instead of seeing another card' };
+    case 'draw': return river
+      ? { label: 'Block', tip: `Better hands call or raise, and you lose less than after the ${than}` }
+      : { label: 'Called by better', tip: `Better hands call or raise, and the bet still does better than the ${than}` };
+    case 'split': return { label: 'Split', tip: 'The same hand calls or raises, and the pot is shared' };
+    case 'pays': return { label: 'Pays off', tip: 'Better hands call' };
+    case 'raised': return { label: 'Raised', tip: 'The bet gets raised' };
+    case 'lost': return { label: 'Lost action', tip: `Hands fold that bring more after the ${than}` };
+    case 'bloat': return river
+      ? { label: 'Wins less', tip: `Worse hands or the same hand call, and the ${than} does better against them` }
+      : { label: 'Bloat', tip: `Worse hands or the same hand call a bigger pot, and the ${than} does better against them` };
+    default: return { label: part, tip: '' };
+  }
+}
+
+export function baseOf(label) {
+  const l = String(label || '');
+  return /^fold/i.test(l) ? 'fold' : /^call/i.test(l) ? 'call' : /^check/i.test(l) || !l ? 'check' : 'bet';
+}
+
+// The most kinds of hand named behind a part, and the least share of the part one of them brings. A part under
+// SMALL of everything the split moves names nobody: what is left there is the solve's own noise (hands that call one
+// time in a thousand), not a reason.
+const NAMED = 2;
+const LEAST = 0.05;
+const SMALL = 0.01;
+
+function names(list, parts, part) {
+  const all = Math.abs(parts?.[part] ?? 0);
+  const moved = Object.values(parts || {}).reduce((s, x) => s + Math.abs(x || 0), 0);
+  if (!(all >= SMALL * moved)) return [];
+  return (list || []).filter((x) => Math.abs(x.amount) >= LEAST * all).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, NAMED).map((x) => x.kind);
+}
+export const lineNames = (line, part) => names(line.from?.[part], line.bet_parts, part);
+export const handNames = (split, part) => names(split.who?.[part], split.parts, part);
+
+/** The combos of a cell (rows of postflop_why's `hands`) as one: weighted parts (four gains, the split, the costs) that
+ *  add up to the gain, and every kind of hand and of bet its combos are, the most common first. */
+export function classWhy(hands) {
+  const rows = (hands || []).filter((x) => x.weight > 0);
+  const w = rows.reduce((s, x) => s + x.weight, 0);
+  if (!(w > 0)) return null;
+  const mean = (f) => rows.reduce((s, x) => s + x.weight * f(x), 0) / w;
+  const part = (k) => mean((x) => x.parts?.[k] || 0);
+  const all = (f) => {
+    const by = new Map();
+    for (const x of rows) if (f(x)) by.set(f(x), (by.get(f(x)) || 0) + x.weight);
+    return [...by].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+  };
+  const parts = Object.fromEntries(REASONS.map((q) => [q.key, part(q.key)]));
+  parts.costs = COSTS.reduce((s, q) => s + part(q.key), 0);
+  return { parts, gain: mean((x) => x.gain || 0), kinds: all((x) => x.kind), bets: all((x) => x.bet) };
+}
+
+/** "AKs, flush draw / ace high, value bet / bluff"; where the bets of the columns ([{ name, v: classWhy(...) }]) are of
+ *  different kinds, each with its name: "KQo, middle pair, b33 block bet, b100 bluff". */
+export function classHeading(cls, columns) {
+  const cols = columns.filter((c) => c.v);
+  if (!cols.length) return `${cls}, not in range here`;
+  const bets = cols.map((c) => c.v.bets.map((b) => (b === 'none' ? 'no gain' : b)).join(' / '));
+  const same = bets.every((b) => b === bets[0]);
+  return [cls, cols[0].v.kinds.join(' / ').toLowerCase(), ...(same ? [bets[0]] : cols.map((c, i) => `${c.name} ${bets[i]}`))].filter(Boolean).join(', ');
+}
