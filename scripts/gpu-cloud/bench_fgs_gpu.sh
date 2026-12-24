@@ -128,34 +128,37 @@ BIN=$CARGO_TARGET_DIR/release/examples
 
 set +e
 "$BIN/fgs_bench" tables 0 1 > "$OUT/raw/tables.txt" 2>&1; tail -2 "$OUT/raw/tables.txt"
-for rt in cuda wgpu; do
-  say "microbenchmarks on $rt"
-  THETA_CUBECL_RUNTIME=$rt timeout 400 "$BIN/fgs_gpu_bench" 2>&1 | tee "$OUT/micro_$rt.txt"
-done
+say "microbenchmarks on cuda"
+THETA_CUBECL_RUNTIME=cuda timeout 400 "$BIN/fgs_gpu_bench" thresholds 2>&1 | tee "$OUT/micro_cuda.txt"
 one() { # name, spot, depth, repeats, then VAR=value ...
   local name=$1 spot=$2 depth=$3 reps=$4; shift 4
   env FGS_BENCH_DUMP="$OUT/raw/$name.dump" "$@" timeout 300 "$BIN/fgs_bench" "$spot" "$depth" "$reps" > "$OUT/raw/$name.txt" 2>&1
   sed "s/^/$name: /" "$OUT/raw/$name.txt" | tee -a "$OUT/whole.txt"
 }
-say "whole trees"
-for s in "ft6 1 3" "ft9 1 3" "ft6 2 3" "ft9 2 1" "ft6 3 2"; do
+say "whole trees (the hands per batch a device gets: 64 per thread, as a real solve; all: every batch)"
+MIN=$((64 * $("$BIN/fgs_bench" icm 6 1 | sed 's/.*threads=\([0-9]*\).*/\1/')))
+for s in "ft6 1 3" "ft9 1 3" "ft6 2 5" "ft9 2 3" "ft6 3 3" "ft8nl 2 3" "ft6ko 2 3"; do
   set -- $s
   one "cpu_$1_$2" $1 $2 $3 THETA_FGS_DEVICE=cpu
-  one "cuda_f64_$1_$2" $1 $2 $3 THETA_FGS_DEVICE=gpu THETA_CUBECL_RUNTIME=cuda THETA_FGS_PRECISION=f64
+  one "cuda_f64_$1_$2" $1 $2 $3 THETA_FGS_DEVICE=gpu THETA_CUBECL_RUNTIME=cuda THETA_FGS_PRECISION=f64 FGS_BENCH_MIN_HANDS=$MIN
   one "vulkan_f64_$1_$2" $1 $2 $3 THETA_FGS_DEVICE=gpu THETA_CUBECL_RUNTIME=wgpu THETA_FGS_PRECISION=f64
-  one "cuda_df_$1_$2" $1 $2 $3 THETA_FGS_DEVICE=gpu THETA_CUBECL_RUNTIME=cuda THETA_FGS_PRECISION=df
-  one "vulkan_df_$1_$2" $1 $2 $3 THETA_FGS_DEVICE=gpu THETA_CUBECL_RUNTIME=wgpu THETA_FGS_PRECISION=df
+  one "vulkan_df_$1_$2" $1 $2 1 THETA_FGS_DEVICE=gpu THETA_CUBECL_RUNTIME=wgpu THETA_FGS_PRECISION=df
 done
+for mb in 128 512 1024; do
+  one "cuda_mb${mb}_ft9_2" ft9 2 2 THETA_FGS_DEVICE=gpu THETA_CUBECL_RUNTIME=cuda FGS_BENCH_MIN_HANDS=$MIN FGS_BENCH_BATCH_MB=$mb
+done
+one cuda_all_ft9_2 ft9 2 2 THETA_FGS_DEVICE=gpu THETA_CUBECL_RUNTIME=cuda
+one cuda_df_ft9_2 ft9 2 2 THETA_FGS_DEVICE=gpu THETA_CUBECL_RUNTIME=cuda THETA_FGS_PRECISION=df FGS_BENCH_MIN_HANDS=$MIN
 one cpu1_ft6_2 ft6 2 1 THETA_FGS_DEVICE=cpu THETA_THREADS=1
 say "largest gap of every end equity to the CPU's"
 for f in "$OUT"/raw/cuda_*.dump "$OUT"/raw/vulkan_*.dump; do
-  c=cpu_$(basename "$f" .dump | sed 's/^[a-z]*_[a-z0-9]*_//')
+  c=cpu_$(basename "$f" .dump | sed -E 's/^[a-z]+_[a-z0-9]+_//')
   paste -d' ' "$OUT/raw/$c.dump" "$f" | awk -v n="$(basename "$f" .dump)" '$1 != "pool" { d = $1 - $2; if (d < 0) d = -d; if (d > m) m = d; if ($1 != $2) k++; t++ } END { printf "%s: %d of %d differ in print, largest gap %.3e\n", n, k, t, m }'
 done | tee "$OUT/gaps.txt"
 gzip -f "$OUT"/raw/*.dump
-for rt in cuda wgpu; do
+for rt in wgpu cuda; do
   say "tests on $rt"
-  THETA_CUBECL_RUNTIME=$rt THETA_GPU_TEST=1 cargo test --release -p theta-preflop $SLIM --features "$FEATS" --lib -- fgs::gpu --nocapture --test-threads 1 > "$OUT/raw/tests_$rt.txt" 2>&1
+  THETA_CUBECL_RUNTIME=$rt THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-preflop $SLIM --features "$FEATS" --lib -- fgs::gpu --nocapture --test-threads 1 > "$OUT/raw/tests_$rt.txt" 2>&1
   echo "tests_${rt}_exit: $?" >> "$OUT/machine.txt"
   grep -E '^test |test result|players|panicked' "$OUT/raw/tests_$rt.txt" | tee "$OUT/tests_$rt.txt"
 done

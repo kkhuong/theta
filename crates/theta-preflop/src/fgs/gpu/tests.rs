@@ -55,9 +55,9 @@ const DF_GAP: f64 = 1e-10;
 
 /// Hands of 2 to 9 players on the device: with f64 the CPU's bits, with double-float within [`DF_GAP`].
 #[allow(dead_code)]
-fn device_matches_the_cpu(b: &mut dyn Backend, precision: Precision) {
+pub(super) fn device_matches_the_cpu(b: &mut dyn Backend, precision: Precision) {
     eprintln!("FGS kernel on {}", b.name());
-    for (n, count, iterations) in [(2, 40, 50), (3, 40, 200), (4, 33, 50), (6, 20, 50), (9, 5, 50)] {
+    for (n, count, iterations) in [(2, 40, 50), (3, 200, 200), (4, 300, 50), (6, 100, 50), (9, 12, 200)] {
         let (values, groups, shape) = cpu(n, count, iterations);
         let got = b.run(tables(Compat::Fixed).unwrap(), &Batch { shape: &shape, groups: &groups }, &rounds(iterations)).unwrap();
         assert_eq!(got.len(), n * count);
@@ -121,6 +121,7 @@ fn whole_trees_match_the_cpu() {
 /// machine without Metal.
 struct CppShim {
     dir: theta_runtime::tempdir::TempDir,
+    done: std::collections::VecDeque<Vec<f64>>,
 }
 
 impl CppShim {
@@ -140,7 +141,7 @@ impl CppShim {
             .output()
             .ok()?;
         assert!(out.status.success(), "fgs.metal as C++:\n{}", String::from_utf8_lossy(&out.stderr));
-        Some(CppShim { dir })
+        Some(CppShim { dir, done: Default::default() })
     }
 }
 
@@ -149,7 +150,7 @@ impl Backend for CppShim {
         "fgs.metal as C++".into()
     }
 
-    fn run(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<Vec<f64>, String> {
+    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String> {
         let (shape, hands) = (batch.shape, batch.hands());
         let mut w: Vec<u32> = [shape.n, shape.pairs, shape.size, hands, shape.searches, rounds.len()].map(|x| x as u32).to_vec();
         for (k, r) in rounds.iter().enumerate() {
@@ -171,7 +172,16 @@ impl Backend for CppShim {
         }
         let out = std::fs::read(&output).map_err(|e| e.to_string())?;
         let out: Vec<u32> = out.as_chunks::<4>().0.iter().map(|&b| u32::from_le_bytes(b)).collect();
-        Ok(out.as_chunks::<2>().0.iter().map(|&v| unwords(v, Precision::DoubleFloat)).collect())
+        self.done.push_back(out.as_chunks::<2>().0.iter().map(|&v| unwords(v, Precision::DoubleFloat)).collect());
+        Ok(())
+    }
+
+    fn finish(&mut self) -> Result<Vec<f64>, String> {
+        self.done.pop_front().ok_or_else(|| "nothing started".into())
+    }
+
+    fn clear(&mut self) {
+        self.done.clear();
     }
 }
 

@@ -9,10 +9,16 @@
 //! **Precision.** With f64 on the device the kernel does the CPU's operations in the CPU's order with no contraction, so
 //! its values have the CPU's bits. Without f64 it works in double-float (pairs of f32, about 48 bits).
 
+// A build without a kernel decides (always the CPU) and packs nothing.
+#![cfg_attr(not(any(test, feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos"))), allow(dead_code))]
+
 use super::*;
+use theta_runtime::device::{Class, Context, Decision, Refusals, RunDevice};
 
 #[cfg(feature = "gpu-cubecl")]
 pub mod cubecl_backend;
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub mod metal;
 
 /// Hands side by side in the end equities' layout.
 pub const LANES: u32 = 32;
@@ -207,8 +213,19 @@ const TABLE_LEN: usize = TAB_TRIPLE as usize + 14 * (N * (N + 1) * (N + 2) / 6);
 /// A device that runs [`Batch`]es: it only moves the arrays and runs the kernel.
 pub(super) trait Backend: Send {
     fn name(&self) -> String;
-    /// Every player's value of every hand, `[hand * n + player]`.
-    fn run(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<Vec<f64>, String>;
+    /// Uploads a batch and queues its work, without waiting for it where the device can (the next batch is then uploaded
+    /// while this one is solved).
+    fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String>;
+    /// Every player's value of every hand of the oldest batch started, `[hand * n + player]`.
+    fn finish(&mut self) -> Result<Vec<f64>, String>;
+    /// Forgets the batches started (after a failure).
+    fn clear(&mut self);
+
+    #[cfg(any(test, feature = "gpu-cubecl"))]
+    fn run(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<Vec<f64>, String> {
+        self.start(tables, batch, rounds)?;
+        self.finish()
+    }
 }
 
 /// The process's device for FGS: kept, so that its tables and compiled kernels serve every later solve.
@@ -216,46 +233,183 @@ fn backend() -> Result<std::sync::MutexGuard<'static, Option<Box<dyn Backend>>>,
     static DEVICE: Mutex<Option<Box<dyn Backend>>> = Mutex::new(None);
     let mut d = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
     if d.is_none() {
-        #[cfg(feature = "gpu-cubecl")]
-        {
-            *d = Some(Box::new(cubecl_backend::CubeclBackend::best()?));
-        }
-        #[cfg(not(feature = "gpu-cubecl"))]
-        return Err("this build has no FGS kernel".into());
+        *d = Some(new_backend()?);
     }
     Ok(d)
 }
 
-/// What the device did in the calculations made under [`with`].
+/// Native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else CubeCL (CUDA, Vulkan, DX12).
+#[allow(unreachable_code)]
+fn new_backend() -> Result<Box<dyn Backend>, String> {
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    if !cfg!(feature = "gpu-cubecl") || std::env::var("THETA_GPU_KERNEL").map_or(true, |k| !k.eq_ignore_ascii_case("cubecl")) {
+        return Ok(Box::new(metal::MetalBackend::new()?));
+    }
+    #[cfg(feature = "gpu-cubecl")]
+    return Ok(Box::new(cubecl_backend::CubeclBackend::best()?));
+    Err("this build has no FGS kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into())
+}
+
+/// Why this build or mode cannot run FGS on the GPU at all.
+pub fn refusal(compat: Compat) -> Option<String> {
+    if compat.is_hrc() {
+        return Some("HRC's compatibility mode stays on the CPU (it promises HRC's own bits and order of work)".into());
+    }
+    if mode() == FgsMode::Classic {
+        return Some("THETA_FGS=classic values one hand at a time: no batches for a GPU".into());
+    }
+    (!built()).then(|| "this build has no FGS GPU kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into())
+}
+
+/// Whether this build has a kernel.
+fn built() -> bool {
+    cfg!(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos")))
+}
+
+/// Whether this build and machine have a device for the kernel.
+pub fn ready() -> Result<(), String> {
+    backend().map(|_| ())
+}
+
+/// The class of a calculation, for the tuned device table: `preflop.fgs/<players>/preflop/small/icm/none/f32+depth=<1|2|3>`.
+/// The depth says how much work there is (each one has 15 to 60 times the hands of the one before), so the size is always
+/// `small`; depths past 3 count as 3. Bounties and blind levels change the numbers, not the work: the same class.
+pub fn class(players: usize, depth: usize) -> Class {
+    Class::preflop("preflop.fgs", players.min(255) as u8, 0, "icm").with_extra(&format!("depth={}", depth.min(3)))
+}
+
+/// The device of the FGS valuation of a hand of `players` to `depth`: the shared decision with this kernel's refusals.
+/// `requested` as [`theta_runtime::device::requested`] gives it; `auto` takes the tuning file's measured pick, the CPU
+/// without one.
+pub fn decide(requested: &str, players: usize, depth: usize, compat: Compat) -> Result<Decision, String> {
+    let class = class(players, depth);
+    let warnings = !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
+    let asked = requested != "cpu";
+    // The device is looked for only when it matters: starting one takes time.
+    let tuned = || theta_runtime::tuning::tuned(&class).is_some_and(|(c, _)| c.uses_gpu());
+    let why = refusal(compat).or_else(|| if asked && (requested != "auto" || tuned()) { ready().err() } else { None });
+    let cx = Context {
+        gpu_worth_telling: warnings && asked && requested != "auto" && ready().is_ok(),
+        gpu_built: built(),
+        warn_on_refusal: !compat.is_hrc(),
+        ..Context::default()
+    };
+    let split = "FGS has no CPU+GPU split (device gpu already works out the end states on the CPU)";
+    theta_runtime::device::decide(requested, &class, &Refusals { gpu: why, split: Some(split.into()) }, &cx)
+}
+
+/// What the device did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stats {
     /// Future hands solved on the device, and in how many batches.
     pub hands: u64,
     pub batches: u64,
+    /// Hands of batches too small for the device ([`Run::min_hands`]), left to the CPU.
+    pub small: u64,
     /// Seconds the device's calls took (uploads and reading back included).
     pub seconds: f64,
     /// Seconds of the breadth-first valuation spent on batches for the device (the CPU's end states side by side).
     pub wall: f64,
+    /// The device that ran them.
+    pub device: Option<String>,
     /// The first failure: the CPU valued every hand after it.
     pub failed: Option<String>,
 }
 
-/// The device's part of some calculations.
+/// The device decision of some calculations and what came of it.
 #[derive(Debug, Default)]
 pub struct Run {
+    decision: Option<RunDevice>,
+    on_device: bool,
+    /// `gpu_only`: a failure is an error.
+    strict: bool,
     /// Hands of one number of players a batch needs to go to the device.
     pub min_hands: usize,
+    /// Bytes of end equities per batch: the device is busier with more hands at once.
+    pub batch_bytes: usize,
     stats: Mutex<Stats>,
 }
 
+/// Hands per CPU thread a batch needs before the device is the faster one (results/fgs_gpu_2026-12-24): a round costs a
+/// device the same time for a few hands as for hundreds.
+pub const MIN_HANDS_PER_THREAD: usize = 64;
+
 impl Run {
+    /// The device for every batch of at least `min_hands` hands.
     pub fn new(min_hands: usize) -> Run {
-        Run { min_hands, stats: Mutex::default() }
+        Run { on_device: true, min_hands, batch_bytes: BATCH_BYTES, ..Run::default() }
+    }
+
+    /// As decided; `shown`: the answer says so ([`Self::block`]).
+    pub fn of(d: &Decision, shown: bool) -> Run {
+        let threads = crate::resources::threads_for(crate::tuning::Workload::Fgs);
+        Run {
+            decision: shown.then(|| RunDevice::of(d)),
+            on_device: d.choice.uses_gpu(),
+            strict: d.strict,
+            min_hands: MIN_HANDS_PER_THREAD * threads,
+            batch_bytes: BATCH_BYTES,
+            stats: Mutex::default(),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Stats> {
+        self.stats.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn stats(&self) -> Stats {
-        self.stats.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.lock().clone()
     }
+
+    /// The error of a calculation that may not leave its device.
+    pub(super) fn strict_failure(&self) -> Option<String> {
+        let why = self.strict.then(|| self.lock().failed.clone()).flatten()?;
+        Some(format!("{}gpu_only: FGS on the GPU failed: {why}", theta_runtime::device::DEVICE_REFUSED))
+    }
+
+    /// The answer's `run.fgs`: the decision and what the device did, a failure included (the CPU valued the rest).
+    pub fn block(&self) -> Option<serde_json::Value> {
+        let mut run = self.decision.clone()?;
+        let s = self.stats();
+        if let Some(why) = &s.failed {
+            run.gpu_failure = Some(serde_json::json!({"device": "gpu", "error": why}));
+        }
+        if self.on_device && s.hands == 0 {
+            run.device = "cpu".into();
+            if s.failed.is_none() {
+                run.device_note.get_or_insert_with(|| {
+                    format!("solved on the CPU: no batch of future hands reached the {} the GPU needs to pay", self.min_hands)
+                });
+            }
+        }
+        run.gpu_kernel = s.device.clone();
+        let mut v = run.to_json();
+        if self.on_device {
+            v["gpu_hands"] = s.hands.into();
+            v["cpu_small_batch_hands"] = s.small.into();
+        }
+        Some(v)
+    }
+}
+
+thread_local! {
+    static CURRENT: std::cell::RefCell<Option<std::sync::Arc<Run>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The calculators `f` makes on this thread go by `run`.
+pub fn with<T>(run: &std::sync::Arc<Run>, f: impl FnOnce() -> T) -> T {
+    struct Back(Option<std::sync::Arc<Run>>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            CURRENT.with(|c| *c.borrow_mut() = self.0.take());
+        }
+    }
+    let _back = Back(CURRENT.with(|c| c.replace(Some(run.clone()))));
+    f()
+}
+
+pub(super) fn current() -> Option<std::sync::Arc<Run>> {
+    CURRENT.with(|c| c.borrow().clone())
 }
 
 /// The threshold step alone, for measurements: `hands` future hands of `n` players (ICM after them), solved with 50
@@ -308,27 +462,7 @@ pub fn threshold_probe(n: usize, hands: usize, precision: Precision) -> Result<(
     Ok((cpu * hands as f64, seconds, gap))
 }
 
-thread_local! {
-    static CURRENT: std::cell::RefCell<Option<std::sync::Arc<Run>>> = const { std::cell::RefCell::new(None) };
-}
-
-/// The calculators `f` makes on this thread solve their batches on the device, counted in `run`.
-pub fn with<T>(run: &std::sync::Arc<Run>, f: impl FnOnce() -> T) -> T {
-    struct Back(Option<std::sync::Arc<Run>>);
-    impl Drop for Back {
-        fn drop(&mut self) {
-            CURRENT.with(|c| *c.borrow_mut() = self.0.take());
-        }
-    }
-    let _back = Back(CURRENT.with(|c| c.replace(Some(run.clone()))));
-    f()
-}
-
-pub(super) fn current() -> Option<std::sync::Arc<Run>> {
-    CURRENT.with(|c| c.borrow().clone())
-}
-
-/// Bytes of end equities per batch.
+/// [`Run::batch_bytes`] of a real solve. The host holds up to three batches: one being filled, one waiting, one uploading.
 const BATCH_BYTES: usize = 256 << 20;
 
 impl Calculator {
@@ -341,14 +475,23 @@ impl Calculator {
         for item in items {
             by_players.entry(item.stacks.len()).or_default().push(item);
         }
-        by_players.retain(|_, v| v.len() >= run.min_hands.max(1));
-        if by_players.is_empty() || run.stats().failed.is_some() {
+        if !run.on_device || run.lock().failed.is_some() {
+            return;
+        }
+        by_players.retain(|_, v| {
+            let enough = v.len() >= run.min_hands.max(1);
+            if !enough {
+                run.lock().small += v.len() as u64;
+            }
+            enough
+        });
+        if by_players.is_empty() {
             return;
         }
         let rounds = rounds(Self::iterations(depth));
         let shapes: Vec<(Shape, Vec<&Item>)> = by_players.into_iter().map(|(n, v)| (Shape::new(n), v)).collect();
         let fail = |why: String| {
-            run.stats.lock().unwrap_or_else(|e| e.into_inner()).failed.get_or_insert(why);
+            run.lock().failed.get_or_insert(why);
         };
         let table = match tables(self.template.compat) {
             Ok(t) => t,
@@ -365,33 +508,52 @@ impl Calculator {
                     Ok(d) => d,
                     Err(e) => return fail(e),
                 };
-                for (shape, items, groups) in receive {
-                    let t = std::time::Instant::now();
-                    let out = device.as_mut().expect("made above").run(table, &Batch { shape, groups: &groups }, rounds);
-                    let seconds = t.elapsed().as_secs_f64();
-                    let stored = out.and_then(|out| {
-                        if out.len() != items.len() * shape.n {
-                            return Err(format!("the FGS kernel gave {} values for {} hands", out.len(), items.len()));
-                        }
-                        let values: Vec<Vec<f64>> = out.chunks(shape.n).map(|v| Self::checked(v.to_vec())).collect::<Result<_, _>>()?;
-                        let mut cache = self.cache[depth].lock().unwrap();
-                        for (item, v) in items.iter().zip(values) {
-                            cache.insert(Self::cache_key(&item.stacks, item.skip_sb, item.bounty.as_ref()), v);
-                        }
-                        Ok(())
-                    });
-                    if let Err(e) = stored {
-                        return fail(e);
+                let device = device.as_mut().expect("made above");
+                let store = |out: Vec<f64>, n: usize, items: &[&Item]| -> Result<(), String> {
+                    if out.len() != items.len() * n {
+                        return Err(format!("the FGS kernel gave {} values for {} hands", out.len(), items.len()));
                     }
-                    let mut s = run.stats.lock().unwrap_or_else(|e| e.into_inner());
+                    let values: Vec<Vec<f64>> = out.chunks(n).map(|v| Self::checked(v.to_vec())).collect::<Result<_, _>>()?;
+                    let mut cache = self.cache[depth].lock().unwrap();
+                    for (item, v) in items.iter().zip(values) {
+                        cache.insert(Self::cache_key(&item.stacks, item.skip_sb, item.bounty.as_ref()), v);
+                    }
+                    let mut s = run.lock();
                     s.hands += items.len() as u64;
                     s.batches += 1;
-                    s.seconds += seconds;
+                    Ok(())
+                };
+                run.lock().device.get_or_insert_with(|| device.name());
+                // Up to two batches on the device.
+                let mut started: std::collections::VecDeque<(usize, &[&Item])> = std::collections::VecDeque::new();
+                let go = || -> Result<(), String> {
+                    let mut left = receive.into_iter();
+                    loop {
+                        let next = left.next();
+                        let last = next.is_none();
+                        let t = std::time::Instant::now();
+                        if let Some((shape, items, groups)) = next {
+                            device.start(table, &Batch { shape, groups: &groups }, rounds)?;
+                            started.push_back((shape.n, items));
+                        }
+                        while started.len() > usize::from(!last) {
+                            let (n, items) = started.pop_front().expect("not empty");
+                            store(device.finish()?, n, items)?;
+                        }
+                        run.lock().seconds += t.elapsed().as_secs_f64();
+                        if last {
+                            return Ok(());
+                        }
+                    }
+                };
+                if let Err(e) = go() {
+                    device.clear();
+                    fail(e);
                 }
             });
             for (shape, items) in &shapes {
                 let lanes = LANES as usize;
-                let size = (BATCH_BYTES / (shape.size * 8 * lanes)).max(1) * lanes;
+                let size = (run.batch_bytes / (shape.size * 8 * lanes)).max(1) * lanes;
                 for batch in items.chunks(size) {
                     let packs: Vec<&[&Item]> = batch.chunks(lanes).collect();
                     let groups = parallel_map(&packs, threads, |pack| {
@@ -416,7 +578,7 @@ impl Calculator {
             }
             drop(send);
         });
-        run.stats.lock().unwrap_or_else(|e| e.into_inner()).wall += start.elapsed().as_secs_f64();
+        run.lock().wall += start.elapsed().as_secs_f64();
     }
 }
 

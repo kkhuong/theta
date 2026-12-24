@@ -17,6 +17,7 @@ use serde::Deserialize;
 mod branch;
 mod caps;
 pub(crate) mod fgsdepth;
+mod fgsdevice;
 pub(crate) mod files;
 pub(crate) mod handconfig;
 pub(crate) mod preview;
@@ -451,7 +452,8 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         })
     };
     let bunching = a.bunching.map_or_else(|| theta_preflop::bunching::Bunching::default_for(setup.compat), BunchingArg::engine);
-    let solver = Solver::with_rules(setup, model, a.max_active.unwrap_or(3), algorithm, &rules, check);
+    let fgs = fgsdevice::FgsDevice::choose(&model, &setup, a.device.as_deref(), theta_preflop::nash_gpu::refusal(setup.compat))?;
+    let solver = fgs.build(|| Solver::with_rules(setup, model, a.max_active.unwrap_or(3), algorithm, &rules, check));
     rules_error(script.as_deref())?;
     let mut solver = solver?;
     solver.set_bunching(bunching)?;
@@ -583,6 +585,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     if let Some(run) = run_block(solver) {
         value["run"] = run;
     }
+    fgsdevice::describe(solver.valuation.fgs_device(), &mut value);
     detail.describe(&solver.setup, &mut value);
     theta_study::models::preflop::describe(solver, &|v: &mut [f64]| detail.convert(v), &mut value);
     if a.full {

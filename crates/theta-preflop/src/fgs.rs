@@ -1561,6 +1561,9 @@ impl Calculator {
             // (up to 20) can take long.
             return Err(self.stopped.to_string());
         }
+        if let Some(why) = self.gpu.as_ref().and_then(|g| g.strict_failure()) {
+            return Err(why);
+        }
         // A tree that is being built values its end nodes here, and can be given up.
         crate::interrupt::check()?;
 
@@ -1580,6 +1583,11 @@ impl Calculator {
         let values = Self::checked((0..n).map(|p| solver.value(p, 0)).collect())?;
         self.cache[depth].lock().unwrap().insert(key, values.clone());
         Ok(values)
+    }
+
+    /// The device decision this calculator was made under and what came of it, for the answer ([`gpu::Run::block`]).
+    pub fn device_block(&self) -> Option<serde_json::Value> {
+        self.gpu.as_ref()?.block()
     }
 
     /// Rounds of the threshold solver for a hand at `depth`.

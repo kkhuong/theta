@@ -156,7 +156,11 @@ fn main() {
                 } else {
                     // THETA_FGS_DEVICE=gpu (a build with a kernel): the batches of at least FGS_BENCH_MIN_HANDS hands on the device.
                     let min = std::env::var("FGS_BENCH_MIN_HANDS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
-                    let run = std::sync::Arc::new(theta_preflop::fgs::gpu::Run::new(min));
+                    let mut run = theta_preflop::fgs::gpu::Run::new(min);
+                    if let Some(mb) = std::env::var("FGS_BENCH_BATCH_MB").ok().and_then(|v| v.parse::<usize>().ok()) {
+                        run.batch_bytes = mb << 20;
+                    }
+                    let run = std::sync::Arc::new(run);
                     let build = || Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay).unwrap();
                     if std::env::var("THETA_FGS_DEVICE").as_deref() == Ok("gpu") {
                         let s = theta_preflop::fgs::gpu::with(&run, build);

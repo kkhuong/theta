@@ -27,7 +27,7 @@ fn mul1<F: Float>(a: F, b: F) -> F {
     fma(a, b, F::new(0.0f32))
 }
 
-/// Mode 2: `x` through an integer the compiler cannot see through (`z` is 0, known only at run time). WGSL has no way to
+/// In mode 2, `x` through an integer the compiler cannot see through (`z` is 0, known only at run time). WGSL has no way to
 /// ask for exact arithmetic, and drivers turn `(a + b) - a` into `b`, which would lose every low part.
 #[cube]
 fn fixed<F: Float>(x: F, z: u32, #[comptime] mode: u32) -> F {
@@ -367,11 +367,15 @@ fn moved(ix: &[u32], thr: &[u32], at: At, kind: u32, i: u32, jj: u32, kk: u32) -
 
 /// First pass of a round: the last round's answers go into the running averages and the thresholds.
 #[cube(launch)]
-fn settle(thr: &mut [u32], avg: &mut [f32], answer: &[u32], elements: u32, step: f32, keep: f32) {
+fn settle(thr: &mut [u32], avg: &mut [f32], answer: &[u32], elements: u32, step: f32, keep: f32, z: u32) {
     let pos = ABSOLUTE_POS;
     if (pos as u32) < elements {
         let was = thr[pos];
-        let a = fma(f32::cast_from(answer[pos]), step, 0.0f32) + fma(avg[pos], keep, 0.0f32);
+        // Each product rounded on its own, in every mode: a driver that fuses one into the sum moves the average by a last
+        // bit, and an average at a half then rounds to another threshold (NVIDIA's Vulkan driver, 2026-12-24).
+        let new = fixed::<f32>(fma(f32::cast_from(answer[pos]), step, 0.0f32), z, 2u32);
+        let old = fixed::<f32>(fma(avg[pos], keep, 0.0f32), z, 2u32);
+        let a = fixed::<f32>(new + old, z, 2u32);
         avg[pos] = a;
         let floor = f32::floor(a);
         let mut next = u32::cast_from(floor);
@@ -521,6 +525,8 @@ pub struct CubeclBackend {
     info: DeviceInfo,
     precision: Precision,
     tab: Option<(crate::betting::Compat, CubeBuf)>,
+    /// The results of the batches started, and how many numbers each has.
+    started: std::collections::VecDeque<(CubeBuf, usize)>,
 }
 
 /// Why the device cannot run a precision (None: it can).
@@ -538,7 +544,7 @@ impl CubeclBackend {
         if let Some(why) = refusal(&client, precision) {
             return Err(why);
         }
-        Ok(CubeclBackend { client, info, precision, tab: None })
+        Ok(CubeclBackend { client, info, precision, tab: None, started: Default::default() })
     }
 
     /// The device and the number format.
@@ -567,8 +573,8 @@ impl super::Backend for CubeclBackend {
         self.label()
     }
 
-    fn run(&mut self, tables: &super::Tables, batch: &Batch, rounds: &[super::Round]) -> Result<Vec<f64>, String> {
-        no_panic(|| {
+    fn start(&mut self, tables: &super::Tables, batch: &Batch, rounds: &[super::Round]) -> Result<(), String> {
+        let started = no_panic(|| {
             if self.tab.as_ref().is_none_or(|t| t.0 != tables.compat) {
                 self.tab = Some((tables.compat, self.numbers(super::TABLE_LEN, |i| super::table_number(tables, i))));
             }
@@ -576,13 +582,26 @@ impl super::Backend for CubeclBackend {
                 Precision::F64 => self.launch::<f64>(batch, rounds),
                 Precision::DoubleFloat => self.launch::<f32>(batch, rounds),
             }
-        })
+        })?;
+        self.started.push_back(started);
+        Ok(())
+    }
+
+    fn finish(&mut self) -> Result<Vec<f64>, String> {
+        let (out, numbers) = self.started.pop_front().ok_or("no FGS batch was started")?;
+        let words = no_panic(|| out.read_u32(&self.client, numbers * 2))?;
+        Ok(words.as_chunks::<2>().0.iter().map(|&w| super::unwords(w, self.precision)).collect())
+    }
+
+    fn clear(&mut self) {
+        self.started.clear();
     }
 
 }
 
 impl CubeclBackend {
-    fn launch<F: Float + CubeElement>(&self, batch: &Batch, rounds: &[super::Round]) -> Result<Vec<f64>, String> {
+    /// Uploads the batch and queues its rounds: the buffer its values will be in, and how many.
+    fn launch<F: Float + CubeElement>(&self, batch: &Batch, rounds: &[super::Round]) -> Result<(CubeBuf, usize), String> {
         let c = &self.client;
         let mode = self.mode();
         // Buffers of f64 count in eight-byte elements.
@@ -615,7 +634,7 @@ impl CubeclBackend {
                 c, grid(elements), cube, ix.arg(), num(tab), num(&eq), thr.arg(), list.arg(), counts.arg(), answer.arg(), n, pairs,
                 size, hands as u32, searches, r.windows, first, 0u32, mode,
             );
-            settle::launch(c, grid(elements), cube, thr.arg(), avg.arg(), answer.arg(), elements as u32, r.step, r.keep);
+            settle::launch(c, grid(elements), cube, thr.arg(), avg.arg(), answer.arg(), elements as u32, r.step, r.keep, 0u32);
         }
         let out = CubeBuf::from_words(c, hands * shape.n * 2, |_| f32::NAN.to_bits());
         values::launch::<F>(
@@ -623,8 +642,9 @@ impl CubeclBackend {
             ix.arg(), num(tab), num(&eq), thr.arg(), num(&out),
             shape.n as u32, shape.pairs as u32, shape.size as u32, hands as u32, 0u32, mode,
         );
-        let words = out.read_u32(c, hands * shape.n * 2)?;
-        Ok(words.as_chunks::<2>().0.iter().map(|&w| super::unwords(w, self.precision)).collect())
+        // Off to the device now, not when the results are read.
+        c.flush().map_err(|e| format!("CubeCL: {e:?}"))?;
+        Ok((out, hands * shape.n))
     }
 }
 

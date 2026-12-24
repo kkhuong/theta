@@ -1,5 +1,5 @@
 //! The `preflop.mc` classes of the calibration (GPU everywhere plan item 9): the Monte Carlo engine's deals on the GPU
-//! (theta-preflop `mc_gpu`; results/preflop_mc_gpu_2026-12-23). `preflop.fgs/*` stays the CPU (no kernel).
+//! (theta-preflop `mc_gpu`; results/preflop_mc_gpu_2026-12-23).
 //!
 //! **What is timed**: the same hand sampled for [`DEALS`] deals on the CPU (the Monte Carlo workload's threads) and on the
 //! GPU, interleaved, a warm-up first (the kernel's compile, the plan's upload), medians of at least 3.
