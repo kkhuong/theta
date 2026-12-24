@@ -151,3 +151,24 @@ fn a_multiway_solve_does_not_depend_on_the_variable() {
     let strict = answer(&dir, Some("gpu_only"), name, &fresh);
     assert_eq!(strict["cached"], json!(false), "it solves: {strict}");
 }
+
+/// A flop report asked for on another device in the same process is not the report in memory: `run_device` and each row say
+/// where the flops were solved. `auto` is the question without a device.
+#[test]
+fn a_report_in_memory_is_of_the_same_device() {
+    let ask = |device: Option<&str>| {
+        let mut a = json!({"flops": ["Ks7d2c"], "cache": false, "spot": {"pot": 10, "stack": 10, "oop_range": "AA,77,QJs",
+            "ip_range": "KK,22,JTs", "bets": {"flop": {"bet": "a"}, "turn": {"bet": "a"}, "river": {"bet": "a"}}, "cap": 1,
+            "max_iterations": 10}});
+        if let Some(d) = device {
+            a["device"] = json!(d);
+        }
+        let r = theta_api::call("postflop_report", &a).unwrap().json;
+        (r["cached"] == json!(true), r["run_device"]["requested"].clone())
+    };
+    assert_eq!(ask(None), (false, json!("auto")));
+    assert_eq!(ask(Some("auto")), (true, json!("auto")));
+    assert_eq!(ask(Some("cpu")), (false, json!("cpu")));
+    assert_eq!(ask(Some("gpu")), (false, json!("gpu")));
+    assert_eq!(ask(Some("cpu")), (true, json!("cpu")));
+}
