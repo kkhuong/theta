@@ -103,7 +103,8 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
   - `dcfr` (default): alpha 1.5, negative regrets x 0.5, gamma 2.
   - `dcfr-g3`, `dcfr-g4` (`results/averaging_weight_fast_2026-12-24`): `dcfr` with gamma 3 or 4, in the
     same loop. `CfrVariant::automatic` is what `postflop_solve` runs when the call names none: `dcfr-g4` for a start on
-    the turn, else `dcfr`. A `Game` built directly (Play, the leaf-net data, theta-check) runs `dcfr` unless told. `Game::averaging` is the exponent the strategy sums were built with (also in a save): sums never go on
+    the turn, or on a flop with one pot or more behind (effective stack / pot at the root,
+    `results/averaging_flop_check_2026-12-24`), else `dcfr`. A `Game` built directly (Play, the leaf-net data, theta-check) runs `dcfr` unless told. `Game::averaging` is the exponent the strategy sums were built with (also in a save): sums never go on
     under another one, the averages start again instead (`averaging.rs`).
   - `dcfr-pf`: postflop-solver's schedule (gamma 3, the strategy sum restarted at its iterations 1, 4, 16, 64, ...):
     8-12 % fewer iterations to 0.3 % pot on the river, turn and rainbow flop, but slower below ~0.1 % (turn to

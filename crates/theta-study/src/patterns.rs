@@ -918,8 +918,13 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         }
         let _ = crate::spots::close(&json!({"handle": handle}));
         normalise(&mut pts, *weight);
-        flops_out.push(json!({"flop": flop, "weight": weight, "cards": pts.len(), "skipped": skipped, "skip_reason": why,
-                              "exploitability_pct": r4(solved["exploitability_pct"].as_f64().unwrap_or(f64::NAN)), "device": solved["run"]["device"]}));
+        let mut row = json!({"flop": flop, "weight": weight, "cards": pts.len(), "skipped": skipped, "skip_reason": why,
+                              "exploitability_pct": r4(solved["exploitability_pct"].as_f64().unwrap_or(f64::NAN)), "device": solved["run"]["device"]});
+        // The averaging weight the flop ran, as in postflop_report's rows.
+        if let Some(v) = solved["run"].get("cfr_variant") {
+            row["cfr_variant"] = v.clone();
+        }
+        flops_out.push(row);
         all.extend(pts);
     }
     if all.is_empty() && !cancelled {

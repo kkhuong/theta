@@ -429,6 +429,24 @@ impl Decision {
 }
 
 impl Index {
+    /// The averaging weight's exponent the file's averages were built with (`solver::averaging`; a file does not name the
+    /// default's, 2). None: the file holds no averages (nothing solved yet, or a last iterate: low memory, the compact storage).
+    pub fn averaging<R: Read + Seek>(&mut self, r: &mut R) -> Result<Option<u8>, String> {
+        if self.meta["iteration"].as_u64().unwrap_or(0) == 0 {
+            return Ok(None);
+        }
+        if let Some(g) = self.meta["averaging"].as_u64() {
+            return Ok(Some(g as u8));
+        }
+        // A last iterate says so in every record; one record that does not is enough (a nodelocked one can hold zeros only).
+        for i in 0..self.paths.len().min(64) {
+            if !self.decision(r, i)?.last_iterate() {
+                return Ok(Some(crate::solver::averaging::DEFAULT));
+            }
+        }
+        Ok(None)
+    }
+
     pub fn read<R: Read + Seek>(r: &mut R) -> Result<Index, String> {
         let io = |e: std::io::Error| format!("the file ends early: {e}");
         let mut header = [0u8; HEADER];

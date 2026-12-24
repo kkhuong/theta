@@ -26,6 +26,8 @@ pub mod exploit;
 pub mod ladder;
 pub mod icm;
 pub mod storage;
+mod weight;
+use weight::kernel_options;
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod caps;
 mod lock;
@@ -660,7 +662,7 @@ struct SolveArgs {
     /// Device both: the GPU's share of each iteration's work, in (0, 1); absent: measured in the solve.
     #[serde(default)]
     gpu_share: Option<f32>,
-    /// theta's kernel: the CFR variant (theta-postflop `kernel::CfrVariant`; default "dcfr").
+    /// theta's kernel: the CFR variant (theta-postflop `kernel::CfrVariant`; default "auto", `weight::automatic`).
     #[serde(default)]
     cfr_variant: Option<String>,
     /// theta's kernel: regret-based pruning (default false).
@@ -697,30 +699,6 @@ use theta_postflop::tree::build_compact_with as tp_build_compact_with;
 use theta_postflop::tree::CompactLevers;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
-
-/// `cfr_variant` / `prune` of a solve (CPU kernel only); `compact`: the solve is in the compact storage.
-fn kernel_options(a: &SolveArgs, compact: bool) -> Result<theta_postflop::kernel::KernelOptions, String> {
-    use theta_postflop::kernel::CfrVariant;
-    let low = a.low_memory.unwrap_or(false) || compact;
-    let variant = match a.cfr_variant.as_deref().filter(|v| *v != "auto") {
-        Some(v) => CfrVariant::parse(v)?,
-        // Low memory: DCFR+ has the best last iterate (results/experiments_2026-12-14.md, E3).
-        None if low => CfrVariant::DcfrPlus,
-        None if a.algorithm.as_deref().is_none_or(|x| x == "theta") => CfrVariant::automatic(crate::mode::board_cards(&a.board)),
-        None => Default::default(),
-    };
-    if variant == CfrVariant::IregPrmPlus {
-        return Err("cfr_variant ireg-prm+ is not offered: it does not converge on turns (results/experiments_2026-12-14.md, E2); iro-prm+ is the scale-invariant variant".into());
-    }
-    if low && !variant.clips_regrets() {
-        return Err(format!("low_memory (and storage compact) needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory; pcfr+, sapcfr+, ...), not {}", variant.name()));
-    }
-    Ok(theta_postflop::kernel::KernelOptions {
-        variant,
-        prune: a.prune.unwrap_or(false).then(Default::default),
-        last_iterate: low || variant.last_iterate_only(),
-    })
-}
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
 /// spot the flop has been dealt, so every `type` rakes every pot.
@@ -830,7 +808,7 @@ pub fn solve_schema() -> Value {
             "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact", "compact_avg"], "default": "auto",
                         "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; the sums rounded stochastically, reproducibly, THETA_STOCHASTIC_ROUNDING=0 for round-to-nearest; not with low_memory; node locks need f32). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17). compact_avg (a prototype, never chosen by auto; CPU only): compact without the levers plus strategy sums (u16 beside each 8-bit river row, f32 before the river) and dcfr+'s average instead of the last iterate (results/storage_compare_2026-12-20)."},
             "cfr_variant": {"type": "string", "enum": ["auto", "dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "auto",
-                            "description": "With algorithm theta (CPU): the CFR variant. auto: dcfr-g4 for a solve that starts on the turn, dcfr for one that starts on the flop or the river (dcfr+ with low_memory or storage compact). run.cfr_variant names what ran when you set this or when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24); dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
+                            "description": "With algorithm theta (CPU): the CFR variant. auto: dcfr-g4 for a solve that starts on the turn, or on a flop with at least one pot behind (stack >= pot); dcfr for a flop with less behind (and any flop in HRC mode) and for a river (dcfr+ with low_memory or storage compact). A saved solve keeps the weight it was started with. run.cfr_variant names what ran on a flop, when you set this and when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24, averaging_flop_check_2026-12-24); dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
                       "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Exploitability is still measured exactly."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
@@ -1743,10 +1721,11 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         run["device_warning"] = json!(w);
         device::warn_once(w);
     }
-    // The CFR variant (and so the averaging weight) the solve ran, where the call named one or the automatic choice is
-    // another weight than t^2 (a start on the turn).
+    // The CFR variant (and so the averaging weight) the solve ran, where the call named one, the weight is another than
+    // t^2, or the solve starts on a flop, whose automatic weight depends on the stack.
     let variant = spot.engine.cfr_variant()?;
-    if spot.spec.get("cfr_variant").is_some() || spot.fast && variant.averaging().is_some_and(|g| g != 2) {
+    let on_flop = crate::mode::board_cards(&spot.board) == 3;
+    if spot.spec.get("cfr_variant").is_some() || spot.fast && variant.averaging().is_some_and(|g| g != 2 || on_flop) {
         run["cfr_variant"] = json!(variant.name());
     }
     if let Some((share, note, units)) = both_info {
@@ -2679,6 +2658,7 @@ fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, Str
         return Err("precision applies to .theta files; a .cfr always has 16-bit strategies".into());
     }
     spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
+    weight::note(&mut meta, spot.engine.averaging()?);
     std::fs::write(sidecar(path), serde_json::to_string_pretty(&meta).unwrap()).map_err(|e| format!("writing {}: {e}", sidecar(path)))?;
     Ok(json!({"file": path, "settings": sidecar(path)}))
 }
@@ -2703,9 +2683,11 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
 /// numbers are put in (exact with precision f32), or with `resolve_again` solved anew.
 fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
-    let index = theta_pio::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let mut index = theta_pio::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let meta = saved_meta(index.settings().clone());
     let mut spec = meta["spot"].clone();
+    // A solve goes on, or is solved again, with the averaging weight it was started with, whatever is automatic now.
+    weight::keep(&mut spec, index.averaging(&mut file).map_err(|e| format!("{path}: {e}"))?);
     if resolve_again {
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
@@ -2735,7 +2717,11 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     if theta_save::native::is_theta_file(path) {
         return load_native(path, resolve_again);
     }
-    let meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok()).map(saved_meta);
+    let mut meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok()).map(saved_meta);
+    if let Some(m) = &mut meta {
+        let built = weight::noted(m);
+        weight::keep(&mut m["spot"], built);
+    }
     if resolve_again {
         let meta = meta.ok_or_else(|| format!("{} is missing: only a tree saved by theta can be solved again", sidecar(path)))?;
         let mut spec = meta["spot"].clone();
@@ -2774,6 +2760,9 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
             format!("loading {path}: {m}")
         }
     })?;
+    if let Some(v) = meta.as_ref().and_then(|m| weight::of(&m["spot"])) {
+        e.set_kernel_options(theta_postflop::kernel::KernelOptions { variant: v, ..Default::default() })?;
+    }
     let (pot, stack, board) = read_params(&mut e)?;
     // A spot saved under a payout model (ICM, bounties): its terminals pay the model's values again, so
     // EVs read back in payout units (before 2026-12-22 a loaded ICM spot reported chip EVs as "chips").
@@ -2841,7 +2830,7 @@ pub fn load_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
         "file": {"type": "string", "description": "A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible)."},
         "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ...)."},
-        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations."},
+        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations, with the averaging weight it was solved with (cfr_variant)."},
         "hands": {"type": "boolean", "default": false},
     }})
 }
