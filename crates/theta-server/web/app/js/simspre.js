@@ -18,7 +18,7 @@ import { h, clear, toast, store, kv } from './ui.js';
 import { settings } from './settings.js';
 import { createSimScreen, seg, handPanel } from './simscreen.js';
 import { bb, pct } from './simsmodel.js';
-import { preflopNode, preflopEnd, preflopStrip, evScale, pressureRows, pressureColor } from './simspremodel.js';
+import { preflopNode, preflopEnd, preflopStrip, evScale, pressureRows, pressureColor, lastEdge } from './simspremodel.js';
 import { blindsText } from './tourney.js';
 import { compute as bubbleData } from './bubble.js';
 
@@ -80,11 +80,10 @@ export function preflopSims({ edit, classic, flop }) {
     if (got.node && !alone && !((got.node.street ?? 0) > 0)) return decision(got, path);
     // The hand ends here, or a flop follows: the table after the action.
     if (got.node) return preflopEnd({ path, seats: got.seats, bb: chip, state: got.tree.stateOf(path) });
-    const ps = solver.prefixes(path);
-    const parent = ps[ps.length - 2];
-    const up = await at(parent, w);
-    const i = up.node ? up.node.actions.findIndex((a) => a.action === lastStep(path)) : -1;
-    const e = i >= 0 ? up.tree.entryOf(parent, i) : null;
+    const edge = lastEdge(got.view.nodes, solver.prefixes(path), path);
+    const up = edge ? await at(edge.parent, w) : {};
+    const i = up.node ? up.node.actions.findIndex((a) => a.action === edge.action) : -1;
+    const e = i >= 0 ? up.tree.entryOf(edge.parent, i) : null;
     if (!e) throw new Error('This line is not in the solve.');
     return preflopEnd({ path, seats: up.seats, bb: chip, state: e.state });
   }
@@ -114,11 +113,12 @@ export function preflopSims({ edit, classic, flop }) {
   async function studyFlop(card) {
     const end = card && screen.line[card.index]?.node;
     if (!end || end.end !== 'flop' || end.live.length !== 2) { toast('A flop study needs two players with chips behind.'); return; }
-    const ps = solver.prefixes(end.path);
-    const parent = ps[ps.length - 2];
-    const up = await at(parent, 'main');
+    const edge = lastEdge((await at(end.path, 'main')).view.nodes, solver.prefixes(end.path), end.path);
+    const up = edge ? await at(edge.parent, 'main') : {};
+    const i = up.node ? up.node.actions.findIndex((a) => a.action === edge.action) : -1;
+    if (i < 0) { toast('This line is not in the solve.'); return; }
+    const { parent } = edge;
     const view = up.view;
-    const i = up.node.actions.findIndex((a) => a.action === lastStep(end.path));
     const steps = [...lineOf(view.nodes, view.root, parent).slice(0, -1), { node: up.node, taken: i }];
     const { weights, folded } = rangesAlong(steps, up.tree, spot, n);
     const where = `${steps.filter((s) => s.taken != null).map((s) => `${up.seats[s.node.player]} ${s.node.actions[s.taken].action}`).join(', ')} (${spot.name || 'preflop'})`;
