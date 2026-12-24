@@ -29,7 +29,7 @@ with a commit in the last three days, and the READY list), so it adds no merge c
 ## Tests
 
 - Changed crates and every crate that depends on them (`cargo nextest`, `fast-test` profile): 1,123 run, 1,123 passed, 24 skipped, at fb20ac76e.
-- The same set and the doctests on the final code, after the review fixes: running.
+- The same set on the final code, after the review fixes (a4143c070): 1,123 passed, 24 skipped; these crates have no doctests.
 - theta-desktop and theta-tracker (outside the workspace): built, linted and tested; all pass. No golden or fixture changed.
 
 ## Independent review
