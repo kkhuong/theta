@@ -542,6 +542,7 @@ fn three(r: &mut Rng, n: usize) -> (String, u64) {
         allin_threshold: 0.0,
         caps: mt::Caps::default(),
         round_to: u(0.1),
+        chip: mt::UNIT,
         sit_out: vec![false; n],
         iso_swaps: [iso; 6],
     };

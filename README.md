@@ -116,7 +116,7 @@ uses all cores; it refuses a solve that would not fit in memory before starting 
 
 - **[Theta Solver: how it works and how it is built](pdf/theta_solver.pdf)** (PDF guide, 63 pages): what Theta does; how a solver works, from game trees and regret matching to CFR step by step, fictitious play, and why preflop is different; how Theta is built (layers, crates, contracts, guardrails); every technique with what it buys, its costs and whether it is on by default; the experiments and checks against postflop-solver, GTO Wizard and Octopi; a comparison with other solvers; exercises with answers. Sources: [docs/guide/](docs/guide/).
 - **[A cheap correction for the bunching effect](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.pdf)** (PDF paper): how folded cards change a postflop solve, a method that accounts for them at about 1.1 times the time per iteration, the maths, and what it loses on 35 flops. Source: [LaTeX](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.tex).
-- **[A heavier average for postflop poker solving](results/averaging_weight_2026-12-23/paper/heavier_average.pdf)** (PDF paper): weighting late iterations by t^4 instead of t^2, the maths, earlier work, and what it saved and cost in 108 solves. Source: [LaTeX](results/averaging_weight_2026-12-23/paper/heavier_average.tex).
+- **[A heavier average for postflop poker solving](results/averaging_weight_2026-12-23/paper/heavier_average.pdf)** (PDF paper): weighting late iterations by t^4 instead of t^2, the maths, earlier work, and what it saved and cost in 108 solves, and how the default was chosen on 764 more. Source: [LaTeX](results/averaging_weight_2026-12-23/paper/heavier_average.tex).
 
 ## Research
 
@@ -144,22 +144,26 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 </details>
 
 <details>
-<summary><b>A heavier average for late iterations</b> · 2026-12-24 · Shipped (opt-in)</summary>
+<summary><b>A heavier average for late iterations</b> · 2026-12-24 · Shipped (default on turns)</summary>
 
 **Question:** DCFR weights iteration t by t^2 when it averages the strategy. Do larger exponents reach the same accuracy sooner?
 
-**What we found** (108 heads-up solves on the CPU: 31 flops at two depths, 12 turns, 8 rivers, part of them repeated in 16-bit storage; chip EV, no ante after the flop)
+**What we found** (2-way postflop on the CPU, no ante after the flop; 108 solves first, then wider sets)
 - [Paper] Larger exponents are not new: published work already used 4 and 5.
-- [Theta] Against t^2, t^4 needed 11 % fewer iterations at the median, to 0.3 % and to 0.1 % of the pot, and never more in any of these solves. t^3 saved 8-9 %.
-- [Theta] Time gains are smaller, because the larger exponents ran outside the fastest loop: 4 % less on deep flops and turns, 11 % less on short-stacked flops, but 4 % more on rivers.
-- [Theta] The one flop with two bet sizes saved only 3-8 % of iterations at 0.1 %.
-- [Theta] Polarised rivers can go the other way: in a later check of 2,000 random ones, t^4 saved 17 % at the median (to 0.1 %) but needed more iterations than t^2 in 102, up to 1.8 times as many.
+- [Theta] First 108 solves: t^4 needed 11 % fewer iterations than t^2 at the median, and never more. That does not hold in general.
+- [Theta] Time follows iterations: an iteration costs the same under every exponent.
+- [Theta] We fixed a rule first: total time lower, and at most about 5 % of spots over 10 % slower at 0.3 % and 0.1 % of the pot.
+- [Theta] **Turns pass** (551 random spots with rake, ICM, bounties, nodelocks and bunching among them): 9 % less time, 1.6 % of spots over 10 % slower.
+- [Theta] **Flops narrowly miss** (213 spots): 8-9 % less time, but 6.1 % of spots over 10 % slower at 0.3 %. All of those have half a pot behind.
+- [Theta] **Rivers** can go the other way: of 2,000 with polarised ranges, 102 needed more iterations (to 0.1 %), up to 1.8 times as many.
+- [Theta] A solve checks its accuracy only every 10 to 50 iterations, so about half of the turns stop at the same check as before; the rest are faster.
+- [Theta] At the same number of iterations t^4 is usually the more accurate too: on 126 of 128 turns after 200 iterations, 75 of 86 after 600. Its cost: the average can get worse again for a while late in a solve, and with t^4 that happened on more turns (13 of 96, against 6 with t^2) and went further.
 
-**Verdict:** Adopted as an option on the CPU (`cfr_variant` `dcfr-g3`, `dcfr-g4`); the default measured here is t^2.
+**Verdict:** Default on turns: a 2-way solve that starts on the turn averages with t^4. Flops, rivers and 3-way solves keep t^2. `cfr_variant` (`dcfr`, `dcfr-g3`, `dcfr-g4`) sets it, on the CPU and the GPU.
 
-**Our take (opinion):** A cheap change worth having once it runs in the fastest loop; larger bet menus need more tests.
+**Our take (opinion):** A small, free gain where it was tested widely. Flops need a fresh set with the larger trees that this one left out.
 
-**Sources:** [paper](results/averaging_weight_2026-12-23/paper/heavier_average.pdf), [results](results/averaging_weight_2026-12-23/README.md); papers [1809.04040](https://arxiv.org/abs/1809.04040), [2404.09097](https://arxiv.org/abs/2404.09097), [2404.13891](https://arxiv.org/abs/2404.13891).
+**Sources:** [paper](results/averaging_weight_2026-12-23/paper/heavier_average.pdf), [first results](results/averaging_weight_2026-12-23/README.md), [wider test](results/averaging_weight_fast_2026-12-24/README.md); papers [1809.04040](https://arxiv.org/abs/1809.04040), [2404.09097](https://arxiv.org/abs/2404.09097), [2404.13891](https://arxiv.org/abs/2404.13891).
 
 </details>
 

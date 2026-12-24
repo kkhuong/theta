@@ -61,6 +61,7 @@ fn config(board: &[crate::cards::Card], pot: f64, behind: [f64; 3], bets: Option
         allin_threshold: 0.0,
         caps: Caps::default(),
         round_to: 1,
+        chip: crate::multiway::tree::UNIT,
         sit_out: vec![false; 3],
         iso_swaps: [true; 6],
     }

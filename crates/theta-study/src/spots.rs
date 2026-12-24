@@ -41,7 +41,7 @@ use settled::{decision_frequencies, tracked_decisions};
 
 mod setup;
 pub use setup::model_lock_bytes;
-use setup::{set_up_tree, TreeSetup};
+use setup::{configure, set_up_tree, TreeSetup};
 
 mod device;
 use device::{choose_device, Device, REQUIRED};
@@ -706,10 +706,11 @@ use storage::Storage;
 fn kernel_options(a: &SolveArgs, compact: bool) -> Result<theta_postflop::kernel::KernelOptions, String> {
     use theta_postflop::kernel::CfrVariant;
     let low = a.low_memory.unwrap_or(false) || compact;
-    let variant = match a.cfr_variant.as_deref() {
+    let variant = match a.cfr_variant.as_deref().filter(|v| *v != "auto") {
         Some(v) => CfrVariant::parse(v)?,
         // Low memory: DCFR+ has the best last iterate (results/experiments_2026-12-14.md, E3).
         None if low => CfrVariant::DcfrPlus,
+        None if a.algorithm.as_deref().is_none_or(|x| x == "theta") => CfrVariant::automatic(crate::mode::board_cards(&a.board)),
         None => Default::default(),
     };
     if variant == CfrVariant::IregPrmPlus {
@@ -819,7 +820,7 @@ pub fn solve_schema() -> Value {
             "bunching": bunching::schema(),
             "seats": bunching::seats_schema(),
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "default": "auto",
-                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it; the full tree with bunching, storage 16bit or on device both; about 3x its memory), in f32 storage (dcfr), storage 16bit (dcfr on the subtree kernels: Metal and CubeCL; not with bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact / 16bit; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
+                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it; the full tree with bunching, storage 16bit or on device both; about 3x its memory), in f32 storage (dcfr, dcfr-g3, dcfr-g4), storage 16bit (the same three, on the subtree kernels: Metal and CubeCL; not with bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact / 16bit; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "description": "Stop when exploitability is at most this % of the pot. Default: 0.05 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
@@ -833,8 +834,8 @@ pub fn solve_schema() -> Value {
                            "description": "With algorithm theta (f32 storage; the GPU too, device): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise."},
             "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact", "compact_avg"], "default": "auto",
                         "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; the sums rounded stochastically, reproducibly, THETA_STOCHASTIC_ROUNDING=0 for round-to-nearest; not with low_memory; node locks need f32). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17). compact_avg (a prototype, never chosen by auto; CPU only): compact without the levers plus strategy sums (u16 beside each 8-bit river row, f32 before the river) and dcfr+'s average instead of the last iterate (results/storage_compare_2026-12-20)."},
-            "cfr_variant": {"type": "string", "enum": ["dcfr", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "dcfr",
-                            "description": "With algorithm theta (CPU): the CFR variant. dcfr (alpha 1.5, beta 0, gamma 2) is the default and the best across spots; dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
+            "cfr_variant": {"type": "string", "enum": ["auto", "dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "auto",
+                            "description": "With algorithm theta (CPU): the CFR variant. auto: dcfr-g4 for a solve that starts on the turn, dcfr for one that starts on the flop or the river (dcfr+ with low_memory or storage compact). run.cfr_variant names what ran when you set this or when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24); dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
                       "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Exploitability is still measured exactly."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
@@ -857,54 +858,13 @@ pub fn solve_schema() -> Value {
     })
 }
 
-/// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
-fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
-    // Pio's walks run on UPI's threads; theta's kernel on its own pool (engine.rs), each with the
-    // threads tuned for it unless the call gives `threads`.
-    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-    let w = if fast { theta_preflop::tuning::Workload::Postflop } else { theta_preflop::tuning::Workload::Pio };
-    let threads = theta_preflop::resources::resolve_threads_for(w, a.threads.unwrap_or(0) as usize);
-    e.cmd(&format!("set_threads {threads}"))?;
-    let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
-    e.cmd(&format!("set_board {board}")).map_err(|m| format!("board \"{}\": {m}", a.board))?;
-    let cards = board.len() / 2;
-    set_range(e, "OOP", &a.oop_range)?;
-    set_range(e, "IP", &a.ip_range)?;
-    e.cmd(&format!("set_pot 0 0 {}", a.pot))?;
-    e.cmd(&format!("set_eff_stack {}", a.stack))?;
-    // UPI's set_eff_stack reads whole chips (`%lld`: 97.5 is 97). theta's kernel builds the exact stack, so a 97.5bb
-    // stack's all-in is 97.5 (before 2026-12-22: 97, silently, a smaller SPR); Pio's walks keep UPI's whole chips
-    // (and the solve warns: `tree_stack_of`).
-    if fast {
-        e.set_eff_stack_exact(a.stack);
-    }
-    for line in bet_commands(&a.bets, cards)? {
-        e.cmd(&line)?;
-    }
-    // A bet and max_raises_per_street raises: Pio's cap counts the bet.
-    if let Some(c) = a.cap.or(a.caps.as_ref().and_then(|c| c.max_raises_per_street).map(|r| r + 1)) {
-        e.cmd(&format!("set_cap {c}"))?;
-    }
-    if let Some(t) = a.allin_threshold {
-        e.cmd(&format!("set_allin_threshold {t}"))?;
-    }
-    allin_commit(&a.allin_commit)?; // checked here; set with the caps (apply_caps)
-    if a.chip_unit.is_some_and(|u| !(u > 0.0 && u.is_finite())) {
-        return Err("chip_unit: a positive number of chips".into());
-    }
-    if let Some(alg) = a.algorithm.as_deref().filter(|x| *x != "theta") {
-        e.cmd(&format!("set_algorithm {alg}"))?;
-    }
-    Ok(board)
-}
-
 fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Value), String> {
     if !(a.pot > 0.0 && a.pot.is_finite()) || !(a.stack >= 0.0 && a.stack.is_finite()) {
         return Err("pot must be positive and stack at least 0".into());
     }
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
     let payoffs = match &a.equity {
-        Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack)?),
+        Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
         None => None,
     }
     .filter(|p| !p.is_chip_ev())
@@ -973,7 +933,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         compact_bytes = storage::compact_avg_bytes(f32_bytes, low, compact_bytes);
     }
     let low_memory_bytes = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
-    let variant_ok = match a.cfr_variant.as_deref() {
+    let variant_ok = match a.cfr_variant.as_deref().filter(|v| *v != "auto") {
         Some(v) => theta_postflop::kernel::CfrVariant::parse(v)?.clips_regrets(),
         None => true,
     };
@@ -1133,8 +1093,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             device.warning = device::loud(&why);
         }
     }
-    if device.gpu && kernel != Default::default() && !li_on_gpu {
-        let why = "cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, and dcfr+ with low_memory or storage compact)";
+    let sums_on_gpu = !kernel.last_iterate && kernel.variant.averaging().is_some() && kernel.prune.is_none();
+    if device.gpu && !sums_on_gpu && !li_on_gpu {
+        let why = "cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, dcfr-g3 and dcfr-g4, and dcfr+ with low_memory or storage compact)";
         if let Some(d) = asked.filter(|_| strict) {
             return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
         }
@@ -1250,7 +1211,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if quick && run.get("spike_guard").is_none() {
         spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), state: spot.engine.state()?, done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
     }
-    let mut warnings = Vec::<String>::new();
+    let mut warnings = spot.payoffs.as_ref().map(|p| p.warnings.clone()).unwrap_or_default();
     if !fast && a.stack >= 1.0 && a.stack.fract() != 0.0 {
         warnings.push(format!(
             "stack {}: Pio's algorithms build whole chips (UPI's set_eff_stack), so the all-in is {}; give amounts in smaller units or use algorithm \"theta\" for the exact stack",
@@ -1758,6 +1719,12 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         run["device_warning"] = json!(w);
         device::warn_once(w);
     }
+    // The CFR variant (and so the averaging weight) the solve ran, where the call named one or the automatic choice is
+    // another weight than t^2 (a start on the turn).
+    let variant = spot.engine.cfr_variant()?;
+    if spot.spec.get("cfr_variant").is_some() || spot.fast && variant.averaging().is_some_and(|g| g != 2) {
+        run["cfr_variant"] = json!(variant.name());
+    }
     if let Some((share, note, units)) = both_info {
         run["gpu_share"] = json!((share as f64 * 1000.0).round() / 1000.0);
         run["gpu_units"] = json!({"gpu": units.0, "all": units.1});
@@ -2055,7 +2022,9 @@ fn describe_action(tok: &str, player: usize, pot: f64, inv: [f64; 2], stack: f64
         }
         "c" => json!({"token": "c", "action": "check", "label": "Check"}),
         t => {
-            let to: f64 = t.trim_start_matches('b').parse().unwrap_or(0.0);
+            // A token has two decimals; the all-in of a stack with more (17.0625: b17.06) is of the stack.
+            let jam = t.strip_prefix('b').is_some_and(|x| x == theta_postflop::tree::fmt_chips(stack));
+            let to: f64 = if jam { stack } else { t.trim_start_matches('b').parse().unwrap_or(0.0) };
             let extra = to - max;
             let base = pot + inv[0] + inv[1] + to_call;
             let pct = if base > 0.0 { extra / base * 100.0 } else { 0.0 };
@@ -2737,7 +2706,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
         let a: SolveArgs = crate::parse(&spec)?;
         configure(&mut e, &a)?;
         payoffs = match &a.equity {
-            Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack)?),
+            Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
             None => None,
         }
         .filter(|p| !p.is_chip_ev())

@@ -645,7 +645,7 @@ impl Index {
         c = &c[4 + meta_len..];
         let count = meta["nodes"].as_u64().ok_or("meta has no node count")? as usize;
         let chunks = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
-        let tree = parse_tree(&mut c, count)?;
+        let mut tree = parse_tree(&mut c, count)?;
         if c.len() != 16 * chunks + 12 * count {
             return Err("the directory's tables do not match its counts".into());
         }
@@ -661,32 +661,11 @@ impl Index {
             })
             .collect();
         let rest = &c[16 * chunks..];
-        let places = (0..count)
-            .map(|i| {
-                (
-                    word(rest, 12 * i),
-                    word(rest, 12 * i + 4),
-                    word(rest, 12 * i + 8),
-                )
-            })
-            .collect();
-        let settings = meta
-            .get_mut("settings")
-            .map(Value::take)
-            .unwrap_or(Value::Null);
-        let state = meta
-            .get_mut("state")
-            .map(Value::take)
-            .unwrap_or(Value::Null);
-        Ok(Index {
-            settings,
-            state,
-            meta,
-            tree,
-            chunks: chunk_table,
-            places,
-            cache: None,
-        })
+        let places = (0..count).map(|i| (word(rest, 12 * i), word(rest, 12 * i + 4), word(rest, 12 * i + 8))).collect();
+        let settings = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
+        crate::set_grain(&mut tree, crate::grain_of(&settings)?);
+        let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
+        Ok(Index { settings, state, meta, tree, chunks: chunk_table, places, cache: None })
     }
 
     pub fn len(&self) -> usize {

@@ -41,6 +41,13 @@ export const freshForm = () => structuredClone(DEFAULT_FORM);
 
 /** What a new spot leaves as it was: how to solve, not what. */
 const KEPT = ['accuracy', 'accuracyV', 'maxIterations', 'threads', ...POSTFLOP_SETTINGS.filter((s) => s.how).map((s) => s.key)];
+
+/** How much late iterations count in the average strategy: `cfr_variant` ('' leaves it to the solver). The form's setting is `variant` (postflopsettings.js). */
+export const AVERAGING = [['', 'Automatic'], ['dcfr', 't²'], ['dcfr-g3', 't³'], ['dcfr-g4', 't⁴']];
+
+/** The averaging a solve used (`run.cfr_variant`), as in AVERAGING; null: not one of them, or the run does not name it. */
+export const averagingLabel = (run) => AVERAGING.find(([v]) => v && v === run?.cfr_variant)?.[1] ?? null;
+
 const FIELDS = Object.keys(DEFAULT_FORM);
 
 const round = (x) => Math.round(x * 1e4) / 1e4;

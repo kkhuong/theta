@@ -239,8 +239,12 @@ strategy at their fold, as it is when the iteration starts; a nodelocked folder'
 - **Weights.** The solver divides each class's weights by `m(a) = sum_b co(a, b) M(a, b) / sum_b co(a, b)`: a class
   reaches each end node as often as without the bunching effect, and the folders change only whom it meets there
   and what the board brings. The end node's total keeps the joint weights. Children of a decision are then
-  conditioned on different folders, so HRC's bookkeeping check that a decision's children do not outweigh it is
-  not applied with the bunching effect on.
+  conditioned on different folders, so HRC's bookkeeping check that a decision's children do not outweigh it
+  is loose with the bunching effect on: half the node's weight more, or, where that fails, what the node's own tables can do.
+  Each folder raises a weight by up to 1326 / 1128 = 1.18 times, so the excess grows with the folders (measured: 9 % of the node
+  with one, 72 % with four, 101 % with seven). A test puts the plain tables back into solved hands and applies the strict check.
+  A fold's weight is not conditioned, so next to a bunched call it is too small: see
+  `results/preflop_fuzz_2026-12-24/README.md`, "What the excess does to the values".
 - **Refresh.** The folders' tables follow the strategies: before every iteration each set of folders whose ranges
   moved by more than 0.002 in some class since its table was built gets a new table (in parallel; each table on
   one thread, so the numbers do not depend on the thread count), shared by every showdown with those folders, which
@@ -982,7 +986,8 @@ A script defines these functions; each gets a decision context:
 | `canFlatCallPostflop(ctx)` | optional; true if missing |
 | `hasNextStreetBetting(ctx)` | asked when a street's betting is over: false means the hand is checked down |
 
-Amounts are integers in hundredths of a chip and mean the total bet raised to. The tree builder
+Amounts are integers in hundredths of a chip and mean the total bet raised to. In a hand counted finer (an ante of 0.125
+with a big blind of 1) a script still sees hundredths of your chips, then not always whole (12.5), and may return such sizes. The tree builder
 moves each size into the legal range (minimum raise to all-in), sorts them and drops duplicates.
 Seats are numbered in action order, the big blind last. Globals: `FOLD`, `CHECK`, `CALL`, `RAISE`
 (compare with `==`), `PREFLOP`, `FLOP`, `TURN`, `RIVER` (0 to 3).
@@ -1357,8 +1362,11 @@ played out, solved, instead of the Malmuth-Harville formula:
   spec (payouts, chips in play, blinds, ante, options) for the process.
 - **Postflop:** `postflop_solve` takes the same `equity`. The model depends on the seats as FGS does: with three or more
   players at the table it needs `table.table_stacks` and `table.seats`, with two IP is the small blind and OOP the big blind.
-- **Seats in later hands:** the solved table always uses the dead button rule (`moving_button` counts for the hand being solved only), and a dead small
-  blind after the big blind busts is played as a posted one. In one three-handed hand that was 0.1 of a 100 prize pool.
+- **Seats in later hands:** a dead small blind (the big blind busted, three or more left) is a hand of its own: after it comes a
+  normal hand or one with fewer players, so its values are one solve of each state against the finished table
+  (`Table::value_dead`), made only when a hand can lead there. With at most three players at the table none can. Until 2026-12-24 it was played as a posted small blind,
+  0.15 of a 100 prize pool off in the hands measured (`results/continuation_seating_2026-12-24/README.md`). The table uses the dead
+  button rule; `moving_button` counts for the hand being solved only.
 - **Measured** (E1): reproduces the paper's 3-player experiment (ICM's mean value error $8,924 vs their $9,036 on a
   $1M pool; jam/call frequencies change 15.9 % vs 14.1 %). On 3-handed final-table spots, evaluated in the full
   model, the continuation policy loses less than ICM's and FGS's (tables in the results).
@@ -1460,7 +1468,7 @@ reads a left-out card through its mirror with `fast::twin_child`, so either tree
 another tree (board, ranges, pots, menus, cards) whichever side is merged. Details and measurements:
 results/dead_rivers_gpu_2026-12-23.
 
-## Suit twins in the compact storage (2026-12-24)
+## Suit twins (2026-12-24)
 
 A suit-isomorphic tree reads a left-out card through its twin with the hands' suits swapped, which is exact only while
 suit twins play alike at the decisions above the deal. The compact storage's 8-bit river rows round by hand index, so
@@ -1470,6 +1478,7 @@ kernel (`Game::iterate`, `iterate_with`, so `solve_with` too) now gives twins th
 sums at the flop and turn decisions of such a tree (`Game::tie_suit_twins`, no measurable time), in every
 `cfr_variant`, with and without the memory levers, and in `compact_avg`. 16-bit storage had the same fault only with its
 regrets rounded at random (`THETA_STOCHASTIC_ROUNDING=1`, not the default) and is tied there too. The GPU kernels already
-did this in every storage; f32, low_memory and default 16-bit solves on the CPU were not affected
-(`tests/suit_twins_2way.rs` judges every storage on the full tree). A compact save made before may understate its
-exploitability the same way: solve it again.
+did this in every storage. Later the same day the CPU took it over for every storage: separable bunching weights part f32 twins
+often, and without bunching or with marginal weights they part rarely, with the same result (`Game::reads_through_twins`;
+`results/2way_bunching_baseline_2026-12-24`; `tests/suit_twins_2way.rs` and `tests/bunching_baseline_2way.rs` judge the storages
+on the full tree). A compact save made before, or one with separable bunching, may understate its exploitability: solve it again.

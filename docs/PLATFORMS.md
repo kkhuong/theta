@@ -380,8 +380,8 @@ and the `x86-nightly-<os>` artifact (90 days). Shared runners are noisy: read ra
   zero-reach add, the same bits, measured no faster). Since 2026-12-23 the terminals of a river subtree are swept four at
   a time, one per SIMD lane, each lane with its own serial sums and so the same bits (`river.rs`, `lanes.rs`;
   results/cpu_speed_2026-12-23: with the encoder below, heads-up turn iterations take 0.75-0.8x the time in f32 and 0.6x
-  in 16 bits, 3-way turns 0.6x on x86-64-v3; the portable SSE2 build gains less). Off by default on arm64, where it has not
-  been timed; `THETA_RIVER_PHASES=1` / `0` turns it on or off anywhere, with the same answers.
+  in 16 bits, 3-way turns 0.6x on x86-64-v3; the portable SSE2 build gains less). arm64 (results/cpu_speed_arm64_2026-12-24): on by default, Apple silicon included
+  (M3 Pro, 11 cores: 2-way turn iterations 0.68-0.78x the time, flops 0.72-0.83x, 3-way turns 0.54-0.60x); `THETA_RIVER_PHASES=1` / `0` turns it on or off anywhere, with the same answers.
 - **Lanes in AVX registers** (2026-12-24, `simd::v`): the lane kernels' four f64 go through one AVX register in the v3 and
   native builds; the compiler had left the ICM kernels' inner loops scalar. ICM iterations and checks 5-12 % faster, 3-way
   chip EV up to 8 %, heads-up unchanged, the same bits (results/cpu_micro_2026-12-23; prefetch, unchecked reads and a
@@ -519,7 +519,7 @@ Thread counts per part, batch and lane sizes, the postflop kernel's thread split
 measured on each machine (`theta tune`; the quick profile runs by itself before the first solve) and saved in
 `tuning.json`: `~/Library/Application Support/theta/` (macOS), `$XDG_CONFIG_HOME/theta/` or `~/.config/theta/`
 (Linux, BSD), `%APPDATA%\theta\` (Windows), or `THETA_TUNING_FILE`. The file records the machine (CPU model,
-cores, performance cores, memory, OS, architecture, GPU) and theta's version; another machine or version measures
+cores, performance cores, memory, OS, architecture, GPU), theta's version and the CPU's default river walk; another of these measures
 again. Thread candidates: on Apple silicon every core, the performance cores and between; on other systems every
 core, a half and three quarters (`available_parallelism`, so a container's CPU quota counts). Without a GPU path
 (Linux, Windows, a macOS build without `--features gpu`) the device knobs (`postflop.device`, `batch.device`) are not

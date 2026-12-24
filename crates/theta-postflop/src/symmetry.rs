@@ -13,7 +13,6 @@
 
 use super::rnr::Alt;
 use super::{fast, first_f32_row, has_mirrors, next_stamp, Game};
-use crate::bunching::BunchingMethod;
 use crate::tree::{live_pairs, Builder, Node, NodeExtra, NodeLock};
 
 /// Whether suit twins (`perm`) are treated alike.
@@ -159,7 +158,7 @@ impl Game {
         self.reduced && has_dead_rivers(&self.root)
     }
 
-    /// After every iteration that can set suit twins apart (`sets_twins_apart`): gives suit twins (one orbit of the swaps a
+    /// After every iteration on a tree that reads left-out cards through suit twins (`reads_through_twins`): gives suit twins (one orbit of the swaps a
     /// flop or turn decision's board keeps) equal rows there, the free villain's of "trust the read" too. A left-out card
     /// is read through its twin with the hands' suits swapped, which is exact only while the decisions above the deal play
     /// twins alike; twins get different noise and the solve amplifies it: until 2026-12-24 Ks7s2c4c in compact storage
@@ -169,7 +168,7 @@ impl Game {
     /// old and never adds up. The GPU kernels do the same with `subtree_plan::orbit_table`. A river decision deals no card:
     /// nothing to do there.
     pub(super) fn tie_suit_twins(&mut self) {
-        if !self.sets_twins_apart() {
+        if !self.reads_through_twins() {
             return;
         }
         /// The hands of each orbit with two or more, under the swaps `live`.
@@ -259,20 +258,16 @@ impl Game {
         walk(&self.t, &mut self.root, self.trust.as_deref_mut().map(|t| &mut t.alt), &mut Known::new());
     }
 
-    /// Whether an iteration can give suit twins different rows on a tree that reads left-out cards through them:
-    /// - a storage that rounds regrets by hand index (compact's 8-bit river rows; 16 bits with
-    ///   `THETA_STOCHASTIC_ROUNDING=1`);
-    /// - separable bunching in any storage: its terminal sweep adds and subtracts products of f64 weights in the order of the
-    ///   hands and cards, which differs between twins, so now and then their f32 values are a rounding apart.
-    ///
-    /// Otherwise f32 regrets, and 16-bit ones rounded to nearest, stay equal by themselves: the sums are f64 sums of f32
-    /// numbers and give twins the same f32. Measured equal to the bit too with marginal and exact bunching
-    /// (results/2way_bunching_baseline_2026-12-24, "Suit twins").
-    fn sets_twins_apart(&self) -> bool {
-        let skips_cards = (self.reduced || self.t.fast_iso) && self.t.sym.contains(&true);
-        let rounds = self.is_compact() || (self.is_compressed() && crate::tree::stochastic_rounding());
-        let separable = self.t.bunching.as_deref().is_some_and(|b| b.method == BunchingMethod::Separable);
-        skips_cards && (rounds || separable)
+    /// Whether left-out cards are read through suit twins. Every such tree is tied, whatever its storage and weights: any of
+    /// them can give twins values a rounding error apart, and the solve amplifies it. Often: a storage that rounds regrets by
+    /// hand index (compact's 8-bit river rows; 16 bits with `THETA_STOCHASTIC_ROUNDING=1`) and separable bunching (its sweep
+    /// adds products of f64 weights in the order of the hands and cards). A little: 16 bits rounded to nearest (Ks7s2h, 40
+    /// iterations: weights up to 1.6e-4 apart). Rarely: f32 without bunching and with marginal
+    /// weights (2 of 175 and 1 of 80 random turns, no gap in their gain; but AsTs6d3d with AA,AKs on both sides, 10 pots deep,
+    /// the last iterate after 2,000 iterations: 2.3 % of the pot reported, 26.7 % true). Where twins are equal their mean is
+    /// the same number, so the tie changes no bit there.
+    fn reads_through_twins(&self) -> bool {
+        (self.reduced || self.t.fast_iso) && self.t.sym.contains(&true)
     }
 
     /// `attachments_symmetric`, or the full tree.

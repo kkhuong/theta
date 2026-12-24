@@ -264,8 +264,9 @@ pub fn last_iterate_mode(game: &Game) -> Result<bool, String> {
         }
         return Ok(true);
     }
-    if o != KernelOptions::default() {
-        return Err(format!("the GPU runs dcfr (or dcfr+ with low_memory) only (variant {} or pruning runs on the CPU)", o.variant.name()));
+    // DCFR under any averaging weight: the kernels take the sums' factor as a number (`averaging.rs`).
+    if o.variant.averaging().is_none() || o != (KernelOptions { variant: o.variant, ..Default::default() }) {
+        return Err(format!("the GPU runs dcfr, dcfr-g3 and dcfr-g4 (or dcfr+ with low_memory) only (variant {} or pruning runs on the CPU)", o.variant.name()));
     }
     Ok(false)
 }

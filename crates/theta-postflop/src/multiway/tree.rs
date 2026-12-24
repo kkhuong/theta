@@ -11,8 +11,9 @@
 //! (`Built::nodes`), the regrets and strategy sums (f32 or 16-bit) are rows of per-tree [`Arena`]s, as in the
 //! heads-up mode (`crate::arena`), instead of a heap allocation per node and per vector.
 //!
-//! Simplifications (documented in docs/reference/multiway.md): any raise reopens the action (an all-in for less than a
-//! full raise does too); a raise is never larger than what the deepest opponent still in can call.
+//! All-ins for less than a full raise follow TDA rule 49A: a player who has acted may raise again only when facing at least
+//! the last full raise, whether one all-in or several together put it there.
+//! Simplification (documented in docs/reference/multiway.md): a raise is never larger than what the deepest opponent still in can call.
 
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
@@ -69,6 +70,9 @@ pub struct TreeConfig {
     pub round_to: i64,
     /// Players whose only action at their first decision is to fold (tests, "sit out").
     pub sit_out: Vec<bool>,
+    /// Units of one of the caller's chips: [`UNIT`], or more for a hand whose amounts hundredths of a chip cannot hold.
+    /// The smallest bet and raise is one chip, and tokens name amounts in chips.
+    pub chip: i64,
     /// Suit swaps (see `SWAPS`) under which every range is invariant: with `isomorphism`, a dealt card whose
     /// mirror under such a swap (that also fixes the board) was already dealt is not solved separately.
     pub iso_swaps: [bool; 6],
@@ -102,21 +106,23 @@ pub enum Act {
 }
 
 impl Act {
-    pub fn token(&self) -> String {
+    /// `f`, `x`, `c` or `b` with the street total in chips of `chip` units.
+    pub fn token(&self, chip: i64) -> String {
         match self {
             Act::Fold => "f".into(),
             Act::Check => "x".into(),
             Act::Call => "c".into(),
-            Act::Bet(t) => format!("b{}", fmt_units(*t)),
+            Act::Bet(t) => format!("b{}", fmt_units(*t, chip)),
         }
     }
 }
 
-pub fn fmt_units(u: i64) -> String {
-    if u % UNIT == 0 {
-        format!("{}", u / UNIT)
+/// `u` units in chips of `chip` units (a power of ten), without trailing zeros.
+pub fn fmt_units(u: i64, chip: i64) -> String {
+    if u % chip == 0 {
+        format!("{}", u / chip)
     } else {
-        let s = format!("{:.2}", u as f64 / UNIT as f64);
+        let s = format!("{:.*}", chip.ilog10() as usize, u as f64 / chip as f64);
         s.trim_end_matches('0').trim_end_matches('.').to_string()
     }
 }
@@ -324,6 +330,11 @@ impl Deref for Decoded<'_> {
 }
 
 impl ActionNode {
+    /// The actions as text ([`Act::token`]; `chip`: [`TreeConfig::chip`]).
+    pub fn tokens(&self, chip: i64) -> Vec<String> {
+        self.actions.iter().map(|a| a.token(chip)).collect()
+    }
+
     /// Regrets and strategy sums as f32 (decoded when packed).
     pub fn state(&self) -> (std::borrow::Cow<'_, [f32]>, std::borrow::Cow<'_, [f32]>) {
         match &self.packed {
@@ -470,13 +481,13 @@ impl ActionNode {
 }
 
 /// The node at `line` (tokens joined by '-': `x`, `c`, `f`, `b<total>`, `/Kh` for a dealt card).
-pub fn find_mut<'n>(node: &'n mut Node, line: &str) -> Result<&'n mut ActionNode, String> {
+pub fn find_mut<'n>(node: &'n mut Node, line: &str, chip: i64) -> Result<&'n mut ActionNode, String> {
     let mut cur = node;
     for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
         cur = match cur {
             Node::Action(a) => {
-                let i = a.actions.iter().position(|x| x.token() == tok).ok_or_else(|| {
-                    format!("no action '{tok}' in line '{line}' (actions: {})", a.actions.iter().map(|x| x.token()).collect::<Vec<_>>().join(" "))
+                let i = a.actions.iter().position(|x| x.token(chip) == tok).ok_or_else(|| {
+                    format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens(chip).join(" "))
                 })?;
                 &mut a.children[i]
             }
@@ -537,6 +548,8 @@ struct State {
     folded: Vec<bool>,
     /// Players who still have to act on this street.
     pending: Vec<bool>,
+    /// Players who have acted on this street.
+    acted: Vec<bool>,
     to_act: usize,
     bets: u32,
     /// Largest raise increment this street (min raise).
@@ -593,6 +606,7 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
         street_bet: vec![0; n],
         folded: vec![false; n],
         pending: (0..n).map(|p| cfg.stacks[p] > 0).collect(),
+        acted: vec![false; n],
         to_act: 0,
         bets: 0,
         last_inc: 0,
@@ -666,6 +680,7 @@ impl<'a> Builder<'a> {
         s.bets = 0;
         s.last_inc = 0;
         s.pending = (0..n).map(|p| can_act.contains(&p)).collect();
+        s.acted = vec![false; n];
         s.to_act = can_act[0];
         self.action(s)
     }
@@ -751,7 +766,9 @@ impl<'a> Builder<'a> {
             actions.push(Act::Fold);
         } else {
             let mut wanted: Vec<i64> = Vec::new();
-            let can_raise = behind > facing && others_can_act && s.bets < cfg.cap && opp_top > max_bet;
+            let full_raise = s.last_inc.max(cfg.caps.min_bet.unwrap_or(0));
+            let reopened = !theta_runtime::rules::TDA_RAISES || !s.acted[p] || facing >= full_raise;
+            let can_raise = behind > facing && others_can_act && s.bets < cfg.cap && opp_top > max_bet && reopened;
             if facing <= 0 {
                 actions.push(Act::Check);
                 if can_raise {
@@ -771,7 +788,7 @@ impl<'a> Builder<'a> {
             }
             if can_raise {
                 let top = all_in.min(opp_top);
-                let min_inc = s.last_inc.max(UNIT).max(if max_bet == 0 { UNIT } else { 0 });
+                let min_inc = s.last_inc.max(cfg.chip);
                 let min_to = (max_bet + min_inc).min(all_in);
                 let mut totals: Vec<i64> = Vec::new();
                 for w in wanted {
@@ -869,6 +886,7 @@ impl<'a> Builder<'a> {
         let mut t = s.clone();
         t.first_decision[p] = false;
         t.pending[p] = false;
+        t.acted[p] = true;
         let max_bet = *s.street_bet.iter().max().unwrap();
         match a {
             Act::Fold => t.folded[p] = true,
@@ -896,21 +914,21 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// Visit every action node (path tokens joined by '-', chance cards as `/Kh/`).
-pub fn walk<'n>(node: &'n Node, path: &mut Vec<String>, f: &mut dyn FnMut(&[String], &'n ActionNode)) {
+/// Visit every action node (path tokens joined by '-', chance cards as `/Kh/`); `chip`: the tree's [`TreeConfig::chip`].
+pub fn walk<'n>(node: &'n Node, chip: i64, path: &mut Vec<String>, f: &mut dyn FnMut(&[String], &'n ActionNode)) {
     match node {
         Node::Action(a) => {
             f(path, a);
             for (act, c) in a.actions.iter().zip(&a.children) {
-                path.push(act.token());
-                walk(c, path, f);
+                path.push(act.token(chip));
+                walk(c, chip, path, f);
                 path.pop();
             }
         }
         Node::Chance(c) => {
             for (card, ch) in c.cards.iter().zip(&c.children) {
                 path.push(format!("/{}", crate::cards::card_str(*card)));
-                walk(ch, path, f);
+                walk(ch, chip, path, f);
                 path.pop();
             }
         }
@@ -933,6 +951,39 @@ pub fn iso_error(c: &ChanceNode, card: &str, line: &str) -> String {
 #[cfg(test)]
 mod packed_rounding_tests {
     use super::Packed;
+
+    /// Rule 49 of the TDA, example 1 (2026 addendum): A bets 100, B all-in 125, C calls, D all-in 200. A faces 100, a full raise,
+    /// and may raise; after A's call C faces 75 and may not, after A's raise to 300 C faces 175 and may. One short all-in alone
+    /// (3-A) opens nothing.
+    #[test]
+    fn short_all_ins_reopen_by_what_a_player_faces() {
+        use super::{build, find_mut, Act, Caps, StreetMenu, TreeConfig};
+        let menu = StreetMenu { bet: vec![25.0], raise: vec![1.0], allin: true };
+        let cfg = TreeConfig {
+            board: vec![0, 5, 10, 15, 20],
+            pot: 40_000,
+            stacks: vec![500_000, 12_500, 500_000, 20_000],
+            menus: vec![[menu.clone(), menu.clone(), menu]; 4],
+            cap: 9,
+            allin_threshold: 0.0,
+            caps: Caps::default(),
+            round_to: 100,
+            chip: super::UNIT,
+            sit_out: vec![false; 4],
+            iso_swaps: [false; 6],
+        };
+        let mut built = build(&cfg, 1_000_000).unwrap();
+        let mut may = |line: &str| {
+            let node = find_mut(&mut built.root, line, super::UNIT).unwrap();
+            (node.player, node.actions.iter().any(|a| matches!(a, Act::Bet(_))))
+        };
+        let first = "b100-b125-c-b200";
+        assert_eq!(may(first), (0, true));
+        assert_eq!(may(&format!("{first}-c")), (2, false));
+        assert_eq!(may(&format!("{first}-b300")), (2, true));
+        assert_eq!(may("b100-b125-c-f"), (0, false), "one short all-in");
+        assert_eq!(may("b100-b125"), (2, true), "who has not acted may raise");
+    }
 
     /// BUGS.md row 8: a 3-player 16-bit row rounds its sums to nearest, so a hand whose sum is 0.3 of a step below
     /// its decision's largest stores 0 every time and stops learning (the stall heads-up 16-bit solves had before

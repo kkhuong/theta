@@ -8,6 +8,10 @@ others near right. With exact weights EVs were off by up to 0.8 %, and the true 
 
 Long runs with separable weights were wrong under chip EV too, by far less: 0.005 % reported, 0.025 % true.
 
+**The second cause (suit twins) is older than bunching and can strike without it**, rarely (found by the review): two very narrow
+ranges, AA,AKs on both sides of AsTs6d3d, 10 pots deep, chip EV, no bunching, the last iterate (`low_memory`) after 2,000
+iterations: 2.3 % of the pot reported, 26.7 % true. Every solve that copies suits is tied now.
+
 **Fixed.** The reported gain is the true one in every row measured.
 
 ## Which solves are affected
@@ -18,8 +22,11 @@ Long runs with separable weights were wrong under chip EV too, by far less: 0.00
 - Chip EV with separable weights: only solves run far past the default stops (0.05 % of the pot on a flop, 0.5 % on a turn),
   on a board with interchangeable suits, in f32 storage (low memory too). At the default stops no gap was visible: at 0.03 to
   0.04 % (Ks8s4s7s after 1,000 iterations, As9s4s after 300) reported and true are the same to 4 decimals.
-- Not affected: chip EV with exact or marginal weights; anything without `bunching` (the app's solves, reports and My Hands
-  do not send it on main); rivers. Bunching before the flop is another model.
+- Rarely affected: everything else that starts on a flop or turn with interchangeable suits, with exact or marginal weights or
+  without `bunching` (the app's solves, reports and My Hands do not send it on main). Of random turns, 2 of 175 without
+  bunching (default DCFR) and 1 of 80 with marginal weights had twins apart, none with a gap in the gain; the only large gaps
+  were on the narrow spot above, in `low_memory`'s last iterate. Compact storage was tied already.
+- Not affected: rivers. Bunching before the flop is another model.
 - 3-way solves run marginal weights whatever is asked, and are fixed since theta-3way-icm-baseline.
 
 theta-bunching-default turns bunching on by itself, so this fix has to be in before it.
@@ -121,8 +128,13 @@ tied:
 - Separable weights: f32, low memory (8s6s5s2s, 1,000 iterations: 0.188 reported, 0.190 true; tied 0.020 for both), the last
   iterate, 16 bits (the answer changes, no gap seen), nodelocks, "trust the read" (AsTs6d3d: 0.00019
   reported, 0.00117 true, in $, after the test set twins a rounding error apart; the sweep parted them by itself on KsKh4d7c).
-- Exact and marginal weights, and no bunching: never. Ks8s4s7s 3,000 (exact) and 8,000 iterations, 8s6s5s2s and AsTs6d3d 6,000
-  (exact), 9s7s5d 1,000. So they are not tied, and their bits are the ones before the fix.
+- Marginal weights and no bunching: rarely (the counts above). Exact weights: not seen (Ks8s4s7s 3,000 iterations, 8s6s5s2s and
+  AsTs6d3d 6,000, 9s7s5d 1,000; 10 random turns). One rounding error is enough with any of them: twins set 2 ulp apart once
+  on 8s6s5s2s (ICM, 1,000 iterations) give, reported / true: none 0.70 / 5.12, marginal 0.006 / 0.045, exact 0.010 / 0.078. So
+  every tree that copies suits is tied after each iteration, whatever its weights. Where twins are equal the tie changes no
+  bit: f32 hashes on Ks8s4d7d and 8s6s5s2s are the ones before.
+- 16-bit storage without bunching: a little, by itself (Ks7s2h, 40 iterations: hands' weights at a turn node up to 1.6e-4 apart
+  on the full tree). So 16-bit answers on such boards move in the last digits with the tie; no gap in the gain was seen before it.
 - Compact storage was tied already. The GPU kernels and the CPU+GPU split refuse separable weights, and exact ones run on the
   full tree there. Rivers merged for dead cards are taken apart by `set_bunching`, and need no swap.
 - A save from before the fix, solved on, is tied from the next iteration. Opened and only read, it still shows the old gain.
@@ -134,8 +146,8 @@ Speed of a separable solve, release, medians of 3, before / after: 8s6s5s2s 1,00
 
 - `bunching_baseline_2way.rs`: 100 $ more for both players changes no gain or EV (10 spots: separable and exact; f32, 16 bits,
   compact, low memory; the last iterate; river, turn, flop). Fails without the fix. With `gpu-cubecl`, the same on a device.
-- `bunching_baseline_2way.rs`, `separable_twins_stay_tied`: 1,000 iterations on 8s6s5s2s, AsTs6d3d and KsKh4d7c; ICM, satellite
-  and chip EV; the last iterate and a nodelock: reported = true, twins equal to the bit. `rnr.rs`,
+- `bunching_baseline_2way.rs`, `suit_twins_stay_tied`: 1,000 iterations on 8s6s5s2s, AsTs6d3d and KsKh4d7c; separable, marginal, exact
+  and no weights; ICM, satellite and chip EV; the last iterate and a nodelock: reported = true, twins equal to the bit. `rnr.rs`,
   `trust_with_separable_bunching_reports_the_true_gain`: the same for "trust the read". Both fail without the tie.
 - `compact_levers_expand.rs`: both tests fail without the second commit.
 

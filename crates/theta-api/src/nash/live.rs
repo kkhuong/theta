@@ -165,11 +165,23 @@ struct Shared {
     cancel: Arc<AtomicBool>,
     /// The session was closed by its owner: a Monte Carlo hand is not written to its working file.
     discard: AtomicBool,
+    /// The amounts of the hand that were rounded ([`super::rounding_warnings`]): every result says so, as `nash` does.
+    rounded: Vec<Value>,
 }
 
 impl Shared {
-    fn new(mc: Option<mc::McStatus>) -> Arc<Shared> {
-        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false) })
+    fn new(mc: Option<mc::McStatus>, rounded: Vec<Value>) -> Arc<Shared> {
+        Arc::new(Shared { status: Mutex::new(Status::new(mc)), settled: Condvar::new(), cancel: Arc::default(), discard: AtomicBool::new(false), rounded })
+    }
+
+    /// `{"result", "text"}` with the warnings about rounded amounts.
+    fn say_rounding(&self, mut value: Value) -> Value {
+        if !self.rounded.is_empty() {
+            let mut text = value["text"].as_str().unwrap_or_default().to_string();
+            super::say_rounding(&self.rounded, &mut value["result"], &mut text);
+            value["text"] = json!(text);
+        }
+        value
     }
 }
 
@@ -348,8 +360,7 @@ pub fn create(args: &Value) -> Result<String, String> {
         mc::create(args)?
     } else {
         let parsed: NashArgs = crate::parse(args)?;
-        drop(parsed);
-        let shared = Shared::new(None);
+        let shared = Shared::new(None, super::rounding_warnings(&parsed));
         let (args, thread_shared) = (args.clone(), shared.clone());
         register(shared, None, move |_, inbox| Worker::run(args, thread_shared, inbox))?
     };
@@ -453,7 +464,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
 pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_some() {
-        return mc::view(&shared, &commands, view).and_then(|v| describe_mode(id, v));
+        return mc::view(&shared, &commands, view).map(|v| shared.say_rounding(v)).and_then(|v| describe_mode(id, v));
     }
     let view: Option<ReportArgs> = view.map(crate::parse).transpose().map_err(Error::Rejected)?;
     let failed = || match &*shared.status.lock().unwrap() {
@@ -462,7 +473,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     };
     let (reply, answer) = channel();
     commands.send(Command::Report(view, reply)).map_err(|_| failed())?;
-    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|v| describe_mode(id, v))
+    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).map(|v| shared.say_rounding(v)).and_then(|v| describe_mode(id, v))
 }
 
 /// Ends the run of iterations in progress; the hand keeps those done, and the steps after it

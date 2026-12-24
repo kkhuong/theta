@@ -80,7 +80,9 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 }
 ```
 
-Amounts are chips; internally hundredths of a chip (as theta-preflop). Bounty lists and `others` are in
+Amounts are chips; internally hundredths of a chip, or finer where the call's amounts need it (as theta-preflop;
+a pot of 7.375 is 7.375). An amount that no count holds is played as the nearest, with a warning in `warnings`. The smallest
+bet and raise is one chip, and `round_to` is in chips. Bounty lists and `others` are in
 table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
 `table_stacks` is in preflop order, the big blind last (the button third from last). The `fgs` model plays the next
 hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
@@ -299,8 +301,9 @@ the same bits as before:
   `sweep_u`, `semi`, `folded_showdown`); on the turn, the all-in runouts of all lines share the sweeps of each river card. Each
   lane does the single kernel's operations in its order, so the bits are the same. On x86-64-v3 a 3-way turn iteration
   takes about 0.6x the time and a check under half (`results/cpu_speed_2026-12-23`). With bunching weights or 4 players the walk is node
-  by node, as before; so is a subtree of more than 256 action rows, until its children are smaller. On arm64 the phases
-  are off by default (not timed there yet); `THETA_RIVER_PHASES=1` / `0` turns them on or off, with the same answers.
+  by node, as before; so is a subtree of more than 256 action rows, until its children are smaller. On arm64 the chip-EV
+  kernels take eight terminals at a time when at least six wait. On an M3 Pro (11 cores) a 3-way turn iteration takes
+  0.54-0.60x the time and a check 0.40-0.45x (`results/cpu_speed_arm64_2026-12-24`); `THETA_RIVER_PHASES=1` / `0` turns them on or off, with the same answers.
 - The payoff weights of the ICM kernels (`semi`, `folded_showdown`) are in `Route` too, worked out once per game.
 
 ## Bunching
@@ -331,7 +334,10 @@ for one hand per player, folded players included, not a sum of weights.
 - Rake: each pot (main, side) is raked at `fraction`, with the per-hand cap shared, i.e. about
   `fraction x` the whole contested pot up to the cap (as theta-preflop). A postflop pot is always raked,
   uncontested too (no-flop-no-drop is moot after a flop). Uncalled chips are returned before raking.
-- Any raise reopens the betting, including an all-in for less than a full raise.
+- All-ins for less than a full raise follow TDA rule 49A: a player who has already acted on the street may raise again only
+  when facing at least the last full raise, whether one all-in or several short ones together put it there; else they call or fold.
+  The big blind is not known here: a checker facing a bet all-in for less than it may raise, unless `min_bet` gives the smallest bet.
+  (Until 2026-12-24 any raise reopened the betting.)
 - A bet or raise is capped at what the deepest opponent still in can put in (larger is the same game).
 - Bet totals are rounded to `round_to` chips (default 1, like the HU engine): give stacks in chips, or
   set `round_to` (e.g. 0.1 for stacks in big blinds).

@@ -90,14 +90,14 @@ pub fn code_of(strength: &[Option<u32>]) -> usize {
 }
 
 impl PayoffModel {
-    /// The payoffs of a hand with each player's baseline worked out: the stack behind under chip EV (`UNIT`s of
-    /// `behind` as chips), and under any other valuation the player's lowest value when the hand is checked down (they
+    /// The payoffs of a hand with each player's baseline worked out: the stack behind under chip EV (in the
+    /// caller's chips: `chip` units each, [`super::tree::TreeConfig::chip`]), and under any other valuation the player's lowest value when the hand is checked down (they
     /// win nothing). One rule for every model, whatever a value holds (bounties, prizes already locked up, later hands).
-    pub fn new(value: Arc<dyn EndValue>, seat: Vec<usize>, behind: Vec<i64>, pot: i64, rake: Option<RakeRule>) -> Result<PayoffModel, String> {
+    pub fn new(value: Arc<dyn EndValue>, seat: Vec<usize>, behind: Vec<i64>, pot: i64, rake: Option<RakeRule>, chip: i64) -> Result<PayoffModel, String> {
         let n = seat.len();
         let mut model = PayoffModel { value, seat, behind, pot, rake, baseline: vec![0.0; n] };
         if model.value.chip_ev() {
-            model.baseline = model.seat.iter().map(|&s| model.behind[s] as f64 / crate::multiway::tree::UNIT as f64).collect();
+            model.baseline = model.seat.iter().map(|&s| model.behind[s] as f64 / chip as f64).collect();
             return Ok(model);
         }
         let mut low = vec![f64::INFINITY; n];

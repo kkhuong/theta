@@ -48,7 +48,13 @@ operation directly. Add `--json` for machine-readable output.
 ## 2. Conventions
 
 - **Amounts are in chips** (stacks, blinds, ante, sizes, ChipEV results). Under ICM, FGS and bounty models, EVs are in
-  the unit of the payouts (payouts 50/30/20 give EVs that add up to 100).
+  the unit of the payouts (payouts 50/30/20 give EVs that add up to 100). Amounts in big
+  blinds are fine: `"big_blind": 1` with `"ante": 0.125` is the hand with 100 and 12.5, to the bit. The preflop engines count
+  hundredths of a chip; a hand that needs more is counted 100 or 10,000 times finer, down to a millionth of a chip, and
+  answers, labels and saves stay in your chips. What even that cannot hold (a third of a chip) is played as the nearest
+  amount, with a warning (`amount_rounded`). With stacks from 1e10 chips hundredths are the finest. Refused: amounts from 1e13
+  chips, amounts so small that nothing is left of them, a small blind larger than the big blind, more than ten players.
+  Sizes that follow the action (`3x`, `90%`) are rounded to what the hand is counted in. HRC mode keeps HRC's hundredths.
 - **Seats** are listed in action order ending with the blinds: `[..., CO, BTN, SB, BB]`; heads-up `[SB, BB]`. Stacks
   are before posting.
 - **Ranges:** `"22+, A2s+, KTo+"`, spans `"K8o-K2o"`, weights `"76s:0.5"`, single combos `"AsKd"`. See section 3.
@@ -178,6 +184,9 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   `theta nash --stacks 20,20,20 --blinds 1,0.5,1 --ante-type bb-blind-first --splash 3` (the pot before the first
   action is 0.5 + 1 + 1 + 3 = 5.5bb). Saves and HRC hand configs keep it as a theta-only `handdata.splash` (in
   hundredths of a chip), written only when there is one; HRC itself has no splash pot.
+- **Saves and exports of a hand counted finer** (big blind 1, ante 0.125) hold the same hand in larger chips and say so:
+  `handdata.chipScale` is 100 or 10000, and the amounts in the settings, the save's tree and `json_export` are divided by it to
+  get yours. Theta does that when it opens them; HRC ignores the key and opens the larger hand, the same game.
 - **Sizes that follow the action** (general tree, not in HRC; after GTOpen): `caller_extra` (a share, default 0) makes a
   3-bet or later raise add that share of what the callers of the raise it faces have put in: 3x an open of 3 is 9,
   over two callers with `caller_extra: 1` it is 15 (9 + 3 + 3). A call all-in for less counts for what it put in;
@@ -354,7 +363,7 @@ its postflop EV minus its check-down EV as a share of the pot (its equity realiz
 the values are computed from its ranges, and it runs again, `rounds` times, then the final `iterations` deals. Works
 with a tree script too (its postflop functions are then not used).
 
-    theta --json call nash '{"stacks":[20,20,20,20,20,20,20,20],"big_blind":1,"small_blind":0.5,"ante":0.125,
+    theta --json call nash '{"stacks":[2000,2000,2000,2000,2000,2000,2000,2000],"big_blind":100,"small_blind":50,"ante":12.5,
       "tree":{"type":"script","source":"..."},"engine":"monte_carlo","iterations":100000000,
       "postflop":{"type":"realization","flops":8,"rounds":2,"round_iterations":50000000}}'
     theta nash --engine mc --tree-script octopi.js --postflop realization --postflop-settings '{"flops":8}' ...
@@ -661,7 +670,8 @@ back, with the same numbers, the next time their handle is used.
   report lists such flops in `narrow_fold_flops`. Lines of ordinary charts stay under it at every depth (`results/bunching_everywhere_2026-12-24`). BTN vs BB at 20bb moves the BB's EV
   by about +0.04bb on a K-high river (`results/bunching_2026-12-14.md`). **Solve again** flops and turns solved
   with `bunching` under ICM, satellite or bounty payoffs before 2026-12-24: some were far from equilibrium and did not say so. Under
-  chip EV only separable solves run far past the default accuracy need it (measured: 0.005 % reported, 0.025 % true;
+  chip EV separable solves run far past the default accuracy need it (measured: 0.005 % reported, 0.025 % true), and, bunching
+  or not, long `low_memory` solves with very narrow ranges (one spot: 2.3 % reported, 26.7 % true;
   `results/2way_bunching_baseline_2026-12-24`). `postflop_solve_multiway` takes the same
   `bunching` (always the marginal model). Details: [theta-postflop's README](../crates/theta-postflop/README.md#bunching).
 
@@ -1236,16 +1246,22 @@ on a whole decision or on chosen combos, with solving continuing after a lock ch
 bounties) with per-player exploitability.
 
 **CFR variant and pruning** (theta-postflop `Game::set_cfr_variant` / `set_pruning` / `set_kernel_options`, then
-`iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr+` for
-the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
+`iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr-g3` /
+`dcfr-g4` and `dcfr+` for the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
 theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
-`postflop_solve` parameters `"cfr_variant"` (default `"dcfr"`) and `"prune"` (default false), algorithm `"theta"` only;
-a `"device": "gpu"` solve with either falls back to the CPU with `run.device_note`). The default stays DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
-measured across river, turn and flop spots when deep targets count. `dcfr-pf` (postflop-solver's schedule) needs
+`postflop_solve` parameters `"cfr_variant"` (default `"auto"`: `dcfr-g4` for a solve that starts on the turn, `dcfr` for a flop or a river, `dcfr+` without strategy sums) and `"prune"` (default false), algorithm `"theta"` only;
+a `"device": "gpu"` solve with any other falls back to the CPU with `run.device_note`). The solver is DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
+measured across river, turn and flop spots when deep targets count; 2-way solves that start on the turn average with t^4 (since 2026-12-24: about 9 % less time
+over 551 turns), and `run.cfr_variant` then says `dcfr-g4`. Flops (reports too, whose trees start on the flop), rivers, 3-way solves and Play's own turn re-solves keep t^2.
+At the same number of iterations t^4 is usually the more accurate as well (126 of 128 turns after 200 iterations). Under either weight the average can get worse again for a while late in a solve, below about 0.5 % of the pot: with t^4 on more turns
+(13 of 96, against 6) and by more (the largest from 0.10 to 0.96 % of the pot). A solve that reaches its `accuracy` stops at a strategy it has just measured; one that ends at `max_iterations`, at `time_limit` or by a cancel can stop inside such a rise. The reported
+exploitability is always that of the strategy returned.
+`dcfr-g3` / `dcfr-g4` (also
+`postflop_solve_multiway`'s `algorithm`) weight the average strategy by t^3 / t^4 instead of t^2
+(`results/averaging_weight_fast_2026-12-24`); a solve continued or loaded under another weight starts its averages again, or
+is refused (multiway). `dcfr-pf` (postflop-solver's schedule) needs
 8-12 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; `linear` and `dcfr+` are
-no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. `dcfr-g3` / `dcfr-g4` (experimental: `dcfr`
-with averaging weights t^3 / t^4; accepted by name, not in the parameter's listed values) need a median 8 / 11 % fewer
-iterations to 0.1 % pot, less of it in time so far (`results/averaging_weight_2026-12-23`). Regret-based pruning (`prune`: skip
+no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. Regret-based pruning (`prune`: skip
 actions no hand plays at the traverser's decisions, revisit everything every 10th iteration) saves 8-16 % of the
 work per iteration on a turn but slows convergence below 0.1 %; off by default. Exploitability is always measured
 by an exact, unpruned best response, so a reported target is met. Tables: `results/kernel_2026-12-14.md`.
@@ -2415,7 +2431,7 @@ Metal device) is never measured and never chosen.
   smaller tree is harder for the GPU and both: a win there carries up), else the CPU; never a guess. With no tuning
   file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching).
 - **Fingerprint**: also the build's GPU features and the GPU with its driver (`gpu_adapter`: the Metal device and macOS
-  version; wgpu's adapter, backend and driver). Any change measures again; a solve that found the file stale says so
+  version; wgpu's adapter, backend and driver), and the CPU's river walk this build runs by default (`cpu_walk`). Any change measures again; a solve that found the file stale says so
   in `run.device_note`.
 - **Quiet machine**: the load and (macOS) the thermal state are read before each class; measured busy or throttled,
   the file says `confidence: low` and every choice from it says so in `run.device_note`. For timings that matter, run

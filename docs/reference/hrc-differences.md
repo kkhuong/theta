@@ -220,6 +220,9 @@ Inputs on which HRC crashes, hangs or silently goes wrong and theta returns a re
   `bet_increment` and `min_bet` ("Cash games with bet caps") are not in HRC. A hand's settings
   keep them among the betting setup settings, which HRC reads without them; nothing changes
   where they are not given.
+- **Amounts finer than a hundredth of a chip.** HRC counts whole hundredths. Theta counts a hand whose amounts need more (big
+  blind 1, ante 0.125) in 100 or 10,000 times finer units and keeps every answer in the caller's chips; its saves hold the
+  same hand in larger chips with the theta-only key `handdata.chipScale`. HRC mode rounds to hundredths and says so.
 - **Pio export.** HRC asks before it exports an FGS hand with ICM values or a raked hand with
   unraked ones; the port does it and reports `replaced_model`. Selecting the root is an error
   (HRC selects actions, never the root; its code would fail there). A pot below a tenth of a
@@ -447,6 +450,18 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   equities, and agree with the Monte Carlo engine on the same tree (`fixed_enumerated.rs`).
   Hands with four players all-in from the antes still fail, in HRC too ("Unsupported end node
   configuration"; the port: "a hand ending with 4 players left .. is not supported").
+- **Free checks, short all-ins and check nodes `plain`** (enumerated engine; random search of 2026-12-24,
+  `results/preflop_fuzz_2026-12-24`, regression tests `fuzz_findings.rs`). HRC mode keeps the first three.
+  Three players all-in for a big blind or less fill a pot of three, and the big blind, who has nothing to pay, had to
+  fold: now the third short stack folds instead, as with calls that are not all-in. A straddler all-in for less than
+  the big blind was folded out of a pot that is checked down. Behind the button straddle of a short stack a "raise" below
+  the bet was offered. With `check_nodes` `plain`, where the check is the first action, a checked pot was valued against
+  every hand of the checker instead of the hands that check, and hands with equal blinds failed as below. A nodelock
+  on a closing check set before the first iteration counted its hands twice.
+- **Short all-ins** (both preflop engines, since 2026-12-24): by the TDA rules a player who has acted may raise again only when facing at
+  least the last full raise, and the next raise is by at least that much over the largest bet. HRC mode keeps HRC's rule: an all-in is measured against the last
+  full raise, so a player who called a first short all-in may raise over a second one that completes it. Trees HRC saved, with raises only its
+  rule allows, open and go on as they are. `results/tda_raises_2026-12-24` says how to undo it.
 - **Range sampler and percent field.** Commons RNG's guide-table sampler returns index 0
   (`2d2c`) when the generator gives exactly 0.0, whatever its weight; the port's sampler then
   gives the first index with a weight, using no other number, so every other draw is HRC's.

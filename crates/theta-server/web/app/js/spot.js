@@ -17,9 +17,9 @@ export function parseList(text, name) {
 
 export const CHIPS = 100;
 
-/** Blinds and antes of a hand in big blinds, to the solver's smallest amount (a hundredth of a chip at CHIPS a big blind): 25 at 150 is 0.1667. */
+/** An amount of a hand in big blinds, to the solver's smallest amount (a hundredth of a chip at CHIPS a big blind): 25 at 150 is 0.1667. */
 export const toBb = (chips, bb) => Math.round(((chips || 0) / bb) * CHIPS * 100) / (CHIPS * 100);
-/** And back: chips at CHIPS a big blind, not whole ones (0.1667bb is 16.67, not 17). */
+/** And back: chips at CHIPS a big blind, not whole ones (0.1667bb is 16.67, not 17; a stack of 40.125bb is 4012.5, not 4013). */
 export const postChips = (x) => Math.round((Number(x) || 0) * CHIPS * 100) / 100;
 
 /** Seat names counted back from the BB (tourney.js, the one copy). */
@@ -163,14 +163,14 @@ export async function argsOf(form) {
   const labels = formLabels(form);
   if (form.stacks.length !== n) throw new Error('Every seat needs a stack.');
   form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Error(`${labels[i]}: enter a stack above 0.`); });
-  const stacks = form.stacks.map((s) => Math.round(s * CHIPS));
+  const stacks = form.stacks.map(postChips);
   const args = { stacks, big_blind: CHIPS, small_blind: postChips(form.sb) };
   if (form.anteMode !== 'none' && form.ante > 0) {
     args.ante = postChips(form.ante);
     args.ante_type = form.anteMode === 'bb' ? (form.bbAnteOrder === 'ante_first' ? 'bb_ante_first' : 'bb_blind_first') : 'regular';
   }
   if (form.straddle && form.straddle !== 'off') args.straddle = form.straddle;
-  if (Number(form.splash) > 0) args.splash = Math.round(Number(form.splash) * CHIPS);
+  if (Number(form.splash) > 0) args.splash = postChips(form.splash);
   if (form.skipSb) args.skip_sb = true;
   if (form.movingButton) args.moving_button = true;
   const others = typedOthers(form);
@@ -224,7 +224,7 @@ export async function argsOf(form) {
       equity = form.model === 'satellite' && payouts.length > seats ? { model: 'satellite', seats, seat_value: Number(form.satValue) || 1, extra: payouts.slice(seats) } : { model: 'icm', payouts: payouts.slice(0, n) };
     } else {
       let other;
-      if (others) other = others.map((x) => Math.round(x * CHIPS));
+      if (others) other = others.map(postChips);
       else {
         if (!(form.avgStack > 0)) throw new Error('Enter the average stack of the field.');
         const gen = await run('mtt_stacks', { stacks, big_blind: CHIPS, players: left, average: form.avgStack * CHIPS });

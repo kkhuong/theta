@@ -1,0 +1,22 @@
+left out, 3951662 regrets: 10:6h4s6c9c	6-37%+15 v 0-12%+1	8.91	[74.0, 99.0, 134.0]/[]	rake 0.0% 16bit false lock false
+left out, 3730016 regrets: 159:TcAd7c4h	10-44%+8 v 0-23%+5	5.38	[26.0, 102.0, 147.0]/[]	rake 0.0% 16bit false lock false
+left out, 6116270 regrets: 172:3sAd2h2d	9-46%+1 v 0-31%+3	2.20	[31.0, 54.0, 76.0]/[82.0]	rake 5.6% 16bit false lock false
+left out, 7767620 regrets: 185:4dQdKhQh	8-46%+5 v 2-38%+3	10.12	[61.0, 77.0]/[107.0]	rake 0.0% 16bit false lock true
+left out, 8194040 regrets: 189:4dJs7cKc	0-30%+6 v 0-25%+14	8.05	[55.0, 80.0, 151.0]/[106.0]	rake 0.0% 16bit false lock false
+left out, 4292706 regrets: 204:AhTh4c8h	7-37%+11 v 4-24%+5	10.90	[45.0, 53.0, 99.0]/[]	rake 0.0% 16bit false lock false
+left out, 3049748 regrets: 205:5d6hJd7c	0-5%+5 v 0-32%+2	3.14	[22.0, 23.0, 117.0]/[]	rake 0.0% 16bit false lock false
+left out, 3381712 regrets: 211:Ac6c9h4s	0-39%+7 v 3-42%+0	6.45	[45.0, 115.0]/[]	rake 0.0% 16bit false lock false
+left out, 7833400 regrets: 234:8c3d9sAh	0-30%+4 v 1-36%+5	6.06	[48.0, 75.0, 116.0]/[97.0]	rake 3.6% 16bit false lock false
+left out, 3634840 regrets: 258:4h7h3h4s	2-29%+11 v 8-18%+2	6.29	[46.0, 90.0]/[71.0]	rake 0.0% 16bit false lock false
+left out, 3669930 regrets: 270:8c6dTdJc	0-17%+15 v 0-24%+9	7.96	[27.0, 66.0, 72.0]/[]	rake 0.0% 16bit true lock false
+left out, 3566134 regrets: 273:2hQc9s6h	7-19%+5 v 0-28%+11	8.18	[29.0, 71.0, 140.0]/[]	rake 0.0% 16bit false lock false
+left out, 3205586 regrets: 290:6d6s4d3c	7-26%+10 v 5-11%+9	10.23	[35.0, 69.0]/[50.0]	rake 0.0% 16bit false lock false
+left out, 5372822 regrets: 296:TsJhTh8d	0-26%+8 v 0-36%+9	11.08	[47.0, 138.0]/[58.0]	rake 0.0% 16bit false lock false
+left out, 5456724 regrets: 51:5c4d8sKc	8-40%+14 v 0-35%+4	8.32	[32.0, 70.0, 161.0]/[]	rake 0.0% 16bit false lock true
+left out, 3113880 regrets: 64:AdKc8hTs	7-17%+12 v 0-29%+4	5.86	[23.0, 86.0, 109.0]/[]	rake 0.0% 16bit true lock false
+left out, 6146199 regrets: 74:3dJs9dTs	11-48%+5 v 0-27%+4	6.78	[84.0, 96.0, 148.0]/[69.0]	rake 0.0% 16bit false lock true
+left out, 8068495 regrets: 76:5s7sJsQd	0-10%+7 v 1-23%+6	8.86	[36.0, 114.0, 134.0]/[40.0]	rake 2.8% 16bit false lock false
+left out, 4626336 regrets: 88:Qd6h4sJs	3-39%+0 v 0-19%+5	10.54	[37.0, 124.0, 160.0]/[]	rake 0.0% 16bit true lock false
+left out, 3212048 regrets: 89:4d6s3s6c	3-40%+8 v 10-40%+12	3.95	[62.0, 81.0]/[]	rake 3.5% 16bit true lock false
+left out, 9502151 regrets: 95:Kh8h2h3h	10-32%+7 v 1-39%+5	10.34	[36.0, 119.0, 124.0]/[102.0]	rake 0.0% 16bit false lock true
+left out, 6336505 regrets: 96:7c6d4hTh	0-37%+12 v 0-38%+14	4.73	[53.0, 107.0]/[49.0]	rake 0.0% 16bit false lock false

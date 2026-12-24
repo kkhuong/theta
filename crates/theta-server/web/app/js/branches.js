@@ -95,7 +95,7 @@ export async function addBranch(ctx) {
     const total = sizingToChips(sizing.value, { bb, top, mine, pot: state?.pot || 0, allIn });
     if (total == null) return;
     if (!Number.isFinite(total)) { inBb.textContent = 'Sizing: big blinds (2.5bb), a multiple of the bet (3x), a share of the pot (75%), all-in, or chips.'; return; }
-    chips.value = String(Math.min(allIn, Math.round(total)));
+    chips.value = String(Math.min(allIn, Math.round(total * 100) / 100));
     sync();
   });
   chips.addEventListener('input', () => { sizing.value = ''; sync(); });

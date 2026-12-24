@@ -50,10 +50,12 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
             *decisions
                 .iter()
                 .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
         }
     };
     let compat = solver.setup.compat;
+    // An edge is a value: under chip EV the caller's chips, which the hand may count finer.
+    let edge_scale = if matches!(solver.valuation.model, EquityModel::ChipEv { .. }) { solver.setup.grain } else { Default::default() };
     let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
     let actions = decision.children.len();
     if lock.targets.len() != actions || !(lock.edge.is_empty() || lock.edge.len() == actions) {
@@ -63,7 +65,7 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
         return Err("frequency targets are numbers up to 1, or negative for none".into());
     }
     let wanted: Vec<Option<f64>> = lock.targets.iter().map(|&t| (t >= 0.0).then_some(t)).collect();
-    let edge = if lock.edge.is_empty() { vec![0.0; actions] } else { lock.edge.clone() };
+    let edge = if lock.edge.is_empty() { vec![0.0; actions] } else { lock.edge.iter().map(|&e| edge_scale.inner(e)).collect() };
     decision.set_targets(&wanted, &edge, compat)
 }
 
@@ -78,7 +80,7 @@ pub(super) fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &Loc
             *decisions
                 .iter()
                 .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
         }
     };
     let children = solver.nodes[node].decision().unwrap().children.clone();
@@ -89,7 +91,7 @@ pub(super) fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &Loc
             children
                 .iter()
                 .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("the decision has no action \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
         }
     };
     if action >= children.len() {
@@ -242,7 +244,7 @@ pub(super) fn run_monte_carlo(
     let mut settings = json!({
         "handdata": handdata,
         "eqmodel": eqmodel,
-        "treeconfig": caps::with_caps(handconfig::treeconfig(rules, postflop), &setup.caps),
+        "treeconfig": caps::with_caps(handconfig::treeconfig(rules, postflop), &setup.caps, setup.grain),
         "engine": {"type": "montecarlo", "maxactive": max_active},
     });
     if let Some(configuration) = configuration {
@@ -394,7 +396,7 @@ pub(super) fn run_subtree_given(
     let mut settings = json!({
         "handdata": handdata,
         "eqmodel": eqmodel,
-        "treeconfig": caps::with_caps(handconfig::treeconfig_subtree(rules, postflop), &setup.caps),
+        "treeconfig": caps::with_caps(handconfig::treeconfig_subtree(rules, postflop), &setup.caps, setup.grain),
         "subtree": settings::subtree_settings(&board, &start, &players),
         "engine": {"type": "montecarlo", "maxactive": max_active, "configuration": {"abstractions": abstractions}},
     });
@@ -472,7 +474,7 @@ pub(super) fn subtree_nodes(
         McNode::End(e) => {
             if full && shown {
                 let n = seats.len();
-                let equity: Vec<Vec<f64>> = (0..n).map(|p| (0..e.outcome_count()).map(|o| e.equity(o)[p]).collect()).collect();
+                let equity: Vec<Vec<f64>> = (0..n).map(|p| detail.in_chips(&(0..e.outcome_count()).map(|o| e.equity(o)[p]).collect::<Vec<_>>())).collect();
                 nodes.push(json!({"path": path, "type": "end", "players": e.players, "equity": equity}));
             }
             return Ok(());
@@ -906,7 +908,7 @@ pub(super) fn report_monte_carlo(
         Some(earlier) if solver.iterations == 0 && earlier.len() == n => earlier,
         _ => solver.ev(),
     };
-    let detail = a.view.detail_of(&solver.valuation.model, solver.setup.big_blind, &start)?;
+    let detail = a.view.detail_of(&solver.valuation.model, &solver.setup, &start)?;
     detail.convert(&mut start);
     detail.convert(&mut ev);
     let mut text = String::new();
@@ -960,7 +962,7 @@ pub(super) fn report_monte_carlo(
             }
             McNode::End(e) if full => {
                 let equity: Vec<Vec<f64>> =
-                    (0..n).map(|p| (0..e.outcome_count()).map(|o| e.equity(o)[p]).collect()).collect();
+                    (0..n).map(|p| detail.in_chips(&(0..e.outcome_count()).map(|o| e.equity(o)[p]).collect::<Vec<_>>())).collect();
                 Some(json!({"path": path, "type": "end", "players": e.players, "equity": equity}))
             }
             McNode::End(_) => None,
@@ -998,7 +1000,7 @@ pub(super) fn report_monte_carlo(
         value["warnings"] = Value::Array(warnings);
     }
     if a.full {
-        value["ev_sum"] = json!(solver.ev_sum());
+        value["ev_sum"] = json!(detail.in_chips(solver.ev_sum()));
     }
     if let Some(export) = &a.export {
         value["export"] = crate::library::export_mc(&solver, export, &settings)?;

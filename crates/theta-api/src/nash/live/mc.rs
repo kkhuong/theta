@@ -233,6 +233,7 @@ pub(super) fn create(args: &Value) -> Result<String, String> {
         None | Some(Value::Null) => super::limits().autosave,
         Some(value) => Duration::from_secs(value.as_u64().ok_or("autosave_seconds: a whole number of seconds, 0 for never")?),
     };
+    let mut rounded = Vec::new();
     let source = match args.remove("path") {
         Some(Value::String(path)) => {
             if let Some(key) = args.keys().next() {
@@ -246,13 +247,13 @@ pub(super) fn create(args: &Value) -> Result<String, String> {
                 return Err("save: the session keeps the hand; /save writes it to a file".into());
             }
             let nash = Value::Object(args);
-            let _: super::super::NashArgs = crate::parse(&nash)?;
+            rounded = super::super::rounding_warnings(&crate::parse(&nash)?);
             Source::Nash(nash)
         }
     };
     let hand: HandCell = Arc::new(RwLock::new(None));
     let status = McStatus { work: work.clone(), dirty: false, written: None, autosave, readers: 0, deals: 0 };
-    let shared = Shared::new(Some(status));
+    let shared = Shared::new(Some(status), rounded);
     let (thread_shared, thread_hand) = (shared.clone(), hand.clone());
     register(shared, Some(hand), move |id, inbox| Worker::run(id, source, work, thread_shared, thread_hand, inbox))
 }

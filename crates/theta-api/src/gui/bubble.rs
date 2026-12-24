@@ -83,8 +83,13 @@ pub fn run(args: &Value) -> Result<Output, String> {
             (setup.stacks, setup.big_blind)
         }
         None => {
-            let units = |v: &Value| (v.as_f64().unwrap_or(0.0) * 100.0).round() as i64;
-            (hand["stacks"].as_array().map(|s| s.iter().map(units).collect()).unwrap_or_default(), units(&hand["big_blind"]))
+            let chips = |v: &Value| v.as_f64().unwrap_or(0.0);
+            let stacks: Vec<f64> = hand["stacks"].as_array().map(|s| s.iter().map(chips).collect()).unwrap_or_default();
+            let big_blind = chips(&hand["big_blind"]);
+            let mut amounts: Vec<(String, f64)> = stacks.iter().map(|&s| (String::new(), s)).collect();
+            amounts.push((String::new(), big_blind));
+            let grain = theta_study::equity::grain_of(&amounts, theta_preflop::compat::mode());
+            (stacks.into_iter().map(|s| grain.units(s)).collect(), grain.units(big_blind))
         }
     };
     let stacks_bb: Vec<f64> = stacks.iter().map(|&s| s as f64 / big_blind as f64).collect();

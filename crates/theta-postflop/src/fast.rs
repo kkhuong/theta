@@ -294,7 +294,7 @@ pub(super) fn walk(
 /// Whether a walk takes `node` as a whole river subtree (`river.rs`) if the opponent reaches it and it is not too large
 /// (`river::fits`; else the walk goes node by node and asks again at each child): a river decision, no bunching weights (they
 /// weigh pairs per board), no split of river nodes across threads (`kernel::set_split_below(6)`), and the phases on
-/// (`kernel::phases`: off by default on arm64).
+/// (`kernel::phases`, the default).
 #[inline]
 fn river_in_phases(g: &Tables, node: &Node) -> bool {
     matches!(node, Node::Action(a) if a.board.len() == 5) && g.bunching.is_none() && crate::kernel::split_below() <= 5 && crate::kernel::phases()
@@ -1938,8 +1938,11 @@ mod tests {
             let path = "r:0:c:c:Qd";
             let (a, wa) = full.node_hand_evs(path, 0).unwrap();
             let (b, wb) = iso.node_hand_evs(path, 0).unwrap();
+            // In 16-bit storage the full tree's own suit twins part by up to 1.6e-4 of a weight here (69.0327 and 69.0299 for a
+            // pair that the reduced tree ties at 69.0329, `Game::tie_suit_twins`); f32 twins stay equal on these boards.
+            let near = |h: usize| if compressed { 1e-3 * wa[h].abs().max(wb[h].abs()) + 1e-6 } else { 1e-6 };
             for h in 0..a.len() {
-                assert!((wa[h] - wb[h]).abs() < 1e-6, "{board} weight {h}");
+                assert!((wa[h] - wb[h]).abs() < near(h), "{board} weight {h}: {} vs {}", wa[h], wb[h]);
                 if wa[h] > 0.0 {
                     assert!((a[h] - b[h]).abs() < tol, "{board} hand {h}: {} vs {}", a[h], b[h]);
                 }

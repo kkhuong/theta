@@ -4,14 +4,15 @@
 //! (preflop), the same with a `postflop_`
 //! prefix in `postflop` (or in a `script` tree, which has no `postflop`).
 //!
-//! In a hand's settings they are kept with the other settings of HRC's
+//! In a hand's settings they are kept, in the caller's chips, with the other settings of HRC's
 //! betting setup pages, in upper case (`MAX_BET`, `POSTFLOP_MAX_BET`, ..).
 //! HRC hands each setting to the configuration's script as `NAME = value;`
 //! (`ScriptConfigBase.a(JsonObject)`, `ScriptSources.a(JsonObject)`), where
 //! a name the script does not use changes nothing, and writes back only its
 //! own settings: HRC opens such a file without the caps.
 
-use super::{units, PostflopArgs, TreeArgs};
+use super::{PostflopArgs, TreeArgs};
+use theta_preflop::grain::Grain;
 use theta_preflop::tree::caps::{BetCaps, StreetCaps};
 use serde_json::{json, Value};
 
@@ -32,11 +33,12 @@ pub(crate) const KEYS: [&str; 10] = [
 /// The settings of one kind of street, as given: max bet, max total, max raises, increment, min bet.
 type Given = (Option<f64>, Option<f64>, Option<u32>, Option<f64>, Option<f64>);
 
-fn street((max_bet, total, raises, increment, min_bet): Given, prefix: &str) -> Result<StreetCaps, String> {
+fn street((max_bet, total, raises, increment, min_bet): Given, prefix: &str, grain: Grain) -> Result<StreetCaps, String> {
     let amount = |x: Option<f64>, name: &str| -> Result<Option<i64>, String> {
         match x {
             Some(x) if !(x.is_finite() && x > 0.0) => Err(format!("{prefix}{name} must be a positive number of chips")),
-            x => Ok(x.map(units)),
+            Some(x) if grain.units(x) == 0 => Err(format!("{prefix}{name}: {x} is less than {} of a chip, the smallest amount this hand can hold", grain.smallest())),
+            x => Ok(x.map(|x| grain.units(x))),
         }
     };
     Ok(StreetCaps {
@@ -48,9 +50,9 @@ fn street((max_bet, total, raises, increment, min_bet): Given, prefix: &str) -> 
     })
 }
 
-/// The caps the `tree` and `postflop` arguments give.
-pub(crate) fn of_arguments(tree: &TreeArgs, postflop: &PostflopArgs) -> Result<BetCaps, String> {
-    let mut caps = BetCaps::default();
+/// The caps of each kind of street as the arguments give them, and the prefix of their names.
+fn given(tree: &TreeArgs, postflop: &PostflopArgs) -> [(Given, &'static str); 2] {
+    let mut out: [(Given, &'static str); 2] = [(Given::default(), ""), (Given::default(), "postflop_")];
     match tree {
         TreeArgs::PushFold => {}
         TreeArgs::Script {
@@ -66,37 +68,46 @@ pub(crate) fn of_arguments(tree: &TreeArgs, postflop: &PostflopArgs) -> Result<B
             postflop_min_bet,
             ..
         } => {
-            caps.preflop = street((*max_bet, *max_bet_total, *max_raises_per_street, *bet_increment, *min_bet), "")?;
-            caps.postflop = street(
-                (*postflop_max_bet, *postflop_max_bet_total, *postflop_max_raises_per_street, *postflop_bet_increment, *postflop_min_bet),
-                "postflop_",
-            )?;
+            out[0].0 = (*max_bet, *max_bet_total, *max_raises_per_street, *bet_increment, *min_bet);
+            out[1].0 = (*postflop_max_bet, *postflop_max_bet_total, *postflop_max_raises_per_street, *postflop_bet_increment, *postflop_min_bet);
         }
         TreeArgs::Simple { max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet, .. }
         | TreeArgs::General { max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet, .. } => {
-            caps.preflop = street((*max_bet, *max_bet_total, *max_raises_per_street, *bet_increment, *min_bet), "")?;
+            out[0].0 = (*max_bet, *max_bet_total, *max_raises_per_street, *bet_increment, *min_bet);
         }
     }
-    let common = match postflop {
-        PostflopArgs::Off | PostflopArgs::Realization { .. } | PostflopArgs::Leafnet { .. } => None,
-        PostflopArgs::Basic { common, .. } | PostflopArgs::General { common, .. } => Some(common),
-    };
-    if let Some(c) = common {
-        caps.postflop = street(
-            (c.postflop_max_bet, c.postflop_max_bet_total, c.postflop_max_raises_per_street, c.postflop_bet_increment, c.postflop_min_bet),
-            "postflop_",
-        )?;
+    match postflop {
+        PostflopArgs::Off | PostflopArgs::Realization { .. } | PostflopArgs::Leafnet { .. } => {}
+        PostflopArgs::Basic { common: c, .. } | PostflopArgs::General { common: c, .. } => {
+            out[1].0 =
+                (c.postflop_max_bet, c.postflop_max_bet_total, c.postflop_max_raises_per_street, c.postflop_bet_increment, c.postflop_min_bet);
+        }
     }
-    Ok(caps)
+    out
 }
 
-fn chips(units: i64) -> Value {
-    json!(units as f64 / 100.0)
+/// The caps' amounts of chips, by name.
+pub(crate) fn amounts(tree: &TreeArgs, postflop: &PostflopArgs) -> Vec<(String, f64)> {
+    given(tree, postflop)
+        .into_iter()
+        .flat_map(|((bet, total, _, increment, min), prefix)| {
+            [("max_bet", bet), ("max_bet_total", total), ("bet_increment", increment), ("min_bet", min)]
+                .into_iter()
+                .filter_map(move |(name, x)| Some((format!("{prefix}{name}"), x?)))
+        })
+        .collect()
+}
+
+/// The caps the `tree` and `postflop` arguments give, for a hand counted in `grain`.
+pub(crate) fn of_arguments(tree: &TreeArgs, postflop: &PostflopArgs, grain: Grain) -> Result<BetCaps, String> {
+    let [(preflop, a), (after, b)] = given(tree, postflop);
+    Ok(BetCaps { preflop: street(preflop, a, grain)?, postflop: street(after, b, grain)? })
 }
 
 /// `treeconfig` with the caps among the settings of its configurations
 /// (nothing is added without caps, or where HRC's pages cannot describe the tree).
-pub(crate) fn with_caps(mut treeconfig: Value, caps: &BetCaps) -> Value {
+pub(crate) fn with_caps(mut treeconfig: Value, caps: &BetCaps, grain: Grain) -> Value {
+    let chips = |units: i64| json!(grain.chips(units));
     if caps.is_off() || treeconfig["mode"] != "ui" {
         return treeconfig;
     }
@@ -183,15 +194,15 @@ mod tests {
         let tree: TreeArgs = serde_json::from_value(json!({"type": "simple", "max_bet": 300, "max_raises_per_street": 3})).unwrap();
         let postflop: PostflopArgs =
             serde_json::from_value(json!({"type": "basic", "postflop_max_bet": 300, "postflop_max_bet_total": 1000})).unwrap();
-        let caps = of_arguments(&tree, &postflop).unwrap();
+        let caps = of_arguments(&tree, &postflop, Grain::ONE).unwrap();
         assert_eq!(caps.preflop, StreetCaps { max_bet: Some(30_000), max_bet_total: None, max_raises: Some(3), ..StreetCaps::default() });
         assert_eq!(caps.postflop, StreetCaps { max_bet: Some(30_000), max_bet_total: Some(100_000), max_raises: None, ..StreetCaps::default() });
-        let config = with_caps(json!({"mode": "ui", "preflop": {"settings": {}}, "postflop": {"settings": {}}}), &caps);
+        let config = with_caps(json!({"mode": "ui", "preflop": {"settings": {}}, "postflop": {"settings": {}}}), &caps, Grain::ONE);
         assert_eq!(config["preflop"]["settings"], json!({"MAX_BET": 300.0, "MAX_RAISES_PER_STREET": 3}));
         assert_eq!(config["postflop"]["settings"], json!({"POSTFLOP_MAX_BET": 300.0, "POSTFLOP_MAX_BET_TOTAL": 1000.0}));
         let bad: TreeArgs = serde_json::from_value(json!({"type": "general", "max_bet": -1})).unwrap();
-        assert!(of_arguments(&bad, &PostflopArgs::Off).unwrap_err().contains("max_bet"));
-        assert!(of_arguments(&TreeArgs::PushFold, &PostflopArgs::Off).unwrap().is_off());
+        assert!(of_arguments(&bad, &PostflopArgs::Off, Grain::ONE).unwrap_err().contains("max_bet"));
+        assert!(of_arguments(&TreeArgs::PushFold, &PostflopArgs::Off, Grain::ONE).unwrap().is_off());
     }
 
     /// Arguments to a hand config and back keep the caps; without caps nothing is added.

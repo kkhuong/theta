@@ -637,6 +637,8 @@ fn transfer_with(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions, neighbo
             &ctx,
             0,
         );
+        // The sums come with the weight they were built with; without them there is nothing to mix.
+        fine.set_averaging(if opts.sums { Some(coarse.averaging()) } else { None });
         fine.iteration = ((opts.weight * coarse.iteration as f64).round() as u32).max(1);
     }
     let get = |x: &AtomicU64| x.load(Ordering::Relaxed);
@@ -659,16 +661,22 @@ pub const EDIT_CLOCK: u32 = 20;
 /// plays too differently).
 pub const EDIT_DEPTH_REACH: std::ops::RangeInclusive<f64> = 2.0 / 3.0..=2.0;
 
+/// DCFR with strategy sums under any averaging weight, no pruning: the kernels whose regrets are the same bits.
+fn plain_dcfr(o: crate::kernel::KernelOptions) -> bool {
+    o.variant.averaging().is_some() && o == crate::kernel::KernelOptions { variant: o.variant, ..Default::default() }
+}
+
 /// Why the solved `old` game is no head start for the edited `new` one (None: [`carry`] may run). Measured in
 /// results/warm_resolve_2026-12-22 for f32 DCFR trees with stack and bet-size edits in chip EV (ICM measured and
 /// refused: no reliable gain). Another rake and anything else is refused, so a head start never runs where it was not measured: an
 /// unsolved or barely solved old game (fewer than [`EDIT_CLOCK`] iterations), another board, other ranges, a
 /// nodelock or a trusted read on the old game (its regrets answer a locked game), tournament payoffs on either, bunching that
-/// differs or is not `Marginal` (the same marginal weights: measured, results/bunching_default_2026-12-24), 16-bit or compact storage, another or a last-iterate kernel, a new game already iterated, or a
+/// differs or is not `Marginal` (the same marginal weights: measured, results/bunching_default_2026-12-24), 16-bit or compact storage, another
+/// or a last-iterate kernel (any averaging weight will do, on either side: only regrets are carried and they do not depend on it,
+/// results/averaging_weight_fast_2026-12-24 "Head starts"), a new game already iterated, or a
 /// stack-to-pot ratio outside [`EDIT_DEPTH_REACH`] of the old one.
 pub fn edit_refusal(old: &Game, new: &Game) -> Option<String> {
     let spr = |g: &Game| g.cfg.eff_stack / g.cfg.pot;
-    let ko = old.kernel_options();
     let why = if old.iteration < EDIT_CLOCK {
         "the old spot was barely solved"
     } else if new.iteration != 0 {
@@ -690,8 +698,8 @@ pub fn edit_refusal(old: &Game, new: &Game) -> Option<String> {
         "another bunching setting (measured only for the marginal method with the same folded players)"
     } else if old.rake_fraction != new.rake_fraction || old.rake_cap != new.rake_cap || old.rake_folds != new.rake_folds {
         "another rake (not measured)"
-    } else if ko != new.kernel_options() || ko != crate::kernel::KernelOptions::default() {
-        "not the default DCFR kernel on both"
+    } else if !plain_dcfr(old.kernel_options()) || !plain_dcfr(new.kernel_options()) {
+        "not the DCFR kernel (dcfr, dcfr-g3, dcfr-g4, no pruning) on both"
     } else if old.is_compressed() || new.is_compressed() || old.is_compact() || new.is_compact() {
         "not f32 storage on both (16-bit and compact were not measured)"
     } else if !(old.cfg.pot > 0.0 && new.cfg.pot > 0.0 && EDIT_DEPTH_REACH.contains(&(spr(new) / spr(old).max(1e-9)))) {
@@ -753,6 +761,7 @@ pub fn carry(old: &mut Game, new: &mut Game, clock: u32) -> Result<WarmReport, S
         0,
     );
     new.iteration = clock;
+    new.set_averaging(None);
     let get = |x: &AtomicU64| x.load(Ordering::Relaxed);
     Ok(WarmReport {
         decisions: get(&counts.decisions),
