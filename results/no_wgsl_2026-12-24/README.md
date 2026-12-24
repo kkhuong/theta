@@ -71,8 +71,8 @@ Theta's kernels were meant to run with CubeCL's checked launch. Measured with a 
 the suites and the 48 spots build passes the proof. Not on main yet, the same on CUDA: preflop Monte Carlo and FGS.
 
 **Here:** `subtree_plan::bounds::check` must show that every buffer index the 2-way kernel computes is in range, on every CubeCL runtime, or the
-solve is refused before anything is launched (as native Metal does). Tests: `gpu_cubecl_*_broken_plans_are_refused` (passed on SPIR-V and CUDA). Not covered by it: the
-workgroup-memory indices of the split sums (CubeCL checks those on no runtime, by its source).
+solve is refused before anything is launched (as native Metal does). Tests: `gpu_cubecl_*_broken_plans_are_refused` (passed on SPIR-V and CUDA). The split sums'
+workgroup-memory indices (CubeCL checks those on no runtime, by its source) follow from the shape alone, and the check asks for that shape ("Independent review", 2).
 A kernel without a proof is refused on Vulkan with the reason (`theta_runtime::device::unproven_refusal`). That is the 3-way kernel today, so **3-way solves on Vulkan go to the CPU**.
 `theta-gpu-speed-1224` has its proof (`gpu_multiway_cubecl::bounds`, required on CUDA); once it lands, require it on Vulkan and drop the refusal in
 `gpu_multiway_route::cubecl_refusal`. This branch does not change 3-way on CUDA: that protection comes with `theta-gpu-speed-1224`.
@@ -82,7 +82,7 @@ follow with their CUDA path, but need the proofs below for CUDA just as much as 
 
 ## What a proof has to cover for the preflop kernels
 
-Read from `theta-fgs-gpu` 062ec50b7 (it contains `theta-preflop-mc-gpu-fixes`). Both should run at the point of launch, on what was uploaded.
+Read from `theta-fgs-gpu` 062ec50b6 (it contains `theta-preflop-mc-gpu-fixes`). Both should run at the point of launch, on what was uploaded.
 
 **Monte Carlo (`mc_gpu/cubecl_backend.rs`, `walk`): nearly done.** `Plan::check` and `Snapshot::check` already cover nodes, children, ends, equities, combos,
 regrets, exploration and stack depth. Missing:
@@ -128,12 +128,89 @@ conflicted merge and after part 1's script:
 
 It moves this branch's SPIR-V device there (their f64 probe kept), builds `wgpu-spirv` in the three crates, and **refuses both preflop kernels on Vulkan with
 the reason**, so those calculations run on the CPU there. Tried with
-`theta-fgs-gpu` 062ec50b7 on software Vulkan: asked for the GPU, both answer on the CPU and say why, and `gpu_only` is an error with the reason; the API's
+`theta-fgs-gpu` 062ec50b6 on software Vulkan: asked for the GPU, both answer on the CPU and say why, and `gpu_only` is an error with the reason; the API's
 Monte Carlo and FGS tests 14 passed, theta-runtime 72, Monte Carlo's own kernel tests with SPIR-V 24 (they alone may still run it there); no wgpu for either Mac target.
 
-**Mind CI after that merge**: the step "The FGS kernel against the CPU (CubeCL on lavapipe)" in `gpu.yml` stays green (19 passed here) but no longer runs the kernel: its device tests skip
-when the device is refused, unless `THETA_GPU_TEST=1`. FGS's CubeCL kernel is then tested on CUDA cards only, until it has its proof and a way round the crash above.
-With `theta-gpu-speed-1224`: not tried.
+**Mind CI after that merge**: the step "The FGS kernel against the CPU (CubeCL on lavapipe)" in `gpu.yml` **fails** (corrected by the review): gpu.yml sets `THETA_GPU_TEST=1`
+for every job, and two of its tests then want the device that is refused ("Independent review", 5). FGS's CubeCL kernel is then tested on CUDA cards only, until it has its proof and a way round the crash above.
+With `theta-gpu-speed-1224`: `merge/resolve_speed.mjs` ("Independent review", 6).
+
+## Independent review (2026-12-24)
+
+By session_01NocKKNm2HjAXKk63GWdD9M (the branch is session_01NocKKNaNqMwdrLqLT8foJg's), of ab9123dc: what is new after `theta-mac-no-wgsl-review` bec02dd12 and `theta-cuda-bunching-low-memory`
+43027ea93, then the commits up to fc60e6edd (item 9). Read and run on Linux with software Vulkan (Mesa 25.2.8 lavapipe; also SwiftShader); no card, no Mac, nothing run on Windows. **The review's own commits are unread.**
+
+**1. Never WGSL on Vulkan: holds.** `postflop_solve` with `auto`, `gpu`, `gpu_only` and `both`; no driver; `THETA_GPU_KERNEL` = wgsl, wgpu, cubecl, metal, spirv; `THETA_CUBECL_RUNTIME` = wgpu, wgsl, cuda, spirv, metal;
+`WGPU_BACKEND` = gl, dx12, vulkan; an adapter name that is not there: each ran SPIR-V or gave the CPU (an error with `gpu_only`) with the reason. `both` is refused off the Mac. `theta tune` names
+`wgpu-vulkan-spirv`; a tuning file that says `wgpu-vulkan` is not used and measured again. `postflop_report` runs SPIR-V with `gpu`; without a
+GPU it solved on the CPU but said `used: gpu` and gave no reason (on main too): fixed, with a test. The server takes the same operations (read, not run); Play has no GPU path. CubeCL's name for its compiler is read from the same
+options its choice is made from (its source), so the check on it is a real one.
+
+**A driver on which SPIR-V is wrong: SwiftShader** (Chromium's Vulkan driver in software). It offers all that CubeCL asks for, and a river was 42.8 % of the pot exploitable after 60 iterations where WGSL on the same driver, SPIR-V on Mesa and the CPU
+have 0.28 %. The modules pass Khronos' `spirv-val`, and the driver prints that it meets pointer types it does not know, so this looks like the driver's fault; not proven. `auto` never chose it. Now refused by name. **SPIR-V has still run on
+no AMD or Intel card**: a short solve held against the CPU before a device's first use, as FGS does, would catch such a driver; not built.
+
+**2. The bounds proof.** The planted write is repeated: 4096 floats of the neighbours changed with either launch on SPIR-V, 0 with WGSL. `CubeclSolver::launch` is the only place the 2-way kernel starts, the one constructor refuses a plan that fails,
+and the plan checked is the one uploaded and is not changed afterwards. Every index was read against the check. It missed, each with a plan that passed and is now refused (`a_plan_the_first_proof_let_through_is_refused`, `indices_past_32_bits_are_refused`):
+
+| index | what was missing |
+|---|---|
+| the scale of an 8-bit row | the row bit on a chance node, whose `aux` is its weight |
+| the byte of an 8-bit row | 32 bits: past 4 GB of compact river rows the product wraps to another row, **without any index out of range**. Reachable on a CUDA card with a real tree; now refused |
+| bunching weights, value rows, the plan's table | 32 bits: no tree of today reaches it |
+| node cache (off by default) | a last child that ends after its parent; the coefficients of a terminal that is a leaf of the top tree |
+
+No plan the planner builds has the others. **Split sums:** each second half lies a fixed distance after its first (`sweep_floats`, `halves`), so it is in range where the first is, for every range size; one more condition (a float per thread) is now
+checked. Nothing is left open there. Not in this code: dead-card rivers (refused by the planner). A run's note said "bounds-checked", which is untrue on SPIR-V and CUDA: it says "plan-checked" now.
+
+**3. 3-way on Vulkan** goes to the CPU with the reason, `gpu_only` is an error. In CI the 3-way step's seven kernel tests print "skipped" on lavapipe, as they did with WGSL (its double-float probe fails): **no CI job runs the 3-way kernel**.
+
+**4. Accuracy on software Vulkan**, 33 spots ([figures](review/spirv_against_cpu.txt), [script](review/spirv_against_cpu.py)); pot 5.5bb, no ante, 2-way, 100 iterations. Largest EV gap to the CPU, % of the pot:
+
+| | spots | largest gap |
+|---|---|---|
+| rivers, 10 / 25 / 50bb: rainbow, two-tone, monotone, paired | 12 | 0.004 |
+| the same at 100bb | 4 | 0.28 (both sides 0.3 to 1.3 % exploitable); three of them after 1,500 iterations 0.003 |
+| turns, one of each kind, 12 / 20 / 40 / 100bb | 4 | 0.03 |
+| ICM (50 / 30 / 20), unequal stacks 12/40, 60/25, 35/100, 18/45bb | 4 | 0.0002 prize units of 100 |
+| exact bunching (two folded players), 20 and 25bb | 5 | 0.001 |
+| low_memory, compact, 16-bit, full tree (turns) | 4 | 0.04 (last iterates), else 0.001 |
+
+Flops: only the suites' small ones and the author's 16 on a card. Nodelocks: `gpu_lock_tests` (rivers and a turn) pass. CI's kernel steps on software Vulkan at the final code (2-way, 3-way, router): 56 passed, 3 ignored.
+
+**5. gpu.yml.** `linux-lavapipe` runs SPIR-V, `windows-warp` WGSL on DX12 (rivers only). After the merge with FGS the step "The FGS kernel against the CPU (CubeCL on lavapipe)" **fails: 10 passed, 2 failed** (`cubecl_matches_the_cpu`, `whole_trees_match_the_cpu`),
+because the kernel is refused on Vulkan. Not papered over here. Either FGS waits for its proof and a way round Mesa's crash, or its step says that it runs no kernel; the coordinator's call (`theta-preflop-kernel-bounds` was not looked at). Preflop Monte Carlo's step passes (25 passed, on SPIR-V).
+
+**6. Merge order, rehearsed** on main d352e2042 (tonight's merge): this branch, `theta-gpu-build-goldens-2` e185742cc, `theta-fgs-gpu` 062ec50b6, `theta-gpu-speed-1224` 1902f9ada.
+
+1. This branch: one conflict, `runpod.sh`: the train's side (it names the mirror pair its own way), with this branch's comment in `logs_raw`.
+2. Goldens: 18 conflicts. By hand first: ours (the train) in `fast.rs`, `variants.rs`, `multiway/solver.rs`, `gpu_cubecl/tests/solves.rs`, both API goldens, `runpod.sh`'s first; theirs in theta-preflop, `preflop_gpu.rs`, `ops_json.txt`, `runpod.sh`'s second. Then part 1's script, then
+   `merge/resolve.mjs`. That script stopped on this tree and left a device file that did not compile; fixed.
+3. FGS: first `git checkout --theirs crates/theta-runtime/src/cubecl_device.rs`; ours in the four `Cargo.toml`, `gpu_cubecl.rs` and `runpod.sh`, theirs in the rest but `unsafe_sites.toml`; both scripts again.
+4. GPU speed: `node results/no_wgsl_2026-12-24/merge/resolve_speed.mjs`. It asks for the 2-way proof on every runtime (that branch: CUDA only; its 3-way proof is on
+   every runtime since 1902f9ada), drops the 3-way refusal on Vulkan for want of a proof (its double-float probe still refuses NVIDIA and Mesa), and turns the test of its new loop from WGSL to SPIR-V,
+   where it had not run (`cut_and_flat_keep_the_bits` passes).
+
+On the merged tree (with the speed branch at ca19a88ff; the kernel, cut-and-flat, bunching, nodelock and bounds tests again at 1902f9ada): 2-way kernel, nodelocks, checks and planner 16 + 35 passed, the CubeCL suites passed, the same accuracy spots with the new loop forced: gaps at most 0.28 % at 100bb and 0.02 elsewhere (last iterates 0.07); API goldens in a CubeCL build 8 of 8 (they need the `sqlite3` program); check-arch,
+check-docs and both scans clean. Asked for the GPU, preflop Monte Carlo and FGS answer on the CPU and say why, `gpu_only` is an error. `ops_json.txt` is to be recorded again. `theta-cuda-bunching-low-memory` 45dd4f7bb merges into this branch without a conflict.
+
+**7. DX12, exactly** (unchanged by the branch; decided, below). Windows only, and WGSL. The adapter is chosen by kind first, then Vulkan before DX12: a discrete card seen only through DX12 is taken before an integrated one with Vulkan. A Vulkan driver that is refused does not lead to
+DX12: the CPU, with the reason. `WGPU_BACKEND=dx12` asks for it. 2-way solves need the plan's proof there too; 3-way asks only the double-float probe; the preflop kernels, once merged, run there without a proof (`unproven_refusal` names Vulkan only) behind WGSL's own protection, which is not measured on DX12.
+
+**8. Builds.** Type-checks with tests: macOS (all GPU features), Windows (CubeCL), Linux CUDA (its LLVM could not be downloaded, so nothing was linked or run). check-mac-gpu, check-arch with the unsafe gate, check-docs, secret and path scans: clean. Clippy's two warnings on changed lines are fixed; 11 compiler warnings in
+`gpu_cubecl.rs` ("value assigned is never read", from CubeCL's macro) come from code that is on main. New in a CubeCL build: 7 crates (cubecl-spirv, pliron-spirv, tracel-ash, tracel-rspirv, c2rust-bitfields and its derive, syn 1), MIT, Apache-2.0 or BSD-3-Clause; the program's growth was not measured.
+The whole CPU workspace suite with the review's fixes, before fc60e6edd was under them: 1,752 passed, 33 skipped, doctests passed. At the final code again: theta-postflop, theta-study and theta-runtime 414 passed, theta-api's goldens and device tests 15 passed, the macOS and Windows type-checks and clippy on changed lines.
+Public CI has not run on this branch.
+
+**9. The commits after ab9123dc** (45dd4f7bb, `theta-mac-no-wgsl-2` c72ef1de6, DX12's decision): tests and text only. The shared one-step check is the reviewed one, moved, and stricter by two things: NaN and rows of another length fail.
+The five-iterations-of-one-solver test survives on CubeCL and is new on native Metal. Planted again through it, on the turn Ks7d2c5h with SPIR-V: all weights 0.01 % off; one river's weights 1 and 0.1 %; one hand there 10 and 1 %;
+one pair of hands there 50, 10 and 1 %: **8 of 8 caught** (smallest 7.1e-5 of the largest regret, bar 1e-5), and the unplanted run passes. Bars: the river's are unchanged; the native turn's 0.01 and 0.05 at iteration 10 are replaced by the
+one-step bar and by the wider converged bars, so a fault in a single step is held tighter than before and the end of a whole solve looser.
+
+**Owed on a Mac**, from `theta/`:
+
+    THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu,gpu-cubecl --lib -- plan_bounds broken_plans gpu_subtree gpu_cubecl_metal gpu_step_check gpu_low_memory_matches
+    cargo test --profile fast-test -p theta-postflop --features gpu-cubecl --lib which_checked -- --ignored --nocapture
 
 ## DX12 keeps CubeCL's WGSL
 

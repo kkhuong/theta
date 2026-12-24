@@ -1,7 +1,7 @@
 // Resolves the merge of theta-gpu-speed-1224 with theta-no-wgsl (../README.md, "Merge order"), after the preflop GPU branches or
 // without them. In theta/, on the merge with its conflicts: node results/no_wgsl_2026-12-24/merge/resolve_speed.mjs, read git diff,
 // commit. What it decides: every plan is proven before its first launch on every CubeCL runtime, 2-way and 3-way (the speed
-// branch asked for it on CUDA only at first; for 3-way it does so itself since 1902f9ad), so 3-way is no longer refused on Vulkan for want of a proof; notes say plan-checked.
+// branch asked for it on CUDA only at first; for 3-way it does so itself since 1902f9ada), so 3-way is no longer refused on Vulkan for want of a proof; notes say plan-checked.
 import { readFileSync, writeFileSync } from 'node:fs';
 const load = f => readFileSync(f, 'utf8'), save = writeFileSync, P = 'crates/theta-postflop/';
 const once = (s, a, b, f) => { const n = s.split(a).length - 1; if (n !== 1) throw new Error(`${f}: ${n} x ${a.slice(0, 80)}`); return s.replace(a, () => b); };
