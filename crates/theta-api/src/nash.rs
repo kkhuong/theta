@@ -318,11 +318,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante)).with_compat(theta_preflop::compat::mode());
     setup.skip_sb = a.skip_sb;
     setup.moving_button = a.moving_button;
-    setup.ante_type = match a.ante_type {
-        AnteKind::Regular => AnteType::Regular,
-        AnteKind::BbAnteFirst => AnteType::BigBlindAnteFirst,
-        AnteKind::BbBlindFirst => AnteType::BigBlindBlindFirst,
-    };
+    setup.ante_type = a.ante_type.into();
     setup.straddle = match a.straddle {
         StraddleKind::Off => Straddle::Off,
         StraddleKind::Single => Straddle::Single,

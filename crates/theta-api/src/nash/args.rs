@@ -1096,14 +1096,7 @@ pub(crate) enum Selector {
     Label(String),
 }
 
-#[derive(Deserialize, Default, Clone, Copy)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum AnteKind {
-    #[default]
-    Regular,
-    BbAnteFirst,
-    BbBlindFirst,
-}
+pub(super) use theta_study::equity::AnteKind;
 
 #[derive(Deserialize, Default, Clone, Copy)]
 #[serde(rename_all = "snake_case")]

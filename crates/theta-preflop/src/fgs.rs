@@ -11,7 +11,10 @@
 //! calls or overcalls with the top `k` classes of HRC's `necombined.range`
 //! ranking. Only the first raiser, the first caller and the first overcaller
 //! have decisions, and how often later players act is taken from range
-//! frequencies without card removal across them. The value of a hand at
+//! frequencies without card removal across them. So at most three players
+//! are all-in in a future hand; when the blinds and the ante put more than
+//! three all-in, one the ante put all-in is left out and loses it
+//! ([`ThresholdSolver::never_fold_all_in`]). The value of a hand at
 //! `depth` uses, for each of its end states, the value of the following hand
 //! at `depth + 1`; at the last depth plain ICM takes over.
 
@@ -594,7 +597,39 @@ impl<'a> ThresholdSolver<'a> {
                 }
             }
         }
+        if !setup.compat.is_hrc() {
+            s.never_fold_all_in(&state);
+        }
         s
+    }
+
+    /// A player whose whole stack went into the ante or a blind has no choice left: he is in with every hand. HRC
+    /// (above) says so for an all-in blind facing a push; an all-in small blind who is first in and players the ante
+    /// put all-in have a searched threshold there, which finds "everything" only as closely as the search does, and not
+    /// at all where folding costs nothing (HRC mode keeps that; docs/reference/hrc-differences.md).
+    ///
+    /// At most three players are in a pot here. The all-in blinds keep their places (as above); a player the ante put
+    /// all-in takes one that is left when it is his turn. With none left, the fourth all-in player is left out and
+    /// loses his ante.
+    fn never_fold_all_in(&mut self, state: &BettingState) {
+        let (sb, bb) = (self.n - 2, self.n - 1);
+        let all_in = |seat: usize| state.stacks[seat] == 0;
+        let blinds = usize::from(all_in(sb)) + usize::from(all_in(bb));
+        for x in (0..bb).filter(|&x| all_in(x)) {
+            self.push[x] = ALL;
+            self.push_avg[x] = ALL as f32;
+            self.push_fixed[x] = true;
+            for i in 0..if x == sb { 0 } else { x } {
+                if blinds < 2 {
+                    self.fix_call(i, x, ALL);
+                }
+                if blinds == 0 {
+                    for j in i + 1..x {
+                        self.fix_over(i, j, x, ALL);
+                    }
+                }
+            }
+        }
     }
 
     fn fix_call(&mut self, i: usize, j: usize, value: i32) {
@@ -1390,7 +1425,7 @@ impl Calculator {
     pub fn end(&self, setup: &HandSetup, depth: usize, end: &EndState, bounty: Option<&Bounty>) -> Result<Vec<f64>, String> {
         // Split pots and, beyond `depth_3way`, three-way pots are not followed up.
         let simulate = depth < self.depth && !end.split && (depth < self.depth_3way || end.contestants < 3);
-        settle_hand(&self.payouts, setup, end, bounty, &mut |next, bounty| {
+        settle_hand(&self.payouts, setup, end, bounty, true, &mut |next, bounty| {
             if simulate {
                 self.value(&next.stacks, next.skip_sb, depth + 1, bounty)
             } else {
@@ -1419,7 +1454,7 @@ impl Calculator {
             let mut row = Vec::with_capacity(states.len());
             for end in &states {
                 let simulate = depth < self.depth && !end.split && (depth < self.depth_3way || end.contestants < 3);
-                let (out, next, next_bounty) = settle_start(&self.payouts, setup, end, bounty);
+                let (out, next, next_bounty) = settle_start(&self.payouts, setup, end, bounty, true);
                 let value = if simulate {
                     Next::Value(self.value(&next.stacks, next.skip_sb, depth + 1, next_bounty.as_ref())?)
                 } else {
@@ -1594,7 +1629,7 @@ impl Calculator {
             if !simulate {
                 continue;
             }
-            let _ = settle_hand(&self.payouts, setup, end, bounty, &mut |next, bounty| {
+            let _ = settle_hand(&self.payouts, setup, end, bounty, true, &mut |next, bounty| {
                 if next.stacks.len() > 1 {
                     out.push(Item { stacks: next.stacks.clone(), skip_sb: next.skip_sb, bounty: bounty.cloned() });
                 }
@@ -1991,6 +2026,72 @@ mod tests {
                 });
             }
         });
+    }
+
+    fn solved(stacks: &[i64], ante: i64, compat: Compat, payouts: &[f64]) -> (ThresholdSolver<'static>, Vec<f64>) {
+        let setup = HandSetup::new(stacks.to_vec(), 100, 50, ante).with_compat(compat);
+        let calculator = Calculator::new(&setup, payouts.to_vec(), 1, 1, None).unwrap();
+        let end = calculator.end_equities(&setup, 1, None, false).unwrap();
+        let mut solver = ThresholdSolver::new(&setup, end, tables(compat).unwrap());
+        for _ in 0..200 {
+            solver.iterate();
+        }
+        let values = (0..stacks.len()).map(|p| solver.value(p, 0)).collect();
+        (solver, values)
+    }
+
+    /// A player with no chips left after the ante and the blinds is in with every hand, whoever acted before him, while
+    /// the pot has a place (three at most, the all-in blinds first).
+    #[test]
+    fn players_all_in_from_the_blinds_or_the_ante_never_fold() {
+        // Prizes where folding costs him nothing too (a seat for everyone): no search would find "everything" there.
+        for payouts in [&[50.0, 30.0, 20.0][..], &[10.0; 6]] {
+            for (stacks, ante) in [
+                (&[900, 700, 40, 800][..], 0), // small blind all-in, first in when folded to
+                (&[900, 40, 800], 0),
+                (&[40, 800], 0),
+                (&[900, 700, 60, 800], 10),
+                (&[10, 700, 500, 800], 10), // first to act all-in from the ante
+                (&[900, 8, 500, 800], 10),  // the button
+                (&[900, 8, 9, 800], 10),
+                (&[900, 700, 8, 9, 800], 10),
+                (&[900, 8, 9, 7, 60], 10),
+            ] {
+                let (s, values) = solved(stacks, ante, Compat::Fixed, payouts);
+                let n = stacks.len();
+                let setup = HandSetup::new(stacks.to_vec(), 100, 50, ante);
+                let state = BettingState::new(&setup);
+                let all_in: Vec<bool> = state.stacks.iter().map(|&x| x == 0).collect();
+                assert!(all_in[..n - 1].contains(&true), "{stacks:?}: nobody is all-in");
+                for i in (0..n).filter(|&i| all_in[i]) {
+                    // The places the all-in blinds behind him take; the rest of three are for whoever comes first.
+                    let kept = (n - 2..n).filter(|&b| b > i && all_in[b]).count();
+                    let want = |place: usize| if place + kept <= 3 { ALL } else { 0 };
+                    assert_eq!(s.push[i], want(1), "{stacks:?}: seat {i} first in");
+                    for a in 0..i {
+                        assert_eq!(s.call[a][i - a - 1], want(2), "{stacks:?}: seat {i} after a push of {a}");
+                        for b in a + 1..i {
+                            assert_eq!(s.over[a][b - a - 1][i - b - 1], want(3), "{stacks:?}: seat {i} after {a} and {b}");
+                        }
+                    }
+                }
+                let pool: f64 = payouts.iter().take(n).sum();
+                assert!((values.iter().sum::<f64>() - pool).abs() < 1e-6, "{stacks:?}: {values:?}");
+            }
+        }
+    }
+
+    /// Where nobody but the big blind is all-in, both modes set up the same solver, and HRC mode never sets the new rule.
+    #[test]
+    fn only_all_in_players_are_forced() {
+        for (stacks, ante) in [(&[900, 700, 500, 800][..], 10), (&[900, 700, 500, 60], 10), (&[900, 300], 0)] {
+            for compat in [Compat::Fixed, Compat::Hrc] {
+                let (s, _) = solved(stacks, ante, compat, &[50.0, 30.0, 20.0]);
+                assert!(!s.push_fixed.contains(&true), "{stacks:?} {compat:?}");
+            }
+        }
+        let (s, _) = solved(&[900, 700, 40, 800], 0, Compat::Hrc, &[50.0, 30.0, 20.0]);
+        assert!(!s.push_fixed.contains(&true));
     }
 
     #[test]

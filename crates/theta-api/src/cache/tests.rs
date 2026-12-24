@@ -224,6 +224,7 @@ fn the_fgs_depth_is_keyed_by_its_number() {
     one_question("postflop_solve", &|e| json!({"pot": 5, "equity": e}), 3);
     one_question("postflop_solve", &|e| json!({"pot": 5, "equity": e, "table": {"other_stacks": [10, 10, 10]}}), 2);
     one_question("postflop_report", &|e| json!({"spot": {"pot": 5, "equity": e, "table": {"other_stacks": [10, 10, 10]}}}), 2);
+    one_question("postflop_solve", &|e| json!({"pot": 5, "equity": e, "table": {"table_stacks": [10, 10, 10, 10, 10], "seats": [4, 0]}}), 2);
     one_question("postflop_solve_multiway", &|e| json!({"pot": 5, "equity": e, "table_stacks": vec![10; 8]}), 1);
     assert_eq!(canonical("nash", &json!({"stacks": [10, 10], "equity": {"model": "icm", "payouts": [1]}}))["equity"], json!({"model": "icm", "payouts": [1]}));
 }

@@ -333,6 +333,21 @@ pub fn next_hand(end_stacks: &[i64], moving_button: bool, skip_sb: bool) -> Next
     NextHand { stacks: order.iter().map(|&i| end_stacks[i]).collect(), skip_sb: next_skip_sb, seat_map }
 }
 
+/// [`next_hand`] for a hand that is played (FGS, continuation values), where who posts what counts: nobody posts
+/// the big blind twice in a row. [`next_hand`], as HRC, breaks that in one case: with a moving button, when a hand
+/// leaves only the two blinds, the big blind is the big blind again. Here the seats swap, as the rules of play
+/// have it when a table becomes heads-up (docs/reference/hrc-differences.md).
+pub fn next_hand_played(end_stacks: &[i64], moving_button: bool, skip_sb: bool) -> NextHand {
+    let mut next = next_hand(end_stacks, moving_button, skip_sb);
+    if next.stacks.len() == 2 && next.seat_map.last() == Some(&Some(1)) {
+        next.stacks.swap(0, 1);
+        for seat in next.seat_map.iter_mut().flatten() {
+            *seat = 1 - *seat;
+        }
+    }
+    next
+}
+
 /// ICM equity when the hand starts (no chips moved yet).
 pub fn icm_start(stacks: &[i64], payouts: &[f64]) -> Vec<f64> {
     icm(&to_chips(stacks), payouts)
@@ -467,6 +482,47 @@ mod tests {
         let h = next_hand(&[10, 20, 30, 0], true, false);
         assert_eq!(h.stacks, [30, 10, 20]);
         assert!(!h.skip_sb);
+    }
+
+    /// Every way players can bust at tables of 2 to 7, with both button rules: the survivors keep their order around
+    /// the table, nobody posts the big blind twice in a row, and with a dead button the big blind goes to the next
+    /// player still in while the small blind is dead exactly when the big blind busted (and three or more are left).
+    #[test]
+    fn nobody_posts_the_big_blind_twice() {
+        for n in 2..=7usize {
+            for busted in 0..(1u32 << n) - 1 {
+                let stacks: Vec<i64> = (0..n).map(|i| if busted & (1 << i) != 0 { 0 } else { 100 + i as i64 }).collect();
+                let left: Vec<usize> = (0..n).filter(|&i| stacks[i] > 0).collect();
+                for moving in [false, true] {
+                    let next = next_hand_played(&stacks, moving, false);
+                    let m = left.len();
+                    let at = format!("{n} players, {stacks:?}, moving {moving}: {next:?}");
+                    assert_eq!(next.stacks.len(), m, "{at}");
+                    for (i, seat) in next.seat_map.iter().enumerate() {
+                        assert_eq!(seat.is_some(), stacks[i] > 0, "{at}");
+                        if let Some(s) = seat {
+                            assert_eq!(next.stacks[*s], stacks[i], "{at}");
+                        }
+                    }
+                    if m < 2 {
+                        continue;
+                    }
+                    let who = |seat: usize| next.seat_map.iter().position(|&s| s == Some(seat)).unwrap();
+                    assert_ne!(who(m - 1), n - 1, "the big blind twice: {at}");
+                    let first = left.iter().position(|&i| i == who(0)).unwrap();
+                    assert!((0..m).all(|k| who(k) == left[(first + k) % m]), "out of order: {at}");
+                    let bb_busted = stacks[n - 1] == 0;
+                    assert_eq!(next.skip_sb, !moving && bb_busted && m > 2, "{at}");
+                    if !moving {
+                        assert_eq!(who(m - 1), left[0], "the big blind moves one player on: {at}");
+                    }
+                    // The only difference from HRC's rule.
+                    let hrc = next_hand(&stacks, moving, false);
+                    let only_blinds_left = moving && n > 2 && left == [n - 2, n - 1];
+                    assert_eq!(hrc != next, only_blinds_left, "{at} against {hrc:?}");
+                }
+            }
+        }
     }
 
     #[test]

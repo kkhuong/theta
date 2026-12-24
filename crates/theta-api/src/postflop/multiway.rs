@@ -317,7 +317,17 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     if bb <= 0 || sb < 0 || ante < 0 {
         return Err("blinds: a big blind above 0, a small blind and an ante of at least 0".into());
     }
-    let setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode());
+    // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
+    // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
+    let mut setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode());
+    if let Some(kind) = blinds.get("ante_type").filter(|k| !k.is_null()) {
+        let kind: theta_study::equity::AnteKind = serde_json::from_value(kind.clone()).map_err(|e| format!("blinds.ante_type: {e}"))?;
+        setup.ante_type = kind.into();
+    }
+    setup.moving_button = match args.get("moving_button").filter(|b| !b.is_null()) {
+        Some(b) => b.as_bool().ok_or("'moving_button' is true or false")?,
+        None => false,
+    };
     let valuation = Valuation::new(model, &setup)?;
     let baseline = if chip_ev { (0..n).map(|p| behind[seat[p]] as f64 / UNIT as f64).collect() } else { vec![0.0; n] };
     let payoff = PayoffModel { value: Arc::new(PreflopValue { setup, valuation }), seat, behind, pot: units(pot), rake, baseline };
@@ -830,8 +840,10 @@ pub fn schema() -> Value {
             "rake": {"type": "object", "properties": {"fraction": {"type": "number"}, "cap": {"type": "number"}}},
             "equity": {"type": "object", "description": "as the nash operation: {model: chip_ev | icm | mtt_icm | satellite | fgs, payouts, bounty, other_stacks, seats, seat_value, depth, ...}"},
             "others": {"type": "array", "items": {"type": "number"}, "description": "stacks of the seats not in the hand"},
-            "table_stacks": {"type": "array", "items": {"type": "number"}},
-            "blinds": {"type": "object", "properties": {"big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number"}}},
+            "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs)"},
+            "blinds": {"type": "object", "description": "of the next hands (fgs)", "properties": {"big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number"},
+                "ante_type": {"enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "who posts the ante, as in nash; left out: every player"}}},
+            "moving_button": {"type": "boolean", "description": "how the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule"},
             "locks": {"type": "array", "items": {"type": "object", "required": ["player", "strategy"], "properties": {
                 "line": {"type": "string"}, "player": {"description": "name or index"},
                 "strategy": {"type": "object", "additionalProperties": range.clone(), "description": "action token -> range"},

@@ -5,7 +5,7 @@
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use theta_preflop::betting::{Rake, RakeType};
+use theta_preflop::betting::{AnteType, Rake, RakeType};
 use theta_preflop::nash::{Bounty, EquityModel};
 
 #[derive(Deserialize)]
@@ -97,11 +97,33 @@ pub fn fgs_depth(depth: Option<usize>, rules: Option<&str>, players: usize) -> R
     usize::try_from(depth).map_err(|_| format!("the depth rules give a depth of {depth}"))
 }
 
-/// The players at the table of a solving call: `nash`'s `stacks`, the 3-way solver's `table_stacks`, else a spot's two
-/// players and `table.other_stacks` (as `spots::icm::Payoffs::new` counts them: a seat without chips is no player).
+/// Who posts the ante (`ante_type` of `nash`, of a postflop spot's `table` and of the 3-way solver's `blinds`).
+#[derive(Deserialize, serde::Serialize, Default, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AnteKind {
+    #[default]
+    Regular,
+    BbAnteFirst,
+    BbBlindFirst,
+}
+
+impl From<AnteKind> for AnteType {
+    fn from(kind: AnteKind) -> Self {
+        match kind {
+            AnteKind::Regular => AnteType::Regular,
+            AnteKind::BbAnteFirst => AnteType::BigBlindAnteFirst,
+            AnteKind::BbBlindFirst => AnteType::BigBlindBlindFirst,
+        }
+    }
+}
+
+/// The players at the table of a solving call: `nash`'s `stacks`, the 3-way solver's `table_stacks` or a spot's
+/// `table.table_stacks`, else a spot's two players and `table.other_stacks` (as `spots::icm::Payoffs::new` counts them:
+/// a seat without chips is no player).
 fn table_players(args: &Value) -> usize {
     let len = |v: &Value| v.as_array().map(Vec::len);
-    let given = len(&args["stacks"]).or_else(|| len(&args["table_stacks"]).filter(|n| *n > 0));
+    let seats = || [&args["table_stacks"], &args["table"]["table_stacks"]].into_iter().find_map(|v| len(v).filter(|n| *n > 0));
+    let given = len(&args["stacks"]).or_else(seats);
     let others = || args["table"]["other_stacks"].as_array().map_or(0, |s| s.iter().filter(|s| s.as_f64() > Some(0.0)).count());
     given.unwrap_or_else(|| 2 + others())
 }
