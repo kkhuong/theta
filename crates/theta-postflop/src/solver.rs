@@ -407,15 +407,6 @@ impl Game {
         self.iterate_dcfr(averaging::DEFAULT);
     }
 
-    /// What the predictive variants keep between iterations (`save`).
-    pub(crate) fn predictions(&self) -> Option<&crate::kernel::Aux> {
-        self.kernel.aux.as_ref()
-    }
-
-    pub(crate) fn set_predictions(&mut self, aux: Option<crate::kernel::Aux>) {
-        self.kernel.aux = aux;
-    }
-
     /// Apply a restart of the averages a lock change left pending (`restart_pending`), or another averaging weight
     /// needs (`averaging.rs`); `iterate`
     /// does it first, other solvers (the GPU) call it before they take the game's sums.

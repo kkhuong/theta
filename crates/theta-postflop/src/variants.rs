@@ -99,6 +99,15 @@ impl Game {
         self.kernel.opts.prune = p;
     }
 
+    /// What the predictive variants keep between iterations (`save`).
+    pub(crate) fn predictions(&self) -> Option<&crate::kernel::Aux> {
+        self.kernel.aux.as_ref()
+    }
+
+    pub(crate) fn set_predictions(&mut self, aux: Option<crate::kernel::Aux>) {
+        self.kernel.aux = aux;
+    }
+
     /// The options `iterate` uses.
     pub fn kernel_options(&self) -> KernelOptions {
         self.kernel.opts
