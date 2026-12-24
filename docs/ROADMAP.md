@@ -38,6 +38,24 @@ Design: the redesign canvas, boards "Desktop app: File menu" and "Desktop app: S
 Format and Precision come in a small sheet before the system's panel (the panels take no extra controls), and on
 Windows / Linux a double-clicked file starts a second window (no single-instance hand-off yet).
 
+**Must do, not scheduled: prove that the GPU kernels never read or write outside their memory** (decided 2026-12-24). CubeCL
+checks no index on CUDA, so Theta checks each plan on the CPU before the first launch and refuses a bad one
+(`subtree_plan::bounds`, 2-way; `gpu_multiway_cubecl::bounds`, 3-way; [results/gpu_speed_2026-12-24](../results/gpu_speed_2026-12-24/README.md)).
+Those checks were written by reading the kernels: a position they miss, or a kernel changed without them, goes unnoticed. To do:
+1. **Every index the kernels compute is known to the check.** A test build of each kernel that tests every index on the device
+   against its buffer's length and reports the first bad one, run over the whole GPU suite on CUDA, Vulkan and Metal; or the
+   formulas written once and used by both the kernel and the check.
+2. **The check itself is proven.** Kani on small plans: any plan it accepts keeps every formula in range (the CPU's sweeps and arenas
+   have such proofs, `safety/kani_harnesses.toml`; the GPU side has none).
+3. **Attack it.** Random trees, ranges, storages, locks and bunching; every table of a plan damaged in turn; guard areas around the
+   device's buffers that must stay untouched.
+4. **It cannot be forgotten.** CI fails when a kernel changes and its check was not looked at again.
+5. **Every GPU path has it**: 2-way, 3-way (with bunching and tournament payouts once merged), preflop, native Metal; in release builds,
+   on every runtime.
+
+Done when all five hold and `safety/unsafe_sites.toml` says so for each GPU entry. This covers memory only: right answers are held by
+the comparisons with the CPU. Kani cannot model the driver or the card, so 1 and 3 have to run on real hardware.
+
 **Next: cross-platform efficiency (decided 2026-12-18).** theta is cross-platform software: Linux and Windows (x86_64
 and aarch64) must run correctly and efficiently, not only compile. Covers the Linux, x86_64 speed, GPU off macOS and Big
 Linux servers items below. Found on 2026-12-18: theta's CI has never run (`.github/workflows/ci.yml` triggers only in a
