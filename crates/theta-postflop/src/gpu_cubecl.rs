@@ -1868,9 +1868,10 @@ fn parallel(client: &Client) -> usize {
     client.properties().hardware.num_streaming_multiprocessors.map_or(64, |n| n as usize)
 }
 
-/// Terminals per multiprocessor from which a tree keeps the device busy (`with_variant`; measured on an RTX 4090,
+/// Terminals per multiprocessor from which a tree keeps the device busy (`with_variant`; on an RTX 4090, 128 of them, a
+/// river of 409 terminals is faster on `visit`, a turn of 722 on `flat`,
 /// results/gpu_speed_2026-12-24).
-const BUSY: usize = 16;
+const BUSY: usize = 5;
 
 /// The terminals below `n`.
 fn terminals_of(n: &crate::tree::Node) -> usize {
@@ -2371,6 +2372,9 @@ impl CubeclSolver {
         // give the uncached bits on every shape, with workgroup memory poisoned too (results/gpu_cubecl_2026-12-20).
         let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1")) && !is_warp(&client);
         let per_node = if cache { 48 } else { 0 };
+        // Rows as long as the workgroup is wide: one kernel for every range of that size (`PlanOptions::row`). Not where only
+        // the exact length leaves room for the split sums.
+        let maxh = if workgroup_bytes(tg * hpt, tg, 1, parts, true, mirrors) <= wg_limit { tg * hpt } else { maxh };
         // The split sums where both halves fit and the device's arithmetic passes the probe; else the f32 sums, and why.
         let wide = workgroup_bytes(maxh, tg, 1, parts, true, mirrors);
         let sums_note = if !subtree_plan::split_sums() || variant.f32_sums {
@@ -2397,7 +2401,7 @@ impl CubeclSolver {
         let ncap = if cache { wg_limit.saturating_sub(need + 32) / 48 } else { 0 };
         let order = subtree_plan::preorder(game);
         let cap = if ncap > 0 { ncap } else { usize::MAX };
-        let (plan, bun) = plan_of(game, &order, units, cap, li, Some(par), variant.tier)?;
+        let (plan, bun) = plan_of(game, &order, units, cap, li, Some(par), variant.tier, maxh)?;
         debug_assert_eq!(plan.maxh, maxh);
         let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").map_or(busy, |v| v == "1"));
         let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe, flat);

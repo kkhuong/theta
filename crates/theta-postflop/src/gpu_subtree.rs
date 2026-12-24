@@ -978,6 +978,7 @@ impl SubtreeSolver {
                 rows16: true,
                 parallel: None,
                 tier: None,
+                row: 0,
             },
         )?;
         // Tests break one table entry here, to see the bounds check refuse the plan before any launch.

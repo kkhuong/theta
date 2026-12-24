@@ -4,8 +4,8 @@ use super::*;
 
 /// The plan of `game` (after `subtree_plan::prepare_full`; `order` its pre-order) and exact bunching's tables, a
 /// terminal's board matrix in its record's `roff` (unused by terminals otherwise).
-pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool, parallel: Option<usize>, tier: Option<(usize, usize)>) -> Result<(Plan, Option<subtree_plan::BunchingTables>), String> {
-    let mut plan = Plan::build(game, order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true, parallel, tier })?;
+pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool, parallel: Option<usize>, tier: Option<(usize, usize)>, row: usize) -> Result<(Plan, Option<subtree_plan::BunchingTables>), String> {
+    let mut plan = Plan::build(game, order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true, parallel, tier, row })?;
     let bun = subtree_plan::bunching_tables(game, order, &plan)?;
     if let Some(b) = &bun {
         for (g, &m) in plan.nodes.iter_mut().zip(&b.term_mat) {
@@ -22,14 +22,17 @@ pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<u
 #[allow(clippy::too_many_arguments)]
 pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, plane: bool, ncap: usize, poison: bool, split: bool, probe: u32, flat: bool) -> Shape {
     let maxh = plan.maxh;
+    // The sizes of `flat`'s arrays, in steps: trees a level or an action apart share a compiled kernel. `visit` is code per
+    // level: exact.
+    let step = |x: usize| if flat { x.next_multiple_of(4) } else { x };
     let sweep = sweep_floats(maxh, split);
     let parts = (tg / 52).max(1);
     Shape {
         tg,
         hpt,
         maxh,
-        amax: plan.amax,
-        dmax: plan.depth + 2,
+        amax: step(plan.amax),
+        dmax: step(plan.depth + 2),
         nb,
         sweep,
         parts,
@@ -37,7 +40,7 @@ pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, 
         ng: tg.div_ceil(32),
         li: plan.li,
         // Levels below a walk's start (a unit root, or the top tree's root), as the native kernel's DREL.
-        levels: plan.drel,
+        levels: step(plan.drel),
         plane,
         nsg: tg / 32,
         ncb: 52usize.div_ceil((tg / 32).max(1)),

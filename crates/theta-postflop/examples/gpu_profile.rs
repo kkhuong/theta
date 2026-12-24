@@ -9,6 +9,7 @@
 //! - `chunks`: ms per iteration of steps of 1, 10, 25 and many iterations (what each `iterate` call adds);
 //! - `variants`: the kernel's variants and unit targets (`UNITS=8,64,...`), rotated, with the bits of the state after
 //!   `BITS` iterations (20);
+//! - `trace`: exploitability every 25 iterations on the device and the CPU, with and without a last-bit nudge of the ranges;
 //! - `solve`: a whole solve to `TARGET` % of the pot (0.3), a check every 25 iterations: set-up, iterations, copies, checks.
 //!
 //! `REPS` (5) runs per figure, medians and ranges printed. The runtime is the solver's (`THETA_CUBECL_RUNTIME`). JSON lines.
@@ -159,7 +160,7 @@ fn main() {
         for par in [16, 64, 128, 256] {
             let order = subtree_plan::preorder(&g);
             let t = Instant::now();
-            let p = subtree_plan::Plan::build(&g, &order, subtree_plan::PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li: false, rows8: true, fp8_arena_offsets: false, rows16: true, parallel: Some(par), tier: None }).unwrap();
+            let p = subtree_plan::Plan::build(&g, &order, subtree_plan::PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li: false, rows8: true, fp8_arena_offsets: false, rows16: true, parallel: Some(par), tier: None, row: 0 }).unwrap();
             println!("{{\"spot\":\"{spot}\",\"mode\":\"cut\",\"parallel\":{par},\"plan_ms\":{:.2},\"cut\":\"{:?}\",\"slots\":{},\"upper_records\":{}}}", ms(t), p.cut, p.slots, p.topt.len());
         }
     }
@@ -178,7 +179,7 @@ fn main() {
         for _ in 0..env("REPS", 5) {
             let t = Instant::now();
             let order = subtree_plan::preorder(&g);
-            let p = subtree_plan::Plan::build(&g, &order, subtree_plan::PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li: false, rows8: true, fp8_arena_offsets: false, rows16: true, parallel: Some(128), tier: None }).unwrap();
+            let p = subtree_plan::Plan::build(&g, &order, subtree_plan::PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li: false, rows8: true, fp8_arena_offsets: false, rows16: true, parallel: Some(128), tier: None, row: 0 }).unwrap();
             plan.push(ms(t));
             drop(p);
             let t = Instant::now();
@@ -218,6 +219,35 @@ fn main() {
             let t = Instant::now();
             s.finish(&mut h).unwrap();
             println!("{{\"spot\":\"{spot}\",\"mode\":\"solve\",\"rep\":{rep},\"iterations\":{},\"exploitability_pct\":{e:.5},\"setup_ms\":{set:.2},\"iterate_ms\":{it:.2},\"sync_ms\":{sy:.2},\"check_ms\":{ch:.2},\"finish_ms\":{:.2},\"total_ms\":{:.2}}}", h.iteration, ms(t), ms(t0));
+        }
+    }
+    if has("trace") {
+        // Exploitability every 25 iterations to `MAXIT` (300), on the device and on the CPU, each as it is and with the root
+        // weights of every other hand one f32 step up (`NUDGE` of them, 3): how far rounding alone moves it.
+        let nudged = |k: usize| {
+            let mut h = game(spot);
+            for p in 0..2 {
+                h.t.weights[p].iter_mut().enumerate().filter(|(i, _)| k > 0 && i % (k + 1) == 0).for_each(|(_, w)| *w = f32::from_bits(w.to_bits() + 1));
+            }
+            h
+        };
+        for on_cpu in [false, true] {
+            for k in 0..=env("NUDGE", 3) {
+                let mut h = nudged(k);
+                let mut s = (!on_cpu).then(|| CubeclSolver::new(device().unwrap().0, &mut h).unwrap());
+                let mut e = vec![];
+                while h.iteration < env("MAXIT", 300) {
+                    match &mut s {
+                        Some(s) => {
+                            s.iterate(25).unwrap();
+                            s.sync_strategy_sums(&mut h).unwrap();
+                        }
+                        None => (0..25).for_each(|_| h.iterate()),
+                    }
+                    e.push(format!("{:.4}", h.exploitability_fast().0 / h.cfg.pot * 100.0));
+                }
+                println!("{{\"spot\":\"{spot}\",\"mode\":\"trace\",\"on\":\"{}\",\"nudge\":{k},\"pct\":\"{}\"}}", if on_cpu { "cpu" } else { "gpu" }, e.join(" "));
+            }
         }
     }
     if has("cpu") {

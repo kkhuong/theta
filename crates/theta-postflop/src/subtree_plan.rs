@@ -598,6 +598,9 @@ pub struct PlanOptions {
     /// With `parallel`, the tiers' sizes instead of the best estimate: the most terminals of a unit, the most cost of an
     /// upper walk (`THETA_GPU_TIERS=T,F`; tuning).
     pub tier: Option<(usize, usize)>,
+    /// At least this long a row of hands (`Plan::maxh`; 0: the hands): a backend that compiles its kernel for the length
+    /// rounds it, so that spots with nearly as many hands share a kernel.
+    pub row: usize,
 }
 
 /// The flattened game, the cut and every table a subtree kernel reads (see the module comment).
@@ -610,7 +613,7 @@ pub struct Plan {
     /// A reduced tree's orbit representatives (`orbit_table`; empty for a full tree), read where a decision's `lc`
     /// names a mask.
     pub orb: Vec<u32>,
-    /// Hands of each player, the most of either.
+    /// Hands of each player; a row's length: the most of either, or more (`PlanOptions::row`).
     pub n: [u32; 2],
     pub maxh: usize,
     /// Tree depth (root 0).
@@ -699,7 +702,7 @@ impl Plan {
     pub fn build(game: &Game, order: &[Flat], opts: PlanOptions) -> Result<Plan, String> {
         let li = opts.li;
         let n = [game.t.hands[0].len() as u32, game.t.hands[1].len() as u32];
-        let maxh = n[0].max(n[1]) as usize;
+        let maxh = (n[0].max(n[1]) as usize).max(opts.row);
         let nn = order.len();
         let mut kids_of: Vec<Vec<u32>> = vec![vec![]; nn];
         for (v, x) in order.iter().enumerate().skip(1) {
