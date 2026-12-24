@@ -149,6 +149,12 @@ jobs:
           shared-key: test-windows-msvc # the shards' cache; shard 1 saves it
           save-if: false
       - uses: taiki-e/install-action@v2
+        id: nextest
+        continue-on-error: true # tried twice, as in the shards
+        with:
+          tool: nextest
+      - uses: taiki-e/install-action@v2
+        if: steps.nextest.outcome == 'failure'
         with:
           tool: nextest
       - name: sqlite3 (theta-history reads VAULT's database through it, the golden tracker case too)
