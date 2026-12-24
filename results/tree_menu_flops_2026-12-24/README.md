@@ -44,3 +44,9 @@ more than 0.15 points. The cost (solve time and memory against A) is reported be
 **What this many flops can show.** Whether A's low BB value holds outside monotone flops, its typical size, and big differences between suit
 patterns. **What they cannot:** a class's own average (one flop per class: no spread inside it), differences between classes below about 0.3 points, the
 worst flop, other positions or ranges, or what happens at real 25bb ranges.
+
+**Added 04:45 UTC, before any result at these depths** (the owner's new rule: every test covers a spread of stacks as well as flops; HANDOFF.md):
+- 12bb (4.5bb pot, 10bb behind; the same 40bb-study ranges, so further from a real 12bb solve than any other depth): Kh7d2c, AhTh4c, KhKd4c, 7h7d3h, 8h4h2c,
+  9h8d6c, Kh7h2h.
+- 100bb (5.5bb pot, 97.5bb behind; the study's 100bb ranges): AhTh4c, 7h7d3h, 8h4h2c, Kh7h2h, as far as the money goes.
+- At these depths there are too few flops for the pass rule: they show the direction only.

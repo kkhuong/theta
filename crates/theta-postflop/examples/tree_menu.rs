@@ -61,6 +61,7 @@ macro_rules! spot {
 const SRP100: &str = "SRP 100bb BTN (2.5bb) vs BB";
 const SRPC100: &str = "SRP 100bb CO (2.5bb) vs BTN call";
 const SRP40: &str = "SRP 40bb BTN (2.2bb) vs BB";
+const SRP12: &str = "SRP 12bb BTN (2bb) vs BB";
 const SRP25: &str = "SRP 25bb BTN (2bb) vs BB";
 const TBP100: &str = "3bp 100bb BB (11bb) vs BTN call";
 const TBPC100: &str = "3bp 100bb BTN (8bb) vs CO call";
@@ -73,6 +74,7 @@ const SPOTS: &[Spot] = &[
     spot!("tbp60_k72r", TBP60, "Kh7d2c", 18.5, 51.0, BB_3BET_VS_BTN, BTN_CALL_3BET),
     spot!("tbp100_a94r", TBP100, "Ac9d4h", 22.5, 89.0, BB_3BET_VS_BTN, BTN_CALL_3BET),
     spot!("srp100_k72r", SRP100, "Kh7d2c", 5.5, 97.5, BB_VS_BTN, BTN_OPEN),
+    spot!("srp12_k72r", SRP12, "Kh7d2c", 4.5, 10.0, BB_VS_BTN_40, BTN_OPEN_40),
     spot!("srp25_qjtt", SRP25, "QhJh9c", 4.5, 23.0, BB_VS_BTN_40, BTN_OPEN_40),
     spot!("srp40_t98tt", SRP40, "Th9h8c", 4.9, 37.8, BB_VS_BTN_40, BTN_OPEN_40),
     spot!("tbp60_qjtt", TBP60, "QhJh9c", 18.5, 51.0, BB_3BET_VS_BTN, BTN_CALL_3BET),

@@ -15,7 +15,7 @@ const f2 = x => (x >= 0 ? "+" : "") + x.toFixed(2), ev = r => r.ev_pct_pot[0], g
 const bracket = (x, R) => { const d = ev(x) - ev(R), [a, b] = [g(x), g(R)]; return [d - a[1] - b[0], d + a[0] + b[1]]; };
 const sum = a => a.reduce((x, y) => x + y, 0);
 const wide = process.argv.includes("--bracket");
-for (const depth of ["srp25", "srp40", "srp100"]) {
+for (const depth of ["srp12", "srp25", "srp40", "srp100"]) {
   const rows = flops.filter(f => by[`${depth}_${f.board}`]?.RICH);
   if (!rows.length) continue;
   const trees = [...new Set(rows.flatMap(f => Object.keys(by[`${depth}_${f.board}`])))].filter(t => t !== "RICH" && t !== "SELF").sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
