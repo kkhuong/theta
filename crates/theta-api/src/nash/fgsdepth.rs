@@ -8,30 +8,13 @@
 //! `"Players: 2 - 4 => Depth: 3"` or, when it covers 2 to 10 players,
 //! `"Else => Depth: 1"`.
 //!
-//! The rules themselves (format, parsing, the choice of a depth) are theta-hrc's `fgsdepth` (refactor phase 6).
+//! The rules themselves (format, parsing, the choice of a depth) are theta-hrc's `fgsdepth` (refactor phase 6);
+//! `theta_study::equity::fgs_depth` applies them to an `equity` argument.
 
-use super::EquityArgs;
 use crate::Output;
-use theta_preflop::nash::EquityModel;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use theta_hrc::fgsdepth::{depth_for, parse_rules, rule_text, rules_of, DEFAULT_RULES};
-
-/// The depth HRC's "Auto Depth" gives these arguments, if they ask for it.
-pub(crate) fn of_arguments(equity: &EquityArgs, players: usize) -> Result<Option<usize>, String> {
-    let EquityArgs::Fgs { depth_rules: Some(rules), .. } = equity else {
-        return Ok(None);
-    };
-    let (depth, _) = depth_for(&rules_of(rules)?, players);
-    usize::try_from(depth).map(Some).map_err(|_| format!("the depth rules give a depth of {depth}"))
-}
-
-/// Puts the automatic depth into an FGS model.
-pub(crate) fn apply(model: &mut EquityModel, auto: Option<usize>) {
-    if let (Some(auto), EquityModel::Fgs { depth, .. }) = (auto, model) {
-        *depth = auto;
-    }
-}
+use theta_hrc::fgsdepth::{depth_for, parse_rules, rule_text, DEFAULT_RULES};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

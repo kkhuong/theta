@@ -38,7 +38,8 @@ less of it) or the envelopes changing as the field shrinks within one spot.
 heads-up `SB, BB`), and `--blinds big,small[,ante]`. Main options:
 
     --icm 50,30,20            ICM instead of chip EV
-    --fgs 2                   with --icm: Future Game Simulation, two hands deep
+    --fgs [DEPTH]             with --icm: Future Game Simulation; alone: the depth by players (2-4: 3 hands ahead, 5-7: 2,
+                              more: 1); a depth (--fgs 2) or rules (--fgs "2,4,3;2,10,1") replace it
     --mtt-others 3000,2500,.. with --icm: MTT ICM, stacks at the other tables
     --bounty 10 | --pko 10,25,5 [--pko-factor 0.5]
     --rake 0.05,3 --rake-type nfnd|gg|full      chip EV rake

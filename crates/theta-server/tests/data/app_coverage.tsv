@@ -558,17 +558,21 @@ postflop_solve.equity.method	todo	the payout model of a postflop solve
 postflop_solve.equity.players	todo	the payout model of a postflop solve
 postflop_solve.equity.steps	todo	the payout model of a postflop solve
 postflop_solve.equity.max_active	todo	the payout model of a postflop solve
-postflop_solve.equity.depth	todo	the payout model of a postflop solve
+postflop_solve.equity.depth	app	postflopform.js
 postflop_solve.equity.depth_3way	todo	the payout model of a postflop solve
-postflop_solve.equity.depth_rules	todo	the payout model of a postflop solve
+postflop_solve.equity.depth_rules	app	postflopform.js
 postflop_solve.equity.next_level	todo	the payout model of a postflop solve
 postflop_solve.equity.next_level.*	todo	the payout model of a postflop solve
 postflop_solve.table	app	postflopform.js
 postflop_solve.table.stacks	app	postflopform.js
 postflop_solve.table.other_stacks	app	postflopform.js
-postflop_solve.table.big_blind	todo	the blinds and ante of the next hands (FGS, continuation)
-postflop_solve.table.small_blind	todo	the blinds and ante of the next hands (FGS, continuation)
-postflop_solve.table.ante	todo	the blinds and ante of the next hands (FGS, continuation)
+postflop_solve.table.table_stacks	app	postflopform.js
+postflop_solve.table.seats	app	postflopform.js
+postflop_solve.table.ante_type	app	postflopform.js
+postflop_solve.table.moving_button	app	postflopform.js
+postflop_solve.table.big_blind	app	postflopform.js
+postflop_solve.table.small_blind	app	postflopform.js
+postflop_solve.table.ante	app	postflopform.js
 postflop_solve.mode	app	postflop.js
 postflop_solve.time_limit	todo	when to stop: time limit, spike guard
 postflop_solve.save_precision	out	Save writes the file, with its precision (postflop_save)

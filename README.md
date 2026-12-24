@@ -33,6 +33,9 @@ Good to know:
   (monotone) to 20 minutes (rainbow).
 - **4+ players postflop** and **multiway preflop** use Monte Carlo with grouped hands: close, not exact. Multiway and
   ICM games have no single "GTO" answer, so Theta Solver shows how much each player could still gain by deviating.
+- **FGS** (ICM after playing out the next hands) picks how many hands it looks ahead by the players at the table, with HRC's
+  default rules: 3 with 2-4 players, 2 with 5-7, 1 with 8 or more. Change it per solve (`--fgs 2`, `"depth": 2`, or the Depth
+  field in the app) or set your own rules in the app's Settings. Each hand further ahead multiplies the work.
 - **Monte Carlo results move slightly between runs** (about 1 point per action at 100M hands).
 - **Postflop inside preflop** (valuing the flop with exact solves instead of the default model) is experimental.
 
@@ -88,7 +91,7 @@ not always mean a faster solve. 3-player solves use the CPU unless `device` is g
 
     theta icm --stacks 5000,3000,2000 --payouts 50,30,20                 # ICM equity of three stacks
     theta nash --stacks 1500,1200,490 --blinds 100,50 --icm 50,30,20     # push/fold ranges under ICM
-    theta nash ... --fgs 2                                               # the same with FGS
+    theta nash ... --fgs                                                 # the same with FGS (automatic depth; --fgs 2 sets it)
     theta nash ... --engine mc --iterations 100000000                    # any preflop tree, any number of players
     theta nash ... --cash wa-1-3                                         # a live cash game (rake, bet caps)
     theta range "22+, A2s+, KTo+"                                        # range size and notation

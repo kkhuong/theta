@@ -124,9 +124,7 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
     let args: NashArgs = NashArgs::deserialize(&a.nash).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let setup = super::handconfig::hand_of_arguments(&args)?;
     let players = setup.players();
-    let auto_depth = super::fgsdepth::of_arguments(&args.equity, players)?;
-    let mut model = args.equity.into_model()?;
-    super::fgsdepth::apply(&mut model, auto_depth);
+    let model = args.equity.into_model(players)?;
     let monte_carlo = args.engine == EngineArg::MonteCarlo;
     let script = args.tree.script_rules()?;
     let (rules, postflop) = match &script {
