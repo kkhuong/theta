@@ -26,6 +26,7 @@ Base 2359bb3fa, phases on, phases off. `examples/phase_grid.rs` is new: a fixed 
 | grid, 2-way: 640 cases, one thread | 640 | 0 | 0 |
 | grid, 3-way: 320 cases, one thread | 320 | 0 | 0 |
 | grid, phases on, four threads, against the base on one | 960 | 0 | 0 |
+| grid with `theta-cpu-micro` (8cca0598) merged in, x86-64-v3, phases on, one thread | 960 | 0 | 0 |
 | `phase_bits` seeds 30001-30600 | 547 | 0 | 53 (over 10 s) |
 
 The author's 800 seeds on arm64 Linux were checked in the logs of that run: 800 same, none skipped.
