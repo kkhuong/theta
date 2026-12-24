@@ -1,11 +1,8 @@
 # Bunching on by default for every way into a postflop solve (2026-12-24, branch theta-bunching-default-everywhere)
 
-**This branch must not reach main before `theta-2way-bunching-baseline` and `theta-3way-icm-baseline` are both there.** It turns
-bunching on for spots with tournament payouts too, and those solves are wrong without the two fixes: 2-way by up to 0.3 % of the pot's worth
-with `marginal` (up to 40 % with `separable`), 3-way as described in `../3way_icm_baseline_2026-12-24`. The branch it builds on,
-`theta-bunching-default`, has the same condition. Merged here: main c97798de7 with the 3-way fix, and `theta-2way-bunching-twins` c7849c455, which holds
-the 2-way fix and still owes its own review. `theta-3way-icm-gpu` is not in here: never merge it next to this branch without `theta-3way-icm-bunching` (its kernels
-read the reaches without the weights).
+**The condition on this branch is met.** It turns bunching on for spots with tournament payouts too, and needed `theta-2way-bunching-baseline` and `theta-3way-icm-baseline` in
+main first (without them 2-way was wrong by up to 0.3 % of the pot's worth with `marginal`, 3-way as described in `../3way_icm_baseline_2026-12-24`). Both are in main 92a57877c,
+which is merged here. `theta-3way-icm-gpu` is not: never merge it next to this branch without `theta-3way-icm-bunching` (its kernels read the reaches without the weights).
 
 Bunching: the folded players' likely cards change how likely each hand and runout is. The default method is `marginal`, about 1.1x the time
 (`../bunching_default_2026-12-24`).
@@ -177,6 +174,7 @@ Not built; from reading the code.
 - **Metal and CUDA**: no kernel of the merged tree has run on a real card. Both sides changed the subtree kernels (`gpu_subtree.rs`, `gpu_cubecl.rs`, `gpu/bounds.rs`): marginal bunching on trees with
   nodelocks and the seven-row permutation table is what to run first. The cost of `marginal` on Apple silicon has to be measured again if its river walk is turned on.
 - Bunching inside preflop solves: only written down, above.
-- `theta-2way-bunching-twins` still owes its own review.
+- The prices above were measured before main tied suit twins in solves with marginal weights (dbd9beeed) and were not run again: every strategy was read in the finest game there, so a
+  solve that had gone wrong would have shown a large loss, and none did.
 
 In HRC mode, bunching without a named method keeps `marginal` with the warning on narrow folds; it never switches to `exact` by itself.
