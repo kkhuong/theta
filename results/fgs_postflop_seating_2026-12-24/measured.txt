@@ -1,0 +1,10 @@
+HU river, 3bb behind | before: OOP 53.7292 IP 46.2708 (0.091%) | after: OOP 53.7786 IP 46.2214 (0.085%) | most 2.8 pts (OOP: check) | ICM same bits True / seated True
+HU river, 6bb behind | before: OOP 51.5433 IP 48.4567 (0.084%) | after: OOP 51.5802 IP 48.4198 (0.095%) | most 6.6 pts (IP after check: bet) | ICM same bits True / seated True
+HU river, OOP covers | before: OOP 54.2803 IP 45.7197 (0.078%) | after: OOP 54.2658 IP 45.7342 (0.092%) | most 2.1 pts (IP after check: bet) | ICM same bits True / seated True
+HU turn, 5bb behind | before: OOP 51.7261 IP 48.2739 (0.087%) | after: OOP 51.7824 IP 48.2176 (0.086%) | most 1.8 pts (OOP: check) | ICM same bits True / seated True
+4-handed river, BB v BTN | before: OOP 25.4594 IP 30.3303 (0.079%) | after: OOP 28.2178 IP 30.9481 (0.091%) | most 13.0 pts (IP after check: bet) | ICM same bits True / seated True
+4-handed turn, BB v BTN | before: OOP 24.9616 IP 30.0616 (0.090%) | after: OOP 27.5879 IP 30.7136 (0.087%) | most 6.2 pts (IP after check: check) | ICM same bits True / seated True
+5-handed river, SB v BB | before: OOP 19.3646 IP 25.0340 (0.097%) | after: OOP 22.5788 IP 26.0107 (0.089%) | most 13.1 pts (OOP: check) | ICM same bits True / seated True
+5-handed river, BB v HJ, short CO | before: OOP 21.0956 IP 24.5741 (0.075%) | after: OOP 22.6474 IP 23.6695 (0.079%) | most 12.1 pts (OOP: check) | ICM same bits True / seated True
+6-handed river, BB v LJ | before: OOP 16.4634 IP 21.3619 (0.091%) | after: OOP 17.9340 IP 20.6954 (0.084%) | most 9.8 pts (OOP: check) | ICM same bits True / seated True
+6-handed turn, BB v BTN | before: OOP 16.3712 IP 19.2007 (0.089%) | after: OOP 17.7600 IP 20.7811 (0.077%) | most 13.9 pts (OOP: check) | ICM same bits True / seated True

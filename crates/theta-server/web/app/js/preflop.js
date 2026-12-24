@@ -638,7 +638,7 @@ export function preflopPage() {
     const { weights } = rangesAt(spot, steps);
     return {
       ...flopSpotFields({
-        args: spot.args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip),
+        args: spot.args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip), table: st.stacks, seats: [oop, ip],
         oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'), oopSeat: seats[oop], ipSeat: seats[ip],
       }),
       oopSeat: seats[oop], ipSeat: seats[ip], where: `${lineText(steps, seats)} (${spot.name || 'preflop'})`,

@@ -23,7 +23,14 @@ export const DEFAULT_FORM = {
   bets: SRP_SIZES.bets, cap: SRP_SIZES.cap, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '', behind: '',
   accuracy: '', maxIterations: '', threads: 0, maxBet: '', maxRaises: '', increment: '', minBet: '',
   oopPos: 'BB', ipPos: 'BTN',
+  // FGS (payouts as ICM): every seat's stack in preflop order, the big blind last; the players' places in it are their positions.
+  table: '', sb: 0.5, ante: '', anteType: 'regular', movingButton: false, deadSb: false,
+  // Hands ahead: blank (automatic), a number, or depth rules; and what only a preflop spot sets (3-way depth, next blind level).
+  fgsDepth: '', fgsMore: null,
 };
+
+/** The kinds of ante, as nash names them. */
+export const ANTES = [['regular', 'Every player'], ['bb_blind_first', 'Big blind (blind first)'], ['bb_ante_first', 'Big blind (ante first)']];
 
 /** What a new spot leaves as it was: how to solve, not what. */
 const KEPT = ['accuracy', 'accuracyV', 'maxIterations', 'threads'];
@@ -58,24 +65,71 @@ function limitFields(limits, bigBlind) {
   return { maxBet: inBb(one('max_bet'), bigBlind), maxRaises: one('max_raises_per_street'), increment: inBb(one('bet_increment'), bigBlind), minBet: inBb(one('min_bet'), bigBlind) };
 }
 
+/** The place of a position in a table of `n` in preflop order (the big blind last), -1 for none. `deadSb`: no small blind. */
+export function seatOf(position, n, deadSb = false) {
+  if (n === 2) return position === 'BB' ? 1 : ['SB', 'BTN'].includes(position) ? 0 : -1;
+  const back = POSITIONS.filter((p) => !(deadSb && p === 'SB')).indexOf(position);
+  return back < 0 ? -1 : n - 1 - back;
+}
+
+/** The position of a place in a table of `n`, null for one without a name here. */
+export const positionOf = (seat, n, deadSb = false) => POSITIONS.find((p) => (n > 2 || p !== 'BTN') && seatOf(p, n, deadSb) === seat && seat >= 0) || null;
+
 /**
- * The equity model for the form: plain ICM comes with its payouts and the stacks: `others` is every other stack at the
- * table, `behind` the two players' own (out of position first), in chips. `note` says what the form cannot hold.
+ * The equity model for the form: ICM or FGS without bounties. ICM comes with its payouts and the stacks: `others` is
+ * every other stack at the table, `behind` the two players' own (out of position first), in chips. FGS comes with the
+ * seating: `table` = { stacks, seats: [oop, ip], small_blind, ante, ante_type, moving_button, deadSb, straddle } in chips, stacks in
+ * preflop order. `note` says what the form cannot hold.
  */
-function modelFields(equity, others, behind, bigBlind) {
+function modelFields(equity, others, behind, bigBlind, table = null) {
   if (!equity || equity.model === 'chip_ev') return {};
-  if (equity.model !== 'icm' || equity.bounty || equity.other_stacks?.length) return { note: 'chip EV: this form has no bounties, satellites or other tables' };
+  const fgs = equity.model === 'fgs';
+  if (!(fgs || equity.model === 'icm') || equity.bounty || equity.other_stacks?.length) return { note: 'chip EV: this form has no bounties, satellites or other tables' };
   const list = (xs) => xs.map((x) => inBb(x, bigBlind)).join(', ');
-  return { model: 'icm', payouts: equity.payouts.join(', '), others: list((others || []).filter((x) => x > 0)), behind: behind ? list(behind) : null };
+  const payouts = equity.payouts.join(', ');
+  if (!fgs) return { model: 'icm', payouts, others: list((others || []).filter((x) => x > 0)), behind: behind ? list(behind) : null };
+  if (!table) return { note: 'chip EV: this FGS spot does not say who sits where' };
+  if (table.straddle && table.straddle !== 'off') return { note: 'chip EV: this form has no straddle for the next hands of FGS' };
+  const n = table.stacks.length;
+  const [oopPos, ipPos] = table.seats.map((i) => positionOf(i, n, table.deadSb));
+  if (!oopPos || !ipPos) return { note: 'chip EV: this form has no name for a seat of this FGS spot' };
+  const level = equity.next_level;
+  const more = {
+    ...(equity.depth_3way != null ? { depth_3way: equity.depth_3way } : {}),
+    ...(level ? { next_level: { at_depth: level.at_depth, big_blind: inBb(level.big_blind, bigBlind), small_blind: inBb(level.small_blind, bigBlind), ante: inBb(level.ante || 0, bigBlind) } } : {}),
+  };
+  const rules = equity.depth_rules && equity.depth_rules !== 'auto' ? equity.depth_rules : '';
+  return {
+    model: 'fgs', payouts, table: list(table.stacks), oopPos, ipPos, deadSb: !!table.deadSb, movingButton: !!table.moving_button,
+    sb: inBb(table.small_blind ?? bigBlind / 2, bigBlind), ante: inBb(table.ante || 0, bigBlind) || '', anteType: table.ante_type || 'regular',
+    fgsDepth: equity.depth_rules ? rules : equity.depth ?? '', fgsMore: Object.keys(more).length ? more : null,
+  };
+}
+
+/** The seating of a postflop_solve request, as modelFields takes it: its table_stacks, or a heads-up table. */
+function tableOf(s) {
+  const t = s.table || {};
+  const blinds = { small_blind: t.small_blind, ante: t.ante, ante_type: t.ante_type, moving_button: t.moving_button };
+  if (t.table_stacks && t.seats) {
+    const n = t.table_stacks.length;
+    // The last seat but one in position on the flop: the button, after a dead small blind.
+    const deadSb = n > 2 && t.seats[1] === n - 2;
+    return { stacks: t.table_stacks, seats: t.seats, deadSb, ...blinds };
+  }
+  if ((t.other_stacks || []).some((x) => x > 0)) return null;
+  const [oop, ip] = t.stacks || [s.stack, s.stack];
+  return { stacks: [ip, oop], seats: [1, 0], deadSb: false, ...blinds };
 }
 
 /**
  * The flop spot after a preflop line, as form fields. `args`: the nash request solved (chips); pot, behind ([oop, ip])
- * and others in chips after the line; the ranges as text; the two seats' names.
+ * and others in chips after the line; the ranges as text; the two seats' names. `table`: every seat's chips after the
+ * line (preflop order) and `seats` the two players' places in it, for FGS.
  */
-export function flopSpotFields({ args, pot, behind, others = [], oop, ip, oopSeat, ipSeat }) {
+export function flopSpotFields({ args, pot, behind, others = [], table = null, seats = null, oop, ip, oopSeat, ipSeat }) {
   const bb = args.big_blind;
-  const { note = null, ...model } = modelFields(args.equity, others, behind, bb);
+  const { note = null, ...model } = modelFields(args.equity, others, behind, bb, table && seats
+    ? { stacks: table, seats, deadSb: !!args.skip_sb, small_blind: args.small_blind, ante: args.ante, ante_type: args.ante_type, moving_button: args.moving_button, straddle: args.straddle } : null);
   const seat = (p) => (POSITIONS.includes(p) ? p : null);
   // The limits after the flop: the solve's own postflop tree's, else the preflop tree's.
   const limits = Object.fromEntries(['max_bet', 'max_raises_per_street', 'bet_increment', 'min_bet'].map((k) => [k, args.postflop?.[`postflop_${k}`] ?? args.tree?.[k]]));
@@ -97,7 +151,11 @@ function sizeText(x) {
 
 /** A postflop_solve request (a saved tree's, a pack's, a review's; its chips at `bigBlind` a big blind) as form fields. */
 export function solveSpotFields(s, bigBlind = 1) {
-  const { note = null, ...model } = modelFields(s.equity, s.table?.other_stacks, s.table?.stacks, bigBlind);
+  // FGS posts the next hands' blinds, and the form's big blind is 1: such a request is in its own big blinds (default a
+  // tenth of the pot, as the server's).
+  const fgs = s.equity?.model === 'fgs';
+  if (fgs) bigBlind = s.table?.big_blind || s.pot / 10;
+  const { note = null, ...model } = modelFields(s.equity, s.table?.other_stacks, s.table?.stacks, bigBlind, fgs ? tableOf(s) : null);
   const text = (r) => (typeof r === 'string' ? r : null);
   return {
     note,
@@ -113,7 +171,7 @@ export function solveSpotFields(s, bigBlind = 1) {
 const numberIn = (x) => (x === '' || x == null || !Number.isFinite(Number(x)) ? null : Number(x));
 const numbersIn = (text) => String(text ?? '').split(/[,\s]+/).filter(Boolean).map(Number);
 
-/** Rake, bet limits and ICM of a form as postflop_solve takes them. A cash game's dollars become big blinds here. */
+/** Rake, bet limits and the payout model of a form as postflop_solve takes them. A cash game's dollars become big blinds here. */
 export function limitArgs(f) {
   const game = f.cash ? cashGame(f.cash) : null;
   if (f.cash && !game) throw new Error(`Unknown cash game ${f.cash}.`);
@@ -139,6 +197,24 @@ export function limitArgs(f) {
     if (behind.length && Math.min(...behind) < Number(f.stack) - 1e-9) throw new Error('ICM: a player\'s stack is smaller than the effective stack.');
     out.equity = { model: 'icm', payouts };
     out.table = { ...(behind.length ? { stacks: behind } : {}), other_stacks: numbersIn(f.others) };
+  }
+  if (f.model === 'fgs') {
+    const payouts = numbersIn(f.payouts);
+    if (!payouts.length || payouts.some((x) => !(x >= 0))) throw new Error('FGS: enter the payouts.');
+    const stacks = numbersIn(f.table);
+    const n = stacks.length;
+    if (n < 2 || n > 9 || stacks.some((x) => !(x >= 0))) throw new Error('FGS: enter every player\'s stack behind, in preflop order, the big blind last (2 to 9 players).');
+    const seats = [f.oopPos, f.ipPos].map((p) => seatOf(p, n, f.deadSb));
+    seats.forEach((s, i) => { if (s < 0) throw new Error(`FGS: there is no ${[f.oopPos, f.ipPos][i]} at a table of ${n}${f.deadSb ? ' with a dead small blind' : ''}.`); });
+    if (seats[0] === seats[1]) throw new Error('FGS: the two players are in the same seat.');
+    if (Math.min(...seats.map((s) => stacks[s])) < Number(f.stack) - 1e-9) throw new Error('FGS: a player\'s stack in the table is smaller than the effective stack.');
+    const depth = String(f.fgsDepth ?? '').trim();
+    if (depth && !/^\d+$/.test(depth) && !/[,;]/.test(depth)) throw new Error('FGS: hands ahead is a whole number, or blank for automatic.');
+    out.equity = { model: 'fgs', payouts, ...(depth ? (/^\d+$/.test(depth) ? { depth: Number(depth) } : { depth_rules: depth }) : {}), ...(f.fgsMore || {}) };
+    out.table = {
+      table_stacks: stacks, seats, big_blind: 1, small_blind: numberIn(f.sb) ?? 0.5, ante: numberIn(f.ante) ?? 0,
+      ...(f.anteType && f.anteType !== 'regular' ? { ante_type: f.anteType } : {}), ...(f.movingButton ? { moving_button: true } : {}),
+    };
   }
   return out;
 }

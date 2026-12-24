@@ -136,7 +136,7 @@ fn postflop_files_keep_the_depth_they_were_solved_with() {
         call("postflop_solve", json!({
             "board": "Ks8d4c2h7s", "pot": 200, "stack": 400, "oop_range": "AA,KQs,76s", "ip_range": "KK,AKo,65s", "bets": {"river": {"bet": "50,a"}},
             "max_iterations": 30, "accuracy": 0, "handle": "fgs-solved", "equity": equity,
-            "table": {"stacks": [400, 900], "other_stacks": [300], "big_blind": 100, "small_blind": 50},
+            "table": {"table_stacks": [900, 300, 400], "seats": [2, 0], "big_blind": 100, "small_blind": 50},
         }));
         ev("fgs-solved")
     };
@@ -217,7 +217,7 @@ fn three_way_refuses_what_is_no_depth() {
 fn report_files_keep_the_depth_they_were_made_with() {
     let dir = theta_runtime::tempdir::TempDir::new("fgs-depth-report");
     let file = dir.file("report.theta");
-    let request = |equity: Value| json!({"spot": {"pot": 200, "stack": 400, "equity": equity, "table": {"other_stacks": [300]}}, "flops": "quick"});
+    let request = |equity: Value| json!({"spot": {"pot": 200, "stack": 400, "equity": equity, "table": {"table_stacks": [400, 300, 400], "seats": [2, 0]}}, "flops": "quick"});
     let save = |equity: Value| {
         call("postflop_report_save", json!({"path": file, "flop": {"flops": []}, "request": request(equity), "overwrite": true}));
     };
@@ -238,17 +238,17 @@ fn report_files_keep_the_depth_they_were_made_with() {
     }
 }
 
-/// Empty seats are no players: with them the table of three would be one of five, and the depth 2.
+/// Empty seats are no players: with them this heads-up table would be one of five, and the depth 2.
 #[test]
 fn seats_without_chips_do_not_count() {
     let solve = |equity: Value| {
         call("postflop_solve", json!({
             "board": "Ks8d4c2h7s", "pot": 200, "stack": 400, "oop_range": "AA,KQs,76s", "ip_range": "KK,AKo,65s",
             "bets": {"river": {"bet": "50,a"}}, "max_iterations": 5, "accuracy": 0, "equity": equity,
-            "table": {"stacks": [400, 900], "other_stacks": [300, 0, 0], "big_blind": 100, "small_blind": 50},
+            "table": {"stacks": [400, 900], "other_stacks": [0, 0, 0], "big_blind": 100, "small_blind": 50},
         }))["game_value"].clone()
     };
-    let depth = |d: usize| solve(json!({"model": "fgs", "payouts": [50, 30, 20], "depth": d}));
+    let depth = |d: usize| solve(json!({"model": "fgs", "payouts": [60, 40], "depth": d}));
     assert_ne!(depth(2), depth(3), "the depth makes no difference here");
-    assert_eq!(solve(json!({"model": "fgs", "payouts": [50, 30, 20]})), depth(3));
+    assert_eq!(solve(json!({"model": "fgs", "payouts": [60, 40]})), depth(3));
 }

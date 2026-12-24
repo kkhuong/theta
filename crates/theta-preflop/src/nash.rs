@@ -108,15 +108,17 @@ pub(crate) fn icm_value(payouts: &[f64], stacks: &[i64], bounty: Option<&Bounty>
 }
 
 /// Equity of each player once a hand has ended: prizes and bounties won in
-/// it, plus `next_value` of the survivors' stacks in next-hand seat order.
+/// it, plus `next_value` of the survivors' stacks in next-hand seat order. `played`: the value
+/// depends on the seats ([`equity::next_hand_played`]).
 pub(crate) fn settle_hand(
     payouts: &[f64],
     setup: &HandSetup,
     end: &EndState,
     bounty: Option<&Bounty>,
+    played: bool,
     next_value: &mut dyn FnMut(&equity::NextHand, Option<&Bounty>) -> Result<Vec<f64>, String>,
 ) -> Result<Vec<f64>, String> {
-    let (mut out, next, next_bounty) = settle_start(payouts, setup, end, bounty);
+    let (mut out, next, next_bounty) = settle_start(payouts, setup, end, bounty, played);
     let survivors = next_value(&next, next_bounty.as_ref())?;
     settle_finish(&mut out, &next, &survivors);
     Ok(out)
@@ -129,9 +131,12 @@ pub(crate) fn settle_start(
     setup: &HandSetup,
     end: &EndState,
     bounty: Option<&Bounty>,
+    played: bool,
 ) -> (Vec<f64>, equity::NextHand, Option<Bounty>) {
     let mut out = equity::bustout_payouts(payouts, &setup.stacks, &end.stacks);
-    let next = equity::next_hand(&end.stacks, setup.moving_button, setup.skip_sb);
+    // HRC's seating is kept for the models that only value stacks (a seat changes at most the last bit there) and in HRC mode.
+    let seating = if played && !setup.compat.is_hrc() { equity::next_hand_played } else { equity::next_hand };
+    let next = seating(&end.stacks, setup.moving_button, setup.skip_sb);
     let mut next_bounty = None;
     if let Some(bounty) = bounty {
         let (paid, kept) = bounty.awards(&end.busted_by);
@@ -301,17 +306,17 @@ impl Valuation {
             EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None, self.compat),
             EquityModel::Fgs { .. } => return self.fgs.as_ref().expect("FGS calculator").end(setup, 0, end, bounty),
             EquityModel::Continuation { payouts, .. } => {
-                return settle_hand(payouts, setup, end, None, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
+                return settle_hand(payouts, setup, end, None, true, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
             }
             EquityModel::Icm { payouts, .. } => &payouts[..],
             EquityModel::Milestone { seats, seat_value, extra, .. } => {
                 let payouts = crate::satellite::payouts(*seats, *seat_value, extra);
-                return settle_hand(&payouts, setup, end, None, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
+                return settle_hand(&payouts, setup, end, None, false, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
             }
             // The players at the other tables are assumed to outlast anyone busting here.
             EquityModel::MttIcm { payouts, other_stacks, .. } => payouts.get(other_stacks.len()..).unwrap_or(&[]),
         };
-        settle_hand(payouts, setup, end, bounty, &mut |next, bounty| self.model.value(&next.stacks, bounty, self.compat))
+        settle_hand(payouts, setup, end, bounty, false, &mut |next, bounty| self.model.value(&next.stacks, bounty, self.compat))
     }
 }
 
@@ -322,7 +327,7 @@ impl Valuation {
     pub fn end_many(&self, setup: &HandSetup, ends: &[EndState]) -> Vec<Result<Vec<f64>, String>> {
         if let EquityModel::Icm { payouts, bounty } = &self.model {
             if ends.len() > 1 && !classic_ends() {
-                let started: Vec<_> = ends.iter().map(|end| settle_start(payouts, setup, end, bounty.as_ref())).collect();
+                let started: Vec<_> = ends.iter().map(|end| settle_start(payouts, setup, end, bounty.as_ref(), false)).collect();
                 let chips: Vec<Vec<f64>> = started.iter().map(|(_, next, _)| equity::to_chips(&next.stacks)).collect();
                 let tables = equity::icm_many(&chips, payouts);
                 return started
@@ -340,7 +345,7 @@ impl Valuation {
             if method.resolve(other_stacks.len(), self.compat) == crate::mtt_de::MttMethod::De && ends.len() > 1 && !classic_ends() {
                 let bounty = self.model.bounty();
                 let tail = payouts.get(other_stacks.len()..).unwrap_or(&[]);
-                let started: Vec<_> = ends.iter().map(|end| settle_start(tail, setup, end, bounty)).collect();
+                let started: Vec<_> = ends.iter().map(|end| settle_start(tail, setup, end, bounty, false)).collect();
                 let chips: Vec<Vec<f64>> = started.iter().map(|(_, next, _)| equity::to_chips(&next.stacks)).collect();
                 if let Ok(tables) = crate::mtt_de::equities_many(payouts, &chips, other_stacks) {
                     return started

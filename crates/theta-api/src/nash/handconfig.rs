@@ -611,11 +611,7 @@ pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
         HandSetup::new(a.stacks.iter().map(|&s| super::units(s)).collect(), super::units(a.big_blind), super::units(a.small_blind), super::units(a.ante)).with_compat(theta_preflop::compat::mode());
     setup.skip_sb = a.skip_sb;
     setup.moving_button = a.moving_button;
-    setup.ante_type = match a.ante_type {
-        super::AnteKind::Regular => AnteType::Regular,
-        super::AnteKind::BbAnteFirst => AnteType::BigBlindAnteFirst,
-        super::AnteKind::BbBlindFirst => AnteType::BigBlindBlindFirst,
-    };
+    setup.ante_type = a.ante_type.into();
     setup.straddle = match a.straddle {
         super::StraddleKind::Off => Straddle::Off,
         super::StraddleKind::Single => Straddle::Single,

@@ -417,6 +417,17 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   hint must be a positive pot fraction, not -60%"), from the basic postflop settings and from a
   script's `sizingGeometricHint` alike, and the tree is not built. Refused rather than clamped:
   a clamp would pick a size nobody asked for.
+- **FGS, two players left with a moving button.** When a hand leaves only its two blinds (three-handed, the button busts), HRC
+  seats them as they were, so the big blind posts the big blind twice in a row. The rules of play move the button so
+  that this does not happen; the port swaps the two (`equity::next_hand_played`; also for continuation values). With a dead
+  button, HRC's default, there is no difference. HRC mode keeps HRC's seats, and with them its numbers.
+- **FGS, players all-in from the blinds or the ante.** In a future hand HRC lets an all-in blind call a push with
+  everything, but searches a threshold for an all-in small blind who is first in and for a player whose whole stack went
+  into the ante, as if he could fold. The search mostly ends at "everything" by itself, not where folding costs nothing
+  (a prize for everyone left). The port has him in with everything (`ThresholdSolver::never_fold_all_in`); equities moved by at
+  most 0.05 of a 100 prize pool in the hands tried (`results/fgs_postflop_seating_2026-12-24/README.md`). HRC mode
+  searches as HRC. In both, at most three players are all-in in a future hand: the all-in blinds keep their places, and a
+  fourth player, put all-in by the ante, is left out and loses it.
 - **Review of imported hands.** HRC reads the value of folding to a push from the wrong seat
   when the pusher is not first to act (it skips as many seats as the caller's seat number, not
   the distance between them; the same for an overcall), so the players in between count as

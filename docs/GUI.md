@@ -313,6 +313,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   size where the grid cannot stay whole: a phone-width window under 400px tall (a 1280x720 laptop at 200%, 640x360),
   whose phone layout needs the grid's 240px and the bottom bar.
   Checked in real browsers by `results/gui_merge_2026-12-16/smoke/devices.mjs` (Playwright; below, Testing).
+- **FGS in the Postflop form** (2026-12-24): Model FGS takes the payouts, every stack behind in preflop order (the BB last; the
+  two positions say who is in the hand), small blind, ante and who posts it, hands ahead (blank: automatic), moving button and
+  dead small blind. A preflop FGS spot that reaches the flop fills them, seats included;
+  one with a straddle becomes chip EV with a note, as the form has no straddle for the next hands.
 - **Postflop setup**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
