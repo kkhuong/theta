@@ -217,6 +217,9 @@
 72	general	Jc2s6d	wide v wide	1	33 75, raise 60	nodelock	dcfr	40	55	85	1.156081
 72	general	Jc2s6d	wide v wide	1	33 75, raise 60	nodelock	dcfr-g3	40	50	80	1.156081
 72	general	Jc2s6d	wide v wide	1	33 75, raise 60	nodelock	dcfr-g4	40	45	75	1.156081
+73	general	6sAh2d	wide v narrow	4	33 75, raise 60	16bit	dcfr	120	145	410	1.535695
+73	general	6sAh2d	wide v narrow	4	33 75, raise 60	16bit	dcfr-g3	105	130	385	1.535695
+73	general	6sAh2d	wide v narrow	4	33 75, raise 60	16bit	dcfr-g4	100	120	175	1.535695
 74	general	2sQcTh	capped v wide	3	33 75 125	plain	dcfr	165	215	370	0.440912
 74	general	2sQcTh	capped v wide	3	33 75 125	plain	dcfr-g3	160	200	335	0.440912
 74	general	2sQcTh	capped v wide	3	33 75 125	plain	dcfr-g4	160	195	325	0.440912
@@ -289,6 +292,9 @@
 97	general	3dJh4d	wide v narrow	15	33 75	nodelock	dcfr	165	225	530	0.375053
 97	general	3dJh4d	wide v narrow	15	33 75	nodelock	dcfr-g3	150	215	520	0.375053
 97	general	3dJh4d	wide v narrow	15	33 75	nodelock	dcfr-g4	150	210	365	0.375053
+98	general	6sJsTh	capped v wide	15	33 75 125	16bit	dcfr	225	325	795	1.205370
+98	general	6sJsTh	capped v wide	15	33 75 125	16bit	dcfr-g3	215	300	795	1.205370
+98	general	6sJsTh	capped v wide	15	33 75 125	16bit	dcfr-g4	205	340	810	1.205370
 99	general	KdQs5c	narrow	1	33 75	plain	dcfr	40	60	105	0.243661
 99	general	KdQs5c	narrow	1	33 75	plain	dcfr-g3	40	60	95	0.243661
 99	general	KdQs5c	narrow	1	33 75	plain	dcfr-g4	40	55	90	0.243661
