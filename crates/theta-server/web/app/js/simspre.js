@@ -13,7 +13,7 @@ import { handTree, joinPath, describeEntry, postflopPlace } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import { seatLabels } from './spot.js';
 import { rangeText } from './range.js';
-import { flopSpotFields } from './postflopform.js';
+import { flopSpotFields, lineFolds } from './postflopform.js';
 import { h, clear, toast, store, kv } from './ui.js';
 import { settings } from './settings.js';
 import { createSimScreen, seg, handPanel } from './simscreen.js';
@@ -120,7 +120,8 @@ export function preflopSims({ edit, classic, flop }) {
     const view = up.view;
     const i = up.node.actions.findIndex((a) => a.action === lastStep(end.path));
     const steps = [...lineOf(view.nodes, view.root, parent).slice(0, -1), { node: up.node, taken: i }];
-    const { weights } = rangesAlong(steps, up.tree, spot, n);
+    const { weights, folded } = rangesAlong(steps, up.tree, spot, n);
+    const where = `${steps.filter((s) => s.taken != null).map((s) => `${up.seats[s.node.player]} ${s.node.actions[s.taken].action}`).join(', ')} (${spot.name || 'preflop'})`;
     const st = end.state;
     const live = up.seats.map((p, k) => k).filter((k) => !st.folded[k]);
     const [oop, ip] = live.sort((x, y) => postflopPlace(n, args.skip_sb, x) - postflopPlace(n, args.skip_sb, y));
@@ -128,8 +129,9 @@ export function preflopSims({ edit, classic, flop }) {
       ...flopSpotFields({
         args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip),
         oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'), oopSeat: up.seats[oop], ipSeat: up.seats[ip],
+        folded: lineFolds(up.seats.map((seat, i) => ({ seat, range: folded[i] ? rangeText(weights[i], 'pio') : null })), where),
       }),
-      oopSeat: up.seats[oop], ipSeat: up.seats[ip], where: `${steps.filter((s) => s.taken != null).map((s) => `${up.seats[s.node.player]} ${s.node.actions[s.taken].action}`).join(', ')} (${spot.name || 'preflop'})`,
+      oopSeat: up.seats[oop], ipSeat: up.seats[ip], where,
     });
   }
 

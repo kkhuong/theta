@@ -38,7 +38,7 @@ import { openNodelock } from './nodelock.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
-import { DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs } from './postflopform.js';
+import { DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs, BUNCHING, bunchingArg, bunchingLabel, chartFolds, foldsFrom } from './postflopform.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -218,18 +218,37 @@ export function postflopPage() {
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
 
+  /** The charts' folds follow the two positions (none: the charts have no such pot). */
+  function moveCharts() {
+    if (foldsFrom(f) === 'charts') { f.folded = chartFolds(f, f.folded.depth_bb); drawForm(); }
+  }
+
+  /** Bunching effect: the method, who folded (the preflop line's folds, or the 8-max charts), the charts' depth. */
+  function bunchingSection() {
+    const from = foldsFrom(f);
+    const seats = (f.folded?.folded || []).map((x) => x.seat).join(' ');
+    const sources = [['', 'Not known'], ...(f.lineFolded ? [['line', 'Preflop line']] : []), ...(chartFolds(f) ? [['charts', '8-max charts']] : [])];
+    const pick = (v) => { f.folded = v === 'line' ? f.lineFolded : v === 'charts' ? chartFolds(f) : null; save(); drawForm(); };
+    return h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards' }, 'Bunching effect'),
+      segmented(BUNCHING, f.bunching || 'auto', (v) => { f.bunching = v; save(); drawForm(); }, { label: 'Bunching effect', small: true }),
+      f.bunching === 'none' ? null : h('div', { class: 'grid2' },
+        field('Folded players', select(sources, from, pick, { label: 'Folded players' }), from === 'line' ? seats : from === '' ? 'solved without' : null),
+        from === 'charts' ? field('Depth (bb)', num(f.folded.depth_bb, { min: 1, step: 1, title: 'Effective stack before the flop: the nearest of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { if (v > 0) { f.folded = { ...f.folded, depth_bb: v }; save(); } } })) : null));
+  }
+
   function drawForm() {
     const model = segmented([['chip', 'Chip EV'], ['icm', 'ICM']], f.model, (v) => { f.model = v; save(); drawForm(); }, { label: 'Model' });
     clear(formBody,
       boardPicker(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Positions'),
         h('div', { class: 'grid2' },
-          field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; save(); }, { label: 'Out of position' })),
-          field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; save(); }, { label: 'In position' })))),
+          field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; moveCharts(); save(); }, { label: 'Out of position' })),
+          field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; moveCharts(); save(); }, { label: 'In position' })))),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
         h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => { f.pot = v; save(); } })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => { f.stack = v; save(); } }))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput('oop'), rangeInput('ip')),
+      bunchingSection(),
       sizesSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
@@ -257,6 +276,8 @@ export function postflopPage() {
     // Fast: the server picks the accuracy (and says what it reached).
     if (args.mode === 'fast') delete args.accuracy;
     if (f.threads > 0) args.threads = Math.round(f.threads);
+    const bunching = bunchingArg(f);
+    if (bunching !== undefined) args.bunching = bunching;
     // Rake, bet limits and ICM, all in big blinds (a cash game's dollars converted; postflopform.js).
     return Object.assign(args, limitArgs(f));
   }
@@ -384,7 +405,7 @@ export function postflopPage() {
     if (!a) { accEl.hidden = true; return; }
     const tag = r.mode === 'fast' ? 'Fast' : 'Default';
     const from = a.default_from_cache ? ' (exact, from the fast pack / cache)' : r.cached ? ' (from the cache)' : '';
-    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), unstableBadge(r), unsettledBadge(r), deviceBadge(r),
+    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), bunchingBadge(r), unstableBadge(r), unsettledBadge(r), deviceBadge(r),
       a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null);
     accEl.hidden = false;
   }
@@ -393,6 +414,12 @@ export function postflopPage() {
   function stopBadge(r) {
     const s = stopLabel(r);
     return s ? h('span', { class: `pill${s.kind === 'settled' ? ' accent' : s.kind === 'moving' ? ' warn' : ''}`, title: s.tip }, s.label) : null;
+  }
+
+  /** The bunching the solve used, or none and why (run.bunching; postflopform.js bunchingLabel). */
+  function bunchingBadge(r) {
+    const b = bunchingLabel(r);
+    return b ? h('span', { class: 'pill', title: b.tip }, b.label) : null;
   }
 
   /** "Unstable" on a solve the spike guard flagged (accuracy_warning: the last iterate still spiking when its grace
@@ -597,6 +624,7 @@ export function postflopPage() {
         turnReport: (c) => { const q = at(c); if (q) reports.turn(q); },
         riverReport: (c) => { const q = at(c); if (q) reports.river(q); },
         stop: () => stopLabel(solveInfo),
+        bunching: () => bunchingLabel(solveInfo),
       });
       reports = reportsFor(sims, { pos, info, model });
       sims.solveTick = solveTick;

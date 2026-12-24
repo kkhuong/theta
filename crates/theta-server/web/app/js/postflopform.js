@@ -23,6 +23,9 @@ export const DEFAULT_FORM = {
   bets: SRP_SIZES.bets, cap: SRP_SIZES.cap, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '', behind: '',
   accuracy: '', maxIterations: '', threads: 0, maxBet: '', maxRaises: '', increment: '', minBet: '',
   oopPos: 'BB', ipPos: 'BTN',
+  // The bunching effect: how (auto: on, the marginal method), who folded with what ranges (postflop_solve's `bunching`
+  // without its method; null: not known), and the folds of the preflop line the spot came from, to switch back to.
+  bunching: 'auto', folded: null, lineFolded: null,
 };
 
 /** What a new spot leaves as it was: how to solve, not what. */
@@ -33,6 +36,61 @@ const round = (x) => Math.round(x * 1e4) / 1e4;
 
 /** Chips (or dollars) as big blinds; null for none. */
 export const inBb = (chips, bigBlind) => (chips == null || !(bigBlind > 0) ? null : round(chips / bigBlind));
+
+/** The bunching settings: value, label, tooltip. */
+export const BUNCHING = [
+  ['auto', 'On', 'Marginal: each hand is weighted by how likely the folded players hold none of its cards. About 1.1x the time, CPU and GPU'],
+  ['none', 'Off', 'The folded players\' cards are random'],
+  ['separable', 'Separable', 'Also the card pairs between the two hands. About 5x the time, CPU only'],
+  ['exact', 'Exact', 'A weight for every pair of hands. Turns and rivers'],
+];
+
+/** The seats of the 8-max charts, first to act first. */
+const CHART_SEATS = ['U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+
+/** Folds from Theta's 8-max charts for the form's two positions; null where the charts have no such pot. */
+export function chartFolds(f, depthBb = null) {
+  const at = [f.oopPos, f.ipPos].map((p) => CHART_SEATS.indexOf(p)).sort((a, b) => a - b);
+  if (at[0] < 0 || at[0] === at[1]) return null;
+  // The stacks before the flop: what is left and about half the pot.
+  const depth = depthBb ?? (Number(f.stack) + Number(f.pot) / 2);
+  return { default: '8max', in_pot: at.map((i) => CHART_SEATS[i]), depth_bb: round(depth) };
+}
+
+/** Where the form's folds come from: '' (not known), 'line' (given, a preflop line's) or 'charts'. */
+export const foldsFrom = (f) => (!f.folded ? '' : f.folded.default ? 'charts' : 'line');
+
+/** The folded seats of a preflop line as a postflop_solve source: `players` [{ seat, range (text) }], `where` the line. */
+export function lineFolds(players, where) {
+  const folded = players.filter((p) => p.range);
+  return folded.length ? { folded, read_from: { source: 'preflop line', line: where } } : null;
+}
+
+/** The form's bunching as postflop_solve takes it; undefined: nothing known, the server solves without and says so. */
+export function bunchingArg(f) {
+  if (f.bunching === 'none') return 'none';
+  if (!f.folded) return undefined;
+  return f.bunching && f.bunching !== 'auto' ? { ...f.folded, method: f.bunching } : { ...f.folded, method: 'marginal', by_default: true };
+}
+
+/** A solve's `bunching` as form fields (the reverse). */
+function bunchingFields(b) {
+  if (b === 'none' || b?.method === 'none') return { bunching: 'none' };
+  if (!b || typeof b !== 'object') return {};
+  const { method, by_default: _, ...folded } = b;
+  return { bunching: !method || method === 'marginal' ? 'auto' : method, folded, lineFolded: folded.default ? null : folded };
+}
+
+/** What a solve used, for its badge: { label, tip } from `run.bunching` (a tree opened: its spot's setting). */
+export function bunchingLabel(r) {
+  const used = r?.run?.bunching;
+  const b = used || (r?.spot && (typeof r.spot.bunching === 'object' && r.spot.bunching ? r.spot.bunching : { method: 'none' }));
+  if (!b) return null;
+  if (b.method === 'none') return { label: 'No bunching', tip: b.reason ? `Folded cards random: ${b.reason}` : 'Folded cards random' };
+  const seats = (b.folded || []).map((x) => (typeof x === 'string' ? x : x.seat)).filter(Boolean);
+  const name = { marginal: 'Bunching', separable: 'Bunching, separable', exact: 'Bunching, exact' }[b.method] || 'Bunching';
+  return { label: name, tip: [seats.length ? `Folded ${seats.join(' ')}` : null, b.default || b.source === 'default' ? `8-max charts, ${b.depth_bb}bb` : b.line || b.read_from?.line || null].filter(Boolean).join('\n') };
+}
 
 /** The form after a spot came in: `spot` holds form fields (null: not given); `form` is the form before it. */
 export function spotForm(form, spot) {
@@ -71,9 +129,9 @@ function modelFields(equity, others, behind, bigBlind) {
 
 /**
  * The flop spot after a preflop line, as form fields. `args`: the nash request solved (chips); pot, behind ([oop, ip])
- * and others in chips after the line; the ranges as text; the two seats' names.
+ * and others in chips after the line; the ranges as text; the two seats' names; `folded` the line's folds (lineFolds).
  */
-export function flopSpotFields({ args, pot, behind, others = [], oop, ip, oopSeat, ipSeat }) {
+export function flopSpotFields({ args, pot, behind, others = [], oop, ip, oopSeat, ipSeat, folded = null }) {
   const bb = args.big_blind;
   const { note = null, ...model } = modelFields(args.equity, others, behind, bb);
   const seat = (p) => (POSITIONS.includes(p) ? p : null);
@@ -83,6 +141,7 @@ export function flopSpotFields({ args, pot, behind, others = [], oop, ip, oopSea
     note,
     fields: {
       pot: inBb(pot, bb), stack: inBb(Math.min(...behind), bb), oop, ip, oopPos: seat(oopSeat), ipPos: seat(ipSeat),
+      folded, lineFolded: folded,
       ...rakeFields(args.equity?.rake, bb), ...limitFields(limits, bb), ...model,
     },
   };
@@ -104,7 +163,7 @@ export function solveSpotFields(s, bigBlind = 1) {
     fields: {
       board: s.board == null ? null : String(s.board).replace(/\s+/g, ''), pot: inBb(s.pot, bigBlind), stack: inBb(s.stack, bigBlind), oop: text(s.oop_range), ip: text(s.ip_range),
       bets: s.bets ? Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [sizeText(s.bets[st]?.bet), sizeText(s.bets[st]?.raise)]])) : null,
-      cap: s.cap, ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model,
+      ...bunchingFields(s.bunching), cap: s.cap, ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model,
     },
   };
 }

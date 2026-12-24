@@ -1,0 +1,19 @@
+//! The postflop form's bunching effect (`web/app/js/postflopform.js`): what each setting sends to `postflop_solve`, a
+//! preflop line's folds, a solve's setting read back, the badge. Runs `tests/bunching_form.mjs` in node; skipped with a
+//! notice when node is missing.
+
+use std::path::Path;
+use std::process::Command;
+
+#[test]
+fn the_form_sends_and_reads_back_the_bunching_setting() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let out = match Command::new("node").arg(here.join("tests/bunching_form.mjs")).arg(here.join("web/app/js")).output() {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("skipped: node is not installed ({e})");
+            return;
+        }
+    };
+    assert!(out.status.success(), "bunching form checks failed:\n{}", String::from_utf8_lossy(&out.stderr));
+}

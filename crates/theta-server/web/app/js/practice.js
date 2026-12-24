@@ -13,6 +13,7 @@
 import { h, clear, segmented, button, store, toast, handoff } from './ui.js';
 import { run, fs as files } from './api.js';
 import * as M from './practicemodel.js';
+import { solveSpotFields } from './postflopform.js';
 
 /** Where My hands keeps its last review, under the theta work folder. */
 export const REVIEW_FILE = 'practice/last_review.json';
@@ -124,7 +125,8 @@ export function practicePage() {
     if (!s) return;
     const big = item.big_blind || 1;
     const bets = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(s.bets?.[st]?.bet ?? ''), String(s.bets?.[st]?.raise ?? '')]]));
-    store.set('postflop.form', { ...store.get('postflop.form', {}), board: s.board, pot: Math.round((s.pot / big) * 100) / 100, stack: Math.round((s.stack / big) * 100) / 100, oop: s.oop_range, ip: s.ip_range, bets, cap: Math.max(2, s.cap || 2), preset: null });
+    const { bunching = 'auto', folded = null, lineFolded = null } = solveSpotFields(s, big).fields;
+    store.set('postflop.form', { ...store.get('postflop.form', {}), bunching, folded, lineFolded, board: s.board, pot: Math.round((s.pot / big) * 100) / 100, stack: Math.round((s.stack / big) * 100) / 100, oop: s.oop_range, ip: s.ip_range, bets, cap: Math.max(2, s.cap || 2), preset: null });
     handoff.postflop = null;
     location.hash = '#/postflop';
   }
