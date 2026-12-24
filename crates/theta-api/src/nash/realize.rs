@@ -212,7 +212,11 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     }
     // Rounds whose flops may run on the GPU are another calculation (f32 on the GPU, timing-dependent split): their own
     // files. Nothing changes for CPU-only machines (their keys stay as they were).
-    if gpu_may_realize() {
+    // `gpu_only` refuses what the CPU would solve, so it reads no file a CPU worker or a CPU fallback may have written,
+    // with a GPU here or without one.
+    if theta_runtime::device::requested(None) == "gpu_only" {
+        text.push_str("gpu_only flops|");
+    } else if gpu_may_realize() {
         text.push_str("gpu flops|");
     }
     for node in &solver.nodes {

@@ -16,7 +16,7 @@
 //!   without another build);
 //! - theta's version, the build (size and time of the running program, so that a rebuilt
 //!   program never answers from an older one's results) and the compat mode (`THETA_COMPAT`);
-//! - `THETA_DEVICE`, where the call names no `device` of its own and the variable names one other than `auto`.
+//! - `THETA_DEVICE`, where it names a device other than `auto` and the answer depends on it (`device_from_env`).
 //!
 //! An entry is `<key>.json` (the result as JSON and text, when and how fast it was solved) and,
 //! where the operation keeps a solved tree, the tree as a file beside it:
@@ -159,7 +159,7 @@ impl Cache {
             rounding_identity(),
             serde_json::to_string(&canon).unwrap_or_default(),
             if leafnet { format!("\n{}", theta_preflop::realize::leafnet::identity()) } else { String::new() },
-            device_from_env(&canon)
+            device_from_env(name, &canon)
         );
         let digest = Sha256::digest(text.as_bytes());
         digest.iter().map(|b| format!("{b:02x}")).collect()
@@ -751,12 +751,19 @@ pub fn fingerprint_schema() -> Value {
 }
 
 /// The key's line for a device that only `THETA_DEVICE` asks for: `gpu_only` must refuse what the GPU does not run, not
-/// answer from a CPU's solve, and an answer says where it was solved. Apart from the `device` argument: the two are not
-/// the same question everywhere (a hand with realization). Empty without the variable, so those keys stay as they were.
-fn device_from_env(canon: &Value) -> String {
-    let argument = canon["device"].as_str().filter(|d| *d != "auto");
-    match theta_runtime::device::requested(argument) {
-        d if argument.is_some() || d == "auto" => String::new(),
+/// answer from a CPU's solve, and an answer says where it was solved. Empty without the variable, so those keys stay as
+/// they were, and where the answer does not depend on it: a `device` argument decides before it, and
+/// `postflop_solve_multiway` reads only its argument. The flops of a hand with realization ask the variable alone, so
+/// there it counts beside the argument.
+fn device_from_env(name: &str, canon: &Value) -> String {
+    let post = &canon["postflop"];
+    let flops = name == "nash" && (post["type"] == "realization" || post == "realization");
+    let named = canon["device"].as_str().is_some_and(|d| d != "auto");
+    if name == "postflop_solve_multiway" || (named && !flops) {
+        return String::new();
+    }
+    match theta_runtime::device::requested(None) {
+        d if d == "auto" => String::new(),
         d => format!("\nTHETA_DEVICE {d}"),
     }
 }

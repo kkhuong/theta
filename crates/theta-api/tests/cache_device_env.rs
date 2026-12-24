@@ -87,3 +87,67 @@ fn a_cached_answer_is_of_the_same_device_setting() {
         );
     }
 }
+
+/// A hand with realization: its flops ask `THETA_DEVICE` alone, whatever the call's `device` says of the preflop part, and
+/// their solves have files of their own. Neither the solve cache nor those files give `gpu_only` what the CPU solved.
+#[test]
+fn realized_flops_are_of_the_same_device_setting() {
+    let hand = |dir: &TempDir, extra: Value| {
+        let mut a = json!({
+            "stacks": [20, 20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first",
+            "engine": "monte_carlo", "iterations": 20000, "seed": 7, "threads": 1, "tree": {"type": "general"},
+            "equity": {"model": "chip_ev"},
+            "postflop": {"type": "realization", "flops": 1, "max_spots": 1, "max_iterations": 2, "rounds": 1,
+                "cache_dir": dir.join("rounds"),
+                "bets": {"flop": [], "turn": [], "river": [], "raise": [], "allin": true, "cap": 1}},
+        });
+        for (k, v) in extra.as_object().unwrap() {
+            a[k] = v.clone();
+        }
+        a
+    };
+    let refused = |v: &Value| {
+        v["error"]
+            .as_str()
+            .is_some_and(|e| e.contains(theta_runtime::device::DEVICE_REFUSED))
+    };
+    // The solve cache, with the preflop part's device named.
+    let dir = TempDir::new("cache-device-flops");
+    let named = hand(&dir, json!({"device": "cpu"}));
+    let first = answer(&dir, None, "nash", &named);
+    assert_eq!(first["cached"], json!(false), "{first}");
+    assert_eq!(answer(&dir, None, "nash", &named)["cached"], json!(true));
+    let strict = answer(&dir, Some("gpu_only"), "nash", &named);
+    assert!(refused(&strict), "the solve cache: {strict}");
+    // The files of the rounds, without the solve cache.
+    let dir = TempDir::new("round-files-device");
+    let uncached = hand(&dir, json!({"cache": false}));
+    let first = answer(&dir, None, "nash", &uncached);
+    assert_eq!(first["cached"], json!(false), "{first}");
+    assert_eq!(std::fs::read_dir(dir.join("rounds")).unwrap().count(), 1);
+    let strict = answer(&dir, Some("gpu_only"), "nash", &uncached);
+    assert!(refused(&strict), "the rounds' files: {strict}");
+}
+
+/// `postflop_solve_multiway` reads its `device` argument only (absent: the CPU), so the variable neither refuses its CPU
+/// solve nor costs it a cache hit. No ante: the pot is dead money at the root.
+#[test]
+fn a_multiway_solve_does_not_depend_on_the_variable() {
+    let river = json!({"board": "Ks 7d 2c 9h 4s", "pot": 10, "players": [
+            {"name": "A", "stack": 10, "range": "KK,77,A9s,QJs"},
+            {"name": "B", "stack": 10, "range": "22,AKs,JTs"},
+            {"name": "C", "stack": 10, "range": "99,KQs,T8s"}],
+        "bets": {"bet": [50], "allin": true}, "cap": 1, "iterations": 10});
+    let name = "postflop_solve_multiway";
+    let dir = TempDir::new("cache-device-multiway");
+    let first = answer(&dir, None, name, &river);
+    assert_eq!(first["cached"], json!(false), "{first}");
+    assert_eq!(
+        answer(&dir, Some("gpu_only"), name, &river)["cached"],
+        json!(true)
+    );
+    let mut fresh = river.clone();
+    fresh["cache"] = json!(false);
+    let strict = answer(&dir, Some("gpu_only"), name, &fresh);
+    assert_eq!(strict["cached"], json!(false), "it solves: {strict}");
+}
