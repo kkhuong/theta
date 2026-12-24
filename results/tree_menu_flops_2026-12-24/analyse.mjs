@@ -6,7 +6,7 @@ const all = [];
 const load = (dir, from, keep) => { for (const f of fs.readdirSync(dir).filter(f => /^flop_.*\.jsonl$/.test(f) && keep(f))) for (const l of fs.readFileSync(dir + f, "utf8").split("\n").filter(Boolean)) {
   const r = JSON.parse(l); r.from = from; all.push(r); const t = (by[r.spot] ??= {}), o = t[r.tree];
   if (!o || (o.compressed_16bit && !r.compressed_16bit) || (o.compressed_16bit === r.compressed_16bit && r.exploitability_pct < o.exploitability_pct)) t[r.tree] = r; } };
-for (const d of ["raw/", "raw/pod1/", "raw/pod2/", "raw/16bit/"]) if (fs.existsSync(here + d)) load(here + d, d, () => true);
+for (const d of ["raw/", "raw/pod1/", "raw/pod2/", "raw/16bit/", "raw/small/"]) if (fs.existsSync(here + d)) load(here + d, d, () => true);
 load(old, "first", f => /srp(25|40)_(7h6h5h|Kh7h2h|Ah8h3h|Qh8h5h)/.test(f));
 const flops = fs.readFileSync(here + "flops.tsv", "utf8").split("\n").filter(l => l && l[0] !== "#").map(l => { const [board, cls, suits, n, order] = l.split("\t"); return { board, cls, suits, n: +n, order: +order }; });
 const mono = { srp25: ["7h6h5h", "Kh7h2h"], srp40: ["Ah8h3h", "Qh8h5h"] };
