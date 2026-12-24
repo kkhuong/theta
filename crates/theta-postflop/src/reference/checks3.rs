@@ -393,6 +393,7 @@ pub fn step_agreement3(spot: &Spot3, n: u32, variant: Variant) -> Result<(f64, f
         Variant::PlusLinear | Variant::PlusScaled => Algorithm::CfrPlus,
         Variant::Linear => Algorithm::Linear,
         Variant::DcfrPlus => Algorithm::DcfrPlus,
+        Variant::DcfrG3 | Variant::DcfrG4 => return Err("the 3-way solver has no gamma 3 or 4".into()),
     };
     let (rg, _) = RefGame3::from_game(&g, spot.rake, spot.cfg.pot)?;
     let read = |g: &Game| -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
