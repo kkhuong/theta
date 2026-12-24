@@ -57,7 +57,7 @@ note() { echo "runpod.sh: $*" >&2; }
 
 SCRIPT=scripts/gpu-cloud/bench_gpu.sh
 GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
-COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=""; PATCH_FILE=""
+COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=${THETA_PATCH_B64:-}; [ -z "$PATCH_B64" ] && [ -r "${THETA_PATCH_B64_FILE:-}" ] && PATCH_B64=$(tr -d "\n" < "$THETA_PATCH_B64_FILE"); PATCH_FILE=""
 # Results (2026-12-21: paid results are never lost): an ssh box's job writes under RESULTS; it is copied to the Mac
 # every SYNC seconds and once more, by checksum, before terminate, which refuses without that copy.
 RESULTS=/root/out; SYNC=${THETA_SYNC_SECS:-120}; DISCARD=0; PRIVATE=0; NOJOB=0; FETCHED=""
@@ -86,7 +86,7 @@ api() {
   # The key reaches curl as a config file on a file descriptor: not in argv (ps), not in the environment.
   if [ -n "$body" ]; then
     code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
-      -H 'Content-Type: application/json' --data-binary "$body" "$url") || { rm -f "$out"; return 1; }
+      -H 'Content-Type: application/json' --data-binary @<(printf %s "$body") "$url") || { rm -f "$out"; return 1; }
   else
     code=$(curl -sS -m 60 -o "$out" -w '%{http_code}' -X "$method" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") \
       "$url") || { rm -f "$out"; return 1; }
@@ -253,7 +253,7 @@ pod_body() { # name stop_at
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" \
     --arg cpu "$CPU" --argjson vcpu "$VCPU" --arg pub "$pub" --arg dev "${THETA_BENCH_DEV:-0}" --arg skip "${THETA_BENCH_SKIP_MAIN:-0}" \
-    --arg mbps "${THETA_MIN_MBPS:-5}" --arg patch "$PATCH_B64" \
+    --arg mbps "${THETA_MIN_MBPS:-5}" --rawfile patch <(printf %s "$PATCH_B64") \
     --arg from "$(git -C "$THETA" rev-parse HEAD 2>/dev/null || echo unknown)$([ -z "$(git -C "$THETA" status --porcelain -- . 2>/dev/null | head -1)" ] || echo ' (uncommitted changes)')" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       entrypoint: ["/bin/bash", "-c"],
@@ -465,10 +465,10 @@ cmd_status() {
 # The container log as plain lines (SSE `data: {"line": ...}` events), backfilling up to 5000 lines.
 logs_raw() { # pod follow
   load_key
-  local args=(-sS -N -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") -H 'Accept: text/event-stream')
+  local args=(-sS -N -H 'Accept: text/event-stream')
   [ "$2" = 1 ] || args+=(-m 60)
   [ "$DRY" = 1 ] && { echo "--- dry run: GET $V2/pods/$1/logs?source=container&tail=5000 (Authorization: Bearer <redacted>)" >&2; return 0; }
-  curl "${args[@]}" "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
+  curl "${args[@]}" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
 }
 
 cmd_logs() { logs_raw "$POD_ARG" "$FOLLOW"; }
@@ -512,7 +512,7 @@ fetch_from_text() { # file
   got=$( (shasum -a 256 "$tmp/$name" 2>/dev/null || sha256sum "$tmp/$name") | cut -d' ' -f1)
   [ "$got" = "$sum" ] || die "checksum mismatch for $name (got $got, want $sum): the log is incomplete or was cut; files in $tmp"
   dest="$THETA/results"
-  grep -qvE '^gpu_(cubecl_)?cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
+  grep -qvE '^(gpu_(cubecl_|twins_)?|reference_solver_)cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
   tar -C "$dest" -xzf "$tmp/$name"
   rm -rf "$tmp"
   echo "results: $dest/$(echo "$name" | sed 's/\.tgz$//')/ (checksum ok)"
