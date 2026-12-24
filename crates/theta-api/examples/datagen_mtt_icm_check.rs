@@ -6,8 +6,10 @@
 //!   RAYON_NUM_THREADS=1 cargo run --profile fast-test -p theta-api --example datagen_mtt_icm_check -- grid 0/4
 //!   ... -- safe 0/4      near-safe satellites and big fields, both ways round
 //!   ... -- worth         what valuing the field costs, without a solve
+//!   ... -- sweep         20,000 draws of mixes 6 and 8: how little a pot can be worth, and how many spots are refused for it
 //!
-//! `K/N` takes every N-th case from K on: run N processes with one thread each. `--cost` leaves the direct solve out.
+//! `K/N` takes every N-th case from K on: run N processes with one thread each. `--cost` leaves the direct solve out;
+//! `--target T` stops both solves at T % of the pot (default: the mix's own, and 0.1 for the direct one).
 
 use serde_json::{json, Value};
 use theta_api::datagen::inputs::Inputs;
@@ -115,12 +117,14 @@ fn compare(i: &Inputs, o: &solve::Outputs, accuracy: f64) -> Result<Value, Strin
 }
 
 fn report(name: Value, n: Option<u64>, i: &Inputs, with_direct: bool) {
+    let args: Vec<String> = std::env::args().collect();
+    let target = args.iter().position(|a| a == "--target").map(|k| args[k + 1].parse::<f64>().expect("--target T"));
     let c = i.context.as_ref().expect("v2");
     let mut row = json!({"case": name, "n": n, "stage": c.stage, "players_left": c.players_left, "seats": c.seats_taken,
         "board": i.board, "flop": texture(&i.board), "behind": i.behind_bb, "model": c.icm_model, "stack_source": c.stack_source,
         "swing": i.payoff.swing, "lose": i.payoff.lose});
     let t = process_cpu_seconds();
-    match solve::solve_inputs(i, FlopDevice::Cpu) {
+    match solve::solve_inputs_at(i, FlopDevice::Cpu, target.unwrap_or(i.solver.target_pct)) {
         Err(e) => row["refused"] = json!(e),
         Ok(s) => {
             row["cpu_seconds"] = json!(process_cpu_seconds() - t);
@@ -135,7 +139,7 @@ fn report(name: Value, n: Option<u64>, i: &Inputs, with_direct: bool) {
                 Err(e) => json!(e.to_string()),
             };
             if with_direct {
-                row["direct"] = compare(i, &s.outputs, 0.1).unwrap_or_else(|e| json!({"error": e}));
+                row["direct"] = compare(i, &s.outputs, target.unwrap_or(0.1)).unwrap_or_else(|e| json!({"error": e}));
             }
         }
     }
@@ -217,6 +221,34 @@ fn main() {
                 println!("{}", json!({"stage": stage, "n": n, "players_left": icm.others.len() + 2, "worth_seconds": t.elapsed().as_secs_f64(), "inputs_bytes": serde_json::to_string(&i).unwrap().len()}));
             }
         }
-        other => panic!("{other:?}: grid, safe or worth"),
+        "sweep" => {
+            for id in [6u32, 8] {
+                let draw = mixes::find(mixes::builtin(), id).expect("a mix").draw.as_ref().expect("a drawn mix");
+                // Per stage: spots, refused, and each spot's smaller pot worth against its chip share of the prizes left.
+                let mut by = std::collections::BTreeMap::<String, (usize, usize, Vec<f64>)>::new();
+                for n in FIRST..FIRST + 20_000 {
+                    let s = draw.draw(n);
+                    let (icm, c) = (s.flop_icm().expect("ICM"), s.v3.as_ref().expect("int-v3"));
+                    let pot = s.pot_bb as f64;
+                    let w = icm.worth(pot).expect("numbers");
+                    let left = icm.others.len() + 2;
+                    let prize = |k: usize| icm.payouts.get(k).copied().unwrap_or(0.0);
+                    let (low, high) = (0..left).map(prize).fold((f64::INFINITY, 0.0f64), |(l, h), x| (l.min(x), h.max(x)));
+                    let chips: f64 = icm.others.iter().chain(&icm.behind).sum::<f64>() + pot;
+                    let at_stake: f64 = (0..left).map(|k| prize(k) - low).sum();
+                    let row = by.entry(c.stage.clone()).or_default();
+                    row.0 += 1;
+                    let least = w[0].swing.min(w[1].swing);
+                    row.1 += usize::from(high <= low || least < theta_postflop::realize::MIN_POT_WORTH * (high - low));
+                    row.2.push(least / (at_stake * pot / chips).max(f64::MIN_POSITIVE));
+                }
+                for (stage, (spots, refused, mut share)) in by {
+                    share.sort_by(f64::total_cmp);
+                    let q = |x: f64| share[((share.len() - 1) as f64 * x) as usize];
+                    println!("{}", json!({"mix": id, "stage": stage, "spots": spots, "refused": refused, "pot_worth_over_chip_share": {"min": q(0.0), "p1": q(0.01), "p10": q(0.1), "p50": q(0.5)}}));
+                }
+            }
+        }
+        other => panic!("{other:?}: grid, safe, worth or sweep"),
     }
 }
