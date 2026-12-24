@@ -94,5 +94,6 @@ A call has no reply (the betting ends), so it gets one stand-in reply that every
 
 Each hand's kind of call (`bet` of a call's split): before the river, a call that gains more by catching up than by
 being ahead, or by splitting the pot, is a drawing call (a draw), an underdog call (a made hand) or a float; else a
-bluff-catcher when it beats some hands and what it loses to better hands is at least 30 % of its gains, "splits the pot" when it gains more
-by that than from worse hands, a value call otherwise (`theta_postflop::exploit::call_kind`).
+call that "splits the pot" when it gains more by that than from worse hands, a value call otherwise. Either is a
+bluff-catcher when what it loses to better hands is at least 30 % of its gains and worse hands bring at least that
+share too (or more than the split does) (`theta_postflop::exploit::call_kind`).
