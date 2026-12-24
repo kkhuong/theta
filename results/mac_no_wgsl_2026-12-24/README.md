@@ -71,8 +71,10 @@ New: `a_mac_refuses_the_wgsl_route_by_name` and `a_tuning_file_of_the_wgsl_route
 | CubeCL suite on software Vulkan (lavapipe, CI's `medium` spots) | 14 passed, 0 failed: all 11 WGSL tests ran |
 | Router, locks, every-kernel checks, plan bounds, failed steps, same device | 19 passed, 0 failed, 1 ignored |
 | 3-way on the same device | 10 passed, 0 failed, but the solves were **skipped**: this driver fails the double-float probe, so the 3-way solver refuses it |
-| CPU workspace suite (nextest, all but theta-check) | running |
-| clippy on the changed lines, check-docs, check-arch, both scans | to do |
+| CPU workspace suite (nextest, all but theta-check) | 1,751 passed, 0 failed, 33 skipped |
+| New API tests with `gpu-cubecl` on software Vulkan | pass (on Linux the request for wgpu is not refused) |
+| clippy, macOS and Linux GPU builds | nothing on an added line |
+| check-docs, check-arch `--strict`, path scan, secret scan | pass |
 
 Nothing here ran on Metal.
 
