@@ -1,0 +1,8 @@
+  it 100: 0.565% pot, 2s
+3bp_Kh7d2c none: 170 it, 0.200% pot, 2.9s + checks 0.3s, prep 0.0s
+  it 100: 0.532% pot, 2s
+3bp_Kh7d2c marginal: 160 it, 0.200% pot, 2.8s + checks 0.5s, prep 0.3s
+  it 100: 0.498% pot, 8s
+3bp_Kh7d2c separable: 160 it, 0.189% pot, 12.7s + checks 4.4s, prep 0.3s
+  none's strategy in the separable game: OOP loses 1.212% pot, IP 0.730% pot
+  marginal's strategy in the separable game: OOP loses 0.039% pot, IP 0.022% pot

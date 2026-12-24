@@ -101,7 +101,7 @@ do not copy a `pod.sh` per project. Point the per-job scripts here instead.
 - `--code`: this checkout's HEAD, committed work only. The launcher picks the newest commit of `origin/main` under HEAD
   (`THETA_CODE_BASE` for another base) whose `theta/` tree is on the mirror's main. It sends the rest as a patch.
   `scripts/secret-scan.sh BASE..HEAD` must pass first, or nothing is sent.
-  A patch over 256 KB (base64) goes over ssh once an ssh box is ready. A script pod refuses it: push the branch with
+  A patch over 80 KB (base64; `THETA_CODE_EXCLUDE="results"` leaves paths out) goes over ssh once an ssh box is ready. A script pod refuses it: push the branch with
   ci-branch.sh and pass `--commit`. `results/gpu_cloud/` is left out of the patch.
 - Without either: a script pod takes the mirror's main; an ssh box gets no code.
 
