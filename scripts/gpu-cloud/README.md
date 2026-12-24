@@ -22,6 +22,9 @@ real-GPU measurement"; docs/PLATFORMS.md, "Portable GPU kernel") on a rented NVI
   over ssh, "CPU pods over ssh" below), logs, fetch, terminate, cleanup, the ledger.
   `--script scripts/gpu-cloud/NAME.sh` runs another in-pod script instead of bench_gpu.sh (same stops, results
   block and ledger).
+- `gpu3_icm_tests.sh` runs **inside the pod** (`--script`, with the CUDA image): 3-way solves under ICM, bounties and FGS:
+  the CubeCL tests on CUDA and Vulkan, the operation's, the bench against the CPU, and chip EV against the engine before
+  (results/3way_icm_gpu_2026-12-24).
 - `setup_check.sh` runs **inside the pod** (`--script scripts/gpu-cloud/setup_check.sh`): the one-command setup checked
   on the bare `ubuntu:24.04` image, as a user runs it: `scripts/setup.sh --yes` (Rust, the Vulkan loader, the NVIDIA
   user-space libraries / ICD, the gpu-wgpu feature, the portable and tuned builds, the adapter check), then

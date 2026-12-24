@@ -12,7 +12,9 @@ The rest of this note is the plan as approved. What the code does differently, a
   terminal must be valued in its own depth's turn.
 - **Double-float** is the default for the terminal sums; compensated f32 (`THETA_GPU3_DF=0`) is for experiments.
 - **Suit isomorphism** is kept (no expansion to the full tree); 16-bit games are decoded to f32 on the GPU.
-- **Not built**: nodelocking, tournament payoffs, 16-bit rows on the GPU. They solve on the CPU with the reason.
+- **ICM, bounties, FGS** (phase 2 below) were built on 2026-12-24: a kernel of their own, `pairs`, adds what the order of the
+  opponents' hands is worth to the chip-EV kernels' values (results/3way_icm_gpu_2026-12-24).
+- **Not built**: nodelocking, 16-bit rows on the GPU. They solve on the CPU with the reason.
 
 Results and the list of what is left: `results/gpu_3way_2026-12-21/README.md`.
 

@@ -152,6 +152,12 @@ pub(crate) fn flop_pko() -> Spot {
     Spot { pays: Pays::Pko, ..flop_label_small() }
 }
 
+type SpotFn = fn() -> Spot;
+/// Called with an entry, its three reach rows and the reference's values.
+type Each<'a> = &'a mut dyn FnMut(&Entry, &[Vec<f32>], &[f32]);
+type Solve<'a> = &'a dyn Fn(&mut Game, u32) -> Result<(), String>;
+/// A whole solve to compare: name, spot, iterations, the low-memory last iterate.
+type Case = (&'static str, SpotFn, u32, bool);
 /// (list entry, traverser, payoff, river context) of up to `limit` pair terminals.
 type Entry = (u32, u32, u32, u32);
 
@@ -195,7 +201,7 @@ fn pair_entries(game: &Game, p: &Plan3, limit: usize) -> Vec<Entry> {
 }
 
 /// Each entry with random reaches and the reference's values.
-fn pair_cases(game: &Game, entries: &[Entry], seed: u64, each: &mut dyn FnMut(&Entry, &[Vec<f32>], &[f32])) {
+fn pair_cases(game: &Game, entries: &[Entry], seed: u64, each: Each) {
     let ctx = &game.ctx;
     let mut rng = Rng(seed);
     let small = ctx.hands.iter().all(|h| h.len() < 100);
@@ -251,7 +257,7 @@ pub(crate) fn check_pair_terminals(name: &str, bar: f64, make: &dyn Fn(&Game) ->
 
 /// Every payoff and shape: ties, side pots and unequal stacks, one opponent or the traverser folded, suits reduced or not,
 /// river, turn and flop.
-const SPOTS: [(&str, fn() -> Spot); 10] = [
+const SPOTS: [(&str, SpotFn); 10] = [
     ("river_icm", river_icm),
     ("river_pko", river_pko),
     ("river_any", river_any),
@@ -271,7 +277,7 @@ pub(crate) fn check_planted_faults(name: &str, bar: f64, make: &dyn Fn(&Game, Pl
     fn weights(p: &mut Plan3, f: fn(&mut [f32])) {
         p.ptab.chunks_mut(plan::PAIR_WORDS).for_each(f)
     }
-    let faults: [(&str, fn() -> Spot, Fault); 7] = [
+    let faults: [(&str, SpotFn, Fault); 7] = [
         ("the opponents' order ignored", river_icm, |p| weights(p, |w| w[..4].fill(0.0))),
         ("beating and tying swapped", river_ties, |p| weights(p, |w| { w.swap(0, 1); w.swap(2, 3) })),
         ("ties between the opponents ignored", river_ties, |p| weights(p, |w| { w[1] = 0.0; w[3] = 0.0 })),
@@ -313,7 +319,7 @@ pub(crate) fn check_planted_faults(name: &str, bar: f64, make: &dyn Fn(&Game, Pl
 }
 
 /// Whole solves under each payoff against the CPU's (`check_solve`: EVs, gains, frequencies, the same bits twice).
-pub(crate) fn check_pair_solves(name: &str, spots: &[(&str, fn() -> Spot, u32, bool)], solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) {
+pub(crate) fn check_pair_solves(name: &str, spots: &[Case], solve: Solve) {
     for &(what, spot, iters, low) in spots {
         check_solve(&format!("{what} {name}"), &|| spot().game(false), iters, low, solve, 0.2);
     }
@@ -323,9 +329,9 @@ pub(crate) fn check_pair_solves(name: &str, spots: &[(&str, fn() -> Spot, u32, b
 /// in another than the CPU, 12 % of the pot away in EV with the same largest gain, 0.045 %. They have the step check.)
 /// (Tournament payoffs need the iterations: at 60 the CPU alone, its starting weights moved by a relative 1e-6, moves by up
 /// to 0.9 % of the pot in EV and 11 points in frequency on these rivers, at 300 by up to 0.07 % and 2.3 points.)
-pub(crate) const RIVERS: [(&str, fn() -> Spot, u32, bool); 3] =
+pub(crate) const RIVERS: [Case; 3] =
     [("river_icm", river_icm, 300, false), ("river_pko", river_pko, 300, false), ("river_ties_pko", river_ties_pko, 300, false)];
-pub(crate) const STREETS: [(&str, fn() -> Spot, u32, bool); 3] =
+pub(crate) const STREETS: [Case; 3] =
     [("turn_mtt", turn_mtt, 40, false), ("turn_iso_icm_net", turn_iso_icm_net, 40, false), ("flop_pko", flop_pko, 12, false)];
 
 /// One iteration from the same state, at points along the CPU's solve: every decision's regrets and strategy sums
@@ -333,8 +339,10 @@ pub(crate) const STREETS: [(&str, fn() -> Spot, u32, bool); 3] =
 /// error. The gaps are relative to the
 /// largest entry of the decision, or a thousandth of the tree's largest where that is more: a decision whose regrets nearly
 /// cancel shows only the last f32 bit of its values (turn_mtt_net at iteration 1: 1e-3 of regrets that small).
-pub(crate) fn check_pair_steps(name: &str, bar: f64, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) {
-    let spots: [(&str, fn() -> Spot, bool, bool, &[u32]); 6] = [
+pub(crate) fn check_pair_steps(name: &str, bar: f64, solve: Solve) {
+    // (name, spot, 16 bits, low memory, the iterations to step from)
+    type Steps = (&'static str, SpotFn, bool, bool, &'static [u32]);
+    let spots: [Steps; 6] = [
         ("river_icm", river_icm, false, false, &[0, 1, 5, 20, 100]),
         ("river_pko", river_pko, false, true, &[1, 20, 100]),
         ("river_any", river_any, false, false, &[1, 20, 100]),

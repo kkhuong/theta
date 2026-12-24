@@ -84,7 +84,7 @@ pub(crate) mod gpu_check;
 /// The 3-player GPU solve's host plan, backend-free (flattening, tables, pass order; Metal and CubeCL; 2026-12-21).
 pub mod gpu_multiway_route;
 pub mod gpu_multiway_plan;
-/// 3-player postflop DCFR on Metal (chip EV; results/gpu_3way_2026-12-21).
+/// 3-player postflop DCFR on Metal (results/gpu_3way_2026-12-21; ICM, bounties, FGS: results/3way_icm_gpu_2026-12-24).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_multiway;
 /// Tests: the 3-way GPU kernels against the CPU engine (every terminal, solves), backend-agnostic (Metal, CubeCL).

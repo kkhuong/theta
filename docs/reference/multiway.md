@@ -328,12 +328,15 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
 
 ## GPU
 
-`"device": "gpu"` (docs/USAGE.md section 10) runs the 3-player chip-EV solve on the Apple GPU. In theta-postflop:
+`"device": "gpu"` (docs/USAGE.md section 10) runs the 3-player solve on the Apple GPU, or on an NVIDIA one through CubeCL. In theta-postflop:
 `gpu_multiway_plan` (the host plan: the tree as flat tables, the pass order behind the `Dispatch` trait, the solve loop
 behind `Solver3`; no GPU code), `gpu_multiway` + `gpu_multiway.metal` (the Metal backend), `gpu_df.metal` (the
 double-float header), `gpu_multiway_route` (device choice and the CPU fallback) and `gpu_multiway_check` (the tests'
 comparisons, generic over the backend). Terminals with at most two hands live use a cheaper formula than those with
-three. `cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- label` times it.
+three. Payoffs that depend on who beats whom among the opponents (ICM, bounties, FGS) go through the same two kernels with
+their part by class (`split_payoff`, the `semi` split above) and then a third, `pairs`, which adds the four masses of
+ordered pairs times their weights; one opponent folded, or chip EV: nothing to add, and the kernel does not run
+(`results/3way_icm_gpu_2026-12-24`: the sums, their cost, the agreement with the CPU). `cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- label` times it.
 
 ## Limits
 

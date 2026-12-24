@@ -622,7 +622,8 @@ section 9):
 
 ### 3-player solves on the GPU (Metal, 2026-12-21)
 
-`postflop_solve_multiway` with `"device": "gpu"` runs 3-player chip-EV spots on a native Metal kernel of its own
+`postflop_solve_multiway` with `"device": "gpu"` runs 3-player spots, chip EV and (2026-12-24, not yet run on a Mac:
+`results/3way_icm_gpu_2026-12-24`) every tournament payoff, on a native Metal kernel of its own
 (`gpu_multiway`, feature `gpu`, macOS). Regrets, strategy sums, strategies, reach and value rows are GPU buffers in f32,
 separate from the game's storage: a 16-bit game needs six to seven times its state in GPU memory (a label tree: 445 MB, 3.0 GB), and a spot over half the
 GPU's recommended working set solves on the CPU with the reason. The library is compiled with fast math off, which the
@@ -718,7 +719,10 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **Products**: CUDA fuses `*` with a later `-`, so a double-float product must form its rounded part with
   `fma(a, b, 0)`, never `a * b`.
 - **`auto`** takes CUDA from 10,000 decisions (`auto_min_decisions`): a river ran slower than on the CPU, a turn of
-  10,410 decisions 3.6x faster (RTX 3090 against 6 threads of a Ryzen 7 5800X).
+  10,410 decisions 3.6x faster (RTX 3090 against 6 threads of a Ryzen 7 5800X). Chip EV only: ICM, bounties and FGS stay on
+  the CPU under `auto` whatever was measured (`results/3way_icm_gpu_2026-12-24`), until the owner changes it.
+- **ICM, bounties, FGS** (2026-12-24): one more kernel, `pairs` (`gpu_multiway_cubecl/pairs.rs`), after the terminals' own;
+  a chip-EV solve never launches it.
 - **Untested on CUDA** (2026-12-21): the router's current CubeCL arms, and spots where the second opponent has the
   larger range.
 - **Tables that differ from Metal's on purpose**: a rank table per river context (where each strength starts and ends
