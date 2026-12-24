@@ -260,7 +260,7 @@ solver itself refuses): `pairs`' terminals within 5.8e-6 of the CPU's, its plant
 `tournament_payoffs_with_bunching_stay_on_the_cpu` (the operation, seven payout models): `gpu` and `auto` give the CPU's answer with the weights and the reason, `gpu_only` an error. With the refusal taken out, both fail. `theta-3way-icm-bunching` replaces them when it comes.
 
 **Run again with newer tips**: train bc977374, `theta-preflop-kernel-bounds` 1d89dd45 (its review's changes). The scripts apply unchanged, all five steps, and take the two preflop refusals out themselves. On that tree: Monte Carlo 34 passed, FGS 24 and its reference program 5,
-theta-runtime 74, check-arch and the unsafe gate clean. The postflop and API suites were not run again: no code of theirs changed in that branch.
+theta-runtime 74, check-arch and the unsafe gate clean. The postflop and API suites were **not** run again: the bounds branch does not touch their code, but the train does (13 files under `crates/` since 76b15c1d3), so they are owed on the real merge.
 
 **Left to the merge:** record `ops_json.txt` again (`GOLDEN_UPDATE=1 GOLDEN_FILTER=ops_json cargo test --profile fast-test -p theta-cli --features gpu-cubecl --test golden_cli`); the whole CPU workspace suite and public CI; a CUDA card for `tie`, `pairs` and
 the new loop with dead-card rivers; a Mac for the Metal kernels. `theta-preflop-kernel-bounds` was merged and run here; its review is in its own README.
