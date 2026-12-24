@@ -303,7 +303,10 @@ fn run3_game(
         }
     }
     if !locked && spot.lock != Lock3::None {
-        return Err(format!("seed {}: the {:?} lock was not applied", spot.seed, spot.lock));
+        return Err(format!(
+            "seed {}: the {:?} lock was not applied",
+            spot.seed, spot.lock
+        ));
     }
     judge3(spot, &g, path, n)
 }
@@ -335,7 +338,11 @@ impl Outcome3 {
         // Finding F1: the engine's best response lets a locked hand deviate; its fix (branch theta-3way-nodelocks) makes it keep
         // its row. Either convention is right here, whole vector at a time (without a lock they are the same); once the fix
         // is in, only `gain_honouring_locks` is, and `the_3way_best_response_honours_nodelocks` loses its `ignore`.
-        let agrees = |g: &[f64]| g.iter().zip(&self.gain_engine).all(|(a, b)| (a - b).abs() <= AGREE3 * p);
+        let agrees = |g: &[f64]| {
+            g.iter()
+                .zip(&self.gain_engine)
+                .all(|(a, b)| (a - b).abs() <= AGREE3 * p)
+        };
         let gains_agree = agrees(&self.gain_reference) || agrees(&self.gain_honouring_locks);
         for q in 0..self.gain_reference.len() {
             if !gains_agree && (self.gain_reference[q] - self.gain_engine[q]).abs() > AGREE3 * p {

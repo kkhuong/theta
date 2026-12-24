@@ -70,7 +70,10 @@ fn every_gpu_kernel_against_the_reference() {
             let mut g = spot.game(true);
             g.unpark_last_iterate();
             g.settle();
-            assert!(spot.apply_lock(&mut g) || spot.lock == Lock::None, "{label}: the lock was not applied");
+            assert!(
+                spot.apply_lock(&mut g) || spot.lock == Lock::None,
+                "{label}: the lock was not applied"
+            );
             let t = std::time::Instant::now();
             if let Err(e) = run(&mut g, 300) {
                 eprintln!("{label}: {name} refused: {e}");

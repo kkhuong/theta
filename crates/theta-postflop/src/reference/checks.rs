@@ -356,7 +356,12 @@ pub fn run_walk(spot: &Spot, walk: Walk, target: f64, max_iters: u32) -> Outcome
         }
     }
     // A lock that was refused would leave an unlocked spot, which passes without checking what the family is for.
-    assert!(locked || spot.lock == Lock::None, "seed {}: the {:?} lock was not applied", spot.seed, spot.lock);
+    assert!(
+        locked || spot.lock == Lock::None,
+        "seed {}: the {:?} lock was not applied",
+        spot.seed,
+        spot.lock
+    );
     judge(&g, walk, n)
 }
 
