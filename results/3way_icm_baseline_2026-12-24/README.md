@@ -135,11 +135,12 @@ the tie test. The Metal shader's `tie` compiled as C++ (`metal_tie/`), and the c
 
 ## Merging
 
-Conflicts at 2026-12-24 07:00 UTC, none with the train's branches but these:
+Conflicts at 2026-12-24 07:00 UTC (no others with the train's branches):
 
+- `theta-bunching-suit-twins`: golden `postflop_multiway.json` too. Take its version, then record it again: only memory and sizes may move.
 - `theta-reference-solver`: golden `postflop_multiway.json`. Record it again.
-- `theta-3way-nodelocks`: `multiway/solver.rs`, a doc comment. Keep this branch's functions and add its sentence on locked rows to `best_response`.
-- `theta-3way-icm-gpu`: three hunks, both sides stay. `gpu_multiway.rs`: `pipes` holds seven pipelines with `&self.tie` last, next to `pairs` and `pair_slots`.
+- `theta-3way-nodelocks`: `multiway/solver.rs`, a doc comment, and `docs/design/gpu_multiway_2026-12-21.md`. Keep this branch's functions and add its sentence on locked rows to `best_response`.
+- `theta-3way-icm-gpu`: both sides stay in every hunk (the design note's bullets too). `gpu_multiway.rs`: `pipes` holds seven pipelines with `&self.tie` last, next to `pairs` and `pair_slots`.
   `gpu_multiway_plan.rs`: the `tie` ranges, then the `pair` ranges. Then:
   - `impl Dispatch for Calls` (its test) needs `fn tie(&mut self, _: &Params) {}`;
   - `gpu_multiway_brute.rs` compares whole equities: use `x[trav] - g.ctx.add_back[trav]`, a floor of `1e-9 * mass * worth` under `top`, and hold
@@ -152,7 +153,9 @@ Conflicts at 2026-12-24 07:00 UTC, none with the train's branches but these:
 Trial merge with `theta-cpu-speed-1223` and `theta-3way-icm-gpu`, resolved so: all of `multiway_iso_true_gain` on the new river walk, cpu-speed's `river_phases`,
 theta-postflop's multiway tests; on software Vulkan in f32 ICM and satellite solved on the GPU (100 iterations: reported = true, 0.2377 and 0.1934 %), the
 operation's payoff tests, the sum from the rules, the pair tests but `streets`, and the chip-EV 3-way tests but the flop (too slow there) and the low-memory
-twins (before the change to `check_twins`).
+twins: in f32 their gain is 0.92 % of the pot from the CPU's full tree against a bar of 0.71 (0.26 against 0.2 without the `tie` launches), an unconverged last iterate
+whose gains are 2 to 4 % there; at 150 iterations two of three GPU runs end at 0.4 to 0.5 %, as the CPU's do, and one run in about six spikes on both.
+f32 is not a mode Theta uses; the double-float run is the CUDA check below.
 
 ## Not checked
 
