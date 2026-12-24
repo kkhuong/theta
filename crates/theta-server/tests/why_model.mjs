@@ -27,6 +27,9 @@ for (const [name, r] of Object.entries({ bet, bigger, raise, call })) {
 for (const river of [false, true]) eq(`a raise is not called a bet (river: ${river})`, PARTS.map((p) => M.partWords(p, { river, base: 'raise' }).tip).filter((t) => /\bbet\b/i.test(t)), []);
 eq('a flop bet may deny equity', M.partWords('denial', { base: 'check' }).label, 'Equity denial');
 
+// ---------- Best (My Hands) ----------
+eq('Best stands by the other action, not the louder one', [{ best: true, yours: 'target' }, { best: true, yours: 'base' }, { best: false, yours: 'target' }, {}].map(M.bestSide), ['base', 'target', null, null]);
+
 // ---------- who is named ----------
 const split = { parts: { value: 4, bluff: 0.004, pays: -1 }, who: { value: [{ kind: 'Weak pair', amount: 0.1 }, { kind: 'Top pair', amount: 3.9 }], bluff: [{ kind: 'Quads', amount: 0.004 }], pays: [{ kind: 'Set', amount: -0.4 }, { kind: 'Flush', amount: -0.6 }] } };
 eq('a kind that brings 2.5 % of the value is not named', M.handNames(split, 'value'), ['Top pair']);

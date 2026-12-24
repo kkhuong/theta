@@ -23,7 +23,7 @@ import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
 import { POSITIONS, spotForm, solveSpotFields } from './postflopform.js';
-import { REASONS, COSTS, partWords, baseOf, handNames } from './whymodel.js';
+import { REASONS, COSTS, partWords, baseOf, bestSide, handNames } from './whymodel.js';
 
 /** Tooltips of the ODDS rows: the definitions (formulas in docs/reference/my_hands_odds.md). */
 const ODDS_TIPS = {
@@ -357,8 +357,7 @@ export function myHandsPage() {
       return h('div', { class: 'mh-why-row', title: t.tip }, h('span', { class: `sw${sign > 0 ? '' : ' cost'}`, style: sign > 0 ? { background: x.color } : null }), h('span', null, t.label), h('span', { class: 'num' }, fmt.signed(v, 2)), h('span', { class: 'faint' }, f ? `from ${f}` : ''));
     };
     const mark = (side) => (w.yours === side ? h('span', { class: 'faint' }, ' (yours)') : null);
-    // `best` is about the other action, which is the quieter one when yours is the louder.
-    const best = (side) => (w.best && w.yours !== side ? h('span', { class: 'mh-tag', title: 'The solve\'s best action with your hand' }, 'Best') : null);
+    const best = (side) => (bestSide(w) === side ? h('span', { class: 'mh-tag', title: 'The solve\'s best action with your hand' }, 'Best') : null);
     const kind = [w.kind, w.bet && w.bet !== 'none' ? w.bet : null].filter(Boolean).join(', ');
     const head = w.other == null
       ? [`${w.target} over ${w.base}`, /bet|raise|all-in/i.test(d.action || '') ? '' : ' (the solve\'s most played bet)']
