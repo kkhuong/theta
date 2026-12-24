@@ -63,4 +63,97 @@ refuses nodelocks. Only an explicit `device: "both"` changes: the app's report a
 `crates/theta-api/tests/report_model_device.rs` (needs a GPU build; `THETA_GPU_TEST=1` makes a missing GPU a failure). Pot 100,
 stacks 100, **no ante** (the pot is dead money), IP bets 60 % of the time when nobody has.
 
-(In progress: the test figures, the memory check and the Mac commands follow.)
+| Test | What it holds |
+|---|---|
+| `a_shared_report_gives_the_cpus_and_the_gpus_figures` | 4 flops, accuracy 0.3 %, a model that leaves decisions free: CPU, GPU and shared agree; order, weights and groups the same; the CPU worker's rows equal the CPU report's bit for bit |
+| `a_flop_the_gpu_refuses_goes_back_to_the_cpu_worker` | a mixed batch (the kernel's tiny-mass guard refuses two of three flops) |
+| `a_gpu_that_fails_midway_hands_the_flop_back` | a failure in the flop's own solve and in the one against the model (an error, silence, a failed copy back): the rows are the CPU's bit for bit |
+| `a_cancel_reaches_the_solve_against_the_model_on_the_gpu_worker` | no half-solved row, the rest whole and in order |
+| `a_model_that_fixes_every_decision_is_shared_...`, `a_partly_trusted_model_is_not_shared` | the two special cases |
+
+Also `which_model_reports_are_shared` (theta-study) and `model_lock_bytes_bound_the_locks` (theta-postflop: never under what the
+locks hold, and under 1.5x on a flop).
+
+**Agreement** (lavapipe, CubeCL with f32 sums; EV in % of the pot, `raw/agreement_lavapipe.txt`). The bound is the sum of the
+exploitabilities of all four solves plus 0.2.
+
+| Flop | OOP EV, CPU | OOP EV, GPU | Gap | Bound |
+|---|---|---|---|---|
+| Kh7d2c | 51.164 | 51.232 | 0.068 | 1.195 |
+| 9s8s4d | 50.510 | 50.512 | 0.001 | 1.010 |
+| AhJc5d | 48.999 | 48.873 | 0.125 | 1.179 |
+| QsQd6h | 81.861 | 81.864 | 0.003 | 1.030 |
+
+**The tests can fail** (`raw/mutations.txt`): without the required device on the second solve, without the cancel check, and
+without the report's control on it, the matching test fails each time.
+
+**Suites** (Linux x86_64, `fast-test`; `raw/suites.txt`): theta-postflop 250, theta-api 386, theta-study 92, theta-cli 10, theta-runtime 70,
+all pass. In `raw/suites.txt`, theta-runtime's first run has one failure: its SIGHUP test, under `nohup`, which ignores that signal;
+rerun without it, all pass. With `gpu-cubecl` on lavapipe: theta-study, theta-runtime and theta-postflop's estimate, nodelock,
+fault, kernel and plan tests pass. theta-api's `device` had one failure that is not this change's: `a_gpu_left_unused_is_loud` counted a software
+GPU as one left unused, which the code never does. Its condition is fixed here.
+
+**Goldens**: `postflop_report` gains `solved_again` (7 lines, nothing else), `ops_json` the two descriptions.
+
+## Memory, planned and measured
+
+Peak resident memory of one process, `raw/memory`; on lavapipe the GPU's memory is in it. Pot 1000, 4000 behind, no ante, standard
+report sizes, narrow ranges (`raw/memory/est.args.json`), 10 iterations a solve. MB.
+
+| Run | Planned | Measured |
+|---|---|---|
+| shared, 3 flops, with a model | 517 + 1,378 = 1,895 | 1,798 |
+| shared, 3 flops, no model | 400 + 601 = 1,001 | 1,055 |
+| one flop on the GPU, no model | 601 | 939 |
+| one flop on the GPU, with a model | 1,378 | 1,703 |
+| what the model adds on the GPU | 778 | 764 |
+
+The planned figures with a model are worked out for the constant as it is now: the runs were made with the first version (`raw/memory/est.json`: 557
+for the last row, 1,675 for the first), where the spare capacity of the lists that grow on the host was missing. Metal's figure is
+by reading the code, not measured. The plain GPU estimate (1.5x the full tree, Metal's factor) is low on CubeCL, which copies the rows:
+true before this change and left alone.
+
+## Found, not changed
+
+- **`auto` and player models**: `spots/device.rs` keeps a nodelocked solve on the CPU under `auto` by looking at the user's own
+  nodelocks only. A model's locks are not among them, so where `auto` chose the GPU for a spot, the solve against a model runs there
+  too, and its time is recorded for `auto` as an unlocked solve's. Fixing it changes what `auto` picks: the owner's call.
+- A flop the memory limit puts in 16-bit storage cannot take a model at all ("turn compression off before locking").
+- `estimate_only` counts neither the locks nor the second solve, in time or in memory.
+- The first flop stands for all in the memory plan, as for any report.
+
+## Not checked
+
+- Metal: nothing here ran on it. The memory plan's Metal constant is unmeasured.
+- NVIDIA, AMD and Windows: only lavapipe. lavapipe could not hold the full-range report tree (`report.sh`'s spot): its GPU solve failed
+  for want of memory and the flop was solved on the CPU, as meant.
+- The new tests are not in the public CI's GPU job, which runs no theta-api tests on CubeCL; they take about 4 minutes on lavapipe.
+- Dead-card rivers (`THETA_DEAD_RIVERS=1`, off by default) with a model. The plan counts the full tree they are built into.
+- The app's screens: they use `auto`, so nothing changes there.
+
+## Owed on the Mac
+
+Correctness (a missing GPU is a failure, not a skip):
+
+```
+cd theta && export THETA_GPU_TEST=1
+cargo test --profile fast-test -p theta-api --features gpu --test report_model_device --test device --test gpu -- --nocapture --test-threads 1
+THETA_GPU_KERNEL=metal-subtree cargo test --profile fast-test -p theta-api --features gpu --test report_model_device -- --nocapture --test-threads 1
+cargo test --profile fast-test -p theta-postflop --features gpu --lib -- estimate gpu_lock_tests gpu_fault_tests
+```
+
+Expect every test to pass and none to print "skipped". Save the logs in `raw/mac/`.
+
+Before and after, on a quiet machine in the night window. `cpu` is what every report against a model ran as before; `both` is the change:
+
+```
+cargo build --release -p theta-cli --features gpu
+scripts/bench.sh lock --quiet -- results/report_locked_gpu_2026-12-24/report.sh ${CARGO_TARGET_DIR:-target}/release/theta results/report_locked_gpu_2026-12-24/raw/mac_timing 3
+```
+
+Compare the medians per model in `raw/mac_timing/runs.txt` (total seconds, flops by device), and the peak memory in the `.time` files with
+`run_device.memory`. Letting `auto` share these reports needs that measurement and the owner's go.
+
+## Review
+
+Owed: an independent review of the branch.
