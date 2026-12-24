@@ -95,7 +95,8 @@ Not scheduled yet:
   on a Mac**: the owner's M3 Pro runs the command in the results README) share one host plan. Written from the task's
   description of GTOpen's preflop Monte Carlo (its 1.61, 1.63 and 1.64: packed sample tables, equal ranges built once, big
   games in parts, one piece or parts chosen by the game's size): the clone was not in the cloud checkout, so no code was
-  read or copied. Left: the tuned picks on the Mac and the NVIDIA box, node locks, postflop trees and subtree calculations on
+  read or copied. An independent review's findings are fixed (section 7 of the results: the hand is checked before every sampling,
+  live sessions, `add_branch` and `target_ci` deal on the device, a launch counts only once proved). Left: the tuned picks on the Mac and the NVIDIA box, node locks, postflop trees and subtree calculations on
   the GPU, the apply step on the device, and FGS.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.

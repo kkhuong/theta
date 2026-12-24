@@ -29,7 +29,7 @@ A doc fix: the module comment of `bunching.rs` said three-way showdowns "use the
 never done that: they keep the plain table. The comment now says so and names the plan.
 
 **Proof** (`cargo test --profile fast-test -p theta-preflop --features gpu --lib -- nash_gpu`, THETA_GPU_TEST=1, this
-Mac; log `raw/nash_gpu_tests.txt`, 18 of 18 pass; after the density threshold and the totals fix: `raw/tests_final.txt`, 24 of 24 with `outweigh_tests` and `bunching`):
+Mac; log `raw/nash_gpu_tests.txt`, 18 of 18 pass; after the density threshold and the totals fix: `raw/tests_final.txt`, 24 of 24 with `outweigh_tests` (now in `nash::bunching_tests`) and `bunching`):
 
 | test | what | result | bar |
 |---|---|---|---|
@@ -90,8 +90,8 @@ class as "not measured" with the reason.
 
 Every spot has a BB ante of 1bb posted first, from the stack, and bunching as the default has it (`folded`). The detail
 records `would_choose` (the measured pick), `gpu_faster`, `agrees`, the flush counts (GPU / CPU-sparse) and the
-threshold. The device table still writes `cpu` for every class: `AUTO_MAY_CHOOSE_GPU = false` in
-`theta-api/src/tune/preflop.rs`. Flipping it is the owner's call (section 4).
+threshold. When this was written the device table still got `cpu` for every class (`AUTO_MAY_CHOOSE_GPU = false` in
+`theta-api/src/tune/preflop.rs`); it is `true` since (section 4).
 
 ## 3. The density threshold
 
@@ -208,8 +208,21 @@ excess"). With bunching on, `Solver::ev` and `exploitability` kept HRC's strict 
 weight, while the per-class check had been loosened for bunching. Measured case: 6-max 25bb, 2.2bb / all-in, CFR+,
 BB ante 1bb posted first, chip EV. After 40 iterations, `ev` failed on the CPU with "children outweigh the node:
 0.026295 > 0.025973". An API `nash` call there, or tune's raise-tree spot at 40 iterations, would have stopped with
-that error. Test `outweigh_tests::bunched_totals_allow_the_loose_excess` fails with the old check and passes with
+that error. Test `bunching_tests::bunched_totals_allow_the_loose_excess` fails with the old check and passes with
 the fix. Numbers are unchanged wherever the old check passed, and solves without bunching keep the strict check.
+
+## After the merge with main (2026-12-23): raise trees with the bunching effect are refused
+
+Main counts a third player who put chips in and folded as a folder of the two-way showdown that follows
+(`Solver::folders_of`), so such ends are bunched. They also have flushed three-way updates (`triple`), and the kernel's
+agreement with the CPU was measured before those ends were bunched. `Solver::gpu_refusal` refuses a hand with one, inside
+the device decision: `gpu` and a tuned `auto` run on the CPU with the reason, `gpu_only` is an error.
+The 2.2bb / all-in raise trees above have such ends (3-handed already), so with the default bunching (`folded`)
+**the raise-tree gains above (2.1-2.8×) are out of reach for now**, and `theta tune` writes the CPU for that class with
+"not measured". `bunching: none` and push/fold trees are as before. It is a precaution, not a measured
+disagreement: the flushed part reads the plain three-way table on both paths. To lift it, run on a Mac the bunched
+whole-solve tests of `nash_gpu` on a raise tree with the refusal off and compare with the CPU within `SOLVE_EV_TOLERANCE`.
+Tests: `bunched_ends_with_three_way_updates_are_refused_by_the_decision`, `spots_are_what_the_notes_say`.
 
 ## Commands
 
@@ -224,7 +237,7 @@ NASH_GPU_BENCH_ITERATIONS=60 NASH_GPU_BENCH_MIN_WORK=0,20000,50000,100000,300000
 NASH_GPU_BENCH_ITERATIONS=100 cargo run --profile fast-test -p theta-preflop --features gpu --example nash_gpu_bench -- 3 pf3,pf6,pf6_icm,pf9_icm,pf6_cfr
 NASH_GPU_BENCH_ITERATIONS=60 cargo run --profile fast-test -p theta-preflop --features gpu --example nash_gpu_bench -- 3 nash6_cfr,nash6
 THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-preflop --features gpu --lib -- flush_cost_by_work --ignored --nocapture
-THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-preflop --features gpu --lib -- outweigh_tests
+THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-preflop --features gpu --lib -- bunching_tests
 ```
 
 Every timing went through `gate.sh`, without the quiet lock, because the trains held the machine. The answer checks

@@ -123,7 +123,8 @@ size by deals done and tree size. No code was copied; no NOTICE entry.
 | accuracy spots and measures, the bench | `mc_gpu/accuracy.rs`, `examples/mc_gpu_bench.rs` | |
 | pod script and bundle | `scripts/gpu-cloud/bench_mc_gpu.sh`, `make_bundle.sh`, `runpod.sh --bundle` | one pod (section 6) |
 
-**Refusals** (`McSolver::gpu_refusal`, `mc_gpu::refusal`): HRC mode, a subtree (postflop) calculation, equity realization, an
+**Refusals** (`McSolver::gpu_refusal`, `mc_gpu::refusal`; since the review checked before every sampling, and a call with `rng_state`
+or a strict `solve_branch` too, section 7): HRC mode, a subtree (postflop) calculation, equity realization, an
 abstraction other than the 169 classes, more than 16 runouts or 10 seats, a decision after the flop, node locks or frequency
 targets, a store other than the preflop one, more than 16 actions at a decision, a tree deeper than 64 nodes (`Plan::check`), no device,
 a build without a kernel. `gpu` falls back to the CPU with the reason in `run.device_note` / `device_warning`; `gpu_only` is an error;
@@ -291,8 +292,8 @@ the 15-thread CPU), overlapping the apply of one batch with the kernel of the ne
   The public CI lives on the mirror (github.com/kkhuong/theta; `scripts/ci-branch.sh` pushes `ci/*` / `gpu/*` branches there), which
   this session's GitHub access (scoped to the monorepo, which has no workflows) cannot reach, so no `ci/preflop-mc-gpu` branch was pushed
   and there is **no CI run id**. What was done instead: `gpu.yml` has two new jobs, `preflop-mc` (CubeCL on lavapipe, runs the kernel
-  tests on Linux) and `preflop-mc-metal` (macos-15: prints the runner's display info, runs `cargo test --features gpu ... mc_gpu`; with
-  `THETA_GPU_TEST=0` a runner without a device skips the Metal tests and logs "no Metal device", with a device they run). The first
+  tests on Linux) and `preflop-mc-metal` (macos-15: prints the runner's display info, runs `cargo test --features gpu ... mc_gpu`;
+  since the review a runner without a device fails the job instead of skipping, section 7). The first
   `scripts/ci-branch.sh <ref> --prefix gpu` after the merge answers the question.
 - **For the owner's Mac (M3 Pro)**, from the checkout of branch `theta-preflop-mc-gpu`:
 
@@ -334,17 +335,65 @@ mirror was impossible: the sandbox's GitHub policy refuses the mirror (`--code` 
 `McSolver::use_gpu` / `sample_deals` / `choose_device` with refusals, the CPU fallback and `gpu_only`; the `monte_carlo` engine's `device`
 argument and `run` block; `theta tune` measures `preflop.mc` classes (the class has `+tree=pushfold|raise`); `device: auto` follows
 the tuning file (no file, or an unmeasured class: the CPU; nothing changed by default; no golden touched); docs (USAGE, ROADMAP,
-`operations.md` regenerated); the unsafe gate (Metal host: 10 sites; `CubeBuf` moved with its entry); `scripts/pre-ci.sh` arch group clean.
+`operations.md` regenerated); the unsafe gate (Metal host: 11 sites since the review; `CubeBuf` moved with its entry); `scripts/pre-ci.sh` arch group clean.
 
 **Tested where**: twin + CPU engine: here (Linux x86_64). CubeCL: lavapipe here; NVIDIA L4 on CUDA (all pass) and Vulkan (kernel tests pass).
 Metal: the source as C++ here; the host only compiled; the first run is the owner's Mac or the CI's macOS job.
 
 **Left**: (1) run the Mac command and `theta tune` there; (2) speed: apply the log on the device or overlap it with the next launch (section 3.3);
 (3) node locks, frequency targets, postflop trees and subtree calculations, realization, HRC mode stay on the CPU; branches
-(`add_branch`, `solve_branch`) and live sessions still sample on the CPU; (4) the 3-handed ICM EVs sit at the edge of the CPU's spread
-at the default batch size (3.2); (5) merging `origin/main` was attempted and **not done**: main has diverged from the base branch
+(`solve_branch`) still sample on the CPU (`add_branch` and live sessions: section 7); (4) the 3-handed ICM EVs sit at the edge of the CPU's spread
+at the default batch size (3.2); (5) (done since, section 7) merging `origin/main` was attempted and **not done**: main has diverged from the base branch
 `theta-preflop-autogpu` in `nash.rs`, `nash_gpu.rs`, `nash_gpu/tests.rs` and `bunching.rs` (conflicts in files this work does not touch:
 main carries the earlier preflop-GPU line with the bunching refusal, the base the auto-pick line); my files merge without conflict, the
 four conflicts are the owner's merge of the two preflop-GPU lines; (6) `origin/theta-live-mc-flake` does not exist (only
 `theta-mc-seed-fix`, not read); (7) `scripts/check-docs.sh` needs a release `theta` binary and was not run (`operations.md` was regenerated with the fast-test one and
 `pre-ci.sh`'s ops check passes); (8) `cargo fmt` over the whole workspace is not clean in files this work did not write (pre-existing); the new files are rustfmt-clean.
+
+## 7. After the review (2026-12-23, branch `theta-preflop-mc-gpu-fixes`)
+
+An independent review of the branch found the following; each was reproduced by a failing test first, then fixed. The branch also
+merges main's line of the preflop GPU work (`theta-zero-reach-cubecl-fix`), so point (5) of section 6 is done. Every spot
+in the tests posts a BB ante of 1 bb first, from the stack, unless its name says otherwise.
+
+| finding | now | tests |
+|---|---|---|
+| Node locks were ignored on the GPU, under `gpu_only` too: the device was chosen before the locks were set, and never checked again | `McSolver::sample_deals` checks `gpu_refusal` before every sampling; deals after a lock run on the CPU and `run` says how many ran where; `gpu_only` is an error | `path_tests::a_lock_after_the_choice_ends_the_gpu_part`; `preflop_mc_gpu`: `nodelocks_are_never_ignored`, `a_step_that_locks_ends_the_gpu_part` |
+| A changed tree (`add_branch`, prune) kept the old plan: a panic, or deals on the old tree | the plan is compared with the tree before every sampling and built again when it changed | `a_changed_tree_gets_a_new_plan`, `an_unchanged_tree_keeps_its_plan`; `a_changed_tree_stays_on_the_device` |
+| A GPU build without a device made `gpu` and a tuned `auto` fail | the error of starting the GPU goes back into `device::decide` as a refusal | `a_missing_device_is_a_refusal_not_a_failure` |
+| `target_ci`, watched jobs and live runs dealt on the CPU and reported the GPU | their chunks go through `sample_deals`; a `solve_branch` is the CPU's and says so, or an error under `gpu_only` | `chunks_go_to_the_device_too`, `a_branch_solve_is_the_cpus_and_says_so` |
+| A launch that did nothing counted as good | the EVs start as `gpu_fault::UNWRITTEN`; `mc_gpu::check_out` wants every EV written and finite, a root update of every deal and every log entry valid before anything is applied | `a_broken_launch_is_never_a_result` (13 kinds), `a_failure_mid_run_is_said_or_an_error`, `a_dropped_launch_is_no_result` (device), `metal_a_dropped_launch_is_no_result` |
+| The CI's macOS job could not fail | `pipefail`; `THETA_GPU_TEST=1`, so a missing device fails; the log must name the kernel's device | the job itself, not run yet |
+| Enumerated engine after the merge: bunched two-way ends with three-way updates made `use_gpu` fail | a refusal inside the decision (`nash::Solver::gpu_refusal`; results/preflop_gpu_2026-12-23) | `bunched_ends_with_three_way_updates_are_refused_by_the_decision` |
+| Gaps in the kernel tests: check-continues flags and three-way action ties were reached by no spot | a spot for the branches, below | `the_spots_cover_the_check_flags_and_the_tie`, `the_even_blinds_spot_has_no_bias`; the mutants below |
+| `rng_state` was ignored on the GPU | refused: it repeats a CPU run | `rng_state_is_the_cpus` |
+| Later calls counted the warm-up twice and used too large batches | the deals are counted once | `batches_grow_with_the_deals_counted_once` |
+| CubeCL's `prepare` could panic past the guard; the twin dropped a dealing fault on extra boards | inside `no_panic`; the fault is kept | `an_extra_board_that_cannot_be_dealt_raises_the_flag` |
+
+**The spot for the kernel's branches**, `bounty3_raise_even_blinds_bba1` (`accuracy::even_blinds_spot`): 3-handed at 8 bb, ICM 50 / 30 / 20
+with a bounty of 20 on every player, small blind = big blind, one limp allowed. The extra walk of one deal in a hundred follows a *fold* beside a
+free check; without bounties that fold ends the hand and the walk cannot be seen, so a chip EV version of the spot let two of the
+mutants live. Now seven of seven mutants of `mc.metal` (the flag, the action and the rate of the extra walk, the tie of three actions) are caught by the
+C++ run of the source (`raw/mc_metal_mutants.txt`). It is in every test that holds a kernel to the twin (`accuracy::kernel_spots`), not in
+`accuracy::spots`, so the 14 spots of section 3 and `the_twin_is_within_the_cpu_run_to_run_spread` are what they were. **Said
+plainly:** the chip EV version missed that test's bar with its one GPU seed (EV gap 1.04e-3 against a largest CPU-pair gap of 9.4e-4).
+Over 24 CPU runs and 16 twin runs per batch cap (256 to 16,384) every seat's mean agreed within 2 standard errors, so it was the seed, not a bias. The
+spot has a test of its own on the means of 12 and 12 runs (four standard errors): 56.292 / 54.809 / 48.899 on the CPU, 56.296 / 54.808 /
+48.896 on the twin, standard error of the difference 0.006 to 0.008.
+
+`mc_gpu::inject_backend` lets a test put the safe twin in the device's place, so the paths around the kernel are tested in every
+build.
+
+**Session and file.** `load` has no `device` argument; `THETA_DEVICE` or the tuning file decides, and a session's run is what the
+same `load` does to the working file (`a_gpu_device_falls_back_or_is_refused_by_the_session_and_the_file_alike`).
+
+**For whoever merges second with `theta-cloud-small-fixes-1223`.** That branch adds, in `theta-api/src/nash/live/mc_tests.rs`, the test
+`a_gpu_device_is_refused_by_the_session_and_the_file_alike`: it expects `gpu`, `gpu_only` and `both` to be errors ("the monte_carlo
+engine runs on the CPU"), which was true before this feature. Drop that test and the sentence "the only device the Monte
+Carlo engine has", keep this branch's replacement (named above), and keep that branch's `device: "cpu"` in
+`random_runs_equal_the_working_file`: with a device, separate GPU runs need not use the same batches as one run.
+
+**Owed on a Mac** (nothing here ran on Metal): the commands of section 4, now with `metal_a_dropped_launch_is_no_result`, the
+bounty spot and `cargo test -p theta-api --features gpu --test preflop_gpu`. **Owed on NVIDIA**: the same through
+`gpu-cubecl-cuda`. The speed tables of 3.3 were measured before `check_out`, which reads the log once more per launch on the
+host: not measured again.
