@@ -267,7 +267,7 @@ pub fn gpu_hardware() -> Vec<GpuHardware> {
         let list = program_text("wmic", &["path", "win32_VideoController", "get", "name,driverversion", "/format:csv"])
             .map(|t| parse_video_controllers(&t))
             .filter(|l| !l.is_empty());
-        out = list.unwrap_or_else(|| controllers_from_powershell().map(|t| parse_video_controllers(&t)).unwrap_or_default());
+        out.extend(list.unwrap_or_else(|| controllers_from_powershell().map(|t| parse_video_controllers(&t)).unwrap_or_default()));
     }
     out
 }

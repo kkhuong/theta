@@ -203,7 +203,8 @@ impl Kept {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
         let text = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        theta_runtime::files::write_whole(file, text).map_err(|e| format!("{}: {e}", file.display()))
+        theta_runtime::files::write_whole(file, text)
+            .map_err(|e| format!("{}: {e}", file.display()))
     }
 
     /// `entry` first in the recent files (once), at most [`MAX_RECENT`].

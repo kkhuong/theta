@@ -853,7 +853,8 @@ pub fn read_library(path: &Path) -> Result<StructureFolder, String> {
 
 /// `writeStructure`: writes a library file through a temporary file next to it.
 pub fn write_library(path: &Path, folder: &StructureFolder) -> Result<(), String> {
-    theta_runtime::files::write_whole(path, save_structures(folder)).map_err(|e| format!("{}: {e}", path.display()))
+    theta_runtime::files::write_whole(path, save_structures(folder))
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Name of the file with HRC's built-in structures, in the data directory.

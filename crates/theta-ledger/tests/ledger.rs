@@ -382,11 +382,21 @@ fn feed_renews_while_working_and_releases_on_drop() {
     // "Work" until only the heartbeat can have renewed the lease past the end `done` gave it. A claim made just after
     // that first end (the ledger's clock is an argument) still finds the block held and gets fresh numbers, however
     // late this test's threads run.
-    let until = |l: &mut Ledger| l.refresh().unwrap().leases.values().map(|l| l.until).fold(0.0, f64::max);
+    let until = |l: &mut Ledger| {
+        l.refresh()
+            .unwrap()
+            .leases
+            .values()
+            .map(|l| l.until)
+            .fold(0.0, f64::max)
+    };
     let first_end = until(&mut obs);
     let waiting = std::time::Instant::now();
     while until(&mut obs) <= first_end + 0.1 {
-        assert!(waiting.elapsed().as_secs() < 60, "the heartbeat never renewed the lease");
+        assert!(
+            waiting.elapsed().as_secs() < 60,
+            "the heartbeat never renewed the lease"
+        );
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     let other = obs

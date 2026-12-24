@@ -21,7 +21,8 @@ pub fn write_file_atomically(
     path: &std::path::Path,
     write: impl FnOnce(&mut std::io::BufWriter<std::fs::File>) -> Result<(), String>,
 ) -> Result<(), String> {
-    theta_runtime::files::write_whole_with(path, true, |e| e.to_string(), write).map_err(|e| format!("{}: {e}", path.display()))
+    theta_runtime::files::write_whole_with(path, true, |e| e.to_string(), write)
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// A node's record in `nodedata.dat` when the node is a decision.

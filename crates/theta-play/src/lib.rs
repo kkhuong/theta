@@ -64,7 +64,8 @@ fn save(s: &Session) -> Result<(), String> {
     let d = sessions_dir()?;
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     let f = d.join(format!("{}.json", s.id));
-    theta_runtime::files::write_whole(&f, serde_json::to_vec(s).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    theta_runtime::files::write_whole(&f, serde_json::to_vec(s).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
 }
 
 type Locks = Registry<String, Arc<Mutex<()>>>;

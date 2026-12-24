@@ -27,7 +27,11 @@ pub fn held_by_another(error: &std::io::Error) -> bool {
 }
 
 /// `step` again, while `held` says its error passes, until `patience` is over.
-fn patiently<T>(patience: Duration, held: impl Fn(&std::io::Error) -> bool, mut step: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+fn patiently<T>(
+    patience: Duration,
+    held: impl Fn(&std::io::Error) -> bool,
+    mut step: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
     let start = Instant::now();
     let mut pause = Duration::from_millis(1);
     loop {
@@ -43,14 +47,22 @@ fn patiently<T>(patience: Duration, held: impl Fn(&std::io::Error) -> bool, mut 
 
 /// Renames `from` to `to`, replacing `to`. A folder at `to` fails at once: no wait makes a file replace it.
 pub fn replace(from: &Path, to: &Path) -> std::io::Result<()> {
-    patiently(PATIENCE, |e| held_by_another(e) && !to.is_dir(), || std::fs::rename(from, to))
+    patiently(
+        PATIENCE,
+        |e| held_by_another(e) && !to.is_dir(),
+        || std::fs::rename(from, to),
+    )
 }
 
 /// A name beside `path` that no other writer uses at the same time (this process, this call): `path.<pid>-<n>.tmp`.
 pub fn temporary_beside(path: &Path) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let mut name = path.as_os_str().to_owned();
-    name.push(format!(".{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    name.push(format!(
+        ".{}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     PathBuf::from(name)
 }
 
@@ -65,7 +77,8 @@ pub fn write_whole_with<E>(
 ) -> Result<(), E> {
     let temporary = temporary_beside(path);
     let written = (|| {
-        let mut out = BufWriter::with_capacity(1 << 20, std::fs::File::create(&temporary).map_err(&io)?);
+        let mut out =
+            BufWriter::with_capacity(1 << 20, std::fs::File::create(&temporary).map_err(&io)?);
         write(&mut out)?;
         // The handle is closed before the rename: Windows would refuse it.
         let file = out.into_inner().map_err(|e| io(e.into_error()))?;
@@ -89,9 +102,20 @@ pub fn write_whole(path: &Path, bytes: impl AsRef<[u8]>) -> std::io::Result<()> 
 /// Why `name` (one part of a path, with or without an extension) cannot be a file on Windows; None when it can.
 pub fn name_problem(name: &str) -> Option<&'static str> {
     // Windows ignores the extension: CON.json is the console too.
-    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
-    let numbered = |s: &str| s.strip_prefix("COM").or_else(|| s.strip_prefix("LPT")).is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit());
-    if name.contains(|c: char| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')) {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    let numbered = |s: &str| {
+        s.strip_prefix("COM")
+            .or_else(|| s.strip_prefix("LPT"))
+            .is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
+    };
+    if name.contains(|c: char| {
+        c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+    }) {
         Some("none of < > : \" / \\ | ? * in a file name")
     } else if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || numbered(&stem) {
         Some("Windows keeps this name for a device")
@@ -106,8 +130,16 @@ pub fn name_problem(name: &str) -> Option<&'static str> {
 /// name. A file from another system keeps a name a person recognises.
 pub fn portable_name(name: &str) -> String {
     let refused = |c: char| name_problem(&format!("a{c}a")).is_some();
-    let name: String = name.trim_end_matches(['.', ' ']).chars().map(|c| if refused(c) { '_' } else { c }).collect();
-    if name.is_empty() || name_problem(&name).is_some() { format!("_{name}") } else { name }
+    let name: String = name
+        .trim_end_matches(['.', ' '])
+        .chars()
+        .map(|c| if refused(c) { '_' } else { c })
+        .collect();
+    if name.is_empty() || name_problem(&name).is_some() {
+        format!("_{name}")
+    } else {
+        name
+    }
 }
 
 #[cfg(test)]
@@ -116,7 +148,10 @@ mod tests {
     use crate::tempdir::TempDir;
 
     fn names(dir: &Path) -> Vec<String> {
-        let mut n: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut n: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         n.sort();
         n
     }
@@ -129,10 +164,15 @@ mod tests {
         write_whole(&path, "two").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
         // A writer that fails keeps the old file.
-        let failed = write_whole_with(&path, true, |e| e.to_string(), |out| {
-            out.write_all(b"half").unwrap();
-            Err("stopped".to_string())
-        });
+        let failed = write_whole_with(
+            &path,
+            true,
+            |e| e.to_string(),
+            |out| {
+                out.write_all(b"half").unwrap();
+                Err("stopped".to_string())
+            },
+        );
         assert_eq!(failed.unwrap_err(), "stopped");
         assert_eq!(std::fs::read(&path).unwrap(), b"two");
         // So does a rename that cannot be done (a folder is in the way), without waiting.
@@ -153,7 +193,10 @@ mod tests {
         write_whole(&path, "new").unwrap();
         let mut text = String::new();
         open.read_to_string(&mut text).unwrap();
-        assert_eq!((text.as_str(), std::fs::read(&path).unwrap().as_slice()), ("old", b"new".as_slice()));
+        assert_eq!(
+            (text.as_str(), std::fs::read(&path).unwrap().as_slice()),
+            ("old", b"new".as_slice())
+        );
     }
 
     #[test]
@@ -163,7 +206,11 @@ mod tests {
         let held = |e: &std::io::Error| e.raw_os_error() == Some(32);
         let ok = patiently(Duration::from_secs(3600), held, || {
             calls += 1;
-            if calls < 4 { Err(error(32)) } else { Ok(calls) }
+            if calls < 4 {
+                Err(error(32))
+            } else {
+                Ok(calls)
+            }
         });
         assert_eq!(ok.unwrap(), 4);
         calls = 0;
@@ -189,7 +236,11 @@ mod tests {
         let (path, other) = (dir.join("a"), dir.join("b"));
         std::fs::write(&path, "old").unwrap();
         std::fs::write(&other, "b").unwrap();
-        let held = std::fs::OpenOptions::new().read(true).share_mode(SHARE_READ).open(&path).unwrap();
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(SHARE_READ)
+            .open(&path)
+            .unwrap();
         let refused = std::fs::rename(&other, &path).unwrap_err();
         assert!(held_by_another(&refused), "{refused:?}");
         // Let go from inside the retries, so the first try is always refused.
@@ -202,7 +253,10 @@ mod tests {
             done
         })
         .unwrap();
-        assert!(tries >= 2 && std::fs::read(&path).unwrap() == b"b", "{tries} tries");
+        assert!(
+            tries >= 2 && std::fs::read(&path).unwrap() == b"b",
+            "{tries} tries"
+        );
         write_whole(&path, "new").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"new");
     }
@@ -220,14 +274,41 @@ mod tests {
 
     #[test]
     fn names_windows_refuses() {
-        for good in ["hand.hrcz", "BU vs BB (3-bet pot) 40bb", "console.json", "com10", "K♠ 8♦", ".theta", "v1.2.json"] {
+        for good in [
+            "hand.hrcz",
+            "BU vs BB (3-bet pot) 40bb",
+            "console.json",
+            "com10",
+            "K♠ 8♦",
+            ".theta",
+            "v1.2.json",
+        ] {
             assert_eq!(name_problem(good), None, "{good}");
         }
-        for bad in ["10:30.hrcz", "a/b", "a\\b", "what?", "a*b", "a|b", "tab\t", "CON", "nul.json", "Com1.theta", "end.", "end "] {
+        for bad in [
+            "10:30.hrcz",
+            "a/b",
+            "a\\b",
+            "what?",
+            "a*b",
+            "a|b",
+            "tab\t",
+            "CON",
+            "nul.json",
+            "Com1.theta",
+            "end.",
+            "end ",
+        ] {
             assert!(name_problem(bad).is_some(), "{bad}");
             assert_eq!(name_problem(&portable_name(bad)), None, "{bad}");
         }
-        for (name, safe) in [("10:30.hrcz", "10_30.hrcz"), ("nul.json", "_nul.json"), ("end. ", "end"), ("K♠.hrcz", "K♠.hrcz"), ("...", "_")] {
+        for (name, safe) in [
+            ("10:30.hrcz", "10_30.hrcz"),
+            ("nul.json", "_nul.json"),
+            ("end. ", "end"),
+            ("K♠.hrcz", "K♠.hrcz"),
+            ("...", "_"),
+        ] {
             assert_eq!(portable_name(name), safe);
         }
     }
