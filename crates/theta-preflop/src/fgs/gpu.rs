@@ -453,13 +453,29 @@ pub fn decide(
     depth: usize,
     compat: Compat,
 ) -> Result<Decision, String> {
-    let class = class(players, depth);
     let warnings =
         !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
+    decide_on(requested, players, depth, refusal(compat), compat, warnings, ready)
+}
+
+/// [`decide`], given why this build or mode cannot (`never`) and how to look for the device. It is looked for once at most: one that
+/// fails does so after a whole [`self_check`].
+fn decide_on(
+    requested: &str,
+    players: usize,
+    depth: usize,
+    never: Option<String>,
+    compat: Compat,
+    warnings: bool,
+    ready: impl Fn() -> Result<(), String>,
+) -> Result<Decision, String> {
+    let class = class(players, depth);
+    let found = std::cell::OnceCell::new();
+    let ready = || found.get_or_init(&ready).clone();
     let asked = requested != "cpu";
     // The device is looked for only when it matters: starting one takes time.
     let tuned = || theta_runtime::tuning::tuned(&class).is_some_and(|(c, _)| c.uses_gpu());
-    let why = refusal(compat).or_else(|| {
+    let why = never.or_else(|| {
         if asked && (requested != "auto" || tuned()) {
             ready().err()
         } else {
