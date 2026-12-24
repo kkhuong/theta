@@ -316,11 +316,10 @@ fn node_evs_and_equities_use_the_weights() {
                 let (s, w) = x.0.iter().zip(&x.1).filter(|(v, &w)| w > 0.0 && v.is_finite()).fold((0.0, 0.0), |(s, t), (v, w)| (s + v * w, t + w));
                 s / w
             };
-            let ev = g.ev_fast();
             let mut share = 0.0;
-            for p in 0..2 {
+            for (p, worth) in g.ev_fast().into_iter().enumerate() {
                 let at = g.node_chip_evs("r:0", p).unwrap();
-                assert!((mean(&at) - ev[p]).abs() < 1e-4, "{board} {method:?}: the root shows {}, the game is worth {}", mean(&at), ev[p]);
+                assert!((mean(&at) - worth).abs() < 1e-4, "{board} {method:?}: the root shows {}, the game is worth {worth}", mean(&at));
                 share += mean(&g.node_equity("r:0", p).unwrap());
             }
             assert!((share - 1.0).abs() < 1e-3, "{board} {method:?}: equities add up to {share}");
