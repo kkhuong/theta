@@ -104,7 +104,7 @@ Asked: does the proof rule out our index as the cause of the crash? **Yes.** Tri
 - **Those two `min`s are in the kernel now** (also for the loop around it): they change no answer (the comparison above is with them), and FGS's CubeCL kernel then runs on software Vulkan with SPIR-V. So CI
   can test it there after the merge.
 - Monte Carlo with SPIR-V: 5 kernel tests and the 7 proof tests pass.
-- FGS with SPIR-V: every test passes, but **the whole set in one process can run out of memory mappings**: it crashed in 2 of 8 whole runs. The core of the second shows the
+- FGS with SPIR-V: every test passes, but **the whole set in one process can run out of memory mappings**: it crashed in 2 of 10 runs. The core of the second shows the
   driver's own thread copying to address -1 (a failed `mmap`), with 65,532 mappings in the process; Linux allows 65,530 (`vm.max_map_count`). With SPIR-V this driver maps every allocation by
   itself (the same two tests peak at 19,417 mappings, with WGSL at 780), and each valuation's own thread adds a set of buffers. Not an index, and not from this branch (WGSL before: 799).
   The first crash left no core, so that it was the same is likely, not shown. **For CI after the merge**: run `fgs::gpu::reference` and `fgs::gpu::tests` as two commands, or raise the limit with
