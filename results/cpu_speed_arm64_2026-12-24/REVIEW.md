@@ -4,7 +4,7 @@ Reviewed: 0d76faa5 (engine code dc77882f) on the reviewed 67bbcbfaa, by an agent
 
 Reviewed with it: `theta-cpu-speed-arm64-on` 33cfc0d3 (the phases on by default on Apple silicon), merged here.
 
-**Verdict: pending the affected suites on this merge (running); READY if they pass, both branches as one** (this branch holds both). No wrong answer found; one finding fixed (the tuning file). The owner's decision on the Mac default is recorded in the commit ad9784eb and the README.
+**Verdict: READY, both branches as one** (this branch holds both). No wrong answer found; one finding fixed (the tuning file). The owner's decision on the Mac default is recorded in the commit ad9784eb and the README.
 
 ## Found and fixed
 
@@ -62,6 +62,9 @@ bunching weights; full and reduced suit trees. No ante is modelled: the pot is d
 - **On the merge with main (6b9cdc1f1): the full CPU workspace suite, 1,804 of 1,804 passed**, 34 skipped (x86-64). `check-docs` and `check-arch --strict` pass on it.
 - **Native arm64 on that merge** (GitHub run 51558282565, `review-arm.yml`): Linux and macOS (M1), all of theta-postflop, with the phases on and off (283 tests each time); Windows (`aarch64-pc-windows-msvc`), build, library tests and `river_phases`. All passed.
 
+- **With `theta-cpu-speed-arm64-on` merged in** (238532f15): theta-postflop, theta-cli `tune`, theta-api `golden_api` and `multiway_correctness`, 320 of 320 passed (x86-64); type check for `aarch64-apple-darwin`, tests included, no warnings.
+- **Trial merge with the next train** (`theta-merge-train-20261224b` 76b15c1d3, which holds `theta-cpu-micro`, dead-card rivers by default and the 3-way suit twins): the same suites, 356 of 356 passed; the grid, that train against the merge
+  with the phases on and off, 960 of 960 the same. One conflict, `docs/PLATFORMS.md`, resolved as in the README's merge notes.
 - Before the merge, the full CPU workspace suite (fast-test): 1,757 of 1,758 passed, 33 ignored. The other, `api_golden_0`, needs the `sqlite3` program, which the machine lacked; it passes with it. Doctests pass.
 - Miri, x86-64 and arm64: `batches`, regret matching, the f16 rounding, the unchecked showdown sweep, the no-reach scan pass. The lane tests did not finish in 25 minutes and were not run to the end.
 - Clippy: no warning the base does not have. `check-arch --strict`: 0 violations. `check-docs`, `path-scan`: pass. rustfmt: the new files and the lane files are clean; `simd.rs`, `kernel.rs` and the other old engine files were not clean
