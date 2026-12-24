@@ -77,6 +77,13 @@ Allowed when both spots have the same marginal weights; before, any bunching ref
   change by 1e-6 (`raw/3way_divergence.txt`), as in earlier 3-way work.
 - **Metal**: type-checked, not run (`MAC_CHECKS.md`, item 10).
 
+## Tests
+
+theta-api, theta-study, theta-cards and theta-server in full; theta-preflop's library and push/fold bunching tests; theta-postflop's
+library with CubeCL. All pass but one: `realize::tests::gpu_flop_solve_matches_the_cpu` fails on Mesa's software device (the device
+loses its buffers), on the branch point (a2ad8c57) with the same message. Goldens re-recorded in their own commits, each with the reason.
+Cost of the NVIDIA sessions: about $0.23.
+
 ## Not done
 
 - Not run on a Mac, nor on an NVIDIA card through Vulkan.
