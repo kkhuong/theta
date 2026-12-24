@@ -99,6 +99,9 @@ pub(crate) mod gpu_multiway_check;
 /// Tests: dead-card rivers (`tree::IDENTITY_PAIR` mirrors) on every GPU kernel against the CPU (2026-12-23).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_dead_rivers_tests;
+/// Tests: payoffs, dead-card rivers, reduced suits, nodelocks and storages together on every GPU kernel (2026-12-24).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod gpu_feature_pairs_tests;
 /// Tests: injected GPU failures on every kernel (`gpu_fault`; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_fault_tests;
