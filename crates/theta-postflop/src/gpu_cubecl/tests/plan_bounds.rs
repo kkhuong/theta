@@ -19,7 +19,7 @@ fn built(mut g: Game, units: Option<usize>, tg: usize) -> Built {
     let keep_reduced = g.bunching().is_none() && !g.is_compressed();
     let li = subtree_plan::prepare_full(&mut g, true, true, keep_reduced, true).unwrap();
     let order = subtree_plan::preorder(&g);
-    let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li).unwrap();
+    let (plan, bun) = plan_of(&g, &order, units, usize::MAX, li, Some(128), None).unwrap();
     let hpt = plan.maxh.div_ceil(tg);
     let shape = shape_of(&plan, bun.is_some(), tg, hpt, 2, false, 0, false, false, 0);
     let fp8 = if shape.r16 { plan.fp16_len } else { plan.fp8_len.div_ceil(2) }.max(1);
@@ -207,6 +207,21 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
     refused("a top leaf's value slot", &turn, &|b| {
         let Some(v) = b.plan.topt.iter().skip(1).position(|g| g.kp & UNIT_ROOT != 0) else { return false };
         b.plan.topt[v + 1].vslot = b.plan.slots;
+        true
+    });
+    // The upper walks of the tiered cut.
+    refused("cards marked as leaves that are not", &turn, &|b| {
+        let Some(v) = b.plan.topt.iter().position(|g| g.kp & subtree_plan::LEAVES != 0) else { return false };
+        b.plan.topt[v + 2].vslot += 1;
+        true
+    });
+    refused("an upper walk past its table", &turn, &|b| {
+        let n = b.plan.topt.len() as u32;
+        b.plan.tops.iter_mut().for_each(|t| *t = n);
+        true
+    });
+    refused("a last pass that is not the root's walk alone", &turn, &|b| {
+        b.plan.passes.pop();
         true
     });
     refused("too few levels (a subtree would be worth 0)", &turn, &|b| {

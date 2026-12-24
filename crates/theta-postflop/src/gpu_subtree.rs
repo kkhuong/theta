@@ -976,6 +976,8 @@ impl SubtreeSolver {
                 rows8: true,
                 fp8_arena_offsets: shared_fp8.is_some(),
                 rows16: true,
+                parallel: None,
+                tier: None,
             },
         )?;
         // Tests break one table entry here, to see the bounds check refuse the plan before any launch.

@@ -36,6 +36,7 @@ const CHANCE: u32 = 1;
 const FOLD: u32 = 2;
 const NONE: u32 = 0xFFFF;
 const LOCK: u32 = subtree_plan::LOCK;
+const LEAVES: u32 = subtree_plan::LEAVES;
 
 /// The kernel's shape, fixed when it is compiled (the WGSL kernel's prepended constants).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -1075,6 +1076,51 @@ fn hand_of(tab: &[u32], off_hands: usize, off: usize, n: usize, h: usize) -> u32
     r
 }
 
+/// A chance node over leaves of an upper walk (`subtree_plan::LEAVES`): its children's rows, the hands that hold each
+/// card at 0, summed in the children's order as `visit` sums them (the same bits), the reads eight at a time so that a
+/// thread does not wait for each in turn.
+#[cube]
+#[allow(clippy::too_many_arguments)]
+fn card_leaves(tab: &[u32], vrow: &mut [f32], c: &mut Ctx, wg: &mut Wg, v: u32, na: usize, out: &mut Array<f32>, #[comptime] s: Shape) {
+    let wgt = f32::reinterpret(nd(tab, c, wg, v, 7usize));
+    let first = c.tbase + (v as usize + 1) * 8;
+    let slot = tab[first + 6] as usize;
+    #[unroll]
+    for q in 0..s.hpt {
+        let h = c.lid + q * s.tg;
+        let mut acc = 0.0f32;
+        if h < c.nt {
+            let cards = tab[c.off_hands + c.toff + h];
+            let mut a = 0usize;
+            while a < na {
+                let mut x = Array::<f32>::new(8usize);
+                let mut card = Array::<u32>::new(8usize);
+                #[unroll]
+                for k in 0..8usize {
+                    // Past the last child: the last one again, not added.
+                    let i = min(a + k, na - 1);
+                    x[k] = vrow[(slot + i) * s.maxh + h];
+                    card[k] = tab[first + i * 8 + 5] >> 24;
+                }
+                #[unroll]
+                for k in 0..8usize {
+                    let mut y = x[k];
+                    if holds(cards, card[k]) {
+                        y = 0.0;
+                    }
+                    if a + k == 0 {
+                        acc = y;
+                    } else if a + k < na {
+                        acc += y;
+                    }
+                }
+                a += 8;
+            }
+        }
+        out[q] = acc * wgt;
+    }
+}
+
 /// The walk below node v, `d` levels under the walk's start: the node's values for the traverser's hands into `out`
 /// (the WGSL kernel's `visit_D`), updating the traverser's decisions on the way out.
 #[cube]
@@ -1103,15 +1149,17 @@ fn visit(
         let kp = nd(tab, c, wg, v, 0usize);
         let kind = kp & 15;
         let travdec = kind == ACTION && ((kp >> 8) & 15) == c.ct;
+        // A leaf of an upper walk: a row an earlier pass wrote (0 where no hand reaches it, so its reach is not asked).
+        let leaf = c.top && v != c.s0 && (kp & 0x1000) != 0;
         let mut live = true;
-        if !travdec && kind < FOLD {
+        if !leaf && !travdec && kind < FOLD {
             // Worth 0 without opponent reach, but walked on while the traverser reaches it: its decisions below learn
             // (the CPU's `fast::zero_opponent`, results/b200_stall_2026-12-23). `live` is the same in every thread.
             live = any_reach(ro, rt, c, wg, s);
         }
         if !live {
             zero_row(out, s);
-        } else if c.top && v != c.s0 && (kp & 0x1000) != 0 {
+        } else if leaf {
             // A unit root in the top walk: its value row from the units' pass, prefetched into the sweep rows (`walk`)
             // when it fits.
             let slot = nd(tab, c, wg, v, 6usize) as usize;
@@ -1129,6 +1177,8 @@ fn visit(
                 }
                 out[q] = x;
             }
+        } else if c.top && (kp & LEAVES) != 0 {
+            card_leaves(tab, vrow, c, wg, v, (kp >> 16) as usize, out, s);
         } else if kind >= FOLD {
             let lc = nd(tab, c, wg, v, 5usize);
             let aux = nd(tab, c, wg, v, 7usize);
@@ -1384,7 +1434,7 @@ fn visit(
     }
 }
 
-/// One pass: one workgroup per unit (or the top tree when `top`), the traverser `trav`.
+/// One pass: one workgroup per unit (or per upper walk when `top`) from the `first`-th start on, the traverser `trav`.
 #[cube(launch, launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn walk(
@@ -1402,6 +1452,7 @@ fn walk(
     neg: f32,
     gamma: f32,
     top: u32,
+    first: u32,
     #[comptime] s: Shape,
 ) {
     let lid = UNIT_POS as usize;
@@ -1435,12 +1486,12 @@ fn walk(
     }
     let is_top = top != 0;
     let mut tbase = tab[0] as usize;
-    let mut s0 = 0u32;
     if is_top {
         tbase = tab[1] as usize;
-    } else {
-        s0 = tab[tab[8] as usize + CUBE_POS_X as usize];
     }
+    // Word 8: the units, then the upper walks' starts in the top table.
+    let me = (first + CUBE_POS_X) as usize;
+    let s0 = tab[tab[8] as usize + me];
     let mut c = Ctx {
         lid,
         ct,
@@ -1542,7 +1593,7 @@ fn walk(
         }
     }
     if !is_top {
-        c.lh = tab[tab[10] as usize + CUBE_POS_X as usize];
+        c.lh = tab[tab[10] as usize + me];
     }
     // No showdown layout of its own (lh 0): the slot holds the fold layout again, never read (`sweep` checks l == 0
     // first).
@@ -1550,12 +1601,12 @@ fn walk(
     let lays = Lays { l0, lh: load_lay(tab, &c, c.lh as usize, s) };
     sync_cube();
     if is_top {
-        // The top walk reads every unit root's value row once: all of them into the sweep rows now (the top tree has
-        // no terminals to sweep), each thread its own hands' entries, so W needs no barrier of its own.
+        // An upper walk reads every leaf's value row once: all that fit into the sweep rows now (it has no
+        // terminals to sweep), each thread its own hands' entries, so W needs no barrier of its own.
         for i in 0..un_size {
-            let at = tbase + i * 8;
+            let at = tbase + (s0 as usize + i) * 8;
             let li = tab[at + 7] as usize;
-            if (tab[at] & 0x1000) != 0 && li < s.wrows {
+            if i > 0 && (tab[at] & 0x1000) != 0 && li < s.wrows {
                 let vs = tab[at + 6] as usize;
                 #[unroll]
                 for q in 0..s.hpt {
@@ -1583,12 +1634,16 @@ fn walk(
             ro[q] = f32::reinterpret(tab[off_weights + ooff + h]);
         }
     }
-    // A unit: the reaches along the path from the root (a node above that is not the traverser's decision and that
+    // The reaches along the path from the root (a node above that is not the traverser's decision and that
     // neither player's hands reach stops the walk, and the unit is worth 0).
     let mut cut = false;
-    if !is_top && du > 0 {
+    if du > 0 {
         let mut path = Array::<u32>::new(s.dmax);
+        // An upper walk's root names its node in the whole tree.
         let mut x = s0;
+        if is_top {
+            x = tab[tbase + s0 as usize * 8 + 1];
+        }
         let mut i = du;
         while i > 0 {
             path[i] = x;
@@ -1707,7 +1762,7 @@ fn table(plan: &Plan, strength: &[u32]) -> Vec<u32> {
     );
     put(plan.loff.clone(), &mut tab);
     put(plan.seg.iter().map(|&s| s as u32).collect(), &mut tab);
-    put(plan.units.clone(), &mut tab);
+    put(plan.units.iter().chain(&plan.tops).copied().collect(), &mut tab);
     put(plan.coefs.iter().flat_map(|c| c.map(f32::to_bits)).collect(), &mut tab);
     put(plan.ulay.clone(), &mut tab);
     // Words 11-13: the 8-bit rows' tables and exact bunching's strengths (empty without them).
@@ -1777,6 +1832,19 @@ pub struct Variant {
     pub chunk: Option<usize>,
     /// [`probe`]'s bits (the profile; 0: a solve).
     pub probe: u32,
+    /// `PlanOptions::tier` (tuning).
+    pub tier: Option<(usize, usize)>,
+    /// Most threads of a workgroup (tuning; None: `THETA_CUBECL_TG`, else the device's): fewer threads take more hands each.
+    pub threads: Option<usize>,
+}
+
+/// Most workgroups of one launch (WebGPU's limit in a dimension).
+const MAX_CUBES: u32 = 65_535;
+
+/// The workgroups the device runs side by side at full speed (`subtree_plan::tiers`): its multiprocessors (CUDA and HIP
+/// say), else 64.
+fn parallel(client: &Client) -> usize {
+    client.properties().hardware.num_streaming_multiprocessors.map_or(64, |n| n as usize)
 }
 
 /// Most bytes of one upload or readback chunk of the f32 rows (2026-12-22, the retired WGSL kernel's rule): the rows go
@@ -2216,6 +2284,8 @@ impl CubeclSolver {
         if max_tg < 32 {
             return Err(format!("CubeCL: {max_tg} threads per cube, the kernel needs 32 or more"));
         }
+        let asked = variant.threads.or_else(|| std::env::var("THETA_CUBECL_TG").ok().and_then(|v| v.parse().ok()));
+        let max_tg = asked.map_or(max_tg, |t| max_tg.min(t / 32 * 32).max(32));
         let hpt = maxh.div_ceil(max_tg);
         if hpt > 4 {
             return Err(format!("CubeCL: {max_tg} threads per cube is too few for {maxh} hands"));
@@ -2260,7 +2330,7 @@ impl CubeclSolver {
         let ncap = if cache { wg_limit.saturating_sub(need + 32) / 48 } else { 0 };
         let order = subtree_plan::preorder(game);
         let cap = if ncap > 0 { ncap } else { usize::MAX };
-        let (plan, bun) = plan_of(game, &order, units, cap, li)?;
+        let (plan, bun) = plan_of(game, &order, units, cap, li, Some(parallel(&client)), variant.tier)?;
         debug_assert_eq!(plan.maxh, maxh);
         let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
@@ -2363,7 +2433,7 @@ impl CubeclSolver {
         4 * (self.tab_len + self.plan.entries.max(1) + self.ssum_len + self.vrow_len + self.fp8_len + self.sc8_len + self.bmat_len)
     }
 
-    /// `count` iterations: four launches each (both traversers, the units then the top tree), then waits for them. An
+    /// `count` iterations (each, for both traversers: the units, then the upper walks tier by tier), then waits for them. An
     /// error (the device's, a panic of the runtime, or no trace of the work: `crate::gpu_fault`) leaves the rows
     /// unusable.
     pub fn iterate(&mut self, count: u32) -> Result<(), String> {
@@ -2393,8 +2463,17 @@ impl CubeclSolver {
     }
 
     fn launch(&mut self, count: u32) {
-        let units = self.plan.units.len() as u32;
         let s = self.shape;
+        // Each pass's launches (upper walks or units, the first start, workgroups): the units, then the upper walks tier
+        // by tier.
+        let units = self.plan.units.len() as u32;
+        let mut runs: Vec<(u32, u32, u32)> = vec![];
+        let mut run = |top: u32, a: u32, b: u32| {
+            runs.extend((a..b).step_by(MAX_CUBES as usize).map(|f| (top, f, MAX_CUBES.min(b - f))));
+        };
+        run(0, 0, units);
+        self.plan.passes.iter().for_each(|&(a, b)| run(1, units + a, units + b));
+        runs.retain(|r| s.probe & [probe::TOP_ONLY, probe::UNITS_ONLY][r.0 as usize] == 0);
         for _ in 0..count {
             self.iteration += 1;
             let t = self.iteration as f64;
@@ -2411,14 +2490,7 @@ impl CubeclSolver {
                 (r * r) as f32
             };
             for trav in 0..2u32 {
-                for top in 0..2u32 {
-                    if top == 1 && self.plan.single {
-                        continue;
-                    }
-                    if s.probe & [probe::TOP_ONLY, probe::UNITS_ONLY][top as usize] != 0 {
-                        continue;
-                    }
-                    let count = if top == 1 { 1 } else { units };
+                for &(top, first, count) in &runs {
                     // SAFETY: `from_raw_parts` states each buffer's element count: the handles are this solver's
                     // own, made in `with_options` from vectors of exactly those lengths (tab_len words, entries, the
                     // sums' and value rows' lengths), never resized (`iterate` remakes the value rows at `vrow_len`).
@@ -2446,6 +2518,7 @@ impl CubeclSolver {
                             neg,
                             gamma,
                             top,
+                            first,
                             s,
                             );
                         } else {
@@ -2467,6 +2540,7 @@ impl CubeclSolver {
                             neg,
                             gamma,
                             top,
+                            first,
                             s,
                             );
                         }

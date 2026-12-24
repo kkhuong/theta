@@ -2,6 +2,7 @@
 //!
 //! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-cuda] --example gpu_profile -- SPOT MODE...`
 //! SPOT: river_polar | river | river_big | river_wide | turn | turn_big | flop | flop_real. MODE, any of:
+//! - `cut`: the host plan alone, for devices of 16 to 256 multiprocessors (no GPU work);
 //! - `setup`: the game's build, the host plan, the solver's set-up, the kernel compile (the first launch), the copy back;
 //! - `parts`: ablated kernels (`gpu_cubecl::probe`), all from one warmed state, so each part of an iteration is a
 //!   difference of two medians;
@@ -112,7 +113,7 @@ fn rotated(g: &mut Game, spot: &str, mode: &str, kernels: &[(String, Option<usiz
             times[k].push(ms(t) / n as f64);
             if rep == 0 {
                 let (c, sh) = (s.cut().clone(), s.shape());
-                info[k] = format!("\"units\":{},\"top\":{},\"largest\":{},\"terminals\":{},\"nodes\":{},\"tg\":{},\"split\":{},\"unchecked\":{},\"iters\":{n}", c.units, c.top, c.largest, c.terminals, c.nodes, sh.tg, s.split_sums(), s.is_unchecked());
+                info[k] = format!("\"units\":{},\"walks\":{:?},\"top\":{},\"largest\":{},\"terminals\":{},\"nodes\":{},\"tg\":{},\"hpt\":{},\"split\":{},\"unchecked\":{},\"iters\":{n}", c.units, c.walks, c.top, c.largest, c.terminals, c.nodes, sh.tg, sh.hpt, s.split_sums(), s.is_unchecked());
                 if nbits > 0 && v.probe == 0 {
                     drop(s);
                     let mut h = game(spot);
@@ -151,6 +152,14 @@ fn main() {
     let mut g = game(spot);
     let built = ms(t);
     println!("{{\"spot\":\"{spot}\",\"mode\":\"info\",\"device\":\"{}\",\"threads\":{},\"hands\":[{},{}],\"game_mb\":{},\"build_ms\":{built:.1}}}", dev.text(), rayon::current_num_threads(), g.t.hands[0].len(), g.t.hands[1].len(), g.memory_bytes() >> 20);
+    if has("cut") {
+        for par in [16, 64, 128, 256] {
+            let order = subtree_plan::preorder(&g);
+            let t = Instant::now();
+            let p = subtree_plan::Plan::build(&g, &order, subtree_plan::PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li: false, rows8: true, fp8_arena_offsets: false, rows16: true, parallel: Some(par), tier: None }).unwrap();
+            println!("{{\"spot\":\"{spot}\",\"mode\":\"cut\",\"parallel\":{par},\"plan_ms\":{:.2},\"cut\":\"{:?}\",\"slots\":{},\"upper_records\":{}}}", ms(t), p.cut, p.slots, p.topt.len());
+        }
+    }
     if has("setup") {
         let t = Instant::now();
         let mut s = CubeclSolver::new(device().unwrap().0, &mut g).unwrap();
@@ -166,7 +175,7 @@ fn main() {
         for _ in 0..env("REPS", 5) {
             let t = Instant::now();
             let order = subtree_plan::preorder(&g);
-            let p = subtree_plan::Plan::build(&g, &order, subtree_plan::PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li: false, rows8: true, fp8_arena_offsets: false, rows16: true }).unwrap();
+            let p = subtree_plan::Plan::build(&g, &order, subtree_plan::PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li: false, rows8: true, fp8_arena_offsets: false, rows16: true, parallel: Some(128), tier: None }).unwrap();
             plan.push(ms(t));
             drop(p);
             let t = Instant::now();
@@ -261,8 +270,20 @@ fn main() {
         add("f32", Variant { f32_sums: true, ..base });
         add("f32_unchecked", Variant { f32_sums: true, unchecked: Some(true), ..base });
         add("f32_plane_cache", Variant { f32_sums: true, plane: Some(true), cache: Some(true), ..base });
+        for (n, tg) in [("tg256", 256), ("tg128", 128)] {
+            add(n, Variant { threads: Some(tg), ..base });
+            add(&format!("plane_{n}"), Variant { threads: Some(tg), plane: Some(true), ..base });
+        }
+        // `TIERS=T:F,...`: forced sizes of the units and the upper walks.
+        for (t, f) in std::env::var("TIERS").unwrap_or_default().split(',').filter_map(|x| x.split_once(':').and_then(|(t, f)| Some((t.parse().ok()?, f.parse().ok()?)))) {
+            add(&format!("tier{t}:{f}"), Variant { tier: Some((t, f)), ..base });
+        }
         for u in std::env::var("UNITS").unwrap_or_default().split(',').filter_map(|x| x.parse::<usize>().ok()) {
             ks.push((format!("units{u}"), Some(u), base));
+        }
+        // `ONLY=a,b`: these kernels alone.
+        if let Ok(only) = std::env::var("ONLY") {
+            ks.retain(|k| only.split(',').any(|o| k.0 == o || (o.ends_with('*') && k.0.starts_with(o.trim_end_matches('*')))));
         }
         rotated(&mut g, spot, "variants", &ks, env("BITS", 20));
     }

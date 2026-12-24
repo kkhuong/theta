@@ -19,7 +19,7 @@
 //! when the unit fits `ncap`, the prefetched rows `li < wrows`), private arrays (`codes`, `buf`, `sb` of `amax * hpt`
 //! entries, read for `a < na <= amax`), the sweep's chunks (`i < ns`, chunk `< tg`, group `< ng`).
 
-use super::{BunchingTables, GNode, Plan, ACTION, CHANCE, FOLD, LOCK, NONE, R8, SHOW, UNIT_ROOT};
+use super::{BunchingTables, GNode, Plan, ACTION, CHANCE, FOLD, LEAVES, LOCK, NONE, R8, SHOW, UNIT_ROOT};
 
 /// The kernel's launch shape, as far as the check needs it (CubeCL: its `Shape`).
 #[derive(Clone, Copy, Debug)]
@@ -113,6 +113,13 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
             }
             let kind = g.kp & 15;
             let na = (g.kp >> 16) as usize;
+            if g.kp & LEAVES != 0 {
+                // `card_leaves`: the children are the next `na` records, each a leaf, their value rows consecutive.
+                let leaf = |i: usize| t.get(v + 1 + i).is_some_and(|c| c.kp & UNIT_ROOT != 0 && c.size == 1 && c.vslot == t[v + 1].vslot + i as u32);
+                if name != "top" || kind != CHANCE || na == 0 || !(0..na).all(leaf) {
+                    return fail(format!("{}: a node marked as cards over {na} leaves that is not", at()));
+                }
+            }
             match kind {
                 ACTION | CHANCE => {
                     if kind == ACTION {
@@ -152,27 +159,39 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
         let d0 = t[v].de & 0xFFFF;
         t[v..(v + t[v].size as usize).min(t.len())].iter().map(|g| (g.de & 0xFFFF).saturating_sub(d0) as usize).max().unwrap_or(0)
     };
+    let nodes = &plan.nodes;
     if !plan.single {
         let top = &plan.topt;
-        if top.is_empty() || top[0].vslot >= plan.slots || top[0].size as usize > top.len() {
-            return fail("the top tree's root".into());
+        if plan.tops.is_empty() || plan.passes.iter().any(|&(a, b)| a >= b || b as usize > plan.tops.len()) || plan.passes.last().is_none_or(|p| p.1 - p.0 != 1) {
+            return fail(format!("{} upper walks in passes {:?}", plan.tops.len(), plan.passes));
         }
-        if rel_depth(top, 0) >= s.levels {
-            return fail(format!("the top tree is {} levels deep, the kernel walks {}", rel_depth(top, 0) + 1, s.levels));
+        for &t in &plan.tops {
+            let t = t as usize;
+            if t >= top.len() || top[t].vslot >= plan.slots || t + top[t].size as usize > top.len() {
+                return fail(format!("the upper walk at {t} of {} nodes", top.len()));
+            }
+            if rel_depth(top, t) >= s.levels {
+                return fail(format!("the upper walk at {t} is {} levels deep, the kernel walks {}", rel_depth(top, t) + 1, s.levels));
+            }
+            // A walk below the root reads the reaches along its path, as a unit does (checked below).
+            if top[t].de & 0xFFFF != 0 && top[t].parent as usize >= nodes.len() {
+                return fail(format!("the upper walk at {t}: node {} of {}", top[t].parent, nodes.len()));
+            }
         }
     }
-    let nodes = &plan.nodes;
     if plan.units.is_empty() {
         return fail("no units".into());
     }
-    for &u in &plan.units {
+    let below_root = plan.tops.iter().map(|&t| &plan.topt[t as usize]).filter(|g| g.de & 0xFFFF != 0).map(|g| g.parent);
+    let starts = plan.units.iter().map(|&u| (u, true)).chain(below_root.map(|v| (v, false)));
+    for (u, unit) in starts {
         let u = u as usize;
         let Some(g) = nodes.get(u) else { return fail(format!("unit {u} of {} nodes", nodes.len())) };
         let du = (g.de & 0xFFFF) as usize;
         if g.vslot >= plan.slots || du >= s.dmax || u + g.size as usize > nodes.len() {
             return fail(format!("unit {u}: value slot {} of {}, depth {du} (path of {}), size {}", g.vslot, plan.slots, s.dmax, g.size));
         }
-        if rel_depth(nodes, u) >= s.levels {
+        if unit && rel_depth(nodes, u) >= s.levels {
             return fail(format!("unit {u} is {} levels deep, the kernel walks {}", rel_depth(nodes, u) + 1, s.levels));
         }
         let mut path = vec![0usize; du + 1];

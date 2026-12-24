@@ -1,0 +1,17 @@
+{"spot":"river","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":27,"hands":[391,313],"game_mb":0,"build_ms":0.6}
+{"spot":"river","mode":"setup","cold_ms":25.94,"first_iter_ms":529.16,"second_iter_ms":0.183,"plan_ms":0.566,"solver_ms":1.065,"sync_sums_ms":0.042,"finish_ms":0.087}
+{"spot":"river","mode":"parts","kernel":"full","ms":0.06374,"min":0.06374,"max":0.06374,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":51}
+{"spot":"river","mode":"parts","kernel":"no_update","ms":0.06391,"min":0.06391,"max":0.06391,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":31}
+{"spot":"river","mode":"parts","kernel":"no_update_no_sweep","ms":0.03658,"min":0.03658,"max":0.03658,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":73}
+{"spot":"river","mode":"parts","kernel":"nodes_only","ms":0.03715,"min":0.03715,"max":0.03715,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":78}
+{"spot":"river","mode":"parts","kernel":"empty","ms":0.03660,"min":0.03660,"max":0.03660,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":67}
+{"spot":"river","mode":"parts","kernel":"units_no_update","ms":0.04562,"min":0.04562,"max":0.04562,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":64}
+{"spot":"river","mode":"parts","kernel":"top_no_update","ms":0.02022,"min":0.02022,"max":0.02022,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":95}
+{"spot":"river","mode":"parts","kernel":"units_empty","ms":0.01932,"min":0.01932,"max":0.01932,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":88}
+{"spot":"river","mode":"variants","kernel":"default","ms":0.06997,"min":0.06997,"max":0.06997,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":47}
+{"spot":"river","mode":"variants","kernel":"plane","ms":0.06930,"min":0.06930,"max":0.06930,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":43}
+{"spot":"river","mode":"variants","kernel":"cache","ms":0.07689,"min":0.07689,"max":0.07689,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":41}
+{"spot":"river","mode":"variants","kernel":"plane_cache","ms":0.07847,"min":0.07847,"max":0.07847,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":true,"unchecked":false,"iters":39}
+{"spot":"river","mode":"variants","kernel":"f32","ms":0.06193,"min":0.06193,"max":0.06193,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":false,"unchecked":false,"iters":36}
+{"spot":"river","mode":"variants","kernel":"f32_unchecked","ms":0.05858,"min":0.05858,"max":0.05858,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":false,"unchecked":true,"iters":48}
+{"spot":"river","mode":"variants","kernel":"f32_plane_cache","ms":0.06673,"min":0.06673,"max":0.06673,"reps":1,"units":7,"top":2,"largest":4,"terminals":21,"nodes":33,"tg":416,"split":false,"unchecked":false,"iters":44}

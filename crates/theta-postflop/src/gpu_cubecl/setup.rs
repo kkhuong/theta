@@ -4,8 +4,8 @@ use super::*;
 
 /// The plan of `game` (after `subtree_plan::prepare_full`; `order` its pre-order) and exact bunching's tables, a
 /// terminal's board matrix in its record's `roff` (unused by terminals otherwise).
-pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool) -> Result<(Plan, Option<subtree_plan::BunchingTables>), String> {
-    let mut plan = Plan::build(game, order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true })?;
+pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool, parallel: Option<usize>, tier: Option<(usize, usize)>) -> Result<(Plan, Option<subtree_plan::BunchingTables>), String> {
+    let mut plan = Plan::build(game, order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true, parallel, tier })?;
     let bun = subtree_plan::bunching_tables(game, order, &plan)?;
     if let Some(b) = &bun {
         for (g, &m) in plan.nodes.iter_mut().zip(&b.term_mat) {
