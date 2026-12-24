@@ -6,10 +6,73 @@ Measurement only. No recipe, default, golden or test was changed. Code: `crates/
 stopped part-way and replaced by the next, see "What was run"). Branch `theta-tree-menu-check`, from
 `theta-tree-study-rerun` (contains `theta-zero-reach-fix`: checked with `git merge-base --is-ancestor`).
 
-**This run covers far fewer spots than the 24-30 asked for** (see "What was run" and "Open questions"): the machine
+**The first round (everything after the next section) covers far fewer spots than the 24-30 asked for** (see "What was run" and "Open questions"): the machine
 was 4 cores / 15 GB, and a RICH flop solve to 0.05 % of the pot takes 33-46 minutes even on the smallest spots; on
 single-raised pots with a rainbow flop RICH does not fit in memory in f32 (it does on monotone flops, see the correction below). Read every number below as "this spot, this depth", not as a
 verdict over the draft's whole range.
+
+## Wider flop set (follow-up, 2026-12-23/24): read this first
+
+26 flops now have a RICH reference (the first round, below, had 2, both dry rainbow boards; **where the two disagree this
+section replaces its conclusions**, notably "no small menu is within 0.5 %"). Same trees, ranges and EV definition as below;
+release build; A, B, C to 0.05 % of the pot in 3-bet pots and 0.1 % in single-raised pots, RICH to 0.1 % (K72 rainbow 0.05 %).
+Two RICH solves stopped at their iteration cap: srp25 Kh7h2h 0.122 %, srp40 Ah8h3h 0.107 %. Gaps up to about 0.1 % are noise,
+and each EV can be off by up to that player's own best-response gain, at most twice the exploitability shown.
+Drivers `run_flops.sh`; table: `node compare.mjs`. Very small flop bets (1.1bb, b15): `small_bets.md`. ChipEV, **no ante**.
+
+|EV minus RICH| in % of the pot, max / median (flops within 0.5 %):
+
+| depth | flops | A | B | C |
+|---|---|---|---|---|
+| 3-bet pot 60bb, BB vs BTN | 16 | 0.73 / 0.28 (13) | 0.63 / 0.26 (13) | 0.65 / 0.30 (13) |
+| 3-bet pot 100bb, BB vs BTN | 6 | 0.60 / 0.21 (5) | 0.57 / 0.10 (5) | 0.63 / 0.10 (5) |
+| SRP 25bb, BTN vs BB | 2, monotone | 0.77 / 0.74 (0) | 0.54 / 0.39 (1) | 0.54 / 0.39 (1) |
+| SRP 40bb, BTN vs BB | 2, monotone | 1.25 / 1.13 (0) | 0.82 / 0.63 (1) | 0.82 / 0.63 (1) |
+
+Per flop, OOP (BB) EV minus RICH, % of the pot:
+
+| spot | suits | A | B | C | RICH exploitability % pot |
+|---|---|---|---|---|---|
+| srp25_7h6h5h | monotone | -0.77 | -0.54 | -0.54 | 0.094 |
+| srp25_Kh7h2h | monotone | -0.70 | -0.23 | -0.24 | 0.122 MISSED |
+| srp40_Ah8h3h | monotone | -1.01 | -0.43 | -0.44 | 0.107 MISSED |
+| srp40_Qh8h5h | monotone | -1.25 | -0.82 | -0.82 | 0.097 |
+| tbp100_7h6h5c | two-tone | 0.40 | 0.41 | 0.39 | 0.098 |
+| tbp100_7h6h5h | monotone | -0.17 | -0.04 | -0.04 | 0.097 |
+| tbp100_Kh7h2h | monotone | 0.10 | 0.12 | 0.12 | 0.098 |
+| tbp100_KhKd4h | two-tone | -0.24 | -0.07 | -0.07 | 0.098 |
+| tbp100_QhJh9c | two-tone | -0.07 | 0.01 | 0.02 | 0.100 |
+| tbp100_a94r | rainbow | -0.60 | -0.57 | -0.63 | 0.097 |
+| tbp60_7h6d5c | rainbow | 0.24 | 0.24 | 0.30 | 0.094 |
+| tbp60_7h6h5c | two-tone | 0.43 | 0.47 | 0.48 | 0.093 |
+| tbp60_7h6h5h | monotone | 0.52 | 0.51 | 0.51 | 0.093 |
+| tbp60_9h9d3c | rainbow | -0.04 | 0.07 | 0.06 | 0.098 |
+| tbp60_9h9d3h | two-tone | 0.40 | 0.49 | 0.50 | 0.092 |
+| tbp60_Ah9d4c | rainbow | -0.64 | -0.62 | -0.62 | 0.097 |
+| tbp60_Ah9h4c | two-tone | -0.37 | -0.29 | -0.30 | 0.098 |
+| tbp60_Ah9h4h | monotone | 0.16 | 0.19 | 0.19 | 0.095 |
+| tbp60_Kh7h2c | two-tone | -0.37 | -0.09 | -0.30 | 0.096 |
+| tbp60_Kh7h2h | monotone | 0.24 | 0.26 | 0.26 | 0.093 |
+| tbp60_KhKd4c | rainbow | -0.28 | -0.25 | -0.23 | 0.093 |
+| tbp60_KhKd4h | two-tone | -0.15 | -0.06 | -0.08 | 0.094 |
+| tbp60_QhJd9c | rainbow | 0.27 | 0.31 | 0.31 | 0.094 |
+| tbp60_QhJh9c | two-tone | 0.10 | 0.12 | 0.14 | 0.095 |
+| tbp60_QhJh9h | monotone | -0.02 | -0.05 | -0.05 | 0.095 |
+| tbp60_k72r | rainbow | -0.73 | -0.63 | -0.65 | 0.050 |
+
+What the numbers show:
+- **3-bet pots: A, B and C are about equally close.** The river b75 (C) and flop b75 (B) rarely move the EV by more than 0.1 %.
+  The misses over 0.5 % are K72 rainbow, A94 rainbow (both depths) and, at 60bb, 765 monotone.
+- **The sign depends on the flop.** Small menus undervalue the BB on dry high-card boards and overvalue it on low
+  connected ones; at 60bb the mean signed error is about 0 (A -0.02, B +0.04, C +0.03), so the error is a per-board bias.
+- **Suits**: K72 and A94 move by 0.8-1.0 points from rainbow to monotone; QJ9 and 765 by about 0.3-0.4.
+- **Single-raised pots: A is 0.70-1.25 % low for the BB on all four flops.** C (river b75) recovers 0.23-0.57 points; B adds
+  nothing to C (within 0.01). B and C still miss 0.5 % on 765 (25bb) and Q85 (40bb).
+- **Cost in SRP (monotone):** A 39-46 s, C 85-94 s, B 117-196 s, RICH 29-53 min; trees 0.3 / 0.6 / 0.9-1.1 / 6.6-9.6 GB.
+
+Limits: every SRP flop with RICH is monotone (rainbow at 25-100bb needs 23-43 GB in f32); no SRP 100bb flop has RICH; which RICH
+sizes B and C are missing in SRP was not tested; nodelock EV loss (item 3) still not run. Solve times from runs that shared
+the machine or were paused (tbp60 7h6d5c RICH, QhJh9c, Kh7h2h) are not usable as timings.
 
 ## Question and set-up
 
@@ -219,7 +282,7 @@ the turn in play.
   ("pair"). River cards: the same classes on the board of the "blank" turn card (a "straight" river card existed on only one spot).
   Boards are listed in the table. OOP EV is shown; IP is the pot minus it.
 
-## Findings (what the numbers show; no recommendations)
+## Findings of the first round (two RICH flops; see "Wider flop set" above for the current picture)
 
 **Flop root, vs RICH (two 3-bet-pot spots).** No small tree is within 0.5 % of the pot of RICH there, and A, B, C are all
 within 0.1 % of each other:
