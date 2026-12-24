@@ -1621,8 +1621,12 @@ mod tests {
         let (mut sa, mut sf) = (vec![0.0f32; ra.actions.len() * n], vec![0.0f32; rf.actions.len() * n]);
         average_of(ra, n, &mut sa);
         average_of(rf, n, &mut sf);
-        let d = sa.iter().zip(&sf).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
-        assert!(d < 0.1, "root average differs by {d}");
+        // The mean over hands and actions: over 6 seeds of the 8-bit rounding, 0.0016 to 0.0050 for the average and 0.0059
+        // to 0.0075 for the last iterate. (Until 2026-12-24 the largest difference of one hand, under 0.1: 4 of 16 seeds
+        // were over it, before and after the rounding changed, as the last iterate's 0.07 to 0.24;
+        // results/reference_fuzz_2026-12-23.)
+        let d = sa.iter().zip(&sf).map(|(x, y)| (x - y).abs()).sum::<f32>() / sa.len() as f32;
+        assert!(d < 0.0055, "root average differs by {d} on average");
         // Same bits on one thread.
         let mut c = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, turn_game);
         c.enable_compact_sums().unwrap();

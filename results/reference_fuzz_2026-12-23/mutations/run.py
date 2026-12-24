@@ -29,9 +29,10 @@ MUTATIONS = [
     ("n12", "the odd chip of a split 3-way pot vanishes", P + "multiway/payoff.rs", "stacks[order[i].player] += pot % ties as i64;", ""),
 ]
 
-# The GPU kernels (CubeCL), judged by the GPU search: THETA_GPU_TEST=1 and THETA_CUBECL_RUNTIME set by the caller.
+# The GPU kernels (CubeCL), judged by the GPU search: THETA_GPU_TEST=1 and THETA_CUBECL_RUNTIME set by the caller
+# (THETA_FUZZ_SEEDS: 40 of each kind unless set).
 GPU = [
-    ("g1", "heads-up kernel: ties pay 1 % less", P + "gpu_cubecl/sweep.rs", "df_two_sum(matched.hi, matched.lo), m)", "df_two_sum(matched.hi, matched.lo), m * 0.99f32)"),
+    ("g1", "heads-up kernel: ties pay 1 % less (the plain f32 path, which software Vulkan runs)", P + "gpu_cubecl/sweep.rs", "m * matched.hi", "m * 0.99f32 * matched.hi"),
     ("g2", "3-way kernel, two hands live: the hand's own combo not added back", P + "gpu_multiway_cubecl.rs", "let nb = radd(Df { hi: bh.hi, lo: bh.lo }, rv(reach[(rk + kh) as usize]), df);", "let nb = radd(Df { hi: bh.hi, lo: bh.lo }, rv(0.0f32 * reach[(rk + kh) as usize]), df);"),
     ("g3", "3-way kernel, three hands live: a combo all three share not added back", P + "gpu_multiway_cubecl.rs", "rmul(rv(rjh), rv(rkh), df), df);\n            set(&mut meh", "rmul(rv(0.0f32 * rjh), rv(rkh), df), df);\n            set(&mut meh"),
 ]
@@ -63,8 +64,8 @@ def main():
         r = subprocess.run(GPU_TEST if name[0] == "g" else CPU_TEST, shell=True, cwd=theta, capture_output=True, text=True)
         out = r.stdout + r.stderr
         hits = re.findall(r"(heads-up|multiway): (\d+) of (\d+) spots with mismatches", out)
-        hits += [(w, n, "the GPU") for w, n in re.findall(r"((?:3-way )?GPU fuzz): (\d+) mismatches", out)]
-        checks = sorted(set(re.findall(r"^\[([^\]]+)\]", out, re.M)))[:6]
+        hits += [(w, n, "the") for w, n in re.findall(r"((?:3-way )?GPU) fuzz: (\d+) mismatches", out)]
+        checks = sorted(set(re.findall(r"^ *\[([^\]]+)\]", out, re.M)))[:6]
         if "could not compile" in out:
             verdict = "DID NOT COMPILE"
         elif hits:
