@@ -2435,7 +2435,10 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   left out = its default written out), `20` = `20.0`, spaces in ranges. Arguments that cannot change the result are
   not part of it: `threads`, `progress`, `memory_mb` / `memory_limit_mb`, `estimate_limit`, `refresh`, `handle`,
   the `save` path. theta's version, the program build (a rebuilt `theta` starts a fresh cache) and the compat mode
-  (`THETA_COMPAT`) are.
+  (`THETA_COMPAT`) are, and so is `THETA_DEVICE` where the answer depends on it: the call names no `device`, or it is a `nash` hand with
+  realization, whose flops follow the variable alone (`postflop_solve_multiway` reads only its argument). Until 2026-12-24
+  `THETA_DEVICE=gpu_only` could be answered by an earlier CPU solve; the files of the realization rounds are kept apart
+  for it too.
 - **Files named in the arguments** (`runout_bets: {"file"}`, `{"gtow": {"file"}}` ranges, `bunching`'s `from_gtow` and
   `from_preflop`, and a report's `spot` with any of these) count by what they hold: the file is read once, its content
   is part of the question, and that same read is what is solved and saved. So an edited file is a new question, and a
