@@ -2,7 +2,7 @@
 //! (`C_nO_`), "Winning Poker Network Game #" (`C_nU_`) and the older
 //! "Game started at:" (`C_nR_`).
 
-use super::{actor, action, after_big_blind, empty_seats, find, index_of, put, street_from_zero, substring, Parser, State};
+use super::{actor, action, after_big_blind, all_in_raises_for_less_are_calls, empty_seats, find, index_of, put, street_from_zero, substring, Parser, State};
 use theta_preflop::betting::ActionKind;
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
@@ -298,6 +298,8 @@ pub(crate) struct Legacy {
     head: Pattern,
     seat: Pattern,
     blind: Pattern,
+    /// The blind posts with their amounts (fixed mode).
+    post: Pattern,
     ante: Pattern,
     action: Pattern,
     dealt: Pattern,
@@ -317,6 +319,7 @@ impl Legacy {
             ),
             seat: Pattern::new(r".*?(Seat (\d{1,2}): ([^\t\n\x0B\f\r]+?) \(([\d\,]+)\))(.*)", f),
             blind: Pattern::new(r".*?Player ([^\t\n\x0B\f\r]+?) has (small|big) blind \(([\d\,]+)\)\s", f),
+            post: Pattern::new(r"^Player ([^\t\n\x0B\f\r]+?) has (?:small|big) blind \(([\d\,]+)\)", MULTILINE),
             ante: Pattern::new(r".*?Player ([^\t\n\x0B\f\r]+?) ante \(([\d\,]+)\)\s", f),
             action: Pattern::new(
                 r"Player ([^\t\n\x0B\f\r]+?) (folds|calls \(([\d\,]+)\)|allin  \(([\d\,]+)\)|raises \(([\d\,]+)|bets ([\d\,]+)|checks)",
@@ -443,6 +446,15 @@ impl Parser for Legacy {
                 t.buy_in = value;
             }
         }
+        // An "allin" for no more than the bet faced is a call (fixed mode).
+        let mut posts = Vec::new();
+        let mut m = self.post.matcher(text);
+        while m.find() {
+            if let Ok(p) = find(&hand.seats, m.group(1).unwrap_or("")) {
+                posts.push((p, (decimal(m.group(2))? * 100.0).round() as i64));
+            }
+        }
+        all_in_raises_for_less_are_calls(&mut hand, &posts);
         Ok(hand)
     }
 }

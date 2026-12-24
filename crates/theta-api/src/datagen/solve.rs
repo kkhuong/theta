@@ -21,7 +21,8 @@ pub struct Outputs {
     pub players: Vec<PlayerOut>,
     /// The first decisions (None for imports).
     pub root: Option<RootOut>,
-    /// Mean of the players' best-response gains, % of the pot (ICM: of the mean swing), and the checks' curve.
+    /// % of the pot: for chips the mean of the players' best-response gains, under ICM the larger of the two, each in chips of
+    /// its own pot-sized swing (the units of its labels); and the checks' curve.
     pub exploitability_pct: f64,
     pub curve: Vec<(u32, f64)>,
     pub iterations: u32,

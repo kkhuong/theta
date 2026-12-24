@@ -2,7 +2,7 @@
 //! its strategy (`NashDecisionNode` as a `DecisionNode`): the weight each
 //! hand arrives with, the EV of each action per hand, and the lock flags.
 
-use super::{combine_for_other_player, most_informative, own_evs, prior, Algorithm, AlgorithmKind, End, EndKind, HandEvs, Hands, NodeKind, Solver, EPS, N};
+use super::{combine_for_other_player, most_informative, own_evs, prior, Algorithm, AlgorithmKind, End, EndKind, HandEvs, Hands, NodeKind, Outweigh, Solver, EPS, N};
 
 impl End {
     /// [`End::hand_evs`] with the EV of one player and the hands of another
@@ -131,7 +131,7 @@ impl Solver {
         if d.actor == of {
             Ok(own_evs(d, &refs))
         } else {
-            combine_for_other_player(&refs, true, &node.path_string())
+            combine_for_other_player(&refs, Outweigh::of(self.bunching), &node.path_string())
         }
     }
 

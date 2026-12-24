@@ -1,0 +1,21 @@
+old product canary exit 101
+thread 'gpu_df_cube::gpu_df_tests::gpu_df_cubecl_canary' (23570) panicked at crates/theta-postflop/src/gpu_df_cube.rs:164:13:
+  left: Some("the device's compiler breaks double-float products (1.0002441 squared: (1.0004884, 0.0), (1.0004884, 0.0))")
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 174 filtered out; finished in 0.46s
+error: test failed, to rerun pass `-p theta-postflop --lib`
+fixed tests exit 0
+CubeCL cuda: df canary exact
+gpu3 contract river_wide_low_memory cubecl-cuda: EV to the 600-iteration reference gpu 0.1343 band 0.7930 % pot; largest gain gpu 3.4741 band 10.7214 % pot; frequencies gpu 1.538 band 2.117 points
+gpu3 contract river_wide cubecl-cuda: EV to the 600-iteration reference gpu 0.4446 band 0.4100 % pot; largest gain gpu 1.4320 band 1.4725 % pot; frequencies gpu 0.480 band 0.801 points
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL cuda: terminals 267 checked, worst 3.32e-8 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL cuda: terminals 177 checked, worst 1.13e-7 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL cuda: terminals 22338 checked, worst 9.29e-9 of the largest value
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 163 filtered out; finished in 36.29s
+    Finished `release` profile [optimized] target(s) in 2m 10s
+turn oldprod: 0.0334 s per iter
+turn fixed: 0.0338 s per iter
+turn oldprod: 0.0337 s per iter
+turn fixed: 0.0337 s per iter
+turn oldprod: 0.0336 s per iter
+turn fixed: 0.0339 s per iter
+JOB3-DONE

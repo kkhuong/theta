@@ -167,7 +167,12 @@ fn http(addr: &str, workspace: Option<&str>, allow_hosts: Vec<String>, compat: O
     let exe = theta_server::update::own_exe();
     let server = bind_patiently(addr, Options { log_requests: true, allow_hosts: allow_hosts.clone() })
         .map_err(|e| format!("cannot listen on {addr}: {e}"))?;
-    if let Some(exe) = exe {
+    // Restarted by an update only where the update's build replaces this program (else the banner asks for it).
+    let target = std::env::var_os("CARGO_TARGET_DIR").map(std::path::PathBuf::from);
+    let rebuilt = |exe: &std::path::PathBuf| {
+        theta_update::find_root().is_some_and(|root| theta_server::update::update_rebuilds(exe, &root, target.as_deref()))
+    };
+    if let Some(exe) = exe.filter(rebuilt) {
         // After an update: the same server again, on the port it has (also when that was "any").
         let mut args: Vec<std::ffi::OsString> = vec!["http".into(), "--addr".into(), server.addr().to_string().into()];
         if let Some(dir) = workspace {

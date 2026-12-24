@@ -1,0 +1,25 @@
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+solve gpu: set-up 0.00 s, iterations 1.03 s, write-back 0.00 s
+solve gpu: 500 iterations 1.03 s, with the CPU's exploitability check 1.04 s; EV [2.6273, 3.1189, 3.2538], largest gain 0.0037 chips
+solve cpu (6 threads): 500 iterations 0.58 s, with the CPU's exploitability check 0.58 s; EV [2.6272, 3.1189, 3.2538], largest gain 0.0038 chips
+solve: gpu 0.56x
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+solve gpu: set-up 0.17 s, iterations 5.98 s, write-back 0.06 s
+solve gpu: 200 iterations 6.21 s, with the CPU's exploitability check 6.67 s; EV [3.4263, 4.0634, 4.5103], largest gain 0.0856 chips
+solve cpu (6 threads): 200 iterations 22.36 s, with the CPU's exploitability check 22.84 s; EV [3.4262, 4.0632, 4.5106], largest gain 0.0867 chips
+solve: gpu 3.60x
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+solve gpu: set-up 4.75 s, iterations 60.13 s, write-back 1.91 s
+solve gpu: 60 iterations 66.79 s, with the CPU's exploitability check 78.03 s; EV [2.5968, 4.0256, 3.3777], largest gain 0.0880 chips
+solve cpu (6 threads): 60 iterations 196.96 s, with the CPU's exploitability check 209.08 s; EV [2.5968, 4.0254, 3.3778], largest gain 0.0892 chips
+solve: gpu 2.95x
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+solve gpu: set-up 3.04 s, iterations 57.87 s, write-back 1.31 s
+solve gpu: 60 iterations 62.22 s, with the CPU's exploitability check 74.97 s; EV [3.4055, 3.5116, 3.0830], largest gain 0.1004 chips
+solve cpu (6 threads): 60 iterations 243.76 s, with the CPU's exploitability check 258.58 s; EV [3.4047, 3.5112, 3.0841], largest gain 0.1011 chips
+solve: gpu 3.92x
+class label_wide: hands [587, 406, 220], 172914 decisions, 377511 terminals, CPU state 585 MB (16-bit)
+solve gpu: set-up 3.99 s, iterations 78.81 s, write-back 1.61 s
+solve gpu: 60 iterations 84.41 s, with the CPU's exploitability check 106.07 s; EV [3.1468, 3.7764, 3.0768], largest gain 0.2132 chips
+solve cpu (6 threads): 60 iterations 387.83 s, with the CPU's exploitability check 413.07 s; EV [3.1492, 3.7770, 3.0738], largest gain 0.2335 chips
+solve: gpu 4.59x

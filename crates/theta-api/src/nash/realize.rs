@@ -10,11 +10,9 @@ use std::sync::Arc;
 use theta_preflop::mc::{McSolver, NodeKind};
 use theta_preflop::realize::{FlopEvs, FlopRequest};
 
-/// theta-preflop's flop solver for realization: theta-postflop's `realize::solve_flop_evs`, or
-/// `solve_flop_evs_curve` when the request carries tournament payoffs.
-pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
+fn flop_bets(r: &FlopRequest) -> theta_postflop::realize::FlopBets {
     let b = &r.bets;
-    let bets = theta_postflop::realize::FlopBets {
+    theta_postflop::realize::FlopBets {
         flop: b.flop.clone(),
         turn: b.turn.clone(),
         river: b.river.clone(),
@@ -22,16 +20,92 @@ pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
         donk: b.donk.clone(),
         allin: b.allin,
         cap: b.cap,
-    };
+    }
+}
+
+/// The device decision of a realization flop (class `realize/2/flop/<size>/<payoff>/none/f32`; the shared decision,
+/// theta_postflop::flop_device): the device asked for (`THETA_DEVICE`) else auto from the tuning file. An error (an
+/// unknown device, `gpu_only` without a GPU) stops the round with its reason, never a silent CPU round. A flop whose
+/// class cannot be read: Ok(None), the CPU (the CPU solve then reports what is wrong with it), except under `gpu_only`.
+fn flop_decision(r: &FlopRequest) -> Result<Option<theta_runtime::device::Decision>, String> {
+    flop_decision_for(&theta_runtime::device::requested(None), r)
+}
+
+/// [`flop_decision`] for the device `requested`.
+fn flop_decision_for(requested: &str, r: &FlopRequest) -> Result<Option<theta_runtime::device::Decision>, String> {
     let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
-    let e = match &r.payoff {
-        None => theta_postflop::realize::solve_flop_evs(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations)?,
-        Some(c) => {
-            let curve = theta_postflop::realize::FlopCurve { behind: c.behind, stacks: c.stacks.clone(), values: c.values.clone() };
-            theta_postflop::realize::solve_flop_evs_curve(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, &curve)?
-        }
+    let class = match theta_postflop::flop_device::class("realize", &r.board, r.pot, r.eff_stack, &flop_bets(r), ranges, r.payoff.is_some(), r.target_pct) {
+        Ok(c) => c,
+        Err(e) if requested == "gpu_only" => return Err(format!("{}gpu: {e}", theta_runtime::device::DEVICE_REFUSED)),
+        Err(_) => return Ok(None),
     };
+    theta_postflop::flop_device::decide(requested, &class).map(Some)
+}
+
+thread_local! {
+    /// The last realization flop decision made on this thread (the round's report: `prepare`).
+    static LAST_DECISION: std::cell::RefCell<Option<theta_runtime::device::Decision>> = const { std::cell::RefCell::new(None) };
+}
+
+/// theta-preflop's planner of a spot's flops (`theta_preflop::realize::set_flop_planner`): a GPU worker beside the CPU
+/// workers where the decision uses the GPU (tuned `workers` or `gpu`, or `THETA_DEVICE=gpu`), else None (the CPU).
+fn plan_flops(r: &FlopRequest) -> Result<Option<theta_runtime::workers::Plan>, String> {
+    let Some(d) = flop_decision(r)? else { return Ok(None) };
+    // gpu_only: every flop on the GPU (solve_flop), no CPU workers beside it.
+    let plan = (d.choice.uses_gpu() && !d.strict).then(|| theta_postflop::flop_device::plan(&d, theta_preflop::realize::FLOPS_AT_ONCE));
+    LAST_DECISION.with(|l| *l.borrow_mut() = Some(d));
+    Ok(plan)
+}
+
+/// theta-preflop's flop solver for realization: theta-postflop's `realize::solve_flop_evs_on` with chips or the
+/// request's value curve, on the device of the worker it runs on (`theta_runtime::workers::current`: the GPU worker
+/// solves on the GPU, a CPU worker on the CPU), or outside a worker queue on the decided device. A flop the GPU refuses
+/// (tiny compatible ranges, memory, a GPU failure) is solved on the CPU (`solve_flop_evs_on`), except under
+/// `THETA_DEVICE=gpu_only`: every flop on the GPU, and a refusal is an error with its reason.
+pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
+    use theta_postflop::realize::{FlopDevice, FlopPayoff};
+    let bets = flop_bets(r);
+    let ranges = [&r.ranges[0][..], &r.ranges[1][..]];
+    let strict = theta_runtime::device::requested(None) == "gpu_only";
+    // A raked cash flop (chips) is solved on the CPU only (`solve_flop_evs_raked`).
+    if let (None, Some((fraction, cap))) = (&r.payoff, r.rake) {
+        if strict {
+            return Err(format!("{}gpu_only: flop {}: a raked flop is solved on the CPU", theta_runtime::device::DEVICE_REFUSED, r.board));
+        }
+        let rake = theta_postflop::realize::FlopRake { fraction, cap };
+        let e = theta_postflop::realize::solve_flop_evs_raked(&r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, rake)?;
+        return Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations });
+    }
+    let device = match theta_runtime::workers::current() {
+        _ if strict => FlopDevice::Gpu,
+        Some(theta_runtime::workers::Worker::Gpu) => FlopDevice::Gpu,
+        Some(theta_runtime::workers::Worker::Cpu) => FlopDevice::Cpu,
+        None => flop_decision(r)?.map_or(FlopDevice::Cpu, |d| theta_postflop::flop_device::device_for(&d, None)),
+    };
+    let curve = r.payoff.as_ref().map(|c| theta_postflop::realize::FlopCurve { behind: c.behind, stacks: c.stacks.clone(), values: c.values.clone() });
+    let payoff = match &curve {
+        None => FlopPayoff::Chips,
+        Some(c) => FlopPayoff::Curve(c),
+    };
+    let solved = theta_postflop::realize::solve_flop_evs_on(device, &r.board, r.pot, r.eff_stack, &bets, ranges, r.target_pct, r.max_iterations, payoff)?;
+    if strict {
+        if let Some(why) = solved.gpu_refused {
+            return Err(format!("{}gpu_only: flop {}: {why}", theta_runtime::device::DEVICE_REFUSED, r.board));
+        }
+    }
+    let e = solved.evs;
     Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
+}
+
+/// Whether realization flops may run on the GPU on this machine: `THETA_DEVICE` asks for it, or the tuning file has a
+/// `realize/` class that uses the GPU. Such a run is not repeatable to the bit (which flops the GPU worker takes
+/// depends on timing, and the GPU's f32 sums are not the CPU's 16-bit ones), so its rounds are cached apart.
+fn gpu_may_realize() -> bool {
+    let asked = theta_runtime::device::requested(None);
+    if ["gpu", "gpu_only", "both"].contains(&asked.as_str()) {
+        return theta_postflop::realize::flop_gpu_ready().is_ok();
+    }
+    asked == "auto" && theta_postflop::realize::flop_gpu_ready().is_ok() && theta_runtime::tuning::device_table_uses_gpu("realize/")
 }
 
 #[derive(Clone)]
@@ -42,6 +116,23 @@ pub(crate) struct RealizeOptions {
     pub round_iterations: Option<u64>,
     /// Where tables are cached; default `realize` in theta's cache directory, `""` for none.
     pub cache_dir: Option<String>,
+    /// `postflop.nodelocks_in_rounds`: the preflop nodelocks (`locks`, `frequency_locks`, after `lock_after` deals,
+    /// then `reset`) go on before the first round, so the flop values are those of the nodelocked game. Off: the
+    /// rounds play the game without the nodelocks, which go on for the final sampling only
+    /// (results/nodelock_flops_2026-12-22).
+    pub nodelocks_in_rounds: bool,
+}
+
+/// The default of `postflop.nodelocks_in_rounds`: on (the owner's decision of 2026-12-22, a nodelock re-solves the
+/// whole hand; results/nodelock_flops_2026-12-22).
+pub(crate) const NODELOCKS_IN_ROUNDS_DEFAULT: bool = true;
+
+impl RealizeOptions {
+    /// Whether the rounds play with nodelocks: the setting is on and the call has some. Without nodelocks the rounds
+    /// are the same either way (and share their files).
+    pub(crate) fn nodelocked_rounds(&self, a: &McOptions) -> bool {
+        self.nodelocks_in_rounds && (!a.locks.is_empty() || !a.frequency_locks.is_empty())
+    }
 }
 
 /// The realization tables' directory: `cache_dir` as given, else `realize` in theta's cache directory
@@ -65,6 +156,7 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         rounds: _, // each round has its own file: a run with more rounds goes on from the earlier ones
         round_iterations,
         cache_dir: _,
+        nodelocks_in_rounds: _, // through `nodelocked_rounds` below
     } = r;
     let McOptions {
         iterations,
@@ -75,11 +167,12 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
         seed,
         max_active,
         check,
-        // The nodelocks go on after the rounds (`sample_monte_carlo`): the rounds are the unlocked game's.
-        locks: _,
-        frequency_locks: _,
-        lock_after: _,
-        reset: _,
+        // Without `nodelocks_in_rounds` the nodelocks go on after the rounds (`sample_monte_carlo`): the rounds are
+        // the unlocked game's, and these four cannot change them. With it they are in the key (below).
+        locks,
+        frequency_locks,
+        lock_after,
+        reset,
         // Sampling after the rounds.
         more: _,
         // Nothing is bucketed without betting after the flop, and a subtree has no realization.
@@ -106,6 +199,21 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
     );
     if solver.setup.splash != 0 {
         text.push_str(&format!("splash {}|", solver.setup.splash));
+    }
+    if r.nodelocked_rounds(a) {
+        // In the order `apply_nodelocks` puts them on. Every field by name, so a new one does not compile until it is here.
+        text.push_str(&format!("nodelocks {lock_after} {}|", *reset as u8));
+        for super::FrequencyLockArgs { node, targets, edge } in frequency_locks {
+            text.push_str(&format!("frequency {node:?} {targets:?} {edge:?}|"));
+        }
+        for super::LockArgs { node, action, range, board, buckets } in locks {
+            text.push_str(&format!("lock {node:?} {action:?} {range:?} {board:?} {buckets:?}|"));
+        }
+    }
+    // Rounds whose flops may run on the GPU are another calculation (f32 on the GPU, timing-dependent split): their own
+    // files. Nothing changes for CPU-only machines (their keys stay as they were).
+    if gpu_may_realize() {
+        text.push_str("gpu flops|");
     }
     for node in &solver.nodes {
         if let NodeKind::End(end) = &node.kind {
@@ -161,11 +269,14 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         0 => std::thread::available_parallelism().map_or(1, |t| t.get()),
         t => t,
     };
+    theta_preflop::realize::set_flop_planner(plan_flops);
+    let gpu_rounds = gpu_may_realize();
     let mut rounds = Vec::new();
     let mut previous = theta_preflop::realize::Tables::new();
     // Each end's share of the deals in the previous round: how far the preflop ranges still move.
     let mut last_freq: std::collections::BTreeMap<String, f64> = Default::default();
     let mut text = String::new();
+    let mut warning: Option<String> = None;
     for round in 1..=r.rounds {
         let started = std::time::Instant::now();
         let cache = dir.as_ref().map(|d| theta_preflop::realize::cache_path(d, &key, round));
@@ -181,9 +292,21 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         }
         let sampled = started.elapsed().as_secs_f64();
         let mut progress = |line: &str| eprintln!("{line}");
-        let file = cache.as_deref().map(|path| theta_preflop::realize::RoundFile { path, repeatable: threads == 1 });
+        let file = cache.as_deref().map(|path| theta_preflop::realize::RoundFile { path, repeatable: threads == 1 && !gpu_rounds });
+        let _ = theta_preflop::realize::take_flop_devices();
+        LAST_DECISION.with(|l| *l.borrow_mut() = None);
         let (table, report, tables) =
             theta_preflop::realize::compute(solver, &r.settings, round, file, &previous, &solve_flop, &mut progress)?;
+        let [cpu_flops, gpu_flops] = theta_preflop::realize::take_flop_devices();
+        // The round's device, in the run fields every path shares (theta_runtime::device::RunDevice).
+        let device = LAST_DECISION.with(|l| l.borrow_mut().take()).map(|d| {
+            let mut run = theta_runtime::device::RunDevice::of(&d);
+            // gpu_only runs every flop on the GPU outside the worker queue (its loop counts them as the CPU's).
+            let (cpu_flops, gpu_flops) = if d.strict { (0, cpu_flops + gpu_flops) } else { (cpu_flops, gpu_flops) };
+            run.device = if d.strict { "gpu" } else if gpu_flops > 0 { "workers" } else { "cpu" }.into();
+            run.workers = Some(json!({"cpu": {"flops": cpu_flops}, "gpu": {"flops": gpu_flops}, "class": d.class}));
+            run.to_json()
+        });
         previous = tables;
         // Every solve of the round came from its file.
         let cached = report.postflop_solves == 0 && report.ends.iter().any(|e| e.source == "cached");
@@ -217,23 +340,71 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         let mut value = serde_json::to_value(&report).map_err(|e| e.to_string())?;
         value["sampling_seconds"] = json!(sampled);
         value["cached"] = json!(cached);
+        if let (Some(w), None) = (&report.warning, &warning) {
+            text.push_str(&format!("WARNING: {w}\n"));
+            warning = Some(w.clone());
+        }
         value["frequency_moved"] = json!(moved);
+        if let Some(d) = device {
+            value["run"] = d;
+        }
         rounds.push(value);
     }
     // The seats' EVs, the deals and the visits shown are those of the final sampling: the rounds were played at other
-    // flop values (the first at check-down) and without the nodelocks.
+    // flop values (the first at check-down), and without the nodelocks unless `nodelocks_in_rounds`.
     solver.count_from_here();
-    Ok(json!({
+    let mut out = json!({
         "settings": r.settings,
         "rounds": rounds,
         "cache": dir.map(|d| theta_preflop::realize::cache_path(&d, &key, 0).display().to_string().replace("-r0.json", "-r*.json")),
         "text": text,
-    }))
+    });
+    // Named only when the rounds had nodelocks, so outputs without them stay as they were.
+    if r.nodelocked_rounds(a) {
+        out["nodelocks_in_rounds"] = json!(true);
+    }
+    if let Some(w) = warning {
+        out["warning"] = json!(w);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// gpu_only never becomes a silent CPU round: without a GPU it is an error with the reason; with one, a strict
+    /// GPU decision (every flop on the GPU). An unknown device is an error too; auto and cpu decide.
+    #[test]
+    fn gpu_only_realization_fails_with_the_reason_or_runs_on_the_gpu() {
+        let r = FlopRequest {
+            board: "Kh7d2c".into(),
+            pot: 5.0,
+            eff_stack: 15.0,
+            bets: theta_preflop::realize::Bets::default(),
+            ranges: [(0..1326).map(|i| if i % 5 == 0 { 1.0 } else { 0.0 }).collect(), (0..1326).map(|i| if i % 5 == 1 { 1.0 } else { 0.0 }).collect()],
+            target_pct: 2.0,
+            max_iterations: 60,
+            payoff: None,
+            rake: None,
+        };
+        match theta_postflop::realize::flop_gpu_ready() {
+            Err(why) => {
+                let e = flop_decision_for("gpu_only", &r).unwrap_err();
+                assert!(e.starts_with(theta_runtime::device::DEVICE_REFUSED) && e.contains(&why), "{e}");
+            }
+            Ok(()) => {
+                let d = flop_decision_for("gpu_only", &r).unwrap().unwrap();
+                assert!(d.strict && d.choice.uses_gpu(), "{d:?}");
+            }
+        }
+        assert!(flop_decision_for("fastest", &r).is_err());
+        assert_eq!(flop_decision_for("cpu", &r).unwrap().unwrap().choice, theta_runtime::device::Choice::Cpu);
+        let mut bad = r.clone();
+        bad.board = "Kh7d".into();
+        assert!(flop_decision_for("gpu_only", &bad).is_err(), "a flop that cannot be sized is no silent CPU under gpu_only");
+        assert!(flop_decision_for("auto", &bad).unwrap().is_none());
+    }
     use theta_preflop::betting::{AnteType, HandSetup};
     use theta_preflop::mc::{Rng, Sampling};
     use theta_preflop::nash::EquityModel;
@@ -247,7 +418,7 @@ mod tests {
         let mut load = load;
         let mut a = load.options(Vec::new()).unwrap();
         let settings = theta_preflop::realize::Settings { leafnet: true, ..Default::default() };
-        let r = RealizeOptions { settings, rounds, round_iterations: None, cache_dir: Some(String::new()) };
+        let r = RealizeOptions { settings, rounds, round_iterations: None, cache_dir: Some(String::new()), nodelocks_in_rounds: false };
         a.realize = Some(r.clone());
         let mut setup = HandSetup::new(vec![600_000; 2], 10_000, 5_000, 10_000);
         setup.ante_type = AnteType::BigBlindBlindFirst;

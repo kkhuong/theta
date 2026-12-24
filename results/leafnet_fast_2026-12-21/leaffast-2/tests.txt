@@ -1,0 +1,23 @@
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib test) generated 5 warnings (run `cargo fix --lib -p theta-postflop --tests` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 41.78s
+     Running unittests src/lib.rs (target/release/build/theta-postflop/8373c739c59ab914/out/theta_postflop-8373c739c59ab914)
+
+running 5 tests
+test realize::tests::curve_interpolates_and_rejects_bad_shapes ... ok
+test realize::tests::gen_without_extras_is_the_plain_solve ... ok
+test realize::tests::subgame_samples_are_consistent ... ok
+test realize::tests::icm_curve_matches_icm_payoffs ... ok
+test realize::tests::neighbour_warm_start_keeps_the_stop_rule ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 133 filtered out; finished in 43.51s
+
+     Running unittests src/lib.rs (target/release/build/theta-preflop/08ed029e1e29d2d3/out/theta_preflop-08ed029e1e29d2d3)
+
+running 2 tests
+test realize::leafnet::tests::split_keeps_subgame_families_together ... ok
+test realize::leafnet::tests::split_keeps_held_out_positions_out_of_training ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 94 filtered out; finished in 0.00s
+

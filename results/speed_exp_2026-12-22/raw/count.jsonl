@@ -1,0 +1,8 @@
+{"flops":22100,"near_over_iso":0.5683174976877154,"river_subtrees_iso":1679.0117647058823,"river_subtrees_near":954.2117647058824,"turn_subtrees":39.423529411764704,"what":"all flops"}
+{"flops":1144,"near_over_iso":0.7688888888888888,"river_subtrees_iso":675.0,"river_subtrees_near":519.0,"turn_subtrees":23.0,"what":"monotone"}
+{"flops":8788,"near_over_iso":0.44911402410908374,"river_subtrees_iso":2155.8816568047337,"river_subtrees_near":968.2366863905326,"turn_subtrees":46.30177514792899,"what":"rainbow"}
+{"flops":12168,"near_over_iso":0.689293212036389,"river_subtrees_iso":1429.0,"river_subtrees_near":985.0,"turn_subtrees":36.0,"what":"two-tone"}
+{"board":"Ks7d2c","dead_cards":[],"exact_over_iso":1.0,"near_over_iso":0.43920068027210885,"river_subtrees_exact":2352,"river_subtrees_iso":2352,"river_subtrees_near":1033,"spot":"srp_k72r","sym_pairs":[false,false,false,false,false,false],"turn_subtrees":49}
+{"board":"Th9h6c","dead_cards":[],"exact_over_iso":1.0,"near_over_iso":0.689293212036389,"river_subtrees_exact":1429,"river_subtrees_iso":1429,"river_subtrees_near":985,"spot":"srp_t96tt","sym_pairs":[false,false,false,false,true,false],"turn_subtrees":36}
+{"board":"8d8c3h","dead_cards":[],"exact_over_iso":1.0,"near_over_iso":0.5047425474254743,"river_subtrees_exact":1476,"river_subtrees_iso":1476,"river_subtrees_near":745,"spot":"srp_883r","sym_pairs":[true,false,false,false,false,false],"turn_subtrees":37}
+{"board":"Ah9d4c","dead_cards":[],"exact_over_iso":1.0,"near_over_iso":0.43920068027210885,"river_subtrees_exact":2352,"river_subtrees_iso":2352,"river_subtrees_near":1033,"spot":"3bp_a94r","sym_pairs":[false,false,false,false,false,false],"turn_subtrees":49}

@@ -19,7 +19,6 @@ pub struct ConvertArgs {
     #[serde(default)]
     level: Option<i32>,
     #[serde(default)]
-    #[allow(dead_code)]
     threads: Option<u64>,
 }
 
@@ -46,7 +45,10 @@ pub fn run(a: ConvertArgs) -> Result<Output, String> {
     if let Some(level) = a.level {
         options.level = level.clamp(1, 22);
     }
-    let value = theta_hrc::files::convert(&a.input, &a.output, options)?;
+    // The chunks are compressed and read side by side (rayon): on `threads` of them (0: THETA_THREADS or every core).
+    let threads = theta_preflop::resources::resolve_threads(a.threads.unwrap_or(0) as usize);
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+    let value = pool.install(|| theta_hrc::files::convert(&a.input, &a.output, options))?;
     let mb = |k: &str| value[k].as_u64().unwrap_or(0) as f64 / 1e6;
     let text = format!(
         "{} ({:.1} MB) -> {} ({:.1} MB, {} {}): {} nodes; read {} ms, wrote {} ms",

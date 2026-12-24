@@ -1,0 +1,903 @@
+{
+  "case": "practice",
+  "about": "practice_round / practice_grade / practice_score on a my_hands review of the made-up sample hands (preflop only: no solve)",
+  "steps": [
+    {
+      "op": "my_hands",
+      "json": {
+        "hands": 3,
+        "duplicates": 0,
+        "graded": 1,
+        "postflop_solved": 0,
+        "loss_bb": 1.174,
+        "loss_per_100": 39.133,
+        "decisions": [
+          {
+            "hand": "300000000003",
+            "date": "2026-12-11 20:07:12",
+            "street": "preflop",
+            "spot": "push or fold",
+            "position": "BTN",
+            "cards": "KsJd",
+            "class": "KJo",
+            "action": "fold",
+            "best": "push",
+            "verdict": "mistake",
+            "loss_bb": 1.174,
+            "loss": 1.174,
+            "units": "bb",
+            "prizes_per_bb": null,
+            "range": "22+, A2s+, A2o+, K2s+, K3o+, Q2s+, Q8o+, J5s+, J9o+, T6s+, T9o, 96s+, 86s+, 75s+, 65s, 54s",
+            "edge_bb": -1.174,
+            "table": {
+              "board": "",
+              "at": 2
+            }
+          }
+        ],
+        "mistakes": [
+          {
+            "hand": "300000000003",
+            "date": "2026-12-11 20:07:12",
+            "street": "preflop",
+            "spot": "push or fold",
+            "position": "BTN",
+            "cards": "KsJd",
+            "class": "KJo",
+            "action": "fold",
+            "best": "push",
+            "verdict": "mistake",
+            "loss_bb": 1.174,
+            "loss": 1.174,
+            "units": "bb",
+            "prizes_per_bb": null,
+            "range": "22+, A2s+, A2o+, K2s+, K3o+, Q2s+, Q8o+, J5s+, J9o+, T6s+, T9o, 96s+, 86s+, 75s+, 65s, 54s",
+            "edge_bb": -1.174,
+            "table": {
+              "board": "",
+              "at": 2
+            }
+          }
+        ],
+        "leaks": {
+          "street": [
+            {
+              "key": "preflop",
+              "decisions": 1,
+              "mistakes": 1,
+              "loss_bb": 1.174,
+              "loss_per_decision": 1.174
+            }
+          ],
+          "spot": [
+            {
+              "key": "preflop push or fold",
+              "decisions": 1,
+              "mistakes": 1,
+              "loss_bb": 1.174,
+              "loss_per_decision": 1.174
+            }
+          ],
+          "line": [
+            {
+              "key": "push or fold",
+              "decisions": 1,
+              "mistakes": 1,
+              "loss_bb": 1.174,
+              "loss_per_decision": 1.174
+            }
+          ],
+          "class": [
+            {
+              "key": "KJo",
+              "decisions": 1,
+              "mistakes": 1,
+              "loss_bb": 1.174,
+              "loss_per_decision": 1.174
+            }
+          ],
+          "position": [
+            {
+              "key": "BTN",
+              "decisions": 1,
+              "mistakes": 1,
+              "loss_bb": 1.174,
+              "loss_per_decision": 1.174
+            }
+          ]
+        },
+        "stats": [
+          {
+            "stat": "3-bet",
+            "you": 0.5,
+            "chances": 2.0,
+            "solve": null,
+            "solve_chances": null
+          },
+          {
+            "stat": "PFR",
+            "you": 0.333,
+            "chances": 3.0,
+            "solve": null,
+            "solve_chances": null
+          },
+          {
+            "stat": "Push (short)",
+            "you": 0.0,
+            "chances": 1.0,
+            "solve": 1.0,
+            "solve_chances": 1.0
+          },
+          {
+            "stat": "VPIP",
+            "you": 0.667,
+            "chances": 3.0,
+            "solve": null,
+            "solve_chances": null
+          }
+        ],
+        "trend": [
+          {
+            "day": "2026-12-10",
+            "hands": 1,
+            "loss_bb": 0.0,
+            "loss_per_100": 0.0
+          },
+          {
+            "day": "2026-12-11",
+            "hands": 2,
+            "loss_bb": 1.174,
+            "loss_per_100": 58.7
+          }
+        ],
+        "replays": [
+          {
+            "hand": "300000000001",
+            "date": "2026-12-10 19:05:12",
+            "cards": "KhQd",
+            "class": "KQo",
+            "position": "BB",
+            "players": [
+              {
+                "name": "echo",
+                "seat": 6,
+                "stack": 8000.0
+              },
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 8000.0
+              },
+              {
+                "name": "bravo",
+                "seat": 2,
+                "stack": 8000.0
+              },
+              {
+                "name": "charlie",
+                "seat": 3,
+                "stack": 8000.0
+              },
+              {
+                "name": "delta",
+                "seat": 4,
+                "stack": 8000.0
+              },
+              {
+                "name": "Hero",
+                "seat": 5,
+                "stack": 8000.0,
+                "cards": "KhQd"
+              }
+            ],
+            "positions": [
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "hero": 5,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "raise",
+                "amount": 500.0,
+                "all_in": false,
+                "verb": "raise",
+                "text": "raises to 2.5 bb",
+                "chips": "raises to 500"
+              },
+              {
+                "street": 0,
+                "player": 4,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 5,
+                "action": "call",
+                "amount": 300.0,
+                "all_in": false,
+                "verb": "call",
+                "text": "calls 1.5 bb",
+                "chips": "calls 300"
+              },
+              {
+                "street": 1,
+                "player": 5,
+                "action": "check",
+                "verb": "check",
+                "text": "checks",
+                "chips": "checks"
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "raise",
+                "amount": 400.0,
+                "all_in": false,
+                "verb": "bet",
+                "text": "bets 2 bb",
+                "chips": "bets 400"
+              },
+              {
+                "street": 1,
+                "player": 5,
+                "action": "call",
+                "amount": 400.0,
+                "all_in": false,
+                "verb": "call",
+                "text": "calls 2 bb",
+                "chips": "calls 400"
+              },
+              {
+                "street": 2,
+                "player": 5,
+                "action": "check",
+                "verb": "check",
+                "text": "checks",
+                "chips": "checks"
+              },
+              {
+                "street": 2,
+                "player": 3,
+                "action": "check",
+                "verb": "check",
+                "text": "checks",
+                "chips": "checks"
+              },
+              {
+                "street": 3,
+                "player": 5,
+                "action": "raise",
+                "amount": 1500.0,
+                "all_in": false,
+                "verb": "bet",
+                "text": "bets 7.5 bb",
+                "chips": "bets 1500"
+              },
+              {
+                "street": 3,
+                "player": 3,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              }
+            ],
+            "board": [
+              "Ks7d2c",
+              "5h",
+              "9s"
+            ],
+            "big_blind": 200.0,
+            "small_blind": 100.0,
+            "ante": 25.0,
+            "ante_type": null,
+            "loss_bb": 0.0,
+            "decisions": 0,
+            "preflop_not_graded": null,
+            "end": {
+              "how": "fold",
+              "pot": 2050.0,
+              "put_in": [
+                25.0,
+                25.0,
+                25.0,
+                925.0,
+                125.0,
+                2425.0
+              ],
+              "returned": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1500.0
+              ],
+              "won": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                2050.0
+              ],
+              "live": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                true
+              ],
+              "shown": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "rank": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "hero_net": 1125.0,
+              "rake": null,
+              "unexplained": null,
+              "from_text": true
+            }
+          },
+          {
+            "hand": "300000000002",
+            "date": "2026-12-11 19:07:12",
+            "cards": "7c2h",
+            "class": "72o",
+            "position": "SB",
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 8000.0
+              },
+              {
+                "name": "bravo",
+                "seat": 2,
+                "stack": 8000.0
+              },
+              {
+                "name": "charlie",
+                "seat": 3,
+                "stack": 8000.0
+              },
+              {
+                "name": "delta",
+                "seat": 4,
+                "stack": 8000.0
+              },
+              {
+                "name": "Hero",
+                "seat": 5,
+                "stack": 8000.0,
+                "cards": "7c2h"
+              },
+              {
+                "name": "echo",
+                "seat": 6,
+                "stack": 8000.0
+              }
+            ],
+            "positions": [
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "hero": 4,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "raise",
+                "amount": 500.0,
+                "all_in": false,
+                "verb": "raise",
+                "text": "raises to 2.5 bb",
+                "chips": "raises to 500"
+              },
+              {
+                "street": 0,
+                "player": 4,
+                "action": "raise",
+                "amount": 2200.0,
+                "all_in": false,
+                "verb": "raise",
+                "text": "raises to 11 bb",
+                "chips": "raises to 2200"
+              },
+              {
+                "street": 0,
+                "player": 5,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "call",
+                "amount": 1700.0,
+                "all_in": false,
+                "verb": "call",
+                "text": "calls 8.5 bb",
+                "chips": "calls 1700"
+              },
+              {
+                "street": 1,
+                "player": 4,
+                "action": "raise",
+                "amount": 4000.0,
+                "all_in": false,
+                "verb": "bet",
+                "text": "bets 20 bb",
+                "chips": "bets 4000"
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              }
+            ],
+            "board": [
+              "AhTd4s"
+            ],
+            "big_blind": 200.0,
+            "small_blind": 100.0,
+            "ante": 25.0,
+            "ante_type": null,
+            "loss_bb": 0.0,
+            "decisions": 0,
+            "preflop_not_graded": null,
+            "end": {
+              "how": "fold",
+              "pot": 4750.0,
+              "put_in": [
+                25.0,
+                25.0,
+                25.0,
+                2225.0,
+                6225.0,
+                225.0
+              ],
+              "returned": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                4000.0,
+                0.0
+              ],
+              "won": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                4750.0,
+                0.0
+              ],
+              "live": [
+                false,
+                false,
+                false,
+                false,
+                true,
+                false
+              ],
+              "shown": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "rank": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "hero_net": 2525.0,
+              "rake": null,
+              "unexplained": null,
+              "from_text": true
+            }
+          },
+          {
+            "hand": "300000000003",
+            "date": "2026-12-11 20:07:12",
+            "cards": "KsJd",
+            "class": "KJo",
+            "position": "BTN",
+            "players": [
+              {
+                "name": "charlie",
+                "seat": 3,
+                "stack": 8000.0
+              },
+              {
+                "name": "delta",
+                "seat": 4,
+                "stack": 8000.0
+              },
+              {
+                "name": "Hero",
+                "seat": 5,
+                "stack": 4200.0,
+                "cards": "KsJd"
+              },
+              {
+                "name": "echo",
+                "seat": 6,
+                "stack": 8000.0
+              },
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 9000.0
+              }
+            ],
+            "positions": [
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
+            "hero": 2,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
+              }
+            ],
+            "board": [],
+            "big_blind": 600.0,
+            "small_blind": 300.0,
+            "ante": 75.0,
+            "ante_type": null,
+            "loss_bb": 1.174,
+            "decisions": 1,
+            "preflop_not_graded": null,
+            "end": {
+              "how": "fold",
+              "pot": 975.0,
+              "put_in": [
+                75.0,
+                75.0,
+                75.0,
+                375.0,
+                675.0
+              ],
+              "returned": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                300.0
+              ],
+              "won": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                975.0
+              ],
+              "live": [
+                false,
+                false,
+                false,
+                false,
+                true
+              ],
+              "shown": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "rank": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "hero_net": -75.0,
+              "rake": null,
+              "unexplained": null,
+              "from_text": true
+            }
+          }
+        ],
+        "notes": [],
+        "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"
+      },
+      "text": [
+        "3 hands, 1 decisions graded (0 postflop spots solved), 1 mistakes, 1.17 bb lost in all (39.13 bb / 100 hands)",
+        "  300000000003   preflop KJo   push or fold             fold instead of push: 1.17 bb",
+        "  3-bet          you  50.0%  solve -",
+        "  PFR            you  33.3%  solve -",
+        "  Push (short)   you   0.0%  solve 100.0%",
+        "  VPIP           you  66.7%  solve -"
+      ]
+    },
+    {
+      "op": "practice_round",
+      "json": {
+        "by": "spot",
+        "leaks": [
+          {
+            "key": "Preflop · push or fold",
+            "decisions": 1,
+            "misses": 1,
+            "loss_bb": 1.174,
+            "loss_per_decision": 1.174
+          }
+        ],
+        "items": [
+          {
+            "id": "300000000003:0",
+            "hand": "300000000003",
+            "date": "2026-12-11 20:07:12",
+            "street": "preflop",
+            "spot": "push or fold",
+            "spot_label": "Preflop · push or fold",
+            "seat": "BTN",
+            "villain": "",
+            "cards": "KsJd",
+            "class": "KJo",
+            "board": "",
+            "pot_bb": null,
+            "to_call_bb": null,
+            "behind_bb": null,
+            "big_blind": 600.0,
+            "ante": 75.0,
+            "small_blind": 300.0,
+            "players": 5,
+            "line": [
+              {
+                "street": 0,
+                "seat": "HJ",
+                "text": "fold"
+              },
+              {
+                "street": 0,
+                "seat": "CO",
+                "text": "fold"
+              }
+            ],
+            "choices": [
+              {
+                "name": "All-in 7bb",
+                "kind": "allin"
+              },
+              {
+                "name": "Fold",
+                "kind": "fold"
+              }
+            ],
+            "table": {
+              "action": "Fold",
+              "loss_bb": 1.174,
+              "verdict": "mistake"
+            },
+            "open": null,
+            "answer": {
+              "mix": [
+                {
+                  "name": "All-in 7bb",
+                  "kind": "allin",
+                  "frequency": 1.0,
+                  "ev_bb": 1.174
+                },
+                {
+                  "name": "Fold",
+                  "kind": "fold",
+                  "frequency": 0.0,
+                  "ev_bb": 0.0
+                }
+              ],
+              "equity": null,
+              "eqr": null,
+              "pot_odds": null,
+              "units": "bb"
+            },
+            "key": "Preflop · push or fold"
+          }
+        ],
+        "drillable": 1,
+        "skipped": 0
+      },
+      "text": [
+        "1 leaks by spot; 1 hands dealt",
+        "  Preflop · push or fold               1/1 1.174 bb"
+      ]
+    },
+    {
+      "op": "practice_grade",
+      "json": {
+        "id": "300000000003:0",
+        "pick": 0,
+        "picked": "All-in 7bb",
+        "best": 0,
+        "best_name": "All-in 7bb",
+        "verdict": "best",
+        "as_theta": true,
+        "loss_bb": 0.0,
+        "ev_loss_bb": 0.0,
+        "frequency": 1.0,
+        "mix": [
+          {
+            "name": "All-in 7bb",
+            "kind": "allin",
+            "frequency": 1.0,
+            "ev_bb": 1.174,
+            "cost_bb": 0.0,
+            "best": true,
+            "picked": true
+          },
+          {
+            "name": "Fold",
+            "kind": "fold",
+            "frequency": 0.0,
+            "ev_bb": 0.0,
+            "cost_bb": 1.174,
+            "best": false,
+            "picked": false
+          }
+        ],
+        "theta_does": [
+          "All-in 7bb 100.0% of the time"
+        ],
+        "ev_bb": 1.174,
+        "equity": null,
+        "eqr": null,
+        "pot_odds": null,
+        "table": {
+          "action": "Fold",
+          "loss_bb": 1.174,
+          "verdict": "mistake"
+        },
+        "spot_label": "Preflop · push or fold",
+        "cards": "KsJd"
+      },
+      "text": [
+        "KsJd: All-in 7bb (as Theta) · Theta: All-in 7bb 100.0% of the time · EV +1.17 bb"
+      ]
+    },
+    {
+      "op": "practice_score",
+      "json": {
+        "done": 1,
+        "as_theta": 1,
+        "misses": 0,
+        "share": 1.0,
+        "loss_bb": 0.0,
+        "table_loss_bb": 1.174,
+        "miss_ids": [],
+        "by_spot": [
+          {
+            "spot": "Preflop · push or fold",
+            "done": 1,
+            "as_theta": 1
+          }
+        ]
+      },
+      "text": [
+        "1 of 1 as Theta · 0.00 bb lost · 1.17 bb at the table"
+      ]
+    },
+    {
+      "op": "practice_round",
+      "error": "by: one of spot, class, position, street, line"
+    }
+  ]
+}

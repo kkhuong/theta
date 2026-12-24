@@ -1,6 +1,6 @@
 #!/bin/bash
 # Phase 2 of the cross-platform plan (docs/ROADMAP.md): on a real x86_64 machine, is the x86-64-v3 build (AVX2, FMA,
-# BMI2) faster than the portable baseline, with the same answers? Kevin's rule: keep only what measures faster.
+# BMI2) faster than the portable baseline, with the same answers? the owner's rule: keep only what measures faster.
 #
 #   scripts/x86-ab.sh OUT_DIR [--reps 5] [--only a,b] [--skip a,b] [--skip-long] [--fast]
 #
@@ -13,7 +13,7 @@
 # 5. writes OUT_DIR/README.md with the machine, the commands and the medians (bench.sh's summary.md of each side).
 #
 # Run on a quiet machine (bench.sh waits for one: no cargo / rustc, load under 3), outside the Mac's night window
-# rules (they apply to Kevin's Mac only: set BENCH_ANYTIME=1 elsewhere). Linux and macOS (Intel) are supported;
+# rules (they apply to the owner's Mac only: set BENCH_ANYTIME=1 elsewhere). Linux and macOS (Intel) are supported;
 # Windows through Git Bash, not yet tried there (bench.sh then times with bash's `time`: wall and CPU, no memory). Needs cargo, git,
 # perl and python3 (or snake). After the run: copy OUT_DIR into theta/results/ and record the verdict in
 # docs/PLATFORMS.md ("x86_64: AVX2 and FMA"; on 2026-12-20 v3 was faster on five machines and became the default).
@@ -51,9 +51,12 @@ grep -E '^  |^same-bits' "$OUT/build.log" > "$OUT/same_bits.txt" || true
 cat "$OUT/same_bits.txt"
 echo "== timing: scripts/bench.sh ab (base = baseline, new = x86-64-v3)"
 export BENCH_ANYTIME=${BENCH_ANYTIME:-1}
-"$ROOT/scripts/bench.sh" ab "$BASE" "$V3" "$OUT" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} | tee "$OUT/ab.txt"
+# Only a changed answer (or a missing case / unstable repeat) fails the run; speed and memory changes warn (WARN-TIME,
+# WARN-MEMORY in the tables), are recorded, and leave the exit status alone.
+rc=0
+BENCH_WARN_PERF=1 "$ROOT/scripts/bench.sh" ab "$BASE" "$V3" "$OUT" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} | tee "$OUT/ab.txt" || rc=1
 echo "== exact answers: scripts/bench.sh compare (any changed fingerprint is flagged)"
-"$ROOT/scripts/bench.sh" compare "$OUT/base" "$OUT/new" | tee "$OUT/compare_exact.txt" || true
+"$ROOT/scripts/bench.sh" compare --warn-perf "$OUT/base" "$OUT/new" | tee "$OUT/compare_exact.txt" || rc=1
 cpu=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo 2>/dev/null | head -1)
 [ -n "$cpu" ] || cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown)
 {
@@ -70,3 +73,4 @@ cpu=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo 2>/dev/null | head -1)
   echo; echo "## Verdict"; echo; echo "(to write: per case faster / slower, and whether THETA_X86_LEVEL=auto becomes the default)"
 } > "$OUT/README.md"
 echo "== written $OUT/README.md"
+exit $rc

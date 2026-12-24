@@ -4,7 +4,7 @@
 
 use crate::{jdate, jtext, Event, Hand};
 use serde_json::{json, Value};
-use theta_preflop::betting::ActionKind;
+use theta_preflop::betting::{ActionKind, AnteType};
 use theta_preflop::hands::class_name;
 
 fn chips(hundredths: i64) -> f64 {
@@ -66,6 +66,16 @@ pub fn hand_json(h: &Hand, include_text: bool) -> Value {
         "small_blind": chips(small),
         "ante": chips(ante),
     });
+    // Every player posts it where nothing is said.
+    let ante_type = match h.ante_type {
+        _ if ante == 0 => None,
+        AnteType::Regular => None,
+        AnteType::BigBlindAnteFirst => Some("bb_ante_first"),
+        AnteType::BigBlindBlindFirst => Some("bb_blind_first"),
+    };
+    if let Some(kind) = ante_type {
+        nash["ante_type"] = json!(kind);
+    }
     if h.skip_sb {
         nash["skip_sb"] = json!(true);
     }
@@ -96,6 +106,15 @@ pub fn hand_json(h: &Hand, include_text: bool) -> Value {
         "push_or_fold": h.is_push_fold(false),
         "nash": nash,
     });
+    if let Some(kind) = ante_type {
+        v["ante_type"] = json!(kind);
+    }
+    if let Some(reason) = &h.unsolvable {
+        // Shown, not solved: no arguments for a solve that would have another pot.
+        v["nash"] = Value::Null;
+        v["not_solvable"] = json!(reason);
+        v["antes"] = json!(h.antes);
+    }
     if include_text {
         v["text"] = json!(h.text);
     }
@@ -122,7 +141,11 @@ pub fn summary(h: &Hand) -> String {
         h.date.map_or("-".to_string(), jdate::format),
         chips(small),
         chips(big),
-        if ante > 0 { format!("/{}", chips(ante)) } else { String::new() },
+        match (ante > 0, h.ante_type) {
+            (false, _) => String::new(),
+            (_, AnteType::Regular) => format!("/{}", chips(ante)),
+            _ => format!("/{} BB ante", chips(ante)),
+        },
         stacks.join(","),
         if h.skip_sb { "  (no SB)" } else { "" },
         hero,

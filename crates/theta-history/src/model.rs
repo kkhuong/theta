@@ -7,7 +7,7 @@
 
 use super::jtext::{card_names, hand_class, to_hundredths};
 use super::Site;
-use theta_preflop::betting::{ActionKind, HandSetup};
+use theta_preflop::betting::{ActionKind, AnteType, HandSetup};
 
 /// A player at the table (`C_mO_`).
 #[derive(Debug, Clone, PartialEq)]
@@ -100,6 +100,12 @@ pub struct Hand {
     pub tournament: Option<Tournament>,
     /// Big blind, small blind and ante in chips.
     pub blind_chips: [f64; 3],
+    /// Who posts the ante (from the posts of the hand; HRC mode: every player).
+    pub ante_type: AnteType,
+    /// The ante each seat posted, in chips; empty where the text lists none (and in HRC mode).
+    pub antes: Vec<f64>,
+    /// Why the solver cannot take the hand as it was played (its antes follow no rule the solver has).
+    pub unsolvable: Option<String>,
     /// Nobody posted a small blind.
     pub skip_sb: bool,
     /// The site moves the button so that nobody misses a blind (set by the PokerStars-style parsers).
@@ -121,6 +127,9 @@ impl Hand {
             date: None,
             tournament: None,
             blind_chips: [0.0; 3],
+            ante_type: AnteType::Regular,
+            antes: Vec::new(),
+            unsolvable: None,
             skip_sb: false,
             moving_button: false,
             seats: Vec::new(),
@@ -151,11 +160,12 @@ impl Hand {
     }
 
     /// The hand as a solver setup (`C_mN_.m1863_a`): stacks in action order,
-    /// blinds, ante, dead small blind, moving button. Regular antes and no
-    /// straddle, always; bounties are separate ([`Hand::bounties`]).
+    /// blinds, ante and who posts it, dead small blind, moving button. No
+    /// straddle, ever; bounties are separate ([`Hand::bounties`]).
     pub fn setup(&self) -> HandSetup {
         let [big, small, ante] = self.blinds();
         let mut setup = HandSetup::new(self.stacks(), big, small, ante).with_compat(theta_preflop::compat::mode());
+        setup.ante_type = self.ante_type;
         setup.skip_sb = self.skip_sb;
         setup.moving_button = self.moving_button;
         setup

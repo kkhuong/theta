@@ -19,10 +19,12 @@ fn auto_shape_stays_within_the_typed_limit() {
     assert_eq!((g.shape, g.auto_shape), (estimate, true));
 
     compat::set(Compat::Fixed);
-    let g = Generator::new(&active, &GeneratorSettings { average: Some(1000.0), players: Some(10), compat: theta_preflop::compat::mode(), ..Default::default() }).unwrap();
+    // Outside HRC mode the field's chips (average x players) must exceed the active table's (100,001 chips): 200
+    // players at 1,000 each. The shape estimate depends on the average only.
+    let g = Generator::new(&active, &GeneratorSettings { average: Some(1000.0), players: Some(200), compat: theta_preflop::compat::mode(), ..Default::default() }).unwrap();
     assert_eq!((g.shape, g.auto_shape), (2.0, true));
     let stacks = g.stacks(&active, &mut || 0.0).unwrap();
-    let typed = Generator::new(&active, &GeneratorSettings { average: Some(1000.0), players: Some(10), shape: Some(2.0), compat: theta_preflop::compat::mode(), ..Default::default() }).unwrap();
+    let typed = Generator::new(&active, &GeneratorSettings { average: Some(1000.0), players: Some(200), shape: Some(2.0), compat: theta_preflop::compat::mode(), ..Default::default() }).unwrap();
     assert_eq!(stacks, typed.stacks(&active, &mut || 0.0).unwrap());
     // An estimate below the limit is kept as it is.
     let table = [150_000, 90_000, 60_000];

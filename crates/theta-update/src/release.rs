@@ -35,6 +35,10 @@ pub struct Ship<'a> {
     pub fetch: &'a (dyn Fn(&str) -> Result<Fetched, String> + 'a),
     /// Told each step.
     pub step: &'a mut dyn FnMut(&str),
+    /// The private release signing key, 64 hex digits ([`crate::code::signing_key_from_env`]).
+    pub signing_key: &'a str,
+    /// The public key copies check releases with ([`crate::code::PUBLIC_KEY`]).
+    pub public_key: &'a str,
 }
 
 /// `~/.theta-release`, or `THETA_RELEASE_DIR`.
@@ -61,11 +65,11 @@ fn shown(root: &Path, program: &str, args: &[&str]) -> Result<(), String> {
     }
 }
 
-/// The version that is published now: 0 when there is none, or when the file is not this key's.
-fn published_version(config: &Config, fetch: &dyn Fn(&str) -> Result<Fetched, String>) -> Result<u64, String> {
+/// The version that is published now: 0 when there is none, or when the file is not signed with this key.
+fn published_version(config: &Config, public_key: &str, fetch: &dyn Fn(&str) -> Result<Fetched, String>) -> Result<u64, String> {
     match fetch(&config.version_url)? {
         Fetched::Missing => Ok(0),
-        Fetched::Text(text) => Ok(open(&text, &config.version_key).map_or(0, |release| release.version)),
+        Fetched::Text(text) => Ok(open(&text, public_key).map_or(0, |release| release.version)),
     }
 }
 
@@ -82,7 +86,11 @@ fn monorepo_prefix(root: &Path, top: &Path) -> Option<String> {
 
 /// Ships a release from `root`; returns what was published.
 pub fn ship(ship: Ship) -> Result<Release, String> {
-    let Ship { root, message, checks, release_dir, fetch, step } = ship;
+    let Ship { root, message, checks, release_dir, fetch, step, signing_key, public_key } = ship;
+    // The key is checked before anything is committed or pushed: a release that cannot be signed stops here.
+    if !crate::code::public_key_of(signing_key)?.eq_ignore_ascii_case(public_key.trim()) {
+        return Err("The signing key is not the key the program checks releases with: nothing was committed.".to_string());
+    }
     let message = message.trim();
     if message.is_empty() {
         return Err("Give the commit message on standard input: scripts/ship.sh < message.txt".to_string());
@@ -138,7 +146,7 @@ pub fn ship(ship: Ship) -> Result<Release, String> {
     // Higher than everything a copy can have seen: this copy's number (the hook raises it with
     // commits on main, merges leave it), the last commit's, and the published one.
     let committed = git(root, &["show", "HEAD:./version.txt"]).ok().and_then(|text| parse_version(&text)).unwrap_or(0);
-    let published = published_version(&config, fetch).map_err(|e| format!("{e} The published version must be known before a release: nothing was committed."))?;
+    let published = published_version(&config, public_key, fetch).map_err(|e| format!("{e} The published version must be known before a release: nothing was committed."))?;
     let version = local_version(root).unwrap_or(0).max(committed).max(published) + 1;
     std::fs::write(root.join("version.txt"), format!("{version}\n")).map_err(|e| format!("version.txt: {e}"))?;
     // This folder only (in the monorepo, the other projects aren't the program's).
@@ -178,11 +186,11 @@ pub fn ship(ship: Ship) -> Result<Release, String> {
     }
 
     step("Publish the version");
-    publish(root, &config, release_dir, version, &title)
+    publish(root, &config, release_dir, version, &title, signing_key)
 }
 
 /// Publishes `version` of the copy at `root` (it must be pushed already).
-pub fn publish(root: &Path, config: &Config, release_dir: &Path, version: u64, title: &str) -> Result<Release, String> {
+pub fn publish(root: &Path, config: &Config, release_dir: &Path, version: u64, title: &str, signing_key: &str) -> Result<Release, String> {
     // Never a version the program's repository does not have.
     let branch = git(root, &["rev-parse", "--abbrev-ref", "HEAD"])?;
     let pushed = git(root, &["show", &format!("refs/remotes/origin/{branch}:./version.txt")]).ok().and_then(|text| parse_version(&text));
@@ -197,7 +205,16 @@ pub fn publish(root: &Path, config: &Config, release_dir: &Path, version: u64, t
         repo_url: &config.version_repo,
         repo_dir: &release_dir.join("software-version"),
         file: config.file_name(),
-        sealed: &seal(&release, &config.version_key)?,
+        sealed: &seal(&release, signing_key)?,
     })?;
+    // TRANSITION ONLY (remove after 2027-03-31): the old sealed file, for installs from before signatures.
+    if let Some(legacy) = &config.legacy {
+        publish_version(&Publish {
+            repo_url: &config.version_repo,
+            repo_dir: &release_dir.join("software-version"),
+            file: &legacy.file,
+            sealed: &crate::legacy::seal_legacy(&release, &legacy.key)?,
+        })?;
+    }
     Ok(release)
 }

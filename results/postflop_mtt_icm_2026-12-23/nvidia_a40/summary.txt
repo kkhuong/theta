@@ -1,0 +1,6 @@
+payoffs cuda: exit 0, test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 254 filtered out; finished in 7.11s
+reduced cuda: exit 0, test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 254 filtered out; finished in 3.55s
+flop_solve cuda: exit 0, test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 254 filtered out; finished in 83.75s
+payoffs wgpu: exit 0, test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 254 filtered out; finished in 6.65s
+reduced wgpu: exit 0, test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 254 filtered out; finished in 4.46s
+flop_solve wgpu: exit 0, test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 254 filtered out; finished in 98.07s

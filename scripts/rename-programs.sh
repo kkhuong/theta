@@ -1,5 +1,5 @@
 #!/bin/bash
-# Program names in one place (Kevin 2026-12-17): programs.toml holds the prefix ("theta") and each program's
+# Program names in one place (the owner 2026-12-17): programs.toml holds the prefix ("theta") and each program's
 # suffix; this script makes the repository agree with it.
 #
 #   scripts/rename-programs.sh [--no-goldens] [--from KEY=OLDNAME]...   rewrite every literal name

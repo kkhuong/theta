@@ -1,0 +1,11 @@
+[package]
+name = "theta-ledger"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+description = "the shared spot ledger: leases on spot numbers for leaf-net training-data workers (one append-only log, file locks), reconcile of output files"
+
+# std and serde only: the data generators (theta-api examples) and pods use it without pulling in the engines.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }

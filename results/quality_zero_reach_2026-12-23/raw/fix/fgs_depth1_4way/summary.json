@@ -1,0 +1,32 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "fgs_depth1_4way": {
+      "name": "fgs_depth1_4way",
+      "group": "preflop",
+      "op": "nash",
+      "exploitability": 0.0009552164203583402,
+      "exploitability_unit": "chips (largest player's gain)",
+      "target": null,
+      "iterations": 100.0,
+      "solve_s": 1.369422417,
+      "fingerprint": {
+        "/ev/0": 32.09735868004274,
+        "/ev/1": 29.41252719173473,
+        "/ev/2": 22.967421145615862,
+        "/ev/3": 15.52269298260667,
+        "/nodes/0/actions/*/frequency#0": 0.4046400709480312,
+        "/nodes/0/actions/*/frequency#1": 0.5953599290519688
+      },
+      "peak_rss_bytes": 305610752.0,
+      "time_spread": null,
+      "solve_s_all": [
+        1.369422417
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

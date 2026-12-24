@@ -29,7 +29,7 @@ export async function openAbout() {
     ['Updates', u ? updateSentence(u) : 'unknown'],
     ['Compatibility', s?.compat === 'hrc' ? 'HRC mode: HRC\'s own bugs are reproduced (theta-website http --compat hrc)' : s?.compat === 'fixed' ? 'fixed: HRC\'s known bugs are fixed (the default)' : 'unknown'],
     ['Server', `${location.host}${s?.pid ? `, process ${s.pid}` : ''}${s?.cores ? `, ${s.cores} cores` : ''}${s?.started ? `, up ${since(s.started)}` : ''}`],
-    ['Memory', s?.memory ? `${gb(s.memory.process)} used by theta-website · ${gb(s.memory.available)} free of ${gb(s.memory.total)}` : '–'],
+    ['Memory', s?.memory ? `${gb(s.memory.process)} used by theta-website, ${gb(s.memory.available)} free of ${gb(s.memory.total)}` : '–'],
     ['Live solves', s?.live ? `${s.live.count} of at most ${s.live.max_sessions} (${gb(s.live.bytes)} of ${gb(s.live.max_bytes)}); each kept ${Math.round((s.live.idle_seconds || 0) / 60)} min after its last use, a full tree written every ${Math.round((s.live.autosave_seconds || 0) / 60)} min` : '–'],
     ['Operations', count != null ? `${count} (the same over HTTP, MCP and theta call)` : '–'],
     ['theta folder', info?.workspace || '–'],

@@ -76,11 +76,11 @@
             "size": "0.00GB"
           },
           "own": {
-            "bytes": 30608,
-            "size": "29.9 KB",
+            "bytes": 30752,
+            "size": "30.0 KB",
             "streets": {
               "preflop": {
-                "bytes": 28624,
+                "bytes": 28688,
                 "size": "28.0 KB"
               },
               "flop": {
@@ -97,8 +97,8 @@
               }
             },
             "ends": {
-              "bytes": 1984,
-              "size": "1.94 KB"
+              "bytes": 2064,
+              "size": "2.02 KB"
             },
             "path_bytes": 336,
             "measured": false
@@ -120,12 +120,12 @@
             ]
           },
           "total": {
-            "bytes": 576896,
-            "size": "563 KB"
+            "bytes": 577040,
+            "size": "564 KB"
           }
         },
         "estimate": {
-          "memory_bytes": 576896,
+          "memory_bytes": 577040,
           "ram_bytes": "<masked>",
           "memory_limit": 4294967296,
           "fits_in_memory": true,
@@ -138,13 +138,13 @@
         }
       },
       "text": [
-        "Memory this program needs: 563 KB (29.9 KB tree + 533 KB lookup tables)",
-        "Tree: 29.9 KB, 4 decisions, 5 end nodes",
+        "Memory this program needs: 564 KB (30.0 KB tree + 533 KB lookup tables)",
+        "Tree: 30.0 KB, 4 decisions, 5 end nodes",
         "\tPreflop: 28.0 KB, 4 decisions",
         "\tFlop: 0 B, 0 decisions",
         "\tTurn: 0 B, 0 decisions",
         "\tRiver: 0 B, 0 decisions",
-        "\tEnd nodes: 1.94 KB",
+        "\tEnd nodes: 2.02 KB",
         "Lookup tables (shared by all runs of a process): 533 KB",
         "\thand evaluator: 512 KB",
         "\thand combinations: 21.5 KB",

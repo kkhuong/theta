@@ -8,7 +8,9 @@
 # train's CI fails while a docs train lands: merged again on the new main, bisected, left unmerged, nothing pending;
 # 4. a parked train killed: its branch back in the queue, local main clean; 5. a failed local gate bisected without
 # CI, the rest of the round gated whole once; 6. a mixed train pushes its docs-only branch first; 7. a branch that
-# conflicts only with an earlier branch of its train is deferred to the next one, its waiter waiting.
+# conflicts only with an earlier branch of its train is deferred to the next one, its waiter waiting; 8. a refusal by
+# scripts/pre-ci.sh of the train result: nothing pushed, local main restored to where the run started; 9. the unsafe
+# heavy checks' cache: a pass, a skip on unchanged content, a rerun after a one-byte change.
 # Exit 0 when every check passes. The scratch repository is left in $TMPDIR for reading.
 set -u
 I=${1:-$(cd "$(dirname "$0")" && pwd)/integrate.sh}
@@ -34,19 +36,19 @@ mk() { # BRANCH FILE LINE
   git branch -q "$1" main; git checkout -q "$1"; mkdir -p "$(dirname "$2")"; echo "$3" >> "$2"; git add "$2"
   git commit -qm "theta: $1"; git checkout -q main
 }
-wait_parked() { for i in $(seq 1 60); do [ -f "$S/code/.integrate_parked" ] && return 0; sleep 0.5; done; echo "never parked"; return 1; }
+wait_parked() { for i in $(seq 1 240); do [ -f "$S/code/.integrate_parked" ] && return 0; sleep 0.5; done; echo "never parked"; return 1; }
 fail=0
 check() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; fail=1; fi; }
 
 echo "== scenario 1: full train parked + docs train touching other files: both land, docs first"
 mk full1 theta/crates/x/src/lib.rs 'fn b(){}'
 mk docs1 theta/docs/a.md two
-( bash "$I" --queue full1 > "$S/full1.out" 2>&1; echo "rc=$?" >> "$S/full1.out" ) &
+( FAKE_CI_SECS=30 bash "$I" --queue full1 > "$S/full1.out" 2>&1; echo "rc=$?" >> "$S/full1.out" ) &
 wait_parked
 t0=$SECONDS
-( bash "$I" --queue docs1 > "$S/docs1.out" 2>&1; echo "rc=$?" >> "$S/docs1.out" ) ; t_docs=$((SECONDS - t0))
+( bash "$I" --queue docs1 > "$S/docs1.out" 2>&1; echo "rc=$?" >> "$S/docs1.out" ) ; t_docs=$((SECONDS - t0)); full1_finished=$(grep -c "^rc=" "$S/full1.out")
 wait
-check "docs1 merged while full1 was parked (${t_docs} s, CI 15 s)" "grep -qE 'docs1 +merged, pushed' $S/docs1.out && [ $t_docs -lt 12 ]"
+check "docs1 merged while full1 was parked (${t_docs} s, CI 30 s)" "grep -qE 'docs1 +merged, pushed' $S/docs1.out && [ $full1_finished = 0 ] && [ $t_docs -lt 25 ]"
 check "full1 merged and pushed" "grep -q 'rc=0' $S/full1.out && git -C $S/code merge-base --is-ancestor full1 origin/main"
 check "full1 resumed with main merged in, not re-gated" "grep -q 'merged into the tested train without re-gating' $S/full1.out && [ \$(grep -c '^   PASS  public CI' $S/full1.out) = 1 ]"
 check "docs1's merge is on origin/main before full1's push" "git -C $S/code log --format=%s origin/main | grep -q 'theta: merge main into the train'"
@@ -83,7 +85,7 @@ mk full4 theta/crates/x/src/lib.rs 'fn e(){}'
 FAKE_CI_SECS=60 bash "$I" --train full4 --push > "$S/full4.out" 2>&1 &
 p4=$!
 wait_parked; kill $p4; wait $p4 2>/dev/null
-sleep 1
+for i in $(seq 1 60); do [ -f "$S/code/.integrate_parked" ] || break; sleep 0.5; done
 check "full4 requeued, parked file gone, local main at origin/main" "grep -q '^full4' $S/code/.integrate_queue && [ ! -e $S/code/.integrate_parked ] && [ \$(git -C $S/code rev-parse HEAD) = \$(git -C $S/code rev-parse origin/main) ] && [ ! -e $S/code/.integrate_pending ]"
 
 echo "== scenario 5: four code branches, the third fails a local gate: bisected without CI, the rest gated whole once"
@@ -108,6 +110,30 @@ bash "$I" --queue c7a c7b > "$S/c7.out" 2>&1; echo "rc=$?" >> "$S/c7.out"
 check "c7b deferred (not dropped) in the first train, naming c7a" "grep -q 'deferred: c7b conflicts with c7a in this batch' $S/c7.out"
 check "c7a merged; c7b's outcome came from the next train (conflict with main now)" "git -C $S/code merge-base --is-ancestor c7a origin/main && grep -qE 'c7b +conflict' $S/c7.out"
 check "c7b's first conflict was not recorded as an outcome" "[ \$(awk -F'\\t' '\$2 == \"c7b\"' $S/code/.integrate_done | wc -l) = 1 ]"
+
+echo "== scenario 8: scripts/pre-ci.sh refuses the train result: nothing pushed, local main back where it was"
+mk c8 theta/crates/x/src/c8.rs 'fn c8(){}'
+printf '#!/bin/bash\necho "FAIL  arch (stub)"; exit 1\n' > "$S/prefail.sh"; chmod +x "$S/prefail.sh"
+git -C $S/code fetch -q origin; sleep 3; git -C $S/code fetch -q origin   # scenario 7's waiter may still be pushing
+before=$(git -C $S/code rev-parse HEAD); obefore=$(git -C $S/code rev-parse origin/main)
+INTEGRATE_PRE_CI_CMD="$S/prefail.sh" bash "$I" --train c8 --push > "$S/c8.out" 2>&1; echo "rc=$?" >> "$S/c8.out"
+check "refused (exit 1, pre-ci named)" "grep -q 'pre-ci refused the push' $S/c8.out || grep -q 'pre-ci.sh refused' $S/c8.out; grep -q 'rc=1' $S/c8.out"
+check "local main unchanged" "[ \"\$(git -C $S/code rev-parse HEAD)\" = $before ]"
+check "origin/main unchanged" "[ \"\$(git -C $S/code rev-parse origin/main)\" = $obefore ]"
+check "c8 recorded as not merged, no pending file" "grep -q 'refused by pre-ci' $S/c8.out && [ ! -f $S/code/.integrate_pending ]"
+
+echo "== scenario 9: the unsafe heavy checks run once per content: a pass, a cached skip, a rerun after a one-byte change"
+git checkout -q main; git reset -q --hard origin/main
+echo 'pub fn u(p: *const u8) -> u8 { unsafe { *p } }' > theta/crates/x/src/u.rs
+git add theta/crates/x/src/u.rs; git commit -qm "theta: an unsafe module"; git push -q origin main
+rm -f "$S/code/.theta-unsafe-cache"
+bash "$I" --gates-only --tier full-local --skip-check > "$S/u1.out" 2>&1; echo "rc=$?" >> "$S/u1.out"
+check "first run: the checks ran, passed and were recorded" "grep -q 'rc=0' $S/u1.out && grep -q 'PASS  unsafe_heavy_run (fake)' $S/u1.out && [ \$(wc -l < $S/code/.theta-unsafe-cache) = 1 ]"
+bash "$I" --gates-only --tier full-local --skip-check > "$S/u2.out" 2>&1; echo "rc=$?" >> "$S/u2.out"
+echo '// one byte' >> theta/crates/x/src/u.rs; git commit -qam "theta: change the unsafe module"; git push -q origin main
+bash "$I" --gates-only --tier full-local --skip-check > "$S/u3.out" 2>&1; echo "rc=$?" >> "$S/u3.out"
+check "unchanged content: cached pass, the checks not run" "grep -q 'rc=0' $S/u2.out && grep -q 'unsafe heavy: cached pass for' $S/u2.out && ! grep -q 'unsafe_heavy_run' $S/u2.out"
+check "one byte changed: the checks ran again, a second hash recorded" "grep -q 'rc=0' $S/u3.out && grep -q 'PASS  unsafe_heavy_run (fake)' $S/u3.out && [ \$(sort -u $S/code/.theta-unsafe-cache | wc -l) = 2 ]"
 
 echo "logs: $S"
 exit $fail

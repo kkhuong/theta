@@ -2,7 +2,7 @@
 //! fitting and locking are theta-study's (`crate::models::postflop`, refactor phase 4); here the spot's
 //! session, the solve after it and the model's entry in `postflop_locks`.
 
-use super::{get, results_json, run_solver};
+use super::{get, results_json, run_solver, spot_results, Spot};
 use crate::models::resolve;
 use crate::Output;
 use serde_json::{json, Value};
@@ -96,12 +96,58 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let locked = info["decisions"].as_u64().unwrap_or(0);
     let free = info["free"].as_u64().unwrap_or(0);
     models().insert(handle.clone(), info.clone(), 0);
-    let run = if max_iterations > 0 { run_solver(&mut spot, accuracy, max_iterations, check_every, Some(&handle))? } else { Value::Null };
+    let run = if max_iterations > 0 { solve_against(&mut spot, p, accuracy, max_iterations, check_every, &handle)? } else { Value::Null };
     let text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked, free,
                        if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
     Ok(Output { json: json!({"handle": handle, "model": info, "run": run, "results": results_json(&spot)}), text })
 }
 
+
+/// The other player's answer to the model on `p`. Where the model (with the user's nodelocks) fixes every decision of
+/// `p`, it is the exact best response, written in one walk (theta-postflop `Game::install_best_response`): no
+/// iterations, and the hero's EV is the best-response value. Before (results/model_lock_br_2026-12-22), the spot was
+/// solved again from the equilibrium's regrets and stopped at `accuracy`, the hero up to twice that below his best
+/// response. Elsewhere (a decision the model leaves free, a trusted read) it is solved again, the other player's
+/// regrets from nothing (GTOpen's cold-hero restart, `Game::restart_cold_hero`): from the equilibrium's regrets he
+/// needed 1.5-3x the iterations and stopped with his EV further from his answer (results/cold_hero_2026-12-22).
+fn solve_against(spot: &mut Spot, p: usize, accuracy: f64, max_iterations: u64, check_every: Option<u64>, handle: &str) -> Result<Value, String> {
+    let started = std::time::Instant::now();
+    match spot.engine.with_game(|g| g.install_best_response(1 - p))? {
+        Ok(()) => {
+            spot.results = spot_results(spot)?;
+            let pct = spot.results.exploitability / spot.scale * 100.0;
+            Ok(json!({"iterations": 0, "total_iterations": spot.iterations, "elapsed_ms": started.elapsed().as_millis() as u64,
+                      "target_exploitability_pct": accuracy, "converged": spot.results.exploitability <= accuracy.max(0.0) / 100.0 * spot.scale,
+                      "exploitability_pct": pct, "cancelled": false, "device": "cpu", "exact_best_response": true}))
+        }
+        Err(why) => {
+            spot.engine.with_game(|g| g.restart_cold_hero(1 - p))??;
+            let mut run = run_solver(spot, accuracy, max_iterations, check_every, Some(handle))?;
+            run["cold_restart"] = json!(true);
+            if let Some(w) = cold_restart_warning(&run, 1 - p) {
+                run["cold_restart_warning"] = json!(w);
+            }
+            run["exact_best_response"] = json!(false);
+            run["exact_best_response_refused"] = json!(why);
+            Ok(run)
+        }
+    }
+}
+
+/// A re-solve after the cold restart that stopped before its accuracy (cancelled, or out of iterations): the hero's
+/// strategy is then that short re-solve from nothing, not the equilibrium he had nor his answer to the model yet; said
+/// so in the run (`cold_restart_warning`) rather than shown as an answer.
+pub(super) fn cold_restart_warning(run: &Value, hero: usize) -> Option<String> {
+    let finished = run["converged"].as_bool().unwrap_or(false) && !run["cancelled"].as_bool().unwrap_or(false);
+    let who = if hero == 0 { "OOP" } else { "IP" };
+    (!finished).then(|| {
+        format!(
+            "stopped after {} iterations of a re-solve that restarted {who}'s regrets from nothing ({}): {who}'s strategy is that partial re-solve, not his answer to the model yet; postflop_resolve goes on from here",
+            run["iterations"].as_u64().unwrap_or(0),
+            if run["cancelled"].as_bool().unwrap_or(false) { "cancelled" } else { "before the accuracy" }
+        )
+    })
+}
 
 /// For the reports' `villain_model` ({model, player, aggressor, trust, dir}): the model on the
 /// flop's solved spot, solved again, and at trust below 1 trust the read for the other player.
@@ -127,4 +173,35 @@ pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -
         out["trust"] = tr["points"].get(0).cloned().unwrap_or(Value::Null);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The play as model of a river spot by a model without raise numbers (decisions facing a raise stay free): the
+    /// re-solve restarts the hero cold; stopped short (2 iterations, as a cancel leaves it) the run says the hero's
+    /// strategy is a partial re-solve; solved to the accuracy it says nothing.
+    #[test]
+    fn a_short_cold_restart_is_reported() {
+        let solve = |handle: &str| {
+            crate::spots::solve(&json!({"handle": handle, "board": "Ks9d5c2h2d", "pot": 20, "stack": 40,
+                "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9,98", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9,87s",
+                "bets": {"river": {"bet": "50,100", "raise": "100"}}, "cap": 2, "accuracy": 0.2, "max_iterations": 400}))
+            .unwrap();
+        };
+        let model = json!({"postflop": {"any": {"stab": 0.9, "cbet": 0.9, "lead": 0.9, "fold_to_bet": 0.2, "raise_vs_bet": 0.0, "bet_size_pct": 100}}});
+        for (handle, max, short) in [("t-cold-short", 2, true), ("t-cold-full", 2000, false)] {
+            solve(handle);
+            let out = run(&json!({"handle": handle, "model": model, "player": "ip", "max_iterations": max, "accuracy": 0.2})).unwrap().json;
+            let r = &out["run"];
+            assert_eq!(r["exact_best_response"], json!(false), "{handle}: the model leaves decisions free");
+            assert_eq!(r["cold_restart"], json!(true), "{handle}");
+            assert_eq!(r.get("cold_restart_warning").is_some(), short, "{handle}: {r}");
+            crate::spots::close(&json!({"handle": handle})).unwrap();
+        }
+        let cancelled = json!({"converged": false, "cancelled": true, "iterations": 7});
+        assert!(cold_restart_warning(&cancelled, 0).unwrap().contains("cancelled"));
+        assert!(cold_restart_warning(&json!({"converged": true, "cancelled": false}), 0).is_none());
+    }
 }

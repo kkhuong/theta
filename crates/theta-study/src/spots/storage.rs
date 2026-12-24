@@ -1,5 +1,5 @@
 //! `postflop_solve`'s `storage`: how theta's kernel keeps a solve's numbers, and "auto" (the default), which picks
-//! the first storage whose estimate fits the memory limit: f32, else 16-bit, else compact (Kevin 2026-12-18). Every
+//! the first storage whose estimate fits the memory limit: f32, else 16-bit, else compact (the owner 2026-12-18). Every
 //! tree that fits in f32 is solved in f32 exactly as before; a tree that did not fit, and was refused, is now solved
 //! in a smaller storage.
 //!
@@ -86,7 +86,7 @@ pub fn choose(asked: Option<Storage>, o: Options, limit_mb: f64) -> (Storage, u6
 /// The compact storage's memory levers (theta-postflop `tree::CompactLevers`, results/compact_river_2026-12-19): river
 /// rows without the hands the turn and river cards block (`trim`) and one river subtree shape per river deal
 /// (`share`). They save 7-18 % of a flop's memory but cost time per iteration, so they are for fitting, not a default
-/// (Kevin 2026-12-19: theta is never slower than it was): off when the compact tree fits the limit without them, else
+/// (the owner 2026-12-19: theta is never slower than it was): off when the compact tree fits the limit without them, else
 /// the first of `LEVER_ORDER` (cheapest in time first) that fits, else both (the smallest; the caller refuses it).
 /// `forced` (THETA_COMPACT_LEVERS) is kept. `bytes`: the estimate under each set, in `CompactLevers::ALL`'s order.
 /// Returns the levers, their estimated bytes and the reason.

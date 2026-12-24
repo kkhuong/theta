@@ -1,7 +1,7 @@
 //! Bovada, Ignition and Bodog tournaments (`C_na`). Players are anonymous and
 //! named by position; the hero is the one marked "[ME]" and is renamed "Hero".
 
-use super::{actor, action, empty_seats, index_of, put, street_from_zero, substring, Parser, State};
+use super::{actor, action, all_in_calls_that_raise, empty_seats, find, index_of, put, street_from_zero, substring, Parser, State};
 use theta_preflop::betting::ActionKind;
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
@@ -13,6 +13,8 @@ pub(crate) struct Bovada {
     head: Pattern,
     buy_in: Pattern,
     blind: Pattern,
+    /// Blind posts with their amounts, read in fixed mode only.
+    post: Pattern,
     ante: Pattern,
     seat: Pattern,
     action: Pattern,
@@ -30,6 +32,7 @@ impl Bovada {
             ),
             buy_in: Pattern::new(r"^Table Info:.*, Buyin:([^,]+),", MULTILINE),
             blind: Pattern::new(r"^([^:]+?) : (Big [Bb]lind|Small [Bb]lind)", MULTILINE),
+            post: Pattern::new(r"^([^:]+?) : (?:Big|Small) [Bb]lind ([\d,]+)", MULTILINE),
             ante: Pattern::new(r"^([^:]+?) : (Ante chip) ([\d,]+)\s", MULTILINE),
             seat: Pattern::new(r"Seat (\d+): ([^:]+?) \(([\d\,]+) in chips\)", 0),
             action: Pattern::new(
@@ -154,6 +157,15 @@ impl Parser for Bovada {
                 hand.seats[hero].cards = cards(m.group(2))?;
             }
         }
+        // "All-in 8720" opening the pot is a raise, not a call (fixed mode).
+        let mut posts = Vec::new();
+        let mut m = self.post.matcher(text);
+        while m.find() {
+            if let Ok(p) = find(&hand.seats, m.group(1).unwrap_or("")) {
+                posts.push((p, (decimal(m.group(2))? * 100.0).round() as i64));
+            }
+        }
+        all_in_calls_that_raise(&mut hand, &posts);
         Ok(hand)
     }
 }

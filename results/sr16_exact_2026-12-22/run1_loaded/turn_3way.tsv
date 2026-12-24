@@ -1,0 +1,16 @@
+turn	f32	50	3.32926	114.97
+turn	f32	100	1.42055	191.89
+turn	f32	200	1.27878	343.00
+turn	f32	400	1.27644	671.36
+turn	nearest	50	3.06435	102.38
+turn	nearest	100	1.38715	178.17
+turn	nearest	200	1.23996	368.18
+turn	nearest	400	0.61986	748.20
+turn	stochastic	50	3.06565	105.93
+turn	stochastic	100	1.37564	223.98
+turn	stochastic	200	1.21486	414.95
+turn	stochastic	400	0.57893	1011.21
+turn	exact	50	3.06568	154.26
+turn	exact	100	1.37567	268.99
+turn	exact	200	1.21490	459.95
+turn	exact	400	0.57894	733.99

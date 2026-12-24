@@ -1,4 +1,4 @@
-//! Fast packs (Kevin's spec, 2026-12-17; [`crate::mode`]): a list of spots solved ahead of time, overnight, in
+//! Fast packs (the owner's spec, 2026-12-17; [`crate::mode`]): a list of spots solved ahead of time, overnight, in
 //! Default mode (the exact solve) into the solve cache, so that during a tournament break the same questions are
 //! answered at once, also when asked in Fast mode (a Fast question is answered by the Default answer the cache
 //! has, theta-api's `mode`).

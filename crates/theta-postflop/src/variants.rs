@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use rayon::prelude::*;
 
 use super::super::{Discount, Game, Rake, Tables};
-use super::{chance_sum, deal, fold_terminal, iso_reps, regret_match_into, showdown_terminal, Buf, Pay, PayKind};
+use super::{chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, showdown_terminal, Buf, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, SolveReport, Step};
 use crate::tree::Node;
 
@@ -278,6 +278,8 @@ fn kids(aux: Option<&mut Aux>, k: usize) -> Vec<Option<&mut Aux>> {
 
 /// `walk_k` for one subtree in the last-iterate mode of `k` at iteration `t`, without pruning or predictions (the GPU
 /// split's CPU units: `solver::UnitWalker`).
+// Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
+#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>, out: &mut [f32]) {
     let ctx = Ctx { step: k.opts.variant.step(t), prune: None, k };
@@ -297,9 +299,32 @@ fn walk_k(
     out: &mut [f32],
 ) {
     let own = matches!(node, Node::Action(a) if a.player == trav);
-    if !own && reach_o.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+    if !own && no_reach(reach_o) {
+        // Worth 0; our decisions below still learn while we reach them (`fast::zero_opponent`,
+        // results/b200_stall_2026-12-23).
         out.fill(0.0);
-        return;
+        if no_reach(reach_t) {
+            return;
+        }
+        match node {
+            Node::Fold { .. } | Node::Showdown { .. } => return,
+            Node::Chance(_) => {}
+            Node::Action(a) => {
+                let nt = out.len();
+                let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
+                let ax = kids(aux, a.children.len());
+                let one = |(child, mut x): (&mut Node, Option<&mut Aux>)| {
+                    let mut row = Buf::new(nt);
+                    walk_k(g, child, x.as_deref_mut(), trav, reach_t, reach_o, ctx, pay, &mut row);
+                };
+                if par {
+                    a.children.par_iter_mut().zip(ax.into_par_iter()).for_each(one);
+                } else {
+                    a.children.iter_mut().zip(ax).for_each(one);
+                }
+                return;
+            }
+        }
     }
     match node {
         Node::Fold { folder, pot, invested, .. } => {
@@ -329,7 +354,7 @@ fn walk_k(
                     return;
                 }
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                if child.first_player() != Some(trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+                if child.first_player() != Some(trav) && no_reach(&ro) && no_reach(&rt) {
                     row.fill(0.0);
                 } else {
                     child.with(|child| walk_k(g, child, a.as_deref_mut(), trav, &rt, &ro, ctx, pay.deal(c), row));

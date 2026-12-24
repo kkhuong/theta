@@ -101,7 +101,7 @@ fn the_update_endpoints() {
     let build_fails: Arc<Mutex<Option<String>>> = Arc::default();
     let fetch_fails: Arc<Mutex<Option<String>>> = Arc::default();
     let make_updater = |manual: bool| {
-    let mut updater = Updater::new(&install, "https://example.test/pie-rs-version.txt", KEY);
+    let mut updater = Updater::new(&install, "https://example.test/pie-rs-version.txt", theta_update::code::public_key_of(KEY).unwrap());
     updater.manual = manual;
     updater.built = Some(1);
     updater.fetch = Box::new({

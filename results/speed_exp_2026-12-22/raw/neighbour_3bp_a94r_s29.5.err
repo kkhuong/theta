@@ -1,0 +1,9 @@
+gate: waiting (all slots busy) 19:15:32
+gate: waiting (memory-guard hold) 19:18:35
+gate: waiting (all slots busy) 19:24:21
+gate: waiting (disk 29 GB free, need 30) 19:38:19
+gate: waiting (disk 28 GB free, need 30) 19:38:34
+gate: waiting (disk 27 GB free, need 30) 19:38:49
+gate: waiting (memory-guard hold) 19:39:04
+gate: waiting (disk 27 GB free, need 30) 19:47:50
+gate: waiting (memory-guard hold) 19:48:05

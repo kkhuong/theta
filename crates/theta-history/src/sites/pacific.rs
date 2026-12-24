@@ -1,6 +1,6 @@
 //! 888poker (Pacific) tournaments (`C_mY_`).
 
-use super::{actor, action_at, empty_seats, find, index_of, order, put, substring, Parser, State};
+use super::{actor, action_at, empty_seats, find, index_of, order, put, raises_to_totals, substring, Parser, State};
 use theta_preflop::betting::ActionKind;
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
@@ -98,6 +98,15 @@ impl Parser for Pacific {
             m.region(m.end(3), text.len());
         }
         hand.seats = order(&seats, big_blind, button as i64)?;
+        // The blinds each player posted, for the street totals of the raises (fixed mode).
+        let mut posts = Vec::new();
+        let mut m = self.blind.matcher(text);
+        while m.find() {
+            if let Some(p) = hand.seats.iter().position(|s| Some(s.name.as_str()) == m.group(1)) {
+                posts.push((p, (amount(m.group(3))? * 100.0).round() as i64));
+            }
+            m.region(m.end(3), text.len());
+        }
 
         let begin = index_of(text, "** Dealing down cards **").max(0);
         let end = index_of(text, "** Summary **");
@@ -139,6 +148,8 @@ impl Parser for Pacific {
                 hand.seats[player].cards = cards(Some(&both))?;
             }
         }
+        // "raises [600]" is what the player adds.
+        raises_to_totals(&mut hand, &posts);
         Ok(hand)
     }
 }

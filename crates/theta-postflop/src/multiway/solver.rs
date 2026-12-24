@@ -6,7 +6,7 @@
 
 use crate::cards::Card;
 use crate::multiway::payoff::PayoffModel;
-use crate::multiway::showdown::{combo_cards_table, Kind, Terminal};
+use crate::multiway::showdown::{combo_cards_table, Kind, Route, Terminal};
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
 use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
@@ -41,6 +41,46 @@ pub struct Ctx {
     pub perm: Vec<Vec<Vec<u32>>>,
     /// Bunching weights (`Game::set_bunching`); `None` = folded cards random.
     pub bunching: Option<std::sync::Arc<crate::multiway::bunching::Weights>>,
+    /// `[pay * n + traverser]`: the kernel of every terminal with that payoff table, for `routes_kind`
+    /// (`Terminal::route`, worked out once here instead of at every evaluation).
+    pub routes: Vec<Route>,
+    pub routes_kind: Kind,
+}
+
+impl Ctx {
+    /// Every (payoff table, traverser)'s kernel under `kind` (`Ctx::routes`).
+    pub fn plan_routes(&mut self, kind: Kind) {
+        let n = self.n;
+        let refs: Vec<&[f32]> = self.init.iter().map(|v| v.as_slice()).collect();
+        let mut routes = Vec::with_capacity(self.payoffs.len() * n);
+        for (table, folded) in self.payoffs.iter().zip(&self.folded) {
+            for trav in 0..n {
+                let t = Terminal {
+                    trav,
+                    hands: &self.hands,
+                    strength: &self.zero_strength,
+                    n_strength: 1,
+                    reach: &refs,
+                    table,
+                    folded,
+                    board: self.board_mask,
+                    order: None,
+                };
+                routes.push(t.route(kind));
+            }
+        }
+        self.routes = routes;
+        self.routes_kind = kind;
+    }
+
+    /// The kernel of a terminal with payoff table `pay` for `trav` (planned, else worked out now).
+    fn route(&self, pay: usize, trav: usize, term: &Terminal) -> Route {
+        if self.routes_kind == self.kind && self.routes.len() == self.payoffs.len() * self.n {
+            self.routes[pay * self.n + trav]
+        } else {
+            term.route(self.kind)
+        }
+    }
 }
 
 /// Size and cost of a solve, known before allocating it.
@@ -119,6 +159,21 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
         }
         hands.push(h);
         init.push(w);
+    }
+    // At least one deal without shared cards (else every value is 0 / 0 and MCCFR finds no deal to sample).
+    fn deal(hands: &[Vec<u16>], used: u64, steps: &mut u32) -> bool {
+        let Some((first, rest)) = hands.split_first() else { return true };
+        let cc = combo_cards_table();
+        first.iter().any(|&c| {
+            *steps += 1;
+            let (a, b) = cc[c as usize];
+            let m = 1u64 << a | 1u64 << b;
+            // Past a million steps: taken as dealable (only ranges of a few combos each can have no deal).
+            *steps > 1_000_000 || (used & m == 0 && deal(rest, used | m, steps))
+        })
+    }
+    if !deal(&hands, board_mask, &mut 0) {
+        return Err("no deal: the players' ranges share all their cards (no hands for every player at once)".into());
     }
     let mut cfg = cfg.clone();
     cfg.iso_swaps = range_swaps(&cfg, ranges);
@@ -466,7 +521,7 @@ impl Game {
                     .collect()
             })
             .collect();
-        Ok(Game {
+        let mut game = Game {
             ctx: Ctx {
                 n,
                 cfg,
@@ -482,6 +537,8 @@ impl Game {
                 natural,
                 perm,
                 bunching: None,
+                routes: vec![],
+                routes_kind: kind,
             },
             root,
             iterations: 0,
@@ -491,14 +548,21 @@ impl Game {
             memory_bytes: mem,
             packed,
             last_iterate: false,
-        })
+        };
+        game.ctx.plan_routes(kind);
+        Ok(game)
     }
 
     /// External-sampling MCCFR: `samples` sampled deals per player (opponents' actions and chance
     /// cards sampled, every action of the traverser explored). Single-threaded.
-    pub fn mccfr(&mut self, samples: usize, rng: &mut u64) {
-        assert!(self.ctx.bunching.is_none(), "MCCFR does not model bunching (use iterate)");
-        assert!(!self.ctx.cfg.iso_swaps.iter().any(|&x| x), "MCCFR needs a tree without suit isomorphism");
+    /// An error when the ranges leave (almost) no deal without shared cards: no deal in a million tries.
+    pub fn mccfr(&mut self, samples: usize, rng: &mut u64) -> Result<(), String> {
+        if self.ctx.bunching.is_some() {
+            return Err("MCCFR does not model bunching: use a full-width algorithm (dcfr)".into());
+        }
+        if self.ctx.cfg.iso_swaps.iter().any(|&x| x) {
+            return Err("MCCFR needs a tree without suit isomorphism".into());
+        }
         let n = self.ctx.n;
         let cc = combo_cards_table();
         let cum: Vec<Vec<f32>> = self.ctx.init.iter().map(|w| w.iter().scan(0f32, |a, &x| { *a += x; Some(*a) }).collect()).collect();
@@ -511,8 +575,14 @@ impl Game {
         for _ in 0..samples {
             self.iterations += 1;
             for trav in 0..n {
-                // Deal: each player's hand from its range, without shared cards (rejection).
+                // Deal: each player's hand from its range, without shared cards (rejection; never forever: ranges that
+                // share their only cards have no deal).
+                let mut tries = 0u32;
                 let deal = loop {
+                    tries += 1;
+                    if tries > 1_000_000 {
+                        return Err("MCCFR: no deal of the players' ranges without shared cards in a million tries (do the ranges hold only the same cards?)".into());
+                    }
                     let mut used = self.ctx.board_mask;
                     let mut d = [0usize; 4];
                     let mut ok = true;
@@ -533,9 +603,10 @@ impl Game {
                         break (d, used);
                     }
                 };
-                es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, &mut next);
+                es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, [1.0; 4], &mut next);
             }
         }
+        Ok(())
     }
 
     /// Low-memory mode (experiment E3, results/experiments_2026-12-14.md): free every strategy
@@ -646,7 +717,10 @@ impl Game {
     }
 
     fn per_deal(&self, p: usize, v: &[f32]) -> f64 {
-        let norm = self.norm(p);
+        self.per_deal_norm(p, v, &self.norm(p))
+    }
+
+    fn per_deal_norm(&self, p: usize, v: &[f32], norm: &[f64]) -> f64 {
         let total: f64 = norm.iter().zip(&self.ctx.init[p]).map(|(x, &w)| x * w as f64).sum();
         v.iter().zip(&self.ctx.init[p]).map(|(&x, &w)| x as f64 * w as f64).sum::<f64>() / total
     }
@@ -661,8 +735,34 @@ impl Game {
         (0..self.ctx.n).map(|p| self.per_deal(p, &self.root_values(p, Mode::Best))).collect()
     }
 
-    /// (EV, best-response gain) per player.
+    /// (EV, best-response gain) per player: `ev()` and `best_response()` in one walk per player (`values_both`:
+    /// the terminals, which the two share, evaluated once; the same numbers, bit for bit).
     pub fn exploitability(&self) -> (Vec<f64>, Vec<f64>) {
+        let (ev, gain, _) = self.exploitability_values();
+        (ev, gain)
+    }
+
+    /// `exploitability`, and each player's root values under the average strategies that it computed on the way
+    /// (`hand_evs_from` turns them into `hand_evs` without another walk while the game is unchanged).
+    pub fn exploitability_values(&self) -> (Vec<f64>, Vec<f64>, Vec<Vec<f32>>) {
+        let mut ev = vec![];
+        let mut br = vec![];
+        let mut values = vec![];
+        for p in 0..self.ctx.n {
+            let nh = self.ctx.hands[p].len();
+            let (mut avg, mut best) = (vec![0f32; nh], vec![0f32; nh]);
+            values_both(&self.ctx, &self.root, p, &self.ctx.init, &mut avg, &mut best, self.ctx.board_mask);
+            let norm = self.norm(p);
+            ev.push(self.per_deal_norm(p, &avg, &norm));
+            br.push(self.per_deal_norm(p, &best, &norm));
+            values.push(avg);
+        }
+        let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
+        (ev, gain, values)
+    }
+
+    /// `exploitability` as two walks (`ev()` then `best_response()`): the reference of `values_both`'s test.
+    pub fn exploitability_two_walks(&self) -> (Vec<f64>, Vec<f64>) {
         let ev = self.ev();
         let br = self.best_response();
         let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
@@ -752,7 +852,12 @@ impl Game {
 
     /// Per-hand EV at the root under the average strategies (0 where the hand can't be dealt).
     pub fn hand_evs(&self, p: usize) -> Vec<f64> {
-        let v = self.root_values(p, Mode::Avg);
+        self.hand_evs_from(p, &self.root_values(p, Mode::Avg))
+    }
+
+    /// `hand_evs` from player `p`'s root values under the average strategies (`exploitability_values` of the game
+    /// as it is now: the same numbers, without walking the tree again).
+    pub fn hand_evs_from(&self, p: usize, v: &[f32]) -> Vec<f64> {
         let norm = self.norm(p);
         v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 { x as f64 / d } else { 0.0 }).collect()
     }
@@ -901,7 +1006,8 @@ fn terminal(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, rea
         board,
         order,
     };
-    crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, ctx.kind, out);
+    let route = ctx.route(t.pay as usize, trav, &term);
+    crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
 }
 
 fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
@@ -922,7 +1028,8 @@ fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize
         board,
         order,
     };
-    crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, ctx.kind, out);
+    let route = ctx.route(t.pay as usize, trav, &term);
+    crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
 }
 
 fn opponents_empty(reach: &[Vec<f32>], trav: usize) -> bool {
@@ -945,11 +1052,40 @@ fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
 }
 
 fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
+    let n = ctx.n;
+    // Worth 0 to the traverser where some opponent has no reach (every terminal value is a sum over the opponents'
+    // hands together). The traverser's decisions below still learn while it reaches them itself: DCFR discounts
+    // their regrets and adds its own reach times its current strategy to their strategy sums, whatever the
+    // opponents' reach. Returning here (as until 2026-12-23) left them frozen at stale or uniform averages that the
+    // best responses exploit: the heads-up walks' `fast::zero_opponent` (results/b200_stall_2026-12-23), for 3 ways
+    // results/multiway_zero_reach_2026-12-23. The subtree is skipped only when the traverser does not reach it either.
     if reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) {
         out.fill(0.0);
-        return;
+        if reach[trav].iter().all(|&x| x == 0.0) {
+            return;
+        }
+        match node {
+            Node::Terminal(_) => return,
+            Node::Action(a) if a.player != trav => {
+                // An opponent's decision: every child stays without that opponent's reach, so the reaches pass down
+                // as they are (only the traverser's matters below) and the opponent's regret match is not needed.
+                let nt = out.len();
+                let one = |child: &mut Node| {
+                    let mut row = Buf::zeroed(nt);
+                    cfr(ctx, child, trav, reach, &mut row, d, board);
+                };
+                if a.work > PAR_WORK {
+                    a.children.par_iter_mut().for_each(one);
+                } else {
+                    a.children.iter_mut().for_each(one);
+                }
+                return;
+            }
+            // The traverser's decision (children worth 0: its regrets only discounted, its strategy sums updated) and
+            // chance nodes (each card's subtree the same way) go on below.
+            _ => {}
+        }
     }
-    let n = ctx.n;
     match node {
         Node::Terminal(t) => terminal_refs(ctx, t, trav, reach, out, board),
         Node::Chance(c) => {
@@ -998,7 +1134,7 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
             let p = a.player;
             let nh = ctx.hands[p].len();
             let na = a.actions.len();
-            let strat = if d.pred { a.played_strategy(nh, d.hat, d.pred_step, d.adaptive) } else { a.current_strategy(nh) };
+            let (strat, decoded) = if d.pred { (a.played_strategy(nh, d.hat, d.pred_step, d.adaptive), None) } else { a.current_strategy_decoded(nh) };
             let nt = out.len();
             let mut rows = Buf::zeroed(na * nt);
             // Only the acting player's reach changes below an action.
@@ -1043,7 +1179,7 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
                 }
                 let own = reach[p];
                 let plain = d.inst == 1.0 && d.adaptive.is_none() && d.sums;
-                a.update(|regrets, strat_sum| {
+                a.update_decoded(decoded, |regrets, strat_sum| {
                     if plain {
                         for (((rrow, srow), v), st) in regrets
                             .chunks_exact_mut(nh)
@@ -1149,7 +1285,8 @@ fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f3
                 for h in 0..nh {
                     out[h] = match mode {
                         Mode::Avg => (0..na).map(|i| strat[i * nh + h] * results[i][h]).sum(),
-                        Mode::Best => (0..na).map(|i| results[i][h]).fold(f32::NEG_INFINITY, f32::max),
+                        // A value that is not a number stays one (`f32::max` would skip it, and a broken solve read as converged).
+                        Mode::Best => (0..na).map(|i| results[i][h]).fold(f32::NEG_INFINITY, |m, x| if m.is_nan() || x.is_nan() { f32::NAN } else { m.max(x) }),
                     };
                 }
             } else {
@@ -1161,6 +1298,91 @@ fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f3
                 }
             }
         }
+    }
+}
+
+/// `values` in both modes at once: `avg` = `values(.., Mode::Avg, ..)`, `best` = `values(.., Mode::Best, ..)`, with
+/// the same operations in the same order on each (the opponents' reaches, so every terminal's value, do not depend
+/// on the mode: each terminal is evaluated once and its values serve both).
+fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], avg: &mut [f32], best: &mut [f32], board: u64) {
+    if opponents_empty(reach, trav) {
+        avg.fill(0.0);
+        best.fill(0.0);
+        return;
+    }
+    match node {
+        Node::Terminal(t) => {
+            terminal(ctx, t, trav, reach, avg, board);
+            best.copy_from_slice(avg);
+        }
+        Node::Chance(c) => {
+            let f = chance_factor(ctx, board);
+            let results: Vec<(Vec<f32>, Vec<f32>)> = maybe_par2(&c.children, &c.cards, c.work > PAR_WORK, |child, &card| {
+                let r = deal(ctx, reach, card);
+                let (mut va, mut vb) = (vec![0f32; avg.len()], vec![0f32; avg.len()]);
+                values_both(ctx, child, trav, &r, &mut va, &mut vb, board | 1 << card);
+                for &h in &ctx.card_hands[trav][card as usize] {
+                    va[h as usize] = 0.0;
+                    vb[h as usize] = 0.0;
+                }
+                (va, vb)
+            });
+            let (ra, rb): (Vec<Vec<f32>>, Vec<Vec<f32>>) = results.into_iter().unzip();
+            chance_sum(ctx, c, trav, &ra, avg);
+            chance_sum(ctx, c, trav, &rb, best);
+            for o in avg.iter_mut().chain(best.iter_mut()) {
+                *o *= f;
+            }
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let nh = ctx.hands[p].len();
+            let na = a.actions.len();
+            let strat = a.average_strategy(nh);
+            let nt = avg.len();
+            let idx: Vec<usize> = (0..na).collect();
+            let results: Vec<(Vec<f32>, Vec<f32>)> = maybe_par2(&a.children, &idx, a.work > PAR_WORK, |child, &i| {
+                let (mut va, mut vb) = (vec![0f32; nt], vec![0f32; nt]);
+                if p == trav {
+                    values_both(ctx, child, trav, reach, &mut va, &mut vb, board);
+                } else {
+                    let mut r = reach.to_vec();
+                    for h in 0..nh {
+                        r[p][h] *= strat[i * nh + h];
+                    }
+                    values_both(ctx, child, trav, &r, &mut va, &mut vb, board);
+                }
+                (va, vb)
+            });
+            if p == trav {
+                for h in 0..nh {
+                    avg[h] = (0..na).map(|i| strat[i * nh + h] * results[i].0[h]).sum();
+                    best[h] = (0..na).map(|i| results[i].1[h]).fold(f32::NEG_INFINITY, f32::max);
+                }
+            } else {
+                avg.fill(0.0);
+                best.fill(0.0);
+                for (va, vb) in results {
+                    for (o, x) in avg.iter_mut().zip(va) {
+                        *o += x;
+                    }
+                    for (o, x) in best.iter_mut().zip(vb) {
+                        *o += x;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn maybe_par2<T: Sync, F>(children: &[Node], keys: &[T], par: bool, f: F) -> Vec<(Vec<f32>, Vec<f32>)>
+where
+    F: Fn(&Node, &T) -> (Vec<f32>, Vec<f32>) + Sync + Send,
+{
+    if par {
+        children.par_iter().zip(keys.par_iter()).map(|(c, k)| f(c, k)).collect()
+    } else {
+        children.iter().zip(keys).map(|(c, k)| f(c, k)).collect()
     }
 }
 
@@ -1238,7 +1460,16 @@ where
     }
 }
 
-fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &mut dyn FnMut() -> f64) -> f32 {
+/// One external-sampling walk for `trav`. `reach` is each player's probability of the actions sampled for it so far
+/// (the traverser's stays 1: all its actions are walked).
+///
+/// The average strategy: at a decision of another player, the strategy is added divided by the reach of the players
+/// sampled here that are neither the traverser nor the actor. The decision is reached with probability (its player's
+/// own reach) x (theirs) x (the cards'), and the average must weigh each iteration by the player's own reach only:
+/// heads-up there is no third player (the classic unweighted update), with three or four the division takes theirs
+/// out. Until 2026-12-22 it was the unweighted update for any number of players, so a 3-way average was weighted by
+/// the third player's reach at each iteration (a line the third player took more often late counted more).
+fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach: [f32; 4], rng: &mut dyn FnMut() -> f64) -> f32 {
     match node {
         Node::Terminal(t) => {
             let n = ctx.n;
@@ -1256,7 +1487,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
             let free: Vec<usize> = (0..c.cards.len()).filter(|&i| used >> c.cards[i] & 1 == 0).collect();
             let i = free[((rng() * free.len() as f64) as usize).min(free.len() - 1)];
             let card = c.cards[i];
-            es(ctx, &mut c.children[i], trav, deal, used | 1 << card, rng)
+            es(ctx, &mut c.children[i], trav, deal, used | 1 << card, reach, rng)
         }
         Node::Action(a) => {
             let p = a.player;
@@ -1282,7 +1513,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
                 let mut v = [0f32; 16];
                 let mut node_v = 0.0;
                 for i in 0..na {
-                    v[i] = es(ctx, &mut a.children[i], trav, deal, used, rng);
+                    v[i] = es(ctx, &mut a.children[i], trav, deal, used, reach, rng);
                     node_v += sigma[i] * v[i];
                 }
                 for i in 0..na {
@@ -1290,12 +1521,16 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
                 }
                 node_v
             } else {
-                for i in 0..na {
-                    a.strat_sum[i * nh + h] += sigma[i];
+                let others: f32 = (0..ctx.n).filter(|&q| q != p && q != trav).map(|q| reach[q]).product();
+                if others > 0.0 {
+                    for (i, &s) in sigma.iter().enumerate().take(na) {
+                        a.strat_sum[i * nh + h] += s / others;
+                    }
                 }
                 let x = rng() as f32;
                 let mut acc = 0.0;
-                let mut pick = na - 1;
+                // Past the last positive action (rounding: x at or above the sum), that action, never one at 0.
+                let mut pick = (0..na).rev().find(|&i| sigma[i] > 0.0).unwrap_or(na - 1);
                 for i in 0..na {
                     acc += sigma[i];
                     if x < acc {
@@ -1303,7 +1538,9 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
                         break;
                     }
                 }
-                es(ctx, &mut a.children[pick], trav, deal, used, rng)
+                let mut below = reach;
+                below[p] *= sigma[pick];
+                es(ctx, &mut a.children[pick], trav, deal, used, below, rng)
             }
         }
     }
@@ -1344,6 +1581,207 @@ fn chance_sum(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, res
         for (o, &q) in out.iter_mut().zip(perm) {
             if q != u32::MAX {
                 *o += v[q as usize];
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod nan_tests {
+    use super::*;
+    use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
+    use crate::multiway::tree::{Caps, StreetMenu, TreeConfig};
+    use std::sync::Arc;
+
+    /// Chips, except an end where everyone else folded, which is worth nothing that is a number.
+    struct BrokenFolds;
+    impl EndValue for BrokenFolds {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+            Ok(end.stacks.iter().map(|&s| if end.contestants == 1 { f64::NAN } else { s as f64 }).collect())
+        }
+        fn chip_ev(&self) -> bool {
+            false
+        }
+    }
+
+    /// A best response whose branches hold a value that is not a number is not a number either: a solve gone wrong
+    /// never reads as a finite gain. (Until 2026-12-22 the per-hand maximum skipped it.)
+    #[test]
+    fn a_best_response_never_skips_a_value_that_is_not_a_number() {
+        let board = crate::cards::parse_board("Ks7d2c9h4s").unwrap();
+        let menu = StreetMenu { bet: vec![50.0], raise: vec![], allin: false };
+        let cfg = TreeConfig {
+            board,
+            pot: 1000,
+            stacks: vec![5000; 3],
+            menus: vec![[menu.clone(), menu.clone(), menu]; 3],
+            cap: 1,
+            allin_threshold: 0.0,
+            caps: Caps::default(),
+            round_to: 1,
+            sit_out: vec![false; 3],
+            iso_swaps: [false; 6],
+        };
+        let ranges: Vec<Vec<f32>> = (0..3).map(|p| (0..1326).map(|c| if c % 7 == p { 1.0 } else { 0.0 }).collect()).collect();
+        let pay = PayoffModel { value: Arc::new(BrokenFolds), seat: vec![0, 1, 2], behind: vec![5000; 3], pot: 1000, rake: None::<RakeRule>, baseline: vec![0.0; 3] };
+        let mut g = Game::new_with(cfg, &ranges, &pay, Kind::General, 1 << 30, Some(false)).unwrap();
+        g.iterate();
+        let br = g.best_response();
+        assert!(br.iter().all(|x| x.is_nan()), "best responses {br:?}");
+    }
+}
+
+/// Decisions below a line some opponent no longer reaches (results/multiway_zero_reach_2026-12-23): the walk must keep
+/// updating the traverser's own decisions there (regret discount, own reach into the strategy sums), as the heads-up
+/// walks do since results/b200_stall_2026-12-23. Before, `cfr` returned at any node where an opponent had no reach,
+/// the traverser's own decisions included, so their averages stayed where they were (here: uniform) and the best
+/// responses read them.
+#[cfg(test)]
+pub(crate) mod zero_reach_tests {
+    use super::*;
+    use crate::multiway::payoff::{EndValue, HandEnd, PayoffModel};
+    use crate::multiway::tree::{Caps, StreetMenu, TreeConfig, UNIT};
+    use std::sync::Arc;
+
+    struct ChipEv;
+    impl EndValue for ChipEv {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+            Ok(end.stacks.iter().map(|&s| s as f64 / UNIT as f64).collect())
+        }
+        fn chip_ev(&self) -> bool {
+            true
+        }
+    }
+
+    /// A 3-way river (Ks 7d 2c 9h 4s, pot 10, 40 behind each, chip EV): one bet of 75 % or all-in, cap 1, so after
+    /// player 0 bets, players 1 and 2 each fold or call. Ranges of a few dozen combos each.
+    pub(crate) fn river() -> Game {
+        let u = |x: f64| (x * UNIT as f64).round() as i64;
+        let m = StreetMenu { bet: vec![75.0], raise: vec![], allin: true };
+        let cfg = TreeConfig {
+            board: crate::cards::parse_board("Ks7d2c9h4s").unwrap(),
+            pot: u(10.0),
+            stacks: vec![u(40.0); 3],
+            menus: vec![[m.clone(), m.clone(), m]; 3],
+            cap: 1,
+            allin_threshold: 0.0,
+            caps: Caps::default(),
+            round_to: UNIT,
+            sit_out: vec![false; 3],
+            iso_swaps: [false; 6],
+        };
+        let texts = ["KQs,KJs,K9s,A7s,77,99,QJs,JTs,T8s,65s,A5s,QTo", "AK,KT,98s,97s,88,TT,JJ,Q9s,A2s,76s", "AA,K8s,KJo,A9s,T9s,22,44,QQ,J9s,53s"];
+        let ranges: Vec<Vec<f32>> = texts.iter().map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0).collect();
+        let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(40.0); 3], pot: u(10.0), rake: None, baseline: vec![40.0; 3] };
+        Game::new_with(cfg, &ranges, &pay, Kind::Fast, 1 << 30, Some(false)).unwrap()
+    }
+
+    /// How many (traverser, decision of the traverser) pairs the next iteration reaches with the traverser's own
+    /// reach but without some opponent's, under the current strategies: the decisions the old walk froze.
+    pub(crate) fn dead_own_decisions(g: &Game) -> usize {
+        fn go(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>]) -> usize {
+            let empty = |r: &Vec<f32>| r.iter().all(|&x| x == 0.0);
+            if empty(&reach[trav]) {
+                return 0;
+            }
+            match node {
+                Node::Terminal(_) => 0,
+                Node::Chance(c) => c.children.iter().zip(c.cards.iter()).map(|(ch, &card)| go(ctx, ch, trav, &deal(ctx, reach, card))).sum(),
+                Node::Action(a) => {
+                    let p = a.player;
+                    let dead = reach.iter().enumerate().any(|(q, r)| q != trav && empty(r));
+                    let nh = ctx.hands[p].len();
+                    let (strat, _) = a.current_strategy_decoded(nh);
+                    let here = (dead && p == trav) as usize;
+                    here + a
+                        .children
+                        .iter()
+                        .zip(strat.chunks(nh))
+                        .map(|(ch, srow)| {
+                            let mut r = reach.to_vec();
+                            for (x, &s) in r[p].iter_mut().zip(srow) {
+                                *x *= s;
+                            }
+                            go(ctx, ch, trav, &r)
+                        })
+                        .sum::<usize>()
+                }
+            }
+        }
+        (0..g.ctx.n).map(|t| go(&g.ctx, &g.root, t, &g.ctx.init)).sum()
+    }
+
+    fn node<'a>(g: &'a mut Game, line: &str) -> &'a mut ActionNode {
+        crate::multiway::tree::find_mut(&mut g.root, line).unwrap()
+    }
+
+    /// (largest |average - regret match| over the node's hands, largest |regret match - uniform|).
+    fn gaps(g: &mut Game, line: &str) -> (f32, f32) {
+        let a = node(g, line);
+        let nh = a.regrets.len() / a.actions.len();
+        let avg = a.average_strategy(nh);
+        let (cur, _) = a.current_strategy_decoded(nh);
+        let k = 1.0 / a.actions.len() as f32;
+        let d = avg.iter().zip(cur.iter()).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max);
+        let u = cur.iter().map(|y| (y - k).abs()).fold(0.0, f32::max);
+        (d, u)
+    }
+
+    /// One free iteration (every decision learns once against uniform play), then player 0's river decision is
+    /// nodelocked to check with every hand, 300 more. Nobody reaches the lines after player 0's bet any more, but
+    /// players 1 and 2 still reach their decisions there themselves: their regrets are what they learned (no new
+    /// counterfactual value: player 0 is not there), so their DCFR averages must close on their regret match. Before
+    /// the fix both stayed exactly uniform (the sums of iteration 1): player 1's decision one ply below the bet, and
+    /// player 2's two plies below (after player 1 calls).
+    #[test]
+    fn decisions_below_a_line_an_opponent_left_keep_averaging() {
+        let mut g = river();
+        g.iterate();
+        let bet = g.root_bet_token();
+        let n0 = g.ctx.hands[0].len();
+        let na = match &g.root {
+            Node::Action(a) => a.actions.len(),
+            _ => unreachable!(),
+        };
+        // Check (action 0) with every combo.
+        let strategy: Vec<Vec<f32>> = (0..na).map(|i| vec![if i == 0 { 1.0 } else { 0.0 }; 1326]).collect();
+        g.lock("", 0, &strategy, &[true; 1326]).unwrap();
+        assert!(n0 > 0);
+        for _ in 0..300 {
+            g.iterate();
+        }
+        let (ev, gain) = g.exploitability();
+        eprintln!("locked river after 301 iterations: EVs {ev:?}, best-response gains {gain:?} chips (pot 10)");
+        for line in [bet.clone(), format!("{bet}-c")] {
+            let (d, u) = gaps(&mut g, &line);
+            eprintln!("{line}: average - regret match {d:.4}, regret match - uniform {u:.4}");
+            assert!(u > 0.1, "{line}: the regret match is near uniform ({u}): the test cannot tell");
+            assert!(d < 0.01, "{line}: the average is {d} from the regret match: the decision stopped averaging");
+        }
+    }
+
+    /// The free river (no lock) converges, and its solve does reach the case: decisions of a traverser that some
+    /// opponent no longer reaches (regret matching gives exact zeros).
+    #[test]
+    fn the_free_river_converges() {
+        let mut g = river();
+        for _ in 0..200 {
+            g.iterate();
+        }
+        let dead = dead_own_decisions(&g);
+        assert!(dead > 0, "no decision of a traverser below a line an opponent left: the spot does not test the fix");
+        let (_, gain) = g.exploitability();
+        let total: f64 = gain.iter().sum();
+        eprintln!("free river after 200 iterations: {dead} decisions below lines an opponent left; gains {gain:?} chips, {:.3} % of the pot in all", total * 10.0);
+        // Fixed: 0.105 %; the old walk stalled at 0.750 % (player 1's gain flat at 0.066 chips from iteration 150).
+        assert!(total * 10.0 < 0.3, "gains {gain:?}: {:.3} % of the pot", total * 10.0);
+    }
+
+    impl Game {
+        fn root_bet_token(&self) -> String {
+            match &self.root {
+                Node::Action(a) => a.actions.iter().map(|x| x.token()).find(|t| t.starts_with('b')).unwrap(),
+                _ => unreachable!(),
             }
         }
     }

@@ -112,8 +112,8 @@ export function preflopEnd(d) {
   const out = { type: 'terminal', path: d.path, street: 'preflop', board: [], pot, live: live.map((i) => d.seats[i]), seats: d.seats, state: st, actions: [], cells: {} };
   if (live.length === 1) return { ...out, end: 'win', text: `${d.seats[live[0]]} wins ${bb(pot)}` };
   const canBet = live.filter((i) => !st.allIn[i] && st.stacks[i] > 0).length;
-  if (canBet <= 1) return { ...out, end: 'showdown', text: `All-in · pot ${bb(pot)}` };
-  return { ...out, end: 'flop', text: `${live.map((i) => d.seats[i]).join(' vs ')} · pot ${bb(pot)}` };
+  if (canBet <= 1) return { ...out, end: 'showdown', text: `All-in, pot ${bb(pot)}` };
+  return { ...out, end: 'flop', text: `${live.map((i) => d.seats[i]).join(' vs ')}, pot ${bb(pot)}` };
 }
 
 /**

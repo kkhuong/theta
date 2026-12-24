@@ -9,7 +9,7 @@ use theta_api::cash::PRESETS;
 fn presets_are_valid() {
     for preset in PRESETS {
         let args = json!({
-            "stacks": vec![100.0 * preset.big_blind; 3], "engine": "monte_carlo", "estimate_only": true,
+            "stacks": vec![100.0 * preset.big_blind; 4], "engine": "monte_carlo", "estimate_only": true,
             "tree": {"type": "simple", "preflop_sizes": ["3bb", "3x", "2.5x", "all-in"], "allowed_flats_per_raise": [1, 1, 1, 1, 0]},
             "postflop": {"type": "basic"},
         });

@@ -174,7 +174,8 @@ tree above the memory limit; run long ones as HTTP jobs to watch progress and ca
 question from disk (`"cached": true`, with `cache.solve_seconds` the original time and, for Monte Carlo,
 `cache.provenance` {seed, deals, threads, repeatable}). Monte Carlo: the seed is part of the question, so ask with
 another `seed` (or `cache: false`) for an independent sample, and always when timing or comparing runs. A cached
-`postflop_solve` is reopened as a session under a handle as usual. Details: USAGE.md, "Solve cache".
+`postflop_solve` is reopened as a session under a handle as usual. Files named in the arguments count by their
+content: an edited file is solved again. Details: USAGE.md, "Solve cache".
 
 **Speed settings.** theta measures its speed-only settings (threads per part, batch sizes, CPU or GPU) once per
 machine and theta version and saves them (`tune`; USAGE.md §15, "Auto-tuning"). The first solve on a new machine
@@ -206,7 +207,17 @@ values are in payout units and each player's `gain` is reported. 3-way pots: `po
 after lock edits made with `max_iterations: 0`); `postflop_lock` takes `fit` (`ev`, `scale`, `exploit`) and
 `freeze_line`. Hand histories: `my_hands` (every hero decision graded against theta's solves, mistakes in bb, leaks,
 stats, trend; a job). Reports: `postflop_report` (`flops`: `subset47`, `flops1755`, ...; `by_class`) and
-`postflop_best_size`. docs/USAGE.md §9 "Exploit tools", §13.
+`postflop_best_size`; tree sizes: `postflop_auto_sizing` (the best 1-2 bet and raise sizes per street and player from a rich
+menu, with the EV lost; a job). docs/USAGE.md §9 "Exploit tools", §13.
+
+**Study patterns (theta's core use for agents).** `postflop_patterns` sweeps one spot family over a flop set and
+answers "how does the play change with the board": `level: "flop"` gives texture classes (`A-high rainbow`, `low
+connected`, `paired`, `monotone`, ...) with OOP's first action and IP's after a check (each bNN size's share, the
+check, all bets), EV, EQ and EQR per player, and `patterns` (sentences such as "IP (after OOP checks) bets b33 62% of
+the time on A-high rainbow flops"); then `level: "turn"` with a `flop_class` (turn cards by class: overcard, pairs
+the top card, flush, straight, blank ...) and `level: "river"` with a `turn_class`. Read `patterns` first, then
+`classes`; `next` says what to ask next. Everything is cached (report, solves, answers). docs/USAGE.md §9 "Study
+patterns".
 
 **Play vs theta.** `play_new` starts a heads-up game against theta (study and sparring only), `play_act` makes the
 human's move (`action`, `to` / `to_bb`; `deal` for the next hand) and returns the table after theta's answers,
@@ -350,7 +361,12 @@ reads are checked in every test run; `Cargo.toml`) builds much faster and gives 
 goldens and benchmark fingerprints (checked in phase 1); timings use `--release`. The whole suite under cargo-nextest (each test in its own
 process, `.config/nextest.toml`): `cargo nextest run --profile fast-test --cargo-profile fast-test --workspace
 --no-fail-fast` (`--profile` is nextest's profile, `--cargo-profile` the build profile), then `cargo test --profile
-fast-test --doc --workspace` for the doctests. **Temporary folders in tests** (refactor phase 6): every test makes
+fast-test --doc --workspace` for the doctests. On the Mac, `scripts/test-mac.sh` runs both in place of a cloud pod
+(nextest's `mac` profile: 8 tests at once, the tests that peak above about 1.5 GB in the `mem-heavy` group, at most two
+at once in every profile) and prints the times and the slowest tests (results/test_speed_2026-12-22). Checks too long
+for every run are `#[ignore = "nightly: ..."]` with names starting `nightly_`: CI runs them on its nightly schedule
+(`--run-ignored only -E 'test(/nightly_/)'`); a test whose loop covers independent cases is split into one test per
+case (`_0`, `_1`, ... or a name per case) so nextest runs them side by side. **Temporary folders in tests** (refactor phase 6): every test makes
 its folder or file with `theta_runtime::tempdir::TempDir::new("tag")` (`$TMPDIR/theta-test-<tag>-<pid>-<n>`),
 which removes it with its contents when it is dropped, also when the test panics; never a hand-made
 `std::env::temp_dir().join(...)` (a failed test left those behind: 33 GB by 2026-12-17). `scripts/integrate.sh`
@@ -602,7 +618,7 @@ not depend on the machine.
   cargo +nightly miri test -p theta-runtime --lib -- os:: scoped::
   cargo +nightly miri test -p theta-script --lib -- snapshot
   cargo +nightly miri test -p theta-pio --lib -- os::
-  cargo +nightly miri test -p theta-postflop --features gpu-rt --lib -- arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep
+  cargo +nightly miri test -p theta-postflop --lib -- arena simd:: fast::tests::showdown fast::tests::sweep
   cargo +nightly miri test -p theta-preflop --lib -- native::mapped::
   ```
   Miri cannot run foreign calls (sysctl, `/proc`, kernel32, signals, `strerror`), file mapping, inline assembly
@@ -611,22 +627,46 @@ not depend on the machine.
   tree build) are marked the same way. **AddressSanitizer**: `scripts/unsafe-checks.sh --asan-only FILE` per module,
   `--asan-suite` for the whole workspace (nightly, `-Zsanitizer=address`, and `--cfg theta_asan` so the arenas take
   their blocks from the allocator, which ASan tracks, instead of mapping them; at phase ends).
-  **Kani** (CBMC, bounded model checking; `scripts/unsafe-checks.sh --kani`): one run per harness in the
-  `KANI_HARNESSES` table of that script (the `#[kani::proof]` functions of theta-postflop: arena.rs, sweep.rs), each
-  under its own timeout (`KANI_TIMEOUT` minutes, default 20) and, locally, inside `scripts/bench.sh lock` so it never
-  overlaps a timing run. `--changed` / FILE runs only the harnesses of the touched files. All four harnesses are
-  **heavy** so far (the arena one ran out of memory, the others got no answer in 35-50 min on the 18 GB Mac;
-  results/unsafe_gate_2026-12-17): they run only with `--kani-heavy` (by hand, never in integrate.sh) until they are
-  split smaller; a new harness with a quick proof is listed with heavy 0 and then runs in every `--changed` run.
+  **Kani** (CBMC, bounded model checking; `scripts/unsafe-checks.sh --kani`): the harnesses (the `#[kani::proof]` /
+  `#[kani::proof_for_contract]` functions of theta-postflop: arena.rs, sweep.rs) are listed in
+  `safety/kani_harnesses.toml` with the code each one covers and its CI time; `scripts/kani_plan.py` reads it. All of
+  a crate's selected harnesses run in one `cargo kani -Z stubbing -Z function-contracts` (one build), `KANI_JOBS`
+  provers at a time (`--kani-jobs`, default 4), each under its own timeout (`KANI_TIMEOUT` minutes, default 20) and,
+  locally, inside `scripts/bench.sh lock` so it never overlaps a timing run. `--changed BASE` runs only the harnesses
+  whose covered code changed (by item: a function, impl, struct, module; comments and doc comments do not count), FILE
+  those covering the file, `--kani-harness NAME` the ones named. Those over a minute on CI are **heavy**: locally only
+  with `--kani-heavy`, never in integrate.sh. The sweep helpers `add` and `minus_cards` carry Kani function
+  contracts (`requires` / `modifies`), proved by `proof_for_contract` harnesses and used by the scan harnesses in
+  place of the bodies (`stub_verified`); `values_into` has one precondition predicate that its proofs assume and its
+  `#[kani::stub]` asserts (a `modifies` on a slice made its contract proof 50 times slower in Kani 0.68). The scans
+  are one harness per tie pattern and seat (58 harnesses in all, results/kani_speed_2026-12-22). A new harness: one
+  property, concrete sizes, contracts (or a stub that asserts the proved precondition) for helpers proved apart, no symbolic floats that reach no index (Kani checks every float addition for NaN), and an
+  entry in `safety/kani_harnesses.toml` with what it covers (`scripts/kani_plan.py check`, check-arch group 8, fails
+  on a harness missing from it; after every CI run `kani_plan.py reach` fails when a harness runs code it does not
+  cover). Symbolic execution, not the SAT solver, is most of a slow harness's time: split it (smaller inputs, one
+  case per harness) before trying solvers.
   **Where the heavy checks run** (decided 2026-12-17): locally as above, and in CI (`.github/workflows/ci.yml`, which
   runs on the public mirror after a release push): the `unsafe-checks` job (nightly with Miri; ubuntu-24.04 and
   macos-15; `scripts/unsafe-checks.sh --all` = Miri and per-module ASan on every push to main, the Monday schedule and
   workflow_dispatch; the whole-suite `--asan-suite` on the schedule and workflow_dispatch only; the Metal module only
-  on macOS) and the `kani` job (ubuntu-24.04, Kani 0.68.0 pinned, one matrix entry and a 60 min timeout per harness;
-  the Monday schedule, workflow_dispatch, and a pull request that touches a file with unsafe sites). The four harnesses
-  are `continue-on-error` (`heavy: true` in the matrix) until split; flip a harness to `heavy: false` once it
-  verifies. check-arch group 8 (`scripts/check_unsafe.py`) runs in the `test` job's check-arch step, unchanged. Keep
-  the harness list in step across the toml's `kani` fields, `KANI_HARNESSES` and the CI matrix.
+  on macOS) and the `kani` job (`.github/workflows/kani.yml`: ubuntu-24.04, Kani 0.68.0 pinned; a plan job picks
+  the harnesses and spreads them by measured time over up to 6 jobs of 4 provers, 15 min per harness: every harness
+  on the Monday schedule, workflow_dispatch and a push to kani/** (`scripts/ci-branch.sh REF --prefix kani`); only
+  the harnesses whose covered code changed on a pull request and on main's push, after the merge; and never one
+  already proved on exactly the same code: each passing prover job records its harnesses' fingerprints, `kani_plan.py
+  fingerprint`, a hash of the code each covers, in the Actions cache `kani-passed-*`, and the plan leaves those out,
+  `--passed`; dispatch kani.yml with `force` to prove everything). A failure fails the workflow.
+  **integrate.sh caches the local unsafe heavy checks** (2026-12-22; Miri, ASan and Kani took 1.8 hours in one
+  train): a pass records a hash in `~/Code/.theta-unsafe-cache` (one per line) of the changed modules' names, the
+  content of every module with unsafe sites (`check_unsafe.py files`), the check scripts, both manifests, Cargo.lock
+  and the toolchains (stable, nightly, cargo-kani); a train with the same hash logs "unsafe heavy: cached pass for
+  HASH" and skips them. `INTEGRATE_UNSAFE_CACHE=off` always runs them; deleting the file clears the cache
+  (`scripts/test-integrate.sh` scenario 8 tests it). Kani takes the plain benchmark lock (`bench.sh lock`), never
+  the timing lock (`lock --quiet`, refused outside the night window: every harness failed "not run" in a daytime
+  train on 2026-12-22); `scripts/test-unsafe-checks.sh` (CI's lint job) runs the step outside the window with a fake
+  cargo-kani. check-arch group 8 (`scripts/check_unsafe.py`, `scripts/kani_plan.py check`) runs in the `test`
+  job's check-arch step. Keep the harness list in step across the unsafe_sites.toml `kani` fields and
+  `safety/kani_harnesses.toml`.
 
 ### Reference packs: an opt-in, local-only test (2026-12-20)
 
@@ -658,6 +698,11 @@ the same formats; this one checks the Library against the real ones.
 ## Before CI (pre-merge checklist)
 
 Run these before `scripts/ci-branch.sh` or a queue; a CI round costs far more than the check.
+
+- **Run `scripts/pre-ci.sh` before any CI push or merge request** (about 20 s: file-size limit, check-arch, unsafe registry,
+  home paths, secrets, script syntax, `operations.md` freshness with `--bin`; fmt and golden hints as warnings).
+  `ci-branch.sh` and `integrate.sh` run it and refuse to push on failure; emergency override `PRE_CI_SKIP="reason"` (logged
+  in `~/.theta-pre-ci-overrides.log`).
 
 - No `/` assumptions: a `/` in any path or id that reaches output or goldens breaks Windows (use the masks).
 - GPU tests have time limits on WARP / lavapipe: keep `THETA_GPU_TEST_SPOTS` small or medium, and run

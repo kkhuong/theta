@@ -8,7 +8,7 @@ name: ci
 on:
   push:
     # ci/**: scripts/ci-branch.sh pushes a merge train's exact commit there, the heavy gate of scripts/integrate.sh
-    # (the per-push jobs run; the scheduled ones do not). ci/train-*: a code-tier train (Kevin 2026-12-20: core CI
+    # (the per-push jobs run; the scheduled ones do not). ci/train-*: a code-tier train (the owner 2026-12-20: core CI
     # before the merge, the rest after): only the core jobs, the suite on Linux x86_64 and macOS arm64, lint and
     # theta-check; Windows, Linux arm64, Intel macOS, gpu, setup, perf, satellites, windows-gnu and x86-64-v3 run on
     # main's push after the merge (and its failures are printed by every integrate.sh run). ci/full-*: a full-tier
@@ -41,6 +41,9 @@ env:
   # Tests compare with recorded HRC results (crates/theta-preflop/src/compat.rs). The same setting as
   # .cargo/config.toml, set here as well so CI does not depend on that file.
   THETA_COMPAT: hrc
+  # The Python check scripts (check_unsafe.py, kani_plan.py) must not leave scripts/__pycache__ in the checkout
+  # (the "wrote nothing into the checkout" step, 2026-12-22).
+  PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
   # The suite in three shards per platform (cargo-nextest partitions), fast-test profile (release optimisation, no
@@ -100,6 +103,15 @@ jobs:
         run: >-
           cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
           --no-fail-fast --partition hash:${{ matrix.shard }}/3
+      - name: Nightly-only tests (ignored tests named nightly_*; the schedule and on demand, Linux x86_64 and macOS arm64)
+        # Checks too long for every push (theta-pio's gen_pf_tables over every board: about 1,600 CPU seconds). They are
+        # `#[ignore = "nightly: ..."]` with names starting `nightly_`, so every other run skips them (results/test_speed_2026-12-22).
+        if: >-
+          matrix.shard == 1 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          (matrix.platform.name == 'linux-x86_64' || matrix.platform.name == 'macos-arm64')
+        run: >-
+          cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
+          --no-fail-fast --run-ignored only -E 'test(/nightly_/)'
       - name: Doctests
         if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-'))
         run: cargo test --profile fast-test --locked --doc --workspace --exclude theta-check
@@ -119,7 +131,7 @@ jobs:
           left=$(git status --porcelain --untracked-files=all)
           if [ -n "$left" ]; then echo "$left"; exit 1; fi
 
-  # The portable GPU kernel (theta-postflop `gpu-wgpu`) on software adapters: Mesa lavapipe on Linux, WARP on Windows
+  # The portable GPU kernel (theta-postflop `gpu-cubecl`, CubeCL's wgpu runtime) on software adapters: Mesa lavapipe on Linux, WARP on Windows
   # (gpu.yml; also runs alone for a push to gpu/**).
   gpu:
     if: ${{ !startsWith(github.ref, 'refs/heads/ci/train-') }}
@@ -216,7 +228,7 @@ jobs:
           CARGO_TARGET_DIR=target-x86-64-v3 cargo test --profile fast-test --locked --target "$host" --no-fail-fast \
             -p theta-runtime -p theta-cards -p theta-payout -p theta-postflop -p theta-preflop -p theta-pio
 
-  # Phase 2's x86_64 measurement, nightly (Kevin 2026-12-18: Windows speed is measured in CI). One job per OS runs
+  # Phase 2's x86_64 measurement, nightly (the owner 2026-12-18: Windows speed is measured in CI). One job per OS runs
   # scripts/ci-x86-nightly.sh: same-bits, then the x86-64-v3 build against the portable one alternated case by case
   # (scripts/bench.sh ab), then a large-pages trial. Relative numbers only (shared runners); the results are an
   # artifact and the job's summary. Never on a push or pull request.
@@ -394,17 +406,19 @@ jobs:
         run: bash scripts/path-scan.sh --self-test
       - name: The merge train's parking scenarios (scripts/test-integrate.sh, fake gates, about 90 s)
         run: bash scripts/test-integrate.sh
+      - name: unsafe-checks.sh's Kani step at any hour (scripts/test-unsafe-checks.sh, a fake cargo-kani, seconds)
+        run: bash scripts/test-unsafe-checks.sh
       - run: cargo fmt --all --check
         continue-on-error: true # the merged crates are not formatted alike yet
       - run: cargo clippy --release --locked --workspace -- -D clippy::correctness
 
-  # The unsafe gate's heavy checks (docs/agents.md section 9, Kevin 2026-12-17): Miri and AddressSanitizer on every
+  # The unsafe gate's heavy checks (docs/agents.md section 9, the owner 2026-12-17): Miri and AddressSanitizer on every
   # module that holds `unsafe` (safety/unsafe_sites.toml). Nightly toolchain. The Metal module (gpu.rs) is skipped
   # on Linux by scripts/unsafe-checks.sh, as the tests are. scripts/check_unsafe.py itself (every site listed with
   # its proof) already runs in the `test` job: check-arch group 8, via `scripts/check-arch.sh --strict`.
   unsafe-checks:
     name: unsafe-checks ${{ matrix.os }}
-    # Nightly (both schedules) and on demand (Kevin 2026-12-20: Miri / ASan on every unsafe module is expensive and
+    # Nightly (both schedules) and on demand (the owner 2026-12-20: Miri / ASan on every unsafe module is expensive and
     # rarely fails: off the merge path). A train that changes a module with unsafe sites runs its Miri / ASan / Kani
     # on the Mac (scripts/integrate.sh's unsafe heavy checks).
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -434,74 +448,19 @@ jobs:
         timeout-minutes: 330
         run: bash scripts/unsafe-checks.sh --asan-suite
 
-  # Whether a pull request touches a file with unsafe sites (scripts/check_unsafe.py modules): gates the Kani job.
-  unsafe-changed:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    outputs:
-      changed: ${{ steps.diff.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - id: diff
-        run: |
-          files=$(python3 scripts/check_unsafe.py modules --base "origin/${{ github.base_ref }}")
-          echo "$files"
-          if [ -n "$files" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
-
-  # Kani (CBMC) proof harnesses, one job per harness so one that cannot finish fails alone. Weekly, on demand, and
-  # on a pull request that touches a file with unsafe sites. The harnesses are the `#[kani::proof]` functions of
-  # theta-postflop (arena.rs, sweep.rs), named in the `kani` fields of safety/unsafe_sites.toml and in
-  # scripts/unsafe-checks.sh (KANI_HARNESSES): keep the three lists in step. GitHub's ubuntu-24.04 runner for a
-  # public repository has 4 CPUs and 16 GB (a private repository's: 2 CPUs, 8 GB).
+  # Kani (CBMC) proof harnesses (.github/workflows/kani.yml: a plan job, then the harnesses spread over up to 6 jobs
+  # by measured time). Weekly and on demand: every harness. A pull request and main's push (after a merge, off the
+  # merge path): only the harnesses whose covered code changed (safety/kani_harnesses.toml; none, no prover job).
+  # `scripts/ci-branch.sh REF --prefix kani` runs it alone. History: until 2026-12-22 four end-to-end harnesses ran
+  # past 60 minutes or out of memory; split into 25 (results/unsafe_gate_2026-12-17), then into 58 with function
+  # contracts and run by what changed (results/kani_speed_2026-12-22).
   kani:
-    name: kani ${{ matrix.harness }}
-    needs: unsafe-changed
-    # A skipped `needs` job skips this one unless always() is used.
     if: >-
-      always() && (github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && needs.unsafe-changed.outputs.changed == 'true'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 100
-    # A heavy harness may fail without failing the workflow (see the matrix); the others must pass.
-    continue-on-error: ${{ matrix.heavy }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # All four are heavy so far. On the 18 GB Mac (results/unsafe_gate_2026-12-17/README.md, "Kani") CBMC ran
-          # out of memory on arena_rows_stay_in_their_block (50 min, swapping), gave no answer for
-          # node_places_are_aligned_and_in_their_chunk in 35 min and for sweep_scans_stay_in_bounds in 50 min, and
-          # sweep_card_sums_stay_in_bounds never ran (queued behind it). `heavy: true` = continue-on-error until
-          # they are split into smaller harnesses; then set it to false so a failure blocks. A new harness with a
-          # quick proof starts as false.
-          - { harness: arena_rows_stay_in_their_block, heavy: true }
-          - { harness: node_places_are_aligned_and_in_their_chunk, heavy: true }
-          - { harness: sweep_scans_stay_in_bounds, heavy: true }
-          - { harness: sweep_card_sums_stay_in_bounds, heavy: true }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Cache Kani (cargo install and ~/.kani, a 1.5 GB bundle with its own nightly)
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin/cargo-kani
-            ~/.cargo/bin/kani
-            ~/.kani
-          key: kani-0.68.0-${{ runner.os }}
-      - name: Install Kani 0.68.0
-        run: |
-          if ! command -v cargo-kani > /dev/null; then cargo install --locked kani-verifier --version 0.68.0; fi
-          cargo kani setup
-          cargo kani --version
-      - name: The harness exists
-        run: grep -rn --include='*.rs' -E "fn ${{ matrix.harness }}\(" crates/theta-postflop/src
-      - name: Prove ${{ matrix.harness }}
-        timeout-minutes: 60
-        run: cargo kani -p theta-postflop --harness ${{ matrix.harness }}
+      github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    uses: ./.github/workflows/kani.yml
+    with:
+      base: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || (github.event_name == 'push' && github.event.before) || '' }}
 
   # Leaf-net data in CI (datagen/README.md "datagen-ci"): one spot of the open mix in block ci (blocks.json; slot =
   # the run number) solved on the CPU, uploaded through the validator with a status file, plus one record of another
@@ -542,13 +501,13 @@ jobs:
           echo "### datagen-ci run ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
           ls -1 "$RUNNER_TEMP/datagen" 2>/dev/null | head -20 >> "$GITHUB_STEP_SUMMARY" || true
 
-  # After a merge, main's push runs everything the train did not wait for (Kevin 2026-12-20). This job makes a failure
+  # After a merge, main's push runs everything the train did not wait for (the owner 2026-12-20). This job makes a failure
   # there loud: a table of every job group's result in the run's summary and an error annotation naming the failed
   # ones. scripts/integrate.sh prints the same at the start of every run (main's latest finished run), and agents fix
   # it or report it (docs/agents.md section 9). A new per-push job belongs in `needs` here.
   main-report:
     if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
-    needs: [test, gpu, setup, theta-check, x86-v3, satellites, windows-gnu, lint, unsafe-checks]
+    needs: [test, gpu, setup, theta-check, x86-v3, satellites, windows-gnu, lint, unsafe-checks, kani]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

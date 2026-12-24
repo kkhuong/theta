@@ -111,6 +111,13 @@
             "default": "CPU workers only",
             "what": "postflop_report device auto: the flops on the CPU only, or a GPU worker taking whole flops beside the CPU worker (both)",
             "neutral": "each flop is one solve on one device, as postflop_solve on that device; the rows are put back in flop order"
+          },
+          "device": {
+            "value": "the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off)",
+            "source": "default",
+            "default": "the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off)",
+            "what": "every path's device auto, per class path/players/street/size/payoff/bunching/storage (format 3; theta_runtime::device): cpu, gpu, a GPU kernel, both (with the GPU's share), or GPU workers beside the CPU workers of a batch",
+            "neutral": "each path's GPU route has agreement tests vs the CPU (each_device); the CPU stays the referee of final readouts"
           }
         },
         "limits": "<masked>",
@@ -188,6 +195,7 @@
         "<masked line>",
         "postflop.device    the GPU only with exact bunching (default)",
         "batch.device       CPU workers only (default)",
+        "device             the CPU for every class not measured (the GPU only with exact bunching under THETA_TUNE=off) (default)",
         "<masked line>",
         "<masked line>",
         "not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator"

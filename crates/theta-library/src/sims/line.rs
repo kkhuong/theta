@@ -2,7 +2,7 @@
 //! in the order the seats act, `F` fold, `C` call or limp, `X` check, `R<x>` a raise to x big
 //! blinds) and the names the Library gives a spot from its line: "BTN vs BB", "HJ vs BTN 3-bet".
 //!
-//! Seats are Kevin's names (n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB; heads-up SB
+//! Seats are the owner's names (n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB; heads-up SB
 //! and BB), seat 0 acts first preflop, the big blind last. Sizes are "to Xbb".
 
 /// The names of the seats of an n-handed table in the order they act preflop.
@@ -15,7 +15,7 @@ pub fn seat_names(players: usize) -> Vec<&'static str> {
     }
 }
 
-/// The seat (index in action order) of a name of an n-handed table: Kevin's names, and GTO Wizard's
+/// The seat (index in action order) of a name of an n-handed table: the owner's names, and GTO Wizard's
 /// (UTG, UTG+1, UTG+2: its names counted from the first seat) as the packs store them.
 pub fn seat_of(name: &str, players: usize) -> Option<usize> {
     let name = name.trim().to_ascii_uppercase().replace("UTG1", "UTG+1").replace("UTG2", "UTG+2");
@@ -235,7 +235,7 @@ mod tests {
     }
 
     #[test]
-    fn seats_are_the_last_n_of_kevins_names() {
+    fn seats_are_the_last_n_of_owners_names() {
         assert_eq!(seat_names(8), ["U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"]);
         assert_eq!(seat_names(6), ["LJ", "HJ", "CO", "BTN", "SB", "BB"]);
         assert_eq!(seat_names(2), ["SB", "BB"]);

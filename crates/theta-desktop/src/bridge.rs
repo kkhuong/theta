@@ -102,6 +102,14 @@ impl Desktop {
         dirs.into_iter().filter(|d| Path::new(d).is_absolute() && Path::new(d).is_dir() && theta_server::files::grant_dir(d).is_ok()).collect()
     }
 
+    /// The recent files that still exist, let through to the server again: they were let through when they were
+    /// added (desktop_note_recent only takes a file the server may use), but grants live in memory, so after a
+    /// restart the server refused the start page's recent files outside its root.
+    pub fn recent(&self) -> Vec<RecentFile> {
+        let recent = self.kept.lock().unwrap().existing_recent();
+        recent.into_iter().filter(|r| store::openable(Path::new(&r.path)).and_then(theta_server::files::grant_file).is_ok()).collect()
+    }
+
     fn save_kept(&self) {
         if let Err(error) = self.kept.lock().unwrap().save(&self.config_file) {
             eprintln!("theta-desktop: {error}");
@@ -159,7 +167,7 @@ pub fn desktop_ready(state: tauri::State<'_, Desktop>) -> Result<Ready, String> 
     let sims_dir = state.sims_dir()?;
     state.ready.store(true, Ordering::SeqCst);
     let pending = std::mem::take(&mut *state.pending.lock().unwrap());
-    let recent = state.kept.lock().unwrap().existing_recent();
+    let recent = state.recent();
     Ok(Ready { sims_dir, reference_dirs: state.reference_dirs(), platform: std::env::consts::OS, pending, recent })
 }
 
@@ -261,7 +269,7 @@ pub fn desktop_note_recent(app: AppHandle, state: tauri::State<'_, Desktop>, pat
 /// The recent files that still exist, newest first.
 #[tauri::command]
 pub fn desktop_recent(state: tauri::State<'_, Desktop>) -> Vec<RecentFile> {
-    state.kept.lock().unwrap().existing_recent()
+    state.recent()
 }
 
 /// Takes a file off the recent files (the file stays).

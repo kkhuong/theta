@@ -8,18 +8,23 @@
 #                                              base (default origin/main): what scripts/integrate.sh runs
 #   scripts/unsafe-checks.sh --all            every module with unsafe sites (Miri and ASan; Kani only with --kani)
 #   scripts/unsafe-checks.sh --kani           every Kani harness (the light ones; --kani-heavy adds the heavy ones)
+#   scripts/unsafe-checks.sh --kani-harness NAME  these Kani harnesses (repeatable; what each CI job of kani.yml runs)
 #   scripts/unsafe-checks.sh --asan-suite     the whole workspace's tests under AddressSanitizer (but theta-check,
 #                                              which needs the network): the phase-end run
-#   options: --miri-only, --asan-only, --kani-only, --no-kani, --kani-heavy
+#   options: --miri-only, --asan-only, --kani-only, --no-kani, --kani-heavy, --kani-jobs N
 #
-# Kani (`cargo kani -p CRATE --harness NAME`, target folder $CARGO_TARGET_DIR/kani): one run per harness of the
-# KANI_HARNESSES table below whose file is among the files checked (--changed, FILE...) or all of them (--kani),
-# each under its own timeout (KANI_TIMEOUT minutes, default 20; the run counts as failed when it expires) and, on
-# this machine, under the shared benchmark lock (scripts/bench.sh lock) so it never overlaps a timing run (not in CI,
-# where CI=true). The heavy harnesses (memory or time out of reach for CBMC on the 18 GB Mac, results/
-# unsafe_gate_2026-12-17: arena and sweep, until they are split smaller) run only with --kani-heavy. Without Kani
-# installed (~/.kani, `cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup`) the Kani runs are
-# skipped with a notice, not failed.
+# Kani: the harnesses, the code each covers and its CI time are in safety/kani_harnesses.toml (scripts/kani_plan.py).
+# Which run: all (--kani), those named (--kani-harness), those whose covered code changed since BASE (--changed: by
+# item, so a change to a function no harness runs skips Kani), or those covering one of the FILEs. All of a crate's
+# in one `cargo kani -Z stubbing -Z function-contracts -p CRATE --exact --harness PATH...` (one build; target folder
+# $CARGO_TARGET_DIR/kani), KANI_JOBS provers at a time (--kani-jobs; default 4), each harness under its own timeout
+# (KANI_TIMEOUT minutes, default 20, `--harness-timeout`: it counts as failed when it expires) and, on this machine,
+# the whole run under the shared benchmark lock (scripts/bench.sh lock) so it never overlaps a timing run (not in CI,
+# where CI=true). A heavy harness (over a minute on CI's runner: safety/kani_harnesses.toml) runs only with
+# --kani-heavy or by name; CI passes the names. Without Kani installed (~/.kani, `cargo install --locked
+# kani-verifier --version 0.68.0 && cargo kani setup`) the Kani runs are skipped with a notice, not failed (in CI,
+# CI=true, they fail). A summary line per harness ends with its proof time in seconds. KANI_SOLVER overrides each
+# harness's SAT solver (the `#[kani::solver]` pins: results/kani_speed_2026-12-22).
 #
 # Needs the nightly toolchain with Miri (`rustup toolchain install nightly --component miri`). Builds go to
 # $CARGO_TARGET_DIR/miri (Miri's own) and $CARGO_TARGET_DIR/asan (nightly, -Zsanitizer=address, --cfg theta_asan:
@@ -35,14 +40,8 @@ HOST=$(rustc -vV | sed -n 's/^host: //p')
 PY=$(command -v snake || command -v python3)
 miri=1; asan=1; kani=1; kani_heavy=0; mode=files; base=origin/main; files=()
 KANI_TIMEOUT=${KANI_TIMEOUT:-20}
-# Kani harnesses: name|crate|file (from theta/)|heavy (1: only with --kani-heavy). Keep in step with the `#[kani::proof]`
-# functions and the `kani` fields of safety/unsafe_sites.toml, and with the matrix of the `kani` job in ci.yml.
-KANI_HARNESSES=(
-  "arena_rows_stay_in_their_block|theta-postflop|crates/theta-postflop/src/arena.rs|1"
-  "node_places_are_aligned_and_in_their_chunk|theta-postflop|crates/theta-postflop/src/arena.rs|1"
-  "sweep_scans_stay_in_bounds|theta-postflop|crates/theta-postflop/src/sweep.rs|1"
-  "sweep_card_sums_stay_in_bounds|theta-postflop|crates/theta-postflop/src/sweep.rs|1"
-)
+KANI_JOBS=${KANI_JOBS:-4}
+kani_names=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --miri-only) asan=0; kani=0 ;;
@@ -50,6 +49,8 @@ while [ $# -gt 0 ]; do
     --kani-only) miri=0; asan=0 ;;
     --no-kani) kani=0 ;;
     --kani-heavy) kani_heavy=1 ;;
+    --kani-harness) kani_names+=("$2"); mode=kani; miri=0; asan=0; shift ;;
+    --kani-jobs) KANI_JOBS=$2; shift ;;
     --kani) mode=kani; miri=0; asan=0 ;;
     --all) mode=all; kani=0 ;;
     --asan-suite) mode=suite; kani=0 ;;
@@ -77,40 +78,61 @@ asan_run() {
     ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" cargo +nightly test --target "$HOST" "$@"
 }
 
-# Kani: one harness under a timeout (perl: the child leads its own process group, which is killed when the time is up,
-# so CBMC dies with cargo-kani; exit 124 on a timeout) and, here, the benchmark lock.
+# Kani: the selected harnesses of each crate in one cargo-kani run (one build, KANI_JOBS provers at a time, terse
+# output parsed by scripts/kani_plan.py report) and, here, under the benchmark lock.
 kani_available() { [ -d "$HOME/.kani" ] && command -v cargo-kani >/dev/null 2>&1; }
-kani_run() { # name crate
-  local name=$1 crate=$2 lock=()
-  if [ -z "${CI:-}" ] && [ -x scripts/bench.sh ]; then lock=(scripts/bench.sh lock --quiet --); fi
-  ${lock[@]+"${lock[@]}"} perl -e '
-    my $t = shift; my $to = 0; my $p = fork;
-    if (!$p) { setpgrp(0, 0); exec @ARGV or die "exec: $!"; }
-    $SIG{ALRM} = sub { $to = 1; kill "TERM", -$p; sleep 5; kill "KILL", -$p; };
-    alarm $t; my $w;
-    do { $w = waitpid($p, 0) } while ($w < 0 && $!{EINTR});
-    my $st = $?; alarm 0;
-    if ($to) { print STDERR "kani: timed out after ", $t / 60, " min\n"; exit 124; }
-    exit($st >> 8);' $((KANI_TIMEOUT * 60)) \
-    env CARGO_TARGET_DIR="$TARGET/kani" cargo kani -p "$crate" --harness "$name"
+kani_run() { # crate log path...
+  local crate=$1 log=$2 lock=() hargs=() p; shift 2
+  for p in "$@"; do hargs+=(--harness "$p"); done
+  # KANI_SOLVER (cadical, kissat, minisat): every harness with that SAT solver, over its `#[kani::solver]` (timings).
+  [ -z "${KANI_SOLVER:-}" ] || hargs+=(--solver "$KANI_SOLVER")
+  # The plain lock (waits for a timing run, never refused by day); `lock --quiet` is for timings only, and outside
+  # the night window it refuses (exit 4): every harness then failed "not run" in a daytime train (2026-12-22).
+  if [ -z "${CI:-}" ] && [ -x scripts/bench.sh ]; then lock=(scripts/bench.sh lock --); fi
+  ${lock[@]+"${lock[@]}"} env CARGO_TARGET_DIR="$TARGET/kani" cargo kani -Z stubbing -Z function-contracts -Z unstable-options \
+    -p "$crate" --exact "${hargs[@]}" -j "$KANI_JOBS" --output-format terse --harness-timeout "${KANI_TIMEOUT}m" 2>&1 | tee "$log"
 }
-# Runs the harnesses of the KANI_HARNESSES table that match: all (mode kani) or those whose file is in "$@".
+# Runs the selected harnesses: all (mode kani, or the names given), those whose covered code changed since $base
+# (mode changed), or those covering one of the files in "$@".
 kani_pass() {
   [ $kani = 1 ] || return 0
-  local entry name crate file heavy f hit skipped=()
+  local sel=() n=() list crate name c path log t0 line light=--light
   if ! kani_available; then
+    if [ -n "${CI:-}" ]; then summary+=("FAIL  kani: not installed"); rc=1; return 0; fi
     echo "notice: Kani is not installed (~/.kani, cargo-kani): Kani runs skipped (cargo install --locked kani-verifier --version 0.68.0 && cargo kani setup)"
     return 0
   fi
-  for entry in "${KANI_HARNESSES[@]}"; do
-    IFS='|' read -r name crate file heavy <<< "$entry"
-    hit=0
-    if [ $mode = kani ]; then hit=1; else for f in "$@"; do [ "${f#theta/}" = "$file" ] && hit=1; done; fi
-    [ $hit = 1 ] || continue
-    if [ "$heavy" = 1 ] && [ $kani_heavy = 0 ]; then skipped+=("$name"); continue; fi
-    run "kani $name (timeout ${KANI_TIMEOUT} min)" kani_run "$name" "$crate"
+  [ $kani_heavy = 0 ] || light=
+  case $mode in
+    kani) list=$("$PY" scripts/kani_plan.py list --all $light) ;;
+    changed) list=$("$PY" scripts/kani_plan.py list --base "$base" $light) ;;
+    *) [ $# -gt 0 ] || return 0; list=$("$PY" scripts/kani_plan.py list $light --files "$@") ;;
+  esac
+  if [ ${#kani_names[@]} -gt 0 ]; then
+    list=$("$PY" scripts/kani_plan.py list --all)
+    for name in "${kani_names[@]}"; do
+      grep -qx "$name" <<< "$(cut -f1 <<< "$list")" || { summary+=("FAIL  kani $name: no such harness (safety/kani_harnesses.toml)"); rc=1; }
+    done
+    list=$(printf '%s\n' "$list" | awk -F'\t' -v want=" ${kani_names[*]} " 'index(want, " " $1 " ")')
+  fi
+  [ -n "$list" ] || { echo "kani: no harness covers what changed"; return 0; }
+  for crate in $(printf '%s\n' "$list" | cut -f2 | sort -u); do
+    sel=(); n=()
+    while IFS=$'\t' read -r name c path _; do
+      [ "$c" = "$crate" ] || continue
+      sel+=("$path"); n+=("$name")
+    done <<< "$list"
+    log=$(mktemp "${TMPDIR:-/tmp}/kani.XXXXXX")
+    echo "== kani $crate: ${#sel[@]} harnesses, $KANI_JOBS at a time (timeout ${KANI_TIMEOUT} min each)"
+    t0=$SECONDS
+    kani_run "$crate" "$log" "${sel[@]}"
+    while IFS= read -r line; do
+      summary+=("$line")
+      case $line in FAIL*) rc=1 ;; esac
+    done < <("$PY" scripts/kani_plan.py report "$log" "${n[@]}")
+    echo "== kani $crate: $((SECONDS - t0)) s"
+    rm -f "$log"
   done
-  [ ${#skipped[@]} -eq 0 ] || echo "notice: heavy Kani harnesses not run (--kani-heavy): ${skipped[*]}"
 }
 
 if [ $mode = kani ]; then
@@ -126,7 +148,13 @@ case $mode in
   all) files=($("$PY" scripts/check_unsafe.py list | cut -f1 | cut -d: -f1 | sort -u)) ;;
   changed) files=($("$PY" scripts/check_unsafe.py modules --base "$base")) ;;
 esac
-[ ${#files[@]} -gt 0 ] || { echo "no module with unsafe sites to check"; exit 0; }
+if [ ${#files[@]} -eq 0 ]; then
+  echo "no module with unsafe sites to check"
+  [ $mode = changed ] || exit 0
+  kani_pass
+  [ ${#summary[@]} -eq 0 ] || printf '%s\n' "${summary[@]}"
+  exit $rc
+fi
 
 # Each module's runs: crate | features | Miri test filters | ASan test filters (empty Miri: Miri cannot run it).
 declare -a todo=()
@@ -136,13 +164,14 @@ for f in "${files[@]}"; do
     crates/theta-postflop/src/gpu.rs)
       # Metal: macOS only (the module is cfg(target_os = "macos")); Linux has nothing to run.
       [ "$(uname -s)" = Darwin ] || { echo "skipping $f (Metal, macOS only)"; continue; }
-      todo+=("theta-postflop|gpu||gpu::") ;;
+      # gpu.rs's safe layer (Shared, Pass, Bind) is the 3-way kernel's: its tests too (gpu_multiway, _check, _plan).
+      todo+=("theta-postflop|gpu||gpu:: gpu_multiway") ;;
     crates/theta-postflop/src/gpu_subtree.rs)
       # The subtree-major Metal kernel and its routing (gpu_kernel): macOS only, as gpu.rs.
       [ "$(uname -s)" = Darwin ] || { echo "skipping $f (Metal, macOS only)"; continue; }
       todo+=("theta-postflop|gpu||gpu_subtree:: gpu_kernel:: gpu_split::") ;;
     crates/theta-postflop/src/*)
-      todo+=("theta-postflop|gpu-rt|arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep|arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep fast::tests::terminals") ;;
+      todo+=("theta-postflop||arena simd:: fast::tests::showdown fast::tests::sweep|arena simd:: fast::tests::showdown fast::tests::sweep fast::tests::terminals") ;;
     crates/theta-preflop/src/native/mapped.rs)
       todo+=("theta-preflop||native::mapped::|native::mapped::") ;;
     crates/theta-runtime/src/*)

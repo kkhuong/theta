@@ -1,0 +1,31 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "srp100_5s5d4c": {
+      "name": "srp100_5s5d4c",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.343682784229083,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 233.0,
+      "solve_s": 190.351915875,
+      "fingerprint": {
+        "/game_value/oop": 17.169725003539412,
+        "/game_value/ip": 37.830275106707695,
+        "/root/actions/*/frequency#0": 0.4128247998520598,
+        "/root/actions/*/frequency#1": 0.5871723973524478,
+        "/root/actions/*/frequency#2": 2.7920212693493546e-6
+      },
+      "peak_rss_bytes": 910999552.0,
+      "time_spread": null,
+      "solve_s_all": [
+        190.351915875
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

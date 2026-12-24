@@ -39,7 +39,7 @@ export async function openTurnCards({ handle, path, isChance = false, onPick }) 
   for (const g of r.groups || []) for (const a of g.actions || []) if (!keys.some((k) => k.key === a.key)) keys.push({ key: a.key, label: a.label });
   const deco = decorate(keys.map((k) => ({ ...k, kind: k.key === 'allin' ? 'allin' : k.key.split(' ')[0], size: Number(k.key.split(' ')[1]) || 1e9 })));
   const freq = (list, key) => list?.find((a) => a.key === key)?.frequency ?? 0;
-  const bar = (list) => h('span', { class: 'st-strat', title: deco.map((a) => `${a.label} ${fmt.pct(freq(list, a.key))}`).join(' · ') }, deco.map((a) => h('span', { style: { width: `${freq(list, a.key) * 100}%`, background: a.color } })));
+  const bar = (list) => h('span', { class: 'st-strat', title: deco.map((a) => `${a.label} ${fmt.pct(freq(list, a.key))}`).join('\n') }, deco.map((a) => h('span', { style: { width: `${freq(list, a.key) * 100}%`, background: a.color } })));
   const cardsEl = h('div', { class: 'rp-scroll' });
   const showCards = (g) => {
     const list = (r.cards || []).filter((c) => (c.groups || []).includes(g.group));

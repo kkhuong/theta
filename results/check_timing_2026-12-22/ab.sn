@@ -1,0 +1,24 @@
+#!/usr/bin/env snake
+# The check-timing A/B (README): each case run with THETA_CHECK_TIMING=fixed and =predict, alternating which goes
+# first, each a fresh process of the check_timing_ab example, one JSON line per run appended to OUT.jsonl.
+#
+#   snake ab.sn BIN OUT.jsonl SPOT:TARGET:PATH [...]
+#
+# BIN: the release build of crates/theta-api/examples/check_timing_ab.rs (--features gpu). THETA_TUNE=off,
+# THETA_CACHE=off. Run it under scripts/bench.sh lock (the timing lock).
+import json, os, pathlib, subprocess, sys
+here = pathlib.Path(__file__).resolve().parent
+binary, out, cases = sys.argv[1], sys.argv[2], sys.argv[3:]
+env = dict(os.environ, THETA_TUNE="off", THETA_CACHE="off")
+for i, case in enumerate(cases):
+    spot, target, path = case.split(":")
+    order = ["fixed", "predict"] if i % 2 == 0 else ["predict", "fixed"]
+    for timing in order:
+        r = subprocess.run([binary, str(here / "spots.json"), spot, target, path], env=dict(env, THETA_CHECK_TIMING=timing), capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f"{case} {timing}: failed\n{r.stderr[-2000:]}", file=sys.stderr)
+            continue
+        line = r.stdout.strip().splitlines()[-1]
+        open(out, "a").write(line + "\n")
+        d = json.loads(line)
+        print(f"{case:32s} {timing:8s} wall {d['wall_s']:8.2f}s it {d['iterations']:5} checks {d['checks']:3} expl {d['exploitability_pct']:.4f} rest {d['rest_ms']/1000:.2f}s", flush=True)

@@ -1,0 +1,31 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "pushfold_3way_icm": {
+      "name": "pushfold_3way_icm",
+      "group": "preflop",
+      "op": "nash",
+      "exploitability": 2.144140211157719e-6,
+      "exploitability_unit": "chips (largest player's gain)",
+      "target": null,
+      "iterations": 300.0,
+      "solve_s": 0.843695542,
+      "fingerprint": {
+        "/ev/0": 38.522072995388655,
+        "/ev/1": 35.73758649111618,
+        "/ev/2": 25.740340513495507,
+        "/nodes/0/actions/*/frequency#0": 0.555052790346908,
+        "/nodes/0/actions/*/frequency#1": 0.444947209653092
+      },
+      "peak_rss_bytes": 271220736.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.843695542
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

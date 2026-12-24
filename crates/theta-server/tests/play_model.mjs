@@ -67,7 +67,7 @@ eq('match by time sends level_minutes', requests.match_time.tournament.level_min
 eq('match by hands sends level_hands', requests.match_hands.tournament.level_hands, 10);
 eq('fixed blinds: one level', requests.match_same.tournament.levels.length, 1);
 
-// Bet sizes: bNN as % of the pot, rNN the raise as % of the pot after calling (Kevin's example: BB facing b20
+// Bet sizes: bNN as % of the pot, rNN the raise as % of the pot after calling (the owner's example: BB facing b20
 // (1.2bb) into 7.3bb, r33 is 4bb and r55 5.9bb).
 const flop = { street: 'flop', pot_bb: 3, bets_bb: { you: 0, theta: 0 }, big_blind: 200 };
 eq('b75', M.sizeName(2.25, flop), 'b75');
@@ -82,8 +82,8 @@ const hd = {
     presets: [{ label: '33%', to: 200, to_bb: 1 }, { label: '50%', to: 300, to_bb: 1.5 }, { label: '75%', to: 450, to_bb: 2.25 }, { label: 'Pot', to: 600, to_bb: 3 }, { label: 'All-in', to: 7600, to_bb: 38 }] },
 };
 eq('chips: all-in first, then largest first', M.betChips(hd).map((c) => c.name), ['All-in', 'b100', 'b75', 'b50', 'b33']);
-eq('bet label', M.submitLabel(M.sizeState(hd, 200), 'bb', 200), 'Bet 1bb · b33');
-eq('bet label in chips', M.submitLabel(M.sizeState(hd, 450), 'chips', 200), 'Bet 450 · b75');
+eq('bet label', M.submitLabel(M.sizeState(hd, 200), 'bb', 200), 'Bet 1bb (b33)');
+eq('bet label in chips', M.submitLabel(M.sizeState(hd, 450), 'chips', 200), 'Bet 450 (b75)');
 eq('all-in label', M.submitLabel(M.sizeState(hd, 7600), 'bb', 200), 'All-in 38bb');
 eq('too small is not a bet', M.sizeState(hd, 100).ok, false);
 eq('not a number is not a bet', M.submitLabel(M.sizeState(hd, NaN), 'bb', 200), 'Bet');

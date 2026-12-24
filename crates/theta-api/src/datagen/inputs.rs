@@ -93,7 +93,8 @@ pub struct SolverSettings {
     /// "theta-postflop" and its algorithm.
     pub name: String,
     pub algorithm: String,
-    /// Stop at this exploitability (% of the pot, the mean of the players' best-response gains) or after
+    /// Stop at this exploitability (% of the pot: for chips the mean of the players' best-response gains, under ICM the larger, each
+    /// in chips of its own pot-sized swing) or after
     /// `max_iterations`; a solve that stops above the target runs again with `retry_max_iterations`.
     pub target_pct: f64,
     pub max_iterations: u32,
@@ -201,6 +202,7 @@ impl Inputs {
     pub fn new(mix: &Mix, spot: &Spot) -> Result<Inputs, String> {
         let settings = mix.solve.as_ref().ok_or("the mix is not solved by theta")?;
         let icm = spot.flop_icm();
+        let worth = icm.as_ref().map(|t| t.worth(spot.pot_bb as f64)).transpose()?;
         if (mix.kind == Kind::HuIcm) != icm.is_some() {
             return Err("the spot's tournament does not match the mix".into());
         }
@@ -212,8 +214,8 @@ impl Inputs {
             Some(t) => t.behind_centi.iter().map(|&c| c as f64 / 100.0).collect(),
             None => vec![(spot.spr_centi * spot.pot_bb) as f64 / 100.0; 2],
         };
-        let payoff = match (&icm, &spot.tour) {
-            (Some(t), Some(tour)) => {
+        let payoff = match (&icm, &worth, &spot.tour) {
+            (Some(t), Some(w), Some(tour)) => {
                 let mut stacks = vec![t.behind[0], t.behind[1]];
                 stacks.extend(&t.others);
                 Payoff {
@@ -222,8 +224,8 @@ impl Inputs {
                     players_left: Some(spot.v3.as_ref().map_or(stacks.len() as u64, |c| c.players_left) as u32),
                     stacks_bb: Some(stacks),
                     bounties: None,
-                    lose: (0..2).map(|p| t.lose(pot, p)).collect(),
-                    swing: t.swing(pot).to_vec(),
+                    lose: w.map(|w| w.base + w.lose).to_vec(),
+                    swing: w.map(|w| w.swing).to_vec(),
                 }
             }
             _ => Payoff { kind: "chip".into(), ladder: None, players_left: None, stacks_bb: None, bounties: None, lose: vec![0.0; 2], swing: vec![pot; 2] },

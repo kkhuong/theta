@@ -1,0 +1,5 @@
+9000018: bubble spr 11.90 3709.2s 0.38% pot
+2 spot-players (1 spots x 2, 8 flops each), errors in % of the pot:
+  check-down  whole range (RMS)   9.75   single class (mean abs)  11.15
+  chip net    whole range (RMS)  12.06   single class (mean abs)  13.13
+  bubble           (2 spot-players) whole range RMS: check-down 9.75, chip net 12.06, ICM net NaN, tournament net NaN

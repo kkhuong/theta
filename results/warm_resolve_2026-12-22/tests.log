@@ -1,0 +1,29 @@
+gate: waiting (all slots busy) 04:36:23
+test edit_refusal_follows_the_measured_cases ... ok
+test carry_refuses_another_spot_or_a_used_game ... ok
+test restart_keeping_after_a_lock_replaces_the_pending_restart ... ok
+test carry_into_the_same_tree_copies_the_regrets_only ... ok
+test restart_keeping_keeps_the_average_and_moves_the_clock ... ok
+test carry_shares_positive_regret_between_new_sizes_and_scales_by_the_pot ... ok
+test a_head_started_edit_reaches_the_cold_answer ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.39s
+
+     Running tests/warm_start.rs (~/Code/.theta-target-warm-resolve/fast-test/deps/warm_start-5c962c1ed479772e)
+
+--
+test refuses_other_spots_and_used_games ... ok
+test new_sizes_share_the_nearest_coarse_size ... ok
+test identity_transfer_keeps_the_answer ... ok
+test strategy_method_starts_from_the_coarse_answer ... ok
+test warm_solve_reaches_the_cold_answer ... ok
+test every_storage_pair_maps has been running for over 60 seconds
+test every_storage_pair_maps ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 65.40s
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 138 filtered out; finished in 0.00s
+test an_edited_spot_starts_from_the_one_it_replaces ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.09s
+

@@ -1,0 +1,1234 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "3bp_bb_btn_7h6h5c": {
+      "name": "3bp_bb_btn_7h6h5c",
+      "group": "3bp",
+      "op": "postflop_solve",
+      "exploitability": 0.2845570029808313,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 120.0,
+      "solve_s": 48.314123334,
+      "fingerprint": {
+        "/game_value/oop": 126.86423562494419,
+        "/game_value/ip": 98.13576327536691,
+        "/root/actions/*/frequency#0": 0.05327144079824355,
+        "/root/actions/*/frequency#1": 0.7179546996581653,
+        "/root/actions/*/frequency#2": 0.22874881760883511,
+        "/root/actions/*/frequency#3": 0.000025034614035884118
+      },
+      "peak_rss_bytes": 329433088.0,
+      "time_spread": null,
+      "solve_s_all": [
+        48.314123334
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "3bp_bb_btn_Ac9d4h": {
+      "name": "3bp_bb_btn_Ac9d4h",
+      "group": "3bp",
+      "op": "postflop_solve",
+      "exploitability": 0.20241699252624637,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 187.0,
+      "solve_s": 64.447866625,
+      "fingerprint": {
+        "/game_value/oop": 135.61950702495747,
+        "/game_value/ip": 89.3804945630389,
+        "/root/actions/*/frequency#0": 0.042296609302186275,
+        "/root/actions/*/frequency#1": 0.7644601248413603,
+        "/root/actions/*/frequency#2": 0.19324052727998292,
+        "/root/actions/*/frequency#3": 2.732078294505971e-6
+      },
+      "peak_rss_bytes": 484605952.0,
+      "time_spread": null,
+      "solve_s_all": [
+        64.447866625
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "3bp_bb_btn_Kh7d2c": {
+      "name": "3bp_bb_btn_Kh7d2c",
+      "group": "3bp",
+      "op": "postflop_solve",
+      "exploitability": 0.20369544884600702,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 187.0,
+      "solve_s": 85.830088792,
+      "fingerprint": {
+        "/game_value/oop": 141.65669488163272,
+        "/game_value/ip": 83.34330829306515,
+        "/root/actions/*/frequency#0": 0.0672093116579396,
+        "/root/actions/*/frequency#1": 0.5260888335698869,
+        "/root/actions/*/frequency#2": 0.40669831834770576,
+        "/root/actions/*/frequency#3": 3.5422450547286596e-6
+      },
+      "peak_rss_bytes": 505790464.0,
+      "time_spread": null,
+      "solve_s_all": [
+        85.830088792
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "3bp_co_btn_9s9d4c": {
+      "name": "3bp_co_btn_9s9d4c",
+      "group": "3bp",
+      "op": "postflop_solve",
+      "exploitability": 0.18484020809863264,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 187.0,
+      "solve_s": 97.6185135,
+      "fingerprint": {
+        "/game_value/oop": 37.28326216069388,
+        "/game_value/ip": 137.71673851469123,
+        "/root/actions/*/frequency#0": 0.44180619128086823,
+        "/root/actions/*/frequency#1": 0.5577002294008595,
+        "/root/actions/*/frequency#2": 0.0004883777708096907,
+        "/root/actions/*/frequency#3": 5.200459568535168e-6
+      },
+      "peak_rss_bytes": 343261184.0,
+      "time_spread": null,
+      "solve_s_all": [
+        97.6185135
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "3bp_co_btn_QhJh3c": {
+      "name": "3bp_co_btn_QhJh3c",
+      "group": "3bp",
+      "op": "postflop_solve",
+      "exploitability": 0.221271538766879,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 333.0,
+      "solve_s": 102.279235666,
+      "fingerprint": {
+        "/game_value/oop": 65.64130773392935,
+        "/game_value/ip": 109.3586941576761,
+        "/root/actions/*/frequency#0": 0.8559589974851494,
+        "/root/actions/*/frequency#1": 0.14269343328058048,
+        "/root/actions/*/frequency#2": 0.0013465088423438292,
+        "/root/actions/*/frequency#3": 1.0591647885603488e-6
+      },
+      "peak_rss_bytes": 298909696.0,
+      "time_spread": null,
+      "solve_s_all": [
+        102.279235666
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "3bp_co_btn_Ts8c4d": {
+      "name": "3bp_co_btn_Ts8c4d",
+      "group": "3bp",
+      "op": "postflop_solve",
+      "exploitability": 0.23556559709323566,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 187.0,
+      "solve_s": 84.62906175,
+      "fingerprint": {
+        "/game_value/oop": 52.34642859255725,
+        "/game_value/ip": 122.65357175801691,
+        "/root/actions/*/frequency#0": 0.5182791803228227,
+        "/root/actions/*/frequency#1": 0.48019618400476727,
+        "/root/actions/*/frequency#2": 0.0015203751101293356,
+        "/root/actions/*/frequency#3": 4.2572518641224485e-6
+      },
+      "peak_rss_bytes": 523223040.0,
+      "time_spread": null,
+      "solve_s_all": [
+        84.62906175
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "3way_flop_Kh7d2c": {
+      "name": "3way_flop_Kh7d2c",
+      "group": "3way",
+      "error": "exit None: ",
+      "peak_rss_bytes": null,
+      "time_spread": null,
+      "timing": "noisy",
+      "platform": "macos-aarch64",
+      "solve_s": null,
+      "solve_s_all": []
+    },
+    "3way_flop_Th9h8c": {
+      "name": "3way_flop_Th9h8c",
+      "group": "3way",
+      "error": "exit None: ",
+      "peak_rss_bytes": null,
+      "time_spread": null,
+      "timing": "noisy",
+      "platform": "macos-aarch64",
+      "solve_s": null,
+      "solve_s_all": []
+    },
+    "3way_river_Kh7d2c5s9h": {
+      "name": "3way_river_Kh7d2c5s9h",
+      "group": "3way",
+      "op": "postflop_solve_multiway",
+      "exploitability": 0.2966525886567206,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 775.0,
+      "solve_s": 17.331338042,
+      "fingerprint": {
+        "/players/*/ev#0": 22.827574769012944,
+        "/players/*/ev#1": 26.40721894459999,
+        "/players/*/ev#2": 30.765211118073626,
+        "/nodes/0/frequencies/0": 0.9494353520263613,
+        "/nodes/0/frequencies/1": 0.03690717804355885,
+        "/nodes/0/frequencies/2": 0.013555264607624592,
+        "/nodes/0/frequencies/3": 0.0001022331871354254
+      },
+      "peak_rss_bytes": 10289152.0,
+      "time_spread": null,
+      "solve_s_all": [
+        17.331338042
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "3way_turn_Kh7d2c5s": {
+      "name": "3way_turn_Kh7d2c5s",
+      "group": "3way",
+      "op": "postflop_solve_multiway",
+      "exploitability": 0.7208963146677139,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 600.0,
+      "solve_s": 506.296124167,
+      "fingerprint": {
+        "/players/*/ev#0": 20.709654013137172,
+        "/players/*/ev#1": 31.682873361390417,
+        "/players/*/ev#2": 27.607469859799828,
+        "/nodes/0/frequencies/0": 0.9444301549126121,
+        "/nodes/0/frequencies/1": 0.033337039527671114,
+        "/nodes/0/frequencies/2": 0.02203500567812633,
+        "/nodes/0/frequencies/3": 0.00019778810224315826
+      },
+      "peak_rss_bytes": 88408064.0,
+      "time_spread": null,
+      "solve_s_all": [
+        506.296124167
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "bunching_srp_Kh7d2c": {
+      "name": "bunching_srp_Kh7d2c",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.3674316380628992,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 187.0,
+      "solve_s": 1185.737479,
+      "fingerprint": {
+        "/game_value/oop": 13.176559523832841,
+        "/game_value/ip": 41.8240169192523,
+        "/root/actions/*/frequency#0": 0.5690965318741897,
+        "/root/actions/*/frequency#1": 0.43089852050272587,
+        "/root/actions/*/frequency#2": 4.9679081298097885e-6
+      },
+      "peak_rss_bytes": 1474510848.0,
+      "time_spread": null,
+      "solve_s_all": [
+        1185.737479
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "cash_rake_srp_Kh7d2c": {
+      "name": "cash_rake_srp_Kh7d2c",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.3756661187351475,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 187.0,
+      "solve_s": 187.974786125,
+      "fingerprint": {
+        "/game_value/oop": 12.35965087917777,
+        "/game_value/ip": 36.89861214043912,
+        "/root/actions/*/frequency#0": 0.5846853606808172,
+        "/root/actions/*/frequency#1": 0.41530989351782344,
+        "/root/actions/*/frequency#2": 4.7648382141942505e-6
+      },
+      "peak_rss_bytes": 1382023168.0,
+      "time_spread": null,
+      "solve_s_all": [
+        187.974786125
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "co_btn100_Ac7d2h": {
+      "name": "co_btn100_Ac7d2h",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.3339346903651447,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 233.0,
+      "solve_s": 129.312172084,
+      "fingerprint": {
+        "/game_value/oop": 36.27300230394892,
+        "/game_value/ip": 28.726997863743335,
+        "/root/actions/*/frequency#0": 0.1573498958910932,
+        "/root/actions/*/frequency#1": 0.8426484984656175,
+        "/root/actions/*/frequency#2": 1.597548995668774e-6
+      },
+      "peak_rss_bytes": 822394880.0,
+      "time_spread": null,
+      "solve_s_all": [
+        129.312172084
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "co_btn100_Js9s5d": {
+      "name": "co_btn100_Js9s5d",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.43416061653848953,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 333.0,
+      "solve_s": 118.685064958,
+      "fingerprint": {
+        "/game_value/oop": 28.99285889237193,
+        "/game_value/ip": 36.00714239055729,
+        "/root/actions/*/frequency#0": 0.3821994203636762,
+        "/root/actions/*/frequency#1": 0.6177998340739548,
+        "/root/actions/*/frequency#2": 7.558574531007067e-7
+      },
+      "peak_rss_bytes": 507510784.0,
+      "time_spread": null,
+      "solve_s_all": [
+        118.685064958
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "co_btn100_Qd6s4h": {
+      "name": "co_btn100_Qd6s4h",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.40659994383017967,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 233.0,
+      "solve_s": 223.546457709,
+      "fingerprint": {
+        "/game_value/oop": 32.234307052441814,
+        "/game_value/ip": 32.76569329211885,
+        "/root/actions/*/frequency#0": 0.13723512777531766,
+        "/root/actions/*/frequency#1": 0.8627631949572508,
+        "/root/actions/*/frequency#2": 1.665702983975997e-6
+      },
+      "peak_rss_bytes": 835551232.0,
+      "time_spread": null,
+      "solve_s_all": [
+        223.546457709
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "fgs_depth1_4way": {
+      "name": "fgs_depth1_4way",
+      "group": "preflop",
+      "op": "nash",
+      "exploitability": 0.002306578795835179,
+      "exploitability_unit": "chips (largest player's gain)",
+      "target": null,
+      "iterations": 100.0,
+      "solve_s": 0.390122875,
+      "fingerprint": {
+        "/ev/0": 32.109152688369754,
+        "/ev/1": 29.437540092235295,
+        "/ev/2": 22.970298891865834,
+        "/ev/3": 15.48300832752926,
+        "/nodes/0/actions/*/frequency#0": 0.3987912786346994,
+        "/nodes/0/actions/*/frequency#1": 0.6012087213653007
+      },
+      "peak_rss_bytes": 239894528.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.390122875
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "icm_ft3_river": {
+      "name": "icm_ft3_river",
+      "group": "icm",
+      "op": "postflop_solve",
+      "exploitability": 0.1950091068447319,
+      "exploitability_unit": "% of the pot",
+      "target": 0.2,
+      "iterations": 96.0,
+      "solve_s": 0.183647375,
+      "fingerprint": {
+        "/game_value/oop": 37.27362039604462,
+        "/game_value/ip": 37.89148561417263,
+        "/root/actions/*/frequency#0": 0.7122262295674003,
+        "/root/actions/*/frequency#1": 0.28491013606329096,
+        "/root/actions/*/frequency#2": 0.0009267514947302267,
+        "/root/actions/*/frequency#3": 0.0019368871276303139
+      },
+      "peak_rss_bytes": 9895936.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.183647375
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "icm_ft9_srp_8h6h5c": {
+      "name": "icm_ft9_srp_8h6h5c",
+      "group": "icm",
+      "op": "postflop_solve",
+      "exploitability": 0.4307966620419444,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 120.0,
+      "solve_s": 85.450012791,
+      "fingerprint": {
+        "/game_value/oop": 9.312461146987042,
+        "/game_value/ip": 9.231770473819301,
+        "/root/actions/*/frequency#0": 0.1974965313174228,
+        "/root/actions/*/frequency#1": 0.8024453738083442,
+        "/root/actions/*/frequency#2": 0.00005809698261221759
+      },
+      "peak_rss_bytes": 753565696.0,
+      "time_spread": null,
+      "solve_s_all": [
+        85.450012791
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "icm_ft9_srp_Kh7d2c": {
+      "name": "icm_ft9_srp_Kh7d2c",
+      "group": "icm",
+      "op": "postflop_solve",
+      "exploitability": 0.4855445705272871,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 120.0,
+      "solve_s": 204.264240291,
+      "fingerprint": {
+        "/game_value/oop": 9.134117044476367,
+        "/game_value/ip": 9.473136269874262,
+        "/root/actions/*/frequency#0": 0.44144941090374745,
+        "/root/actions/*/frequency#1": 0.5585436399275904,
+        "/root/actions/*/frequency#2": 6.947979223143245e-6
+      },
+      "peak_rss_bytes": 1223950336.0,
+      "time_spread": null,
+      "solve_s_all": [
+        204.264240291
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "lock_ip_cbet70_Kh7d2c": {
+      "name": "lock_ip_cbet70_Kh7d2c",
+      "group": "nodelock",
+      "op": "postflop_lock",
+      "exploitability": 0.350962715345114,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 283.0,
+      "solve_s": 265.704958667,
+      "fingerprint": {
+        "/after/game_value/oop": 15.801501989909987,
+        "/after/game_value/ip": 39.19849821997643
+      },
+      "peak_rss_bytes": 1386594304.0,
+      "time_spread": null,
+      "solve_s_all": [
+        265.704958667
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "lock_ip_cbet_all_T98": {
+      "name": "lock_ip_cbet_all_T98",
+      "group": "nodelock",
+      "op": "postflop_lock",
+      "exploitability": 0.43191621286578913,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 233.0,
+      "solve_s": 110.02098975,
+      "fingerprint": {
+        "/after/game_value/oop": 20.471498211474934,
+        "/after/game_value/ip": 34.5285021954806
+      },
+      "peak_rss_bytes": 821346304.0,
+      "time_spread": null,
+      "solve_s_all": [
+        110.02098975
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "lock_oop_never_checkraise_Kh7d2c": {
+      "name": "lock_oop_never_checkraise_Kh7d2c",
+      "group": "nodelock",
+      "op": "postflop_lock",
+      "exploitability": 0.3809518394742575,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 187.0,
+      "solve_s": 161.890202041,
+      "fingerprint": {
+        "/after/game_value/oop": 10.91393589949191,
+        "/after/game_value/ip": 44.08606449085319
+      },
+      "peak_rss_bytes": 1389510656.0,
+      "time_spread": null,
+      "solve_s_all": [
+        161.890202041
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "lock_river_overfold": {
+      "name": "lock_river_overfold",
+      "group": "nodelock",
+      "op": "postflop_lock",
+      "exploitability": 0.17839420384834936,
+      "exploitability_unit": "% of the pot",
+      "target": 0.2,
+      "iterations": 77.0,
+      "solve_s": 0.080492292,
+      "fingerprint": {
+        "/after/game_value/oop": 46.022699282675966,
+        "/after/game_value/ip": 79.97730146894823
+      },
+      "peak_rss_bytes": 12779520.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.080492292
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "mtt_bubble_srp_Kh7d2c": {
+      "name": "mtt_bubble_srp_Kh7d2c",
+      "group": "icm",
+      "op": "postflop_solve",
+      "exploitability": 0.4726329588598204,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 150.0,
+      "solve_s": 128.420062292,
+      "fingerprint": {
+        "/game_value/oop": 5.256561454758593,
+        "/game_value/ip": 5.4769346804641765,
+        "/root/actions/*/frequency#0": 0.46623342180180755,
+        "/root/actions/*/frequency#1": 0.5337631238779516,
+        "/root/actions/*/frequency#2": 3.453544861421711e-6
+      },
+      "peak_rss_bytes": 1655177216.0,
+      "time_spread": null,
+      "solve_s_all": [
+        128.420062292
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "pushfold_3way_icm": {
+      "name": "pushfold_3way_icm",
+      "group": "preflop",
+      "op": "nash",
+      "exploitability": 2.4732678056693658e-6,
+      "exploitability_unit": "chips (largest player's gain)",
+      "target": null,
+      "iterations": 300.0,
+      "solve_s": 0.406289417,
+      "fingerprint": {
+        "/ev/0": 38.5305375755696,
+        "/ev/1": 35.7423942895337,
+        "/ev/2": 25.727068134896385,
+        "/nodes/0/actions/*/frequency#0": 0.5577674766892936,
+        "/nodes/0/actions/*/frequency#1": 0.4422325233107064
+      },
+      "peak_rss_bytes": 228081664.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.406289417
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "pushfold_6max_icm_ft": {
+      "name": "pushfold_6max_icm_ft",
+      "group": "preflop",
+      "op": "nash",
+      "exploitability": 0.00002425142218598353,
+      "exploitability_unit": "chips (largest player's gain)",
+      "target": null,
+      "iterations": 300.0,
+      "solve_s": 2.253662417,
+      "fingerprint": {
+        "/ev/0": 14.76443606486859,
+        "/ev/1": 21.571185267122058,
+        "/ev/2": 11.856513404494816,
+        "/ev/3": 23.523582632299554,
+        "/ev/4": 16.37457497345623,
+        "/ev/5": 11.909707657758684,
+        "/nodes/0/actions/*/frequency#0": 0.8368497655945013,
+        "/nodes/0/actions/*/frequency#1": 0.1631502344054988
+      },
+      "peak_rss_bytes": 98304000.0,
+      "time_spread": null,
+      "solve_s_all": [
+        2.253662417
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "pushfold_hu_10bb": {
+      "name": "pushfold_hu_10bb",
+      "group": "preflop",
+      "op": "nash",
+      "exploitability": 6.415221989186648e-7,
+      "exploitability_unit": "chips (largest player's gain)",
+      "target": null,
+      "iterations": 300.0,
+      "solve_s": 0.014322459,
+      "fingerprint": {
+        "/ev/0": 9.95462929538754,
+        "/ev/1": 10.045370704612525,
+        "/nodes/0/actions/*/frequency#0": 0.41729083354046653,
+        "/nodes/0/actions/*/frequency#1": 0.5827091664595335
+      },
+      "peak_rss_bytes": 6668288.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.014322459
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "raise_tree_hu_20bb": {
+      "name": "raise_tree_hu_20bb",
+      "group": "preflop",
+      "op": "nash",
+      "exploitability": 0.02251075204028652,
+      "exploitability_unit": "chips (largest player's gain)",
+      "target": null,
+      "iterations": 300.0,
+      "solve_s": 0.018075334,
+      "fingerprint": {
+        "/ev/0": 20.12007675948722,
+        "/ev/1": 19.87992324051282,
+        "/nodes/0/actions/*/frequency#0": 0.16985516397437617,
+        "/nodes/0/actions/*/frequency#1": 0.8301448360256238
+      },
+      "peak_rss_bytes": 6897664.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.018075334
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "river_3bp_Ac9d4hJs3c": {
+      "name": "river_3bp_Ac9d4hJs3c",
+      "group": "river",
+      "op": "postflop_solve",
+      "exploitability": 0.1533776835796424,
+      "exploitability_unit": "% of the pot",
+      "target": 0.2,
+      "iterations": 96.0,
+      "solve_s": 0.158574375,
+      "fingerprint": {
+        "/game_value/oop": 203.7607159275677,
+        "/game_value/ip": 169.23928649295917,
+        "/root/actions/*/frequency#0": 0.29548787843436003,
+        "/root/actions/*/frequency#1": 0.5479263163777068,
+        "/root/actions/*/frequency#2": 0.15484028092119842,
+        "/root/actions/*/frequency#3": 0.0017455274761050531
+      },
+      "peak_rss_bytes": 8503296.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.158574375
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "river_polar_KcQd7h4s2c": {
+      "name": "river_polar_KcQd7h4s2c",
+      "group": "river",
+      "op": "postflop_solve",
+      "exploitability": 0.0926164899553612,
+      "exploitability_unit": "% of the pot",
+      "target": 0.1,
+      "iterations": 383.0,
+      "solve_s": 0.116679166,
+      "fingerprint": {
+        "/game_value/oop": 64.28529091108413,
+        "/game_value/ip": 35.71470424107143,
+        "/root/actions/*/frequency#0": 0.35639572454340396,
+        "/root/actions/*/frequency#1": 0.6436042785644531
+      },
+      "peak_rss_bytes": 8306688.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.116679166
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "river_srp100_As8h3dKd2c": {
+      "name": "river_srp100_As8h3dKd2c",
+      "group": "river",
+      "op": "postflop_solve",
+      "exploitability": 0.16130907626746865,
+      "exploitability_unit": "% of the pot",
+      "target": 0.2,
+      "iterations": 120.0,
+      "solve_s": 0.277648667,
+      "fingerprint": {
+        "/game_value/oop": 44.84362434182631,
+        "/game_value/ip": 81.1563746365126,
+        "/root/actions/*/frequency#0": 0.7563246180124851,
+        "/root/actions/*/frequency#1": 0.241393496583088,
+        "/root/actions/*/frequency#2": 0.0013499481879197931,
+        "/root/actions/*/frequency#3": 0.0009319356518651756
+      },
+      "peak_rss_bytes": 9486336.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.277648667
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "river_srp100_Kh7d2c5s9h": {
+      "name": "river_srp100_Kh7d2c5s9h",
+      "group": "river",
+      "op": "postflop_solve",
+      "exploitability": 0.1779536257032645,
+      "exploitability_unit": "% of the pot",
+      "target": 0.2,
+      "iterations": 150.0,
+      "solve_s": 0.157227792,
+      "fingerprint": {
+        "/game_value/oop": 47.28502993478008,
+        "/game_value/ip": 78.71496817523217,
+        "/root/actions/*/frequency#0": 0.9314958469946976,
+        "/root/actions/*/frequency#1": 0.06799884092440392,
+        "/root/actions/*/frequency#2": 0.0003901808488308815,
+        "/root/actions/*/frequency#3": 0.0001151289937802164
+      },
+      "peak_rss_bytes": 9568256.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.157227792
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "river_srp100_Th9h8c2cAh": {
+      "name": "river_srp100_Th9h8c2cAh",
+      "group": "river",
+      "op": "postflop_solve",
+      "exploitability": 0.1666017053848311,
+      "exploitability_unit": "% of the pot",
+      "target": 0.2,
+      "iterations": 120.0,
+      "solve_s": 0.236627791,
+      "fingerprint": {
+        "/game_value/oop": 24.865173470152154,
+        "/game_value/ip": 30.134826416569517,
+        "/root/actions/*/frequency#0": 0.7595466157119419,
+        "/root/actions/*/frequency#1": 0.1762191909282764,
+        "/root/actions/*/frequency#2": 0.021082205141374287,
+        "/root/actions/*/frequency#3": 0.04315198667430171
+      },
+      "peak_rss_bytes": 9584640.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.236627791
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "river_srp40_Kh7d2cTd4s": {
+      "name": "river_srp40_Kh7d2cTd4s",
+      "group": "river",
+      "op": "postflop_solve",
+      "exploitability": 0.16651240838541023,
+      "exploitability_unit": "% of the pot",
+      "target": 0.2,
+      "iterations": 96.0,
+      "solve_s": 0.1248905,
+      "fingerprint": {
+        "/game_value/oop": 41.80186733730729,
+        "/game_value/ip": 71.19813269795455,
+        "/root/actions/*/frequency#0": 0.8148850008740278,
+        "/root/actions/*/frequency#1": 0.17444818594756611,
+        "/root/actions/*/frequency#2": 0.008006888896165265,
+        "/root/actions/*/frequency#3": 0.0026599276791187307
+      },
+      "peak_rss_bytes": 9551872.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.1248905
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp100_5s5d4c": {
+      "name": "srp100_5s5d4c",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.3462517107599697,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 233.0,
+      "solve_s": 110.6108005,
+      "fingerprint": {
+        "/game_value/oop": 17.170207252376997,
+        "/game_value/ip": 37.829792822445604,
+        "/root/actions/*/frequency#0": 0.41406213713658824,
+        "/root/actions/*/frequency#1": 0.5859355598562009,
+        "/root/actions/*/frequency#2": 2.292342803682172e-6
+      },
+      "peak_rss_bytes": 908935168.0,
+      "time_spread": null,
+      "solve_s_all": [
+        110.6108005
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp100_8d7c6s": {
+      "name": "srp100_8d7c6s",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.47570887680008545,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 187.0,
+      "solve_s": 190.339551,
+      "fingerprint": {
+        "/game_value/oop": 29.874088568309784,
+        "/game_value/ip": 25.125912612244807,
+        "/root/actions/*/frequency#0": 0.10804076741357313,
+        "/root/actions/*/frequency#1": 0.8919553572453176,
+        "/root/actions/*/frequency#2": 3.890468350644476e-6
+      },
+      "peak_rss_bytes": 1350041600.0,
+      "time_spread": null,
+      "solve_s_all": [
+        190.339551
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp100_AdKcQh": {
+      "name": "srp100_AdKcQh",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.409872586750162,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 283.0,
+      "solve_s": 452.55056625,
+      "fingerprint": {
+        "/game_value/oop": 9.536757521965766,
+        "/game_value/ip": 45.46324221429716,
+        "/root/actions/*/frequency#0": 0.6997833908827984,
+        "/root/actions/*/frequency#1": 0.30021326121164166,
+        "/root/actions/*/frequency#2": 3.3357097967033402e-6
+      },
+      "peak_rss_bytes": 1279655936.0,
+      "time_spread": null,
+      "solve_s_all": [
+        452.55056625
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp100_As8h3d": {
+      "name": "srp100_As8h3d",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.4403905330581895,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 283.0,
+      "solve_s": 314.769786333,
+      "fingerprint": {
+        "/game_value/oop": 18.225569811631516,
+        "/game_value/ip": 36.774428708306765,
+        "/root/actions/*/frequency#0": 0.5550157589764864,
+        "/root/actions/*/frequency#1": 0.4449817597790517,
+        "/root/actions/*/frequency#2": 2.453949382538026e-6
+      },
+      "peak_rss_bytes": 1318764544.0,
+      "time_spread": null,
+      "solve_s_all": [
+        314.769786333
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp100_Jh4h2h": {
+      "name": "srp100_Jh4h2h",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.4711021465658534,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 333.0,
+      "solve_s": 52.217836625,
+      "fingerprint": {
+        "/game_value/oop": 17.222132482662257,
+        "/game_value/ip": 37.777867899614286,
+        "/root/actions/*/frequency#0": 0.7244022821364381,
+        "/root/actions/*/frequency#1": 0.2755974469866585,
+        "/root/actions/*/frequency#2": 2.8419435091440707e-7
+      },
+      "peak_rss_bytes": 420970496.0,
+      "time_spread": null,
+      "solve_s_all": [
+        52.217836625
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp100_Kh7d2c": {
+      "name": "srp100_Kh7d2c",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.38375956625713376,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 187.0,
+      "solve_s": 97.933098417,
+      "fingerprint": {
+        "/game_value/oop": 13.897164637799385,
+        "/game_value/ip": 41.102836607194085,
+        "/root/actions/*/frequency#0": 0.5588848004721243,
+        "/root/actions/*/frequency#1": 0.4411108749137148,
+        "/root/actions/*/frequency#2": 4.342086079331706e-6
+      },
+      "peak_rss_bytes": 1391443968.0,
+      "time_spread": null,
+      "solve_s_all": [
+        97.933098417
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp100_Qh6h5c": {
+      "name": "srp100_Qh6h5c",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.43519283665374847,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 187.0,
+      "solve_s": 67.319907,
+      "fingerprint": {
+        "/game_value/oop": 16.227326050708296,
+        "/game_value/ip": 38.77267492918066,
+        "/root/actions/*/frequency#0": 0.5051384668127732,
+        "/root/actions/*/frequency#1": 0.49485524706510303,
+        "/root/actions/*/frequency#2": 6.30222390113472e-6
+      },
+      "peak_rss_bytes": 850722816.0,
+      "time_spread": null,
+      "solve_s_all": [
+        67.319907
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp100_Th9h8c": {
+      "name": "srp100_Th9h8c",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.4926225040043939,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 333.0,
+      "solve_s": 305.728584042,
+      "fingerprint": {
+        "/game_value/oop": 20.303459902720135,
+        "/game_value/ip": 34.69654130408529,
+        "/root/actions/*/frequency#0": 0.7115139607202802,
+        "/root/actions/*/frequency#1": 0.28848554665836373,
+        "/root/actions/*/frequency#2": 5.054020985937908e-7
+      },
+      "peak_rss_bytes": 812777472.0,
+      "time_spread": null,
+      "solve_s_all": [
+        305.728584042
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp40_8h6h5c": {
+      "name": "srp40_8h6h5c",
+      "group": "srp40",
+      "op": "postflop_solve",
+      "exploitability": 0.46859027155525407,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 120.0,
+      "solve_s": 148.470363833,
+      "fingerprint": {
+        "/game_value/oop": 26.405982136867063,
+        "/game_value/ip": 22.594018140098978,
+        "/root/actions/*/frequency#0": 0.1314810863531117,
+        "/root/actions/*/frequency#1": 0.8684889517569293,
+        "/root/actions/*/frequency#2": 0.00002996367284258857
+      },
+      "peak_rss_bytes": 1010778112.0,
+      "time_spread": null,
+      "solve_s_all": [
+        148.470363833
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp40_As5d3c": {
+      "name": "srp40_As5d3c",
+      "group": "srp40",
+      "op": "postflop_solve",
+      "exploitability": 0.47622234765039106,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 187.0,
+      "solve_s": 388.162386167,
+      "fingerprint": {
+        "/game_value/oop": 15.694908688610383,
+        "/game_value/ip": 33.30509122891959,
+        "/root/actions/*/frequency#0": 0.6855907547570433,
+        "/root/actions/*/frequency#1": 0.31440394808529304,
+        "/root/actions/*/frequency#2": 5.2976029352933835e-6
+      },
+      "peak_rss_bytes": 1628291072.0,
+      "time_spread": null,
+      "solve_s_all": [
+        388.162386167
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp40_Kh7d2c": {
+      "name": "srp40_Kh7d2c",
+      "group": "srp40",
+      "op": "postflop_solve",
+      "exploitability": 0.40008359632525753,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 150.0,
+      "solve_s": 210.965403459,
+      "fingerprint": {
+        "/game_value/oop": 16.195416547599795,
+        "/game_value/ip": 32.804583560306355,
+        "/root/actions/*/frequency#0": 0.42075339298080766,
+        "/root/actions/*/frequency#1": 0.5792411411583686,
+        "/root/actions/*/frequency#2": 5.466003880388791e-6
+      },
+      "peak_rss_bytes": 1655848960.0,
+      "time_spread": null,
+      "solve_s_all": [
+        210.965403459
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "srp40_QdTd7c": {
+      "name": "srp40_QdTd7c",
+      "group": "srp40",
+      "op": "postflop_solve",
+      "exploitability": 0.4283216517756631,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 187.0,
+      "solve_s": 110.493506083,
+      "fingerprint": {
+        "/game_value/oop": 12.96410586370057,
+        "/game_value/ip": 36.035894849315284,
+        "/root/actions/*/frequency#0": 0.8457852027377064,
+        "/root/actions/*/frequency#1": 0.15419694922394234,
+        "/root/actions/*/frequency#2": 0.000017862033645841436
+      },
+      "peak_rss_bytes": 989396992.0,
+      "time_spread": null,
+      "solve_s_all": [
+        110.493506083
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "turn_3bp_Ac9d4hJs": {
+      "name": "turn_3bp_Ac9d4hJs",
+      "group": "turn",
+      "op": "postflop_solve",
+      "exploitability": 0.29716820784920994,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 96.0,
+      "solve_s": 0.925764584,
+      "fingerprint": {
+        "/game_value/oop": 191.6497074129427,
+        "/game_value/ip": 182.35029466674735,
+        "/root/actions/*/frequency#0": 0.244039399640169,
+        "/root/actions/*/frequency#1": 0.6821407429873944,
+        "/root/actions/*/frequency#2": 0.07381984675565036
+      },
+      "peak_rss_bytes": 15679488.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.925764584
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "turn_srp100_As8h3dKd": {
+      "name": "turn_srp100_As8h3dKd",
+      "group": "turn",
+      "op": "postflop_solve",
+      "exploitability": 0.24820900351410535,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 150.0,
+      "solve_s": 13.489034416,
+      "fingerprint": {
+        "/game_value/oop": 41.464975582270064,
+        "/game_value/ip": 84.53502463743021,
+        "/root/actions/*/frequency#0": 0.9806869439496338,
+        "/root/actions/*/frequency#1": 0.005635251625799518,
+        "/root/actions/*/frequency#2": 0.013677803486514227
+      },
+      "peak_rss_bytes": 56836096.0,
+      "time_spread": null,
+      "solve_s_all": [
+        13.489034416
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "turn_srp100_Kh7d2c5s": {
+      "name": "turn_srp100_Kh7d2c5s",
+      "group": "turn",
+      "op": "postflop_solve",
+      "exploitability": 0.2949516614769777,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 150.0,
+      "solve_s": 8.053377959,
+      "fingerprint": {
+        "/game_value/oop": 42.11052757331772,
+        "/game_value/ip": 83.8894729140935,
+        "/root/actions/*/frequency#0": 0.9734200677325446,
+        "/root/actions/*/frequency#1": 0.0235323705243698,
+        "/root/actions/*/frequency#2": 0.003047559984502631
+      },
+      "peak_rss_bytes": 60784640.0,
+      "time_spread": null,
+      "solve_s_all": [
+        8.053377959
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "turn_srp100_Qh6h5cQs": {
+      "name": "turn_srp100_Qh6h5cQs",
+      "group": "turn",
+      "op": "postflop_solve",
+      "exploitability": 0.29635335811071495,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 187.0,
+      "solve_s": 16.306144334,
+      "fingerprint": {
+        "/game_value/oop": 17.34333973248797,
+        "/game_value/ip": 37.656659948816866,
+        "/root/actions/*/frequency#0": 0.9764578100874556,
+        "/root/actions/*/frequency#1": 0.014167059288299876,
+        "/root/actions/*/frequency#2": 0.009375129232900889
+      },
+      "peak_rss_bytes": 99352576.0,
+      "time_spread": null,
+      "solve_s_all": [
+        16.306144334
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "turn_srp100_Th9h8c2c": {
+      "name": "turn_srp100_Th9h8c2c",
+      "group": "turn",
+      "op": "postflop_solve",
+      "exploitability": 0.21239237217377588,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 187.0,
+      "solve_s": 16.377495416,
+      "fingerprint": {
+        "/game_value/oop": 22.01920027956461,
+        "/game_value/ip": 32.980799999169655,
+        "/root/actions/*/frequency#0": 0.9006242664054709,
+        "/root/actions/*/frequency#1": 0.006193304198004762,
+        "/root/actions/*/frequency#2": 0.09318243116868509
+      },
+      "peak_rss_bytes": 73220096.0,
+      "time_spread": null,
+      "solve_s_all": [
+        16.377495416
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    },
+    "turn_srp40_Kh7d2cTd": {
+      "name": "turn_srp40_Kh7d2cTd",
+      "group": "turn",
+      "op": "postflop_solve",
+      "exploitability": 0.22710481256568937,
+      "exploitability_unit": "% of the pot",
+      "target": 0.3,
+      "iterations": 96.0,
+      "solve_s": 2.230163708,
+      "fingerprint": {
+        "/game_value/oop": 38.25866726694406,
+        "/game_value/ip": 74.7413330036124,
+        "/root/actions/*/frequency#0": 0.9005999309305526,
+        "/root/actions/*/frequency#1": 0.003179405383847176,
+        "/root/actions/*/frequency#2": 0.09622066469822856
+      },
+      "peak_rss_bytes": 41451520.0,
+      "time_spread": null,
+      "solve_s_all": [
+        2.230163708
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

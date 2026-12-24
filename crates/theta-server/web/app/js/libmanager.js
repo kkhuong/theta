@@ -420,7 +420,7 @@ export function libraryManager(kind, { file: fixedFile = null, onChange = null, 
     const items = targets();
     if (!items.length) return null;
     const folders = [];
-    const walk = (n, d) => { folders.push([n.id, `${'· '.repeat(d)}${n.name}`]); for (const k of kidsOf(n)) if (k.folder && !items.includes(k.id)) walk(k, d + 1); };
+    const walk = (n, d) => { folders.push([n.id, `${'\u00a0\u00a0'.repeat(d)}${n.name}`]); for (const k of kidsOf(n)) if (k.folder && !items.includes(k.id)) walk(k, d + 1); };
     walk(wrap(custom, false, 'Custom', 1), 0);
     const sel = select(folders, '', null, { label: 'Category' });
     sel.size = Math.min(12, Math.max(4, folders.length));

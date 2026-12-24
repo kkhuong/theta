@@ -1,0 +1,1626 @@
+theta_api-6fbd138c3c871ca0	cache::tests::a_changed_result_argument_misses	14974976	0.08	0
+theta_api-6fbd138c3c871ca0	cache::tests::a_corrupt_entry_is_ignored	15155200	0.09	0
+theta_api-6fbd138c3c871ca0	cache::tests::a_new_version_or_build_misses	15253504	0.11	0
+theta_api-6fbd138c3c871ca0	cache::tests::same_arguments_hit_with_the_same_json	15089664	0.02	0
+theta_api-6fbd138c3c871ca0	cache::tests::ranges_and_ignored_fields_are_normalised	11272192	0.06	0
+theta_api-6fbd138c3c871ca0	cache::tests::least_recently_used_entries_are_evicted	15319040	0.27	0
+theta_api-6fbd138c3c871ca0	gui::bubble::tests::texts	6520832	0.01	0
+theta_api-6fbd138c3c871ca0	cache::tests::the_limit_respects_free_disk_space	4014080	0.04	0
+theta_api-6fbd138c3c871ca0	gui::library::tests::a_ranges_library_on_disk	5619712	0.01	0
+theta_api-6fbd138c3c871ca0	gui::library::tests::several_structures_are_exported_under_a_name	6160384	0.00	0
+theta_api-6fbd138c3c871ca0	gui::mttstacks::tests::generate_and_warn	4636672	0.00	0
+theta_api-6fbd138c3c871ca0	gui::payout::tests::pasted_and_standard	5128192	0.00	0
+theta_api-6fbd138c3c871ca0	library::tests::libraries_on_disk	6111232	0.00	0
+theta_api-6fbd138c3c871ca0	library::tests::export_of_a_solved_hand	11272192	0.02	0
+theta_api-6fbd138c3c871ca0	nash::branch::tests::actions	3653632	0.00	0
+theta_api-6fbd138c3c871ca0	nash::branch::tests::java_rounding	3784704	0.00	0
+theta_api-6fbd138c3c871ca0	library::tests::structure_from_prizes_and_json	10567680	0.02	0
+theta_api-6fbd138c3c871ca0	nash::caps::tests::arguments_and_settings	4456448	0.00	0
+theta_api-6fbd138c3c871ca0	nash::detail::rare_tests::rare_line_marks	4227072	0.00	0
+theta_api-6fbd138c3c871ca0	nash::caps::tests::hand_config_both_directions	8830976	0.01	0
+theta_api-6fbd138c3c871ca0	nash::files::tests::names	3702784	0.00	0
+theta_api-6fbd138c3c871ca0	nash::files::tests::rename_and_duplicate	5652480	0.01	0
+theta_api-6fbd138c3c871ca0	nash::handconfig::tests::notation	4538368	0.00	0
+theta_api-6fbd138c3c871ca0	nash::handconfig::tests::round_trip	8290304	0.00	0
+theta_api-6fbd138c3c871ca0	nash::live::mc::tests::a_failed_run_leaves_the_hand_as_it_was	10354688	0.01	0
+theta_api-6fbd138c3c871ca0	cache::tests::spot_fingerprint_is_the_spot_not_the_solving	11354112	0.70	0
+theta_api-6fbd138c3c871ca0	nash::live::selection_tests::live_parts_equal_the_whole	137265152	0.57	0
+theta_api-6fbd138c3c871ca0	nash::live::tests::arguments_and_limits	9437184	0.07	0
+theta_api-6fbd138c3c871ca0	nash::live::mc::tests::looks_during_a_run_change_nothing	16826368	1.37	0
+theta_api-6fbd138c3c871ca0	nash::live::mc::tests::working_file_and_limits	10567680	1.51	0
+theta_api-6fbd138c3c871ca0	nash::live::tests::snapshots_and_cancel	103432192	0.33	0
+theta_api-6fbd138c3c871ca0	nash::preview::memory_tests::preflop_memory_both_engines	7634944	0.05	0
+theta_api-6fbd138c3c871ca0	nash::realize::tests::gpu_only_realization_fails_with_the_reason_or_runs_on_the_gpu	5177344	0.01	0
+theta_api-6fbd138c3c871ca0	nash::plots::tests::node_plots	97599488	0.67	0
+theta_api-6fbd138c3c871ca0	nash::selection::tests::enumerated_parts_equal_the_whole	134463488	10.27	0
+theta_api-6fbd138c3c871ca0	nash::selection::tests::lazy_load_equals_load	895877120	9.15	0
+theta_api-6fbd138c3c871ca0	nash::realize::tests::the_reported_ev_is_that_of_the_final_sampling	9322496	29.62	0
+theta_api-6fbd138c3c871ca0	nash::selection::tests::names_that_reach_no_decision_are_reported	11911168	0.02	0
+theta_api-6fbd138c3c871ca0	nash::session::tests::detail_display_and_steps	98222080	0.55	0
+theta_api-6fbd138c3c871ca0	nash::session::tests::monte_carlo_steps	18612224	0.06	0
+theta_api-6fbd138c3c871ca0	nash::session::tests::range_ev_operations	5652480	0.01	0
+theta_api-6fbd138c3c871ca0	nash::tests::seats	3588096	0.01	0
+theta_api-6fbd138c3c871ca0	nash::treeschema::tests::defaults_are_the_rules_defaults	5455872	0.00	0
+theta_api-6fbd138c3c871ca0	simslib::tests::a_reference_spot_resolves_with_its_ranges	11960320	0.01	0
+theta_api-6fbd138c3c871ca0	simslib::tests::an_empty_library_lists_nothing_and_says_why	5701632	0.01	0
+theta_api-6fbd138c3c871ca0	tests::every_operation_is_callable_and_described	11862016	0.02	0
+theta_api-6fbd138c3c871ca0	tests::import_hands_feeds_nash	196706304	0.36	0
+theta_api-6fbd138c3c871ca0	tests::nash_heads_up	9224192	0.02	0
+theta_api-6fbd138c3c871ca0	tests::nash_options	784728064	11.53	0
+theta_api-6fbd138c3c871ca0	nash::live::tests::random_sessions_equal_their_replay	141410304	64.31	0
+theta_api-6fbd138c3c871ca0	tests::simple_operations	6897664	0.01	0
+theta_api-6fbd138c3c871ca0	tools::tests::equity_of_three	90800128	0.02	0
+theta_api-6fbd138c3c871ca0	tools::tests::pio_export_of_a_nash_hand	11091968	0.03	0
+theta_api-6fbd138c3c871ca0	tools::tests::range_fill	5144576	0.00	0
+theta_api-6fbd138c3c871ca0	tune::device::tests::a_path_over_the_memory_room_is_named_not_run	3637248	0.01	0
+theta_api-6fbd138c3c871ca0	tune::device::tests::spots_get_their_classes	3833856	0.01	0
+theta_api-6fbd138c3c871ca0	tune::flops::tests::gaps_are_shares_of_the_pot	3604480	0.00	0
+theta_api-6fbd138c3c871ca0	tests::nash_subtree	507314176	20.77	0
+audit_postflop-7bacfeff4256e36a	a_new_solve_under_the_handle_has_no_model	13680640	0.26	0
+audit_models_cache-cef11f72d91e3662	the_solve_cache_knows_the_models_on_seats	16220160	1.36	0
+audit_postflop-7bacfeff4256e36a	a_save_opened_under_a_lower_memory_limit_shows_the_same_strategies	19857408	0.76	0
+audit_postflop-7bacfeff4256e36a	default_after_a_model_solves_the_plain_question	13877248	0.24	0
+audit_postflop-7bacfeff4256e36a	default_after_any_change_solves_the_plain_question	14663680	1.78	0
+audit_postflop-7bacfeff4256e36a	a_report_against_an_edited_model_is_solved_again	22167552	16.23	0
+audit_postflop-7bacfeff4256e36a	the_root_shows_the_game_value	14647296	0.75	0
+audit_postflop-7bacfeff4256e36a	multiway_flop_isomorphism_same_values	76562432	26.93	0
+audit_postflop-7bacfeff4256e36a	why_aside_keeps_the_player_model	34357248	0.42	0
+audit_preflop_icm-f2784b411dc3d46c	bad_tables_are_refused	5144576	0.02	0
+audit_preflop_icm-f2784b411dc3d46c	mc_a_locked_hand_plays_its_lock	7995392	0.04	0
+audit_preflop_icm-f2784b411dc3d46c	mc_ev_after_locks_counts_only_the_locked_game	8028160	0.04	0
+audit_preflop_icm-f2784b411dc3d46c	mc_locks_without_more_deals_keep_the_evs	7618560	0.02	0
+audit_preflop_icm-f2784b411dc3d46c	straddles_need_seats_besides_the_blinds	92979200	0.13	0
+branch-cbf387d663885ee1	branch_options	11288576	0.07	0
+branch-cbf387d663885ee1	postflop_calculation_from_a_decision	11124736	0.04	0
+audit_postflop-7bacfeff4256e36a	three_way_turns_that_pair_the_flop_keep_both_suits	183795712	21.30	0
+branch-cbf387d663885ee1	viewer_save_views	21676032	0.34	0
+branch_frequency_lock_fixed-9fe3403bbc2061bd	a_frequency_lock_is_set_again_after_add_branch	10764288	0.15	0
+bunching-58ccadd5d0479765	equals_hrc	7995392	0.11	0
+bunching_fixed-9547f1369726d4a9	a_longer_line	7536640	0.05	0
+bunching_fixed-9547f1369726d4a9	counter_counts_the_samples	7536640	0.00	0
+bunching_fixed-9547f1369726d4a9	every_player_holds_cards	7766016	0.01	0
+cancel-ee51fd58bcbbbc16	a_sampling_that_is_stopped_keeps_its_result	22118400	0.19	0
+cancel-ee51fd58bcbbbc16	building_a_monte_carlo_tree_can_be_stopped	25821184	0.26	0
+branch-cbf387d663885ee1	viewer_save	517931008	8.21	0
+cancel-ee51fd58bcbbbc16	loading_a_hand_can_be_stopped	32604160	0.68	0
+cancel-ee51fd58bcbbbc16	the_enumerated_engine_can_be_stopped_before_it_iterates	187826176	0.25	0
+continuation-75a3b7ddb62bffb9	continuation_values_conserve_prizes_and_differ_from_icm	101105664	15.65	0
+cash_presets-e99adb253f893eff	presets_are_valid	605700096	16.24	0
+device-adcb84fe8c44cfa4	a_gpu_left_unused_is_loud	13484032	0.23	0
+device-adcb84fe8c44cfa4	a_required_device_is_an_error	11632640	0.06	0
+device-adcb84fe8c44cfa4	both_falls_back_with_the_reason	12058624	0.12	0
+device-adcb84fe8c44cfa4	gpu_only_refuses_instead_of_falling_back	7471104	0.03	0
+continuation-75a3b7ddb62bffb9	postflop_spot_with_continuation_payoffs	21676032	30.54	0
+device-adcb84fe8c44cfa4	report_both_without_a_gpu	114016256	29.72	0
+device-adcb84fe8c44cfa4	the_gpu_probe_is_stable_and_cheap_and_threads_follow_the_quota	3293184	0.01	0
+device-adcb84fe8c44cfa4	unknown_devices_and_shares_are_refused	7749632	0.03	0
+device_env-80d4e3682e66cc9f	theta_device_both_with_16bit_storage_solves_on_the_cpu	16187392	3.16	0
+device_env_strict-9caa39b18a24e594	theta_device_gpu_only_refuses_what_only_the_cpu_runs	11796480	0.15	0
+eq_eqr-88673389076dda2b	eq_matches_brute_force_on_a_river	13598720	0.59	0
+eq_eqr-88673389076dda2b	eq_matches_brute_force_on_a_turn	14974976	2.69	0
+theta_api-6fbd138c3c871ca0	nash::selection::tests::monte_carlo_parts_equal_the_whole	2939404288	141.20	0
+eq_eqr-88673389076dda2b	eqr_follows_its_definition	12779520	1.21	0
+eq_eqr-88673389076dda2b	eqr_of_the_nuts_against_air_is_100_percent	11632640	0.05	0
+eq_eqr-88673389076dda2b	eqr_pot_after_a_reraise	12959744	0.23	0
+eq_eqr-88673389076dda2b	eqr_under_icm_comes_from_chip_ev	14368768	0.20	0
+eq_eqr-88673389076dda2b	eqr_pot_on_a_later_street	15417344	0.60	0
+eq_eqr-88673389076dda2b	preflop_eq_and_eqr_follow_their_definitions	10010624	0.02	0
+eq_eqr-88673389076dda2b	old_fields_equal_values_at_every_node	12386304	0.34	0
+eq_eqr-88673389076dda2b	range_ev_and_equity_weight_reach_once	10403840	0.06	0
+exploit-3827ebc4b05c6828	exploit_view_finds_the_station_exploit	13811712	0.28	0
+exploit-3827ebc4b05c6828	least_exploitable_fit_hits_the_number_and_gives_away_least	14647296	0.65	0
+exploit-3827ebc4b05c6828	lock_polish_freeze_scale_and_details	14385152	0.50	0
+eq_eqr-88673389076dda2b	preflop_eq_three_way_and_icm	97566720	2.45	0
+device-adcb84fe8c44cfa4	report_on_the_cpu	109871104	37.75	0
+exploit-3827ebc4b05c6828	trust_sweep_trades_exploit_for_safety	13598720	0.47	0
+exploit-3827ebc4b05c6828	why_on_a_private_copy_when_a_line_is_hardly_played	27230208	0.53	0
+exploit-3827ebc4b05c6828	why_parts_add_up_to_the_action_evs	28737536	0.33	0
+exploit-3827ebc4b05c6828	report_explains_the_bets	33554432	34.11	0
+fast_mode-8ec6998a1b0a3e77	exact_continues_fast_to_the_default_answer	30146560	7.32	0
+fast_mode-8ec6998a1b0a3e77	fast_stops_at_the_time_limit_and_says_so	18579456	0.28	0
+fast_mode-8ec6998a1b0a3e77	nash_modes	95289344	0.93	0
+fgs_depth-9fe15fe2a5a93f0f	a_deep_simulation_can_be_stopped	3145728	0.01	0
+fgs_depth-9fe15fe2a5a93f0f	depths_from_0_to_20	3145728	0.00	0
+fast_pack-e9bff15e59a093d4	pack_answers_fast_questions_from_the_cache	21381120	1.66	0
+fixed_river_suits-b4fccd46240c844f	files_keep_the_river_rule_they_were_solved_with	116703232	9.12	0
+golden_formats-515eb5507b75a6e8	file_formats	633339904	11.26	0
+golden_ranges-d312783407ea8c73	card_texts_parse_as_before	2441216	0.00	0
+exploit-3827ebc4b05c6828	report_by_class_subsets_and_best_size	33685504	60.97	0
+gpu-49419c2d41f2be1c	gpu_without_the_feature_falls_back	11386880	0.10	0
+icm_ev_units-f895e03becaaca8c	chip_ev_spots_have_no_icm_units	11993088	0.10	0
+icm_ev_units-f895e03becaaca8c	icm_units_follow_the_definitions_at_every_node	13434880	0.13	0
+icm_ev_units-f895e03becaaca8c	saved_icm_spots_keep_their_units_when_loaded	14647296	0.30	0
+import_antes-bceec1592ad20a50	a_big_blind_ante_imports_as_one	109608960	7.33	0
+import_antes-bceec1592ad20a50	an_ante_from_everyone_imports_as_one	14663680	0.05	0
+theta_api-6fbd138c3c871ca0	nash::live::mc::tests::random_runs_equal_the_working_file	2336538624	334.95	0
+json_export-8e1b4b8fca9be5c8	archive_and_arguments	10502144	0.21	0
+json_export-8e1b4b8fca9be5c8	enumerated_hand_equals_hrc	98533376	1.57	0
+json_export-8e1b4b8fca9be5c8	equals_hrc	10207232	0.64	0
+json_export-8e1b4b8fca9be5c8	viewer_save_equals_hrc	10092544	0.68	0
+json_export_fixed-774a917887970f1a	decision_after_the_flop_needs_its_board	30736384	0.19	0
+json_export_fixed-774a917887970f1a	evs_in_the_display_asked_for	11550720	0.07	0
+json_export_fixed-774a917887970f1a	hands_never_dealt_have_no_ev	11649024	0.05	0
+label_version-6bab2022344e7a4a	label_version_names_the_rounding_of_the_store_that_solved_it	2179072	0.00	0
+ladder-94c5de040d863cd7	an_overfold_ladder_locks_the_whole_node_by_call_ev_and_the_earlier_node_at_theory	20692992	0.48	0
+ladder-94c5de040d863cd7	an_underbluff_ladder_at_the_root_checks_the_weakest_bets	15843328	0.33	0
+ladder-94c5de040d863cd7	leaks_that_do_not_fit_the_decision_are_refused	13074432	0.36	0
+golden_ranges-d312783407ea8c73	range_texts_parse_and_print_as_before	5898240	121.14	0
+leafnet_tally-0988dd672d6ea42c	a_failed_spot_goes_to_the_ledger_and_the_tally	2637824	0.11	0
+leafnet_tally-0988dd672d6ea42c	a_rare_failure_is_recorded_but_does_not_end_the_run	2326528	0.00	0
+leafnet_tally-0988dd672d6ea42c	a_run_like_the_one_that_lost_29_of_48_spots_stops_at_the_third	2326528	0.00	0
+leafnet_unchecked-0555a6c6d744fe75	the_tournament_net_warns_with_other_tables_and_bounties	13762560	0.34	0
+linestats-85007bd94218d595	a_preflop_decision_on_a_fixed_flop	9306112	0.04	0
+linestats-85007bd94218d595	a_river_decision_of_a_postflop_calculation_saved_by_hrc	11075584	0.29	0
+linestats-85007bd94218d595	numbers_and_refusals	607436800	6.49	0
+leafnet_sub_line-15ab8376d4e85732	a_subgame_line_from_a_real_solve	397099008	13.24	0
+load_flop_values-8ed7e4b1dc104539	a_check_down_hand_whose_sums_were_reset_can_be_sampled_on	13451264	0.26	0
+linestats-85007bd94218d595	sampling_until_stopped_can_be_paused_and_resumed	9912320	2.33	0
+load_flop_values-8ed7e4b1dc104539	a_leafnet_hand_is_shown_but_not_sampled_on	16171008	0.51	0
+load_flop_values-8ed7e4b1dc104539	an_old_file_is_not_sampled_on_only_when_its_strategies_were_restarted	15384576	0.59	0
+mc_export-8e5680bb0ba8863b	exports_of_a_seeded_run	9502720	0.08	0
+mc_export-8e5680bb0ba8863b	what_cannot_be_exported	30769152	0.59	0
+models_ops-9dedb9154e2d6067	corrections_move_the_answer_the_measured_way	11845632	1.88	0
+models_ops-9dedb9154e2d6067	create_edit_copy_delete	5963776	0.01	0
+models_ops-9dedb9154e2d6067	hand_rows_pick_which_hands_take_each_action	11911168	0.74	0
+models_ops-9dedb9154e2d6067	models_lock_the_seat_and_hit_the_numbers	10371072	0.22	0
+models_ops-9dedb9154e2d6067	models_without_corrections_are_bit_identical	103677952	3.28	0
+models_ops-9dedb9154e2d6067	play_as_model_locks_and_trust_reads_it	14925824	0.24	0
+models_ops-9dedb9154e2d6067	report_against_a_player_model	23019520	20.49	0
+models_ops-9dedb9154e2d6067	sweep_trades_exploit_for_safety	11255808	1.10	0
+models_ops-9dedb9154e2d6067	trust_one_is_the_locked_solve_and_zero_the_unlocked	11239424	1.83	0
+multiway_bunching-0bedaa3d2c5a09e8	random_folds_are_the_identity	46022656	9.07	0
+lock_after_reduced_solve-7f1124d371036515	locking_a_runout_after_a_reduced_last_iterate_solve	55640064	55.77	0
+multiway_correctness-d01e2a817f275eb7	all_in_preflop_player	5799936	0.04	0.02	0.00	0
+multiway_correctness-d01e2a817f275eb7	compressed_storage_close_to_f32	8814592	1.85	0.47	0.02	0
+multiway_correctness-d01e2a817f275eb7	estimate_and_memory_limit	4096000	0.01	0.00	0.00	0
+multiway_bunching-0bedaa3d2c5a09e8	river_checkdown_matches_the_definition	4456448	25.85	0
+multiway_correctness-d01e2a817f275eb7	evaluators_match_brute_force_with_rake	5980160	1.32	0.35	0.01	0
+multiway_correctness-d01e2a817f275eb7	fast_and_general_match_brute_force_chip_ev_side_pots	5914624	1.36	0.35	0.01	0
+multiway_correctness-d01e2a817f275eb7	fgs_needs_the_seating	97927168	0.14	0.01	0.02	0
+multiway_correctness-d01e2a817f275eb7	folded_third_player_equals_heads_up_theta_postflop	5373952	0.08	0.08	0.00	0
+multiway_correctness-d01e2a817f275eb7	four_way_dispatch_matches_brute_force_rake_and_icm	8077312	12.25	2.55	0.08	0
+multiway_correctness-d01e2a817f275eb7	four_way_evaluator_matches_brute_force	8044544	5.03	1.03	0.05	0
+multiway_correctness-d01e2a817f275eb7	four_way_river	8290304	3.30	0.71	0.05	0
+multiway_correctness-d01e2a817f275eb7	four_way_river_with_rake	6389760	2.12	0.51	0.00	0
+multiway_correctness-d01e2a817f275eb7	general_matches_brute_force_icm_and_pko	6651904	3.07	0.69	0.05	0
+multiway_correctness-d01e2a817f275eb7	heads_up_equals_theta_postflop	5193728	0.14	0.07	0.00	0
+multiway_correctness-d01e2a817f275eb7	icm_sums_to_prize_pool	98484224	0.18	0.03	0.02	0
+multiway_correctness-d01e2a817f275eb7	isomorphism_same_values	18989056	4.22	3.00	0.07	0
+multiway_correctness-d01e2a817f275eb7	kernels_match_reference_wide_ranges	7421952	0.40	0.08	0.01	0
+multiway_correctness-d01e2a817f275eb7	line_reports	10289152	1.14	0.31	0.01	0
+multiway_correctness-d01e2a817f275eb7	lock_check_equals_no_bets	6520832	1.22	0.50	0.01	0
+multiway_correctness-d01e2a817f275eb7	negative_amounts_are_refused	3047424	0.00	0.00	0.00	0
+multiway_correctness-d01e2a817f275eb7	pko_covering_player_calls_wider	5455872	0.06	0.04	0.00	0
+multiway_correctness-d01e2a817f275eb7	rake_whole_pot_up_to_cap	7815168	0.80	0.13	0.01	0
+multiway_correctness-d01e2a817f275eb7	schema_lists_every_top_level_key	2883584	0.00	0.00	0.00	0
+multiway_correctness-d01e2a817f275eb7	side_pots	3112960	0.00	0.00	0.00	0
+multiway_correctness-d01e2a817f275eb7	tiny_river_solve_matches_brute_force_solve	5603328	7.75	2.70	0.02	0
+multiway_correctness-d01e2a817f275eb7	turn_solve_matches_brute_force	19562496	30.77	38.97	0.52	0
+multiway_correctness-d01e2a817f275eb7	washington_caps	3555328	0.00	0.00	0.00	0
+multiway_mccfr-ade8ab9fa13894e1	mccfr_on_the_turn	10108928	26.09	4.01	0.06	0
+multiway_mccfr-ade8ab9fa13894e1	mccfr_three_and_four_players	9420800	20.40	3.89	0.04	0
+multiway_mccfr-ade8ab9fa13894e1	mccfr_with_bunching_is_refused	69976064	2.92	4.92	0.07	0
+multiway_mccfr-ade8ab9fa13894e1	ranges_without_a_deal_are_an_error	4964352	0.00	0.00	0.00	0
+multiway_nan-c3353cb8a16c0192	a_nan_in_the_stored_state_never_hides_a_gain	4734976	1.60	0.33	0.01	0
+multiway_nan-c3353cb8a16c0192	values_that_are_not_numbers_end_the_solve_with_an_error	5210112	4.55	0.93	0.01	0
+multiway_save-2e40369290e10a12	a_file_of_other_settings_is_refused	7372800	0.29	0.08	0.01	0
+multiway_save-2e40369290e10a12	f32_river_reloads_identically	8503296	0.22	0.08	0.00	0
+multiway_save-2e40369290e10a12	isomorphic_turn_reloads_identically_and_solves_on	17793024	6.87	2.17	0.04	0
+multiway_save-2e40369290e10a12	locked_river_reloads_identically	8470528	0.31	0.09	0.00	0
+multiway_save-2e40369290e10a12	low_memory_saves_and_reloads	9125888	1.22	0.35	0.01	0
+multiway_save-2e40369290e10a12	packed_river_reloads_identically	7831552	0.57	0.09	0.00	0
+multiway_save-2e40369290e10a12	strategy16_is_close	7487488	0.48	0.10	0.00	0
+multiway_seats-9ee09d441f3cbaf7	two_players_in_one_seat_are_refused	8290304	0.05	0.00	0.01	0
+multiway_speed-ae8a0fa6e9a00648	exploitability_one_walk_same_bits	28508160	5.83	6.34	0.12	0
+multiway_speed-ae8a0fa6e9a00648	hand_evs_from_check_same_bits	28540928	2.18	2.02	0.06	0
+multiway_speed-ae8a0fa6e9a00648	routed_kernels_same_bits	48054272	4.47	4.63	0.08	0
+multiway_variants-16eef6ad32dcb97a	low_memory_json_on_16_bit_storage	5046272	0.29	0.10	0.00	0
+multiway_variants-16eef6ad32dcb97a	low_memory_keeps_no_sums_and_agrees	4669440	0.79	0.17	0.00	0
+multiway_variants-16eef6ad32dcb97a	names_parse	2392064	0.00	0.00	0.00	0
+multiway_variants-16eef6ad32dcb97a	new_algorithms_agree_with_dcfr	4816896	1.49	0.32	0.00	0
+golden_api-433b19f36a39c9af	api_golden	908296192	378.79	0
+native_saves-78ee4180cd61075c	monte_carlo_hand_as_theta	12255232	0.09	0.01	0.01	0
+native_saves-78ee4180cd61075c	multiway_game_as_theta	73531392	3.18	5.05	0.08	0
+native_saves-78ee4180cd61075c	postflop_spot_as_theta_and_cfr	36995072	2.47	0.64	0.07	0
+native_saves-78ee4180cd61075c	runout_rules_from_a_file_are_saved_as_rules	41418752	1.40	0.39	0.05	0
+nodelock_parity-6a87596048ffcdf6	a_change_without_a_solve_is_marked_stale	14336000	1.80	0.45	0.08	0
+nodelock_parity-6a87596048ffcdf6	all_runouts_skips_combos_a_runout_blocks_and_fails_whole	16564224	0.51	0.17	0.02	0
+nodelock_parity-6a87596048ffcdf6	earlier_play_fixed_or_re_solved	15269888	2.33	0.63	0.06	0
+nodelock_parity-6a87596048ffcdf6	incentives_set_show_clear_undo	14532608	0.54	0.15	0.03	0
+nodelock_parity-6a87596048ffcdf6	lock_line_matches_pio_script	19136512	0.63	0.30	0.04	0
+nodelock_parity-6a87596048ffcdf6	lock_up_to_matches_earlier_streets	16613376	0.57	0.29	0.03	0
+nodelock_parity-6a87596048ffcdf6	show_locked_combos_and_partial	15400960	0.43	0.24	0.04	0
+nodelock_parity-6a87596048ffcdf6	single_combo_nodelock	14811136	0.90	0.27	0.05	0
+nodelock_parity-6a87596048ffcdf6	this_players_earlier_play_only	14352384	0.73	0.15	0.03	0
+nodelock_parity-6a87596048ffcdf6	undo_puts_the_nodelocks_back	14909440	1.49	0.33	0.05	0
+nodelocks_in_rounds-f687222405ce3cca	a_save_says_its_flop_values_were_nodelocked	14237696	0.66	0.22	0.02	0
+multiway_correctness-d01e2a817f275eb7	evaluators_match_brute_force_on_tied_boards	6471680	301.42	56.35	1.46	0
+nodelocks_in_rounds-f687222405ce3cca	the_evs_count_only_the_final_game_with_or_without_nodelocks_in_rounds	9666560	0.34	0.14	0.00	0
+nodelocks_in_rounds-f687222405ce3cca	the_round_files_know_the_nodelocks_in_force	13041664	0.33	0.12	0.00	0
+nodelocks_in_rounds-f687222405ce3cca	the_setting_values_the_flops_with_the_nodelock_and_is_repeatable	14532608	3.83	1.00	0.01	0
+pio-21ef9b2dcafc485d	exports_equal_hrc	8486912	0.05	0.02	0.00	0
+pio-21ef9b2dcafc485d	one_node	7634944	0.01	0.00	0.00	0
+pio-21ef9b2dcafc485d	viewer_save_equals_hrc	7962624	0.02	0.01	0.00	0
+play_api-745b107a9bc39178	operations_round_trip_and_history_reads_back	151273472	121.63	38.09	3.27	0
+play_api-745b107a9bc39178	play_operations_without_arguments_name_the_missing_field	10420224	0.02	0.00	0.00	0
+import_antes-bceec1592ad20a50	my_hands_flop_pot_with_a_big_blind_ante	1700249600	722.12	0
+postflop_bunching-4b3ad9c3d3b677fd	default_table_btn_vs_bb	394018816	17.54	24.33	0.26	0
+postflop_bunching-4b3ad9c3d3b677fd	from_a_saved_preflop_hand	10354688	0.02	0.00	0.00	0
+postflop_bunching-4b3ad9c3d3b677fd	multiway_with_bunching	72597504	2.97	4.87	0.05	0
+postflop_bunching-4b3ad9c3d3b677fd	random_folding_ranges_change_nothing	15220736	0.99	0.30	0.02	0
+postflop_bunching-4b3ad9c3d3b677fd	refusals	7536640	0.01	0.00	0.00	0
+nodelocks_in_rounds-f687222405ce3cca	nodelocked_round_files_are_read_back_only_by_the_same_nodelock	236486656	388.02	67.42	4.21	0
+postflop_calc_locks-100db70825c6d03f	a_decision_on_a_later_street_takes_the_cards_after_the_board	550600704	15.92	3.99	0.17	0
+play_api-745b107a9bc39178	stateless_state_round_trips	224296960	163.98	38.75	2.42	0
+postflop_export-a08573753e85b2e0	postflop_calculation	12337152	1.53	0.48	0.02	0
+postflop_export-a08573753e85b2e0	whole_hand_with_a_board	35815424	2.11	2.12	0.05	0
+postflop_locks-f15a31623f9c102e	a_lock_by_class_holds_through_sampling_and_unlock_restores_it	175685632	2.16	0.56	0.05	0
+postflop_calc_locks-100db70825c6d03f	save_and_load_keep_the_lock	588005376	23.60	5.20	0.79	0
+postflop_locks-f15a31623f9c102e	locks_after_the_flop_are_saved_and_loaded	122060800	0.50	0.18	0.02	0
+postflop_solver-972fb8bc697ec823	cash_presets_equity_models_and_satellites	12582912	0.81	0.03	0.03	0
+postflop_solver-972fb8bc697ec823	compact_storage_solves_reads_and_saves	20873216	1.98	0.39	0.04	0
+postflop_solver-972fb8bc697ec823	e2_variants_and_low_memory_solve_the_same_spot	13893632	0.48	0.06	0.03	0
+postflop_solver-972fb8bc697ec823	estimate_first	11517952	0.04	0.01	0.02	0
+postflop_solver-972fb8bc697ec823	gtow_ranges	12746752	0.14	0.02	0.02	0
+postflop_solver-972fb8bc697ec823	hrc_ranges_and_accuracy_stop	11124736	0.09	0.01	0.02	0
+postflop_calc_locks-100db70825c6d03f	a_range_lock_holds_through_sampling_and_is_what_is_shown	1079492608	35.09	8.35	1.37	0
+postflop_solver-972fb8bc697ec823	icm_units_and_rounding	11976704	0.10	0.01	0.01	0
+postflop_solver-972fb8bc697ec823	isomorphic_two_tone_turn_matches_the_full_tree_and_saves	41713664	4.09	0.96	0.06	0
+postflop_solver-972fb8bc697ec823	kernel_options_solve_the_same_spot	12828672	0.72	0.07	0.03	0
+postflop_solver-972fb8bc697ec823	lock_forms_compare_and_list	12894208	0.51	0.06	0.02	0
+postflop_solver-972fb8bc697ec823	multiway_through_the_api	8355840	0.06	0.03	0.00	0
+postflop_solver-972fb8bc697ec823	nash_monte_carlo_estimate_has_time	566001664	4.46	1.31	0.19	0
+postflop_solver-972fb8bc697ec823	nash_satellite_is_icm_with_flat_seats	95141888	0.03	0.01	0.00	0
+postflop_solver-972fb8bc697ec823	river_solve_matches_theta_upi	13942784	0.38	0.06	0.02	0
+postflop_solver-972fb8bc697ec823	save_load_and_upi	13811712	0.41	0.04	0.02	0
+postflop_solver-972fb8bc697ec823	tournament_payoffs	13795328	0.49	0.06	0.03	0
+postflop_solver-972fb8bc697ec823	turn_spot_chance_nodes_and_lock	14909440	1.57	0.33	0.04	0
+postflop_locks-f15a31623f9c102e	a_range_is_mapped_onto_the_buckets_through_a_board	726220800	32.42	10.96	1.35	0
+progress-31281b9ac6394077	a_run_can_be_stopped	23363584	1.73	0.44	0.02	0
+progress-31281b9ac6394077	jobs_run_in_the_background	28246016	0.24	0.24	0.01	0
+progress-31281b9ac6394077	lookup_tables_are_reported_apart	555614208	5.43	1.51	0.38	0
+progress-31281b9ac6394077	own_bytes_are_predicted_to_the_byte	772489216	68.13	18.62	2.82	0
+progress-31281b9ac6394077	progress_of_a_run_with_a_target	26214400	0.89	0.31	0.00	0
+progress-31281b9ac6394077	the_estimate_has_a_limit_that_can_be_moved	8175616	0.01	0.00	0.00	0
+progress-31281b9ac6394077	the_preview_counts_the_nodes_of_the_tree_that_is_built	31997952	0.06	0.04	0.00	0
+progress-31281b9ac6394077	tree_size_as_hrc_estimates_it	25935872	0.08	0.06	0.00	0
+progress-31281b9ac6394077	tree_size_of_saved_hands_and_frequency_locks	12042240	0.02	0.01	0.00	0
+range_warnings-d7087568952ff9b9	operations_return_range_warnings	9355264	0.06	0.00	0.01	0
+realize-ab4715676237ce21	each_seat_gets_the_value_of_its_own_range	12664832	0.20	0.01	0.02	0
+realize-ab4715676237ce21	no_bets_is_the_check_down	13762560	1.05	0.14	0.01	0
+realize-ab4715676237ce21	polarized_river_matches_the_known_solution	5963776	0.00	0.00	0.00	0
+realize_cache-c26a2dd511e42a8e	a_repeated_leafnet_solve_gives_the_same_answer_and_keeps_no_files	13697024	2.56	0.98	0.02	0
+postflop_solver-972fb8bc697ec823	isomorphic_monotone_flop_matches_the_full_tree	157777920	111.03	39.87	1.03	0
+realize_cache-c26a2dd511e42a8e	hands_and_settings_that_differ_never_share_a_file	13860864	0.68	0.21	0.01	0
+realize_cache-c26a2dd511e42a8e	the_solve_cache_knows_the_leaf_net	18366464	0.93	0.45	0.04	0
+realize_cache-c26a2dd511e42a8e	the_solve_cache_knows_the_three_player_net	18169856	1.42	0.87	0.06	0
+realize_rake-93adaa980f2e2ca2	a_raked_leafnet_solve_warns_that_its_flops_are_unraked	11042816	0.13	0.03	0.01	0
+realize_rake-93adaa980f2e2ca2	raked_flop_solves_pay_the_rake	315277312	106.06	28.53	2.26	0
+reference-e158ccabf6f6f81b	every_operation_has_a_section	7503872	0.05	0.01	0.00	0
+reference-e158ccabf6f6f81b	operations_md_is_up_to_date	7585792	0.01	0.01	0.00	0
+reference_packs-a0e1f44e8f7bdef0	reference_packs	3244032	0.01	0.00	0.00	0
+repeat_files-d57705567ecdb375	a_replaced_saved_game_is_not_answered_from_the_cache	10256384	0.07	0.04	0.01	0
+repeat_files-d57705567ecdb375	a_saved_spot_does_not_follow_a_file_edited_later	17580032	0.36	0.04	0.03	0
+repeat_files-d57705567ecdb375	an_edited_file_is_a_new_question	106987520	46.42	10.26	0.93	0
+realize_cache-c26a2dd511e42a8e	a_repeated_realization_solve_gives_the_same_answer_and_solves_no_flop_again	236896256	266.88	67.60	2.96	0
+repeat_runs-b045067c17bab81e	child	3358720	0.00	0.00	0.00	0
+my_hands-395f98d077100147	reviews_preflop_and_postflop_decisions	1878720512	952.95	443.57	70.70	0
+repeat_runs-b045067c17bab81e	after_a_cancelled_or_killed_run	336773120	272.55	61.47	3.41	0
+repeat_runs-b045067c17bab81e	every_operation_is_in_the_table	10158080	0.01	0.01	0.00	0
+repeat_runs-b045067c17bab81e	cold_again_warm_and_in_a_new_process	301694976	238.50	46.95	2.34	0
+repeat_runs-b045067c17bab81e	one_thread_or_many	299876352	176.17	32.85	1.55	0
+reports-933170723d1a6a75	lines_the_solution_never_plays	8781824	0.03	0.00	0.00	0
+reports-933170723d1a6a75	memory_check_before_a_preflop_build	7700480	0.06	0.01	0.03	0
+reports-933170723d1a6a75	raise_sizes_follow_the_action_in_the_tree	56115200	0.57	0.14	0.01	0
+satellite-c71b7ec16727f1e4	milestone_refuses_bad_arguments	4964352	0.04	0.00	0.00	0
+satellite-c71b7ec16727f1e4	milestone_satellite	95485952	1.15	0.66	0.16	0
+satellite-c71b7ec16727f1e4	satellite_shorthand_is_flat_icm	95371264	0.84	0.42	0.11	0
+selfplay-2ecea42eb6d722d1	a_file_saved_by_hrc	7995392	0.03	0.00	0.00	0
+selfplay-2ecea42eb6d722d1	a_postflop_calculation_saved_by_hrc	9830400	0.02	0.00	0.00	0
+selfplay-2ecea42eb6d722d1	after_a_selected_sequence	8519680	0.01	0.00	0.00	0
+selfplay-2ecea42eb6d722d1	archive	9273344	0.01	0.00	0.00	0
+selfplay-2ecea42eb6d722d1	on_a_fixed_board	8716288	0.01	0.00	0.00	0
+selfplay-2ecea42eb6d722d1	progressive_knockout_with_side_pots	8110080	0.01	0.00	0.00	0
+selfplay-2ecea42eb6d722d1	raked_cash_game_with_postflop_play	538624000	6.61	1.34	0.37	0
+selfplay-2ecea42eb6d722d1	where_hands_cannot_start	8798208	0.01	0.00	0.00	0
+selfplay_fixed-9991a95c15d98603	written_hands_read_back_and_balance	502661120	6.66	1.42	0.33	0
+settled_root-320658440a8bef23	a_spot_that_does_not_settle_is_flagged	15466496	3.24	0.71	0.04	0
+settled_root-320658440a8bef23	a_spot_that_settles	14843904	2.61	0.50	0.03	0
+settled_root-320658440a8bef23	every_storage	13893632	8.06	1.50	0.06	0
+settled_root-320658440a8bef23	reports_flag_unsettled_flops	23281664	41.39	8.11	0.19	0
+settled_root-320658440a8bef23	the_early_stop	15695872	7.38	1.79	0.06	0
+spike_guard-a8d1e07b84458252	a_device_message_is_never_the_accuracy_warning	15253504	50.54	12.90	0.29	0
+repeat_runs-b045067c17bab81e	side_by_side	351354880	280.60	94.40	3.83	0
+spike_guard-a8d1e07b84458252	progress_has_the_checks	13369344	1.60	0.30	0.02	0
+spike_guard-a8d1e07b84458252	the_default_solve_reports_its_checks_and_takes_the_guard_on_request	14974976	1.26	0.29	0.02	0
+spill-2d93eead576af7f2	idle_spots_spill_and_come_back_the_same	29786112	2.35	0.39	0.05	0
+storage_auto-d7548a6978b607a1	auto_takes_the_first_storage_that_fits	18579456	4.65	1.12	0.06	0
+study_postflop-2be8c6ca50477bd6	categories_operation_and_range_breakdown	6717440	0.05	0.00	0.01	0
+repeat_runs-b045067c17bab81e	damaged_cache_files	300171264	391.64	77.00	4.04	0
+study_postflop-2be8c6ca50477bd6	study_node_quiz	13385728	0.23	0.04	0.02	0
+study_postflop-2be8c6ca50477bd6	study_values_at_a_card_node_and_a_call_fold_node	14483456	1.03	0.13	0.03	0
+study_postflop-2be8c6ca50477bd6	report_over_two_flops	19316736	16.13	3.58	0.10	0
+study_turn_cards-c11f1d28b5b3b036	operation_groups_a_solved_flop	40501248	22.71	3.93	0.21	0
+threads-f35c7780a88ca4dc	bunching_on_several_threads_estimates_the_same	8175616	0.73	0.52	0.01	0
+study_report_queue-d4ba61bb6981c466	one_at_a_time_remove_stop_and_estimate	244432896	43.97	20.80	0.44	0
+practice-7c6e6d80bdbd82cc	practice_replays_my_hands_decisions_as_graded	1878851584	957.72	443.69	50.50	0
+tracker-42ff46d8e12400b5	tracker_import_matches_hrc	16056320	0.67	0.07	0.02	0
+threads-f35c7780a88ca4dc	hand_histories_are_the_same_on_any_number_of_threads	616448000	44.18	9.26	1.10	0
+truth_reuse-b06389bb74538120	truth_solved_at_other_settings_is_not_reused	2228224	0.04	0.00	0.00	0
+tracker_blank_fixed-6ca2351a73b3a4c5	blank_date_and_tournament_dates	225476608	11.83	0.82	0.33	0
+spike_guard-a8d1e07b84458252	last_iterate_solves_never_end_mid_spike_unflagged	14811136	137.24	31.05	0.63	0
+tuning-2c6df2bf908a722a	de_icm_nash_is_the_same_with_any_lanes	100630528	5.16	3.01	0.17	0
+tuning-2c6df2bf908a722a	fgs_is_the_same_with_any_threads_and_chunk	198688768	17.77	7.84	0.46	0
+tuning-2c6df2bf908a722a	postflop_kernel_is_the_same_with_any_threads_and_split	17235968	14.57	1.47	0.20	0
+viewer-b9695a8e46d3948d	bunching_on_a_viewer_save	7307264	0.05	0.00	0.00	0
+tuning-2c6df2bf908a722a	icm_nash_is_the_same_with_any_threads_and_lanes	100581376	19.65	5.82	0.24	0
+tuning-2c6df2bf908a722a	tuned_device_table_drives_auto	17104896	3.79	0.43	0.05	0
+theta_cards-e3021337798aa251	bunching::tests::default_table_btn_vs_bb	2965504	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	bunching::tests::random_folds_are_the_identity	6799360	0.12	0.03	0.00	0
+theta_cards-e3021337798aa251	bunching::tests::ranks_round_trip	2375680	0.01	0.00	0.00	0
+threads-f35c7780a88ca4dc	line_stats_on_several_threads_estimates_the_same	612450304	60.47	11.07	2.53	0
+theta_cards-e3021337798aa251	cards::tests::board	2408448	0.01	0.00	0.00	0
+theta_cards-e3021337798aa251	cards::tests::board_streets_are_cumulative	2392064	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	cards::tests::card_indices_match_hrc_layout	2392064	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	cards::tests::order	2342912	0.01	0.00	0.00	0
+theta_cards-e3021337798aa251	categories::tests::draws_match_dealing_every_card	2572288	0.01	0.00	0.00	0
+theta_cards-e3021337798aa251	categories::tests::draws_on_sample_boards	2490368	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	categories::tests::every_combo_is_consistent	2965504	0.01	0.00	0.00	0
+theta_cards-e3021337798aa251	categories::tests::hand_value_matches_brute_force_and_the_evaluator	3063808	0.10	0.03	0.00	0
+theta_cards-e3021337798aa251	categories::tests::made_categories_on_sample_boards	2555904	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	combo_range::tests::counts	2457600	0.01	0.00	0.00	0
+theta_cards-e3021337798aa251	combo_range::tests::grid	2326528	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	combo_range::tests::weights_list	2473984	0.01	0.00	0.00	0
+theta_cards-e3021337798aa251	bunching::tests::sampled_counting_matches_the_exact_count	197214208	3.02	2.91	0.15	0
+theta_cards-e3021337798aa251	eval::tests::five_card_census	2441216	0.03	0.02	0.00	0
+theta_cards-e3021337798aa251	eval::tests::known_hands_are_ordered	2490368	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	eval::tests::packed_ordering	2457600	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	hands::tests::class_layout	2359296	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	hands::tests::combo_tables	2359296	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	eval::tests::agrees_with_reference_on_random_hands	3309568	0.52	0.08	0.00	0
+theta_cards-e3021337798aa251	iso::tests::canonical_board_counts	10797056	0.06	0.04	0.00	0
+theta_cards-e3021337798aa251	iso::tests::orders_share_ties	2342912	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	range::tests::any_two_and_garbage	2457600	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	iso::tests::permutation_gives_the_canonical_form	11337728	0.03	0.03	0.00	0
+theta_cards-e3021337798aa251	range::tests::basic_tokens	2473984	0.01	0.00	0.00	0
+theta_cards-e3021337798aa251	range::tests::combo_ranges	2555904	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	range::tests::format_round_trips	2473984	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	range::tests::weights	2490368	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	range_warn::tests::clean_ranges_say_nothing	2539520	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	range_warn::tests::collect_gathers_each_text_once	2490368	0.00	0.00	0.00	0
+theta_cards-e3021337798aa251	range_warn::tests::remarks	2523136	0.00	0.00	0.00	0
+eval_exhaustive-d356ea9b235ac845	seven_card_table_is_the_old_one	2768896	0.00	0.00	0.00	0
+eval_exhaustive-d356ea9b235ac845	old_evaluators_agree_on_a_sample	3407872	2.34	0.35	0.01	0
+partial_tree-e84843e7a508b5e9	mystery_bounties_are_knockouts_of_the_average_envelope	97697792	1.02	0.33	0.04	0
+golden_cli-25f230b477483c5a	cli_golden	97271808	3.78	0.81	0.30	0
+partial_tree-e84843e7a508b5e9	whole_or_part_of_the_tree	97107968	0.50	0.42	0.07	0
+viewer-b9695a8e46d3948d	postflop_calculation_from_a_viewer_save	626442240	17.23	2.24	0.14	0
+theta_cards-e3021337798aa251	bunching::tests::counts_match_brute_force	199213056	19.91	32.05	0.32	0
+tune-3926590c1f027b15	a_held_lock_never_blocks_a_solve	96763904	0.06	0.02	0.01	0
+tune-3926590c1f027b15	precedence_argument_environment_file_default	8208384	0.21	0.06	0.11	0
+tune-3926590c1f027b15	quick_profile_within_budget_and_invalid_files_are_measured_again	287326208	88.96	29.27	2.35	0
+theta-23e14fb8281b093e	tests::non_finite_numbers_are_found	4210688	0.01	0.00	0.00	0
+theta-23e14fb8281b093e	tests::ignored_flags_are_refused	6242304	0.01	0.00	0.00	0
+theta-23e14fb8281b093e	tests::nash_refuses_flags_its_model_would_drop	6258688	0.01	0.00	0.00	0
+theta-23e14fb8281b093e	tests::ranges_add_saves_every_pair	7913472	0.02	0.00	0.00	0
+theta_data-8f6304354fb34f77	tests::canonical_combos_cover_every_class	2129920	0.00	0.00	0.00	0
+theta_data-8f6304354fb34f77	npy::tests::a_file_that_does_not_match_its_shape_is_refused	2146304	0.00	0.00	0.00	0
+theta_data-8f6304354fb34f77	npy::tests::round_trip	2719744	0.00	0.00	0.00	0
+theta_data-8f6304354fb34f77	tests::three_way_outcomes_follow_hrc_order	2129920	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	ending::tests::a_showdown_keeps_the_cards_and_the_words_and_adds_the_pots	2850816	0.01	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	ending::tests::amounts_are_read_as_the_hand_reads_them	2834432	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	ending::tests::a_fold_returns_the_bet_and_names_the_taker	2850816	0.01	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	ending::tests::nothing_said_is_no_ending	2818048	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jdate::tests::lenient_formats	2785280	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jdate::tests::calendars	2703360	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jdate::tests::zones	4063232	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jdate::tests::strict_formats	2768896	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jregex::tests::escaped_punctuation_is_literal	4243456	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jregex::tests::dot_and_anchors	4685824	0.01	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jregex::tests::java_classes_are_ascii	3784704	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jregex::tests::lazy_and_alternation_follow_backtracking_order	4538368	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jregex::tests::matcher_state	3702784	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jregex::tests::unsupported_constructs_are_refused	2736128	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jtext::tests::amounts	2768896	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jtext::tests::card_sets	2768896	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jtext::tests::doubles_and_ints	2752512	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jtext::tests::decimal_format	2768896	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jtext::tests::rounding	2654208	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	jtext::tests::strings	2785280	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	sites::tests::action_order	2834432	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	tests::decoding	2752512	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	tracker::tests::doubles_as_java_prints_them	2736128	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	tracker::tests::queries	2768896	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	tracker::tests::site_numbers	2670592	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	writer::tests::dates	2686976	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	tests::garbage_is_not_a_hand	12140544	0.24	0.05	0.00	0
+theta_history-f5a20d6747a3ce14	tests::all_patterns_compile	12124160	0.29	0.06	0.00	0
+theta_history-f5a20d6747a3ce14	writer::tests::names	2719744	0.01	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	xml::tests::events	2850816	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	writer::tests::two_decimals_round_half_up_on_the_shortest_digits	2736128	0.00	0.00	0.00	0
+theta_history-f5a20d6747a3ce14	xml::tests::failures	2834432	0.00	0.00	0.00	0
+antes_fixed-620a95bad472b58b	a_short_big_blind_who_cannot_cover_both	12550144	0.12	0.04	0.00	0
+antes_fixed-620a95bad472b58b	a_big_blind_ante_keeps_its_size	12550144	0.18	0.05	0.00	0
+antes_fixed-620a95bad472b58b	a_short_player_does_not_set_the_ante	12484608	0.18	0.05	0.00	0
+antes_fixed-620a95bad472b58b	all_in_antes_and_odd_names	12435456	0.13	0.05	0.00	0
+antes_fixed-620a95bad472b58b	an_ante_from_everyone_keeps_its_size	12500992	0.13	0.05	0.00	0
+antes_fixed-620a95bad472b58b	every_sites_wording	20119552	0.12	0.07	0.00	0
+antes_fixed-620a95bad472b58b	posts_that_fit_no_rule_are_refused	12615680	0.24	0.06	0.00	0
+history_fixed-7c99e9e21afaa3b9	bovada_all_in_that_raises_is_a_raise	12566528	0.24	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	cake_all_in_for_less_is_a_call	12550144	0.22	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	chat_line_is_ignored	12648448	0.24	0.06	0.00	0
+history_fixed-7c99e9e21afaa3b9	coinpoker_unknown_name_acts_for_nobody	12632064	0.09	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	coinpoker_all_in_is_read	12664832	0.12	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	full_tilt_antes_and_all_in	12517376	0.06	0.04	0.00	0
+history_fixed-7c99e9e21afaa3b9	ggpoker_all_in_is_read	12533760	0.11	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	ipoker_text_all_in_is_read	12615680	0.20	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	ipoker_text_noon_is_noon	12500992	0.19	0.06	0.00	0
+history_fixed-7c99e9e21afaa3b9	ipoker_xml_amounts_are_chips	12451840	0.22	0.06	0.00	0
+history_fixed-7c99e9e21afaa3b9	merge_amounts_are_chips	12288000	0.19	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	party_dead_small_blind	12500992	0.13	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	pokerstars_dead_small_blind	12877824	0.15	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	raises_that_print_the_chips_added_are_street_totals	12730368	0.20	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	stars_first_dealt_is_the_hero	12320768	0.20	0.05	0.00	0
+history_fixed-7c99e9e21afaa3b9	unexpected_ipoker_xml_hand_is_skipped	12369920	0.15	0.05	0.00	0
+history_fixtures-335213742297fdce	dates_match_java	5308416	0.02	0.00	0.00	0
+history_fixed-7c99e9e21afaa3b9	winning_legacy_all_in_for_less_is_a_call	12828672	0.28	0.05	0.00	0
+history_fixtures-335213742297fdce	import_matches_hrc	20676608	0.27	0.09	0.01	0
+history_fixtures-335213742297fdce	first_hand_matches_hrc	19087360	0.36	0.07	0.01	0
+tracker_blank_fixed-b42b8bf00c7a58bd	hands_without_date_or_tournament_dates	12353536	0.25	0.05	0.00	0
+tracker_fixed-7602ad0bcbd7fb4a	hem2_logs_a_hand_once	12238848	0.15	0.05	0.00	0
+tracker_fixed-7602ad0bcbd7fb4a	pt4_time_offset_once	12222464	0.16	0.05	0.00	0
+writer_fixed-06c0bd18df5b6d7c	all_in_raise_follows_the_stacks	12468224	0.16	0.05	0.00	0
+writer_fixed-06c0bd18df5b6d7c	bounty_after_an_elimination	2949120	0.00	0.00	0.00	0
+writer_fixed-06c0bd18df5b6d7c	odd_chip_goes_where_the_stacks_put_it	12500992	0.06	0.04	0.00	0
+writer_fixed-06c0bd18df5b6d7c	pots_are_named_as_pokerstars_names_them	12468224	0.11	0.05	0.00	0
+theta_hrc-671d7819b3183e3d	edit::tests::conversion_and_reset	2605056	0.02	0.00	0.00	0
+theta_hrc-671d7819b3183e3d	fgsdepth::tests::rules	2506752	0.00	0.00	0.00	0
+theta_hrc-671d7819b3183e3d	format::tests::bare_nan	2457600	0.00	0.00	0.00	0
+theta_hrc-671d7819b3183e3d	format::tests::files_round_trip	2752512	0.00	0.00	0.00	0
+writer_fixed-06c0bd18df5b6d7c	short_ante_is_all_the_player_posts	12533760	0.26	0.06	0.00	0
+theta_hrc-671d7819b3183e3d	settings::tests::hands_round_trip	2654208	0.00	0.00	0.00	0
+theta_hrc-671d7819b3183e3d	settings::tests::stepped_prizes	2621440	0.01	0.00	0.00	0
+hrc_file-816d9bced890f02a	continues_a_postflop_calculation_hrc_saved	5406720	0.06	0.00	0.00	0
+hrc_file-816d9bced890f02a	reads_what_hrc_wrote	4358144	0.02	0.00	0.00	0
+native-827baa3c16ced95c	strategy16_keeps_the_strategies	4685824	0.00	0.00	0.00	0
+native-827baa3c16ced95c	files_by_extension_and_content	5521408	0.06	0.00	0.00	0
+native-827baa3c16ced95c	hrcz_to_theta_to_hrcz_is_identical	6193152	0.07	0.00	0.00	0
+rangetools_fixtures-e041969d4133677d	hrc_fixtures	88965120	0.02	0.01	0.00	0
+time_left_fixtures-bec59f41242d8d6d	time_left_as_hrc_estimates_it	2949120	0.01	0.00	0.00	0
+viewer-a2e3f09908b1c997	makes_a_viewer_save	3325952	0.00	0.00	0.00	0
+viewer-a2e3f09908b1c997	reads_a_viewer_save_hrc_wrote	3555328	0.00	0.00	0.00	0
+parse_fixtures-3d95b77597e3c023	parsers_equal_hrc	2752512	0.16	0.06	0.00	0
+viewer-a2e3f09908b1c997	reads_the_older_index	3850240	0.01	0.00	0.00	0
+theta_ledger-42ca47866b6c4675	intervals::tests::contains_and_overlap	2113536	0.00	0.00	0.00	0
+theta_ledger-42ca47866b6c4675	intervals::tests::insert_merges_overlapping_and_touching	2129920	0.00	0.00	0.00	0
+theta_ledger-42ca47866b6c4675	intervals::tests::merge_sorts_and_joins	2113536	0.00	0.00	0.00	0
+ledger-ac42a213c294cc41	child_worker	2228224	0.00	0.00	0.00	0
+ledger-ac42a213c294cc41	claims_are_disjoint_and_lowest_first	2703360	0.03	0.00	0.00	0
+ledger-ac42a213c294cc41	compaction_keeps_state_and_other_handles_follow	2801664	0.02	0.00	0.00	0
+ledger-ac42a213c294cc41	done_failed_skipped_and_release	2654208	0.03	0.00	0.00	0
+ledger-ac42a213c294cc41	feed_block_mode_skips_numbers_already_in_out	2506752	0.00	0.00	0.00	0
+ledger-ac42a213c294cc41	label_version_object_form_string_form_and_missing	2719744	0.02	0.00	0.00	0
+ledger-ac42a213c294cc41	label_version_tree_is_compared_as_text_and_missing_depends_on_players	2736128	0.02	0.00	0.00	0
+ledger-ac42a213c294cc41	lease_expiry_returns_numbers_and_renew_keeps_them	2621440	0.03	0.00	0.00	0
+ledger-ac42a213c294cc41	reclaim_mixes_gaps_and_fresh_numbers	2621440	0.02	0.00	0.00	0
+ledger-ac42a213c294cc41	reconcile_keeps_label_versions_apart	2719744	0.02	0.00	0.00	0
+ledger-ac42a213c294cc41	reconcile_marks_done_finds_duplicates_and_gaps	2752512	0.01	0.00	0.00	0
+ledger-ac42a213c294cc41	reconcile_marks_skipped_lines_skipped_not_done	2686976	0.01	0.00	0.00	0
+ledger-ac42a213c294cc41	killed_worker_lease_expires_and_numbers_are_reclaimed	2703360	1.36	0.00	0.00	0
+ledger-ac42a213c294cc41	several_processes_never_claim_a_number_twice	3358720	0.64	0.03	0.07	0
+ledger-ac42a213c294cc41	torn_last_line_is_ignored_then_cut	2686976	0.01	0.00	0.00	0
+theta_library-9c80eafd3470699f	archive::tests::settings_keep_their_numbers	2375680	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	export::tests::combos_by_class	2637824	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	export::tests::titles_are_escaped_outside_hrc_mode	2310144	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	gtow::tests::folded_players_on_a_line	2998272	0.01	0.00	0.00	0
+theta_library-9c80eafd3470699f	gtow::tests::gtow_combo_order_is_thetas	2375680	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	gtow::tests::range_along_a_line	2998272	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	gtow::tests::saved_poker_coach_tree_if_present	17039360	0.02	0.01	0.00	0
+theta_library-9c80eafd3470699f	gtow::tests::text	2523136	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	jfmt::tests::decimal_formats	2408448	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	jfmt::tests::doubles	2408448	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	jfmt::tests::fixed_rounds_the_shortest_form_half_up	2375680	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	organize::tests::organise	2670592	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	organize::tests::structures	2588672	0.01	0.00	0.00	0
+theta_library-9c80eafd3470699f	sims::line::tests::bad_lines_are_errors	2375680	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	sims::line::tests::names_of_the_usual_spots	2408448	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	sims::line::tests::seats_are_the_last_n_of_owners_names	2375680	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	sims::pack::tests::ante_texts_of_the_range_library	2392064	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	sims::pack::tests::decodes_two_percent_steps	2408448	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	sims::pack::tests::depth_from_file_names	2375680	0.01	0.00	0.00	0
+theta_library-9c80eafd3470699f	sims::pack::tests::reference_ids_do_not_depend_on_the_path_separator	2408448	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	sims::search::tests::reads_owners_example	2359296	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	sims::search::tests::reads_phrases_players_and_kinds	2375680	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	structure::tests::names	2424832	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	structure::tests::steps_and_payouts	2539520	0.00	0.00	0.00	0
+theta_library-9c80eafd3470699f	units::tests::positions	2310144	0.00	0.00	0.00	0
+ledger-ac42a213c294cc41	feed_renews_while_working_and_releases_on_drop	2736128	2.60	0.00	0.00	0
+fixtures-0c92dcc2c8a3bbae	builtin_structures	2719744	0.01	0.00	0.00	0
+library_fixed-5bee76fc57c5af73	decimal_format_rounds_the_exact_value	2228224	0.01	0.00	0.00	0
+library_fixed-5bee76fc57c5af73	knockout_without_a_bounty	2277376	0.00	0.00	0.00	0
+library_fixed-5bee76fc57c5af73	names_keep_only_the_intended_characters	2244608	0.00	0.00	0.00	0
+library_fixed-5bee76fc57c5af73	stored_names_are_shown_as_stored	2244608	0.00	0.00	0.00	0
+organize_fixed-1ce4eebbd5e46544	a_node_dragged_with_its_folder_arrives_once	2375680	0.01	0.00	0.00	0
+organize_fixed-1ce4eebbd5e46544	every_structure_file_starts_from_the_root	2392064	0.01	0.00	0.00	0
+organize_fixed-1ce4eebbd5e46544	moves_keep_items_as_they_are	2359296	0.00	0.00	0.00	0
+organize_fixed-1ce4eebbd5e46544	nameless_range_import_is_called_imported	2342912	0.00	0.00	0.00	0
+organize_fixed-1ce4eebbd5e46544	new_category_after_a_structure_goes_at_the_end	2375680	0.00	0.00	0.00	0
+sims_library-6e52d218aca55272	index_entries_are_checked	2981888	0.01	0.00	0.00	0
+fixtures-0c92dcc2c8a3bbae	hrc_fixtures	92405760	0.45	0.20	0.03	0
+sims_library-6e52d218aca55272	ranges_along_the_line_and_favourites	4521984	0.01	0.00	0.00	0
+sims_library-6e52d218aca55272	reads_every_source_and_labels_it	4472832	0.01	0.00	0.00	0
+history_fixtures-335213742297fdce	damaged_input_does_not_panic	17530880	5.02	0.77	0.02	0
+sims_library-6e52d218aca55272	token_search_and_near_spots	4308992	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	equity::tests::icm_edge_cases	2392064	0.02	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	equity::tests::bustouts_take_places_below_survivors	2375680	0.02	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	equity::tests::icm_end_conserves_prize_pool	2408448	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	equity::tests::icm_many_matches_one_at_a_time	3506176	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	equity::tests::icm_three_players	2392064	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	equity::tests::icm_matches_classic_bit_for_bit	2801664	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	equity::tests::next_hand_rotation	2392064	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	evunits::tests::edges_refused_or_defined	2310144	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	evunits::tests::gto_wizard_help_example	2326528	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	evunits::tests::folding_and_losing_hands	2326528	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	evunits::tests::gto_wizard_k72_ratios	2359296	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	evunits::tests::prizes_left_takes_the_places_still_in	2359296	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	ladder::tests::parses_lobby_formats	2424832	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	ladder::tests::standard_is_close_to_real_ladders	2441216	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	ladder::tests::standard_pays_the_share_and_the_pool	2473984	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	ladder::tests::standard_rejects_bad_input	2342912	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt::tests::agrees_with_malmuth_harville_on_one_table	2473984	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt::tests::compensated_sum	2310144	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt::tests::large_fields_use_the_approximation	2441216	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt::tests::repeated_stacks_give_the_same_bits	2441216	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::auto_uses_de_where_hrc_approximates	2310144	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::agrees_with_malmuth_harville	4390912	0.02	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::equal_stacks_share_the_prizes	2883584	0.02	0.04	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::converged_on_a_large_field	3915776	0.47	0.67	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::both_sides_of_a_step_size_are_converged	5324800	0.68	1.12	0.01	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::field_lanes_match_one_node_at_a_time	3883008	0.47	0.58	0.01	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::the_prize_pool_is_conserved_for_a_whole_table	2768896	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::many_tables_match_one_at_a_time	4046848	0.10	0.12	0.03	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::two_prize_lists_and_two_table_totals_do_not_mix	3899392	0.31	0.13	0.03	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::threads_on_both_sides_of_a_step_do_not_mix	5046272	0.42	0.67	0.21	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::the_two_methods_where_the_default_changes	3211264	1.19	0.13	0.00	0
+theta_payout-1958ab9927ffd7e3	mttstacks::tests::generator	2424832	0.04	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mttstacks::tests::quantiles_of_the_log_normal	2408448	0.03	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mttstacks::tests::warnings	2342912	0.03	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::busts_across_a_step_size_keep_each_tables_equities	6078464	2.74	8.57	0.21	0
+theta_payout-1958ab9927ffd7e3	quad::tests::integrates_smooth_functions	2375680	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	quad::tests::normal_distribution	2375680	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	satellite::tests::a_satellite_bubble_punishes_risk_more_than_a_regular_payout	2392064	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	satellite::tests::busted_players_get_nothing	2424832	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	satellite::tests::milestone_pays_a_seat_and_values_the_rest	2424832	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	satellite::tests::more_graduates_than_seats	2392064	0.01	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	satellite::tests::regular_satellite_is_flat_icm	2392064	0.00	0.00	0.00	0
+icm_independent-79a5ac83da7045fa	busted_players_share_the_places_below	2179072	0.00	0.00	0.00	0
+icm_independent-79a5ac83da7045fa	malmuth_harville_matches_enumeration	2441216	0.00	0.00	0.00	0
+icm_independent-79a5ac83da7045fa	tournament_icm_matches_enumeration	2965504	0.02	0.00	0.01	0
+mttstacks_checks-2f8c3df845eea1ab	a_thousands_group_alone_is_no_place	2162688	0.00	0.00	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::values_do_not_depend_on_the_calls_before	4751360	2.79	0.96	0.26	0
+mttstacks_checks-2f8c3df845eea1ab	too_few_chips_are_refused	2162688	0.00	0.00	0.00	0
+icm_independent-79a5ac83da7045fa	large_field_sums_to_the_prize_pool	3932160	0.99	0.24	0.01	0
+postflop_icm-7b7edf7af0c14f30	postflop_icm_matches_its_former_recursion	2457600	0.02	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	avx_approx::tests::measured_rcp_and_rsqrt_samples	2899968	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	avx_approx::tests::newton_step_matches_the_scalar_order	2899968	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	avx_approx::tests::rcp_newton_matches_the_fused_step	2883584	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	avx_approx::tests::unfused_scale_follows_the_class_mean_order	2867200	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	board::tests::board	3014656	0.00	0.00	0.00	0
+mttstacks_checks-2f8c3df845eea1ab	standard_ladders_decrease	2621440	2.08	0.24	0.00	0
+theta_pio-e45d1bff1ab8634b	cfr::tests::no_compress_root_flags_omit_bit_33	10256384	0.21	0.05	0.00	0
+theta_payout-1958ab9927ffd7e3	mtt_de::tests::window_from_the_stacks_matches_the_whole_window	7143424	5.50	12.08	0.14	0
+theta_pio-e45d1bff1ab8634b	cfr::tests::no_rivers_omits_the_river_decision_rows	84934656	5.00	0.75	0.03	0
+theta_pio-e45d1bff1ab8634b	cfr::tests::root_dump_stores_the_range_rows	8192000	0.23	0.05	0.00	0
+theta_pio-e45d1bff1ab8634b	cfr::tests::save_writes_a_file_and_load_restores_the_average	4161536	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	cfr::tests::no_compress_chance_writes_one_raw_blob	140558336	8.20	1.20	0.09	0
+theta_pio-e45d1bff1ab8634b	equity::tests::river_tie_and_nuts	3735552	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	equity::tests::turn_does_not_double	3784704	0.03	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	iso::tests::monotone_river_merges_the_three_off_suits	3080192	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	cfr::tests::no_turns_keeps_one_river_runout	103317504	6.32	1.00	0.03	0
+theta_pio-e45d1bff1ab8634b	iso::tests::paired_aces_merge_hearts_and_diamonds	3096576	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	iso::tests::rainbow_river_has_no_table	3080192	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	iso::tests::selectors_are_the_six_suit_pairs	2867200	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	iso::tests::two_tone_club_collapses_to_spades	3063808	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	os::tests::cycle_counter_moves_forward	2850816	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	os::tests::error_text_is_the_c_library_s	2916352	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	os::tests::machine_and_process_memory	2867200	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	pio_cats::tests::classifier_examples	3178496	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	pio_cats::tests::draw_examples	3538944	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	pio_cats::tests::pairs_full_house_quads_and_three_pair	3129344	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	pio_cats::tests::printers_match_the_edge_formats	4227072	0.03	0.02	0.00	0
+theta_pio-e45d1bff1ab8634b	pio_cats::tests::straight_flush_wheel_and_broadway	3063808	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	pio_mem::tests::flags	2850816	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	pio_mem::tests::locked_sizes	2883584	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	equity::tests::flop_doubles_both_buffers	3817472	2.24	0.38	0.00	0
+theta_pio-e45d1bff1ab8634b	preflop::tests::class_compare_uses_the_last_combo_in_the_class	3047424	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	preflop::tests::class_ids_match_the_169_counts	2932736	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	preflop::tests::clone_keeps_the_root_width_and_sets_a_terminal_to_169	2949120	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	preflop::tests::clone_chance_uses_the_destination_pots_and_skips_street_zero	2932736	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	preflop::tests::equal_pots_keep_one_child_and_cap_at_sixteen	3031040	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	preflop::tests::shorter_ip_pot_stores_the_raise_on_the_type_1_slot	2965504	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	preflop::tests::unequal_pots_add_the_sibling_and_match_the_call	2981888	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	river_order::tests::river_partition_orders_equal_keys	3538944	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	river_order::tests::river_published_order_drops_a_zero_weight	3473408	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	river_order::tests::river_removal_counts_the_shared_king	3670016	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::crash_safety::a_panic_with_the_tree_locked_discards_the_tree	4620288	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::add_all_flops_street0_replies_ok_without_inserting_flops	3768320	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::add_line_changed_stack_keeps_each_expansion	3538944	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::add_line_zero_stack_uses_the_last_chip	3588096	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::add_schematic_tree_rejects_until_a_preflop_end	4669440	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::add_schematic_tree_street0_pot_mismatch	3751936	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::auto_go_runs_v4_small_until_rebuild	6045696	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::bench_calls_the_build	3555328	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::bench_rejects_before_the_build	3309568	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::build_tree_empty_on_board_uses_pios_sentence	4341760	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_check_path_player_prints_zero_ranges	19775488	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_check_path_prints_the_hands	6733824	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_check_path_prints_zeros	6471680	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_dealt_card_prints_the_turn_hands	6324224	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_flat_bet_prints_zeros	8044544	0.02	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_flop_calls_the_builder	6340608	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_flop_runouts_prints_zeros	6471680	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_flop_two_hands_call_the_builder	9895936	0.01	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_rejects_before_the_copy	4587520	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	cfr::tests::a_saved_solve_loads_as_solved	67993600	10.13	2.78	0.19	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_turn_bet_after_check_prints_zeros	6602752	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_turn_bet_prints_zeros	7585792	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_turn_check_only_prints_zeros	4341760	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_card_probs_v4_large_prints_zeros_after_equal	7782400	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_eq_preflop_icm_prints_combo_lanes	5586944	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_ev_pp_prints_the_named_river_ev	5341184	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_ev_and_results_follow_the_walk	8126464	0.02	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_global_freq_rejects_before_the_float	4636672	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_line_freq_rejects_before_the_walk	4571136	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_matchups_line_rejects_before_the_walk	4685824	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_mes_prints_the_river_best_response	5603328	0.07	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::calc_results_bench_prints_the_results_and_the_seconds	4620288	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::check_tree_health_reports_the_open_and_the_header	3637248	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::clear_cache_and_load_all_nodes	4538368	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::clocks_board_and_checksum	4620288	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::combo_lock_node_stores_the_ordered_bytes	7782400	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::compress_node_calls_the_write	4816896	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::compress_node_rejects_before_the_write	4554752	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::convert_save_file_calls_the_converter	3293184	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::convert_save_file_calls_the_reader	3555328	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::convert_save_file_rejects_before_the_file	4554752	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::convert_saves_calls_the_batch	3293184	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::convert_saves_calls_the_copy	3522560	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::convert_saves_rejects_before_the_batch	3342336	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::dealt_club_locks_the_spade_child	8421376	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::deck_label_and_node_count	4653056	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::dump_partial_tree_calls_the_save	4800512	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::dump_partial_tree_rejects_before_the_save	4636672	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::eliminate_path_check_flop_loads_the_showdown_pay	6586368	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::eliminate_path_check_river_loads_the_showdown_pay	4456448	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::eliminate_path_flop_bet_loads_null_payload	6766592	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::eliminate_path_rejects_before_the_strategy_move	4636672	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::eliminate_path_river_faults_on_the_null_combo_table	4866048	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::end_string_cap_and_reset	3375104	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::estimate_schematic_tree_blocks_call_alloc_node	3817472	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::estimate_schematic_tree_blocks_need_a_freed_tree	4636672	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::estimate_schematic_tree_empty_line_returns	3178496	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::estimate_schematic_tree_rejects_a_missing_schematic	3588096	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::estimate_schematic_tree_prints_the_empty_flop	3850240	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::estimate_schematic_tree_river_live_hist	3211264	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::estimate_tree_and_icm_mult	4603904	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::estimate_tree_street0_prints_megabytes	3915776	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::export_job_calls_the_writer	4800512	0.05	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::explo_partial_prints_the_mes_gap	5242880	0.14	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::go_fraction_uses_the_dead_ushort	5111808	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::go_is_background	5373952	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::go_stops_on_the_printed_gap_at_the_info_interval	5095424	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::line_frequencies_are_the_reach_of_the_line	4767744	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::line_frequency_through_a_deal	4440064	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::line_frequency_without_matchups_is_an_error	6340608	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::lines_results_and_rebuild	5390336	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::load_edits_and_export_job_reject_before_the_file	4521984	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::load_edits_calls_the_reader	4784128	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::lock_line_street0_locks_the_end_node	5079040	0.05	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::lock_node_street0_keeps_the_row_across_go	5079040	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::lock_up_to_street0_locks_through_the_named_street	5046272	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::locks_freeze_the_node_and_incentives_round_trip	6815744	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::mark_node_street0_sets_bit_17_and_go_still_moves	5210112	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::more_dispatcher_commands	4767744	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::node_count_street0_prints_preflop_before_the_later_streets	3637248	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::pio_cfr_show_regrets_appends_output_txt	5832704	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::preflop_schematic_matches_the_line_machine	3784704	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::print_all_strats_calls_the_strategy_walk	4669440	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::print_all_strats_flop_calls_the_format	19529728	0.02	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::print_all_strats_original_pio_after_go_copies_action0	5079040	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::print_all_strats_original_pio_zero_rows_skip_the_front	4538368	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::print_all_strats_original_pio_copies_the_front	18120704	1.98	0.24	0.01	0
+theta_pio-e45d1bff1ab8634b	session::tests::print_all_strats_pio_cfr_zero_rows_print_the_share	4620288	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::print_all_strats_pio_cfr_divides_the_regret_row	17465344	1.85	0.23	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::print_all_strats_rejects_before_the_walk	3309568	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::print_all_strats_v4_large_prints_the_anchor	5259264	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::printf_g6_keeps_six_significant_digits	2965504	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::rangelen_street0_prints_the_stored_width	3702784	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::rangelen_widths	5505024	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::rebuild_equity_and_mes	5439488	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::recover_subset_street0_replies_ok_without_a_chance_node	4816896	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::replies_and_settings	3440640	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::round_up_to_calls_the_round	4800512	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::cfr_save_and_load	51609600	6.17	0.68	0.07	0
+theta_pio-e45d1bff1ab8634b	session::tests::round_up_to_check_river_loads_the_showdown_pay	4505600	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::round_up_to_check_turn_loads_the_null_deal	4718592	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::round_up_to_rejects_before_the_round	4587520	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::saves_scripts_and_icm	8306688	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::schematic_blocks_buckets_and_nuts	7077888	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_bet_sizes_raise_levels	3440640	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_display_iso_duplicate_suits_fault_the_same_way	4849664	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_display_iso_faults_on_the_null_tree_object	4849664	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_display_iso_rejects_before_the_null_store	4571136	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_equal_strats_original_pio_writes_uniform_on_flop	8667136	0.02	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_equal_strats_street0_restores_the_build_rows	4407296	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_equal_strats_pio_cfr_writes_uniform_on_flop	8241152	0.04	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_equal_strats_v4_large_writes_uniform	5029888	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_equal_strats_writes_the_even_row	5046272	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_icm_covering_counts_store_through_the_null_payload	6438912	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_icm_off_stores_through_the_null_payload	6356992	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_icm_rejects_before_the_points	4587520	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_icm_two_counts_load_the_null_tree_object	6078464	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_rake_takes_the_cap_from_the_winner	4276224	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_range_stores_the_1326_weights	3866624	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_strategy_street0_stores_the_class_mean	4653056	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::set_strategy_stores_the_halfword_round_trip	5996544	0.04	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::short_commands_and_scripts	3768320	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_active_players_street0_prints_two_zero_bits	3686400	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_all_freqs_prints_nan_on_the_first_runout	12681216	0.04	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_children_street0_prints_each_child_node	3702784	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_diff_mult_calls_the_float	4538368	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_diff_mult_original_pio_prints_the_loaded_rows	9175040	0.01	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_diff_mult_pio_cfr_prints_the_share	9158656	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_diff_mult_rejects_before_the_float	3342336	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_diff_mult_two_bets_uses_the_high_arm	4554752	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_diff_mult_v4_large_prints_the_width_polynomial	4669440	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_effective_stack_prints_the_max_chip	4571136	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_hand_order_ends_with_a_space	3457024	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_evals_and_bet_sizes	5324800	0.02	0.02	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_locked_combos_prints_zeros_until_the_node_is_locked	6946816	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_metadata_reports_the_open_and_the_damaged_header	3620864	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_node_street0_prints_the_root_and_the_decision	3719168	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_node_prints_the_flop_root	7700480	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_range_chance_keeps_the_weight_and_scatters	7258112	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_range_prints_g9_weights	4751360	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_range_street0_multiplies_the_acting_class_row	3899392	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_strategy_original_matches_show_strategy	4259840	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_strategy_pp_flop_bet_calls_the_printer	6651904	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_strategy_pp_flop_calls_the_copy	6488064	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_strategy_pp_original_pio_zero_front_prints_newline	6258688	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_strategy_pp_rejects_before_the_fill	4636672	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_strategy_pp_river_bet_calls_the_printer	4816896	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_strategy_pp_river_high_combo_reaches_the_compare	4816896	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_strategy_pp_turn_bet_calls_the_printer	4718592	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_strategy_pp_turn_calls_the_record	4653056	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_win_evs_rejects_before_the_payload	4603904	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_tree_params_prints_the_board_pot_and_donk	3506176	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::show_win_evs_loads_the_null_payload	4866048	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::small_upi_commands_follow_the_reachable_arms	4718592	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::small_strats_is_fixed_at_build	6144000	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_all_splits_river_board_does_not_resolve	6766592	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_all_splits_river_bet_reaches_reply_ok	5242880	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_all_splits_pio_cfr_and_original_pio_return_from_the_fill	7815168	0.22	0.02	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_all_splits_rivers_calls_the_classifier	6635520	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_all_splits_turns_river_bet_reaches_reply_ok	4571136	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_all_splits_v4_large_river_reaches_reply_ok	5242880	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_partial_pio_cfr_river_runs_to_the_cap	4849664	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_partial_original_pio_river_runs_to_the_cap	4915200	0.17	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_partial_river_root_stops_at_2500	5439488	0.09	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_partial_stops_when_the_gap_is_under_the_threshold	5242880	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_zero_reach_positive_mass_calls_the_realloc	6979584	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_zero_reach_pure_check_prints_not_zero_reach	6684672	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_zero_reach_calls_the_resolve	4849664	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_zero_reach_rare_zero_prints_no_split	4603904	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_zero_reach_river_chance_calls_the_realloc	6733824	0.04	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_zero_reach_rejects_before_the_resolve	4620288	0.04	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_zero_reach_turn_prints_not_zero_reach	4341760	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_zero_reach_split_prints_not_zero_reach	6356992	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_zero_reach_turn_rare_above_ratio_calls_the_realloc	4702208	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::solve_zero_reach_turn_rare_zero_prints_not_zero_reach	4374528	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::subset_boards	4636672	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::suit_iso_follows_the_build_flags	8372224	0.04	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::unlock_all_street0_clears_both_lock_bits	5160960	0.04	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::street0_go_stops_after_the_requested_steps	7716864	0.50	0.05	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::v4_large_go_learns_without_regrets	5193728	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::v4_large_without_a_plane_is_an_error	4456448	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::v4_small_go_learns_without_regrets	5259264	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::zero_reach_check_positive_mass_calls_the_realloc	6930432	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::zero_reach_check_prints_no_split	4538368	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::zero_reach_check_pure_check_prints_not_zero_reach	6602752	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::zero_reach_check_split_prints_not_zero_reach	6324224	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::zero_reach_check_turn_prints_not_zero_reach	4407296	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::zstd_node_calls_the_compressor	4816896	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::zstd_node_rejects_before_the_size	4603904	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::a_zero_dotted_vector_writes_zero_products_and_zero_terminals	3260416	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::acting_child_sums_weight_each_return_by_the_expanded_row	2981888	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::take_a_break_waits_one_slice	3129344	1.04	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::acting_lane_drops_a_tiny_strategy_from_the_sum	2899968	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::acting_lane_skips_a_small_block_a_gate_and_a_zero_sum	2883584	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::acting_lane_updates_both_sides_and_renormalizes	2916352	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::acting_pot_term_is_the_signed_sum	2834432	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::card_removal_of_six_aces_counts_the_kings	2899968	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::class_mean_of_one_combo_is_one_over_the_count	3031040	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::equal_shorts_use_the_oop_float_at_plus_eight	2850816	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::facing_call_row_after_one_player_zero_pass	4276224	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::facing_call_row_after_two_passes_rebuilds_the_omitted_row	4276224	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::hold_em_file_matches_the_aa_kk_counts	4063232	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::last_child_test_is_the_acting_ushort	2867200	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::locked_decision_keeps_the_entry_rows	4341760	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::pot_short_compare_matches_the_three_returns	2867200	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::omitted_flag0_row_clamps_after_the_whole_prefix	3031040	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::step_schedule_matches_the_fresh_mode_one_blend	2850816	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::stored_acting_rows_keep_the_prefix_and_drop_the_rebuilt_action	3031040	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::stored_acting_rows_leave_the_prefix_when_the_block_is_small	3047424	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::stored_acting_rows_renormalize_after_the_negative_product	3047424	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::strategy_rows_split_hand_zero	2916352	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::street0_print_repeats_the_loaded_row_by_class	2981888	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::type4_return_scales_the_child_groups	3244032	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::unequal_fold_scales_the_source_by_the_negated_ushort	2867200	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	street0::tests::zero_tail_quotient_leaves_the_uniform_row_unchanged	4423680	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_diff_lane_count_keeps_a_two_action_front	9076736	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_equal_tree_stores_uniform_on_flop	7274496	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_facing_incentive_moves_the_call	4243456	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_flop_step_follows_the_lead_arm	14499840	0.02	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_hand_blends_toward_the_better_action	2932736	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_inits_uniform_then_blends	4079616	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_line_quotient_dots_the_loaded_front	5980160	0.01	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_river_init_is_uniform	4096000	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_set_strategy_keeps_the_source_fronts	2899968	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_small_strats_packs_the_stored_row	4112384	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_stays_put_on_a_tie	4079616	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::original_pio::original_pio_vector_lane_takes_the_newton_step	2965504	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_bets_the_nuts_and_folds	3883008	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_diff_lane_count_drops_a_zero_share	9011200	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_equal_tree_small_strats_packs_the_front	10731520	0.01	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_equal_tree_stores_uniform_on_flop	7225344	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_facing_incentive_moves_the_call	3981312	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_hand_matches_the_cap_and_the_alt	2998272	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_line_quotient_dots_the_regret_share	6111232	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_regret_share_divides_a_nonzero_sum	2949120	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_river_init_uses_the_mask	3883008	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_set_strategy_scales_the_regrets	2998272	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_small_strats_packs_the_stored_row	3883008	0.06	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_vector_lane_takes_the_newton_step	2949120	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_bets_the_nuts_and_folds	4259840	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_eight_actions_snap_the_anchor_at_iteration_30	4243456	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_five_actions_prefer_the_largest_bet	4308992	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_four_actions_prefer_the_largest_bet	4210688	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_incentive_shifts_the_first_bet	4390912	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_partial_lock_keeps_the_frozen_combo	4751360	0.08	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_partial_lock_free_hand_uses_the_inline_body	5111808	0.15	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::pio_cfr::pio_cfr_suit_iso_averages_a_monotone_flop	7831552	0.69	0.04	0.01	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_raw_lane_uses_vrsqrtps	3670016	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_seventeen_stores_the_first_twelve_fronts	4177920	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_three_actions_prefer_the_pot_bet	4243456	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_unequal_ranges_still_bet	4145152	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_wide_lane_splits_on_width	3686400	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_large_turn_ev_sums_to_the_pot	6569984	0.10	0.02	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_small_prefers_the_larger_bet	4308992	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_small_prefers_the_largest_bet	4341760	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_small_prefers_the_largest_of_eight	4358144	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4_small_prefers_the_largest_of_five	4308992	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4l_diff_lane_count_drops_a_zero_pair	7176192	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4l_equal_tree_fills_front_and_anchor	4177920	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4l_line_quotient_dots_the_anchor_planes	6668288	0.02	0.01	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4l_over_store_mask_matches_the_unrolled_tail	2834432	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4l_set_strategy_pack_writes_both_ends	3637248	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_large::v4l_wide_tail_splits_like_the_remainder	2834432	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::four_action_scalar_floor_matches_the_loaded_constant	2834432	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::halfword_round_trip_of_the_even_row	2916352	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::incentive_scalar_newton_matches_the_inline_body	4145152	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::river_mask_blend_counts_the_shared_king	3883008	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::river_mask_byte_uses_the_published_index	4128768	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::strategy_pp_stop_follows_the_loaded_action0	9830400	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::suit_class_average_divides_by_the_full_class	3096576	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_action0_class_lanes_reads_the_expanded_row	6324224	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_build_packs_the_even_row	4128768	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_equal_tree_stores_the_even_row	7421952	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_flop_turn_line_quotient_dots_the_masked_planes	6176768	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_lock_copy_snaps_the_anchor_onto_the_front	3653632	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_river_line_quotient_dots_the_gathered_planes	4243456	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_set_strategy_hand_round_trip	2949120	0.07	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_set_strategy_pack_writes_both_copies	3719168	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_small_bets_the_nuts_and_folds	4243456	0.03	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_small_check_incentive_moves_off_the_bet	4210688	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_small_lane_splits_on_width	3670016	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_small_sixteen_actions_use_the_tail_newton	4390912	0.02	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_small_turn_bets_and_ev_sums_to_the_pot	6684672	0.42	0.05	0.01	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_small_wide_range_uses_the_eight_hand_chunk	4505600	0.00	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_suit_iso_averages_a_monotone_flop	8765440	0.50	0.06	0.00	0
+audit_pio-ddb472bb1cdca59e	dump_tree_writes_the_ranges_the_tree_was_built_with	4849664	0.05	0.00	0.01	0
+audit_pio-ddb472bb1cdca59e	fraction_accuracy_scales_by_the_trees_pot	4997120	0.02	0.00	0.00	0
+audit_pio-ddb472bb1cdca59e	global_freq_on_a_solved_river	4915200	0.04	0.03	0.00	0
+audit_pio-ddb472bb1cdca59e	kill_branch_takes_the_action_out_of_the_solve	4947968	0.01	0.00	0.00	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::pio_walks_run_on_an_expanded_isomorphic_tree	187957248	3.42	2.07	0.22	0
+audit_pio-ddb472bb1cdca59e	load_tree_uses_the_files_ranges	5701632	0.08	0.01	0.00	0
+audit_pio-ddb472bb1cdca59e	locked_bet_all_makes_oop_call	5472256	0.01	0.01	0.00	0
+audit_pio-ddb472bb1cdca59e	original_pio_solves_a_river	4685824	0.02	0.01	0.00	0
+audit_pio-ddb472bb1cdca59e	polar_river_matches_the_hand_solution	4947968	0.02	0.00	0.00	0
+audit_pio-ddb472bb1cdca59e	show_strategy_masks_by_the_trees_ranges	4931584	0.01	0.00	0.00	0
+golden-488550fa2e016681	golden_river	7946240	0.50	0.06	0.02	0
+theta_pio-e45d1bff1ab8634b	walk::tests::v4_small::v4_small_does_not_depend_on_the_thread_count	34095104	7.78	1.54	0.09	0
+golden-488550fa2e016681	golden_turn	17203200	5.17	0.98	0.10	0
+theta_play-b134a528d285b4d1	flop::tests::equity_of_a_set_against_an_overpair	3506176	0.04	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::all_in_for_less_does_not_reopen	2375680	0.02	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::antes_regular_and_bb	2408448	0.00	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::bets_are_capped_at_what_the_opponent_can_call	2392064	0.00	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::blinds_order_and_min_raise	2359296	0.00	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::checks_through_and_bet_call	2359296	0.00	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::full_ante_all_in_for_less_keeps_every_ante	2424832	0.00	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::limp_gives_big_blind_the_option	2359296	0.00	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::short_big_blind_blind_first_by_default	2375680	0.01	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::split_pot_odd_chip_to_big_blind	2408448	0.00	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::stack_below_ante_wins_only_the_ante_it_matched	2424832	0.01	0.00	0.00	0
+theta_play-b134a528d285b4d1	rules::tests::uncalled_bet_returns_and_fold	2326528	0.01	0.00	0.00	0
+theta_play-b134a528d285b4d1	tournament::tests::presets_csv_and_levels	2359296	0.01	0.00	0.00	0
+play-0cf617a2f6e4f492	ante_presets_pots_and_stacks	2801664	0.02	0.00	0.00	0
+play-0cf617a2f6e4f492	bb_ante_default_is_blind_first	4292608	0.46	0.26	0.01	0
+play-0cf617a2f6e4f492	an_off_tree_size_is_solved_exactly	5046272	1.10	0.07	0.01	0
+play-0cf617a2f6e4f492	blinds_in_the_compact_form	3014656	0.01	0.00	0.00	0
+iso_agree-007c9b8d568bec50	hrc_and_board_suit_classes_agree	2195456	41.33	4.94	0.06	0
+play-0cf617a2f6e4f492	bb_ante_moves_with_the_big_blind	353173504	74.47	18.34	0.77	0
+play-0cf617a2f6e4f492	ranges_at_each_street_are_distributions	156057600	77.92	14.24	0.71	0
+play-0cf617a2f6e4f492	playing_thetas_main_action_costs_nothing	224002048	354.73	59.73	4.02	0
+play-0cf617a2f6e4f492	resolving_with_the_blueprints_sizes_reproduces_it	5029888	0.65	0.21	0.00	0
+theta_pio-e45d1bff1ab8634b	session::tests::gen_pf_tables_writes_the_holdem_file	72089600	631.00	1607.30	11.94	0
+play-0cf617a2f6e4f492	reviews_are_graded_only_against_settled_solves	87310336	466.78	51.81	5.06	0
+play-0cf617a2f6e4f492	tournament_blueprints_by_depth_and_ante	2588672	0.00	0.00	0.00	0
+play-0cf617a2f6e4f492	tournament_ends_when_a_player_busts	67289088	3.36	2.92	0.05	0
+play-0cf617a2f6e4f492	same_seed_same_game	528875520	275.86	52.22	3.23	0
+play-0cf617a2f6e4f492	tournament_levels_by_time_with_pause	292028416	62.44	16.09	0.74	0
+theta_postflop-b5f691d93547c7fd	arena_fast::tests::a_built_tree_is_one_arena_in_depth_first_order	12500992	0.66	0.05	0.01	0
+theta_postflop-b5f691d93547c7fd	arena_fast::tests::a_loaded_game_keeps_its_arena_and_bits	23298048	1.22	0.12	0.01	0
+theta_postflop-b5f691d93547c7fd	arena_fast::tests::a_small_river_tree_is_one_arena	3997696	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	arena_fast::tests::an_arena_past_one_block_takes_the_rest_in_further_blocks	2834432	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	arena_fast::tests::arenas_match_on_random_operations	4046848	0.02	0.02	0.00	0
+theta_postflop-b5f691d93547c7fd	arena_fast::tests::checked_handles_have_the_arena_sizes	2637824	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	arena_fast::tests::clone_copies_and_conversions_round_trip	2801664	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	arena_fast::tests::node_lists_and_boxes_own_their_values	2916352	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	arena_fast::tests::rows_are_disjoint_contiguous_and_outlive_the_arena	2785280	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	arena_fast::tests::shared_lists_are_read_through_every_handle	2834432	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	bunching::tests::checkdown_ev_matches_the_definition	271663104	9.40	23.61	0.19	0
+theta_postflop-b5f691d93547c7fd	bunching::tests::random_folding_ranges_change_nothing	117620736	15.07	16.58	0.25	0
+theta_postflop-b5f691d93547c7fd	bunching::tests::separable_tracks_exact	234717184	17.48	28.92	0.33	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::a_new_level_becomes_the_reference	3211264	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::a_spike_lasts_until_back_near_the_best	3080192	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::clean_descent	3260416	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::config_from_a_call	2703360	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::early_checks	2916352	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::estimators	2867200	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::guard_policy	3342336	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::guard_time_limit	3145728	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::noise_near_the_target_never_triggers	3424256	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::noisy_descent	3211264	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::oscillation_plateau	3276800	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	convergence::tests::single_spike	3145728	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	eqr::tests::gtow_pot_facing_a_bet	2637824	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	eqr::tests::range_eqr_is_a_ratio_of_means	2736128	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	eqr::tests::worked_example	2637824	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	estimate::tests::compact_river_count_matches_the_built_tree	57049088	0.09	0.07	0.00	0
+theta_postflop-b5f691d93547c7fd	estimate::tests::compressed_count_matches_the_built_tree	6963200	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	estimate::tests::count_matches_the_built_tree	6914048	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	estimate::tests::isomorphic_count_matches_the_built_tree	25804800	0.06	0.05	0.00	0
+theta_postflop-b5f691d93547c7fd	estimate::tests::linux_overhead_is_calibrated	2752512	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	estimate::tests::memory_rows_and_metadata_match_the_built_tree	8765440	0.01	0.01	0.00	0
+theta_postflop-b5f691d93547c7fd	exploit::tests::call_kinds	2703360	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	exploit::tests::exploit_view_picks_the_best_action_and_sums	2883584	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	exploit::tests::fit_targets_prices_and_stopping	2834432	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	exploit::tests::play_sometimes_mixes_the_rare_actions_in	2768896	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	exploit::tests::trust_hero_from_the_locks	2801664	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	flop_device::tests::a_flop_class_is_the_work_not_the_device	3997696	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	flop_device::tests::labels_and_rounds_follow_the_decision	3178496	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	fp8::tests::codes_round_trip_exactly	2670592	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	fp8::tests::decoded_rows_are_recovered_exactly	2818048	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	fp8::tests::rounding_is_unbiased	2654208	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	fp8::tests::rounding_stays_between_the_two_neighbours	2686976	0.02	0.01	0.00	0
+theta_postflop-b5f691d93547c7fd	fp8::tests::rows_encode_with_their_maximum_on_the_top_code	2785280	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	fp8::tests::table_matches_the_definition_and_increases	2703360	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	fp8::tests::the_fast_encoder_gives_the_reference_codes	3899392	0.12	0.08	0.00	0
+theta_postflop-b5f691d93547c7fd	fp8::tests::the_word_guard_matches_the_byte_guard	3178496	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	fp8::tests::words_hold_the_same_codes	3194880	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	kernel::tests::dcfr_pf_restarts_at_powers_of_four	2752512	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	kernel::tests::names_round_trip	2899968	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	ladder::tests::a_step_larger_than_the_range_has_is_capped	2867200	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	ladder::tests::leaks_need_their_actions	2818048	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	ladder::tests::overfold_moves_the_worst_calls_first_and_keeps_the_rest	2834432	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	ladder::tests::zero_points_is_theory	2883584	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	multiway::payoff::tests::a_fold_and_a_showdown_with_the_same_stacks_are_valued_apart	3211264	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	multiway::showdown::tests::sweep_u_embedded_rows_same_bits	4571136	0.12	0.12	0.00	0
+theta_postflop-b5f691d93547c7fd	multiway::solver::nan_tests::a_best_response_never_skips_a_value_that_is_not_a_number	5914624	1.20	0.13	0.01	0
+theta_postflop-b5f691d93547c7fd	payoff::tests::icm_busted_player_takes_last_place	2719744	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	payoff::tests::icm_three_players_known_value	2703360	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	payoff::tests::icm_two_players_is_chip_share	2703360	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	realize3::tests::a_solve_with_values_that_are_not_finite_is_an_error	89587712	12.92	25.53	0.21	0
+theta_postflop-b5f691d93547c7fd	realize3::tests::three_way_flop_values_add_up_to_the_pot	89440256	37.17	43.35	0.57	0
+theta_postflop-b5f691d93547c7fd	realize3::tests::three_way_values_add_up_when_stacks_are_off_the_chip_grid	79167488	7.86	10.65	0.16	0
+play-0cf617a2f6e4f492	tournament_levels_by_hands_and_antes_change	448167936	207.64	52.47	2.43	0
+theta_postflop-b5f691d93547c7fd	realize::tests::a_flop_solve_whose_gain_is_not_a_number_makes_no_label	47939584	15.97	11.25	0.18	0
+theta_postflop-b5f691d93547c7fd	realize::tests::a_stack_rounded_below_the_effective_stack_is_lifted_to_it	2883584	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	realize::tests::curve_interpolates_and_rejects_bad_shapes	2768896	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	realize::tests::a_refused_gpu_spot_is_solved_on_the_cpu	27541504	6.44	2.65	0.07	0
+theta_postflop-b5f691d93547c7fd	realize::tests::icm_curve_matches_icm_payoffs	73646080	22.46	25.38	0.25	0
+theta_postflop-b5f691d93547c7fd	realize::tests::icm_stops_on_each_players_own_swing	95567872	31.62	42.03	0.40	0
+theta_postflop-b5f691d93547c7fd	realize::tests::gen_without_extras_is_the_plain_solve	445251584	85.17	134.62	1.12	0
+theta_postflop-b5f691d93547c7fd	realize::tests::subgame_samples_are_consistent	446545920	72.87	138.16	1.24	0
+theta_postflop-b5f691d93547c7fd	rivers::tests::saves_load_across_the_levers	58556416	3.07	0.80	0.03	0
+theta_postflop-b5f691d93547c7fd	rivers::tests::shared_rivers_give_the_unshared_bits	644399104	52.21	44.57	1.35	0
+theta_postflop-b5f691d93547c7fd	rivers::tests::shared_rivers_save_install_and_unshare_along	45449216	4.01	0.87	0.04	0
+theta_postflop-b5f691d93547c7fd	rivers::tests::shared_rivers_take_less_metadata	17154048	0.03	0.02	0.00	0
+theta_postflop-b5f691d93547c7fd	save::tests::compression_mismatch_converts	26574848	5.90	0.63	0.07	0
+theta_postflop-b5f691d93547c7fd	save::tests::round_trip_is_exact	16859136	6.41	0.50	0.07	0
+theta_postflop-b5f691d93547c7fd	save::tests::strategy16_is_close_and_smaller	11288576	0.75	0.05	0.00	0
+theta_postflop-b5f691d93547c7fd	save::tests::strategy16_of_an_unparked_last_iterate	11927552	1.60	0.16	0.01	0
+theta_postflop-b5f691d93547c7fd	save::tests::strategy16_of_the_compact_storage_opens_in_it	12058624	6.10	0.73	0.05	0
+theta_postflop-b5f691d93547c7fd	settle::tests::a_converging_root_settles	3047424	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	settle::tests::a_drift_is_not_settled	2932736	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	settle::tests::frequencies_of_a_range	2752512	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	settle::tests::off_is_always_settled	2883584	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	settle::tests::smoothing_and_spikes	2916352	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	settle::tests::snapshots_on_the_default_spacing	2899968	0.02	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	settle::tests::the_early_stop_and_its_floor	2899968	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	settle::tests::the_iteration_floor	2932736	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	settle::tests::the_last_half_of_the_solve	2949120	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	settle::tests::two_decisions_and_shapes	2932736	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	settle::tests::validation	2752512	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	simd::tests::f16_rounding	2686976	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	simd::tests::fused_matches_reference_bits	2932736	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::a_lock_set_mid_solve_reconverges_fast	3915776	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::a_nan_payoff_reaches_the_exploitability	44417024	7.76	3.17	0.10	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::compact_storage_follows_f32_last_iterate	35307520	162.29	60.37	1.43	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::compact_storage_on_an_isomorphic_tree	9502720	3.60	0.35	0.04	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::compact_storage_saves_and_loads	148750336	9.06	7.30	0.22	0
+theta_postflop-b5f691d93547c7fd	realize::tests::neighbour_warm_start_keeps_the_stop_rule	800489472	395.84	785.63	12.25	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::compact_sums_restart_averaging	8159232	1.23	0.28	0.02	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::compact_sums_save_and_load	18644992	3.30	0.79	0.06	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::compact_sums_survive_isomorphic_expansion	9142272	5.50	0.67	0.06	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::compact_sums_follow_f32_average	55672832	51.92	30.54	0.61	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::fast_exploitability_matches	34078720	1.71	0.83	0.03	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::compressed_storage_converges_like_f32	66355200	24.50	12.30	0.29	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::fast_iterations_track_the_reference	52658176	1.21	0.25	0.02	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::fold_keeps_a_tiny_compatible_mass	3964928	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::fractional_chip_sizes	3702784	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::frozen_hands_do_not_learn	30621696	0.29	0.16	0.01	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::icm_bubble_makes_the_caller_tighter	4014080	0.02	0.01	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::icm_winner_take_all_heads_up_equals_chip_ev	3964928	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::fast_isomorphism_matches_the_full_walk	243138560	14.00	14.98	0.25	0
+play-0cf617a2f6e4f492	off_tree_sizes_get_safe_resolves	383500288	1568.20	240.73	17.43	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::locked_always_check_gives_ip_the_showdown_value	3915776	0.01	0.01	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::node_evs_in_payoff_units	3932160	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::partial_lock_leaves_the_rest_converging	3915776	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::raked_fast_walk_matches_the_reference	55099392	14.59	3.61	0.18	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::results_do_not_depend_on_the_thread_count	28852224	0.53	0.31	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::showdown_keeps_tiny_and_balanced_masses	3997696	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::sweep_matches_checked_on_random_inputs	4734976	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::terminal_values_in_chips_equal_chip_ev	3883008	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::terminals_match_the_f64_helpers	5947392	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::variants::tests::apcfr_plus_on_compressed_storage	46825472	7.44	4.53	0.10	0
+theta_postflop-b5f691d93547c7fd	solver::fast::variants::tests::equal_norm_shift_is_exact	2801664	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::variants::tests::game_options_drive_iterate	119767040	2.59	1.33	0.05	0
+theta_postflop-b5f691d93547c7fd	solver::fast::variants::tests::generic_walk_with_dcfr_is_iterate	96845824	1.80	0.93	0.03	0
+theta_postflop-b5f691d93547c7fd	solver::fast::variants::tests::ireg_prm_plus_converges_on_a_small_river	4571136	0.01	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::variants::tests::last_iterate_mode_halves_storage_and_agrees	5799936	0.09	0.06	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::variants::tests::new_variants_agree_with_dcfr_at_convergence	5406720	0.89	0.44	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::isomorphic_build_with_rake_icm_and_asymmetric_ranges	175030272	39.87	27.15	0.56	0
+theta_postflop-b5f691d93547c7fd	solver::fast::variants::tests::pcfr_plus_on_compressed_storage	37535744	9.79	5.11	0.12	0
+theta_postflop-b5f691d93547c7fd	solver::model_lock::tests::exact_best_response_against_a_full_model	19431424	10.46	1.65	0.12	0
+theta_postflop-b5f691d93547c7fd	solver::rnr::tests::best_response_view_dominates_average	4374528	0.01	0.01	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::rnr::tests::sweep_trades_exploit_for_safety	4538368	0.20	0.13	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::rnr::tests::trust_one_is_the_locked_solve_and_zero_the_unlocked	5013504	0.06	0.03	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::tests::best_response_installs_in_every_storage	11501568	3.73	0.49	0.05	0
+theta_postflop-b5f691d93547c7fd	solver::fast::tests::isomorphic_build_matches_the_full_tree	316604416	63.04	58.93	0.99	0
+theta_postflop-b5f691d93547c7fd	solver::tests::lock_freezes_the_acting_node	3850240	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::tests::rake_comes_out_of_the_winner	3735552	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::tests::restart_keeps_a_parked_last_iterate	8847360	2.63	0.24	0.03	0
+theta_postflop-b5f691d93547c7fd	solver::tests::showdown_and_fold_match_brute_force	4653056	1.01	0.62	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::why::tests::a_better_hands_river_raise_is_no_fold	6586368	0.12	0.01	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::why::tests::any_two_actions_add_up	39026688	3.69	1.22	0.05	0
+theta_postflop-b5f691d93547c7fd	solver::why::tests::levels	2637824	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::why::tests::river_parts_add_up	8716288	0.07	0.01	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::why::tests::the_same_hand_is_neither_ahead_nor_behind	235864064	6.52	10.71	0.15	0
+theta_postflop-b5f691d93547c7fd	solver::why::tests::turn_parts_add_up_on_a_reduced_tree	23756800	2.88	0.50	0.03	0
+theta_postflop-b5f691d93547c7fd	solver::why::tests::why_walk_matches_the_piece_walks	367017984	34.90	94.18	0.80	0
+theta_postflop-b5f691d93547c7fd	tree::cap_tests::short_stack_all_in_within_the_cap_stays_exact	3866624	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	tree::cap_tests::total_cap_stops_raises	3915776	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	tree::cap_tests::washington_caps_limit_wagers	4030464	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	tree::raise_level_tests::allin_commit_turns_big_bets_into_all_in	4161536	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	tree::raise_level_tests::each_level_uses_its_own_sizes_and_the_last_repeats	3817472	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	tree::raise_level_tests::live_gather_and_spread_are_inverse	4128768	0.02	0.01	0.00	0
+theta_postflop-b5f691d93547c7fd	tree::raise_level_tests::raise_sizes_by_level	2768896	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	tree::raise_level_tests::same_list_at_every_level_is_the_old_tree	4259840	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	tree::runout_tests::compact_river_words_are_counted_exactly	49053696	1.00	0.48	0.01	0
+theta_postflop-b5f691d93547c7fd	tree::stochastic_mode_tests::the_default_is_strategy_sums_and_it_can_be_turned_off	2670592	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	warm::tests::coarse_sizes_keep_the_middle	2850816	0.00	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	warm::tests::nearest_bet_and_allin	2752512	0.00	0.00	0.00	0
+audit_known_wrong-7f488be818677752	a_file_opened_in_another_storage_shows_the_saved_strategies_or_is_refused	10027008	1.46	0.07	0.02	0
+audit_known_wrong-7f488be818677752	a_nodelock_before_a_low_memory_solve_works_or_is_refused	4767744	0.05	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::fast::variants::tests::variants_converge_and_pruning_is_deterministic	103235584	89.37	53.18	1.11	0
+audit_known_wrong-7f488be818677752	a_river_nodelock_that_tells_suits_apart_builds_the_full_tree	6504448	12.20	0.55	0.12	0
+audit_known_wrong-7f488be818677752	an_spr_rule_before_a_card_rule_keeps_the_card_rule	5259264	0.00	0.00	0.00	0
+audit_known_wrong-7f488be818677752	incentives_on_one_runout_price_that_runout_only	7356416	23.19	1.03	0.24	0
+audit_known_wrong-7f488be818677752	trust_on_the_last_iterate_is_right_or_refused	6389760	2.77	0.16	0.03	0
+convergence_histories-eb7d78a646dccaf5	averages_never_spike_and_spikes_are_rare	3178496	0.02	0.00	0.00	0
+convergence_histories-eb7d78a646dccaf5	known_spikes_are_caught	3063808	0.01	0.00	0.00	0
+convergence_histories-eb7d78a646dccaf5	replayed_caps_never_end_mid_spike_unflagged	3424256	0.33	0.21	0.00	0
+convergence_histories-eb7d78a646dccaf5	the_oscillating_river_is_a_plateau	2703360	0.01	0.00	0.00	0
+invariants-b28682372a12083f	a_size_nobody_uses_changes_nothing	2949120	0.02	0.01	0.00	0
+invariants-b28682372a12083f	checked_down_the_seats_are_the_same	4358144	0.22	0.00	0.00	0
+theta_postflop-b5f691d93547c7fd	solver::tests::expanding_a_last_iterate_game_keeps_its_answer	98959360	121.05	87.99	1.60	0
+audit_known_wrong-7f488be818677752	a_turn_that_pairs_the_flop_keeps_both_suits	165281792	99.98	72.47	1.46	0
+iso_paired-6388ba3aaae1f1ec	only_ranges_without_the_paired_rank_change_tree	11943936	0.04	0.02	0.00	0
+iso_paired-6388ba3aaae1f1ec	paired_and_trips_boards_use_their_suit_symmetries	11223040	0.02	0.02	0.00	0
+invariants-b28682372a12083f	weights_can_be_scaled_and_dead_hands_added	12124160	50.78	7.19	0.72	0
+multiway_rounding-09b4e2845041ade1	the_multiway_store_rounds_to_nearest_under_every_heads_up_setting	2146304	0.01	0.00	0.00	0
+option_soup-3d6c8cae82da8dcf	polar_river_closed_form	3112960	0.03	0.02	0.00	0
+oracle-08a9c921acf4ec2e	every_cfr_variant_matches_the_lp_oracle	3489792	0.14	0.10	0.00	0
+oracle-08a9c921acf4ec2e	the_oracle_solves_the_polar_game	2228224	0.00	0.00	0.00	0
+runout_menus-f0d281aab7530afc	a_rule_changes_only_its_runout_and_line	4063232	0.01	0.00	0.00	0
+runout_menus-f0d281aab7530afc	bad_rules_are_refused	2490368	0.00	0.00	0.00	0
+runout_menus-f0d281aab7530afc	bad_spr_rules_are_refused	2473984	0.00	0.00	0.00	0
+runout_menus-f0d281aab7530afc	count_is_exact_with_runout_rules	218497024	2.82	1.99	0.07	0
+runout_menus-f0d281aab7530afc	isomorphism_keeps_cards_with_different_menus_apart	100302848	8.47	9.26	0.22	0
+iso_paired-6388ba3aaae1f1ec	paired_and_trips_reduced_trees_solve_like_the_full_tree	47595520	15.52	7.43	0.30	0
+runout_menus-f0d281aab7530afc	spr_rules_pick_the_menu_by_the_streets_spr	3997696	0.01	0.00	0.00	0
+play-0cf617a2f6e4f492	resolve_gadget_protects_the_alternative	21463040	1671.10	45.24	19.28	0
+solve-3f33cfa2eca1df9a	river_clairvoyance	2818048	0.01	0.00	0.00	0
+runout_menus-f0d281aab7530afc	rules_with_the_fixed_menu_solve_bit_for_bit	2433630208	19.78	43.49	1.24	0
+spike_guard-32c92d1ba6dd3a53	a_solve_that_reaches_its_target_is_unchanged	933888	0.00	0.00	0.00	127
+spike_guard-32c92d1ba6dd3a53	the_guard_never_ends_a_solve_mid_spike_unflagged	950272	0.00	0.00	0.00	127
+solve-3f33cfa2eca1df9a	turn_converges	5816320	7.70	0.42	0.11	0
+sr16_default-0cf3dc30f6ad0ad4	sixteen_bit_default_is_stochastic_strategy_and_reproducible	10534912	13.80	2.30	0.13	0
+runout_menus-f0d281aab7530afc	spr_rules_with_the_fixed_menu_solve_bit_for_bit	2585608192	40.21	85.60	1.53	0
+warm_start-f0acc59e377db012	identity_transfer_keeps_the_answer	4997120	0.13	0.06	0.00	0
+warm_start-f0acc59e377db012	new_sizes_share_the_nearest_coarse_size	4636672	0.03	0.00	0.00	0
+warm_start-f0acc59e377db012	refuses_other_spots_and_used_games	4145152	0.01	0.00	0.00	0
+warm_start-f0acc59e377db012	strategy_method_starts_from_the_coarse_answer	4898816	0.11	0.06	0.00	0
+warm_start-f0acc59e377db012	warm_solve_reaches_the_cold_answer	150011904	35.74	24.20	0.47	0
+theta_preflop-1a20d5da8ace844f	abstraction::precomputed::embedded_tests::embedded_abstractions_load	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	abstraction::precomputed::embedded_tests::embedded_three_way_table_is_the_file	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	abstraction::precomputed::tests::file_names	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	abstraction::precomputed::tests::reads_a_table_and_checks_its_digest	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	abstraction::precomputed::tests::registry_order_and_defaults	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	abstraction::rules::tests::buckets_are_numbered_over_the_range	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	abstraction::rules::tests::turn_rules_merge_what_hrc_says	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	abstraction::sha256::tests::known_digests	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	betting::tests::antes_and_rake	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	betting::tests::heads_up_push_fold	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	betting::tests::side_pots_and_uncalled_chips	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	bubble::tests::equal_stacks_on_the_bubble	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	continuation::tests::a_hand_with_a_nan_value_is_an_error	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	continuation::tests::compositions	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	continuation::tests::interpolation_is_exact_at_grid_points_and_linear_between	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	eqr::tests::heads_up_eq_is_the_two_way_table	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	eqr::tests::three_way_eq_is_the_three_way_table	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	fgs::review::tests::cutoff_edges	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	fgs::review::tests::float_order	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	fgs::review::tests::stream_sum_is_compensated	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	fgs::tests::a_stopped_calculation_ends	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	fgs::tests::cached_triple_table_is_bit_identical	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	fgs::tests::memo_arrays_keep_nothing_of_earlier_calculators	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	fgs::tests::ranking_tables	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	fgs::tests::rounding	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	fgs::tests::triple_table_matches_one_pass	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	grade::tests::grading	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::boardlock::tests::buckets_take_the_mean_of_their_combos_on_the_board	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::linestats::tests::continuation_bet_and_the_replies	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::linestats::tests::merged_summaries_are_the_summary_of_all_values	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::linestats::tests::summary_follows_commons_math	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::memory::tests::an_action_takes_sixteen_bytes	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::memory::tests::own_sizes_in_binary_units	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::memory::tests::sizes_as_hrc_writes_them	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::memory::tests::store_formulas	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::memory::tests::the_walk_fails_where_the_build_fails	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::progress::tests::eta_texts	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::progress::tests::no_estimate_before_three_samples	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::ranges::tests::guide_table_matches_commons_rng	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::realization::tests::adjustments_are_zero_sum_and_give_each_class_its_delta	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::realization::tests::zero_tables_reproduce_the_check_down	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::tests::exact_engine_ends_have_the_same_equities_to_the_bit	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::tests::generator_matches_commons_rng	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::tests::heads_up_agrees_with_the_enumerated_solver	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::tests::indexed_walk_is_the_same_walk	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::tests::queued_ends_have_the_same_equities_to_the_bit	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	mc::tests::showdown_outcomes_round_trip	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	memory::tests::prices	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	nash::kernel_tests::table_rows_match_add_results	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	nash::kernel_tests::triple_changes_match_reference	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	nash::rnr::tests::readout_orders_the_levels	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	nash::rnr::tests::trust_one_is_the_locked_solve_and_zero_the_unlocked	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	native::equity::tests::direct_doubles_match_counts	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	native::equity::tests::two_way_table_round_trips_bit_for_bit	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	native::mapped::tests::a_cache_that_cannot_be_written_falls_back_to_the_heap	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	native::mapped::tests::built_once_then_mapped_with_the_same_bits	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	native::mapped::tests::heap_values_and_their_byte_view	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	native::mapped::tests::keys_are_stable	933888	0.00	0.00	0.00	127
+warm_start-f0acc59e377db012	every_storage_pair_maps	54722560	48.33	19.09	0.53	0
+theta_preflop-1a20d5da8ace844f	native::mapped::tests::mapped_and_heap_reads_agree	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	native::mapped::tests::stale_or_corrupt_files_are_rebuilt	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	play_matrix::tests::toy_river_converges_to_the_known_equilibrium	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	native::tests::bits_and_planes_round_trip	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	preflop3::tests::frequencies_and_symmetry	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	preflop3::tests::mapped_tables_are_bit_identical	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	preflop3::tests::sorted_id_is_sorted	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	preflop::tests::frequencies_count_deals	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	preflop::tests::known_matchups	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	preflop::tests::ranges	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	rangetools::tests::filling	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	rangetools::tests::three_ranges	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	rangetools::tests::two_ranges	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	rare::tests::line_frequency_and_the_action_that_led_off	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet3::tests::rows_and_file_round_trip	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet3::tests::zero_net_gives_the_checkdown	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::batched_rows_predict_the_same_bits	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::file_round_trip	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::flushing_subnormals_keeps_every_output	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::gradient_matches_finite_differences	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::shipped_data_split_is_clean	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::shipped_net_has_no_dead_weight	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::shipped_tournament_net_loads	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::split_keeps_held_out_positions_out_of_training	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::split_keeps_subgame_families_together	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::tanh_det_is_close_to_tanh	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::leafnet::tests::tournament_features_measure_the_payoff_pressure	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::tests::a_flop_value_that_is_not_a_number_is_an_error	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::tests::end_curve_matches_the_end_values	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::tests::flop_draws_follow_the_weights	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::tests::raked_ends_pay_exactly_the_rake	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::tests::rounds_draw_other_flops	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::tests::smoothing_keeps_what_the_features_explain	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::tests::solve_heads_up_with_a_stub_solver	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	realize::tests::three_player_net_values_the_three_way_ends	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	spot::tests::heads_up_limped_pot	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	tree::caps::tests::all_in_within_the_cap_and_total_cap	933888	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	tree::caps::tests::increments_and_raise_count	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	tree::caps::tests::steps_and_minimum	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	tree::tests::notation	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	tree::tests::null_sizes	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	tree::tests::rounding	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	tree::tests::sizes_and_flats	950272	0.00	0.00	0.00	127
+theta_preflop-1a20d5da8ace844f	tree::tests::sizes_follow_the_action	933888	0.00	0.00	0.00	127
+abstraction_fixtures-e13b28b8b7b11097	rejected_configurations	267583488	1.96	1.11	0.03	0
+abstraction_fixtures-e13b28b8b7b11097	precomputed	600391680	3.62	2.54	0.06	0
+abstraction_fixtures-e13b28b8b7b11097	subtree_from_the_river	4472832	0.37	0.33	0.00	0
+abstraction_fixtures-e13b28b8b7b11097	subtree_from_the_turn	8994816	1.33	0.76	0.00	0
+abstraction_fixtures-e13b28b8b7b11097	subtree_from_the_flop	505348096	4.35	2.66	0.07	0
+audit_mc_seeds-0f75a85a1c2da360	a_hand_read_back_deals_new_hands	3604480	0.05	0.05	0.00	0
+audit_mc_seeds-0f75a85a1c2da360	a_second_parallel_run_deals_new_hands	3555328	0.05	0.06	0.00	0
+audit_skip_sb-e0c15795f06dffa1	fgs_with_a_dead_small_blind	99368960	0.16	0.10	0.02	0
+audit_skip_sb-e0c15795f06dffa1	icm_after_busts_shares_the_pool	2834432	0.00	0.00	0.00	0
+audit_skip_sb-e0c15795f06dffa1	monte_carlo_with_a_dead_small_blind	3506176	0.02	0.01	0.00	0
+audit_skip_sb-e0c15795f06dffa1	posting_and_order_of_play	2392064	0.00	0.00	0.00	0
+bet_caps-8193fad89ba2bcce	capped_monte_carlo_settles	12582912	2.17	1.05	0.01	0
+bet_caps-8193fad89ba2bcce	capped_spot_converges	5390336	0.38	0.27	0.00	0
+abstraction_fixtures-e13b28b8b7b11097	subtree_with_ir_abstractions	596213760	8.36	3.92	0.10	0
+bet_caps-8193fad89ba2bcce	no_flop_no_drop_with_a_dollar_cap	2539520	0.00	0.00	0.00	0
+bet_caps-8193fad89ba2bcce	every_decision_keeps_the_caps	1747189760	17.50	7.93	0.70	0
+compat_one_process-c2adedcc0818bbcf	hrc_and_fixed_mode_in_one_process	333709312	3.35	11.00	0.33	0
+bet_caps-8193fad89ba2bcce	preset_games_bet_in_steps	762314752	25.50	9.90	0.34	0
+fgs_batch-7af13a9072668c3d	eight_and_nine_players	232669184	37.54	97.95	0.88	0
+fgs_batch-7af13a9072668c3d	hrc_fixtures_same_bits	188399616	4.49	3.42	0.10	0
+fgs_batch-7af13a9072668c3d	mtt_ends_side_by_side	3506176	0.02	0.02	0.00	0
+fgs_batch-7af13a9072668c3d	start_value	187367424	0.50	1.54	0.02	0
+fgs_batch-7af13a9072668c3d	five_and_six_players	207519744	34.61	85.16	0.87	0
+fixed_branch-f4098c1e8ebd4d59	a_new_branch_keeps_the_rest_of_its_parent	3948544	0.05	0.03	0.00	0
+fixed_branch_sampling-8b81103b23a5e3ed	every_deal_below_a_node_updates_it	10878976	0.50	0.21	0.00	0
+fgs_batch-7af13a9072668c3d	three_and_four_players_deep	191430656	5.06	9.13	0.20	0
+fixed_geometric_hint-82eaf173723e9b8a	geometric_hints_must_be_positive	3325952	0.00	0.00	0.00	0
+fixed_mc_runouts-298b4ac501d8d0a8	runouts_are_repeatable_and_closer_to_the_exact_answer	5488640	1.17	0.47	0.00	0
+fixed_mc_stores-33c44271d8554168	monte_carlo_stores	3571712	0.03	0.02	0.00	0
+fixed_mtt_auto_shape-d607f45155d0e3b1	auto_shape_stays_within_the_typed_limit	2129920	0.00	0.00	0.00	0
+fixed_pio-17d027a6571299b5	pio_export	7536640	0.06	0.04	0.00	0
+fixed_rake-76aa99f5a44985a4	rake_only_on_the_contested_pot	2179072	0.00	0.00	0.00	0
+fixed_range_parser-20ec20f327c96870	percentages_and_warnings	2293760	0.00	0.00	0.00	0
+fixed_reach-332294879b6088f0	reach_ranges_never_hold_blocked_hands	3555328	0.01	0.00	0.00	0
+invariants-b28682372a12083f	suits_can_be_relabelled	14155776	264.25	30.17	3.32	0
+fixed_river_relaxed-552f118f465070a1	choice_of_rule_in_a_calculation	121536512	10.71	2.39	0.03	0
+fixed_river_relaxed-552f118f465070a1	isomorphic_runouts_share_buckets	63160320	3.13	0.59	0.01	0
+fixed_sampling_filling-e1a0e632f6738dad	sampler_and_percent_field	2228224	0.02	0.00	0.00	0
+linestats_fixed-6ffff683cd947062	pfr_and_vpip_count_preflop_only	2129920	0.02	0.00	0.00	0
+linestats_fixed-6ffff683cd947062	postflop_lines_have_no_pfr	2113536	0.01	0.00	0.00	0
+linestats_fixed-6ffff683cd947062	sampled_decision_uses_the_rule_of_every_decision	2113536	0.00	0.00	0.00	0
+linestats_fixed-6ffff683cd947062	wtsd_is_showdown_given_the_flop	2113536	0.00	0.00	0.00	0
+mc_fixtures-16558cefe50791be	a_new_action_with_its_branch	4800512	0.03	0.00	0.00	0
+mc_fixtures-16558cefe50791be	five_handed_icm_plain_sampling	7225344	0.12	0.04	0.00	0
+mc_fixtures-16558cefe50791be	four_handed_push_fold	5652480	0.19	0.05	0.00	0
+mc_fixtures-16558cefe50791be	frequency_locks_before_the_flop	4308992	0.03	0.01	0.00	0
+mc_fixtures-16558cefe50791be	heads_up_raise_and_call_tree	4767744	0.04	0.02	0.00	0
+mc_fixtures-16558cefe50791be	locked_actions_and_reset	4931584	0.07	0.04	0.00	0
+mc_fixtures-16558cefe50791be	postflop_betting	11304960	0.99	0.19	0.00	0
+mc_fixtures-16558cefe50791be	postflop_betting_with_check_down_fold	10682368	0.40	0.12	0.00	0
+mc_fixtures-16558cefe50791be	postflop_betting_with_hrc_abstractions	608206848	14.31	2.80	0.10	0
+mc_fixtures-16558cefe50791be	sampling_below_a_node	5079040	0.01	0.01	0.00	0
+mc_fixtures-16558cefe50791be	sampling_to_a_target_indicator	5505024	0.03	0.02	0.00	0
+mc_fixtures-16558cefe50791be	subtree_from_the_flop	540229632	5.42	1.04	0.06	0
+mc_fixtures-16558cefe50791be	subtree_from_the_flop_relaxed_river	52707328	1.32	0.31	0.01	0
+mc_fixtures-16558cefe50791be	subtree_from_the_turn_three_handed_icm	10797056	0.06	0.03	0.00	0
+mc_fixtures-16558cefe50791be	subtree_on_the_river	5111808	0.01	0.00	0.00	0
+mc_fixtures-16558cefe50791be	subtree_with_frequency_locks	7372800	0.03	0.01	0.00	0
+mc_fixtures-16558cefe50791be	subtree_with_frequency_locks_on_precomputed_streets	599883776	7.52	1.38	0.07	0
+fixed_river_relaxed-552f118f465070a1	bucket_counts_shrink_never_grow	117047296	66.92	14.25	0.11	0
+mc_runouts_hrc-99580cc646aa0442	hrc_mode_ignores_runouts	3719168	0.05	0.02	0.00	0
+mc_threads-44ebcb060b3f6742	one_thread_is_the_sequential_run	3964928	0.14	0.09	0.00	0
+symmetry-b6b5706d1994f9a9	a_reduced_tree_with_anything_attached_is_the_full_game	115720192	207.99	69.97	2.86	0
+mc_threads-44ebcb060b3f6742	several_threads_deal_every_hand_once	3883008	0.05	0.12	0.00	0
+nash_fixtures-2f746353bd4b6dbb	check_node_policies	5849088	0.05	0.02	0.00	0
+nash_fixtures-2f746353bd4b6dbb	double_straddle	95338496	0.59	1.06	0.03	0
+nash_fixtures-2f746353bd4b6dbb	four_handed_icm_with_antes	92946432	0.76	1.09	0.06	0
+mc_fixtures-16558cefe50791be	subtree_with_precomputed_abstractions_and_locks	598736896	7.19	1.38	0.08	0
+nash_fixtures-2f746353bd4b6dbb	heads_up_chip_ev	5013504	0.03	0.01	0.00	0
+nash_fixtures-2f746353bd4b6dbb	heads_up_converges	4931584	0.04	0.03	0.00	0
+nash_fixtures-2f746353bd4b6dbb	heads_up_equal_blinds_check_or_raise	5586944	0.02	0.01	0.00	0
+nash_fixtures-2f746353bd4b6dbb	heads_up_raked	5013504	0.01	0.00	0.00	0
+nash_fixtures-2f746353bd4b6dbb	locked_ranges	90947584	0.05	0.01	0.00	0
+nash_fixtures-2f746353bd4b6dbb	locking_fixes_a_range	4849664	0.03	0.02	0.00	0
+nash_fixtures-2f746353bd4b6dbb	knockout_bounties	91455488	0.28	0.27	0.02	0
+nash_fixtures-2f746353bd4b6dbb	mtt_icm_large_field_approximation	91471872	0.24	0.33	0.02	0
+nash_fixtures-2f746353bd4b6dbb	mtt_icm	91668480	0.63	0.79	0.05	0
+nash_fixtures-2f746353bd4b6dbb	progressive_bounties	92897280	0.49	1.21	0.05	0
+nash_fixtures-2f746353bd4b6dbb	rejects_hands_without_a_decision	2490368	0.00	0.00	0.00	0
+nash_fixtures-2f746353bd4b6dbb	raise_and_call_trees	117374976	0.31	0.17	0.01	0
+nash_fixtures-2f746353bd4b6dbb	three_way_big_blind_ante_cfr_plus	91422720	1.20	2.78	0.06	0
+nash_fixtures-2f746353bd4b6dbb	three_way_icm	91389952	0.37	0.19	0.04	0
+realize_file-44973c380bd6015a	a_saved_solve_counts_only_for_the_inputs_it_was_made_from	8208384	0.11	0.02	0.02	0
+nash_fixtures-2f746353bd4b6dbb	future_game_simulation	188628992	4.10	1.57	0.07	0
+realize_file-44973c380bd6015a	the_leaf_net_leaves_the_file_alone	6291456	0.05	0.03	0.00	0
+realize_order-23a467d6fafea2c0	straddles_antes_and_short_stacks_keep_the_order	4440064	0.01	0.00	0.00	0
+realize_order-23a467d6fafea2c0	sb_vs_bb_two_dealt_and_three_dealt	3670016	0.03	0.00	0.00	0
+nash_fixtures-2f746353bd4b6dbb	three_way_big_blind_all_in_for_the_ante	113508352	2.45	0.98	0.02	0
+realize_order-23a467d6fafea2c0	the_button_acts_last_after_the_flop	2260992	0.02	0.00	0.00	0
+splash-43eefb3d86976823	bad_splashes_are_refused	2326528	0.01	0.00	0.00	0
+realize_order-23a467d6fafea2c0	three_way_pots_have_the_whole_order	5029888	0.02	0.00	0.00	0
+realize_order-23a467d6fafea2c0	the_flop_spots_have_the_engines_order	14548992	0.45	0.10	0.00	0
+splash-43eefb3d86976823	monte_carlo_solves_the_big_blind_ante_game	3801088	0.02	0.02	0.00	0
+splash-43eefb3d86976823	fgs_values_the_splash_in_this_hand_only	184188928	0.73	0.78	0.06	0
+splash-43eefb3d86976823	the_splash_is_dead_money_in_the_main_pot	2654208	0.02	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	cache::tests::a_failed_copy_leaves_no_file	2555904	0.02	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	cache::tests::migrate_moves_files_once_and_keeps_newer	2572288	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	cache::tests::subdir_migrates_its_legacy_folder	2523136	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	control::tests::installed_and_restored	2457600	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	device::tests::choices_round_trip	2637824	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	device::tests::format_2_keys_map_one_to_one	2473984	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	device::tests::keys_round_trip_and_sort_their_extras	2555904	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	device::tests::preflop_classes_run_on_the_cpu_for_now	2555904	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	device::tests::run_fields_are_written_only_with_a_value	2654208	0.02	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	device::tests::the_decision_table	2899968	0.03	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	gains::tests::a_broken_gain_is_an_error_wherever_it_stands	2490368	0.02	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	gains::tests::the_maximum_keeps_a_nan	2392064	0.02	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	interrupt::tests::a_watch_stops_the_work_and_hears_its_phases	2523136	0.01	0.00	0.00	0
+splash-43eefb3d86976823	ranges_widen_with_more_to_win	91078656	2.40	2.07	0.20	0
+theta_runtime-eee56a1f565a92b2	os::tests::a_child_s_peak_memory	103071744	0.02	0.00	0.01	0
+theta_runtime-eee56a1f565a92b2	os::tests::a_signal_reaches_the_handler	2605056	0.04	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	os::tests::allocating_child	2359296	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	os::tests::signal_names	2359296	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	os::tests::machine_figures	2473984	0.05	0.02	0.00	0
+theta_runtime-eee56a1f565a92b2	registry::tests::byte_budget_drops_or_names_spills	2588672	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	registry::tests::idle_entries_expire_unless_in_use	2572288	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	registry::tests::least_recently_used_goes_first	2555904	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	registry::tests::settings_from_the_environment	2605056	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	resources::tests::a_memory_limit_of_zero_is_the_default	2490368	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	resources::tests::budgets_nest_and_restore	2719744	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	resources::tests::memory_limit_from_argument	2473984	0.02	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	scoped::tests::a_panic_leaves_the_slot_as_it_was	2555904	0.00	0.00	0.00	0
+splash-43eefb3d86976823	enumerated_fp_and_cfr_solve_the_big_blind_ante_game	91406336	3.76	7.13	0.19	0
+theta_runtime-eee56a1f565a92b2	scoped::tests::lends_a_borrowed_closure_to_deeper_calls	2441216	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	scoped::tests::nests_and_does_not_call_itself	2424832	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	sysinfo::tests::cgroup_limits	2392064	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	sysinfo::tests::cgroup_v1_limits_and_cache	2555904	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	sysinfo::tests::cgroup_v2_leaf_limit_without_page_cache	2555904	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	sysinfo::tests::cgroup_v2_namespace_falls_back_to_the_mount	2539520	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	sysinfo::tests::cgroup_v2_parent_limit	2588672	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	sysinfo::tests::gpu_vendor_ids_and_nvidia_driver_versions	2457600	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	sysinfo::tests::mac_available_matches_what_the_machine_gave	2424832	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	sysinfo::tests::meminfo	2457600	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	sysinfo::tests::memory_stat_fields	2457600	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	sysinfo::tests::this_machine	2473984	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tempdir::tests::distinct_names	2457600	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tempdir::tests::removed_on_drop	2424832	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tempdir::tests::removed_on_panic	2654208	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::a_fresh_lock_is_never_taken_over	2523136	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::a_malformed_variable_does_not_hide_the_next_one	2539520	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::a_path_wide_value_covers_its_path_only	2703360	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::a_real_format_2_file_keeps_its_choices	3801088	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::an_unmeasured_class_never_borrows_from_a_bigger_one	2785280	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::check_rejects_other_machines_and_formats	2818048	0.02	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::device_classes_fall_back_to_the_nearest_size	2949120	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::devices_round_trip_and_batch_reads_its_street	2768896	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::format_2_files_keep_their_knob_hash	2490368	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::format_2_observed_samples_are_read_under_the_new_classes	2703360	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::observed_samples_of_other_writers_are_kept	3260416	0.05	0.00	0.02	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::a_held_lock_is_kept_fresh_and_only_its_holder_removes_it	2670592	0.61	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::real_solves_overrule_the_calibration_only_beyond_the_noise	2703360	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	tuning::tests::registry_is_consistent	2555904	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	workers::tests::a_failure_or_a_cancel_stops_the_batch	2703360	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	workers::tests::a_fast_gpu_takes_the_tail	2670592	0.08	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	workers::tests::a_job_handed_back_after_the_cpu_finished_is_still_done	2719744	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	workers::tests::a_refused_job_goes_back_to_the_cpu_and_the_gpu_worker_stops	2670592	0.02	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	workers::tests::budgets_split_threads_and_memory	2457600	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	workers::tests::progress_sees_every_result	2621440	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	workers::tests::results_come_back_in_job_order_from_every_worker	2654208	0.02	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	workers::tests::the_gpu_takes_a_job_when_it_finishes_it_first	2392064	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	x86_level::tests::levels_and_features_agree_with_the_build	2490368	0.00	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	x86_level::tests::the_switch_is_on_unless_turned_off	2506752	0.00	0.00	0.00	0
+java_math-018e8c8724273206	matches_recorded_jvm_results	2686976	0.01	0.00	0.00	0
+theta_runtime-eee56a1f565a92b2	x86_level::tests::the_v3_build_lives_in_a_folder_next_to_the_program	2441216	0.01	0.00	0.00	0
+java_math-018e8c8724273206	special_values	2146304	0.00	0.00	0.00	0
+theta_save-13deaf9fd177dca2	native::tests::strategy16_keeps_a_node_lock	3342336	0.02	0.00	0.00	0
+theta_save-13deaf9fd177dca2	report::tests::refuses_what_is_not_a_report	13467648	0.02	0.00	0.00	0
+theta_save-13deaf9fd177dca2	report::tests::round_trip_and_kind	13631488	0.01	0.00	0.00	0
+theta_save-13deaf9fd177dca2	tests::actions_round_trip	2310144	0.00	0.00	0.00	0
+theta_save-13deaf9fd177dca2	native::tests::writers_of_one_path_do_not_share_a_temporary_file	19595264	0.17	0.01	0.02	0
+theta_script-80d88984f5639241	snapshot::tests::outlives_the_setup_and_position_it_was_taken_from	2097152	0.01	0.00	0.00	0
+bundled-4bae7eb66ac22151	scripts_and_native_ports_build_the_same_trees	4161536	0.02	0.00	0.00	0
+errors-33680540f6c5127e	a_small_script	4243456	0.02	0.00	0.00	0
+errors-33680540f6c5127e	errors_name_the_function	5259264	0.02	0.01	0.00	0
+errors-33680540f6c5127e	the_first_error_is_kept	3735552	0.01	0.00	0.00	0
+errors-33680540f6c5127e	the_script_is_confined	4161536	0.00	0.00	0.00	0
+hrc_fixtures-183de09b68017d05	odd_scripts_get_hrcs_verdict	6422528	0.35	0.08	0.00	0
+errors-33680540f6c5127e	runaway_scripts_are_stopped	31424512	1.07	0.16	0.01	0
+hrc_fixtures-183de09b68017d05	trees_of_the_test_scripts	5570560	0.39	0.09	0.00	0
+fixed_enumerated-de38314edc79e830	equal_blinds_are_solved	206553088	85.85	337.59	5.69	0
+theta_server-78051ac11ea03350	files::tests::decodes_query_strings	3309568	0.01	0.00	0.00	0
+theta_server-78051ac11ea03350	files::tests::upload_names_stay_in_their_directory	3276800	0.00	0.00	0.00	0
+theta_server-78051ac11ea03350	http::tests::development_files_stay_in_their_folder	3276800	0.00	0.00	0.00	0
+theta_server-78051ac11ea03350	http::tests::host_names_are_read_without_port	3325952	0.00	0.00	0.00	0
+theta_server-78051ac11ea03350	http::tests::every_web_file_is_embedded	4341760	0.01	0.00	0.00	0
+theta_server-78051ac11ea03350	http::tests::only_known_hosts_are_allowed	3358720	0.00	0.00	0.00	0
+theta_server-78051ac11ea03350	mcp::tests::a_line_that_is_not_utf8_is_a_parse_error	3538944	0.00	0.00	0.00	0
+theta_server-78051ac11ea03350	mcp::tests::batches_are_answered_together	10780672	0.03	0.00	0.00	0
+theta_server-78051ac11ea03350	mcp::tests::concurrent_tool_calls_all_answer	23494656	0.03	0.09	0.00	0
+theta_server-78051ac11ea03350	mcp::tests::malformed_messages_are_reported	3571712	0.01	0.00	0.00	0
+theta_server-78051ac11ea03350	mcp::tests::negotiates_the_protocol_version	3555328	0.00	0.00	0.00	0
+theta_server-78051ac11ea03350	mcp::tests::notifications_and_responses_get_no_reply	3424256	0.00	0.00	0.00	0
+theta_server-78051ac11ea03350	system::tests::reads_proc	3276800	0.00	0.00	0.00	0
+theta_server-78051ac11ea03350	system::tests::reports_this_process	3981312	0.02	0.00	0.00	0
+theta_server-78051ac11ea03350	tests::a_panicking_operation_is_an_internal_failure	3440640	0.00	0.00	0.00	0
+theta_server-78051ac11ea03350	update::tests::an_operation_a_client_waits_for_is_running	3817472	0.00	0.00	0.00	0
+theta_server-78051ac11ea03350	update::tests::only_the_program_the_update_builds_is_restarted	3489792	0.01	0.00	0.00	0
+brand-e4bba8009a5760ce	desktop_file_types_name_the_selected_brand	2211840	0.00	0.00	0.00	0
+http-6327a1ebebecf905	a_connection_serves_several_requests	11927552	0.07	0.02	0.01	0
+http-6327a1ebebecf905	allow_host_adds_names	15204352	0.08	0.06	0.00	0
+confine-078aa3ff71f1af22	every_file_of_the_server_is_inside_its_root	12435456	0.19	0.13	0.02	0
+http-6327a1ebebecf905	expect_continue	11124736	0.01	0.00	0.00	0
+http-6327a1ebebecf905	file_endpoints_list_read_and_write	6897664	0.02	0.00	0.01	0
+http-6327a1ebebecf905	enumerated_jobs_report_iterations_and_can_be_cancelled	100958208	0.16	0.11	0.01	0
+http-6327a1ebebecf905	hands_are_saved_loaded_renamed_and_duplicated	15384576	0.11	0.08	0.01	0
+http-6327a1ebebecf905	jobs_report_progress_and_can_be_cancelled	14467072	0.11	0.09	0.01	0
+hrc_fixtures-183de09b68017d05	context_api_values	6012928	2.19	0.33	0.01	0
+http-6327a1ebebecf905	lists_the_operations_of_the_api_crate	16089088	0.03	0.02	0.00	0
+http-6327a1ebebecf905	live_monte_carlo_hands_take_runs	16990208	0.05	0.04	0.00	0
+http-6327a1ebebecf905	live_steps_with_a_bad_view_change_nothing	96419840	0.32	0.28	0.03	0
+http-6327a1ebebecf905	live_sessions_keep_the_hand	109199360	0.35	0.26	0.06	0
+http-6327a1ebebecf905	malformed_and_unsupported_requests	4620288	0.00	0.00	0.00	0
+http-6327a1ebebecf905	refuses_posts_from_other_origins	11304960	0.03	0.02	0.00	0
+http-6327a1ebebecf905	refuses_api_requests_addressed_to_unknown_hosts	16990208	0.13	0.09	0.01	0
+http-6327a1ebebecf905	reports_errors_as_json	12304384	0.05	0.04	0.00	0
+http-6327a1ebebecf905	results_can_be_limited_to_some_decisions	19791872	0.06	0.04	0.00	0
+http-6327a1ebebecf905	requests_do_not_block_each_other	11304960	0.22	0.01	0.00	0
+http-6327a1ebebecf905	runs_operations	15417344	0.03	0.02	0.00	0
+http-6327a1ebebecf905	serves_the_app_and_every_module_it_imports	7585792	0.04	0.01	0.02	0
+http-6327a1ebebecf905	serves_the_gui	4341760	0.01	0.00	0.00	0
+http-6327a1ebebecf905	simultaneous_connections_are_all_served	4898816	0.06	0.01	0.20	0
+http-6327a1ebebecf905	stops_when_dropped	14270464	0.05	0.01	0.00	0
+ladder_model-3ba462623528faed	the_ladder_model	58228736	0.53	0.12	0.08	0
+mcp-26584533b7a9b0e7	errors	11157504	0.44	0.01	0.01	0
+http-6327a1ebebecf905	http_compat_option_sets_the_mode	5095424	2.94	0.01	0.03	0
+mcp-26584533b7a9b0e7	initialize_list_and_call	18382848	0.12	0.04	0.02	0
+play_model-913da0138000d745	the_play_model_and_its_requests	65093632	0.16	0.06	0.02	0
+postflop-1368ab1bda123134	mcp_lists_and_runs_postflop_tools	19660800	0.15	0.05	0.03	0
+postflop-1368ab1bda123134	http_solve_as_a_job_then_read_nodes	21757952	0.37	0.07	0.04	0
+practice_model-dd1d4a97ef09608d	the_practice_model_draws_theta_apis_answers	65716224	0.18	0.05	0.02	0
+shutdown-36a3481689faddb8	a_running_hand_is_written_too	10387456	0.11	0.03	0.02	0
+shutdown-36a3481689faddb8	sigint_writes_the_hands_with_changes	10846208	0.06	0.01	0.01	0
+shutdown-36a3481689faddb8	sigterm_writes_the_hands_with_changes	10895360	0.07	0.01	0.01	0
+shutdown-36a3481689faddb8	the_restart_after_an_update_writes_first	10174464	0.03	0.01	0.00	0
+sims_library-20ebfbf3adc483f0	the_sims_library_model	58769408	0.07	0.04	0.01	0
+sims_model-bf9dd0efcc2badb3	the_sims_model	58130432	0.09	0.04	0.01	0
+sims_preflop-27f72f56cc6f5e21	the_preflop_sims_model	58654720	0.07	0.04	0.01	0
+sims_report_model-6d687eb5a20ae158	the_sims_report_model	60964864	0.08	0.04	0.01	0
+spot_form-64e59bf4efa4d61e	small_blind_is_greyed_out_while_dead_small_blind_is_ticked	56360960	0.06	0.03	0.01	0
+tourney_form-274c345ecfef3275	every_gtow_spot_fills_the_quick_form_exactly	65896448	0.25	0.08	0.02	0
+theta_website-849ad08bdc039c59	tests::reads_the_http_options	2867200	0.01	0.00	0.00	0
+theta_study-f5dcbdfd180b60c6	cash::tests::presets_fill_postflop_arguments	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	cash::tests::presets_fill_the_arguments	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	flopsets::tests::counts	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	mode::tests::an_exploitability_that_is_not_a_number_is_an_error	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	mode::tests::keeps_sizes	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	mode::tests::modes	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	mode::tests::simplifies_bets	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::corrections::tests::buckets_and_groups	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::corrections::tests::fit_hits_both_margins	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::corrections::tests::ratio_on_an_unchanged_model_gives_the_cell	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::postflop::tests::fit_hits_the_numbers	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::postflop::tests::kinds_of_decisions	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::preflop::tests::classify_spots	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::tests::file_versions	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::tests::presets_are_valid	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::vault::tests::correction_counts_match_a_direct_sql_count	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::vault::tests::counts_the_context_and_the_heros_hand	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	models::vault::tests::vault_model_matches_a_direct_count	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::line::tests::a_big_blind_in_prizes	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::line::tests::only_all_ins_are_push_or_fold_decisions	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::line::tests::range_names_are_checked	933888	0.00	0.00	0.00	127
+http-6327a1ebebecf905	jobs_can_be_cancelled_while_they_build	864911360	6.24	1.36	0.49	0
+theta_study-f5dcbdfd180b60c6	myhands::line::tests::the_last_action_decides_the_role	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::tests::a_bet_maps_to_the_all_in_only_when_it_is_one_or_near_it	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::tests::a_hand_read_twice_is_kept_once	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::tests::labels_are_in_big_blinds	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::tests::loss_per_100_counts_hero_hands_like_the_trend	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::tests::the_ending_pays_the_pot_and_calls_a_small_gap_rake	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::tests::the_flop_order_and_the_names_know_a_dead_small_blind	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::tests::the_money_at_a_decision	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::tests::the_replay_says_bet_or_raise_in_big_blinds	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	myhands::tests::the_sizes_are_in_percent_of_the_pot	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	packs::tests::builtin_pack_ranges_are_the_gtow_library_by_hand_name	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	packs::tests::builtin_packs_expand	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	postflop::tests::grading_rules	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	postflop::tests::lead_raise_in_reports	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	postflop::tests::size_menus	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	postflop::tests::textures	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	practice::tests::a_fold_against_a_call_is_a_miss_and_a_raise_in_the_mix_is_not	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	practice::tests::items_show_the_table_and_order_choices_most_aggressive_first	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	practice::tests::leaks_are_grouped_and_worst_first	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	practice::tests::preflop_push_fold_is_graded_by_its_edge	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	practice::tests::rounds_mix_in_right_hands_repeat_misses_and_repeat_by_seed	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	practice::tests::the_score_counts_first_answers_and_lists_misses	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	report_file::tests::save_load_kind	933888	0.00	0.00	0.00	127
+mcp-26584533b7a9b0e7	a_long_call_does_not_block_the_connection	104841216	5.35	3.13	0.21	0
+theta_study-f5dcbdfd180b60c6	report_queue::tests::durations	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	report_summary::tests::plain_words_from_the_report_numbers	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	settle::tests::arguments	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	settle::tests::json_and_text	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spike_guard::tests::json_and_text	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::device::tests::a_gpu_run_is_sized_on_the_tree_it_builds	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::device::tests::only_representative_solves_are_learned_from	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::device::tests::overlapping_solves_are_not_alone	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::preset::tests::fills_only_what_the_call_leaves_out	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::icm::tests::chip_ev_icm_and_bounties	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::runout::tests::bet_tokens_are_written_as_the_tree_writes_them	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::runout::tests::bad_rules_say_why	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::runout::tests::a_spot_keeps_the_rules_not_the_file	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::runout::tests::rules_come_from_a_file	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::runout::tests::rules_parse_cards_lines_and_levels	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::runout::tests::spr_ranges_parse_and_bad_ones_are_refused	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::storage::tests::auto_picks_the_first_that_fits	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::storage::tests::asked_is_kept	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::storage::tests::levers_follow_the_fit	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::tests::a_nan_ends_the_solve_with_an_error	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::tests::all_in_with_a_fractional_stack	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::tests::bet_lines	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::tests::raise_level_lines	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::tests::classes	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	spots::tests::compact_levers_follow_the_memory_limit	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	turn_cards::tests::rainbow_king_high_card_by_card	950272	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	turn_cards::tests::monotone_and_wheel_and_paired	933888	0.00	0.00	0.00	127
+theta_study-f5dcbdfd180b60c6	turn_cards::tests::two_tone_connected_card_by_card	933888	0.00	0.00	0.00	127
+theta_update-f414da569cce8f53	code::tests::a_new_key_is_64_hex_digits	933888	0.00	0.00	0.00	127
+theta_update-f414da569cce8f53	code::tests::base64url_round_trips_every_length	933888	0.00	0.00	0.00	127
+theta_update-f414da569cce8f53	code::tests::seals_the_public_file_unreadable_without_the_key_never_the_same_twice	950272	0.00	0.00	0.00	127
+theta_update-f414da569cce8f53	code::tests::titles_keep_every_character	933888	0.00	0.00	0.00	127
+theta_update-f414da569cce8f53	code::tests::writes_the_time_as_javascript_does	933888	0.00	0.00	0.00	127
+theta_update-f414da569cce8f53	tests::reads_release_json	933888	0.00	0.00	0.00	127
+theta_update-f414da569cce8f53	tests::this_program_has_a_version_and_a_root	983040	0.00	0.00	0.00	127
+theta_update-f414da569cce8f53	updater::tests::a_build_error_is_what_the_compiler_says_is_wrong	933888	0.00	0.00	0.00	127
+theta_update-f414da569cce8f53	updater::tests::running_programs_make_room_for_the_build	933888	0.00	0.00	0.00	127
+update-bc341564430a30a3	the_update_endpoints	6160384	4.42	0.76	0.99	0
+publish-68c8635ee063edd1	nothing_is_published_when_the_push_fails	6111232	1.89	0.32	0.49	0
+publish-68c8635ee063edd1	puts_the_sealed_line_in_the_public_file_as_the_repositorys_only_commit_every_time	5996544	2.15	0.55	0.79	0
+publish-68c8635ee063edd1	refuses_a_file_name_that_is_a_path	2359296	0.00	0.00	0.00	0
+publish-68c8635ee063edd1	keeps_every_other_file_of_the_shared_repository_byte_for_byte	6012928	5.05	1.08	1.62	0
+publish-68c8635ee063edd1	ship_refuses_what_is_not_a_release	5881856	0.92	0.17	0.27	0
+publish-68c8635ee063edd1	ship_commits_pushes_and_then_publishes_a_version_higher_than_the_last	6209536	3.80	0.92	1.25	0
+update-411a12d1a0f2edbe	a_build_that_fails_leaves_the_old_program_and_can_be_tried_again	933888	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	a_copy_that_updates_by_hand_is_told_how	933888	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	a_repository_without_a_remote_has_nowhere_to_pull_from	950272	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	a_version_file_that_does_not_exist_is_no_update_and_no_error	950272	0.00	0.00	0.00	127
+review_fixtures-a907a2b4e3ae57ca	review_matches_hrc	194461696	9.60	6.56	0.13	0
+update-411a12d1a0f2edbe	ignores_a_version_file_that_wasnt_made_with_its_key	950272	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	never_merges_a_copy_with_commits_of_its_own	950272	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	pulls_the_update_and_rebuilds_and_leaves_untracked_files_alone	933888	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	reads_a_version_file_from_disk	933888	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	reads_this_copys_version	933888	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	says_so_when_the_version_online_isnt_on_github_yet	933888	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	says_nothing_when_the_copy_has_the_version_online	933888	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	sees_a_newer_version_online_with_the_releases_title	933888	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	tells_a_copy_not_installed_with_git_clone	950272	0.00	0.00	0.00	127
+update-411a12d1a0f2edbe	wont_update_a_copy_with_changes_of_its_own_but_untracked_files_dont_count	933888	0.00	0.00	0.00	127
+publish-68c8635ee063edd1	the_hook_raises_the_version_on_main_only_and_ship_makes_up_for_it	6291456	4.70	0.92	1.29	0
+fixed_review-751cb4eaf3daa7c6	review_of_imported_hands	361709568	61.47	12.35	0.26	0

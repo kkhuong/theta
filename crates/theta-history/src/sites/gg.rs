@@ -7,6 +7,7 @@ use crate::jregex::{Pattern, MULTILINE};
 use crate::jtext::{amount, blinds, buy_in, cards, lines, parse_int, split, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
+use theta_runtime::compat;
 
 pub(crate) struct Gg {
     head: Pattern,
@@ -29,7 +30,7 @@ impl Gg {
             ante: Pattern::new(r"([^\t\n\x0B\f\r]+?): posts the ante (.+)\s", 0),
             seat: Pattern::new(r"Seat (\d{1,2}): ([^\t\n\x0B\f\r]+?) \(([\d\,]+) in chips\)", 0),
             action: Pattern::new(
-                r"^([^\t\n\x0B\f\r]+?): (folds|calls ([\d\,\.]+)|raises ([\d\,\.]+) to ([\d\,\.]+)|bets ([\d\,\.]+)|checks)",
+                r"^([^\t\n\x0B\f\r]+?): (folds|calls ([\d\,\.]+)|raises ([\d\,\.]+) to ([\d\,\.]+)|bets ([\d\,\.]+)|checks)( and is all-in)?",
                 0,
             ),
             dealt: Pattern::new(r"^Dealt to ([^\t\n\x0B\f\r]+?) \[([\w\ ,]+)\]", 0),
@@ -96,17 +97,19 @@ impl Parser for Gg {
             let mut m = self.action.matcher(line);
             if m.find() {
                 let verb = m.group(2).unwrap_or("");
+                // "and is all-in": HRC never reads it (every action is not all-in); fixed, it is kept.
+                let all_in = !compat::hrc() && m.group(7).is_some();
                 let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else { continue };
                 if verb.starts_with("checks") {
                     hand.events.push(action(player, ActionKind::Check, 0.0, false)?);
                 } else if verb.starts_with("folds") {
                     hand.events.push(action(player, ActionKind::Fold, 0.0, false)?);
                 } else if verb.starts_with("calls") {
-                    hand.events.push(action(player, ActionKind::Call, amount(m.group(3))?, false)?);
+                    hand.events.push(action(player, ActionKind::Call, amount(m.group(3))?, all_in)?);
                 } else if verb.starts_with("bets") {
-                    hand.events.push(action(player, ActionKind::Raise, amount(m.group(6))?, false)?);
+                    hand.events.push(action(player, ActionKind::Raise, amount(m.group(6))?, all_in)?);
                 } else if verb.starts_with("raises") {
-                    hand.events.push(action(player, ActionKind::Raise, amount(m.group(5))?, false)?);
+                    hand.events.push(action(player, ActionKind::Raise, amount(m.group(5))?, all_in)?);
                 }
                 continue;
             }

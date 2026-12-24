@@ -38,12 +38,15 @@ use objc2_metal::{
 };
 
 use crate::arena::BlockRef;
-use crate::gpu_submit::{command_buffer, commit, Submitted};
+use crate::gpu_submit::{command_buffer, commit, CommandBuffer, Submitted};
 use crate::tree::Node;
 use crate::Game;
 
 /// Threads per threadgroup of the prefix-sum terminal kernel (`PS_TG` in the shader).
 const PS_TG: usize = 128;
+
+/// The split terminal sums' Metal source (`XSUM` defined by the host), for both heads-up kernels.
+pub(crate) const SPLIT_METAL: &str = concat!(include_str!("gpu_df.metal"), "\n", include_str!("gpu_split_sums.metal"));
 
 const SHADER: &str = r#"
 #include <metal_stdlib>
@@ -107,19 +110,26 @@ kernel void down(constant Params &p [[buffer(0)]], device const uint *kind [[buf
     uint q = p.only < 2 ? p.only : gid.x / p.maxh, h = gid.x % p.maxh;
     uint u = parent[v];
     // A terminal below a decision reads its reach from the parent (`term`, `term2`).
-    if (q > 1 || h >= nh(p, q) || (kind[v] >= FOLD && kind[u] == ACTION)) return;
-    float r = reach[roff(p, rslot[u], q) + h];
-    if (kind[u] == ACTION) {
-        if (player[u] == q) r *= strat[soff[u] + edge[v] * nh(p, q) + h];
-    } else {
-        uint c = card[v];
-        uint hc = hands[(q == 0 ? 0 : p.n0) + h];
-        if ((hc & 255) == c || (hc >> 8) == c) r = 0.0f;
+    if (q > 1 || (kind[v] >= FOLD && kind[u] == ACTION)) return;
+    float r = 0.0f;
+    if (h < nh(p, q)) {
+        r = reach[roff(p, rslot[u], q) + h];
+        if (kind[u] == ACTION) {
+            if (player[u] == q) r *= strat[soff[u] + edge[v] * nh(p, q) + h];
+        } else {
+            uint c = card[v];
+            uint hc = hands[(q == 0 ? 0 : p.n0) + h];
+            if ((hc & 255) == c || (hc >> 8) == c) r = 0.0f;
+        }
+        reach[roff(p, rslot[v], q) + h] = r;
     }
-    reach[roff(p, rslot[v], q) + h] = r;
-    // The traverser's opponent reaches the node with some hand: stamped for this pass (`up` updates the traverser's
-    // decisions below stamped nodes only, as the CPU's walk, which returns at a node no opponent hand reaches).
-    if (q != p.trav && r != 0.0f) atomic_store_explicit(&alive[v], p.stamp, memory_order_relaxed);
+    // Some player reaches the node with some hand: stamped for this pass (`up` updates the traverser's decisions
+    // below stamped nodes only, as the CPU's walk, which returns at a node neither player reaches; without opponent
+    // reach the values are 0 but the traverser's decisions below still learn: results/b200_stall_2026-12-23). With
+    // `only` the other player's row is still current (its strategies did not change) and nobody writes it here.
+    uint o = 1 - q;
+    bool some = r != 0.0f || (p.only < 2 && h < nh(p, o) && reach[roff(p, rslot[v], o) + h] != 0.0f);
+    if (some) atomic_store_explicit(&alive[v], p.stamp, memory_order_relaxed);
 }
 
 // Terminal values of the traverser: CHUNKS threads per terminal. Each runs the CPU's sequential
@@ -382,9 +392,10 @@ kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [
                     device const ushort *seg [[buffer(16)]],
                     uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]],
                     uint sg [[simdgroup_index_in_threadgroup]], uint ln [[thread_index_in_simdgroup]]) {
-    threadgroup float S[PS_MAXH + 1];
-    threadgroup float C[2 * PS_MAXH + 52];
-    threadgroup float PRE[PS_NSG + 1];
+    threadgroup SF S[PS_MAXH + 1];
+    threadgroup SF C[2 * PS_MAXH + 52];
+    threadgroup SF PRE[PS_NSG + 1];
+    threadgroup float MS[PS_NSG];
     if (tg >= p.count) return;
     uint v = terms[tg];
     uint trav = p.trav, opp = 1 - trav;
@@ -405,25 +416,29 @@ kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [
     device const ushort *sgl = seg + (L * 2 + opp) * 54;
     uint ns = sgl[53];
     // A hand touching the board is in no row (its reach is 0 there).
+    float mine = 0.0f;
     for (uint j = lid; j < no; j += PS_TG) {
         OH w = ohl[j];
         if (w.ps == PS_NONE) continue;
         float r = RO(j);
-        S[w.ps] = r;
-        C[w.c0] = r;
-        C[w.c1] = r;
+        S[w.ps] = SF(r);
+        C[w.c0] = SF(r);
+        C[w.c1] = SF(r);
+        mine += r;
     }
+    SPLIT_MASS(MS, sg, ln, mine);
     threadgroup_barrier(mem_flags::mem_threadgroup);
+    float sigma = SPLIT_SIGMA(MS, PS_NSG);
     // The sorted row: one chunk per simdgroup, exclusive prefix within it, the chunk's total in PRE. The card
     // segments: one per simdgroup at a time, exclusive prefix within the segment, its total in the slot after it.
     uint chunk = (ns + PS_NSG - 1) / PS_NSG;
     {
         uint a0 = sg * chunk, a1 = min(ns, a0 + chunk);
-        float carry = 0.0f;
+        SF carry = SF(0.0f);
         for (uint b = a0; b < a1; b += 32) {
             uint i = b + ln;
-            float x = i < a1 ? S[i] : 0.0f;
-            float ex = simd_prefix_exclusive_sum(x);
+            SF x = i < a1 ? SPLIT(S[i], sigma) : SF(0.0f);
+            SF ex = simd_prefix_exclusive_sum(x);
             if (i < a1) S[i] = carry + ex;
             carry += simd_sum(x);
         }
@@ -431,11 +446,11 @@ kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [
     }
     for (uint c = sg; c < 52; c += PS_NSG) {
         uint c0 = sgl[c], c1 = uint(sgl[c + 1]) - 1u;
-        float carry = 0.0f;
+        SF carry = SF(0.0f);
         for (uint b = c0; b < c1; b += 32) {
             uint i = b + ln;
-            float y = i < c1 ? C[i] : 0.0f;
-            float ex = simd_prefix_exclusive_sum(y);
+            SF y = i < c1 ? SPLIT(C[i], sigma) : SF(0.0f);
+            SF ex = simd_prefix_exclusive_sum(y);
             if (i < c1) C[i] = carry + ex;
             carry += simd_sum(y);
         }
@@ -444,29 +459,29 @@ kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [
     threadgroup_barrier(mem_flags::mem_threadgroup);
     // The chunks' offsets (exclusive) and the total.
     if (sg == 0) {
-        float x = ln < PS_NSG ? PRE[ln] : 0.0f;
-        float ex = simd_prefix_exclusive_sum(x);
-        float tot = simd_sum(x);
+        SF x = ln < PS_NSG ? PRE[ln] : SF(0.0f);
+        SF ex = simd_prefix_exclusive_sum(x);
+        SF tot = simd_sum(x);
         simdgroup_barrier(mem_flags::mem_threadgroup);
         if (ln < PS_NSG) PRE[ln] = ex;
         if (ln == 0) PRE[PS_NSG] = tot;
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    float total = PRE[PS_NSG];
+    SF total = PRE[PS_NSG];
     for (uint h = lid; h < nt; h += PS_TG) {
         TH x = thl[h];
         float val = 0.0f;
-        if (total != 0.0f && (fold || x.lo != PS_NONE)) {
-            float back = x.same >= 0 ? RO(uint(x.same)) : 0.0f;
-            float matched = total - C[x.ena] - C[x.enb] + back;
+        if (SVAL(total) != 0.0f && (fold || x.lo != PS_NONE)) {
+            SF back = x.same >= 0 ? SPLIT(SF(RO(uint(x.same))), sigma) : SF(0.0f);
+            SF matched = total - C[x.ena] - C[x.enb] + back;
             if (fold) {
-                val = cf.x * matched;
+                val = cf.x * SVAL(matched);
             } else {
-                float wlo = x.lo >= ns ? total : S[x.lo] + PRE[x.lo / chunk];
-                float whi = x.hi >= ns ? total : S[x.hi] + PRE[x.hi / chunk];
-                float wv = wlo - C[x.lta] - C[x.ltb];
-                float upto = whi - C[x.lea] - C[x.leb] + back;
-                val = cf.y * wv + cf.z * (matched - upto) + cf.w * matched;
+                SF wlo = x.lo >= ns ? total : S[x.lo] + PRE[x.lo / chunk];
+                SF whi = x.hi >= ns ? total : S[x.hi] + PRE[x.hi / chunk];
+                SF wv = wlo - C[x.lta] - C[x.ltb];
+                SF upto = whi - C[x.lea] - C[x.leb] + back;
+                val = SPAY(cf, wv, matched - upto, matched);
             }
         }
         out[h] = val;
@@ -996,6 +1011,8 @@ pub(crate) type Pipeline = Retained<ProtocolObject<dyn MTLComputePipelineState>>
 
 /// A game flattened onto the GPU (see the module comment).
 pub struct GpuSolver {
+    /// Split (double-float) terminal sums; false: f32 (asked for, or exact bunching's `term_bx`).
+    split: bool,
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     rm: Pipeline,
     down: Pipeline,
@@ -1247,12 +1264,199 @@ pub(crate) unsafe fn slice<T: Copy>(b: &mut Buffer, len: usize) -> &mut [T] {
     unsafe { std::slice::from_raw_parts_mut(b.contents().as_ptr() as *mut T, len) }
 }
 
+// ---------------------------------------------------------------- the safe layer (2026-12-21)
+//
+// Buffers and command passes for kernels that need no `unsafe` of their own (gpu_multiway.rs). The CPU sees a
+// `Shared` buffer's contents only through `&mut` (`view`); a `Pass` borrows every buffer it binds and has waited for
+// the GPU whenever a borrow can end (`cut` and `finish` wait; a pass that never got there never committed anything).
+// So no CPU view overlaps the GPU's use, by the borrow checker. What a kernel does inside its buffers is the
+// shader's: a wrapper cannot check its indexing.
+
+mod plain {
+    /// Element types of [`super::Shared`]: numbers, any bit pattern valid. Sealed (this module is private).
+    pub trait Plain: Copy + Default {}
+    impl Plain for u16 {}
+    impl Plain for u32 {}
+    impl Plain for f32 {}
+}
+use plain::Plain;
+
+/// A CPU-visible Metal buffer of ours holding `len` `T`s.
+pub(crate) struct Shared<T: Plain> {
+    b: Buffer,
+    len: usize,
+    _t: std::marker::PhantomData<T>,
+}
+
+impl<T: Plain> Shared<T> {
+    pub(crate) fn new(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Self, String> {
+        Ok(Shared { b: buffer(dev, data)?, len: data.len(), _t: std::marker::PhantomData })
+    }
+
+    /// `len` zeros.
+    pub(crate) fn zeros(dev: &ProtocolObject<dyn MTLDevice>, len: usize) -> Result<Self, String> {
+        let bytes = len.checked_mul(std::mem::size_of::<T>()).ok_or("Metal: buffer size overflow")?;
+        Ok(Shared { b: zeros(dev, bytes)?, len, _t: std::marker::PhantomData })
+    }
+
+    /// The contents; every index is checked against the buffer's length by the slice.
+    pub(crate) fn view(&mut self) -> &mut [T] {
+        // SAFETY: `&mut self` excludes any other view and any `Pass` that bound the buffer (it holds a borrow until it
+        // has waited for the GPU); `self.b` is private and never handed out; `T` is a sealed number type.
+        unsafe { slice(&mut self.b, self.len) }
+    }
+}
+
+/// A [`Shared`] buffer of any element type, to bind.
+pub(crate) trait Bind {
+    #[doc(hidden)]
+    fn raw(&self) -> BindRef<'_>;
+}
+
+/// The Metal buffer behind a [`Bind`]; opaque outside this module.
+pub(crate) struct BindRef<'b>(&'b Buffer);
+
+impl<T: Plain> Bind for Shared<T> {
+    fn raw(&self) -> BindRef<'_> {
+        BindRef(&self.b)
+    }
+}
+
+/// The GPU seconds of a completed command buffer (0 before it completed).
+fn gpu_seconds(cb: &ProtocolObject<dyn MTLCommandBuffer>) -> f64 {
+    // SAFETY: `GPUStartTime` is a `CFTimeInterval` (f64) property without arguments that every MTLCommandBuffer has,
+    // readable at any time (objc2-metal declares it only behind a feature); `cb` is live.
+    let start: f64 = unsafe { objc2::msg_send![cb, GPUStartTime] };
+    // SAFETY: as above, `GPUEndTime`.
+    let end: f64 = unsafe { objc2::msg_send![cb, GPUEndTime] };
+    end - start
+}
+
+/// One command buffer and its compute encoder, borrowing what it binds until the GPU is done with it. Committed and
+/// waited for through `gpu_submit` (`cut`, `finish`), which reads the command's status: a failed command is an error.
+pub(crate) struct Pass<'a> {
+    queue: &'a ProtocolObject<dyn MTLCommandQueue>,
+    /// `None` once committed (after a failed `cut`, no new one).
+    cb: Option<CommandBuffer>,
+    enc: Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>,
+    /// The encoder still takes commands (Metal aborts the process when an open one is released, or one is used after
+    /// it ended).
+    open: bool,
+    /// The bound pipeline's largest threadgroup; `None`: nothing bound, no dispatch allowed.
+    max_width: Option<usize>,
+}
+
+/// Metal's compute argument table: 31 buffer slots, the first ours for the parameters.
+const PASS_BUFFERS: usize = 30;
+/// The most bytes `setBytes` takes.
+const PASS_PARAM_BYTES: usize = 4096;
+
+impl<'a> Pass<'a> {
+    pub(crate) fn new(queue: &'a ProtocolObject<dyn MTLCommandQueue>) -> Result<Pass<'a>, String> {
+        let cb = command_buffer(queue)?;
+        let enc = cb.computeCommandEncoder().ok_or("Metal: no compute encoder (out of memory, or the device is gone)")?;
+        Ok(Pass { queue, cb: Some(cb), enc, open: true, max_width: None })
+    }
+
+    /// The next dispatches run `pipe` with `params` at index 0 and `bufs` from index 1.
+    pub(crate) fn bind(&mut self, pipe: &Pipeline, params: &[u32], bufs: &[&'a dyn Bind]) {
+        let bytes = std::mem::size_of_val(params);
+        assert!((1..=PASS_PARAM_BYTES).contains(&bytes), "{bytes} bytes of kernel parameters (1 to {PASS_PARAM_BYTES})");
+        assert!(bufs.len() <= PASS_BUFFERS, "{} buffers bound, at most {PASS_BUFFERS}", bufs.len());
+        assert!(self.open, "a pass used after it was committed");
+        self.enc.setComputePipelineState(pipe);
+        self.max_width = Some(pipe.maxTotalThreadsPerThreadgroup());
+        let at = NonNull::from(params).cast::<c_void>();
+        // SAFETY: copies the live slice's own size into the command at once: 1 to 4096 bytes, asserted above, as
+        // `setBytes` requires, at slot 0; the encoder is open (asserted).
+        unsafe { self.enc.setBytes_length_atIndex(at, bytes, 0) };
+        for (i, b) in bufs.iter().enumerate() {
+            let BindRef(raw) = b.raw();
+            // SAFETY: a live buffer of ours at offset 0, in slot 1 to 30 (`bufs.len()` asserted above; Metal has 31); the
+            // pass borrows it for `'a` and the command buffer retains it.
+            unsafe { self.enc.setBuffer_offset_atIndex(Some(raw), 0, i + 1) };
+        }
+    }
+
+    /// The threadgroup width to use: `width`, within what the bound pipeline allows.
+    fn width(&self, width: usize) -> usize {
+        assert!(self.open, "a pass used after it was committed");
+        let max = self.max_width.expect("a dispatch before any pipeline is bound");
+        assert!(width > 0, "a threadgroup of no threads");
+        width.min(max)
+    }
+
+    /// `x * y` threads in groups of `width` along x (none: nothing runs).
+    pub(crate) fn threads(&self, x: usize, y: usize, width: usize) {
+        let width = self.width(width);
+        if x == 0 || y == 0 {
+            return;
+        }
+        self.enc.dispatchThreads_threadsPerThreadgroup(
+            MTLSize { width: x, height: y, depth: 1 },
+            MTLSize { width: width.min(x), height: 1, depth: 1 },
+        );
+    }
+
+    /// `count` threadgroups of `width` threads (none: nothing runs).
+    pub(crate) fn groups(&self, count: usize, width: usize) {
+        let width = self.width(width);
+        if count == 0 {
+            return;
+        }
+        self.enc.dispatchThreadgroups_threadsPerThreadgroup(MTLSize { width: count, height: 1, depth: 1 }, MTLSize { width, height: 1, depth: 1 });
+    }
+
+    /// Run what was dispatched so far, wait, and go on in a new command buffer; the GPU seconds it took. On an error
+    /// the pass takes no more commands.
+    pub(crate) fn cut(&mut self) -> Result<f64, String> {
+        let done = self.run()?;
+        let took = gpu_seconds(done.buffer());
+        *self = Pass::new(self.queue)?;
+        Ok(took)
+    }
+
+    /// Run what was dispatched and wait for it.
+    pub(crate) fn finish(mut self) -> Result<(), String> {
+        self.run().map(drop)
+    }
+
+    /// Commits the command buffer and waits for it (`Submitted::wait` reads its status and error).
+    fn run(&mut self) -> Result<Submitted, String> {
+        self.close();
+        let cb = self.cb.take().ok_or("a pass committed twice")?;
+        let mut done = commit(cb);
+        done.wait()?;
+        Ok(done)
+    }
+
+    fn close(&mut self) {
+        if std::mem::take(&mut self.open) {
+            self.enc.endEncoding();
+        }
+    }
+}
+
+/// A pass dropped before `finish` (a panic or an error while encoding) ends its encoder and commits nothing.
+impl Drop for Pass<'_> {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
 const ACTION: u32 = 0;
 const CHANCE: u32 = 1;
 const FOLD: u32 = 2;
 const SHOW: u32 = 3;
 
 impl GpuSolver {
+    /// Whether the terminal sums are split (double-float) rather than f32: only the prefix-sum terminal kernel
+    /// (`term_ps`) has them, so a run forced onto `term_tg` or the direct kernel (`set_prefix_terminals(false)`,
+    /// `set_direct_terminals(true)`) or onto exact bunching's `term_bx` reports f32.
+    pub fn split_sums(&self) -> bool {
+        self.split && self.ps && !self.direct && !self.bunched
+    }
+
     /// Whether this machine has a Metal device.
     pub fn available() -> bool {
         MTLCreateSystemDefaultDevice().is_some()
@@ -1324,10 +1528,25 @@ impl GpuSolver {
         // The lock path is compiled only for a tree that has a lock (`LOCKS`): the others run the plain kernels.
         let locks = crate::subtree_plan::has_locks(game);
         // The prefix-sum terminal kernel's threadgroup rows are sized by the larger range (`term_ps`).
+        let source = |xsum: bool| {
+            format!("#define PS_MAXH {}\n#define LOCKS {}\n#define XSUM {}\n{SPLIT_METAL}\n{SHADER}", maxh.max(1), locks as u32, xsum as u32)
+        };
         let lib = dev
-            .newLibraryWithSource_options_error(&NSString::from_str(&format!("#define PS_MAXH {}\n#define LOCKS {}\n{SHADER}", maxh.max(1), locks as u32)), None)
+            .newLibraryWithSource_options_error(&NSString::from_str(&source(false)), None)
             .map_err(|e| format!("Metal shader: {}", e.localizedDescription()))?;
+        // The split terminal sums need IEEE rounding: `term_ps` comes from a library compiled with fast math off.
+        let exact_sums = crate::subtree_plan::split_sums();
+        let safe = if exact_sums {
+            let opts = MTLCompileOptions::new();
+            #[allow(deprecated)] // `mathMode` needs macOS 15
+            opts.setFastMathEnabled(false);
+            dev.newLibraryWithSource_options_error(&NSString::from_str(&source(true)), Some(&opts))
+                .map_err(|e| format!("Metal shader (split sums): {}", e.localizedDescription()))?
+        } else {
+            lib.clone()
+        };
         let pipe = |name: &str| -> Result<Pipeline, String> {
+            let lib = if name == "term_ps" { &safe } else { &lib };
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
@@ -1418,10 +1637,10 @@ impl GpuSolver {
                         lkoff[v] = u32::try_from(lk.len()).map_err(|_| "too many locked rows for the GPU".to_string())?;
                         lk.extend(e);
                     }
+                    let row = a.actions.len() * game.t.hands[a.player].len();
                     if li {
                         // The current strategy packed breadth-first; the regrets at their own offsets.
-                        let too_big = || "the tree is too big for the GPU (2^32 entries)".to_string();
-                        soff[v] = u32::try_from(entries).map_err(|_| too_big())?;
+                        soff[v] = crate::subtree_plan::row32("strategy rows", entries, row)?;
                         let off = match a.packed.as_deref() {
                             Some(pk) => {
                                 rscale[v] = pk.regret_scale;
@@ -1465,16 +1684,24 @@ impl GpuSolver {
                                 off
                             }
                         };
-                        roff[v] = u32::try_from(off).map_err(|_| too_big())?;
+                        roff[v] = match a.packed.as_deref() {
+                            Some(pk) => crate::subtree_plan::row32("8-bit rows", off, pk.regrets.len())?,
+                            None => crate::subtree_plan::row32("rows", off, row)?,
+                        };
                         act_roff.push(roff[v]);
                         act_soff.push(soff[v]);
                         act.push(v as u32);
                     } else {
                         // Shared: the row's own offset in the arena; else packed breadth-first.
-                        soff[v] = match &shared {
-                            Some(_) => a.regrets.placement().map_or(0, |(_, o)| o) as u32,
-                            None => entries as u32,
-                        };
+                        // Checked: a row past 2^32 entries would wrap onto another (`subtree_plan::index32`).
+                        soff[v] = crate::subtree_plan::row32(
+                            "rows",
+                            match &shared {
+                                Some(_) => a.regrets.placement().map_or(0, |(_, o)| o),
+                                None => entries,
+                            },
+                            row,
+                        )?;
                         act_soff.push(soff[v]);
                         entries += a.strat_sum.len();
                         act.push(v as u32);
@@ -1487,6 +1714,9 @@ impl GpuSolver {
                     // The cards left out (suit isomorphism): each reads its representative's value row with the
                     // traverser's hands permuted (`fast::chance_sum`'s mirrors).
                     for m in ch.mirrors.iter() {
+                        if m.pair == crate::tree::IDENTITY_PAIR {
+                            return Err("the GPU does not solve a tree with dead-card rivers (THETA_DEAD_RIVERS)".into());
+                        }
                         mirrors.push((v as u32, m.rep as u32, m.pair as u32, m.card as u32));
                     }
                 }
@@ -1640,6 +1870,60 @@ impl GpuSolver {
         if let Some([r, _]) = &shared {
             // Indexed by arena offsets: the whole block.
             entries = r.len();
+        }
+        // The bounds layer (`gpu/bounds.rs`): every index the shaders compute from these tables stays inside its
+        // buffer, value and reach rows in 32-bit indices included; checked before any buffer is made.
+        {
+            let (mut rlen, mut packed) = (vec![0u32; nn], vec![false; nn]);
+            for (v, &(node, ..)) in order.iter().enumerate() {
+                if let Node::Action(a) = node {
+                    let (len, pk) = match a.packed.as_deref() {
+                        Some(pk) => (pk.regrets.len(), true),
+                        None => (a.regrets.len(), false),
+                    };
+                    rlen[v] = u32::try_from(len).map_err(|_| "a row past 2^32 entries".to_string())?;
+                    packed[v] = pk;
+                }
+            }
+            let regrets = match (&shared, &shared_li.0) {
+                (Some([r, _]), _) | (None, Some(r)) => r.len(),
+                (None, None) => if li { f32_len } else { entries },
+            };
+            bounds::check(&bounds::Tables {
+                levels: &levels,
+                kind: &kind,
+                player: &player,
+                parent: &parent,
+                first: &first,
+                nch: &nch,
+                soff: &soff,
+                roff: &roff,
+                rlen: &rlen,
+                packed: &packed,
+                loff: &loff,
+                lkoff: &lkoff,
+                rslot: &rslot,
+                board: &board,
+                boff: &boff,
+                moff: &moff,
+                mir: &mir,
+                n,
+                maxh,
+                slots,
+                li,
+                bunching: game.bunching().is_some(),
+                strat: entries,
+                regrets,
+                ssum: match &shared {
+                    Some([_, s]) => s.len(),
+                    None => if li { 0 } else { entries },
+                },
+                fp8: shared_li.1.as_ref().map_or(fp8_len, |q| q.len()),
+                ltab: ltab.len(),
+                lk: lk.len(),
+                boards: tables.len(),
+                bmat: bmat.len(),
+            })?;
         }
         let mut reach = zeros(&dev, slots as usize * rs * 4)?;
         // SAFETY: `reach` was just made (`slots * rs` floats, slots >= 1) and nothing else refers to it.
@@ -1799,6 +2083,7 @@ impl GpuSolver {
             }
         }
         Ok(GpuSolver {
+            split: crate::subtree_plan::split_sums() && game.bunching().is_none(),
             queue: dev.newCommandQueue().ok_or("no Metal command queue")?,
             rm: pipe("rm")?,
             down: pipe("down")?,
@@ -2202,11 +2487,7 @@ impl GpuSolver {
         if let Some(prof) = self.profile.as_mut() {
             for (c, ph) in &mut marks {
                 c.wait()?;
-                let c = c.buffer();
-                // SAFETY: `GPUStartTime` / `GPUEndTime` are `CFTimeInterval` (f64) properties without arguments of a live
-                // command buffer of ours, read after it completed (objc2-metal declares them only behind a feature).
-                let (a, z): (f64, f64) = unsafe { (objc2::msg_send![c, GPUStartTime], objc2::msg_send![c, GPUEndTime]) };
-                prof[*ph] += z - a;
+                prof[*ph] += gpu_seconds(c.buffer());
             }
         }
         crate::gpu_fault::written(self.root_values(), "the root's values")
@@ -2353,5 +2634,10 @@ impl GpuSolver {
 // kernels' host side, shared by every GPU kernel (`subtree_plan`).
 pub(crate) use crate::subtree_plan::{last_iterate_mode, terminal_coefs};
 
+/// The breadth-first kernel's bounds layer: its tables against its buffers' lengths, before any command runs.
+mod bounds;
 #[cfg(test)]
 pub(crate) mod tests;
+/// The audit of 2026-12-22: every Metal kernel against the CPU row by row.
+#[cfg(test)]
+mod audit_tests;

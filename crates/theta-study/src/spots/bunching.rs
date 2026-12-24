@@ -42,6 +42,7 @@ pub fn schema() -> Value {
                                             "node": {"description": "The decision (number or line, as the bunching operation's --node)."},
                                             "action": {"type": "integer", "description": "One of its actions (the node below it), as the bunching operation's --action."}},
                              "description": "The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line)."},
+            "read_from": {"type": "object", "description": "In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept)."},
             "method": {"type": "string", "enum": ["separable", "marginal", "exact"], "description": "separable (default): pairwise card model, \
                        about 5x the time per iteration, error ~0.5% of the effect; marginal: no cross terms between the live hands, ~1.3x the time, \
                        ~5% of the effect (multiway always uses it); exact: a weight per hand pair and board, O(hands^2), river and turn roots."},
@@ -85,6 +86,28 @@ fn range(v: &Value) -> Result<Range, String> {
     Ok(Range(w.iter().map(|&x| x as f32).collect()))
 }
 
+/// Replaces the files a `bunching` argument names (`from_gtow`, `from_preflop`, a folded range from a GTO Wizard file)
+/// by the folded ranges they give, as `folded` with `read_from` for the note ([`crate::inputs`]).
+pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
+    if let Some(list) = v.get_mut("folded").and_then(Value::as_array_mut) {
+        for f in list.iter_mut().filter(|f| f.get("range").is_some()) {
+            crate::inputs::resolve_range(&mut f["range"]).map_err(|e| format!("bunching.folded: {e}"))?;
+        }
+    }
+    if v.get("from_gtow").is_none() && v.get("from_preflop").is_none() {
+        return Ok(());
+    }
+    let (folded, note) = folded(v)?;
+    // Both sources give a weight per class, the same for its combos: `combos` holds the very numbers (f32 as f64).
+    let folded: Vec<Value> = folded.iter().map(|(seat, r)| json!({"seat": seat, "range": {"combos": r.0}})).collect();
+    let m = v.as_object_mut().ok_or("bunching: an object")?;
+    m.shift_remove("from_gtow");
+    m.shift_remove("from_preflop");
+    m.insert("folded".into(), Value::Array(folded));
+    m.insert("read_from".into(), note);
+    Ok(())
+}
+
 /// The folded players `(seat, range)` and a note on where they came from.
 fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
     let m = v.as_object().ok_or("bunching: an object")?;
@@ -125,7 +148,9 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
             let r = range(f.get("range").ok_or(format!("bunching.folded[{i}]: no range"))?).map_err(|e| format!("bunching.folded[{i}]: {e}"))?;
             out.push((seat, r));
         }
-        return Ok((out, json!({"source": "folded"})));
+        // Ranges read from a file before (`resolve`) keep the note of where they came from.
+        let note = m.get("read_from").filter(|n| n.is_object()).cloned().unwrap_or(json!({"source": "folded"}));
+        return Ok((out, note));
     }
     if let Some(t) = m.get("default") {
         let table = t.as_str().ok_or("bunching.default: \"8max\"")?;

@@ -138,11 +138,12 @@ pub fn default_memory_limit() -> Option<u64> {
     })
 }
 
-/// The memory limit in bytes for an argument `memory_mb` (None: [`default_memory_limit`]).
+/// The memory limit in bytes for an argument `memory_mb` (None or 0: [`default_memory_limit`], as `THETA_MEMORY_MB=0`
+/// and `threads: 0`; a limit of 0 bytes refused every solve).
 pub fn memory_limit(requested_mb: Option<u64>) -> Option<u64> {
     match requested_mb {
-        Some(mb) => Some(mb.saturating_mul(MB)),
-        None => default_memory_limit(),
+        Some(mb) if mb > 0 => Some(mb.saturating_mul(MB)),
+        _ => default_memory_limit(),
     }
 }
 
@@ -163,6 +164,14 @@ pub fn check_memory(what: &str, need: u64, requested_mb: Option<u64>) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `memory_mb: 0` was a limit of 0 bytes: every solve refused (the environment's 0 means "not set").
+    #[test]
+    fn a_memory_limit_of_zero_is_the_default() {
+        assert!(memory_limit(Some(0)).is_none_or(|limit| limit > 0));
+        assert!(check_memory("x", 1, Some(0)).is_ok());
+        assert_eq!(memory_limit(Some(3)), Some(3 << 20));
+    }
 
     #[test]
     fn budgets_nest_and_restore() {

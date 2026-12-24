@@ -662,33 +662,47 @@ fn safe_resolving_exploitability() {
     }
 }
 
-#[test]
-fn off_tree_sizes_get_safe_resolves() {
+/// One re-solve mode per test (independent games, side by side under nextest; as one test it was among the suite's
+/// slowest).
+fn off_tree_sizes_get_safe_resolves(mode: &str) {
     let _dir = dir();
-    for mode in ["resolve", "refined", "unsafe"] {
-        let mut st = settings(60.0, 40);
-        st.resolve = mode.into();
-        let s = run(st, 77, 6, "odd_size");
-        let decisions: Vec<_> = s.hands.iter().chain(s.current.iter()).flat_map(|h| h.human.iter()).collect();
-        let safe = decisions.iter().filter(|d| d.source.contains("safe re-solve")).count();
-        // An off-tree size answered by a safe re-solve is reviewed in the solve it protects, with
-        // the human's size added as the last action (theta's frequency 0).
-        let off = decisions
-            .iter()
-            .filter(|d| d.street > 0 && d.street != 2 && d.chosen == d.actions.len() - 1 && d.actions[d.chosen].frequency == 0.0 && d.chosen_label.starts_with("Bet"))
-            .count();
-        println!("{mode}: {} decisions, {off} off-tree bets answered by safe re-solves, {safe} later decisions read from them", decisions.len());
-        if mode == "unsafe" {
-            assert_eq!(safe, 0);
-        } else {
-            assert!(off > 0, "the policy's off-tree bets went through the gadget");
-        }
-        // Every decision has finite EVs and its chosen action.
-        for d in &decisions {
-            assert!(d.actions.iter().all(|a| a.ev_bb.is_finite()));
-            assert!(d.chosen < d.actions.len());
-        }
+    let mut st = settings(60.0, 40);
+    st.resolve = mode.into();
+    let s = run(st, 77, 6, "odd_size");
+    let decisions: Vec<_> = s.hands.iter().chain(s.current.iter()).flat_map(|h| h.human.iter()).collect();
+    let safe = decisions.iter().filter(|d| d.source.contains("safe re-solve")).count();
+    // An off-tree size answered by a safe re-solve is reviewed in the solve it protects, with
+    // the human's size added as the last action (theta's frequency 0).
+    let off = decisions
+        .iter()
+        .filter(|d| d.street > 0 && d.street != 2 && d.chosen == d.actions.len() - 1 && d.actions[d.chosen].frequency == 0.0 && d.chosen_label.starts_with("Bet"))
+        .count();
+    println!("{mode}: {} decisions, {off} off-tree bets answered by safe re-solves, {safe} later decisions read from them", decisions.len());
+    if mode == "unsafe" {
+        assert_eq!(safe, 0);
+    } else {
+        assert!(off > 0, "the policy's off-tree bets went through the gadget");
     }
+    // Every decision has finite EVs and its chosen action.
+    for d in &decisions {
+        assert!(d.actions.iter().all(|a| a.ev_bb.is_finite()));
+        assert!(d.chosen < d.actions.len());
+    }
+}
+
+#[test]
+fn off_tree_sizes_get_safe_resolves_resolve() {
+    off_tree_sizes_get_safe_resolves("resolve");
+}
+
+#[test]
+fn off_tree_sizes_get_safe_resolves_refined() {
+    off_tree_sizes_get_safe_resolves("refined");
+}
+
+#[test]
+fn off_tree_sizes_get_safe_resolves_unsafe() {
+    off_tree_sizes_get_safe_resolves("unsafe");
 }
 
 // ---------------------------------------------------------------- tournament mode
@@ -829,7 +843,7 @@ fn safe_resolve_latency() {
     }
 }
 
-/// The BB-ante default is blind first (Kevin 2026-12-16): the live preset, a level's "bb" and
+/// The BB-ante default is blind first (the owner 2026-12-16): the live preset, a level's "bb" and
 /// "bb_blind_first" post the big blind first; "bb_ante_first" keeps the ante first. A big blind with
 /// 1.5bb at a 1bb blind + 1bb ante posts a live blind by default and the whole ante ante-first.
 #[test]
@@ -857,7 +871,7 @@ fn bb_ante_default_is_blind_first() {
     }
 }
 
-/// Blinds in the UI's one compact form (Kevin 2026-12-18): BB ante `100/200(200)`, an ante from everyone
+/// Blinds in the UI's one compact form (the owner 2026-12-18): BB ante `100/200(200)`, an ante from everyone
 /// `100(25)/200(25)`, none `100/200`; the presets of `play_structures` carry it for every level.
 #[test]
 fn blinds_in_the_compact_form() {

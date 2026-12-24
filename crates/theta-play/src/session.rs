@@ -220,6 +220,9 @@ pub struct BotMove {
     /// theta's strategy for its hand.
     pub strategy: Vec<f32>,
     pub chosen: String,
+    /// Preflop: the blueprint's action it played (an index into the node's moves), for [`preflop::map_line`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blueprint: Option<usize>,
     pub ms: u64,
 }
 
@@ -250,6 +253,9 @@ pub struct Decision {
     pub line: String,
     pub pot_bb: f64,
     pub to_call_bb: f64,
+    /// The human's chips in on this street before the decision, in big blinds.
+    #[serde(default)]
+    pub street_bet_bb: f64,
     pub combo: String,
     pub class: String,
     pub actions: Vec<ActionEv>,
@@ -300,6 +306,18 @@ pub struct Hand {
     pub level: usize,
     #[serde(default)]
     pub eff_bb: f64,
+}
+
+impl Hand {
+    /// The blueprint action of each of theta's preflop moves, in order.
+    pub fn blueprint_moves(&self) -> Vec<Option<usize>> {
+        self.bot.iter().filter(|b| b.street == 0).map(|b| b.blueprint).collect()
+    }
+
+    /// The big blind the hand was played at, in chips: amounts in big blinds times this are the hand's chips.
+    pub fn big_blind(&self) -> i64 {
+        self.table.structure.big_blind
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -740,7 +758,7 @@ impl Session {
         let board = t.board().to_vec();
         let mut r: [Vec<f32>; 2] = if street == 1 {
             let b = self.blueprint_for(t);
-            let map = preflop::map_line(&b, t);
+            let map = preflop::map_line(&b, t, &h.blueprint_moves());
             let path: Vec<usize> = map.iter().map(|x| x.0).collect();
             [0, 1].map(|seat| b.range(&path, Blueprint::seat(t, seat)))
         } else {
@@ -821,6 +839,7 @@ impl Session {
             }
             let mut settle = Settle::new(settle_config());
             let ex = f.solve_settled(pot * TARGET_PCT / 100.0, max_iter, deadline, 10, &mut settle);
+            theta_runtime::gains::all_finite("the exploitability", &[ex])?;
             let it = f.game.iteration;
             Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
         } else {
@@ -849,6 +868,7 @@ impl Session {
             }
             let mut settle = Settle::new(settle_config());
             let ex = e.solve_settled(TARGET_PCT, max_iter, deadline, &mut settle);
+            theta_runtime::gains::all_finite("the exploitability", &[ex])?;
             let it = e.game.iteration;
             Ok((Solved::Exact(e), it, ex, settle_out(&settle)))
         }
@@ -915,6 +935,7 @@ impl Session {
         )?;
         let mut settle = Settle::new(settle_config());
         let ex = f.solve_settled(pot * TARGET_PCT / 100.0, max_iter, deadline, 10, &mut settle);
+        theta_runtime::gains::all_finite("the exploitability", &[ex])?;
         let it = f.game.iteration;
         Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
     }
@@ -991,13 +1012,13 @@ impl Session {
         let mine = combo_of(t.hole[THETA]);
         let (moves, strat, solve): (Vec<Move>, Vec<f32>, Option<usize>) = if t.street == 0 {
             let b = self.blueprint_for(&t);
-            let map = preflop::map_line(&b, &t);
+            let map = preflop::map_line(&b, &t, &h.blueprint_moves());
             let path: Vec<usize> = map.iter().map(|x| x.0).collect();
             let node = b.game.node_at(&path);
             if b.tree.nodes[node].player != Some(Blueprint::seat(&t, THETA)) {
                 // The mapped line ended where the table goes on: take the passive move.
                 let mv = if t.legal().is_some_and(|l| l.check) { Move::Check } else { Move::Call };
-                let rec = BotMove { street: 0, line: tree::line_of(&t), solve: None, actions: vec![label(&t, mv)], strategy: vec![1.0], chosen: label(&t, mv), ms: 0 };
+                let rec = BotMove { street: 0, line: tree::line_of(&t), solve: None, actions: vec![label(&t, mv)], strategy: vec![1.0], chosen: label(&t, mv), blueprint: None, ms: 0 };
                 return Ok((mv, rec));
             }
             let s = b.strategy(&path);
@@ -1064,6 +1085,7 @@ impl Session {
             actions: moves.iter().map(|&m| label(&t, m)).collect(),
             strategy: strat,
             chosen: label(&t, mv),
+            blueprint: (t.street == 0).then_some(pick),
             ms: 0,
         };
         Ok((mv, rec))
@@ -1086,19 +1108,21 @@ impl Session {
             let b = self.blueprint_for(&t);
             let mut probe = t.clone();
             probe.apply(mv)?;
-            let map_after = preflop::map_line(&b, &probe);
+            let map_after = preflop::map_line(&b, &probe, &h.blueprint_moves());
             let path: Vec<usize> = map_after[..map_after.len() - 1].iter().map(|x| x.0).collect();
             let (a, m) = map_after[map_after.len() - 1];
             let node = b.game.node_at(&path);
             let s = b.strategy(&path);
             let n = theta_preflop::hands::NUM_CLASSES;
             let class = theta_preflop::hands::class_of_cards(hole[0], hole[1]);
+            // In the blueprint's chips, whose big blind is not the table's in a tournament.
             let ev = b.game.action_evs(&path);
+            let blueprint_bb = b.root.structure.big_blind as f64;
             let k = b.tree.moves[node].len();
             moves_out = b.tree.moves[node].iter().map(|&x| preflop::translate(&b, node, x, &t)).collect();
             labels = moves_out.iter().map(|&x| label(&t, x)).collect();
             freqs = (0..k).map(|x| s[x * n + class] as f64).collect();
-            evs = (0..k).map(|x| ev[x][class] / bbf).collect();
+            evs = (0..k).map(|x| ev[x][class] / blueprint_bb).collect();
             chosen = a;
             mapped = m;
             source = "blueprint".into();
@@ -1172,6 +1196,7 @@ impl Session {
             line: line_text(&t),
             pot_bb: t.pot() as f64 / bbf,
             to_call_bb: l.call.unwrap_or(0) as f64 / bbf,
+            street_bet_bb: t.street_bet[HUMAN] as f64 / bbf,
             combo: combo_name(hole),
             class: class_name(hole),
             actions: labels
@@ -1289,7 +1314,7 @@ impl Session {
         h.finished = true;
         let t = &h.table;
         let bbf = t.structure.big_blind as f64;
-        let ante_me: i64 = t.log.iter().filter(|a| a.seat == HUMAN && a.kind == Kind::Ante).map(|a| a.amount).sum();
+        let ante_me: i64 = t.ante_paid(HUMAN);
         let net = t.net[HUMAN] as f64 / bbf;
         let (aiev, eq) = match t.allin_street() {
             Some(s) => {
@@ -1332,7 +1357,7 @@ pub fn level_text(s: &Structure) -> String {
     format!("blinds {}/{}{ante}", s.small_blind, s.big_blind)
 }
 
-/// Blinds in the one compact form the UI writes everywhere (Kevin 2026-12-18): a BB ante `100/200(200)`, an
+/// Blinds in the one compact form the UI writes everywhere (the owner 2026-12-18): a BB ante `100/200(200)`, an
 /// ante from every player `100(25)/200(25)`, none `100/200`. Chips with thousands separators.
 pub fn blinds_text(sb: i64, bb: i64, ante: i64, ante_type: AnteType) -> String {
     fn chips(x: i64) -> String {

@@ -1,5 +1,5 @@
 //! The Sims Library's web model (`web/app/js/librarymodel.js`) and the strip's grouped folds (`simsmodel.js`
-//! groupFolds): Kevin's seat names, the tree's selection and breadcrumb, the arguments of a search, the action colours
+//! groupFolds): the owner's seat names, the tree's selection and breadcrumb, the arguments of a search, the action colours
 //! and small charts, the table after a pack line (antes from the stack and on top, all-ins), a reference decision as
 //! the Sims screen's node, and "U8–CO · Fold ×5". Runs the model in node (`tests/sims_library.mjs`); skipped with a
 //! notice when node is missing. Synthetic data only.

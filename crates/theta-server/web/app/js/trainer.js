@@ -45,7 +45,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '' }) {
   let answered = null;
   function drawScore() {
     const good = score.best + score.good + score.ok;
-    scoreEl.textContent = score.hands ? `${score.hands} hand${score.hands === 1 ? '' : 's'} · ${fmt.pct(good / score.hands)} in the solver's mix · ${score.mistake} mistakes · EV lost ${fmt.num(score.loss, 2)} ${unit}` : 'No hands yet';
+    scoreEl.textContent = score.hands ? `${score.hands} hand${score.hands === 1 ? '' : 's'}, ${fmt.pct(good / score.hands)} in the solver's mix, ${score.mistake} mistakes, EV lost ${fmt.num(score.loss, 2)} ${unit}` : 'No hands yet';
   }
   function next() {
     hand = deal();
@@ -80,7 +80,7 @@ export function openTrainer({ title, deal, unit = 'bb', board = '' }) {
     if (answered) {
       const v = answered.verdict;
       parts.push(h('div', { class: `tr-verdict tr-${v}` }, h('b', null, VERDICT[v]),
-        answered.loss > 0.0005 ? h('span', { class: 'num' }, ` · EV loss ${fmt.num(answered.loss, 2)} ${unit}`) : h('span', null, ' · no EV lost')));
+        answered.loss > 0.0005 ? h('span', { class: 'num' }, `, EV loss ${fmt.num(answered.loss, 2)} ${unit}`) : h('span', null, ', no EV lost')));
       parts.push(h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Solver'), h('th', null, ''), h('th', { class: 'num' }, 'Freq'), h('th', { class: 'num' }, `EV (${unit})`))),
         h('tbody', null, hand.actions.map((a) => h('tr', { class: a.index === answered.chosen ? 'tr-row-chosen' : '' },

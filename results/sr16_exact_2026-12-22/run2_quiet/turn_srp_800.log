@@ -1,0 +1,4 @@
+turn_srp f32: 17.59 s iterating (21.99 ms per iteration)
+turn_srp i16_nearest: 3.54 s iterating (4.42 ms per iteration)
+turn_srp i16_default: 2.38 s iterating (2.98 ms per iteration)
+turn_srp i16_exact: 2.54 s iterating (3.18 ms per iteration)

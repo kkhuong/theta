@@ -1,0 +1,8 @@
+[
+ {"id": "4bp_k72r_narrow", "what": "illustration only: a narrow 4-bet pot (QQ+, AK, A5s vs QQ+, AK) on Ks7d2c, not a library spot",
+  "args": {"pot": 44.0, "stack": 15.0, "board": "Ks7d2c", "cap": 2, "oop_range": "QQ+,AKs,AKo,A5s", "ip_range": "QQ+,AKs,AKo",
+           "bets": {"flop": {"bet": "33", "raise": "a"}, "turn": {"bet": "66", "raise": "a"}, "river": {"bet": "a", "raise": "a"}}}},
+ {"id": "3bp_a94r_tight", "what": "illustration only: Ah9d4c with tight 3-bet ranges (TT+, AQ+, KQs vs 99+, AJ+, KQ)",
+  "args": {"pot": 19.9, "stack": 30.8, "board": "Ah9d4c", "cap": 2, "oop_range": "TT+,AQs+,AQo+,KQs", "ip_range": "99+,AJs+,AJo+,KQs,KQo",
+           "bets": {"flop": {"bet": "25", "raise": "a"}, "turn": {"bet": "50", "raise": "a"}, "river": {"bet": "a", "raise": "a"}}}}
+]

@@ -1,0 +1,128 @@
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:361:17
+    |
+361 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+380 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:500:17
+    |
+500 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+504 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:592:17
+    |
+592 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+598 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:606:17
+    |
+606 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+612 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:620:17
+    |
+620 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+629 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:621:17
+    |
+621 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+630 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:782:17
+    |
+782 |     let mut x = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+790 |         x = regrets[roff + k * np + h];
+    |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:949:19
+    |
+949 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+961 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:950:19
+    |
+950 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+962 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:951:19
+    |
+951 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+963 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:952:19
+    |
+952 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+964 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: unused variable: `native`
+  --> crates/theta-postflop/src/gpu_cubecl/tests/solves.rs:97:44
+   |
+97 | fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+   |                                            ^^^^^^ help: if this is intentional, prefix it with an underscore: `_native`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `theta-postflop` (lib test) generated 12 warnings (run `cargo fix --lib -p theta-postflop --tests` to apply 1 suggestion)
+    Finished `release` profile [optimized] target(s) in 0.30s
+     Running unittests src/lib.rs (/root/theta-target/release/build/theta-postflop/6bdb524469f4eb3e/out/theta_postflop-6bdb524469f4eb3e)
+
+running 1 test
+test gpu_check::tests::utility_tables_against_the_cpu ... gpu-vs-cpu icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.01872 GPU 0.03150, EV gap 0.04767, frequencies 0.381 points (reference null)
+gpu-vs-cpu tournament icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.01724 GPU 0.01723, EV gap 0.00000, frequencies 0.000 points (reference null)
+gpu-vs-cpu satellite icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.02337 GPU 0.02360, EV gap 0.09643, frequencies 0.693 points (reference null)
+gpu-vs-cpu whole equities Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.01853 GPU 0.03044, EV gap 0.05288, frequencies 0.454 points (reference null)
+gpu-vs-cpu icm Ks 7d 2c 5h on cubecl: exploitability CPU 0.01749 GPU 0.01718, EV gap 0.01594, frequencies 0.108 points (reference null)
+gpu-vs-cpu tournament icm Ks 7d 2c 5h on cubecl: exploitability CPU 0.01491 GPU 0.01516, EV gap 0.00149, frequencies 0.058 points (reference null)
+gpu-vs-cpu satellite icm Ks 7d 2c 5h on cubecl: exploitability CPU 0.03425 GPU 0.03441, EV gap 0.02223, frequencies 0.044 points (reference null)
+gpu-vs-cpu whole equities Ks 7d 2c 5h on cubecl: exploitability CPU 0.01724 GPU 0.01709, EV gap 0.01237, frequencies 0.110 points (reference null)
+gpu-vs-cpu tournament icm, split pots on cubecl: exploitability CPU 0.01179 GPU 0.01177, EV gap 0.00324, frequencies 0.067 points (reference null)
+gpu-vs-cpu bounty river on cubecl: exploitability CPU 0.01366 GPU 0.01366, EV gap 0.00000, frequencies 0.000 points (reference null)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 254 filtered out; finished in 6.65s
+

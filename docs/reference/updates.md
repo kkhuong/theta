@@ -38,22 +38,38 @@ monorepo the mirror is the remote `mirror-theta`, and `core.hooksPath .githooks`
   other branch, commits with no branch and merges leave it alone: agents and branches commit in
   parallel worktrees here, and a number raised on each of them would conflict in every merge.
   So between releases the number may stand still; a release makes up for it (below).
-- A release publishes its version to a public file: `theta-version.txt` in the public
+- A release publishes its version to a public file: `theta-version-signed.txt` in the public
   repository `github.com/kkhuong/software-version`, which every copy reads at
-  `https://raw.githubusercontent.com/kkhuong/software-version/main/theta-version.txt` with a
+  `https://raw.githubusercontent.com/kkhuong/software-version/main/theta-version-signed.txt` with a
   plain web request (`curl`): no git and no GitHub account are needed to learn of an update.
-  `release.json` names the file (`versionUrl`), the repository (`versionRepo`) and holds the
-  key (`versionKey`).
-- The file is sealed, because the repository is public and should not say what it is about or
-  how many releases there were: `{version, at, title}` as JSON, encrypted with AES-256-GCM
-  under the 32-byte key of `release.json`, written as one line of
-  base64url(iv 12 bytes · tag 16 bytes · ciphertext). The IV is fresh every time, so the same
-  release never looks the same twice, and a file that was not made with the key is rejected,
-  not misread. This is exactly VAULT's format (`electron/versionCode.cjs` there,
-  `crates/theta-update/src/code.rs` here; each opens what the other sealed). theta has its own
-  file and its own key.
+  `release.json` names the file (`versionUrl`) and the repository (`versionRepo`).
+- The file is signed (Ed25519), so nobody but the releaser can make a copy show "update
+  available": one line, `theta1.` then base64url(signature 64 bytes · `{version, at, title}` as
+  JSON); the signature covers `theta-update release v1\n` and the JSON. The public key is built
+  into the program (`PUBLIC_KEY`, `crates/theta-update/src/code.rs`). A file that is unsigned,
+  signed with another key, changed, or in the old AES format is refused, not misread.
+- The private key never lies in the repository. It is the GitHub Actions secret
+  `UPDATE_SIGNING_KEY` of kkhuong/theta and, on the releaser's Mac,
+  `~/.theta-keys/update-ed25519.key` (mode 600); `scripts/ship.sh` reads it into the environment
+  variable `UPDATE_SIGNING_KEY`, and `theta-release` refuses to release with a key that is not
+  the built-in public key's, before anything is committed. `scripts/sign-release.sh VERSION
+  [TITLE]` prints a signed line from the same variable.
+
+### Signed releases: the transition (2026-12-22, remove after 2027-03-31)
+
+Until 2026-12-22 the file was `theta-version.txt`, sealed with AES-256-GCM under `versionKey`
+in `release.json`. That key was public, so anyone could forge the banner (it could never ship
+code: updates are `git pull --ff-only`). Installs from before the change still read that file
+with that key, so a release keeps writing it too (`legacyVersionFile` / `legacyVersionKey` in
+`release.json`, `crates/theta-update/src/legacy.rs`): an old install sees the update once,
+pulls, and from then on reads only the signed file. The program never reads the old file
+(tests: `legacy::tests::the_new_app_ignores_the_legacy_line`, the publish test).
+**After 2027-03-31** remove `legacyVersionFile`, `legacyVersionKey` and `legacyUntil` from
+`release.json`, `src/legacy.rs`, `Config::legacy`, its use in `release::publish`, and the
+`aes-gcm` dependency; installs older than that update by hand (`git pull`).
+
 - Every running `theta-website` (and the desktop window) reads the file a few seconds after it
-  starts and every ten minutes, opens it with the key, and compares the number with its own
+  starts and every ten minutes, checks its signature, and compares the number with its own
   `version.txt`. Higher online: the page shows the update line under the top bar, "**Version 12** · you
   have 11 · <the release's title>  [Update now]  Hide" (the GUI's design A, 2026-12-20). `THETA_NO_UPDATE_CHECK=1` turns the
   automatic check off (Help > Check for Updates still asks); `THETA_VERSION_URL` names another
@@ -68,7 +84,7 @@ The check has four answers:
 | `blocked` | a newer version, but this copy has tracked files that were edited, or is not on a branch: someone works on it, and updates by hand with `git pull` |
 | `unsupported` | a newer version, but this copy cannot pull it: it was not installed with `git clone`, or git has no remote `origin` |
 
-A version file that cannot be reached (offline) or that the key does not open is an error of
+A version file that cannot be reached (offline) or whose signature does not check is an error of
 the check: the update line stays silent, `theta update check` and Help > Check for Updates say why.
 
 ## Updating
@@ -142,7 +158,7 @@ Limits: the desktop window restarts itself only when it runs from
 4. commits everything with the message from standard input (its first line is the title the
    update line shows);
 5. pushes to `main`;
-6. publishes the sealed version, and only now: no copy is told about a version its
+6. publishes the signed version, and only now: no copy is told about a version its
    repository does not have. If this last step fails, `theta-release publish` repeats it.
 
 The public repository keeps a single commit, replaced with every release (an orphan branch,
@@ -158,5 +174,6 @@ VAULT's publisher (`hand-vault/scripts/publish-version.mjs`) works the same way,
 program's release removes the other's file.
 
 `theta-release status` prints this copy's version and the published one; `theta-release seal` and
-`theta-release open` make and read a sealed line (`--key` for another key than `release.json`'s);
-`theta-release key` prints a new random key.
+`theta-release open` make and check a signed line (`seal` signs with `UPDATE_SIGNING_KEY`;
+`open --public-key HEX` checks against another key than the built-in one);
+`theta-release key FILE` writes a new private key to FILE (mode 600) and prints its public key.

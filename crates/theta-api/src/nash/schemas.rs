@@ -227,9 +227,24 @@ pub(super) fn nash_schema() -> Value {
             },
             "algorithm": {"enum": ["fictitious_play", "cfr_plus"], "default": "fictitious_play"},
             "seed": {"type": "integer", "default": 1, "description": "For the random partial updates of cfr_plus."},
+            "device": {
+                "enum": ["auto", "cpu", "gpu", "gpu_only"], "default": "auto",
+                "description": "Enumerated engine: where each iteration's three-way updates run (class preflop.nash; the GPU \
+                                is Metal, build feature gpu). auto: the CPU for now (the GPU is opt-in: fictitious play can split a near tie differently once the last bits differ; theta tune measures it); \
+                                gpu_only: a refusal or a GPU failure is an error. Default THETA_DEVICE, else auto. The \
+                                monte_carlo engine runs on the CPU."
+            },
             "max_active": {
                 "type": "integer", "minimum": 2,
                 "description": "Players allowed in one pot. Enumerated: 2 or 3 (default 3). Monte Carlo: default all."
+            },
+            "bunching": {
+                "enum": ["none", "folded"],
+                "description": "Enumerated engine: the bunching effect. folded (the default; none in HRC mode): the hands of \
+                                the players who folded on the way to a showdown leave the deck, drawn from their fold \
+                                ranges in the strategy being solved, as GTO Wizard and the monte_carlo engine deal every \
+                                seat. none: only the live hands leave the deck (HRC's model). Two-way showdowns; \
+                                three-way showdowns keep the plain tables. The result's bunching says which was used."
             },
             "check_nodes": {
                 "enum": ["auto", "plain", "check_down", "fold_tree", "fold"], "default": "auto",

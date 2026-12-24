@@ -18,7 +18,7 @@ use serde_json::Value;
 /// Runs an operation, turning a panic in the engine into an error so one bad
 /// request cannot take the server down. `Err(Failure::Internal)` is a bug.
 pub(crate) fn run_operation(name: &str, args: &Value) -> Result<theta_api::Output, Failure> {
-    let args = files::confine_request(args.clone()).map_err(Failure::Rejected)?;
+    let args = files::confine_operation(name, args.clone()).map_err(Failure::Rejected)?;
     guarded(name, || theta_api::call(name, &args))
 }
 

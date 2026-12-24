@@ -483,7 +483,7 @@ export async function previewTree(nash) {
     const rowsOf = (d) => decisions[d].actions.map((a, i) => {
       const child = childOf.get(`${d}#${i}`);
       const label = h('span', { class: 'bt-act' }, h('b', null, `${a.label.trim()}${a.all_in ? ' (all-in)' : ''}`), a.kind === 'fold' || a.kind === 'check' ? '' : ` ${String(a.amount_text || '').trim()} bb`,
-        h('span', { class: 'faint' }, ` · ${decisions[d].position} · ${decisions[d].street_name}`));
+        h('span', { class: 'faint' }, ` ${decisions[d].position}, ${decisions[d].street_name}`));
       if (child == null) return h('li', { class: 'bt-leaf' }, label);
       const det = h('details', null, h('summary', null, label));
       det.addEventListener('toggle', () => { if (det.open && det.childElementCount === 1) det.append(h('ul', null, rowsOf(child))); }, { once: false });

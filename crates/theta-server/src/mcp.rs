@@ -27,12 +27,13 @@ pub fn serve<R: BufRead, W: Write + Send>(input: R, output: W) -> io::Result<()>
         out.flush()
     };
     thread::scope(|scope| {
-        for line in input.lines() {
+        // Lines as bytes: one that is not UTF-8 gets a parse error, as any other bad line, instead of ending the server.
+        for line in input.split(b'\n') {
             let line = line?;
-            if line.trim().is_empty() {
+            if line.trim_ascii().is_empty() {
                 continue;
             }
-            match serde_json::from_str::<Value>(&line) {
+            match serde_json::from_slice::<Value>(&line) {
                 Err(e) => send(&error(Value::Null, PARSE_ERROR, format!("parse error: {e}")))?,
                 // JSON-RPC batch (part of the 2025-03-26 revision only).
                 Ok(Value::Array(batch)) if !batch.is_empty() => {
@@ -185,6 +186,19 @@ mod tests {
         assert_eq!(replies[1]["error"]["code"], INVALID_REQUEST);
         assert_eq!(replies[1]["id"], 4);
         assert_eq!(replies[2]["error"]["code"], INVALID_REQUEST);
+    }
+
+    /// A line that is not UTF-8 ended the server (`lines()` returned an error, `serve` returned it).
+    #[test]
+    fn a_line_that_is_not_utf8_is_a_parse_error() {
+        let mut output = Vec::new();
+        let input: &[u8] = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\xff\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\r\n";
+        serve(input, &mut output).unwrap();
+        let replies: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(replies.len(), 2);
+        assert_eq!(replies[0]["error"]["code"], PARSE_ERROR);
+        assert_eq!(replies[1]["id"], 2);
+        assert_eq!(replies[1]["result"], json!({}));
     }
 
     #[test]

@@ -15,7 +15,9 @@ nice -n 20 bash $D/train.sh $O v3 2>&1 | tee -a $O/run.txt
 N=$O/tour_v3_1.0.tdat
 nice -n 20 $BIN/leafnet_tour_eval $D/pod_testA/eval_new.jsonl,$D/pod_testB/eval_new.jsonl $N > $O/fresh_fgs_22.txt 2>&1
 cp $D/pod_testB/truth_icm.jsonl $O/truth_icm33.jsonl
-LEAFNET_OFFSET=9000009 LEAFNET_TOUR_NET=$N nice -n 20 $BIN/leafnet_icm_eval $O/truth_icm33.jsonl 24 8 crates/theta-preflop/data/leafnet_icm.tdat > $O/fresh_icm_24.txt 2>&1
+# Its lines were solved before truth lines recorded their settings (8 flops, the default target and iteration cap,
+# SPR range 15): LEAFNET_LEGACY_TRUTH=1 reuses them; leafnet_icm_eval still checks each line's SPR.
+LEAFNET_LEGACY_TRUTH=1 LEAFNET_OFFSET=9000009 LEAFNET_TOUR_NET=$N nice -n 20 $BIN/leafnet_icm_eval $O/truth_icm33.jsonl 24 8 crates/theta-preflop/data/leafnet_icm.tdat > $O/fresh_icm_24.txt 2>&1
 echo "fresh FGS (22 ends): $(grep 'tournament net (FGS curve)' $O/fresh_fgs_22.txt)" | tee -a $O/run.txt
 echo "fresh ICM (24 spots): $(grep 'tournament net whole' $O/fresh_icm_24.txt)" | tee -a $O/run.txt
 echo "$(date): done" | tee -a $O/run.txt

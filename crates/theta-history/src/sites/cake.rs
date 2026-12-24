@@ -1,7 +1,7 @@
 //! Cake Poker tournaments (`C_nd`). Which site this format belongs to is
 //! inferred from HRC's list of supported sites; the class does not say.
 
-use super::{actor, action, empty_seats, find, index_of, order, put, street_from_zero, substring, Parser, State};
+use super::{actor, action, all_in_raises_for_less_are_calls, empty_seats, find, index_of, order, put, street_from_zero, substring, Parser, State};
 use theta_preflop::betting::ActionKind;
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
@@ -12,6 +12,8 @@ use crate::Site;
 pub(crate) struct Cake {
     head: Pattern,
     blind: Pattern,
+    /// The blind posts with their amounts (fixed mode).
+    post: Pattern,
     ante: Pattern,
     seat: Pattern,
     action: Pattern,
@@ -30,6 +32,7 @@ impl Cake {
                 f,
             ),
             blind: Pattern::new(r".*?\s+([^\n\x0B\f\r]+?): posts (small|big) blind ([\d\,]+)\s", f),
+            post: Pattern::new(r"^([^\n\x0B\f\r]+?): posts (?:small|big) blind ([\d\,]+)", MULTILINE),
             ante: Pattern::new(r".*? posts ante of ([\d\,]+)\s", f),
             seat: Pattern::new(r".*?(Seat (\d{1,2}): ([^\n\x0B\f\r]+?) \(([\d\,\.]+) in chips\))(.*)", f),
             action: Pattern::new(
@@ -143,6 +146,15 @@ impl Parser for Cake {
                 t.fee = fee;
             }
         }
+        // "is all in X" (a street total) for no more than the bet faced is a call (fixed mode).
+        let mut posts = Vec::new();
+        let mut m = self.post.matcher(text);
+        while m.find() {
+            if let Ok(p) = find(&hand.seats, m.group(1).unwrap_or("")) {
+                posts.push((p, (decimal(m.group(2))? * 100.0).round() as i64));
+            }
+        }
+        all_in_raises_for_less_are_calls(&mut hand, &posts);
         Ok(hand)
     }
 }

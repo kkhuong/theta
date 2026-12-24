@@ -1,0 +1,90 @@
+# Builds the training files of the teacher-label A/B (README.md) and reports what the labels say by themselves.
+#   snake arms.sn OUT NORMAL.jsonl[ NORMAL2.jsonl ...]     (OUT: solve.sh's folder; NORMAL: existing one-flop ICM labels)
+# Arms (every file: ICM spots; the trainer holds out n % 10 == 9 and keeps an exact repeat of a spot once, so no file
+# lists a spot twice): normal200, teacher200, flops3 (own flop + 2 more, 2 % / 60): the same 200 spots;
+# normal600 (200 + 400 other spots): the arm of about the teacher's compute; mixed600: normal600 with teacher labels
+# on the 200.
+import json, math, sys
+from collections import defaultdict
+
+out, normal_files = sys.argv[1], sys.argv[2:]
+load = lambda f: [json.loads(l) for l in open(f) if l.endswith("\n")]
+normal = {}
+for f in normal_files:
+    for d in load(f):
+        normal.setdefault(d["n"], d)
+teacher = {d["n"]: d for d in load(f"{out}/teacher.jsonl")}
+extra = {d["n"]: d for d in load(f"{out}/flops23.jsonl")}
+ids = sorted(n for n in teacher if n in extra and n in normal)
+rest = sorted(n for n in normal if n not in teacher and n not in extra)[: 2 * len(ids)]
+print(f"{len(ids)} spots with all three labels ({len(teacher)} teacher, {len(extra)} extra-flop), {len(rest)} other normal spots")
+for n in ids:
+    a, b, c = normal[n], teacher[n], extra[n]
+    assert a["flop"] == b["flop"] == c["flop"] and abs(a["spr"] - b["spr"]) < 1e-9 and max(abs(x - y) for x, y in zip(a["oop"], b["oop"])) < 1e-9, n
+
+def merged(n):
+    a, parts = normal[n], extra[n]["label"]["parts"]
+    all_parts = [(1.0, a["delta"], a["weight"])] + [(p["times"], p["delta"], p["weight"]) for p in parts]
+    total = sum(t for t, _, _ in all_parts)
+    d = dict(a)
+    d["weight"] = [[sum(t * w[p][c] for t, _, w in all_parts) / total for c in range(169)] for p in range(2)]
+    d["delta"] = [[(lambda ws: sum(t * w[p][c] * x[p][c] for t, x, w in all_parts) / ws if ws > 0 else 0.0)(sum(t * w[p][c] for t, _, w in all_parts))
+                   for c in range(169)] for p in range(2)]
+    return d
+
+arms = {"normal200": [normal[n] for n in ids], "teacher200": [teacher[n] for n in ids], "flops3": [merged(n) for n in ids],
+        "normal600": [normal[n] for n in ids + rest], "mixed600": [teacher[n] for n in ids] + [normal[n] for n in rest]}
+for k, v in arms.items():
+    with open(f"{out}/arm_{k}.jsonl", "w") as f:
+        for d in v:
+            f.write(json.dumps(d) + "\n")
+
+# Labels alone, in % of the pot's prize-money swing. A spot-player with a |value| above 3 swings is left out, as the
+# trainer does.
+usable = lambda d, p: max(abs(x) for x in d["delta"][p]) <= 3
+def stats(pairs):  # (n, player, weight, x, y[, y's own weight when it is another flop]): the difference x - y
+    cls, rng = [], defaultdict(list)
+    for n, p, w, x, y, *v in pairs:
+        ws, v = sum(w), (v[0] if v else w)
+        mean = lambda u, z: sum(a * b for a, b in zip(u, z)) / sum(u)
+        cls.append(sum(wc * (a - b) ** 2 for wc, a, b in zip(w, x, y)) / ws)
+        rng[p].append(mean(w, x) - mean(v, y))
+    both = rng[0] + rng[1]
+    line = f"class RMS {100*math.sqrt(sum(cls)/len(cls)):5.2f}, range-mean RMS {100*math.sqrt(sum(v*v for v in both)/len(both)):5.2f}"
+    for p, name in ((0, "OOP"), (1, "IP")):
+        v = rng[p]; m = sum(v) / len(v); se = math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1) / len(v))
+        line += f"; {name} signed mean {100*m:+.2f} +- {100*se:.2f}"
+    return line
+tol = [(n, p, normal[n]["weight"][p], normal[n]["delta"][p], teacher[n]["delta"][p]) for n in ids for p in (0, 1) if usable(normal[n], p) and usable(teacher[n], p)]
+flop = [(n, p, normal[n]["weight"][p], normal[n]["delta"][p], extra[n]["label"]["parts"][-1]["delta"][p], extra[n]["label"]["parts"][-1]["weight"][p]) for n in ids for p in (0, 1)
+        if usable(normal[n], p) and max(abs(x) for x in extra[n]["label"]["parts"][-1]["delta"][p]) <= 3 and extra[n]["label"]["parts"][-1]["flop"] != normal[n]["flop"]]
+print(f"all solver error (normal - teacher, same flop; {len(tol)} spot-players): {stats(tol)}")
+print(f"flop choice (own flop - another flop, both normal; {len(flop)} spot-players; one label's noise is this / sqrt 2): {stats(flop)}")
+# The solver error split on the spots also labelled at 2 % / 60 with today's rounding (newnormal/): rounding, then tolerance.
+import glob
+renewed = {d["n"]: d for f in glob.glob(f"{out}/newnormal/*.jsonl") for d in load(f)}
+both = [n for n in ids if n in renewed]
+if both:
+    # One set of spot-players for the three lines (usable in all three labels), so that the parts add up to the whole.
+    same = [(n, p) for n in both for p in (0, 1) if usable(normal[n], p) and usable(renewed[n], p) and usable(teacher[n], p)]
+    split = lambda A, B: stats([(n, p, normal[n]["weight"][p], A[n]["delta"][p], B[n]["delta"][p]) for n, p in same])
+    print(f"{len(same)} of {2 * len(both)} spot-players usable in all three labels")
+    print(f"on {len(both)} spots: rounding  (old normal - new normal): {split(normal, renewed)}")
+    print(f"on {len(both)} spots: tolerance (new normal - teacher):    {split(renewed, teacher)}")
+    print(f"on {len(both)} spots: together  (old normal - teacher):    {split(normal, teacher)}")
+ex = [teacher[n]["exploitability_pct"] for n in ids]
+goal = (teacher[ids[0]].get("label_version") or teacher[ids[0]]["label"])["target_pct"]
+print(f"teacher solves within {goal} %: {sum(e <= goal for e in ex)} of {len(ex)}; mean exploitability {sum(ex)/len(ex):.2f} %")
+cost = lambda t: sum(t[n]["label"]["cpu_seconds"] for n in ids) / len(ids)
+print(f"CPU seconds per spot on this machine: teacher {cost(teacher):.0f}, two extra flops {cost(extra):.0f} (so three flops about {1.5*cost(extra):.0f}, one normal label about {cost(extra)/2:.0f})")
+# Signed bias of the normal labels by class (weighted over spots), the largest ones.
+hi = "AKQJT98765432"
+for p, name in ((0, "OOP"), (1, "IP")):
+    num, den = [0.0] * 169, [0.0] * 169
+    for n, q, w, x, y in tol:
+        if q == p:
+            for c in range(169):
+                num[c] += w[c] * (x[c] - y[c]); den[c] += w[c]
+    b = sorted(((num[c] / den[c], c) for c in range(169) if den[c] > 0), key=lambda t: -abs(t[0]))
+    print(f"normal-label bias by class, {name}, largest (class number: % of the swing): " + ", ".join(f"{c}: {100*v:+.1f}" for v, c in b[:8]))
+json.dump({"ids": ids, "bias_pairs": len(tol)}, open(f"{out}/arms.json", "w"))

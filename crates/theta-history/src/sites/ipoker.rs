@@ -9,7 +9,7 @@
 //! unknown player, cards it cannot read) is an uncaught exception.
 
 use super::{actor, 
-    action, empty_seats, find, from_dealer, index_of, order, put, renumber, street_from_zero, substring, Abort, Item,
+    action, all_in_calls_that_raise, all_in_raises_for_less_are_calls, empty_seats, find, from_dealer, index_of, order, put, renumber, street_from_zero, substring, Abort, Item,
     Parser, Seats, State,
 };
 use theta_preflop::betting::ActionKind;
@@ -341,7 +341,7 @@ impl Parser for IPokerXml {
             };
             start = end;
             match self.hand(&format!("{general}{piece}")) {
-                Ok(Some(hand)) => items.push(Ok(hand)),
+                Ok(Some(hand)) => items.push(crate::antes::settled(Ok(hand))),
                 Ok(None) => items.push(Err("not a tournament hand with a known hero, or malformed XML".into())),
                 // HRC does not catch this: the whole file fails. Fixed, the hand is skipped
                 // with the reason (the import's log of rejected hands), and the rest is read.
@@ -466,14 +466,16 @@ impl Parser for IPokerText {
             if m.matches() {
                 let verb = m.group(2).unwrap_or("");
                 let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else { continue };
+                // "Call Allin 405", "Raise (NF) Allin 2,200": HRC drops the word (no action is all-in).
+                let all_in = !compat::hrc() && line.get(m.end(2)..).is_some_and(|r| r.starts_with(" Allin"));
                 if verb.starts_with("Check") {
                     hand.events.push(action(player, ActionKind::Check, 0.0, false)?);
                 } else if verb.starts_with("Fold") {
                     hand.events.push(action(player, ActionKind::Fold, 0.0, false)?);
                 } else if verb.starts_with("Call") {
-                    hand.events.push(action(player, ActionKind::Call, amount(m.group(3))?, false)?);
+                    hand.events.push(action(player, ActionKind::Call, amount(m.group(3))?, all_in)?);
                 } else if verb.starts_with("Raise") || verb.starts_with("Bet") {
-                    hand.events.push(action(player, ActionKind::Raise, amount(m.group(3))?, false)?);
+                    hand.events.push(action(player, ActionKind::Raise, amount(m.group(3))?, all_in)?);
                 }
                 continue;
             }
@@ -492,6 +494,17 @@ impl Parser for IPokerText {
                 hand.seats[player].cards = cards_suit_first(Some(&both))?;
             }
         }
+        // Fixed mode: "Call Allin X" (X the chips added) above the bet faced is a raise, and "Raise (NF) Allin X"
+        // (a street total) to no more than the bet faced a call.
+        let mut posts = Vec::new();
+        let mut m = self.blind.matcher(text);
+        while m.find() {
+            if let Ok(p) = find(&hand.seats, m.group(1).unwrap_or("")) {
+                posts.push((p, (amount(m.group(3))? * 100.0).round() as i64));
+            }
+        }
+        all_in_calls_that_raise(&mut hand, &posts);
+        all_in_raises_for_less_are_calls(&mut hand, &posts);
         Ok(hand)
     }
 }

@@ -7,7 +7,7 @@ use theta_postflop::exploit::BetKind;
 use theta_preflop::categories::{DRAW_LABELS, MADE_LABELS};
 
 /// The name of a kind of hand (`theta_postflop::exploit::WHY_KINDS` kinds): a made hand, else its best draw, else ace
-/// high / king high / nothing.
+/// high / king high / nothing; any number past them, the same hand (`theta_postflop::solver::why::SAME_HAND`).
 pub fn kind_label(k: usize) -> &'static str {
     match k {
         0..=14 => MADE_LABELS[k],
@@ -17,7 +17,10 @@ pub fn kind_label(k: usize) -> &'static str {
         18 => DRAW_LABELS[3],
         19 => MADE_LABELS[15],
         20 => MADE_LABELS[16],
-        _ => MADE_LABELS[17],
+        21 => MADE_LABELS[17],
+        // Past the kinds (`WHY_KINDS` in `why_by_kind`, `why::SAME_HAND` per hand): the other player's hands
+        // level with the hand, which split the pot with it.
+        _ => "the same hand",
     }
 }
 

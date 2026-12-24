@@ -111,7 +111,7 @@ fn main() {
             };
             for h in 0..a.gain.len() {
                 cmp(a.gain[h], b.gain[h]);
-                for k in 0..8 {
+                for k in 0..theta_postflop::solver::why::NP {
                     cmp(a.parts[h][k], b.parts[h][k]);
                     assert_eq!(a.who[h][k].len(), b.who[h][k].len(), "hand {h} part {k}: who differs");
                     for (x, y) in a.who[h][k].iter().zip(&b.who[h][k]) {

@@ -118,7 +118,7 @@ export function openReport({ spot, onPick }) {
     estEl.textContent = 'Building the first flop\'s tree and timing a few iterations…';
     try {
       const r = await runJob('postflop_report', { ...args(), estimate_only: true }).promise;
-      estEl.textContent = r.cached ? 'This report is in the cache: Run shows it at once.' : `${r.flops} flops · about ${fmtSec(r.per_flop_seconds)} each · ${fmtSec(r.total_seconds)} in all · ${fmt.num((r.memory_bytes || 0) / 1e6, 0)} MB per tree${r.fits_in_memory === false ? ' · does NOT fit in memory' : ''}`;
+      estEl.textContent = r.cached ? 'This report is in the cache: Run shows it at once.' : `${r.flops} flops, about ${fmtSec(r.per_flop_seconds)} each, ${fmtSec(r.total_seconds)} in all, ${fmt.num((r.memory_bytes || 0) / 1e6, 0)} MB per tree${r.fits_in_memory === false ? ', does NOT fit in memory' : ''}`;
     } catch (e) { estEl.textContent = e.message; }
   }
 
@@ -144,7 +144,7 @@ export function openReport({ spot, onPick }) {
       if (!job) { stopBtn.hidden = !running; pb.el.hidden = !running; }
       if (running && !job) {
         const p = running.progress || {};
-        pb.set(p.fraction ?? null, `${running.stopping ? 'Stopping… ' : ''}${running.label}: ${p.status || 'starting'}${p.elapsed_s != null ? ` · ${fmtSec(p.elapsed_s)}` : ''}${Number.isFinite(p.remaining_s) ? ` · ~${fmtSec(p.remaining_s)} left` : ''}`);
+        pb.set(p.fraction ?? null, `${running.stopping ? 'Stopping… ' : ''}${running.label}: ${p.status || 'starting'}${p.elapsed_s != null ? `, ${fmtSec(p.elapsed_s)}` : ''}${Number.isFinite(p.remaining_s) ? `, ~${fmtSec(p.remaining_s)} left` : ''}`);
         if (watching.has(running.id) && shownId == null) {
           const st = await call('report_queue', { action: 'result', id: running.id });
           if (st.progress?.partial?.length) drawResults({ flops: st.progress.partial, partial: true });
@@ -158,7 +158,7 @@ export function openReport({ spot, onPick }) {
         watching.delete(dn.id); saveWatch();
         if (!dn.ok) { toast(`Report failed: ${dn.error}`, 'error'); continue; }
         const r = await call('report_queue', { action: 'result', id: dn.id });
-        if (!r.cancelled) { DONE.unshift({ label: `${new Date().toLocaleTimeString()} · ${r.flops?.length} flops · pot ${fmt.bb(r.spot?.pot)} stack ${fmt.bb(r.spot?.stack)}`, report: r }); DONE.length = Math.min(DONE.length, 8); }
+        if (!r.cancelled) { DONE.unshift({ label: `${new Date().toLocaleTimeString()}, ${r.flops?.length} flops, pot ${fmt.bb(r.spot?.pot)}, stack ${fmt.bb(r.spot?.stack)}`, report: r }); DONE.length = Math.min(DONE.length, 8); }
         shownId = dn.id;
         drawResults(r);
         hooks.onReport?.(r, args());
@@ -212,7 +212,7 @@ export function openReport({ spot, onPick }) {
     const dOop = deco(oopKeys);
     const dIp = deco(ipKeys);
     const freq = (list, key) => list?.find((a) => a.key === key)?.frequency ?? 0;
-    const bar = (list, dd) => h('span', { class: 'st-strat', title: dd.map((a) => `${a.label} ${fmt.pct(freq(list, a.key))}`).join(' · ') }, dd.map((a) => h('span', { style: { width: `${freq(list, a.key) * 100}%`, background: a.color } })));
+    const bar = (list, dd) => h('span', { class: 'st-strat', title: dd.map((a) => `${a.label} ${fmt.pct(freq(list, a.key))}`).join('\n') }, dd.map((a) => h('span', { style: { width: `${freq(list, a.key) * 100}%`, background: a.color } })));
     const legend = (dd, who) => h('div', { class: 'rp-legend small' }, h('b', null, who), dd.map((a) => h('span', null, h('span', { class: 'sw', style: { background: a.color } }), a.label)));
 
     // Summary by texture (from the server's aggregate, or computed from the partial rows).
@@ -284,14 +284,14 @@ export function openReport({ spot, onPick }) {
 function unsettledBadge(x) {
   const w = x?.settle_warning;
   if (x?.settled !== false) return null;
-  const tip = w ? `Moved ${w.movement_pp == null ? '–' : fmt.num(w.movement_pp, 1)} pts · Band ${fmt.num(w.band_pp, 1)} pts · ${fmt.num(w.iterations, 0)} it` : 'First decisions still moving at the cap';
+  const tip = w ? `Moved ${w.movement_pp == null ? '–' : fmt.num(w.movement_pp, 1)} pts\nBand ${fmt.num(w.band_pp, 1)} pts\n${fmt.num(w.iterations, 0)} it` : 'First decisions still moving at the cap';
   return [' ', h('span', { class: 'pill warn', title: tip }, 'Unsettled')];
 }
 
 /** How many flops ended unsettled, next to the per-flop table's heading; the flops in the tooltip. */
 function unsettledCount(rows) {
   const u = rows.filter((x) => x.settled === false);
-  return u.length ? [' ', h('span', { class: 'pill warn', title: u.map((x) => x.flop).join(' · ') }, `${u.length} unsettled`)] : null;
+  return u.length ? [' ', h('span', { class: 'pill warn', title: u.map((x) => x.flop).join(', ') }, `${u.length} unsettled`)] : null;
 }
 
 /** "In short": the report's main points in words, per decision (the server's in_short); a flop named in it picks that flop. */

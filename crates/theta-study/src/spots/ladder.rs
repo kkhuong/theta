@@ -1,5 +1,5 @@
 //! Exploit ladders (`postflop_ladder`, `postflop_ladders`): "what if this player over-folds by 5, 10, 20 points?" on a
-//! solved heads-up spot, after the node-locking method of Kevin's coaching notes (poker-coach/tools/NODELOCK.md):
+//! solved heads-up spot, after the node-locking method of the owner's coaching notes (poker-coach/tools/NODELOCK.md):
 //!
 //! - the **whole decision** is locked: the leak moves `points` of the player's range from one kind of action to
 //!   another, in the order the leak gives (an over-folder folds his lowest call EV first), and every other hand keeps
@@ -14,7 +14,7 @@
 //!
 //! The ladder is kept with the spot (`postflop_ladders`) and saved in its `.theta` file.
 
-use super::{describe_action, get, grid_classes, load_native, mean, node_report, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
+use super::{describe_action, get, street_chips, grid_classes, load_native, mean, node_report, resolve, results_json, run_solver, save_spot, NodeKind, Spot, NUM_COMBOS};
 use crate::Output;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -157,7 +157,7 @@ fn freqs(spot: &mut Spot, path: &str, classes: bool) -> Result<Freqs, String> {
     let actions: Vec<Value> = children
         .iter()
         .map(|c| {
-            let mut d = describe_action(c, player, pot, invested, spot.tree_stack);
+            let mut d = describe_action(c, player, pot, invested, spot.tree_stack, street_chips(path));
             d["short"] = json!(short(&d));
             d
         })
@@ -196,7 +196,7 @@ fn street_walk(spot: &mut Spot, start: &str, limit: usize) -> Result<Vec<(String
         out.push((path.clone(), labels.clone(), player));
         for c in children.iter().rev() {
             let mut l = labels.clone();
-            let d = describe_action(c, player, pot, invested, spot.tree_stack);
+            let d = describe_action(c, player, pot, invested, spot.tree_stack, street_chips(&path));
             l.push(format!("{} {}", who(player), short(&d)));
             stack.push((format!("{path}:{c}"), l));
         }
@@ -252,7 +252,7 @@ fn line_text(spot: &mut Spot, path: &str) -> String {
         let p = tokens[..end].join(":");
         match spot.node(&p) {
             Ok(NodeKind::Decision { player, pot, invested, .. }) => {
-                let d = describe_action(tokens[end], player, pot, invested, spot.tree_stack);
+                let d = describe_action(tokens[end], player, pot, invested, spot.tree_stack, street_chips(&p));
                 words.push(format!("{} {}", who(player), short(&d)));
             }
             _ => words.push(tokens[end].to_string()),

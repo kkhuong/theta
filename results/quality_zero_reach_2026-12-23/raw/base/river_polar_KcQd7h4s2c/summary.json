@@ -1,0 +1,30 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "river_polar_KcQd7h4s2c": {
+      "name": "river_polar_KcQd7h4s2c",
+      "group": "river",
+      "op": "postflop_solve",
+      "exploitability": 0.0926164899553612,
+      "exploitability_unit": "% of the pot",
+      "target": 0.1,
+      "iterations": 383.0,
+      "solve_s": 0.151355791,
+      "fingerprint": {
+        "/game_value/oop": 64.28529091108413,
+        "/game_value/ip": 35.71470424107143,
+        "/root/actions/*/frequency#0": 0.35639572454340396,
+        "/root/actions/*/frequency#1": 0.6436042785644531
+      },
+      "peak_rss_bytes": 10731520.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.151355791
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

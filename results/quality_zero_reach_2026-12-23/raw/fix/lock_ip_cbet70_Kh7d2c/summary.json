@@ -1,0 +1,28 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "lock_ip_cbet70_Kh7d2c": {
+      "name": "lock_ip_cbet70_Kh7d2c",
+      "group": "nodelock",
+      "op": "postflop_lock",
+      "exploitability": 0.39610909346313344,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 233.0,
+      "solve_s": 151.0343105,
+      "fingerprint": {
+        "/after/game_value/oop": 15.856544175771987,
+        "/after/game_value/ip": 39.1434559666426
+      },
+      "peak_rss_bytes": 1394769920.0,
+      "time_spread": null,
+      "solve_s_all": [
+        151.0343105
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

@@ -476,7 +476,7 @@ mod tests {
     use super::*;
 
     /// The population's first-in frequencies on the button, from the JSON replay, against a direct
-    /// count on VAULT's own `actions` table. Runs only where VAULT's database is (Kevin's Mac).
+    /// count on VAULT's own `actions` table. Runs only where VAULT's database is (the owner's Mac).
     #[test]
     fn vault_model_matches_a_direct_count() {
         let Some(db) = default_db().filter(|d| d.is_file()) else {
@@ -543,7 +543,7 @@ mod tests {
 
     /// Raise corrections: the population's big blind facing one raise, split by the raiser's
     /// position, against a direct count on VAULT's `actions` table (the last raise before the
-    /// BB's first action; U7-U9 are EP). Runs only where VAULT's database is (Kevin's Mac).
+    /// BB's first action; U7-U9 are EP). Runs only where VAULT's database is (the owner's Mac).
     #[test]
     fn correction_counts_match_a_direct_sql_count() {
         let Some(db) = default_db().filter(|d| d.is_file()) else {

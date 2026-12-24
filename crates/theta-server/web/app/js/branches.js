@@ -26,7 +26,7 @@ export async function solveBranch(ctx) {
   const threads = num(settings.get('threads') || 0, { min: 0, step: 1, label: 'Threads' });
   return workDialog({
     title: 'Solve selected branch', width: 620,
-    body: [h('p', { class: 'small muted' }, `${ctx.seats[d.node.player] || ''} to act at ${lineText(ctx)} · ${STREET_NAMES[d.street]}${d.node.visits != null ? ` · reached by ${fmt.num(d.node.visits, 0)} samples` : ''}`),
+    body: [h('p', { class: 'small muted' }, `${ctx.seats[d.node.player] || ''} to act at ${lineText(ctx)}, ${STREET_NAMES[d.street]}${d.node.visits != null ? `, reached by ${fmt.num(d.node.visits, 0)} samples` : ''}`),
       problem ? h('p', { class: 'small warn' }, problem) : h('p', { class: 'small muted' }, 'Only deals that reach this decision are sampled, every player holding the range that gets there, and the tree is updated from here down. The hand\'s EVs stay those of the last run over the whole tree.'),
       h('div', { class: 'grid2' }, field('Samples below the decision (millions)', samples), field('Before sampling, from here down', reset)),
       h('div', { class: 'grid2' }, field('Sampling', sampling), field('Threads', threads, '0 uses every core'))],
@@ -114,7 +114,7 @@ export async function addBranch(ctx) {
   const after = num(0, { min: 0, step: 'any', label: 'Samples afterwards (millions)' });
   return workDialog({
     title: 'Add or replace action', width: 760,
-    body: [h('p', { class: 'small muted' }, `${ctx.seats[me] || ''} to act at ${lineText(ctx)} · ${STREET_NAMES[d.street]}. Actions now: ${existing.map((e) => e.label).join(', ')}.`),
+    body: [h('p', { class: 'small muted' }, `${ctx.seats[me] || ''} to act at ${lineText(ctx)}, ${STREET_NAMES[d.street]}. Actions now: ${existing.map((e) => e.label).join(', ')}.`),
       h('div', { class: 'grid3' }, field('Action type', type), field('Sizing', sizing, 'Fills the chips'), field('Chips (total on this street)', chips, 'A raise is moved into the legal range')),
       inBb, note,
       field('Branch setup', rules, 'The decision itself starts learning anew (its locks are dropped), the new nodes are empty, the rest of the tree keeps what it learned. An action that ends the hand cannot be added.'), fCustom,

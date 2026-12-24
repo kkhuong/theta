@@ -1,0 +1,60 @@
+== base round 1 load  37.00 55.66 56.33
+| fold (one left) | 902 | 41.16 | 11.21 | 3.67x | 1.155e-14 | 4.160e-17 |
+| showdown, all in | 1227 | 66.34 | 35.48 | 1.87x | 2.309e-13 | 2.767e-17 |
+| showdown, opponent folded | 2700 | 66.17 | 23.81 | 2.78x | 1.243e-13 | 8.678e-17 |
+| showdown, traverser folded | 1171 | 39.43 | 11.51 | 3.43x | 2.665e-15 | 4.811e-17 |
+| all | 6000 | 0.343 s | 0.131 s | 2.61x | | |
+== new round 1 load  35.92 54.50 55.91
+| fold (one left) | 902 | 42.75 | 12.28 | 3.48x | 1.155e-14 | 4.160e-17 |
+| showdown, all in | 1227 | 72.85 | 38.72 | 1.88x | 2.309e-13 | 2.767e-17 |
+| showdown, opponent folded | 2700 | 74.56 | 26.53 | 2.81x | 1.243e-13 | 8.678e-17 |
+| showdown, traverser folded | 1171 | 44.90 | 13.19 | 3.40x | 2.665e-15 | 4.811e-17 |
+| all | 6000 | 0.382 s | 0.146 s | 2.62x | | |
+== new2 round 1 load  32.40 51.92 54.93
+| fold (one left) | 902 | 47.21 | 14.45 | 3.27x | 1.155e-14 | 4.160e-17 |
+| showdown, all in | 1227 | 82.96 | 39.94 | 2.08x | 2.309e-13 | 2.767e-17 |
+| showdown, opponent folded | 2700 | 83.13 | 29.91 | 2.78x | 1.243e-13 | 8.678e-17 |
+| showdown, traverser folded | 1171 | 50.98 | 14.11 | 3.61x | 2.665e-15 | 4.811e-17 |
+| all | 6000 | 0.429 s | 0.159 s | 2.69x | | |
+== new3 round 1 load  28.81 49.51 53.97
+| fold (one left) | 902 | 56.39 | 15.15 | 3.72x | 1.155e-14 | 4.160e-17 |
+| showdown, all in | 1227 | 92.09 | 44.52 | 2.07x | 2.309e-13 | 2.767e-17 |
+| showdown, opponent folded | 2700 | 96.81 | 33.22 | 2.91x | 1.243e-13 | 8.678e-17 |
+| showdown, traverser folded | 1171 | 57.92 | 16.54 | 3.50x | 2.665e-15 | 4.811e-17 |
+| all | 6000 | 0.493 s | 0.177 s | 2.78x | | |
+== new5 round 1 load  29.12 48.59 53.56
+| fold (one left) | 902 | 48.84 | 11.07 | 4.41x | 1.155e-14 | 4.160e-17 |
+| showdown, all in | 1227 | 71.86 | 33.46 | 2.15x | 2.309e-13 | 2.767e-17 |
+| showdown, opponent folded | 2700 | 80.87 | 25.38 | 3.19x | 1.243e-13 | 8.678e-17 |
+| showdown, traverser folded | 1171 | 44.66 | 11.12 | 4.02x | 2.665e-15 | 4.811e-17 |
+| all | 6000 | 0.403 s | 0.133 s | 3.04x | | |
+== base round 2 load  35.69 48.12 53.21
+| fold (one left) | 902 | 37.47 | 11.14 | 3.36x | 1.155e-14 | 4.160e-17 |
+| showdown, all in | 1227 | 61.19 | 33.52 | 1.83x | 2.309e-13 | 2.767e-17 |
+| showdown, opponent folded | 2700 | 62.83 | 22.30 | 2.82x | 1.243e-13 | 8.678e-17 |
+| showdown, traverser folded | 1171 | 38.50 | 11.69 | 3.29x | 2.665e-15 | 4.811e-17 |
+| all | 6000 | 0.324 s | 0.125 s | 2.59x | | |
+== new round 2 load  53.18 51.28 54.20
+| fold (one left) | 902 | 92.01 | 14.04 | 6.55x | 1.155e-14 | 4.160e-17 |
+| showdown, all in | 1227 | 150.19 | 37.73 | 3.98x | 2.309e-13 | 2.767e-17 |
+| showdown, opponent folded | 2700 | 119.39 | 25.84 | 4.62x | 1.243e-13 | 8.678e-17 |
+| showdown, traverser folded | 1171 | 93.60 | 12.80 | 7.31x | 2.665e-15 | 4.811e-17 |
+| all | 6000 | 0.699 s | 0.144 s | 4.87x | | |
+== new2 round 2 load  56.87 52.31 54.49
+| fold (one left) | 902 | 44.02 | 12.26 | 3.59x | 1.155e-14 | 4.160e-17 |
+| showdown, all in | 1227 | 66.71 | 33.26 | 2.01x | 2.309e-13 | 2.767e-17 |
+| showdown, opponent folded | 2700 | 69.84 | 24.66 | 2.83x | 1.243e-13 | 8.678e-17 |
+| showdown, traverser folded | 1171 | 48.48 | 12.46 | 3.89x | 2.665e-15 | 4.811e-17 |
+| all | 6000 | 0.367 s | 0.133 s | 2.76x | | |
+== new3 round 2 load  55.98 52.58 54.53
+| fold (one left) | 902 | 48.72 | 13.25 | 3.68x | 1.155e-14 | 4.160e-17 |
+| showdown, all in | 1227 | 83.18 | 37.31 | 2.23x | 2.309e-13 | 2.767e-17 |
+| showdown, opponent folded | 2700 | 85.33 | 32.16 | 2.65x | 1.243e-13 | 8.678e-17 |
+| showdown, traverser folded | 1171 | 47.42 | 27.89 | 1.70x | 2.665e-15 | 4.811e-17 |
+| all | 6000 | 0.432 s | 0.177 s | 2.44x | | |
+== new5 round 2 load  50.34 51.57 54.12
+| fold (one left) | 902 | 55.86 | 12.64 | 4.42x | 1.155e-14 | 4.160e-17 |
+| showdown, all in | 1227 | 84.45 | 38.19 | 2.21x | 2.309e-13 | 2.767e-17 |
+| showdown, opponent folded | 2700 | 90.11 | 28.69 | 3.14x | 1.243e-13 | 8.678e-17 |
+| showdown, traverser folded | 1171 | 53.97 | 12.78 | 4.22x | 2.665e-15 | 4.811e-17 |
+| all | 6000 | 0.461 s | 0.151 s | 3.06x | | |

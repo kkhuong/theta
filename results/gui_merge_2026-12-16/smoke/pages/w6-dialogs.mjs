@@ -113,7 +113,7 @@ export default async function (t) {
     check('then closes', !d.open);
   }
 
-  // An option-only dialog (Import's Quick analyze): edited, a click outside closes it without the question (Kevin,
+  // An option-only dialog (Import's Quick analyze): edited, a click outside closes it without the question (the owner,
   // 2026-12-17: only the range editor and forms whose fields are the work ask).
   await go('#/import');
   input(await until(() => $('textarea[aria-label="Pasted hand histories"]'), 5000), fs.readFileSync(`${ROOT}/crates/theta-api/tests/data/my_hands.txt`, 'utf8'));

@@ -33,6 +33,9 @@ pub(super) mod variants;
 /// The walks of Restricted Nash Response (`Game::set_trust`).
 #[path = "rnr_walk.rs"]
 pub(super) mod rnr_walk;
+/// The exact best response written into a player's strategy (`Game::install_best_response`).
+#[path = "br_install.rs"]
+pub(super) mod br_install;
 /// The batched walk of `Game::why` (one walk for many opponent pieces).
 #[path = "why_walk.rs"]
 pub(super) mod why_walk;
@@ -216,6 +219,52 @@ impl<'a> Pay<'a> {
     }
 }
 
+/// No hand has reach (reach is never negative, so the max is a branch-free test).
+#[inline]
+pub(super) fn no_reach(reach: &[f32]) -> bool {
+    reach.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0
+}
+
+/// `walk` at a node that is not `trav`'s decision and that the opponent does not reach (`reach_o` all 0; the
+/// values, already written as 0 by the caller, stay 0). Returns whether the node is done; false sends a chance node
+/// on through `walk`'s own deal (each card's subtree walked the same way).
+///
+/// Vanilla CFR, and DCFR on top of it, update every decision of the traverser on every iteration: the regrets are
+/// discounted and the strategy sums get the traverser's own reach times its current strategy, whatever the
+/// opponent's reach. Skipping the subtree (as `walk` did until 2026-12-23) left the strategy sums of the
+/// traverser's decisions below an opponent action the opponent had stopped taking at 0 (their average strategy
+/// uniform: folding half of a hand's range to a 45-chip all-in into a 1925-chip pot) or stale; the other player's
+/// best response steered there, and the solve stalled at several % of the pot
+/// (results/b200_stall_2026-12-23: 3bp100_co_btn_t84r with IP's flop bets b80 and b200, IP's best-response gain flat
+/// at 23 chips from iteration 100 to 400; with the full menu, 17 chips from 50 to 1500).
+///
+/// Without our own reach either, nothing below changes what any reader sees (the regret discounts leave the regret
+/// match as it is and the strategy-sum discount scales each row), so the subtree is still skipped.
+fn zero_opponent(g: &Tables, node: &mut Node, trav: usize, reach_t: &[f32], reach_o: &[f32], d: Discount, pay: Pay<'_>) -> bool {
+    if no_reach(reach_t) {
+        return true;
+    }
+    match node {
+        Node::Fold { .. } | Node::Showdown { .. } => true,
+        Node::Chance(_) => false,
+        Node::Action(a) => {
+            // The opponent's decision: its reach after every action is still 0 (its strategy times 0), so its
+            // regret match is not needed; only our decisions below learn.
+            let nt = g.hands[trav].len();
+            let one = |child: &mut Node| {
+                let mut row = Buf::new(nt);
+                walk(g, child, trav, reach_t, reach_o, d, pay, &mut row);
+            };
+            if a.board.len() < crate::kernel::split_below() && a.children.len() > 1 {
+                a.children.par_iter_mut().for_each(one);
+            } else {
+                a.children.iter_mut().for_each(one);
+            }
+            true
+        }
+    }
+}
+
 /// Values of `trav` at `node` into `out` (one entry per `trav` hand), updating `trav`'s regrets
 /// and strategy sums on the way.
 pub(super) fn walk(
@@ -228,12 +277,15 @@ pub(super) fn walk(
     pay: Pay<'_>,
     out: &mut [f32],
 ) {
-    // Anything but our own decision is worth 0 without opponent reach (our decisions still
-    // discount their regrets). Reach is never negative, so the max is a branch-free test.
+    // Anything but our own decision is worth 0 without opponent reach. Our decisions below it still
+    // learn: DCFR discounts their regrets and adds our own reach to their strategy sums whatever the
+    // opponent's reach (`zero_opponent`). Reach is never negative, so the max is a branch-free test.
     let pruned = !matches!(node, Node::Action(a) if a.player == trav);
-    if pruned && reach_o.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+    if pruned && no_reach(reach_o) {
         out.fill(0.0);
-        return;
+        if zero_opponent(g, node, trav, reach_t, reach_o, d, pay) {
+            return;
+        }
     }
     match node {
         Node::Fold {
@@ -266,7 +318,7 @@ pub(super) fn walk(
                     return;
                 }
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                if child.first_player() != Some(trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+                if child.first_player() != Some(trav) && no_reach(&ro) && no_reach(&rt) {
                     row.fill(0.0);
                 } else {
                     child.with(|child| walk(g, child, trav, &rt, &ro, d, pay.deal(c), row));
@@ -561,7 +613,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
                     out.copy_from_slice(&cfv[..nt]);
                     for row in cfv[nt..].chunks_exact(nt) {
                         for (o, &c) in out.iter_mut().zip(row) {
-                            *o = o.max(c);
+                            *o = theta_runtime::gains::max32(*o, c);
                         }
                     }
                     // A best response cannot deviate where the strategy is locked.
@@ -635,9 +687,13 @@ pub(super) fn average_of(a: &crate::tree::ActionNode, n: usize, out: &mut [f32])
             let mut ss = Buf::new(out.len());
             pk.load_strat(&mut ss);
             average_into(&ss, n, out);
+            a.play_locked(out);
         }
         // Low-memory mode (`KernelOptions::last_iterate`): no sums, the current strategy.
-        None if a.strat_sum.is_empty() && !a.regrets.is_empty() => regret_match_into(&a.regrets, n, out),
+        None if a.strat_sum.is_empty() && !a.regrets.is_empty() => {
+            regret_match_into(&a.regrets, n, out);
+            a.play_locked(out);
+        }
         None => average_into(&a.strat_sum, n, out),
     }
 }
@@ -661,7 +717,7 @@ pub(super) fn average_into(strat_sum: &[f32], n: usize, out: &mut [f32]) {
 
 pub(super) use crate::tree::{swap_suits, SUIT_PAIRS};
 
-/// `Tables::suit_perm` of one player.
+/// `Tables::suit_perm` of one player: one entry per `SUIT_PAIRS`, then the identity (`tree::IDENTITY_PAIR`).
 pub(super) fn suit_perms(hands: &[(Card, Card)], weights: &[f32]) -> Vec<Option<Vec<u32>>> {
     let mut lookup = vec![u32::MAX; crate::cards::NUM_COMBOS];
     for (i, &(a, b)) in hands.iter().enumerate() {
@@ -680,6 +736,7 @@ pub(super) fn suit_perms(hands: &[(Card, Card)], weights: &[f32]) -> Vec<Option<
             }
             Some(perm)
         })
+        .chain(std::iter::once(Some((0..hands.len() as u32).collect())))
         .collect()
 }
 
@@ -752,9 +809,9 @@ struct Frame {
 }
 
 impl Frame {
-    /// This frame followed by the swap of `SUIT_PAIRS[pair]`.
+    /// This frame followed by the swap of `SUIT_PAIRS[pair]` (none for `tree::IDENTITY_PAIR`).
     fn then_swap(g: &Tables, prev: Option<&Frame>, pair: u8) -> Frame {
-        let sp = SUIT_PAIRS[pair as usize];
+        let sp = crate::tree::pair_suits(pair);
         let mut cards = [0u8; 52];
         for c in 0..52u8 {
             let x = prev.map_or(c, |f| f.cards[c as usize]);
@@ -796,7 +853,8 @@ pub(super) fn expand(g: &Tables, src: &mut Node, dst: &mut Node) {
                 }
                 _ => d.packed = s.packed.take(),
             }
-            d.set_strategy_lock(s.take_strategy_lock());
+            d.locked = s.locked;
+            d.extra = s.extra.take();
             s.children.par_iter_mut().zip(d.children.par_iter_mut()).for_each(|(sc, dc)| expand(g, sc, dc));
         }
         (Node::Chance(s), Node::Chance(d)) => {
@@ -853,10 +911,12 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
                 } else {
                     rows(&ps.regrets, &mut pd.regrets, perm, n);
                 }
-                rows(&ps.strat, &mut pd.strat, perm, n);
+                permute_packed_sums(ps, pd, perm, n);
                 pd.regret_scale = ps.regret_scale;
                 pd.strat_scale = ps.strat_scale;
             }
+            d.locked = s.locked;
+            d.extra = s.extra.as_deref().map(|e| Box::new(super::symmetry::in_frame(e, perm)));
             for (sc, dc) in s.children.iter().zip(d.children.iter_mut()) {
                 copy_framed(g, sc, dc, f);
             }
@@ -876,6 +936,23 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
         }
         _ => {}
     }
+}
+
+/// A packed body's strategy sums into `pd` with the hands permuted (`perm`, rows of `n`). An 8-bit body's sums
+/// (`Packed::has_sums8`, storage compact_avg) end in two words of scale, copied as they are; a body without them (a
+/// full tree built for `expand`) gets the rows first, so the copy is not dropped and the copied nodes read their
+/// average, not their last iterate.
+fn permute_packed_sums(ps: &crate::tree::Packed, pd: &mut crate::tree::Packed, perm: &[u32], n: usize) {
+    if pd.strat.len() != ps.strat.len() {
+        pd.strat = crate::arena::Row::zeros(ps.strat.len());
+    }
+    let body = ps.entries().min(ps.strat.len());
+    for (frow, trow) in ps.strat[..body].chunks_exact(n).zip(pd.strat[..body].chunks_exact_mut(n)) {
+        for (t, &q) in trow.iter_mut().zip(perm) {
+            *t = frow[q as usize];
+        }
+    }
+    pd.strat[body..].copy_from_slice(&ps.strat[body..]);
 }
 
 /// `Game::sync_isomorphic`.
@@ -937,11 +1014,7 @@ fn copy_swapped(g: &Tables, src: &Node, dst: &mut Node, pair: usize) {
                         }
                     }
                 }
-                for (frow, trow) in ps.strat.chunks_exact(n).zip(pd.strat.chunks_exact_mut(n)) {
-                    for (t, &q) in trow.iter_mut().zip(perm) {
-                        *t = frow[q as usize];
-                    }
-                }
+                permute_packed_sums(ps, pd, perm, n);
                 pd.regret_scale = ps.regret_scale;
                 pd.strat_scale = ps.strat_scale;
             }
@@ -1224,6 +1297,41 @@ mod tests {
             Node::Action(a) => a.children.iter().find_map(first_showdown),
             Node::Chance(c) => c.children().iter().find_map(first_showdown),
             Node::Fold { .. } => None,
+        }
+    }
+
+    /// A NaN payoff on one line shows in the heads-up exploitability, f32 and 16-bit, at the start and midway. The
+    /// best response's plain `f32::max` skipped the broken action, so the exploitability read too low (or negative)
+    /// and a stop rule `exploitability <= target` was met.
+    #[test]
+    fn a_nan_payoff_reaches_the_exploitability() {
+        fn break_first_fold(n: &mut Node) -> bool {
+            match n {
+                Node::Fold { pot, .. } => {
+                    *pot = f64::NAN;
+                    true
+                }
+                Node::Action(a) => a.children.iter_mut().any(break_first_fold),
+                Node::Chance(c) => c.children_mut().iter_mut().any(break_first_fold),
+                Node::Showdown { .. } => false,
+            }
+        }
+        for compressed in [false, true] {
+            for before in [0, 10] {
+                let mut g = turn_game();
+                g.set_compression(compressed);
+                for _ in 0..before {
+                    g.iterate();
+                }
+                assert!(g.exploitability_fast().0.is_finite());
+                assert!(break_first_fold(&mut g.root));
+                assert!(g.exploitability_fast().0.is_nan(), "16-bit {compressed}, after {before}: {}", g.exploitability_fast().0);
+                for _ in 0..10 {
+                    g.iterate();
+                }
+                assert!(!matches!(g.exploitability_fast().0.partial_cmp(&1e9), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)), "16-bit {compressed}, after {before}: a target is met");
+                assert!(!matches!(g.exploitability().0.partial_cmp(&1e9), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)), "16-bit {compressed}, after {before}: a target is met (reference walk)");
+            }
         }
     }
 
@@ -1733,6 +1841,89 @@ mod tests {
         let after = g.exploitability_fast().0;
         assert!((after - e).abs() < 1e-3 * g.cfg.pot, "{e} -> {after}");
         println!("compact isomorphic {e} at {ig} iterations, expanded {after}; full tree {ifull} iterations (pot {})", g.cfg.pot);
+    }
+
+    /// Storage compact_avg on a suit-isomorphic tree: expanding it copies the mirrored river cards' 8-bit sums with
+    /// their scale (two words after the sums). They were dropped: the full tree built for the copy has no sums rows,
+    /// so the mirrored rivers read their last iterate (exploitability 0.49 -> 2.31 % of the pot here).
+    #[test]
+    fn compact_sums_survive_isomorphic_expansion() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let iso = Some(crate::solver::BuildOptions { compressed: false, isomorphic: true });
+        let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || iso_game("Kh 7h 2h 5d", iso));
+        g.enable_compact_sums().unwrap();
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+        assert!(g.is_isomorphic() && g.has_compact_sums());
+        for _ in 0..150 {
+            g.iterate();
+        }
+        let (e, ev) = (g.exploitability_fast().0, g.ev_fast());
+        g.expand_isomorphic();
+        let (e2, ev2) = (g.exploitability_fast().0, g.ev_fast());
+        let pot = g.cfg.pot;
+        assert!((e - e2).abs() < 1e-3 * pot && (0..2).all(|p| (ev[p] - ev2[p]).abs() < 1e-3 * pot), "{e} {ev:?} -> {e2} {ev2:?}");
+    }
+
+    /// Storage compact_avg saved and installed into a new compact_avg game: the 8-bit rows' sums are saved (they were
+    /// replaced by the regrets, and the loaded river sums stayed 0: exploitability 0.065 -> 46 % of the pot here).
+    #[test]
+    fn compact_sums_save_and_load() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mk = || {
+            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || iso_game("Kh 7d 2c 5s", None));
+            g.enable_compact_sums().unwrap();
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+            g
+        };
+        let mut g = mk();
+        for _ in 0..150 {
+            g.iterate();
+        }
+        let (e, ev) = (g.exploitability_fast().0, g.ev_fast());
+        let mut buf = vec![];
+        crate::save::save(&g, "{}", std::io::Cursor::new(&mut buf), Default::default()).unwrap();
+        let mut h = mk();
+        crate::save::install(&mut h, &mut std::io::Cursor::new(&buf)).unwrap();
+        let (e2, ev2) = (h.exploitability_fast().0, h.ev_fast());
+        let pot = g.cfg.pot;
+        // The sums are encoded again on install (to one step of 65535 of each row's largest).
+        assert!((e - e2).abs() < 1e-4 * pot && (0..2).all(|p| (ev[p] - ev2[p]).abs() < 1e-4 * pot), "{e} {ev:?} -> {e2} {ev2:?}");
+    }
+
+    /// Storage compact_avg, then a lock mid-solve (the averages start again): `restart_averaging` sized an 8-bit row's
+    /// sums by `strat.len()`, which holds two scale words more (`has_sums8`), so a two-action river row got a row of
+    /// the wrong length (a debug assertion in `store_strat`; release builds encoded the wrong number of entries).
+    #[test]
+    fn compact_sums_restart_averaging() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || iso_game("Kh 7d 2c 5s", None));
+        g.enable_compact_sums().unwrap();
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
+        for _ in 0..30 {
+            g.iterate();
+        }
+        let (player, st) = g.strategy_at("r:0").unwrap();
+        g.lock_strategy("r:0", &st, None).unwrap();
+        assert_eq!(player, 0);
+        g.restart_averaging(10);
+        fn sums_zero(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => {
+                    a.packed.as_deref().is_none_or(|p| {
+                        let mut v = vec![1.0f32; p.entries()];
+                        p.load_strat(&mut v);
+                        !p.has_sums8() || v.iter().all(|&x| x == 0.0)
+                    }) && a.children.iter().all(sums_zero)
+                }
+                Node::Chance(c) => c.children().iter().all(sums_zero),
+                _ => true,
+            }
+        }
+        assert!(sums_zero(&g.root));
+        for _ in 0..30 {
+            g.iterate();
+        }
+        assert!(g.exploitability_fast().0.is_finite());
     }
 
     #[test]

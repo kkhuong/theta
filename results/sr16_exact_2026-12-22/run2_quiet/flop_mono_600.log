@@ -1,0 +1,4 @@
+flop_mono f32: 18.59 s iterating (30.98 ms per iteration)
+flop_mono i16_nearest: 19.69 s iterating (32.82 ms per iteration)
+flop_mono i16_default: 25.02 s iterating (41.69 ms per iteration)
+flop_mono i16_exact: 27.12 s iterating (45.19 ms per iteration)

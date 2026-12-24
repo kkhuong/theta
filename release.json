@@ -1,7 +1,9 @@
 {
-  "versionUrl": "https://raw.githubusercontent.com/kkhuong/software-version/main/theta-version.txt",
+  "versionUrl": "https://raw.githubusercontent.com/kkhuong/software-version/main/theta-version-signed.txt",
   "versionRepo": "git@github.com:kkhuong/software-version.git",
-  "versionKey": "5f5fdd2dae10cc96fbacce601f2d13d5efb331b4b432b1a3112cb4bec740a6d0",
+  "legacyVersionFile": "theta-version.txt",
+  "legacyVersionKey": "5f5fdd2dae10cc96fbacce601f2d13d5efb331b4b432b1a3112cb4bec740a6d0",
+  "legacyUntil": "2027-03-31",
   "mirrorRemote": "mirror-theta",
   "mirrorUrl": "https://github.com/kkhuong/theta.git"
 }

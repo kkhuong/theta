@@ -73,15 +73,27 @@ pub fn tournament_features(pot: f64, behind: [f64; 2], value: impl Fn(usize, f64
     })
 }
 
+/// The ICM values of the two players in a pot, for the features (which only read differences of one player's values): up
+/// to 10 players left the subset recursion's, above it DE-ICM's, counted from the prize next to a player's equity where
+/// the pot hardly moves it (`mtt_de::pot_worth`). Without prizes every value is 0; stacks or prizes that cannot be valued (not
+/// a number) give NaN.
+fn icm_values<'a>(pot: f64, behind: [f64; 2], others: &'a [f64], payouts: &'a [f64]) -> impl Fn(usize, [f64; 2]) -> f64 + 'a {
+    use theta_payout::mtt_de::{equities_less, pot_worth, SUBSETS_UP_TO};
+    let base = if 2 + others.len() <= SUBSETS_UP_TO { [0.0; 2] } else { pot_worth(payouts, behind, pot, others).map_or([0.0; 2], |w| w.map(|w| w.base)) };
+    move |p, stacks| {
+        if payouts.is_empty() {
+            return 0.0;
+        }
+        equities_less(payouts, &[stacks.to_vec()], others, base[p]).map_or(f64::NAN, |e| e[0][p])
+    }
+}
+
 /// [`tournament_features`] of an ICM table: `behind` the two players' stacks, `others` everyone
-/// else's, `payouts` the prizes (the ICM net's training spots carry these).
+/// else's still in the tournament (any number), `payouts` the prizes (the ICM net's training spots carry these).
 pub fn tournament_features_icm(pot: f64, behind: [f64; 2], others: &[f64], payouts: &[f64]) -> [[f64; 4]; 2] {
     let total = behind[0] + behind[1] + pot;
-    tournament_features(pot, behind, |p, s| {
-        let mut stacks = vec![s.max(0.0), (total - s).max(0.0)];
-        stacks.extend_from_slice(others);
-        crate::equity::icm_with_busted(&stacks, payouts)[p]
-    })
+    let value = icm_values(pot, behind, others, payouts);
+    tournament_features(pot, behind, |p, s| value(p, [s.max(0.0), (total - s).max(0.0)]))
 }
 
 /// How tournament payouts bend a heads-up flop's risks, per player (out of position first):
@@ -92,12 +104,12 @@ pub fn tournament_features_icm(pot: f64, behind: [f64; 2], others: &[f64], payou
 /// big blinds, `payouts` in prize units.
 pub fn icm_features(pot: f64, behind: [f64; 2], others: &[f64], payouts: &[f64]) -> [f64; 2] {
     let eff = behind[0].min(behind[1]);
+    let icm = icm_values(pot, behind, others, payouts);
     let value = |p: usize, winner: usize, extra: f64| {
-        let mut stacks = vec![behind[0], behind[1]];
+        let mut stacks = behind;
         stacks[winner] += pot + extra;
         stacks[1 - winner] -= extra;
-        stacks.extend_from_slice(others);
-        crate::equity::icm_with_busted(&stacks, payouts)[p]
+        icm(p, stacks)
     };
     [0, 1].map(|p| {
         let gain = value(p, p, eff) - value(p, p, 0.0);
@@ -503,14 +515,21 @@ impl LeafNet {
 }
 
 /// The nets this process values flops with, by their contents (each net's weights and scales hashed): a part of every
-/// cache key whose answer a net made. The nets can change without the program changing (`THETA_LEAFNET`, `_ICM`, `_TOUR`).
+/// cache key whose answer a net made. The nets can change without the program changing (`THETA_LEAFNET`, `_ICM`, `_TOUR`,
+/// `THETA_LEAFNET3`; the three-player net also reads the chip net, for its heads-up prior).
 pub fn identity() -> String {
     let name = |net: Result<Option<&LeafNet>, String>| match net {
         Ok(Some(n)) => n.fingerprint(),
         Ok(None) => "none".into(),
         Err(e) => e,
     };
-    format!("{}|{}|{}", name(shipped().map(Some)), name(shipped_icm().map(Some)), name(shipped_tour()))
+    format!(
+        "{}|{}|{}|{}",
+        name(shipped().map(Some)),
+        name(shipped_icm().map(Some)),
+        name(shipped_tour()),
+        name(super::leafnet3::shipped3().map(Some))
+    )
 }
 
 /// The leaf net theta ships (`data/leafnet.tdat`), or the file named by `THETA_LEAFNET`.
@@ -583,7 +602,8 @@ const SHIPPED_TOUR: Option<&[u8]> = Some(include_bytes!("../../data/leafnet_tour
 ///   again) are kept once;
 /// - a position is held out when any of its spots is (spot number `n % 10 == 9`), so a position
 ///   is never on both sides;
-/// - `keep_training` (the learning curve's subsampling) only ever drops training spots.
+/// - `keep_training` (the learning curve's subsampling) only ever drops training spots;
+/// - a subgame sample (`source: sub`, with its parent's `n` and `parent`) is in its parent's position.
 ///
 /// The counts are printed by the trainer and stored in the net's meta (`split`).
 pub struct Split {
@@ -659,29 +679,46 @@ pub fn position_key(line: &serde_json::Value) -> Vec<i64> {
 /// number `n` is used (always true outside a learning curve).
 pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -> Split {
     use std::collections::{HashMap, HashSet};
+    // Subgame samples (`source: sub`, results/leafnet_fast_2026-12-21) belong to their parent's family: they take the
+    // parent's position key (its ranges), so a parent and its children are always on the same side.
+    let is_sub = |l: &serde_json::Value| l["source"].as_str() == Some("sub");
+    let parent_key: HashMap<u64, Vec<i64>> =
+        lines.iter().filter(|l| !is_sub(l)).filter_map(|l| Some((l["n"].as_u64()?, position_key(l)))).collect();
+    let key_of = |l: &serde_json::Value| -> Vec<i64> {
+        if is_sub(l) {
+            if let Some(k) = l["parent"].as_u64().and_then(|n| parent_key.get(&n)) {
+                return k.clone();
+            }
+        }
+        position_key(l)
+    };
+    let keys: Vec<Vec<i64>> = lines.iter().map(key_of).collect();
     let mut seen: HashSet<(Vec<i64>, i64, String)> = HashSet::new();
     let mut unique = Vec::new();
     for (i, l) in lines.iter().enumerate() {
         let spr = (l["spr"].as_f64().unwrap_or(0.0) * 1e6).round() as i64;
         // A spot under tournament payouts (the ICM net's data) is another spot than the chip game
         // on the same ranges, SPR and flop.
-        let flop = match l.get("icm") {
+        let mut flop = match l.get("icm") {
             Some(icm) => format!("{}|{icm}", l["flop"].as_str().unwrap_or("")),
             None => l["flop"].as_str().unwrap_or("").to_string(),
         };
-        if seen.insert((position_key(l), spr, flop)) {
+        if is_sub(l) {
+            flop = format!("{flop}|sub|{}", l["path"].as_str().unwrap_or(""));
+        }
+        if seen.insert((keys[i].clone(), spr, flop)) {
             unique.push(i);
         }
     }
     let mut held: HashMap<Vec<i64>, bool> = HashMap::new();
     for &i in &unique {
         let h = lines[i]["n"].as_u64().unwrap_or(0) % 10 == 9;
-        *held.entry(position_key(&lines[i])).or_insert(false) |= h;
+        *held.entry(keys[i].clone()).or_insert(false) |= h;
     }
     let (mut spots, mut moved, mut sub) = (Vec::new(), 0, 0);
     for &i in &unique {
         let n = lines[i]["n"].as_u64().unwrap_or(0);
-        let h = held[&position_key(&lines[i])];
+        let h = held[&keys[i]];
         if h && n % 10 != 9 {
             moved += 1;
         }
@@ -741,6 +778,38 @@ mod tests {
         for p in 0..2 {
             assert!(bubble[p][1] > bubble[p][0], "losing costs more than winning adds: {bubble:?}");
             assert!(bubble[p].iter().all(|x| x.is_finite() && x.abs() <= 5.0));
+        }
+    }
+
+    /// The features of a whole field: a 180-player field is valued (until 2026-12-24 the subset recursion was asked for
+    /// 2^180 states and the process aborted), 11 to 14 players as the recursion does, and up to 10 the recursion's bits.
+    #[test]
+    fn features_of_a_field_of_any_size() {
+        let (pot, behind) = (6.0, [20.0, 32.0]);
+        for left in [2usize, 3, 6, 10, 11, 14, 180] {
+            let others: Vec<f64> = (0..left - 2).map(|k| 5.0 + (k * 37 % 60) as f64).collect();
+            let payouts: Vec<f64> = (0..(left * 3 / 20).max(2)).map(|k| 1.0 / (k + 3) as f64).collect();
+            let icm = super::icm_features(pot, behind, &others, &payouts);
+            let tour = super::tournament_features_icm(pot, behind, &others, &payouts);
+            assert!(icm.iter().chain(tour.iter().flatten()).all(|x| x.is_finite() && x.abs() < 5.0), "{left}: {icm:?} {tour:?}");
+            if left > 14 {
+                continue;
+            }
+            let subsets = |stacks: [f64; 2], p: usize| crate::equity::icm_with_busted(&[&stacks[..], &others[..]].concat(), &payouts)[p];
+            let old = super::tournament_features(pot, behind, |p, s| subsets([s.max(0.0), (behind[0] + behind[1] + pot - s).max(0.0)], p));
+            let value = |p: usize, winner: usize, extra: f64| {
+                let mut s = behind;
+                s[winner] += pot + extra;
+                s[1 - winner] -= extra;
+                subsets(s, p)
+            };
+            for p in 0..2 {
+                let ratio = (value(p, p, 20.0) - value(p, p, 0.0)) / (value(p, 1 - p, 0.0) - value(p, 1 - p, 20.0));
+                let want = libm::log(ratio).clamp(-5.0, 5.0);
+                let same = |x: f64, y: f64| if left <= 10 { x.to_bits() == y.to_bits() } else { (x - y).abs() < 1e-9 };
+                assert!(same(icm[p], want), "{left}: {} vs {want}", icm[p]);
+                assert!((0..4).all(|k| same(tour[p][k], old[p][k])), "{left}: {tour:?} vs {old:?}");
+            }
         }
     }
 
@@ -808,6 +877,31 @@ mod tests {
         let s = split(&lines, |_| false);
         assert_eq!(s.spots.iter().filter(|x| !x.1).count(), 0);
         assert_eq!(s.heldout_spots, 3);
+    }
+
+    /// Subgame samples go where their parent goes (its position, whatever their own ranges), and a child's
+    /// own number never moves a family: a held-out parent takes its children with it.
+    #[test]
+    fn split_keeps_subgame_families_together() {
+        let sub = |parent: u64, r: f64, path: &str| {
+            let mut l = line(parent, r, r, 1.0, "Kc9d5c");
+            l["source"] = "sub".into();
+            l["parent"] = parent.into();
+            l["path"] = path.into();
+            l
+        };
+        let lines = vec![
+            line(9, 0.5, 0.4, 3.0, "Kc9d5c"), // held out
+            sub(9, 0.11, "r:0:c:c:2h"),
+            sub(9, 0.12, "r:0:c:c:3h"),
+            line(3, 0.3, 0.3, 3.0, "Kc9d5c"), // training
+            sub(3, 0.13, "r:0:c:c:2h"),
+            sub(3, 0.13, "r:0:c:c:2h"), // exact repeat: dropped
+        ];
+        let s = split(&lines, |_| true);
+        assert_eq!(s.duplicates_dropped, 1);
+        assert_eq!(s.positions, 2);
+        assert_eq!(s.spots, vec![(0, true), (1, true), (2, true), (3, false), (4, false)]);
     }
 
     /// The shipped data (results/leafnet_2026-12-14): clean today, and the cost benchmark's spots,

@@ -32,7 +32,7 @@
 //   s.overlay(el, { street }) puts a page of its own under the strip in place of the grid and panels (the reports:
 //   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
-import { h, clear, toast } from './ui.js';
+import { h, clear, toast, kv } from './ui.js';
 import { CLASS_NAMES, bb, pct, cellView, cardText, heat, groupFolds } from './simsmodel.js';
 
 /** An EV in bb with two decimals and a real minus; a share 0..1 as a percent with one decimal. */
@@ -152,7 +152,7 @@ export function createSimScreen(adapter) {
     const sp = adapter.spot();
     const spotCard = h('div', { class: 'sm-card sm-spot' },
       h('span', { class: 'sm-spot-t' }, sp.title),
-      sp.sub ? h('span', { class: 'sm-sub' }, sp.sub) : null,
+      sp.sub ? h('span', { class: 'sm-sub' }, Array.isArray(sp.sub) ? kv(...sp.sub) : sp.sub) : null,
       sp.sub2 ? h('span', { class: 'sm-sub' }, sp.sub2) : null,
       h('span', { class: 'sm-spot-f' }, sp.tagEl || h('span', { class: 'sm-tag', title: sp.tagTip || '' }, sp.tag), sp.stop ? h('span', { class: `sm-tag sm-tag-s sm-stop sm-stop-${sp.stop.kind}`, title: sp.stop.tip }, sp.stop.label) : null, h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Edit the spot and solve again', onclick: () => adapter.edit() }, 'Change')));
     const out = [backCard, spotCard];
@@ -219,7 +219,7 @@ export function createSimScreen(adapter) {
       return h('span', { class: 'sm-pv-cell' }, v.parts.map((p) => h('span', { style: { flex: `0 0 ${p.flex}%`, background: p.color } })));
     });
     clear(previewEl,
-      h('div', { class: 'sm-pv-h' }, h('b', null, `${n.actor} · ${n.street}`), h('span', null, bb(n.behind?.[n.actorKey]))),
+      h('div', { class: 'sm-pv-h' }, h('b', null, `${n.actor}, ${n.street}`), h('span', null, bb(n.behind?.[n.actorKey]))),
       h('div', { class: 'sm-mix sm-mix-s' }, acts.filter((a) => a.freq > 0).map((a) => h('span', { style: { flex: `0 0 ${a.freq * 100}%`, background: a.color } }))),
       h('div', { class: 'sm-pv-grid' }, cells),
       h('div', { class: 'sm-legend' }, acts.filter((a) => a.freq > 0).map((a) => h('span', null, h('span', { class: 'sm-sw', style: { background: a.color } }), `${a.label} `, h('b', null, pct(a.freq))))));
@@ -248,7 +248,7 @@ export function createSimScreen(adapter) {
     clear(headEl,
       h('div', { class: 'sm-head-l' },
         h('div', { class: 'sm-head-r1' }, h('span', null, 'Pot ', h('b', { class: 'sm-big' }, bb(n.pot))), n.spr != null ? h('span', { title: `${n.street === 'flop' ? 'Flop' : n.street === 'turn' ? 'Turn' : 'River'} SPR: effective stack ÷ the pot when the street started` }, 'SPR ', h('b', null, (Math.round(n.spr * 10) / 10).toString())) : null),
-        h('span', { class: 'sm-stacks', title: 'Chips behind each player still in' }, n.stacks.map(([p, s]) => `${p} ${bb(s)}`).join(' · '))),
+        h('span', { class: 'sm-stacks', title: 'Chips behind each player still in' }, kv(n.stacks.map(([p, s]) => [p, bb(s)])))),
       h('div', { class: 'sm-head-m' },
         h('div', { class: 'sm-mix', role: 'img', 'aria-label': `${n.actor}'s action mix` }, acts.filter((a) => a.freq > 0).map((a) => h('span', { style: { flex: `0 0 ${a.freq * 100}%`, background: a.color } }))),
         h('div', { class: 'sm-legend' }, acts.map((a) => h('span', { title: `${a.label} at ${pct(a.freq)} frequency` }, h('span', { class: 'sm-sw', style: { background: a.color } }), `${a.label} `, h('b', null, `(${pct(a.freq)})`))))));
@@ -470,7 +470,7 @@ export function handPanel(c, { evLabel = 'EV' } = {}) {
       h('div', null, h('span', null, 'EQ'), h('b', null, pc1(cell.equity))),
       eqrOk ? h('div', { title: 'EV ÷ (EQ × pot)' }, h('span', null, 'EQR'), h('b', null, pc1(cell.eqr))) : null),
     combos.length ? h('section', { class: 'sm-combos', 'aria-label': 'Each combo' },
-      h('div', { class: 'sm-ph' }, h('h3', null, 'Each combo'), h('span', { class: 'sm-psub' }, 'Frequency · EV')),
+      h('div', { class: 'sm-ph' }, h('h3', null, 'Each combo'), h('span', { class: 'sm-psub' }, 'Frequency, EV')),
       h('div', { class: 'sm-ctab', style: { '--n': String(acts.length) } },
         h('span'), acts.map((a) => h('span', { class: 'sm-ct-h' }, h('i', { class: 'sm-dot', style: { background: a.color } }), a.short || a.label)),
         combos.map((x) => {

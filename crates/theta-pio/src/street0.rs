@@ -1215,8 +1215,9 @@ mod tests {
             let s = i * 8;
             f64::from_le_bytes(raw[s..s + 8].try_into().unwrap())
         };
-        let aa_kk = 0 * CLASSES + 3;
-        let kk_aa = 3 * CLASSES + 0;
+        // Row-major (first class, second class): AA is class 0, KK class 3.
+        let at = |first: usize, second: usize| first * CLASSES + second;
+        let (aa_kk, kk_aa) = (at(0, 3), at(3, 0));
         assert_eq!(word(aa_kk), 10_986_372.0);
         assert_eq!(word(kk_aa), 50_371_344.0);
         assert_eq!(word(N + aa_kk), 285_228.0);

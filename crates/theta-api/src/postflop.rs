@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 pub use theta_study::spots::{set_path_guard, PathGuard};
 pub(crate) use theta_study::spots::{
-    close_schema, gpu_ready, gpu_unready_reason, load_schema, lock_schema, locks_schema, node_schema, save_schema, solve_schema, upi_schema,
+    close_schema, gpu_ready, gpu_unready_reason, incentives_schema, load_schema, lock_schema, locks_schema, node_schema, save_schema, solve_schema, upi_schema,
     with_cash,
 };
 use theta_study::spots as hu;
@@ -30,6 +30,9 @@ pub(crate) fn lock(args: &Value) -> Result<Output, String> {
 }
 pub(crate) fn locks(args: &Value) -> Result<Output, String> {
     hu::locks(args).map(Output::from)
+}
+pub(crate) fn incentives(args: &Value) -> Result<Output, String> {
+    hu::incentives(args).map(Output::from)
 }
 pub(crate) fn save(args: &Value) -> Result<Output, String> {
     hu::save(args).map(Output::from)
@@ -49,7 +52,7 @@ pub(crate) fn upi(args: &Value) -> Result<Output, String> {
 pub(crate) fn multiway_schema() -> Value {
     json!({
         "type": "object", "required": ["board", "pot", "players"],
-        // Pinned text (golden_cli ops_json, docs/operations.md); updated in refactor phase 4 with Kevin's OK.
+        // Pinned text (golden_cli ops_json, docs/operations.md); updated in refactor phase 4 with the owner's OK.
         "description": "The 3-player mode's JSON (docs/reference/multiway.md, \"Input\"); the keys below are the main ones.",
         "properties": {
             "board": {"type": "string", "description": "3 to 5 cards."},
@@ -68,6 +71,7 @@ pub(crate) fn multiway_schema() -> Value {
             "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
             "memory_limit_mb": {"type": "number", "description": "Refuse a tree above this (default: THETA_MEMORY_MB, else the memory available)."},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core."},
+            "device": {"type": "string", "enum": ["cpu", "gpu", "gpu_only", "auto"], "description": "Where the solve iterates (absent: the CPU). gpu: a 3-player chip-EV solve on the Apple GPU (a theta built with --features gpu, macOS); what it does not run (locks, bunching, tournament payoffs, mccfr, 2 or 4 players) solves on the CPU with the reason in run.device_note. gpu_only: an error instead. auto: the GPU for the trees it measured faster on."},
             "save": {"type": "string", "description": "After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it."},
             "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing."},
         }
@@ -158,12 +162,14 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
             return Err(format!("invalid arguments: missing field `{k}`"));
         }
     }
+    // Files the arguments name, read once: the solve and the save's settings see the same content.
+    let args = &theta_study::inputs::resolve("postflop_solve_multiway", args)?;
     let mut a = with_cash(args)?;
     if a.get("save").is_some_and(|s| !s.is_null()) {
         // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
         // rebuilds the game from them.
         let mut settings = args.clone();
-        for k in ["save", "save_precision", "save_settings", "load", "estimate_only"] {
+        for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
             settings.as_object_mut().unwrap().remove(k);
         }
         a["save_settings"] = settings;

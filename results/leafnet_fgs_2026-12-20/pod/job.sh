@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs INSIDE a Runpod CPU pod (results/leafnet_fgs_2026-12-20/pod/pod.sh launches it): installs Rust, clones the
-# public mirror at THETA_COMMIT, applies the branch's patch (THETA_PATCH_B64: gzip + base64 of a `git diff` against
+# Runs INSIDE a Runpod CPU pod (results/leafnet_fgs_2026-12-20/pod/pod.sh launches it): installs Rust, fetches the
+# public mirror's one commit THETA_COMMIT (a full clone ran at ~8 MB/min and never finished), applies the branch's patch (THETA_PATCH_B64: gzip + base64 of a `git diff` against
 # that commit), builds the example THETA_EXAMPLE (release) and runs THETA_RUN (a command line, run from the checkout
 # with BIN set to the examples folder, OUT to the results folder). Prints the machine, the run's log and OUT as a base64
 # tarball between THETA-RESULTS markers (scripts/gpu-cloud/README.md, "How results come back"), idles
@@ -12,7 +12,8 @@ say "setup"
 apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential pkg-config curl ca-certificates git >/dev/null
 curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable >/dev/null 2>&1
 . "$HOME/.cargo/env"
-rm -rf /opt/theta && git clone -q https://github.com/kkhuong/theta /opt/theta && cd /opt/theta && git checkout -q "$THETA_COMMIT" || exit 1
+rm -rf /opt/theta && mkdir -p /opt/theta && cd /opt/theta && git init -q && git remote add origin https://github.com/kkhuong/theta \
+  && git fetch -q --depth 1 origin "$THETA_COMMIT" && git checkout -q FETCH_HEAD || exit 1
 echo "$THETA_PATCH_B64" | base64 -d | gunzip > /tmp/branch.patch && git apply --whitespace=nowarn /tmp/branch.patch || { say "patch failed"; exit 1; }
 OUT=/opt/out; mkdir -p $OUT
 { echo "commit $THETA_COMMIT + patch $(sha256sum /tmp/branch.patch | cut -c1-16)"; nproc; lscpu | grep -E "Model name|^CPU\(s\)|Thread|Core|Socket"; free -g | head -2; rustc --version; } | tee $OUT/machine.txt

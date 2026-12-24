@@ -1,0 +1,306 @@
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1624:32
+     |
+1624 |             wg.w[i] = f32::new(1.0e30);
+     |                                ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+     = note: `#[warn(float_literal_f32_fallback)]` (part of `#[warn(future_incompatible)]`) on by default
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1634:33
+     |
+1634 |             wg.cf[i] = f32::new(1.0e30);
+     |                                 ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1639:35
+     |
+1639 |             wg.ctot[i] = f32::new(1.0e30);
+     |                                   ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1642:31
+     |
+1642 |         wg.t1[lid] = f32::new(1.0e30);
+     |                               ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: falling back to `f32` as the trait bound `f32: From<f64>` is not satisfied
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1644:34
+     |
+1644 |             wg.g[lid] = f32::new(1.0e30);
+     |                                  ^^^^^^ help: explicitly specify the type as `f32`: `1.0e30_f32`
+     |
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: for more information, see issue #154024 <https://github.com/rust-lang/rust/issues/154024>
+
+warning: unused variable: `i`
+   --> crates/theta-postflop/src/fp8.rs:372:27
+    |
+372 |                     .map(|i| {
+    |                           ^ help: if this is intentional, prefix it with an underscore: `_i`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:326:17
+    |
+326 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+330 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:450:17
+    |
+450 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+454 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:552:17
+    |
+552 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+558 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:566:17
+    |
+566 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+572 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:580:17
+    |
+580 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+589 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:581:17
+    |
+581 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+590 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `ns` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:610:18
+    |
+610 |     let mut ns = 0usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+620 |         ns = tab[sgb + 53] as usize;
+    |         --------------------------- `ns` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:622:19
+    |
+622 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+634 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:623:19
+    |
+623 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+635 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:624:19
+    |
+624 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+636 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:625:19
+    |
+625 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+637 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: value assigned to `k1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:662:18
+    |
+662 |     let mut k1 = 1usize;
+    |                  ^^^^^^ this value is reassigned later and never used
+...
+726 |         k1 = max((ns + s.tg - 1) / s.tg, 1usize);
+    |         ---------------------------------------- `k1` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1017:17
+     |
+1017 |     let mut x = 0.0f32;
+     |                 ^^^^^^ this value is reassigned later and never used
+...
+1025 |         x = regrets[roff + k * np + h];
+     |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1184:19
+     |
+1184 |     let mut cf0 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1196 |         cf0 = f32::reinterpret(tab[ci]);
+     |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1185:19
+     |
+1185 |     let mut cf1 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1197 |         cf1 = f32::reinterpret(tab[ci + 1]);
+     |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1186:19
+     |
+1186 |     let mut cf2 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1198 |         cf2 = f32::reinterpret(tab[ci + 2]);
+     |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+    --> crates/theta-postflop/src/gpu_cubecl.rs:1187:19
+     |
+1187 |     let mut cf3 = 0.0f32;
+     |                   ^^^^^^ this value is reassigned later and never used
+...
+1199 |         cf3 = f32::reinterpret(tab[ci + 3]);
+     |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: unused variable: `native`
+    --> crates/theta-postflop/src/gpu_cubecl.rs:2571:48
+     |
+2571 |     fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+     |                                                ^^^^^^ help: if this is intentional, prefix it with an underscore: `_native`
+
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1621:19
+     |
+1621 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1631:19
+     |
+1629 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1630 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1631 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1643 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1665:15
+     |
+1665 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:282:15
+    |
+282 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib test) generated 28 warnings (run `cargo fix --lib -p theta-postflop --tests` to apply 7 suggestions)
+    Finished `fast-test` profile [optimized] target(s) in 0.99s
+     Running unittests src/lib.rs (~/Code/.theta-target-gpu3waycc/fast-test/deps/theta_postflop-4d80c2ce6828251f)
+
+running 16 tests
+test gpu_df_check::tests::df_products_pass_and_a_contracted_product_fails ... ok
+test gpu_df_cube::gpu_df_tests::gpu_df_cubecl_canary ... CubeCL metal: df products of 1.0002441: Products { mul: (1.0004883, 5.9604645e-8), mulf: (1.0004883, 5.9604645e-8), sum_of_product: (2.0004883, 0.0) }
+CubeCL metal: df products of 1.1: Products { mul: (1.21, 1.4305115e-8), mulf: (1.21, 1.4305115e-8), sum_of_product: (2.21, 0.0) }
+CubeCL metal: df products of 0.7: Products { mul: (0.48999998, 3.5762788e-9), mulf: (0.48999998, 3.5762788e-9), sum_of_product: (1.49, -2.9802322e-8) }
+CubeCL metal: df products of 3.3333333: Products { mul: (11.111111, -1.0596381e-7), mulf: (11.111111, -1.0596381e-7), sum_of_product: (12.111111, 0.0) }
+CubeCL metal: df canary exact
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... gpu3-vs-cpu turn_small_low_memory cubecl-metal: Gap3 { ev_pct: 0.006257263438465739, gain_pct: 0.017966456225278666, freq: 0.06647498378579697 }
+gpu-vs-cpu 3way-turn_small_low_memory cubecl-metal on cubecl: exploitability CPU 0.07409 GPU 0.07359, EV gap 0.00075, frequencies 0.066 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... low-memory step 0: regrets within 2.24e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 1: regrets within 1.51e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 5: regrets within 1.02e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 20: regrets within 1.11e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 45: regrets within 1.13e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 59: regrets within 1.18e-7 of the decision's largest, 0 of 44862 change sign
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... gpu3-vs-cpu flop_label_small cubecl-metal: Gap3 { ev_pct: 0.007842164840319299, gain_pct: 0.012281903368469571, freq: 0.019595733078492383 }
+gpu-vs-cpu 3way-flop_label_small cubecl-metal on cubecl: exploitability CPU 1.68446 GPU 1.68569, EV gap 0.00078, frequencies 0.020 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... gpu3-vs-cpu river_wide cubecl-metal: Gap3 { ev_pct: 0.054564068318294384, gain_pct: 0.5052738784363667, freq: 1.1463550082146194 }
+gpu3 contract river_wide cubecl-metal: EV to the 600-iteration reference gpu 0.4607 band 0.4100 % pot; largest gain gpu 1.7356 band 1.4725 % pot; frequencies gpu 1.146 band 0.801 points
+gpu-vs-cpu 3way-river_wide cubecl-metal on cubecl: exploitability CPU 0.11073 GPU 0.15621, EV gap 0.00491, frequencies 1.146 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL metal: terminals 267 checked, worst 1.35e-9 of the largest value
+gpu3-vs-cpu river_growing cubecl-metal: Gap3 { ev_pct: 0.02924976720284849, gain_pct: 0.061182499430653986, freq: 0.24802357224656957 }
+gpu-vs-cpu 3way-river_growing cubecl-metal on cubecl: exploitability CPU 0.13243 GPU 0.13671, EV gap 0.00263, frequencies 0.248 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... gpu3-vs-cpu river_stress cubecl-metal: Gap3 { ev_pct: 0.029447332749379385, gain_pct: 0.09339951317555162, freq: 0.6505131916161561 }
+gpu-vs-cpu 3way-river_stress cubecl-metal on cubecl: exploitability CPU 0.05190 GPU 0.05878, EV gap 0.00294, frequencies 0.651 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... gpu3-vs-cpu turn_small cubecl-metal: Gap3 { ev_pct: 0.001952421785111902, gain_pct: 0.004756006438892217, freq: 0.03274782887441319 }
+gpu-vs-cpu 3way-turn_small cubecl-metal on cubecl: exploitability CPU 0.41767 GPU 0.41824, EV gap 0.00023, frequencies 0.033 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... gpu3-vs-cpu turn_iso cubecl-metal: Gap3 { ev_pct: 0.005343341237491472, gain_pct: 0.036402219626405774, freq: 0.17677826056897716 }
+gpu-vs-cpu 3way-turn_iso cubecl-metal on cubecl: exploitability CPU 0.32403 GPU 0.32039, EV gap 0.00053, frequencies 0.177 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL metal: terminals 267 checked, worst 1.58e-11 of the largest value
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL metal: terminals 177 checked, worst 4.14e-8 of the largest value
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL metal: terminals 22338 checked, worst 7.97e-10 of the largest value
+ok
+test gpu_multiway_route::tests::auto_needs_a_measured_minimum ... ok
+test gpu_multiway_route::tests::gpu3_router_runs_where_asked_or_says_why ... router Cpu: cpu None ev [3.723392837162763, 4.651758884697122, 3.624848452945917]
+router Gpu: cubecl-metal None ev [3.723395763380826, 4.6517503864419085, 3.62485399665809]
+router Auto: cpu Some("auto: whole 3-way solves on cubecl-metal are not measured against the CPU yet (device gpu runs there)") ev [3.723392837162763, 4.651758884697122, 3.624848452945917]
+router Gpu: cpu Some("algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.6161631514453187, 4.476561523191036, 3.9072754794211573]
+router Auto: cpu Some("algorithm PcfrPlus runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)") ev [3.6161631514453187, 4.476561523191036, 3.9072754794211573]
+ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 163 filtered out; finished in 437.49s
+

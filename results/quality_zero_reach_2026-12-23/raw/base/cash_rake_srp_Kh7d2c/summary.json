@@ -1,0 +1,31 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "cash_rake_srp_Kh7d2c": {
+      "name": "cash_rake_srp_Kh7d2c",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.3756661187351475,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 187.0,
+      "solve_s": 216.41442775,
+      "fingerprint": {
+        "/game_value/oop": 12.35965087917777,
+        "/game_value/ip": 36.89861214043912,
+        "/root/actions/*/frequency#0": 0.5846853606808172,
+        "/root/actions/*/frequency#1": 0.41530989351782344,
+        "/root/actions/*/frequency#2": 4.7648382141942505e-6
+      },
+      "peak_rss_bytes": 1378664448.0,
+      "time_spread": null,
+      "solve_s_all": [
+        216.41442775
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

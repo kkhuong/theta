@@ -63,6 +63,24 @@ fixtures are compared in; see "HRC bugs fixed"):
 - An iPoker XML hand that is well-formed but unexpected (an unknown player, say) aborts the
   import of the whole file; `import_hands` then returns an error. Fixed: that hand is rejected
   with the reason (`unexpected hand, skipped: ..`) and the rest of the file is read.
+- 888 ("raises [x]") and PartyPoker's "Trny:" format ("raises [x]", "is all-In  [x]") print the
+  chips a player adds, but a raise's amount is a street total everywhere else. Fixed: those
+  raises are street totals (blind posts included), and an all-in for no more than the bet faced
+  is a call.
+- PartyPoker's "Trny:" format is always ordered from the button. Fixed: with a big blind posted
+  and no small blind (three players or more), `skip_sb` is set and the big blind acts last.
+- The all-in words of GGPoker ("and is all-in"), CoinPoker ("and is all-in") and iPoker text
+  ("Call Allin", "Raise (NF) Allin") are never read, so no action of those sites is all-in.
+  Fixed: the flag is read.
+- An all-in line that does not say whether it calls or raises is taken for one of them:
+  Bovada's "All-in X" (chips added) is always a call, the older Winning text's "allin (X)" and
+  Cake's "is all in X" (street totals) always a raise. Fixed: an all-in above the largest street
+  total so far is a raise to that total, and one to no more is a call of the difference (also
+  for CoinPoker and iPoker text).
+- In PokerStars format the last "Dealt to" line names the hero; Theta's own Play histories deal
+  "Hero" then "theta", so theta became the hero. Fixed: the first "Dealt to" line is the hero.
+- CoinPoker gives an action of a name nobody at the table has (a chat line) to the first player.
+  Fixed: the line is skipped.
 
 `crates/theta-preflop/tests/history_fixed.rs` checks the fixed readers on the samples, with
 expectations read off the hand histories' text, next to HRC mode's output.

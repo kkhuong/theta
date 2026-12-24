@@ -1,0 +1,29 @@
+recorded_utc: 2026-12-21T11:03:02Z
+pod: 7krwhqz1jh1ebq (Runpod community), image nvidia/cuda:12.8.1-base-ubuntu24.04
+CPU(s):                               16
+Model name:                           AMD Ryzen 7 5800X 8-Core Processor
+Thread(s) per core:                   2
+Core(s) per socket:                   8
+Socket(s):                            1
+CPU(s) scaling MHz:                   85%
+CPU max MHz:                          3800.0000
+CPU min MHz:                          2200.0000
+nproc (affinity): 16
+cgroup v1 quota/period: 680000 100000 
+threads rayon used: 6 (printed by the bench)
+Mem:            62Gi       6.9Gi        40Gi       429Mi        16Gi        55Gi
+name, driver_version, memory.total [MiB], clocks.max.sm [MHz], power.limit [W], pcie.link.gen.max, pcie.link.width.max
+NVIDIA GeForce RTX 3090, 580.95.05, 24576 MiB, 2100 MHz, 350.00 W, 4, 16
+CUDA Version: 13.0
+6.8.0-87-generic
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+name = "cubecl"
+version = "0.11.4"
+features: gpu-cubecl,gpu-cubecl-cuda; release profile; no RUSTFLAGS set: none
+commits: see PROVENANCE.md

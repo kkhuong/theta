@@ -7,7 +7,7 @@
 //! Each test solves the same locked game on the CPU and on each kernel from the same start and checks: exploitability
 //! and EVs within the GPU tests' bar (0.2 % of the pot after the same iterations; the last iterate: within 1.5x the
 //! CPU's exploitability plus 0.02 % of the pot), and the locked and frozen hands' rows untouched bit for bit (the
-//! locked frequencies exact). The WGSL kernel refuses locks (Kevin 2026-12-20: no new features there).
+//! locked frequencies exact).
 
 use crate::cards::parse_board;
 use crate::range::Range;
@@ -190,11 +190,9 @@ fn check(what: &str, board: &str, storage: Storage, iters: u32, skip: Option<(&s
             }
         }
         assert_eq!(g.iteration, cpu.iteration, "{what} on {name}");
-        // A symmetry-breaking lock expanded the tree on both (CubeCL always solves the full tree); a symmetric one
-        // left it reduced on the CPU and the Metal kernels.
-        if !cpu.is_isomorphic() || name.starts_with("metal") {
-            assert_eq!(g.is_isomorphic(), cpu.is_isomorphic(), "{what} on {name}");
-        }
+        // A symmetry-breaking lock expanded the tree on both; a symmetric one left it reduced on the CPU and every
+        // kernel (CubeCL too since 2026-12-22).
+        assert_eq!(g.is_isomorphic(), cpu.is_isomorphic(), "{what} on {name}");
         g.unpark_last_iterate();
         let after = frozen_rows(&g);
         assert_eq!(before.len(), after.len(), "{what} on {name}");
@@ -310,18 +308,6 @@ fn compact_turn_locks_match_the_cpu() {
     });
 }
 
-/// The WGSL kernel refuses locks with the reason (a CPU solve, loudly).
-#[cfg(feature = "gpu-wgpu")]
-#[test]
-#[cfg_attr(miri, ignore = "GPU")]
-fn the_wgsl_kernel_refuses_locks() {
-    let mut g = game("Ks 7d 2c 5h 9s", Storage::F32);
-    let (_, st) = rows(&g, "r:0", 1);
-    g.lock_strategy("r:0", &st, None).unwrap();
-    let e = crate::gpu_wgpu::WgpuSolver::new(&mut g).err().expect("refused");
-    assert!(e.contains("locks"), "{e}");
-}
-
 /// Locks need f32 rows: the CPU refuses a lock on 16-bit storage, and every GPU kernel refuses a 16-bit tree that
 /// carries one (frozen hands set on it directly, or a lock set before the compression), even a kernel that runs
 /// 16-bit storage unlocked.
@@ -427,6 +413,20 @@ fn f32_sums_against_the_cpu_f64_sums() {
                 if share[h] < 1e-3 { a = a.max(de) } else { b = b.max(de) }
             }
             println!("F32SUMS | {what} | control: CPU vs CPU with IP's tiny weights x (1 + 1e-6) | tiny-mass hands: EV gap max {a:.2e} % pot | other hands: EV gap max {b:.2e} % pot");
+        }
+        // Control (every spot): the CPU against itself, every other root weight of both players one f32 step lower.
+        for step in [1u32, 16] {
+            let mut c2 = make();
+            for p in 0..2 {
+                c2.t.weights[p].iter_mut().step_by(2).for_each(|w| *w = f32::from_bits(w.to_bits() - step));
+            }
+            for _ in 0..*iters {
+                c2.iterate();
+            }
+            let (h2, s2) = (c2.hand_evs_fast(0), root_avg(&c2));
+            let ev = (0..hc.len()).map(|h| (hc[h] - h2[h]).abs() / pot * 100.0).fold(0f64, f64::max);
+            let st = sc.iter().flatten().zip(s2.iter().flatten()).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
+            println!("F32SUMS | {what} | control: CPU vs CPU, weights {step} f32 step(s) lower | expl {:.5} % pot | EV gap max {ev:.2e} % pot, strategy gap max {st:.3}", c2.exploitability_fast().0 / pot * 100.0);
         }
         for (name, run) in runners() {
             let mut g = make();

@@ -1,0 +1,25 @@
+split: 2930 spots read, 0 exact repeats dropped, 2930 positions, 292 held out (292 spots; 0 moved there because their position was held out), 0 left out by LEAFNET_FRACTION
+2930 spots, 990340 rows (905502 held out)
+held-out weighted RMS error (share of the pot): check-down 0.2978, linear fit 0.2701
+net 0 epoch 10: held-out 0.2723
+net 0 epoch 20: held-out 0.2698
+net 0 epoch 30: held-out 0.2681
+net 0 epoch 40: held-out 0.2684
+net 1 epoch 10: held-out 0.2708
+net 1 epoch 20: held-out 0.2688
+net 1 epoch 30: held-out 0.2687
+net 1 epoch 40: held-out 0.2691
+net 2 epoch 10: held-out 0.2707
+net 2 epoch 20: held-out 0.2732
+net 2 epoch 30: held-out 0.2688
+net 2 epoch 40: held-out 0.2689
+net 3 epoch 10: held-out 0.2690
+net 3 epoch 20: held-out 0.2691
+net 3 epoch 30: held-out 0.2686
+net 3 epoch 40: held-out 0.2688
+net 4 epoch 10: held-out 0.2697
+net 4 epoch 20: held-out 0.2687
+net 4 epoch 30: held-out 0.2690
+net 4 epoch 40: held-out 0.2687
+ensemble of 5: held-out 0.2676, training 0.2660 (check-down 0.2978, linear 0.2701)
+wrote /opt/out/train/parents.tdat

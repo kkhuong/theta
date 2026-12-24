@@ -55,7 +55,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 
 - **Top bar** (the redesign, 2026-12-19): the Theta Solver logo (the bird + "Theta Solver", one-line
   form, `docs/design/brand/`; the brand is one switch, `BRAND` in `js/brand.js`, which also sets About's product line;
-  the window and app are still named theta), the four sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (My hands,
+  the window and app are still named theta), the five sections **Sims** (the home, Preflop, Postflop), **Play**, **Practice**, **Review** (My hands,
   Import) and **Tools** (Tools, Range editor, Models, Files), then the breadcrumb (`main.js` `setCrumbs`): Sims ›
   Postflop › Ks7d2c on a solved spot, Sims › Preflop › the spot's name; a section of several pages shows its pages there
   as tabs (Review: My hands · Import). Then the server's memory while something runs, Settings, ? (keys; not on
@@ -448,6 +448,19 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Insights block (`decisions[].why`: the bet against the check). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
   set whose tree fits in 70 % of the free memory, `treeMemory` of postflop.js). After GTOpen 1.46-1.49
   (results/gtopen3_2026-12-17).
+- **Practice** page (`X`, `app/js/practice.js`, model `practicemodel.js`; `practice_round`, `practice_grade`,
+  `practice_score`; after GTOpen 1.60.0, the redesign canvas's Practice board): your own decisions from the last My
+  hands review (this session's, else the one My hands saves in the work folder as `practice/last_review.json`; My
+  hands also has a Practice button). Left: Your leaks, grouped by Spot / Class / Position / Street, each with misses
+  ÷ decisions and the EV lost at the table (worst first, a bar against the worst), Hands a round, Mix in hands you got
+  right, Close ones only, Drill (the chosen leak) and Mix all. Middle: the strip (the spot, each street with its cards
+  and actions, the seat to act and what it faces), your cards, the board, Pot / To call / Behind / Ante, the choices
+  as buttons most aggressive first (keys 1-9); after a pick, the verdict (As Theta, or Miss · −Xbb), Theta's mix in
+  words, what you played at the table, Theta's strategy for your cards (frequency "X% of the time", EV and cost per
+  action), EV / EQ / EQR / pot odds, Open in Sims (postflop) and Next hand (Space). The round's end: As Theta, EV lost
+  beside At the table, the misses table, New round and Repeat my misses. Right: This round (the count, a dot per
+  hand, EV lost, At the table, Repeat my misses) and Lately (the last rounds, kept in this browser). Hand data stays
+  on this computer.
 - **Tools** page (`K`, `app/js/tools.js`): ICM (equities, satellites, folding into a seat), bubble factors (heat
   grid of bubble factors / risk premiums, copies, export), range equity (two or three ranges, outcomes, equity by
   hand), structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.

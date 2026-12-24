@@ -1,0 +1,152 @@
+[
+ {
+  "id": "srp_k72r",
+  "args": {
+   "pot": 6.1,
+   "stack": 37.7,
+   "oop_range": "A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,KJs:0.795,KTs,K9s,K8s,K7s:0.705,K6s:0.94,K5s,K4s,K3s,K2s,KQo:0.516,QJs,QTs,Q9s,Q8s,Q7s,Q6s,Q5s,Q4s,Q3s,Q2s,KJo:0.755,QJo:0.795,JTs:0.64,J9s,J8s,J7s,J6s,J5s,J4s,J3s,J2s,ATo:0.35,KTo:0.925,QTo,JTo,T9s,T8s,T7s,T6s,T5s,T4s,T3s,T2s,A9o:0.555,K9o,Q9o:0.975,J9o:0.85,T9o:0.885,98s,97s,96s,95s,94s,93s,92s,A8o:0.815,K8o,Q8o:0.87,J8o:0.795,T8o:0.905,98o:0.91,87s,86s,85s,84s,83s,82s,A7o:0.705,K7o:0.48,Q7o:0.83,J7o:0.725,T7o:0.765,97o:0.92,87o,76s,75s,74s,73s,72s,A6o:0.685,K6o:0.685,Q6o:0.76,J6o:0.96,T6o:0.745,96o,86o,76o,65s,64s,63s,62s,A5o:0.382,K5o:0.64,Q5o:0.79,J5o:0.945,75o,65o,54s,53s,52s,A4o:0.745,K4o:0.91,Q4o:0.96,J4o:0.155,64o:0.54,54o,43s,42s,A3o:0.73,K3o:0.78,Q3o:0.73,53o:0.95,32s,A2o:0.855,K2o,Q2o:0.16",
+   "ip_range": "AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,AKo,KK,KQs,KJs,KTs,K9s,K8s,K7s,K6s,K5s,K4s,K3s,K2s,AQo,KQo,QQ,QJs,QTs,Q9s,Q8s,Q7s,Q6s,Q5s,Q4s,Q3s,Q2s,AJo,KJo,QJo,JJ,JTs,J9s,J8s,J7s,J6s,J5s,J4s,J3s,J2s:0.305,ATo,KTo,QTo,JTo,TT,T9s,T8s,T7s,T6s,T5s,T4s,A9o,K9o,Q9o,J9o,T9o,99,98s,97s,96s,95s,A8o,K8o,Q8o,J8o,T8o,98o,88,87s,86s,85s,A7o,K7o,Q7o:0.675,T7o:0.035,97o:0.04,87o:0.38,77,76s,75s,74s:0.01,A6o,K6o,66,65s,64s,A5o,55,54s,A4o,44,A3o,33,A2o,22",
+   "bets": {
+    "flop": {
+     "bet": "33",
+     "raise": "a"
+    },
+    "turn": {
+     "bet": "66",
+     "raise": "a"
+    },
+    "river": {
+     "bet": "75,a",
+     "raise": "a"
+    }
+   },
+   "cap": 2,
+   "board": "Ks7d2c"
+  }
+ },
+ {
+  "id": "srp_t96tt",
+  "args": {
+   "pot": 6.1,
+   "stack": 37.7,
+   "oop_range": "A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,KJs:0.795,KTs,K9s,K8s,K7s:0.705,K6s:0.94,K5s,K4s,K3s,K2s,KQo:0.516,QJs,QTs,Q9s,Q8s,Q7s,Q6s,Q5s,Q4s,Q3s,Q2s,KJo:0.755,QJo:0.795,JTs:0.64,J9s,J8s,J7s,J6s,J5s,J4s,J3s,J2s,ATo:0.35,KTo:0.925,QTo,JTo,T9s,T8s,T7s,T6s,T5s,T4s,T3s,T2s,A9o:0.555,K9o,Q9o:0.975,J9o:0.85,T9o:0.885,98s,97s,96s,95s,94s,93s,92s,A8o:0.815,K8o,Q8o:0.87,J8o:0.795,T8o:0.905,98o:0.91,87s,86s,85s,84s,83s,82s,A7o:0.705,K7o:0.48,Q7o:0.83,J7o:0.725,T7o:0.765,97o:0.92,87o,76s,75s,74s,73s,72s,A6o:0.685,K6o:0.685,Q6o:0.76,J6o:0.96,T6o:0.745,96o,86o,76o,65s,64s,63s,62s,A5o:0.382,K5o:0.64,Q5o:0.79,J5o:0.945,75o,65o,54s,53s,52s,A4o:0.745,K4o:0.91,Q4o:0.96,J4o:0.155,64o:0.54,54o,43s,42s,A3o:0.73,K3o:0.78,Q3o:0.73,53o:0.95,32s,A2o:0.855,K2o,Q2o:0.16",
+   "ip_range": "AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,AKo,KK,KQs,KJs,KTs,K9s,K8s,K7s,K6s,K5s,K4s,K3s,K2s,AQo,KQo,QQ,QJs,QTs,Q9s,Q8s,Q7s,Q6s,Q5s,Q4s,Q3s,Q2s,AJo,KJo,QJo,JJ,JTs,J9s,J8s,J7s,J6s,J5s,J4s,J3s,J2s:0.305,ATo,KTo,QTo,JTo,TT,T9s,T8s,T7s,T6s,T5s,T4s,A9o,K9o,Q9o,J9o,T9o,99,98s,97s,96s,95s,A8o,K8o,Q8o,J8o,T8o,98o,88,87s,86s,85s,A7o,K7o,Q7o:0.675,T7o:0.035,97o:0.04,87o:0.38,77,76s,75s,74s:0.01,A6o,K6o,66,65s,64s,A5o,55,54s,A4o,44,A3o,33,A2o,22",
+   "bets": {
+    "flop": {
+     "bet": "33",
+     "raise": "a"
+    },
+    "turn": {
+     "bet": "66",
+     "raise": "a"
+    },
+    "river": {
+     "bet": "75,a",
+     "raise": "a"
+    }
+   },
+   "cap": 2,
+   "board": "Th9h6c"
+  }
+ },
+ {
+  "id": "srp_883r",
+  "args": {
+   "pot": 6.1,
+   "stack": 37.7,
+   "oop_range": "A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,KJs:0.795,KTs,K9s,K8s,K7s:0.705,K6s:0.94,K5s,K4s,K3s,K2s,KQo:0.516,QJs,QTs,Q9s,Q8s,Q7s,Q6s,Q5s,Q4s,Q3s,Q2s,KJo:0.755,QJo:0.795,JTs:0.64,J9s,J8s,J7s,J6s,J5s,J4s,J3s,J2s,ATo:0.35,KTo:0.925,QTo,JTo,T9s,T8s,T7s,T6s,T5s,T4s,T3s,T2s,A9o:0.555,K9o,Q9o:0.975,J9o:0.85,T9o:0.885,98s,97s,96s,95s,94s,93s,92s,A8o:0.815,K8o,Q8o:0.87,J8o:0.795,T8o:0.905,98o:0.91,87s,86s,85s,84s,83s,82s,A7o:0.705,K7o:0.48,Q7o:0.83,J7o:0.725,T7o:0.765,97o:0.92,87o,76s,75s,74s,73s,72s,A6o:0.685,K6o:0.685,Q6o:0.76,J6o:0.96,T6o:0.745,96o,86o,76o,65s,64s,63s,62s,A5o:0.382,K5o:0.64,Q5o:0.79,J5o:0.945,75o,65o,54s,53s,52s,A4o:0.745,K4o:0.91,Q4o:0.96,J4o:0.155,64o:0.54,54o,43s,42s,A3o:0.73,K3o:0.78,Q3o:0.73,53o:0.95,32s,A2o:0.855,K2o,Q2o:0.16",
+   "ip_range": "AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,AKo,KK,KQs,KJs,KTs,K9s,K8s,K7s,K6s,K5s,K4s,K3s,K2s,AQo,KQo,QQ,QJs,QTs,Q9s,Q8s,Q7s,Q6s,Q5s,Q4s,Q3s,Q2s,AJo,KJo,QJo,JJ,JTs,J9s,J8s,J7s,J6s,J5s,J4s,J3s,J2s:0.305,ATo,KTo,QTo,JTo,TT,T9s,T8s,T7s,T6s,T5s,T4s,A9o,K9o,Q9o,J9o,T9o,99,98s,97s,96s,95s,A8o,K8o,Q8o,J8o,T8o,98o,88,87s,86s,85s,A7o,K7o,Q7o:0.675,T7o:0.035,97o:0.04,87o:0.38,77,76s,75s,74s:0.01,A6o,K6o,66,65s,64s,A5o,55,54s,A4o,44,A3o,33,A2o,22",
+   "bets": {
+    "flop": {
+     "bet": "33",
+     "raise": "a"
+    },
+    "turn": {
+     "bet": "66",
+     "raise": "a"
+    },
+    "river": {
+     "bet": "75,a",
+     "raise": "a"
+    }
+   },
+   "cap": 2,
+   "board": "8d8c3h"
+  }
+ },
+ {
+  "id": "3bp_a94r",
+  "args": {
+   "pot": 19.9,
+   "stack": 30.8,
+   "oop_range": "AA,AKs,AQs,AJs,ATs,AKo,KK,KQs,KJs:0.205,AQo:0.215,KQo:0.159,QQ,KJo:0.245,QJo:0.205,JJ,JTs:0.36,ATo:0.465,KTo:0.075,TT,A9o:0.445,Q9o:0.025,J9o:0.15,T9o:0.115,99:0.945,A8o:0.185,Q8o:0.13,J8o:0.205,T8o:0.095,98o:0.09,A7o:0.295,K7o:0.14,Q7o:0.17,J7o:0.275,T7o:0.235,97o:0.08,A6o:0.315,K6o:0.315,Q6o:0.24,J6o:0.04,T6o:0.255,66:0.255,A5o:0.217,K5o:0.36,Q5o:0.21,J5o:0.055,55:0.52,A4o:0.255,K4o:0.09,Q4o:0.04,44:0.205,A3o:0.27,K3o:0.22,Q3o:0.27,A2o:0.145",
+   "ip_range": "AA,AQs:0.315,AJs,ATs,A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s:0.29,KK,KQs:0.92,KJs,KTs:0.595,K9s,K8s,K7s,K6s,K5s,K4s:0.58,KQo:0.54,QQ:0.96,QJs:0.73,QTs:0.93,Q9s,Q8s,Q7s:0.84,AJo:0.055,KJo,QJo,JJ:0.005,JTs,J9s,J8s,ATo:0.665,KTo,QTo:0.87,JTo:0.38,TT:0.36,T9s,T8s,A9o,99,98s,A8o:0.6,88,87s,A7o:0.06,77,76s,66:0.68,65s:0.61,A5o:0.155,55:0.42,44:0.655",
+   "bets": {
+    "flop": {
+     "bet": "25",
+     "raise": "a"
+    },
+    "turn": {
+     "bet": "50",
+     "raise": "a"
+    },
+    "river": {
+     "bet": "a",
+     "raise": "a"
+    }
+   },
+   "cap": 2,
+   "board": "Ah9d4c"
+  }
+ },
+ {
+  "id": "srp_k72r_turn",
+  "args": {
+   "pot": 6.1,
+   "stack": 37.7,
+   "oop_range": "A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,KJs:0.795,KTs,K9s,K8s,K7s:0.705,K6s:0.94,K5s,K4s,K3s,K2s,KQo:0.516,QJs,QTs,Q9s,Q8s,Q7s,Q6s,Q5s,Q4s,Q3s,Q2s,KJo:0.755,QJo:0.795,JTs:0.64,J9s,J8s,J7s,J6s,J5s,J4s,J3s,J2s,ATo:0.35,KTo:0.925,QTo,JTo,T9s,T8s,T7s,T6s,T5s,T4s,T3s,T2s,A9o:0.555,K9o,Q9o:0.975,J9o:0.85,T9o:0.885,98s,97s,96s,95s,94s,93s,92s,A8o:0.815,K8o,Q8o:0.87,J8o:0.795,T8o:0.905,98o:0.91,87s,86s,85s,84s,83s,82s,A7o:0.705,K7o:0.48,Q7o:0.83,J7o:0.725,T7o:0.765,97o:0.92,87o,76s,75s,74s,73s,72s,A6o:0.685,K6o:0.685,Q6o:0.76,J6o:0.96,T6o:0.745,96o,86o,76o,65s,64s,63s,62s,A5o:0.382,K5o:0.64,Q5o:0.79,J5o:0.945,75o,65o,54s,53s,52s,A4o:0.745,K4o:0.91,Q4o:0.96,J4o:0.155,64o:0.54,54o,43s,42s,A3o:0.73,K3o:0.78,Q3o:0.73,53o:0.95,32s,A2o:0.855,K2o,Q2o:0.16",
+   "ip_range": "AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,AKo,KK,KQs,KJs,KTs,K9s,K8s,K7s,K6s,K5s,K4s,K3s,K2s,AQo,KQo,QQ,QJs,QTs,Q9s,Q8s,Q7s,Q6s,Q5s,Q4s,Q3s,Q2s,AJo,KJo,QJo,JJ,JTs,J9s,J8s,J7s,J6s,J5s,J4s,J3s,J2s:0.305,ATo,KTo,QTo,JTo,TT,T9s,T8s,T7s,T6s,T5s,T4s,A9o,K9o,Q9o,J9o,T9o,99,98s,97s,96s,95s,A8o,K8o,Q8o,J8o,T8o,98o,88,87s,86s,85s,A7o,K7o,Q7o:0.675,T7o:0.035,97o:0.04,87o:0.38,77,76s,75s,74s:0.01,A6o,K6o,66,65s,64s,A5o,55,54s,A4o,44,A3o,33,A2o,22",
+   "bets": {
+    "flop": {
+     "bet": "33",
+     "raise": "a"
+    },
+    "turn": {
+     "bet": "66",
+     "raise": "a"
+    },
+    "river": {
+     "bet": "75,a",
+     "raise": "a"
+    }
+   },
+   "cap": 2,
+   "board": "Ks7d2c5h"
+  }
+ },
+ {
+  "id": "srp_k72r_river",
+  "args": {
+   "pot": 6.1,
+   "stack": 37.7,
+   "oop_range": "A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,KJs:0.795,KTs,K9s,K8s,K7s:0.705,K6s:0.94,K5s,K4s,K3s,K2s,KQo:0.516,QJs,QTs,Q9s,Q8s,Q7s,Q6s,Q5s,Q4s,Q3s,Q2s,KJo:0.755,QJo:0.795,JTs:0.64,J9s,J8s,J7s,J6s,J5s,J4s,J3s,J2s,ATo:0.35,KTo:0.925,QTo,JTo,T9s,T8s,T7s,T6s,T5s,T4s,T3s,T2s,A9o:0.555,K9o,Q9o:0.975,J9o:0.85,T9o:0.885,98s,97s,96s,95s,94s,93s,92s,A8o:0.815,K8o,Q8o:0.87,J8o:0.795,T8o:0.905,98o:0.91,87s,86s,85s,84s,83s,82s,A7o:0.705,K7o:0.48,Q7o:0.83,J7o:0.725,T7o:0.765,97o:0.92,87o,76s,75s,74s,73s,72s,A6o:0.685,K6o:0.685,Q6o:0.76,J6o:0.96,T6o:0.745,96o,86o,76o,65s,64s,63s,62s,A5o:0.382,K5o:0.64,Q5o:0.79,J5o:0.945,75o,65o,54s,53s,52s,A4o:0.745,K4o:0.91,Q4o:0.96,J4o:0.155,64o:0.54,54o,43s,42s,A3o:0.73,K3o:0.78,Q3o:0.73,53o:0.95,32s,A2o:0.855,K2o,Q2o:0.16",
+   "ip_range": "AA,AKs,AQs,AJs,ATs,A9s,A8s,A7s,A6s,A5s,A4s,A3s,A2s,AKo,KK,KQs,KJs,KTs,K9s,K8s,K7s,K6s,K5s,K4s,K3s,K2s,AQo,KQo,QQ,QJs,QTs,Q9s,Q8s,Q7s,Q6s,Q5s,Q4s,Q3s,Q2s,AJo,KJo,QJo,JJ,JTs,J9s,J8s,J7s,J6s,J5s,J4s,J3s,J2s:0.305,ATo,KTo,QTo,JTo,TT,T9s,T8s,T7s,T6s,T5s,T4s,A9o,K9o,Q9o,J9o,T9o,99,98s,97s,96s,95s,A8o,K8o,Q8o,J8o,T8o,98o,88,87s,86s,85s,A7o,K7o,Q7o:0.675,T7o:0.035,97o:0.04,87o:0.38,77,76s,75s,74s:0.01,A6o,K6o,66,65s,64s,A5o,55,54s,A4o,44,A3o,33,A2o,22",
+   "bets": {
+    "flop": {
+     "bet": "33",
+     "raise": "a"
+    },
+    "turn": {
+     "bet": "66",
+     "raise": "a"
+    },
+    "river": {
+     "bet": "75,a",
+     "raise": "a"
+    }
+   },
+   "cap": 2,
+   "board": "Ks7d2c5h9s"
+  }
+ }
+]

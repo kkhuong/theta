@@ -1,0 +1,16 @@
+40 spots
+5000110: AcTc6d spr 0.74 | cold2 14, ws2_2 14, wa3_2 14, wa10_2 14 | truth 0.21%
+5000008: AcTc6d spr 0.85 | cold2 22, ws2_2 22, wa3_2 18, wa10_2 20 | truth 0.43%
+5000182: AcTc6d spr 0.89 | cold2 22, ws2_2 22, wa3_2 12, wa10_2 8 | truth 0.21%
+5000181: AcTc6d spr 0.89 | cold2 20, ws2_2 18, wa3_2 20, wa10_2 16 | truth 0.41%
+5000081: AcTc6d spr 1.04 | cold2 20, ws2_2 20, wa3_2 14, wa10_2 36 | truth 0.36%
+5000046: AcTc6d spr 1.16 | cold2 16, ws2_2 14, wa3_2 16, wa10_2 16 | truth 0.36%
+5000069: AcTc6d spr 1.41 | cold2 24, ws2_2 24, wa3_2 26, wa10_2 20 | truth 0.34%
+5000089: AcTc6d spr 1.77 | cold2 26, ws2_2 32, wa3_2 30, wa10_2 60 | truth 0.38%
+5000202: AcTc6d spr 1.98 | cold2 34, ws2_2 34, wa3_2 42, wa10_2 44 | truth 0.36%
+5000099: AcTc6d spr 2.79 | cold2 40, ws2_2 38, wa3_2 48, wa10_2 60 | truth 0.44%
+5000084: AcTc6d spr 2.96 | cold2 28, ws2_2 26, wa3_2 36, wa10_2 60 | truth 0.29%
+5000169: AcTc6d spr 3.42 | cold2 38, ws2_2 38, wa3_2 40, wa10_2 60 | truth 0.36%
+5000076: AcTc6d spr 4.07 | cold2 34, ws2_2 36, wa3_2 48, wa10_2 32 | truth 0.29%
+5000002: AcTc6d spr 4.38 | cold2 36, ws2_2 40, wa3_2 46, wa10_2 10 | truth 0.37%
+5000200: AcTc6d spr 5.81 | cold2 46, ws2_2 60, wa3_2 56, wa10_2 54 | truth 0.45%

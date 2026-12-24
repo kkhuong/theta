@@ -175,7 +175,7 @@ export function toast(message, kind = 'info') {
 /**
  * A modal dialog built on <dialog>. Resolves with the value of the button pressed (null on Escape or a click
  * outside it). tall: the body may use the window's height (the range editor: its grid fits the window).
- * dirty: a click outside asks "Discard changes?" first only where real work would be lost (Kevin, 2026-12-17):
+ * dirty: a click outside asks "Discard changes?" first only where real work would be lost (the owner, 2026-12-17):
  * () => true while the dialog holds such changes (the range editor), or true for a form whose fields are the work
  * itself (Settings, Save, a structure or saved range being written): it asks once the user edited a field. Without
  * it (option-only dialogs: Quick analyze, exports, a run's options) a click outside closes at once.
@@ -201,7 +201,7 @@ export function dialog({ title, body, buttons = [['Close', null, 'primary']], wi
   });
 }
 
-// A click outside a modal dialog (on its backdrop) does what Escape does: the dialog's own cancel (Kevin, 2026-12-17).
+// A click outside a modal dialog (on its backdrop) does what Escape does: the dialog's own cancel (the owner, 2026-12-17).
 // Every <dialog> opened with showModal() gets it, the shared dialog() and the bespoke ones alike; a dialog that keeps
 // Escape from closing it (a run in progress) stays open. Only a press and a release both outside the dialog's box
 // count, so a drag that starts inside (painting the range grid) and ends outside never closes it. Only a dialog that
@@ -328,4 +328,20 @@ export const bus = {
 };
 
 /** Hand-offs between pages: a range sent to the editor, ranges sent to the postflop builder. */
-export const handoff = { editor: null, postflop: null, ranges: [] };
+export const handoff = { editor: null, postflop: null, ranges: [], review: null };
+
+/**
+ * kv(['Pot', '5.9bb'], ['Eff', '96.8bb'], 'Chip EV'): a row of label–value facts (.kv-row), spaced apart with no glyph between them.
+ * A pair is [label, value]; a bare string or Node is a value without a label. Pairs with an empty value are skipped.
+ * An array as the only argument is taken as the list of pairs.
+ */
+export function kv(...pairs) {
+  const list = pairs.length === 1 && Array.isArray(pairs[0]) && Array.isArray(pairs[0][0]) ? pairs[0] : pairs;
+  const items = [];
+  for (const p of list) {
+    const [k, v] = Array.isArray(p) ? p : [null, p];
+    if (v === null || v === undefined || v === false || v === '') continue;
+    items.push(h('span', { class: 'kv-i' }, k ? [h('span', { class: 'kv-k' }, k), ' '] : null, h('span', { class: 'kv-v' }, v)));
+  }
+  return h('span', { class: 'kv-row' }, items);
+}

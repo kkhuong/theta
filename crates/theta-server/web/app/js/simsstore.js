@@ -44,9 +44,13 @@ export function forgetTournament(key) {
   store.set(KEY, tournaments().filter((t) => t.key !== key));
 }
 
+export function tournamentFacts(t) {
+  return [['Entries', grouped(t.entries)], ['Paid', t.paid ? grouped(t.paid) : 'none'], ['Saved stages', String(t.stages?.length || 0)]];
+}
+
 export function tournamentLine(t) {
   const n = t.stages?.length || 0;
-  return [`${grouped(t.entries)} entries`, t.paid ? `${grouped(t.paid)} paid` : 'no payouts', `${n} saved stage${n === 1 ? '' : 's'}`].join(' · ');
+  return [`${grouped(t.entries)} entries`, t.paid ? `${grouped(t.paid)} paid` : 'no payouts', `${n} saved stage${n === 1 ? '' : 's'}`].join(', ');
 }
 
 /** The Preflop page reads its game and forms from the store when it opens (spotform.js). */

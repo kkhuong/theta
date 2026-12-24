@@ -279,7 +279,7 @@ pub fn near_label(group: &str) -> &'static str {
     }
 }
 
-/// The tree's nodes with counts, in Kevin's order: Format › stage (ICM, bounty) › players › depth.
+/// The tree's nodes with counts, in the owner's order: Format › stage (ICM, bounty) › players › depth.
 pub fn tree(entries: &[&Entry]) -> Value {
     let mut formats = Vec::new();
     for format in Format::ALL {
@@ -343,7 +343,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_kevins_example() {
+    fn reads_owners_example() {
         let (f, tokens) = parse_query("BTN vs BB 25bb ICM bubble");
         assert_eq!(f.positions, ["BTN", "BB"]);
         assert_eq!(f.depth, Some(25.0));

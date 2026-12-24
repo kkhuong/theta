@@ -110,7 +110,7 @@ pub fn solve_flop_evs3(
         game.iterate();
         if game.iterations % every == 0 || game.iterations == max_iterations {
             let (_, gain) = game.exploitability();
-            exploitability = gain.iter().cloned().fold(0.0, f64::max);
+            exploitability = theta_runtime::gains::worst_gain(&gain)?;
             checks.push((game.iterations, 100.0 * exploitability / pot));
             if 100.0 * exploitability / pot <= target_pct {
                 break;
@@ -118,7 +118,7 @@ pub fn solve_flop_evs3(
         }
     }
     if !exploitability.is_finite() {
-        exploitability = game.exploitability().1.iter().cloned().fold(0.0, f64::max);
+        exploitability = theta_runtime::gains::worst_gain(&game.exploitability().1)?;
     }
     let iterations = game.iterations;
     let post: Vec<Vec<f64>> = (0..3).map(|p| game.hand_evs(p)).collect();
@@ -164,6 +164,22 @@ mod tests {
             assert!(!out.hands[p].is_empty());
             assert!(out.hands[p].iter().all(|h| h.1.is_finite() && h.2.is_finite() && h.2 >= -1e-6 && h.2 <= 9.0 + 1e-6));
         }
+    }
+
+    /// An infinite weight (a payoff or range gone wrong) ends both flop solves with an error, never with EVs.
+    #[test]
+    fn a_solve_with_values_that_are_not_finite_is_an_error() {
+        let r = |s: &str| crate::range::Range::parse(s).unwrap().0;
+        let (a, b, mut c) = (r("AA,KK,QQ,AKs"), r("JJ,TT,AQs"), r("99,88,KQs"));
+        c.iter_mut().filter(|x| **x > 0.0).for_each(|x| *x = f32::INFINITY);
+        let bets = FlopBets { flop: vec![50.0], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 1 };
+        // Checks inside the loop, and (no iteration at all) the one after it.
+        for iterations in [40, 0] {
+            let e = solve_flop_evs3("Ks7d2c", 9.0, [20.0; 3], &bets, [&a, &b, &c], 100.0, iterations, 20, 1 << 30, &|| {}).unwrap_err();
+            assert!(e.contains("broke down"), "{e}");
+        }
+        let e = crate::realize::solve_flop_evs("Ks7d2c", 9.0, 20.0, &bets, [&a, &c], 100.0, 40).unwrap_err();
+        assert!(e.contains("broke down"), "{e}");
     }
 
     /// Stacks that are not multiples of 0.01 bb are solved on that chip grid. Each player's

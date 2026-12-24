@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# theta's rented-GPU benchmark sessions on Runpod (scripts/gpu-cloud/README.md). Budget: Kevin's $30 in all
+# theta's rented-GPU benchmark sessions on Runpod (scripts/gpu-cloud/README.md). Budget: the owner's $30 in all
 # (THETA_GPU_BUDGET), measured on the account itself (THETA_GPU_DEPOSITED minus the current balance), the cost shown
 # before every launch, every pod terminated at the end and capped by three independent stops.
 #
@@ -236,7 +236,10 @@ inner_command() {
     printf '%s' 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq openssh-server rsync ca-certificates curl git >/dev/null && '"$(health_command)$(machine_command)$(code_command)"'mkdir -p /root/.ssh /run/sshd && printf "%s\n" "$PUBLIC_KEY" > /root/.ssh/authorized_keys && chmod 700 /root/.ssh && chmod 600 /root/.ssh/authorized_keys && ssh-keygen -A && /usr/sbin/sshd -o PasswordAuthentication=no && echo THETA-SSH-READY && end=$(( $(date +%s) + THETA_BENCH_MINUTES * 60 )) && while [ ! -e /root/stop ] && [ $(date +%s) -lt $end ]; do sleep 15; done; echo THETA-SSH-DONE'
     return
   fi
-  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)$(machine_command)$(code_command)"'exec bash /opt/theta/'"$SCRIPT"
+  # Without --commit (gpu.yml's runner jobs) /opt/theta is the caller's checkout: kept.
+  local clear=""
+  [ -n "$COMMIT" ] && clear="rm -rf /opt/theta; "
+  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; '"$clear"'apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && '"$(health_command)$(machine_command)$(code_command)"'exec bash /opt/theta/'"$SCRIPT"
 }
 start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
 
@@ -310,6 +313,11 @@ cmd_launch() {
   [ "$CODE" = 1 ] && [ -z "$COMMIT" ] && [ -z "$PATCH_B64" ] && resolve_code
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || COMMIT=$(mirror_head)
   [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || die "no --commit and the mirror's head could not be read"
+  # The pod fetches one commit by name, and GitHub serves only a full id: an abbreviated one failed the fetch, which
+  # read as a slow network and marked a good host bad (2026-12-22).
+  if [ -n "$COMMIT" ] && ! printf '%s' "$COMMIT" | grep -Eq '^[0-9a-f]{40}$'; then
+    COMMIT=$(git -C "$THETA" rev-parse --verify -q "$COMMIT^{commit}") || die "--commit: not a commit here (give the full 40-character id)"
+  fi
   # Prices and balance are reads: they run even in a dry run, so the guard below is the real one.
   r=$(DRY=0 rate) || die "$(machine) is not offered (runpod.sh price --all / price --cpu)"
   POD_RATE=$r  # the pod's price per hour: the datagen worker's status file reports spend from it
@@ -334,7 +342,7 @@ cmd_launch() {
   echo "image:          $IMAGE, container disk $DISK GB"
   if [ "$SSH" = 1 ]; then echo "mode:           ssh box (no script; rsync work in)"; else echo "script:         $SCRIPT"; fi
   awk -v t="$total" -v b="$BUDGET" 'BEGIN { exit !(t > b) }' && die "refused: \$$total would pass the \$$BUDGET budget"
-  if [ "$YES" != 1 ] && [ "$DRY" != 1 ]; then die "not launched: add --yes to launch (Kevin approves the cost first)"; fi
+  if [ "$YES" != 1 ] && [ "$DRY" != 1 ]; then die "not launched: add --yes to launch (the owner approves the cost first)"; fi
   name="$PREFIX-$(date -u +%Y%m%d-%H%M%S)"
   stop=$(utc_in $((MINUTES + 30)))
   body=$(pod_body "$name" "$stop")
@@ -680,7 +688,7 @@ cmd_cleanup() {
 }
 
 cmd_run() {
-  [ "$YES" = 1 ] || [ "$DRY" = 1 ] || die "run launches a pod: add --yes (Kevin approves the cost first)"
+  [ "$YES" = 1 ] || [ "$DRY" = 1 ] || die "run launches a pod: add --yes (the owner approves the cost first)"
   cmd_launch
   [ "$DRY" = 1 ] && { note "dry run: would follow the log until the results block, fetch, then terminate"; return 0; }
   local pod=$LAUNCHED log="$THETA/results/gpu_cloud/.log-$LAUNCHED.txt" deadline status

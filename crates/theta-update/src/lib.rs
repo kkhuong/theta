@@ -1,7 +1,7 @@
 //! Versions and updates (README.md, "Updates").
 //!
 //! The program's version is the whole number in `version.txt`. A release publishes it to a
-//! public file, sealed ([`code`]: `release.json` names the file and holds the key); every
+//! public file, signed ([`code`]: `release.json` names the file; the public key is built in); every
 //! copy reads that file with a plain web request and, when the number there is higher than
 //! its own, offers to update itself: `git pull --ff-only`, `cargo build --release`, restart
 //! ([`updater`]). [`release`] and [`publish`] are the releasing side (`theta-release ship`).
@@ -10,6 +10,7 @@
 //! program; the two share the public repository, each with a file and a key of its own.
 
 pub mod code;
+pub mod legacy;
 pub mod publish;
 pub mod release;
 mod run;
@@ -26,19 +27,30 @@ pub fn built_version() -> Option<u64> {
     parse_version(include_str!("../../../version.txt"))
 }
 
-/// `release.json`: where releases are published, and the key.
+/// `release.json`: where releases are published.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     /// The public version file, read by every copy.
     pub version_url: String,
     /// The repository that file lies in, written by a release.
     pub version_repo: String,
-    /// 32 bytes as 64 hex digits.
-    pub version_key: String,
+    /// TRANSITION ONLY (remove after 2027-03-31): the old AES-sealed file and its (public) key,
+    /// still written by a release so installs from before signatures update once. Never read by
+    /// the program: [`Updater`] trusts only the signed file at `version_url`.
+    pub legacy: Option<Legacy>,
     /// The git remote a release from inside a monorepo pushes the program's folder to (subtree split).
     pub mirror_remote: String,
     /// Where that remote points, for the error that tells how to add it.
     pub mirror_url: String,
+}
+
+/// The old version file of [`Config::legacy`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Legacy {
+    /// Its name in the public repository (`theta-version.txt`).
+    pub file: String,
+    /// The old AES key, 64 hex digits.
+    pub key: String,
 }
 
 impl Config {
@@ -49,7 +61,10 @@ impl Config {
         Ok(Config {
             version_url: member("versionUrl")?,
             version_repo: member("versionRepo")?,
-            version_key: member("versionKey")?,
+            legacy: match (value["legacyVersionFile"].as_str(), value["legacyVersionKey"].as_str()) {
+                (Some(file), Some(key)) => Some(Legacy { file: file.to_string(), key: key.to_string() }),
+                _ => None,
+            },
             mirror_remote: optional("mirrorRemote", "mirror-theta"),
             mirror_url: optional("mirrorUrl", ""),
         })
@@ -119,7 +134,7 @@ pub fn updater() -> Result<Updater, String> {
     let config = Config::load(root.as_deref())?;
     // Without a copy to update, the check still works against a directory that is none.
     let root = root.unwrap_or_else(|| std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)).unwrap_or_default());
-    let mut updater = Updater::new(root, config.version_url, config.version_key);
+    let mut updater = Updater::new(root, config.version_url, code::PUBLIC_KEY);
     updater.built = built_version();
     Ok(updater)
 }
@@ -131,12 +146,12 @@ mod tests {
     #[test]
     fn reads_release_json() {
         let config = Config::parse(include_str!("../../../release.json")).unwrap();
-        assert_eq!(config.file_name(), "theta-version.txt");
+        assert_eq!(config.file_name(), "theta-version-signed.txt");
         assert!(config.version_url.starts_with("https://raw.githubusercontent.com/"));
         assert!(config.version_repo.ends_with("software-version.git"));
-        // The key seals and opens.
-        let release = Release { version: 3, at: code::now_iso(), title: "A title".into() };
-        assert_eq!(open(&seal(&release, &config.version_key).unwrap(), &config.version_key), Some(release));
+        // No key in release.json any more: the old AES key is gone for good.
+        assert!(!include_str!("../../../release.json").contains("\"versionKey\""));
+        assert_eq!(config.legacy.as_ref().map(|l| l.file.as_str()), Some("theta-version.txt"));
         assert!(Config::parse("{}").unwrap_err().contains("versionUrl"));
         assert!(Config::parse("nonsense").is_err());
     }

@@ -16,7 +16,7 @@
 //!
 //! Waits (checking again every 10-60 s) while a file PAUSE sits beside OUT, while `~/Code/.bench_lock` or any
 //! `~/Code/.bench_want_*` exists (other jobs' timings; LEAF3_BENCH_DIR overrides ~/Code), while `theta tune` runs,
-//! while swap grew by 256 MB or more since the last look (Kevin's rule: never grow swap), while less than
+//! while swap grew by 256 MB or more since the last look (the owner's rule: never grow swap), while less than
 //! LEAF3_MIN_FREE_PCT (10) % of memory is free and while the output's disk has less than LEAF3_MIN_DISK_GB (25)
 //! GB free. A stop at any moment loses at most the spot being solved: lines are written whole, and a half-written
 //! last line is dropped on resume.

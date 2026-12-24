@@ -177,6 +177,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
             actor = n["player"].clone();
         }
         let who = if n["player"] == "OOP" { "oop" } else { "ip" };
+        let other = if who == "oop" { "ip" } else { "oop" };
         let combos: f64 = n["grid"].as_object().map(|g| g.values().map(|c| c["combos"].as_f64().unwrap_or(0.0)).sum()).unwrap_or(0.0);
         let mut acts = Vec::new();
         for x in n["actions"].as_array().into_iter().flatten() {
@@ -189,7 +190,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
         }
         cards.push(json!({
             "card": name, "groups": classify(&flop, c), "combos": r4(combos),
-            "ev": n["players"][who]["ev"], "equity": n["players"][who]["equity"], "pot": n["pot"], "actions": acts,
+            // The other player's own EV: with rake or under ICM it is not the pot less the actor's.
+            "ev": n["players"][who]["ev"], "other_ev": n["players"][other]["ev"], "equity": n["players"][who]["equity"], "pot": n["pot"], "actions": acts,
         }));
     }
     // Groups: weighted by the actor's combos after each card.

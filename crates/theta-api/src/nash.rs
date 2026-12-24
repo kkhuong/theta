@@ -129,11 +129,8 @@ pub(crate) struct Watch {
 
 /// HRC's "Max. Exploit": the largest exploitability of a player, in the display unit.
 pub(crate) fn max_exploit(solver: &Solver, factor: f64) -> Result<f64, String> {
-    let mut worst = 0f64;
-    for p in 0..solver.setup.players() {
-        worst = worst.max(solver.exploitability(p)?);
-    }
-    Ok(worst * factor)
+    let gains = (0..solver.setup.players()).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
+    Ok(theta_runtime::gains::worst_gain(&gains)? * factor)
 }
 
 /// The progress of a run of the enumerated engine, as a job and a live session report it.
@@ -248,6 +245,66 @@ pub(crate) enum Prepared {
     Enumerated(Box<EnumeratedHand>),
 }
 
+/// A straddle is posted by seats that are not blinds: one seat besides the blinds for a single or a button straddle
+/// (heads-up the button is the small blind), two for a double. Until 2026-12-22 a short table was solved with a blind
+/// posting the straddle, and a double straddle heads-up made a seat that is not there act first.
+pub(crate) fn check_straddle(setup: &HandSetup) -> Result<(), String> {
+    let blinds = if setup.skip_sb { 1 } else { 2 };
+    let others = setup.players().saturating_sub(blinds);
+    let (needed, kind) = match setup.straddle {
+        Straddle::Off => return Ok(()),
+        Straddle::Single => (1, "single"),
+        Straddle::Button => (1, "button"),
+        Straddle::Double => (2, "double"),
+    };
+    if others < needed {
+        return Err(format!(
+            "straddle: a {kind} straddle needs {needed} seat{} besides the blinds; this table has {others}",
+            if needed == 1 { "" } else { "s" }
+        ));
+    }
+    Ok(())
+}
+
+/// The device of an enumerated solve (class `preflop.nash`: the three-way updates of each iteration on the GPU, the
+/// rest on the CPU): the shared decision with theta-preflop's refusals. Kept on the solver for the answer's `run` block,
+/// which is written when the device was asked for, the GPU takes part, or the decision has a note or a warning.
+pub(crate) fn choose_device(solver: &mut Solver, device: Option<&str>) -> Result<(), String> {
+    use theta_preflop::nash_gpu;
+    let requested = theta_runtime::device::requested(device);
+    let tournament = !matches!(solver.valuation.model, EquityModel::ChipEv { .. });
+    let class = nash_gpu::class(solver.setup.players(), solver.memory_bytes(), tournament);
+    let d = nash_gpu::decide_bunched(&requested, &class, solver.setup.compat, solver.bunching())?;
+    if d.choice.uses_gpu() {
+        solver.use_gpu(d.strict)?;
+    }
+    let mut run = theta_runtime::device::RunDevice::of(&d);
+    if d.choice.uses_gpu() {
+        run.gpu_kernel = Some("metal-nash3".into());
+    }
+    if let Some(w) = &run.device_warning {
+        // On stderr once per process, as heads-up does.
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| eprintln!("theta: {w}"));
+    }
+    let shown = requested != "auto" || d.choice.uses_gpu() || run.device_note.is_some() || run.device_warning.is_some();
+    solver.run_device = shown.then_some(run);
+    Ok(())
+}
+
+/// The answer's `run` block of an enumerated solve: the decision, and a GPU failure mid-solve (the rest ran on the CPU).
+fn run_block(solver: &Solver) -> Option<Value> {
+    let mut run = solver.run_device.clone()?;
+    if let Some(g) = solver.gpu() {
+        if let Some(why) = &g.failure {
+            run.gpu_failure = Some(json!({"device": "gpu", "error": why}));
+            run.device = "cpu".into();
+        }
+        run.workers = None;
+    }
+    Some(run.to_json())
+}
+
 /// `nash` up to the first iteration of the enumerated engine.
 pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let _building = crate::control::building();
@@ -272,6 +329,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         StraddleKind::Double => Straddle::Double,
         StraddleKind::Button => Straddle::Button,
     };
+    check_straddle(&setup)?;
     setup.splash = units(a.splash);
     setup.caps = caps::of_arguments(&a.tree, &a.postflop)?;
     let auto_depth = fgsdepth::of_arguments(&a.equity, a.stacks.len())?;
@@ -314,6 +372,12 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         return Err("betting after the flop needs the monte_carlo engine".into());
     }
     if a.engine == EngineArg::MonteCarlo {
+        if a.device.as_deref().is_some_and(|d| d != "auto" && d != "cpu") {
+            return Err("device: the monte_carlo engine runs on the CPU (the GPU runs the enumerated engine's three-way updates)".into());
+        }
+        if a.bunching == Some(BunchingArg::None) {
+            return Err("bunching: the monte_carlo engine deals every seat a hand, so the bunching effect is always in; \"none\" is for the enumerated engine".into());
+        }
         if a.trace > 0 {
             return Err("trace needs the enumerated engine".into());
         }
@@ -389,10 +453,13 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
             "engine": {"type": "enumerated", "maxactive": a.max_active.unwrap_or(3)},
         })
     };
+    let bunching = a.bunching.map_or_else(|| theta_preflop::bunching::Bunching::default_for(setup.compat), BunchingArg::engine);
     let solver = Solver::with_rules(setup, model, a.max_active.unwrap_or(3), algorithm, &rules, check);
     rules_error(script.as_deref())?;
     let mut solver = solver?;
+    solver.set_bunching(bunching)?;
     crate::control::building_done();
+    choose_device(&mut solver, a.device.as_deref())?;
 
     // HRC's workflow: solve, lock ranges, then re-run from a fresh step size.
     if !a.locks.is_empty() {
@@ -454,6 +521,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     let seats = seat_names(n, solver.setup.skip_sb);
     let mut ev = (0..n).map(|p| solver.ev(p)).collect::<Result<Vec<f64>, String>>()?;
     let mut exploit = (0..n).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
+    theta_runtime::gains::worst_gain(&exploit)?;
     let mut start = solver.start_equity()?;
     let detail = view.detail_of(&solver.valuation.model, solver.setup.big_blind, &start)?;
     for values in [&mut ev, &mut exploit, &mut start] {
@@ -507,13 +575,16 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     detail::mark_rare_exact(solver, &mut nodes, &seats);
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "exploitability": exploit,
-        "iterations": solver.iterations, "nodes": nodes,
+        "iterations": solver.iterations, "bunching": solver.bunching().name(), "nodes": nodes,
     });
     if let Some(chosen) = &chosen {
         value["selection"] = chosen.json(&*solver);
     }
     if cancelled {
         value["cancelled"] = json!(true);
+    }
+    if let Some(run) = run_block(solver) {
+        value["run"] = run;
     }
     detail.describe(&solver.setup, &mut value);
     theta_study::models::preflop::describe(solver, &|v: &mut [f64]| detail.convert(v), &mut value);

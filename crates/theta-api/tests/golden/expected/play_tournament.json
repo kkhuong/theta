@@ -120,6 +120,7 @@
         "stats": {
           "hands": 0,
           "net_bb": 0.0,
+          "net_chips": 0,
           "bb_per_100": 0.0,
           "bb_per_100_ci95": 0.0,
           "allin_ev_bb": 0.0,
@@ -128,6 +129,7 @@
           "decisions": 0,
           "unsettled_decisions": 0,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -338,6 +340,7 @@
         "stats": {
           "hands": 0,
           "net_bb": 0.0,
+          "net_chips": 0,
           "bb_per_100": 0.0,
           "bb_per_100_ci95": 0.0,
           "allin_ev_bb": 0.0,
@@ -346,6 +349,7 @@
           "decisions": 0,
           "unsettled_decisions": 0,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -560,6 +564,7 @@
         "stats": {
           "hands": 0,
           "net_bb": 0.0,
+          "net_chips": 0,
           "bb_per_100": 0.0,
           "bb_per_100_ci95": 0.0,
           "allin_ev_bb": 0.0,
@@ -568,6 +573,7 @@
           "decisions": 0,
           "unsettled_decisions": 0,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -843,6 +849,7 @@
         "stats": {
           "hands": 1,
           "net_bb": -3.3,
+          "net_chips": -66,
           "bb_per_100": -330.0,
           "bb_per_100_ci95": null,
           "allin_ev_bb": -3.3,
@@ -851,6 +858,7 @@
           "decisions": 4,
           "unsettled_decisions": 3,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -879,7 +887,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -889,7 +897,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1095,6 +1103,7 @@
         "stats": {
           "hands": 1,
           "net_bb": -3.3,
+          "net_chips": -66,
           "bb_per_100": -330.0,
           "bb_per_100_ci95": null,
           "allin_ev_bb": -3.3,
@@ -1103,6 +1112,7 @@
           "decisions": 4,
           "unsettled_decisions": 3,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -1131,7 +1141,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1141,7 +1151,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1339,6 +1349,7 @@
         "stats": {
           "hands": 2,
           "net_bb": -2.3,
+          "net_chips": -46,
           "bb_per_100": -115.0,
           "bb_per_100_ci95": 421.4,
           "allin_ev_bb": -2.3,
@@ -1347,6 +1358,7 @@
           "decisions": 5,
           "unsettled_decisions": 3,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -1375,7 +1387,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1385,7 +1397,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1577,6 +1589,7 @@
         "stats": {
           "hands": 2,
           "net_bb": -2.3,
+          "net_chips": -46,
           "bb_per_100": -115.0,
           "bb_per_100_ci95": 421.4,
           "allin_ev_bb": -2.3,
@@ -1585,6 +1598,7 @@
           "decisions": 5,
           "unsettled_decisions": 3,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -1613,7 +1627,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1623,7 +1637,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1815,6 +1829,7 @@
         "stats": {
           "hands": 2,
           "net_bb": -2.3,
+          "net_chips": -46,
           "bb_per_100": -115.0,
           "bb_per_100_ci95": 421.4,
           "allin_ev_bb": -2.3,
@@ -1823,6 +1838,7 @@
           "decisions": 5,
           "unsettled_decisions": 3,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -1851,7 +1867,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1861,7 +1877,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1943,6 +1959,7 @@
         "stats": {
           "hands": 2,
           "net_bb": -2.3,
+          "net_chips": -46,
           "bb_per_100": -115.0,
           "bb_per_100_ci95": 421.4,
           "allin_ev_bb": -2.3,
@@ -1951,6 +1968,7 @@
           "decisions": 5,
           "unsettled_decisions": 3,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -1979,7 +1997,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -1989,7 +2007,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2027,6 +2045,7 @@
         "$json_text": {
           "hands": 2,
           "net_bb": -2.3,
+          "net_chips": -46,
           "bb_per_100": -115.0,
           "bb_per_100_ci95": 421.4,
           "allin_ev_bb": -2.3,
@@ -2035,6 +2054,7 @@
           "decisions": 5,
           "unsettled_decisions": 3,
           "ev_loss_bb": 0.0,
+          "ev_loss_chips": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
           "theta_thinking": {
@@ -2063,7 +2083,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 15.24,
+              "median_exploitability_pct": 15.43,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"
@@ -2073,7 +2093,7 @@
               "median_ms": "<masked>",
               "p95_ms": "<masked>",
               "median_iterations": 20,
-              "median_exploitability_pct": 5.98,
+              "median_exploitability_pct": 5.52,
               "answers": 1,
               "answer_median_ms": "<masked>",
               "answer_p95_ms": "<masked>"

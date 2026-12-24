@@ -14,11 +14,12 @@ use crate::Game;
 /// What "agrees with the CPU" means for a class.
 #[derive(Clone, Copy)]
 pub(crate) enum Bar<'a> {
-    /// f32 with strategy sums: exploitability and EVs within 0.2 % of the pot, frequencies within 1 point.
+    /// f32 with strategy sums: exploitability and EVs within 0.2 % of the pot, frequencies within 1 point. With a payoff
+    /// table (ICM, bounties): each player's best-response gain and EV within 0.1 % of what the pot is worth to that player
+    /// (measured on CubeCL: up to 0.03 %). Prize units say nothing: 0.2 of them was more than the whole pot (review, 2026-12-24).
     F32,
     /// The last iterate (low_memory, compact): exploitability within 1.5x the CPU's plus 0.02 % of the pot, EVs within
     /// 0.5 % of the pot, frequencies within 5 points.
-    #[allow(dead_code)] // for callers (low_memory and compact classes)
     LastIterate,
     /// Principle 8 for a storage whose rounding the GPU does not reproduce over a solve (16-bit): the GPU tracks the
     /// CPU as closely as a second CPU solve of this game (built by the closure: the same spot with other rounding)
@@ -35,6 +36,7 @@ pub(crate) type Kernel = (&'static str, fn(&mut Game, u32) -> Result<(), String>
 pub(crate) struct Gap {
     pub exploit_cpu: f64,
     pub exploit_gpu: f64,
+    /// With a payoff table every number is in chips of the player's own pot swing, exploitability the larger gain.
     /// Largest |EV difference| over the two players.
     pub ev: f64,
     /// Largest action-frequency difference near the root, points.
@@ -138,17 +140,30 @@ pub(crate) fn gpu_vs_cpu(class: &str, make: &dyn Fn() -> Game, cpu: &mut Game, r
     for (b, a) in before.iter().zip(&after) {
         assert_eq!(b, a, "{class} on {name}: a locked or frozen hand's row changed ({} hand {})", b.0, b.1);
     }
-    let measure = |g: &Game| (g.exploitability_fast().0, g.ev_fast());
-    let ((ec, vc), (eg, vg)) = (measure(cpu), measure(&g));
-    let ev = (0..2).map(|p| (vc[p] - vg[p]).abs()).fold(0.0, f64::max);
-    let freq = freq_gap(cpu, &g);
     let pot = cpu.cfg.pot;
+    // Chips per unit of each player's payoffs: with a table, a pot is what winning it is worth to that player.
+    let chips = cpu.payoff.as_deref().map(|t| [0, 1].map(|p| pot / t.swing(p).abs()));
+    // (exploitability, each player's gain, EVs)
+    let measure = |g: &Game| match chips {
+        None => (g.exploitability_fast().0, [0.0; 2], g.ev_fast()),
+        Some(k) => {
+            let (gain, ev) = (g.exploitability_per_player(), g.ev_fast());
+            let gain = [0, 1].map(|p| gain[p] * k[p]);
+            (gain[0].max(gain[1]), gain, [0, 1].map(|p| ev[p] * k[p]))
+        }
+    };
+    let ((ec, gc, vc), (eg, gg, vg)) = (measure(cpu), measure(&g));
+    // A NaN stays one (a plain max would drop it) and fails every bar.
+    let worst = |a: [f64; 2], b: [f64; 2]| (0..2).map(|p| (a[p] - b[p]).abs()).fold(0.0, |m: f64, x| if x.is_nan() || x > m { x } else { m });
+    let ev = worst(vc, vg);
+    let freq = freq_gap(cpu, &g);
     let (ok, ref_freq) = match bar {
+        Bar::F32 if chips.is_some() => (worst(gc, gg) < 1e-3 * pot && ev < 1e-3 * pot && freq <= 1.0, None),
         Bar::F32 => ((eg - ec).abs() < 2e-3 * pot && ev < 2e-3 * pot && freq <= 1.0, None),
         Bar::LastIterate => (eg <= 1.5 * ec + 2e-4 * pot && ev < 5e-3 * pot && freq <= 5.0, None),
         Bar::Reference(_) => {
             let o = reference.expect("Bar::Reference needs the reference solve");
-            let (eo, rf) = (o.exploitability_fast().0, freq_gap(cpu, o));
+            let (eo, rf) = (measure(o).0, freq_gap(cpu, o));
             ((ec - eg).abs() <= 2.0 * (ec - eo).abs() + 0.1 * ec + 0.02 && ev <= ec + eg && freq <= 2.0 * rf + 1.0, Some(rf))
         }
     };
@@ -159,7 +174,7 @@ pub(crate) fn gpu_vs_cpu(class: &str, make: &dyn Fn() -> Game, cpu: &mut Game, r
 }
 
 /// The `gpu-vs-cpu` line, and the JSON line in `THETA_GPU_GAP_LOG`.
-fn report(class: &str, kernel: &str, g: &Gap, ok: bool) {
+pub(crate) fn report(class: &str, kernel: &str, g: &Gap, ok: bool) {
     let rf = g.ref_freq.map_or("null".to_string(), |x| format!("{x:.4}"));
     eprintln!(
         "gpu-vs-cpu {class} on {kernel}: exploitability CPU {:.5} GPU {:.5}, EV gap {:.5}, frequencies {:.3} points (reference {rf}){}",
@@ -280,6 +295,267 @@ mod tests {
     #[cfg_attr(miri, ignore = "GPU")]
     fn river_f32_and_16bit_against_the_cpu() {
         all_kernels("river-f32", &|| river(false, false), 200, Bar::F32, &[]);
-        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit")]);
+        all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit"), ("cubecl", "CubeCL on WARP")]);
+    }
+
+    /// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,
+    /// `medium` (lavapipe) one board per chance class.
+    fn spots() -> &'static str {
+        match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
+            Ok("small") => "small",
+            Ok("medium") => "medium",
+            _ => "all",
+        }
+    }
+
+    /// The WGSL kernel's test spots (retired 2026-12-22), on every kernel: a river or turn with one 50 % bet, a 100 %
+    /// raise and all-in, cap 2; a flop with all-in runouts (no flop or turn bets) and a river bet. Ranges as the WGSL
+    /// kernel's reduced-tree test.
+    fn spot(board: &str, li: bool, isomorphic: bool) -> Game {
+        let flop = board.split_whitespace().count() == 3;
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: if flop { 80.0 } else { 150.0 }, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = if flop && st < 2 { vec![] } else { vec![50.0] };
+                cfg.sizes[p][st].raise = vec![100.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
+        let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic }).unwrap();
+        if li {
+            let mut g = crate::tree::build_without_sums(build);
+            g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            g
+        } else {
+            build()
+        }
+    }
+
+    /// Payoffs from a utility table, as the WGSL kernel's ICM test (50/30/20, a third stack of 80, rake off), on a
+    /// river and a turn; and a bounty-shaped table (chips plus 40 for busting the opponent: not monotone) on a river.
+    /// Every kernel against the CPU (WGSL parity before its retirement, 2026-12-22).
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU")]
+    fn utility_tables_against_the_cpu() {
+        let boards: &[&str] = if spots() == "small" { &["Ks 7d 2c 5h 9s"] } else { &["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] };
+        for &board in boards {
+            let icm = || {
+                let mut g = river_or_turn(board);
+                g.rake_fraction = 0.0;
+                g.set_icm([150.0, 220.0], &[300.0, 80.0], &[50.0, 30.0, 20.0]).unwrap();
+                g
+            };
+            all_kernels(&format!("icm {board}"), &icm, 300, Bar::F32, &[]);
+            // A field of 120, 18 paid: DE-ICM's table (2026-12-23).
+            let field: Vec<f64> = (0..118).map(|k| 40.0 + (k * 53 % 300) as f64).collect();
+            let prizes: Vec<f64> = (0..18).map(|k| 100.0 / (k + 2) as f64).collect();
+            let mtt = || {
+                let mut g = river_or_turn(board);
+                g.rake_fraction = 0.0;
+                g.set_icm([150.0, 220.0], &field, &prizes).unwrap();
+                g
+            };
+            all_kernels(&format!("tournament icm {board}"), &mtt, 300, Bar::F32, &[]);
+            // A big stack almost sure of a seat: the pot is worth a few millionths of the equity, so the table counts the
+            // values from losing it (`TerminalTable::zero`).
+            let satellite = || {
+                let mut g = river_or_turn(board);
+                g.rake_fraction = 0.0;
+                g.set_icm([2800.0, 3200.0], &satellite_field(), &[1.0; 100]).unwrap();
+                g
+            };
+            let t = satellite().payoff.clone().unwrap();
+            assert!((0..2).all(|p| t.zero(p) != 0.0 && t.swing(p) < 1e-4), "the pot is worth little: {t:?}");
+            all_kernels(&format!("satellite icm {board}"), &satellite, 300, Bar::F32, &[]);
+            // The largest equities the table still holds whole (`payoff::FAR`): the f32 kernels' worst case.
+            let whole = || {
+                let mut g = river_or_turn(board);
+                g.rake_fraction = 0.0;
+                whole_equities(&mut g, [150.0, 220.0], 0.99 * crate::payoff::FAR);
+                g
+            };
+            assert_eq!(whole().payoff.as_ref().unwrap().zero(0), 0.0);
+            all_kernels(&format!("whole equities {board}"), &whole, 300, Bar::F32, &[]);
+        }
+        all_kernels("tournament icm, split pots", &split_pots, 300, Bar::F32, &[]);
+        let bounty = || {
+            let mut g = river_or_turn("Ks 7d 2c 5h 9s");
+            g.set_utility([150.0, 150.0], |p, fin| fin[p] + if fin[1 - p] <= 0.0 { 40.0 } else { 0.0 }).unwrap();
+            g
+        };
+        all_kernels("bounty river", &bounty, 300, Bar::F32, &[]);
+    }
+
+    /// ICM (four left, 50 / 30 / 20) with a constant added per player, so that losing the pot leaves `far` times what the pot
+    /// is worth.
+    fn whole_equities(g: &mut Game, start: [f64; 2], far: f64) {
+        let pot = g.cfg.pot;
+        let equity = |s: [f64; 2]| crate::payoff::icm_equity(&[s[0], s[1], 300.0, 80.0], &[50.0, 30.0, 20.0]);
+        let add = [0, 1].map(|p| {
+            let end = |winner: usize| equity([0, 1].map(|q| start[q] + if q == winner { pot } else { 0.0 }))[p];
+            far * (end(p) - end(1 - p)) - end(1 - p)
+        });
+        g.set_utility(start, move |p, s| equity(s)[p] + add[p]).unwrap();
+    }
+
+    /// A tournament answer solved with suits reduced is as good written out on the full tree, on every kernel and on both
+    /// sides of `payoff::FAR`. Whole equities in f32 set suit twins apart in the 3-way kernels, and a reduced tree is poker only
+    /// while twins play alike (results/3way_icm_gpu_2026-12-24); the Metal kernels, which keep the tree reduced, tie them
+    /// (`subtree_plan::orbit_table`), CubeCL solves the full tree.
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU")]
+    fn a_reduced_tournament_answer_is_as_good_on_the_full_tree() {
+        if spots() == "small" {
+            eprintln!("skipped: THETA_GPU_TEST_SPOTS=small (chance nodes)");
+            return;
+        }
+        // The larger gain in % of what the pot is worth to that player.
+        let gain = |g: &Game| {
+            let (t, x) = (g.payoff.clone().unwrap(), g.exploitability_per_player());
+            (0..2).map(|p| 100.0 * x[p] / t.swing(p)).fold(0.0, f64::max)
+        };
+        for (name, run) in kernels() {
+            for board in ["Kh 9h 5d 2d", "Kh 9h 5h 2h"] {
+                for far in [0.99, 1.01].map(|x| x * crate::payoff::FAR) {
+                    let mut g = spot(board, false, true);
+                    whole_equities(&mut g, [150.0, 220.0], far);
+                    run(&mut g, 300).unwrap();
+                    let said = gain(&g);
+                    g.expand_isomorphic();
+                    let truly = gain(&g);
+                    eprintln!("reduced tournament {board} on {name}, {far} times the pot: gain reported {said:.4} %, true {truly:.4} %");
+                    assert!(truly < 0.3 && (truly - said).abs() < 0.05, "{board} on {name}, {far} times the pot: reported {said} %, true {truly} %");
+                }
+            }
+        }
+    }
+
+    fn satellite_field() -> Vec<f64> {
+        (0..148).map(|k| 40.0 + (k * 53 % 300) as f64).collect()
+    }
+
+    /// A river that plays the board for most hands (kings and sevens, an ace), so split pots decide the EVs; 32 players
+    /// left and 60 paid, so busting pays too.
+    fn split_pots() -> Game {
+        let mut g = river_or_turn("Kc Kd 7h 7s Ac");
+        g.rake_fraction = 0.0;
+        let field: Vec<f64> = (0..30).map(|k| 40.0 + (k * 53 % 300) as f64).collect();
+        let prizes: Vec<f64> = (0..60).map(|k| 100.0 / (k + 2) as f64).collect();
+        g.set_icm([150.0, 220.0], &field, &prizes).unwrap();
+        g
+    }
+
+    thread_local! {
+        /// The error of [`wrong_table`]: (kind, size in pots).
+        static ERROR: std::cell::Cell<(u8, f64)> = const { std::cell::Cell::new((0, 0.0)) };
+    }
+
+    /// The CPU posing as a GPU kernel that solves with a wrong payoff table ([`ERROR`]).
+    fn wrong_table(g: &mut Game, iters: u32) -> Result<(), String> {
+        use crate::payoff::TerminalKind::Showdown;
+        let good = g.payoff.clone().unwrap();
+        let (kind, x) = ERROR.with(|e| e.get());
+        g.set_terminal_values(good.start, |t| {
+            [0, 1].map(|p| {
+                let off = x * good.swing(p);
+                let v = match t.kind {
+                    Showdown => {
+                        let [w, l, tie] = good.showdown(p, t.pot, t.invested);
+                        let l = if kind == 1 { l + off } else { l };
+                        let tie = if kind == 2 { tie + off } else { tie };
+                        if p == 0 { [w, l, tie] } else { [l, w, tie] }
+                    }
+                    crate::payoff::TerminalKind::Fold { folder } => [good.fold(p, folder, t.pot, t.invested) + if kind == 3 { off } else { 0.0 }; 3],
+                };
+                v.map(|v| good.zero(p) + v)
+            })
+        })?;
+        for _ in 0..iters {
+            g.iterate();
+        }
+        g.payoff = Some(good);
+        Ok(())
+    }
+
+    /// The payoff bar catches a kernel whose terminals pay a few hundredths of a pot wrong: losing a showdown, folding,
+    /// and (where the board makes them common) split pots. Errors of a hundredth can pass: they move the strategies too
+    /// little to cost anyone 0.1 % of a pot. Until 2026-12-24 it was in prize units and let 30 % of a pot by.
+    #[test]
+    fn the_payoff_bar_catches_a_wrong_terminal() {
+        let mut cpu = split_pots();
+        for _ in 0..300 {
+            cpu.iterate();
+        }
+        let passes = |cpu: &mut Game, kind: u8, x: f64| {
+            ERROR.with(|e| e.set((kind, x)));
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| gpu_vs_cpu("wrong table", &split_pots, cpu, None, 300, ("wrong", wrong_table), Bar::F32))).is_ok()
+        };
+        assert!(passes(&mut cpu, 0, 0.0), "a right table passes");
+        for (kind, what) in [(1, "losing a showdown"), (2, "split pots"), (3, "folds")] {
+            for x in [0.03, 0.1, 0.3] {
+                assert!(!passes(&mut cpu, kind, x), "{what} off by {x} pots passes");
+            }
+        }
+    }
+
+    fn river_or_turn(board: &str) -> Game {
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![50.0];
+                cfg.sizes[p][st].raise = vec![100.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let oop = Range::parse("AA,KK,QQ,77,22,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s,K7s,Q7s").unwrap();
+        let ip = Range::parse("AA,KK,JJ,TT,77,AK,AQ,AJ,KQ,KJ,KT,QJ,JT,T9s,98s,87s,A4s,K9s").unwrap();
+        Game::new(cfg, [&oop, &ip]).unwrap()
+    }
+
+    /// Tiny ranges (KK,65s vs QQ on KcQd7h4s2c, one pot-sized bet), as the WGSL kernel's test: every kernel against
+    /// the CPU.
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU")]
+    fn tiny_ranges_against_the_cpu() {
+        let make = || {
+            let mut cfg = TreeConfig { board: parse_board("Kc Qd 7h 4s 2c").unwrap(), pot: 100.0, eff_stack: 100.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            Game::new(cfg, [&Range::parse("KK,65s").unwrap(), &Range::parse("QQ").unwrap()]).unwrap()
+        };
+        all_kernels("tiny ranges", &make, 300, Bar::F32, &[]);
+    }
+
+    /// Flops (two chance levels) and suit-isomorphic (reduced) trees, f32 with sums and the last iterate, as the WGSL
+    /// kernel's reduced-tree test: every kernel against a CPU solve of the same reduced tree (the Metal kernels keep
+    /// it reduced, CubeCL expands it to the full tree), and the full flop tree as such.
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU")]
+    fn flops_and_reduced_trees_against_the_cpu() {
+        let boards: &[&str] = match spots() {
+            "small" => {
+                eprintln!("skipped: THETA_GPU_TEST_SPOTS=small (chance nodes)");
+                return;
+            }
+            "medium" => &["7c 7d 7h", "Kh 9h 5d 2d"],
+            _ => &["7c 7d Ah", "7c 7d 7h", "Ks Kd 5h", "Kh 9h 5d 2d"],
+        };
+        for &board in boards {
+            all_kernels(&format!("reduced {board}"), &|| spot(board, false, true), 40, Bar::F32, &[]);
+            all_kernels(&format!("reduced {board} li"), &|| spot(board, true, true), 400, Bar::LastIterate, &[]);
+        }
+        // The compact storage (8-bit river rows, the last iterate) on a reduced turn.
+        let compact = || {
+            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::ON, || spot("Kh 9h 5d 2d", false, true));
+            g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            g
+        };
+        all_kernels("reduced Kh 9h 5d 2d compact", &compact, 400, Bar::LastIterate, &[]);
+        all_kernels("full flop 7c 7d 7h", &|| spot("7c 7d 7h", false, false), 40, Bar::F32, &[]);
     }
 }

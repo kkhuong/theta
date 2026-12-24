@@ -44,9 +44,14 @@ export function reviewArgs(s, normalize) {
   return { payouts: s.payouts, bounty: s.bounty || 0, max_effective_bb: s.maxBb, strict: s.strict, normalize, warning_percent: s.warning * total, mistake_percent: s.mistake * total };
 }
 
-/** A hand of an import as the Preflop spot form takes it (handoff.spot; the form fills itself from nash). */
-export function spotHandoff(x, extra = {}) {
-  return { nash: structuredClone(x.nash), name: x.name || `Hand ${x.id}`, hero: x.hero, history: x.text || null, source: x.source || null, ...extra };
+/**
+ * A hand of an import as the Preflop spot form takes it (handoff.spot): the form fills itself from `nash` alone, so the
+ * prizes (and a knockout bounty) go into its equity model. Without prizes the form is in chip EV.
+ */
+export function spotHandoff(x, { payouts, bounty, ...extra } = {}) {
+  const nash = structuredClone(x.nash);
+  if (payouts?.length > 1) nash.equity = { model: 'icm', payouts: [...payouts], ...(bounty > 0 ? { bounty: { type: 'knockout', amount: bounty } } : {}) };
+  return { nash, name: x.name || `Hand ${x.id}`, hero: x.hero, history: x.text || null, source: x.source || null, ...extra };
 }
 
 export function importPage() {
@@ -138,6 +143,7 @@ export function importPage() {
     for (const x of result.hands || []) hands.push({ ...x, n: hands.length, source, path });
     say(`${source}: ${(result.hands || []).length} hand${(result.hands || []).length === 1 ? '' : 's'} imported`);
     for (const r of result.rejected || []) say(`  rejected (${r.site || 'unknown site'}): ${r.reason}`);
+    if (result.not_solvable) say(`  ${result.not_solvable} cannot be solved: the antes follow no rule the solver has`);
     if (result.unrecognized) say(`  ${result.unrecognized} piece${result.unrecognized === 1 ? '' : 's'} of text not recognized as a hand`);
   }
   async function withBusy(label, fn) {
@@ -390,7 +396,7 @@ export function importPage() {
   // ---------- one hand ----------
   function openHand(x = selected()) {
     if (!x) { toast('Pick a hand first.'); return; }
-    if (!x.nash) { toast('This hand has no stacks and blinds to set up.', 'error'); return; }
+    if (!x.nash) { toast(x?.not_solvable ? `This hand cannot be solved: ${x.not_solvable}.` : 'This hand has no stacks and blinds to set up.', 'error'); return; }
     const s = tournaments.find((t) => t.hands.includes(x))?.settings;
     handoff.spot = spotHandoff(x, s ? { payouts: s.payouts, bounty: s.bounty || 0 } : {});
     toast(`Hand ${x.id ?? ''}: its stacks and blinds are in the Preflop spot form`);

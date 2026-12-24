@@ -320,7 +320,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] CubeCL gave the same bits as Metal, but was 1.21–1.45x slower on the bigger rivers and the turn.
 - [Theta] An RTX 4090 running wgpu was only 1.13x 20 server CPU threads on a turn, and slower on a small river.
 
-**Verdict:** Both: Metal stays on the Mac, CubeCL runs everywhere else, and the wgpu shader is being retired.
+**Verdict:** Both: Metal stays on the Mac, CubeCL runs everywhere else, and the hand-written wgpu shader was retired on 2026-12-22, once CubeCL did everything it did.
 
 **Our take (opinion):** Two kernels cost upkeep, but Mac users would feel the slowdown.
 

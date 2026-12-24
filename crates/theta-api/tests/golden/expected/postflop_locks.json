@@ -119,6 +119,7 @@
           "player": "OOP",
           "board": "Ks9d5c2h2d",
           "pot": 20.0,
+          "pot_value": 20.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0
@@ -139,7 +140,9 @@
               "allin": false,
               "amount": 10.0,
               "to": 10.0,
+              "street_to": 10.0,
               "pct_pot": 50.0,
+              "size": "b50",
               "label": "Bet 10 (50%)",
               "frequency": 0.25023149,
               "ev": 13.1504057
@@ -150,7 +153,9 @@
               "allin": false,
               "amount": 20.0,
               "to": 20.0,
+              "street_to": 20.0,
               "pct_pot": 100.0,
+              "size": "b100",
               "label": "Bet 20 (100%)",
               "frequency": 0.0644175121,
               "ev": 13.3188374
@@ -904,6 +909,9 @@
       "json": {
         "handle": "g-lock",
         "path": "r:0:c",
+        "paths": [
+          "r:0:c"
+        ],
         "lock": "all",
         "locked": [
           "r:0",
@@ -912,6 +920,10 @@
         "frozen": [
           "r:0"
         ],
+        "held": [
+          "r:0"
+        ],
+        "edits": 1,
         "before": {
           "game_value": {
             "oop": 10.1179498,
@@ -952,7 +964,8 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 77,
-          "isomorphic": false
+          "isomorphic": false,
+          "stale": "nodelocks changed without a solve (max_iterations 0): solve again"
         },
         "compare": {
           "game_value": {
@@ -1047,12 +1060,14 @@
           "player": "IP",
           "board": "Ks9d5c2h2d",
           "pot": 20.0,
+          "pot_value": 20.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0
           },
           "to_call": 0.0,
           "locked": true,
+          "stale": "nodelocks changed without a solve (max_iterations 0): solve again",
           "actions": [
             {
               "token": "c",
@@ -1067,7 +1082,9 @@
               "allin": false,
               "amount": 10.0,
               "to": 10.0,
+              "street_to": 10.0,
               "pct_pot": 50.0,
+              "size": "b50",
               "label": "Bet 10 (50%)",
               "frequency": 0.16743624,
               "ev": 14.40214
@@ -1078,7 +1095,9 @@
               "allin": false,
               "amount": 20.0,
               "to": 20.0,
+              "street_to": 20.0,
               "pct_pot": 100.0,
+              "size": "b100",
               "label": "Bet 20 (100%)",
               "frequency": 0.300000001,
               "ev": 14.2470626
@@ -1783,7 +1802,7 @@
         }
       },
       "text": [
-        "locked r:0:c; solved again: EV OOP 10.118 -> 10.133, IP 9.882 -> 9.867",
+        "nodelocked r:0:c; solved again: EV OOP 10.118 -> 10.133, IP 9.882 -> 9.867",
         "",
         "r:0:c  (OOP Check)",
         "IP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -1802,40 +1821,10 @@
           "r:0",
           "r:0:c"
         ],
+        "held": [
+          "r:0"
+        ],
         "details": [
-          {
-            "path": "r:0",
-            "player": "OOP",
-            "board": "Ks9d5c2h2d",
-            "actions": [
-              {
-                "token": "c",
-                "action": "check",
-                "label": "Check",
-                "frequency": 0.685351005
-              },
-              {
-                "token": "b10",
-                "action": "bet",
-                "allin": false,
-                "amount": 10.0,
-                "to": 10.0,
-                "pct_pot": 50.0,
-                "label": "Bet 10 (50%)",
-                "frequency": 0.250231492
-              },
-              {
-                "token": "b20",
-                "action": "bet",
-                "allin": false,
-                "amount": 20.0,
-                "to": 20.0,
-                "pct_pot": 100.0,
-                "label": "Bet 20 (100%)",
-                "frequency": 0.0644175121
-              }
-            ]
-          },
           {
             "path": "r:0:c",
             "player": "IP",
@@ -1853,7 +1842,9 @@
                 "allin": false,
                 "amount": 10.0,
                 "to": 10.0,
+                "street_to": 10.0,
                 "pct_pot": 50.0,
+                "size": "b50",
                 "label": "Bet 10 (50%)",
                 "frequency": 0.16743624
               },
@@ -1863,19 +1854,30 @@
                 "allin": false,
                 "amount": 20.0,
                 "to": 20.0,
+                "street_to": 20.0,
                 "pct_pot": 100.0,
+                "size": "b100",
                 "label": "Bet 20 (100%)",
                 "frequency": 0.300000001
               }
-            ]
+            ],
+            "kind": "all",
+            "hands_locked": 227
           }
         ],
+        "in_tree": [
+          "r:0",
+          "r:0:c"
+        ],
+        "edits": 1,
+        "incentives": [],
         "trust": null,
         "model": null
       },
       "text": [
         "r:0",
-        "r:0:c"
+        "r:0:c",
+        "(1 kept as solved for earlier play)"
       ]
     },
     {
@@ -1943,6 +1945,7 @@
         "player": "IP",
         "board": "Ks9d5c2h2d",
         "pot": 20.0,
+        "pot_value": 20.0,
         "invested": {
           "oop": 0.0,
           "ip": 0.0
@@ -1963,7 +1966,9 @@
             "allin": false,
             "amount": 10.0,
             "to": 10.0,
+            "street_to": 10.0,
             "pct_pot": 50.0,
+            "size": "b50",
             "label": "Bet 10 (50%)",
             "frequency": 0.16743624,
             "ev": 14.3620327
@@ -1974,7 +1979,9 @@
             "allin": false,
             "amount": 20.0,
             "to": 20.0,
+            "street_to": 20.0,
             "pct_pot": 100.0,
+            "size": "b100",
             "label": "Bet 20 (100%)",
             "frequency": 0.300000001,
             "ev": 14.2314307
@@ -2714,12 +2721,17 @@
       "json": {
         "handle": "g-lock",
         "path": "r:0",
+        "paths": [
+          "r:0"
+        ],
         "lock": "all",
         "locked": [
           "r:0",
           "r:0:c"
         ],
         "frozen": [],
+        "held": [],
+        "edits": 2,
         "before": {
           "game_value": {
             "oop": 10.1361886,
@@ -2862,6 +2874,7 @@
           "player": "OOP",
           "board": "Ks9d5c2h2d",
           "pot": 20.0,
+          "pot_value": 20.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0
@@ -2882,7 +2895,9 @@
               "allin": false,
               "amount": 10.0,
               "to": 10.0,
+              "street_to": 10.0,
               "pct_pot": 50.0,
+              "size": "b50",
               "label": "Bet 10 (50%)",
               "frequency": 0.282399641,
               "ev": 6.45956367
@@ -2893,7 +2908,9 @@
               "allin": false,
               "amount": 20.0,
               "to": 20.0,
+              "street_to": 20.0,
               "pct_pot": 100.0,
+              "size": "b100",
               "label": "Bet 20 (100%)",
               "frequency": 0.0430171716,
               "ev": 15.1815999
@@ -3640,7 +3657,7 @@
         ]
       },
       "text": [
-        "locked r:0; solved again: EV OOP 10.136 -> 9.317, IP 9.864 -> 10.683",
+        "nodelocked r:0; solved again: EV OOP 10.136 -> 9.317, IP 9.864 -> 10.683",
         "",
         "r:0",
         "OOP to act on Ks9d5c2h2d, pot 20, to call 0",
@@ -3667,6 +3684,7 @@
         "player": "OOP",
         "board": "Ks9d5c2h2d",
         "pot": 20.0,
+        "pot_value": 20.0,
         "invested": {
           "oop": 0.0,
           "ip": 0.0
@@ -3687,7 +3705,9 @@
             "allin": false,
             "amount": 10.0,
             "to": 10.0,
+            "street_to": 10.0,
             "pct_pot": 50.0,
+            "size": "b50",
             "label": "Bet 10 (50%)",
             "frequency": 0.282399641,
             "ev": 6.45956367
@@ -3698,7 +3718,9 @@
             "allin": false,
             "amount": 20.0,
             "to": 20.0,
+            "street_to": 20.0,
             "pct_pot": 100.0,
+            "size": "b100",
             "label": "Bet 20 (100%)",
             "frequency": 0.0430171716,
             "ev": 15.1815999
@@ -4470,11 +4492,16 @@
       "json": {
         "handle": "g-lock",
         "path": "r:0:c",
+        "paths": [
+          "r:0:c"
+        ],
         "lock": "none",
         "locked": [
           "r:0"
         ],
         "frozen": [],
+        "held": [],
+        "edits": 3,
         "before": {
           "game_value": {
             "oop": 9.31726063,
@@ -4515,7 +4542,8 @@
           "pot_value": 20.0,
           "algorithm": "theta",
           "iterations": 30,
-          "isomorphic": false
+          "isomorphic": false,
+          "stale": "nodelocks changed without a solve (max_iterations 0): solve again"
         },
         "compare": {
           "game_value": {
@@ -4610,12 +4638,14 @@
           "player": "IP",
           "board": "Ks9d5c2h2d",
           "pot": 20.0,
+          "pot_value": 20.0,
           "invested": {
             "oop": 0.0,
             "ip": 0.0
           },
           "to_call": 0.0,
           "locked": false,
+          "stale": "nodelocks changed without a solve (max_iterations 0): solve again",
           "actions": [
             {
               "token": "c",
@@ -4630,7 +4660,9 @@
               "allin": false,
               "amount": 10.0,
               "to": 10.0,
+              "street_to": 10.0,
               "pct_pot": 50.0,
+              "size": "b50",
               "label": "Bet 10 (50%)",
               "frequency": 0.16743624,
               "ev": 13.3252952
@@ -4641,7 +4673,9 @@
               "allin": false,
               "amount": 20.0,
               "to": 20.0,
+              "street_to": 20.0,
               "pct_pot": 100.0,
+              "size": "b100",
               "label": "Bet 20 (100%)",
               "frequency": 0.300000001,
               "ev": 13.2015
@@ -5358,6 +5392,7 @@
         "locked": [
           "r:0"
         ],
+        "held": [],
         "details": [
           {
             "path": "r:0",
@@ -5376,7 +5411,9 @@
                 "allin": false,
                 "amount": 10.0,
                 "to": 10.0,
+                "street_to": 10.0,
                 "pct_pot": 50.0,
+                "size": "b50",
                 "label": "Bet 10 (50%)",
                 "frequency": 0.282399641
               },
@@ -5386,18 +5423,28 @@
                 "allin": false,
                 "amount": 20.0,
                 "to": 20.0,
+                "street_to": 20.0,
                 "pct_pot": 100.0,
+                "size": "b100",
                 "label": "Bet 20 (100%)",
                 "frequency": 0.0430171716
               }
-            ]
+            ],
+            "kind": "all",
+            "hands_locked": 235
           }
         ],
+        "in_tree": [
+          "r:0"
+        ],
+        "edits": 3,
+        "incentives": [],
         "trust": null,
         "model": null
       },
       "text": [
-        "r:0"
+        "r:0",
+        "(0 kept as solved for earlier play)"
       ]
     },
     {

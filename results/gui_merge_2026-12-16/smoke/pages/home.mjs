@@ -32,7 +32,7 @@ export default async function (t) {
   await go('#/');
   await sleep(600);
   const tour = $$('section[aria-label="Tournaments"] .sh-row');
-  check('tournament row', tour.length === 1 && /Smoke Main Event/.test(text(tour[0])) && /1,200 entries · 3 paid · 2 saved stages/.test(text(tour[0])), tour.map((x) => text(x)).join(' | '));
+  check('tournament row', tour.length === 1 && /Smoke Main Event/.test(text(tour[0])) && /Entries\s*1,200/.test(text(tour[0])) && /Paid\s*3/.test(text(tour[0])) && /Saved stages\s*2/.test(text(tour[0])), tour.map((x) => text(x)).join(' | '));
   press(tour[0]);
   await t.until(() => location.hash === '#/preflop', 3000);
   await go('#/preflop');

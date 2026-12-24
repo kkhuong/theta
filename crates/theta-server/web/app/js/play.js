@@ -7,7 +7,7 @@
 // Study and sparring only. Keys on your move: F fold, C check / call, A all-in size, 1-5 a size chip, B the size
 // field, Enter bet; N or Space the next hand; P pause a match. The model (no DOM) is playmodel.js.
 
-import { h, clear, button, toast, store, segmented, copyText, dialog } from './ui.js';
+import { h, clear, button, toast, store, segmented, copyText, dialog, kv as kvRow } from './ui.js';
 import { decorate } from './actions.js';
 import { run } from './api.js';
 import * as M from './playmodel.js';
@@ -55,7 +55,10 @@ export function playPage() {
   const wrap = h('div', { class: 'pl-wrap' }, barEl, mainEl);
   const el = h('div', { class: 'page pl-page' }, wrap);
   const big = () => state?.hand?.big_blind || 200;
+  // Amounts of the hand on the table: its own big blind.
   const amt = (x, d = 2) => M.amount(x, unit, big(), d);
+  /** The big blind of a reviewed hand: a tournament's changes, so never the current hand's (`r`: play_review's hand). */
+  const bigOf = (r) => r.big_blind || big();
 
   // ---------- server ----------
   async function act(op, args, { theta = true } = {}) {
@@ -214,7 +217,7 @@ export function playPage() {
         const i = r.n - 1;
         let blindsCell;
         if (custom) {
-          const inp = h('input', { type: 'text', class: 'pl-input pl-w160', value: raw.get(i) ?? r.blinds, 'aria-label': `Level ${r.n} blinds`, title: '100/200(200): BB ante · 100(25)/200(25): ante from everyone · 100/200: no ante' });
+          const inp = h('input', { type: 'text', class: 'pl-input pl-w160', value: raw.get(i) ?? r.blinds, 'aria-label': `Level ${r.n} blinds`, title: '100/200(200): BB ante\n100(25)/200(25): ante from everyone\n100/200: no ante' });
           if (raw.has(i)) inp.classList.add('bad');
           inp.addEventListener('input', () => {
             const l = M.parseBlinds(inp.value);
@@ -311,7 +314,7 @@ export function playPage() {
       h('b', { class: 'pl-name' }, 'Play vs theta'),
       pills.map((x) => h('span', { class: 'pl-pill' }, x)),
       h('span', { class: 'pl-grow' }),
-      h('span', { class: 'pl-stat num' }, `${s.hands} ${s.hands === 1 ? 'hand' : 'hands'} · ${M.signedAmount(s.net_bb, unit, big())}`),
+      h('span', { class: 'pl-stat num' }, kvRow(`${s.hands} ${s.hands === 1 ? 'hand' : 'hands'}`, M.sessionAmount(s.net_bb, s.net_chips, unit, 1))),
       units,
       h('button', { type: 'button', class: 'pl-btn pl-new', onclick: newMatch }, t ? 'New match' : 'New session'));
   }
@@ -484,7 +487,7 @@ export function playPage() {
       sec.append(h('div', { class: 'pl-wait' },
         h('div', { class: 'pl-result' },
           h('b', { class: won ? 'pl-good' : lost ? 'pl-bad' : '' }, won ? `You won ${amt(r.net_bb)}` : lost ? `You lost ${amt(-r.net_bb)}` : 'Split pot'),
-          r.allin_equity != null ? h('span', { class: 'pl-muted', title: 'Your equity when the chips went in, and its EV' }, `All-in at ${(r.allin_equity * 100).toFixed(1)}% · EV ${M.signedAmount(r.allin_ev_bb, unit, big(), 2)}`) : null),
+          r.allin_equity != null ? h('span', { class: 'pl-muted', title: 'Your equity when the chips went in, and its EV' }, `All-in at ${(r.allin_equity * 100).toFixed(1)}%, EV ${M.signedAmount(r.allin_ev_bb, unit, big(), 2)}`) : null),
         h('span', { class: 'pl-grow' }),
         h('button', { type: 'button', class: 'pl-btn pl-btn-l', onclick: () => { reviewHand = hd.number; selDecision = null; openSheet('review'); } }, 'Review'),
         h('button', { type: 'button', class: 'pl-btn pl-primary pl-next-hand', title: 'N', onclick: () => move('deal') }, 'Next hand')));
@@ -493,7 +496,7 @@ export function playPage() {
     const l = hd.legal;
     if (!l) { sec.append(h('div', { class: 'pl-wait' }, h('b', null, 'theta to act'))); return; }
     const facing = l.call != null;
-    sec.append(h('b', { class: 'pl-move-t' }, facing ? `Your move · ${amt(l.call_bb)} to call` : 'Your move'));
+    sec.append(h('b', { class: 'pl-move-t' }, facing ? `Your move, ${amt(l.call_bb)} to call` : 'Your move'));
     const passive = [];
     if (l.check) passive.push(['Check', '', 'pl-a-call', () => move('check'), 'C']);
     if (facing) passive.push(['Call', amt(l.call_bb), 'pl-a-call', () => move('call'), 'C']);
@@ -611,7 +614,7 @@ export function playPage() {
       h('span', { class: 'pl-hcards' }, r.your_cards.map((c) => card(c, 'xs'))),
       r.theta_cards ? [h('span', { class: 'pl-muted' }, 'vs'), h('span', { class: 'pl-hcards' }, r.theta_cards.map((c) => card(c, 'xs')))] : null,
       h('span', { class: 'pl-grow' }),
-      r.result ? h('b', { class: `num ${r.result.net_bb >= 0 ? 'pl-good' : 'pl-bad'}` }, M.signedAmount(r.result.net_bb, unit, big())) : null);
+      r.result ? h('b', { class: `num ${r.result.net_bb >= 0 ? 'pl-good' : 'pl-bad'}` }, M.signedAmount(r.result.net_bb, unit, bigOf(r))) : null);
     if (tab === 'history') {
       body.append(head, h('pre', { class: 'pl-hh' }, (r.history || '').trim()),
         h('button', { type: 'button', class: 'pl-btn', onclick: () => copyText(r.history || '', 'Hand history copied') }, 'Copy'));
@@ -622,11 +625,11 @@ export function playPage() {
     const sel = Math.min(selDecision ?? r.decisions.length - 1, r.decisions.length - 1);
     body.append(h('div', { class: 'pl-decs', role: 'list' }, r.decisions.map((d, i) => {
       const v = M.verdictOf(d);
-      return h('button', { type: 'button', role: 'listitem', class: `pl-dec${i === sel ? ' on' : ''}`, title: M.reviewLabel(d.chosen_label, d, unit, big()), onclick: () => { selDecision = i; drawSide(); } },
+      return h('button', { type: 'button', role: 'listitem', class: `pl-dec${i === sel ? ' on' : ''}`, title: M.reviewLabel(d.chosen_label, d, unit, bigOf(r), M.chosenMove(d)), onclick: () => { selDecision = i; drawSide(); } },
         h('span', { class: 'pl-muted' }, M.STREET_NAMES[d.street]),
-        h('span', { class: 'pl-strong' }, M.reviewLabel(d.chosen_label, d, unit, big())),
+        h('span', { class: 'pl-strong' }, M.reviewLabel(d.chosen_label, d, unit, bigOf(r), M.chosenMove(d))),
         h('span', { class: `pl-verdict v-${v.cls}`, style: { color: v.color }, title: M.isUnsettled(d) ? unsettledTip(d) : null }, v.text),
-        h('span', { class: 'num' }, d.counted_loss_bb > 0 && !M.isUnsettled(d) ? `−${unit === 'chips' ? M.num(Math.round(d.counted_loss_bb * big()), 0) : d.counted_loss_bb.toFixed(2)}` : ''));
+        h('span', { class: 'num' }, d.counted_loss_bb > 0 && !M.isUnsettled(d) ? `−${unit === 'chips' ? M.num(Math.round(d.counted_loss_bb * bigOf(r)), 0) : d.counted_loss_bb.toFixed(2)}` : ''));
     })));
     body.append(decisionDetail(r, r.decisions[sel]));
   }
@@ -637,7 +640,8 @@ export function playPage() {
     const deco = decorate(acts);
     const v = M.verdictOf(d);
     const unsettled = M.isUnsettled(d);
-    const label = (i) => M.reviewLabel(d.actions[i].action, d, unit, big());
+    const amt = (x, k = 2) => M.amount(x, unit, bigOf(r), k);
+    const label = (i) => M.reviewLabel(d.actions[i].action, d, unit, bigOf(r), d.moves?.[i]);
     const legend = h('div', { class: 'pl-legend' }, deco.map((a) => h('span', null, h('i', { style: { background: a.color } }), label(a.index))));
     const cells = new Map(d.grid.map((c) => [c.class, c]));
     const grid = h('div', { class: 'pl-grid', role: 'img', 'aria-label': 'theta\'s strategy for your range here' }, CLASSES.map((name) => {
@@ -652,23 +656,23 @@ export function playPage() {
       const x = d.actions[a.index];
       const you = a.index === d.chosen; const best = a.index === d.best;
       return h('tr', { class: you ? 'you' : '' },
-        h('td', null, h('i', { style: { background: a.color } }), label(a.index), h('span', { class: 'pl-muted' }, `${you ? ' · you' : ''}${best && !unsettled ? ' · best' : ''}`)),
+        h('td', null, h('i', { style: { background: a.color } }), label(a.index), h('span', { class: 'pl-muted' }, `${you || (best && !unsettled) ? ` (${[you ? 'you' : '', best && !unsettled ? 'best' : ''].filter(Boolean).join(', ')})` : ''}`)),
         h('td', { class: 'num' }, `${(x.frequency * 100).toFixed(1)}%`),
-        h('td', { class: `num${best && !unsettled ? ' pl-strong' : ''}` }, M.signedAmount(x.ev_bb, unit, big(), 2)));
+        h('td', { class: `num${best && !unsettled ? ' pl-strong' : ''}` }, M.signedAmount(x.ev_bb, unit, bigOf(r), 2)));
     });
     const board = M.boardAt(r.board, d.street);
-    const lossLine = unsettled ? h('div', { class: 'pl-unsettled', title: unsettledTip(d) }, `Unsettled · not graded${d.movement_pp != null ? ` · moved ${d.movement_pp.toFixed(1)}pp` : ''}`)
-      : h('div', { class: 'pl-loss' }, d.ev_loss_bb > 0.0005 ? `EV loss ${amt(d.ev_loss_bb)} against the best action${d.counted_loss_bb === 0 ? ' · counted 0: theta mixes this action with your hand' : ''}` : 'Your action was theta\'s best.');
+    const lossLine = unsettled ? h('div', { class: 'pl-unsettled', title: unsettledTip(d) }, `Unsettled, not graded${d.movement_pp != null ? `, moved ${d.movement_pp.toFixed(1)}pp` : ''}`)
+      : h('div', { class: 'pl-loss' }, d.ev_loss_bb > 0.0005 ? `EV loss ${amt(d.ev_loss_bb)} against the best action${d.counted_loss_bb === 0 ? ' (counted 0: theta mixes this action with your hand)' : ''}` : 'Your action was theta\'s best.');
     const src = d.source === 'blueprint' ? 'preflop blueprint' : d.source;
     return h('div', { class: 'pl-detail' },
-      h('div', { class: 'pl-line' }, M.lineText(d.line, unit, big()), board.length ? [' · ', h('span', { class: 'pl-hcards' }, board.map((c) => card(c, 'xs')))] : null,
-        ` · pot ${amt(d.pot_bb)}`, d.to_call_bb > 0 ? `, ${amt(d.to_call_bb)} to call` : ''),
+      h('div', { class: 'pl-line' }, M.lineText(d.line, unit, bigOf(r)), board.length ? [', ', h('span', { class: 'pl-hcards' }, board.map((c) => card(c, 'xs')))] : null,
+        `, pot ${amt(d.pot_bb)}`, d.to_call_bb > 0 ? `, ${amt(d.to_call_bb)} to call` : ''),
       h('div', { class: 'pl-combo' }, h('span', null, h('b', null, `${d.combo.slice(0, 2)} ${d.combo.slice(2)}`), h('span', { class: 'pl-muted' }, ` (${d.class})`)),
         h('b', { class: `pl-verdict v-${v.cls}`, style: { color: v.color }, title: unsettled ? unsettledTip(d) : null }, v.text)),
       legend, grid,
       h('table', { class: 'pl-acts' }, h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num' }, 'Frequency'), h('th', { class: 'num' }, 'EV'))), h('tbody', null, rows)),
       lossLine,
-      h('div', { class: 'pl-src' }, `theta's ${src}${d.mapped ? ' · your size mapped to theta\'s nearest' : ''} · ${d.combo} as dealt`));
+      h('div', { class: 'pl-src' }, `theta's ${src}${d.mapped ? ', your size mapped to theta\'s nearest' : ''}, ${d.combo} as dealt`));
   }
 
   function drawSession(body) {
@@ -687,19 +691,19 @@ export function playPage() {
         kv('Hands', String(s.hands)),
         kv('You, bb/100', ci(s.bb_per_100, s.bb_per_100_ci95), '± is a 95% interval'),
         kv('All-in EV, bb/100', ci(s.allin_ev_bb_per_100, s.allin_ev_bb_per_100_ci95), 'After an all-in, your equity at that moment replaces the cards that came'),
-        kv('Net', M.signedAmount(s.net_bb, unit, big(), 1)),
-        kv('Your EV loss', `${amt(s.ev_loss_bb)} (${M.num(s.ev_loss_bb_per_100, 1)}bb/100)`),
+        kv('Net', M.sessionAmount(s.net_bb, s.net_chips, unit, 1)),
+        kv('Your EV loss', `${M.sessionAmount(s.ev_loss_bb, s.ev_loss_chips, unit, 2, false)} (${M.num(s.ev_loss_bb_per_100, 1)}bb/100)`),
         kv('Decisions reviewed', String(s.decisions))),
       h('div', { class: 'pl-src' }, '± is a 95% interval.'),
       h('h3', null, 'Biggest mistakes'),
       s.biggest_mistakes.length ? h('div', { class: 'pl-decs' }, s.biggest_mistakes.map((m) => h('button', {
         type: 'button', class: 'pl-mist', onclick: () => { reviewHand = m.hand; selDecision = null; tab = 'review'; drawSide(); },
-      }, h('span', { class: 'pl-muted' }, `#${m.hand} ${M.STREET_NAMES[m.street]}`), h('span', null, h('b', null, m.combo), ` ${m.chosen}`, h('span', { class: 'pl-muted' }, ` · best ${m.best}`)), h('b', { class: 'num pl-bad' }, `−${m.loss_bb.toFixed(2)}`)))) : h('p', { class: 'pl-muted' }, 'None so far.'),
-      t && s.tournament ? [h('h3', null, 'By level'), resultTable(s.tournament.by_level, (r) => `${r.level} · ${r.level_blinds || ''}`), h('h3', null, 'By stack'), resultTable(s.tournament.by_depth, (r) => r.depth)] : null,
+      }, h('span', { class: 'pl-muted' }, `#${m.hand} ${M.STREET_NAMES[m.street]}`), h('span', null, h('b', null, m.combo), ` ${m.chosen}`, h('span', { class: 'pl-muted' }, `, best ${m.best}`)), h('b', { class: 'num pl-bad' }, `−${m.loss_bb.toFixed(2)}`)))) : h('p', { class: 'pl-muted' }, 'None so far.'),
+      t && s.tournament ? [h('h3', null, 'By level'), resultTable(s.tournament.by_level, (r) => `${r.level} (${r.level_blinds || ''})`), h('h3', null, 'By stack'), resultTable(s.tournament.by_depth, (r) => r.depth)] : null,
       h('h3', null, 'theta\'s thinking time'),
       h('div', { class: 'pl-kv' }, ['preflop', 'flop', 'turn', 'river'].flatMap((st, i) => {
         const x = s.theta_thinking?.[st];
-        return kv(M.STREET_NAMES[i], x?.answers ? `median ${(x.answer_median_ms / 1000).toFixed(1)}s · 95% ${(x.answer_p95_ms / 1000).toFixed(1)}s` : '–');
+        return kv(M.STREET_NAMES[i], x?.answers ? `median ${(x.answer_median_ms / 1000).toFixed(1)}s, 95% ${(x.answer_p95_ms / 1000).toFixed(1)}s` : '–');
       })),
       h('div', { class: 'pl-row pl-wrap-row' },
         h('button', { type: 'button', class: 'pl-btn', onclick: async () => { const r = await run('play_review', { session: state.session }); copyText(r.history || '', 'Hand histories copied'); } }, 'Copy all hand histories'),

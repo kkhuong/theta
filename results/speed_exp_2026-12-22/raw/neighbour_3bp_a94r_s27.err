@@ -1,0 +1,6 @@
+gate: waiting (all slots busy) 17:45:29
+gate: waiting (memory-guard hold) 18:02:23
+gate: waiting (all slots busy) 18:40:43
+gate: waiting (memory-guard hold) 18:40:58
+gate: waiting (all slots busy) 18:49:14
+gate: gave up after 5400s (all slots busy)

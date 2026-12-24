@@ -180,7 +180,7 @@ export async function liveRun(ctx, args, title) {
       if (finished) break;
       const s = await live.status(id).catch(() => null);
       const p = s?.progress;
-      if (p && !stopped) pb.set(p.fraction ?? null, `${p.status || 'Working…'} · ${Math.round((Date.now() - t0) / 1000)} s`);
+      if (p && !stopped) pb.set(p.fraction ?? null, `${p.status || 'Working…'}, ${Math.round((Date.now() - t0) / 1000)} s`);
     }
     const answer = await request;
     ctx.run.revision = answer.revision;
@@ -316,7 +316,7 @@ export function lineActions(ctx, { allow = (n, i) => i > 0, preflopOnly = true }
     if (preflopOnly && (node.street ?? 0) > 0) continue;
     let acts;
     try { acts = actionsOf(ctx.spot, handTree(fakeHand(ctx.spot, ctx.last, node.path)), node); } catch { continue; }
-    acts.forEach((a, i) => { if (allow(node, i)) out.push({ value: `${node.path}|${i}`, label: `${ctx.seats[node.player] || `Seat ${node.player + 1}`} at ${lineText(ctx, node.path)} · ${a.label}`, node, index: i }); });
+    acts.forEach((a, i) => { if (allow(node, i)) out.push({ value: `${node.path}|${i}`, label: `${ctx.seats[node.player] || `Seat ${node.player + 1}`} at ${lineText(ctx, node.path)}: ${a.label}`, node, index: i }); });
   }
   return out;
 }

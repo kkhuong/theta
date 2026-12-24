@@ -1,5 +1,5 @@
 #!/bin/bash
-# The nightly x86_64 measurement of CI's `x86-nightly` job (Kevin 2026-12-18: Windows speed is measured in CI, not on
+# The nightly x86_64 measurement of CI's `x86-nightly` job (decided by the owner 2026-12-18: Windows speed is measured in CI, not on
 # a rented machine). On one runner, in one job:
 #   1. scripts/x86-ab.sh: the portable and the x86-64-v3 builds, the same-bits check first, then scripts/bench.sh ab
 #      (the two builds alternate case by case) and the exact compare;
@@ -25,7 +25,14 @@ summary="$OUT/summary.md"
 
 echo "== 1. x86-64-v3 against the portable build"
 if "$ROOT/scripts/x86-ab.sh" "$OUT/ab" --reps "$REPS" --only "$ONLY"; then ab=ok; else ab=failed; fi
-{ echo "## x86-64-v3 vs portable ($ab)"; echo; echo '```'; cat "$OUT/ab/same_bits.txt" 2>/dev/null | tail -3
+warnings() { # DIR...: the speed / memory warnings of a compare, for the top of the summary
+  grep -h "WARN-" "$@" 2>/dev/null | sed 's/^/  /'
+}
+warn_lines=$(warnings "$OUT/ab/compare_exact.txt")
+{ echo "## x86-64-v3 vs portable ($ab)"; echo
+  if [ "$ab" = failed ]; then echo "**FAILED: an answer changed (or a build / same-bits step failed). See below.**"; echo; fi
+  if [ -n "$warn_lines" ]; then echo "**WARNING: speed or memory worse (not a failure):**"; echo; echo '```'; echo "$warn_lines"; echo '```'; echo; fi
+  echo '```'; cat "$OUT/ab/same_bits.txt" 2>/dev/null | tail -3
   cat "$OUT/ab/compare_exact.txt" 2>/dev/null; echo '```'; echo; } >> "$summary"
 
 echo "== 2. large pages on the portable build"
@@ -49,7 +56,7 @@ done
 [ "$(uname -s)" = Linux ] && thp "${THP_BEFORE:-madvise}"
 grep -i "large\|huge\|lock pages\|privilege" "$OUT/pages.log" | sort -u | head -5 > "$OUT/pages_notes.txt"
 { echo "## Large pages (portable build; Linux THP always vs ${THP_BEFORE:-?}; Windows mimalloc large OS pages)"; echo
-  echo '```'; "$ROOT/scripts/bench.sh" compare "$OUT/pages_off" "$OUT/pages_on" 2>&1 | tail -25; cat "$OUT/pages_notes.txt"; echo '```'
+  echo '```'; "$ROOT/scripts/bench.sh" compare --warn-perf "$OUT/pages_off" "$OUT/pages_on" 2>&1 | tail -25; cat "$OUT/pages_notes.txt"; echo '```'
 } >> "$summary"
 cat "$summary"
 [ $ab = ok ]

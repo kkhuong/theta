@@ -12,7 +12,7 @@
 #       --example pf_perf --example pf_mem --example pf_perf_play --example fgs_bench --bin theta
 # Writes OUT_DIR/calib.tsv (round, single_s, multi_s), OUT_DIR/bench/ (bench.sh's runs.tsv, meta.txt: one row per case
 # and round), OUT_DIR/machine.txt and OUT_DIR/bench.log. One untimed warm-up round comes first (page cache, CPU
-# clocks). Timings run at any hour here (BENCH_ANYTIME): this is for CI runners, not Kevin's Mac's night window.
+# clocks). Timings run at any hour here (BENCH_ANYTIME): this is for CI runners, not the owner's Mac's night window.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT=${1:?OUT_DIR}; shift

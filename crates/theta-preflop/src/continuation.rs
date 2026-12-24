@@ -380,7 +380,7 @@ pub fn solve_hand(spec: &Spec, s: &[u16], unit: f64, model: &EquityModel, slot: 
     let solver = slot.as_mut().unwrap();
     let t0 = std::time::Instant::now();
     let measure = |solver: &Solver| -> Result<f64, String> {
-        Ok((0..k).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?.into_iter().fold(0.0, f64::max))
+        theta_runtime::gains::worst_gain(&(0..k).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?)
     };
     // Warm starts are often already within tolerance: measure first, then iterate in doubling
     // chunks (an exploitability costs about an iteration per player).
@@ -465,5 +465,20 @@ mod tests {
         assert!((v[0] - 7.0).abs() < 1e-12 && (v[1] + 1.0).abs() < 1e-12);
         let v = g.interpolate(&[3.25, 4.5, 4.25]);
         assert!((v[0] - 7.5).abs() < 1e-9 && (v[1] - 0.25).abs() < 1e-9 && (v[2] - 7.0).abs() < 1e-12, "{v:?}");
+    }
+
+    /// A model whose payouts are not numbers: an error on a fresh hand and on a warm-started one, never "exploitable by 0".
+    #[test]
+    fn a_hand_with_a_nan_value_is_an_error() {
+        let setup = HandSetup::new(vec![1000, 1000], 100, 50, 0);
+        let spec = Spec { hand_iters: 50, max_active: 2, ..Spec::new(&[2.0, 1.0], 2000, &setup, 2) };
+        let good = EquityModel::Icm { payouts: vec![2.0, 1.0], bounty: None };
+        for bad in [f64::NAN, f64::INFINITY] {
+            let broken = EquityModel::Icm { payouts: vec![bad, 1.0], bounty: None };
+            assert!(solve_hand(&spec, &[80, 80], 12.5, &broken, &mut None).is_err(), "{bad}: a fresh hand");
+            let mut slot = None;
+            assert!(solve_hand(&spec, &[80, 80], 12.5, &good, &mut slot).unwrap().1.is_finite());
+            assert!(solve_hand(&spec, &[80, 80], 12.5, &broken, &mut slot).is_err(), "{bad}: midway");
+        }
     }
 }

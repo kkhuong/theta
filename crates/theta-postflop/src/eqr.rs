@@ -12,7 +12,7 @@
 //!
 //!   EQR = (ev + invested) / (EQ x P).
 //!
-//!   P is GTO Wizard's pot (Kevin's decision 2026-12-17, measured exactly on GTOW's library
+//!   P is GTO Wizard's pot (the owner's decision 2026-12-17, measured exactly on GTOW's library
 //!   solutions, `fixtures/gtow/README.md`): the pot at the start of the street plus the player's own
 //!   chips on this street, plus those chips once more for the player facing a bet ([`eqr_pot`]).
 //!   Where nobody faces a bet (every street's first decision, after a check) P is the whole pot.

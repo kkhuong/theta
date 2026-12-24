@@ -41,13 +41,22 @@
    "args": {
     "keep": true,
     "commands": "set_range OOP KK,65s\nset_range IP QQ\nset_board KcQd7h4s2c\nset_pot 0 0 100\nset_eff_stack 100\nset_bet_sizes oop,river,bet,100\nbuild_tree\ngo 50 steps\nwait_for_solver\nshow_strategy r:0"
-   }
+   },
+   "mask": [
+    "handle"
+   ]
   },
   {
    "op": "postflop_close",
    "args": {
     "handle": "all"
-   }
+   },
+   "mask": [
+    "/closed/1"
+   ],
+   "text_mask": [
+    "closed: "
+   ]
   }
  ],
  "text_mask": [

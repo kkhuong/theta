@@ -212,6 +212,9 @@ impl PayoffModel {
                 }
             }
             ck.push(end.split as i64);
+            // The cache is shared by every terminal of a game: a fold and a showdown can end in the same stacks, and
+            // the valuation may tell them apart (FGS follows up three-way pots only to `depth_3way`).
+            ck.push(end.contestants as i64);
             let vals = match cache.get(&ck) {
                 Some(v) => v.clone(),
                 None => {
@@ -232,5 +235,40 @@ impl PayoffModel {
     pub fn total_value(&self, key: &EndKey, strength: &[Option<u32>]) -> Result<f64, String> {
         let (end, _) = self.end_state(key, strength);
         Ok(self.value.value(&end)?.iter().sum())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A valuation that pays every seat the number of players who did not fold.
+    struct Contestants;
+    impl EndValue for Contestants {
+        fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+            Ok(vec![end.contestants as f64; end.stacks.len()])
+        }
+        fn chip_ev(&self) -> bool {
+            false
+        }
+    }
+
+    /// A fold and a showdown that end in the same stacks are two ends to the valuation (FGS follows three-way pots
+    /// up only to `depth_3way`): the value cache shared by a game's terminals keeps them apart. Until 2026-12-22 the
+    /// second terminal got the first one's values.
+    #[test]
+    fn a_fold_and_a_showdown_with_the_same_stacks_are_valued_apart() {
+        let model = PayoffModel { value: Arc::new(Contestants), seat: vec![0, 1, 2], behind: vec![1000; 3], pot: 300, rake: None, baseline: vec![0.0; 3] };
+        // Player 0 put nothing in after the flop: folded, or checked and lost the showdown.
+        let folded = EndKey { invested: vec![0, 200, 200], folded: vec![true, false, false] };
+        let shown = EndKey { invested: vec![0, 200, 200], folded: vec![false, false, false] };
+        let mut cache = std::collections::HashMap::new();
+        let a = model.table(&folded, &mut cache).unwrap();
+        let b = model.table(&shown, &mut cache).unwrap();
+        // Player 1 best, player 2 second, player 0 last: the same stacks in both.
+        let (fold_code, show_code) = (code_of(&[None, Some(2), Some(1)]), code_of(&[Some(0), Some(2), Some(1)]));
+        assert_eq!(model.end_state(&folded, &[None, Some(2), Some(1)]).0.stacks, model.end_state(&shown, &[Some(0), Some(2), Some(1)]).0.stacks);
+        assert_eq!(a[fold_code * 3], 2.0);
+        assert_eq!(b[show_code * 3], 3.0, "the showdown valued as the fold");
     }
 }

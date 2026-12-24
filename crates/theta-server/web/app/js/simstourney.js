@@ -13,7 +13,7 @@
 //     memory line; moved into this page's bar while it shows); setKind(k): the Tournament or Cash form
 
 import { run } from './api.js';
-import { h, clear, fmt, segmented, button, toast } from './ui.js';
+import { h, clear, fmt, segmented, button, toast, kv } from './ui.js';
 import { quickParts } from './tourneyform.js';
 import {
   blindsText, parseBlinds, stages, prizeAt, nextJump, payoutBands, leftToSlider, sliderToLeft, placesPaid, modelOf,
@@ -165,7 +165,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       // A label sits at its place on the slider, its own share of it left of the mark (the first flush left, the
       // last flush right); one that would touch the label before it goes to a second row (layoutTicks).
       const tick = (v, label) => { const at = leftToSlider(v, f.players, entries) / 10; return h('span', { style: { left: `${at}%`, transform: `translateX(-${at}%)` } }, label); };
-      clear(st.ticks, tick(f.players, `Final table · ${f.players}`), paid > f.players && paid < entries ? tick(paid, `In the money · ${paid}`) : null, tick(entries, entries.toLocaleString('en-US')));
+      clear(st.ticks, tick(f.players, `Final table ${f.players}`), paid > f.players && paid < entries ? tick(paid, `In the money ${paid}`) : null, tick(entries, entries.toLocaleString('en-US')));
       requestAnimationFrame(layoutTicks);
     }
     drawChart(f);
@@ -240,7 +240,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       const top = rows[0]?.eq || 1;
       clear(box, head, h('div', { class: 'ts-note' }, `Of the ${usd(left$)} still to be paid`),
         h('div', { class: 'ts-eqrows' }, rows.map((x) => h('div', { class: 'ts-eqrow' },
-          h('div', { class: 'ts-eqt' }, h('span', null, h('b', null, x.pos), ` · ${bbText(x.bb)}`), h('span', null, usd(x.eq))),
+          h('div', { class: 'ts-eqt' }, h('span', null, kv(h('b', null, x.pos), bbText(x.bb))), h('span', null, usd(x.eq))),
           h('div', { class: 'ts-eqbar', 'aria-hidden': 'true' }, h('div', { style: { width: `${(x.eq / top) * 100}%` } }))))),
         all.length > f.players ? h('p', { class: 'ts-note' }, `With the ${all.length - f.players} other stacks listed (${all.length} left)`) : null);
     } catch (e) { if (seq === icmSeq) clear(box, head, h('p', { class: 'ts-note' }, e.message)); }

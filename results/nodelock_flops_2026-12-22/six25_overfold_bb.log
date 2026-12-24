@@ -1,0 +1,12 @@
+range 35%: 35.0 % of hands
+six25 overfold_bb today seed 1: 1033 nodes, 87 s
+range 35%: 35.0 % of hands
+six25 overfold_bb in_force seed 1: 1033 nodes, 35 s
+range 35%: 35.0 % of hands
+six25 overfold_bb today seed 2: 1033 nodes, 32 s
+range 35%: 35.0 % of hands
+six25 overfold_bb in_force seed 2: 1033 nodes, 36 s
+range 35%: 35.0 % of hands
+six25 overfold_bb today seed 3: 1033 nodes, 41 s
+range 35%: 35.0 % of hands
+six25 overfold_bb in_force seed 3: 1033 nodes, 38 s

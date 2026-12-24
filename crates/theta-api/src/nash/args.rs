@@ -339,8 +339,16 @@ pub struct NashArgs {
     pub(super) algorithm: AlgorithmArg,
     #[serde(default = "default_seed")]
     pub(super) seed: u64,
+    /// Enumerated engine: where the three-way updates run (auto, cpu, gpu, gpu_only; else THETA_DEVICE, else auto):
+    /// class `preflop.nash`, theta-preflop `nash_gpu`.
+    #[serde(default)]
+    pub(super) device: Option<String>,
     #[serde(default)]
     pub(super) max_active: Option<usize>,
+    /// Enumerated engine: the bunching effect (the folded players' hands leave the deck); default
+    /// `folded`, `none` in HRC mode (`theta_preflop::bunching`).
+    #[serde(default)]
+    pub(super) bunching: Option<BunchingArg>,
     #[serde(default)]
     pub(super) check_nodes: CheckNodesArg,
     /// Monte Carlo: write the solved hand to this `.hrcz` file.
@@ -423,6 +431,22 @@ pub struct NashArgs {
 
 pub(super) fn default_estimate_limit() -> u64 {
     100_000_000
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum BunchingArg {
+    None,
+    Folded,
+}
+
+impl BunchingArg {
+    pub(super) fn engine(self) -> theta_preflop::bunching::Bunching {
+        match self {
+            BunchingArg::None => theta_preflop::bunching::Bunching::None,
+            BunchingArg::Folded => theta_preflop::bunching::Bunching::Folded,
+        }
+    }
 }
 
 #[derive(Deserialize, Default, Clone, Copy, PartialEq)]
@@ -581,6 +605,9 @@ pub(super) fn d_realize_flops() -> usize {
 }
 pub(super) fn d_realize_rounds() -> usize {
     2
+}
+pub(super) fn d_nodelocks_in_rounds() -> bool {
+    realize::NODELOCKS_IN_ROUNDS_DEFAULT
 }
 pub(super) fn d_realize_target() -> f64 {
     2.0
@@ -797,6 +824,10 @@ pub(super) enum PostflopArgs {
         /// Value the three-way ends with the three-player leaf net (theta-preflop `realize::leafnet3`).
         #[serde(default)]
         three_way: bool,
+        /// The preflop nodelocks in force in the rounds that compute the flop values (off: the rounds play
+        /// the game without them; the nodelocks go on for the final sampling only).
+        #[serde(default = "d_nodelocks_in_rounds")]
+        nodelocks_in_rounds: bool,
     },
     /// As `Realization`, with the heads-up flops valued by the learned flop values
     /// (theta-preflop `realize::leafnet`) instead of solves: instant; every heads-up end is valued.
@@ -815,6 +846,10 @@ pub(super) enum PostflopArgs {
         /// Value the three-way ends with the three-player leaf net (theta-preflop `realize::leafnet3`).
         #[serde(default)]
         three_way: bool,
+        /// The preflop nodelocks in force in the rounds that compute the flop values (off: the rounds play
+        /// the game without them; the nodelocks go on for the final sampling only).
+        #[serde(default = "d_nodelocks_in_rounds")]
+        nodelocks_in_rounds: bool,
     },
     Basic {
         #[serde(default, deserialize_with = "not_null")]
@@ -908,7 +943,24 @@ impl PostflopArgs {
     /// The settings of `postflop: realization`.
     pub(super) fn realization(&self) -> Option<realize::RealizeOptions> {
         match self {
-            PostflopArgs::Realization { flops, rounds, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, round_iterations, cache_dir, smooth, average, tournament, three_way } => {
+            PostflopArgs::Realization {
+                flops,
+                rounds,
+                bets,
+                target_pct,
+                max_iterations,
+                min_frequency,
+                floor,
+                damping,
+                max_spots,
+                round_iterations,
+                cache_dir,
+                smooth,
+                average,
+                tournament,
+                three_way,
+                nodelocks_in_rounds,
+            } => {
                 Some(realize::RealizeOptions {
                     settings: theta_preflop::realize::Settings {
                         flops: *flops,
@@ -929,13 +981,15 @@ impl PostflopArgs {
                     rounds: *rounds,
                     round_iterations: *round_iterations,
                     cache_dir: cache_dir.clone(),
+                    nodelocks_in_rounds: *nodelocks_in_rounds,
                 })
             }
-            PostflopArgs::Leafnet { rounds, round_iterations, cache_dir, average, icm, three_way } => Some(realize::RealizeOptions {
+            PostflopArgs::Leafnet { rounds, round_iterations, cache_dir, average, icm, three_way, nodelocks_in_rounds } => Some(realize::RealizeOptions {
                 settings: theta_preflop::realize::Settings { leafnet: true, leafnet_icm: *icm, average: *average, leafnet3: *three_way, ..Default::default() },
                 rounds: *rounds,
                 round_iterations: *round_iterations,
                 cache_dir: cache_dir.clone(),
+                nodelocks_in_rounds: *nodelocks_in_rounds,
             }),
             _ => None,
         }

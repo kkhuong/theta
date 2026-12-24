@@ -1,4 +1,4 @@
-//! The calibration in the background (Kevin 2026-12-19: never block a solve, never make the user decide): the first
+//! The calibration in the background (the owner 2026-12-19: never block a solve, never make the user decide): the first
 //! solve on a machine, after its fingerprint changed, or for a class the tuning file lacks starts it; it waits for a
 //! quiet machine. (Moved out of tune.rs.)
 
@@ -38,7 +38,7 @@ pub const BACKGROUND_ENV: &str = "THETA_TUNE_BACKGROUND";
 /// next solve starts it again.
 pub const BACKGROUND_WAIT_ENV: &str = "THETA_TUNE_BACKGROUND_WAIT";
 
-/// Starts the quick calibration in the background (Kevin 2026-12-19: never block a solve, never make the user decide):
+/// Starts the quick calibration in the background (the owner 2026-12-19: never block a solve, never make the user decide):
 /// a detached `theta tune --quick` at low priority when the `theta` program is beside this one, else a thread of this
 /// process (servers). It waits for a quiet machine ([`background_calibrate`]). Until it has saved its file, solves
 /// use the built-in thread counts and auto keeps postflop solves on the CPU (never a guess). Once per process; not

@@ -10,6 +10,9 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use theta_pio::{Outcome, Session};
 
+/// A decision's nodelock as stored: the strategy per hand and action, and which hands are nodelocked.
+pub type NodeLock = (Vec<Vec<f64>>, Vec<bool>);
+
 pub(crate) const NUM_COMBOS: usize = 1326;
 
 /// One engine session: one tree at a time, as in Pio.
@@ -197,7 +200,7 @@ impl Engine {
         from.game(|f| self.game(|g| g.attach_from(f)))??
     }
 
-    fn game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
+    pub(super) fn game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
         self.session.with_game(f).ok_or_else(|| "no postflop tree is built (or the solver is running)".to_string())
     }
 
@@ -236,6 +239,11 @@ impl Engine {
     /// as Pio; 0.01 keeps sizes of small pots exact).
     pub fn set_chip_unit(&mut self, unit: f64) {
         self.session.tree_config_mut().chip_unit = unit;
+    }
+
+    /// The effective stack for the next `build_tree`, exactly (UPI's `set_eff_stack` reads whole chips).
+    pub fn set_eff_stack_exact(&mut self, stack: f64) {
+        self.session.tree_config_mut().eff_stack = stack;
     }
 
     /// GTO Wizard's all-in threshold per street (`TreeConfig::allin_commit`) for the next `build_tree`.
@@ -507,6 +515,83 @@ impl Engine {
         })?
     }
 
+    /// The `lock_strategy` nodelock at `path` as `fast_lock` takes it back: action-major rows in Pio's 1326-hand
+    /// order and the nodelocked hands (Pio's `show_locked_combos`); `None` when the decision has none. Below a card an
+    /// isomorphic build left out, the twin's lock read through the suit swap, so a restore gives the same lock.
+    pub fn lock_at(&self, path: &str) -> Result<Option<NodeLock>, String> {
+        self.game_at(path, |g| {
+            let v = g.walk_path(path)?;
+            let tp::tree::Node::Action(a) = v.node else {
+                return Err(format!("{path} is not a decision"));
+            };
+            let Some(l) = a.strategy_lock() else { return Ok(None) };
+            let p = a.player;
+            let hands = &g.t.hands[p];
+            let n = hands.len();
+            let n_act = a.actions.len();
+            let mut rows = vec![vec![0.0f64; NUM_COMBOS]; n_act];
+            let mut mask = vec![false; NUM_COMBOS];
+            for (h, &(c1, c2)) in hands.iter().enumerate() {
+                if v.board.contains(&c1) || v.board.contains(&c2) {
+                    continue;
+                }
+                let t = v.perm.as_ref().map_or(h, |q| q[p][h] as usize);
+                let i = tp::cards::combo_index(c1, c2);
+                mask[i] = l.mask[t];
+                for (k, row) in rows.iter_mut().enumerate() {
+                    row[i] = l.strategy[k * n + t] as f64;
+                }
+            }
+            Ok(Some((rows, mask)))
+        })?
+    }
+
+    /// The per-action incentives at `path` (Pio's `show_incentives`), or none.
+    pub fn incentives_at(&self, path: &str) -> Result<Option<Vec<f32>>, String> {
+        self.game_at(path, |g| match g.walk_path(path)?.node {
+            tp::tree::Node::Action(a) => Ok(a.incentives().filter(|v| v.iter().any(|&x| x != 0.0)).map(<[f32]>::to_vec)),
+            _ => Err(format!("{path} is not a decision")),
+        })?
+    }
+
+    /// Every decision of the tree as built that is nodelocked in any way: a `lock_strategy` lock (postflop_lock), the
+    /// whole-node flag (UPI `lock_node` / `lock_line` / `lock_up_to`) or frozen hands (UPI `combo_lock_node`); paths in
+    /// tree order. One walk, a path string only grown and cut back; reads no rows.
+    pub fn locked_paths(&self) -> Result<Vec<String>, String> {
+        use tp::tree::Node;
+        fn walk(n: &Node, path: &mut String, out: &mut Vec<String>) {
+            match n {
+                Node::Action(a) => {
+                    if a.locked || a.strategy_lock().is_some() || a.frozen().is_some() {
+                        out.push(path.clone());
+                    }
+                    for c in &a.children {
+                        let len = path.len();
+                        path.push(':');
+                        path.push_str(&tp::tree::child_id(a.invested, c));
+                        walk(c, path, out);
+                        path.truncate(len);
+                    }
+                }
+                Node::Chance(c) => {
+                    for (ch, &card) in c.built_children().iter().zip(&c.cards) {
+                        let len = path.len();
+                        path.push(':');
+                        path.push_str(&tp::cards::card_str(card));
+                        walk(ch, path, out);
+                        path.truncate(len);
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.game(|g| {
+            let mut out = Vec::new();
+            walk(&g.root, &mut "r:0".to_string(), &mut out);
+            out
+        })
+    }
+
     /// Per-action incentives at `path` (theta-postflop `Game::set_incentives`), or none.
     pub fn set_incentives(&self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
         self.game_at(path, |g| g.set_incentives(path, incentives))?
@@ -589,8 +674,8 @@ impl Engine {
 // ------------------------------------------------------------ the GPU (feature `gpu`, macOS; `gpu-cubecl` elsewhere)
 //
 // Off macOS `GpuRun` is the same subtree walk written in CubeCL (feature `gpu-cubecl`: CUDA, else Vulkan / DX12 through
-// wgpu; Kevin 2026-12-20), or the hand-written WGSL kernel (`gpu-wgpu`, `THETA_GPU_KERNEL=wgsl`,
-// results/gpu_xplat_2026-12-19), with copies of the rows instead of shared arenas and no breadth-first fallback.
+// wgpu; 2026-12-20), with copies of the rows instead of shared arenas and no breadth-first fallback. (The hand-written
+// WGSL kernel, `gpu-wgpu`, was retired 2026-12-22: CubeCL does all it did.)
 //
 // theta-postflop's Metal loop (`gpu_kernel::GpuRun`: the faster kernel that takes the tree, the breadth-first `gpu::GpuSolver`
 // or the subtree-major `gpu_subtree::SubtreeSolver` on small rivers and where only it fits, results/gpu_speed_2026-12-20): the same DCFR as
@@ -604,42 +689,42 @@ impl Engine {
 // filled straight from the game's nodes. A last-iterate game is parked after each step, as after the CPU's chunks.
 
 /// The GPU solver of a run (a stand-in without the feature: never constructed).
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 pub(crate) type Gpu = tp::gpu_kernel::GpuRun;
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) enum Gpu {}
 
-/// Whether this build has a GPU path (Metal on macOS, CubeCL with `gpu-cubecl`, wgpu with `gpu-wgpu`).
+/// Whether this build has a GPU path (Metal on macOS, CubeCL with `gpu-cubecl`).
 pub(crate) fn gpu_built() -> bool {
-    cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))
+    cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))
 }
 
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 pub(crate) fn gpu_available() -> bool {
     tp::gpu_kernel::GpuRun::available()
 }
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) fn gpu_available() -> bool {
     false
 }
 
 /// Why the GPU kernel has no device (`THETA_GPU_KERNEL` naming a kernel this build lacks, no Metal device, no CUDA /
 /// Vulkan / DX12 device for CubeCL, no wgpu adapter).
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 pub(crate) fn gpu_unavailable_reason() -> String {
     tp::gpu_kernel::GpuRun::unavailable_reason().unwrap_or_else(|| "no GPU device".into())
 }
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) fn gpu_unavailable_reason() -> String {
     "no GPU device".into()
 }
 
 /// `THETA_GPU_KERNEL` naming a kernel this build lacks, or no kernel at all (None: the choice is fine).
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
 pub(crate) fn gpu_family_error() -> Option<String> {
     tp::gpu_kernel::family().err()
 }
-#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+#[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) fn gpu_family_error() -> Option<String> {
     None
 }
@@ -647,43 +732,59 @@ pub(crate) fn gpu_family_error() -> Option<String> {
 impl Engine {
     /// Puts the built game on the GPU; an error says why it cannot run there: separable or marginal bunching, 16-bit
     /// storage with bunching or locks, compact storage with sums, a CFR variant other than dcfr or dcfr+ for the last
-    /// iterate, pruning, a hand with almost no compatible opponent range, no device; and what the kernel in use lacks
-    /// (the WGSL kernel: locks, bunching, 16-bit and compact storage).
-    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+    /// iterate, pruning, a hand with almost no compatible opponent range, no device; and what the kernel in use lacks.
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     pub fn gpu_start(&self) -> Result<Gpu, String> {
         self.game(|g| {
             g.settle();
             tp::gpu_kernel::GpuRun::start(g)
         })?
     }
-    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
     pub fn gpu_start(&self) -> Result<Gpu, String> {
         Err(format!("this theta was built without the GPU ({})", super::device::gpu_build_hint()))
     }
 
-    /// `n` iterations on the GPU, then the strategy sums into the game (for the readers; the last-iterate mode: the
-    /// regrets the GPU holds copies of and the 8-bit rows' scales).
-    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
-    pub fn gpu_iterate(&self, gpu: &mut Gpu, n: u64) -> Result<(), String> {
+    /// `n` iterations on the GPU, then with `sync` the strategy sums into the game (for the readers and a check; the
+    /// last-iterate mode: the regrets the GPU holds copies of and the 8-bit rows' scales). Without it the game keeps
+    /// the state of the last sync (a chunk that is not a check, `theta_postflop::check_timing`; `gpu_sync` later).
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    pub fn gpu_iterate(&self, gpu: &mut Gpu, n: u64, sync: bool) -> Result<(), String> {
         // Under the game's lock: the GPU may write the game's own arenas (`GpuSolver::is_shared`),
         // so no reader sees a half-updated state.
         self.game(|g| {
             gpu.iterate(n as u32)?;
+            if sync {
+                gpu.sync_strategy_sums(g)?;
+                // Low-memory mode: the regrets stand in for the strategy sums of every reader until the next
+                // iteration, as after `fast_iterate` (no-op otherwise; parking moves rows, so the GPU's buffers
+                // still wrap them).
+                g.park_last_iterate();
+            }
+            Ok(())
+        })?
+    }
+    /// The GPU's state into the game for the readers and a check (what `gpu_iterate` does with `sync`).
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    pub fn gpu_sync(&self, gpu: &mut Gpu) -> Result<(), String> {
+        self.game(|g| {
             gpu.sync_strategy_sums(g)?;
-            // Low-memory mode: the regrets stand in for the strategy sums of every reader until the next iteration,
-            // as after `fast_iterate` (no-op otherwise; parking moves rows, so the GPU's buffers still wrap them).
             g.park_last_iterate();
             Ok(())
         })?
     }
-    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
-    pub fn gpu_iterate(&self, gpu: &mut Gpu, _n: u64) -> Result<(), String> {
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+    pub fn gpu_sync(&self, gpu: &mut Gpu) -> Result<(), String> {
+        match *gpu {}
+    }
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+    pub fn gpu_iterate(&self, gpu: &mut Gpu, _n: u64, _sync: bool) -> Result<(), String> {
         match *gpu {}
     }
 
     /// The end of a GPU run: the regrets back into the game (it can then iterate on the CPU,
     /// be locked or saved).
-    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     pub fn gpu_finish(&self, gpu: Gpu) -> Result<(), String> {
         self.game(|g| {
             gpu.finish(g)?;
@@ -691,7 +792,7 @@ impl Engine {
             Ok(())
         })?
     }
-    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
     pub fn gpu_finish(&self, gpu: Gpu) -> Result<(), String> {
         match gpu {}
     }
@@ -702,20 +803,34 @@ impl Engine {
         self.game(|g| g.restart_solve())?
     }
 
-    /// Which GPU kernel a run uses ("breadth_first" or "subtree") and why, for the answer's `run`.
-    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
-    pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
-        (gpu.kernel().name(), gpu.note().map(str::to_string))
+    /// Start this freshly built game from the solved game of `old`, the spot it replaces (GTOpen 1.62's edit head
+    /// start, theta-postflop `warm::carry`; results/warm_resolve_2026-12-22): Ok(Ok(report)) when carried, Ok(Err(why))
+    /// when `warm::edit_refusal` refuses (the game stays cold).
+    pub(super) fn head_start_from(&self, old: &Engine) -> Result<Result<tp::warm::WarmReport, String>, String> {
+        old.game(|og| {
+            self.game(|ng| match tp::warm::edit_refusal(og, ng) {
+                Some(why) => Ok(Err(why)),
+                None => tp::warm::carry(og, ng, tp::warm::EDIT_CLOCK).map(Ok),
+            })
+        })??
     }
-    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl")))]
-    pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
+
+    /// Which GPU kernel a run uses ("breadth_first" or "subtree") and why, for the answer's `run`.
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>, &'static str) {
+        (gpu.kernel().name(), gpu.note().map(str::to_string), gpu.sums())
+    }
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+    pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>, &'static str) {
         match *gpu {}
     }
 
-    /// Only after a GPU run: `run.gpu_kernel` ("breadth_first" or "subtree") with `run.gpu_kernel_note`, why that kernel.
-    pub(crate) fn gpu_kernel_json(run: &mut serde_json::Value, kernel: Option<(&'static str, Option<String>)>) {
-        if let Some((k, note)) = kernel {
+    /// Only after a GPU run: `run.gpu_kernel` ("breadth_first" or "subtree") with `run.gpu_kernel_note`, why that kernel,
+    /// and `run.gpu_sums`, the terminal sums it used ("split": double-float; "f32", the note says why).
+    pub(crate) fn gpu_kernel_json(run: &mut serde_json::Value, kernel: Option<(&'static str, Option<String>, &'static str)>) {
+        if let Some((k, note, sums)) = kernel {
             run["gpu_kernel"] = serde_json::json!(k);
+            run["gpu_sums"] = serde_json::json!(sums);
             if let Some(n) = note {
                 run["gpu_kernel_note"] = serde_json::json!(n);
             }

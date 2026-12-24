@@ -1,6 +1,6 @@
 //! `theta-release`: the releasing side of the updates (README.md, "Updates").
 
-use theta_update::code::{new_key, now_iso};
+use theta_update::code::{new_key_pair, now_iso, signing_key_from_env, PUBLIC_KEY, SIGNING_KEY_ENV};
 use theta_update::{fetch_url, local_version, open, release, seal, Config, Release};
 use std::io::Read;
 use std::path::PathBuf;
@@ -12,22 +12,24 @@ Releases of pie-rs. Run inside the copy to release from (a clone on main).
 Usage:
   theta-release ship [--no-checks] < message.txt
         Checks (cargo build --release, cargo test --release), commits everything with the
-        message on standard input, pushes to main, then publishes the version, sealed, to
+        message on standard input, pushes to main, then publishes the version, signed, to
         the public version file. --no-checks skips the build and the tests.
   theta-release publish
         Publishes the version of the last commit again (it must be pushed): after a ship
         whose last step failed.
   theta-release status
         This copy's version and the one that is published.
-  theta-release seal VERSION [TITLE] [--key HEX] [--at TIME]
-        Prints a sealed line for the public file.
-  theta-release open [--key HEX] < line
-        Opens a sealed line: {\"version\", \"at\", \"title\"}.
-  theta-release key
-        Prints a new random key for release.json.
+  theta-release seal VERSION [TITLE] [--at TIME]
+        Prints a signed line for the public file.
+  theta-release open [--public-key HEX] < line
+        Checks a signed line and prints it: {\"version\", \"at\", \"title\"}.
+  theta-release key FILE
+        Writes a new private signing key to FILE (mode 600; never an existing file) and
+        prints its public key, for PUBLIC_KEY in crates/theta-update/src/code.rs.
 
-release.json of the copy names the public file (versionUrl), the repository it lies in
-(versionRepo) and holds the key (versionKey). The clone of the public repository is kept in
+ship, publish and seal sign with the private key in UPDATE_SIGNING_KEY (64 hex digits); it
+must belong to the public key built into the program. release.json of the copy names the
+public file (versionUrl) and the repository it lies in (versionRepo). The clone of the public repository is kept in
 ~/.theta-release/software-version (THETA_RELEASE_DIR names another directory than ~/.theta-release).
 ";
 
@@ -68,11 +70,24 @@ fn option(args: &mut Vec<String>, name: &str) -> Result<Option<String>, String> 
     }
 }
 
-fn key(args: &mut Vec<String>) -> Result<String, String> {
-    match option(args, "--key")? {
-        Some(key) => Ok(key),
-        None => Ok(Config::load(Some(&root()?))?.version_key),
+fn signing_key() -> Result<String, String> {
+    signing_key_from_env(PUBLIC_KEY)
+}
+
+/// Writes a new private key to `path` (created, never replaced; mode 600 on Unix) and returns the public key.
+fn write_new_key(path: &str) -> Result<String, String> {
+    use std::io::Write;
+    let (private, public) = new_key_pair()?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
+    let mut file = options.open(path).map_err(|e| format!("{path}: {e}"))?;
+    file.write_all(format!("{private}\n").as_bytes()).map_err(|e| format!("{path}: {e}"))?;
+    Ok(public)
 }
 
 fn run(mut args: Vec<String>) -> Result<(), String> {
@@ -85,6 +100,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 _ => return Err(USAGE.to_string()),
             };
             let root = root()?;
+            let signing_key = signing_key()?;
             let message = stdin_text()?;
             let released = release::ship(release::Ship {
                 root: &root,
@@ -93,17 +109,20 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 release_dir: &release::release_dir(),
                 fetch: &fetch_url,
                 step: &mut |text| println!("\n▸ {text}"),
+                signing_key: &signing_key,
+                public_key: PUBLIC_KEY,
             })?;
             println!("\nShipped theta {}. Every copy offers it within about ten minutes.", released.version);
             Ok(())
         }
         "publish" if args.is_empty() => {
             let root = root()?;
+            let signing_key = signing_key()?;
             let config = Config::load(Some(&root))?;
             let version = local_version(&root).ok_or("version.txt has no version")?;
             let output = Command::new("git").args(["log", "-1", "--format=%s"]).current_dir(&root).output().map_err(|e| e.to_string())?;
             let title = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            let released = release::publish(&root, &config, &release::release_dir(), version, &title)?;
+            let released = release::publish(&root, &config, &release::release_dir(), version, &title, &signing_key)?;
             println!("Published version {}: {}", released.version, released.title);
             Ok(())
         }
@@ -113,15 +132,15 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             println!("this copy: version {}", local_version(&root).map_or("?".to_string(), |v| v.to_string()));
             match fetch_url(&config.version_url)? {
                 theta_update::Fetched::Missing => println!("published: nothing yet ({})", config.version_url),
-                theta_update::Fetched::Text(text) => match open(&text, &config.version_key) {
+                theta_update::Fetched::Text(text) => match open(&text, PUBLIC_KEY) {
                     Some(release) => println!("published: version {} at {}: {}", release.version, release.at, release.title),
-                    None => println!("published: a file that this copy's key does not open ({})", config.version_url),
+                    None => println!("published: a file not signed with this program's release key ({})", config.version_url),
                 },
             }
             Ok(())
         }
         "seal" => {
-            let key = key(&mut args)?;
+            let key = signing_key()?;
             let at = option(&mut args, "--at")?.unwrap_or_else(now_iso);
             let (version, title) = match args.as_slice() {
                 [version] => (version, ""),
@@ -133,16 +152,18 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
             Ok(())
         }
         "open" => {
-            let key = key(&mut args)?;
+            let key = option(&mut args, "--public-key")?.unwrap_or_else(|| PUBLIC_KEY.to_string());
             if !args.is_empty() {
                 return Err(USAGE.to_string());
             }
-            let release = open(&stdin_text()?, &key).ok_or("not readable: not made with this key, or damaged")?;
+            let release = open(&stdin_text()?, &key).ok_or("refused: not signed with this key, or damaged")?;
             println!("{}", serde_json::json!({"version": release.version, "at": release.at, "title": release.title}));
             Ok(())
         }
-        "key" if args.is_empty() => {
-            println!("{}", new_key()?);
+        "key" if args.len() == 1 => {
+            let public = write_new_key(&args[0])?;
+            eprintln!("Wrote the private key to {}. Keep it out of the repository; releases read it from {SIGNING_KEY_ENV}.", args[0]);
+            println!("{public}");
             Ok(())
         }
         "-h" | "--help" | "help" => {

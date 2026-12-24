@@ -1,23 +1,25 @@
 #!/bin/bash
 # Run the public CI (github.com/kkhuong/theta, .github/workflows/ci.yml) on a branch or commit of the monorepo, and
-# wait for it: the heavy gate of scripts/integrate.sh (Kevin 2026-12-18: CI runs the full suites on Linux x86_64 and
+# wait for it: the heavy gate of scripts/integrate.sh (the owner 2026-12-18: CI runs the full suites on Linux x86_64 and
 # aarch64, macOS and Windows, so the Mac does not).
 #
 #   scripts/ci-branch.sh REF [--name NAME] [--prefix PREFIX] [--timeout MINUTES] [--keep]
 #
+# 0. scripts/pre-ci.sh on REF (the cheap CI checks); a failure refuses the push (exit 1; PRE_CI_SKIP="reason" overrides, logged);
 # 1. `git subtree split --prefix=theta REF` in ~/Code (theta/ of REF as the mirror's history);
 # 2. scripts/secret-scan.sh on the commits the mirror's main does not have (nothing is published if it finds one);
 # 3. pushes the split to the mirror (remote mirror-theta) as branch `ci/NAME` (default: the split's short hash);
 #    ci.yml runs on pushes to `ci/**` (the per-push jobs: the sharded suite on every OS but Intel macOS, lint,
 #    theta-check, x86-v3, gpu, setup). A NAME starting `train-` (integrate.sh's code tier) runs only the core jobs:
-#    the suite on Linux x86_64 and macOS arm64, lint, theta-check (Kevin 2026-12-20: core CI before the merge, the
+#    the suite on Linux x86_64 and macOS arm64, lint, theta-check (the owner 2026-12-20: core CI before the merge, the
 #    other platforms on main's push after it); integrate.sh's full tier uses `full-<sha>` (all of them);
 # 4. waits read-only (`gh run list` / `gh run view -R kkhuong/theta`) for the run of exactly that commit, prints each
 #    job's result, and deletes the `ci/NAME` branch afterwards (the run stays listed) unless --keep.
 # --prefix gpu pushes `gpu/NAME` instead, which runs only gpu.yml (the portable GPU kernel on software adapters, a few
 # minutes): for iterating on that kernel without the whole CI. --prefix setup pushes `setup/NAME`, which runs only
-# setup.yml (scripts/setup.sh and setup.ps1 in containers and on the runners, plus the gpu-wgpu feature's build cost).
+# setup.yml (scripts/setup.sh and setup.ps1 in containers and on the runners, plus the gpu-cubecl feature's build cost).
 # --prefix perf pushes `perf/NAME`, which runs only perf.yml (the speed-regression check on four OSes, ~10 minutes).
+# --prefix kani pushes `kani/NAME`, which runs only kani.yml (every Kani proof of the unsafe code, ~5 minutes).
 #
 # Exit 0: the run succeeded (skipped jobs are fine), or every job that failed also failed in main's latest finished
 # run ("known failure on main", printed). 1: a new failure (the failing jobs are listed; logs:
@@ -41,6 +43,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 [ -n "$ref" ] || { sed -n '2,/^set /p' "$0" | grep '^#'; exit 2; }
+# Every cheap CI check first (scripts/pre-ci.sh: file sizes, arch, unsafe registry, home paths, secrets): a failure here would
+# fail CI too, after an hour. Exit 1 = fix the branch. Emergency override: PRE_CI_SKIP="reason" (logged).
+"$CODE/theta/scripts/pre-ci.sh" --ref "$ref" --no-ops || { echo "ci-branch: refused by scripts/pre-ci.sh, nothing pushed" >&2; exit 1; }
 unavailable() { echo "ci-branch: CI unavailable: $*" >&2; exit 3; }
 command -v gh > /dev/null || unavailable "no gh"
 git -C "$CODE" remote get-url "$MIRROR" > /dev/null 2>&1 || unavailable "no remote $MIRROR"
@@ -55,7 +60,7 @@ git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main" > /dev/null && 
 if [ -x "$CODE/theta/scripts/path-scan.sh" ] && git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main" > /dev/null; then
   (cd "$CODE" && "$CODE/theta/scripts/path-scan.sh" "refs/remotes/$MIRROR/main" "$split") || { echo "ci-branch: refused, nothing pushed" >&2; exit 1; }
 fi
-case $prefix in ci|gpu|setup|perf) ;; *) echo "ci-branch: --prefix ci, gpu, setup or perf" >&2; exit 2 ;; esac
+case $prefix in ci|gpu|setup|perf|kani) ;; *) echo "ci-branch: --prefix ci, gpu, setup, perf or kani" >&2; exit 2 ;; esac
 git -C "$CODE" push -q -f "$MIRROR" "$split:refs/heads/$prefix/$name" || unavailable "push to $MIRROR $prefix/$name failed"
 echo "ci-branch: pushed $(git -C "$CODE" rev-parse --short "$split") as $prefix/$name; waiting for its run"
 cleanup() { [ $keep = 1 ] || git -C "$CODE" push -q "$MIRROR" ":refs/heads/$prefix/$name" 2>/dev/null || true; }

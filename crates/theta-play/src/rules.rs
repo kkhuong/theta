@@ -376,6 +376,13 @@ impl Table {
     fn finish(&mut self) {
         self.to_act = None;
         self.finished = true;
+        // Regular antes are each player's own money: a player all-in from a short ante wins from the other only as
+        // much ante as he put in; the rest of the other's ante comes back.
+        for p in 0..2 {
+            let back = self.ante_returned(p);
+            self.dead -= back;
+            self.stacks[p] += back;
+        }
         let contested = self.committed[0].min(self.committed[1]);
         for p in 0..2 {
             let extra = self.committed[p] - contested;
@@ -407,6 +414,25 @@ impl Table {
             self.stacks[p] += self.won[p];
             self.net[p] = self.stacks[p] - self.start[p];
         }
+    }
+
+    /// Antes `p` posted (the log's ante lines).
+    fn ante_posted(&self, p: usize) -> i64 {
+        self.log.iter().filter(|a| a.seat == p && a.kind == Kind::Ante).map(|a| a.amount).sum()
+    }
+
+    /// The part of `p`'s ante that the other player, all-in from a shorter regular ante, cannot win: it goes back
+    /// to `p` when the hand ends. 0 for BB antes (dead money of the main pot) and equal antes.
+    pub fn ante_returned(&self, p: usize) -> i64 {
+        if self.structure.ante_type != AnteType::Regular {
+            return 0;
+        }
+        (self.ante_posted(p) - self.ante_posted(other(p))).max(0)
+    }
+
+    /// The ante `p` paid in the end: what was posted less what came back ([`Table::ante_returned`]).
+    pub fn ante_paid(&self, p: usize) -> i64 {
+        self.ante_posted(p) - if self.finished { self.ante_returned(p) } else { 0 }
     }
 
     /// Seven-card strength of a seat with the whole board.
@@ -545,7 +571,7 @@ mod tests {
         assert!(t.finished);
     }
 
-    /// The default BB ante (`Bb`, the live preset) is posted blind first (Kevin 2026-12-16, the 2024 TDA
+    /// The default BB ante (`Bb`, the live preset) is posted blind first (the owner 2026-12-16, the 2024 TDA
     /// order): a big blind with 1.5bb at a 1bb blind + 1bb ante posts a live 1bb blind and 0.5bb of ante;
     /// ante first (`BbAnteFirst`) it posts the whole 1bb ante and 0.5bb of blind.
     #[test]
@@ -571,6 +597,47 @@ mod tests {
         assert_eq!(serde_json::from_str::<AnteType>("\"bb\"").unwrap(), AnteType::Bb);
         assert_eq!(serde_json::from_str::<AnteType>("\"bb_blind_first\"").unwrap(), AnteType::Bb);
         assert_eq!(serde_json::from_str::<AnteType>("\"bb_ante_first\"").unwrap(), AnteType::BbAnteFirst);
+    }
+
+    #[test]
+    fn stack_below_ante_wins_only_the_ante_it_matched() {
+        // Only the stack-below-the-ante case (the full-ante case is full_ante_all_in_for_less_keeps_every_ante). The button has 50 chips at a 100 ante: all-in from the ante, nothing for the blind. It can win 50 of the
+        // big blind's ante, not 100; the big blind's blind and the other 50 come back.
+        let s = Structure { stack: 10000, small_blind: 50, big_blind: 100, ante: 100, ante_type: AnteType::Regular };
+        for (hole, button_wins) in [([[c("As"), c("Ah")], [c("7c"), c("2d")]], true), ([[c("7c"), c("2d")], [c("As"), c("Ah")]], false)] {
+            let t = Table::with_stacks(s.clone(), 0, hole, [c("Kc"), c("Qd"), c("9h"), c("5s"), c("3c")], [50, 10000]);
+            assert!(t.finished);
+            assert_eq!(t.pot(), 100);
+            assert_eq!(t.net, if button_wins { [50, -50] } else { [-50, 50] });
+            assert_eq!(t.stacks[0] + t.stacks[1], 10050);
+            assert_eq!((t.ante_paid(0), t.ante_paid(1)), (50, 50));
+            // The hand history says what came back (the blind and 50 of the ante), so its chips add up on import.
+            let hh = crate::hh::write(&t, 1, 1, "2026/12/22 01:00:00 UTC", "ante 100 each", 1);
+            assert!(hh.contains("Uncalled bet (150) returned to theta\n"), "{hh}");
+        }
+    }
+
+    /// The owner's rule: a player who posted the full ante and is then all-in for less than a bet still plays for
+    /// every ante (dead money of the main pot); only the unmatched part of the bet comes back.
+    #[test]
+    fn full_ante_all_in_for_less_keeps_every_ante() {
+        for (ante_type, antes) in [(AnteType::Regular, 200), (AnteType::Bb, 100), (AnteType::BbAnteFirst, 100)] {
+            let s = Structure { stack: 10000, small_blind: 50, big_blind: 100, ante: 100, ante_type };
+            // The button (small blind) has 450: after its ante (regular) 350 or 450 behind its blind.
+            let mut t = Table::with_stacks(s, 0, [[c("As"), c("Ah")], [c("7c"), c("2d")]], [c("Kc"), c("Qd"), c("9h"), c("5s"), c("3c")], [450, 10000]);
+            t.apply(Move::Call).unwrap();
+            // A bet above what the button can call is capped at its stack in heads-up (the rest would come back).
+            let max = t.legal().unwrap().raise.unwrap().1;
+            t.apply(Move::RaiseTo(max)).unwrap();
+            t.apply(Move::Call).unwrap();
+            assert!(t.finished, "{ante_type:?}");
+            let matched = t.committed[0];
+            assert_eq!(t.committed[1], matched, "{ante_type:?}: the unmatched raise came back");
+            assert_eq!(t.pot(), antes + 2 * matched, "{ante_type:?}: every ante stays in the pot");
+            assert_eq!((t.ante_returned(0), t.ante_returned(1)), (0, 0), "{ante_type:?}");
+            assert_eq!(t.won[0], t.pot(), "{ante_type:?}: aces win all of it");
+            assert_eq!(t.stacks[0] + t.stacks[1], 10450, "{ante_type:?}");
+        }
     }
 
     #[test]

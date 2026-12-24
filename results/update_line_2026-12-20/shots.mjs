@@ -116,7 +116,7 @@ for (const [label, w, hgt, touch] of SIZES) {
   for (const state of Object.keys(STATES)) await shoot(page, st, `solve_${state}_${label}_${w}x${hgt}`, state, 'solve');
   await ctx.close();
 }
-// the bug as Kevin saw it: 1568x773, the update line without the restart note, on the Sims home
+// the bug as the owner saw it: 1568x773, the update line without the restart note, on the Sims home
 if (!only || only.includes('bug')) {
   const { ctx, st, page } = await context(1568, 773, false);
   await page.goto(`${SERVER}app/#/`);

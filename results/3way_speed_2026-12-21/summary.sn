@@ -1,0 +1,16 @@
+# Medians of ab.sh's times.tsv: snake summary.sn ab/times.tsv [SPOT:ROUND to leave out, both sides ...]
+import collections, statistics as S, sys
+skip = {tuple(a.split(":")) for a in sys.argv[2:]}
+d = collections.defaultdict(list)
+for l in open(sys.argv[1]):
+    r, side, s, w, c, m, h = l.split()
+    if (s, r) not in skip:
+        d[s, side].append((r, float(w), float(c), int(m) / 1e6, h))
+print("| spot | pairs | main wall s | new wall s | main CPU s | new CPU s | CPU change | per-pair CPU ratio | peak RSS MB main / new | answers |")
+print("|---|---|---|---|---|---|---|---|---|---|")
+for s in dict.fromkeys(k[0] for k in d):
+    b, n = d[s, "base"], d[s, "new"]
+    med = lambda v, i: S.median(x[i] for x in v)
+    pairs = " / ".join(f"{y[2] / x[2]:.2f}" for x, y in zip(b, n))
+    same = "same" if len({x[4] for x in b + n}) == 1 else "DIFFERENT"
+    print(f"| {s} | {len(b)}+{len(n)} | {med(b,1):.2f} | {med(n,1):.2f} | {med(b,2):.1f} | {med(n,2):.1f} | {100*(med(n,2)/med(b,2)-1):+.0f} % | {pairs} | {med(b,3):.0f} / {med(n,3):.0f} | {same} |")

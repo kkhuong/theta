@@ -366,11 +366,11 @@ fn modes() -> &'static Mutex<HashMap<String, (theta_study::mode::Mode, Value)>> 
 }
 
 /// Adds `mode` and `accuracy` to a session's result when it was created with a mode.
-fn describe_mode(id: &str, mut value: Value) -> Value {
+fn describe_mode(id: &str, mut value: Value) -> Result<Value, Error> {
     if let Some((m, args)) = modes().lock().unwrap().get(id).cloned() {
-        theta_study::mode::describe("nash", m, theta_study::mode::Source::Asked, &args, &mut value, &mut String::new());
+        theta_study::mode::describe("nash", m, theta_study::mode::Source::Asked, &args, &mut value, &mut String::new()).map_err(Error::Failed)?;
     }
-    value
+    Ok(value)
 }
 
 fn status_json(id: &str, status: &Status) -> Value {
@@ -453,7 +453,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
 pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_some() {
-        return mc::view(&shared, &commands, view).map(|v| describe_mode(id, v));
+        return mc::view(&shared, &commands, view).and_then(|v| describe_mode(id, v));
     }
     let view: Option<ReportArgs> = view.map(crate::parse).transpose().map_err(Error::Rejected)?;
     let failed = || match &*shared.status.lock().unwrap() {
@@ -462,7 +462,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     };
     let (reply, answer) = channel();
     commands.send(Command::Report(view, reply)).map_err(|_| failed())?;
-    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).map(|v| describe_mode(id, v))
+    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).and_then(|v| describe_mode(id, v))
 }
 
 /// Ends the run of iterations in progress; the hand keeps those done, and the steps after it

@@ -106,6 +106,9 @@ impl Game {
         if self.is_compressed() {
             return Err("trust the read needs f32 storage: turn compression off first".into());
         }
+        if self.last_iterate || self.is_compact() {
+            return Err("trust the read needs the average strategies: solve again without low_memory, with f32 storage".into());
+        }
         if self.t.fast_iso {
             self.sync_isomorphic();
             self.t.fast_iso = false;
@@ -217,10 +220,10 @@ impl Game {
         Some(TrustReadout {
             hero,
             trust: p,
-            ev_vs_read,
-            ev_vs_free,
-            ev_vs_mix,
-            villain_best,
+            ev_vs_read: self.in_payoff_units(hero, ev_vs_read),
+            ev_vs_free: self.in_payoff_units(hero, ev_vs_free),
+            ev_vs_mix: self.in_payoff_units(hero, ev_vs_mix),
+            villain_best: self.in_payoff_units(villain, villain_best),
             worst_case: constant_sum.then(|| self.cfg.pot - villain_best),
             gap_hero,
             gap_read,
@@ -231,14 +234,14 @@ impl Game {
 
     /// Per-action incentives at the decision `path` (Pio's `set_incentives_node`: each action's
     /// value gains incentive x matchup in the fast DCFR's regret update; `None` clears them). The
-    /// full tree is built first on an isomorphic build when the node stands for left-out cards.
+    /// full tree is built first when the incentives break the reduced one's suit symmetry (`symmetry`).
     pub fn set_incentives(&mut self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
-        if self.reduced && self.walk_path(path)?.perm.is_some() {
-            self.expand_isomorphic();
-        }
-        if self.t.fast_iso {
-            self.sync_isomorphic();
-            self.t.fast_iso = false;
+        // Clearing a row that is there changes nothing the tree's shape depends on.
+        if incentives.is_some() {
+            self.attach_at(path, &crate::tree::NodeExtra { incentives: incentives.clone(), ..Default::default() })?;
+        } else if self.reduced && self.walk_path(path)?.perm.is_some() {
+            // Below a left-out card nothing was ever set.
+            return Ok(());
         }
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let Node::Action(a) = node else {
@@ -283,7 +286,7 @@ impl Game {
                     }
                 }
             }
-            rows.push(out.iter().zip(&m).map(|(&x, &d)| x as f64 / d).collect());
+            rows.push(out.iter().zip(&m).map(|(&x, &d)| self.in_payoff_units(player, x as f64 / d)).collect());
         }
         let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
         Ok((rows, w))

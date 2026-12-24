@@ -1,5 +1,5 @@
 //! The Sims screen's web model (`web/app/js/simsmodel.js`): amounts with their unit and no space, frequencies, theta's
-//! bNN / rNN sizes (Kevin's r33 = 4bb and r55 = 5.9bb example), the action order and colours, the 169 classes and
+//! bNN / rNN sizes (the owner's r33 = 4bb and r55 = 5.9bb example), the action order and colours, the 169 classes and
 //! blockers, a postflop_node answer as the screen draws it (positions, pot, stacks behind, SPR), grid cells (views,
 //! Range height, Horizontal) and the decision strip. Runs the model in node (`tests/sims_model.mjs`); skipped with a
 //! notice when node is missing.

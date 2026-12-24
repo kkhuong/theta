@@ -1,5 +1,5 @@
 #!/bin/bash
-# Any mode (mac_mode.sh day|night|max). Replaces mac_switch.sh (Kevin 2026-12-20 19:40: "get max value out of my hardware"): the night run started at 19:40
+# Any mode (mac_mode.sh day|night|max). Replaces mac_switch.sh (the owner 2026-12-20 19:40: "get max value out of my hardware"): the night run started at 19:40
 # instead of 22:00. At 21:55 the night workers pause (mac_data/PAUSE) for the CubeCL cache timing; once it is done (or
 # 23:00, or the 01:00 cap) PAUSE is removed and they carry on until 08:00; then mac_train.sh trains and checks v3.
 set -u

@@ -42,13 +42,33 @@ pub struct Outcome {
     pub gain: Vec<f64>,
     /// The checks and what the spike guard did.
     pub guard: GuardReport,
+    /// Each player's root values under the average strategies at the end (`Game::exploitability_values`, from the
+    /// last check, made at the final iteration; empty if it was not): `Game::hand_evs_from` gives the hand EVs
+    /// without another walk.
+    pub root_values: Vec<Vec<f32>>,
+}
+
+/// MCCFR's generator at the start of a run on a game `done` iterations in: a fixed seed for a new solve (the same run
+/// repeats), mixed with the count for a run that continues one (a later call, a loaded save), so it draws new numbers.
+/// Until 2026-12-22 every run started from the fixed seed: a continued solve dealt the first run's hands again.
+fn mccfr_seed(done: u32) -> u64 {
+    const SEED: u64 = 0x2545F4914F6CDD1D;
+    if done == 0 {
+        return SEED;
+    }
+    // splitmix64 of the count; xorshift needs a state other than 0.
+    let mut z = SEED ^ u64::from(done).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    (z ^ (z >> 31)).max(1)
 }
 
 /// Run `plan` on `g`. `on_check` sees every measurement as it is made (the caller adds wall and CPU time).
 pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Result<Outcome, String> {
     let every = plan.every.max(1);
-    let (mut ev, mut gain) = (vec![], vec![]);
-    let mut rng = 0x2545F4914F6CDD1Du64;
+    let (mut ev, mut gain, mut root_values) = (vec![], vec![], vec![]);
+    let mut checked_at = None;
+    let mut rng = mccfr_seed(g.iterations);
     let mut guard = Guard::new(plan.guard, if plan.stop_at_target { plan.target_pct } else { 0.0 });
     let mut cap = plan.iterations;
     // While the guard extends the run: the iteration of the next check (checks twice as close).
@@ -63,7 +83,7 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
         if g.algorithm == Algorithm::Mccfr {
             // One "iteration" = `mccfr_samples` sampled deals per player.
             let done = g.iterations;
-            g.mccfr(plan.mccfr_samples, &mut rng);
+            g.mccfr(plan.mccfr_samples, &mut rng)?;
             g.iterations = done + 1;
         } else {
             g.iterate();
@@ -73,8 +93,11 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
             None => g.iterations % every == 0 || g.iterations == plan.iterations,
         };
         if check {
-            (ev, gain) = g.exploitability();
-            let worst = gain.iter().cloned().fold(0.0, f64::max);
+            (ev, gain, root_values) = g.exploitability_values();
+            checked_at = Some(g.iterations);
+            // A NaN in any hand's root value reaches its player's gain (the average values sum over every action), so
+            // this one test covers the root values too.
+            let worst = theta_runtime::gains::worst_gain(&gain)?;
             let pct = 100.0 * worst / plan.pot;
             on_check(&Check { iteration: g.iterations, max_gain: worst, max_gain_pct_pot: pct });
             guard.record(g.iterations as u64, pct);
@@ -93,7 +116,13 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
         }
     }
     if ev.is_empty() {
-        (ev, gain) = g.exploitability();
+        (ev, gain, root_values) = g.exploitability_values();
+        checked_at = Some(g.iterations);
+        theta_runtime::gains::worst_gain(&gain)?;
     }
-    Ok(Outcome { ev, gain, guard: guard.finish(g.iterations as u64, t0.elapsed().as_secs_f64(), false) })
+    if checked_at != Some(g.iterations) {
+        // Not checked at the final iteration (the loop always checks there; kept safe): no values to reuse.
+        root_values.clear();
+    }
+    Ok(Outcome { ev, gain, guard: guard.finish(g.iterations as u64, t0.elapsed().as_secs_f64(), false), root_values })
 }

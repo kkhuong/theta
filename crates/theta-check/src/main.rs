@@ -246,6 +246,9 @@ fn main() {
                 o.root.iter().map(|(a, f)| format!("{a} {:.1}%", 100.0 * f)).collect::<Vec<_>>().join(", "));
         }
         let mut worst = 0.0f64;
+        // Both solvers must list the same combos: one missing on either side is a card or range mapping bug that the
+        // game value alone can hide (it used to be printed and passed).
+        let mut combos_match = true;
         for pl in 0..2 {
             let (mut num, mut den, mut missing) = (0.0, 0.0, 0);
             for (k, &(ev_h, w)) in &h.hand_ev[pl] {
@@ -254,13 +257,24 @@ fn main() {
                     None => missing += 1,
                 }
             }
+            let extra = p.hand_ev[pl].keys().filter(|k| !h.hand_ev[pl].contains_key(*k)).count();
+            if missing > 0 || extra > 0 {
+                combos_match = false;
+                println!("  {}: {missing} combos missing in postflop-solver, {extra} missing in theta -> FAIL", ["OOP", "IP"][pl]);
+            }
             let d = 100.0 * num / den / s.pot as f64;
             worst = worst.max(d);
             println!("  {}: per-hand EV mean |diff| {:.3}% pot over {} combos{}", ["OOP", "IP"][pl], d, h.hand_ev[pl].len(), if missing > 0 { format!(", {missing} missing in postflop-solver") } else { String::new() });
         }
         let dv = (h.value - p.value).abs();
         let tol = h.expl + p.expl + 0.1;
-        let pass = dv <= tol;
+        // Per-hand EVs: the weighted mean |difference| of the worse player. Two eps-equilibria can price single
+        // hands differently, so the allowance is wider than the value's: twice both exploitabilities + 0.5 % pot.
+        // A combo mapped to the wrong cards moves its EV by far more.
+        let hand_tol = 2.0 * (h.expl + p.expl) + 0.5;
+        let hands_pass = worst <= hand_tol;
+        println!("  per-hand EV mean |diff| {:.3}% pot (allowed {:.3}) -> {}", worst, hand_tol, if hands_pass { "PASS" } else { "FAIL" });
+        let pass = dv <= tol && combos_match && hands_pass;
         ok &= pass;
         println!("  value diff {:.3}% pot (allowed {:.3}: both exploitabilities + 0.1) -> {}", dv, tol, if pass { "PASS" } else { "FAIL" });
     }

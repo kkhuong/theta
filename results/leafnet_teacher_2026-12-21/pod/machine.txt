@@ -1,0 +1,8 @@
+32
+CPU(s):                                  192
+Model name:                              AMD EPYC 9655P 96-Core Processor
+Thread(s) per core:                      2
+CPU(s) scaling MHz:                      47%
+               total        used        free      shared  buff/cache   available
+Mem:             755          77         304           0         378         677
+rustc 1.100.1 (20ddd0171 2026-11-25)

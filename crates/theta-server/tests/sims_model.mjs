@@ -24,7 +24,7 @@ eq('pct: 100%', M.pct(1), '100%');
 eq('signed: +', M.signed(1.371), '+1.37bb');
 eq('signed: −', M.signed(-0.268), '−0.27bb');
 
-// Postflop labels: bets bNN (amount), raises rNN (raise-to amount; NN as % of the pot after calling: Kevin's example,
+// Postflop labels: bets bNN (amount), raises rNN (raise-to amount; NN as % of the pot after calling: the owner's example,
 // BB facing b20 (1.2bb) into 7.3bb raises to 4bb = r33 and to 5.9bb = r55).
 const raisePct = (to, toCall, pot) => ((to - toCall) / (pot + toCall)) * 100;
 eq('label: check', M.postflopLabel({ action: 'check' }), 'Check');
@@ -33,6 +33,8 @@ eq('label: call', M.postflopLabel({ action: 'call', amount: 1.2 }), 'Call 1.2bb'
 eq('label: bet b20', M.postflopLabel({ action: 'bet', amount: 1.22, to: 1.22, pct_pot: 20 }), 'b20 (1.22bb)');
 eq('label: r33 (4bb)', M.postflopLabel({ action: 'raise', amount: 4, to: 4, pct_pot: raisePct(4, 1.2, 7.3) }), 'r33 (4bb)');
 eq('label: r55 (5.9bb)', M.postflopLabel({ action: 'raise', amount: 5.9, to: 5.9, pct_pot: raisePct(5.9, 1.2, 7.3) }), 'r55 (5.9bb)');
+// A turn re-raise: `to` counts the flop's chips since the root, `street_to` is the raise to on the street (2026-12-22).
+eq('label: turn raise shows the street total', M.postflopLabel({ action: 'raise', amount: 12, to: 18, street_to: 14, pct_pot: 40 }), 'r40 (14bb)');
 eq('label: all-in with the chips behind', M.postflopLabel({ action: 'bet', allin: true, amount: 37.7, to: 37.7, pct_pot: 618 }, 37.7), 'All-in 37.7bb');
 eq('short: r55', M.postflopShort({ action: 'raise', pct_pot: 55.03 }), 'r55');
 
@@ -116,13 +118,13 @@ eq('max iterations: river', M.defaultMaxIterations('Kh7d2c5s9h'), 1200);
 const settledRun = { exploitability_pct: 0.09, run: { iterations: 187, stopped_by: 'settled', target_exploitability_pct: 0.05, converged: false,
   settle: { early: true, settled: true, movement_pp: 1.42, band_pp: 2, floor_pct: 0.5, stopped_early: true } } };
 eq('stop: settled label', M.stopLabel(settledRun)?.label, 'Settled');
-eq('stop: settled tooltip', M.stopLabel(settledRun)?.tip, 'Moved 1.4 pts · Band 2 pts · 0.09% of the pot · Floor 0.5% · Target 0.05% · 187 it');
+eq('stop: settled tooltip', M.stopLabel(settledRun)?.tip, 'Moved 1.4 pts\nBand 2 pts\n0.09% of the pot\nFloor 0.5%\nTarget 0.05%\n187 it');
 const targetRun = { exploitability_pct: 0.481, run: { iterations: 150, stopped_by: 'target', target_exploitability_pct: 0.5, converged: true,
   settle: { early: true, settled: false, movement_pp: 7.25, band_pp: 2, floor_pct: 1, stopped_early: false } } };
 eq('stop: target label', M.stopLabel(targetRun)?.label, 'Target');
 eq('stop: target still moving is amber', M.stopLabel(targetRun)?.kind, 'moving');
 eq('stop: target and settled', M.stopLabel({ ...targetRun, run: { ...targetRun.run, settle: { ...targetRun.run.settle, settled: true, movement_pp: 1.1 } } })?.kind, 'target');
-eq('stop: target tooltip (still moving)', M.stopLabel(targetRun)?.tip, '0.48% of the pot · Target 0.5% · Moved 7.3 pts · Band 2 pts · 150 it');
+eq('stop: target tooltip (still moving)', M.stopLabel(targetRun)?.tip, '0.48% of the pot\nTarget 0.5%\nMoved 7.3 pts\nBand 2 pts\n150 it');
 eq('stop: a run without the check (converged)', M.stopLabel({ exploitability_pct: 0.4, run: { iterations: 77, converged: true, target_exploitability_pct: 0.5 } })?.label, 'Target');
 eq('stop: a limit has no label', M.stopLabel({ exploitability_pct: 0.9, run: { iterations: 1000, stopped_by: 'iterations', converged: false } }), null);
 eq('stop: cancelled has no label', M.stopLabel({ run: { cancelled: true, stopped_by: 'settled' } }), null);

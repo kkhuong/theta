@@ -1,0 +1,1964 @@
+{
+ "about": "Solver-quality regression suite spots (examples/quality_suite/main.rs). Generated; 1bb = 10 chips in postflop spots.",
+ "spots": [
+  {
+   "name": "srp100_Kh7d2c",
+   "group": "srp100",
+   "about": "SRP BTN 2.5bb vs BB, 100bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp100_As8h3d",
+   "group": "srp100",
+   "about": "SRP BTN 2.5bb vs BB, 100bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "As8h3d",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp100_Th9h8c",
+   "group": "srp100",
+   "about": "SRP BTN 2.5bb vs BB, 100bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Th9h8c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp100_5s5d4c",
+   "group": "srp100",
+   "about": "SRP BTN 2.5bb vs BB, 100bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "5s5d4c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp100_Qh6h5c",
+   "group": "srp100",
+   "about": "SRP BTN 2.5bb vs BB, 100bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Qh6h5c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp100_Jh4h2h",
+   "group": "srp100",
+   "about": "SRP BTN 2.5bb vs BB, 100bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Jh4h2h",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp100_8d7c6s",
+   "group": "srp100",
+   "about": "SRP BTN 2.5bb vs BB, 100bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "8d7c6s",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp100_AdKcQh",
+   "group": "srp100",
+   "about": "SRP BTN 2.5bb vs BB, 100bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "AdKcQh",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "co_btn100_Qd6s4h",
+   "group": "srp100",
+   "about": "SRP CO 2.5bb vs BTN call, 100bb (CO OOP); 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Qd6s4h",
+      "pot": 65,
+      "stack": 975,
+      "oop_range": "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,97s+,87s,76s,65s,ATo+,KJo+,QJo",
+      "ip_range": "22-JJ,A2s-AJs,K9s-KQs,Q9s+,J9s+,T8s+,97s+,86s+,76s,65s,54s,AJo-AQo,KJo+,QJo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "co_btn100_Js9s5d",
+   "group": "srp100",
+   "about": "SRP CO 2.5bb vs BTN call, 100bb (CO OOP); 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Js9s5d",
+      "pot": 65,
+      "stack": 975,
+      "oop_range": "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,97s+,87s,76s,65s,ATo+,KJo+,QJo",
+      "ip_range": "22-JJ,A2s-AJs,K9s-KQs,Q9s+,J9s+,T8s+,97s+,86s+,76s,65s,54s,AJo-AQo,KJo+,QJo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "co_btn100_Ac7d2h",
+   "group": "srp100",
+   "about": "SRP CO 2.5bb vs BTN call, 100bb (CO OOP); 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Ac7d2h",
+      "pot": 65,
+      "stack": 975,
+      "oop_range": "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,97s+,87s,76s,65s,ATo+,KJo+,QJo",
+      "ip_range": "22-JJ,A2s-AJs,K9s-KQs,Q9s+,J9s+,T8s+,97s+,86s+,76s,65s,54s,AJo-AQo,KJo+,QJo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "3bp_bb_btn_Ac9d4h",
+   "group": "3bp",
+   "about": "3-bet pot BB 11bb vs BTN call, 100bb (BB OOP); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Ac9d4h",
+      "pot": 225,
+      "stack": 890,
+      "oop_range": "TT+,AJs+,KQs,AQo+,A5s-A2s,KTs-KJs,QTs+,JTs,T9s,98s,87s,76s,65s",
+      "ip_range": "77-QQ,A9s-AQs,KTs+,QTs+,JTs,T9s,98s,87s,AJo-AQo,KQo",
+      "bets": {
+       "flop": {
+        "bet": "33,75",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "66",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "3bp_bb_btn_Kh7d2c",
+   "group": "3bp",
+   "about": "3-bet pot BB 11bb vs BTN call, 100bb (BB OOP); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 225,
+      "stack": 890,
+      "oop_range": "TT+,AJs+,KQs,AQo+,A5s-A2s,KTs-KJs,QTs+,JTs,T9s,98s,87s,76s,65s",
+      "ip_range": "77-QQ,A9s-AQs,KTs+,QTs+,JTs,T9s,98s,87s,AJo-AQo,KQo",
+      "bets": {
+       "flop": {
+        "bet": "33,75",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "66",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "3bp_bb_btn_7h6h5c",
+   "group": "3bp",
+   "about": "3-bet pot BB 11bb vs BTN call, 100bb (BB OOP); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "7h6h5c",
+      "pot": 225,
+      "stack": 890,
+      "oop_range": "TT+,AJs+,KQs,AQo+,A5s-A2s,KTs-KJs,QTs+,JTs,T9s,98s,87s,76s,65s",
+      "ip_range": "77-QQ,A9s-AQs,KTs+,QTs+,JTs,T9s,98s,87s,AJo-AQo,KQo",
+      "bets": {
+       "flop": {
+        "bet": "33,75",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "66",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "3bp_co_btn_Ts8c4d",
+   "group": "3bp",
+   "about": "3-bet pot BTN 8bb vs CO call, 100bb (CO OOP); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Ts8c4d",
+      "pot": 175,
+      "stack": 920,
+      "oop_range": "77-QQ,ATs-AQs,KJs+,QJs,JTs,T9s,AJo-AQo,KQo",
+      "ip_range": "TT+,AJs+,KQs,AKo,A5s-A3s,KTs-KJs,QTs+,JTs,T9s,98s,87s",
+      "bets": {
+       "flop": {
+        "bet": "33,75",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "66",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "3bp_co_btn_QhJh3c",
+   "group": "3bp",
+   "about": "3-bet pot BTN 8bb vs CO call, 100bb (CO OOP); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "QhJh3c",
+      "pot": 175,
+      "stack": 920,
+      "oop_range": "77-QQ,ATs-AQs,KJs+,QJs,JTs,T9s,AJo-AQo,KQo",
+      "ip_range": "TT+,AJs+,KQs,AKo,A5s-A3s,KTs-KJs,QTs+,JTs,T9s,98s,87s",
+      "bets": {
+       "flop": {
+        "bet": "33,75",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "66",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "3bp_co_btn_9s9d4c",
+   "group": "3bp",
+   "about": "3-bet pot BTN 8bb vs CO call, 100bb (CO OOP); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "9s9d4c",
+      "pot": 175,
+      "stack": 920,
+      "oop_range": "77-QQ,ATs-AQs,KJs+,QJs,JTs,T9s,AJo-AQo,KQo",
+      "ip_range": "TT+,AJs+,KQs,AKo,A5s-A3s,KTs-KJs,QTs+,JTs,T9s,98s,87s",
+      "bets": {
+       "flop": {
+        "bet": "33,75",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "66",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "3bp_co_btn_Ts8c4d_b80_b200",
+   "group": "3bp",
+   "about": "3-bet pot BTN 8bb vs CO call, 100bb (CO OOP), IP's flop bets b80 + b200 (the b200 stall); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Ts8c4d",
+      "pot": 175,
+      "stack": 920,
+      "oop_range": "77-QQ,ATs-AQs,KJs+,QJs,JTs,T9s,AJo-AQo,KQo",
+      "ip_range": "TT+,AJs+,KQs,AKo,A5s-A3s,KTs-KJs,QTs+,JTs,T9s,98s,87s",
+      "bets": {
+       "oop": {
+        "flop": {
+         "bet": "",
+         "raise": "60"
+        }
+       },
+       "ip": {
+        "flop": {
+         "bet": "80,200,a",
+         "raise": "60 | a"
+        }
+       },
+       "turn": {
+        "bet": "75,a",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75,a",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1000,
+      "handle": "q",
+      "cap": 3
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp40_Kh7d2c",
+   "group": "srp40",
+   "about": "SRP BTN 2.2bb vs BB, 40bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 49,
+      "stack": 378,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o",
+      "ip_range": "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp40_8h6h5c",
+   "group": "srp40",
+   "about": "SRP BTN 2.2bb vs BB, 40bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "8h6h5c",
+      "pot": 49,
+      "stack": 378,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o",
+      "ip_range": "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp40_As5d3c",
+   "group": "srp40",
+   "about": "SRP BTN 2.2bb vs BB, 40bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "As5d3c",
+      "pot": 49,
+      "stack": 378,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o",
+      "ip_range": "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "srp40_QdTd7c",
+   "group": "srp40",
+   "about": "SRP BTN 2.2bb vs BB, 40bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "QdTd7c",
+      "pot": 49,
+      "stack": 378,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o",
+      "ip_range": "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "turn_srp100_Kh7d2c5s",
+   "group": "turn",
+   "about": "turn root, ranges as the preflop line (flop ranges, not narrowed); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c5s",
+      "pot": 126,
+      "stack": 909,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "turn": {
+        "bet": "33,75",
+        "raise": "60"
+       },
+       "river": {
+        "bet": "50,100",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1200,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "turn_srp100_As8h3dKd",
+   "group": "turn",
+   "about": "turn root, ranges as the preflop line (flop ranges, not narrowed); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "As8h3dKd",
+      "pot": 126,
+      "stack": 909,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "turn": {
+        "bet": "33,75",
+        "raise": "60"
+       },
+       "river": {
+        "bet": "50,100",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1200,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "turn_srp100_Th9h8c2c",
+   "group": "turn",
+   "about": "turn root, ranges as the preflop line (flop ranges, not narrowed); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Th9h8c2c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "turn": {
+        "bet": "33,75",
+        "raise": "60"
+       },
+       "river": {
+        "bet": "50,100",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1200,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "turn_3bp_Ac9d4hJs",
+   "group": "turn",
+   "about": "turn root, ranges as the preflop line (flop ranges, not narrowed); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Ac9d4hJs",
+      "pot": 374,
+      "stack": 816,
+      "oop_range": "TT+,AJs+,KQs,AQo+,A5s-A2s,KTs-KJs,QTs+,JTs,T9s,98s,87s,76s,65s",
+      "ip_range": "77-QQ,A9s-AQs,KTs+,QTs+,JTs,T9s,98s,87s,AJo-AQo,KQo",
+      "bets": {
+       "turn": {
+        "bet": "33,75",
+        "raise": "60"
+       },
+       "river": {
+        "bet": "50,100",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1200,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "turn_srp40_Kh7d2cTd",
+   "group": "turn",
+   "about": "turn root, ranges as the preflop line (flop ranges, not narrowed); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2cTd",
+      "pot": 113,
+      "stack": 318,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o",
+      "ip_range": "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o",
+      "bets": {
+       "turn": {
+        "bet": "33,75",
+        "raise": "60"
+       },
+       "river": {
+        "bet": "50,100",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1200,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "turn_srp100_Qh6h5cQs",
+   "group": "turn",
+   "about": "turn root, ranges as the preflop line (flop ranges, not narrowed); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Qh6h5cQs",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "turn": {
+        "bet": "33,75",
+        "raise": "60"
+       },
+       "river": {
+        "bet": "50,100",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1200,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "river_srp100_Kh7d2c5s9h",
+   "group": "river",
+   "about": "river root, ranges as the preflop line; 1bb = 10 chips; ante: none",
+   "target": 0.2,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c5s9h",
+      "pot": 126,
+      "stack": 910,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "river": {
+        "bet": "33,75,125",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.2,
+      "max_iterations": 1500,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "river_srp100_As8h3dKd2c",
+   "group": "river",
+   "about": "river root, ranges as the preflop line; 1bb = 10 chips; ante: none",
+   "target": 0.2,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "As8h3dKd2c",
+      "pot": 126,
+      "stack": 910,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "river": {
+        "bet": "33,75,125",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.2,
+      "max_iterations": 1500,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "river_srp100_Th9h8c2cAh",
+   "group": "river",
+   "about": "river root, ranges as the preflop line; 1bb = 10 chips; ante: none",
+   "target": 0.2,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Th9h8c2cAh",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "river": {
+        "bet": "33,75,125",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.2,
+      "max_iterations": 1500,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "river_3bp_Ac9d4hJs3c",
+   "group": "river",
+   "about": "river root, ranges as the preflop line; 1bb = 10 chips; ante: none",
+   "target": 0.2,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Ac9d4hJs3c",
+      "pot": 373,
+      "stack": 816,
+      "oop_range": "TT+,AJs+,KQs,AQo+,A5s-A2s,KTs-KJs,QTs+,JTs,T9s,98s,87s,76s,65s",
+      "ip_range": "77-QQ,A9s-AQs,KTs+,QTs+,JTs,T9s,98s,87s,AJo-AQo,KQo",
+      "bets": {
+       "river": {
+        "bet": "33,75,125",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.2,
+      "max_iterations": 1500,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "river_srp40_Kh7d2cTd4s",
+   "group": "river",
+   "about": "river root, ranges as the preflop line; 1bb = 10 chips; ante: none",
+   "target": 0.2,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2cTd4s",
+      "pot": 113,
+      "stack": 318,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o",
+      "ip_range": "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o",
+      "bets": {
+       "river": {
+        "bet": "33,75,125",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.2,
+      "max_iterations": 1500,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "river_polar_KcQd7h4s2c",
+   "group": "river",
+   "about": "polar river: OOP KK,65s vs IP QQ, pot 10bb stack 10bb; 1bb = 10 chips; ante: none",
+   "target": 0.1,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "KcQd7h4s2c",
+      "pot": 100,
+      "stack": 100,
+      "oop_range": "KK,65s",
+      "ip_range": "QQ",
+      "bets": {
+       "river": {
+        "bet": "100",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.1,
+      "max_iterations": 1500,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "icm_ft9_srp_Kh7d2c",
+   "group": "icm",
+   "about": "ICM final table 9 left (ladder 26/17.5/12.6/9.4/7.2/5.6/4.5/3.7/3.1 %), BTN vs BB SRP 25bb, others 15-60bb; 1bb = 10 chips; ante: none (pot is blinds + open)",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 55,
+      "stack": 225,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o",
+      "ip_range": "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 800,
+      "handle": "q",
+      "equity": {
+       "model": "icm",
+       "payouts": [
+        26.0,
+        17.5,
+        12.6,
+        9.4,
+        7.2,
+        5.6,
+        4.5,
+        3.7,
+        3.1
+       ]
+      },
+      "table": {
+       "other_stacks": [
+        600,
+        450,
+        350,
+        300,
+        200,
+        150,
+        150
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "icm_ft9_srp_8h6h5c",
+   "group": "icm",
+   "about": "ICM final table 9 left, same ladder, BTN vs BB SRP 25bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "8h6h5c",
+      "pot": 55,
+      "stack": 225,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o",
+      "ip_range": "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 800,
+      "handle": "q",
+      "equity": {
+       "model": "icm",
+       "payouts": [
+        26.0,
+        17.5,
+        12.6,
+        9.4,
+        7.2,
+        5.6,
+        4.5,
+        3.7,
+        3.1
+       ]
+      },
+      "table": {
+       "other_stacks": [
+        600,
+        450,
+        350,
+        300,
+        200,
+        150,
+        150
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "icm_ft3_river",
+   "group": "icm",
+   "about": "ICM 3 left (ladder 50/30/20), river, short third stack; 1bb = 10 chips; ante: none",
+   "target": 0.2,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c5s9h",
+      "pot": 126,
+      "stack": 300,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o",
+      "ip_range": "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o",
+      "bets": {
+       "river": {
+        "bet": "33,75,125",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.2,
+      "max_iterations": 1500,
+      "handle": "q",
+      "equity": {
+       "model": "icm",
+       "payouts": [
+        50,
+        30,
+        20
+       ]
+      },
+      "table": {
+       "other_stacks": [
+        80
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "mtt_bubble_srp_Kh7d2c",
+   "group": "icm",
+   "about": "MTT bubble, 100 entrants 15 paid (ladder from 25 % down to 2 buy-ins), 18 left, BTN vs BB 30bb; 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 55,
+      "stack": 275,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q4s,J9s-J6s,T9s-T6s,95s+,85s+,74s+,64s+,53s+,43s,A9o-A2o,KTo-K5o,Q8o+,J8o+,T8o+,97o+,87o,76o",
+      "ip_range": "22+,A2s+,K4s+,Q7s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A4o+,K9o+,Q9o+,J9o+,T9o",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 800,
+      "handle": "q",
+      "equity": {
+       "model": "mtt_icm",
+       "payouts": [
+        25.0,
+        16.0,
+        11.5,
+        8.6,
+        6.8,
+        5.5,
+        4.6,
+        3.9,
+        3.3,
+        2.8,
+        2.6,
+        2.4,
+        2.2,
+        2.0,
+        2.0
+       ],
+       "other_stacks": [
+        250,
+        400,
+        350,
+        300,
+        600,
+        200,
+        150,
+        500,
+        450,
+        280,
+        320,
+        380,
+        220,
+        260,
+        300,
+        180
+       ]
+      },
+      "table": {
+       "other_stacks": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "3way_flop_Kh7d2c",
+   "group": "3way",
+   "about": "3 players to the flop: CO open, BTN and BB call, 100bb, flop b50 only, narrow ranges; ante: none",
+   "target": 2.0,
+   "steps": [
+    {
+     "op": "postflop_solve_multiway",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 80,
+      "players": [
+       {
+        "name": "BB",
+        "stack": 970,
+        "range": "99-55,A9s-A5s,KTs-K9s,QTs+,JTs,T9s,98s,87s,76s,ATo,KJo+"
+       },
+       {
+        "name": "CO",
+        "stack": 970,
+        "range": "88+,ATs+,KTs+,QTs+,JTs,T9s,AJo+,KQo"
+       },
+       {
+        "name": "BTN",
+        "stack": 970,
+        "range": "22-JJ,A9s-AJs,KTs-KQs,QTs+,JTs,T9s,98s,AJo-AQo,KQo"
+       }
+      ],
+      "bets": {
+       "bet": [
+        50
+       ],
+       "raise": [],
+       "allin": true
+      },
+      "iterations": 200,
+      "target_exploitability": 2.0,
+      "threads": 4,
+      "cache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "3way_flop_Th9h8c",
+   "group": "3way",
+   "about": "3 players to the flop, wet board, b50, narrow ranges; ante: none",
+   "target": 2.0,
+   "steps": [
+    {
+     "op": "postflop_solve_multiway",
+     "args": {
+      "board": "Th9h8c",
+      "pot": 80,
+      "players": [
+       {
+        "name": "BB",
+        "stack": 970,
+        "range": "99-55,A9s-A5s,KTs-K9s,QTs+,JTs,T9s,98s,87s,76s,ATo,KJo+"
+       },
+       {
+        "name": "CO",
+        "stack": 970,
+        "range": "88+,ATs+,KTs+,QTs+,JTs,T9s,AJo+,KQo"
+       },
+       {
+        "name": "BTN",
+        "stack": 970,
+        "range": "22-JJ,A9s-AJs,KTs-KQs,QTs+,JTs,T9s,98s,AJo-AQo,KQo"
+       }
+      ],
+      "bets": {
+       "bet": [
+        50
+       ],
+       "raise": [],
+       "allin": true
+      },
+      "iterations": 200,
+      "target_exploitability": 2.0,
+      "threads": 4,
+      "cache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "3way_turn_Kh7d2c5s",
+   "group": "3way",
+   "about": "3 players to the turn, b33/b75; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve_multiway",
+     "args": {
+      "board": "Kh7d2c5s",
+      "pot": 80,
+      "players": [
+       {
+        "name": "BB",
+        "stack": 970,
+        "range": "99-22,A9s-A2s,KTs-K6s,QTs-Q8s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,ATo-A8o,KTo+,QTo+,JTo"
+       },
+       {
+        "name": "CO",
+        "stack": 970,
+        "range": "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,97s+,87s,76s,ATo+,KJo+,QJo"
+       },
+       {
+        "name": "BTN",
+        "stack": 970,
+        "range": "22-JJ,A2s-AJs,K9s-KQs,Q9s+,J9s+,T8s+,97s+,86s+,76s,65s,AJo-AQo,KJo+"
+       }
+      ],
+      "bets": {
+       "bet": [
+        33,
+        75
+       ],
+       "raise": [],
+       "allin": true
+      },
+      "iterations": 600,
+      "target_exploitability": 0.5,
+      "threads": 4,
+      "cache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "3way_river_Kh7d2c5s9h",
+   "group": "3way",
+   "about": "3 players to the river, b50/b100, raise 100; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve_multiway",
+     "args": {
+      "board": "Kh7d2c5s9h",
+      "pot": 80,
+      "players": [
+       {
+        "name": "BB",
+        "stack": 970,
+        "range": "99-22,A9s-A2s,KTs-K6s,QTs-Q8s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,ATo-A8o,KTo+,QTo+,JTo"
+       },
+       {
+        "name": "CO",
+        "stack": 970,
+        "range": "22+,A2s+,K8s+,Q9s+,J9s+,T8s+,97s+,87s,76s,ATo+,KJo+,QJo"
+       },
+       {
+        "name": "BTN",
+        "stack": 970,
+        "range": "22-JJ,A2s-AJs,K9s-KQs,Q9s+,J9s+,T8s+,97s+,86s+,76s,65s,AJo-AQo,KJo+"
+       }
+      ],
+      "bets": {
+       "bet": [
+        50,
+        100
+       ],
+       "raise": [
+        100
+       ],
+       "allin": true
+      },
+      "iterations": 1500,
+      "target_exploitability": 0.3,
+      "threads": 4,
+      "cache": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "lock_ip_cbet70_Kh7d2c",
+   "group": "nodelock",
+   "about": "IP c-bets b33 70 % of the time (frequency nodelock, fit ev), whole hand re-solved; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    },
+    {
+     "op": "postflop_lock",
+     "args": {
+      "line": "check",
+      "frequency": {
+       "action": "b18",
+       "frequency": 0.7
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "lock_oop_never_checkraise_Kh7d2c",
+   "group": "nodelock",
+   "about": "OOP never check-raises the b33 c-bet (strategy nodelock); ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    },
+    {
+     "op": "postflop_lock",
+     "args": {
+      "line": "check, bet 33",
+      "strategy": {
+       "all": [
+        0.4,
+        0.6,
+        0.0
+       ]
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "lock_ip_cbet_all_T98",
+   "group": "nodelock",
+   "about": "IP c-bets every hand on T98 two-tone (strategy nodelock); ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Th9h8c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    },
+    {
+     "op": "postflop_lock",
+     "args": {
+      "line": "check",
+      "strategy": {
+       "all": [
+        0.0,
+        1.0,
+        0.0
+       ]
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "lock_river_overfold",
+   "group": "nodelock",
+   "about": "river: OOP overfolds to the b75 bet (calls 40 %), all runouts (river spot); ante: none",
+   "target": 0.2,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c5s9h",
+      "pot": 126,
+      "stack": 910,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "river": {
+        "bet": "33,75,125",
+        "raise": "60"
+       }
+      },
+      "accuracy": 0.2,
+      "max_iterations": 1500,
+      "handle": "q"
+     }
+    },
+    {
+     "op": "postflop_lock",
+     "args": {
+      "line": "check, bet 75",
+      "frequency": {
+       "action": "c",
+       "frequency": 0.4
+      },
+      "accuracy": 0.2,
+      "max_iterations": 1500,
+      "handle": "q"
+     }
+    }
+   ]
+  },
+  {
+   "name": "pushfold_hu_10bb",
+   "group": "preflop",
+   "about": "heads-up push/fold 10bb, no ante, chip EV",
+   "target": null,
+   "steps": [
+    {
+     "op": "nash",
+     "args": {
+      "stacks": [
+       10,
+       10
+      ],
+      "big_blind": 1,
+      "small_blind": 0.5,
+      "iterations": 300
+     }
+    }
+   ]
+  },
+  {
+   "name": "pushfold_3way_icm",
+   "group": "preflop",
+   "about": "3-handed push/fold ICM 50/30/20, BB ante 1bb first, from the stack",
+   "target": null,
+   "steps": [
+    {
+     "op": "nash",
+     "args": {
+      "stacks": [
+       15,
+       12,
+       5
+      ],
+      "big_blind": 1,
+      "small_blind": 0.5,
+      "ante": 1,
+      "ante_type": "bb_ante_first",
+      "equity": {
+       "model": "icm",
+       "payouts": [
+        50,
+        30,
+        20
+       ]
+      },
+      "iterations": 300
+     }
+    }
+   ]
+  },
+  {
+   "name": "pushfold_6max_icm_ft",
+   "group": "preflop",
+   "about": "6-handed push/fold, final table ICM ladder 40/25/15/10/6/4, BB ante 1bb first",
+   "target": null,
+   "steps": [
+    {
+     "op": "nash",
+     "args": {
+      "stacks": [
+       12,
+       25,
+       8,
+       30,
+       15,
+       10
+      ],
+      "big_blind": 1,
+      "small_blind": 0.5,
+      "ante": 1,
+      "ante_type": "bb_ante_first",
+      "equity": {
+       "model": "icm",
+       "payouts": [
+        40,
+        25,
+        15,
+        10,
+        6,
+        4
+       ]
+      },
+      "iterations": 300
+     }
+    }
+   ]
+  },
+  {
+   "name": "fgs_depth1_4way",
+   "group": "preflop",
+   "about": "4-handed push/fold FGS depth 1 (50/30/20), BB ante 1bb first",
+   "target": null,
+   "steps": [
+    {
+     "op": "nash",
+     "args": {
+      "stacks": [
+       20,
+       15,
+       10,
+       8
+      ],
+      "big_blind": 1,
+      "small_blind": 0.5,
+      "ante": 1,
+      "ante_type": "bb_ante_first",
+      "equity": {
+       "model": "fgs",
+       "payouts": [
+        50,
+        30,
+        20
+       ],
+       "depth": 1
+      },
+      "iterations": 100
+     }
+    }
+   ]
+  },
+  {
+   "name": "raise_tree_hu_20bb",
+   "group": "preflop",
+   "about": "heads-up 20bb, raise 2bb or all-in tree, no ante",
+   "target": null,
+   "steps": [
+    {
+     "op": "nash",
+     "args": {
+      "stacks": [
+       20,
+       20
+      ],
+      "big_blind": 1,
+      "small_blind": 0.5,
+      "iterations": 300,
+      "tree": {
+       "type": "simple",
+       "preflop_sizes": [
+        "2bb",
+        "all-in"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "cash_rake_srp_Kh7d2c",
+   "group": "srp100",
+   "about": "cash 3-5-10 rake preset (10 %, $6 cap), SRP BTN vs BB 100bb (1bb = 10 chips: $10); 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q",
+      "rake": {
+       "fraction": 0.1,
+       "cap": 6
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "bunching_srp_Kh7d2c",
+   "group": "srp100",
+   "about": "SRP BTN vs BB with bunching (theta's 8-max default folding ranges, 100bb); 1bb = 10 chips; ante: none",
+   "target": 0.5,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Kh7d2c",
+      "pot": 55,
+      "stack": 975,
+      "oop_range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o",
+      "ip_range": "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo",
+      "bets": {
+       "flop": {
+        "bet": "33",
+        "raise": "a"
+       },
+       "turn": {
+        "bet": "75",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.5,
+      "max_iterations": 1000,
+      "handle": "q",
+      "bunching": {
+       "default": "8max",
+       "in_pot": [
+        "BTN",
+        "BB"
+       ],
+       "depth_bb": 100
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

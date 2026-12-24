@@ -13,16 +13,17 @@ exit: 0
     27.0036765
   ],
   "ev": [
-    38.1650848,
-    35.2775463,
-    26.5573689
+    38.1576713,
+    35.2726375,
+    26.5696912
   ],
   "exploitability": [
-    0.0000224357903,
-    1.67786559e-6,
-    0.0000113666059
+    0.0000179596661,
+    0.0000107602896,
+    0.0000520595029
   ],
   "iterations": 60,
+  "bunching": "folded",
   "nodes": [
     {
       "path": "[]",
@@ -32,13 +33,13 @@ exit: 0
       "actions": [
         {
           "action": "F",
-          "frequency": 0.637337608,
-          "range": "K2s:0.335, K8o-K2o, Q7s:0.081, Q6s:0.042, Q5s:0.952, Q4s-Q2s, Q9o-Q2o, J6s-J2s, J9o:0.977, J8o-J2o, T6s-T2s, T9o:0.288, T8o-T2o, 96s:0.977, 95s-92s, 92o+, 86s:0.119, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 54s:0.977, 53s-52s, 52o+, 42s+, 42o+, 32s, 32o"
+          "frequency": 0.633658768,
+          "range": "K2s:0.035, K8o-K2o, Q7s:0.046, Q6s:0.035, Q5s:0.479, Q4s-Q2s, Q9o-Q2o, J7s:0.043, J6s-J2s, J9o-J2o, T6s-T2s, T9o:0.115, T8o-T2o, 96s:0.980, 95s-92s, 92o+, 86s:0.093, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
         },
         {
           "action": "R12",
-          "frequency": 0.362662392,
-          "range": "22+, A2s+, A2o+, K3s+, K2s:0.665, K9o+, Q8s+, Q7s:0.919, Q6s:0.958, Q5s:0.048, QTo+, J7s+, JTo, J9o:0.023, T7s+, T9o:0.712, 97s+, 96s:0.023, 87s, 86s:0.881, 76s, 65s, 54s:0.023"
+          "frequency": 0.366341232,
+          "range": "22+, A2s+, A2o+, K3s+, K2s:0.965, K9o+, Q8s+, Q7s:0.954, Q6s:0.965, Q5s:0.521, QTo+, J8s+, J7s:0.957, JTo, T7s+, T9o:0.885, 97s+, 96s:0.020, 87s, 86s:0.907, 76s, 65s"
         }
       ],
       "reached": 1.0,
@@ -52,17 +53,17 @@ exit: 0
       "actions": [
         {
           "action": "F",
-          "frequency": 0.232277526,
-          "range": "J2o, T5o-T2o, 95o-92o, 82s, 85o-82o, 72s, 74o-72o, 62s, 64o-62o, 53o-52o, 42s, 42o+, 32s, 32o"
+          "frequency": 0.249232472,
+          "range": "J3o-J2o, T5o-T2o, 95o-92o, 83s:0.946, 82s, 85o-82o, 72s, 74o-72o, 62s, 64o-62o, 54o:0.558, 53o-52o, 42s, 42o+, 32s, 32o"
         },
         {
           "action": "R5",
-          "frequency": 0.767722474,
-          "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J3o+, T2s+, T6o+, 92s+, 96o+, 83s+, 86o+, 73s+, 75o+, 63s+, 65o, 52s+, 54o, 43s"
+          "frequency": 0.750767528,
+          "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J4o+, T2s+, T6o+, 92s+, 96o+, 84s+, 83s:0.054, 86o+, 73s+, 75o+, 63s+, 65o, 52s+, 54o:0.442, 43s"
         }
       ],
-      "reached": 0.637337608,
-      "reached_text": "63.7%"
+      "reached": 0.633658768,
+      "reached_text": "63.4%"
     },
     {
       "path": "[F, F]",
@@ -76,8 +77,8 @@ exit: 0
           "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
         }
       ],
-      "reached": 0.148039203,
-      "reached_text": "14.8%"
+      "reached": 0.157928341,
+      "reached_text": "15.8%"
     },
     {
       "path": "[F, R5]",
@@ -87,17 +88,17 @@ exit: 0
       "actions": [
         {
           "action": "F",
-          "frequency": 0.464555053,
-          "range": "Q3o-Q2o, J3s-J2s, J6o-J2o, T5s-T2s, T7o-T2o, 96s-92s, 92o+, 86s-82s, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+          "frequency": 0.47673738,
+          "range": "Q4o:0.346, Q3o-Q2o, J4s-J2s, J6o-J2o, T6s-T2s, T7o-T2o, 96s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
         },
         {
           "action": "C4",
-          "frequency": 0.535444947,
-          "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q4o+, J4s+, J7o+, T6s+, T8o+, 97s+, 87s"
+          "frequency": 0.52326262,
+          "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q5o+, Q4o:0.654, J5s+, J7o+, T7s+, T8o+, 97s+"
         }
       ],
-      "reached": 0.489298405,
-      "reached_text": "48.9%"
+      "reached": 0.475730427,
+      "reached_text": "47.6%"
     },
     {
       "path": "[R12]",
@@ -107,17 +108,17 @@ exit: 0
       "actions": [
         {
           "action": "F",
-          "frequency": 0.945588884,
-          "range": "88-22, ATs:0.963, A9s-A2s, AJo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+          "frequency": 0.945701357,
+          "range": "88-22, ATs-A2s, AJo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
         },
         {
           "action": "C11.5",
-          "frequency": 0.0544111159,
-          "range": "99+, AJs+, ATs:0.037, AQo+"
+          "frequency": 0.0542986425,
+          "range": "99+, AJs+, AQo+"
         }
       ],
-      "reached": 0.362662392,
-      "reached_text": "36.3%"
+      "reached": 0.366341232,
+      "reached_text": "36.6%"
     },
     {
       "path": "[R12, F]",
@@ -127,17 +128,17 @@ exit: 0
       "actions": [
         {
           "action": "F",
-          "frequency": 0.725674584,
-          "range": "K6s-K2s, K9o:0.405, K8o-K2o, Q9s:0.347, Q8s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+          "frequency": 0.725059658,
+          "range": "K6s-K2s, K9o:0.417, K8o-K2o, Q9s:0.255, Q8s-Q2s, QTo:0.950, Q9o-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
         },
         {
           "action": "C4",
-          "frequency": 0.274325416,
-          "range": "22+, A2s+, A2o+, K7s+, KTo+, K9o:0.595, QTs+, Q9s:0.653, QJo, JTs"
+          "frequency": 0.274940342,
+          "range": "22+, A2s+, A2o+, K7s+, KTo+, K9o:0.583, QTs+, Q9s:0.745, QJo, QTo:0.050, JTs"
         }
       ],
-      "reached": 0.342929526,
-      "reached_text": "34.3%"
+      "reached": 0.346449401,
+      "reached_text": "34.6%"
     },
     {
       "path": "[R12, C11.5]",
@@ -156,7 +157,7 @@ exit: 0
           "range": "KK+"
         }
       ],
-      "reached": 0.0197328654,
+      "reached": 0.0198918316,
       "reached_text": "2.0%"
     }
   ]

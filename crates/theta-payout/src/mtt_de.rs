@@ -405,6 +405,13 @@ pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f6
 /// operation across the lanes, each lane doing the operations of [`equities`] in the same order
 /// (the exponentials are the same scalar function, called per lane).
 pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Result<Vec<Vec<f64>>, String> {
+    equities_many_on(payouts, tables, others, None)
+}
+
+/// [`equities_many`] with every table on one `scale` (at least the largest of the other stacks and of the tables' totals),
+/// so on one field; None: each table's own, as [`equities`]. The scale places the quadrature's nodes: the equities differ
+/// in their last digits only.
+fn equities_many_on(payouts: &[f64], tables: &[Vec<f64>], others: &[f64], scale: Option<f64>) -> Result<Vec<Vec<f64>>, String> {
     if payouts.is_empty() {
         return Err("at least one prize is required".into());
     }
@@ -421,7 +428,7 @@ pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Re
             return Err("stacks must be positive".into());
         }
         let table_total: f64 = table.iter().sum();
-        let scale = others.iter().copied().fold(table_total, f64::max);
+        let scale = scale.unwrap_or_else(|| others.iter().copied().fold(table_total, f64::max));
         let smallest = table.iter().chain(others).copied().fold(f64::INFINITY, f64::min);
         if scale / smallest > MAX_RATIO {
             return Err("stacks differ by more than a factor of 1e9; DE-ICM is not made for that".into());
@@ -591,6 +598,108 @@ fn times(from: &[f64], q: f64, p: f64, to: &mut [f64]) {
     for r in 1..to.len() {
         to[r] = from[r] * q + from[r - 1] * p;
     }
+}
+
+/// Up to this many players left (busted ones counted) [`equities_with_busted`] uses plain ICM's subset recursion
+/// ([`crate::equity::icm_with_busted`]), whose cost doubles with every player; above it, DE-ICM.
+pub const SUBSETS_UP_TO: usize = 10;
+
+/// ICM of many end states of one hand in a field of any size, where stacks may be zero (postflop's terminals: the two
+/// players in the pot are the `tables`, everyone else at any table is `others`). Players with nothing left finish below
+/// every live player and share those places' prizes equally, as in [`crate::equity::icm_with_busted`], whose numbers these
+/// are, to the last bit, up to [`SUBSETS_UP_TO`] players. Above that a table player with less than a billionth of the
+/// largest stack (or of the most chips one of the tables holds together) counts as busted: DE-ICM's window is made for stacks
+/// up to that far apart ([`equities_many`] refuses the rest), and such a stack is chips left over by rounding.
+pub fn equities_with_busted(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Result<Vec<Vec<f64>>, String> {
+    if payouts.is_empty() {
+        return Err("at least one prize is required".into());
+    }
+    if tables.iter().flatten().chain(others).any(|s| !s.is_finite()) || payouts.iter().any(|p| !p.is_finite()) {
+        return Err("stacks and prizes must be finite".into());
+    }
+    let small = |t: &Vec<f64>| t.len() + others.len() <= SUBSETS_UP_TO;
+    // One scale for every table: rake takes different amounts at different ends, and where the two players hold the most
+    // chips a scale per table worked the whole field out again for each total (33 s for 24 totals with 2000 players).
+    let totals = tables.iter().filter(|t| !small(t)).map(|t| t.iter().sum::<f64>());
+    let scale = totals.chain(others.iter().copied()).fold(0.0, f64::max);
+    // The limit of `equities_many`, by the same division.
+    let live = |s: f64| s > 0.0 && scale / s <= MAX_RATIO;
+    // The live stacks of each table above the size limit.
+    let asked: Vec<Vec<f64>> = tables.iter().filter(|t| !small(t)).map(|t| t.iter().copied().filter(|&s| live(s)).collect()).collect();
+    if !asked.is_empty() && others.iter().any(|&s| s > 0.0 && !live(s)) {
+        return Err("a player outside the pot has less than a billionth of the largest stack: check the stacks".into());
+    }
+    let field: Vec<f64> = others.iter().copied().filter(|&s| s > 0.0).collect();
+    let mut solved = equities_many_on(payouts, &asked, &field, Some(scale))?.into_iter();
+    Ok(tables
+        .iter()
+        .map(|t| {
+            if small(t) {
+                let mut e = crate::equity::icm_with_busted(&[t, others].concat(), payouts);
+                e.truncate(t.len());
+                return e;
+            }
+            let mut alive = solved.next().expect("one answer per table").into_iter();
+            let (left, all) = (alive.len() + field.len(), t.len() + others.len());
+            let share = (left..all).map(|k| payouts.get(k).copied().unwrap_or(0.0)).sum::<f64>() / (all - left).max(1) as f64;
+            t.iter().map(|&s| if live(s) { alive.next().expect("one value per live player") } else { share }).collect()
+        })
+        .collect())
+}
+
+/// [`equities_with_busted`] less the prize `base` for everyone: the equities of the same tournament with every place
+/// (unpaid ones too) paying `base` less. Every player finishes somewhere, so each equity is lower by exactly `base`, but it
+/// is computed without cancellation: a player almost sure of a prize keeps every digit of the small difference from it
+/// (a big stack in a satellite: `base` a seat, the value minus the chance of missing it).
+pub fn equities_less(payouts: &[f64], tables: &[Vec<f64>], others: &[f64], base: f64) -> Result<Vec<Vec<f64>>, String> {
+    if base == 0.0 || payouts.is_empty() {
+        return equities_with_busted(payouts, tables, others);
+    }
+    if !base.is_finite() {
+        return Err("stacks and prizes must be finite".into());
+    }
+    let places = tables.iter().map(|t| t.len()).max().unwrap_or(0) + others.len();
+    let less: Vec<f64> = (0..places).map(|k| payouts.get(k).copied().unwrap_or(0.0) - base).collect();
+    equities_with_busted(&less, tables, others)
+}
+
+/// What a pot is worth in prize money to one of the two players in it ([`pot_worth`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PotWorth {
+    /// The prize `lose` is counted from: 0, or for a player whose equity hardly moves with the pot the prize it sits next
+    /// to ([`equities_less`]).
+    pub base: f64,
+    /// The player's equity when the other one wins the pot, less `base`.
+    pub lose: f64,
+    /// Winning the pot over losing it.
+    pub swing: f64,
+}
+
+/// Below this share of the player's equity a pot's worth is not read off plain equities: they are right to about 1e-14 of
+/// the equity, so a millionth of it still leaves 8 digits of the pot's worth.
+const PLAIN_SHARE: f64 = 1e-6;
+
+/// What the pot is worth to each of the two players in it, with `behind` left behind and `others` everyone else still in
+/// the tournament. The swing keeps its digits however safe a player is ([`equities_less`]; measured against the subset
+/// recursion on satellites of 11 to 14 players down to swings of 1e-33 of a seat: within 3e-12 of the swing).
+pub fn pot_worth(payouts: &[f64], behind: [f64; 2], pot: f64, others: &[f64]) -> Result<[PotWorth; 2], String> {
+    let ends = [vec![behind[0] + pot, behind[1]], vec![behind[0], behind[1] + pot]];
+    let at = |base: f64, p: usize| -> Result<PotWorth, String> {
+        let e = equities_less(payouts, &ends, others, base)?;
+        Ok(PotWorth { base, lose: e[1 - p][p], swing: e[p][p] - e[1 - p][p] })
+    };
+    let one = |p: usize| -> Result<PotWorth, String> {
+        let plain = at(0.0, p)?;
+        if plain.swing > PLAIN_SHARE * plain.lose.abs() {
+            return Ok(plain);
+        }
+        let base = (0..2 + others.len())
+            .map(|k| payouts.get(k).copied().unwrap_or(0.0))
+            .min_by(|a, b| (a - plain.lose).abs().total_cmp(&(b - plain.lose).abs()))
+            .expect("two places at least");
+        at(base, p)
+    };
+    Ok([one(0)?, one(1)?])
 }
 
 #[cfg(test)]

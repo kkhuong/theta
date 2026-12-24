@@ -622,6 +622,7 @@ pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
         super::StraddleKind::Double => Straddle::Double,
         super::StraddleKind::Button => Straddle::Button,
     };
+    super::check_straddle(&setup)?;
     setup.splash = super::units(a.splash);
     setup.caps = super::caps::of_arguments(&a.tree, &a.postflop)?;
     Ok(setup)

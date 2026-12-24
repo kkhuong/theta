@@ -1,0 +1,10 @@
+date_utc: 2026-12-21T10:32:23Z
+gpu: NVIDIA GeForce RTX 3090, 580.95.05
+cpus: 16
+cpu_model: AMD Ryzen 7 5800X 8-Core Processor
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds: 267
+tests_cuda_df1_exit: 0
+tests_cuda_df0_exit: 0
+tests_wgpu_df1_exit: 0
+tests_wgpu_df0_exit: 0

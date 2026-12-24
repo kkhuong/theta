@@ -1,0 +1,13 @@
+test gpu::df_accept_tests::df_interior_tiny_compatible_mass ... DF-ACCEPT split | one iteration | breadth-first at r:0:b50: IP hands holding As 2.17e-7 of the hand's own row; other hands 1.70e-7
+DF-ACCEPT split | one iteration | subtree at r:0:b50: IP hands holding As 2.37e-7 of the hand's own row; other hands 1.14e-7
+DF-ACCEPT split | one iteration | cubecl at r:0:b50: IP hands holding As 1.10e-2 of the hand's own row; other hands 1.19e-6
+DF-ACCEPT split | 300 iterations | breadth-first: at r:0:b50 strategy gap (points) As 0.000 other 0.000; root EV gap (% pot) As 0.0000 other 0.0000; exploitability 0.0086 vs CPU 0.0086 (% pot)
+DF-ACCEPT split | 300 iterations | subtree: at r:0:b50 strategy gap (points) As 0.000 other 0.000; root EV gap (% pot) As 0.0000 other 0.0000; exploitability 0.0086 vs CPU 0.0086 (% pot)
+DF-ACCEPT split | 300 iterations | cubecl: at r:0:b50 strategy gap (points) As 0.626 other 0.000; root EV gap (% pot) As 0.0000 other 0.0000; exploitability 0.0086 vs CPU 0.0086 (% pot)
+test gpu::df_accept_tests::df_interior_tiny_compatible_mass ... DF-ACCEPT f32 | one iteration | breadth-first at r:0:b50: IP hands holding As 1.61e-3 of the hand's own row; other hands 4.47e-7
+DF-ACCEPT f32 | one iteration | subtree at r:0:b50: IP hands holding As 2.93e-3 of the hand's own row; other hands 4.47e-7
+DF-ACCEPT f32 | one iteration | cubecl at r:0:b50: IP hands holding As 1.10e-2 of the hand's own row; other hands 1.19e-6
+DF-ACCEPT f32 | 300 iterations | breadth-first: at r:0:b50 strategy gap (points) As 0.164 other 0.000; root EV gap (% pot) As 0.0000 other 0.0000; exploitability 0.0086 vs CPU 0.0086 (% pot)
+DF-ACCEPT f32 | 300 iterations | subtree: at r:0:b50 strategy gap (points) As 0.001 other 0.000; root EV gap (% pot) As 0.0000 other 0.0000; exploitability 0.0086 vs CPU 0.0086 (% pot)
+DF-ACCEPT f32 | 300 iterations | cubecl: at r:0:b50 strategy gap (points) As 0.626 other 0.000; root EV gap (% pot) As 0.0000 other 0.0000; exploitability 0.0086 vs CPU 0.0086 (% pot)
+DF-ACCEPT cubecl sums: f32 terminal sums: the split ones need 39568 bytes of workgroup memory for 880 hands, the device has 32768 (CubeCL-Metal, M3 Pro)

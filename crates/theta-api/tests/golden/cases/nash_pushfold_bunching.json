@@ -1,0 +1,35 @@
+{
+ "about": "nash: 4-handed 12bb push/fold chip EV, 0.125bb ante from every player (from the stack): the bunching effect on (default) and off",
+ "steps": [
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [12, 12, 12, 12],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 0.125,
+    "iterations": 150,
+    "detail": ["evs"],
+    "nodes": {"open": ["F, F, R11.87"], "depth": 0}
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [12, 12, 12, 12],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 0.125,
+    "iterations": 150,
+    "bunching": "none",
+    "detail": ["evs"],
+    "nodes": {"open": ["F, F, R11.87"], "depth": 0}
+   }
+  },
+  {
+   "op": "nash",
+   "args": {"stacks": [12, 12, 12, 12], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "bunching": "none"},
+   "error": true
+  }
+ ]
+}

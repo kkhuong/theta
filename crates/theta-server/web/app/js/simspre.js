@@ -13,7 +13,8 @@ import { handTree, joinPath, describeEntry, postflopPlace } from './hand.js';
 import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import { seatLabels } from './spot.js';
 import { rangeText } from './range.js';
-import { h, clear, toast, store } from './ui.js';
+import { flopSpotFields } from './postflopform.js';
+import { h, clear, toast, store, kv } from './ui.js';
 import { settings } from './settings.js';
 import { createSimScreen, seg, handPanel } from './simscreen.js';
 import { bb, pct } from './simsmodel.js';
@@ -94,8 +95,8 @@ export function preflopSims({ edit, classic, flop }) {
   const paid = (args.equity?.payouts || []).filter((p) => p > 0).length;
   const title = spot.quick ? (f.name || 'Tournament spot').replace(/^[a-z0-9_]+: /i, '') : spot.name || `${n}-max`;
   const num = (x) => Number(x).toLocaleString('en-US');
-  const sub = spot.quick ? `${num(Number(f.left) || n)} of ${Number(f.entries) ? num(f.entries) : '?'} left · ${num((f.payouts || []).filter((p) => p > 0).length || paid)} paid`
-    : tournament ? `${n}-max · ${paid} paid` : `${n}-max · ${bb(Math.min(...startBb))}–${bb(Math.max(...startBb))}`;
+  const sub = spot.quick ? [['Left', `${num(Number(f.left) || n)} of ${Number(f.entries) ? num(f.entries) : '?'}`], ['Paid', num((f.payouts || []).filter((p) => p > 0).length || paid)]]
+    : tournament ? [`${n}-max`, ['Paid', String(paid)]] : [`${n}-max`, ['Stacks', `${bb(Math.min(...startBb))}–${bb(Math.max(...startBb))}`]];
   const modelSeg = tournament ? seg([['cev', 'cEV', 'The same spot solved in chip EV'], ['icm', 'ICM', 'This solve (ICM)'], ['both', 'Both', 'ICM and chip EV side by side']], mode, (v) => setMode(v), { label: 'Model', cls: 'sp-model' }) : null;
   function setMode(v) {
     mode = v;
@@ -124,10 +125,11 @@ export function preflopSims({ edit, classic, flop }) {
     const live = up.seats.map((p, k) => k).filter((k) => !st.folded[k]);
     const [oop, ip] = live.sort((x, y) => postflopPlace(n, args.skip_sb, x) - postflopPlace(n, args.skip_sb, y));
     flop({
-      pot: st.pot / chip, stack: Math.min(st.stacks[oop], st.stacks[ip]) / chip,
-      oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'),
+      ...flopSpotFields({
+        args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip),
+        oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'), oopSeat: up.seats[oop], ipSeat: up.seats[ip],
+      }),
       oopSeat: up.seats[oop], ipSeat: up.seats[ip], where: `${steps.filter((s) => s.taken != null).map((s) => `${up.seats[s.node.player]} ${s.node.actions[s.taken].action}`).join(', ')} (${spot.name || 'preflop'})`,
-      rake: spot.kind === 'cash' && args.equity?.rake ? args.equity.rake : null,
     });
   }
 
@@ -184,7 +186,7 @@ export function preflopSims({ edit, classic, flop }) {
   // ---------- ICM pressure ----------
   let pressure = null;
   function pressurePanel(c) {
-    const head = h('div', { class: 'sm-ph' }, h('h2', null, 'ICM pressure'), h('span', { class: 'sm-psub', title: 'Row player calling an all-in of the column player: risk premium (the extra equity the call needs over chip EV) and bubble factor' }, 'row vs column · RP · BF'));
+    const head = h('div', { class: 'sm-ph' }, h('h2', null, 'ICM pressure'), h('span', { class: 'sm-psub', title: 'Row player calling an all-in of the column player: risk premium (the extra equity the call needs over chip EV) and bubble factor' }, 'row vs column, RP, BF'));
     const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Reading the bubble factors…'));
     if (!pressure) {
       const a = { stacks: args.stacks, equity: args.equity, skip_sb: !!args.skip_sb, moving_button: !!args.moving_button, big_blind: chip };

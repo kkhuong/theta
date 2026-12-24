@@ -465,20 +465,18 @@ differs from the CPU's and the GPU's as much as theirs differ from each other. t
 Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over the CPU (turn, small flop), f32 a tie
 (0.93-1.06x).
 
-### The portable GPU kernel (`gpu_wgpu`, feature `gpu-wgpu`)
+### The portable GPU kernel (`gpu_cubecl`, feature `gpu-cubecl`)
 
 The subtree-major kernel (one workgroup walks one unit of the tree depth-first; results/gpu_subtree_2026-12-18) in
-WGSL through wgpu: Vulkan on Linux and Windows, DX12 on Windows (with DXC), Metal on macOS (where the native Metal
-kernel is the real path). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare` (which games
-it takes), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build` (node and top tables, sweep layouts,
-terminal coefficients via `terminal_coefs`), `gather_rows` / `scatter_rows`. `WgpuSolver::new(&mut game)`, `iterate(n)`,
-`sync_strategy_sums`, `finish` (each returns the device's error, if any); `gpu_wgpu::adapter_info()` names the adapter.
-No subgroup operations (the sweep's prefix sums are serial over fixed chunks), so the bits depend only on the
-workgroup size and the same program runs on every vendor. Tests (`cargo test --release -p theta-postflop --features
-gpu-wgpu --lib gpu_wgpu`; `THETA_GPU_TEST=1` fails without an adapter): `wgpu_matches_the_cpu_kernel`,
-`wgpu_is_bit_identical_across_cuts_and_runs`, `wgpu_matches_the_cpu_kernel_under_icm`,
-`wgpu_low_memory_matches_the_cpu_kernel`, `wgpu_refuses_unsupported_games`, `wgpu_shader_validates` (naga, no adapter
-needed). CI runs them on Mesa lavapipe and WARP (`.github/workflows/gpu.yml`). results/gpu_xplat_2026-12-19.
+CubeCL: CUDA (`gpu-cubecl-cuda`), Vulkan / DX12 / Metal through its wgpu runtime, or its native Metal runtime
+(`gpu-cubecl-metal`). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare_full` (which games
+it takes, suit-isomorphic trees kept reduced), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build`
+(node and top tables, sweep layouts, terminal coefficients via `terminal_coefs`, the reduced tree's mirror tables).
+`CubeclSolver::new(&mut game)`, `iterate(n)`, `sync_strategy_sums`, `finish` (each returns the device's error, if any);
+rows go to the device and back in chunks of at most 32 MB. Tests: `gpu_cubecl` (against the CPU and native Metal) and
+`gpu_check` (every kernel built against the CPU: ICM, bounty, tiny ranges, flops, reduced trees); CI runs them on Mesa
+lavapipe and WARP (`.github/workflows/gpu.yml`). The hand-written WGSL kernel (`gpu_wgpu`, feature `gpu-wgpu`,
+results/gpu_xplat_2026-12-19) was retired 2026-12-22: CubeCL does everything it did.
 
 ## Node locks
 
@@ -491,6 +489,12 @@ hands keep learning. `unlock_strategy(path)` removes it and the hands learn agai
 A lock set or removed after the solve started calls `restart_averaging(10)`: strategy sums are cleared (locked rows
 kept) and the DCFR clock goes back to iteration 10, so the old regrets are forgotten fast but still warm-start the
 solve (test: a mistake locked after 1000 iterations is exploited within 15 iterations).
+Against a player model or a trusted read (theta-study's play as model where the model leaves a decision free, and each
+`postflop_trust` level below 1) the other player starts cold instead: `restart_cold_hero(hero)` (GTOpen's cold-hero
+restart) clears the hero's regrets, every strategy sum (locked rows kept) and the clock (0); the modelled player keeps
+his regrets where he is free (results/cold_hero_2026-12-22). `lock_player_with(player, skip, f)` (play as model) calls
+the model function `f` on every decision of `player` in parallel (each deal's subtree on rayon's threads; `f` returns
+the rows and a note, tallied by the caller in walk order), with the same locks as one thread's walk.
 Two more kinds of lock (theta-pio sets them from Pio's commands) are honoured too: `ActionNode::locked` (whole node
 keeps playing its regret-matched strategy and does not update, as in hiros) and the frozen hands
 (`ActionNode::set_frozen`, one flag per hand of the acting player: a frozen hand keeps playing its regret match while

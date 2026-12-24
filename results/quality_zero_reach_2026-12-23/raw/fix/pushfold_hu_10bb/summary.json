@@ -1,0 +1,30 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "pushfold_hu_10bb": {
+      "name": "pushfold_hu_10bb",
+      "group": "preflop",
+      "op": "nash",
+      "exploitability": 6.415221989186648e-7,
+      "exploitability_unit": "chips (largest player's gain)",
+      "target": null,
+      "iterations": 300.0,
+      "solve_s": 0.064870709,
+      "fingerprint": {
+        "/ev/0": 9.95462929538754,
+        "/ev/1": 10.045370704612525,
+        "/nodes/0/actions/*/frequency#0": 0.41729083354046653,
+        "/nodes/0/actions/*/frequency#1": 0.5827091664595335
+      },
+      "peak_rss_bytes": 62488576.0,
+      "time_spread": null,
+      "solve_s_all": [
+        0.064870709
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

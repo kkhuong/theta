@@ -1,4 +1,4 @@
-// theta app: range grids fit the window (Kevin, 2026-12-16: "I should never need to scroll down to see a range or
+// theta app: range grids fit the window (the owner, 2026-12-16: "I should never need to scroll down to see a range or
 // edit a range"). A grid's side is the smallest of the width it is given, its largest size (CSS) and the height left
 // under its top in the pane, page or dialog body that scrolls it, measured as if that were scrolled to the top. So a
 // grid on any page or dialog shows whole, its bottom edge inside the window, at any window size; cells stay square.

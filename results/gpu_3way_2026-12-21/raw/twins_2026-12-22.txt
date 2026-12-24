@@ -1,0 +1,60 @@
+       START [         ] (1/2) theta-postflop gpu_multiway_check::metal::gpu3_suit_twins_keep_one_strategy
+
+running 1 test
+twins turn_iso: 1358 twin pairs; largest strategy difference backend 7.153e-7, CPU 1.177e-6
+twins turn_iso: reduced vs backend full tree: EV 0.0045 % gain 0.0215 % of the pot
+twins turn_iso: reduced vs CPU full tree: EV 0.0045 % gain 0.0356 % of the pot
+twins turn_iso_low_memory: 1358 twin pairs; largest strategy difference backend 7.153e-7, CPU 1.192e-6
+twins turn_iso_low_memory: reduced vs backend full tree: EV 0.0353 % gain 0.1260 % of the pot
+twins turn_iso_low_memory: reduced vs CPU full tree: EV 0.0151 % gain 0.0426 % of the pot
+test gpu_multiway_check::metal::gpu3_suit_twins_keep_one_strategy ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 222 filtered out; finished in 12.40s
+
+        PASS [  12.415s] (1/2) theta-postflop gpu_multiway_check::metal::gpu3_suit_twins_keep_one_strategy
+       START [         ] (2/2) theta-postflop gpu_multiway_check::metal::gpu3_suit_twins_over_time
+
+running 1 test
+twins turn_iso 40 low false: 1358 twin pairs; largest strategy difference backend 7.153e-7, CPU 1.177e-6
+twins turn_iso 40 low false: reduced vs backend full tree: EV 0.0045 % gain 0.0215 % of the pot
+twins turn_iso 40 low false: reduced vs CPU full tree: EV 0.0045 % gain 0.0356 % of the pot
+twins flop_iso 40 low false: 858 twin pairs; largest strategy difference backend 4.363e-5, CPU 3.991e-5
+twins flop_iso 40 low false: reduced vs backend full tree: EV 0.0364 % gain 0.1923 % of the pot
+twins flop_iso 40 low false: reduced vs CPU full tree: EV 0.0464 % gain 0.0918 % of the pot
+twins turn_iso 40 low true: 1358 twin pairs; largest strategy difference backend 7.153e-7, CPU 1.192e-6
+twins turn_iso 40 low true: reduced vs backend full tree: EV 0.0353 % gain 0.1260 % of the pot
+twins turn_iso 40 low true: reduced vs CPU full tree: EV 0.0151 % gain 0.0426 % of the pot
+twins flop_iso 40 low true: 858 twin pairs; largest strategy difference backend 6.080e-5, CPU 4.381e-5
+twins flop_iso 40 low true: reduced vs backend full tree: EV 0.3751 % gain 1.3621 % of the pot
+twins flop_iso 40 low true: reduced vs CPU full tree: EV 0.2567 % gain 2.4353 % of the pot
+twins turn_iso 150 low false: 1358 twin pairs; largest strategy difference backend 1.624e-6, CPU 2.727e-6
+twins turn_iso 150 low false: reduced vs backend full tree: EV 0.0027 % gain 0.0124 % of the pot
+twins turn_iso 150 low false: reduced vs CPU full tree: EV 0.0014 % gain 0.0068 % of the pot
+twins flop_iso 150 low false: 858 twin pairs; largest strategy difference backend 3.982e-5, CPU 4.321e-5
+twins flop_iso 150 low false: reduced vs backend full tree: EV 0.0151 % gain 0.8095 % of the pot
+twins flop_iso 150 low false: reduced vs CPU full tree: EV 0.0038 % gain 0.5593 % of the pot
+twins turn_iso 150 low true: 1358 twin pairs; largest strategy difference backend 2.868e-6, CPU 3.010e-6
+twins turn_iso 150 low true: reduced vs backend full tree: EV 0.0172 % gain 0.2742 % of the pot
+twins turn_iso 150 low true: reduced vs CPU full tree: EV 0.0064 % gain 0.0513 % of the pot
+twins flop_iso 150 low true: 858 twin pairs; largest strategy difference backend 3.952e-5, CPU 4.432e-5
+twins flop_iso 150 low true: reduced vs backend full tree: EV 0.0835 % gain 0.3563 % of the pot
+twins flop_iso 150 low true: reduced vs CPU full tree: EV 0.0962 % gain 0.5210 % of the pot
+twins turn_iso 400 low false: 1358 twin pairs; largest strategy difference backend 3.469e-5, CPU 2.086e-6
+twins turn_iso 400 low false: reduced vs backend full tree: EV 0.0016 % gain 0.0083 % of the pot
+twins turn_iso 400 low false: reduced vs CPU full tree: EV 0.0018 % gain 0.0296 % of the pot
+twins flop_iso 400 low false: 858 twin pairs; largest strategy difference backend 3.979e-5, CPU 4.321e-5
+twins flop_iso 400 low false: reduced vs backend full tree: EV 0.0021 % gain 0.8214 % of the pot
+twins flop_iso 400 low false: reduced vs CPU full tree: EV 0.0026 % gain 0.6333 % of the pot
+twins turn_iso 400 low true: 1358 twin pairs; largest strategy difference backend 4.858e-5, CPU 4.258e-6
+twins turn_iso 400 low true: reduced vs backend full tree: EV 0.0033 % gain 0.0029 % of the pot
+twins turn_iso 400 low true: reduced vs CPU full tree: EV 0.0037 % gain 0.0814 % of the pot
+twins flop_iso 400 low true: 858 twin pairs; largest strategy difference backend 3.952e-5, CPU 1.961e-4
+twins flop_iso 400 low true: reduced vs backend full tree: EV 0.0278 % gain 0.0910 % of the pot
+twins flop_iso 400 low true: reduced vs CPU full tree: EV 0.0634 % gain 0.7812 % of the pot
+test gpu_multiway_check::metal::gpu3_suit_twins_over_time ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 222 filtered out; finished in 616.74s
+
+        PASS [ 616.761s] (2/2) theta-postflop gpu_multiway_check::metal::gpu3_suit_twins_over_time
+────────────
+     Summary [ 629.179s] 2 tests run: 2 passed (1 slow), 221 skipped

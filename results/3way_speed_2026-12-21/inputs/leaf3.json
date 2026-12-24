@@ -1,0 +1,26 @@
+{
+ "board": "Jc 7c 6d",
+ "pot": 10,
+ "players": [
+  {"name": "BB", "stack": 60, "range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,98s-96s,87s-85s,76s-74s,65s-64s,54s,53s,43s,ATo-A2o,KTo-K8o,QTo-Q9o,JTo-J9o,T9o,98o,87o"},
+  {"name": "CO", "stack": 60, "range": "22+,A2s+,K6s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo"},
+  {"name": "BTN", "stack": 60, "range": "TT-22,AQs-A6s,KTs+,QTs+,J9s+,T8s+,98s,87s,76s,65s,AQo-AJo,KQo"}
+ ],
+ "bets": {
+  "flop": {"bet": [33], "raise": [], "allin": true},
+  "turn": {"bet": [], "raise": [], "allin": true},
+  "river": {"bet": [], "raise": [], "allin": true}
+ },
+ "cap": 2,
+ "round_to": 1,
+ "compress": true,
+ "isomorphism": true,
+ "threads": 1,
+ "iterations": 6,
+ "check_every": 6,
+ "target_exploitability": 0,
+ "memory_limit_mb": 4000,
+ "detail_depth": 0,
+ "hand_evs": true,
+ "note": "leafnet3 label tree (results/leafnet3_2026-12-20 on branch theta-leafnet3): flop b33, turn and river check or all-in, raises all-in only, cap 2, 16-bit, suit isomorphism, one thread (as a data worker); open + flat + big blind ranges, pot 10 bb dead money (no ante in the postflop tree), 60 bb behind (SPR 6)"
+}

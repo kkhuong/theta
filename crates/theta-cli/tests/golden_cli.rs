@@ -5,7 +5,7 @@
 //!
 //! Run:    cargo test --release -p theta-cli --test golden_cli
 //! Record: GOLDEN_UPDATE=1 cargo test --release -p theta-cli --test golden_cli
-//!         (only for a deliberate change of a command's output, with Kevin's OK; docs/agents.md,
+//!         (only for a deliberate change of a command's output, with the owner's OK; docs/agents.md,
 //!         "Golden tests and the refactor safety net").
 //!
 //! Cases are `tests/golden/cases.json`: [{"name", "args": [..], "stdin"?, "env"?: {..}}]. `{TMP}`

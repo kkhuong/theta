@@ -22,13 +22,13 @@
 //! value row per unit root and top node: bounded by the batch of units, not by the tree's rows.
 //!
 //! Same rules as the CPU walk, so the answers agree with it to f32 noise (`tests::subtree_matches_the_cpu_kernel*`):
-//! a node that is not the traverser's decision and that no opponent hand reaches is worth 0 and is not walked (no
-//! update below it); regret matching `max(R, 0) / sum`, uniform if none; DCFR `R = R * (R > 0 ? pos : neg) + (c - v)`,
+//! a node that is not the traverser's decision and that no opponent hand reaches is worth 0, and is not walked (no
+//! update below it) when the traverser does not reach it either; regret matching `max(R, 0) / sum`, uniform if none; DCFR `R = R * (R > 0 ? pos : neg) + (c - v)`,
 //! `S = S * gamma + reach * s`; DCFR+ last iterate `R = max(R * pos + (c - v), 0)`. f32 (the CPU's terminal sums are
 //! f64): compiled with fast math off. Kept beside `crate::gpu` (the reference); used only where measured faster.
 //!
 //! Host side: `crate::subtree_plan` (which games, the pre-order tree, the cut, the sweep layouts, the coefficients),
-//! shared with the wgpu kernel (`crate::gpu_wgpu`), so a support is added there once; this module adds Metal's
+//! shared with the CubeCL kernel (`crate::gpu_cubecl`), so a support is added there once; this module adds Metal's
 //! threadgroup-memory budget (the unit cap), the buffers and the dispatches.
 //!
 //! Unsafe gate (safety/unsafe_sites.toml): the Metal calls objc2-metal marks `unsafe` and the views of shared buffers,
@@ -71,16 +71,27 @@ inline float dither16(ulong seed, uint i) {
     ulong z = (seed + ulong(i) * 0x9E3779B97F4A7C15ul) * 0xD1B54A32D192ED03ul;
     return float(uint(z >> 40)) * (1.0f / 16777216.0f);
 }
-inline short code16r(float y, float f, ulong seed, uint e, bool stoch) {
+// tree.rs's `sr16_exact` (`THETA_EXACT_DITHER`): floor(x f + u) with x f's remainder from `fma` (exact on the GPU's
+// fused multiply-add) and the step decided with exact f32 operations: the CPU's bits.
+inline float sr16x(float x, float f, float u) {
+    #pragma clang fp contract(off)
+    float y = x * f;
+    float r = fma(x, f, -y);
+    float fl = floor(y);
+    float fr = y - fl;
+    float d = fr - (1.0f - u);
+    return fl + (d >= -r ? 1.0f : 0.0f) - ((fr == 0.0f && u < -r) ? 1.0f : 0.0f);
+}
+inline short code16r(float y, float f, ulong seed, uint e, bool stoch, bool exact) {
     #pragma clang fp contract(off)
     float u = y * f;
-    float c = stoch ? floor(u + dither16(seed, e)) : round(u);
+    float c = stoch ? (exact ? sr16x(y, f, dither16(seed, e)) : floor(u + dither16(seed, e))) : round(u);
     return short(clamp(c, -32768.0f, 32767.0f));
 }
-inline ushort code16s(float z, float f, ulong seed, uint e, bool stoch) {
+inline ushort code16s(float z, float f, ulong seed, uint e, bool stoch, bool exact) {
     #pragma clang fp contract(off)
     float u = z * f;
-    float c = stoch ? floor(u + dither16(seed, e)) : round(u);
+    float c = stoch ? (exact ? sr16x(z, f, dither16(seed, e)) : floor(u + dither16(seed, e))) : round(u);
     return ushort(clamp(c, 0.0f, 65535.0f));
 }
 "#;
@@ -207,10 +218,14 @@ inline bool holds(uint hc, uint card) { return (hc & 255u) == card || (hc >> 8) 
 // strength-sorted row and of each card's segment, then per hand W, L and matched (fast.rs's sweep, in f32). Every
 // table read is issued before the first barrier.
 inline Row sweep(thread Ctx &c, uint v, GNode vn, uint kind, Row ro) {
-    threadgroup float *Rj = c.W + c.tb * SWEEP;
-    threadgroup float *S = Rj + MAXH;
-    threadgroup float *C = S + MAXH + 1;
-    threadgroup float *ST = C + 2 * MAXH + 52;
+    // The set's rows (SWEEP floats, 8-byte aligned): the SF rows first.
+    threadgroup SF *S = (threadgroup SF *)(c.W + c.tb * SWEEP);
+    threadgroup SF *C = S + MAXH + 1;
+    threadgroup SF *ST = C + 2 * MAXH + 52;
+    threadgroup float *Rj = (threadgroup float *)(ST + 32);
+#if XSUM
+    threadgroup float *MS = Rj + MAXH;
+#endif
     uint L = vn.lc & 0xFFFFFFu;
     // The layout from registers (the fold layout, the unit's showdown layout), else from memory.
     Lay ly;
@@ -222,27 +237,30 @@ inline Row sweep(thread Ctx &c, uint v, GNode vn, uint kind, Row ro) {
 #if NB == 1
     threadgroup_barrier(mem_flags::mem_threadgroup);
 #endif
+    float mine = 0.0f;
     for (uint q = 0; q < HPT; q++) {
         uint j = c.lid + q * TG;
         if (j < c.no) {
             float x = ro.x[q];
             Rj[j] = x;
             OH w = ly.w[q];
-            if (w.ps != NONE) S[w.ps] = x;
-            if (w.c0 != NONE) { C[w.c0] = x; C[w.c1] = x; }
+            if (w.ps != NONE) { S[w.ps] = SF(x); mine += x; }
+            if (w.c0 != NONE) { C[w.c0] = SF(x); C[w.c1] = SF(x); }
         }
     }
+    SPLIT_MASS(MS, c.sg, c.ln, mine);
     threadgroup_barrier(mem_flags::mem_threadgroup);
+    float sigma = SPLIT_SIGMA(MS, NSG);
     // Sorted row: one chunk per simdgroup, exclusive prefix within the chunk, the chunk's total in ST; card segments:
     // one per simdgroup at a time, exclusive prefix within the segment, its total in the slot after it.
     uint chunk = (ns + NSG - 1) / NSG;
     {
         uint a0 = c.sg * chunk, a1 = min(ns, a0 + chunk);
-        float carry = 0.0f;
+        SF carry = SF(0.0f);
         for (uint b = a0; b < a1; b += 32) {
             uint i = b + c.ln;
-            float x = i < a1 ? S[i] : 0.0f;
-            float ex = simd_prefix_exclusive_sum(x);
+            SF x = i < a1 ? SPLIT(S[i], sigma) : SF(0.0f);
+            SF ex = simd_prefix_exclusive_sum(x);
             if (i < a1) S[i] = carry + ex;
             carry += simd_sum(x);
         }
@@ -252,11 +270,11 @@ inline Row sweep(thread Ctx &c, uint v, GNode vn, uint kind, Row ro) {
     for (uint k = 0; k < NCB; k++) {
         if (c.sg + k * NSG >= 52) break;
         uint c0 = ly.cb[k], c1 = ly.cbn[k] - 1u;
-        float carry = 0.0f;
+        SF carry = SF(0.0f);
         for (uint b = c0; b < c1; b += 32) {
             uint i = b + c.ln;
-            float y = i < c1 ? C[i] : 0.0f;
-            float ex = simd_prefix_exclusive_sum(y);
+            SF y = i < c1 ? SPLIT(C[i], sigma) : SF(0.0f);
+            SF ex = simd_prefix_exclusive_sum(y);
             if (i < c1) C[i] = carry + ex;
             carry += simd_sum(y);
         }
@@ -264,30 +282,30 @@ inline Row sweep(thread Ctx &c, uint v, GNode vn, uint kind, Row ro) {
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
     // The chunks' offsets: every simdgroup scans the NSG chunk totals itself (no barrier).
-    float stv = c.ln < NSG ? ST[c.ln] : 0.0f;
-    float pre = simd_prefix_exclusive_sum(stv);
-    float total = simd_sum(stv);
+    SF stv = c.ln < NSG ? ST[c.ln] : SF(0.0f);
+    SF pre = simd_prefix_exclusive_sum(stv);
+    SF total = simd_sum(stv);
     Row out;
     for (uint q = 0; q < HPT; q++) {
         uint h = c.lid + q * TG;
         TH x = ly.e[q];
-        bool ok = h < c.nt && total != 0.0f && (kind == FOLD || x.lo != NONE);
+        bool ok = h < c.nt && SVAL(total) != 0.0f && (kind == FOLD || x.lo != NONE);
         uint klo = ok && kind == SHOW && x.lo < ns ? x.lo / chunk : 0u;
         uint khi = ok && kind == SHOW && x.hi < ns ? x.hi / chunk : 0u;
-        float plo = simd_shuffle(pre, ushort(klo));
-        float phi = simd_shuffle(pre, ushort(khi));
+        SF plo = simd_shuffle(pre, ushort(klo));
+        SF phi = simd_shuffle(pre, ushort(khi));
         float v = 0.0f;
         if (ok) {
-            float back = x.same >= 0 ? Rj[x.same] : 0.0f;
+            SF back = x.same >= 0 ? SPLIT(SF(Rj[x.same]), sigma) : SF(0.0f);
             if (kind == FOLD) {
-                v = cf.x * (total - C[x.ena] - C[x.enb] + back);
+                v = cf.x * SVAL(total - C[x.ena] - C[x.enb] + back);
             } else {
-                float wlo = x.lo == ns ? total : S[x.lo] + plo;
-                float whi = x.hi == ns ? total : S[x.hi] + phi;
-                float wv = wlo - C[x.lta] - C[x.ltb];
-                float upto = whi - C[x.lea] - C[x.leb] + back;
-                float matched = total - C[x.ena] - C[x.enb] + back;
-                v = cf.y * wv + cf.z * (matched - upto) + cf.w * matched;
+                SF wlo = x.lo == ns ? total : S[x.lo] + plo;
+                SF whi = x.hi == ns ? total : S[x.hi] + phi;
+                SF wv = wlo - C[x.lta] - C[x.ltb];
+                SF upto = whi - C[x.lea] - C[x.leb] + back;
+                SF matched = total - C[x.ena] - C[x.enb] + back;
+                v = SPAY(cf, wv, matched - upto, matched);
             }
         }
         out.x[q] = v;
@@ -498,8 +516,8 @@ inline void encode16(thread Ctx &c, GNode n, uint na, uint np, float y[AMAX][HPT
         if (h >= np) continue;
         for (uint a = 0; a < na; a++) {
             uint e = a * np + h;
-            rw[e] = code16r(y[a][q], er, kr, e, STOCH == 1);
-            sw[e] = code16s(z[a][q], es, ks, e, STOCH != 0);
+            rw[e] = code16r(y[a][q], er, kr, e, STOCH == 1, EXACT16 != 0);
+            sw[e] = code16s(z[a][q], es, ks, e, STOCH != 0, EXACT16 != 0);
         }
     }
     if (c.lid == 0) { c.sc16[n.aux] = sr; c.ss16[n.aux] = ss; }
@@ -518,8 +536,9 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
     uint kind = vn.kp & 15u;
     bool travdec = kind == ACTION && ((vn.kp >> 8) & 15u) == c.t;
     // A node that is not the traverser's decision and that no opponent hand reaches is worth 0 (a terminal needs no
-    // check: no opponent reach gives a total of 0 and the CPU's zeros).
-    if (!travdec && kind < FOLD && !any_reach(c, ro)) return zero_row();
+    // check: no opponent reach gives a total of 0 and the CPU's zeros). It is still walked while the traverser reaches
+    // it: its decisions below learn (the CPU's `fast::zero_opponent`, results/b200_stall_2026-12-23).
+    if (!travdec && kind < FOLD && !any_reach(c, ro) && !any_reach(c, rt)) return zero_row();
     if (c.top && v != c.s0 && (vn.kp & 0x1000u)) {
         // A unit root in the top walk: its value row, prefetched into the sweep rows (`walk`) when it fits.
         uint li = vn.aux;
@@ -707,7 +726,8 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
     // The sweep's rows (NB = 2: two sets, used by alternate terminals, so a terminal needs no barrier before it
     // writes: the next terminal's barriers come after every thread's reads of this one), the reductions, the node
     // records of this threadgroup's range.
-    threadgroup float W[NB * SWEEP];
+    threadgroup float2 W2[NB * SWEEP / 2];
+    threadgroup float *W = (threadgroup float *)W2;
     threadgroup float red[2 * RH];
     threadgroup GNode TN[NCAP];
     threadgroup float4 CF[NCAP];
@@ -762,7 +782,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
         ro.x[q] = h < c.no ? weights[c.ooff + h] : 0.0f;
     }
     // A unit: the reaches along the path from the root (the CPU's rule: a node above that is not the traverser's
-    // decision and that no opponent hand reaches stops the walk, and the unit is worth 0).
+    // decision and that neither player reaches stops the walk, and the unit is worth 0).
     bool cut = false;
     if (!c.top && du > 0) {
         uint path[DMAX];
@@ -773,7 +793,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
             GNode an = nodes[path[i]];
             uint ak = an.kp & 15u;
             bool atrav = ak == ACTION && ((an.kp >> 8) & 15u) == c.t;
-            if (!atrav && !any_reach(c, ro)) { cut = true; break; }
+            if (!atrav && !any_reach(c, ro) && !any_reach(c, rt)) { cut = true; break; }
             GNode cn = nodes[path[i + 1]];
             uint e = cn.de >> 16;
             if (ak == ACTION) {
@@ -818,6 +838,8 @@ const TG_MEMORY: usize = 32 << 10;
 
 /// The subtree-major solver (see the module comment). Same interface as `crate::gpu::GpuSolver`.
 pub struct SubtreeSolver {
+    /// The split (double-float) terminal sums, or f32 (`subtree_plan::split_sums`, the range's width).
+    split: bool,
     queue: Retained<ProtocolObject<dyn MTLCommandQueue>>,
     walk: Pipeline,
     tg: usize,
@@ -884,6 +906,11 @@ pub struct SubtreeSolver {
 }
 
 impl SubtreeSolver {
+    /// Whether the terminal sums are split (double-float) rather than f32.
+    pub fn split_sums(&self) -> bool {
+        self.split
+    }
+
     pub fn available() -> bool {
         MTLCreateSystemDefaultDevice().is_some()
     }
@@ -909,7 +936,7 @@ impl SubtreeSolver {
     }
 
     fn build(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool) -> Result<SubtreeSolver, String> {
-        // Which games, the pre-order tree, the cut and every table: the host side shared with the wgpu kernel
+        // Which games, the pre-order tree, the cut and every table: the host side shared with the CubeCL kernel
         // (`crate::subtree_plan`); this module adds Metal's threadgroup-memory budget and its buffers.
         // The compact storage's 8-bit rows and (2026-12-21) the 16-bit storage's rows too.
         let li = subtree_plan::prepare_full(game, true, true, keep_reduced, false)?;
@@ -921,11 +948,16 @@ impl SubtreeSolver {
         // Threadgroup memory: the sweep rows, the reductions, then node records.
         // One set of sweep rows: Rj (maxh), S (maxh + 1), C (2 maxh + 52), ST (32); two sets when 128+ node records
         // still fit beside them.
-        let sweep = 4 * maxh + 53 + 32;
+        // With split sums (`XSUM`) S, C and ST are pairs, and each simdgroup's mass has a slot (32). An even number of
+        // floats, so every set starts 8-byte aligned.
+        let sweep_of = |split: bool| (if split { 7 * maxh + 2 * (53 + 32) + 32 } else { 4 * maxh + 53 + 32 }).next_multiple_of(2);
         // The reductions: 2 x 32 floats, 2 x 40 with 8-bit rows (`RH` in the shader).
         let r8rows = game.is_compact();
         let r16rows = game.is_compressed();
         let fixed = if r8rows { 80 } else if r16rows { 144 } else { 64 } * 4 + 512 + if mirrors { maxh * 4 } else { 0 };
+        // A range too wide for the pairs (over about 1100 hands, fewer with left-out cards) keeps the f32 sums.
+        let split = subtree_plan::split_sums() && TG_MEMORY >= sweep_of(true) * 4 + fixed + 16 * (std::mem::size_of::<GNode>() + 16);
+        let sweep = sweep_of(split);
         let nb = if TG_MEMORY >= 2 * sweep * 4 + fixed + 128 * (std::mem::size_of::<GNode>() + 16) { 2 } else { 1 };
         // Each cached node: its record and a terminal's coefficients.
         let ncap = (TG_MEMORY - nb * sweep * 4 - fixed) / (std::mem::size_of::<GNode>() + 16);
@@ -946,6 +978,9 @@ impl SubtreeSolver {
                 rows16: true,
             },
         )?;
+        // Tests break one table entry here, to see the bounds check refuse the plan before any launch.
+        #[cfg(test)]
+        let plan = tests::tamper(plan);
         let fp8_len = shared_fp8.as_ref().map_or(plan.fp8_len, |q| q.len());
         let rows8 = plan.sc8.len();
         let rows16 = plan.sc16.len();
@@ -984,15 +1019,16 @@ impl SubtreeSolver {
                 nb,
                 sweep,
                 format!(
-                    "#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define LOCKS {}\n#define R16ROWS {}\n#define STOCH {}\n",
+                    "#define NUNITS {}\n#define R8ROWS {}\n#define MIRRORS {}\n#define LOCKS {}\n#define R16ROWS {}\n#define STOCH {}\n#define EXACT16 {}\n",
                     units.len(),
                     r8rows as u32,
                     mirrors as u32,
                     !plan.lk.is_empty() as u32,
                     r16rows as u32,
-                    crate::tree::stochastic_mode()
+                    crate::tree::stochastic_mode(),
+                    crate::tree::exact_dither() as u32
                 )
-                    + &SHADER.replacen("using namespace metal;\n", &format!("using namespace metal;\n{}{}", crate::gpu::FP8_METAL, FP16_METAL), 1)
+                    + &SHADER.replacen("using namespace metal;\n", &format!("using namespace metal;\n#define XSUM {}\n{}{}{}", split as u32, crate::gpu::SPLIT_METAL, crate::gpu::FP8_METAL, FP16_METAL), 1)
             );
             let opts = MTLCompileOptions::new();
             #[allow(deprecated)]
@@ -1004,12 +1040,12 @@ impl SubtreeSolver {
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline walk: {}", e.localizedDescription()))
         };
         // One hand per thread, or the fewest per thread a 1024-thread group allows (1081 hands: 544 threads x 2).
-        let hpt = maxh.div_ceil(1024);
+        let mut hpt = maxh.div_ceil(1024);
         let mut tg = maxh.div_ceil(hpt).div_ceil(32) * 32;
         let mut walk = compile(tg, hpt)?;
         if walk.maxTotalThreadsPerThreadgroup() < tg {
             tg = (walk.maxTotalThreadsPerThreadgroup() / 32 * 32).max(32);
-            let hpt = maxh.div_ceil(tg);
+            hpt = maxh.div_ceil(tg);
             if hpt > 4 {
                 return Err(format!("Metal: {tg} threads per threadgroup is too few for {maxh} hands"));
             }
@@ -1018,12 +1054,50 @@ impl SubtreeSolver {
                 return Err("Metal: the subtree kernel's threadgroup does not fit".into());
             }
         }
+        // The bounds layer (`subtree_plan::bounds`, shared with CubeCL; Metal's buffer layout): every index the
+        // shader computes from the plan stays inside its buffer, checked before any buffer is made, reduced trees
+        // included (`bounds::mirrors`: the orbit table `orb`, the suit permutations `perm`, the mirror lists `mir`,
+        // which the MIRRORS shader indexes as CubeCL's kernel does).
+        #[cfg(test)]
+        let checked = !tests::UNCHECKED.get();
+        #[cfg(not(test))]
+        let checked = true;
+        if checked {
+            use crate::subtree_plan::bounds;
+            let limits = bounds::Limits {
+                tg,
+                hpt,
+                maxh,
+                amax,
+                dmax: depth + 2,
+                levels: drel,
+                li,
+                r8: r8rows,
+                r16: r16rows,
+                bx: false,
+                locks: !plan.lk.is_empty(),
+                metal_layout: true,
+            };
+            let lens = bounds::Lens {
+                regrets: entries,
+                ssum: match &shared {
+                    Some([_, s]) => s.len(),
+                    None => if li { 0 } else { entries },
+                },
+                vrow: slots as usize * maxh,
+                fp8: if r16rows { plan.fp16_len } else { fp8_len },
+                sc8: if r16rows { rows16 } else { rows8 },
+                bmat: 0,
+            };
+            bounds::check(&plan, &limits, None, lens)?;
+        }
         let regrets = match (&shared, &shared_li) {
             (Some([r, _]), _) => wrap(&dev, r).ok_or("Metal: no-copy buffer failed")?,
             (None, Some(r)) => wrap(&dev, r).ok_or("Metal: no-copy buffer failed")?,
             _ => zeros(&dev, entries * 4)?,
         };
         let mut s = SubtreeSolver {
+            split,
             queue: dev.newCommandQueue().ok_or("no Metal command queue")?,
             walk,
             tg,
@@ -1533,8 +1607,177 @@ mod tests {
     use crate::cards::parse_board;
     use crate::range::Range;
     use crate::tree::TreeConfig;
+    use std::cell::{Cell, RefCell};
 
-    /// The reduced (suit-isomorphic) tree on the subtree kernel (Kevin 2026-12-20: "let gpu have these savings too"):
+    /// A change to a plan, made once.
+    type Tamper = Box<dyn FnOnce(&mut Plan)>;
+
+    thread_local! {
+        /// Skip the bounds check (`build`): the path before reduced trees were checked, for the same-bits test.
+        pub(super) static UNCHECKED: Cell<bool> = const { Cell::new(false) };
+        /// A change to the next plan `build` makes (one entry out of range), taken by that build.
+        static TAMPER: RefCell<Option<Tamper>> = RefCell::new(None);
+    }
+
+    pub(super) fn tamper(mut plan: Plan) -> Plan {
+        if let Some(f) = TAMPER.with(|t| t.borrow_mut().take()) {
+            f(&mut plan);
+        }
+        plan
+    }
+
+    fn reduced_game(board: &str, li: bool) -> Game {
+        let flop = board.len() == 6;
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: if flop { 80.0 } else { 150.0 }, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = if flop && st < 2 { vec![] } else { vec![50.0] };
+                cfg.sizes[p][st].raise = vec![100.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
+        let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap();
+        let g = if li {
+            let mut g = crate::tree::build_without_sums(build);
+            g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            g
+        } else {
+            build()
+        };
+        assert!(g.is_isomorphic(), "{board}: not a reduced tree");
+        g
+    }
+
+    /// A reduced tree's plan with one orbit, permutation or mirror entry out of range is refused by the bounds check
+    /// before any buffer is made or any command runs (before 2026-12-22 the native Metal kernel skipped the check for
+    /// reduced trees and launched them unchecked: the shader would have read past `MRrow`, `orb`, `perm` or `mir`).
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn reduced_plans_with_bad_mirror_tables_are_refused_before_launch() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        use crate::subtree_plan::{ACTION, CHANCE};
+        fn masked(p: &Plan) -> Option<usize> {
+            p.nodes.iter().position(|g| g.kp & 15 == ACTION && g.lc & 63 != 0)
+        }
+        fn listed(p: &Plan) -> Option<usize> {
+            p.nodes.iter().position(|g| g.kp & 15 == CHANCE && g.lc & 0xFF_FFFF != 0)
+        }
+        // The first mirror list with an entry: its start.
+        fn entry(p: &Plan) -> Option<usize> {
+            let v = listed(p)?;
+            let ms = (p.nodes[v].lc & 0xFF_FFFF) as usize - 1;
+            (p.mir[ms] > 0).then_some(ms + 1)
+        }
+        type Breaker = fn(&mut Plan) -> bool;
+        let cases: [(&str, Breaker); 8] = [
+            ("an orbit entry past the row", |p| {
+                if masked(p).is_none() || p.orb.is_empty() {
+                    return false;
+                }
+                let i = p.orb.len() - 1;
+                p.orb[i] = p.maxh as u32;
+                true
+            }),
+            ("an orbit table too short for a decision's mask", |p| {
+                if masked(p).is_none() {
+                    return false;
+                }
+                p.orb.truncate(64 * p.maxh);
+                true
+            }),
+            ("a suit permutation entry past the row", |p| {
+                if listed(p).is_none() {
+                    return false;
+                }
+                p.perm[0] = p.maxh as u32;
+                true
+            }),
+            ("a permutation table too short", |p| {
+                if listed(p).is_none() {
+                    return false;
+                }
+                p.perm.truncate(6 * p.maxh);
+                true
+            }),
+            ("a mirror list past the table", |p| {
+                let Some(v) = listed(p) else { return false };
+                p.nodes[v].lc = (p.nodes[v].lc & !0xFF_FFFF) | (p.mir.len() as u32 + 1);
+                true
+            }),
+            ("a mirror list's count past the table", |p| {
+                let Some(v) = listed(p) else { return false };
+                let ms = (p.nodes[v].lc & 0xFF_FFFF) as usize - 1;
+                p.mir[ms] = p.mir.len() as u32;
+                true
+            }),
+            ("a mirror entry's suit pair", |p| {
+                let Some(e) = entry(p) else { return false };
+                p.mir[e] = (p.mir[e] & !0xFF00) | (6 << 8);
+                true
+            }),
+            ("a mirror entry's card", |p| {
+                let Some(e) = entry(p) else { return false };
+                p.mir[e] = (p.mir[e] & 0xFFFF) | (52 << 16);
+                true
+            }),
+        ];
+        // A reduced turn (orbits and mirror lists), on f32 and low_memory rows, and a paired flop.
+        let mut seen = [false; 8];
+        for (board, li) in [("Kh9h5d2d", false), ("Kh9h5d2d", true), ("7c7dAh", false)] {
+            // The unbroken plan builds (and passes the check).
+            SubtreeSolver::with_options(&mut reduced_game(board, li), false, Some(5)).unwrap_or_else(|e| panic!("{board} li {li}: {e}"));
+            for (k, (what, f)) in cases.iter().enumerate() {
+                let broke = std::rc::Rc::new(Cell::new(false));
+                let (b, f) = (broke.clone(), *f);
+                TAMPER.with(|t| *t.borrow_mut() = Some(Box::new(move |p: &mut Plan| b.set(f(p)))));
+                let r = SubtreeSolver::with_options(&mut reduced_game(board, li), false, Some(5));
+                TAMPER.with(|t| t.borrow_mut().take());
+                if !broke.get() {
+                    continue;
+                }
+                seen[k] = true;
+                match r {
+                    Ok(_) => panic!("{board} li {li}: {what}: a broken plan was accepted"),
+                    Err(e) => assert!(e.contains("kernel's bounds"), "{board} li {li}: {what}: refused for another reason: {e}"),
+                }
+            }
+        }
+        for (k, (what, _)) in cases.iter().enumerate() {
+            assert!(seen[k], "{what}: nothing to break in any plan");
+        }
+    }
+
+    /// The check reads the plan only: a reduced tree solved with it gives the same bits as without it (the path before),
+    /// regrets and strategy sums after 30 iterations, on f32 and low_memory rows, a turn and a flop.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn checked_reduced_runs_give_the_same_bits() {
+        if !SubtreeSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        for (board, li) in [("Kh9h5d2d", false), ("Kh9h5d2d", true), ("7c7dAh", false)] {
+            let run = |unchecked: bool| {
+                UNCHECKED.set(unchecked);
+                let mut g = reduced_game(board, li);
+                let s = SubtreeSolver::with_options(&mut g, false, Some(5));
+                UNCHECKED.set(false);
+                let mut s = s.unwrap();
+                s.iterate(30).unwrap();
+                s.finish(&mut g);
+                let Node::Action(a) = &g.root else { panic!("{board}: the root is no decision") };
+                let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                (bits(&a.regrets), bits(&a.strat_sum), g.exploitability_fast().0.to_bits())
+            };
+            assert!(run(false) == run(true), "{board} li {li}: the checked run differs");
+        }
+    }
+
+    /// The reduced (suit-isomorphic) tree on the subtree kernel (the owner 2026-12-20: "let gpu have these savings too"):
     /// solved as it is, left-out cards read through their twins (`Plan::mir`) as the CPU does, it tracks the CPU's
     /// reduced solve, the CPU's full solve and the expanded GPU solve (exploitability and EVs within 0.2 % of the pot)
     /// and holds less GPU memory. Paired rainbow and trips flops, a paired flop of other ranks, two-tone turns; f32 and
@@ -1868,7 +2111,7 @@ mod tests {
         if std::env::var("SUBTREE_OLD").is_ok() {
             let mut s = crate::gpu::GpuSolver::new(&mut g).unwrap();
             s.iterate(iters).unwrap();
-            s.finish(&mut g);
+            s.finish(&mut g).unwrap();
         } else {
             let mut s = SubtreeSolver::with_options(&mut g, true, Some(units)).unwrap();
             eprintln!("{:?}", s.cut());
@@ -2058,8 +2301,8 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
     float es = ss > 0.0f ? 65535.0f / ss : 0.0f;
     ulong kr = seed16(sr, x[0], x[d.y - 1]), ks = seed16(ss, x[0], x[d.y - 1]);
     for (uint i = 0; i < d.y; i++) {
-        rw[d.x + i] = code16r(x[i], er, kr, i, (flags & 1u) != 0);
-        sw[d.x + i] = code16s(x[i], es, ks, i, (flags & 2u) != 0);
+        rw[d.x + i] = code16r(x[i], er, kr, i, (flags & 1u) != 0, (flags & 4u) != 0);
+        sw[d.x + i] = code16s(x[i], es, ks, i, (flags & 2u) != 0, (flags & 4u) != 0);
     }
     sc[2 * row] = sr;
     sc[2 * row + 1] = ss;
@@ -2152,7 +2395,8 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
         }
         rows.push(vec![0.0; 50]);
         let mut entries = 0;
-        for flags in 0..4u32 {
+        // flags 4..8: the same with `THETA_EXACT_DITHER`'s rounding (`tree::sr16_exact`).
+        for flags in 0..8u32 {
             let (mr, mw, ms) = metal16(&rows, flags);
             let mut at = 0;
             for (i, r) in rows.iter().enumerate() {
@@ -2165,7 +2409,9 @@ kernel void enc16_rows(device const float *src [[buffer(0)]], device const uint2
                 // The CPU's other modes, from its own helpers.
                 let stoch = |scale: f32, f: f32, lo: f32, hi: f32| -> Vec<f32> {
                     let seed = crate::tree::dither_seed(scale, r);
-                    r.iter().enumerate().map(|(k, &v)| (v * f + crate::tree::dither(seed, k)).floor().clamp(lo, hi)).collect()
+                    let u = |k| crate::tree::dither(seed, k);
+                    let c = |k, v: f32| if flags & 4 != 0 { crate::tree::sr16_exact(v, f, u(k)) } else { (v * f + u(k)).floor() };
+                    r.iter().enumerate().map(|(k, &v)| c(k, v).clamp(lo, hi)).collect()
                 };
                 let near = |f: f32, lo: f32, hi: f32| -> Vec<f32> { r.iter().map(|&v| (v * f).round().clamp(lo, hi)).collect() };
                 let (sr, ss) = (pk.regret_scale, pk.strat_scale);

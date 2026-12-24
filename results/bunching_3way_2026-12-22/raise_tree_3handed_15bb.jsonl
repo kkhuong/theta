@@ -1,0 +1,9 @@
+{"player": 0, "ev_none_bb": 15.1906, "ev_folded_bb": 15.1896, "exploitability_folded_bb": 0.0007}
+{"player": 1, "ev_none_bb": 14.9207, "ev_folded_bb": 14.9192, "exploitability_folded_bb": 0.0030}
+{"player": 2, "ev_none_bb": 14.8887, "ev_folded_bb": 14.8912, "exploitability_folded_bb": 0.0013}
+{"end": "[R230, C180, R1500, F, C1270]", "player": 1, "max_class_ev_change_bb": 1.1557}
+{"end": "[R230, C180, R1500, F, C1270]", "player": 2, "max_class_ev_change_bb": 0.9312}
+{"end": "[R230, C180, R1500, C1270, F]", "player": 0, "max_class_ev_change_bb": 0.8193}
+{"end": "[R230, C180, R1500, C1270, F]", "player": 2, "max_class_ev_change_bb": 1.5675}
+{"end": "[R230, R1500, C1400, F]", "player": 1, "max_class_ev_change_bb": 1.4176}
+{"end": "[R230, R1500, C1400, F]", "player": 2, "max_class_ev_change_bb": 0.9245}

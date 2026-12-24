@@ -1,0 +1,165 @@
+# The Kani proof harnesses (`#[kani::proof]`, `#[kani::proof_for_contract]`), the code each one covers, and its time
+# on CI (seconds of proof, four at a time on GitHub's ubuntu-24.04 runner as kani.yml runs them: run 51221663838,
+# results/kani_speed_2026-12-22). Read by
+# scripts/kani_plan.py: `list --base REF` runs only the harnesses whose covered code changed (scripts/unsafe-checks.sh
+# --changed, integrate.sh's unsafe heavy checks, and CI's Kani jobs on a pull request and on main's push), `plan`
+# spreads the selected ones over CI jobs by time (.github/workflows/kani.yml), `check` (check-arch group 8) checks
+# this file against the code, and `reach` (after every CI Kani run) checks that every line of theta's code a
+# harness's GOTO program runs lies in an item the harness covers.
+#
+# A cover is `FILE` (any change to the file), `FILE::PATH` (the item at PATH in the file, as scripts/kani_plan.py names
+# it: `Arena`, `Row::deref`, `proofs::scans`; a trait impl counts as its type; a change inside it, or to anything
+# around it such as an enclosing impl or the file's top level, hits it), or `FILE::PATH#contract` (only the item's
+# attributes and signature: for functions a harness replaces by their proved contract, `stub_verified`). Each harness
+# also covers its own function. `@NAME` takes the set NAME. When a harness calls new code, add it here (`reach` fails
+# on CI otherwise). Times above HEAVY_SECONDS (60) mark a harness heavy: the Mac runs those only with --kani-heavy.
+#
+# Every harness runs when one of these changes (the Kani setup itself, the crate's manifest and root, the toolchain):
+global = [
+  "safety/kani_harnesses.toml",
+  "scripts/kani_plan.py",
+  "scripts/unsafe-checks.sh",
+  ".github/workflows/kani.yml",
+  "Cargo.toml",
+  "Cargo.lock",
+  "crates/theta-postflop/Cargo.toml",
+  "crates/theta-postflop/src/lib.rs",
+]
+
+[sets]
+show_item = ["crates/theta-postflop/src/tree.rs::ShowItem"]
+# What the row arena's harnesses run: the blocks, rows and the arena, and the allocation helpers they share with
+# the node arena.
+arena_common = [
+  "crates/theta-postflop/src/arena.rs::Zeroable",
+  "crates/theta-postflop/src/arena.rs::sealed",
+  "crates/theta-postflop/src/arena.rs::zeroable",
+  "crates/theta-postflop/src/arena.rs::mapped_from_os",
+  "crates/theta-postflop/src/arena.rs::os_map",
+  "crates/theta-postflop/src/arena.rs::os_unmap",
+]
+row_arena = [
+  "crates/theta-postflop/src/arena.rs::Block",
+  "crates/theta-postflop/src/arena.rs::Row",
+  "crates/theta-postflop/src/arena.rs::MAX_BLOCK",
+  "crates/theta-postflop/src/arena.rs::BlockRef",
+  "crates/theta-postflop/src/arena.rs::Arena",
+]
+node_arena = [
+  "crates/theta-postflop/src/arena.rs::META_PAGE",
+  "crates/theta-postflop/src/arena.rs::META_OS",
+  "crates/theta-postflop/src/arena.rs::Chunk",
+  "crates/theta-postflop/src/arena.rs::NodeArena",
+  "crates/theta-postflop/src/arena.rs::MAX_CHUNK",
+  "crates/theta-postflop/src/arena.rs::Reserved",
+  "crates/theta-postflop/src/arena.rs::SeqBuilder",
+  "crates/theta-postflop/src/arena.rs::NodeBox",
+  "crates/theta-postflop/src/arena.rs::Seq",
+  "crates/theta-postflop/src/arena.rs::SharedSeq",
+]
+
+[[family]]
+crate = "theta-postflop"
+file = "crates/theta-postflop/src/arena.rs"
+module = "arena_fast::proofs"
+module_in_file = "proofs"
+covers = ["@arena_common", "@row_arena"]
+harnesses = { arena_row_stays_in_its_block = 12, arena_rows_do_not_overlap = 33, arena_spill_block_holds_its_row = 10 }
+
+[[family]]
+crate = "theta-postflop"
+file = "crates/theta-postflop/src/arena.rs"
+module = "arena_fast::proofs"
+module_in_file = "proofs"
+covers = ["@arena_common", "@node_arena", "crates/theta-postflop/src/arena.rs::proofs::node_seq"]
+harnesses = { node_boxes_are_aligned_and_in_their_chunk = 17, node_seq_is_aligned_and_in_its_chunk_0 = 2, node_seq_is_aligned_and_in_its_chunk_1 = 14, node_seq_is_aligned_and_in_its_chunk_2 = 22, node_seq_is_aligned_and_in_its_chunk_3 = 29 }
+
+# `add`'s contract proof.
+[[family]]
+crate = "theta-postflop"
+file = "crates/theta-postflop/src/sweep.rs"
+module = "solver::fast::sweep::proofs"
+module_in_file = "proofs"
+covers = ["crates/theta-postflop/src/sweep.rs::add", "@show_item"]
+harnesses = { sweep_add_stays_in_bounds = 10 }
+
+# `minus_cards`' contract proof.
+[[family]]
+crate = "theta-postflop"
+file = "crates/theta-postflop/src/sweep.rs"
+module = "solver::fast::sweep::proofs"
+module_in_file = "proofs"
+covers = ["crates/theta-postflop/src/sweep.rs::minus_cards", "@show_item"]
+harnesses = { sweep_minus_cards_stays_in_bounds = 8 }
+
+# `values_into` under its precondition `values_pre` (it calls `minus_cards`).
+[[family]]
+crate = "theta-postflop"
+file = "crates/theta-postflop/src/sweep.rs"
+module = "solver::fast::sweep::proofs"
+module_in_file = "proofs"
+covers = ["crates/theta-postflop/src/sweep.rs::values_into", "crates/theta-postflop/src/sweep.rs::minus_cards", "crates/theta-postflop/src/sweep.rs::proofs::values", "crates/theta-postflop/src/sweep.rs::proofs::values_pre", "@show_item"]
+harnesses = { sweep_values_stay_in_bounds_1v1 = 1, sweep_values_stay_in_bounds_1v2 = 1, sweep_values_stay_in_bounds_1v3 = 1, sweep_values_stay_in_bounds_2v1 = 3, sweep_values_stay_in_bounds_2v2 = 3, sweep_values_stay_in_bounds_2v3 = 2, sweep_values_stay_in_bounds_3v1 = 3, sweep_values_stay_in_bounds_3v2 = 4, sweep_values_stay_in_bounds_3v3 = 3 }
+
+# `showdown_into`'s scans, with `add` and `minus_cards` replaced by their proved contracts and `values_into` by its stub.
+[[family]]
+crate = "theta-postflop"
+file = "crates/theta-postflop/src/sweep.rs"
+module = "solver::fast::sweep::proofs"
+module_in_file = "proofs"
+covers = [
+  "crates/theta-postflop/src/sweep.rs::showdown_into",
+  "crates/theta-postflop/src/sweep.rs::fold_from_sweep",
+  "crates/theta-postflop/src/sweep.rs::add#contract",
+  "crates/theta-postflop/src/sweep.rs::minus_cards#contract",
+  "crates/theta-postflop/src/sweep.rs::values_into#contract",
+  "crates/theta-postflop/src/sweep.rs::proofs::side",
+  "crates/theta-postflop/src/sweep.rs::proofs::tables",
+  "crates/theta-postflop/src/sweep.rs::proofs::scans",
+  "crates/theta-postflop/src/sweep.rs::proofs::values_pre",
+  "crates/theta-postflop/src/sweep.rs::proofs::values_into_stub",
+  "crates/theta-postflop/src/fast.rs::Buf64",
+  "crates/theta-postflop/src/solver.rs::Tables",
+  "crates/theta-postflop/src/tree.rs::Showdown",
+  "@show_item",
+]
+[family.harnesses]
+sweep_scans_stay_in_bounds_1v1 = 30
+sweep_scans_stay_in_bounds_1v2 = 37
+sweep_scans_stay_in_bounds_1v3 = 49
+sweep_scans_stay_in_bounds_2v1_24_seat0 = 41
+sweep_scans_stay_in_bounds_2v1_24_seat1 = 36
+sweep_scans_stay_in_bounds_2v1_22_seat0 = 22
+sweep_scans_stay_in_bounds_2v1_22_seat1 = 24
+sweep_scans_stay_in_bounds_2v2_24_seat0 = 44
+sweep_scans_stay_in_bounds_2v2_24_seat1 = 34
+sweep_scans_stay_in_bounds_2v2_22_seat0 = 29
+sweep_scans_stay_in_bounds_2v2_22_seat1 = 29
+sweep_scans_stay_in_bounds_2v3_24_seat0 = 61
+sweep_scans_stay_in_bounds_2v3_24_seat1 = 60
+sweep_scans_stay_in_bounds_2v3_22_seat0 = 39
+sweep_scans_stay_in_bounds_2v3_22_seat1 = 42
+sweep_scans_stay_in_bounds_3v1_246_seat0 = 84
+sweep_scans_stay_in_bounds_3v1_246_seat1 = 74
+sweep_scans_stay_in_bounds_3v1_224_seat0 = 42
+sweep_scans_stay_in_bounds_3v1_224_seat1 = 53
+sweep_scans_stay_in_bounds_3v1_244_seat0 = 58
+sweep_scans_stay_in_bounds_3v1_244_seat1 = 53
+sweep_scans_stay_in_bounds_3v1_222_seat0 = 24
+sweep_scans_stay_in_bounds_3v1_222_seat1 = 29
+sweep_scans_stay_in_bounds_3v2_246_seat0 = 84
+sweep_scans_stay_in_bounds_3v2_246_seat1 = 97
+sweep_scans_stay_in_bounds_3v2_224_seat0 = 53
+sweep_scans_stay_in_bounds_3v2_224_seat1 = 56
+sweep_scans_stay_in_bounds_3v2_244_seat0 = 49
+sweep_scans_stay_in_bounds_3v2_244_seat1 = 61
+sweep_scans_stay_in_bounds_3v2_222_seat0 = 32
+sweep_scans_stay_in_bounds_3v2_222_seat1 = 32
+sweep_scans_stay_in_bounds_3v3_246_seat0 = 103
+sweep_scans_stay_in_bounds_3v3_246_seat1 = 113
+sweep_scans_stay_in_bounds_3v3_224_seat0 = 67
+sweep_scans_stay_in_bounds_3v3_224_seat1 = 69
+sweep_scans_stay_in_bounds_3v3_244_seat0 = 74
+sweep_scans_stay_in_bounds_3v3_244_seat1 = 74
+sweep_scans_stay_in_bounds_3v3_222_seat0 = 41
+sweep_scans_stay_in_bounds_3v3_222_seat1 = 44

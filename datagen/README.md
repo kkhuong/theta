@@ -1,7 +1,7 @@
 # Leaf-net data fleet
 
 Machines that make leaf-net training records (theta's learned flop values, `theta_preflop::realize::leafnet`) with
-no collisions, into one Hugging Face dataset, with a fleet page. Commands: docs/USAGE.md section 20. Code:
+no collisions, into one Hugging Face dataset, with a fleet page. Commands: docs/USAGE.md section 21. Code:
 crates/theta-api/src/datagen/, scripts/datagen/, scripts/gpu-cloud/datagen_pod.sh, datagen/space/ (the fleet page), .github/workflows/fleet-resolve.yml.
 Ideas from GTOpen's tools/cloud-datagen (Apache-2.0; blocks of 2^24 numbers per contributor, slot stride, skip and
 resume, STOP files), re-implemented in theta's own design.

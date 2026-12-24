@@ -68,9 +68,9 @@ eq('node: behind by position', node.behind, { CO: 20, BTN: 25, SB: 19.5, BB: 9 }
 const win = M.preflopEnd({ path: '[F, R200, F, F]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 2300, 1950, 900], bets: [0, 200, 50, 100], folded: [true, false, true, true], allIn: [false, false, false, false], pot: 375 } });
 eq('end: a win', [win.type, win.end, win.text], ['terminal', 'win', 'BTN wins 3.75bb']);
 const fl = M.preflopEnd({ path: '[F, R200, F, C]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 2300, 1950, 800], bets: [0, 200, 50, 200], folded: [true, false, true, false], allIn: [false, false, false, false], pot: 475 } });
-eq('end: the flop', [fl.end, fl.live, fl.text], ['flop', ['BTN', 'BB'], 'BTN vs BB · pot 4.75bb']);
+eq('end: the flop', [fl.end, fl.live, fl.text], ['flop', ['BTN', 'BB'], 'BTN vs BB, pot 4.75bb']);
 const sd = M.preflopEnd({ path: '[F, R2500, F, C]', seats: ['CO', 'BTN', 'SB', 'BB'], bb: 100, state: { stacks: [2000, 1600, 1950, 0], bets: [0, 900, 50, 900], folded: [true, false, true, false], allIn: [false, false, false, true], pot: 1875 } });
-eq('end: an all-in called', [sd.end, sd.text], ['showdown', 'All-in · pot 18.75bb']);
+eq('end: an all-in called', [sd.end, sd.text], ['showdown', 'All-in, pot 18.75bb']);
 
 // The strip: seat cards with the action taken, the end card, the players still to act after the current one.
 const strip = M.preflopStrip([{ node, token: 'R200' }, { node: fl, token: null }], { cur: 1, names: { BTN: 'Terrance Reid' }, stacks: { BTN: 25 } });
@@ -90,7 +90,7 @@ eq('pressure: a cell', [rows[1].cells[0].text, rows[1].cells[0].sub], ['+14.3%',
 near('pressure: heat 0..1 (25% RP = 1)', rows[0].cells[1].heat, 0.4);
 eq('pressure: colours', [M.pressureColor(0), M.pressureColor(1)], ['rgb(246,243,236)', 'rgb(218,144,131)']);
 
-// The tournament setup: blinds in one field (Kevin's 100/200(200) form), both ways.
+// The tournament setup: blinds in one field (the owner's 100/200(200) form), both ways.
 eq('blinds: BB ante', T.blindsText({ sb: 100, bb: 200, ante: 200, anteKind: 'bb' }), '100/200(200)');
 eq('blinds: everyone antes', T.blindsText({ sb: 100, bb: 200, ante: 25, anteKind: 'all' }), '100(25)/200(25)');
 eq('blinds: no ante', T.blindsText({ sb: 100, bb: 200, ante: 0, anteKind: 'none' }), '100/200');

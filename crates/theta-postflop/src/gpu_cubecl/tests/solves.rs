@@ -3,10 +3,8 @@
 
 use super::*;
 
-/// The CPU kernel's bars of the wgpu kernel's test (`gpu_wgpu::tests::compare`): exploitability and EVs within 0.2 %
-/// of the pot, every average strategy entry within 0.01 on rivers (`strict`), else the reach-weighted mean gap under
-/// 6e-3; and, with gpu-wgpu on, the hand-written WGSL kernel's bits on the same adapter where both compile the
-/// same way.
+/// The CPU kernel's bars (those of the retired WGSL kernel's test): exploitability and EVs within 0.2 % of the pot,
+/// every average strategy entry within 0.01 on rivers (`strict`), else the reach-weighted mean gap under 6e-3.
 fn compare<R: Runtime<Device: Default>>(make: &dyn Fn() -> Game, units: Option<usize>, strict: bool, what: &str) {
     let mut cpu = make();
     for _ in 0..60 {
@@ -29,23 +27,6 @@ fn compare<R: Runtime<Device: Default>>(make: &dyn Fn() -> Game, units: Option<u
         assert!(worst < 1e-2, "{what}: strategy gap {worst}");
     } else {
         assert!(mean < 6e-3, "{what}: mean strategy gap {mean}");
-    }
-    #[cfg(feature = "gpu-wgpu")]
-    {
-        let mut h = make();
-        let mut s = crate::gpu_wgpu::WgpuSolver::with_options(&mut h, units).unwrap();
-        s.iterate(30).unwrap();
-        s.iterate(30).unwrap();
-        s.finish(&mut h).unwrap();
-        let (mut a, mut b) = (vec![], vec![]);
-        bits(&g.root, &mut a);
-        bits(&h.root, &mut b);
-        let same = a.iter().zip(&b).filter(|(p, q)| p == q).count();
-        let rel = a.iter().zip(&b).map(|(p, q)| (f32::from_bits(*p) - f32::from_bits(*q)).abs() / (1.0 + f32::from_bits(*q).abs())).fold(0.0f32, f32::max);
-        eprintln!("{what}: bits vs the hand-written WGSL kernel: {same} of {} entries identical, largest relative difference {rel:.2e}", a.len());
-        if std::env::var("THETA_CUBECL_BITS").is_ok_and(|v| v == "1") {
-            assert_eq!(same, a.len(), "{what}: not bit-identical to the WGSL kernel");
-        }
     }
 }
 
@@ -98,6 +79,16 @@ fn suite<R: Runtime<Device: Default>>() {
     assert!((ec - eg).abs() <= 0.25 * ec + 0.02, "low_memory: exploitability {ec} vs {eg}");
 }
 
+/// How two runs' result words differ (a bit-equality failure's message): how many, and the largest relative difference.
+fn bit_diff(x: &[u32], y: &[u32]) -> String {
+    let n = x.iter().zip(y).filter(|(p, q)| p != q).count();
+    let rel = x.iter().zip(y).map(|(p, q)| {
+        let (p, q) = (f32::from_bits(*p) as f64, f32::from_bits(*q) as f64);
+        (p - q).abs() / p.abs().max(q.abs()).max(1e-30)
+    }).fold(0.0f64, f64::max);
+    format!("{n} of {} words differ, relative {rel:.2e}", x.len())
+}
+
 /// The caching (node records, coefficients, layouts) changes no bit, with and without the plane sweep, at the
 /// device's workgroup memory and at smaller devices' (mixed cached and uncached units, one set of sweep rows), and
 /// garbage in workgroup memory changes nothing either; WARP refuses the cache. On a Mac with the native kernel
@@ -130,14 +121,6 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
         Some((shape, b, g.exploitability_per_player().iter().sum::<f64>()))
     };
     // How two runs differ: a few ulps (the compiler fused differently) or wrong values.
-    let diff = |x: &[u32], y: &[u32]| {
-        let n = x.iter().zip(y).filter(|(p, q)| p != q).count();
-        let rel = x.iter().zip(y).map(|(p, q)| {
-            let (p, q) = (f32::from_bits(*p) as f64, f32::from_bits(*q) as f64);
-            (p - q).abs() / p.abs().max(q.abs()).max(1e-30)
-        }).fold(0.0f64, f64::max);
-        format!("{n} of {} words differ, relative {rel:.2e}", x.len())
-    };
     let props = client::<R>().properties().hardware.clone();
     eprintln!("device: {} bytes of workgroup memory, {} threads per cube, planes {}-{}", props.max_shared_memory_size, props.max_units_per_cube, props.plane_size_min, props.plane_size_max);
     let warp = is_warp(&client::<R>());
@@ -156,19 +139,19 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
                 if limit.is_none() {
                     // The kernel reads no workgroup memory it did not write first.
                     for (cache, b) in [(false, &b0), (true, &b1)] {
-                        let p = run(&**make, Variant { plane: Some(plane), cache: Some(cache), wg_limit: None, poison: true }).unwrap().1;
+                        let p = run(&**make, Variant { plane: Some(plane), cache: Some(cache), wg_limit: None, poison: true, ..Default::default() }).unwrap().1;
                         if &p != b {
-                            bad.push(format!("{what}: garbage in workgroup memory changed the bits (plane {plane}, cache {cache}): {}", diff(b, &p)));
+                            bad.push(format!("{what}: garbage in workgroup memory changed the bits (plane {plane}, cache {cache}): {}", bit_diff(b, &p)));
                         }
                     }
                     out.push(b0.clone());
                     out.push(b1.clone());
                 } else if b0 != out[if plane { 2 } else { 0 }] {
-                    bad.push(format!("{what}: {limit:?} bytes of workgroup memory changed the bits (plane {plane}): {}", diff(&out[if plane { 2 } else { 0 }], &b0)));
+                    bad.push(format!("{what}: {limit:?} bytes of workgroup memory changed the bits (plane {plane}): {}", bit_diff(&out[if plane { 2 } else { 0 }], &b0)));
                 }
                 if b0 != b1 {
                     let again = run(&**make, Variant { plane: Some(plane), cache: Some(true), wg_limit: limit, ..Default::default() }).unwrap().1;
-                    bad.push(format!("{what}: the cache changed the bits (limit {limit:?}, plane {plane}): {}; cached again: {}", diff(&b0, &b1), diff(&b1, &again)));
+                    bad.push(format!("{what}: the cache changed the bits (limit {limit:?}, plane {plane}): {}; cached again: {}", bit_diff(&b0, &b1), bit_diff(&b1, &again)));
                 }
             }
         }
@@ -176,7 +159,14 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
         if native {
             let mut g = make();
             let mut m = crate::gpu_subtree::SubtreeSolver::with_options(&mut g, false, None).unwrap();
-            m.iterate(20);
+            // The same bits only from the same sums: a range the split sums fit on Metal (32 KB) but not beside
+            // CubeCL's rows keeps f32 there (theta-gpu-df).
+            let cube_split = CubeclSolver::with_variant(client::<R>(), &mut make(), None, Variant { plane: Some(true), cache: Some(true), ..Default::default() }).map(|s| s.sums_note().is_none()).unwrap_or(false);
+            if m.split_sums() != cube_split {
+                eprintln!("{what}: native Metal split sums {}, CubeCL {cube_split}: bits not compared", m.split_sums());
+                continue;
+            }
+            m.iterate(20).unwrap();
             m.finish(&mut g);
             let mut b = vec![];
             bits(&g.root, &mut b);
@@ -336,26 +326,34 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 g.set_bunching(&b).unwrap();
                 g
             };
+            // The turn's last iterate is compared early: from about iteration 20 rounding decides where it is. At 80 the
+            // CPU alone ends anywhere from 0.25 to 0.81 when the pot moves by 1e-6 of itself, at 10 within 0.001 of 9.26
+            // (results/zero_reach_landing_2026-12-23.md).
+            let early = li && board.len() < 14;
+            let iters = if early { 10 } else { 80 };
             let (mut cpu, mut g) = (game(), game());
-            for _ in 0..80 {
+            for _ in 0..iters {
                 cpu.iterate();
             }
             let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
             assert!(s.shape().bx);
-            s.iterate(80).unwrap();
+            s.iterate(iters).unwrap();
             s.finish(&mut g).unwrap();
             let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
             let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
             eprintln!("bunching {board} li {li}: exploitability {ec:.5} vs {eg:.5}, OOP EV {:.5} vs {:.5}", vc[0], vg[0]);
-            let tol = 2e-3 * cpu.cfg.pot + 0.1 * ec;
+            let tol = if early { 0.01 } else { 2e-3 * cpu.cfg.pot + 0.1 * ec };
             assert!((ec - eg).abs() < tol, "{board}: exploitability {ec} vs {eg}");
             for p in 0..2 {
                 assert!((vc[p] - vg[p]).abs() < tol, "{board}: values {vc:?} vs {vg:?}");
                 let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
                 let (hg, _) = g.node_hand_evs("r:0", p).unwrap();
+                let hand_tol = if early { 0.05 } else { 0.5 + ec };
+                let gap = (0..hc.len()).filter(|&h| wc[h] > 0.0 && hc[h].is_finite()).map(|h| (hc[h] - hg[h]).abs()).fold(0.0, f64::max);
+                eprintln!("  player {p}: largest hand EV gap {gap:.2e} (bar {hand_tol:.2e})");
                 for h in 0..hc.len() {
                     if wc[h] > 0.0 && hc[h].is_finite() {
-                        assert!((hc[h] - hg[h]).abs() < 0.5 + ec, "{board} player {p} hand {h}: {} vs {}", hc[h], hg[h]);
+                        assert!((hc[h] - hg[h]).abs() < hand_tol, "{board} player {p} hand {h}: {} vs {}", hc[h], hg[h]);
                     }
                 }
             }
@@ -370,7 +368,7 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 bits(&g.root, &mut b);
                 match &first {
                     None => first = Some(b),
-                    Some(f) => assert!(f == &b, "bunching {board}: units {units} gave other bits"),
+                    Some(f) => assert!(f == &b, "bunching {board} li {li}: units {units} gave other bits: {}", bit_diff(f, &b)),
                 }
             }
         }
@@ -394,7 +392,7 @@ fn gpu_cubecl_metal_compact_is_the_native_kernels_bits() {
             s.finish(&mut a).unwrap();
             let mut b = li_game_with(board, true, levers, 1.0);
             let mut m = crate::gpu_subtree::SubtreeSolver::with_options(&mut b, false, None).unwrap();
-            m.iterate(iters);
+            m.iterate(iters).unwrap();
             m.finish(&mut b);
             let (mut x, mut y) = (vec![], vec![]);
             bits_c(&a.root, &mut x);
@@ -428,7 +426,13 @@ fn sixteen_suite<R: Runtime<Device: Default>>() {
             cpu.iterate();
             other.iterate();
         }
-        let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+        let mut s = match CubeclSolver::new(client::<R>(), &mut g) {
+            Err(e) if is_warp(&client::<R>()) && e.contains("CubeCL on WARP") => {
+                eprintln!("{board}: refused on WARP ({e})");
+                return;
+            }
+            r => r.unwrap(),
+        };
         assert!(!s.is_last_iterate() && s.shape().r16, "{board}");
         s.iterate(ITERS / 2).unwrap();
         s.sync_strategy_sums(&mut g).unwrap();
@@ -493,7 +497,7 @@ fn gpu_cubecl_metal_16bit_is_the_native_kernels_bits() {
             s.finish(&mut a).unwrap();
             let mut b = game16(board, 1.0);
             let mut m = crate::gpu_subtree::SubtreeSolver::with_options(&mut b, false, None).unwrap();
-            m.iterate(iters);
+            m.iterate(iters).unwrap();
             m.finish(&mut b);
             let (mut x, mut y) = (vec![], vec![]);
             bits_c(&a.root, &mut x);
@@ -568,4 +572,54 @@ fn gpu_cubecl_cuda_compact_matches_the_cpu_kernel() {
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_cuda_bunching_matches_the_cpu_kernel() {
     bunching_suite::<cubecl::cuda::CudaRuntime>();
+}
+
+/// The f32 rows go to and from the device in chunks (`CHUNK`, 2026-12-22; the retired WGSL kernel's rule): any chunk
+/// size gives the same bits, rows split across chunks included (f32 with sums on a turn, the last iterate on a river).
+fn chunked_bits<R: Runtime<Device: Default>>() {
+    if !gpu_or_skip::<R>() {
+        return;
+    }
+    use crate::kernel::{CfrVariant, KernelOptions};
+    let li = || {
+        let mut g = crate::tree::build_without_sums(|| game("Ks 7d 2c 5h 9s", &[50.0], 2, false));
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+        g
+    };
+    let makes: Vec<(&str, Box<dyn Fn() -> Game>)> = vec![("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))), ("river li", Box::new(li))];
+    for (what, make) in &makes {
+        let mut out: Vec<Vec<u32>> = vec![];
+        // One float per chunk (a device sync each) only on the river: on wgpu the turn's ~10^5 syncs take minutes.
+        let one = (*what == "river li").then_some(4);
+        for chunk in [None, Some(4 * 37), Some(4096 + 4)].into_iter().chain([one].into_iter().filter(Option::is_some)) {
+            let mut g = make();
+            let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, Variant { chunk, ..Default::default() }).unwrap();
+            s.iterate(10).unwrap();
+            // A mid-run readback, then more iterations: the rows read back are what the device holds.
+            s.sync_strategy_sums(&mut g).unwrap();
+            s.iterate(10).unwrap();
+            s.finish(&mut g).unwrap();
+            let mut b = vec![];
+            bits(&g.root, &mut b);
+            assert!(b.iter().any(|&w| w != 0), "{what}: all zero");
+            if let Some(f) = out.first() {
+                assert!(f == &b, "{what}: chunk {chunk:?} changed the bits: {}", bit_diff(f, &b));
+            }
+            out.push(b);
+        }
+        eprintln!("{what}: {} chunk sizes, the same bits", out.len());
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgsl_chunked_copies_keep_every_bit() {
+    chunked_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+}
+
+#[cfg(feature = "gpu-cubecl-metal")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_metal_chunked_copies_keep_every_bit() {
+    chunked_bits::<cubecl::metal::MetalRuntime>();
 }

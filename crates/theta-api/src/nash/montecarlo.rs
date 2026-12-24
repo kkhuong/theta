@@ -248,7 +248,15 @@ pub(super) fn run_monte_carlo(
     // Every new save names how its flops were valued. A check-down hand writes "off", so a later
     // strategy reset is not mistaken for an old leafnet or realization file.
     settings["engine"]["flopvalues"] = match &a.realize {
-        Some(r) => realize::saved_model(r),
+        Some(r) => {
+            let mut model = realize::saved_model(r);
+            // A file says whether its flop values were those of the nodelocked game (only then: files without
+            // nodelocks or with the setting off are written as before).
+            if r.nodelocked_rounds(a) {
+                model["nodelocks_in_rounds"] = json!(true);
+            }
+            model
+        }
         None => json!({"type": "off"}),
     };
     let rng = mc_rng(a)?;
@@ -269,11 +277,36 @@ pub(super) fn run_monte_carlo(
     crate::control::building_done();
     // The realization rounds sample with the run's runouts too.
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
+    // `nodelocks_in_rounds`: the nodelocks go on before the first round, and not again after the rounds.
+    let nodelocked = r.nodelocked_rounds(a);
+    if nodelocked {
+        apply_nodelocks(a, &mut solver)?;
+    }
+    let unchecked = if r.settings.leafnet_icm { unchecked_leafnet(&solver.valuation.model) } else { None };
     let report = realize::prepare(a, r, &mut solver)?;
-    let mut out = finish_monte_carlo(a, solver, settings, None, None)?;
+    let mut out = finish_after_locks(a, solver, settings, None, None, nodelocked)?;
     out.text = format!("{}{}", report["text"].as_str().unwrap_or(""), out.text);
     out.json["realization"] = report;
+    if let Some(w) = unchecked {
+        match out.json["warnings"].as_array_mut() {
+            Some(list) => list.push(w),
+            None => out.json["warnings"] = json!([w]),
+        }
+    }
     Ok(out)
+}
+
+/// The warning of a hand valued by the tournament leaf net where it was never compared with exact flop solves: other
+/// tables and bounties (docs/reference/leafnet.md, "The tournament net").
+fn unchecked_leafnet(model: &EquityModel) -> Option<Value> {
+    let bounties = matches!(model, EquityModel::Icm { bounty: Some(_), .. } | EquityModel::MttIcm { bounty: Some(_), .. } | EquityModel::Fgs { bounty: Some(_), .. });
+    let what = match (matches!(model, EquityModel::MttIcm { .. }), bounties) {
+        (true, true) => "other tables and bounties",
+        (true, false) => "other tables",
+        (false, true) => "bounties",
+        (false, false) => return None,
+    };
+    Some(json!({"code": "leafnet_unchecked", "message": format!("Tournament leaf net: not yet checked against exact solves with {what}.")}))
 }
 
 /// The `nash` operation with `subtree`: HRC's "postflop calculation", as
@@ -686,14 +719,26 @@ pub(super) fn size_output(size: &theta_preflop::mc::TreeSize, own: &theta_preflo
 /// Samples, saves if asked to, and reports.
 pub(super) fn finish_monte_carlo(
     a: &McOptions,
-    mut solver: theta_preflop::mc::McSolver,
+    solver: theta_preflop::mc::McSolver,
     settings: Value,
     earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
 ) -> Result<Output, String> {
+    finish_after_locks(a, solver, settings, earlier_ev, view, false)
+}
+
+/// [`finish_monte_carlo`]; `nodelocks_on`: the nodelocks are already on (put on before the realization rounds).
+fn finish_after_locks(
+    a: &McOptions,
+    mut solver: theta_preflop::mc::McSolver,
+    settings: Value,
+    earlier_ev: Option<Vec<f64>>,
+    view: Option<&SubtreeView>,
+    nodelocks_on: bool,
+) -> Result<Output, String> {
     crate::control::building_done();
     let iterations_before = solver.iterations;
-    let sampled = sample_monte_carlo(a, &mut solver, &settings)?;
+    let sampled = sample_after_locks(a, &mut solver, &settings, nodelocks_on)?;
     report_monte_carlo(a, &solver, &settings, earlier_ev, view, iterations_before, sampled)
 }
 
@@ -720,30 +765,58 @@ impl McOptions {
 /// (`results/mc_cache_2026-12-14.md`); HRC mode always plays one.
 pub(crate) const DEFAULT_RUNOUTS: u32 = 8;
 
-pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
-    use theta_preflop::mc::NodeKind as McNode;
-    solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
-    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| match a.threads {
+/// Deals `deals` hands as the call's sampling does (its threads and seed).
+fn mc_sample(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64) {
+    match a.threads {
         _ if deals == 0 => {}
         1 => solver.run(deals),
         t => solver.run_parallel(deals, theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t), a.seed),
-    };
-    if !a.locks.is_empty() || !a.frequency_locks.is_empty() {
-        sample(&mut *solver, a.lock_after);
-        for lock in &a.frequency_locks {
-            apply_frequency_lock(&mut *solver, lock)?;
-        }
-        for lock in &a.locks {
-            apply_mc_lock(&mut *solver, lock)?;
-        }
-        if a.reset != ResetArg::None {
-            let compat = solver.setup.compat;
-            for node in &mut solver.nodes {
-                if let McNode::Decision(decision) = &mut node.kind {
-                    decision.reset(a.reset == ResetArg::All, compat);
-                }
+    }
+}
+
+/// The call's nodelocks: `lock_after` deals, then the frequency locks and the locks, then `reset`. Nothing without a
+/// nodelock.
+pub(super) fn apply_nodelocks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
+    use theta_preflop::mc::NodeKind as McNode;
+    if a.locks.is_empty() && a.frequency_locks.is_empty() {
+        return Ok(());
+    }
+    mc_sample(a, solver, a.lock_after);
+    for lock in &a.frequency_locks {
+        apply_frequency_lock(solver, lock)?;
+    }
+    for lock in &a.locks {
+        apply_mc_lock(solver, lock)?;
+    }
+    if a.reset != ResetArg::None {
+        let compat = solver.setup.compat;
+        for node in &mut solver.nodes {
+            if let McNode::Decision(decision) = &mut node.kind {
+                decision.reset(a.reset == ResetArg::All, compat);
             }
         }
+    }
+    // The deals before the locks were played in another game: the seats' EVs and the deal count start again here
+    // (as the enumerated engine's count after its locks); the nodes keep their updates. HRC mode keeps HRC's
+    // running sums, and so does a call that deals nothing more over the whole tree (its EVs are then the last ones
+    // there are; a branch run adds none).
+    let deals_more = a.iterations > 0 || a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
+    if a.lock_after > 0 && deals_more && !solver.setup.compat.is_hrc() {
+        solver.count_evs_from_here();
+    }
+    Ok(())
+}
+
+pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
+    sample_after_locks(a, solver, settings, false)
+}
+
+/// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again.
+fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool) -> Result<Sampled, String> {
+    solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
+    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| mc_sample(a, solver, deals);
+    if !nodelocks_on {
+        apply_nodelocks(a, &mut *solver)?;
     }
     let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;

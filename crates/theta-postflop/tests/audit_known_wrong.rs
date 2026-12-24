@@ -36,7 +36,6 @@ fn game(c: TreeConfig, iso: bool) -> Game {
 /// S1: an SPR rule before a rule for one card. The river after check, check has SPR 2, outside the first rule's
 /// range, so the 9h gets the second rule's menu (b150) and the 9c, its suit twin, the plain one.
 #[test]
-#[ignore = "wrong on main (S1), fix not merged"]
 fn an_spr_rule_before_a_card_rule_keeps_the_card_rule() {
     let mut c = cfg("Ks7s2d5s");
     c.runout = RunoutSizes {
@@ -55,7 +54,6 @@ fn an_spr_rule_before_a_card_rule_keeps_the_card_rule() {
 /// S2: a nodelock on a river that separates AhKx from AcKx. The nodelock is below the turn, whose left-out hearts are
 /// read through clubs, so the turn plays as if both suits had been nodelocked.
 #[test]
-#[ignore = "wrong on main (S2), fix not merged"]
 fn a_river_nodelock_that_tells_suits_apart_builds_the_full_tree() {
     let run = |iso: bool| {
         let mut g = game(cfg("Ks7s2d5s"), iso);
@@ -83,7 +81,6 @@ fn a_river_nodelock_that_tells_suits_apart_builds_the_full_tree() {
 /// S13: a file saved from f32 storage opened into a game of another storage (what `storage: "auto"` builds when the
 /// memory limit is lower at the load than at the solve): the strategies shown, or a refusal.
 #[test]
-#[ignore = "wrong on main (S13), not fixed"]
 fn a_file_opened_in_another_storage_shows_the_saved_strategies_or_is_refused() {
     let mut g = game(cfg("Ks7s2d5s"), true);
     for _ in 0..60 {
@@ -121,7 +118,6 @@ fn a_file_opened_in_another_storage_shows_the_saved_strategies_or_is_refused() {
 
 /// S5: trust at 0 is the free game, at 1 the nodelocked one, whatever the storage; or it is refused.
 #[test]
-#[ignore = "panics on main (S5), fix not merged"]
 fn trust_on_the_last_iterate_is_right_or_refused() {
     for compact in [false, true] {
         let build = || game(cfg("Ks7s2d5s"), true);
@@ -149,7 +145,6 @@ fn trust_on_the_last_iterate_is_right_or_refused() {
 
 /// S3: a price on a river action after a card that stands for its suit twin. The full tree prices one card.
 #[test]
-#[ignore = "wrong on main (S3), fix not merged"]
 fn incentives_on_one_runout_price_that_runout_only() {
     let run = |iso: bool, card: &str| {
         let mut g = game(cfg("Ks7s2d5s"), iso);
@@ -201,7 +196,6 @@ fn a_turn_that_pairs_the_flop_keeps_both_suits() {
 
 /// S8: a nodelock set before the first iteration of a low-memory solve is kept or refused, not a panic.
 #[test]
-#[ignore = "panics on main (S8), fix not merged"]
 fn a_nodelock_before_a_low_memory_solve_works_or_is_refused() {
     let mut g = game(cfg("Ks7s2d5s"), true);
     g.set_kernel_options(KernelOptions { variant: CfrVariant::Dcfr, prune: None, last_iterate: true });

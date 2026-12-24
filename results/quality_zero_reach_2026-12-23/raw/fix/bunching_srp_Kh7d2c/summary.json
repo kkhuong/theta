@@ -1,0 +1,31 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "bunching_srp_Kh7d2c": {
+      "name": "bunching_srp_Kh7d2c",
+      "group": "srp100",
+      "op": "postflop_solve",
+      "exploitability": 0.3653145626839011,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 187.0,
+      "solve_s": 1450.151371416,
+      "fingerprint": {
+        "/game_value/oop": 13.176958417433369,
+        "/game_value/ip": 41.82361788436156,
+        "/root/actions/*/frequency#0": 0.5697652056330332,
+        "/root/actions/*/frequency#1": 0.43022987150652625,
+        "/root/actions/*/frequency#2": 4.94174454272693e-6
+      },
+      "peak_rss_bytes": 1427357696.0,
+      "time_spread": null,
+      "solve_s_all": [
+        1450.151371416
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

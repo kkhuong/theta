@@ -17,11 +17,12 @@
 // the call's own words), and ODDS (`odds`: pot odds, equity, the call's EQR, call minus fold, MDF, the folds a
 // bluff needs), computed by my_hands from the solve; the page only draws them.
 
-import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff } from './ui.js';
+import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff, kv } from './ui.js';
 import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
+import { POSITIONS, spotForm, solveSpotFields } from './postflopform.js';
 import { REASONS, COSTS } from './exploit.js';
 
 /** A call explained against the fold: the call's parts in its own words (GTOpen 1.52.0's). */
@@ -30,6 +31,7 @@ const CALL_WORDS = {
   draw: { label: 'Catches up', tip: 'Hands ahead of you now that the call still gains against by the river' },
   pays: { label: 'Loses', tip: 'Hands ahead of you that stay ahead: the call pays them' },
   bloat: { label: 'Loses later', tip: 'Hands you beat now that win by the river' },
+  split: { label: 'Chops', tip: 'The same hand: the call splits the pot with it' },
 };
 
 /** Tooltips of the ODDS rows: the definitions (formulas in docs/reference/my_hands_odds.md). */
@@ -86,7 +88,7 @@ export function myHandsPage() {
     fileName = fl.map((f) => f.name).join(', ');
     nashById = null;
     const kb = fl.reduce((a, f) => a + (f.size || 0), 0) / 1024;
-    fileInfo.textContent = `${fl.length === 1 ? fl[0].name : `${fl.length} files`} · ${fmt.num(kb, 0)} KB`;
+    fileInfo.textContent = `${fl.length === 1 ? fl[0].name : `${fl.length} files`}, ${fmt.num(kb, 0)} KB`;
     fileInfo.title = fileName;
   }
   async function readServerFiles() {
@@ -143,11 +145,13 @@ export function myHandsPage() {
     job = runJob('my_hands', args, (p) => pb.set(p.fraction ?? null, p.status || 'Solving…'));
     try {
       result = await job.promise;
+      // For Practice: this review, in this session and in the theta work folder (practice.js).
+      import('./practice.js').then((m) => m.keepReview(result)).catch(() => {});
       sel = null;
       store.set('myhands.last', fileName);
       draw();
-      if (result.duplicates) fileInfo.textContent = `${fileInfo.textContent ? `${fileInfo.textContent} · ` : ''}${result.duplicates} repeated hand${result.duplicates === 1 ? '' : 's'} skipped`;
-      toast(`${result.hands} hands${result.duplicates ? ` (${result.duplicates} repeats skipped)` : ''} · ${result.graded} decisions graded · ${fmt.num(result.loss_bb, 2)} bb lost`);
+      if (result.duplicates) fileInfo.textContent = `${fileInfo.textContent ? `${fileInfo.textContent}, ` : ''}${result.duplicates} repeated hand${result.duplicates === 1 ? '' : 's'} skipped`;
+      toast(`${result.hands} hands${result.duplicates ? ` (${result.duplicates} repeats skipped)` : ''}, ${result.graded} decisions graded, ${fmt.num(result.loss_bb, 2)} bb lost`);
     } catch (e) { err.textContent = e.message; err.hidden = false; } finally {
       job = null; runBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true;
     }
@@ -157,7 +161,7 @@ export function myHandsPage() {
   const centerBody = h('div', { class: 'center-body' });
   const center = h('section', { class: 'center', 'aria-label': 'Review' }, centerBody);
   const sideBody = h('div', { class: 'pane-body' });
-  const side = h('aside', { class: 'pane pane-r', 'aria-label': 'Replay' }, h('div', { class: 'pane-head' }, h('h2', null, 'Replay'), h('span', { class: 'small faint' }, '← → step · N next mistake')), sideBody);
+  const side = h('aside', { class: 'pane pane-r', 'aria-label': 'Replay' }, h('div', { class: 'pane-head' }, h('h2', null, 'Replay'), h('span', { class: 'small faint' }, '← → step, N next mistake')), sideBody);
   const el = h('div', { class: 'study' }, left, center, side);
 
   function draw() {
@@ -173,8 +177,9 @@ export function myHandsPage() {
       h('dl', { class: 'kv' },
         h('dt', null, 'Hands'), h('dd', null, String(result.hands)),
         h('dt', null, 'Decisions graded'), h('dd', null, `${result.graded} (${result.postflop_solved} postflop spots solved)`),
-        h('dt', null, 'Lost to mistakes'), h('dd', null, `${fmt.num(result.loss_bb, 2)} bb · ${fmt.num(result.loss_per_100, 2)} bb / 100 hands`)),
-      segmented([['mistakes', 'Mistakes'], ['leaks', 'Leaks'], ['stats', 'You vs the solve'], ['trend', 'Trend']], tab, (v) => { tab = v; store.set('myhands.tab', v); draw(); }, { label: 'View', small: true }));
+        h('dt', null, 'Lost to mistakes'), h('dd', null, `${fmt.num(result.loss_bb, 2)} bb (${fmt.num(result.loss_per_100, 2)} bb / 100 hands)`)),
+      segmented([['mistakes', 'Mistakes'], ['leaks', 'Leaks'], ['stats', 'You vs the solve'], ['trend', 'Trend']], tab, (v) => { tab = v; store.set('myhands.tab', v); draw(); }, { label: 'View', small: true }),
+      button('Practice', () => { location.hash = '#/practice'; }, { kind: 'sm', title: 'Play these decisions again, your leaks first (X)' }));
     let body;
     if (tab === 'leaks') body = leaks();
     else if (tab === 'stats') body = stats();
@@ -298,10 +303,10 @@ export function myHandsPage() {
         h('span', { class: 'small muted' }, ['pre', 'flop', 'turn', 'river'][a.street] || ''), ' ', h('b', null, a.player === r.hero ? 'You' : p?.name || '?'), a.text ? ` ${a.text}` : ` ${a.action}${a.amount != null ? ` ${fmt.num(a.amount / r.big_blind, 1)} bb` : ''}${a.all_in ? ' (all-in)' : ''}`);
     }));
     const grades = mine.map((d) => h('div', { class: `mh-grade${(d.loss_bb || 0) > 0 ? ' bad' : ''}` },
-      h('div', null, h('b', null, `${d.street}: ${d.spot}`), d.line ? h('span', { class: 'small faint' }, ` · ${d.line}`) : null),
+      h('div', null, h('b', null, `${d.street}: ${d.spot}`), d.line ? h('span', { class: 'small faint' }, ` ${d.line}`) : null),
       h('div', { class: 'small', title: d.action_chips ? `In chips: played ${d.action_chips}, theta ${d.best_chips}` : null }, 'Played ', played(d.played || d.action), `; theta ${d.best}${d.frequency != null ? ` (it plays yours ${fmt.pct(d.frequency)})` : ''}; ${d.verdict}${(d.loss_bb || 0) > 0 ? `, ${fmt.num(d.loss_bb, 2)} bb` : ''}`),
       d.mapped || d.tree_note ? h('div', { class: 'small muted' }, [d.mapped, d.tree_note].filter(Boolean).join('; ')) : null,
-      d.mix ? h('div', { class: 'small muted' }, d.mix.map((m) => `${m.label} ${fmt.pct(m.frequency)} (EV ${fmt.num(m.ev_bb ?? m.ev / r.big_blind, 2)})`).join(' · ')) : d.range ? h('div', { class: 'small muted mono' }, `Nash range: ${d.range}`) : null,
+      d.mix ? h('div', { class: 'small muted' }, d.mix.map((m) => `${m.label} ${fmt.pct(m.frequency)} (EV ${fmt.num(m.ev_bb ?? m.ev / r.big_blind, 2)})`).join(', ')) : d.range ? h('div', { class: 'small muted mono' }, `Nash range: ${d.range}`) : null,
       d.odds ? oddsBlock(d.odds) : null,
       d.whys?.length ? d.whys.map((w) => whyBlock(d, w)) : d.why ? whyBlock(d, d.why) : null,
       d.open ? button('Open in Postflop', () => openPostflop(d, r), { kind: 'sm', title: 'Put this spot on the Postflop page: board, pot, stack, the assumed ranges, and bet sizing with the hand\'s own sizes and common ones (as many as fit in memory)' }) : null,
@@ -310,7 +315,7 @@ export function myHandsPage() {
     clear(sideBody,
       h('div', { class: 'sec' },
         h('div', { class: 'sec-t' }, `Hand ${r.hand}`, h('span', { class: 'faint' }, r.date || '')),
-        h('p', null, h('b', null, r.position), ' · ', r.cards ? cardsText(r.cards) : '', shown ? [' · board ', cardsText(shown)] : null),
+        h('p', null, kv(h('b', null, r.position), r.cards ? cardsText(r.cards) : '', shown ? ['Board', cardsText(shown)] : null)),
         h('div', { class: 'row' }, button('←', () => { step--; drawReplay(); }, { kind: 'sm', title: 'Step back (←)' }), button('→', () => { step++; drawReplay(); }, { kind: 'sm', title: 'Step on (→)' }), button('Next mistake', () => nextMistake(), { kind: 'sm', title: 'N' }), h('span', { class: 'small muted' }, stepLabel)),
         seats,
         atEnd ? endBlock(r) : null,
@@ -337,13 +342,13 @@ export function myHandsPage() {
         won && won[i] > 0 ? h('span', { class: 'num' }, ` +${bbs(r, won[i])}`) : null);
     }) : [];
     return h('div', { class: 'mh-end' },
-      h('div', { class: 'mh-end-h' }, h('b', null, showdown ? 'Showdown' : 'End of the hand'), ' · ', title),
+      h('div', { class: 'mh-end-h' }, h('b', null, showdown ? 'Showdown' : 'End of the hand'), ', ', title),
       rows,
-      net != null && (Math.abs(net) > 1e-9 || putIn > 0) ? h('div', { class: `mh-net ${net > 0 ? 'up' : net < 0 ? 'down' : ''}` }, `Your result · ${net > 0 ? '+' : net < 0 ? '−' : ''}${bbs(r, Math.abs(net))}`) : null,
+      net != null && (Math.abs(net) > 1e-9 || putIn > 0) ? h('div', { class: `mh-net ${net > 0 ? 'up' : net < 0 ? 'down' : ''}` }, `Your result ${net > 0 ? '+' : net < 0 ? '−' : ''}${bbs(r, Math.abs(net))}`) : null,
       h('div', { class: 'small muted' }, `Pot ${bbs(r, e.pot)}`,
-        e.rake != null ? ` · rake ${bbs(r, e.rake)}` : '',
-        e.unexplained != null ? ` · ${bbs(r, Math.abs(e.unexplained))} of the pot ${e.unexplained > 0 ? 'is not paid out' : 'more is paid out'} in the file (too much to be rake)` : '',
-        !e.from_text && won ? ' · from the actions (the file does not say who took the pot)' : ''));
+        e.rake != null ? `, rake ${bbs(r, e.rake)}` : '',
+        e.unexplained != null ? `, ${bbs(r, Math.abs(e.unexplained))} of the pot ${e.unexplained > 0 ? 'is not paid out' : 'more is paid out'} in the file (too much to be rake)` : '',
+        !e.from_text && won ? ', from the actions (the file does not say who took the pot)' : ''));
   }
 
   /** WHY at a postflop decision: what the louder action gains over the quieter one for your hand, in bb. `w`: one
@@ -367,7 +372,7 @@ export function myHandsPage() {
       : [w.best ? h('span', { class: 'mh-tag', title: 'The solve\'s best action with your hand' }, 'Best') : null, w.target, mark('target'), ' over ', w.base, mark('base')];
     return h('details', { class: 'mh-why', open: true },
       h('summary', { title: w.edge_bb != null ? `Your EV minus ${w.other}'s: ${fmt.signed(w.edge_bb, 2)} bb` : null }, h('b', null, 'Why '), ...head, ': ',
-        h('span', { class: 'num' }, `${fmt.signed(w.gain_bb, 2)} bb`), kind ? ` · ${kind}` : '', w.frequency != null && !w.closes ? ` · ${fmt.pct(w.frequency)}` : ''),
+        h('span', { class: 'num' }, `${fmt.signed(w.gain_bb, 2)} bb`), kind ? `, ${kind}` : '', w.frequency != null && !w.closes ? `, ${fmt.pct(w.frequency)}` : ''),
       h('div', { class: 'mh-why-rows small' }, REASONS.map((x) => row(x, 1)), COSTS.map((x) => row(x, -1))),
       w.solved === false || (w.notes || []).length ? h('div', { class: 'small faint' }, (w.notes || []).join('; ') || 'Hardly played line: rough split') : null);
   }
@@ -396,20 +401,20 @@ export function myHandsPage() {
     if (o.mdf) {
       const m = o.mdf;
       rows.push(h('div', { class: 'mh-odds-sep' }));
-      rows.push(row('MDF', ODDS_TIPS.mdf, fmt.pct(m.mdf), m.defends, m.mdf, `${n(m.before)} ÷ (${n(m.before)} + ${n(m.bet)}) · continues ${fmt.pct(m.defends)}`, m.defends >= m.mdf));
+      rows.push(row('MDF', ODDS_TIPS.mdf, fmt.pct(m.mdf), m.defends, m.mdf, `${n(m.before)} ÷ (${n(m.before)} + ${n(m.bet)}), continues ${fmt.pct(m.defends)}`, m.defends >= m.mdf));
       sum.push(`MDF ${fmt.pct(m.mdf)}`);
     }
     if (o.bluffs?.length) {
       rows.push(h('div', { class: 'mh-odds-sep' }));
       for (const b of o.bluffs) {
         rows.push(row('Bluff needs', ODDS_TIPS.bluff, fmt.pct(b.needs), b.folds, b.needs,
-          `${b.action}${b.mine ? ' (yours)' : ''}: ${n(b.risk)} ÷ (${n(b.risk)} + ${n(b.pot)})${b.folds != null ? ` · folds ${fmt.pct(b.folds)}` : ''}${b.semi ? ' · semi-bluff' : ''}`,
+          `${b.action}${b.mine ? ' (yours)' : ''}: ${n(b.risk)} ÷ (${n(b.risk)} + ${n(b.pot)})${b.folds != null ? `, folds ${fmt.pct(b.folds)}` : ''}${b.semi ? ', semi-bluff' : ''}`,
           b.folds != null ? b.folds >= b.needs : null));
       }
       sum.push(`bluff needs ${o.bluffs.map((b) => fmt.pct(b.needs)).join(', ')}`);
     }
     if (!rows.length) return null;
-    return h('details', { class: 'mh-why', open: true }, h('summary', null, h('b', null, 'Odds '), sum.join(' · ')), h('div', { class: 'mh-odds small' }, rows));
+    return h('details', { class: 'mh-why', open: true }, h('summary', null, h('b', null, 'Odds '), sum.join(', ')), h('div', { class: 'mh-odds small' }, rows));
   }
 
   function nextMistake() {
@@ -460,7 +465,6 @@ export function myHandsPage() {
   async function openPostflop(d, r) {
     const s = d.open.spot;
     const bb = r.big_blind || 1;
-    const base = store.get('postflop.form', {});
     const own = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(s.bets?.[st]?.bet ?? ''), String(s.bets?.[st]?.raise ?? '')]]));
     let bets = own;
     let note = 'the review\'s own sizes (no room for more)';
@@ -478,8 +482,9 @@ export function myHandsPage() {
         }
       }
     } catch { /* no estimate: the review's own sizes */ }
-    const form = { ...base, board: s.board, pot: Math.round((s.pot / bb) * 100) / 100, stack: Math.round((s.stack / bb) * 100) / 100, oop: s.oop_range, ip: s.ip_range, bets, cap: Math.max(2, s.cap || 2), preset: null };
-    store.set('postflop.form', form);
+    const pos = (i) => (i != null && POSITIONS.includes(r.positions?.[i]) ? r.positions[i] : null);
+    const { fields } = solveSpotFields(s, bb);
+    store.set('postflop.form', spotForm(store.get('postflop.form', {}), { ...fields, bets, cap: Math.max(2, s.cap || 2), oopPos: pos(d.open.oop), ipPos: pos(d.open.ip) }));
     handoff.postflop = null;
     toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed; bet sizing: ${note}). Solve it to study it.`);
     location.hash = '#/postflop';
@@ -493,7 +498,7 @@ export function myHandsPage() {
         nashById = new Map((got.hands || []).map((x) => [String(x.id), x]));
       }
       const x = nashById.get(String(r.hand));
-      if (!x?.nash) { toast('This hand has no stacks and blinds to set up.', 'error'); return; }
+      if (!x?.nash) { toast(x?.not_solvable ? `This hand cannot be solved: ${x.not_solvable}.` : 'This hand has no stacks and blinds to set up.', 'error'); return; }
       const payouts = String(pref.payouts).split(/[,\s]+/).filter(Boolean).map(Number).filter((v) => v >= 0);
       handoff.spot = spotHandoff(x, payouts.length > 1 ? { payouts } : {});
       toast(`Hand ${r.hand}: its stacks and blinds are in the Preflop spot form`);

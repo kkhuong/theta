@@ -107,7 +107,7 @@ export function orderActions(list) {
 }
 
 /**
- * A postflop action as theta writes it: bets bNN (amount), raises rNN (raise-to amount; NN = the raise as % of the pot
+ * A postflop action as theta writes it: bets bNN (amount), raises rNN (raise to, the street total `street_to`; NN = the raise as % of the pot
  * after calling, Pio's convention, which postflop_node's pct_pot already is), all-in with the chips behind.
  */
 export function postflopLabel(a, behind = null) {
@@ -116,7 +116,7 @@ export function postflopLabel(a, behind = null) {
   if (a.action === 'call') return `Call ${bb(a.amount)}`;
   if (a.allin) return `All-in ${bb(behind ?? a.to ?? a.amount)}`;
   if (a.action === 'bet') return `b${Math.round(a.pct_pot)} (${bb(a.amount)})`;
-  if (a.action === 'raise') return `r${Math.round(a.pct_pot)} (${bb(a.to ?? a.amount)})`;
+  if (a.action === 'raise') return `r${Math.round(a.pct_pot)} (${bb(a.street_to ?? a.to ?? a.amount)})`;
   return a.label || a.action;
 }
 /** The short form of the same label (the grid's legend chips, the combo table's columns): b20, r33, All-in. */
@@ -144,12 +144,12 @@ export const boardCards = (board) => (String(board || '').match(/[2-9TJQKA][shdc
 const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Math.round(x * 10 ** d) / 10 ** d));
 
 /** Default mode's accuracy target (% of the pot) when the form leaves it blank, as the server's (theta-study
- * mode::default_accuracy_pct): 0.05 on a flop (Kevin 2026-12-20, results/flop_target_2026-12-20), 0.5 on a turn or
+ * mode::default_accuracy_pct): 0.05 on a flop (the owner 2026-12-20, results/flop_target_2026-12-20), 0.5 on a turn or
  * river. */
 export const FLOP_ACCURACY_PCT = 0.05;
 export const HOME_ACCURACY_PCT = 0.5;
 /** Default mode's iteration cap when the form leaves it blank, as the server's (theta-study
- * mode::default_max_iterations): 2000 on a flop, 1200 on a turn or river (Kevin 2026-12-20). */
+ * mode::default_max_iterations): 2000 on a flop, 1200 on a turn or river (the owner 2026-12-20). */
 export const FLOP_MAX_ITERATIONS = 2000;
 export const HOME_MAX_ITERATIONS = 1200;
 export function defaultMaxIterations(board) {
@@ -176,8 +176,8 @@ export function stopLabel(r) {
   const st = run.settle || null;
   const reached = r?.exploitability_pct ?? r?.accuracy?.exploitability_pct ?? null;
   const target = run.target_exploitability_pct ?? r?.accuracy?.target_pct ?? null;
-  const moved = st?.movement_pp != null ? `Moved ${num(st.movement_pp, 1)} pts · Band ${num(st.band_pp, 1)} pts` : null;
-  const parts = (xs) => xs.filter(Boolean).join(' · ');
+  const moved = st?.movement_pp != null ? `Moved ${num(st.movement_pp, 1)} pts\nBand ${num(st.band_pp, 1)} pts` : null;
+  const parts = (xs) => xs.filter(Boolean).join('\n');
   if (by === 'settled') {
     return { label: 'Settled', kind: 'settled',
       tip: parts([moved, `${num(reached, 2)}% of the pot`, st?.floor_pct != null ? `Floor ${num(st.floor_pct)}%` : null, target != null ? `Target ${num(target)}%` : null, `${num(run.iterations, 0)} it`]) };
@@ -189,6 +189,21 @@ export function stopLabel(r) {
       tip: parts([`${num(reached, 2)}% of the pot`, target != null ? `Target ${num(target)}%` : null, st?.early ? moved : null, `${num(run.iterations, 0)} it`]) };
   }
   return null;
+}
+
+/**
+ * Chips each player had put in since the root when the current street started: a Pio path's bets (b4.125) are totals
+ * since the root, and a street ends with both at the last one.
+ */
+export function streetStart(path) {
+  const steps = String(path || '').split(':');
+  let last = 0;
+  let start = 0;
+  for (const s of steps) {
+    if (isCard(s)) start = last;
+    else if (/^b[\d.]+$/.test(s)) last = Number(s.slice(1));
+  }
+  return start;
 }
 
 /**
@@ -208,10 +223,12 @@ export function postflopNode(raw, ctx) {
   const actorKey = raw.player === 'OOP' ? 'oop' : 'ip';
   const otherKey = actorKey === 'oop' ? 'ip' : 'oop';
   const inv = raw.invested || { oop: 0, ip: 0 };
-  const potStart = raw.pot - (inv.oop || 0) - (inv.ip || 0);
-  const putIn = (potStart - (ctx.pot0 ?? potStart)) / 2;
-  const behind = { oop: ctx.stack - putIn - (inv.oop || 0), ip: ctx.stack - putIn - (inv.ip || 0) };
-  const eff = ctx.stack - putIn; // the effective stack when the street started
+  // `invested` counts from the solve's root, so what each put in before this street comes off the path.
+  const before = streetStart(raw.path);
+  const potRoot = raw.pot - (inv.oop || 0) - (inv.ip || 0);
+  const potStart = potRoot + 2 * before;
+  const behind = { oop: ctx.stack - (inv.oop || 0), ip: ctx.stack - (inv.ip || 0) };
+  const eff = ctx.stack - before; // the effective stack when the street started
   Object.assign(out, {
     actorKey, otherKey, actor: pos[actorKey], other: pos[otherKey],
     pot: raw.pot, potStart, toCall: raw.to_call || 0, locked: !!raw.locked,
@@ -279,7 +296,7 @@ export function stripCards(line, { cur = line.length - 1, pos = { oop: 'OOP', ip
 }
 
 /**
- * The seats that folded one after another before the action, as one card (Kevin 2026-12-20: an 8-max line fits at
+ * The seats that folded one after another before the action, as one card (the owner 2026-12-20: an 8-max line fits at
  * 1280 px): two or more past seat cards in a row whose action taken is a fold become { kind: 'folds', status: 'past',
  * from, to (positions), count, freq (how often they all fold: the product), index (the first), cards (the seats) }.
  * `open` (a set of first indexes) keeps those runs as their seats.

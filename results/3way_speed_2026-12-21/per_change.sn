@@ -1,0 +1,28 @@
+# Per-change medians and paired ratios: snake per_change.sn (reads kernel/ and ab/turn_wall.tsv beside it).
+# Each ratio pairs two builds of the same round; the kernel table's speed-up is already against the reference kernel.
+import collections, os, re, statistics as S
+here = os.path.dirname(os.path.abspath(__file__)); med = S.median
+STEPS = [("base","new","A+B"),("new","new2","C+D"),("new2","new3","E"),("new3","new4","F+G"),("new4","new5","H"),("base","new5","all")]
+def solves(path):
+    d = collections.defaultdict(dict)
+    for l in open(os.path.join(here, path)):
+        r, b, s, load, w, c = l.split(); d[s, b][int(r)] = (float(w), float(c))
+    return d
+def pairs(x, y, i): return [y[r][i] / x[r][i] for r in sorted(x) if r in y]
+def show(v): return f"{med(v):.3f} (" + " ".join(f"{a:.2f}" for a in v) + ")"
+d = solves("kernel/solves_per_change.tsv")
+print("| spot | step | changes | CPU ratio, median (pairs) | wall ratio, median (pairs) |\n|---|---|---|---|---|")
+for s in ("flop_srp3_small", "turn_srp3"):
+    for a, b, n in STEPS: print(f"| {s} | {a} -> {b} | {n} | {show(pairs(d[s,a], d[s,b], 1))} | {show(pairs(d[s,a], d[s,b], 0))} |")
+t = solves("ab/turn_wall.tsv"); x, y = t["turn_srp3", "base"], t["turn_srp3", "new5"]
+print("\nturn_srp3 wall session: CPU", show(pairs(x, y, 1)), "wall", show(pairs(x, y, 0)))
+print("cores used main / new:", " ".join(f"{x[r][1]/x[r][0]:.1f}/{y[r][1]/y[r][0]:.1f}" for r in sorted(x)))
+k = collections.defaultdict(dict)
+for l in open(os.path.join(here, "kernel/leaf3_per_change.txt")):
+    m = re.match(r"== (\S+) round (\d+)", l)
+    if m: b, r = m[1], int(m[2]); continue
+    c = [v.strip() for v in l.split("|")]; k[c[1], b][r] = float(c[5].rstrip("x"))
+print("\n| terminal kind | step | changes | kernel speed-up, median (pairs) |\n|---|---|---|---|")
+for kind in dict.fromkeys(q[0] for q in k):
+    for a, b, n in STEPS[:4]:
+        print(f"| {kind} | {a} -> {b} | {n} | {show([k[kind,b][r]/k[kind,a][r] for r in sorted(k[kind,a])])} |")

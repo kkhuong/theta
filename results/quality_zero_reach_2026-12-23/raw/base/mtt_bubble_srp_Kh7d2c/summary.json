@@ -1,0 +1,31 @@
+{
+  "platform": "macos-aarch64",
+  "timing": "noisy",
+  "repeats": 1,
+  "spots": {
+    "mtt_bubble_srp_Kh7d2c": {
+      "name": "mtt_bubble_srp_Kh7d2c",
+      "group": "icm",
+      "op": "postflop_solve",
+      "exploitability": 0.4726329588598204,
+      "exploitability_unit": "% of the pot",
+      "target": 0.5,
+      "iterations": 150.0,
+      "solve_s": 221.235599875,
+      "fingerprint": {
+        "/game_value/oop": 5.256561454758593,
+        "/game_value/ip": 5.4769346804641765,
+        "/root/actions/*/frequency#0": 0.46623342180180755,
+        "/root/actions/*/frequency#1": 0.5337631238779516,
+        "/root/actions/*/frequency#2": 3.453544861421711e-6
+      },
+      "peak_rss_bytes": 1644511232.0,
+      "time_spread": null,
+      "solve_s_all": [
+        221.235599875
+      ],
+      "timing": "noisy",
+      "platform": "macos-aarch64"
+    }
+  }
+}

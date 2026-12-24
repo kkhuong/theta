@@ -1,0 +1,80 @@
+"""A/B quality-suite run: the zero-reach fix (bf07f2b) against its own base (dd592fa), same spots.json.
+
+  snake run_ab.sn run OUT_DIR WORKERS fix=BIN base=BIN [--only a,b]   one `quality_suite run --only SPOT` per job
+  snake run_ab.sn merge OUT_DIR                                        OUT_DIR/<label>/summary.json from the spot dirs
+
+Jobs go cheap spots first, each spot's fix and base runs side by side, so pairs finish together; every solve runs
+under `nice -n 5` with the suite's own fixed settings (4 threads, no cache, no tuning). Timings are noisy (several
+jobs at once): judge iterations and exploitability.
+"""
+import json, os, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
+
+SUITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../crates/theta-api/examples/quality_suite/spots.json")
+# Cheap groups first; the 3-way flop spots are skipped (the 3-way solver is not part of the fix).
+ORDER = ["river", "turn", "preflop", "nodelock", "3bp", "icm", "srp40", "srp100"]
+SKIP = {"3way_flop_Kh7d2c", "3way_flop_Th9h8c", "3way_turn_Kh7d2c5s", "3way_river_Kh7d2c5s9h"}
+# Within srp100, the bunching spot is the slowest (1185 s in the baseline): last.
+LAST = ["bunching_srp_Kh7d2c"]
+# The b200 stall spot (the fix's reproduction) first.
+FIRST = ["3bp_co_btn_Ts8c4d_b80_b200"]
+
+
+def spots(only):
+    sp = [s for s in json.load(open(SUITE))["spots"] if s["group"] in ORDER and s["name"] not in SKIP]
+    if only:
+        sp = [s for s in sp if s["name"] in only]
+    return sorted(sp, key=lambda s: (s["name"] not in FIRST, s["name"] in LAST, ORDER.index(s["group"])))
+
+
+def run(out, workers, bins, only):
+    jobs = [(s["name"], label, b) for s in spots(only) for label, b in bins]
+    log = open(os.path.join(out, "jobs.log"), "a")
+
+    def go(job):
+        name, label, b = job
+        d = os.path.join(out, label, name)
+        if os.path.exists(os.path.join(d, "summary.json")):
+            return
+        os.makedirs(d, exist_ok=True)
+        t0 = time.time()
+        p = subprocess.run(["nice", "-n", "5", b, "run", d, "--only", name], capture_output=True, text=True)
+        open(os.path.join(d, "stderr.txt"), "w").write(p.stderr)
+        line = f"{time.strftime('%H:%M:%S')} {label:4} {name:30} exit {p.returncode} wall {time.time() - t0:7.1f}s {p.stderr.strip().splitlines()[-1] if p.stderr.strip() else ''}"
+        print(line, flush=True)
+        log.write(line + "\n")
+        log.flush()
+
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(go, jobs))
+
+
+def merge(out):
+    for label in sorted(os.listdir(out)):
+        d = os.path.join(out, label)
+        if not os.path.isdir(d):
+            continue
+        doc = {"platform": None, "timing": "noisy", "repeats": 1, "spots": {}}
+        for name in sorted(os.listdir(d)):
+            f = os.path.join(d, name, "summary.json")
+            if os.path.exists(f):
+                s = json.load(open(f))
+                doc["platform"] = s["platform"]
+                doc["spots"].update(s["spots"])
+        if doc["spots"]:
+            json.dump(doc, open(os.path.join(d, "summary.json"), "w"), indent=2)
+            print(label, len(doc["spots"]), "spots")
+
+
+if __name__ == "__main__":
+    cmd, out = sys.argv[1], sys.argv[2]
+    if cmd == "run":
+        workers = int(sys.argv[3])
+        bins = [tuple(a.split("=", 1)) for a in sys.argv[4:] if "=" in a and not a.startswith("--")]
+        only = None
+        if "--only" in sys.argv:
+            only = set(sys.argv[sys.argv.index("--only") + 1].split(","))
+        os.makedirs(out, exist_ok=True)
+        run(out, workers, bins, only)
+    elif cmd == "merge":
+        merge(out)

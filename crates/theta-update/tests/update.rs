@@ -5,6 +5,7 @@
 mod common;
 
 use common::*;
+use theta_update::code::public_key_of;
 use theta_update::{parse_version, seal, Fetched, Release, State, Updater};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -55,7 +56,7 @@ impl World {
     }
 
     fn updater(&self) -> Updater {
-        self.updater_at(&self.install, KEY)
+        self.updater_at(&self.install, &public_key_of(KEY).unwrap())
     }
 
     fn updater_at(&self, root: &std::path::Path, key: &str) -> Updater {
@@ -217,11 +218,11 @@ fn ignores_a_version_file_that_wasnt_made_with_its_key() {
     let world = World::new("key");
     *world.online.lock().unwrap() = Some(sealed(99, ""));
     let other = world.updater_at(&world.install, &"33".repeat(32));
-    assert!(other.check().unwrap_err().contains("isn't readable"));
-    assert!(other.apply(&mut |_| {}).unwrap_err().message.contains("isn't readable"));
+    assert!(other.check().unwrap_err().contains("isn't signed with this copy's release key"));
+    assert!(other.apply(&mut |_| {}).unwrap_err().message.contains("isn't signed with this copy's release key"));
     // Nor one that is no sealed line at all (an error page, say).
     *world.online.lock().unwrap() = Some("<html>Not here</html>".into());
-    assert!(world.updater().check().unwrap_err().contains("isn't readable"));
+    assert!(world.updater().check().unwrap_err().contains("isn't signed with this copy's release key"));
 }
 
 #[test]
@@ -231,7 +232,7 @@ fn tells_a_copy_not_installed_with_git_clone() {
     let plain = world._temp.path("plain");
     std::fs::create_dir_all(&plain).unwrap();
     write(&plain.join("version.txt"), "1\n");
-    let status = world.updater_at(&plain, KEY).check().unwrap();
+    let status = world.updater_at(&plain, &public_key_of(KEY).unwrap()).check().unwrap();
     assert_eq!((status.state, status.behind), (State::Unsupported, 5));
     assert!(status.why.as_deref().unwrap().contains("wasn't installed with git clone"));
 
@@ -239,12 +240,12 @@ fn tells_a_copy_not_installed_with_git_clone() {
     let inside = world.install.join("copy");
     std::fs::create_dir_all(&inside).unwrap();
     write(&inside.join("version.txt"), "1\n");
-    assert_eq!(world.updater_at(&inside, KEY).check().unwrap().state, State::Unsupported);
+    assert_eq!(world.updater_at(&inside, &public_key_of(KEY).unwrap()).check().unwrap().state, State::Unsupported);
 
     // A copy without a version is behind whatever is online.
     let empty = world._temp.path("empty");
     std::fs::create_dir_all(&empty).unwrap();
-    let status = world.updater_at(&empty, KEY).check().unwrap();
+    let status = world.updater_at(&empty, &public_key_of(KEY).unwrap()).check().unwrap();
     assert_eq!((status.state, status.current, status.behind), (State::Unsupported, None, 1));
 }
 

@@ -1,0 +1,21 @@
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+device: CubeCL cuda: NVIDIA GeForce RTX 3090
+gpu: set-up 14.91 s, 4244 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.7839 s per iteration (5 iterations, double-float true)
+gpu profile (1 iteration): rm 0.0038 s, down 0.0069 s, term 1.0051 s, up 0.0172 s; total 1.0329 s in 255 launches
+gpu: exploitability check 3.488 s (largest gain 4.4165 chips)
+cpu (6 threads): 1.8038 s per iteration; gpu 2.30x
+cpu (1 thread): 9.2878 s per iteration; gpu 11.85x
+---
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+device: CubeCL cuda: NVIDIA GeForce RTX 3090
+gpu: set-up 14.78 s, 4244 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.7816 s per iteration (5 iterations, double-float true)
+gpu: exploitability check 3.455 s (largest gain 5.8643 chips)
+---
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+device: CubeCL cuda: NVIDIA GeForce RTX 3090
+gpu: set-up 14.85 s, 4244 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.7828 s per iteration (5 iterations, double-float true)
+gpu: exploitability check 3.423 s (largest gain 5.8643 chips)
+---

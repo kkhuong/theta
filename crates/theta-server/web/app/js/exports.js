@@ -142,7 +142,7 @@ export async function exportRange(ctx) {
   sync();
   return workDialog({
     title: 'Export range', width: 820,
-    body: [h('p', { class: 'small muted' }, `${d.seats[d.node.player] || ''} to act at ${lineText(ctx)} · ${STREET_NAMES[d.street]}`),
+    body: [h('p', { class: 'small muted' }, `${d.seats[d.node.player] || ''} to act at ${lineText(ctx)}, ${STREET_NAMES[d.street]}`),
       h('div', { class: 'grid2' }, field('Format', format), field('Action', action)), field('Range name (the page\'s heading)', title),
       field('Display unit of the EVs', display, chipEv(ctx) ? 'Chip EV is always in big blinds.' : null), fBoard, fDetail, out],
     buttons: [['Close', null], ['Export', async () => {

@@ -140,12 +140,21 @@ pub struct Kept {
     /// The Sims Library's reference folders the user chose in a folder panel (read-only packs).
     #[serde(default)]
     pub reference_dirs: Vec<String>,
+    /// Fields this version does not know (a newer version wrote them): kept and written back, not dropped.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Kept {
-    /// Read from `file`; nothing kept when it is missing or damaged.
+    /// Read from `file`; nothing kept when it is missing or damaged. A damaged file is moved aside to
+    /// `desktop.json.damaged` first: the next save used to replace it, and the Sims folder and recent files in it
+    /// were gone for good.
     pub fn load(file: &Path) -> Kept {
-        std::fs::read(file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+        let Ok(bytes) = std::fs::read(file) else { return Kept::default() };
+        serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            let _ = std::fs::rename(file, file.with_extension("json.damaged"));
+            Kept::default()
+        })
     }
 
     /// Written to `file` (whole, then renamed, so a crash never leaves half of it).
@@ -153,7 +162,8 @@ impl Kept {
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
-        let part = file.with_extension("json.part");
+        // A name of its own: two windows of the app saving at once shared `desktop.json.part`.
+        let part = file.with_extension(format!("json.{}.part", std::process::id()));
         let text = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
         std::fs::write(&part, text).and_then(|_| std::fs::rename(&part, file)).map_err(|e| format!("{}: {e}", file.display()))
     }
@@ -287,6 +297,24 @@ mod tests {
         assert!(kept.recent.iter().all(|e| e.path != again.path));
         std::fs::write(&file, b"{ damaged").unwrap();
         assert_eq!(Kept::load(&file), Kept::default());
+    }
+
+    /// A damaged desktop.json was read as nothing kept and then replaced by the next save; fields of a newer version
+    /// were dropped by the next save of an older one.
+    #[test]
+    fn what_was_kept_is_not_lost() {
+        let dir = scratch("kept-safe");
+        let file = dir.join("desktop.json");
+        std::fs::write(&file, b"{\"sims_dir\": \"/a\", \"recent\": [").unwrap();
+        assert_eq!(Kept::load(&file), Kept::default());
+        assert_eq!(std::fs::read(dir.join("desktop.json.damaged")).unwrap(), b"{\"sims_dir\": \"/a\", \"recent\": [");
+        std::fs::write(&file, br#"{"sims_dir": "/a", "theme_of_a_newer_version": {"x": 1}}"#).unwrap();
+        let kept = Kept::load(&file);
+        assert_eq!(kept.sims_dir.as_deref(), Some("/a"));
+        kept.save(&file).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved["theme_of_a_newer_version"]["x"], 1);
+        assert_eq!(std::fs::read_dir(&*dir).unwrap().count(), 2, "only desktop.json and the damaged copy");
     }
 
     #[test]

@@ -53,7 +53,7 @@ function sampler({ startLabel, again, operation, args, onResult, pausable = fals
     const t0 = Date.now();
     job = runJob(operation, request, (p) => {
       if (closed) return;
-      pb.set(p.fraction ?? (p.paused ? 1 : null), `${p.paused ? 'Paused · ' : ''}${p.status || ''}${p.deals_per_second && !p.paused ? ` · ${fmt.num(p.deals_per_second / 1000, 0)}k/s` : ''}`);
+      pb.set(p.fraction ?? (p.paused ? 1 : null), `${p.paused ? 'Paused, ' : ''}${p.status || ''}${p.deals_per_second && !p.paused ? `, ${fmt.num(p.deals_per_second / 1000, 0)}k/s` : ''}`);
       if (pausable && Date.now() - pinged > 20000) { pinged = Date.now(); call('line_stats_control', { session, action: 'ping' }).catch(() => {}); }
       if (p.partial) onResult(p.partial, true);
     });

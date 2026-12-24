@@ -1,0 +1,8 @@
+store_strat	default	1.529 ns per entry
+store_strat	exact	3.444 ns per entry
+store_strat	default	2.291 ns per entry
+store_strat	exact	3.314 ns per entry
+store_strat	default	1.481 ns per entry
+store_strat	exact	2.797 ns per entry
+store_strat	default	2.381 ns per entry
+store_strat	exact	3.275 ns per entry

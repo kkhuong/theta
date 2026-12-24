@@ -1,0 +1,8 @@
+05:12:47 chip:Ks7d2c4h before { 46.95 57.81 67.50 }
+05:13:48 chip:Ks7d2c4h after { 37.44 53.33 65.17 }
+05:13:48 chip:Qs8s3s2d before { 37.44 53.33 65.17 }
+05:14:18 chip:Qs8s3s2d after { 32.78 50.73 63.82 }
+05:14:18 chip:Ah9d4cJs before { 32.78 50.73 63.82 }
+05:14:46 chip:Ah9d4cJs after { 29.54 48.50 62.63 }
+05:14:47 chip:Jd5s5h3c before { 29.54 48.50 62.63 }
+05:16:26 chip:Jd5s5h3c after { 28.89 42.87 58.87 }

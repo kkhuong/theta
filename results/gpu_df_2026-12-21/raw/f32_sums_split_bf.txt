@@ -1,0 +1,19 @@
+F32SUMS | river, tiny 1e-3 | control: CPU vs CPU with IP's tiny weights x (1 + 1e-6) | tiny-mass hands: EV gap max 0.00e0 % pot | other hands: EV gap max 1.97e-4 % pot
+F32SUMS | river, tiny 1e-3 | control: CPU vs CPU, weights 1 f32 step(s) lower | expl 0.08288 % pot | EV gap max 4.80e-5 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 1e-3 | control: CPU vs CPU, weights 16 f32 step(s) lower | expl 0.08288 % pot | EV gap max 5.18e-5 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 1e-3 | metal breadth-first | expl CPU 0.08288 GPU 0.08288 % pot | OOP EV gap 1.38e-7 % pot | tiny-mass hands 0: EV gap max 0.00e0 % pot, strategy gap max 0.000 | other hands: EV gap max 3.25e-5 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 1e-3 | metal subtree | expl CPU 0.08288 GPU 0.08288 % pot | OOP EV gap 3.07e-7 % pot | tiny-mass hands 0: EV gap max 0.00e0 % pot, strategy gap max 0.000 | other hands: EV gap max 7.00e-5 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 1e-5 | control: CPU vs CPU with IP's tiny weights x (1 + 1e-6) | tiny-mass hands: EV gap max 1.21e-5 % pot | other hands: EV gap max 2.43e-5 % pot
+F32SUMS | river, tiny 1e-5 | control: CPU vs CPU, weights 1 f32 step(s) lower | expl 0.11625 % pot | EV gap max 1.33e-4 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 1e-5 | control: CPU vs CPU, weights 16 f32 step(s) lower | expl 0.11624 % pot | EV gap max 1.77e-4 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 1e-5 | metal breadth-first | expl CPU 0.11625 GPU 0.11624 % pot | OOP EV gap 4.14e-7 % pot | tiny-mass hands 3: EV gap max 6.34e-5 % pot, strategy gap max 0.000 | other hands: EV gap max 9.76e-5 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 1e-5 | metal subtree | expl CPU 0.11625 GPU 0.11623 % pot | OOP EV gap 1.54e-6 % pot | tiny-mass hands 3: EV gap max 1.13e-3 % pot, strategy gap max 0.000 | other hands: EV gap max 1.95e-4 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 2^-26 | control: CPU vs CPU with IP's tiny weights x (1 + 1e-6) | tiny-mass hands: EV gap max 1.85e-5 % pot | other hands: EV gap max 2.44e-5 % pot
+F32SUMS | river, tiny 2^-26 | control: CPU vs CPU, weights 1 f32 step(s) lower | expl 0.11701 % pot | EV gap max 1.31e-3 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 2^-26 | control: CPU vs CPU, weights 16 f32 step(s) lower | expl 0.11702 % pot | EV gap max 3.98e-4 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 2^-26 | metal breadth-first | expl CPU 0.11702 GPU 0.11703 % pot | OOP EV gap 5.74e-6 % pot | tiny-mass hands 3: EV gap max 2.34e-3 % pot, strategy gap max 0.000 | other hands: EV gap max 7.81e-4 % pot, strategy gap max 0.000
+F32SUMS | river, tiny 2^-26 | metal subtree | expl CPU 0.11702 GPU 0.07594 % pot | OOP EV gap 5.38e-5 % pot | tiny-mass hands 3: EV gap max 4.92e0 % pot, strategy gap max 0.002 | other hands: EV gap max 2.08e-1 % pot, strategy gap max 0.018
+F32SUMS | turn, normal ranges | control: CPU vs CPU, weights 1 f32 step(s) lower | expl 0.12164 % pot | EV gap max 6.80e-2 % pot, strategy gap max 0.006
+F32SUMS | turn, normal ranges | control: CPU vs CPU, weights 16 f32 step(s) lower | expl 0.11956 % pot | EV gap max 4.52e-2 % pot, strategy gap max 0.007
+F32SUMS | turn, normal ranges | metal breadth-first | expl CPU 0.11827 GPU 0.12231 % pot | OOP EV gap 1.57e-3 % pot | tiny-mass hands 0: EV gap max 0.00e0 % pot, strategy gap max 0.000 | other hands: EV gap max 7.30e-2 % pot, strategy gap max 0.006
+F32SUMS | turn, normal ranges | metal subtree | expl CPU 0.11827 GPU 0.11745 % pot | OOP EV gap 5.53e-4 % pot | tiny-mass hands 0: EV gap max 0.00e0 % pot, strategy gap max 0.000 | other hands: EV gap max 5.23e-2 % pot, strategy gap max 0.009

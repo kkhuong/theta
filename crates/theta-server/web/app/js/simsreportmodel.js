@@ -146,7 +146,8 @@ const nodeKeys = (raw) => (raw?.actions || []).map((a) => ({
 
 function sideValues(evRoot, eq, inv, pot, chip) {
   // The solve's EVs count from its root; GTO Wizard's count the pot from this street on (+ the chips put in since).
-  const ev = evRoot == null ? null : evRoot + (inv || 0);
+  // Under ICM the EVs are prize money: chips are not added to them.
+  const ev = evRoot == null ? null : evRoot + (chip ? inv || 0 : 0);
   return { ev, eq: eq ?? null, eqr: chip ? eqrOf(ev, eq, pot) : null };
 }
 /** Weights: both players' combos after the card (how often the card comes with these ranges), as a share of the mean. */
@@ -174,9 +175,11 @@ export function fromTurnCards(first, reply, ctx = {}) {
   const rows = cards0.map((c) => {
     const rc = byCard.get(c.card);
     const oop = sideValues(c.ev, c.equity, inv, pot, chip);
-    // IP's EV at the card: the pot minus OOP's in chip EV (postflop_turn_cards gives the actor's own numbers).
-    const ip = { ev: chip && oop.ev != null ? pot - oop.ev : null, eq: c.equity == null ? null : 1 - c.equity, eqr: null };
-    ip.eqr = chip ? eqrOf(ip.ev, ip.eq, pot) : null;
+    const ipEq = c.equity == null ? null : 1 - c.equity;
+    // IP's own EV (other_ev); reports from before it: the pot minus OOP's, chip EV only.
+    const ip = c.other_ev != null ? sideValues(c.other_ev, ipEq, inv, pot, chip)
+      : { ev: chip && oop.ev != null ? pot - oop.ev : null, eq: ipEq, eqr: null };
+    if (c.other_ev == null) ip.eqr = chip ? eqrOf(ip.ev, ip.eq, pot) : null;
     return {
       id: c.card, cards: [c.card], w: (c.combos || 0) * (rc?.combos || 1), groups: c.groups || cardGroups(board, c.card),
       first: freqsOf(F.acts, c.actions), reply: freqsOf(R.acts, rc?.actions), p: { oop, ip }, settled: null, warn: null,

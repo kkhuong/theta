@@ -49,13 +49,40 @@ The generator is resumable (it counts the lines of its output and goes on), wait
 grows (256 MB in a minute), sleeps while a file `PAUSE` sits beside its output, stops at `LEAFNET_STOP_AT` (unix
 seconds) and uses `THETA_THREADS` threads; `LEAFNET_TARGET`, `LEAFNET_MAXIT`, `LEAFNET_SPR_MAX` trade accuracy for
 speed (measured in results/leafnet_2026-12-14/README.md), `LEAFNET_WORKER(S)` split the spots over processes,
-`LEAFNET_OFFSET` starts at another spot number. The trainer takes several files (comma-separated) and
+`LEAFNET_OFFSET` starts at another spot number. `LEDGER=path` (or `LEDGER_RANGE=a..b` on a pod) takes the spot numbers from the shared
+spot ledger instead (several machines, no duplicates or gaps, crashed workers reclaimed: docs/USAGE.md section 20). The trainer takes several files (comma-separated) and
 `LEAFNET_FRACTION` for a learning curve:
 
     THETA_THREADS=6 LEAFNET_TARGET=3 LEAFNET_MAXIT=40 LEAFNET_SPR_MAX=8 LEAFNET_OFFSET=1000000 \
       cargo run --release -p theta-api --example leafnet_data -- results/leafnet_2026-12-14/data_v2.jsonl 20000
     cargo run --release -p theta-preflop --example leafnet_train -- results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl crates/theta-preflop/data/leafnet.tdat 40 5 48   # the shipped file's settings
     cargo run --release -p theta-preflop --example leafnet_eval -- results/referee_bb_vs_co_20bb/ranges.json octopi results/realize2_2026-12-14/perflop_octopi_default.json
+
+### Opt-in: warm starts, check cadence and turn-subgame samples
+
+`leafnet_data` has three opt-in switches (`spots::Gen` in `examples/leafnet_spots/mod.rs`; measured in
+`results/leafnet_fast_2026-12-21/README.md`). **None of them paid, so they stay off**: warm starts needed more
+iterations than cold solves (their label bias was not settled), a finer check cadence saved iterations but no CPU, and
+subgame samples did not lower the net's held-out error. None of them changes the stop rule: a solve still runs until its own
+exploitability, measured exactly on its own game, is within `LEAFNET_TARGET` or `LEAFNET_MAXIT` iterations have run.
+
+- `LEAFNET_WARM=strategy` (or `regrets`, `as-regrets`): each solve starts from the last solve on the same flop, mapped onto its own
+  tree by `theta_postflop::warm::transfer_from_neighbour` (the same board and hands, other weights and stacks). The
+  spots are taken in blocks of `LEAFNET_BLOCK` (220), each block by flop and then SPR. `LEAFNET_WARM_EQ` (2) is the
+  number of iterations the seed counts as; `LEAFNET_WARM_WEIGHT` (0.3) is the weight of the two regret methods.
+- `LEAFNET_CHECK_EVERY`: iterations between exploitability checks (default 20).
+- `LEAFNET_SUBS=k`: after the solve, `k` turn cards on every flop line that reaches the turn (check-check, bet-call,
+  raise-call; `LEAFNET_SUB_MIN_REACH`, default 0.05, is the share of both flop ranges a line needs). Each card is read
+  as an extra sample: the turn-rooted subgame's class values under the flop solve's strategies, as a share of the
+  node's pot. Each sample has its own exploitability, and it is kept only when that is within the target. Samples go
+  to OUT's `.sub.jsonl` with `source: sub` and the parent's `n` and `parent`. Chip spots only.
+
+With any switch on, the lines gain `iterations`, `cpu_seconds`, `check_every`, `warm` and `subs`, and resuming goes by
+the spot numbers already written. Subgame samples are correlated with their parent: `leafnet::split` puts them in their
+parent's position, so a parent and its children are always on the same side. The trainer measures the held-out error
+on flop-rooted spots only, weights the samples by `LEAFNET_SUB_WEIGHT` (1; 0 leaves them out) and takes
+`LEAFNET_EVAL_ONLY` files whose spots only measure. `examples/leafnet_fast_bench.rs` compares the switches against the
+cold solve on the same spots.
 
 ## Held-out positions
 
@@ -86,7 +113,13 @@ stack-off rule; theta trains on ICM solves directly):
 
 - **Target**: per player and class, postflop minus check-down value in prize money divided by what the pot is worth to
   that player (its ICM value if it wins the pot minus if it loses it), from exact flop solves with ICM payoffs
-  (`theta_postflop::realize::solve_flop_evs_icm`: `Game::set_icm` on the bet tree and the check-down tree).
+  (`theta_postflop::realize::solve_flop_evs_icm`: `Game::set_icm` on the bet tree and the check-down tree). The other
+  stacks may be the whole field left, at any table: up to 10 players left the values are Malmuth-Harville by subsets, above
+  it the same model by DE-ICM (`theta_payout::mtt_de::equities_with_busted`, 2026-12-23).
+  A flop where winning the pot is worth less than a trillionth of the largest difference between two prizes to either
+  player (a safe seat, equal prizes) has no such target and is refused (`realize::MIN_POT_WORTH`; why there:
+  `results/postflop_mtt_icm_2026-12-23`). The shipped nets were trained on tables of 3 to 9 players; no data with a larger
+  field exists yet.
 - **Inputs**: the chip net's 31 plus two ICM features, `realize::leafnet::icm_features`: for each player (own,
   other) `ln((V(win pot + E) - V(win pot)) / (V(lose pot) - V(lose pot + E)))`, with `V` the player's ICM value and `E`
   the effective stack behind: what winning the stacks behind adds over what losing them costs. 0 in a chip game and
@@ -143,6 +176,10 @@ The tournament net prices that under any valuation:
   the ICM net 5.9 / 6.2. Those sets chose the shipped variant; on fresh data solved after shipping it gives 3.7 /
   6.0 on 22 new FGS ends (ICM net 8.4 / 9.3) and 3.6 / 4.6 on 24 new ICM spots (ICM net 7.7 / 7.0; satellites
   6.4 against 14.7). Details, learning curve and data estimate: results/leafnet_fgs_2026-12-20/README.md.
+- **Not checked yet**: other tables (`mtt_icm`) and bounties. All training and test spots are single tables of 3-9 players
+  without bounties; `nash` then adds the warning `leafnet_unchecked`. Under `mtt_icm` the net's inputs are inside the
+  training data for ordinary payouts and often outside it late in a satellite
+  (results/leafnet_fgs_2026-12-20/mtt_features.sn).
 - **Zero-sum**: realization's tables in prize units (this net, the ICM net, `tournament` solves) keep their range
   means. Two players gambling postflop both lose prize money to the rest of the table; until 2026-12-20 the means
   were forced to add up to zero, which cancelled most of that.

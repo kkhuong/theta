@@ -141,12 +141,47 @@ impl Payoffs {
     }
 
     /// What the pot is worth in the model's units: half of each player's value of winning it over
-    /// losing it, with no more chips put in.
+    /// losing it, with no more chips put in; at least a trillionth of what the players hold (`MIN_POT_WORTH`: below it the
+    /// equities have no digits of the pot), so that a pot worth nothing still divides. A share, not an amount: the answer
+    /// may not depend on the unit the prizes are given in.
     pub fn pot_value(&self, pot: f64) -> Result<f64, String> {
         let b = self.start();
         let oop_wins = self.final_stacks([b[0] + pot, b[1]], false, false)?;
         let ip_wins = self.final_stacks([b[0], b[1] + pot], false, false)?;
-        Ok((((oop_wins[0] - ip_wins[0]) + (ip_wins[1] - oop_wins[1])) / 2.0).abs().max(1e-9))
+        let held = oop_wins.iter().chain(&ip_wins).fold(0.0f64, |m, v| m.max(v.abs()));
+        let least = if held > 0.0 { theta_postflop::realize::MIN_POT_WORTH * held } else { 1.0 };
+        Ok((((oop_wins[0] - ip_wins[0]) + (ip_wins[1] - oop_wins[1])) / 2.0).abs().max(least))
+    }
+
+    /// `player`'s value (payout units) if he folds now: he keeps his chips behind, the other player
+    /// takes the pot. `invested`: the chips each put in since the start of the spot; `pot_now`: the
+    /// pot at this node (the spot's pot plus both `invested`). The zero of the ICM EV units ($EV
+    /// against folding, as GTO Wizard counts it).
+    pub fn fold_value(&self, player: usize, invested: [f64; 2], pot_now: f64) -> Result<f64, String> {
+        if player > 1 {
+            return Err(format!("fold_value: player {player} is not OOP (0) or IP (1)"));
+        }
+        let b = self.start();
+        let mut fin = [b[0] - invested[0], b[1] - invested[1]];
+        fin[1 - player] += pot_now;
+        Ok(self.final_stacks(fin, false, false)?[player])
+    }
+
+    /// Chips in play and prizes left for the ICM EV units (theta_preflop::evunits): every stack behind
+    /// (OOP, IP, the others at the table and, for MTT ICM, the players at the other tables) plus `pot`,
+    /// the spot's pot (chips are conserved, so this is the same at every node); and the ladder's prizes
+    /// for places 1 to the players left (bounties not included). `None` for models without a plain
+    /// ladder (chip EV, milestone satellites).
+    pub fn units_parts(&self, pot: f64) -> Option<Result<(f64, f64), String>> {
+        let (payouts, elsewhere): (&[f64], &[f64]) = match &self.valuation.model {
+            EquityModel::Icm { payouts, .. } | EquityModel::Fgs { payouts, .. } | EquityModel::Continuation { payouts, .. } => (payouts, &[]),
+            EquityModel::MttIcm { payouts, other_stacks, .. } => (payouts, other_stacks),
+            EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => return None,
+        };
+        let table: i64 = self.behind.iter().chain(&self.others).sum();
+        let chips = table as f64 / 100.0 + elsewhere.iter().sum::<f64>() + pot;
+        let players = 2 + self.others.len() + elsewhere.len();
+        Some(theta_preflop::evunits::prizes_left(payouts, players).map(|prizes| (chips, prizes)))
     }
 
     /// The stacks behind of OOP and IP at the start of the spot (chips).

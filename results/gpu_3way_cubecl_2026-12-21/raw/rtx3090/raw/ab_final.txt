@@ -1,0 +1,21 @@
+turn prev: set-up 0.72 s 0.0363 s per iter 
+turn new: set-up 0.30 s 0.0362 s per iter 
+flop prev: set-up 15.18 s 0.9385 s per iter 
+flop new: set-up 4.55 s 0.9424 s per iter 
+label prev: set-up 10.96 s 0.9454 s per iter 
+label new: set-up 3.09 s 0.9499 s per iter 
+turn prev: set-up 0.69 s 0.0368 s per iter 
+turn new: set-up 0.31 s 0.0369 s per iter 
+flop prev: set-up 15.98 s 0.9466 s per iter 
+flop new: set-up 4.78 s 0.9462 s per iter 
+label prev: set-up 11.49 s 0.9496 s per iter 
+label new: set-up 3.28 s 0.9538 s per iter 
+turn prev: set-up 0.72 s 0.0364 s per iter 
+turn new: set-up 0.31 s 0.0365 s per iter 
+flop prev: set-up 15.56 s 0.9493 s per iter 
+flop new: set-up 4.77 s 0.9497 s per iter 
+label prev: set-up 11.27 s 0.9514 s per iter 
+label new: set-up 3.36 s 0.9572 s per iter 
+gpu: set-up 4.77 s, 4244 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+set-up: 0.34 s of it the shared host plan
+gpu profile (1 iteration): rm 0.0038 s, down 0.0069 s, term 0.9356 s, up 0.0165 s; total 0.9627 s in 255 launches

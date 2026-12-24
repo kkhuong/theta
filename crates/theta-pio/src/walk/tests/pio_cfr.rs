@@ -634,13 +634,9 @@ fn pio_cfr_river_init_uses_the_mask() {
     assert_eq!(deuces, 3);
 }
 
-/// River KK vs QQ, all-in. The root and the facing node are locked, so
-/// the build fill does not run. A zero row plays the last action, and
-/// the first pass calls and bets. QQ folds and checks back. The vector
-/// call is the residual `2^-24`, so the two KK lines are not the same
-/// pot. After 40 passes three root regrets are `2^-15`, one combo
-/// pure-bets, and the other two pure-check. The fold regret on the
-/// locked facing node is `0x41b40026`.
+/// River KK vs QQ, all-in. The root and the facing node are locked: their rows and regrets stay as they
+/// were through 40 passes (a zero row plays the last action), and only the unlocked check-back node learns
+/// (QQ checks back). The ported reading of Pio updated locked nodes too, so a nodelock drifted.
 #[test]
 fn pio_cfr_bets_the_nuts_and_folds() {
     let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
@@ -673,52 +669,14 @@ fn pio_cfr_bets_the_nuts_and_folds() {
         panic!("root")
     };
     assert!(root.locked);
-    // QQ's vector lanes leave a residual call, so the two lines are
-    // not the same pot. After 40 passes the root regrets are these bits.
-    assert_eq!(
-        root.regrets.iter().map(|r| r.to_bits()).collect::<Vec<_>>(),
-        vec![0, 0x3800_0000, 0x3800_0000, 0x3800_0000, 0, 0]
-    );
-    let n = root.regrets.len() / root.actions.len();
-    for h in 0..n {
-        let mut sum = 0.0f32;
-        for a in 0..root.actions.len() {
-            sum += root.strat_sum[a * n + h];
-        }
-        assert!((sum - 1.0).abs() < 1e-5, "row {h} sums to {sum}");
-    }
-    let rows: Vec<Vec<u32>> = (0..n)
-        .map(|h| {
-            (0..root.actions.len())
-                .map(|a| root.strat_sum[a * n + h].to_bits())
-                .collect()
-        })
-        .collect();
-    // One combo pure-bets and the other two pure-check. The mean bet
-    // is `1/3` (`0x3eaaaaab`).
-    assert_eq!(
-        rows,
-        vec![
-            vec![0, 0x3f80_0000],
-            vec![0x3f80_0000, 0],
-            vec![0x3f80_0000, 0],
-        ]
-    );
+    assert!(root.regrets.iter().all(|&r| r == 0.0));
+    assert!(root.strat_sum.iter().all(|&s| s == 0.0));
     let Node::Action(ipn) = &root.children[1] else {
         panic!("bet child")
     };
     assert!(ipn.locked);
-    assert!(matches!(ipn.actions.first(), Some(theta_postflop::tree::Action::Fold)));
-    let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
-    assert!((fold - 1.0).abs() < 1e-5, "fold {fold}");
-    let nh = ipn.regrets.len() / ipn.actions.len();
-    // The first cap is `0.15 * pot * mass`. Later passes see the
-    // pure root, so the fold regret is not that single product.
-    for h in 0..nh {
-        assert_eq!(ipn.regrets[h].to_bits(), 0x41b4_0026);
-        assert_eq!(ipn.regrets[nh + h], 0.0);
-    }
-    assert!(ipn.regrets.iter().all(|&r| r >= 0.0));
+    assert!(ipn.regrets.iter().all(|&r| r == 0.0));
+    assert!(ipn.strat_sum.iter().all(|&s| s == 0.0));
     let Node::Action(chk) = &root.children[0] else {
         panic!("check child")
     };

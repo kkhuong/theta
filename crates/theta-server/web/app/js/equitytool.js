@@ -48,7 +48,7 @@ function rangePanel(name, initial, onChange) {
       for (const [n, x] of Object.entries(r.hands || {})) { const k = CLASS_INDEX.get(n); if (k != null) w[k] = x; }
       rv.setRange(w, { label: 'In range' });
       ok = r.combos > 0;
-      info.textContent = `${fmt.pct1(r.fraction)} · ${fmt.combos(r.combos)} combos`;
+      info.textContent = `${fmt.pct1(r.fraction)}, ${fmt.combos(r.combos)} combos`;
       info.className = 'small muted';
       warn.show(r);
     } catch (e) {

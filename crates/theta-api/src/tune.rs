@@ -27,6 +27,8 @@ use theta_preflop::tuning::{self, Workload};
 
 mod device;
 use device::{batch_device, device_classes};
+mod flops;
+mod preflop;
 mod background;
 pub use background::{background_calibrate, start_background_fill, BACKGROUND_ENV, BACKGROUND_WAIT_ENV};
 use background::start_background;
@@ -101,6 +103,7 @@ const SOLVES: &[&str] = &[
     "postflop_solve",
     "postflop_solve_multiway",
     "postflop_report",
+    "postflop_patterns",
     "postflop_study",
     "review_hands",
     "hand_histories",
@@ -115,9 +118,6 @@ pub fn fingerprint_extra() -> Map<String, Value> {
     let mut features = Vec::new();
     if cfg!(feature = "gpu") {
         features.push("gpu");
-    }
-    if cfg!(feature = "gpu-wgpu") {
-        features.push("gpu-wgpu");
     }
     if cfg!(feature = "gpu-cubecl") {
         features.push("gpu-cubecl");
@@ -717,6 +717,10 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
     device_classes(&mut s)?;
     // The batch device: a flop report with and without a GPU worker.
     batch_device(&mut s)?;
+    // The flop-solve classes: realization rounds' flops and leaf-net labels (CPU workers, a GPU worker beside them, the GPU).
+    flops::flop_classes(&mut s)?;
+    // The preflop paths: preflop.nash measured (CPU vs its GPU kernel); Monte Carlo and FGS the CPU (no kernel).
+    preflop::preflop_classes(&mut s)?;
 
     // One-thread speed against the M3 Pro the time estimates were fitted on (their thread
     // scaling stays theirs): Monte Carlo deals and the postflop kernel's turn iterations.
@@ -742,9 +746,9 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
 
     let mut fp = tuning::fingerprint_full();
     fp["gpu_path"] = json!(crate::postflop::gpu_ready());
-    // Off macOS the system has no GPU name for theta; the portable kernel's device (CubeCL's runtime and device, or the
-    // wgpu adapter) is the GPU path's.
-    #[cfg(any(feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+    // Off macOS the system has no GPU name for theta; the portable kernel's device (CubeCL's runtime and device) is the
+    // GPU path's.
+    #[cfg(feature = "gpu-cubecl")]
     if fp["gpu"].is_null() {
         if let Some((text, _)) = theta_postflop::gpu_kernel::portable_identity() {
             fp["gpu"] = json!(text);
