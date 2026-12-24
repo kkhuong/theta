@@ -62,7 +62,7 @@ impl Report {
     }
     /// Records `diff` against its `bar`; over it (or not a number) is a mismatch.
     pub fn bar(&mut self, name: &str, diff: f64, bar: f64, text: impl FnOnce() -> String) {
-        self.tally.worst(name, diff / bar, self.seed);
+        self.tally.worst(name, if diff == 0.0 { 0.0 } else { diff / bar }, self.seed);
         if !(diff <= bar) {
             self.bad
                 .push(format!("[{name}] {} (difference {diff:.3e}, bar {bar:.3e})", text()));

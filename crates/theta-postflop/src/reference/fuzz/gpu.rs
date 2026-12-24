@@ -17,6 +17,9 @@ use crate::multiway::solver::Algorithm;
 /// The GPU adds the same f32 numbers in another order, partly without the f64 accumulators the CPU uses.
 const LOOSE: f64 = 2.0;
 
+/// Plain f32 (no f64, no double-float): no wider so far (400 seeds on lavapipe).
+const PLAIN: f64 = 1.0;
+
 fn seeds() -> u64 {
     std::env::var("THETA_FUZZ_SEEDS")
         .ok()
@@ -117,6 +120,8 @@ fn random_spots_on_every_gpu_kernel() {
             }
             if let Some(e) = refused {
                 let e = e
+                    .replace("a OOP hand (", "a hand keeps too little of the opponent's range (")
+                    .replace("a IP hand (", "a hand keeps too little of the opponent's range (")
                     .split(|c| c == '(' || c == ':')
                     .next()
                     .unwrap_or("")
@@ -174,7 +179,7 @@ fn solvers3() -> Vec<(String, f64, Run3)> {
         let name = format!("cubecl 3-way {rt}{}", if df { "" } else { " (plain f32)" });
         v.push((
             name,
-            if df { LOOSE } else { 500.0 * LOOSE },
+            if df { LOOSE } else { PLAIN },
             Box::new(move |g, n| {
                 let mut s =
                     crate::gpu_multiway_cubecl::GpuMultiwayCubecl::with_options(c.clone(), g, df)?;
@@ -184,6 +189,46 @@ fn solvers3() -> Vec<(String, f64, Run3)> {
         ));
     }
     v
+}
+
+/// The same tree in f32 with `g`'s regrets, sums and iteration count.
+fn in_f32(spec: &Spec3, g: &crate::multiway::solver::Game) -> crate::multiway::solver::Game {
+    let mut wide = spec.clone();
+    wide.packed = false;
+    let mut out = wide.game().unwrap();
+    let p = crate::gpu_multiway_plan::build(g).unwrap();
+    let mut regrets = vec![0f32; p.state_len as usize];
+    let mut sums = regrets.clone();
+    crate::gpu_multiway_plan::gather_state(g, &p, &mut regrets, &mut sums);
+    crate::gpu_multiway_plan::scatter_state(&mut out, &p, &regrets, &sums);
+    out.iterations = g.iterations;
+    out
+}
+
+/// The 3-way GPU solvers keep f32 from one iteration to the next and round to 16 bits only when they copy back, so the
+/// reference cannot start player 1's and 2's passes from the rounded regrets of the players before: near a tie the
+/// rounding changes a strategy (seed 341: a quarter of a regret). A 16-bit spot takes its step in f32 (`in_f32`) and
+/// its own copy back must be those rows, rounded once.
+fn same_rounded(
+    spec: &Spec3,
+    packed: &crate::multiway::solver::Game,
+    wide: &crate::multiway::solver::Game,
+    r: &mut Report,
+) {
+    let rows = |g| spot3::rows(g, &spec.reference(g, None).unwrap().0);
+    let (p, w) = (rows(packed), rows(wide));
+    for i in 0..p.regrets.len() {
+        for (what, a, b, step) in [
+            ("16-bit copy back, regrets", &p.regrets[i], &w.regrets[i], p.step[i][0]),
+            ("16-bit copy back, sums", &p.sums[i], &w.sums[i], p.step[i][1]),
+        ] {
+            for (x, (a, b)) in a.iter().zip(b).enumerate() {
+                r.bar(what, (a - b).abs(), 1.01 * step + 1e-6 * b.abs(), || {
+                    format!("node {i} entry {x}: 16-bit {a}, f32 {b}")
+                });
+            }
+        }
+    }
 }
 
 #[test]
@@ -226,7 +271,20 @@ fn random_3way_spots_on_every_gpu_solver() {
                         refused = Some(e);
                     }
                 };
-                spot3::step(&spec, &mut g, &rg, variant, &mut r, &mut one, loose);
+                if spec.packed {
+                    let mut wide = in_f32(&spec, &g);
+                    if spot3::BEST_RESPONSE_HONOURS_LOCKS && !rg.lines.iter().any(Option::is_none) {
+                        spec.apply_locks(&mut wide, &spot3::decisions(&rg), 0, &mut r);
+                    }
+                    let own = spec.reference(&wide, None).unwrap().0;
+                    spot3::step(&spec, &mut wide, &own, variant, &mut r, &mut one, loose);
+                    one(&mut g);
+                    if refused.is_none() {
+                        same_rounded(&spec, &g, &wide, &mut r);
+                    }
+                } else {
+                    spot3::step(&spec, &mut g, &rg, variant, &mut r, &mut one, loose);
+                }
                 if refused.is_some() || !r.bad.is_empty() {
                     break;
                 }
@@ -258,3 +316,4 @@ fn random_3way_spots_on_every_gpu_solver() {
     }
     finish("3-way GPU fuzz", &t, &bad);
 }
+

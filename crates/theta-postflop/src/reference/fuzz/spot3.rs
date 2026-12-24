@@ -633,14 +633,14 @@ pub(super) fn decisions(rg: &RefGame3) -> Vec<(String, usize, usize)> {
         .collect()
 }
 
-struct Rows {
-    regrets: Vec<Vec<f64>>,
-    sums: Vec<Vec<f64>>,
-    step: Vec<[f64; 2]>,
+pub(super) struct Rows {
+    pub(super) regrets: Vec<Vec<f64>>,
+    pub(super) sums: Vec<Vec<f64>>,
+    pub(super) step: Vec<[f64; 2]>,
 }
 
 /// The engine's regrets and sums at every decision of the reference's (full) tree, hands in the real suits.
-fn rows(g: &Game, rg: &RefGame3) -> Rows {
+pub(super) fn rows(g: &Game, rg: &RefGame3) -> Rows {
     let mut at: HashMap<usize, (Vec<f32>, Vec<f32>, [f64; 2])> = HashMap::new();
     crate::multiway::tree::walk(&g.root, &mut vec![], &mut |_, a| {
         let (r, s) = a.state();
