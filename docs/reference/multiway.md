@@ -296,7 +296,8 @@ the same bits as before:
   `sweep_u`, `semi`, `folded_showdown`); on the turn, the all-in runouts of all lines share the sweeps of each river card. Each
   lane does the single kernel's operations in its order, so the bits are the same. On x86-64-v3 a 3-way turn iteration
   takes about 0.6x the time and a check under half (`results/cpu_speed_2026-12-23`). With bunching weights or 4 players the walk is node
-  by node, as before.
+  by node, as before; so is a subtree of more than 256 action rows, until its children are smaller. On arm64 the phases
+  are off by default (not timed there yet); `THETA_RIVER_PHASES=1` / `0` turns them on or off, with the same answers.
 - The payoff weights of the ICM kernels (`semi`, `folded_showdown`) are in `Route` too, worked out once per game.
 
 ## Bunching

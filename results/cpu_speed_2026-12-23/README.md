@@ -18,7 +18,8 @@ A whole solve to 0.3 % of the pot (`pf_perf`, a check every 10 iterations): turn
 0.983 -> 0.583 s (0.59), 7 pairs each; flop_small 16-bit 57.5 -> 37.2 s (0.65, one pair).
 
 **Not measured: Apple silicon** (last section). NEON holds two f64 per register against AVX2's four, and an earlier form of
-the main idea lost on an M3, so the Mac numbers decide whether it stays on there.
+the main idea lost on an M3, so **the phases are off by default on arm64** (`kernel::PHASES_DEFAULT`) until the Mac has timed
+them; `THETA_RIVER_PHASES=1` turns them on. Independent review, its fixes and its own timings: [`REVIEW.md`](REVIEW.md).
 
 ## Where the time went (base)
 
@@ -56,7 +57,7 @@ register. But a river subtree has one showdown table: its showdowns differ only 
 4. **ICM payoff weights** in `Route`, worked out once per game instead of at every terminal.
 5. **16-bit rows in vector loops** (`tree::whole`, `tree::dithers`). Rust's saturating casts from f32 to 16 bits compile to one
    conversion per entry. The encoder now clamps, adds 1.5 x 2^23 and reads the code from the float's low bits, and takes the
-   dither's hash as a running sum instead of two 64-bit products per entry. Nearest rounding 0.99 -> 0.32 ns per entry, stochastic
+   dither's hash as a running sum instead of two 64-bit products per entry (arm64 keeps the casts: NEON has them for vectors). Nearest rounding 0.99 -> 0.32 ns per entry, stochastic
    1.84 -> 0.39 ns; heads-up 16-bit turn iterations 0.74 of the time before this step.
 6. `no_reach` stops at the first block with a reach instead of folding the whole row.
 
@@ -191,7 +192,8 @@ bet 50 % and all-in, cap 2; flops bet 50 %, cap 1, narrow ranges, no all-in. `3i
 | 3icm Ks8d4c7h 16-bit | 34 | 44 |
 | 3way Ks8d4c 16-bit | 492 | 494 |
 
-The memory estimates were not changed (about 2 MB more per thread in 3-way solves, whatever the tree's size).
+The memory estimates were not changed: about 2 MB more per thread in 3-way solves. For a large river menu the scratch grew with
+the tree until the review bounded it (256 action rows per subtree, `MAX_ROWS`; REVIEW.md).
 
 ## Commands
 
@@ -218,18 +220,24 @@ The memory estimates were not changed (about 2 MB more per thread in 3-way solve
 
 ## Owed on the Mac
 
-Both builds are plain release builds (no `RUSTFLAGS`); by day set `BENCH_ANYTIME=1` (scripts/bench.sh). The base checkout needs `examples/cpu_speed.rs` copied in. From `theta/`:
+The Mac runs the old walk until this is done (`kernel::PHASES_DEFAULT`). One new build holds both walks; `ab.py` takes
+`VARIABLE=VALUE PATH` as a build. Plain release builds (no `RUSTFLAGS`); by day set `BENCH_ANYTIME=1` (scripts/bench.sh). The
+base checkout needs `examples/cpu_speed.rs` copied in. From `theta/`:
 
     git worktree add --detach ../../code-wt-cpu-base 2359bb3fa
     cp crates/theta-postflop/examples/cpu_speed.rs ../../code-wt-cpu-base/theta/crates/theta-postflop/examples/
     (cd ../../code-wt-cpu-base/theta && CARGO_TARGET_DIR=target-cpu cargo build --release -p theta-postflop --example cpu_speed)
     CARGO_TARGET_DIR=target-cpu cargo build --release -p theta-postflop --example cpu_speed
     B=../../code-wt-cpu-base/theta/target-cpu/release/examples/cpu_speed; N=target-cpu/release/examples/cpu_speed
-    scripts/bench.sh lock --quiet -- snake results/cpu_speed_2026-12-23/ab.py $B $N 7 11 mac.jsonl \
-        hu:Kh7d2c5s:f32:200:40 hu:Kh7d2c5s:16bit:200:40 hu:Th9h6c2s:16bit:200:40 hu:Qh9h4h2c:16bit:200:40 hu:8d8c3hKs:16bit:200:40 \
+    SPOTS="hu:Kh7d2c5s:f32:200:40 hu:Kh7d2c5s:16bit:200:40 hu:Th9h6c2s:16bit:200:40 hu:Qh9h4h2c:16bit:200:40 hu:8d8c3hKs:16bit:200:40 \
         hu:Kh7d2c5s:compact:150:40 hu:Kh7d2c:f32:20:5 hu:Kh7d2c:16bit:20:5 hu:Th9h6c:16bit:20:5 \
-        3way:Ks8d4c7h:16bit:10:5 3way:Th9h6c2s:16bit:10:5 3icm:Ks8d4c7h:16bit:10:5 3way:Ks8d4c:16bit:4:2
+        3way:Ks8d4c7h:16bit:10:5 3way:Th9h6c2s:16bit:10:5 3icm:Ks8d4c7h:16bit:10:5 3way:Ks8d4c:16bit:4:2"
+    # 1. what the Mac runs now (phases off) against the base: must not be slower
+    scripts/bench.sh lock --quiet -- snake results/cpu_speed_2026-12-23/ab.py $B "THETA_RIVER_PHASES=0 $N" 7 11 mac_off.jsonl $(echo $SPOTS)
+    # 2. the phases off against on: decides the default
+    scripts/bench.sh lock --quiet -- snake results/cpu_speed_2026-12-23/ab.py "THETA_RIVER_PHASES=0 $N" "THETA_RIVER_PHASES=1 $N" 7 11 mac_on.jsonl $(echo $SPOTS)
     cargo test --release -p theta-postflop --lib terminal_speed -- --ignored --nocapture
 
-Rule for the result: if the heads-up f32 or flop rows are slower there, turn the heads-up phases off on arm64 (one condition in
-`fast::river_in_phases`; the answers do not depend on it) and keep the rest. The fingerprints must match in every row.
+Rule for the result: turn the phases on for arm64 (`PHASES_DEFAULT` in `src/kernel.rs`) only if no row of run 2 is slower. If
+heads-up loses and 3-way gains, the heads-up condition is `fast::river_in_phases` and the 3-way one `multiway::river::in_phases`.
+The fingerprints must match in every row.

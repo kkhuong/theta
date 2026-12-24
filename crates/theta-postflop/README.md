@@ -64,7 +64,11 @@ use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every 
   then the subtree's terminals, then values and updates on the way up. A river has one showdown table, so its showdowns
   (and its folds) are swept four at a time, one per SIMD lane (`src/lanes.rs`), each lane with the single sweep's sums in
   its order: the same bits (`river::tests`). DCFR, the variants without predictions or pruning and the best responses
-  take it; bunching weights and `set_split_below(6)` go node by node. Measured in `results/cpu_speed_2026-12-23`.
+  take it; bunching weights and `set_split_below(6)` go node by node, and so does a subtree of more than 256 action rows
+  until its children are smaller (the scratch stays at a few MB per thread). **Switch:** `kernel::phases`, on by default
+  except on arm64, where the walk stays node by node until it has been timed on a Mac; `THETA_RIVER_PHASES=1` / `0` (or
+  `kernel::set_phases`) turns the phases, heads-up and 3-way, on or off for the process. The answers do not depend on it
+  (`tests/river_phases.rs`). Measured in `results/cpu_speed_2026-12-23`.
 - Checks against an exact answer: `tests/oracle.rs` solves a polar river game as a matrix game by linear
   programming and checks every CFR variant's frequencies, per-hand EVs, value and exploitability against it;
   `tests/iso_paired.rs` pins the suit symmetries of paired and trips boards (GTOpen PR #213's question: theta already
