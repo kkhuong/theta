@@ -335,3 +335,23 @@ Averages and last iterates are separate rows on purpose. `node analyze.mjs --by 
 - The last iterate jumps almost as often as without a lock, less far in the worst cases.
 - A lock makes another game, so this is no comparison of quality, only of whether jumps occur. Why the average is quiet here was not tested. A lock on a small, rarely
   reached decision leaves nearly the whole game unlocked and should be expected to behave like the unlocked solve; that was not run.
+
+## 3-way turns (14:35 UTC)
+
+SB, BB and BTN, pot 6, one bet size and one bet per street, so small trees. Eight turns, each to 0.02 % of the pot or 600 iterations. The figure is the largest gain
+of a player. `node analyze.mjs --by mode --list 100 raw/three.jsonl`.
+
+**Correction to the plan: 24 spots, not 32.** With one bet per street nobody can put in 50bb, so the 97bb runs are the 50bb runs again (all 24 traces identical, bit for bit
+in the printed figures). They are left out below; for 3-way the cells are 12, 25 and 50bb-or-deeper.
+
+| mode | spots | with a jump | late (from below 0.5 %) | checks inside a jump | largest factor |
+|---|---|---|---|---|---|
+| average t^2, f32 | 24 | 1 (early: from 2.1 to 2.9 %) | **0** | 0.1 % | 1.4x |
+| average t^2, 16-bit | 24 | 2 | 2 (both 9s6s5h9d) | 1.4 % | 2.2x (0.071 to 0.153 %, 25bb) |
+| last iterate (`low_memory`) | 24 | 20 | 18 | 14.0 % | 20.7x (0.193 to 3.992 %, 9s6s5h9d 12bb) |
+
+- **The f32 average is quiet here**, but these solves are done after 180 to 290 iterations; the 2-way ones that jump late mostly run longer. It does not show that larger 3-way trees are quiet.
+- **16-bit storage has two late jumps the f32 average has not**, on one turn. Paired from iteration 100 on it is clearly worse at 94 of 1,451 checks on 3 spots, never clearly better.
+  On the 64 2-way turns and rivers there is no such lean: clearly worse at 898 checks on 10 spots, clearly better at 1,056 on 10. So storage moves a jump, as the other
+  small changes of precision did, rather than causing it; two spots of one board do not show more.
+- **The last iterate jumps on nearly every turn**, on all eight board types, as in 2-way.
