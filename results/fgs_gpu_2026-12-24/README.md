@@ -296,7 +296,9 @@ The f64 a device was granted is tested in its parts, not on a driver that refuse
 2. *A failing card was checked twice per solve* with device warnings on (the default): the decision asked for the device again after it had failed, which cost nothing
    while the first failure was remembered. Now it asks once (`a_decision_looks_for_the_device_once`).
 
-**Tests run**: @@T@@
+**Tests run**: FGS on lavapipe, in both formats, and on the Metal source as C++ (19), theta-api's `fgs_gpu` (3) and `preflop_mc_gpu` (11) on lavapipe; in the default build the
+FGS and device tests of theta-preflop and theta-runtime (34) and theta-api's `fgs_gpu`, `fgs_depth` and `device` (13); a type check for macOS; pre-ci with clippy. Not the whole
+workspace again (last on 5cccb7b5). **Owed**: the kernel tests on a Mac and on a real card, where the start-up check has not run.
 
 ## Cost and raw data
 
