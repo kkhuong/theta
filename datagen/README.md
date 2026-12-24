@@ -76,9 +76,10 @@ draws the tournament around the spot from a second integer stream, so a spot's c
   leaders, micro stacks, everyone short or deep, wide spreads, flat / top-heavy / satellite-like / small-bubble / winner-take-all
   ladders, unusual antes, 3- to 9-handed). Bounties: record fields only (`bounty_kind` "none", empty `bounties_centi`).
 - **ICM model** (`context.icm_model`): `malmuth-harville` when the table is the whole field left (final tables, heads-up,
-  invented spots; the solve's model), `mtt-icm` otherwise (large fields). **This build's solve does not value `mtt-icm`**:
-  `Inputs::solvable` refuses such spots and a worker refuses a mix whose draw makes them (mix 6) even with
-  `--allow-proposed`. Wiring MTT / DE-ICM into the flop solve (`theta_payout::mtt_de`, or `realize::value_curve`) is the next step.
+  invented spots), `mtt-icm` otherwise (large fields): the spot also draws the stacks at the other tables, from the same
+  stage shape as the table's, and the solve values the whole field left (`theta_payout::mtt_de`: DE-ICM above 10 players,
+  exact up to 10). `payoff.stacks_bb` lists every player left, the table's first (`context.table_centi`), so a record can be
+  solved again on its own; `Inputs::check` refuses a list that is shorter than `players_left` or differs from the table.
 - **Record v2**: `schema` 2, `inputs.format` `theta-flop-spot-v2`, and `inputs.context` (stage, share left, players left,
   field size, places paid, venue, ante type and size, max seats, seats taken, ladder id / source / placeholder, ICM model,
   recipe version, stack source, every seated stack, places to the next pay jump, covering, bounty kind and bounties).
@@ -127,14 +128,16 @@ other's strategy; br - ev is the error bar), `snap` (EV at the check nearest hal
 spots); range totals and the player's exploitability; `root` (out of position's first decision and in position's
 reply to each action: u16 strategies and EV per action, in the units of `ev`); `exploitability_pct`, the check `curve`,
 `iterations`, `converged`, `retried`, `seconds`, peak memory, tree bytes. Values are chips; under ICM chips of a
-pot-sized swing ($ = v * swing / pot + lose). A failed solve is kept with `error`, an unconverged one with
+pot-sized swing ($ = v * swing / pot + lose), and `exploitability_pct`, which the solve stops on, is the larger of the two
+players' gains, each as a share of its own swing (for chips the mean of the two). A failed solve is kept with `error`, an unconverged one with
 `converged: false`: never dropped, so the data is not biased towards easy spots. Imports carry `level: class` (169
 per player, `ev` and `checkdown` only).
 
 The validator (`theta datagen validate`, and the worker before writing and before upload) refuses: schema errors;
 a wrong mix (unknown, recipe differs, not the mix expected, an import without its source); tags that are not the
 mix's (`wrong_tags`); another net (`wrong_net`, when one is expected); reserved numbers; the wrong block or slot;
-inputs that do not redraw (`redraw_mismatch`: ranges, floored ranges, board, payoff and provenance included); a
+inputs that do not redraw (`redraw_mismatch`: ranges, floored ranges, board, payoff and provenance included; only the last
+digits of `lose` and `swing` may differ, since a large field's come from exponentials that machines round differently); a
 lossy range format; non-finite values (`nan_label`); a converged claim above the target (`above_target`); broken
 invariants (`invariant`: br at least ev, ev in [-behind, pot + behind], check-down in [0, pot], range EVs summing to
 the pot within the exploitability and check-downs to the pot for chips, ICM values inside the prize pool, root

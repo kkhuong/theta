@@ -218,7 +218,7 @@ pub struct FlopTrace {
     pub checkdown: f64,
     /// Reading the hand EVs.
     pub evs: f64,
-    /// Bytes of the bet tree's storage (`Game::memory_bytes`).
+    /// Bytes of the bet tree's storage (`Game::storage_bytes`).
     pub memory: usize,
     /// (iteration, exploitability in the returned units, the solve's result had it stopped there).
     pub at: Vec<(u32, f64, FlopEvs)>,
@@ -505,7 +505,7 @@ fn solve_flop_full_with(
     let (lose, swing) = worth.map_or(([0.0; 2], [pot; 2]), |w| (w.map(|x| x.base + x.lose), w.map(|x| x.swing)));
     // A value of `g` less its payoff table's zero, in chips of a pot-sized swing (as it is for chips): as `solve_flop_evs_with`.
     let in_chips = |g: &Game, p: usize, x: f64| match worth {
-        Some(w) => (x - (w[p].lose - (g.payoff_zero(p) - w[p].base))) * pot / w[p].swing,
+        Some(w) => (x - (w[p].lose - (g.payoff_zero(p) - w[p].base))) * (pot / w[p].swing),
         None => x,
     };
     let target = target_pct / 100.0 * pot;
@@ -603,7 +603,7 @@ fn solve_flop_full_with(
         lose,
         swing,
         root,
-        tree_bytes: game.memory_bytes(),
+        tree_bytes: game.storage_bytes(),
     })
 }
 
@@ -746,7 +746,7 @@ fn solve_flop_evs_raked_with(
     // Under ICM: $ per chip of the pot, from the mean swing.
     let scale = worth.map_or(1.0, |w| (w[0].swing + w[1].swing) / 2.0 / pot);
     if let Some(t) = trace.as_deref_mut() {
-        t.memory = game.memory_bytes();
+        t.memory = game.storage_bytes();
     }
     clock.mark(&mut trace, |t| &mut t.build);
     // Opt-in (GenSolve): seed from a neighbouring spot's solve, then solve on to the same target from there.
@@ -1325,6 +1325,57 @@ mod tests {
         assert!(if flop_gpu_ready().is_ok() { why.contains("compatible") } else { !why.is_empty() }, "{why}");
         assert!(bits(&cpu.evs) == bits(&gpu.evs) && !bits(&cpu.evs).is_empty());
         assert!(solve(FlopDevice::Gpu, "KhKh2c").is_err());
+    }
+
+    /// A leaf-net record's solve (`solve_flop_full`) is the label solve (`solve_flop_evs_on`) with more kept: the same EVs,
+    /// check-downs, iterations and exploitability, to the bit, for chips and for tournaments with either player covering, a
+    /// field of 180, and a big stack almost sure of a satellite seat (the pot worth under a millionth of what it holds). The
+    /// rest is in the units of `ev`: best responses not below it, their weighted gain the player's exploitability, the root's
+    /// action EVs averaging to it.
+    #[test]
+    #[cfg_attr(miri, ignore = "flop solves")]
+    fn a_record_solve_is_the_label_solve() {
+        let ranges = Range::parse("AA,JJ,88,AK,KQ,JT,87s").unwrap().0;
+        let (pot, eff) = (6.0, 20.0);
+        let field = |n: usize| -> Vec<f64> { (0..n - 2).map(|k| 10.0 + (k * 53 % 60) as f64).collect() };
+        let ladder: Vec<f64> = (0..27).map(|k| 1.0 / (k + 3) as f64).collect();
+        let t = |behind: [f64; 2], n: usize, payouts: &[f64]| Some(FlopIcm { behind, others: field(n), payouts: payouts.to_vec() });
+        let cases = [
+            ("chips", None),
+            ("4 left, in position covers", t([20.0, 45.0], 4, &[0.5, 0.3, 0.2])),
+            ("4 left, out of position covers", t([45.0, 20.0], 4, &[0.5, 0.3, 0.2])),
+            ("180 left, 27 paid", t([20.0, 32.0], 180, &ladder)),
+            ("satellite, out of position safe", t([400.0, 20.0], 150, &[1.0; 100])),
+            ("satellite, in position safe", t([20.0, 400.0], 150, &[1.0; 100])),
+        ];
+        for (what, icm) in &cases {
+            let payoff = icm.as_ref().map_or(FlopPayoff::Chips, FlopPayoff::Icm);
+            let a = solve_flop_evs_on(FlopDevice::Cpu, "9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 40, payoff).unwrap().evs;
+            let f = solve_flop_full(FlopDevice::Cpu, "9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 40, payoff).unwrap();
+            assert_eq!((a.iterations, a.exploitability.to_bits()), (f.iterations, f.exploitability.to_bits()), "{what}: {} vs {}", a.exploitability, f.exploitability);
+            assert!(f.tree_bytes > 0, "{what}");
+            for p in 0..2 {
+                assert_eq!(a.hands[p].len(), f.combos[p].len());
+                for (k, h) in a.hands[p].iter().enumerate() {
+                    assert_eq!((h.0, h.1.to_bits(), h.2.to_bits()), (f.combos[p][k], f.ev[p][k].to_bits(), f.checkdown[p][k].to_bits()), "{what}: player {p}: {h:?} vs {} {}", f.ev[p][k], f.checkdown[p][k]);
+                    assert!(f.br[p][k] > f.ev[p][k] - 1e-3 * pot, "{what}: player {p}: best response {} below {}", f.br[p][k], f.ev[p][k]);
+                }
+                assert!((f.ev_total[p] - f.checkdown_total[p]).abs() < pot + eff, "{what}: totals {:?} {:?}", f.ev_total, f.checkdown_total);
+            }
+            let worst = f.exploitability_per_player[0].max(f.exploitability_per_player[1]);
+            if icm.is_some() {
+                assert!((worst - f.exploitability).abs() < 1e-6 * pot, "{what}: {worst} vs {}", f.exploitability);
+            }
+            let n = f.combos[0].len();
+            for h in 0..n {
+                let sum: f64 = (0..f.root.actions.len()).map(|k| f.root.strategy[k * n + h] as f64 * f.root.action_ev[k * n + h]).sum();
+                assert!((sum - f.ev[0][h]).abs() < 1e-3 * pot, "{what}: the root's action EVs give {sum}, the EV is {}", f.ev[0][h]);
+            }
+        }
+        // A pot worth nothing makes no record either.
+        let flat = FlopIcm { behind: [20.0, 30.0], others: vec![9.0; 40], payouts: vec![1.0; 42] };
+        let e = solve_flop_full(FlopDevice::Cpu, "9c9d9h", pot, eff, &bets(), [&ranges, &ranges], 1.0, 20, FlopPayoff::Icm(&flat)).unwrap_err();
+        assert!(e.contains("pays the same"), "{e}");
     }
 
     /// Leaf-net records (`solve_flop_full`): the root action EVs are in the units of `ev`, so for every out of

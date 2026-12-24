@@ -26,6 +26,9 @@ is still on the audit's base, **without** the zero-reach fix).
 
 ## Important limit: large fields are drawn but not yet solvable
 
+**Lifted later the same day** (`icm-v3.1-draft`): the spot draws the whole field's stacks and the solve values them with
+tournament ICM; see `results/datagen_mtt_icm_2026-12-23`. The rest of this section is the state of `icm-v3.0-draft`.
+
 The flop solve values a hand with Malmuth-Harville ICM over the players it is given, which cannot take 1,000 stacks.
 So each spot says which model values it (`context.icm_model`): `malmuth-harville` when the table is the whole field left
 (final tables, heads-up, invented spots: 16.8 % of mix 6) and `mtt-icm` otherwise (83.2 %). This build does **not** value

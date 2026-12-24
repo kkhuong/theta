@@ -192,11 +192,6 @@ impl Draw {
         }
     }
 
-    /// The draw makes spots this build's solve cannot value (int-v3 with MTT ICM): workers refuse the mix.
-    pub fn needs_mtt_icm(&self) -> bool {
-        matches!(self, Draw::V3(d) if d.needs_mtt_icm())
-    }
-
     pub fn has_tournament(&self) -> bool {
         match self {
             Draw::V1(d) => d.tournament.is_some(),

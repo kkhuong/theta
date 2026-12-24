@@ -252,7 +252,7 @@ pub fn validate(r: &Record, mixes: &[Mix], blocks: &Blocks, expect: &Expect) -> 
         // The complete spot must be exactly the redrawn spot under the mix.
         let drawn = mix.draw.as_ref().expect("a drawn mix").draw(r.n);
         let want = Inputs::new(mix, &drawn).map_err(Refusal::Schema)?;
-        if r.inputs != want {
+        if !r.inputs.same_spot(&want) {
             return Err(Refusal::RedrawMismatch(format!("the inputs of spot {} of mix {} are not what it draws", r.n, r.mix)));
         }
     }

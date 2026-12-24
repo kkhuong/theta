@@ -152,7 +152,8 @@ pub struct TourV1 {
     pub kind: String,
     /// Chips behind of the two players (out of position first), hundredths of a big blind.
     pub behind_centi: [u64; 2],
-    /// The other players' stacks, hundredths of a big blind.
+    /// The stacks of every other player left, hundredths of a big blind: the others at the table first, then (int-v3's
+    /// large fields) the players at the other tables.
     pub others_centi: Vec<u64>,
     /// Payout weights, first place first (normalised by the solver).
     pub payout_weights: Vec<u64>,

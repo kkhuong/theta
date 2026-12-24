@@ -25,8 +25,8 @@
 //! antes, 3- to 9-handed tables).
 //!
 //! ICM model: [`MH`] (Malmuth-Harville, exact) when the table is the whole field left (final tables, heads-up, invented
-//! spots), otherwise [`MTT`], which this build's solve does not value yet: a mix that draws such spots is refused by the
-//! worker (`DrawV3::needs_mtt_icm`).
+//! spots), otherwise [`MTT`] (the solve's DE-ICM above 10 players left, the exact recursion up to 10): such a spot draws
+//! the stacks at the other tables too, from the same stage shape, after the table's.
 
 use super::draw::{exp_milli, log_uniform, DrawV2, IntRng, Spot, TourV1};
 use serde::{Deserialize, Serialize};
@@ -172,7 +172,7 @@ pub struct SpotV3 {
     pub ladder_id: Option<String>,
     pub ladder_source: Option<String>,
     pub ladder_placeholder: Option<bool>,
-    /// malmuth-harville, mtt-icm or chip-ev.
+    /// malmuth-harville (the table is the whole field left), mtt-icm (the payoff also lists the other tables) or chip-ev.
     pub icm_model: String,
     /// Where the others' stacks came from: "field_stacks:<bin>" or "lognormal:<why>".
     pub stack_source: String,
@@ -542,11 +542,6 @@ impl DrawV3 {
         }
     }
 
-    /// Whether some spots of this draw are valued by MTT ICM, which this build's solve does not do yet.
-    pub fn needs_mtt_icm(&self) -> bool {
-        self.recipe == "icm"
-    }
-
     /// The model of a spot with `players_left` of whom `seats` sit at the table.
     fn model(&self, players_left: u64, seats: u64) -> &'static str {
         if self.recipe == "chip" {
@@ -684,8 +679,11 @@ impl DrawV3 {
             d.antes[stage.as_str()]
         };
         let behind = Self::pot_players(rng, eff);
-        let (others, stack_source) = self.others(rng, &stage, share_bp, seats as usize - 2);
+        // The others at the table and, when the spot is valued by the whole tournament, everyone at the other tables:
+        // the table's stacks come first, so they are the same numbers with or without the rest of the field.
         let model = self.model(left, seats);
+        let count = if model == MTT { left } else { seats } as usize - 2;
+        let (others, stack_source) = self.others(rng, &stage, share_bp, count);
         let prizes = ladder.map(|l| l.prizes.as_slice());
         let ctx = SpotV3 {
             recipe: self.recipe.clone(),
@@ -707,7 +705,7 @@ impl DrawV3 {
             ladder_placeholder: ladder.map(|l| l.placeholder),
             icm_model: model.into(),
             stack_source,
-            table_centi: [behind.to_vec(), others.clone()].concat(),
+            table_centi: [behind.as_slice(), &others[..seats as usize - 2]].concat(),
             places_to_jump: prizes.map(|p| places_to_jump(p, left)),
             covering: covering(behind),
             bounty_kind: "none".into(),

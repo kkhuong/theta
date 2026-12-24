@@ -4,7 +4,7 @@
 
 use super::arrays;
 use super::draw::{Provenance, Spot};
-use super::draw_v3::{SpotV3, MH, MTT};
+use super::draw_v3::SpotV3;
 use super::mixes::{Kind, Mix};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -294,10 +294,6 @@ impl Inputs {
                 if stacks.len() < 2 {
                     return Err("icm: at least two stacks".into());
                 }
-                match &self.context {
-                    Some(c) if c.icm_model != MH => return Err(format!("icm model {}: this build values Malmuth-Harville only (the table must be the whole field left)", c.icm_model)),
-                    _ => {}
-                }
                 if p.players_left != Some(stacks.len() as u32) {
                     return Err("icm: players_left must count stacks_bb".into());
                 }
@@ -306,6 +302,21 @@ impl Inputs {
             }
             other => Err(format!("payoff {other:?}: this solver takes chip or icm")),
         }
+    }
+
+    /// Whether these are the inputs `drawn` again: everything equal, except that `payoff.lose` and `payoff.swing`, which are
+    /// worked out from the stacks and the ladder, may differ in their last digits. Above 10 players left they come from
+    /// DE-ICM's exponentials, whose last bit is the machine's own maths library's: a record made on a Mac is checked on Linux.
+    pub fn same_spot(&self, drawn: &Inputs) -> bool {
+        let near = |a: &[f64], b: &[f64], close: fn(f64, f64) -> bool| a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| x == y || close(x, y));
+        let (a, b) = (&self.payoff, &drawn.payoff);
+        if !near(&a.lose, &b.lose, |x, y| (x - y).abs() <= 1e-9) || !near(&a.swing, &b.swing, |x, y| (x - y).abs() <= 1e-6 * y.abs()) {
+            return false;
+        }
+        let mut mine = self.clone();
+        mine.payoff.lose.clone_from(&b.lose);
+        mine.payoff.swing.clone_from(&b.swing);
+        mine == *drawn
     }
 
     /// The shape of every per-player list and the formats.
@@ -318,8 +329,18 @@ impl Inputs {
         }
         if let Some(c) = &self.context {
             c.check(c.table_centi.len())?;
-            if c.table_centi.len() >= 2 && self.payoff.kind != "chip" && self.payoff.stacks_bb.as_ref().is_some_and(|s| s.len() != c.table_centi.len() || s.iter().zip(&c.table_centi).any(|(a, b)| (a * 100.0).round() as u64 != *b)) {
-                return Err("context.table_centi must be payoff.stacks_bb in hundredths".into());
+            if self.payoff.kind != "chip" {
+                // Every player left has a stack: the table's first (the context's table_centi), then the other tables'.
+                let s = self.payoff.stacks_bb.as_deref().unwrap_or(&[]);
+                if s.len() as u64 != c.players_left || self.payoff.players_left.map(u64::from) != Some(c.players_left) {
+                    return Err(format!("payoff.stacks_bb has {} stacks, the context {} players left", s.len(), c.players_left));
+                }
+                if s.iter().zip(&c.table_centi).any(|(a, b)| (a * 100.0).round() as u64 != *b) {
+                    return Err("payoff.stacks_bb must start with context.table_centi (hundredths)".into());
+                }
+                if s.iter().any(|x| !(x.is_finite() && *x > 0.0)) {
+                    return Err("payoff.stacks_bb must be positive".into());
+                }
             }
             if (c.icm_model == "chip-ev") != (self.payoff.kind == "chip") {
                 return Err("context.icm_model chip-ev goes with a chip payoff only".into());
@@ -346,9 +367,6 @@ impl Inputs {
         self.check()?;
         if self.players() != 2 {
             return Err("this build solves flops with 2 players to the flop only".into());
-        }
-        if let Some(c) = self.context.as_ref().filter(|c| c.icm_model == MTT) {
-            return Err(format!("icm model {} ({} players left, {} seated): this build values Malmuth-Harville tables only", c.icm_model, c.players_left, c.seats_taken));
         }
         if self.rake.is_some() || self.payoff.bounties.is_some() {
             return Err("rake and bounties are not solved by this build yet".into());

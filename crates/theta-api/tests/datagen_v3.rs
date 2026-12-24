@@ -1,6 +1,6 @@
 //! int-v3 (src/datagen/draw_v3.rs) and record v2: the draw against its fixture, the shares of every dimension over a
-//! large draw, the invariants, the v1 / v2 validator round trip and the worker's refusal of proposed mixes. Nothing is
-//! solved here (the solve-heavy tests are in tests/datagen.rs).
+//! large draw, the invariants, the v1 / v2 validator round trip, tournament ICM over the whole field, and the worker's refusal of
+//! proposed mixes. Two spots are solved for real (the other solve-heavy tests are in tests/datagen.rs).
 
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -386,11 +386,7 @@ fn every_drawn_spot_keeps_its_invariants() {
         for i in 0..n {
             let s = draw(m, 2_000_000 + i);
             let c = s.v3.clone().unwrap();
-            let tour_players = 2 + s
-                .tour
-                .as_ref()
-                .map_or(c.seats_taken as usize - 2, |t| t.others_centi.len());
-            c.check(tour_players)
+            c.check(c.table_centi.len())
                 .unwrap_or_else(|e| panic!("mix {m} spot {i}: {e}"));
             assert!(
                 c.seats_taken <= c.max_seats && c.table_centi.iter().all(|&x| x >= 100),
@@ -424,7 +420,11 @@ fn every_drawn_spot_keeps_its_invariants() {
                             && t.payout_weights.len() as u64 <= c.players_left
                     );
                 }
-                assert_eq!(t.others_centi.len() as u64, c.seats_taken - 2);
+                // Everyone left has a stack, the table's first.
+                assert_eq!(t.others_centi.len() as u64, c.players_left - 2);
+                assert_eq!(c.table_centi[..2], t.behind_centi);
+                assert_eq!(c.table_centi[2..], t.others_centi[..c.seats_taken as usize - 2]);
+                assert!(t.others_centi.iter().all(|&x| x >= 100));
                 assert!(t.behind_centi.iter().all(|&x| x > 0));
                 assert_eq!(c.covering == "oop", t.behind_centi[0] > t.behind_centi[1]);
             }
@@ -684,7 +684,7 @@ fn the_validator_reads_record_v1_and_v2_and_round_trips_both() {
 
 #[test]
 fn the_icm_v3_inputs_say_which_model_values_them() {
-    // A spot whose table is the field (a final table) is solvable; a larger field is not valued by this build yet.
+    // A spot whose table is the field (a final table) and one of a larger field are both solvable from their inputs.
     let mut mh = None;
     let mut mtt = None;
     for i in 0..400 {
@@ -702,9 +702,118 @@ fn the_icm_v3_inputs_say_which_model_values_them() {
         mtt.expect("a big-field spot"),
     );
     assert!(mh.solvable().is_ok() && mh.flop_icm().unwrap().is_some());
-    let e = mtt.flop_icm().unwrap_err();
-    assert!(e.contains("Malmuth-Harville only"), "{e}");
-    assert!(mtt.solvable().unwrap_err().contains("mtt-icm"));
+    let c = mtt.context.clone().unwrap();
+    assert!(c.players_left > c.seats_taken);
+    mtt.solvable().unwrap();
+    let icm = mtt.flop_icm().unwrap().unwrap();
+    assert_eq!(icm.others.len() as u64, c.players_left - 2);
+    // The table alone in place of the field (records of the first draft) is refused, and so is a stack of the table
+    // that differs from the context.
+    let mut short = mtt.clone();
+    short.payoff.stacks_bb.as_mut().unwrap().truncate(c.seats_taken as usize);
+    assert!(short.solvable().unwrap_err().contains("players left"));
+    let mut moved = mtt.clone();
+    moved.payoff.stacks_bb.as_mut().unwrap()[2] += 1.0;
+    assert!(moved.solvable().unwrap_err().contains("table_centi"));
+}
+
+/// A big-field spot solves from its record inputs with the tournament's own values.
+#[test]
+#[cfg_attr(miri, ignore = "a flop solve")]
+fn a_big_field_spot_solves_from_its_inputs() {
+    let inputs = (0..400)
+        .map(|i| Inputs::new(mix(6), &draw(6, i)).unwrap())
+        .find(|i| i.context.as_ref().is_some_and(|c| c.icm_model == MTT && c.players_left > 100) && i.eff_stack_bb() < 20.0)
+        .expect("a shallow big-field spot");
+    let solved = theta_api::datagen::solve::solve_inputs_at(&inputs, theta_postflop::realize::FlopDevice::Cpu, 5.0).unwrap();
+    let o = &solved.outputs;
+    assert!(solved.device == "cpu" && o.converged && o.exploitability_pct <= 5.0 && o.tree_bytes > Some(0));
+    // The validator's rules, with the target this solve had.
+    let mut at_5 = inputs.clone();
+    at_5.solver.target_pct = 5.0;
+    record::check_outputs(&at_5, o, false).unwrap();
+}
+
+/// Every record of the ICM mix says what it was: stage, players left, payouts, every stack, the ICM model and the recipe's
+/// version, for every stage and with either player covering, and it reads back the same.
+#[test]
+fn an_icm_record_stores_the_whole_tournament() {
+    let mut seen = BTreeMap::<(String, String), u64>::new();
+    for n in 0..400 {
+        let i = Inputs::new(mix(6), &draw(6, 3_000_000 + n)).unwrap();
+        let v: Value = serde_json::from_str(&serde_json::to_string(&i).unwrap()).unwrap();
+        let (c, p) = (&v["context"], &v["payoff"]);
+        let left = c["players_left"].as_u64().unwrap();
+        let stacks = p["stacks_bb"].as_array().unwrap();
+        let ladder = p["ladder"].as_array().unwrap();
+        assert_eq!((stacks.len() as u64, p["players_left"].as_u64()), (left, Some(left)));
+        assert!(!ladder.is_empty() && ladder.len() as u64 <= left && ladder.len() as u64 == left.min(c["places_paid"].as_u64().unwrap()));
+        assert!(STAGES.contains(&c["stage"].as_str().unwrap()));
+        assert_eq!(c["recipe_version"], "icm-v3.1-draft");
+        assert_eq!(c["icm_model"], if left == c["seats_taken"].as_u64().unwrap() { MH } else { MTT });
+        let (a, b) = (stacks[0].as_f64().unwrap(), stacks[1].as_f64().unwrap());
+        assert_eq!(c["covering"], if a > b { "oop" } else if b > a { "ip" } else { "equal" });
+        assert!((0..2).all(|k| i.payoff.swing[k] > 0.0 && i.payoff.lose[k] >= 0.0 && i.payoff.lose[k] + i.payoff.swing[k] <= 1.0));
+        i.solvable().unwrap();
+        *seen.entry((c["stage"].as_str().unwrap().into(), c["covering"].as_str().unwrap().into())).or_default() += 1;
+        let back: Inputs = serde_json::from_value(v).unwrap();
+        assert_eq!(back, i);
+    }
+    for s in STAGES {
+        for side in ["oop", "ip"] {
+            assert!(seen.contains_key(&(s.to_string(), side.to_string())), "no {s} spot with {side} covering: {seen:?}");
+        }
+    }
+}
+
+/// What a record says its pot is worth is what the study solver says of the same table: `postflop_solve` values it through the
+/// preflop engine's equity models, not through the record's code. One spot per stage, on a river (the board does not matter).
+#[test]
+fn the_recorded_pot_worth_is_postflop_solves() {
+    let mut left: Vec<&str> = STAGES.to_vec();
+    for n in 0..2000 {
+        let i = Inputs::new(mix(6), &draw(6, 3_100_000 + n)).unwrap();
+        let c = i.context.as_ref().unwrap();
+        let Some(k) = left.iter().position(|s| *s == c.stage) else { continue };
+        let icm = i.flop_icm().unwrap().unwrap();
+        let out = theta_api::call("postflop_solve", &json!({
+            "board": "Kh7d2c5s9d", "pot": i.pot_bb, "stack": i.eff_stack_bb(), "chip_unit": 0.01, "oop_range": "AA,QJ", "ip_range": "KK,A5s",
+            "equity": {"model": "mtt_icm", "method": "de", "payouts": icm.payouts, "other_stacks": icm.others},
+            "table": {"stacks": icm.behind}, "max_iterations": 10, "threads": 1, "device": "cpu", "cache": false,
+        })).unwrap_or_else(|e| panic!("{}: {e}", c.stage)).json;
+        let (got, want) = ((i.payoff.swing[0] + i.payoff.swing[1]) / 2.0, out["pot_value"].as_f64().unwrap());
+        assert!((got / want - 1.0).abs() < 1e-6, "{}, {} left: {got:e} vs {want:e}", c.stage, c.players_left);
+        left.swap_remove(k);
+        if left.is_empty() {
+            return;
+        }
+    }
+    panic!("no spot of {left:?}");
+}
+
+/// A record is checked against the spot drawn again. What the pot is worth goes through exponentials in a large field, whose
+/// last digit differs between machines: that is let through, a real difference is not.
+#[test]
+fn a_record_made_on_another_machine_passes_and_a_changed_one_does_not() {
+    let n = (0..400).find(|&n| ctx(6, n).icm_model == MTT).expect("a big-field spot");
+    let good = good_record(6, n);
+    check(&good).unwrap();
+    let mut other = good.clone();
+    for x in other.inputs.payoff.swing.iter_mut().chain(&mut other.inputs.payoff.lose) {
+        *x *= 1.0 + 1e-13;
+    }
+    assert_ne!(other.inputs, good.inputs);
+    check(&other).unwrap();
+    for change in [
+        (|r: &mut Record| r.inputs.payoff.swing[0] *= 1.001) as fn(&mut Record),
+        |r| r.inputs.payoff.lose[1] += 1e-5,
+        |r| *r.inputs.payoff.stacks_bb.as_mut().unwrap().last_mut().unwrap() += 1.0,
+        |r| r.inputs.payoff.ladder.as_mut().unwrap()[0] += 1.0,
+    ] {
+        let mut bad = good.clone();
+        change(&mut bad);
+        assert!(matches!(check(&bad), Err(Refusal::RedrawMismatch(_))), "{:?}", check(&bad));
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -741,13 +850,8 @@ fn a_worker_refuses_the_proposed_v3_mixes_and_runs_one_only_when_allowed() {
             worker::run(&o, mixes::builtin(), blocks(), &store, &fake_solve, "cpu").unwrap_err();
         assert!(e.contains("only proposed"), "mix {m}: {e}");
     }
-    // Even with --allow-proposed, the ICM mix that needs MTT ICM is refused: the solve cannot value its spots.
-    let mut o = opts(work.path(), 6);
-    o.allow_proposed = true;
-    let e = worker::run(&o, mixes::builtin(), blocks(), &store, &fake_solve, "cpu").unwrap_err();
-    assert!(e.contains("MTT ICM"), "{e}");
-    // A trial of the chip and invented mixes writes record v2 lines that pass the validator.
-    for m in [7u32, 8] {
+    // A trial of each mix (the ICM one with large fields too) writes record v2 lines that pass the validator.
+    for m in [6u32, 7, 8] {
         let (w, h) = (TempDir::new("datagen-v3t"), TempDir::new("datagen-v3u"));
         let mut o = opts(w.path(), m);
         o.allow_proposed = true;
