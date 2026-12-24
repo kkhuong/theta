@@ -4,6 +4,9 @@ Which small tree is good enough to label flop spots for the leaf net? Follow-up 
 all monotone. **ChipEV, no ante, no rake.** Measurement only: no recipe, default, golden or data run is changed; the choice is the owner's.
 **Not yet reviewed by an agent that did not write it** (HANDOFF.md asks for that before a merge).
 
+> **Being corrected (11:30 UTC).** The independent review found that tree A here has a 60 % flop raise which the data generator does not use (its default tree is
+> `f33_t75_r-_jam_cap2`: flop raises all-in only). Every "today" and "as today" below is therefore for a richer tree than the real one. The exact tree is being solved on the same flops.
+
 ## Answer
 
 | pot | recommended tree | stop | BB's EV against converged RICH, % of the pot (mean / mean size of the error) | solve time against today's label |

@@ -122,9 +122,10 @@ fn menu(name: &str) -> Menu {
         "S_ONE" => m(&[], &[75.0], &[75.0], &[]),
         "S_AI" => m(&[], &[], &[], &[]),
         o if o.starts_with("x:") => {
-            // x:25,33/75/75[/raise] flop/turn/river bets
+            // x:25+33/75/75[/raise] flop/turn/river bets and the sized flop raise (default 60; 0 = all-in only)
             let parts: Vec<Vec<f64>> = o[2..].split('/').map(|p| p.split(['+', ',']).filter(|s| !s.is_empty()).map(|s| s.parse().unwrap()).collect()).collect();
-            m(&parts[0], &parts[1], &parts[2], &[60.0])
+            let raise: Vec<f64> = parts.get(3).cloned().unwrap_or(vec![60.0]).into_iter().filter(|r| *r > 0.0).collect();
+            m(&parts[0], &parts[1], &parts[2], &raise)
         }
         other => panic!("unknown tree {other}"),
     }
