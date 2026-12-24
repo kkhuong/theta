@@ -270,5 +270,5 @@ iteration, from iteration 100 on.
 - The mean gain at 0.1 and 0.05 % comes from very few spots: 12 to 15 of the 16 stop at the same check at each of these
   targets, so the median is 1.00x everywhere.
 - Outside the jumps the option is about even or slightly worse: with it the figure is lower at 53.6 % (`+h100`), 36.8 % (`+h200`), 43.6 % (`+p1`)
-  and 38.1 % (t^4 `+h100`) of the common checks. For t^4 the four spots still running at 600 iterations are all worse with
+  and 38.1 % (t^4 `+h100`) of the common checks (`+h200` is identical up to iteration 200, and ties count as not lower). For t^4 the four spots still running at 600 iterations are all worse with
   it (median 1.06x), the two at 800 as well (1.12x). The same price as on turns.
