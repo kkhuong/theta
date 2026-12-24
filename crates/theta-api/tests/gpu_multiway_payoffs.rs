@@ -8,6 +8,10 @@
 
 use serde_json::{json, Value};
 
+/// What a folded player holds.
+const FOLDS: &str =
+    "22-66,A2s-A9s,K2s-K9s,Q2s+,J2s+,T2s+,92s+,82s+,72s+,62s+,52s+,42s+,32s,A2o-ATo,K2o+,Q2o+,J2o+,T2o+,92o+,82o+,72o+,62o+,52o+,42o+,32o";
+
 fn models() -> Vec<(&'static str, Value)> {
     let payouts = json!([40, 25, 15, 10, 6, 4]);
     let field: Vec<u32> = (0..18).map(|i| 15 + 7 * i).collect();
@@ -32,7 +36,8 @@ fn spot(equity: &Value, device: &str) -> Value {
         "bets": {"bet": [50], "raise": [100], "allin": true}})
 }
 
-/// One iteration on the device from the CPU's state against the CPU's own next one: every decision's regrets.
+/// One iteration on the device from the CPU's state against the CPU's own next one: every decision's regrets. Without
+/// bunching and with three folded players' cards modelled.
 /// (On CubeCL directly, so that software Vulkan, whose double-float the solver refuses, runs it in compensated f32.)
 #[cfg(feature = "gpu-cubecl")]
 #[test]
@@ -49,13 +54,24 @@ fn every_valuation_steps_as_on_the_cpu() {
         }
     };
     let df = theta_postflop::gpu_multiway_route::gpu_refusal(&game(&models()[0].1)).is_none();
+    let folds = theta_postflop::range::Range::parse(FOLDS).unwrap();
+    let board = theta_postflop::cards::parse_board("Ks8d4c7h2s").unwrap();
+    let method = theta_postflop::bunching::BunchingMethod::Marginal;
+    let tables = theta_postflop::bunching::Bunching::build(&vec![folds; 3], &board, method, theta_postflop::bunching::Counting::Auto).unwrap();
     fn game(equity: &Value) -> Game {
         let p = theta_api::postflop::multiway::parse(&spot(equity, "cpu")).unwrap();
         Game::new_with(p.cfg, &p.ranges, &p.payoff, Kind::Fast, 1 << 30, Some(false)).unwrap()
     }
-    for (name, equity) in models() {
+    for (name, equity, bunched) in models().into_iter().flat_map(|(n, e)| [(n, e.clone(), false), (n, e, true)]) {
         for at in [0, 1, 10, 100] {
-            let mut g = game(&equity);
+            let make = || {
+                let mut g = game(&equity);
+                if bunched {
+                    g.set_bunching(3, &|dead| tables.rho_mask(dead));
+                }
+                g
+            };
+            let mut g = make();
             assert!(plan::any_pairs(&g), "{name}: the opponents' order should matter");
             (0..at).for_each(|_| g.iterate());
             let state = |g: &Game| {
@@ -66,13 +82,13 @@ fn every_valuation_steps_as_on_the_cpu() {
             };
             let mut s = GpuMultiwayCubecl::with_options(client.clone(), &g, df).unwrap();
             s.iterate(1).unwrap();
-            let mut d = game(&equity);
+            let mut d = make();
             s.write_back(&mut d).unwrap();
             g.iterate();
             let (cpu, gpu) = (state(&g), state(&d));
             let top = cpu.iter().fold(0f32, |m, x| m.max(x.abs())) as f64;
             let worst = cpu.iter().zip(&gpu).fold(0f64, |m, (a, b)| m.max((*a as f64 - *b as f64).abs())) / top;
-            eprintln!("{name} step {at}: regrets within {worst:.2e} of the largest (double-float {df})");
+            eprintln!("{name}{} step {at}: regrets within {worst:.2e} of the largest (double-float {df})", if bunched { " with bunching" } else { "" });
             assert!(top > 0.0 && worst < if df { 1e-5 } else { 1e-4 }, "{name} step {at}: {worst:.2e}");
         }
     }
@@ -123,4 +139,58 @@ fn auto_keeps_a_large_icm_tree_on_the_cpu() {
         assert!(icm["run"]["device_note"].as_str().unwrap().contains("ICM, bounties or FGS"), "{}", icm["run"]);
     }
     eprintln!("auto, {} decisions: chip EV {}, ICM {}", chips["action_nodes"], chips["run"], icm["run"]);
+}
+
+/// The folded players of the operation's `bunching` argument: LJ, HJ and BTN, each with a wide folding range.
+fn folded() -> Value {
+    let seats: Vec<Value> = ["LJ", "HJ", "BTN"].iter().map(|seat| json!({"seat": seat, "range": FOLDS})).collect();
+    json!({"folded": seats})
+}
+
+/// With bunching, under every valuation: `device: gpu` gives the CPU's EVs, which are not those without bunching.
+#[test]
+fn the_operation_runs_tournament_payoffs_with_bunching_on_the_gpu() {
+    let call = |a: Value| theta_api::call("postflop_solve_multiway", &a).unwrap().json;
+    let ev = |r: &Value, p: usize| r["players"][p]["ev"].as_f64().unwrap();
+    for (name, equity) in models() {
+        let with = |device: &str, b: Value| {
+            let mut a = spot(&equity, device);
+            a["bunching"] = b;
+            call(a)
+        };
+        let gpu = with("gpu", folded());
+        assert_eq!(gpu["bunching"]["method"], "marginal", "{}", gpu["bunching"]);
+        if gpu["run"]["device"] != "gpu" {
+            let note = gpu["run"]["device_note"].as_str().unwrap_or("");
+            assert!(!note.is_empty() && !note.contains("bunching"), "{name}: {}", gpu["run"]);
+            eprintln!("{name}: no GPU here ({})", note.lines().next().unwrap_or(""));
+            return;
+        }
+        let (cpu, none) = (with("cpu", folded()), with("cpu", json!("none")));
+        let near = (0..3).map(|p| (ev(&gpu, p) - ev(&cpu, p)).abs()).fold(0.0, f64::max);
+        let far = (0..3).map(|p| (ev(&none, p) - ev(&cpu, p)).abs()).fold(0.0, f64::max);
+        eprintln!("{name} with bunching: the GPU's EVs within {near:.5}, without bunching {far:.5}");
+        assert!(near < 0.01 && far > 2.0 * near, "{name}: {near} from the CPU, no bunching {far}");
+    }
+}
+
+/// `exact` and `separable` are 2-player methods: a 3-way solve uses `marginal` for them on every device, and says so.
+#[test]
+fn other_bunching_methods_are_answered_with_the_marginal_one() {
+    let call = |method: &str, device: &str| {
+        let mut a = spot(&models()[0].1, device);
+        a["iterations"] = json!(20);
+        a["check_every"] = json!(20);
+        a["bunching"] = folded();
+        a["bunching"]["method"] = json!(method);
+        theta_api::call("postflop_solve_multiway", &a).unwrap().json
+    };
+    for device in ["cpu", "gpu"] {
+        let marginal = call("marginal", device);
+        for method in ["exact", "separable"] {
+            let r = call(method, device);
+            assert_eq!(r["bunching"]["method"], "marginal", "{method} on {device}: {}", r["bunching"]);
+            assert_eq!(r["players"], marginal["players"], "{method} on {device}");
+        }
+    }
 }

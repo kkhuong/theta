@@ -1,0 +1,123 @@
+# 3-way ICM, satellites, bounties and FGS with bunching on the GPU (2026-12-24)
+
+Branch `theta-3way-icm-bunching`: `theta-3way-icm-gpu` (82733e9df) merged with `theta-bunching-default` (ed0105c9e). Git merges the
+two almost without conflicts, and the result **solves 3-way tournament spots with bunching wrongly on the GPU, without an error**. Here is
+the fix, in both kernels (Metal and CubeCL), and the tests that fail without it.
+
+**Status.** Right on CubeCL over software Vulkan in f32, and the Metal shader is right when compiled as C++ (f32 and double-float).
+**Not run on an NVIDIA card. The Metal kernel was never compiled or run by Apple's tools.** No default changed; `auto` keeps tournament payoffs on the CPU.
+
+## The fault
+
+`term` / `term2` / `term3` read the bunching weights; `pairs`, which adds what the order of the opponents' hands is worth when the
+payoff is not chip EV, came from the other branch and did not:
+
+1. **Weights left out.** It read the opponents' bare reaches, and added its sums without the traverser's own weight and the board's
+   (`rho(B) q(h)`), which `term` has by then put on the row it adds to.
+2. **CubeCL only: a wrong river.** With bunching `tctx` holds the river's number and, in its high 16 bits, the weights' block. `pairs` read the
+   whole word as the river's number, past the end of the tables.
+
+In the plain merge the terminals are off by 4.5e-2 of their largest value (turn, ICM, 4 folded) and 3.5e-3 (river, ICM, 2 folded); the bar is 3e-5.
+
+## The fix
+
+`pairs` reads every reach through the weights, on the terminal's own board, wherever a hand is counted or given back, and multiplies what it adds by
+`rho(B) q(h)`: the CPU's `multiway::bunching::eval`. Without bunching the Metal shader is compiled without any of it (`MARG`).
+
+A terminal of `pairs` always has both opponents in, or the traverser folded; terminals with one opponent left never go through it and keep `term`'s weights
+(the rivers below check every terminal, theirs too).
+
+Commits: the merge; **a refusal** in the plan ("bunching with ICM, bounties or FGS runs on the CPU"), so nothing wrong could merge meanwhile; the kernels; last, the refusal out, with the tests.
+
+## Results
+
+Every payoff on every board, 2, 4 and 6 folded players (`bunched_pairs`). **No ante; the pot is given.** Payouts $40 / 25 / 15 / 10 / 6 / 4 (ICM, and bounties with it: progressive, half
+kept, $12 / 4 / 7 / 5 / 5 / 9), satellite three seats of $50; three more players hold 20, 45 and 110.
+
+| spot | pot | stacks | menu |
+|---|---|---|---|
+| river Ks 8d 4c 7h 2s | 9 | 97.5 / 60 / 80 | 50 %, raise 100 %, all-in; cap 2 |
+| turn Qh 9c 5d 2s | 12 | 40 / 55 / 30 | turn 66 %, river 75 %, all-in; cap 1 |
+| turn Ks 8s 4d 7d, suits reduced | 10 | 50 / 50 / 50 | 50 %, all-in; cap 1 |
+
+CubeCL, software Vulkan, compensated f32 (`raw/cubecl_lavapipe.txt`). "Away": the largest EV difference from the CPU, % of the pot's worth, after 2 iterations.
+
+| spot | terminals off by (bar 3e-5) | GPU away | the CPU without bunching away |
+|---|---|---|---|
+| river, ICM, 2 folded | 3.5e-7 | 0.000036 | 0.834 |
+| river, satellite, 4 | 3.7e-7 | 0.000052 | 0.713 |
+| river, bounties, 6 | 5.1e-7 | 0.000010 | 0.872 |
+| turn, ICM, 4 | 3.0e-7 | 0.000010 | 0.339 |
+| turn, satellite, 6 | 3.7e-7 | 0.000004 | 1.391 |
+| turn, bounties, 2 | 3.6e-7 | 0.000015 | 0.324 |
+| reduced turn, ICM, 6 | 3.3e-7 | 0.000008 | 1.655 |
+| reduced turn, satellite, 2 | 3.5e-7 | 0.000004 | 0.395 |
+| reduced turn, bounties, 4 | 3.1e-7 | 0.000014 | 2.543 |
+
+The nearest is 13,000 times nearer than a solve without bunching; the test asks for 100.
+
+- **Whole solves**: river satellite, 4 folded, 300 iterations: EVs within 0.028 % of the pot, gains 0.020 %. Turn bounties, 2 folded, 40 iterations: 0.017 and 0.013 %. Reduced turn ICM, 6 folded,
+  40 iterations: 0.039 and 0.020 %, with payoffs net of the players' equities.
+- **That last one fails with whole equities** (EVs 1.12 % apart). It is the known f32 fault of whole equities on reduced trees, not the weights (`raw/twin_control.txt`): without bunching the two
+  are 0.46 % apart too, and net of the equities 0.23 % without and 0.04 % with bunching. `theta-3way-icm-baseline` fixes it, and there the plain ICM spot passes (below).
+- **Step by step** (theta-api, `every_valuation_steps_as_on_the_cpu`): ICM, satellite, knockout and progressive bounties, tournament ICM, FGS and FGS with bounties, 3 folded: regrets after an iteration from the CPU's state at 0, 1, 10
+  and 100 within 2.6e-6 (1.8e-6 without bunching).
+- **Metal's shader as C++** (`../3way_icm_gpu_2026-12-24/metal_as_cpp/run.sh`, `raw/metal_as_cpp.txt`), 1 and 7 threads: 2.5e-7 in double-float (bar 1e-6), 4.3e-7 in f32; without bunching 1.4e-7 and 3.7e-7.
+- Without bunching the pair terminals (10 spots) still pass: 6.1e-7 at most.
+
+### Planted faults: all caught
+
+- In the plan: the weights left out (1.07), used twice (0.17), another board's (1.02), one opponent's only (1.07), the board's own weight left out (0.059); sound 3.1e-7.
+- In the CubeCL kernel: 14 of 14, 7 of them about bunching (`raw/cubecl_mutants.txt`). In the Metal shader: 29 of 29, 7 about bunching (`raw/metal_as_cpp_mutants.txt`).
+
+All mutants but the last of each list ran before the yardstick below changed; it did not move the smallest catches (8.6e-5 and 9.8e-5 against 3e-5: payoffs with whole equities, where the two yardsticks are the same).
+
+## `exact` and `separable` 3-way
+
+Neither is refused, and neither is solved as asked: `postflop_solve_multiway` solves both with `marginal`, on the CPU and the GPU, and `bunching.method` in the answer says `marginal`. That was so before; it is now in
+`docs/USAGE.md` and pinned by `other_bunching_methods_are_answered_with_the_marginal_one`. **Open question for the owner: refuse them instead?** It would change what a call that works today returns.
+
+## With `theta-3way-icm-baseline` (8bfbfdce9)
+
+**The kernels need nothing.** `split_payoff` takes any table, so it takes payoffs net of a baseline as they are. Tried: merged, built, and the pair, bunching and twin tests run in f32 (`raw/baseline_trial_merge.txt`).
+
+Conflicts: `gpu_multiway.rs` (keep both; `pipes` gets seven entries, `&self.tie` last), `gpu_multiway_plan.rs` (keep both: `set_of.push(NONE)` beside the three-way `let`, the `tie` ranges before the `pair` ranges), the design note, and
+the golden `postflop_multiway.json` (record it again). Then:
+
+- the test `Dispatch` (`Calls`) needs `fn tie(&mut self, _: &Params) {}`;
+- `gpu_multiway_check.rs`, `game_with`: make the payoff with `PayoffModel::new(value, seats, behind, pot, rake)`. **Without this the tests keep testing whole equities and pass all the same.** `Pays::IcmNet` and `MttNet` can then go, and `check_pair_bunching_solves` needs no exception for the reduced turn;
+- `gpu_multiway_brute.rs` as in that branch's own notes (not tried here).
+
+**A bar that would have failed after that merge, fixed here.** The pair tests measured errors against the terminal's largest value. Net of the baseline that value nearly cancels where every hand ties (0.6 to 0.9 % of the pot's worth), and
+`river_all_tie` read 4.4e-5 in f32 (bar 3e-5) and 9.8e-6 in double-float (bar 1e-6), so the NVIDIA and Mac runs would have failed too. The error itself is 2.6e-7 of the pot. The scale is now the larger of the largest value and the pot's worth times the
+opponents' mass.
+
+On the trial merge: terminals 7.5e-7 at most, with bunching 4.5e-7; the shader as C++ 2.4e-7 in double-float; the plan's planted faults all caught; the three bunching solves pass, the reduced turn under plain ICM at 0.047 % of the pot (1.12 % before). One test fails, that branch's known one
+(`gpu3_cubecl_suit_twins_keep_one_strategy`, chip EV, low memory, f32 only: 0.92 % against 0.71).
+
+## The brief's `needs_pairs` line
+
+`Route::Semi { .. } | Route::Folded { .. } | Route::General` belongs to a merge with `theta-cpu-speed-1223`. In this one `Semi` has no fields and there is no `Folded`; `needs_pairs` is unchanged.
+
+## Other checks
+
+theta-postflop's suite without a GPU feature: 257 passed, 0 failed, 6 ignored. theta-api: the payoff and 3-way bunching tests, and every golden case (the 3-way ones among them). check-docs, check-arch --strict, pre-ci,
+secret-scan and path-scan pass; clippy for Apple silicon and for CubeCL adds no warning in the 3-way files. `docs/operations.md` and the `ops_json` golden were made again.
+
+## Not checked
+
+- **NVIDIA (CUDA, double-float)**, from `theta/`:
+
+      cargo test --release -p theta-postflop --features gpu-cubecl-cuda --lib -- gpu3_cubecl gpu_multiway --nocapture --test-threads 1
+      cargo test --release -p theta-api --features gpu-cubecl-cuda --test gpu_multiway_payoffs --test multiway_bunching -- --nocapture
+
+- **Metal**, on a Mac (type-checked for Apple silicon here; the shader itself only as C++):
+
+      cargo test --release -p theta-postflop --features gpu --lib -- gpu3_ gpu_multiway --nocapture
+      cargo test --release -p theta-api --features gpu --test gpu_multiway_payoffs --test multiway_bunching --test gpu -- --nocapture
+      cargo clippy -p theta-postflop -p theta-api --features theta-postflop/gpu,theta-api/gpu --all-targets
+
+  None may print "skipped" or "no GPU here". `gpu3_pairs_bunching_matches_the_cpu`, `gpu3_pairs_bunching_solves_match_the_cpu` and `gpu3_pairs_planted_faults_are_caught` are the ones to look for.
+- **The whole operation with bunching on a GPU** (`the_operation_runs_tournament_payoffs_with_bunching_on_the_gpu`): software Vulkan fails the double-float check, so here it only confirmed the CPU fallback. The commands above run it.
+- Flops with bunching and a tournament payoff on the GPU; speed with bunching; 16-bit and low-memory solves with both.
+- The full workspace suite and CI. No machine was rented.

@@ -558,7 +558,9 @@ kernel void pairs(constant P &p [[buffer(0)]], device const uint *tlist [[buffer
                   device const ushort *hcombo [[buffer(15)]], device const ushort *cidx [[buffer(16)]],
                   device const ushort *cc [[buffer(17)]], device float *tab [[buffer(18)]], device const uint *nzi [[buffer(19)]],
                   device const ushort *rank [[buffer(20)]], device const uint *rofs [[buffer(21)]],
+#if MARG
                   device const uint *tbd [[buffer(22)]], device const float *mq [[buffer(23)]],
+#endif
                   uint tg [[threadgroup_position_in_grid]], uint t [[thread_index_in_threadgroup]],
                   uint tn [[threads_per_threadgroup]]) {
     uint ti = p.lo + tg;
