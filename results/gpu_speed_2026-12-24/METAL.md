@@ -1,6 +1,7 @@
-# The new cut and the fused 3-way terminals on Metal: proposal (2026-12-24)
+# The new cut and the fused 3-way terminals on Metal: on by default (2026-12-24)
 
-Branch `theta-gpu-metal-on`, **not merged: the owner decides.** It turns both on by default on Macs.
+Branch `theta-gpu-speed-metal-on`. **Owner's decision, 2026-12-24, given in the coordinating session** ("Turn on the faster GPU code for Macs by
+default?", with these figures: "yes"): both are on by default on Macs.
 
 Measured on an M3 Pro (14 GPU cores, macOS 26.5.1), quiet, `scripts/gpu-metal-ab.sh` at 8e276416, three rotated runs a side, milliseconds per
 iteration, medians. Raw: `raw/mac/` on `theta-mac-checks-1224` (2f3d39dc). **Ante structure**: none, postflop with the dead money in the pot.
@@ -28,9 +29,11 @@ On the 14 faster spots every new run beat every old one. Exploitability and EV a
   faster until now. The new cut helps 16-bit solves, trees too large for the breadth-first kernel, and small rivers not at all.
 - **Worth measuring next**: the subtree kernel used to run flops at 0.63 to 0.67x of the breadth-first kernel's speed. At 1.6 to 1.8x that is
   about level, with a sixteenth of its working memory. The two were not timed against each other; the routing is unchanged.
+  `scripts/gpu-metal-kernels.sh` times them, and the CPU.
 - **3-way**: `auto` still keeps 3-way solves on the CPU on Macs (whole solves were never measured there), so the gain is for `device: "gpu"`.
 - **Memory**: the 3-way turn's GPU buffers grow from 209 to 396 MB.
-- One Mac was measured. The core count only shapes the cut; it never changes an answer.
+- **Only an M3 Pro was measured.** The core count comes from the I/O registry (`gpu-core-count`, read once a process). It only shapes the
+  cut and never changes an answer, on 7 cores or 80: a wrong count costs speed, not correctness. Where it cannot be read, 10.
 
 ## What the branch changes
 
@@ -43,5 +46,5 @@ On the 14 faster spots every new run beat every old one. Exploitability and EV a
 
 **To go back**: revert the commit, or set the two variables.
 
-**Not checked**: these defaults have not run on a Mac (the same code ran there with the variables set). The fallback for large 3-way trees and
-the core count reader are type-checked for macOS only. Any other Mac, and any 3-way flop on Metal, are unmeasured.
+**Not checked**: these defaults have not run on a Mac (the same code ran there with the variables set). The core count reader's call is
+type-checked for macOS only; its parsing and the fallback for large 3-way trees are tested on Linux. Any other Mac, and any 3-way flop on Metal, are unmeasured.

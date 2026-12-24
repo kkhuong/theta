@@ -31,14 +31,6 @@ pub(crate) const DF_HEADER: &str = include_str!("gpu_df.metal");
 /// Terminal tables in flight are capped at this many bytes (`slots`).
 const SCRATCH_BYTES: usize = 256 << 20;
 
-/// How many terminal tables a launch keeps in flight, and the bytes of all the solve's buffers with them.
-fn slots_and_bytes(p: &Plan3) -> (u32, u64) {
-    let per_slot = ((p.term_table_floats() + p.total_floats()) * 4).max(1);
-    let terms = p.term.iter().chain(p.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
-    let slots = (SCRATCH_BYTES / per_slot).clamp(1, terms).min(65535) as u32;
-    (slots, p.bytes(slots as usize))
-}
-
 struct Bufs {
     kind: Shared<u32>,
     player: Shared<u32>,
@@ -124,29 +116,13 @@ impl GpuMultiway {
     /// `new` with the terminal kernel's sums in double-float (`df`, the default; `THETA_GPU3_DF=0` turns it off in
     /// `new`) or in compensated f32.
     pub fn with_options(game: &Game, df: u32) -> Result<GpuMultiway, String> {
-        let mut p = plan::build(game)?;
-        p.df = df > 0;
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
+        let (p, slots) = plan::build_within(game, df > 0, SCRATCH_BYTES, dev.recommendedMaxWorkingSetSize() as u64)?;
         let lib = compile_df(&dev, df, SHADER, "3-way")?;
         let pipe = |name: &str| -> Result<Pipeline, String> {
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
-        let limit = dev.recommendedMaxWorkingSetSize() as u64;
-        let (mut slots, mut need) = slots_and_bytes(&p);
-        if need > limit / 2 && p.fused.is_some() {
-            // All terminals at once take more memory (a turn: 396 against 209 MB): by depth before refusing the solve.
-            p = plan::build_with(game, false)?;
-            p.df = df > 0;
-            (slots, need) = slots_and_bytes(&p);
-        }
-        if need > limit / 2 {
-            return Err(format!(
-                "the 3-way GPU solve needs {} MB of GPU memory, over half the GPU's working set ({} MB)",
-                need >> 20,
-                limit >> 20
-            ));
-        }
         let mut regrets = Shared::zeros(&dev, p.state_len as usize)?;
         // Without sums (the last iterate) the kernels still get a buffer to bind.
         let mut ssum = Shared::zeros(&dev, if p.sums { p.state_len as usize } else { 1 })?;

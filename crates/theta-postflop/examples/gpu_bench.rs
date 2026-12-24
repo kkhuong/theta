@@ -27,6 +27,8 @@
 //! time per phase (reaches, terminals, values), each phase in a command buffer of its own. `GPU_FUSE=1`: regret
 //! matching fused into its values pass (`set_fused_regret_matching`).
 //! `LOCKS=1` / `LOCKS=combo`: node locks on the game first (`apply_locks`; both sides solve the locked game).
+//! `TARGET=0.3`: instead, whole solves to that mean gain (% of the pot), a check every 25 iterations on the CPU, on the CPU
+//! and on both Metal kernels in turn, `REPS` times (3): set-up, copies and checks in the time, the tree's building not.
 //! No ante: the spots start postflop with the pot as given (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -120,6 +122,52 @@ fn apply_locks(g: &mut Game) {
     g.lock_strategy("r:0:c", &st, None).unwrap();
 }
 
+/// `TARGET`: one line a solve, kernel, iterations, gain reached, milliseconds.
+fn whole_solves(name: &str, board: &str, payoff: &str, storage: &str, target: f64) {
+    let gain = |g: &Game| g.exploitability_per_player().iter().sum::<f64>() / 2.0 / g.cfg.pot * 100.0;
+    let reps: usize = std::env::var("REPS").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
+    let only = std::env::var("ONLY").unwrap_or_default();
+    // Repeat 0 is not to be counted: it compiles the shaders.
+    for rep in 0..=reps {
+        for kernel in ["cpu", "levels", "subtree"] {
+            if !only.is_empty() && (only == "cpu") != (kernel == "cpu") {
+                continue;
+            }
+            let mut g = game(name, board, payoff, storage);
+            let t0 = Instant::now();
+            let mut reached = f64::MAX;
+            match kernel {
+                "cpu" => {
+                    while reached > target && g.iteration < 2000 {
+                        (0..25).for_each(|_| g.iterate());
+                        reached = gain(&g);
+                    }
+                }
+                "levels" => {
+                    let mut s = GpuSolver::new(&mut g).unwrap();
+                    while reached > target && g.iteration < 2000 {
+                        s.iterate(25).unwrap();
+                        s.sync_strategy_sums(&mut g);
+                        reached = gain(&g);
+                    }
+                    s.finish(&mut g).unwrap();
+                }
+                _ => {
+                    let mut s = SubtreeSolver::new(&mut g).unwrap();
+                    while reached > target && g.iteration < 2000 {
+                        s.iterate(25).unwrap();
+                        s.sync_strategy_sums(&mut g);
+                        reached = gain(&g);
+                    }
+                    s.finish(&mut g);
+                }
+            }
+            let ms = 1e3 * t0.elapsed().as_secs_f64();
+            println!("SOLVE {name} {board} stack {} {storage} {kernel} rep {rep}: {} iterations, {reached:.4} %, {ms:.1} ms ({} threads)", g.cfg.eff_stack, g.iteration, rayon::current_num_threads());
+        }
+    }
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let which = a.first().map(String::as_str).unwrap_or("both");
@@ -147,6 +195,10 @@ fn main() {
             continue;
         }
         let board = board_env.as_deref().unwrap_or(board);
+        if let Some(target) = std::env::var("TARGET").ok().and_then(|v| v.parse().ok()) {
+            whole_solves(name, board, payoff, storage, target);
+            continue;
+        }
         // Mean gain in % of the pot.
         let gain = |g: &Game| g.exploitability_per_player().iter().sum::<f64>() / 2.0 / g.cfg.pot * 100.0;
         let (mut tc, mut ec, mut vc) = (f64::NAN, f64::NAN, [f64::NAN; 2]);

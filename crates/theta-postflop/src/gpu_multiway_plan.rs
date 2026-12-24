@@ -355,6 +355,29 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
     build_with(game, std::env::var("THETA_GPU3_FUSE").map_or(true, |v| v != "0"))
 }
 
+/// `build` for a GPU that holds `working_set` bytes, of which a solve takes at most half, and the terminal tables a launch keeps
+/// in flight (at most `scratch` bytes). Terminals at once take more memory (a turn: 396 against 209 MB): a tree too large
+/// for that is planned depth by depth before it is refused.
+#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
+pub(crate) fn build_within(game: &Game, df: bool, scratch: usize, working_set: u64) -> Result<(Plan3, u32), String> {
+    let sized = |mut p: Plan3| {
+        p.df = df;
+        let per_slot = ((p.term_table_floats() + p.total_floats()) * 4).max(1);
+        let terms = p.term.iter().chain(p.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
+        let slots = (scratch / per_slot).clamp(1, terms).min(65535) as u32;
+        let need = p.bytes(slots as usize);
+        (p, slots, need)
+    };
+    let (mut p, mut slots, mut need) = sized(build(game)?);
+    if need > working_set / 2 && p.fused.is_some() {
+        (p, slots, need) = sized(build_with(game, false)?);
+    }
+    if need > working_set / 2 {
+        return Err(format!("the 3-way GPU solve needs {} MB of GPU memory, over half the GPU's working set ({} MB)", need >> 20, working_set >> 20));
+    }
+    Ok((p, slots))
+}
+
 /// `build`, with the terminals of a pass valued at once where their rows fit ([`Plan3::fused`]) or always by depth.
 pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
     if let Some(why) = unsupported(game) {
@@ -948,6 +971,27 @@ pub fn run<S: Solver3 + ?Sized>(
 mod tests {
     use super::*;
     use crate::multiway::run::Plan;
+
+    /// A tree that only fits depth by depth is planned so, not refused; one that fits either way keeps its terminals at once.
+    #[test]
+    fn a_tree_too_large_for_terminals_at_once_is_planned_by_depth() {
+        let g = crate::gpu_multiway_check::river_growing().game(false);
+        let scratch = 256 << 20;
+        let bytes = |fuse: bool| {
+            let mut p = build_with(&g, fuse).unwrap();
+            p.df = true;
+            let per = (p.term_table_floats() + p.total_floats()) * 4;
+            let terms = p.term.iter().chain(p.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap() as usize;
+            p.bytes((scratch / per).clamp(1, terms))
+        };
+        let (once, by_depth) = (bytes(true), bytes(false));
+        assert!(by_depth < once, "{by_depth} and {once}");
+        let fused = |half: u64| build_within(&g, true, scratch, 2 * half).map(|(p, _)| p.fused.is_some());
+        assert_eq!(fused(once), Ok(true));
+        assert_eq!(fused(once - 1), Ok(false));
+        assert_eq!(fused(by_depth), Ok(false));
+        assert!(fused(by_depth - 1).unwrap_err().contains("over half"));
+    }
 
     /// "Iterates" without touching the strategy and reports `says` as every EV and gain.
     struct Broken {
