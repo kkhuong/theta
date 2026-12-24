@@ -48,7 +48,7 @@ fn main() {
                 let mut g = game();
                 let hands = [g.t.hands[0].len(), g.t.hands[1].len()];
                 let none = time(&mut g);
-                let mut with = |m| {
+                let with = |m| {
                     let mut g = game();
                     let t = Instant::now();
                     let e = g.set_bunching(&Bunching::new(&folds, &cards, m).unwrap());

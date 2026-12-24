@@ -135,6 +135,8 @@ export function fromFlopReport(r, ctx = {}) {
     kind: 'flop', pot, behind, first, reply, rows, partial: !!r.partial, cancelled: !!r.cancelled,
     n: rows.length, accuracy: r.spot?.accuracy ?? null, settleOn: r.spot?.settle !== false,
     unsettled: rows.filter((x) => x.settled === false).map((x) => x.id),
+    // Flops where the default bunching can be clearly wrong (the server's measure).
+    unsure: flops.filter((x) => x.bunching_warning).map((x) => x.flop),
   };
 }
 
