@@ -235,6 +235,18 @@ gap of 0.27, and changes no GPU shader, so no Metal or CUDA run is owed for it. 
 202dd0b8 and keep its test; take this branch's side in `set_bunching`; and give `Game::with_dead_rivers` the same `check_deal` as `with_options`: the
 program builds through it now, and the refusal of ranges without a deal would be skipped.
 
+Longer solves separate the two fixes (compact, all variants; true figure in %, medians, and the geometric mean of the ratio to the tie;
+`raw/review4_fix_comparison.tsv`):
+
+| | tie (kept) | 202dd0b8 | both |
+|---|---|---|---|
+| 8 turns, 56 cases, 3,000 iterations | 0.051 | 0.077 (1.36 times the tie) | 0.077 (1.36 times) |
+| 4 flops, 16 cases, 250 iterations | 0.123 | 0.171 (1.15 times) | 0.171 (1.15 times) |
+| 16-bit with random regrets: largest gap | 0.0000 | 0.32 | 0.0000 |
+
+The value's random bits stay unbiased over iterations (the row's seed changes with its scale and end values), but hands with equal regrets then share one
+rounding error, where the tie averages theirs. Merging both is harmless and gives up that gain.
+
 **The related branches: one amplifier, three sources, and the fixes fit together.** A reduced tree turns any difference between twins into a wrong game.
 Compact's rounding is one source (here); bunching weights that differ between twins with more than three folded players are another
 (`theta-bunching-suit-twins`); 3-way whole equities in f32 the third (`theta-3way-icm-baseline`). None replaces another. With 5 folded players, 300
