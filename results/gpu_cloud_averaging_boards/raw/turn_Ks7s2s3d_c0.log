@@ -1,0 +1,5 @@
+load at start 
+turn:Ks7s2s3d dcfr: 0.5% at 90 it 0.13s, 0.3% at 295 it 0.41s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+turn:Ks7s2s3d dcfr-g3: 0.5% at 80 it 0.12s, 0.3% at 280 it 0.42s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+turn:Ks7s2s3d dcfr-g4: 0.5% at 80 it 0.12s, 0.3% at 275 it 0.42s (last 0.096%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 
