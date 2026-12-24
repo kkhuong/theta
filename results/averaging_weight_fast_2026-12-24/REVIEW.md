@@ -125,7 +125,8 @@ Game values move by at most 0.06 % of the pot, strategies on the played lines by
 - Full CPU workspace suite: 1,764 passed, 0 failed, 33 skipped; doctests pass.
 - CubeCL library tests on software Vulkan (`gpu`, `averaging`, `each_device`): 70 passed, 1 failed, 1 ignored. The failure, `realize::tests::gpu_flop_solve_matches_the_cpu` (a flop, t^2), is the same alone on main 4dbf27194 with the same message ("The bytes were never written"): the driver cannot allocate one large buffer.
 - check-docs passes and `operations.md` is what the release build prints.
-- On the merge with main 6b9cdc1f: running (suite, `turn_default_weight` on Vulkan, clippy, scans).
+- **On the merge with main 6b9cdc1f** (the merge train of 2026-12-24): full CPU suite 1,815 passed, 0 failed, 34 skipped; doctests; `turn_default_weight` on software Vulkan 3 of 3; averaging, CubeCL, nodelock and 3-way library tests on Vulkan 48 of 48; clippy (no warning on a line of this
+  branch), check-arch, check-docs, both scans. Main brought a new CPU river walk (`river.rs`): it takes the weight as the old one does, and the turn goldens recorded before the merge pass unchanged. `ops_json` was recorded again for its text. CUDA was not run again on the merge.
 
 ## Not checked
 
