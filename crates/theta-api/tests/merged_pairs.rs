@@ -191,3 +191,47 @@ fn a_default_turn_locked_and_edited() {
     let cold = call("postflop_solve", &spot("dcfr", "50", "mp-cold", false));
     assert!((f(&warm["game_value"]["oop"]) - f(&cold["game_value"]["oop"])).abs() <= 0.002 * 4.375, "{} and {}", warm["game_value"], cold["game_value"]);
 }
+
+/// The bunching effect on folds and calls (since 2026-12-24) with what it meets: every payoff, amounts finer than a hundredth of a
+/// chip, the TDA's re-open rule (the 2.995bb all-in over a raise to 2bb), limps, and three players in a pot. The same table in
+/// chips 100 times larger is the same solve; the money or the prizes add up; the players who fold count in every one of them.
+/// Four players, 1bb = 1 chip, 0.5 / 1, ante 0.125 from every player.
+#[test]
+fn folders_with_every_payoff_in_fine_amounts() {
+    let source = "function getSizingsPreflop(ctx) { return ctx.getBetCount() < 2 ? ctx.sizingsPreflop('2bb, all-in') : ctx.sizingsPreflop('all-in'); }
+        function canFlatCallPreflop(ctx) { return true; }";
+    let stacks = [12.0, 3.12, 3.03125, 15.5];
+    let field = [8.0, 14.25, 11.0];
+    let prizes = [50.0, 30.0, 20.0, 10.0];
+    let sum: f64 = stacks.iter().sum();
+    // The money of a table: its chips, or the prizes it can still win, bounties included.
+    let models: [(&str, Option<f64>); 5] = [("chip_ev", Some(sum)), ("icm", Some(110.0 + 4.0 * 4.0)), ("fgs", Some(110.0)), ("mtt_icm", None), ("satellite", None)];
+    for (model, money) in models {
+        let solve = |scale: f64, bunching: &str| {
+            let c = |x: f64| chips(x, scale);
+            let equity = match model {
+                "icm" => json!({"model": "icm", "payouts": prizes, "bounty": {"type": "progressive", "bounties": [4, 4, 4, 4], "factor": 0.5}}),
+                "fgs" => json!({"model": "fgs", "payouts": prizes, "depth": 1, "depth_3way": 1}),
+                "mtt_icm" => json!({"model": "mtt_icm", "payouts": prizes, "other_stacks": field.map(c)}),
+                "satellite" => json!({"model": "satellite", "seats": 2, "seat_value": 100, "extra": [40], "milestone": {"target": c(30.0)}}),
+                _ => json!({"model": model}),
+            };
+            call("nash", &json!({
+                "stacks": stacks.map(c), "big_blind": c(1.0), "small_blind": c(0.5), "ante": c(0.125), "equity": equity, "bunching": bunching,
+                "tree": {"type": "script", "source": source}, "iterations": 12, "cache": false, "device": "cpu",
+            }))
+        };
+        let (fine, large, plain) = (solve(1.0, "folded"), solve(100.0, "folded"), solve(1.0, "none"));
+        let ev = |v: &Value| -> Vec<f64> { v["ev"].as_array().unwrap().iter().map(f).collect() };
+        let scale = if model == "chip_ev" { 100.0 } else { 1.0 };
+        let most = ev(&fine).iter().sum::<f64>();
+        for (a, b) in ev(&fine).iter().zip(ev(&large)) {
+            assert!((a - b / scale).abs() < 1e-6 * most, "{model}: {:?} and {:?}", ev(&fine), ev(&large));
+        }
+        if let Some(money) = money {
+            assert!((most - money).abs() < 1e-6 * money, "{model}: {most} of {money}");
+        }
+        assert!(ev(&fine).iter().zip(ev(&plain)).any(|(a, b)| (a - b).abs() > 1e-4 * most), "{model}: the folders change nothing");
+        assert!(fine["bunching"] == "folded" && fine["exploitability"].as_array().unwrap().iter().all(|x| f(x) > -1e-9 * most), "{model}: {}", fine["exploitability"]);
+    }
+}

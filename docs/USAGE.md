@@ -148,6 +148,11 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
     `results/bunching_3way_2026-12-22/`). Details and the check against an
     independent Monte Carlo and GTO Wizard: [solver reference](reference/solver.md), "The bunching effect", and
     `results/pushfold_bunching_2026-12-22/`.
+  - **Folds and calls** (since 2026-12-24): how often each action is taken is conditioned on the folders too, the fold and
+    the call alike. Before, only the calls were, and a player facing a raise as the last one folded too seldom: up to 15
+    points in tables of 7 to 9. Answers for three or more players change a little, heads-up ones do not
+    (`results/preflop_fold_bias_2026-12-24/`). Hands of this engine are saved as their setup and solved again when opened;
+    an export written before keeps its old numbers.
   - **Cost:** the folders' tables follow the strategies; they are rebuilt whenever a folder's range moved by more
     than 0.2 % in some hand class. Timings in the results folder.
 - **Fast mode** (`mode: "fast"`, `--mode fast`): 150 iterations instead of 300 (Monte Carlo 250,000 deals), and
