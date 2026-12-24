@@ -136,3 +136,80 @@ fn fields_of_any_size_with_busted_players() {
     assert!(equities_with_busted(&[], &[vec![1.0, 2.0]], &others).is_err());
     assert!(equities_with_busted(&payouts, &[vec![1.0, f64::NAN]], &others).is_err());
 }
+
+/// A stack too small for the quadrature counts as busted, whoever holds the most chips: until 2026-12-24 a stack between a
+/// billionth of the average and a billionth of the largest was neither, and the whole tree was refused.
+#[test]
+fn a_crumb_is_busted_or_valued_never_refused() {
+    use theta_payout::mtt_de::equities_with_busted;
+    let mut others: Vec<f64> = (0..60).map(|k| 20.0 + (k * 29 % 90) as f64).collect();
+    others.push(20_000.0);
+    let payouts: Vec<f64> = (0..70).map(|k| 1.0 / (k + 1) as f64).collect();
+    let busted = &equities_with_busted(&payouts, &[vec![100.0, 0.0]], &others).unwrap()[0];
+    assert_eq!(busted[1], payouts[62]);
+    let mut last = f64::NAN;
+    // The average is about 390, the largest stack 20 000.
+    for crumb in [1e-9, 1e-7, 3e-7, 1e-6, 1e-5, 1.99e-5, 2.01e-5, 1e-4, 1e-2] {
+        let e = &equities_with_busted(&payouts, &[vec![100.0 - crumb, crumb]], &others).unwrap_or_else(|e| panic!("{crumb}: {e}"))[0];
+        // Too little to ever be worth more than the last place, or the place above it.
+        assert!(e[1] >= payouts[62] * (1.0 - 1e-9) && e[1] < payouts[61], "{crumb}: {e:?}");
+        assert!((e[0] - busted[0]).abs() < 1e-3 * busted[0], "{crumb}: {e:?} vs {busted:?}");
+        last = e[1];
+    }
+    assert!(last > payouts[62]);
+}
+
+/// What a pot is worth to a player almost sure of a seat keeps its digits (`mtt_de::pot_worth`), against the subset
+/// recursion with 0 for a seat and -1 for none (values of one sign: nothing cancels there). Plain equities have no digit
+/// left from a swing of about 1e-16 on.
+#[test]
+fn the_worth_of_a_pot_to_a_player_almost_sure_of_a_seat() {
+    use theta_payout::mtt_de::{equities_less, equities_with_busted, pot_worth};
+    let (pot, mut smallest) = (6.0, 1.0f64);
+    for n in [9usize, 11, 14] {
+        for seats in [n - 1, n - 2, n / 2] {
+            for times in [1.0, 10.0, 30.0, 100.0, 1000.0] {
+                let others: Vec<f64> = (0..n - 2).map(|k| 10.0 + (k * 53 % 60) as f64).collect();
+                let behind = [40.0 * times, 55.0 * times];
+                let missing: Vec<f64> = (0..n).map(|k| if k < seats { 0.0 } else { -1.0 }).collect();
+                let risk = |oop: f64, ip: f64, p: usize| icm_with_busted(&[&[oop, ip], &others[..]].concat(), &missing)[p];
+                let worth = pot_worth(&vec![1.0; seats], behind, pot, &others).unwrap();
+                for p in 0..2 {
+                    let ends = [risk(behind[0] + pot, behind[1], p), risk(behind[0], behind[1] + pot, p)];
+                    let (win, lose) = (ends[p], ends[1 - p]);
+                    let w = worth[p];
+                    let what = format!("{n} left, {seats} seats, {behind:?}, player {p}: {w:?} vs {lose:e} {:e}", win - lose);
+                    assert!((w.swing / (win - lose) - 1.0).abs() < 1e-7, "{what}");
+                    assert!(((w.base - 1.0 + w.lose) - lose).abs() < 1e-15 + 1e-10 * lose.abs(), "{what}");
+                    smallest = smallest.min(w.swing);
+                }
+            }
+        }
+    }
+    assert!(smallest < 1e-30, "{smallest:e}");
+    // Prizes that differ: the plain equities less the prize.
+    let others: Vec<f64> = (0..40).map(|k| 20.0 + (k * 29 % 90) as f64).collect();
+    let payouts: Vec<f64> = (0..12).map(|k| 1.0 / (k + 1) as f64).collect();
+    let tables = [vec![35.0, 80.0], vec![115.0, 0.0]];
+    let (plain, less) = (equities_with_busted(&payouts, &tables, &others).unwrap(), equities_less(&payouts, &tables, &others, 0.125).unwrap());
+    for (a, b) in plain.iter().flatten().zip(less.iter().flatten()) {
+        assert!((a - 0.125 - b).abs() < 1e-14, "{a} {b}");
+    }
+    assert!(equities_less(&payouts, &tables, &others, f64::NAN).is_err());
+    assert!(pot_worth(&[], [10.0, 10.0], 6.0, &others).is_err());
+}
+
+/// Raked ends hold different totals; where the two players have the most chips they are valued on one field together, to
+/// the numbers each has on its own.
+#[test]
+fn ends_with_different_totals_share_a_field() {
+    use theta_payout::mtt_de::equities_with_busted;
+    let others: Vec<f64> = (0..100).map(|k| 5.0 + (k * 37 % 60) as f64).collect();
+    let payouts: Vec<f64> = (0..20).map(|k| 1.0 / (k + 3) as f64).collect();
+    let tables: Vec<Vec<f64>> = (0..12).map(|k| vec![60.0 + 3.0 * k as f64, 90.0 - 3.3 * k as f64]).collect();
+    let together = equities_with_busted(&payouts, &tables, &others).unwrap();
+    for (t, e) in tables.iter().zip(&together) {
+        let own = &equities_with_busted(&payouts, std::slice::from_ref(t), &others).unwrap()[0];
+        assert!((0..2).all(|p| (own[p] - e[p]).abs() < 1e-14), "{t:?}: {own:?} vs {e:?}");
+    }
+}
