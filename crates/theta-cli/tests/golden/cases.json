@@ -24,6 +24,21 @@
   ]
  },
  {
+  "name": "help_datagen",
+  "args": [
+   "datagen",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_datagen_worker",
+  "args": [
+   "datagen",
+   "worker",
+   "--help"
+  ]
+ },
+ {
   "name": "help_icm",
   "args": [
    "icm",
