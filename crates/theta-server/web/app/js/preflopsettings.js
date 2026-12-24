@@ -86,7 +86,7 @@ export function preflopSettings({ unit = 'bb', chips = 100 } = {}) {
     { key: 'leafIcm', arg: 'postflop.icm', group: 'flop', under: 'flopValues', label: 'Leaf net for payouts', kind: 'select', def: 'off', options: onOff('On', 'Off'), off: (f) => inRounds(values('leafnet'))(f) || (f.chip ? 'chip EV has no payouts' : ''), ...bool('icm'),
       help: 'Experiment: a net trained on flops solved for prize money' },
     { key: 'flopThreeWay', arg: 'postflop.three_way', group: 'flop', under: 'flopValues', label: '3-way flops by a net', kind: 'select', def: 'off', options: onOff('On', 'Off'), off: (f) => inRounds(both)(f) || (f.chip ? '' : 'the 3-way net knows chip EV only'), ...bool('three_way'),
-      help: 'Experiment: 3-way flops get their own values instead of the average of the 2-way ones' },
+      help: 'Experiment: 3-way flops get their own values. Needs a net file on the server (THETA_LEAFNET3); without it the solve is refused' },
     // ---------- betting tree ----------
     { key: 'maxTotal', arg: 'tree.max_bet_total', group: 'tree', label: 'Most in before the flop', kind: 'num', def: '', unit, min: 0.01, scale: chips, defText: () => 'no cap', off: (f) => (f.tree === 'push_fold' ? 'push or fold has no other sizes' : ''),
       help: 'Live cap: the most one player can put in before the flop, blinds included' },
