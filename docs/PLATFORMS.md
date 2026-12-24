@@ -381,6 +381,10 @@ and the `x86-nightly-<os>` artifact (90 days). Shared runners are noisy: read ra
   a time, one per SIMD lane, each lane with its own serial sums and so the same bits (`river.rs`, `lanes.rs`;
   results/cpu_speed_2026-12-23: with the encoder below, heads-up turn iterations take 0.75-0.8x the time in f32 and 0.6x
   in 16 bits, 3-way turns 0.6x on x86-64-v3; the portable SSE2 build gains less).
+- **Lanes in AVX registers** (2026-12-24, `simd::v`): the lane kernels' four f64 go through one AVX register in the v3 and
+  native builds; the compiler had left the ICM kernels' inner loops scalar. ICM iterations and checks 5-12 % faster, 3-way
+  chip EV up to 8 %, heads-up unchanged, the same bits (results/cpu_micro_2026-12-23; prefetch, unchecked reads and a
+  profile-guided build gave nothing on top).
 - **16-bit rows** (2026-12-23): Rust's saturating float-to-integer casts compile to one conversion per entry; the
   encoder now clamps, adds 1.5 x 2^23 and reads the code from the float's low bits, and takes the dither's hash as a
   running sum (`tree::whole`, `tree::dithers`): 3-5x faster per entry with v3, the same codes.
@@ -925,7 +929,7 @@ whether this Mac can verify it. Fixes inside `crates/theta-postflop/src/arena.rs
 | Threads: how many | `available_parallelism` = every core, P + E (`sysinfo::cores`) | CPUs in the affinity mask, capped by the cgroup quota (std reads `cpu.max` / `cpu.cfs_quota_us`): right in containers | std's `GetSystemInfo().dwNumberOfProcessors`: the logical processors of **one processor group, at most 64**; process affinity and job-object CPU limits are not read | no on Windows above 64 logical CPUs (ranked 2) |
 | Threads: kinds of core | P cores from `hw.perflevel0` (tuner candidates: all, P only, between) | none: `performance_cores()` is None; Intel hybrid (Alder Lake and later) P/E split unknown | same | partly: work is handed out dynamically (atomic counters, rayon stealing), so E cores do not hold the others back, but `theta tune` cannot try "P cores only" (ranked 4) |
 | Threads: placement | macOS places threads by QoS | no NUMA awareness: a multi-socket server's arena pages land where the tree is first written | no NUMA awareness, no group pinning | unknown until measured (ranked 5) |
-| Memory: solver arenas | `mmap` anonymous blocks of 1 MiB and up (16 KiB pages) | `mmap`, no `madvise(MADV_HUGEPAGE)`: transparent huge pages only where THP is `always` (RHEL), not under Ubuntu's `madvise` default | the system heap (`VirtualAlloc` behind `HeapAlloc` for blocks this size), no large pages | maybe not on Linux for trees of several GB (TLB misses; ranked 3); Windows large pages need an admin-granted privilege (ranked 9) |
+| Memory: solver arenas | `mmap` anonymous blocks of 1 MiB and up (16 KiB pages) | `mmap` with `madvise(MADV_HUGEPAGE)` from 2 MiB (2026-12-24): 2 MiB pages under Ubuntu's `madvise` default too | the system heap (`VirtualAlloc` behind `HeapAlloc` for blocks this size), no large pages | yes on Linux since 2026-12-24 (ranked 3); Windows large pages need an admin-granted privilege (ranked 9) |
 | Memory: total and available | `sysctl hw.memsize`; available from `host_statistics64` (being made honest by item 3) | `MemTotal` / `MemAvailable`, both capped by the cgroup limits on the path to the root (a parent's too), the group's inactive page cache not counted as used (2026-12-19): right in containers | `GlobalMemoryStatusEx`; a job object's memory limit (Windows containers, sandboxes) is not read | yes, but Windows jobs (ranked 6) |
 | Memory: copies of that code | fixed 2026-12-18: theta-postflop's `estimate::physical_memory` (Linux without the cgroup cap, macOS through a `sysctl` subprocess, None on Windows and FreeBSD) and theta-server's `machine_memory` (`sysctl` / `vm_stat` subprocesses) now read `theta_runtime::sysinfo` | | | yes |
 | Files: paths | `~/Library/Caches/theta`, `~/Library/Application Support/theta` | `$XDG_CACHE_HOME` / `~/.cache/theta`, `$XDG_CONFIG_HOME` / `~/.config/theta` | `%LOCALAPPDATA%\theta\cache`, `%APPDATA%\theta`; home from `USERPROFILE` | yes |
@@ -961,9 +965,10 @@ M3 Pro:
    `GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)`; Windows 11 / Server 2022 spread a process's threads over all groups
    by themselves, older Windows need each worker placed with `SetThreadGroupAffinity`. In `sysinfo::cores` (after item
    3) and the rayon pools built from it (hardware: a Windows machine with more than 64 logical CPUs).
-3. **Linux transparent huge pages for the solver arenas**: `madvise(MADV_HUGEPAGE)` on arena blocks, blocks aligned to
-   2 MiB; or first measure with THP `always` (`/sys/kernel/mm/transparent_hugepage/enabled`) or mimalloc's
-   `MIMALLOC_ALLOW_LARGE_OS_PAGES=1`, no code. arena.rs, after item 3 (hardware: x86_64 Linux, multi-GB flop trees).
+3. **Linux transparent huge pages for the solver arenas. Done 2026-12-24**
+   ([results/cpu_micro_2026-12-23](../results/cpu_micro_2026-12-23/README.md)): `madvise(MADV_HUGEPAGE)` on arena blocks of 2 MiB
+   and more. The first iteration, which touches the whole arena, takes 0.16-0.71 of the time (page faults); later ones do not
+   change; a flop solve to 0.3 % took 0.93 of the time on a virtual machine. Same peak memory.
 4. **Intel hybrid P/E cores**: `performance_cores()` for Linux (`/sys/devices/cpu_core/cpus`, else `cpu_capacity`)
    and Windows (`GetSystemCpuSetInformation`, `EfficiencyClass`), so `theta tune` tries P-cores-only as on Apple
    silicon. sysinfo.rs, after item 3 (hardware: Alder Lake or later).
@@ -1048,9 +1053,8 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
 5. ~~One `THETA_THREADS` / `THETA_MEMORY_MB` setting~~ (done 2026-12-14: `theta_preflop::resources`, table above).
 6. **Metal** for the postflop DCFR loops: prototype done (GPU section, 2026-12-14); next: flop trees (reaches per
    depth), a threadgroup-parallel showdown, and an opt-in path in theta-api checked by theta-check.
-7. **Linux huge pages for big postflop trees.** `madvise(MADV_HUGEPAGE)` on the regret and strategy arrays (or
-   mimalloc's `MIMALLOC_ALLOW_LARGE_OS_PAGES=1`) cuts TLB misses on trees of several GB. macOS has no
-   equivalent for normal allocations. Ranked fix 3 of the per-OS audit.
+7. ~~**Linux huge pages for big postflop trees.**~~ Done 2026-12-24: ranked fix 3 of the per-OS audit. macOS has no
+   equivalent for normal allocations.
 
 ## Issues for other streams
 

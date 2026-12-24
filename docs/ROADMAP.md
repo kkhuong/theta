@@ -155,6 +155,8 @@ Not scheduled yet:
        enough); sweep the rest for cheap wins (allocations and clones in loops, hashing, `Vec<Vec<_>>` → flat arrays,
        struct layout, inlining across crates); and try build-level gains that change no code: PGO
        (profile-guided optimisation) and `target-cpu` builds for this Mac.
+       PGO is measured and dropped: 2026-12-17 on the Mac (results/speed_pass_2026-12-17), 2026-12-24 on x86 for the postflop
+       kernels (results/cpu_micro_2026-12-23: its gain was scalar loops, since fixed in the source).
        **Speed pass, night of 2026-12-17** ([results/speed_pass_2026-12-17](results/speed_pass_2026-12-17/README.md)):
        postflop `storage: "compact"` (8-bit river regrets, no sums: the GTO Wizard-exact Ks7d2c flop tree 80.1 GB ->
        14.0 GB estimated); GTOpen sampling gate 0 failed (2 runouts take 0.92 of 8's time: stopped). Saves are written and
