@@ -57,3 +57,74 @@ and each with the late discount off from iteration 100 (`+h100`, chosen on the f
 Rainbow high Ah9d4c2s KdQh8c5s QcJh3d7s; two-tone high AdTd5c8h KsJs4d2c Qh6h2s9c; monotone high KhTh6h2c QdJd5d8s Jc8c3cAd; paired high AsAh7d4c
 KcKd9s3h QhQs6cJs; rainbow low 8h6c3dQs 7d5s2c9h 8c7h5dAs; two-tone middle Th9h6c3d 9d7d3sKh Ts5s4cTd; monotone middle 9h7h3hAh Ts8s6sKd 9c6c2cJh;
 paired low 8s8d3cKh 5c5h4dTs 6h6c2dQs.
+
+# First report (08:55 UTC): what a user can get, and how often
+
+All figures 2-way postflop, chip EV, no bunching, CPU. Bunching, nodelocks, ICM, 3-way, compact on turns and flops are still running.
+
+## 1. t^2 against t^4 on turns (128 spots, 32 boards x 4 stacks, to the solver's cap of 1,200 iterations)
+
+As a real solve stops (the solver's own check timing): each cell is t^2 / t^4 unless it says otherwise.
+
+| target | reached | median stop | t^4 iterations against t^2 (geometric mean) | t^4 sooner / same / later | t^4 over 10 % slower | stopped at the cap in a jump |
+|---|---|---|---|---|---|---|
+| 0.5 % | 128 / 128 | 150 / 150 | 0.90x | 66 / 61 / 1 | 1 | 0 / 0 |
+| 0.3 % | 128 / 128 | 187 / 187 | 0.88x | 79 / 49 / 0 | 0 | 0 / 0 |
+| 0.1 % | 128 / 128 | 333 / 333 | 0.93x | 61 / 65 / 2 | 1 | 0 / 0 |
+| 0.05 % | 127 / 128 | 483 / 483 | 0.95x | 54 / 69 / 4 | 1 | 0 / 0 |
+
+A solve with a target loses time to a jump, never accuracy: it stops at a check at its target, and the number is that strategy's own.
+
+Without a target (a fixed iteration count, a run continued past its target) t^4 is the worse one. Late jumps, from below 0.5 % of the pot:
+the 96 new spots have 6 with t^2 and 13 with t^4 (all 6 among the 13; exact McNemar p = 0.016), the first 32 have 7 and 9, all 128 have 13 and 22.
+Its jumps also go further: 0.110 to 0.625 % with t^2 is 0.100 to 0.961 % with t^4 (KsJs4d2c, 97bb). Of all stopping points from iteration 100 on, 2.5 % and 2.8 % lie in a
+jump. The user is told the true number, not that the solve was better a moment before.
+By board type and stack: `tables_t2_t4.md`. Late jumps come on every board type and every stack (monotone middle boards only with t^4); by stack, t^2 / t^4 of 32:
+12bb 3 / 5, 25bb 6 / 7, 50bb 2 / 7, 97bb 2 / 3.
+
+## 2. What a stop can return
+
+| stop | average (f32, 16-bit) | last iterate (`low_memory`, compact) |
+|---|---|---|
+| target reached | at the target, true number | at the target, true number |
+| iteration cap, time | true number; can lie in a jump; no flag (the guard is off for averages) | true number; the guard waits up to a quarter of the limit when the last check is a spike, and flags only if that did not help |
+| cancel | true number; can lie in a jump; no flag | true number; can lie in a jump; no guard, no flag |
+
+From the code: `postflop_solve` (CPU, GPU, both) and 3-way `run` measure the strategy they return. Play's three loops with a clock did not (fixed, `patches/`).
+
+How often, for the last iterate: caps every 10 iterations from 60 to 480, "in a jump" = at least 1.25x and 0.02 % of the pot worse than the best check the solve had made.
+`low_memory`: 32 rivers and 32 turns; compact: 32 rivers.
+
+| mode | target | stop | stops in a jump | median, how far off | of these not flagged | not flagged and 2x or more |
+|---|---|---|---|---|---|---|
+| low_memory | 0.5 % | cap | 3.4 % | 1.56x | 90 of 94 | 13 |
+| low_memory | 0.5 % | cancel | 4.2 % | 1.85x | all 115 | 49 |
+| compact | 0.5 % | cap | 2.5 % | 1.61x | 31 of 34 | 5 |
+| compact | 0.5 % | cancel | 3.9 % | 2.16x | all 53 | 32 |
+| compact | 0.1 % | cap | 5.7 % | 1.66x | 71 of 79 | 11 |
+| compact | 0.1 % | cancel | 7.6 % | 2.63x | all 105 | 63 |
+
+The guard lets a jumped stop through unflagged when (a) the solve is cancelled; (b) the last check is under 2x the best (3x with fewer than four checks), which it does
+not count as a spike; (c) it waited and came back to within 2x of the best. Worst unflagged at a cap: 2.13 to 10.13 % (Td8d4d2c7h 25bb, iteration 70).
+
+## 3. How often in normal solves
+
+| mode | rivers (32) | turns (32) |
+|---|---|---|
+| average t^2 | 0 late; 14 early, from above 0.5 % | 7 late |
+| average t^4 | 2 late | 9 late |
+| average, 16-bit | 1 late | 4 late |
+| `low_memory` | 32 jump, 11 late | 32 jump, 26 late |
+| compact (full tree) | 32 jump, 31 late | running |
+
+## 4. The cause, so far, and a fix candidate
+
+A hand's step is about its instantaneous regret over the sum of its positive regrets. When that sum is too small, the alternating updates overshoot: each iteration
+undoes the last and the swing grows. On As7s3s9d 25bb, which jumps at 300: every regret times 4 at iteration 200 (the strategies unchanged) and there is no jump up to 420; times 0.25
+and it jumps at once (0.13 to 2.5 %). No late discount of the positive regrets: no jump. Weights moved in the last bit, or the f64 walk: the jump moves, it does not
+go away. So precision decides when, step size decides whether. One spot so far; more to come.
+
+**Candidate:** DCFR as it is, but positive regrets are not discounted from iteration 100 on (one number per iteration; an engine option, off). On the 96 new spots, none of
+them used to choose it: late jumps 6 to 0 with t^2 (p = 0.031), 13 to 3 with t^4 (p = 0.002). Iterations against the same average without it, geometric mean at 0.5 / 0.3 / 0.1 / 0.05 %:
+0.99x / 0.98x / 0.99x / 1.00x (t^2), 1.00x / 0.99x / 0.99x / 1.03x (t^4). Its cost shows at tight targets: over 10 % slower at 0.05 % on 9 (t^2) and 18 (t^4) of 96 spots, mostly one
+step of the check grid later. It does not help the last iterate on rivers.
