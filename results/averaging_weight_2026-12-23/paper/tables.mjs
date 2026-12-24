@@ -52,5 +52,41 @@ const two = [read(FIRST, 'flop_srp20_c0.tsv'), read(FIRST, 'flop_srp20_c1.tsv')]
 m.TwoSlow = pct(two[0].s4 / two[0].s2 - 1); m.TwoFast = pct(1 - two[1].s4 / two[1].s2)
 m.TwoA = pct(1 - two[0].b4 / two[0].b2); m.TwoB = pct(1 - two[1].b4 / two[1].b2)
 m.TwoLooseA = pct(1 - two[0].a4 / two[0].a2); m.TwoLooseB = pct(1 - two[1].a4 / two[1].a2)
+// Section "Choosing a default": the wider sets (results/averaging_weight_fast_2026-12-24/raw). Time is iterations x the spot's own
+// seconds an iteration under t^2; the review's turns have a clock of their own per weight, used the same way.
+const FAST = '../../averaging_weight_fast_2026-12-24/raw'
+const spots = (files) => {
+  const d = new Map()
+  for (const f of files) {
+    const [head, ...lines] = fs.readFileSync(`${FAST}/${f}`, 'utf8').trim().split('\n').map((l) => l.split('\t'))
+    const at = (l, n) => l[head.indexOf(n)], w = head.indexOf('weight')
+    for (const l of lines) {
+      const k = l.slice(0, w).join('|')
+      if (!d.has(k)) d.set(k, {})
+      d.get(k)[l[w]] = { 0.3: +at(l, 'it_0.3'), 0.1: +at(l, 'it_0.1'), sec: (t) => (head.includes('secs_per_it') ? +at(l, 'secs_per_it') : +at(l, `s_${t}`) / +at(l, `it_${t}`)) }
+    }
+  }
+  // Where every weight measured there has its row.
+  const n = Math.max(...[...d.values()].map((o) => Object.keys(o).length))
+  return [...d.values()].filter((o) => Object.keys(o).length === n)
+}
+// The solver's own check spacing: a quarter of the iterations done, 10 to 50.
+const grid = (n) => { let d = 0; while (d < n) d += Math.min(Math.max(Math.floor(d / 4), 10), 50); return d }
+const against = (v, w, t, f = (n) => n) => {
+  const r = v.filter((o) => o.dcfr?.[t] > 0 && o[w]?.[t] > 0).map((o) => [f(o.dcfr[t]), f(o[w][t]), o.dcfr.sec(t)])
+  const sum = (i) => r.reduce((a, x) => a + x[i] * x[2], 0), share = (g) => (100 * r.filter(g).length) / r.length
+  return { n: r.length, time: 100 * (1 - sum(1) / sum(0)), slow: share((x) => x[1] > 1.1 * x[0]), same: share((x) => x[1] === x[0]), faster: share((x) => x[1] < x[0]) }
+}
+const wide = { Turn: spots(['wide_turn.tsv']), Flop: spots(['wide_flop.tsv']) }
+fs.writeFileSync('gen_default.tex', Object.entries(wide).map(([street, v]) => ['dcfr-g3', 'dcfr-g4'].map((w) => {
+  const [a, b] = [0.3, 0.1].map((t) => against(v, w, t)), ok = a.time > 0 && b.time > 0 && a.slow <= 5 && b.slow <= 5
+  return `${street} & $t^${w.at(-1)}$ & ${b.n} & ${a.time.toFixed(1)} & ${b.time.toFixed(1)} & ${a.slow.toFixed(1)} & ${b.slow.toFixed(1)} & ${ok ? 'passes' : 'misses'}\\\\`
+}).join('\n')).join('\n\\midrule\n'))
+const review = spots(fs.readdirSync(FAST).filter((f) => /^review_turn/.test(f)).sort())
+const [ra, rb] = [0.3, 0.1].map((t) => against(review, 'dcfr-g4', t)), [ga, gb] = [0.3, 0.1].map((t) => against(wide.Turn, 'dcfr-g4', t, grid))
+Object.assign(m, {
+  WideTurnTimeA: Math.round(against(wide.Turn, 'dcfr-g4', 0.3).time), ReviewSpots: ra.n, ReviewLeft: fs.readFileSync(`${FAST}/review_turn_left_out.txt`, 'utf8').trim().split('\n').length, ReviewTimeA: ra.time.toFixed(1), ReviewTimeB: rb.time.toFixed(1), ReviewSlowA: ra.slow.toFixed(1), ReviewSlowB: rb.slow.toFixed(1),
+  GridTimeA: ga.time.toFixed(1), GridTimeB: gb.time.toFixed(1), GridSame: Math.round(ga.same), GridFaster: Math.round(ga.faster),
+})
 const tex = Object.entries(m).map(([k, v]) => `\\newcommand{\\${k}}{${v}}`).join('\n')
 fs.writeFileSync('gen_macros.tex', tex + '\n'); console.log(tex)

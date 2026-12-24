@@ -1,5 +1,6 @@
 //! The averaging weight of the DCFR family: iteration `t` counts `t^2` in the average strategy (`CfrVariant::Dcfr`, the
-//! default), or `t^3` / `t^4` (`DcfrG3`, `DcfrG4`; off unless asked, results/averaging_weight_2026-12-23). All three run
+//! default), or `t^3` / `t^4` (`DcfrG3`, `DcfrG4`; `t^4` is what `postflop_solve` picks for a start on the turn,
+//! `CfrVariant::automatic`, results/averaging_weight_fast_2026-12-24). All three run
 //! in the same loop (`fast::walk`); only the factor on the strategy sums differs.
 //!
 //! A decision's strategy sums are worth something only under the weight they were built with, so the game remembers it

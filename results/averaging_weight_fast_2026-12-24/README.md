@@ -3,8 +3,8 @@
 Follows `../averaging_weight_2026-12-23` (108 heads-up runs, the exponent outside the fast loop). The average strategy weights
 iteration t by t^2; this measures t^3 and t^4 in the solver's own loop, on the cases that study left out.
 
-**Status: an option, off by default; the default stays t^2 and computes the same bits as before.** Whether the default changes is the
-owner's decision. Not yet independently reviewed. Metal has not been run.
+**Status: t^4 is the default for 2-way solves that start on the turn (2026-12-24); flops, rivers and 3-way solves keep t^2.** Every exponent can still be chosen.
+Independently reviewed: `REVIEW.md` (its fixes, its own turns, the NVIDIA run). Metal has not been run (`MAC_CHECKS.md`, repository root). The sections below were measured with t^2 as the default.
 
 ## Answer
 
@@ -18,11 +18,13 @@ realistic spots are over 10 % slower at 0.3 % or 0.1 % of the pot.
 
 - **What the flop misses are.** All 13 at 0.3 % have half a pot behind and need 20 to 40 iterations with t^2; 12 lose one check step (5 iterations), one loses two. With
   one pot or more behind, 0 of 81 flops are over 10 % slower at 0.3 % and 1 of 81 at 0.1 %. This split was made after seeing the result, so it explains the miss; it does not turn it into a pass.
-- **Recommendation: t^4 for turns, t^2 for rivers, and for flops the owner's call** between t^4 (more time saved, small losses on very shallow flops), t^3 (passes the rule as it stands) and t^4 only with at least one
-  pot behind (needs a fresh set of flops to confirm). Until then flops keep t^2.
+- **Decided: t^4 for turns, t^2 for rivers.** Flops keep t^2, since the rule failed. What could change that: t^4 (more time saved, small losses on very shallow flops), t^3 (passes the rule as it stands) and t^4 only with at least one
+  pot behind (needs a fresh set of flops to confirm).
 - **Rivers keep t^2.** t^4 is faster at the median there too, but polar rivers have a real tail (102 of 2,000 worse at 0.1 %, up to 1.8 times), and a river solves in milliseconds.
 - **The first study's "never needs more iterations" does not hold in general**; it held on its 108 spots.
 - **At equal exploitability the answer is as good**, usually a little closer to the reference, with exceptions on polar and narrow rivers.
+- **What a solve does with it.** The counts here come from checks 5 iterations apart; a solve checks every 10 iterations at most, later every 50. On that grid the turns save 7.8 / 8.5 % of
+  the time at 0.3 / 0.1 %, 1.1 / 1.6 % of them are over 10 % slower, and 59 / 51 % stop at the same check as with t^2.
 - **Iterations saved are time saved**: an iteration costs the same under every weight.
 
 ## Where it is worse
@@ -298,7 +300,7 @@ Largest best-response gain, % of the pot; random ranges, chip EV, no ante (`exam
 | river Th6d2c9h8d | 140 / 130 / 130 | 180 / 170 / 165 | 375 / 360 / 355 | 570 / 520 / 500 | 970 / 890 / 850 |
 | river AhKdQcJs2h | 50 / 45 / 45 | 60 / 55 / 55 | 115 / 110 / 105 | 185 / 180 / 180 | 350 / 325 / 320 |
 
-t^4 saves 8 to 20 % of the iterations on the turns at 0.3 and 0.1 %, less on rivers, and is nowhere over 10 % worse here. **3-way flops are unmeasured**: the bench flop did not finish in 35 minutes. One set of ranges for all turns.
+t^4 saves 7 to 20 % of the iterations on the turns at 0.3 and 0.1 %, less on rivers, and is nowhere over 10 % worse here. **3-way flops are unmeasured**: the bench flop did not finish in 35 minutes. One set of ranges for all turns.
 
 ## Time
 
@@ -367,27 +369,30 @@ apart. "General kernel" is t^2 through the walk the first study's t^3 and t^4 ra
 
 - **Fast loop** (`averaging.rs`, `fast::walk` unchanged): f32, 16-bit and `compact_avg` rows. The weight is one factor on the strategy sums. `compact` and `low_memory` keep no
   sums: no averaging weight applies there and `dcfr-g3` / `dcfr-g4` are refused with them (their `dcfr+` answers with the last iterate; with sums, `compact_avg`, it already averages with t^4).
-- **No silent mixing.** The game remembers the exponent its sums were built with (`Game::averaging`; in a save only when it is not 2, so default files are unchanged; a
-  file without it means 2). Continuing under another one starts the averages again, as a nodelock change does. A 3-way save is refused under another weight. The run report names `cfr_variant` when one was asked for.
+- **No silent mixing.** The game remembers the exponent its sums were built with (`Game::averaging`; in a save only when it is not 2, so a default flop or river file is unchanged and a default turn's says 4; a
+  file without it means 2). Continuing under another one starts the averages again, as a nodelock change does. A 3-way save is refused under another weight. The run report names `cfr_variant` when one was asked for, and when the automatic choice is not t^2.
 - **GPU**: the kernels take the factor as a number, so no shader changed: heads-up Metal, CubeCL and the CPU+GPU split, and the 3-way kernels.
-- **Choice**: `cfr_variant` (`postflop_solve`), `algorithm` (`postflop_solve_multiway`), "Averaging" in the app's postflop form. No choice, or `auto`, is t^2 on every street today; `CfrVariant::automatic` is the one place that decides.
+- **Choice**: `cfr_variant` (`postflop_solve`), `algorithm` (`postflop_solve_multiway`), "Averaging" in the app's postflop form. No choice, or `auto`, is t^4 for a start on the turn and t^2 otherwise; `CfrVariant::automatic` is the one place that decides.
+- **Who uses which weight.** `postflop_solve` and everything built on it (patterns and packs on turn boards, best sizes, My hands, nodelock re-solves, ladders, WHY, head starts, `theta tune`, the CLI, the app): the automatic choice, by the board the solve starts from.
+  t^2 always: flop reports (the trees start on the flop), `postflop_solve_multiway`, Play's exact turn and river re-solves, realization and the leaf-net data (flops), theta-check, Pio's algorithms (their own averages). Play's turns are the one 2-way start on
+  the turn left out: they solve against a clock with the played line locked, which was not measured.
+- **The time estimate** still counts a turn's iterations as under t^2 (120 to 0.3 %), about 9 % long and well inside its ±50 %; Fast mode's choice of a simpler tree reads it, so it was left alone.
 
 ## Checks
 
 - Fast loop = general kernel, bit for bit, f32 and 16-bit, river and turn; agrees with the independent f64 walk; the sums hold `sum (u/T)^g` as claimed.
-- The default: 20 of 20 `scripts/same-bits.sh` cases identical to main (run before the GPU, app and `auto` changes; those leave the CPU path of a default solve alone), and the same speed (table above).
+- The default before turns changed: 20 of 20 `scripts/same-bits.sh` cases identical to main (run before the GPU, app and `auto` changes; those leave the CPU path of a default solve alone), and the same speed (table above).
 - Precision: the factor stays below 1 to a million iterations; at 6,000 iterations all numbers are finite in f32 and 16 bits and the answer still improves. The sums are smaller than t^2's (about T/5 against T/3), so no new overflow.
 - CubeCL on Mesa lavapipe: heads-up t^3 and t^4 within 1.6e-4 of the CPU's rows after two iterations (`gpu_kernels_use_the_weight`). **The 3-way CubeCL test was skipped there** (the driver breaks the double-float sums).
 - Metal: type-checked for macOS only. **Never run.**
 
 ## Not checked
 
-- Metal, NVIDIA and WARP; 3-way on any GPU; GPU timings.
+- Metal and WARP. NVIDIA: `REVIEW.md`.
 - Full flop menus as large as GTO Wizard's; flops with ICM, rake, bunching or nodelocks; 3-way with ICM, bunching or nodelocks.
 - Exploitability with a trusted read (only that the weight is kept); incentives; frozen hands.
-- Pio's walks and the leaf-net generator do not use the option and were not looked at beyond their tests.
 - 3-way flops. Range edits as head starts (refused today). One set of ranges for head starts. The reading of why polar rivers lose is not tested.
-- `dcfr` chosen explicitly refuses the compact storage, where no choice falls back to `dcfr+`: a tree that only fits in compact needs "Default".
+- `dcfr` chosen explicitly refuses the compact storage, where no choice falls back to `dcfr+`: a tree that only fits in compact needs "Automatic".
 
 ## Mac commands owed
 
@@ -399,7 +404,20 @@ cargo test --profile fast-test -p theta-postflop --features gpu,gpu-cubecl,gpu-c
 Expect: `gpu_kernels_use_the_weight` lists metal, metal-subtree or their names, cubecl and both:0.3 / both:0.5, none skipped; `gpu3_matches_the_cpu_river_under_other_averaging_weights` runs. Then the timings, on a quiet Mac:
 `cargo run --release -p theta-postflop --example averaging_bench -- time flop:Kh7d2c,turn:Kh7d2c5s 5 0.3`.
 
-## What changes for the first study's paper
+## Merging with the GPU speed work (`theta-gpu-speed-1224`)
+
+`gpu_cubecl/flat.rs` there is a second walk, but it takes the factor as a number (`c.gamma`), so **the shader needs no change**. What must be right is what the host passes. A trial merge conflicts in two
+files and both conflicts sit on it; taking that branch's side compiles and silently puts every solve on that kernel back to t^2 while the game says t^4:
+
+1. `gpu_cubecl.rs`, the end of `with_options`: `CubeclSolver { ... }` keeps `averaging: game.averaging()` (that branch drops `proof`; its side otherwise).
+2. `gpu_cubecl.rs`, `launch`: `let gamma = crate::solver::averaging::factor(self.iteration, self.averaging);`, not `r * r` (merges without a conflict today; check it).
+3. `gpu_subtree.rs`, `params`: no `let gamma = { let r = prev / t; ... }` after the merge. Keep `averaging::factor(t, self.averaging)` at its top, before `t` becomes an f64, and that branch's `first: 0` in place of `pad: 0`.
+4. Any new solver struct or launch path (a tiered cut, a split) takes its factor from `averaging::factor` or `dcfr_discounts(t, game.averaging())`.
+
+Then `gpu_kernels_use_the_weight` must run with the flat walk on (its sums are off by a factor under a wrong weight) and `turn_default_weight` on CUDA.
+
+## What changed in the first study's paper
+
 
 | Statement | Now |
 |---|---|
