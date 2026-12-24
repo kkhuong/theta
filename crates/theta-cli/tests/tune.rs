@@ -84,6 +84,27 @@ fn precedence_argument_environment_file_default() {
     assert!(!file.exists());
 }
 
+/// A file whose CPU / GPU choices were measured with older GPU kernels is not used (GPU builds only: a CPU build has no such
+/// choice, and its files stay valid).
+#[test]
+fn a_file_measured_with_older_gpu_kernels_is_not_used() {
+    let d = dir("gpu-kernels");
+    let file = d.join("tuning.json");
+    let good = write_valid(&file);
+    let state = || json_of(&theta(&file, &["tune", "--show", "--json"], &[]))["state"].as_str().unwrap().to_string();
+    assert_eq!(state(), "valid");
+    let gpu_build = good["fingerprint"]["features"].as_array().is_some_and(|f| !f.is_empty());
+    assert_eq!(good["fingerprint"]["gpu_kernels"].is_string(), gpu_build, "{good}");
+    if gpu_build {
+        for older in [json!("2026-12-20"), Value::Null] {
+            let mut doc = good.clone();
+            doc["fingerprint"]["gpu_kernels"] = older;
+            std::fs::write(&file, doc.to_string()).unwrap();
+            assert!(state().starts_with("invalid") && state().contains("gpu_kernels"), "{}", state());
+        }
+    }
+}
+
 #[test]
 fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
     let d = dir("quick");

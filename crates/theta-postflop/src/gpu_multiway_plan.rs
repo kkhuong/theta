@@ -351,10 +351,8 @@ pub fn discounts(alg: Algorithm, t: u32) -> (f32, f32, f32, bool) {
 
 /// Flatten `game` (which `unsupported` accepted).
 pub fn build(game: &Game) -> Result<Plan3, String> {
-    // On by default where it was measured faster: CubeCL (results/gpu_speed_2026-12-24). The native Metal kernel takes it with
-    // `THETA_GPU3_FUSE=1` until a Mac has timed it (MAC_CHECKS.md).
-    let default = !cfg!(all(feature = "gpu", target_os = "macos"));
-    build_with(game, std::env::var("THETA_GPU3_FUSE").map_or(default, |v| v != "0"))
+    // Faster on CUDA and on Metal (M3 Pro: a river 3.6x, a turn 1.13x; results/gpu_speed_2026-12-24). `THETA_GPU3_FUSE=0`: by depth.
+    build_with(game, std::env::var("THETA_GPU3_FUSE").map_or(true, |v| v != "0"))
 }
 
 /// `build`, with the terminals of a pass valued at once where their rows fit ([`Plan3::fused`]) or always by depth.

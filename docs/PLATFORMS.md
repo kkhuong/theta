@@ -588,8 +588,8 @@ section 9):
     on the subtree kernel, faster there), as well as flop trees (the subtree kernel's top tree is walked by one threadgroup) and ranges
     under 64 hands; and for what the subtree kernel does not take yet (exact bunching);
   - the **subtree-major** kernel (`gpu_subtree::SubtreeSolver`): the tree cut into units of about equal work, one
-    threadgroup walking each unit depth-first with the terminal sweep fused in, then one threadgroup over the nodes
-    above the cut. f32 storage with sums (DCFR) or without (low_memory, DCFR+), the compact storage's 8-bit rows, the
+    threadgroup walking each unit depth-first with the terminal sweep fused in, then the nodes above the cut in tiers of walks
+    side by side (2026-12-24, `THETA_METAL_TIERS=0`: one threadgroup as before; M3 Pro: flops 1.6-1.8x, turns 1.1-1.2x). f32 storage with sums (DCFR) or without (low_memory, DCFR+), the compact storage's 8-bit rows, the
     16-bit storage (2026-12-21, results/gpu_cubecl_storage_2026-12-21: the CPU's rounding bit for bit per row), chip
     EV, rake, ICM and bounty payoff tables, chance nodes. About 16x less GPU working memory than the breadth-first
     kernel (1.8 vs 29.6 MB on a turn), so it runs where the breadth-first kernel's working rows
@@ -746,7 +746,8 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **Terminals of a pass at once** (2026-12-24, `Plan3::fused`, results/gpu_speed_2026-12-24): where every terminal's value
   row fits in 128 MB (rivers, small turns) they are launched together before the walk up instead of depth by depth, and a
   launch of fewer terminals than the card has multiprocessors runs 512 units a cube. The bits are the same.
-  `THETA_GPU3_FUSE=0|1` forces it; off on native Metal until a Mac has timed it. The solve loop also waits for the device only
+  `THETA_GPU3_FUSE=0` turns it off. On native Metal too (M3 Pro: a river 3.6x, a turn 1.13x; the turn's buffers grow from 209 to
+  396 MB, so a tree that would pass half the GPU's working set runs depth by depth instead). The solve loop also waits for the device only
   at a check, not after every iteration (Metal: still every iteration, a command buffer each).
 - **The plan is checked on every runtime** (2026-12-24, `gpu_multiway_cubecl::bounds`; CubeCL checks nothing on CUDA): every index the 3-way
   kernels compute (rows, lists, children, payoffs, card segments, rank table, terminal tables) is proven in range on the

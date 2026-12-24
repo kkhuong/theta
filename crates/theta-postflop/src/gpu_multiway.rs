@@ -31,6 +31,14 @@ pub(crate) const DF_HEADER: &str = include_str!("gpu_df.metal");
 /// Terminal tables in flight are capped at this many bytes (`slots`).
 const SCRATCH_BYTES: usize = 256 << 20;
 
+/// How many terminal tables a launch keeps in flight, and the bytes of all the solve's buffers with them.
+fn slots_and_bytes(p: &Plan3) -> (u32, u64) {
+    let per_slot = ((p.term_table_floats() + p.total_floats()) * 4).max(1);
+    let terms = p.term.iter().chain(p.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
+    let slots = (SCRATCH_BYTES / per_slot).clamp(1, terms).min(65535) as u32;
+    (slots, p.bytes(slots as usize))
+}
+
 struct Bufs {
     kind: Shared<u32>,
     player: Shared<u32>,
@@ -124,11 +132,14 @@ impl GpuMultiway {
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
-        let per_slot = ((p.term_table_floats() + p.total_floats()) * 4).max(1);
-        let terms = p.term.iter().chain(p.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
-        let slots = (SCRATCH_BYTES / per_slot).clamp(1, terms.max(1)).min(65535) as u32;
-        let need = p.bytes(slots as usize);
         let limit = dev.recommendedMaxWorkingSetSize() as u64;
+        let (mut slots, mut need) = slots_and_bytes(&p);
+        if need > limit / 2 && p.fused.is_some() {
+            // All terminals at once take more memory (a turn: 396 against 209 MB): by depth before refusing the solve.
+            p = plan::build_with(game, false)?;
+            p.df = df > 0;
+            (slots, need) = slots_and_bytes(&p);
+        }
         if need > limit / 2 {
             return Err(format!(
                 "the 3-way GPU solve needs {} MB of GPU memory, over half the GPU's working set ({} MB)",

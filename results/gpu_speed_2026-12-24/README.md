@@ -190,10 +190,8 @@ with the reason and the CPU solves. The 3-way kernels have the same check since 
 
 ## Not done, not checked
 
-- **Metal.** Tiers are in the native subtree kernel behind `THETA_METAL_TIERS=CORES`, the 3-way fused terminals behind
-  `THETA_GPU3_FUSE=1`; both off there until a Mac has run and timed them. The Rust side type-checks for macOS; the shader
-  text was compiled and run on an M3 Pro since (Review). What to run: `MAC_CHECKS.md` in the monorepo, "GPU speed". The loop walk is not ported: Metal sends
-  turns and flops to its breadth-first kernel.
+- **Metal**: timed on an M3 Pro and proposed as the default, [METAL.md](METAL.md). The loop walk is not ported: Metal sends 2-way turns and
+  flops to its breadth-first kernel.
 - **`auto` for 3-way** still starts at 10,000 decisions. The measured rivers (65 decisions and up) now beat the CPU per iteration;
   lowering the minimum is a default, so it was left alone. 2-way `auto` follows `theta tune`, which must be run again.
 - **AMD and Intel cards, Windows / DX12**: not run.

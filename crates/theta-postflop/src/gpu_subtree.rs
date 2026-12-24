@@ -946,15 +946,18 @@ impl SubtreeSolver {
     }
 
     /// `new` with the cut CubeCL uses (`subtree_plan::tiers`: many small units, the upper walks side by side) for a GPU of
-    /// `cores` cores. Not the default until a Mac has measured it (results/gpu_speed_2026-12-24, MAC_CHECKS.md):
-    /// `THETA_METAL_TIERS=CORES` turns it on in `new`.
+    /// `cores` cores. `new`'s cut since a Mac measured it (M3 Pro, 2026-12-24, results/gpu_speed_2026-12-24: flops 1.6-1.8x,
+    /// turns 1.1-1.2x, rivers even, the same bits). `THETA_METAL_TIERS=0` is the old cut, `=CORES` another core count.
     pub fn with_tiers(game: &mut Game, cores: usize) -> Result<SubtreeSolver, String> {
         Self::build_on(game, true, None, true, Some(cores))
     }
 
     fn build(game: &mut Game, share: bool, unit_target: Option<usize>, keep_reduced: bool) -> Result<SubtreeSolver, String> {
         // The CPU+GPU split (`keep_reduced` false) walks the one top tree on the CPU.
-        let tiers = std::env::var("THETA_METAL_TIERS").ok().and_then(|v| v.parse().ok()).filter(|_| keep_reduced && unit_target.is_none());
+        // The core count only shapes the cut, never the answer: 10 (an M3's) where the system does not say.
+        let tiers = (keep_reduced && unit_target.is_none())
+            .then(|| std::env::var("THETA_METAL_TIERS").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| theta_runtime::sysinfo::gpu_cores().unwrap_or(10)))
+            .filter(|&n| n > 0);
         Self::build_on(game, share, unit_target, keep_reduced, tiers)
     }
 
@@ -1808,7 +1811,7 @@ mod tests {
         }
     }
 
-    /// The tiered cut (`with_tiers`, off by default on Metal) changes no bit against the one top walk: a river, turns, a
+    /// The tiered cut (`with_tiers`, `new`'s) changes no bit against the one top walk: a river, turns, a
     /// reduced tree, f32 and low_memory. To run on a Mac (MAC_CHECKS.md).
     #[test]
     #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]

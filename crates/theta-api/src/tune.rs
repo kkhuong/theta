@@ -112,7 +112,8 @@ const SOLVES: &[&str] = &[
 ];
 
 /// The fingerprint fields theta-api adds (theta_runtime::tuning::set_fingerprint_extra): the GPU features this program
-/// was built with, and the GPU it would use with its driver (a measurement on another GPU, driver or build is redone).
+/// was built with, the date of its GPU kernels' speed, and the GPU it would use with its driver (a measurement on another
+/// GPU, driver, build or older kernels is redone).
 pub fn fingerprint_extra() -> Map<String, Value> {
     let mut m = Map::new();
     let mut features = Vec::new();
@@ -124,6 +125,9 @@ pub fn fingerprint_extra() -> Map<String, Value> {
     }
     if cfg!(feature = "gpu-cubecl-cuda") {
         features.push("gpu-cubecl-cuda");
+    }
+    if !features.is_empty() {
+        m.insert("gpu_kernels".into(), json!(theta_postflop::GPU_SPEED_SINCE));
     }
     m.insert("features".into(), json!(features));
     m.insert("gpu_adapter".into(), theta_study::spots::gpu_identity().map_or(Value::Null, |g| json!(g.text)));
