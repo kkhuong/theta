@@ -368,6 +368,15 @@ mod tests {
             let t = satellite().payoff.clone().unwrap();
             assert!((0..2).all(|p| t.zero(p) != 0.0 && t.swing(p) < 1e-4), "the pot is worth little: {t:?}");
             all_kernels(&format!("satellite icm {board}"), &satellite, 300, Bar::F32, &[]);
+            // The largest equities the table still holds whole (`payoff::FAR`): the f32 kernels' worst case.
+            let whole = || {
+                let mut g = river_or_turn(board);
+                g.rake_fraction = 0.0;
+                whole_equities(&mut g, [150.0, 220.0], 0.99 * crate::payoff::FAR);
+                g
+            };
+            assert_eq!(whole().payoff.as_ref().unwrap().zero(0), 0.0);
+            all_kernels(&format!("whole equities {board}"), &whole, 300, Bar::F32, &[]);
         }
         all_kernels("tournament icm, split pots", &split_pots, 300, Bar::F32, &[]);
         let bounty = || {
@@ -376,6 +385,50 @@ mod tests {
             g
         };
         all_kernels("bounty river", &bounty, 300, Bar::F32, &[]);
+    }
+
+    /// ICM (four left, 50 / 30 / 20) with a constant added per player, so that losing the pot leaves `far` times what the pot
+    /// is worth.
+    fn whole_equities(g: &mut Game, start: [f64; 2], far: f64) {
+        let pot = g.cfg.pot;
+        let equity = |s: [f64; 2]| crate::payoff::icm_equity(&[s[0], s[1], 300.0, 80.0], &[50.0, 30.0, 20.0]);
+        let add = [0, 1].map(|p| {
+            let end = |winner: usize| equity([0, 1].map(|q| start[q] + if q == winner { pot } else { 0.0 }))[p];
+            far * (end(p) - end(1 - p)) - end(1 - p)
+        });
+        g.set_utility(start, move |p, s| equity(s)[p] + add[p]).unwrap();
+    }
+
+    /// A tournament answer solved with suits reduced is as good written out on the full tree, on every kernel and on both
+    /// sides of `payoff::FAR`. Whole equities in f32 set suit twins apart in the 3-way kernels, and a reduced tree is poker only
+    /// while twins play alike (results/3way_icm_gpu_2026-12-24); the Metal kernels, which keep the tree reduced, tie them
+    /// (`subtree_plan::orbit_table`), CubeCL solves the full tree.
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU")]
+    fn a_reduced_tournament_answer_is_as_good_on_the_full_tree() {
+        if spots() == "small" {
+            eprintln!("skipped: THETA_GPU_TEST_SPOTS=small (chance nodes)");
+            return;
+        }
+        // The larger gain in % of what the pot is worth to that player.
+        let gain = |g: &Game| {
+            let (t, x) = (g.payoff.clone().unwrap(), g.exploitability_per_player());
+            (0..2).map(|p| 100.0 * x[p] / t.swing(p)).fold(0.0, f64::max)
+        };
+        for (name, run) in kernels() {
+            for board in ["Kh 9h 5d 2d", "Kh 9h 5h 2h"] {
+                for far in [0.99, 1.01].map(|x| x * crate::payoff::FAR) {
+                    let mut g = spot(board, false, true);
+                    whole_equities(&mut g, [150.0, 220.0], far);
+                    run(&mut g, 300).unwrap();
+                    let said = gain(&g);
+                    g.expand_isomorphic();
+                    let truly = gain(&g);
+                    eprintln!("reduced tournament {board} on {name}, {far} times the pot: gain reported {said:.4} %, true {truly:.4} %");
+                    assert!(truly < 0.3 && (truly - said).abs() < 0.05, "{board} on {name}, {far} times the pot: reported {said} %, true {truly} %");
+                }
+            }
+        }
     }
 
     fn satellite_field() -> Vec<f64> {
