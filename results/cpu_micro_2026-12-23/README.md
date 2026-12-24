@@ -300,8 +300,9 @@ Padded tables (`safe_idx`), and with AVX registers (`vec`):
 - Unsafe gate: 8 new sites (`simd::avx`, `arena::ask_huge_pages`), listed in `safety/unsafe_sites.toml`; `check-arch.sh --strict` 0 violations.
 - AddressSanitizer (nightly, AVX build): the arena, simd, river and sweep tests pass. Miri: the arena tests pass; the AVX module and
   `madvise` are compiled out there.
-- theta-postflop's whole suite passes on the portable build. Still running when this was committed: the same suite and theta-api's
-  3-way, golden and postflop suites on the AVX build, and the `checked-kernels` tests.
+- theta-postflop's whole suite passes on the portable and on the x86-64-v3 build (188 library tests each and the integration tests).
+  theta-api's `golden_api`, `multiway_*`, `postflop_*`, `study_postflop` and `audit_postflop` pass on the x86-64-v3 build, no golden
+  re-recorded. The `checked-kernels` build passes the arena, simd and river tests. No new clippy warnings.
 
 ## Measurements
 

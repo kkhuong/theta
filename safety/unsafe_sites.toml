@@ -148,7 +148,7 @@ kani = ["arena_row_stays_in_its_block", "arena_rows_do_not_overlap", "arena_spil
 asan = ["arenas_match_on_random_operations", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits", "a_small_river_tree_is_one_arena"]
 
 # ------------------------------------------------------------------------------------------------------------------
-# theta-postflop: the lane kernels' four f64 in one AVX register (2026-12-24, results/cpu_micro_2026-12-23: ICM 8-15 %).
+# theta-postflop: the lane kernels' four f64 in one AVX register (2026-12-24, results/cpu_micro_2026-12-23: ICM 5-12 %).
 
 [[site]]
 file = "crates/theta-postflop/src/simd.rs"

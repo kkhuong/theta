@@ -70,7 +70,7 @@ pub fn strat_update_ref(s: &mut [f32], reach: &[f32], gamma: f32) {
 /// `multiway/lanes.rs`): plain arrays; each lane is its own scalar IEEE sum. LLVM puts most of the arithmetic in vector
 /// registers by itself, but not reliably: around a choice between two values it fell back to one lane at a time (the ICM
 /// kernels, results/cpu_micro_2026-12-23). So where the build has AVX, four lanes go through `avx`, the same operations
-/// on one register: ICM iterations 8-15 % faster, the same bits. `arrays` is the safe variant (feature `checked-kernels`)
+/// on one register: ICM iterations and checks 5-12 % faster, the same bits. `arrays` is the safe variant (feature `checked-kernels`)
 /// and what every other target runs.
 pub(crate) mod v {
     pub(crate) type V<const K: usize> = [f64; K];
