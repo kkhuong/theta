@@ -2,13 +2,13 @@
 //! kernel (the hand-written WGSL kernel it was also timed against was retired 2026-12-22), same games, same iterations: results/gpu_cubecl_2026-12-20. One path per process (the first build pays the
 //! device and the compile), the games of the retired wgpu_vs_metal example (river_srp and friends).
 //!
-//! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-msl,gpu-cubecl-metal,gpu-cubecl-cuda,gpu]
+//! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-cuda,gpu]
 //!  --example cubecl_bench -- SPOT ITERS PAYOFF STORAGE PATH`
 //! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn, turn_big, flop (Kh7d2c, the small flop of gpu_bench), flop_real. PAYOFF: plain | icm | exact (exact bunching, gpu_bench's). STORAGE: f32 |
 //! li | compact (the compact storage, DCFR+ last iterate) | 16 (the 16-bit storage, DCFR with sums; 2026-12-21). PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) |
-//! cc_wgsl (CubeCL, wgpu runtime, WGSL) | cc_min (CubeCL's wgpu runtime on a device Theta requests with no optional
-//! features) | cc_auto (CubeCL, wgpu runtime, its native compiler: MSL on Metal with
-//! gpu-cubecl-msl, SPIR-V on Vulkan with gpu-cubecl-spirv) | cc_metal (CubeCL's native Metal runtime) | cc_cuda.
+//! cc_wgsl (CubeCL, WGSL: a comparison, Theta does not use it on Vulkan) | cc_min (the solver's own device: SPIR-V on
+//! Vulkan) | cc_auto (CubeCL's default device, SPIR-V on Vulkan) | cc_metal (CubeCL's native Metal runtime, macOS) | cc_cuda. The three wgpu paths are not
+//! on a Mac (the owner 2026-12-24: native Metal and CubeCL's Metal runtime only).
 //! Prints one RESULT line of JSON: build times, first iteration, ms per iteration, the answers, and `bits`: an FNV hash
 //! of every regret and strategy sum after the run (equal hashes: bit-identical runs).
 //! `LOCKS=1` / `LOCKS=combo`: node locks on the game first (`apply_locks`).
@@ -174,15 +174,20 @@ impl Path for theta_postflop::gpu_subtree::SubtreeSolver {
 fn solver(path: &str, g: &mut Game) -> Result<Box<dyn Path>, String> {
     use theta_postflop::gpu_cubecl::{client, CubeclSolver};
     Ok(match path {
+        #[cfg(not(target_os = "macos"))]
         "cc_wgsl" => Box::new(CubeclSolver::new(client::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(), g)?),
+        #[cfg(not(target_os = "macos"))]
         "cc_min" => Box::new(CubeclSolver::new(theta_postflop::gpu_cubecl::wgpu_client_minimal()?, g)?),
+        #[cfg(not(target_os = "macos"))]
         "cc_auto" => Box::new(CubeclSolver::new(client::<cubecl::wgpu::WgpuRuntime>(), g)?),
-        #[cfg(feature = "gpu-cubecl-metal")]
+        #[cfg(target_os = "macos")]
         "cc_metal" => Box::new(CubeclSolver::new(client::<cubecl::metal::MetalRuntime>(), g)?),
         #[cfg(feature = "gpu-cubecl-cuda")]
         "cc_cuda" => Box::new(CubeclSolver::new(client::<cubecl::cuda::CudaRuntime>(), g)?),
         #[cfg(all(feature = "gpu", target_os = "macos"))]
         "metal_sub" => Box::new(theta_postflop::gpu_subtree::SubtreeSolver::new(g)?),
+        #[cfg(target_os = "macos")]
+        "cc_wgsl" | "cc_min" | "cc_auto" => return Err(format!("path {path:?}: {}", theta_runtime::device::NO_WGPU_ON_MACOS)),
         _ => return Err(format!("path {path:?} is not in this build")),
     })
 }

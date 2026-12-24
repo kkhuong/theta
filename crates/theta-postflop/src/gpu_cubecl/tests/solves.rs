@@ -124,6 +124,8 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
         g
     })));
     makes.push(("reduced turn".into(), Box::new(|| plan_bounds::iso("Kh 9h 5d 2d", false))));
+    makes.push(("dead-card rivers, turn".into(), Box::new(|| crate::gpu_dead_rivers_tests::dead_game("Ks 7d 2c 4h", false, true))));
+    makes.push(("dead-card rivers, flop, low_memory".into(), Box::new(|| crate::gpu_dead_rivers_tests::dead_game("Ks 7d 2c", true, true))));
     makes.push(("bunched river".into(), Box::new(|| plan_bounds::bunched("Ks 7d 2c 5h 9s", false))));
     if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
         makes.truncate(2);
@@ -155,10 +157,11 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
     }
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_cut_and_flat_keep_the_bits() {
-    cut_and_flat_keep_the_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_cut_and_flat_keep_the_bits() {
+    cut_and_flat_keep_the_bits::<cubecl::wgpu::WgpuRuntime>();
 }
 
 #[cfg(feature = "gpu-cubecl-cuda")]
@@ -257,36 +260,30 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_cache_keeps_the_bits() {
     cache_bits::<cubecl::metal::MetalRuntime>(true);
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_cache_keeps_the_bits() {
-    cache_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
+fn gpu_cubecl_wgpu_cache_keeps_the_bits() {
+    cache_bits::<cubecl::wgpu::WgpuRuntime>(false);
 }
 
-/// The CubeCL kernel on CubeCL's wgpu runtime with its WGSL compiler (every platform with a wgpu adapter).
+/// The CubeCL kernel on CubeCL's wgpu runtime (Linux, Windows: SPIR-V on Vulkan).
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_matches_the_cpu_kernel() {
-    suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
-}
-
-/// The same on the wgpu runtime's native compiler (MSL on Metal with gpu-cubecl-msl, SPIR-V on Vulkan with
-/// gpu-cubecl-spirv; else WGSL again).
-#[test]
-#[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_auto_matches_the_cpu_kernel() {
+fn gpu_cubecl_wgpu_matches_the_cpu_kernel() {
     suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
 /// The same on CubeCL's native Metal runtime.
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_matches_the_cpu_kernel() {
@@ -371,66 +368,14 @@ fn compact_suite<R: Runtime<Device: Default>>() {
     }
 }
 
-/// One iteration of the CPU and of CubeCL from the same state (the CPU's after `at` iterations), compared row by row:
-/// what a whole trajectory cannot show. Where two actions are worth exactly the same, one f32 step decides whether a hand
-/// mixes them or plays one, and the trajectories part for good (results/cuda_bunching_2026-12-24: CUDA fuses
-/// multiply-adds, the CPU does not). From one state such a tie moves the regrets by a rounding step only. The second
-/// traverser of the iteration already answers the first one's new strategy, so a tie of the first may move it: its rows
-/// are held to the bar only where the first's strategies agree. Returns how many states had both traversers compared.
+/// [`crate::gpu_step_check::steps_agree`] with CubeCL's kernel on runtime `R`.
 fn steps_agree<R: Runtime<Device: Default>>(name: &str, game: impl Fn() -> Game, at: &[u32], bar: f32) -> usize {
-    fn rows<'a>(n: &'a Node, p: usize, out: &mut Vec<(&'a [f32], usize)>) {
-        match n {
-            Node::Action(a) => {
-                if a.player == p {
-                    out.push((&a.regrets, a.actions.len()));
-                }
-                a.children.iter().for_each(|c| rows(c, p, out));
-            }
-            Node::Chance(c) => c.children().iter().for_each(|c| rows(c, p, out)),
-            _ => {}
-        }
-    }
-    let mut both = 0;
-    let mut cpu = game();
-    let mut t = 0;
-    for &n in at {
-        while t < n {
-            cpu.iterate();
-            t += 1;
-        }
-        let mut g = game();
-        (0..n).for_each(|_| g.iterate());
-        let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+    let step = |g: &mut Game| {
+        let mut s = CubeclSolver::new(client::<R>(), g).unwrap();
         s.iterate(1).unwrap();
-        s.finish(&mut g).unwrap();
-        cpu.iterate();
-        t += 1;
-        let mut same_play = true;
-        for p in 0..2 {
-            let (mut a, mut b) = (vec![], vec![]);
-            rows(&cpu.root, p, &mut a);
-            rows(&g.root, p, &mut b);
-            let scale = a.iter().flat_map(|r| r.0).fold(0.0f32, |m, x| m.max(x.abs()));
-            let gap = a.iter().zip(&b).flat_map(|(x, y)| x.0.iter().zip(y.0)).fold(0.0f32, |m, (x, y)| m.max((x - y).abs())) / scale;
-            let mut flips = 0;
-            for (x, y) in a.iter().zip(&b) {
-                let hands = x.0.len() / x.1;
-                for h in 0..hands {
-                    let sum = |r: &[f32]| (0..x.1).map(|k| r[k * hands + h].max(0.0)).sum::<f32>();
-                    let (u, v) = (sum(x.0), sum(y.0));
-                    let play = |r: &[f32], s: f32, k: usize| if s > 0.0 { r[k * hands + h].max(0.0) / s } else { 1.0 / x.1 as f32 };
-                    flips += usize::from((0..x.1).any(|k| (play(x.0, u, k) - play(y.0, v, k)).abs() > 0.01));
-                }
-            }
-            eprintln!("step {name} it {n} player {p}: largest regret gap {gap:.1e} of the largest regret {scale:.0}, {flips} hands play otherwise");
-            if p == 0 || same_play {
-                assert!(gap < bar, "{name}: iteration {} player {p}: regrets {gap} of the largest apart", n + 1);
-                both += p;
-            }
-            same_play &= flips == 0;
-        }
-    }
-    both
+        s.finish(g).unwrap();
+    };
+    crate::gpu_step_check::steps_agree(name, game, step, at, bar)
 }
 
 /// Exact bunching on CubeCL agrees with the CPU kernel (the breadth-first Metal kernel's bars,
@@ -712,10 +657,11 @@ fn bunching_trace<R: Runtime<Device: Default>>() {
     }
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[ignore = "diagnostic: BUN, BOARD, STORAGES, NUDGES, AT"]
-fn bunching_trace_wgsl() {
-    bunching_trace::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn bunching_trace_wgpu() {
+    bunching_trace::<cubecl::wgpu::WgpuRuntime>();
 }
 
 #[cfg(feature = "gpu-cubecl-cuda")]
@@ -727,7 +673,7 @@ fn bunching_trace_cuda() {
 
 /// On a Mac with the native kernel and CubeCL's native Metal runtime: the compact storage on CubeCL (plane sweep and
 /// cache, the native kernel's design) gives the native Metal subtree kernel's bits, 8-bit words and scales included.
-#[cfg(all(feature = "gpu", target_os = "macos", feature = "gpu-cubecl-metal"))]
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_compact_is_the_native_kernels_bits() {
@@ -832,7 +778,7 @@ fn sixteen_suite<R: Runtime<Device: Default>>() {
 /// contraction, measured 2026-12-21: with it off on both sides (CubeCL's `InstCombinePass`, Metal's `fp contract`)
 /// every word is equal, 30 iterations included (results/gpu_cubecl_storage_2026-12-21). The plain variant still
 /// parts with it off.
-#[cfg(all(feature = "gpu", target_os = "macos", feature = "gpu-cubecl-metal"))]
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_16bit_is_the_native_kernels_bits() {
@@ -864,13 +810,14 @@ fn gpu_cubecl_metal_16bit_is_the_native_kernels_bits() {
     }
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve() {
-    sixteen_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_16bit_matches_a_cpu_16bit_solve() {
+    sixteen_suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_16bit_matches_a_cpu_16bit_solve() {
@@ -884,26 +831,28 @@ fn gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve() {
     sixteen_suite::<cubecl::cuda::CudaRuntime>();
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_compact_matches_the_cpu_kernel() {
-    compact_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_compact_matches_the_cpu_kernel() {
+    compact_suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_bunching_matches_the_cpu_kernel() {
-    bunching_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_bunching_matches_the_cpu_kernel() {
+    bunching_suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_compact_matches_the_cpu_kernel() {
     compact_suite::<cubecl::metal::MetalRuntime>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_bunching_matches_the_cpu_kernel() {
@@ -961,13 +910,14 @@ fn chunked_bits<R: Runtime<Device: Default>>() {
     }
 }
 
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_chunked_copies_keep_every_bit() {
-    chunked_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_chunked_copies_keep_every_bit() {
+    chunked_bits::<cubecl::wgpu::WgpuRuntime>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_chunked_copies_keep_every_bit() {

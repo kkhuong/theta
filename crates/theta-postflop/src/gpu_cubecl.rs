@@ -1,6 +1,6 @@
 //! The subtree-major DCFR walk written once in Rust with CubeCL (feature `gpu-cubecl`, off by default; an evaluation,
 //! results/gpu_cubecl_2026-12-20). CubeCL (github.com/tracel-ai/cubecl, MIT OR Apache-2.0, the Burn project's GPU
-//! language) turns the `#[cube]` functions below into MSL (its native Metal runtime, or wgpu's Metal backend), WGSL,
+//! language) turns the `#[cube]` functions below into MSL (its native Metal runtime, the only one on macOS), WGSL,
 //! SPIR-V (Vulkan) or CUDA C++ at run time.
 //!
 //! The kernel is a line-for-line port of the hand-written WGSL kernel (`gpu_wgpu.wgsl`, retired 2026-12-22; the Metal original is
@@ -1951,7 +1951,11 @@ fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2]
 }
 
 pub(crate) use theta_runtime::cubecl_device::device_error;
-pub use theta_runtime::cubecl_device::{client, device, pick_adapter, runtimes, wgpu_client_minimal, AdapterKind, CubeBuf, DeviceInfo};
+#[cfg(not(target_os = "macos"))] // no wgpu in a Mac build
+pub use theta_runtime::cubecl_device::wgpu_client_minimal;
+#[cfg(all(test, not(target_os = "macos")))]
+use theta_runtime::cubecl_device::compiled_as_offered;
+pub use theta_runtime::cubecl_device::{client, device, pick_adapter, runtimes, AdapterKind, CubeBuf, DeviceInfo};
 
 /// `f`, a panic of the CubeCL runtime (some report a lost device or a failed allocation so) returned as an error. The
 /// solver is not used again after one (`gpu_kernel::GpuRun::failed`).
@@ -2087,6 +2091,8 @@ impl CubeclSolver {
         let order = subtree_plan::preorder(game);
         let cap = if ncap > 0 { ncap } else { usize::MAX };
         let (plan, bun) = plan_of(game, &order, units, cap, li, Some(par), variant.tier, maxh)?;
+        #[cfg(test)]
+        let plan = tests::tampered(plan);
         debug_assert_eq!(plan.maxh, maxh);
         let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").map_or(busy, |v| v == "1"));
         let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe, flat);
@@ -2110,31 +2116,18 @@ impl CubeclSolver {
             Some(mut b) => (std::mem::take(&mut b.mats), Some(b)),
             None => (vec![0.0], None),
         };
-        // The unchecked launch only for a plan whose every index is in range (`bounds::check`); any other plan runs
-        // checked, saying why (a debug build stops: a plan that fails is a planner bug).
+        // Every buffer index the kernel computes from this plan is in range, or the solve is refused with the reason, as on
+        // native Metal. CubeCL's own checks are not relied on: its checked launch checks nothing on Vulkan's SPIR-V, where
+        // a write past a buffer lands in the next one (results/no_wgsl_2026-12-24).
+        subtree_plan::index32("the plan's table", tab.len())?;
+        check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len()))?;
         let want_unchecked = variant.unchecked.unwrap_or_else(|| std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1"));
-        // `bounds::check` proves the f32 sweep's workgroup indices only: the split sums' lo halves are not covered, so
-        // they always run checked.
+        // The split sums always take the checked launch: no test compares the two launches there (`setup::check` proves their
+        // second halves' places).
         if want_unchecked && shape.split {
-            eprintln!("theta: the CubeCL kernel runs bounds-checked: the unchecked launch is not proven for the split sums");
+            eprintln!("theta: the CubeCL kernel takes the checked launch: the unchecked one is not offered for the split sums");
         }
-        // CubeCL's CUDA runtime (LLVM) has no bounds checks in either launch (0.11.4: only its WGSL, SPIR-V and C++ compilers
-        // insert them), so there a plan that fails is refused, as on native Metal. The split sums' lo halves lie a fixed
-        // distance after the hi ones inside the sweep rows (`Shape::lo_at`, `sweep_floats`), so the proof holds for them too.
-        // (Debug builds check on every runtime, so the tests run the check on every plan they solve.)
-        if client.name().starts_with("cuda") || cfg!(debug_assertions) {
-            check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len()))?;
-        }
-        let unchecked = want_unchecked && !shape.split && {
-            match check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len())) {
-                Ok(()) => true,
-                Err(e) => {
-                    debug_assert!(false, "{e}");
-                    eprintln!("theta: {e}: the CubeCL kernel runs bounds-checked");
-                    false
-                }
-            }
-        };
+        let unchecked = want_unchecked && !shape.split;
         let page = client.properties().memory.max_page_size;
         if 4 * mats.len() as u64 > page {
             return Err(format!("CubeCL: exact bunching's weights take {} MB, over the {} MB one buffer of this device may hold", 4 * mats.len() as u64 / 1_000_000, page / 1_000_000));
@@ -2188,12 +2181,10 @@ impl CubeclSolver {
     /// What keeps the kernel inside its buffers, for a run's note: CubeCL's checks in the kernel, or the plan's proof before
     /// the first launch (`bounds::check`: on CUDA always, where CubeCL inserts none; with the unchecked launch elsewhere).
     pub fn checks(&self) -> &'static str {
-        if self.client.name().starts_with("cuda") {
-            "plan-checked"
-        } else if self.unchecked {
-            "unchecked"
+        if self.unchecked {
+            "plan-checked, unchecked launch"
         } else {
-            "bounds-checked"
+            "plan-checked"
         }
     }
 
@@ -2275,11 +2266,9 @@ impl CubeclSolver {
                     // SAFETY: `from_raw_parts` states each buffer's element count: the handles are this solver's
                     // own, made in `with_options` from vectors of exactly those lengths (tab_len words, entries, the
                     // sums' and value rows' lengths), never resized (the value rows at `vrow_len`).
-                    // The default launch is CubeCL's checked one (bounds checks in the kernel, but none on CUDA, where
-                    // `with_variant` refuses a plan that fails `bounds::check`); `launch_unchecked`
-                    // (THETA_CUBECL_UNCHECKED=1) runs only when `bounds::check` proved every index the kernel computes
-                    // from this plan in range against these lengths (`with_variant`), with the checked = unchecked
-                    // differential tests (tests::solves) as the second net.
+                    // Either launch runs only when `bounds::check` proved every buffer index the kernel computes from
+                    // this plan in range against these lengths (`with_variant` refuses the game otherwise), with the
+                    // checked = unchecked differential tests (tests::solves) as the second net.
                     unsafe {
                         if self.unchecked {
                             walk::launch_unchecked(

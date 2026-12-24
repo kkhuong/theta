@@ -2088,9 +2088,8 @@ pub fn solve_to(client: Client, game: &mut Game, iterations: u32) -> Result<(), 
     plan::solve_to(&mut g, game, iterations)
 }
 
-/// The runtimes to test: (name, client). wgpu through Theta's minimal device request, as the solver uses it; on a Mac
-/// only when `THETA_CUBECL_RUNTIME=wgpu` asks (Metal's default fast math breaks the double-float sums there; the router
-/// never sends a 3-way solve to it).
+/// The runtimes to test: (name, client). wgpu through Theta's minimal device request, as the solver uses it; not on a
+/// Mac, whose build has CubeCL's Metal runtime only (wgpu's fast math on Metal broke the double-float sums too).
 #[cfg(test)]
 pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
     let mut v = vec![];
@@ -2100,26 +2099,27 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
             Err(_) => eprintln!("CubeCL {name}: no device, skipped"),
         }
     };
+    #[cfg(not(target_os = "macos"))]
     match crate::gpu_cubecl::wgpu_client_minimal() {
         Ok(c) => v.push(("wgpu", c)),
         Err(e) => eprintln!("{e}: skipped"),
     }
-    #[cfg(feature = "gpu-cubecl-metal")]
+    #[cfg(target_os = "macos")]
     try_rt("metal", &|| <cubecl::metal::MetalRuntime as crate::gpu_cubecl::Runtime>::client(&Default::default()), &mut v);
     #[cfg(feature = "gpu-cubecl-cuda")]
     try_rt("cuda", &|| <cubecl::cuda::CudaRuntime as crate::gpu_cubecl::Runtime>::client(&Default::default()), &mut v);
     let _ = &try_rt;
     // `THETA_CUBECL_RUNTIME`: only that runtime (the CI's software adapters run wgpu alone).
-    match std::env::var("THETA_CUBECL_RUNTIME").ok().filter(|s| !s.is_empty()) {
-        Some(only) => v.retain(|(n, _)| *n == only.as_str()),
-        None if cfg!(target_os = "macos") => v.retain(|(n, _)| *n != "wgpu"),
-        None => {}
+    if let Some(only) = std::env::var("THETA_CUBECL_RUNTIME").ok().filter(|s| !s.is_empty()) {
+        // Never a run of no tests: a Mac asked for the WGSL route fails with the reason.
+        assert_eq!(theta_runtime::device::wgpu_refused_here(), None);
+        v.retain(|(n, _)| *n == only.as_str());
     }
     v
 }
 
-/// The same checks as the Metal 3-way kernel (`gpu_multiway_check`) on every CubeCL runtime built: wgpu (Metal on a
-/// Mac, Vulkan / DX12 elsewhere), CubeCL's native Metal, CUDA. Without a device the runtime's tests say so and pass.
+/// The same checks as the Metal 3-way kernel (`gpu_multiway_check`) on every CubeCL runtime built: wgpu (Vulkan,
+/// DX12), CubeCL's native Metal on a Mac, CUDA. Without a device the runtime's tests say so and pass.
 #[cfg(test)]
 mod tests {
     use super::*;

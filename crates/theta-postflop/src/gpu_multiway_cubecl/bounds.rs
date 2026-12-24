@@ -25,7 +25,7 @@ pub(super) struct Own<'a> {
     pub ssum: usize,
 }
 
-/// Every index `rm`, `tie`, `avg`, `down`, `term`, `term2` and `up` compute from `p` is in range. The error names the first
+/// Every index `rm`, `avg`, `down`, `term`, `term2` and `up` compute from `p` is in range, and `tie`. The error names the first
 /// violation.
 pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), String> {
     let fail = |what: String| Err(format!("the 3-way kernel's bounds: {what}"));
@@ -133,15 +133,14 @@ pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), String> {
             }
         }
     }
-    // `tie`: a decision's hands that play their suit twin's strategy (main's 3-way ICM baseline, 2026-12-24): the row of the
-    // permutation table (`tpay` holds where it starts), each entry a hand of the decision's player.
+    // `tie`: decisions, each with a row of the twins' table; a hand copies from a hand of the same player. Many decisions share a row.
+    let mut rows = std::collections::HashSet::new();
     for &(a, b) in p.tie_q.iter().chain([&p.tie_all]) {
-        of("suit twins", (a, b), &|v| p.kind[v] == ACTION)?;
+        of("twins", (a, b), &|v| p.kind[v] == ACTION)?;
         for i in a as usize..b as usize {
-            let (v, at) = (p.list[i] as usize, p.tpay[i] as usize);
-            let nq = n[p.player[v] as usize];
-            if p.perm.get(at..at + nq).is_none_or(|t| t.iter().any(|&h| h as usize >= nq)) {
-                return fail(format!("node {v}: the twins of its hands at {at} of {}, or a hand of {nq} or more", p.perm.len()));
+            let (q, at) = (p.player[p.list[i] as usize] as usize, p.tpay[i] as usize);
+            if rows.insert((q, at)) && p.perm.get(at..at + n[q]).is_none_or(|t| t.iter().any(|&h| h as usize >= n[q])) {
+                return fail(format!("decision {}: twins of player {q} at {at} of {}, or a hand of {} or more", p.list[i], p.perm.len(), n[q]));
             }
         }
     }
@@ -198,22 +197,29 @@ mod tests {
         check(p, &Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots, tab, row: p.maxn as usize, regrets: len, ssum: len })
     }
 
-    /// A tree with suit twins: the plan passes, and a twin past the table or past the player's hands is refused.
+    /// Suit twins' tables (`tie`): sound ones pass, each broken in one entry is refused.
     #[test]
-    fn a_suit_twin_out_of_range_is_refused() {
+    fn a_3way_twin_out_of_range_is_refused() {
         let g = check3::turn_iso().game(false);
-        let build = || plan::build_with(&g, true).unwrap();
-        let good = build();
-        assert!(good.tie_all.1 > good.tie_all.0, "the tree has twins");
-        own_check(&good, 7).unwrap();
-        let at = good.tie_q.iter().find(|r| r.1 > r.0).unwrap().0 as usize;
-        let mut p = build();
-        p.tpay[at] = p.perm.len() as u32;
-        assert!(own_check(&p, 7).unwrap_err().contains("twins"));
-        let mut p = build();
-        let row = p.tpay[at] as usize;
-        p.perm[row] = p.n[p.player[p.list[at] as usize] as usize];
-        assert!(own_check(&p, 7).unwrap_err().contains("twins"));
+        let sound = || plan::build_with(&g, true).unwrap();
+        let p = sound();
+        assert!(p.tie_all.1 > p.tie_all.0, "no twins in this game");
+        own_check(&p, 7).unwrap();
+        type Break = fn(&mut Plan3, usize);
+        let breaks: [(&str, Break); 4] = [
+            ("a twin's hand", |p, i| { let at = p.tpay[i] as usize; p.perm[at] = p.n[p.player[p.list[i] as usize] as usize] }),
+            ("a hand of no range", |p, i| { let at = p.tpay[i] as usize; p.perm[at] = plan::NONE }),
+            ("a row past the table", |p, i| p.tpay[i] = p.perm.len() as u32 - 1),
+            ("a terminal among the decisions", |p, i| p.list[i] = p.list[p.fused.unwrap()[1].0 as usize]),
+        ];
+        for (what, f) in breaks {
+            let mut p = sound();
+            let i = p.tie_all.0 as usize;
+            f(&mut p, i);
+            let e = own_check(&p, 7);
+            assert!(e.is_err(), "{what}: not refused");
+            eprintln!("{what}: {}", e.unwrap_err());
+        }
     }
 
     /// Real plans pass, by depth and fused; each table broken in one entry is refused.

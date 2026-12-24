@@ -741,6 +741,12 @@ impl CubeclBackend {
     /// The process's CubeCL device.
     pub fn new() -> Result<Self, String> {
         let (client, info) = device()?;
+        // Remove with the kernel's bounds proof (results/no_wgsl_2026-12-24, "What a proof has to cover").
+        if let Some(why) = theta_runtime::device::unproven_refusal("preflop Monte Carlo", &info.runtime)
+            .filter(|_| !cfg!(test))
+        {
+            return Err(format!("{}: {why}", info.text()));
+        }
         Ok(CubeclBackend {
             client,
             info,

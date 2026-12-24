@@ -1411,7 +1411,7 @@ exact bunching (`"bunching": {..., "method": "exact"}`: 8x faster on a river, 4.
 and tournament payoffs on the CPU, which is as fast or faster for them (`results/finish_2026-12-14.md`,
 `results/tune_2026-12-14.md`). `"gpu"` forces the GPU
 for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunching; about 3x its CPU memory). Since
-2026-12-20 every GPU kernel (Metal breadth-first and subtree, wgpu) solves the suit-isomorphic tree as the CPU builds it
+2026-12-20 every GPU kernel (Metal breadth-first and subtree, CubeCL) solves the suit-isomorphic tree as the CPU builds it
 (paired and trips flops, two-tone and monotone boards: a third to two thirds less GPU memory; results/
 gtopen_port_2026-12-20); with exact bunching and on device both it builds the full tree, as before; separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
 CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran. **Node locks run
@@ -1447,15 +1447,17 @@ solves it; `gpu_only` errors): use it for training labels. `THETA_GPU_SUMS=f32` 
 
 **GPU kernel off the Mac: CubeCL** (decided 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
 `gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:
-"cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (plan-checked)"; plan-checked:
-the plan was proven to stay inside its buffers before the first launch; bounds-checked, on Vulkan and DX12: the kernel checks),
+"cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (plan-checked)": Theta proved
+before the first launch that the kernel stays inside its buffers; CubeCL itself checks that on neither CUDA nor Vulkan),
 with chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`, flops and suit-isomorphic trees kept reduced
 (2026-12-22) plus, since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21), `storage:
 "compact"`, `storage: "16bit"` and exact bunching (16-bit with bunching solves on the CPU). `THETA_GPU_KERNEL` = `metal` | `cubecl` picks the
 kernel family where a build has several (default: `metal` on macOS with `--features gpu`, else `cubecl`); `metal-bf` or
 `metal-subtree` forces one Metal kernel (breadth-first or subtree) instead of the engine's routing (a tree the subtree
 kernel cannot take is refused loudly, not moved to the other one);
-`THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` | `metal` picks CubeCL's runtime. A value this build lacks is the reason of a
+`THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` (Linux, Windows: SPIR-V kernels on Vulkan, never WGSL; WGSL on DX12) or `metal` (macOS, the only one there) picks CubeCL's runtime. On a Mac
+`wgpu` (CubeCL's WGSL route) is refused on every path, preflop included, with the two routes a Mac has: native Metal and CubeCL's Metal
+runtime (decided 2026-12-24). A value this build lacks is the reason of a
 loud CPU solve (`run.device_warning`). docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL".
 
 **The hand-written WGSL kernel was retired 2026-12-22** (the owner's decision: native Metal on the Mac, CubeCL
@@ -2369,7 +2371,7 @@ unset or `auto` takes the label class's decision (only process worker 0 may take
 the "never slower" promise on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /
 exact bunching, storage f32 / `-lowmem` / `-compact` / `-16bit` (chip EV and payoffs; 16-bit with bunching runs on the CPU)), `theta tune` races every
 path this build has: `cpu`; `gpu` (the kernel the engine routes the tree to: Metal's subtree kernel, else its
-breadth-first one; elsewhere the CubeCL kernel on its runtime's device, or the wgpu kernel on the adapter wgpu picks,
+breadth-first one; elsewhere the CubeCL kernel on its runtime's device: CUDA, or the adapter wgpu picks on Linux and Windows,
 `THETA_GPU_ADAPTER` to pick another; the kernel and device are part of the tuning file's fingerprint, so switching
 `THETA_GPU_KERNEL` measures again); `both`
 at the GPU's share 0.3 and 0.5. A software GPU (Mesa lavapipe / llvmpipe, WARP, a virtual machine's paravirtual
@@ -2387,7 +2389,8 @@ Metal device) is never measured and never chosen.
   smaller tree is harder for the GPU and both: a win there carries up), else the CPU; never a guess. With no tuning
   file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching).
 - **Fingerprint**: also the build's GPU features, the date its GPU kernels last changed speed (`gpu_kernels`), the GPU with its driver (`gpu_adapter`: the Metal device and macOS
-  version; wgpu's adapter, backend and driver), and the CPU's river walk this build runs by default (`cpu_walk`). Any change measures again; a solve that found the file stale says so
+  version; off macOS CubeCL's runtime and device), and the CPU's river walk this build runs by default (`cpu_walk`). A Mac's file from a
+  build with CubeCL before 2026-12-24, which could hold the WGSL route's times, is measured again. Any change measures again; a solve that found the file stale says so
   in `run.device_note`.
 - **Quiet machine**: the load and (macOS) the thermal state are read before each class; measured busy or throttled,
   the file says `confidence: low` and every choice from it says so in `run.device_note`. For timings that matter, run

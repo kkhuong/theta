@@ -1,0 +1,11 @@
+
+running 2 tests
+test gpu_cubecl::tests::gpu_cubecl_cuda_broken_plans_are_refused ... CubeCL runtime cuda: 1024
+ok
+test gpu_cubecl::tests::which_checked_launches_check ... BOUNDS CubeCL wgpu on "NVIDIA L4": 4096 floats written past a buffer: checked launch changed 4096 floats of its neighbours, unchecked 4096
+BOUNDS CubeCL cuda on "NVIDIA L4": 4096 floats written past a buffer: checked launch changed 4096 floats of its neighbours, unchecked 4096
+BOUNDS CubeCL wgpu, WGSL forced on "NVIDIA L4": 4096 floats written past a buffer: checked launch changed 0 floats of its neighbours, unchecked 0
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 251 filtered out; finished in 1.10s
+

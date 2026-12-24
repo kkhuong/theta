@@ -84,7 +84,7 @@ fn backend() -> &'static str {
         Ok(Family::Cubecl) => match crate::gpu_cubecl::device().map(|(_, info)| info.runtime).as_deref() {
             Ok("cuda") => "cubecl-cuda",
             Ok("metal") => "cubecl-metal",
-            Ok("wgpu-vulkan") => "cubecl-vulkan",
+            Ok("wgpu-vulkan-spirv") => "cubecl-vulkan",
             Ok("wgpu-dx12") => "cubecl-dx12",
             _ => "cubecl",
         },

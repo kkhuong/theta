@@ -444,3 +444,79 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
         true
     });
 }
+
+/// What the review of 2026-12-24 found the proof did not cover (results/no_wgsl_2026-12-24, "Independent review").
+#[test]
+fn a_plan_the_first_proof_let_through_is_refused() {
+    use crate::subtree_plan::{CHANCE, R8, SHOW};
+    let mut passed: Vec<&str> = vec![];
+    let broken = |passed: &mut Vec<&str>, what: &'static str, make: &dyn Fn() -> Game, f: &dyn Fn(&mut Built) -> bool| {
+        let mut b = built(make(), Some(6), 256);
+        b.check().unwrap_or_else(|e| panic!("{what}: the unbroken plan: {e}"));
+        assert!(f(&mut b), "{what}: nothing to break in this plan");
+        match b.check() {
+            Ok(()) => passed.push(what),
+            Err(e) => eprintln!("{what}: {e}"),
+        }
+    };
+    let turn = || game("Ks 7d 2c 5h", &[50.0], 2, false);
+    let compact = || li_game_with("Ks 7d 2c 5h", true, crate::tree::CompactLevers::OFF, 1.0);
+    // `keep_of` reads the scale at `aux` of every node with the bit, and a chance node's `aux` is its weight.
+    broken(&mut passed, "the 8-bit row bit on a chance node", &compact, &|b| {
+        let Some(v) = first(b, |g| g.kp & 15 == CHANCE) else { return false };
+        b.plan.nodes[v].kp |= R8;
+        true
+    });
+    // With the node cache a unit's records are read at `v - s0` of workgroup memory: a subtree may not leave its unit.
+    broken(&mut passed, "a last child that ends after its parent", &turn, &|b| {
+        let inside = |&&u: &&u32| u as usize + (b.plan.nodes[u as usize].size as usize) < b.plan.nodes.len() && b.plan.nodes[u as usize].size > 1;
+        let Some(&v) = b.plan.units.iter().find(inside) else { return false };
+        let v = v as usize;
+        let (na, mut ch) = (b.plan.nodes[v].kp >> 16, v + 1);
+        for _ in 1..na {
+            ch += b.plan.nodes[ch].size as usize;
+        }
+        b.plan.nodes[ch].size += 1;
+        true
+    });
+    // The cache copies the coefficients of every terminal record, a terminal unit's leaf in the top tree too.
+    broken(&mut passed, "a top leaf that is a terminal, past the coefficients", &turn, &|b| {
+        let Some(v) = b.plan.topt.iter().skip(1).position(|g| g.kp & UNIT_ROOT != 0) else { return false };
+        b.plan.topt[v + 1].kp = SHOW | UNIT_ROOT;
+        b.plan.topt[v + 1].aux = b.plan.coefs.len() as u32;
+        true
+    });
+    broken(&mut passed, "sweep rows too short for the split sums' second half", &turn, &|b| {
+        b.shape.split = true;
+        true
+    });
+    // (The one above fails on the row's length already: here the rows are right, and only the units are too many.)
+    broken(&mut passed, "more units than the split sums' second half holds", &turn, &|b| {
+        b.shape.split = true;
+        b.shape.sweep = sweep_floats(b.shape.maxh, true);
+        b.shape.tg = b.shape.lo_at() + 1;
+        true
+    });
+    assert!(passed.is_empty(), "broken plans passed: {passed:?}");
+}
+
+/// The kernel multiplies in u32: a buffer whose indices (an 8-bit row's in bytes) pass 2^32 is refused, not wrapped into range.
+#[test]
+fn indices_past_32_bits_are_refused() {
+    use crate::subtree_plan::LIMIT32;
+    let refused_at = |what: &str, make: &dyn Fn() -> Game, len: &dyn Fn(&Built) -> usize| {
+        let b = built(make(), Some(6), 256);
+        let n = len(&b);
+        LIMIT32.with(|c| c.set(Some(n as u64)));
+        let at = b.check();
+        LIMIT32.with(|c| c.set(Some(n as u64 - 1)));
+        let past = b.check();
+        LIMIT32.with(|c| c.set(None));
+        at.unwrap_or_else(|e| panic!("{what}: {e}"));
+        assert!(past.expect_err(what).contains("32-bit"), "{what}");
+    };
+    let compact = || li_game_with("Ks 7d 2c 5h", true, crate::tree::CompactLevers::OFF, 1.0);
+    let bun = || bunched("Ks 7d 2c 5h 9s", false);
+    refused_at("8-bit rows in bytes", &compact, &|b| 4 * b.lens.fp8);
+    refused_at("bunching weights", &bun, &|b| b.lens.bmat);
+}

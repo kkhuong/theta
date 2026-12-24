@@ -14,10 +14,21 @@ zstd = "0.12"
 serde_json = "1"
 # f32 rows as bytes for CubeCL's buffers, without a copy (`gpu-cubecl`).
 bytemuck = { version = "1", optional = true }
+
 # The CubeCL subtree kernel (`gpu_cubecl`, feature `gpu-cubecl`; results/gpu_cubecl_2026-12-20): one Rust kernel source
-# that CubeCL compiles to MSL, WGSL, SPIR-V or CUDA at run time; the GPU path off macOS since 2026-12-20. Off by default.
-# Pinned (alpha: breaking changes between minors).
-cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std"] }
+# that CubeCL compiles to MSL, SPIR-V, CUDA or (DX12) WGSL at run time; the GPU path off macOS since 2026-12-20. Off by default.
+# Pinned (alpha: breaking changes between minors), the same version in both tables. The runtime depends on the system,
+# which a cargo feature cannot: CubeCL's wgpu runtime with its SPIR-V compiler (Vulkan; DX12 has WGSL only) off macOS, its own Metal runtime (cubecl-metal,
+# which does not use wgpu) on macOS, where wgpu is not in the build at all (the owner 2026-12-24, results/mac_no_wgsl_2026-12-24;
+# scripts/check-mac-gpu.sh keeps it out: never write `cubecl/wgpu` in a feature, it applies to every system).
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu-spirv"] }
+
+[target.'cfg(target_os = "macos")'.dependencies.cubecl]
+version = "=0.11.4"
+optional = true
+default-features = false
+features = ["std", "metal-native"]
 
 [target.'cfg(unix)'.dependencies]
 # Arena blocks are mapped from the OS (src/arena.rs).
@@ -30,15 +41,14 @@ gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal", "theta-runtime/me
 # (The CUDA / HIP runtime layer `gpu_rt`, feature `gpu-rt`, was removed 2026-12-22: never run on real hardware and no
 # solver used it; CubeCL's CUDA runtime is Theta's CUDA path.)
 # (The hand-written WGSL kernel, feature `gpu-wgpu`, was retired 2026-12-22: Theta's GPU paths are native Metal on the
-# Mac and CubeCL everywhere else. CubeCL's own wgpu runtime below stays.)
+# Mac and CubeCL everywhere else. CubeCL's own wgpu runtime stays, off macOS.)
 # The CubeCL kernel (results/gpu_cubecl_2026-12-20): the subtree walk written once in Rust (`#[cube]`), run through
-# CubeCL's wgpu runtime (WGSL; `-msl` native MSL on Metal, `-spirv` SPIR-V on Vulkan), its native Metal runtime
-# (`gpu-cubecl-metal`) or its CUDA runtime (`gpu-cubecl-cuda`). Off by default; `gpu_kernel` routes `device: "gpu"` to it
-# off macOS (the owner 2026-12-20; on a Mac with THETA_GPU_KERNEL=cubecl).
-gpu-cubecl = ["dep:cubecl", "cubecl/wgpu", "dep:bytemuck", "theta-runtime/cubecl"]
-gpu-cubecl-msl = ["gpu-cubecl", "cubecl/wgpu-msl"]
-gpu-cubecl-spirv = ["gpu-cubecl", "cubecl/wgpu-spirv"]
-gpu-cubecl-metal = ["gpu-cubecl", "cubecl/metal-native", "theta-runtime/cubecl-metal"]
+# CubeCL's wgpu runtime off macOS (SPIR-V on Vulkan, WGSL on DX12), its own Metal runtime on macOS, or its CUDA
+# runtime (`gpu-cubecl-cuda`). Off by default; `gpu_kernel` routes `device: "gpu"` to it off macOS (the owner 2026-12-20;
+# on a Mac with THETA_GPU_KERNEL=cubecl). `gpu-cubecl-metal` is the same as `gpu-cubecl` since 2026-12-24 (a Mac build has
+# CubeCL's Metal runtime and no other), kept for the commands that name it.
+gpu-cubecl = ["dep:cubecl", "dep:bytemuck", "theta-runtime/cubecl"]
+gpu-cubecl-metal = ["gpu-cubecl"]
 gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-runtime/cubecl-cuda"]
 # The safe variant of every `unsafe` fast path (the unsafe gate, safety/unsafe_sites.toml): bounds-checked showdown
 # sweep, arena rows and node lists in their own heap blocks. Same answers, bit for bit; slower or bigger, which is
@@ -63,6 +73,10 @@ required-features = ["gpu"]
 
 [[example]]
 name = "cubecl_bench"
+required-features = ["gpu-cubecl"]
+
+[[example]]
+name = "vulkan_ab"
 required-features = ["gpu-cubecl"]
 
 [[example]]

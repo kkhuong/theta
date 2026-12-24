@@ -10,6 +10,7 @@ pub use cubecl::__private::Runtime;
 use cubecl::prelude::*;
 
 /// Polls a future that the runtimes resolve without an executor.
+#[cfg(not(target_os = "macos"))]
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
     let mut f = std::pin::pin!(f);
     let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
@@ -29,10 +30,10 @@ where
     R::client(&Default::default())
 }
 
-/// A client of CubeCL's wgpu runtime on a device Theta requests itself, with no optional features and the adapter's
-/// limits (the adapter [`pick_adapter`] chooses). CubeCL's own device request asks for every feature the adapter
-/// lists, which Runpod's partly mounted NVIDIA driver refuses ("Initialization of an object has failed") while
-/// Theta's minimal request works.
+/// A client of CubeCL's wgpu runtime on the adapter [`pick_adapter`] chooses: on Vulkan with CubeCL's SPIR-V compiler or an
+/// error, never WGSL (the owner 2026-12-24); on DX12, which has no other compiler, with WGSL on a device with no optional
+/// features. Not on macOS: wgpu is not in a Mac build (the owner 2026-12-24; [`runtimes`]).
+#[cfg(not(target_os = "macos"))]
 pub fn wgpu_client_minimal() -> Result<Client, String> {
     wgpu_client_minimal_backend().map(|(c, _)| c)
 }
@@ -115,19 +116,39 @@ pub fn pick_adapter(
         })
 }
 
+/// Why a Vulkan device is refused (the owner 2026-12-24: no WGSL): CubeCL would fall back to WGSL there without a word.
+#[cfg(not(target_os = "macos"))]
+const NO_SPIRV: &str = "this Vulkan driver lacks what CubeCL's SPIR-V kernels need (the Vulkan memory model with device scope, and \
+    buffer device addresses; Vulkan 1.2 or later has both), and Theta does not fall back to WGSL. Update the GPU driver";
+
+/// Why SwiftShader is refused, a Vulkan driver in software that comes with Chromium: CubeCL's SPIR-V kernels run there and give
+/// wrong values (a river 43 % of the pot exploitable where Mesa's driver, WGSL and the CPU have 0.3 %; the kernels pass
+/// Khronos' validator; results/no_wgsl_2026-12-24, "Independent review").
+#[cfg(not(target_os = "macos"))]
+const SWIFTSHADER: &str = "SwiftShader runs CubeCL's SPIR-V kernels wrongly (measured 2026-12-24); use Mesa's driver, or the CPU";
+
+/// CubeCL picks its compiler when the runtime starts and names it in the client: on Vulkan anything but SPIR-V is refused.
+/// DX12 has WGSL only (CubeCL has no other compiler for it).
+#[cfg(not(target_os = "macos"))]
+pub fn compiled_as_offered(vulkan: bool, name: &str) -> Result<(), String> {
+    if vulkan && name != "wgpu<spirv>" {
+        return Err(format!("CubeCL chose {name}: {NO_SPIRV}"));
+    }
+    Ok(())
+}
+
 /// Whether the adapter [`wgpu_client_minimal`] last chose is a CPU (software) adapter by its own kind.
+#[cfg(not(target_os = "macos"))]
 static WGPU_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Whether that adapter is integrated: its buffers are in the host's memory, as a software adapter's are.
 static WGPU_INTEGRATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "metal", "gl").
+/// [`wgpu_client_minimal`] and the backend with its compiler ("vulkan-spirv", "dx12").
+#[cfg(not(target_os = "macos"))]
 fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     use cubecl::wgpu::wgpu;
     let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-        backends,
-        ..wgpu::InstanceDescriptor::new_without_display_handle()
-    });
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
     let mut all = block_on(instance.enumerate_adapters(wgpu::Backends::all()));
     let described: Vec<(String, AdapterKind, String)> = all
         .iter()
@@ -146,40 +167,42 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     let want = std::env::var("THETA_GPU_ADAPTER").ok();
     let fallback = std::env::var("THETA_GPU_FALLBACK").is_ok_and(|v| v == "1");
     let pick = pick_adapter(&described, want.as_deref(), fallback)?;
-    WGPU_SOFTWARE.store(
-        described[pick].1 == AdapterKind::Cpu,
-        std::sync::atomic::Ordering::Relaxed,
-    );
+    WGPU_SOFTWARE.store(described[pick].1 == AdapterKind::Cpu, std::sync::atomic::Ordering::Relaxed);
     WGPU_INTEGRATED.store(
         described[pick].1 == AdapterKind::Integrated,
         std::sync::atomic::Ordering::Relaxed,
     );
     let adapter = all.swap_remove(pick);
     let backend = adapter.get_info().backend;
-    let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("theta cubecl"),
-        required_features: wgpu::Features::empty(),
-        required_limits: adapter.limits(),
-        ..Default::default()
-    }))
-    .map_err(|e| format!("CubeCL wgpu: no device ({e})"))?;
-    let name = format!("{backend:?}").to_ascii_lowercase();
-    let setup = cubecl::wgpu::WgpuSetup {
-        instance,
-        adapter,
-        device,
-        queue,
-        backend,
+    let what = format!("{} ({backend:?})", described[pick].0);
+    let (device, queue) = match backend {
+        wgpu::Backend::Vulkan if described[pick].0.contains("SwiftShader") => return Err(format!("CubeCL wgpu: {what}: {SWIFTSHADER}")),
+        // SPIR-V needs device features wgpu's own request leaves off, so CubeCL makes the device.
+        wgpu::Backend::Vulkan => block_on(cubecl::wgpu::vulkan::try_request_vulkan_device(&adapter))
+            .map_err(|e| format!("CubeCL wgpu: no device on {what} ({e})"))?
+            .ok_or_else(|| format!("CubeCL wgpu: {what}: {NO_SPIRV}"))?,
+        wgpu::Backend::Dx12 => block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("theta cubecl"),
+            required_features: wgpu::Features::empty(),
+            required_limits: adapter.limits(),
+            ..Default::default()
+        }))
+        .map_err(|e| format!("CubeCL wgpu: no device on {what} ({e})"))?,
+        _ => return Err(format!("CubeCL wgpu: {what}: Theta runs on Vulkan or DX12 only")),
     };
+    let setup = cubecl::wgpu::WgpuSetup { instance, adapter, device, queue, backend };
     let dev = cubecl::wgpu::init_device(setup, Default::default());
-    Ok((<cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev), name))
+    let client = <cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev);
+    compiled_as_offered(backend == wgpu::Backend::Vulkan, client.name()).map_err(|e| format!("CubeCL wgpu: {what}: {e}"))?;
+    let label = if backend == wgpu::Backend::Vulkan { "vulkan-spirv" } else { "dx12" };
+    Ok((client, label.to_string()))
 }
 
 /// The device a solver run uses (`gpu_kernel`'s CubeCL kernel): which runtime, the device's name, whether it is a
 /// software GPU, and why a preferred runtime was not used.
 #[derive(Clone, Debug)]
 pub struct DeviceInfo {
-    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan" / "wgpu-dx12" / "wgpu-metal" / "wgpu-gl".
+    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan-spirv" / "wgpu-dx12".
     pub runtime: String,
     /// The device as it names itself ("NVIDIA GeForce RTX 4090", "Apple M3 Pro", "llvmpipe (LLVM 19.1.1, 256 bits)").
     pub name: String,
@@ -300,26 +323,23 @@ pub fn device_error(e: &dyn std::fmt::Debug) -> String {
 }
 
 /// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime
-/// (feature `gpu-cubecl-metal`), else its wgpu runtime; elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
-/// starts, else wgpu (Vulkan, DX12) on a device Theta requests with no optional features (`wgpu_client_minimal`).
+/// and nothing else (wgpu is not in a Mac build); elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
+/// starts, else wgpu (`wgpu_client_minimal`: SPIR-V on Vulkan, WGSL on DX12).
 pub fn runtimes() -> Vec<&'static str> {
-    let mut v = vec![];
     if cfg!(target_os = "macos") {
-        if cfg!(feature = "cubecl-metal") {
-            v.push("metal");
-        }
+        vec!["metal"]
     } else if cfg!(feature = "cubecl-cuda") {
-        v.push("cuda");
+        vec!["cuda", "wgpu"]
+    } else {
+        vec!["wgpu"]
     }
-    v.push("wgpu");
-    v
 }
 
 /// A client of `runtime` ("cuda", "metal", "wgpu"), or why not. CubeCL panics when a runtime finds no device (CUDA's
 /// `cuInit` failing, no Metal device): caught here and returned as the error.
 fn client_of(runtime: &str) -> Result<(Client, String), String> {
     #[cfg_attr(
-        not(any(feature = "cubecl-cuda", feature = "cubecl-metal")),
+        not(any(feature = "cubecl-cuda", target_os = "macos")),
         allow(unused_variables)
     )]
     let caught = |f: &dyn Fn() -> Client| {
@@ -340,17 +360,20 @@ fn client_of(runtime: &str) -> Result<(Client, String), String> {
         "cuda" => {
             caught(&|| client::<cubecl::cuda::CudaRuntime>()).map(|c| (c, "cuda".to_string()))
         }
-        #[cfg(feature = "cubecl-metal")]
+        #[cfg(target_os = "macos")]
         "metal" => {
             caught(&|| client::<cubecl::metal::MetalRuntime>()).map(|c| (c, "metal".to_string()))
         }
+        #[cfg(not(target_os = "macos"))]
         "wgpu" => std::panic::catch_unwind(wgpu_client_minimal_backend)
             .unwrap_or_else(|_| Err("CubeCL wgpu: the runtime panicked".into()))
             .map(|(c, b)| (c, format!("wgpu-{b}"))),
-        other => Err(format!(
+        other => Err(crate::device::wgpu_refusal("", other, cfg!(target_os = "macos")).unwrap_or_else(|| {
+            format!(
             "THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {}",
             runtimes().join(", ")
-        )),
+        )
+        })),
     }
 }
 
@@ -389,7 +412,9 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                         "basic render",
                     ]
                     .iter()
-                    .any(|s| lower.contains(s))
+                    .any(|s| lower.contains(s));
+                    #[cfg(not(target_os = "macos"))]
+                    let software = software
                         || (r == "wgpu"
                             && WGPU_SOFTWARE.load(std::sync::atomic::Ordering::Relaxed));
                     let host_memory = software

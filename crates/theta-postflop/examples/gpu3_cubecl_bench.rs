@@ -1,4 +1,4 @@
-//! 3-player GPU through CubeCL (CUDA on NVIDIA, wgpu elsewhere, CubeCL's native Metal on a Mac) against the CPU per
+//! 3-player GPU through CubeCL (CUDA on NVIDIA, CubeCL's native Metal on a Mac, wgpu elsewhere) against the CPU per
 //! tree class: seconds per iteration on the GPU, on every core and on one thread, the device's memory and (PROFILE=1)
 //! the time per kernel kind. The spots are in gpu3_common, so backends compare
 //! directly. results/gpu_3way_cubecl_2026-12-21/README.md.
@@ -7,7 +7,7 @@
 //!         CLASS [GPU_ITERS] [CPU_ITERS]
 //!
 //! CLASS: river | turn | flop | label (the leaf-net label tree: flop 33 %, turn and river check or all-in, all-in
-//! raises, cap 2, 16-bit storage) | label_wide. Env: THETA_CUBECL_RUNTIME=cuda|wgpu|metal (default: the solver's
+//! raises, cap 2, 16-bit storage) | label_wide. Env: THETA_CUBECL_RUNTIME=cuda|wgpu, on a Mac metal (default: the solver's
 //! order), CPU1=0 skips the one-thread timing, CPU=0 every CPU timing, THETA_GPU3_DF=0 the f32 terminal sums,
 //! SOLVE=N whole solves instead: N iterations from a new game with set-up, write-back and the final exploitability
 //! check, on the GPU and on every core, with both largest gains (the accuracy reached), TG=term,down,hand cube widths, PROFILE=1 per-kernel times (a sync around every launch: slower), BOARD=... another

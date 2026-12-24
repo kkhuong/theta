@@ -1544,7 +1544,13 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     };
     match requested.as_str() {
         "cpu" => return Ok(cpu_only(Some("cpu"), None)),
-        "gpu" => return Ok(cpu_only(Some("gpu"), None)),
+        "gpu" => {
+            // Without a GPU every flop would fall back on its own, and the report would still say "gpu".
+            return Ok(match crate::spots::gpu_unready_reason() {
+                Some(why) => cpu_only(Some("cpu"), Some(format!("gpu refused: {why}"))),
+                None => cpu_only(Some("gpu"), None),
+            });
+        }
         "auto" => return Ok(cpu_only(None, (source == "default").then(|| "a GPU worker only where theta tune measured it faster (batch.device)".into()))),
         _ => {}
     }

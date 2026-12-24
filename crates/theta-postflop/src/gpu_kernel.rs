@@ -6,7 +6,8 @@
 //! the platform's default: `metal` on macOS with feature `gpu`, else `cubecl` (feature `gpu-cubecl`). A family the
 //! variable names but this build lacks is an error with the reason (never a silent CPU solve). The hand-written WGSL
 //! kernel (feature `gpu-wgpu`) was retired 2026-12-22 (the owner's decision: Metal and CubeCL only);
-//! `THETA_GPU_KERNEL=wgsl` (or `wgpu`) is an error that says so and names the replacement.
+//! `THETA_GPU_KERNEL=wgsl` (or `wgpu`) is an error that says so and names the replacement. On macOS CubeCL runs on its
+//! own Metal runtime only (the owner 2026-12-24): wgpu is not in a Mac build, and naming it is an error there.
 //!
 //! On the Mac, two Metal kernels with the same interface (start from the game's regrets and sums, `iterate`,
 //! `sync_strategy_sums`, `finish`):
@@ -51,7 +52,7 @@ pub const MIN_SUBTREE_HANDS: usize = 64;
 pub enum Family {
     /// The native Metal kernels (macOS, feature `gpu`): subtree-major, breadth-first fallback.
     Metal,
-    /// The CubeCL kernel (feature `gpu-cubecl`): CUDA, or wgpu (Vulkan, DX12; Metal on a Mac, for comparison).
+    /// The CubeCL kernel (feature `gpu-cubecl`): CUDA, or wgpu (Vulkan, DX12); on a Mac CubeCL's own Metal runtime.
     Cubecl,
 }
 
@@ -100,8 +101,12 @@ pub(crate) fn default_family_with(metal_built: bool) -> Family {
 
 /// The family `device: "gpu"` uses: `THETA_GPU_KERNEL` (`metal`, `cubecl`; empty or `auto`: the default) when set,
 /// else [`default_family`]. An error names what the variable asked for and what this build has; the retired `wgsl`
-/// (`wgpu`) is an error that says so.
+/// (`wgpu`) is an error that says so. On macOS `THETA_CUBECL_RUNTIME=wgpu` is an error whichever family would run
+/// (`theta_runtime::device::wgpu_refusal`): the route asked for does not exist there, and no other one answers for it.
 pub fn family() -> Result<Family, String> {
+    if let Some(why) = theta_runtime::device::wgpu_refused_here() {
+        return Err(why);
+    }
     family_named(&std::env::var("THETA_GPU_KERNEL").unwrap_or_default())
 }
 
@@ -134,8 +139,8 @@ pub(crate) fn family_in(asked: &str, metal_built: bool, cubecl_built: bool) -> R
 
 /// Why `THETA_GPU_KERNEL=wgsl` is refused (2026-12-22).
 pub const WGSL_RETIRED: &str = "the hand-written WGSL kernel was retired on 2026-12-22 (Theta's GPU kernels are native \
-    Metal on macOS and CubeCL elsewhere); use THETA_GPU_KERNEL=cubecl (THETA_CUBECL_RUNTIME=wgpu runs it on Vulkan, \
-    DX12 or Metal through wgpu) or leave THETA_GPU_KERNEL unset";
+    Metal on macOS and CubeCL elsewhere); use THETA_GPU_KERNEL=cubecl (on Linux and Windows \
+    THETA_CUBECL_RUNTIME=wgpu runs it on Vulkan as SPIR-V, or on DX12) or leave THETA_GPU_KERNEL unset";
 
 /// The kernel `THETA_GPU_KERNEL` forces (`metal-bf`, `metal-subtree`, `cubecl`: tests and `theta tune`, plan 2.4);
 /// None: the family's own routing.
