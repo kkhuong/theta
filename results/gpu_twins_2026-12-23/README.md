@@ -79,7 +79,7 @@ README): inside the bar. So CubeCL's wgpu path (WGSL, no guaranteed FMA or order
 double-float sums) drifts from the CPU by more than 1 point on this narrow 4-bet spot in 60 iterations, EVs still within
 0.006 % of the pot (lavapipe 0.13 chips of 4,400). The unreached-lines test on the same runtime, whose spot is the same
 family, stays at 0.16 points, so it is this spot's sensitivity. Not a small clearly-right fix and the bar must not be
-loosened: **for the owner**, decide whether the wgpu runtime's dead-river check should be held to the CUDA numbers (it
+loosened: **open question**, whether the wgpu runtime's dead-river check should be held to the CUDA numbers (it
 cannot be today), or the test pinned to cuda / Metal runtimes with the reason. Also the test stops at its first failing
 class, so the other boards and the last-iterate classes did not run on wgpu.
 
@@ -113,8 +113,8 @@ build) and added `selection_tests::apple_never_defaults_to_cubecl`: with Metal b
   building zstd's C code for macOS): no error, and no `multiple_unsafe_ops` warning anywhere in `gpu.rs`. The nearest
   candidate is the `params!` macro (the `setBytes` call whose arguments hold `NonNull::from(p).cast()` and `size_of`); it
   now builds the pointer and size before the block, so the block holds the one unsafe call, with its SAFETY note. The site
-  count in `safety/unsafe_sites.toml` is unchanged (no block added or removed). If the owner's clippy still errors, send me
-  the exact line: it may be a clippy newer than 1.97 or a state of `gpu.rs` that this branch does not have. The lint does
+  count in `safety/unsafe_sites.toml` is unchanged (no block added or removed). If clippy still errors on the Mac, the
+  exact line is needed: it may be a clippy newer than 1.97 or a state of `gpu.rs` that this branch does not have. The lint does
   fire (not an error: the files do not deny it) in `gpu_cubecl.rs` (a 15-operation launch block) and `gpu_cubecl/tests/mod.rs`,
   which `safety/` does not gate.
 - Left alone: 22 style warnings in `gpu_cubecl.rs` (collapsible `if` inside `#[cube]` code, where collapsing changes what the
@@ -174,3 +174,25 @@ confirmed gone (`runpod.sh gone`: 404) and my watchdogs stopped. Two other `thet
 were running on the account when I finished; I did not touch them. Before this task the community 4090 and the L4 had no
 stock ("no longer any instances available"). `runpod.sh` fixes made on the way (patch from `THETA_PATCH_B64_FILE`, request
 body and patch as files instead of arguments, `logs` key fix, results folder name `gpu_twins_cloud_*`) are in this branch.
+
+## Independent review (2026-12-23)
+
+Reviewed at 14528d312 (only what it adds to `theta-multiway-zero-reach`) by a session that did not write it.
+
+- **Kernel selection:** `family()` behaves as before; the new functions only take the build facts as arguments. The test fails if a Mac
+  build ever defaults to CubeCL.
+- **`gpu.rs`:** the pointer and size moved out of the `unsafe` block, the same call with the same values; one unsafe site as before.
+- **Warnings:** type-checked for `aarch64-apple-darwin` with `gpu,gpu-cubecl,gpu-cubecl-metal`, tests and examples included: no error, and
+  none of the 11 "never read" warnings (a branch without this fix has them).
+- **Results:** the raw logs agree with the table: CUDA 19 of 19; Vulkan 18 of 19, of which the 3-way tests were refused, not run.
+- **`runpod.sh`:** the changes do what they say. Fixed here: `fetch` refused the results folder of `reference_cubecl.sh`
+  (`reference_solver_cloud_*`). The same line is on `theta-reference-solver`, so the two merge without a conflict (checked).
+- Wording only: two passages that addressed a person.
+
+- **Run again on software Vulkan** (lavapipe, `gpu_unreached_tests gpu_kernel gpu_cubecl gpu_multiway_cubecl`, no build warnings): 32 of 33
+  pass, the 3-way tests refused as described. `gpu_cubecl_wgsl_bunching_matches_the_cpu_kernel` **fails on this branch alone**
+  (exploitability 0.771 against 0.412). The cause is the older zero-reach base, not this branch: main's bf2605265 fixes it, and the test
+  passes on this branch merged with main.
+
+Checks: `check-arch.sh --strict` 0 violations, secret and path scans clean, merges cleanly with main, `theta-zero-reach-cubecl-fix`,
+`theta-3way-nodelocks` and `theta-reference-solver`. Mac checks owed: "What I could not run" above.
