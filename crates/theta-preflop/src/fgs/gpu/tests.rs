@@ -449,6 +449,58 @@ fn a_device_with_other_arithmetic_is_refused() {
     }
 }
 
+/// No search of the check's hands is near a tie: with every end equity off by up to 1e-13 of itself, a hundred times a device's own
+/// error, the values stay within the check's bar, so a device is not refused for rounding another way.
+#[test]
+fn the_check_has_room_for_other_roundings() {
+    struct Shaken(CppShim, u64);
+    impl Backend for Shaken {
+        fn name(&self) -> String {
+            "shaken".into()
+        }
+        fn start(&mut self, t: &Tables, b: &Batch, rounds: &[Round]) -> Result<(), String> {
+            let mut noise = || {
+                self.1 = self
+                    .1
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1);
+                1.0 + 1e-13 * ((self.1 >> 32) as f64 / 2f64.powi(31) - 1.0)
+            };
+            let groups: Vec<Group> = (b.groups.iter())
+                .map(|g| Group {
+                    eq: g.eq.iter().map(|e| e * noise()).collect(),
+                    thr: g.thr.clone(),
+                    lanes: g.lanes,
+                })
+                .collect();
+            self.0.start(
+                t,
+                &Batch {
+                    shape: b.shape,
+                    groups: &groups,
+                },
+                rounds,
+            )
+        }
+        fn finish(&mut self) -> Result<Vec<f64>, String> {
+            self.0.finish()
+        }
+        fn clear(&mut self) {
+            self.0.clear();
+        }
+        fn largest(&self) -> usize {
+            usize::MAX
+        }
+    }
+    for seed in 0..8 {
+        let Some(shim) = CppShim::new() else {
+            eprintln!("no C++ compiler; skipping");
+            return;
+        };
+        self_check(&mut Shaken(shim, seed)).unwrap();
+    }
+}
+
 /// A batch never has more end equities than the device takes in one buffer (128 MB on many Vulkan devices, 256 MB asked for).
 #[test]
 fn a_batch_fits_the_devices_largest_buffer() {
