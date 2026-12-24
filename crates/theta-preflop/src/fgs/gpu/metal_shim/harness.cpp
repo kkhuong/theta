@@ -4,6 +4,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#ifdef FLUSH_SUBNORMALS
+#include <xmmintrin.h>
+#endif
 #include "fgs.metal"
 
 static FILE *in;
@@ -15,6 +18,10 @@ static std::vector<uint> words(size_t n) {
 static std::vector<uint> array() { return words(words(1)[0]); }
 
 int main(int argc, char **argv) {
+#ifdef FLUSH_SUBNORMALS
+    // x86: subnormal numbers are zero, read or written, as on GPUs (GCC's -mdaz-ftz; clang has no such option).
+    _mm_setcsr(_mm_getcsr() | 0x8040);
+#endif
     if (argc < 3 || !(in = fopen(argv[1], "rb"))) return 2;
     std::vector<uint> pw = words(5);
     Params p = {pw[0], pw[1], pw[2], pw[3], pw[4]};

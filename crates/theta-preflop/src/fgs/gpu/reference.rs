@@ -602,7 +602,7 @@ fn busts_and_short_blinds_match_the_cpu() {
 #[cfg(target_arch = "x86_64")]
 #[test]
 fn the_prize_range_holds_where_subnormal_numbers_are_zero() {
-    let Some(mut d) = CppShim::with(&["-O2", "-ffp-contract=off", "-mdaz-ftz"]) else {
+    let Some(mut d) = CppShim::with(&["-O2", "-ffp-contract=off", "-DFLUSH_SUBNORMALS"]) else {
         eprintln!("no C++ compiler; skipping");
         return;
     };
