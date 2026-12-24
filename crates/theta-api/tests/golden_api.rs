@@ -467,14 +467,22 @@ fn run_case(name: &str, case: &Value) -> Value {
     json!({"case": name, "about": case.get("about").cloned().unwrap_or(Value::Null), "steps": out})
 }
 
-/// The first place where two values differ, as a JSON pointer, with both sides.
-fn first_diff(a: &Value, b: &Value, p: &str) -> Option<String> {
+/// What a solve notes in `run.device_note` when this build has a GPU path and finds no device for it. The goldens are
+/// recorded without a GPU path, where there is nothing to note (null). None: the build has no GPU path, or has a device.
+fn no_device_note() -> Option<String> {
+    let built = cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"));
+    if built { theta_study::spots::gpu_unready_reason().map(|why| format!("auto chose the CPU: {why}")) } else { None }
+}
+
+/// The first place where two values differ, as a JSON pointer, with both sides. `no_device` ([`no_device_note`]): that
+/// text, whole, in a `run.device_note` recorded as null is no difference; any other note, or value, is.
+fn first_diff(a: &Value, b: &Value, p: &str, no_device: Option<&str>) -> Option<String> {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             for k in x.keys().chain(y.keys()) {
                 match (x.get(k), y.get(k)) {
                     (Some(u), Some(v)) => {
-                        if let Some(d) = first_diff(u, v, &format!("{p}/{k}")) {
+                        if let Some(d) = first_diff(u, v, &format!("{p}/{k}"), no_device) {
                             return Some(d);
                         }
                     }
@@ -485,12 +493,13 @@ fn first_diff(a: &Value, b: &Value, p: &str) -> Option<String> {
         }
         (Value::Array(x), Value::Array(y)) => {
             for (i, (u, v)) in x.iter().zip(y).enumerate() {
-                if let Some(d) = first_diff(u, v, &format!("{p}/{i}")) {
+                if let Some(d) = first_diff(u, v, &format!("{p}/{i}"), no_device) {
                     return Some(d);
                 }
             }
             (x.len() != y.len()).then(|| format!("{p}: got {} items, want {}", x.len(), y.len()))
         }
+        (Value::String(note), Value::Null) if p.ends_with("/run/device_note") && no_device == Some(note.as_str()) => None,
         _ => (a != b).then(|| {
             let s = |v: &Value| v.to_string().chars().take(300).collect::<String>();
             format!("{p}: got {}, want {}", s(a), s(b))
@@ -566,6 +575,7 @@ fn api_golden(shard: usize) {
     let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
     let filter = std::env::var("GOLDEN_FILTER").ok();
     let expected_dir = golden_dir().join("expected");
+    let no_device = no_device_note();
     std::fs::create_dir_all(&expected_dir).unwrap();
     let mut bad = vec![];
     let mut times = vec![];
@@ -591,7 +601,7 @@ fn api_golden(shard: usize) {
             Err(_) => bad.push(format!("{name}: no expected output (record with GOLDEN_UPDATE=1)")),
             Ok(want) => {
                 let want: Value = remask(&serde_json::from_str(&want).unwrap());
-                if let Some(d) = first_diff(&got, &want, "") {
+                if let Some(d) = first_diff(&got, &want, "", no_device.as_deref()) {
                     let dump = std::env::temp_dir().join(format!("theta_golden_api_{name}.got.json"));
                     let _ = std::fs::write(&dump, &text);
                     bad.push(format!("{name}: {d}\n    (whole output: {})", dump.display()));
@@ -606,6 +616,22 @@ fn api_golden(shard: usize) {
         eprintln!("  {s:7.2} s  {n}");
     }
     assert!(bad.is_empty(), "{} golden case(s) differ:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Only the whole note, only at `run.device_note`, only against null, only where the build finds no device.
+#[test]
+fn only_the_note_of_a_missing_device_is_let_through() {
+    let none = Some("auto chose the CPU: no adapter");
+    let run = |note: Value, ev: f64| json!({"json": {"run": {"device_note": note}, "ev": ev}});
+    let diff = |got: Value, want: Value, no_device| first_diff(&got, &want, "", no_device).is_some();
+    let note = || json!("auto chose the CPU: no adapter");
+    assert!(!diff(run(note(), 1.5), run(Value::Null, 1.5), none));
+    assert!(diff(run(note(), 1.5), run(Value::Null, 1.5), None), "a build without a GPU path, or with a device");
+    assert!(diff(run(note(), 1.6), run(Value::Null, 1.5), none), "a number beside it");
+    assert!(diff(run(json!("auto chose the CPU: no adapter, and more"), 1.5), run(Value::Null, 1.5), none), "another note");
+    assert!(diff(run(note(), 1.5), run(json!("another note"), 1.5), none), "a note was recorded");
+    assert!(diff(run(Value::Null, 1.5), run(note(), 1.5), none), "the recorded note is gone");
+    assert!(diff(json!({"note": note()}), json!({"note": null}), none), "another key");
 }
 
 #[test]
