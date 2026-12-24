@@ -54,7 +54,7 @@ HRC mode keeps 1, 5, 6, 7 and 8 as HRC has them.
 | `AsAs` in a range | one combo of AA, without a word; now ignored with a warning (HRC mode keeps it) |
 | **an ante of 0.125 with a big blind of 1** (the example in USAGE.md) | played as 0.13 without a word; the answer now has a warning |
 
-The last one is no bad input and reaches ordinary use of the API, CLI and MCP (the app sends chips and is exact). 8-handed, 10bb, ChipEV,
+The last one is no bad input and reaches ordinary use of the API, CLI and MCP (the app's full form sends chips and is exact; its quick tournament form sends the amounts typed in). 8-handed, 10bb, ChipEV,
 `max_active` 2, 300 iterations: with a big blind of 1 and ante 0.125 the first seat jams 16.4 % of the time; with 100 and 12.5, 15.7 %.
 
 ## Edge cases
@@ -151,9 +151,11 @@ scans clean. One golden recorded again (`nash_pushfold_bunching`): only the new 
 1. **Amounts finer than a hundredth of a chip.** Should the engine scale such a hand by itself, so that an ante of 0.125 with a big blind of
    1 is exact? Answers and saved hands of such calls would change slightly.
 2. **`max_active` 3 in the enumerated engine.** After fix 1 the third short stack folds where it would call: its EV reads low (84 chips
-   against Monte Carlo's 91, 1 / 1 / 1 / 10bb, no ante). Should such tables go to the Monte Carlo engine, or get a warning?
+   against Monte Carlo's 91, 1 / 1 / 1 / 10bb, no ante; with a big blind ante of 1bb 62 against 122, 0.6bb: the review's table).
+   Should such tables go to the Monte Carlo engine, or get a warning?
 3. **Several short all-ins that together make a full raise.** The engine measures an all-in against the last full raise, so a player who had
    already called the first short all-in may re-raise when the second one completes it. The TDA rule looks at what that player faces.
+   By that rule the engine is wrong here: see the review.
 4. **Tournament ICM below 100 players elsewhere** uses HRC's integral. DE-ICM is more accurate; make it the default there too?
 
 ## Not covered
@@ -161,7 +163,6 @@ scans clean. One golden recorded again (`nash_pushfold_bunching`): only the new 
 Realization and leaf-net flop values, betting after the flop beyond a short run, card abstractions, frequency locks, branches, live sessions,
 player models through the API, continuation values, bunching (only that it runs and stays finite), four or more players all-in in the
 enumerated engine, large fields beyond three players elsewhere, the readers of theta-study beyond the arguments they share.
-The independent review of this branch is owed.
 
 ## Running it
 
@@ -171,3 +172,81 @@ cargo test --profile fast-test -p theta-api --test preflop_bad_input --test pref
 THETA_FUZZ_FROM=0 THETA_FUZZ_SEEDS=5000 THETA_FUZZ_PLAYERS=6 cargo test --profile fast-test -p theta-preflop --test preflop_fuzz random_hands_long -- --ignored --nocapture
 python3 results/preflop_fuzz_2026-12-24/mutations.py WORKTREE
 ```
+
+## Independent review (2026-12-24, session_01NocKKL3LVE9SFn715X47qS, of c0996e2fb)
+
+By a session that wrote none of it. The eight fixes are right, main fails all eight finding tests, and ordinary solves keep their
+bits. **The review found one more engine bug, more common than the eight, and fixed it. Its commits are unread.**
+
+**How the answers were checked.** Not with `tests/fuzz`: a separate simulator (own chip replay, side pots and hand evaluator) deals cards to
+every seat, 400,000 to 2 million hands, and plays the strategies the engine returned; with two players left also an exact best response of its own,
+which shares only the engine's table of all-in results. All ChipEV, blinds 0.5 / 1bb unless said.
+
+**Bug 1**, EVs in chips (1bb = 100), `max_active` 3. "Off" is the sum over the seats of the distance to Monte Carlo, which plays four-way pots:
+
+| stacks (bb), last two the blinds | ante | main: big blind | here | Monte Carlo | off, main | off, here |
+|---|---|---|---|---|---|---|
+| 1 / 1 / 1 / 10 | none | 944.5 | 993.5 | 991.3 | 94 | 14 |
+| 1 / 0.8 / 0.6 / 20 | none | 1911.2 | 1994.3 | 1990.7 | 159 | 22 |
+| 1.125 x3 / 12 | 0.125bb each | 1104.6 | 1206.3 | 1195.4 | 182 | 64 |
+| 1 / 1 / 1 / 10 | big blind 1bb, blind first or ante first | 802.4 | 943.7 | 922.8 | 241 | 121 |
+| 1 / 1 / 1 / 10 / 8 | none | 705.0 | 710.5 | 779.6 | 174 | 143 |
+| 1 / 10 / 1 / 1 / 10 | none | 906.8 | 914.1 | 976.0 | 190 | 183 |
+| 1 / 1 / 1 / 10, dead small blind | none | 978.8 | 983.3 | 983.5 | 10 | 1 |
+| 1 / 1 / 10, `max_active` 2 | none | 901.8 | 1014.6 | 995.0 | 186 | 72 |
+| 5 / 5 / 5 / 10 (control) | none | 962.7 | 962.7 | 961.2 | 4 | 4 |
+
+The simulator agrees with the engine's EV of its own strategies within 1.9 chips everywhere (0.02bb: with three or more players the engine's
+model of folded hands is not exact). So the fold of a free check is gone, and what is left is the limit on players in a pot (question 2): **up to 0.6bb for one seat,
+and in the tables with a second big stack the fix hardly helps.** The Monte Carlo engine with `max_active` 3 had bug 1 too and is fixed with it.
+
+**Bugs 2 to 8.** Two players left: after the fixes the EVs and exploitabilities of bugs 3, 5 and 6 (11 cases, 0 to 200 iterations, nodelocks of 0 %, 50 % and
+100 %) and of bug 2's long CFR+ run equal the review's own to all three decimals shown; main is off by up to 1.6 chips after 200 iterations (bug 5, 10bb) or
+gives an error. Bugs 4, 7 and 8, three and four players: the simulator agrees within 2.5 standard errors; the wrong pot of bug 7 lies behind a fold
+that is hardly ever played, so its EVs move little. The stated causes are the ones in the code.
+
+**What else changes.** 93 hands on main and here, every number of the full answer compared: 2 to 9 players, 5 to 100bb, equal and unequal stacks, four ante types,
+ChipEV, rake, ICM, progressive bounties, satellites, tournament ICM, FGS, all-in or fold and raise trees, nodelocks before and after, CFR+, Monte Carlo: the same bits,
+before and after the review's fixes, but for one hand that main refuses (item 1 below).
+The same in HRC mode, with the hands of bugs 1, 5, 7 and 8 added.
+One answer became a refusal: three players all-in from the antes and a big blind with a free check (1 / 1 / 1 / 10bb, ante 1bb each). Main folded the big blind;
+the enumerated engine has no four-way pot, and the message now names the Monte Carlo engine.
+
+**Found and fixed by the review**
+
+1. **Raise trees with the bunching effect (the default) were given up**: "children outweigh the node". 18 of 240 random ordinary hands (3 to 6 players, 5 to 150bb,
+   ante none, 0.125bb each or 1bb from the big blind, ChipEV and ICM, 30 iterations), on main too. The check allows a node's children half its weight more; at nodes reached about
+   once in 100,000 hands the folded hands move more than that. An absolute allowance was added: 0 of 240 now, no solved hand changed. The search missed it
+   because it ran three iterations with bunching and its raise trees are seldom ordinary ones. The totals of a node's showdowns exceed the node by up to 0.05 of all hands in
+   such trees; that is the bunching model, older than this branch, and the EVs still share out all the money. One such hand against the simulator: 0.02bb.
+2. **The merge did not compile**, without a conflict: `combine_totals` had a new argument, and `theta-mc-seed-merge` and `theta-fgs-gpu` add four calls of it. It has its
+   old arguments again.
+3. **The rounding warning** was only in `nash`'s own answer (JSON `warnings` and the text). Now also in every result of a live session, and for FGS's `next_level`. Still silent,
+   and said so in USAGE.md: `tree_preview`, `hand_config`, `preflop_memory`, `bubble_factors`. The app does not show the warnings of a preflop solve on screen.
+4. **`both_engines_agree`** skipped every error and compared 5 of 10 hands. It skips only hands where nobody can act, runs 20 seeds and fails when too few are compared.
+5. **The bad-input test needed more than 13.5 GB** and was killed when run alone on a machine with 15 GB: a flop subtree with exact hands and a range spoilt to every hand
+   takes 4 GB, and the calls run side by side. That case now starts on the turn: 1.4 GB, 4 s instead of 14 s, no call over 2 s here.
+
+**The reference** (`tests/fuzz`). Side pots, ties, knock-outs, two busts at once and dead blinds are written from the rules, and the simulator agrees with them. It shares
+three rules with the engine and cannot find an error in them: when a short all-in reopens the betting (question 3); that behind a straddle all-in for less, callers
+owe the big blind and not the whole straddle; the weights of folds with three or more players (the simulator does check those).
+
+**Question 3, the TDA rule.** Rule 49A of the 2026 rules (version 1.1, https://www.pokertda.com/view-poker-tda-rules/): "an all-in wager (or cumulative multiple short all-ins) totaling
+less than a full bet or raise will not reopen betting for players who have already acted and are not facing at least a full bet or raise when the action returns to them", and "the
+minimum raise is always the last full valid bet or raise of the round". Example: raise to 2bb, all-in 2.5bb, button calls 2.5bb, all-in 3.2bb, the raiser calls. The button faces
+0.7bb, less than a full raise of 1bb: no raise by the TDA rule, and the engine offers one. It is wrong there, not a variant the TDA rule permits. The raiser, who
+faces 1.2bb, may raise by both. The smallest re-raise after it differs too: to 4.4bb in the engine, 4.2bb by the rule. The Illustration Addendum was not read.
+
+**The refusals.** Valid calls tried on both sides give the same answers: 9e12 chips, blinds of 0.01 / 0.02, equal blinds, no small blind, ten stacks, bounties of 0, bubble factors without
+blinds, a ladder of a million entries, a field of 100,000. Two odd calls are refused now: a small blind above the big blind with `skip_sb` (nobody posts it), and
+`mtt_stacks` with a big blind of 0. The app sends neither.
+
+**The merges** (trial, not pushed): `theta-merge-train-20261224`, then `theta-fgs-auto-depth` 29279339d, `theta-mc-seed-merge` e0d29075, `theta-fgs-gpu` 062ec50b, `theta-fgs-postflop-seating` 80693a079,
+then this branch. This branch's only conflict is in `theta-study/src/equity.rs` with `theta-fgs-auto-depth`: keep both (its `let depth = fgs_depth(..)` line and this branch's checked `next_level`).
+On the merged tree, CubeCL on software Vulkan: the kernels' own tests pass (44), Monte Carlo on the GPU (`gpu_only`, 300,000 deals) gives the hands of the eight bugs the CPU's tree and EVs
+within 0.9 chips of the mean of two CPU runs, which are up to 0.7 chips apart; FGS to depth 2 with 5 and 6 players, short stacks and equal blinds, gives the CPU's bits. Not run on the merge: the whole workspace suite, Metal, CUDA.
+
+**Gates** on the review's code: the CPU workspace suite, 1,769 passed, 0 failed (the test in item 5 changed after it and was run by itself); macOS arm64 and Windows type-checks, no warnings; clippy, no new
+warning; check-docs, check-arch, both scans clean. The 15 planted bugs were run again
+on the review's code: all caught.
+Owed: a reader for the review's commits, and on the Mac the `nash_gpu` line under "GPU twins".
