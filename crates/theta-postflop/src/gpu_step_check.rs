@@ -96,6 +96,41 @@ pub(crate) fn steps_agree(
     both
 }
 
+/// What a solver carries from one iteration to the next (the count, the discounts, its rows): five iterations of one solver are five
+/// solvers of one iteration each, bit for bit, so agreement step by step is agreement of the path (the review of
+/// theta-cuda-bunching-low-memory, 45dd4f7b). `run` takes a game through a new solver of that many iterations and writes it back.
+#[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
+pub(crate) fn one_solver_is_single_steps(
+    name: &str,
+    game: impl Fn() -> Game,
+    run: impl Fn(&mut Game, u32),
+) {
+    fn bits(n: &Node, out: &mut Vec<u32>) {
+        match n {
+            Node::Action(a) => {
+                out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                a.children.iter().for_each(|c| bits(c, out));
+            }
+            Node::Chance(c) => c.children().iter().for_each(|c| bits(c, out)),
+            _ => {}
+        }
+    }
+    let path = |steps: &[u32]| {
+        let mut g = game();
+        steps.iter().for_each(|&n| run(&mut g, n));
+        let mut b = vec![];
+        bits(&g.root, &mut b);
+        b
+    };
+    let (whole, steps) = (path(&[5]), path(&[1; 5]));
+    let other = whole.iter().zip(&steps).filter(|(a, b)| a != b).count();
+    assert!(
+        !whole.is_empty() && whole.len() == steps.len() && other == 0,
+        "{name}: five iterations at once are not five of one: {other} of {} words differ",
+        whole.len()
+    );
+}
+
 /// The check itself, on any machine: the CPU against itself passes in every state, and a step whose regrets are 0.01 % off fails.
 #[cfg(test)]
 mod tests {
@@ -124,6 +159,7 @@ mod tests {
     fn the_cpu_agrees_with_itself() {
         let at = [0, 1, 4];
         assert_eq!(steps_agree("cpu", game, Game::iterate, &at, 1e-5), at.len());
+        one_solver_is_single_steps("cpu", game, |g, n| (0..n).for_each(|_| g.iterate()));
     }
 
     #[test]
