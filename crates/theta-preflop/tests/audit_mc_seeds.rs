@@ -8,14 +8,24 @@ use theta_preflop::tree::TreeRules;
 /// Heads-up push/fold with every decision locked to one action (the small blind jams, the big blind calls): each
 /// deal then draws the same random numbers whatever was learnt, and its EV depends on the cards alone.
 fn all_in() -> McSolver {
-    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
-    let mut mc = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 2, &TreeRules::PushFold, Sampling::Plain, Rng::new([1, 2, 3, 4])).unwrap();
+    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0)
+        .with_compat(theta_preflop::compat::mode());
+    let mut mc = McSolver::new(
+        setup,
+        EquityModel::ChipEv { rake: None },
+        2,
+        &TreeRules::PushFold,
+        Sampling::Plain,
+        Rng::new([1, 2, 3, 4]),
+    )
+    .unwrap();
     for node in &mut mc.nodes {
         if let NodeKind::Decision(d) = &mut node.kind {
             let last = d.children.len() - 1;
             let buckets = d.buckets();
             for a in 0..d.children.len() {
-                d.lock(a, &vec![if a == last { 1.0 } else { 0.0 }; buckets]).unwrap();
+                d.lock(a, &vec![if a == last { 1.0 } else { 0.0 }; buckets])
+                    .unwrap();
             }
         }
     }
@@ -30,12 +40,19 @@ fn all_in() -> McSolver {
 ///
 /// `before`: the sum the second run adds to (the first run's, or 0 after a restart of the count).
 fn deals_new_hands(mc: &mut McSolver, threads: usize, first: f64, before: f64, what: &str) {
-    assert_ne!(mc.run_seed(9), 9, "{threads} threads, {what}: the run starts from the first run's seed");
+    assert_ne!(
+        mc.run_seed(9),
+        9,
+        "{threads} threads, {what}: the run starts from the first run's seed"
+    );
     mc.run_parallel(20_000, threads, 9);
     let second = mc.ev_sum()[0] - before;
     if threads == 1 {
         // The same deals again would give the same sum to the last bits; new deals differ by about 50,000.
-        assert!((second - first).abs() > 1_000.0, "{what}: the second run summed {second}, the first {first}");
+        assert!(
+            (second - first).abs() > 1_000.0,
+            "{what}: the second run summed {second}, the first {first}"
+        );
     }
 }
 
@@ -84,7 +101,12 @@ fn no_two_runs_of_a_hand_deal_the_same_hands() {
     for i in 0..seeds.len() {
         for j in 0..i {
             assert_ne!(seeds[i], seeds[j], "runs {j} and {i}");
-            assert!((sums[i] - sums[j]).abs() > 1e-3, "runs {j} and {i} summed {} and {}", sums[j], sums[i]);
+            assert!(
+                (sums[i] - sums[j]).abs() > 1e-3,
+                "runs {j} and {i} summed {} and {}",
+                sums[j],
+                sums[i]
+            );
         }
     }
 }
@@ -111,8 +133,14 @@ fn a_reset_and_a_file_do_not_bring_a_seed_back() {
     let after = dealt(&mut mc, |mc| mc.run_parallel(20_000, 1, 9));
     theta_preflop::mc::live::read_back(&mut mc).unwrap();
     let later = dealt(&mut mc, |mc| mc.run_parallel(20_000, 1, 9));
-    assert!((after - first).abs() > 1e-3, "the run after the reset: {after}");
-    assert!((later - after).abs() > 1e-3, "the run after reading back: {later}");
+    assert!(
+        (after - first).abs() > 1e-3,
+        "the run after the reset: {after}"
+    );
+    assert!(
+        (later - after).abs() > 1e-3,
+        "the run after reading back: {later}"
+    );
 }
 
 /// Calls on one thread and on several, in turn on one hand: here a deal updates two decisions, so the updates one call
@@ -134,7 +162,11 @@ fn one_thread_and_several_in_turn_deal_new_hands() {
     }
     for i in 0..sums.len() {
         for j in 0..i {
-            assert!((sums[i] - sums[j]).abs() > 1e-3, "runs {j} and {i} both summed {}", sums[i]);
+            assert!(
+                (sums[i] - sums[j]).abs() > 1e-3,
+                "runs {j} and {i} both summed {}",
+                sums[i]
+            );
         }
     }
 }
@@ -143,13 +175,19 @@ fn one_thread_and_several_in_turn_deal_new_hands() {
 #[test]
 fn a_branch_solve_has_no_runs_seed() {
     let mut mc = all_in();
-    let decisions: Vec<usize> = (0..mc.nodes.len()).filter(|&i| mc.nodes[i].decision().is_some()).collect();
+    let decisions: Vec<usize> = (0..mc.nodes.len())
+        .filter(|&i| mc.nodes[i].decision().is_some())
+        .collect();
     let mut seeds = Vec::new();
     for _ in 0..4 {
         seeds.push(mc.run_seed(9));
         mc.run_parallel(20_000, 1, 9);
         for &node in &decisions {
-            assert!(!seeds.contains(&mc.branch_seed(node, 9)), "node {node} after {} runs", seeds.len());
+            assert!(
+                !seeds.contains(&mc.branch_seed(node, 9)),
+                "node {node} after {} runs",
+                seeds.len()
+            );
         }
     }
 }
