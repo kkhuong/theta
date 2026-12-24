@@ -20,6 +20,16 @@ spots 9 to 12). Chip EV unless a row says otherwise.
 | 3-way turn (two trees) | 3.17, 7.67 | 1.97, 5.75 | **1.6x, 1.3x** |
 | 3-way flops | 138, 170 | 138, 170 | 1.0x |
 
+**The gain depends on how deep the stacks are, not on the flop** (the review's runs, six flop types and four turns, `raw/pod6_review_rtx4090`;
+the first two rows above are one spot each):
+
+| chips behind, in pots | real flop (33 / 75 %, a raise) | large turn (four bets, a raise) |
+|---|---|---|
+| 0.5 | 4.6 to 4.8x (three flops) | 2.2 to 2.3x (four turns) |
+| 2 | 4.4 to 4.7x (six flops) | 8.6 to 9.1x |
+| 4 | 9.9 to 10.2x (three flops) | not run |
+| 8 | 17 to 19x (three flops) | 11 to 12x |
+
 On a small card (RTX 2000 Ada) the same changes give 1.5 to 3.0x on 2-way flops and turns and 1.0 to 3.6x on 3-way: table below.
 
 Exploitability after the same number of iterations is the same to about four digits, or inside the CPU's own rounding spread
@@ -181,8 +191,8 @@ with the reason and the CPU solves. The 3-way kernels have the same check since 
 ## Not done, not checked
 
 - **Metal.** Tiers are in the native subtree kernel behind `THETA_METAL_TIERS=CORES`, the 3-way fused terminals behind
-  `THETA_GPU3_FUSE=1`; both off there until a Mac has run and timed them. The Rust side type-checks for macOS; **the shader text
-  has never been compiled**. What to run: `MAC_CHECKS.md` in the monorepo, "GPU speed". The loop walk is not ported: Metal sends
+  `THETA_GPU3_FUSE=1`; both off there until a Mac has run and timed them. The Rust side type-checks for macOS; the shader
+  text was compiled and run on an M3 Pro since (Review). What to run: `MAC_CHECKS.md` in the monorepo, "GPU speed". The loop walk is not ported: Metal sends
   turns and flops to its breadth-first kernel.
 - **`auto` for 3-way** still starts at 10,000 decisions. The measured rivers (65 decisions and up) now beat the CPU per iteration;
   lowering the minimum is a default, so it was left alone. 2-way `auto` follows `theta tune`, which must be run again.
@@ -199,7 +209,7 @@ with the reason and the CPU solves. The 3-way kernels have the same check since 
 **Cost**: about $1.62 of Runpod by the ledger's estimates (rate x minutes): $0.170 for the profile, $0.12 for a host whose network was too slow to use, $0.489
 for the first changes, $0.727 for the before / after on the 4090, $0.116 for the RTX 2000 Ada.
 
-## Review (2026-12-24, independent; IN PROGRESS, no verdict yet)
+## Review (2026-12-24, independent)
 
 Reviewed: everything up to `b1b3360b`, then the Mac script `56b3e407`. Raw: `raw/pod5_review_rtx4090` (RTX 4090, driver 595.112.13, Ryzen 9
 7950X; "before" = the mirror's 61deea21, fresh alternating processes).
@@ -209,8 +219,8 @@ Reviewed: everything up to `b1b3360b`, then the Mac script `56b3e407`. Raw: `raw
 1. The 2-way bounds check accepted plans the loop walk cannot run safely: a chance node without children, a depth that hides a
    level (the loop's arrays are indexed by it), an upper walk whose depth is not its node's, one that starts at a leaf, passes
    without the root's walk. No plan of the tests had one. Each is refused now, with a test.
-2. The 3-way kernels had no check. `gpu_multiway_cubecl::bounds` proves every index they compute; required on CUDA; 28 broken plans
-   are refused in its test.
+2. The 3-way kernels had no check. `gpu_multiway_cubecl::bounds` proves every index they compute, on every CubeCL runtime and in release
+   builds; 28 broken plans are refused in its tests. It costs 0.02 ms a solve on a river, 0.6 on a small turn, 28 on a flop of 820,000 nodes.
 3. The update rule (discounts, averaging, locks, last iterate, packed rows) was written twice. Both walks now call `flat::close`; the
    timings below are within a few per cent of the ones before it. The same-bits test also covers rake and tournament payouts.
 4. A cached leaf of an upper walk used its ordinal as a coefficient's index (CubeCL with the cache on, native Metal always): the
@@ -232,19 +242,37 @@ Reviewed: everything up to `b1b3360b`, then the Mac script `56b3e407`. Raw: `raw
 | 3-way river, river_big | 1.94, 3.10 | 0.435, 0.853 | 4.5x, 3.6x |
 | 3-way turn_mid, turn, flop | 3.13, 7.62, 140 | 1.89, 5.63, 140 | 1.65x, 1.35x, 1.0x |
 
-These are one flop and one large turn at one stack each; flop types by stack are still to be run.
+These are one flop and one large turn at one stack each. By flop type and stack (`ab_flops_stacks.jsonl`; RTX 4090, driver 595.112.13, EPYC 7443;
+"before" = main 6b9cdc1f1; two alternating pairs a cell; ms per iteration):
+
+| spot | chips behind | rainbow Kh7d2c | connected 6c5d4h | two-tone 9h8h5d | monotone Ah9h5h | paired KsKd5h | trips 7c7d7h |
+|---|---|---|---|---|---|---|---|
+| real flop | 500 | 24.3 to 5.07, 4.8x | - | 23.2 to 5.06, 4.6x | 22.8 to 4.95, 4.6x | - | - |
+| | 2,000 | 164 to 35.9, 4.6x | 165 to 35.4, 4.7x | 155 to 33.9, 4.6x | 153 to 34.7, 4.4x | 164 to 35.3, 4.6x | 153 to 34.4, 4.4x |
+| | 4,000 | 682 to 66.7, 10.2x | - | 644 to 64.6, 10.0x | 636 to 64.4, 9.9x | - | - |
+| | 8,000 | 2,314 to 123, 18.8x | - | 2,050 to 121, 17.0x | 2,066 to 119, 17.3x | - | - |
+| large turn (+ 5s; 2c; 2h; 2c) | 500 | 0.678 to 0.309, 2.2x | - | 0.679 to 0.306, 2.2x | 0.686 to 0.308, 2.2x | 0.701 to 0.309, 2.3x | - |
+| | 2,000 | 8.46 to 0.951, 8.9x | - | 7.94 to 0.921, 8.6x | 7.81 to 0.909, 8.6x | 8.34 to 0.918, 9.1x | - |
+| | 8,000 | 35.9 to 3.02, 11.9x | - | 34.5 to 3.10, 11.1x | 34.4 to 2.97, 11.6x | 35.8 to 3.02, 11.9x | - |
+
+The dead money is 1,000 chips. Exploitability before and after is the same to three decimals in every cell. Not covered: the cells marked "-", unequal
+stacks (2-way chip EV counts only the shorter one), 3-way flops by type.
 
 **Accuracy** (`accuracy.jsonl`, `accuracy_flops.jsonl`; 60 turn cases to 1,000 iterations, 8 flop cases to 300, all measured on the CPU). In
 f32 (chip EV) the GPU ends at 0.003 to 0.012 % of the pot on every board, with locks, rake and bunching, the CPU at 0.003 to 0.013 %; ICM
 ends as close, one board 25 % above the CPU, one below it. The low-memory and compact last iterates spike now and then on both devices. A reduced answer written out on the full tree has the
 gain reported for it, to the digits printed, in every GPU case; its twin hands are equal.
 
-**Suit twins on trees solved in full** (a full tree, or exact bunching, which expands a reduced one) do drift apart on the GPU, at some
-hands by most of a strategy; the CPU's f32 and 16-bit solves keep them equal. The true gain is as good as the CPU's all the same.
-Whether this work changed it, and how much reach those hands have, is still to be measured.
+By flop type and stack (`accuracy_flops_stacks.jsonl`: the six flops at 500, 2,000 and 8,000 chips behind, one bet a street, 300 iterations) the GPU ends
+within 0.0008 % of the pot of the CPU in all 18 cells.
+
+**Suit twins on trees solved in full** (a full tree, or exact bunching, which expands a reduced one) drift apart on the GPU; the CPU's f32 and
+16-bit solves keep them equal. This work did not cause it: a hand a thread on the old walk gives the same differences (`twins_*.jsonl`). The largest is
+most of a strategy, at hands that hardly get there; weighted by reach, twins differ by 0.01 to 0.04 % of play, and the true gain is as good
+as the CPU's. Reduced trees, the default, keep them equal.
 
 **Memory**: the same before and after (flop_real 7,834 and 7,838 MB in use, the others equal).
-**CUDA tests**: 46 pass, 1 fails (`gpu_cubecl_cuda_bunching_matches_the_cpu_kernel`, as on main), 2 ignored.
+**CUDA tests**, first session: 46 pass, 1 fails (`gpu_cubecl_cuda_bunching_matches_the_cpu_kernel`, as on main), 2 ignored.
 **Software Vulkan** (lavapipe, 62 run, 2 ignored): 61 pass, 1 fails, `realize::tests::gpu_flop_solve_matches_the_cpu`: one buffer of
 315 MB, which the adapter cannot allocate; it passes on the 4090. The 3-way solver tests skip themselves there.
-**CPU workspace suite**: 1,748 pass, 33 skipped (before merging main).
+**CPU workspace suite**: 1,748 pass, 33 skipped before merging main.

@@ -127,7 +127,10 @@ fn main() {
             for &n in &at {
                 match &mut s {
                     Some(s) => {
-                        s.iterate(n - done).unwrap();
+                        if let Err(e) = s.iterate(n - done) {
+                            println!("{{\"case\":\"{case}\",\"on\":\"gpu\",\"error_at_iterate\":{e:?}}}");
+                            break;
+                        }
                         s.sync_strategy_sums(&mut g).unwrap();
                         g.park_last_iterate();
                     }
@@ -135,6 +138,9 @@ fn main() {
                 }
                 done = n;
                 e.push(format!("{:.4}", gain(&g)));
+            }
+            if e.len() < at.len() {
+                continue;
             }
             if let Some(s) = s {
                 s.finish(&mut g).unwrap();

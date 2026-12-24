@@ -2407,6 +2407,10 @@ impl CubeclSolver {
         let bmat = client.create_from_slice(&bytes_f32(&mats));
         drop(mats);
         block_on(client.sync()).map_err(|e| why(device_error(&e)))?;
+        // CUDA makes a buffer when it is first used and tells of a failure only to who reads it: the last float of each big one.
+        for (h, len) in [(&regrets, entries), (&ssum, ssum_len), (&vrow, vrow_len)] {
+            client.read_one(span(h, len - 1, 1, len)).map_err(|e| why(device_error(&e)))?;
+        }
         Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
     }
 
