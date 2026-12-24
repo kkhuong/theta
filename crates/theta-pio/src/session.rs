@@ -4356,13 +4356,11 @@ impl Session {
         let Some(n) = args.first().and_then(|s| scan_i32(s)) else {
             return Err(BAD_ARG.into());
         };
-        let deadline = Instant::now() + Duration::from_secs(n.max(0) as u64);
-        loop {
-            thread::sleep(Duration::from_secs(1));
-            if Instant::now() > deadline {
-                break;
-            }
-        }
+        let start = Instant::now();
+        rest(n, |slice| {
+            thread::sleep(slice);
+            start.elapsed()
+        });
         Ok("take_a_break ok!".into())
     }
 
@@ -8578,6 +8576,13 @@ fn djb2(data: &[u8]) -> u32 {
         h = h.wrapping_mul(0x21).wrapping_add(b as i32);
     }
     h as u32
+}
+
+/// `take_a_break n`: one-second slices until more than `n` seconds have passed, at least one. `sleep` sleeps a slice and
+/// gives the time passed since the start.
+fn rest(n: i32, mut sleep: impl FnMut(Duration) -> Duration) {
+    let whole = Duration::from_secs(n.max(0) as u64);
+    while sleep(Duration::from_secs(1)) <= whole {}
 }
 
 /// `strlen + 1` must fit in the 100 MiB tree-info cap (`0x6400000` minus the bytes already stored).
@@ -14640,6 +14645,7 @@ mod tests {
         let gone = text(s.execute(&format!("check_tree_health \"{}\"", missing.display())));
         assert!(!s.script_abort, "{gone}");
         let gone_line = format!(
+            // windows: a missing file in a folder that exists has the same text there (error 2); the Pio program prints the C text
             "ERROR: check_tree_health couldn't open {}: No such file or directory\nFile CORRUPTED\n",
             missing.display()
         );
@@ -14707,6 +14713,7 @@ mod tests {
         let missing = dir.join(format!("hiros-meta-missing-{pid}.cfr"));
         let _ = std::fs::remove_file(&missing);
         let gone_line = format!(
+            // windows: a missing file in a folder that exists has the same text there (error 2); the Pio program prints the C text
             "ERROR: show_metadata couldn't open {}: No such file or directory\n",
             missing.display()
         );
@@ -16576,6 +16583,7 @@ mod tests {
             "{missing_reply}"
         );
         assert!(
+            // windows: a missing file in a folder that exists has the same text there (error 2); the Pio program prints the C text
             missing_reply.contains("No such file or directory\nEND\n"),
             "{missing_reply}"
         );
@@ -16631,6 +16639,7 @@ load_script ok!
         let _ = std::fs::remove_file(&missing);
         let gone = text(s.execute(&format!("show_save_version \"{}\"", missing.display())));
         assert!(
+            // windows: a missing file in a folder that exists has the same text there (error 2); the Pio program prints the C text
             gone.contains("couldn't open") && gone.contains("No such file or directory"),
             "{gone}"
         );
@@ -16781,7 +16790,15 @@ END
         let elapsed = t.elapsed();
         assert!(reply.starts_with("take_a_break ok!"), "{reply}");
         assert!(elapsed >= Duration::from_millis(900), "{elapsed:?}");
-        assert!(elapsed < Duration::from_millis(2500), "{elapsed:?}");
+        // How many slices, on a clock of the test's own (a loaded machine's says nothing about it).
+        for (n, slices) in [(0, 1), (-7, 1), (1, 2), (3, 4)] {
+            let mut slept = 0;
+            rest(n, |slice| {
+                slept += 1;
+                slice * slept
+            });
+            assert_eq!(slept, slices, "take_a_break {n}");
+        }
         assert!(text(s.execute("take_a_break")).starts_with("ERROR: take_a_break "));
         assert!(text(s.execute("take_a_break no")).starts_with("ERROR: take_a_break "));
     }
@@ -16833,6 +16850,7 @@ END
             "5381\n"
         );
         std::fs::remove_file(&path).unwrap();
+        // windows: a missing folder: the text is taken from the system, not written here
         let missing = text(s.execute("file_checksum \"/no/such/hiros-checksum\""));
         assert!(
             missing.contains("couldn't open /no/such/hiros-checksum: "),
@@ -16840,6 +16858,7 @@ END
         );
         // The C library's text for the error the OS gives ("No such file or directory" on Unix; Windows says path
         // not found, error 3, which the MSVC runtime's strerror renders as "No such process").
+        // windows: the same missing folder as above, its text from the system
         let os_text = crate::os::c_strerror(&std::fs::File::open("/no/such/hiros-checksum").unwrap_err());
         assert!(missing.contains(&os_text), "{missing} / {os_text}");
         if cfg!(unix) {

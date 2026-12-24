@@ -28,7 +28,8 @@ native() { if [ -n "$EXE" ] && command -v cygpath > /dev/null; then cygpath -m "
 for d in "$A" "$B"; do for p in theta theta-upi; do
   [ -x "$d/$p$EXE" ] || { echo "same-bits.sh: $d/$p$EXE not found" >&2; exit 2; }
 done; done
-PY=${BENCH_PYTHON:-$(command -v snake || command -v python3 || command -v python)}
+# The first Python that runs: Windows puts a `python3` on the PATH that only opens the Store.
+PY=${BENCH_PYTHON:-$(for p in snake python3 python; do "$p" -c '' 2> /dev/null && { echo "$p"; break; }; done)}
 [ -n "$PY" ] || { echo "same-bits.sh: needs Python (snake, python3 or python) to compare the JSON answers" >&2; exit 2; }
 
 W="${SAME_BITS_KEEP:-$(mktemp -d)}"; mkdir -p "$W"
@@ -73,7 +74,8 @@ def strip(v):
     if isinstance(v, list):
         return [strip(x) for x in v]
     return v
-text = open(sys.argv[1]).read()
+sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # Windows: cp1252 and "\r\n" otherwise
+text = open(sys.argv[1], encoding="utf-8").read()
 try:
     print(json.dumps(strip(json.loads(text)), sort_keys=True, indent=0))
 except ValueError:

@@ -330,10 +330,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
 
 /// Writes `game` to `path` through a temporary file next to it.
 pub fn save_file(game: &Game, settings: &Value, path: &str, options: Options) -> Result<u64, String> {
-    let temporary = format!("{path}.tmp");
-    let file = std::fs::File::create(&temporary).map_err(|e| format!("{temporary}: {e}"))?;
-    save(game, settings, std::io::BufWriter::with_capacity(1 << 20, file), options)?;
-    std::fs::rename(&temporary, path).map_err(|e| format!("{path}: {e}"))?;
+    theta_runtime::files::write_whole_with(std::path::Path::new(path), false, |e| format!("{path}: {e}"), |out| save(game, settings, out, options))?;
     Ok(std::fs::metadata(path).map(|m| m.len()).unwrap_or(0))
 }
 

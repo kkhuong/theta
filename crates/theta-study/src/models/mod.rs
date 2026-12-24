@@ -99,10 +99,13 @@ fn check_name(name: &str) -> Result<(), String> {
         && name.len() <= 64
         && name.chars().all(|c| c.is_alphanumeric() || " _-.+()".contains(c))
         && !name.starts_with('.');
-    if ok {
-        Ok(())
-    } else {
-        Err(format!("model name \"{name}\": 1 to 64 letters, digits, spaces and _ - . + ( )"))
+    if !ok {
+        return Err(format!("model name \"{name}\": 1 to 64 letters, digits, spaces and _ - . + ( )"));
+    }
+    // The model is a file of that name.
+    match theta_runtime::files::name_problem(name.trim_end_matches(['.', ' '])) {
+        Some(why) => Err(format!("model name \"{name}\": {why}")),
+        None => Ok(()),
     }
 }
 
@@ -569,7 +572,7 @@ pub fn save(name: &str, profile: &Value, overwrite: bool, dir_arg: Option<&str>)
     p["updated"] = json!(now());
     std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
     let text = serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
+    theta_runtime::files::write_whole(&path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
     Ok((path, p))
 }
 
@@ -613,6 +616,16 @@ pub fn delete_op(args: &Value) -> Result<Output, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_that_cannot_be_a_file_says_why() {
+        for name in ["con", "AUX", "Nul.old", "com1"] {
+            let e = check_name(name).unwrap_err();
+            assert!(e.contains("Windows keeps this name for a device"), "{e}");
+        }
+        assert!(check_name("a:b").unwrap_err().contains("letters, digits"));
+        assert!(["console", "Villain 1", "a."].iter().all(|n| check_name(n).is_ok()));
+    }
 
     #[test]
     fn file_versions() {

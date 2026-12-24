@@ -189,7 +189,9 @@ fn updates(exe: Option<PathBuf>, server: &HttpServer) {
         return;
     };
     let built_here = |exe: &PathBuf| match (
+        // windows: only compared with another path resolved the same way
         exe.canonicalize(),
+        // windows: the other path of that comparison
         root.join("crates/theta-desktop/target").canonicalize(),
     ) {
         (Ok(exe), Ok(target)) => exe.starts_with(target),

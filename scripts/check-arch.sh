@@ -21,6 +21,7 @@
 #                 Kani harness listed in safety/kani_harnesses.toml with code that exists: scripts/kani_plan.py check
 #   9 gpu-wait    a Metal command buffer committed or waited for outside theta-runtime's metal_submit.rs, which reads its
 #                 status and error (`waitUntilCompleted` returns for a failed command too)
+#  10 windows     what works on macOS and Linux and fails on Windows (scripts/check-windows.sh --rules)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -33,7 +34,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --strict) STRICT=1 ;;
     --out) OUT=$2; shift ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -346,9 +347,9 @@ say ""
 say "== 8 unsafe-gate: every unsafe site listed with its proof (safety/unsafe_sites.toml; burn-down safety/burndown.txt) =="
 # the owner 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
 # compared with the merge base of HEAD and origin/main (main where there is no origin).
-PY=$(command -v snake || command -v python3 || true)
+PY=$(for p in snake python3 python; do "$p" -c '' 2> /dev/null && { echo "$p"; break; }; done)
 if [ -z "$PY" ]; then
-  echo "  [ ] scripts/check_unsafe.py not run: neither snake nor python3 found" >> "$REPORT"
+  echo "  [ ] scripts/check_unsafe.py not run: no Python that runs (snake, python3, python)" >> "$REPORT"
   N_GATE=1
 else
   GBASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null || echo main)
@@ -381,8 +382,17 @@ cat "$TMPL" >> "$REPORT"
 say "  count: $N_WAIT"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT)"
+# ---------------------------------------------------------------------------------------------
+say "== 10 windows: what fails only on Windows (scripts/check-windows.sh; results/windows_kinds_2026-12-24) =="
+{ bash scripts/check-windows.sh --self-test | grep -v ': ok$'; bash scripts/check-windows.sh 2> /dev/null
+  [ $? -le 1 ] || echo "scripts/check-windows.sh did not run"; } | sed 's/^/  [ ] /' > "$TMPL"
+N_WIN=$(wc -l < "$TMPL" | tr -d ' ')
+cat "$TMPL" >> "$REPORT"
+say "  count: $N_WIN"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE + N_WAIT + N_WIN))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE, gpu-wait $N_WAIT, windows $N_WIN)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

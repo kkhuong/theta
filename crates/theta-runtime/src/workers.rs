@@ -253,6 +253,24 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
 
+    /// Counts events; a job waits until enough have happened. The order of the jobs is then the test's, whatever the
+    /// machine's speed (sleeps left it to the scheduler: Windows CI, 2026-12-22).
+    #[derive(Default)]
+    struct Count(Mutex<usize>, std::sync::Condvar);
+
+    impl Count {
+        fn add(&self) {
+            *self.0.lock().unwrap() += 1;
+            self.1.notify_all();
+        }
+
+        /// Waits for `n` events; an order that never comes fails the test after a minute.
+        fn reach(&self, n: usize) {
+            let (seen, late) = self.1.wait_timeout_while(self.0.lock().unwrap(), std::time::Duration::from_secs(60), |c| *c < n).unwrap();
+            assert!(!late.timed_out(), "{} of {n} events", *seen);
+        }
+    }
+
     fn plan(cpu: usize, gpu: bool) -> Plan {
         Plan { cpu_workers: cpu, gpu_worker: gpu }
     }
@@ -260,9 +278,13 @@ mod tests {
     #[test]
     fn results_come_back_in_job_order_from_every_worker() {
         let never = AtomicBool::new(false);
+        let gpu_done = Count::default();
         let out = run(40, plan(3, true), &never, |k, w| {
             assert_eq!(current(), Some(w));
-            std::thread::sleep(std::time::Duration::from_millis(if w == Worker::Gpu { 3 } else { 30 }));
+            match w {
+                Worker::Gpu => gpu_done.add(),
+                Worker::Cpu => gpu_done.reach(1),
+            }
             Job::Done(k * 10)
         }, |_| {});
         assert!(out.failure.is_none() && !out.stopped);
@@ -290,20 +312,20 @@ mod tests {
         assert!(gpu_takes(10, 2, Some(3.0), Some(8.0), 9.0));
     }
 
-    /// Four jobs, two CPU workers at 300 ms a job and a GPU at 30 ms: the GPU takes most of them and the batch ends
-    /// well before two CPU rounds (600 ms); before the rule it took one and the batch took two CPU rounds. The gap is
-    /// wide on purpose: Windows sleeps in ~16 ms ticks and a shared CI runner starts threads late.
+    /// Four jobs, two CPU workers whose first jobs end only after the GPU's second: the GPU takes the last job of the
+    /// queue too, so no CPU worker needs a second round. Before the rule it left that job to them.
     #[test]
     fn a_fast_gpu_takes_the_tail() {
         let never = AtomicBool::new(false);
-        let t = std::time::Instant::now();
+        let gpu_done = Count::default();
         let out = run(4, plan(2, true), &never, |k, w| {
-            std::thread::sleep(std::time::Duration::from_millis(if w == Worker::Gpu { 30 } else { 300 }));
+            match w {
+                Worker::Gpu => gpu_done.add(),
+                Worker::Cpu => gpu_done.reach(2),
+            }
             Job::Done(k)
         }, |_| {});
-        let ms = t.elapsed().as_millis();
         assert!(out.count(Worker::Gpu) >= 2, "{} jobs on the GPU", out.count(Worker::Gpu));
-        assert!(ms < 550, "{ms} ms");
         assert_eq!(out.into_results().unwrap(), vec![0, 1, 2, 3]);
     }
 
@@ -311,13 +333,15 @@ mod tests {
     fn a_refused_job_goes_back_to_the_cpu_and_the_gpu_worker_stops() {
         let never = AtomicBool::new(false);
         let gpu_jobs = AtomicUsize::new(0);
+        let asked = Count::default();
         let out = run(10, plan(1, true), &never, |k, w| match w {
             Worker::Gpu => {
                 gpu_jobs.fetch_add(1, Ordering::SeqCst);
+                asked.add();
                 Job::Refused(format!("job {k}: tiny ranges"))
             }
             Worker::Cpu => {
-                std::thread::sleep(std::time::Duration::from_millis(30));
+                asked.reach(1);
                 Job::Done(k)
             }
         }, |_| {});
@@ -330,13 +354,20 @@ mod tests {
     #[test]
     fn a_job_handed_back_after_the_cpu_finished_is_still_done() {
         let never = AtomicBool::new(false);
+        let (taken, cpu_done) = (Count::default(), Count::default());
         let out = run(3, plan(1, true), &never, |k, w| match w {
             Worker::Gpu => {
-                std::thread::sleep(std::time::Duration::from_millis(30));
+                taken.add();
+                cpu_done.reach(2);
                 Job::Refused("late".into())
             }
-            Worker::Cpu => Job::Done(k),
+            Worker::Cpu => {
+                taken.reach(1);
+                cpu_done.add();
+                Job::Done(k)
+            }
         }, |_| {});
+        assert_eq!(out.gpu_refused.as_deref(), Some("late"));
         assert_eq!(out.into_results().unwrap(), vec![0, 1, 2]);
     }
 

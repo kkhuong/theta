@@ -37,7 +37,7 @@ cd "$THETA"
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
 TARGET=${CARGO_TARGET_DIR:-$THETA/target}
 HOST=$(rustc -vV | sed -n 's/^host: //p')
-PY=$(command -v snake || command -v python3)
+PY=$(for p in snake python3 python; do "$p" -c '' 2> /dev/null && { echo "$p"; break; }; done)
 miri=1; asan=1; kani=1; kani_heavy=0; mode=files; base=origin/main; files=()
 KANI_TIMEOUT=${KANI_TIMEOUT:-20}
 KANI_JOBS=${KANI_JOBS:-4}

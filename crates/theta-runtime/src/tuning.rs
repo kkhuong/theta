@@ -489,7 +489,6 @@ fn push_sample(m: &mut Map<String, Value>, key: &str, cost: f64) {
 /// a lock within this process, through a temporary file of its own and a rename.
 fn observe_at(p: &std::path::Path, fp: &Value, key: &str, cost: f64) -> Map<String, Value> {
     static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let _g = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let mut m = std::fs::read_to_string(p)
         .ok()
@@ -499,11 +498,7 @@ fn observe_at(p: &std::path::Path, fp: &Value, key: &str, cost: f64) -> Map<Stri
         .unwrap_or_default();
     push_sample(&mut m, key, cost);
     let doc = json!({"fingerprint": fp, "samples": m});
-    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = p.with_extension(format!("json.tmp{}.{seq}", std::process::id()));
-    if std::fs::write(&tmp, doc.to_string()).is_ok() && std::fs::rename(&tmp, p).is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
+    let _ = crate::files::write_whole(p, doc.to_string());
     m
 }
 
@@ -863,13 +858,7 @@ pub fn store(doc: &Value) -> Result<PathBuf, String> {
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    let tmp = p.with_extension(format!("json.tmp{}", std::process::id()));
-    std::fs::write(&tmp, serde_json::to_string_pretty(doc).map_err(|e| e.to_string())? + "\n")
-        .map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, &p).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("{}: {e}", p.display())
-    })?;
+    crate::files::write_whole(&p, serde_json::to_string_pretty(doc).map_err(|e| e.to_string())? + "\n").map_err(|e| format!("{}: {e}", p.display()))?;
     reload();
     Ok(p)
 }
@@ -973,6 +962,7 @@ fn take_over_stale(lp: &std::path::Path) -> bool {
     let mut aside = lp.as_os_str().to_owned();
     aside.push(format!(".stale-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)));
     let aside = std::path::PathBuf::from(aside);
+    // windows: a holder that is touching the lock refuses it for a moment, and then the lock is alive
     if std::fs::rename(lp, &aside).is_err() {
         // Gone already (another process took it over): try to make the lock again.
         return true;

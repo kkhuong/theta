@@ -4441,6 +4441,7 @@ dependencies = [
  "theta-history",
  "theta-hrc",
  "theta-preflop",
+ "theta-runtime",
 ]
 
 [[package]]

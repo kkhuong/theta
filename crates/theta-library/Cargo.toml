@@ -6,6 +6,7 @@ edition = "2021"
 
 [dependencies]
 theta-preflop = { path = "../theta-preflop" }
+theta-runtime = { path = "../theta-runtime" }
 # The JText helpers of HRC's file formats (jtext).
 theta-history = { path = "../theta-history" }
 # preserve_order: files keep the order of their keys. float_roundtrip: numbers are read as

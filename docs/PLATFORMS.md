@@ -166,6 +166,13 @@ Scripts (all in `scripts/`):
 - `build-native.sh` / `build-native.ps1`: CPU-tuned build (above); `build-native.sh --check DIR_A DIR_B` compares two
   existing builds with `same-bits.sh`. The `.ps1` is a port of pie-rs's and has not been run (no Windows / PowerShell
   here).
+- **What fails only on Windows** (2026-12-24, `results/windows_kinds_2026-12-24`), in the order to use them:
+  `scripts/check-windows.sh` reads the source (two seconds; group 10 of check-arch, so pre-ci runs it; a line that is
+  right says why in a `windows: REASON` comment; `--rules` says what to do instead); `scripts/wine-tests.sh` runs the nextest
+  profile `windows-first` on Windows builds under Wine on Linux, and says what Wine cannot show; CI's `windows-first` job runs the
+  same profile on Windows. The shared code: `theta_runtime::files` (replace a file, write one whole, names Windows
+  accepts) and `theta_runtime::tempdir` (`canonical` without `\\?\`, `TempDir`). A test that fails on Windows only goes
+  into the profile, and its kind into the check when a text can show it.
 - `build-x86-v3.sh`, `same-bits.sh`, `x86-ab.sh`: the x86-64-v3 build, the byte-for-byte answer check of two builds,
   and phase 2's A/B on real x86 hardware ("x86_64: AVX2 and FMA").
 - CI: `.github/workflows/ci.yml`, the root workflow of github.com/kkhuong/theta (pushed from the monorepo's theta/
@@ -173,6 +180,7 @@ Scripts (all in `scripts/`):
   each in three shards since 2026-12-18: cargo-nextest partitions of the fast-test suite, 75 minutes each, because
   the whole suite in one job passed 90 minutes on the 4-vCPU Windows and Intel macOS runners; shard 1 adds the
   doctests, check-docs, check-arch and the smoke test; every shard fails when its tests leave a file in the checkout),
+  `windows-first` (the tests that meet Windows itself, before the shards get to them),
   `theta-check` (the postflop-solver cross-check, Linux and macOS), `x86-v3` (Linux and Windows: the
   x86-64-v3 build's answers against the baseline's, the solver crates' tests on it, and `THETA_X86_LEVEL=auto` under `strace`),
   `satellites`, `windows-gnu`, `freebsd` (weekly / on demand), `lint`, and the unsafe gate's heavy checks:

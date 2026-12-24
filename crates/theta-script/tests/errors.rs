@@ -204,6 +204,7 @@ fn runaway_scripts_are_stopped() {
         script.sizings_preflop(&pos).unwrap_err(),
         "getSizingsPreflop: stopped after 0.3 seconds"
     );
+    // windows: a script without the limit never ends; the bar is 16 times the limit
     assert!(started.elapsed() < Duration::from_secs(5));
     assert!(Script::load_with("for (;;) {}", limits)
         .err()

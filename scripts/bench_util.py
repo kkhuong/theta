@@ -50,7 +50,7 @@ def digest(v):
 
 def load_rows(path):
     rows = []
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             p = line.rstrip("\n").split("\t")
             if len(p) < 9 or p[0] == "case":
@@ -76,14 +76,14 @@ def summarize(out):
         w, u, m, p, mx = med(3), med(4), med(5) / 1e6, med(6) / 1e6, med(7) / 1e6
         lines.append(f"{c}\t{len(rs)}\t{w:.3f}\t{u:.2f}\t{m:.1f}\t{p:.1f}\t{mx:.1f}\t{fp}\t{stable}")
         md.append(f"| {c} | {len(rs)} | {w:.3f} | {u:.2f} | {m:.1f} | {p:.1f} | {fp} | {stable} |")
-    open(f"{out}/summary.tsv", "w").write("\n".join(lines) + "\n")
-    open(f"{out}/summary.md", "w").write("\n".join(md) + "\n")
+    open(f"{out}/summary.tsv", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+    open(f"{out}/summary.md", "w", encoding="utf-8").write("\n".join(md) + "\n")
     print("\n".join(md))
 
 
 def read_summary(d):
     s = {}
-    with open(f"{d}/summary.tsv") as f:
+    with open(f"{d}/summary.tsv", encoding="utf-8") as f:
         next(f)
         for line in f:
             p = line.rstrip("\n").split("\t")
@@ -243,21 +243,21 @@ def json_numbers(a, b, d, where="", key="", scale=None):
 
 
 def read_json(path, last_line=False):
-    text = open(path).read()
+    text = open(path, encoding="utf-8").read()
     if last_line:
         text = [l for l in text.splitlines() if l.strip()][-1]
     return strip(json.loads(text))
 
 
 def checksum(path):
-    m = re.search(r"checksum (\S+)", open(path).read())
+    m = re.search(r"checksum (\S+)", open(path, encoding="utf-8").read())
     return float(m.group(1)) if m else None
 
 
 def read_dump(path):
     """fgs_bench's FGS_BENCH_DUMP file: `pool P` then one end equity per line."""
     pool, values = None, []
-    for line in open(path):
+    for line in open(path, encoding="utf-8"):
         if line.startswith("pool "):
             pool = float(line.split()[1])
         elif line.strip():
@@ -267,7 +267,7 @@ def read_dump(path):
 
 def postflop_fp(a_path, b_path, d):
     """pf_perf's fingerprint file: `spot .. iterations N exploitability X ev ..`, `root_strategy ..`, `hand_evP ..`."""
-    la, lb = open(a_path).read().splitlines(), open(b_path).read().splitlines()
+    la, lb = open(a_path, encoding="utf-8").read().splitlines(), open(b_path, encoding="utf-8").read().splitlines()
     if len(la) != len(lb):
         d.fail(f"fingerprint lines {len(la)} vs {len(lb)}")
         return
@@ -310,7 +310,7 @@ def answers(base, new, case):
         elif sub in ("save", "play_turn", "play_river"):
             json_numbers(read_json(pa + ".out", True), read_json(pb + ".out", True), d)
         elif sub == "report":
-            ja, jb = json.load(open(pa + ".out")), json.load(open(pb + ".out"))
+            ja, jb = json.load(open(pa + ".out", encoding="utf-8")), json.load(open(pb + ".out", encoding="utf-8"))
             ja, jb = ja.get("result", ja), jb.get("result", jb)
             json_numbers(strip(ja.get("overall")), strip(jb.get("overall")), d, "overall")
         elif sub.startswith(("fgs_", "mtt")):
@@ -346,13 +346,13 @@ def answers(base, new, case):
 def main():
     cmd = sys.argv[1]
     if cmd == "fp-json":
-        v = json.load(open(sys.argv[2]))
+        v = json.load(open(sys.argv[2], encoding="utf-8"))
         if "--report" in sys.argv:
             v = v.get("result", v)
             v = {"flops": len(v.get("flops", v.get("rows", []))), "overall": v.get("overall")}
         print(digest(v))
     elif cmd == "fp-last-json":
-        lines = [l for l in open(sys.argv[2]).read().splitlines() if l.strip()]
+        lines = [l for l in open(sys.argv[2], encoding="utf-8").read().splitlines() if l.strip()]
         print(digest(json.loads(lines[-1])))
     elif cmd == "now":
         print(f"{time.time():.3f}")
@@ -365,4 +365,6 @@ def main():
         sys.exit(f"unknown command {cmd}")
 
 
+# Windows: Python writes cp1252 and "\r\n" to a pipe, and bash keeps the "\r" in what it reads (a fingerprint).
+sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 main()

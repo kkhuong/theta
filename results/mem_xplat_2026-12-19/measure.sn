@@ -82,13 +82,13 @@ def theta_reading(probe):
 
 
 def request(spot, storage, iterations, memory_mb, estimate_only, path):
-    req = dict(json.load(open(os.path.join(HERE, "spots.json")))[spot])
+    req = dict(json.load(open(os.path.join(HERE, "spots.json"), encoding="utf-8"))[spot])
     req.update(storage=storage, accuracy=0.01, max_iterations=iterations, cache=False, memory_mb=memory_mb)
     if THREADS is not None:
         req["threads"] = THREADS
     if estimate_only:
         req["estimate_only"] = True
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(req, f)
 
 
@@ -103,13 +103,13 @@ def main():
     THREADS = int(opts["--threads"]) if opts["--threads"] else None
     spots = opts["--only"].split(",") if opts["--only"] else list(ITERATIONS)
     total, _ = theta_reading(probe)
-    with open(os.path.join(out, "machine.txt"), "w") as f:
+    with open(os.path.join(out, "machine.txt"), "w", encoding="utf-8") as f:
         f.write(f"label {label}\nplatform {platform.platform()}\nmachine {platform.machine()}\ncpus {os.cpu_count()}\n"
                 f"theta_total {total}\n")
         if platform.system() == "Linux":
             for p in ["/proc/self/cgroup", "/proc/meminfo"]:
                 try:
-                    f.write(f"--- {p}\n" + open(p).read())
+                    f.write(f"--- {p}\n" + open(p, encoding="utf-8").read())
                 except OSError:
                     pass
     memory_mb = max(1024, (total or 8 << 30) >> 20)
@@ -128,7 +128,7 @@ def main():
             res = run([probe, "run", peakfile, "--", theta, "--json", "call", "postflop_solve", "@" + req], env=env)
             est = json.loads(res.stdout)
             est = est.get("result", est)["estimate"]
-            row["estimate_only_peak_bytes"] = open(peakfile).read().split()[0]
+            row["estimate_only_peak_bytes"] = open(peakfile, encoding="utf-8").read().split()[0]
             row.update(estimate_bytes=est["memory_bytes"], threads=est.get("threads", ""))
             time.sleep(1)
             before, source = os_available()
@@ -143,13 +143,13 @@ def main():
                 continue
             request(spot, storage, it, memory_mb, False, req)
             answer = os.path.join(out, "answers", f"{spot}_{storage}.json")
-            with open(answer, "w") as f:
+            with open(answer, "w", encoding="utf-8") as f:
                 code = subprocess.run([probe, "run", peakfile, "--", theta, "--json", "call", "postflop_solve", "@" + req],
                                       stdout=f, env=env).returncode
-            peak, wall, _, anon, filed = open(peakfile).read().split()
+            peak, wall, _, anon, filed = open(peakfile, encoding="utf-8").read().split()
             row.update(peak_bytes=peak, wall_s=wall, peak_anon_bytes=anon, peak_file_bytes=filed)
             try:
-                r = json.load(open(answer))
+                r = json.load(open(answer, encoding="utf-8"))
                 r = r.get("result", r)
                 e = r["run"]["estimate"]
                 row.update(status="ok" if code == 0 else f"exit {code}", iterations=r["iterations"],
@@ -167,7 +167,7 @@ def main():
             os.remove(os.path.join(out, p))
         except OSError:
             pass
-    with open(os.path.join(out, "runs.tsv"), "w") as f:
+    with open(os.path.join(out, "runs.tsv"), "w", encoding="utf-8") as f:
         f.write("\t".join(COLUMNS) + "\n")
         for row in rows:
             f.write("\t".join(str(row[c]) for c in COLUMNS) + "\n")

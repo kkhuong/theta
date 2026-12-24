@@ -101,10 +101,7 @@ fn save(q: &Queue) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let tmp = path.with_extension("json.tmp");
-    if std::fs::write(&tmp, serde_json::to_vec_pretty(&json!({"waiting": waiting, "paces": paces})).unwrap_or_default()).is_ok() {
-        let _ = std::fs::rename(&tmp, &path);
-    }
+    let _ = theta_runtime::files::write_whole(&path, serde_json::to_vec_pretty(&json!({"waiting": waiting, "paces": paces})).unwrap_or_default());
 }
 
 /// Reads the file once per process: its waiting reports go back in the queue.

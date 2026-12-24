@@ -56,6 +56,7 @@ fn every_file_of_the_server_is_inside_its_root() {
     let root = theta_server::files::confine_to(base.join("pie")).unwrap();
     assert!(root.join("work").is_dir() && root.join("tmp").is_dir());
     assert_eq!(
+        // windows: what the server makes of the setting is what is tested
         std::env::temp_dir(),
         root.join("tmp"),
         "temporary files go to the root's tmp"

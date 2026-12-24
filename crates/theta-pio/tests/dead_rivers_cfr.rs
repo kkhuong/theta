@@ -53,8 +53,7 @@ fn solve_and_dump(dead: bool, file: &std::path::Path) -> String {
 
 #[test]
 fn a_merged_tree_writes_and_reads_the_same_cfr() {
-    let d = std::env::temp_dir().join(format!("theta_dead_rivers_cfr_{}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
+    let d = theta_runtime::tempdir::TempDir::new("dead-rivers-cfr");
     let (fa, fb) = (d.join("merged.cfr"), d.join("unmerged.cfr"));
     let ra = solve_and_dump(true, &fa);
     let rb = solve_and_dump(false, &fb);
@@ -81,5 +80,4 @@ fn a_merged_tree_writes_and_reads_the_same_cfr() {
         )
     };
     assert_eq!(load(&fa), load(&fb));
-    let _ = std::fs::remove_dir_all(&d);
 }

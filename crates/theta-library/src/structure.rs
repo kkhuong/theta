@@ -17,7 +17,7 @@
 use crate::jfmt::{fixed, Gson};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use theta_history::jtext;
 
 /// `oM`. In JSON: `"NONE"`, `"KO"`, `"PKO"`.
@@ -853,11 +853,8 @@ pub fn read_library(path: &Path) -> Result<StructureFolder, String> {
 
 /// `writeStructure`: writes a library file through a temporary file next to it.
 pub fn write_library(path: &Path, folder: &StructureFolder) -> Result<(), String> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, save_structures(folder)).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
+    theta_runtime::files::write_whole(path, save_structures(folder))
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Name of the file with HRC's built-in structures, in the data directory.

@@ -500,6 +500,7 @@ fn classes_split_by_tree_and_algorithm() {
         .unwrap();
         let k = s.gpu_class().key();
         assert!(
+            // windows: a device class key, not a path
             k.starts_with("preflop.nash/3/preflop/") && k.ends_with(key),
             "{k}"
         );

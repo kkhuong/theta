@@ -12,21 +12,7 @@ use theta_library::sims::{grid_classes, AnteKind, Format, Source, State};
 
 const AL: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
-/// A folder under the system's temporary folder, removed at the end.
-struct Temp(PathBuf);
-impl Temp {
-    fn new(name: &str) -> Temp {
-        let dir = std::env::temp_dir().join(format!("theta-sims-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Temp(dir)
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use theta_runtime::tempdir::TempDir as Temp;
 
 /// A synthetic share (0..1, 2 % steps) of hand k for a decision seed.
 fn share(k: usize, seed: usize) -> f64 {
@@ -127,8 +113,8 @@ fn write(path: &Path, v: &Value) {
 }
 
 fn setup(t: &Temp) -> (PathBuf, Vec<PathBuf>) {
-    let lib = t.0.join("library");
-    let refs = t.0.join("refs");
+    let lib = t.join("library");
+    let refs = t.join("refs");
     write(
         &refs.join("library/gtow_25.json"),
         &range_library_pack(25.0),
@@ -393,7 +379,7 @@ fn ranges_along_the_line_and_favourites() {
 #[test]
 fn index_entries_are_checked() {
     let t = Temp::new("index");
-    let lib = t.0.join("library");
+    let lib = t.join("library");
     let mut bad = theta_record("x", 25.0, "F-Q", "x.theta");
     assert!(store::upsert(&lib, &bad).is_err(), "a bad line");
     bad = theta_record("x", 25.0, "", "x.theta");

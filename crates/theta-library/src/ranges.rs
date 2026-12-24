@@ -220,5 +220,6 @@ pub fn read_library(path: &Path) -> Result<RangeFolder, String> {
 
 /// Writes a ranges file (`writeRanges`).
 pub fn write_library(path: &Path, folder: &RangeFolder) -> Result<(), String> {
-    std::fs::write(path, save_ranges(folder)).map_err(|e| format!("{}: {e}", path.display()))
+    theta_runtime::files::write_whole(path, save_ranges(folder))
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
