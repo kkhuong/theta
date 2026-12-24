@@ -67,6 +67,10 @@ name = "gpu_profile"
 required-features = ["gpu-cubecl"]
 
 [[example]]
+name = "gpu_accuracy"
+required-features = ["gpu-cubecl"]
+
+[[example]]
 name = "gpu3_cubecl_bench"
 required-features = ["gpu-cubecl"]
 

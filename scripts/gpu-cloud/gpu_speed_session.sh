@@ -9,6 +9,8 @@
 set -uo pipefail
 MINUTES=${THETA_BENCH_MINUTES:-40}
 THETA=$(cd "$(dirname "$0")/../.." && pwd)
+# `launch --quick`: the review's runs.
+JOBS=gpu_speed_jobs.sh; [ "${THETA_BENCH_QUICK:-0}" = 1 ] && JOBS=gpu_speed_review_jobs.sh
 END=$(( $(date +%s) + MINUTES * 60 ))
 export DEBIAN_FRONTEND=noninteractive CARGO_TERM_COLOR=never CARGO_TARGET_DIR=/root/theta-target
 say() { echo "[speed $(date -u +%H:%M:%S)] $*"; }
@@ -52,7 +54,7 @@ if cargo build --release --locked -p theta-postflop --features gpu-cubecl,gpu-cu
   --example gpu3_cubecl_bench > /root/build.log 2>&1; then
   echo "build_seconds: $(( $(date +%s) - t0 ))" >> "$OUT/machine.txt"
   say "jobs"
-  timeout --kill-after=20 $(( END - $(date +%s) )) bash "$THETA/scripts/gpu-cloud/gpu_speed_jobs.sh" "$OUT/raw" || say "jobs ended with status $?"
+  timeout --kill-after=20 $(( END - $(date +%s) )) bash "$THETA/scripts/gpu-cloud/$JOBS" "$OUT/raw" || say "jobs ended with status $?"
 else
   tail -40 /root/build.log
 fi
