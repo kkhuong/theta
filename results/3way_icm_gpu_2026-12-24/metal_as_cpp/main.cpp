@@ -35,14 +35,21 @@ int main(int argc, char **argv) {
         memcpy(&p.snap, &head[8], 4);
         std::vector<float> val(head[5]), reach(head[6]);
         std::vector<uint> nz(head[7] * 3);
-        // One slot (threadgroup 0): guard words after each table catch writes past it.
-        size_t tab_n = (size_t)std::max(p.tabg * 3, p.tabg * 4 + 212 + p.maxn * 4) * DF_W;
+        // Each terminal runs as threadgroup 1: its tables are the second slots, of the sizes the host allocates
+        // (gpu_multiway.rs). The first slots and the words after the second must come back untouched, so a stride that is
+        // not the host's shows.
+        const size_t term_n = (size_t)p.tabg * 3 * DF_W, pair_n = (size_t)(p.tabg * 4 + 212 + p.maxn * 4) * DF_W, ab_n = 159 * DF_W;
+        const float clean = 12345.0f;
+        auto outside = [&](const std::vector<float> &x, size_t slot) {
+            for (size_t g = 0; g < x.size(); g++) if ((g < slot || g >= 2 * slot) && x[g] != clean) return true;
+            return false;
+        };
         double worst = 0;
         for (uint i = 0; i < terms; i++) {
             auto t = arr<uint>(f); // list entry, traverser, three hands live, pair entry (or NONE)
             std::vector<float> rows[3] = {arr<float>(f), arr<float>(f), arr<float>(f)};
             auto cpu = arr<float>(f);
-            std::vector<float> tab(tab_n + 64, 12345.0f), atab(159 * DF_W + 64, 12345.0f);
+            std::vector<float> tab(2 * term_n + 64, clean), ptabs(2 * pair_n + 64, clean), atab(2 * ab_n + 64, clean);
             uint v = list[t[0]];
             for (uint q = 0; q < 3; q++) {
                 std::copy(rows[q].begin(), rows[q].end(), reach.begin() + rr[v * 3 + q]);
@@ -55,21 +62,21 @@ int main(int argc, char **argv) {
                 for (uint k = 0; k < tn; k++) ts.emplace_back([&, k] { tg_barrier = &b; run(k); });
             };
             const Ctx *cx = (const Ctx *)ctxs.data();
-            p.lo = t[0];
+            p.lo = t[0] - 1;
             group([&](uint k) {
                 (t[2] ? term_t<true> : term_t<false>)(p, list.data(), tpay.data(), tctx.data(), rr.data(), nz.data(), reach.data(), val.data(),
                     vs.data(), utab.data(), cx, gstr.data(), hg.data(), seg.data(), sego.data(), cstr.data(), hcombo.data(), cidx.data(),
-                    cc.data(), tab.data(), atab.data(), nzi.data(), rank.data(), rofs.data(), 0, k, tn);
+                    cc.data(), tab.data(), atab.data(), nzi.data(), rank.data(), rofs.data(), 1, k, tn);
             });
             if (t[3] != NONE) {
-                p.lo = t[3];
+                p.lo = t[3] - 1;
                 group([&](uint k) {
                     pairs(p, list.data(), tpay.data(), tctx.data(), rr.data(), nz.data(), reach.data(), val.data(), vs.data(), ptab.data(), cx,
-                          hg.data(), seg.data(), sego.data(), cstr.data(), hcombo.data(), cidx.data(), cc.data(), tab.data(), nzi.data(),
-                          rank.data(), rofs.data(), 0, k, tn);
+                          hg.data(), seg.data(), sego.data(), cstr.data(), hcombo.data(), cidx.data(), cc.data(), ptabs.data(), nzi.data(),
+                          rank.data(), rofs.data(), 1, k, tn);
                 });
             }
-            for (int g = 0; g < 64; g++) if (tab[tab_n + g] != 12345.0f || atab[159 * DF_W + g] != 12345.0f) { puts("a write past the table"); return 1; }
+            if (outside(tab, term_n) || outside(ptabs, pair_n) || outside(atab, ab_n)) { puts("a write past the table"); return 1; }
             double scale = 1e-30, gap = 0;
             for (size_t h = 0; h < cpu.size(); h++) {
                 scale = std::max(scale, (double)std::fabs(cpu[h]));
