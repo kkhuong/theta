@@ -84,3 +84,4 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-24T05:10:20Z	llhex7359fu0lu	NVIDIA GeForce RTX 3080 Ti	community	0.18	7	0.021	manual	61deea219c917b3a80a30d0e16eedcc073154057	averaging default: slow network, ended itself (rate x minutes)
 2026-12-24T05:42:40Z	5qmqnjbxccvwzy	NVIDIA RTX 4000 Ada Generation	secure	0.28	32	0.149	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	averaging default: CUDA tests and long solves, t^4 against t^2
 2026-12-24T20:50:26Z	6uwxto6jdgciee	NVIDIA GeForce RTX 4090	secure	0.89	15	0.223	estimate (rate x minutes)	3299671bf7b24c2c6b4c49108db3f611f0a4c7cf	
+2026-12-24T04:52:12Z	2wzefyelpuoktq	NVIDIA RTX 2000 Ada Generation	secure	0.24	16	0.064	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	
