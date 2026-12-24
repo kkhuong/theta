@@ -1316,6 +1316,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
         if with_model && keeps_last_strategy(&r["run"]["estimate"]) {
             row["villain_model"]["fitted_to"] = json!("last strategy");
         }
+        // Solved on the CPU though a GPU was asked for (compact_avg, no room for the nodelocks): why.
+        if with_model && r["run"]["device_note"].is_string() {
+            row["device_note"] = r["run"]["device_note"].clone();
+        }
         // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of
         // a flop the cap stopped unsettled (with a villain model, its solve again must have settled too).
         if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
@@ -1416,7 +1420,7 @@ fn in_order(rows: &[(usize, Value)]) -> Vec<Value> {
 /// its spare capacity (it grows by doubling), and its buffer (Metal); with CubeCL the kernel's table, its spare capacity
 /// and the table as bytes too. Measured on lavapipe: a model adds 764 MB where this counts 778
 /// (results/report_locked_gpu_2026-12-24).
-const GPU_LOCK_LISTS: u64 = if cfg!(all(feature = "gpu", target_os = "macos")) { 3 } else { 6 };
+pub(crate) const GPU_LOCK_LISTS: u64 = if cfg!(all(feature = "gpu", target_os = "macos")) { 3 } else { 6 };
 
 /// The GPU worker's memory beyond the model's locks, bytes, for a full tree of `full` bytes. Metal shares the game's rows:
 /// 1.5x the tree. CubeCL copies them; where the copies take the host's memory (`copied`: a software or an integrated
@@ -1462,7 +1466,7 @@ fn keeps_last_strategy(estimate: &Value) -> bool {
 fn after_solve(model: Option<&Value>) -> crate::spots::After {
     match model {
         None => crate::spots::After::Any,
-        Some(vm) if partly_trusted(vm) => crate::spots::After::TrustedRead,
+        Some(vm) if partly_trusted(vm) => crate::spots::After::TrustedRead(model_player(vm).unwrap_or(1)),
         Some(vm) => crate::spots::After::Nodelocks(model_player(vm).unwrap_or(1)),
     }
 }
@@ -1490,7 +1494,7 @@ fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
 fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
     let storage = spot["storage"].as_str().unwrap_or("auto");
     if storage == "16bit" {
-        return Some("villain_model: storage 16bit cannot be nodelocked; leave storage out (f32, or compact where that does not fit) or raise memory_mb".into());
+        return Some("villain_model: storage 16bit cannot be nodelocked; leave storage out (f32, else compact_avg, else compact, whichever fits) or raise memory_mb".into());
     }
     let sums = !(storage.starts_with("compact") || spot["low_memory"] == true);
     (partly_trusted(vm) && !sums).then(|| "villain_model: trust below 1 needs the average strategies: storage f32 without low_memory".into())

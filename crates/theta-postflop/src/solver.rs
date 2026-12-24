@@ -15,7 +15,7 @@ use rayon::prelude::*;
 #[path = "fast.rs"]
 mod fast;
 #[path = "rnr.rs"]
-mod rnr;
+pub(crate) mod rnr;
 pub use rnr::TrustReadout;
 #[path = "why.rs"]
 pub mod why;

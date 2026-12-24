@@ -222,6 +222,21 @@ fn gpu_why_not(fast: bool, bunching: Option<&Value>, full_tree_bytes: u64, limit
     }
 }
 
+/// Why a solve a player model is nodelocked onto afterwards (`storage::After`) cannot run on the GPU for the nodelocks'
+/// memory: a run of `run` bytes on the tree `count`. None: it can, or nothing asks for the GPU.
+pub(super) fn gpu_locks_why(run: f64, count: &theta_postflop::tree::TreeCount, hands: [usize; 2], requested: &str, limit_mb: f64) -> Option<String> {
+    let player = super::storage::after().player().filter(|_| requested != "cpu" && gpu_unready_reason().is_none())?;
+    gpu_locks_refusal(run, &theta_postflop::estimate::model_lock_bytes(count, hands, player), limit_mb)
+}
+
+/// Why a GPU run of `run` bytes does not fit once a player model's nodelocks (`locks`) are on it: its reason; None where
+/// it fits, or does not fit without them either (the device choice says that).
+pub(super) fn gpu_locks_refusal(run: f64, locks: &theta_postflop::estimate::ModelLockBytes, limit_mb: f64) -> Option<String> {
+    let need = (run + (locks.game + crate::postflop::GPU_LOCK_LISTS * locks.gpu_list) as f64) / 1e6;
+    (run / 1e6 <= limit_mb && need > limit_mb)
+        .then(|| format!("the GPU needs the tree, its working rows and the model's nodelocks, about {need:.0} MB, over the memory limit {limit_mb:.0} MB"))
+}
+
 /// Why this theta has no GPU path on this machine (None: [`gpu_ready`]): the GPU found in the hardware and what it lacks
 /// ([`gpu_unused_reason`]), else built without a GPU feature, or built with one but no device found (a Linux container
 /// without the NVIDIA Vulkan driver: results/gpu_cloud_2026-12-19_nvidia_l4_phase0).

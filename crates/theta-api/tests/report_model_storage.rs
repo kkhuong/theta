@@ -1,5 +1,5 @@
 //! postflop_report against a player model (`villain_model`) where the flops do not fit in f32: the automatic storage is
-//! one that takes the model's nodelocks (compact, not 16-bit), and a storage that cannot hold the report is refused
+//! one that takes the model's nodelocks and keeps the average it is fitted to (compact_avg, else compact with a note; not 16-bit), and a storage that cannot hold the report is refused
 //! before anything is solved. CPU only. No ante (the pot is dead money).
 
 use serde_json::{json, Value};
@@ -60,51 +60,84 @@ fn run(a: &Value) -> (Result<Value, String>, usize) {
     )
 }
 
-/// Where only 16 bits or less fit, the report is solved in compact: to its accuracy against the model, whose frequency holds,
-/// and OOP gains on the equilibrium. (Not the f32 report's EVs: the model is fitted to the solved strategy, and compact
-/// keeps the last one instead of the average, so the model bets other hands.)
+/// What the first flop needs in `storage` against the model of `a`, MB.
+fn needs(a: &Value, storage: &str) -> f64 {
+    let mut a = a.clone();
+    (a["spot"]["storage"], a["estimate_only"]) = (json!(storage), json!(true));
+    f(&theta_api::call("postflop_report", &a).unwrap().json["estimate"]["memory_bytes"]) / 1e6
+}
+
+/// Where f32 does not fit, the report is solved in compact_avg: the model is fitted to the average strategy there as in f32,
+/// so it is the same model. OOP's EV against it is f32's to the solves' accuracy (compact, fitted to the last strategy: 4.9 %
+/// of the pot off on this spot), and no note says otherwise. The review's first case (results/report_locked_gpu_2026-12-24).
 #[test]
-fn a_report_against_a_model_that_does_not_fit_in_f32_is_solved_in_compact() {
-    let a = args(json!({"memory_mb": tight()}));
+fn a_report_against_a_model_that_does_not_fit_in_f32_keeps_the_average() {
+    let extra = |mb: Option<f64>| {
+        let mut x = json!({"oop_range": "AA,QQ,AKs,KQs,QJs,JTs", "ip_range": "KK,TT,AKs,KJs,QJs,T9s", "cap": 2, "accuracy": 0.3});
+        if let Some(mb) = mb {
+            x["memory_mb"] = json!(mb);
+        }
+        args(x)
+    };
+    let (full, avg) = (needs(&extra(None), "f32"), needs(&extra(None), "compact_avg"));
+    assert!(avg < full, "{avg} and {full}");
+    let r = run(&extra(Some((full + avg) / 2.0))).0.unwrap();
+    let x = &r["flops"][0];
+    assert_eq!(x["storage"], "compact_avg", "{r}");
+    assert_eq!(r["flops_by_storage"], json!({"compact_avg": 1}));
+    assert!(r["storage_note"].is_null() && x["villain_model"]["fitted_to"].is_null(), "{r}");
+    let y = run(&extra(None)).0.unwrap()["flops"][0].clone();
+    assert_eq!(y["storage"], "f32");
+    let (ev, want) = (f(&x["oop"]["ev"]), f(&y["oop"]["ev"]));
+    let errors: f64 = [x, &y].iter().map(|r| f(&r["exploitability_pct"]) + f(&r["villain_model"]["solved_again"]["exploitability_pct"])).sum();
+    // In % of the pot (100 chips): the four solves' own accuracy, 1.2 at most.
+    assert!((ev - want).abs() < errors, "{ev} in compact_avg, {want} in f32 ({errors})");
+}
+
+/// compact_avg runs on the CPU: a report asked onto the GPU says so in the row, and a plain one keeps 16-bit.
+#[test]
+fn the_storage_of_a_report_that_does_not_fit_in_f32() {
+    let a = args(json!({}));
+    let limit = json!((needs(&a, "f32") + needs(&a, "compact_avg")) / 2.0);
+    let mut a = args(json!({"memory_mb": limit, "accuracy": 0, "max_iterations": 10}));
     let mut plain = a.clone();
     plain.as_object_mut().unwrap().remove("villain_model");
-    for (a, storage) in [(&a, "compact"), (&plain, "16bit")] {
-        let mut a = a.clone();
-        a["estimate_only"] = json!(true);
-        let e = theta_api::call("postflop_report", &a).unwrap().json;
-        assert_eq!(e["estimate"]["storage"], storage, "{e}");
-    }
+    plain["estimate_only"] = json!(true);
+    // The plain tree without room for locks may fit in f32: a limit under that.
+    plain["spot"]["memory_mb"] = json!(tight());
+    assert_eq!(theta_api::call("postflop_report", &plain).unwrap().json["estimate"]["storage"], "16bit");
+    a["device"] = json!("gpu");
+    let row = run(&a).0.unwrap()["flops"][0].clone();
+    assert_eq!((&row["storage"], &row["device"]), (&json!("compact_avg"), &json!("cpu")), "{row}");
+    assert!(row["device_note"].as_str().unwrap().contains("compact_avg runs on the CPU only"), "{row}");
+}
+
+/// Where compact_avg does not fit either, the report is solved in compact: to its accuracy against the model, whose
+/// frequency holds, and OOP gains on the equilibrium. (Not the f32 report's EVs: the model is fitted to the solved
+/// strategy, and compact keeps the last one instead of the average, so the model bets other hands; the answer says so.)
+#[test]
+fn a_report_that_fits_only_in_compact_says_so() {
+    let bare = args(json!({}));
+    let a = args(json!({"memory_mb": (needs(&bare, "compact_avg") + needs(&bare, "compact")) / 2.0}));
+    let mut plain = bare.clone();
+    plain.as_object_mut().unwrap().remove("villain_model");
     let (against, equilibrium) = std::thread::scope(|s| {
         let p = s.spawn(|| run(&plain).0.unwrap());
         (run(&a).0.unwrap(), p.join().unwrap())
     });
     let (x, y) = (&against["flops"][0], &equilibrium["flops"][0]);
     // The answer names the storage, and what compact does to a model; a plain report has no such note.
-    for (r, storage) in [(&against, "compact"), (&equilibrium, "16bit")] {
+    for (r, storage) in [(&against, "compact"), (&equilibrium, "f32")] {
         assert_eq!(r["flops"][0]["storage"], storage, "{r}");
         assert_eq!(r["flops_by_storage"], json!({storage: 1}));
-        assert_eq!(
-            r["storage_note"].is_string(),
-            storage == "compact",
-            "{}",
-            r["storage_note"]
-        );
+        assert_eq!(r["storage_note"].is_string(), storage == "compact", "{}", r["storage_note"]);
     }
     assert_eq!(x["villain_model"]["fitted_to"], "last strategy");
     let again = &x["villain_model"]["solved_again"];
     assert_eq!(again["exact_best_response"], false, "{again}");
-    assert!(
-        f(&again["exploitability_pct"]) <= 1.0 && f(&x["exploitability_pct"]) <= 1.0,
-        "{x}"
-    );
+    assert!(f(&again["exploitability_pct"]) <= 1.0 && f(&x["exploitability_pct"]) <= 1.0, "{x}");
     assert!(f(&x["oop"]["ev"]) > f(&y["oop"]["ev"]) + 1.0, "{x} and {y}");
-    let bets: f64 = x["ip"]["actions_after_check"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|a| a["key"] != "check")
-        .map(|a| f(&a["frequency"]))
-        .sum();
+    let bets: f64 = x["ip"]["actions_after_check"].as_array().unwrap().iter().filter(|a| a["key"] != "check").map(|a| f(&a["frequency"])).sum();
     assert!((bets - 0.6).abs() < 2e-3, "the model bets {bets}");
 }
 

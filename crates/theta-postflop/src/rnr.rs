@@ -22,6 +22,10 @@ pub(super) enum Alt {
     Leaf,
 }
 
+/// One [`Alt`] node: itself in its parent's list and its heap blocks (the rows and the children), 32 bytes of slack each
+/// (`estimate::trusted_read_bytes`).
+pub(crate) const NODE_BYTES: u64 = (std::mem::size_of::<Alt>() + 3 * 32) as u64;
+
 impl Alt {
     /// A copy of the villain's arenas of `node` (the free villain starts where the read is).
     fn of(node: &Node, villain: usize) -> Alt {

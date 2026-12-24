@@ -81,7 +81,10 @@ impl Game {
         }
         let hands = self.t.hands[player].clone();
         let weights = self.t.weights[player].clone();
-        let w = Walk { player, hands: &hands, skip, f, parallel };
+        // Rows rounded to 8 bits give suit twins different noise: the model is fitted to their mean, so the locks treat
+        // twins alike and the tree stays reduced (`expand_if_asymmetric` below). f32 rows are alike by themselves.
+        let twins = (self.reduced && self.is_compact()).then(|| Twins::new(&self.t, player));
+        let w = Walk { player, hands: &hands, skip, f, parallel, twins };
         let mut out = ModelLocks { locked: Vec::new(), notes: Vec::new() };
         w.walk(&mut self.root, &weights, "r:0".to_string(), &mut Vec::new(), &mut out)?;
         if !out.locked.is_empty() {
@@ -135,6 +138,58 @@ struct Walk<'a, 'f, T> {
     f: &'a ModelFn<'f, T>,
     /// Deals' subtrees on rayon's threads (false: one thread, the reference the tests compare with).
     parallel: bool,
+    /// Suit twins get the mean of their rows (a reduced tree in a storage that rounds).
+    twins: Option<Twins<'a>>,
+}
+
+/// The suit twins of one player's hands: the orbits (two hands or more) under each set of live swaps, found once.
+struct Twins<'a> {
+    t: &'a super::Tables,
+    player: usize,
+    orbits: [std::sync::OnceLock<Vec<Vec<u32>>>; 64],
+}
+
+impl<'a> Twins<'a> {
+    fn new(t: &'a super::Tables, player: usize) -> Twins<'a> {
+        Twins { t, player, orbits: std::array::from_fn(|_| std::sync::OnceLock::new()) }
+    }
+
+    /// Gives the twins at a decision on `board` the mean of their rows (`rows`: actions x hands).
+    fn tie(&self, board: &[u8], rows: &mut [f32]) {
+        let live = crate::tree::live_pairs(&board[self.t.root_cards..], &self.t.sym);
+        let n = self.t.hands[self.player].len();
+        let set = (0..6).filter(|&k| live[k]).map(|k| 1usize << k).sum::<usize>();
+        let orbits = self.orbits[set].get_or_init(|| {
+            let mut seen = vec![false; n];
+            let mut out = Vec::new();
+            for h in 0..n {
+                if std::mem::replace(&mut seen[h], true) {
+                    continue;
+                }
+                let mut orbit = vec![h as u32];
+                let mut at = 0;
+                while at < orbit.len() {
+                    for k in (0..6).filter(|&k| live[k]) {
+                        let q = self.t.suit_perm[self.player][k].as_ref().expect("a swap of the problem")[orbit[at] as usize];
+                        if !std::mem::replace(&mut seen[q as usize], true) {
+                            orbit.push(q);
+                        }
+                    }
+                    at += 1;
+                }
+                if orbit.len() > 1 {
+                    out.push(orbit);
+                }
+            }
+            out
+        });
+        for row in rows.chunks_exact_mut(n) {
+            for o in orbits {
+                let mean = (o.iter().map(|&h| row[h as usize] as f64).sum::<f64>() / o.len() as f64) as f32;
+                o.iter().for_each(|&h| row[h as usize] = mean);
+            }
+        }
+    }
 }
 
 impl<T: Send> Walk<'_, '_, T> {
@@ -154,6 +209,9 @@ impl<T: Send> Walk<'_, '_, T> {
                         fast::average_of(a, nh, &mut avg);
                     } else {
                         avg.iter_mut().for_each(|x| *x = 1.0 / n_act as f32);
+                    }
+                    if let Some(t) = &self.twins {
+                        t.tie(&a.board, &mut avg);
                     }
                 }
                 if a.player == player && n_act >= 2 && !(self.skip)(&path) {
@@ -339,6 +397,35 @@ mod tests {
             .locked;
         assert!(!locked.is_empty());
         assert!(g.fully_locked(1) && !g.fully_locked(0));
+    }
+
+    /// A model on a compact solve (with and without strategy sums) of a suit-isomorphic tree keeps the reduced tree. The
+    /// 8-bit rows' rounding gives suit twins different noise, so the rows fitted to them did not treat twins alike and the
+    /// tree was built again in full, both trees at once: memory no plan counted, and every later iteration on 2-3x the tree.
+    /// The model's numbers hold, and the answer is the game's: its exploitability is the full tree's.
+    #[test]
+    fn a_model_on_a_compact_solve_keeps_the_reduced_tree() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        for (board, sums) in [("Ks9s5d2s", true), ("Ks9s5d2s", false), ("Qh8h3h", true)] {
+            let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, || game(board, true));
+            if sums {
+                g.enable_compact_sums().unwrap();
+            }
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: !sums });
+            for _ in 0..12 {
+                g.iterate();
+            }
+            assert!(g.is_isomorphic(), "{board}: nothing to test");
+            g.lock_player_with(1, &|_| false, &|_, avg, _| (Some(avg.to_vec()), ())).unwrap();
+            assert!(g.is_isomorphic(), "{board}, sums {sums}: expanded");
+            assert!(g.attachments_symmetric() && g.fully_locked(1));
+            g.install_best_response(0).unwrap();
+            let reduced = (g.exploitability_fast().0, g.ev_fast());
+            g.expand_isomorphic();
+            let full = (g.exploitability_fast().0, g.ev_fast());
+            let pot = g.cfg.pot;
+            assert!((reduced.0 - full.0).abs() < 1e-3 * pot && (reduced.1[0] - full.1[0]).abs() < 1e-3 * pot, "{board}: {reduced:?} and {full:?}");
+        }
     }
 
     /// One lock: (path, strategy bits, mask, strategy sums' bits).
