@@ -208,7 +208,7 @@ after lock edits made with `max_iterations: 0`); `postflop_lock` takes `fit` (`e
 `freeze_line`. Hand histories: `my_hands` (every hero decision graded against theta's solves, mistakes in bb, leaks,
 stats, trend; a job). Reports: `postflop_report` (`flops`: `subset47`, `flops1755`, ...; `by_class`) and
 `postflop_best_size`; tree sizes: `postflop_auto_sizing` (the best 1-2 bet and raise sizes per street and player from a rich
-menu, with the EV lost; a job). docs/USAGE.md §9 "Exploit tools", §13.
+menu, with the EV lost, and EV / EQ / EQR and the split of actions per menu; a job). docs/USAGE.md §9 "Exploit tools", §13.
 
 **Study patterns (theta's core use for agents).** `postflop_patterns` sweeps one spot family over a flop set and
 answers "how does the play change with the board": `level: "flop"` gives texture classes (`A-high rainbow`, `low

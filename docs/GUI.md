@@ -248,6 +248,11 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   "Sims screen" button comes back; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work on the Sims
   screen too. The form names the players by position (Out of position / In position: BB, SB,
   BTN ...; from a preflop line, its seats).
+- **Auto sizes** (`js/autosizing.js`, model `js/autosizingmodel.js` tested in node by
+  `crates/theta-server/tests/auto_sizing_model.rs`; 2026-12-23; `#/autosizing`, from the Postflop page's Auto sizes
+  button): settings bar, size menu and max sizes on the left; the stat strip, Chosen sizes, First decisions (full menu
+  against chosen sizes) and EV, EQ, EQR on the right. The colours are per decision, so a size's shade differs between
+  the full menu's bar and the chosen one's. Contents: USAGE.md, `postflop_auto_sizing`.
 - **Sims reports** (`js/simsreport.js`, model `js/simsreportmodel.js` tested in node by
   `crates/theta-server/tests/sims_report_model.rs`; 2026-12-19; the design's StudyReport, TurnReport and RiverReport
   boards): the FLOP card's Report (or a flop decision's Report tool) opens the flop report under the strip, the TURN
