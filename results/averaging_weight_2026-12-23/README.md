@@ -6,6 +6,8 @@ no code copied.
 
 **Status: measured on 31 flops at two depths, 12 turns and 8 rivers down to 0.1 %; t^4 never needed more iterations than t^2. Not a default in the version measured here.** There, `dcfr-g3` and `dcfr-g4` are options of the CPU kernel only.
 
+**Later check (2026-12-24):** on 2,000 random rivers with polarised ranges (one player holds some of the strongest and weakest hands, the other only hands in between) t^4 still saved 17 % at the median (to 0.1 %), but needed more iterations than t^2 in 102 of them, up to 1.8 times as many (163 at 0.3 %, 575 at 0.01 %). So "never more" holds for the ranges below, not in general. Raw counts: `../averaging_weight_fast_2026-12-24/raw/polar.tsv` (columns `it_0.3`, `it_0.1` and `it_0.01`: iterations to that target; `dcfr` is t^2, `dcfr-g4` is t^4).
+
 Iterations to the target (checked every 5; counts are deterministic, so machine load does not change them):
 
 | Spot (`kernel_bench`) | 0.5 %: t^2 | t^3 | t^4 | 0.3 %: t^2 | t^3 | t^4 | t^4 saves at 0.3 % |
