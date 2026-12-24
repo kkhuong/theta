@@ -25,6 +25,8 @@ use theta_postflop::tree::{build_compact, build_without_sums, Node, StreetSizes,
 use theta_postflop::Game;
 
 type H = std::collections::hash_map::DefaultHasher;
+/// A case's name and the hash of its solve.
+type Solve = fn(usize) -> (String, u64);
 
 /// Flop texture, then a board whose first 3 / 4 / 5 cards are the flop / turn / river.
 const BOARDS: [(&str, &str); 8] = [
@@ -100,7 +102,7 @@ fn two(case: usize) -> (String, u64) {
     let model = [
         "chips", "rake", "icm", "lock", "pure", "bunching", "rake+icm",
     ][(b + 2 * d + 3 * s + 4 * street) % 7];
-    let iso = (b + d + s + street) % 2 == 0;
+    let iso = (b + d + s + street).is_multiple_of(2);
     let bets = match (cards, d) {
         (3, _) => vec![75.0],
         (_, 0) => vec![33.0],
@@ -288,7 +290,7 @@ fn three(case: usize) -> (String, u64) {
         sit_out: vec![false; 3],
         iso_swaps: [false; 6],
     };
-    let iso = (b + d + packed as usize) % 2 == 0;
+    let iso = (b + d + packed as usize).is_multiple_of(2);
     if iso {
         cfg.iso_swaps = range_swaps(&cfg, &ranges);
     }
@@ -337,7 +339,7 @@ fn main() {
         panic!("phase_grid 2way|3way PART PARTS")
     };
     let (part, parts): (usize, usize) = (part.parse().unwrap(), parts.parse().unwrap());
-    let (cases, solve): (usize, fn(usize) -> (String, u64)) = match kind.as_str() {
+    let (cases, solve): (usize, Solve) = match kind.as_str() {
         "2way" => (5 * 8 * 4 * 4, two),
         "3way" => (4 * 8 * 5 * 2, three),
         k => panic!("kind {k}"),
