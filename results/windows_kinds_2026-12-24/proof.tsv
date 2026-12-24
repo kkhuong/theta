@@ -1,0 +1,70 @@
+result	run	test	finding
+found	50415349495	a_build_that_fails_leaves_the_old_program_and_can_be_tried_again	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	a_copy_that_updates_by_hand_is_told_how	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	a_repository_without_a_remote_has_nowhere_to_pull_from	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	a_version_file_that_does_not_exist_is_no_update_and_no_error	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	cli_golden	crates/theta-cli/src/main.rs:clap-name
+found	50415349495	file_formats	crates/theta-api/src/archive.rs:zip-system
+found	50415349495	ignores_a_version_file_that_wasnt_made_with_its_key	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	keeps_every_other_file_of_the_shared_repository_byte_for_byte	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	native::mapped::tests::mapped_and_heap_reads_agree	crates/theta-preflop/src/native/mapped.rs:mapped-write
+found	50415349495	never_merges_a_copy_with_commits_of_its_own	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	nothing_is_published_when_the_push_fails	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	pulls_the_update_and_rebuilds_and_leaves_untracked_files_alone	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	puts_the_sealed_line_in_the_public_file_as_the_repositorys_only_commit_every_time	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	says_nothing_when_the_copy_has_the_version_online	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	says_so_when_the_version_online_isnt_on_github_yet	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	sees_a_newer_version_online_with_the_releases_title	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	session::tests::clocks_board_and_checksum	crates/theta-pio/src/session.rs:system-text
+found	50415349495	ship_commits_pushes_and_then_publishes_a_version_higher_than_the_last	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	ship_refuses_what_is_not_a_release	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	tells_a_copy_not_installed_with_git_clone	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	the_hook_raises_the_version_on_main_only_and_ship_makes_up_for_it	crates/theta-update/tests/common/mod.rs:canonicalize
+found	50415349495	the_update_endpoints	crates/theta-server/tests/update.rs:canonicalize
+found	50415349495	wont_update_a_copy_with_changes_of_its_own_but_untracked_files_dont_count	crates/theta-update/tests/common/mod.rs:canonicalize
+not found	50427573158	cli_golden	
+not found	50427573158	the_update_endpoints	
+not found	50430690208	cli_golden	
+not found	50441066688	cli_golden	
+found	50441066688	nash::live::mc::tests::working_file_and_limits	crates/theta-api/src/nash/live/mc_tests.rs:file-time
+WARP	50546593552	gpu_wgpu::tests::wgpu_low_memory_matches_the_cpu_kernel	
+WARP	50546593552	gpu_wgpu::tests::wgpu_matches_the_cpu_kernel_under_icm	
+WARP	50550582437	gpu_wgpu::tests::wgpu_is_bit_identical_across_cuts_and_runs	
+found	50571281345	nash::live::mc::tests::working_file_and_limits	crates/theta-api/src/nash/live/mc_tests.rs:file-time
+found	50649386934	nash::live::mc::tests::working_file_and_limits	crates/theta-api/src/nash/live/mc_tests.rs:file-time
+WARP	50678980457	gpu_cubecl::tests::gpu_cubecl_wgsl_cache_keeps_the_bits	
+found	50678980457	nash::live::mc::tests::working_file_and_limits	crates/theta-api/src/nash/live/mc_tests.rs:file-time
+WARP	50692112487	gpu_cubecl::tests::gpu_cubecl_wgsl_cache_keeps_the_bits	
+WARP	50693732047	gpu_cubecl::tests::gpu_cubecl_wgsl_cache_keeps_the_bits	
+found	50709006922	api_golden	crates/theta-library/src/sims/pack.rs:relative-path-text
+found	50715036086	api_golden	crates/theta-library/src/sims/pack.rs:relative-path-text
+found	51050913993	compaction_keeps_state_and_other_handles_follow	crates/theta-ledger/src/ledger.rs:append-truncate
+found	51050913993	torn_last_line_is_ignored_then_cut	crates/theta-ledger/src/ledger.rs:append-truncate
+not a Windows failure	51057678374	http::tests::every_web_file_is_embedded	
+not a Windows failure	51057678374	serves_the_app_and_every_module_it_imports	
+not a Windows failure	51065819769	http::tests::every_web_file_is_embedded	
+not a Windows failure	51065819769	serves_the_app_and_every_module_it_imports	
+WARP	51074117589	gpu_check::tests::river_f32_and_16bit_against_the_cpu	
+WARP	51074117589	gpu_cubecl::tests::solves::gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve	
+found	51161609282	after_a_cancelled_or_killed_run	crates/theta-api/tests/repeat_runs.rs:relative-path-text
+found	51161609282	cache::tests::a_failed_copy_leaves_no_file	crates/theta-runtime/src/cache.rs:read-handle
+found	51161609282	cold_again_warm_and_in_a_new_process	crates/theta-api/tests/repeat_runs.rs:relative-path-text
+found	51161609282	compaction_keeps_state_and_other_handles_follow	crates/theta-ledger/src/ledger.rs:append-truncate
+found	51161609282	damaged_cache_files	crates/theta-api/tests/repeat_runs.rs:relative-path-text
+found	51161609282	torn_last_line_is_ignored_then_cut	crates/theta-ledger/src/ledger.rs:append-truncate
+found	51161609282	workers::tests::a_fast_gpu_takes_the_tail	crates/theta-runtime/src/workers.rs:clock-bar
+found	51175090791	after_a_cancelled_or_killed_run	crates/theta-api/tests/repeat_runs.rs:relative-path-text
+found	51175090791	cache::tests::a_failed_copy_leaves_no_file	crates/theta-runtime/src/cache.rs:read-handle
+found	51175090791	cold_again_warm_and_in_a_new_process	crates/theta-api/tests/repeat_runs.rs:relative-path-text
+found	51175090791	compaction_keeps_state_and_other_handles_follow	crates/theta-ledger/src/ledger.rs:append-truncate
+found	51175090791	damaged_cache_files	crates/theta-api/tests/repeat_runs.rs:relative-path-text
+found	51175090791	side_by_side	crates/theta-api/tests/repeat_runs.rs:relative-path-text
+found	51175090791	torn_last_line_is_ignored_then_cut	crates/theta-ledger/src/ledger.rs:append-truncate
+WARP	51176964601	gpu_check::tests::river_f32_and_16bit_against_the_cpu	
+WARP	51176964601	gpu_cubecl::tests::solves::gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve	
+WARP	51186677308	gpu_kernel::cubecl_tests::routes_to_the_cubecl_kernel	
+found	51208654394	workers::tests::a_fast_gpu_takes_the_tail	crates/theta-runtime/src/workers.rs:clock-bar
+no rule	51268431356	a_hand_read_back_deals_new_hands	
+WARP	51282679821	gpu_cubecl::tests::readback::gpu_cubecl_wgsl_readbacks_agree	
+WARP	51282679821	gpu_cubecl::tests::readback::gpu_cubecl_wgsl_unchecked_is_the_checked_bits	
+WARP	51415997342	gpu_cubecl::tests::solves::gpu_cubecl_wgsl_chunked_copies_keep_every_bit	

@@ -2,3 +2,4 @@
 golden_river # solver arithmetic: MinGW's maths library rounds differently from MSVC's (theta-pio's golden numbers)
 golden_turn # the same
 files::tests::replaces_a_file_that_is_being_read # Wine 9 has no rename over an open file, Windows 10 (1809) and later do
+os::tests::a_child_s_peak_memory # Wine does not report a child's peak memory

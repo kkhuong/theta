@@ -39,3 +39,64 @@ All 725 Rust files, the scripts Windows runs, and the workflows, by kind. "User"
 Looked at and left, each with its reason in the source (`scripts/check-windows.sh --allowed`): bars of 10 s and more that only end a test that hangs;
 sleeps after which nothing may have happened; `canonicalize` where two paths are only compared; error texts for a missing file, which Windows' C library
 writes the same way.
+
+## The guard: `scripts/check-windows.sh`
+
+Group 10 of `check-arch.sh --strict`, so `pre-ci.sh`, `test-affected.sh`, `integrate.sh` and CI run it. 19 rules (`--rules`), 1.8 s over the whole tree, a
+self-test with a wrong and a right example of each rule (`--self-test`, run by the same group). A line that is right as it is says why in a comment,
+`windows: REASON` (at least three words); there are 42.
+
+Proof on the old failures: run on the public commit of each failed run (`proof.tsv` has every row).
+
+| Failures | Guard |
+|---|---|
+| 46 of the 51 real ones outside WARP | found, and in every kind the finding is on the line that failed or caused it |
+| `cli_golden` 3 times | not found: the test's own path mask changed a help text |
+| `the_update_endpoints` once | not found: a connection reset |
+| `a_hand_read_back_deals_new_hands` | no rule: chance |
+| WARP 14, missing web file 4 | not its business |
+
+The rules were written after reading these failures, so 46 of 51 says that the known kinds are covered, not how many of the next new kind it finds.
+On the day's tree it first found 62 lines, part of the sweep above; about two thirds needed a reason and not a change.
+
+## Windows without CI: `scripts/wine-tests.sh`
+
+It works. The Windows (GNU) test programs build on Linux in about 4 minutes on 4 cores and run under Ubuntu's Wine 9, with the real Git for Windows and
+sqlite3. The script runs the nextest profile `windows-first`; `--all` the whole suite.
+
+- **Does it show the old failures?** 22 of them, run on two old trees (79edfa6f, 3a8ea2b9): 21 fail with the messages of CI (`fatal: cannot mkdir \\?\C:\...`,
+  error 1224, error 5, "No such process", "47 CLI golden case(s) differ"). The ledger's (2 tests) do not. The test runs took 9.5 s and 6.2 s.
+- **Does it fail where Windows does not?** Of the first 1,104 tests of the whole suite (stopped there: the rest is mostly solver arithmetic), 2 of
+  theta-pio's goldens (MinGW's maths library), plus one that needed sqlite3, now supplied. `scripts/wine-tests.known` lists those and two more.
+- **What it cannot show**, measured with a probe of the system calls:
+
+| | Windows | Wine 9 |
+|---|---|---|
+| open `\\?\C:\dir/a` | error 123 | the same |
+| `sync_all` on a handle opened for reading | error 5 | the same |
+| write a file that is mapped | error 1224 | the same |
+| rename over, or delete, a file held without sharing | errors 5, 32 | the same |
+| open a file in a missing folder | error 3 | the same |
+| `set_len` on an append handle | error 5 | **works** (the guard has a rule) |
+| read a file another handle has locked | error 33 | **works** |
+| write `10:30.txt` | a hidden stream of `10` | **a file of that name** |
+| rename over a file open with sharing | works | **error 5** |
+
+  Nor short names (`RUNNER~1`), Git Bash, line-end settings, WARP and a runner's speed. The Windows column is from the CI logs where they show it (123, 5, 1224,
+  3) and else from Microsoft's documentation.
+- MSVC builds (cargo-xwin) were not tried: they need Microsoft's SDK and its licence accepted, and the GNU build already shows what Wine can show.
+
+## CI: Windows trouble earlier
+
+Measured from the last 45 finished `main` and `ci/full-*` runs (GitHub API, 2026-12-24). In the 9 of them with a failed Windows test job, the failure was
+known 17 to 44 minutes into the run, median 35.
+
+| Windows job | Median | Longest | Of it: build / tests |
+|---|---|---|---|
+| test 1/3 | 32.0 min | 44.3 | build 2.7, the test programs 4 to 7, tests 8 to 32 |
+| test 2/3 | 18.8 | 29.7 | |
+| test 3/3 | 21.6 | 39.4 | |
+| x86-64-v3 | 38.6 | 54.2 | builds and same bits 11.6, tests 25.4 |
+
+Nearly every test that ever failed only on Windows takes under 5 seconds there; the exceptions are `api_golden` and `repeat_runs` (1.5 to 7 minutes).
+They wait behind the long solves of their shard.
