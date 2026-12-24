@@ -78,7 +78,7 @@ export const positionOf = (seat, n, deadSb = false) => POSITIONS.find((p) => (n 
 /**
  * The equity model for the form: ICM or FGS without bounties. ICM comes with its payouts and the stacks: `others` is
  * every other stack at the table, `behind` the two players' own (out of position first), in chips. FGS comes with the
- * seating: `table` = { stacks, seats: [oop, ip], small_blind, ante, ante_type, moving_button, deadSb } in chips, stacks in
+ * seating: `table` = { stacks, seats: [oop, ip], small_blind, ante, ante_type, moving_button, deadSb, straddle } in chips, stacks in
  * preflop order. `note` says what the form cannot hold.
  */
 function modelFields(equity, others, behind, bigBlind, table = null) {
@@ -89,6 +89,7 @@ function modelFields(equity, others, behind, bigBlind, table = null) {
   const payouts = equity.payouts.join(', ');
   if (!fgs) return { model: 'icm', payouts, others: list((others || []).filter((x) => x > 0)), behind: behind ? list(behind) : null };
   if (!table) return { note: 'chip EV: this FGS spot does not say who sits where' };
+  if (table.straddle && table.straddle !== 'off') return { note: 'chip EV: this form has no straddle for the next hands of FGS' };
   const n = table.stacks.length;
   const [oopPos, ipPos] = table.seats.map((i) => positionOf(i, n, table.deadSb));
   if (!oopPos || !ipPos) return { note: 'chip EV: this form has no name for a seat of this FGS spot' };
@@ -128,7 +129,7 @@ function tableOf(s) {
 export function flopSpotFields({ args, pot, behind, others = [], table = null, seats = null, oop, ip, oopSeat, ipSeat }) {
   const bb = args.big_blind;
   const { note = null, ...model } = modelFields(args.equity, others, behind, bb, table && seats
-    ? { stacks: table, seats, deadSb: !!args.skip_sb, small_blind: args.small_blind, ante: args.ante, ante_type: args.ante_type, moving_button: args.moving_button } : null);
+    ? { stacks: table, seats, deadSb: !!args.skip_sb, small_blind: args.small_blind, ante: args.ante, ante_type: args.ante_type, moving_button: args.moving_button, straddle: args.straddle } : null);
   const seat = (p) => (POSITIONS.includes(p) ? p : null);
   // The limits after the flop: the solve's own postflop tree's, else the preflop tree's.
   const limits = Object.fromEntries(['max_bet', 'max_raises_per_street', 'bet_increment', 'min_bet'].map((k) => [k, args.postflop?.[`postflop_${k}`] ?? args.tree?.[k]]));

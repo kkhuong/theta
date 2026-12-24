@@ -51,6 +51,12 @@ const icm = flopSpotFields({ ...line, args: { ...args, equity: { model: 'icm', p
 eq('ICM', limitArgs(spotForm({}, icm)), { equity: { model: 'icm', payouts: [50, 30, 20] }, table: { stacks: [7, 13], other_stacks: [9, 4.5] } });
 eq('chip EV', limitArgs(spotForm({}, {})), {});
 const pko = flopSpotFields({ ...line, args: { ...args, equity: { ...equity, bounty: { type: 'knockout', amount: 5 } } } });
+for (const [straddle, model] of [['off', 'fgs'], ['single', undefined], ['button', undefined]]) {
+  const s = flopSpotFields({ ...line, args: { ...args, straddle } });
+  eq(`straddle ${straddle}`, [s.fields.model, !!s.note?.includes('straddle')], [model, model === undefined]);
+}
+const dead = spotForm({}, solveSpotFields({ ...chips, table: { ...chips.table, table_stacks: [900, 1300, 700], seats: [2, 1] } }).fields);
+eq('opened after a dead small blind', [dead.oopPos, dead.ipPos, dead.deadSb, limitArgs(dead).table.seats], ['BB', 'BTN', true, [2, 1]]);
 eq('bounties', [pko.note?.startsWith('chip EV'), pko.fields.model], [true, undefined]);
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');
