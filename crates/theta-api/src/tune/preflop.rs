@@ -331,7 +331,11 @@ mod tests {
             assert_eq!(s.bunching(), Bunching::default_for(Compat::Fixed));
             assert!(s.gpu_exact(), "{sp:?}: only exact classes are measured");
             // With the default bunching the raise tree has ends the kernel refuses: tune writes the CPU and the reason.
-            assert_eq!(s.gpu_refusal().is_some(), sp.tree == TreeKind::Raise, "{sp:?}");
+            assert_eq!(
+                s.gpu_refusal().is_some(),
+                sp.tree == TreeKind::Raise,
+                "{sp:?}"
+            );
             let class = s.gpu_class();
             assert_eq!(class.path, "preflop.nash");
             assert!(
