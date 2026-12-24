@@ -125,7 +125,7 @@ Game values move by at most 0.06 % of the pot, strategies on the played lines by
 - Full CPU workspace suite: 1,764 passed, 0 failed, 33 skipped; doctests pass.
 - CubeCL library tests on software Vulkan (`gpu`, `averaging`, `each_device`): 70 passed, 1 failed, 1 ignored. The failure, `realize::tests::gpu_flop_solve_matches_the_cpu` (a flop, t^2), is the same alone on main 4dbf27194 with the same message ("The bytes were never written"): the driver cannot allocate one large buffer.
 - check-docs passes and `operations.md` is what the release build prints.
-- To do after the merge with main: the suite, `turn_default_weight` on Vulkan, clippy and the scans again.
+- On the merge with main 6b9cdc1f: running (suite, `turn_default_weight` on Vulkan, clippy, scans).
 
 ## Not checked
 
