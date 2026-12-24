@@ -486,10 +486,13 @@ impl Bunching {
         let flop = flop_mask(self.flop);
         let d = Compress { flop: self.flop }.mask(twin(dead | flop, flop) & !flop);
         let n = d.count_ones() as usize;
-        if !self.exact.is_empty() && (4..=6).contains(&n) {
-            return self.exact[n - 4][rank_of(d)] as f64;
-        }
-        self.groups.iter().map(|g| g.rho(d)).product()
+        let r = if !self.exact.is_empty() && (4..=6).contains(&n) {
+            self.exact[n - 4][rank_of(d)] as f64
+        } else {
+            self.groups.iter().map(|g| g.rho(d)).product()
+        };
+        // Cards the folded players always hold one of (every ace folded): 0, not what the alternating sum's rounding leaves.
+        if r < 1e-12 { 0.0 } else { r }
     }
 
     /// `rho_mask` of a list of cards.

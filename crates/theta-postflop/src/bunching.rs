@@ -96,7 +96,8 @@ impl GameBunching {
                         let rb = b.rho_mask(dead);
                         let mut s = [0.0f64; NUM_CARDS];
                         for (x, sx) in s.iter_mut().enumerate() {
-                            if bm & 1 << x == 0 {
+                            // (A board or a card that cannot be live, held by the folded players on every deal: weight 0, not 0 / 0.)
+                            if bm & 1 << x == 0 && rb > 0.0 {
                                 *sx = b.rho_mask(dead | 1 << x) / rb;
                             }
                         }
@@ -106,7 +107,7 @@ impl GameBunching {
                                 continue;
                             }
                             for y in 0..x {
-                                if bm & 1 << y != 0 {
+                                if bm & 1 << y != 0 || s[x] * s[y] == 0.0 {
                                     continue;
                                 }
                                 // (`s[x] * s[y]` first: a suit twin has the two cards the other way round, and must give the same bits.)
