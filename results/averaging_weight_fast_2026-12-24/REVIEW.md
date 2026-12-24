@@ -5,7 +5,7 @@ the commit that makes t^4 the default for 2-way solves that start on the turn). 
 
 ## Verdict
 
-**Pending: the full CPU suite and the long solves on NVIDIA are still running.** So far the default stands: turns pass the rule again on a separate set of spots, and one regression (1 below) is fixed.
+**The default stands** (the CubeCL library tests on Vulkan are still running): turns pass the rule again on a separate set of spots, and one regression (1 below) is fixed.
 
 ## Found and fixed
 
@@ -72,7 +72,7 @@ Not in this sample: ICM, bounties and bunching (in the wide sweep), donk bets, s
 
 ## GPU
 
-`turn_default_weight` passes on CubeCL over software Vulkan (lavapipe) and on CUDA (RTX 3080 Ti): the default turn runs on the GPU in every case where a t^2 one does. Exploitability is the CPU's measurement, in chips of a pot of 100:
+`turn_default_weight` passes on CubeCL over software Vulkan (lavapipe) and on CUDA (RTX 4000 Ada): the default turn runs on the GPU in every case where a t^2 one does. Exploitability is the CPU's measurement, in chips of a pot of 100:
 
 | After 120 iterations | CPU | Vulkan | CUDA |
 |---|---|---|---|
@@ -85,7 +85,25 @@ Not in this sample: ICM, bounties and bunching (in the wide sweep), donk bets, s
 
 Low memory and compact keep only the last iterate, which swings between neighbouring iterations (3.6 to 15.0 on the CPU over iterations 118 to 122), so single checks are not compared there. "Both" runs on the CPU in these builds.
 
-CUDA library tests: 29 pass, 1 fails, `gpu_cubecl_cuda_bunching_matches_the_cpu_kernel`, which `HANDOFF.md` lists as failing on main too. Long solves on five turns (`averaging_bench gpu`): pending.
+CUDA library tests: 29 pass, 1 fails, `gpu_cubecl_cuda_bunching_matches_the_cpu_kernel` (t^2 in the test), which `HANDOFF.md` lists as failing on main too. Among those that pass: `gpu_kernels_use_the_weight` (rows within 4e-5 of the CPU's) and the 3-way river under t^3 and t^4.
+
+**Long solves on CUDA** (`averaging_bench gpu 3000`, `../gpu_cloud_averaging_default`): wide ranges, 2 pots behind, 33 / 75 % bets (full menu: four sizes, two raises). Each cell is t^2 / t^4; exploitability by the CPU's best response, % of the pot:
+
+| Turn | Storage | To 0.3 %: CPU | GPU | To 0.1 %: CPU | GPU | After 3,000: CPU | GPU |
+|---|---|---|---|---|---|---|---|
+| Kh7d2c5s | f32 | 120 / 110 | 120 / 110 | 215 / 195 | 210 / 195 | 0.0009 / 0.0009 | 0.0009 / 0.0009 |
+| Kh7d2c5s | 16-bit | 120 / 110 | 120 / 110 | 210 / 190 | 210 / 190 | 0.0011 / 0.0011 | 0.0012 / 0.0011 |
+| QsJs7d8c | f32 | 90 / 80 | 90 / 80 | 160 / 150 | 160 / 145 | 0.0006 / 0.0007 | 0.0006 / 0.0007 |
+| QsJs7d8c | 16-bit | 90 / 80 | 85 / 80 | 160 / 150 | 160 / 150 | 0.0008 / 0.0008 | 0.0008 / 0.0008 |
+| 9s7s4s2s | f32 | 115 / 105 | 120 / 105 | 205 / 180 | 205 / 180 | 0.0037 / 0.0022 | 0.0043 / 0.0025 |
+| 9s7s4s2s | 16-bit | 115 / 105 | 115 / 100 | 285 / 255 | 195 / 170 | 0.0016 / 0.0016 | 0.0127 / 0.0059 |
+| KhKd7c7s | f32 | 105 / 95 | 105 / 95 | 190 / 185 | 190 / 180 | 0.0011 / 0.0013 | 0.0009 / 0.0009 |
+| KhKd7c7s | 16-bit | 120 / 115 | 115 / 110 | 215 / 205 | 215 / 205 | 0.0014 / 0.0013 | 0.0012 / 0.0012 |
+| Kh7d2c5s, full menu | f32 | 145 / 135 | 130 / 115 | 265 / 250 | 500 / 400 | 0.0017 / 0.0017 | 0.0023 / 0.0025 |
+| Kh7d2c5s, full menu | 16-bit | 125 / 120 | 165 / 145 | 400 / 400 | 290 / 265 | 0.0027 / 0.0023 | 0.0023 / 0.0023 |
+
+On the GPU t^4 never needed more iterations than t^2 here, and long solves end as low. The monotone turn in 16 bits ends higher on the GPU than on the CPU under both weights. The seconds in the file do not compare the weights: t^2 ran first and paid for compiling the kernel.
+Covered: a dry, a two-tone, a monotone and a paired turn at one depth. Three pods, $0.20 in all (the first failed to build, the second had a slow network).
 
 ## Goldens
 
@@ -104,7 +122,8 @@ Game values move by at most 0.06 % of the pot, strategies on the played lines by
 
 - Clippy (CPU and CubeCL builds): no warning on a line this branch adds.
 - check-arch, secret-scan, path-scan: clean.
-- Pending: the full CPU workspace suite, the CubeCL library tests on Vulkan, check-docs.
+- Full CPU workspace suite: 1,764 passed, 0 failed, 33 skipped; doctests pass.
+- Pending: the CubeCL library tests on Vulkan, check-docs.
 
 ## Not checked
 

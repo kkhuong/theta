@@ -1,0 +1,911 @@
+    Updating crates.io index
+    Updating git repository `https://github.com/b-inary/postflop-solver`
+ Downloading crates ...
+  Downloaded adler2 v2.0.1
+  Downloaded aead v0.5.2
+  Downloaded aristo v0.4.1
+  Downloaded awint_macros v0.19.0
+  Downloaded cfg-if v1.0.5
+  Downloaded ciborium-ll v0.2.2
+  Downloaded naga-types v30.0.2
+  Downloaded block-buffer v0.10.4
+  Downloaded cfg_block v0.1.1
+  Downloaded buildid v1.1.0
+  Downloaded crypto-common v0.1.7
+  Downloaded ciborium-io v0.2.2
+  Downloaded constcat v0.6.1
+  Downloaded matchers v0.2.0
+  Downloaded cfg_aliases v0.2.2
+  Downloaded darling_macro v0.24.1
+  Downloaded darling_macro v0.20.11
+  Downloaded option-ext v0.2.0
+  Downloaded deranged v0.5.9
+  Downloaded cpufeatures v0.2.17
+  Downloaded bit-set v0.10.0
+  Downloaded addr2line v0.27.1
+  Downloaded awint_internals v0.19.0
+  Downloaded const_fn v0.4.12
+  Downloaded cipher v0.4.4
+  Downloaded bytemuck_derive v1.12.1
+  Downloaded cmake v0.1.58
+  Downloaded byteorder v1.5.1
+  Downloaded cexpr v0.6.0
+  Downloaded concurrent-queue v2.5.0
+  Downloaded crc32c v0.6.9
+  Downloaded ctr v0.9.2
+  Downloaded convert_case v0.11.0
+  Downloaded bit-vec v0.9.1
+  Downloaded cubecl-macros-internal v0.11.4
+  Downloaded crossbeam-deque v0.8.8
+  Downloaded convert_case v0.10.0
+  Downloaded cpufeatures v0.3.2
+  Downloaded num-conv v0.2.2
+  Downloaded once_vec v0.4.0
+  Downloaded async-channel v2.5.0
+  Downloaded awint v0.19.0
+  Downloaded miette-derive v7.6.0
+  Downloaded percent-encoding v2.3.2
+  Downloaded cubecl-zspace v0.11.4
+  Downloaded rustc_version v0.4.1
+  Downloaded awint_macro_internals v0.19.0
+  Downloaded downcast-rs v2.0.2
+  Downloaded ciborium v0.2.2
+  Downloaded parking v2.2.1
+  Downloaded autocfg v1.5.2
+  Downloaded crossbeam-epoch v0.9.21
+  Downloaded arrayvec v0.7.9
+  Downloaded darling v0.20.11
+  Downloaded anyhow v1.0.105
+  Downloaded awint_dag v0.19.0
+  Downloaded aristo-macros v0.4.1
+  Downloaded awint_ext v0.19.0
+  Downloaded clang-sys v1.9.1
+  Downloaded chacha20 v0.10.2
+  Downloaded bitflags v2.13.2
+  Downloaded embassy-futures v0.1.2
+  Downloaded fallible-iterator v0.3.0
+  Downloaded allocator-api2 v0.2.22
+  Downloaded awint_core v0.19.0
+  Downloaded cubecl-metal v0.11.4
+  Downloaded codespan-reporting v0.13.1
+  Downloaded darling v0.24.1
+  Downloaded cubecl-spirv v0.11.4
+  Downloaded bytemuck v1.25.2
+  Downloaded powerfmt v0.2.1
+  Downloaded pack1 v1.1.0
+  Downloaded float8 v0.7.0
+  Downloaded futures-io v0.3.34
+  Downloaded potential_utf v0.1.6
+  Downloaded siphasher v1.0.5
+  Downloaded cubecl-cpu v0.11.4
+  Downloaded cubecl v0.11.4
+  Downloaded darling_core v0.20.11
+  Downloaded allocator-api2 v0.4.0
+  Downloaded recasting v0.2.3
+  Downloaded rustc-hash v1.1.0
+  Downloaded bytes v1.12.2
+  Downloaded cubecl-macros v0.11.4
+  Downloaded serde_bytes v0.11.19
+  Downloaded base64 v0.22.1
+  Downloaded aes-gcm v0.10.3
+  Downloaded find-msvc-tools v0.1.18
+  Downloaded glob v0.3.4
+  Downloaded cubecl-common v0.11.4
+  Downloaded darling_core v0.24.1
+  Downloaded genawaiter v0.99.1
+  Downloaded serde_spanned v1.1.3
+  Downloaded crossbeam-utils v0.8.23
+  Downloaded same-file v1.0.6
+  Downloaded cubecl-cuda v0.11.4
+  Downloaded cubecl-hip v0.11.4
+  Downloaded cubecl-opt v0.11.4
+  Downloaded profiling v1.0.18
+  Downloaded crossbeam-channel v0.5.17
+  Downloaded sanitize-filename v0.6.0
+  Downloaded base64 v0.23.1
+  Downloaded derive_more v2.1.1
+  Downloaded getrandom v0.2.17
+  Downloaded arc-swap v1.9.5
+  Downloaded bumpalo v3.20.4
+  Downloaded backtrace v0.3.77
+  Downloaded renderdoc-sys v1.1.0
+  Downloaded derive_more-impl v2.1.1
+  Downloaded combine v4.6.10
+  Downloaded cubecl-cpp v0.11.4
+  Downloaded aes v0.8.4
+  Downloaded cubecl-std v0.11.4
+  Downloaded cubecl-ir v0.11.4
+  Downloaded rustc-hash v2.1.3
+  Downloaded bigdecimal v0.4.11
+  Downloaded ident_case v1.0.1
+  Downloaded nu-ansi-term v0.50.3
+  Downloaded cubecl-environment v0.11.4
+  Downloaded cubecl-wgpu v0.11.4
+  Downloaded cubecl-llvm v0.11.4
+  Downloaded cc v1.14.0
+  Downloaded aho-corasick v1.1.5
+  Downloaded icu_normalizer_data v2.4.0
+  Downloaded opaque-debug v0.3.1
+  Downloaded equivalent v1.0.3
+  Downloaded inout v0.1.4
+  Downloaded branches v0.4.6
+  Downloaded num-integer v0.1.47
+  Downloaded quote v1.0.47
+  Downloaded cubecl-runtime v0.11.4
+  Downloaded http v1.6.0
+  Downloaded paste v1.0.15
+  Downloaded pastey v0.2.3
+  Downloaded rand_chacha v0.9.0
+  Downloaded memoffset v0.9.1
+  Downloaded num-complex v0.4.6
+  Downloaded rand_core v0.6.4
+  Downloaded cubecl-server v0.11.4
+  Downloaded hashbrown v0.15.5
+  Downloaded ppv-lite86 v0.2.21
+  Downloaded raw-window-handle v0.6.2
+  Downloaded slab v0.4.12
+  Downloaded hashbrown v0.16.1
+  Downloaded libloading v0.9.1
+  Downloaded linkme v0.3.40
+  Downloaded stable_deref_trait v1.2.1
+  Downloaded aegis v0.9.22
+  Downloaded bindgen v0.69.5
+  Downloaded rand_core v0.10.1
+  Downloaded shlex v1.3.0
+  Downloaded scopeguard v1.2.0
+  Downloaded static_assertions v1.1.0
+  Downloaded synstructure v0.14.0
+  Downloaded rustc-demangle v0.1.28
+  Downloaded shlex v2.0.1
+  Downloaded tracel-llvm-bundler v23.1.0-4
+  Downloaded log v0.4.35
+  Downloaded polyval v0.6.2
+  Downloaded presser v0.3.1
+  Downloaded sha2 v0.10.9
+  Downloaded thiserror v1.0.69
+  Downloaded cubecl-core v0.11.4
+  Downloaded simdutf8 v0.1.5
+  Downloaded thiserror v2.0.21
+  Downloaded toml_writer v1.2.0+spec-1.1.0
+  Downloaded turso_macros v0.8.4
+  Downloaded chrono v0.4.46
+  Downloaded softaes v0.1.8
+  Downloaded time-macros v0.2.32
+  Downloaded aws-lc-rs v1.20.0
+  Downloaded sha1_smol v1.0.1
+  Downloaded wgpu-naga-bridge v30.0.2
+  Downloaded once_cell v1.21.4
+  Downloaded pin-project-lite v0.2.19
+  Downloaded prost-derive v0.14.6
+  Downloaded rustversion v1.0.23
+  Downloaded semver v1.0.28
+  Downloaded ordered-float v5.5.1
+  Downloaded parking_lot_core v0.9.12
+  Downloaded oneshot v0.2.1
+  Downloaded prost v0.14.6
+  Downloaded rand_core v0.9.5
+  Downloaded rustls-pki-types v1.16.0
+  Downloaded smallvec v1.16.7
+  Downloaded pkg-config v0.3.34
+  Downloaded utf_types v1.0.0
+  Downloaded mutants v0.0.3
+  Downloaded nvml-wrapper-sys v0.10.0
+  Downloaded parking_lot v0.12.5
+  Downloaded ryu v1.0.23
+  Downloaded proc-macro2 v1.0.107
+  Downloaded nom v7.1.3
+  Downloaded rapidhash v4.5.1
+  Downloaded sharded-slab v0.1.7
+  Downloaded slotmap v1.1.1
+  Downloaded turso_sdk_kit_macros v0.8.4
+  Downloaded lazy_static v1.5.1
+  Downloaded num-traits v0.2.19
+  Downloaded pliron-derive v0.19.0
+  Downloaded prettyplease v0.3.0
+  Downloaded serde_core v1.0.230
+  Downloaded portable-atomic-util v0.2.8
+  Downloaded prettyplease v0.2.37
+  Downloaded rayon-core v1.13.0
+  Downloaded toml_datetime v1.1.3+spec-1.1.0
+  Downloaded polling v3.12.0
+  Downloaded regex-lite v0.1.9
+  Downloaded serde_derive v1.0.230
+  Downloaded serde v1.0.230
+  Downloaded rustc_apfloat v0.2.3+llvm-462a31f5a5ab
+  Downloaded nom v8.0.0
+  Downloaded foldhash v0.1.5
+  Downloaded toml_parser v1.1.7+spec-1.1.0
+  Downloaded zmij v1.0.23
+  Downloaded num-bigint v0.4.8
+  Downloaded rustls-webpki v0.103.17
+  Downloaded rand v0.10.5
+  Downloaded miniz_oxide v0.9.1
+  Downloaded rand v0.9.5
+  Downloaded tracing v0.1.45
+  Downloaded nvml-wrapper v0.13.0
+  Downloaded twox-hash v2.1.5
+  Downloaded simsimd v6.5.16
+  Downloaded unsynn v0.3.0
+  Downloaded dirs v6.0.0
+  Downloaded event-listener-strategy v0.5.4
+  Downloaded pliron-spirv v0.16.1+sdk-1.4.357.0
+  Downloaded roaring v0.11.5
+  Downloaded hi_sparse_bitset v0.10.1
+  Downloaded serde_json v1.0.157
+  Downloaded pliron-llvm v0.19.0
+  Downloaded regex v1.13.2
+  Downloaded ureq-proto v0.7.2
+  Downloaded spin v0.12.3
+  Downloaded linkme-impl v0.3.40
+  Downloaded miette v7.6.0
+  Downloaded spirv v0.4.0+sdk-1.4.341.0
+  Downloaded portable-atomic v1.15.0
+  Downloaded rayon v1.12.0
+  Downloaded untrusted v0.9.0
+  Downloaded icu_locale v2.4.1
+  Downloaded icu_locale_fallback_data v2.4.0
+  Downloaded liblzma v0.4.9
+  Downloaded icu_locale_core v2.4.0
+  Downloaded strsim v0.11.1
+  Downloaded strum v0.26.3
+  Downloaded utf8-chars v3.0.7
+  Downloaded home v0.5.12
+  Downloaded icu_locale_fallback v2.4.0
+  Downloaded tynm v0.2.0
+  Downloaded strum_macros v0.26.4
+  Downloaded turso_sync_sdk_kit v0.8.4
+  Downloaded tracel-rspirv v0.16.1+sdk-1.4.357.0
+  Downloaded zstd v0.12.4
+  Downloaded wide v1.8.0
+  Downloaded fnv v1.0.7
+  Downloaded fastbloom v0.14.1
+  Downloaded turso_sync_engine v0.8.4
+  Downloaded regex-syntax v0.8.12
+  Downloaded rustix v0.38.44
+  Downloaded rustls v0.23.49
+  Downloaded symlink v0.1.0
+  Downloaded ureq v3.6.0
+  Downloaded variadics_please v2.0.0
+  Downloaded object v0.40.0
+  Downloaded rustix v1.1.6
+  Downloaded internment v0.8.6
+  Downloaded version_check v0.9.5
+  Downloaded icu_collator_data v2.4.0
+  Downloaded tracing-core v0.1.37
+  Downloaded time-core v0.1.9
+  Downloaded icu_properties v2.4.0
+  Downloaded zerofrom v0.1.8
+  Downloaded llvm-sys v231.0.0
+  Downloaded thiserror-impl v1.0.69
+  Downloaded zerocopy v0.8.66
+  Downloaded filetime v0.2.30
+  Downloaded icu_properties_data v2.4.0
+  Downloaded tracing-log v0.2.0
+  Downloaded fastrand v2.5.0
+  Downloaded jobserver v0.1.35
+  Downloaded memchr v2.8.4
+  Downloaded termcolor v1.4.1
+  Downloaded turso_parser v0.8.4
+  Downloaded turso_sdk_kit v0.8.4
+  Downloaded ash v0.38.0+1.3.281
+  Downloaded float-ord v0.3.2
+  Downloaded foldhash v0.2.0
+  Downloaded genawaiter-macro v0.99.1
+  Downloaded itertools v0.12.1
+  Downloaded itertools v0.15.0
+  Downloaded libm v0.2.16
+  Downloaded pliron v0.19.0
+  Downloaded regex-automata v0.4.19
+  Downloaded tracing-attributes v0.1.32
+  Downloaded utf16_iter v1.1.0
+  Downloaded walkdir v2.5.1
+  Downloaded webpki-roots v1.0.12
+  Downloaded write16 v1.0.0
+  Downloaded yoke-derive v0.8.4
+  Downloaded cubecl-hip-sys v7.14.6085002
+  Downloaded cudarc v0.19.10
+  Downloaded wgpu-hal v30.0.2
+  Downloaded winnow v1.0.5
+  Downloaded zeroize v1.9.2
+  Downloaded zerotrie v0.2.5
+  Downloaded digest v0.10.7
+  Downloaded derive-new v0.7.0
+  Downloaded document-features v0.2.12
+  Downloaded dunce v1.0.5
+  Downloaded dyn-clone v1.0.20
+  Downloaded float4 v0.2.0
+  Downloaded futures-core v0.3.34
+  Downloaded ghash v0.5.1
+  Downloaded gpu-allocator v0.28.0
+  Downloaded hashbrown v0.17.2
+  Downloaded futures-lite v2.7.0
+  Downloaded half v2.7.1
+  Downloaded icu_collections v2.4.0
+  Downloaded icu_provider v2.4.0
+  Downloaded io-uring v0.7.17
+  Downloaded litemap v0.8.3
+  Downloaded tempfile v3.27.0
+  Downloaded thread_local v1.1.10
+  Downloaded toml v1.2.3+spec-1.1.0
+  Downloaded turso_ext v0.8.4
+  Downloaded utf8-zero v0.8.1
+  Downloaded utf8_iter v1.1.0
+  Downloaded wgpu-core-deps-windows-linux-android v30.0.2
+  Downloaded which v4.4.2
+  Downloaded errno v0.3.15
+  Downloaded etcetera v0.11.0
+  Downloaded event-listener v5.4.2
+  Downloaded heck v0.5.0
+  Downloaded hex v0.4.3
+  Downloaded inflections v1.1.1
+  Downloaded libloading v0.8.9
+  Downloaded litrs v1.1.0
+  Downloaded uuid v1.29.3
+  Downloaded zerovec-derive v0.11.7
+  Downloaded getrandom v0.4.4
+  Downloaded hi_sparse_bitset v0.9.0
+  Downloaded lock_api v0.4.14
+  Downloaded subtle v2.6.1
+  Downloaded thiserror-impl v2.0.21
+  Downloaded uncased v0.9.10
+  Downloaded unicode-width v0.2.3
+  Downloaded unicode-xid v0.2.6
+  Downloaded wayland-sys v0.31.11
+  Downloaded wgpu-types v30.0.2
+  Downloaded indexmap v2.15.0
+  Downloaded triple_arena v0.15.2
+  Downloaded web-time v1.1.0
+  Downloaded xattr v1.7.0
+  Downloaded zerofrom-derive v0.1.8
+  Downloaded futures-task v0.3.34
+  Downloaded httparse v1.10.1
+  Downloaded iana-time-zone v0.1.65
+  Downloaded syn v3.0.10
+  Downloaded zstd-safe v6.0.6
+  Downloaded time v0.3.55
+  Downloaded sysinfo v0.39.6
+  Downloaded wrapcenum-derive v0.4.1
+  Downloaded typenum v1.20.1
+  Downloaded unicode-segmentation v1.13.3
+  Downloaded itoa v1.0.19
+  Downloaded zerovec v0.11.9
+  Downloaded env_filter v2.1.0
+  Downloaded lazycell v1.3.0
+  Downloaded tar v0.4.47
+  Downloaded dlib v0.5.3
+  Downloaded either v1.19.0
+  Downloaded env_logger v0.11.13
+  Downloaded writeable v0.6.4
+  Downloaded khronos-egl v6.0.0
+  Downloaded dirs-sys v0.5.0
+  Downloaded universal-hash v0.5.1
+  Downloaded intrusive-collections v0.9.7
+  Downloaded generic-array v0.14.7
+  Downloaded wgpu v30.0.2
+  Downloaded xxhash-rust v0.8.21
+  Downloaded minimal-lexical v0.2.1
+  Downloaded displaydoc v0.2.7
+  Downloaded wgpu-core v30.0.2
+  Downloaded zerocopy-derive v0.8.66
+  Downloaded naga v30.0.2
+  Downloaded tracing-appender v0.2.6
+  Downloaded tinystr v0.8.5
+  Downloaded syn v2.0.119
+  Downloaded libc v0.2.191
+  Downloaded unicode-ident v1.0.27
+  Downloaded turso v0.8.4
+  Downloaded yoke v0.8.4
+  Downloaded getrandom v0.3.4
+  Downloaded icu_normalizer v2.4.0
+  Downloaded futures-util v0.3.34
+  Downloaded ring v0.17.14
+  Downloaded glow v0.17.0
+  Downloaded liblzma-sys v0.4.11
+  Downloaded icu_locale_data v2.4.1
+  Downloaded tracing-subscriber v0.3.24
+  Downloaded linux-raw-sys v0.12.1
+  Downloaded unicode-width v0.1.14
+  Downloaded gimli v0.34.1
+  Downloaded zstd-sys v2.2.0+zstd.1.6.0
+  Downloaded icu_collator v2.4.1
+  Downloaded linux-raw-sys v0.4.15
+  Downloaded turso_core v0.8.4
+  Downloaded aws-lc-sys v0.48.0
+  Downloaded cubecl-monitoring v0.11.4
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling libc v0.2.191
+   Compiling serde_core v1.0.230
+   Compiling cfg-if v1.0.5
+   Compiling cfg_aliases v0.2.2
+   Compiling pkg-config v0.3.34
+   Compiling serde v1.0.230
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling libm v0.2.16
+   Compiling autocfg v1.5.2
+   Compiling allocator-api2 v0.2.22
+   Compiling syn v3.0.10
+   Compiling syn v2.0.119
+   Compiling jobserver v0.1.35
+   Compiling cc v1.14.0
+   Compiling equivalent v1.0.3
+   Compiling num-traits v0.2.19
+   Compiling version_check v0.9.5
+   Compiling memchr v2.8.4
+   Compiling zmij v1.0.23
+   Compiling foldhash v0.2.0
+   Compiling log v0.4.35
+   Compiling zerocopy v0.8.66
+   Compiling const_fn v0.4.12
+   Compiling hashbrown v0.17.2
+   Compiling thiserror v2.0.21
+   Compiling bitflags v2.13.2
+   Compiling bytes v1.12.2
+   Compiling scopeguard v1.2.0
+   Compiling crossbeam-utils v0.8.23
+   Compiling lock_api v0.4.14
+   Compiling indexmap v2.15.0
+   Compiling libloading v0.8.9
+   Compiling strsim v0.11.1
+   Compiling ident_case v1.0.1
+   Compiling unicode-segmentation v1.13.3
+   Compiling parking_lot_core v0.9.12
+   Compiling arrayvec v0.7.9
+   Compiling awint_internals v0.19.0
+   Compiling pin-project-lite v0.2.19
+   Compiling serde_json v1.0.157
+   Compiling awint_core v0.19.0
+   Compiling cmake v0.1.58
+   Compiling cpufeatures v0.3.2
+   Compiling parking v2.2.1
+   Compiling dunce v1.0.5
+   Compiling serde_derive v1.0.230
+   Compiling bytemuck_derive v1.12.1
+   Compiling thiserror-impl v2.0.21
+   Compiling static_assertions v1.1.0
+   Compiling itoa v1.0.19
+   Compiling recasting v0.2.3
+   Compiling triple_arena v0.15.2
+   Compiling zerocopy-derive v0.8.66
+   Compiling bytemuck v1.25.2
+   Compiling aws-lc-sys v0.48.0
+   Compiling awint_ext v0.19.0
+   Compiling convert_case v0.10.0
+   Compiling aho-corasick v1.1.5
+   Compiling rand_core v0.10.1
+   Compiling regex-syntax v0.8.12
+   Compiling getrandom v0.4.4
+   Compiling linkme-impl v0.3.40
+   Compiling rustc-hash v2.1.3
+   Compiling futures-core v0.3.34
+   Compiling unicode-xid v0.2.6
+   Compiling derive_more-impl v2.1.1
+   Compiling smallvec v1.16.7
+   Compiling parking_lot v0.12.5
+   Compiling regex-automata v0.4.19
+   Compiling half v2.7.1
+   Compiling awint_macro_internals v0.19.0
+   Compiling wide v1.8.0
+   Compiling event-listener v5.4.2
+   Compiling darling_core v0.24.1
+   Compiling spin v0.12.3
+   Compiling slotmap v1.1.1
+   Compiling fnv v1.0.7
+   Compiling winnow v1.0.5
+   Compiling rustc_apfloat v0.2.3+llvm-462a31f5a5ab
+   Compiling linkme v0.3.40
+   Compiling adler2 v2.0.1
+   Compiling gimli v0.34.1
+   Compiling ciborium-io v0.2.2
+   Compiling ciborium-ll v0.2.2
+   Compiling miniz_oxide v0.9.1
+   Compiling darling_macro v0.24.1
+   Compiling toml_parser v1.1.7+spec-1.1.0
+   Compiling darling_core v0.20.11
+   Compiling addr2line v0.27.1
+   Compiling event-listener-strategy v0.5.4
+   Compiling chacha20 v0.10.2
+   Compiling awint_macros v0.19.0
+   Compiling regex v1.13.2
+   Compiling derive-new v0.7.0
+   Compiling concurrent-queue v2.5.0
+   Compiling combine v4.6.10
+   Compiling convert_case v0.11.0
+   Compiling object v0.40.0
+   Compiling toml_datetime v1.1.3+spec-1.1.0
+   Compiling serde_spanned v1.1.3
+   Compiling generic-array v0.14.7
+   Compiling cubecl-environment v0.11.4
+   Compiling futures-io v0.3.34
+   Compiling rustc-demangle v0.1.28
+   Compiling toml_writer v1.2.0+spec-1.1.0
+   Compiling zeroize v1.9.2
+   Compiling anyhow v1.0.105
+   Compiling fastrand v2.5.0
+   Compiling aws-lc-rs v1.20.0
+   Compiling either v1.19.0
+   Compiling futures-lite v2.7.0
+   Compiling toml v1.2.3+spec-1.1.0
+   Compiling hi_sparse_bitset v0.10.1
+   Compiling pliron-derive v0.19.0
+   Compiling async-channel v2.5.0
+   Compiling rand v0.10.5
+   Compiling backtrace v0.3.77
+   Compiling darling_macro v0.20.11
+   Compiling awint v0.19.0
+   Compiling darling v0.24.1
+   Compiling ciborium v0.2.2
+   Compiling utf8-chars v3.0.7
+   Compiling nom v8.0.0
+   Compiling serde_bytes v0.11.19
+   Compiling cubecl-common v0.11.4
+   Compiling etcetera v0.11.0
+   Compiling once_vec v0.4.0
+   Compiling embassy-futures v0.1.2
+   Compiling typenum v1.20.1
+   Compiling downcast-rs v2.0.2
+   Compiling dyn-clone v1.0.20
+   Compiling web-time v1.1.0
+   Compiling thiserror v1.0.69
+   Compiling portable-atomic v1.15.0
+   Compiling foldhash v0.1.5
+   Compiling mutants v0.0.3
+   Compiling inflections v1.1.1
+   Compiling oneshot v0.2.1
+   Compiling unsynn v0.3.0
+   Compiling hashbrown v0.15.5
+   Compiling pliron v0.19.0
+   Compiling darling v0.20.11
+   Compiling rustls-pki-types v1.16.0
+   Compiling tynm v0.2.0
+   Compiling derive_more v2.1.1
+   Compiling float8 v0.7.0
+   Compiling thiserror-impl v1.0.69
+   Compiling xxhash-rust v0.8.21
+   Compiling float4 v0.2.0
+   Compiling rustix v1.1.6
+   Compiling httparse v1.10.1
+   Compiling wrapcenum-derive v0.4.1
+   Compiling variadics_please v2.0.0
+   Compiling internment v0.8.6
+   Compiling cubecl-macros-internal v0.11.4
+   Compiling itertools v0.15.0
+   Compiling num-complex v0.4.6
+   Compiling nvml-wrapper-sys v0.10.0
+   Compiling liblzma-sys v0.4.11
+   Compiling num-integer v0.1.47
+   Compiling cubecl-monitoring v0.11.4
+   Compiling linux-raw-sys v0.12.1
+   Compiling float-ord v0.3.2
+   Compiling untrusted v0.9.0
+   Compiling filetime v0.2.30
+   Compiling rustls v0.23.49
+   Compiling bumpalo v3.20.4
+   Compiling prettyplease v0.3.0
+   Compiling nvml-wrapper v0.13.0
+   Compiling http v1.6.0
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling cubecl-runtime v0.11.4
+   Compiling slab v0.4.12
+   Compiling subtle v2.6.1
+   Compiling once_cell v1.21.4
+   Compiling rustc-hash v1.1.0
+   Compiling option-ext v0.2.0
+   Compiling base64 v0.23.1
+   Compiling futures-task v0.3.34
+   Compiling ureq-proto v0.7.2
+   Compiling futures-util v0.3.34
+   Compiling cubecl-ir v0.11.4
+   Compiling dirs-sys v0.5.0
+   Compiling naga-types v30.0.2
+   Compiling digest v0.10.7
+   Compiling xattr v1.7.0
+   Compiling webpki-roots v1.0.12
+   Compiling cubecl-zspace v0.11.4
+   Compiling buildid v1.1.0
+   Compiling naga v30.0.2
+   Compiling same-file v1.0.6
+   Compiling cubecl-macros v0.11.4
+   Compiling paste v1.0.15
+   Compiling ash v0.38.0+1.3.281
+   Compiling cpufeatures v0.2.17
+   Compiling bit-vec v0.9.1
+   Compiling utf8-zero v0.8.1
+   Compiling percent-encoding v2.3.2
+   Compiling unicode-width v0.2.3
+   Compiling codespan-reporting v0.13.1
+   Compiling bit-set v0.10.0
+   Compiling sha2 v0.10.9
+   Compiling walkdir v2.5.1
+   Compiling tar v0.4.47
+   Compiling dirs v6.0.0
+   Compiling spirv v0.4.0+sdk-1.4.341.0
+   Compiling liblzma v0.4.9
+   Compiling wayland-sys v0.31.11
+   Compiling regex-lite v0.1.9
+   Compiling khronos-egl v6.0.0
+   Compiling lazy_static v1.5.1
+   Compiling semver v1.0.28
+   Compiling constcat v0.6.1
+   Compiling raw-window-handle v0.6.2
+   Compiling cudarc v0.19.10
+   Compiling llvm-sys v231.0.0
+   Compiling wgpu-types v30.0.2
+   Compiling dlib v0.5.3
+   Compiling hashbrown v0.16.1
+   Compiling wgpu-hal v30.0.2
+   Compiling presser v0.3.1
+   Compiling hi_sparse_bitset v0.9.0
+   Compiling ordered-float v5.5.1
+   Compiling renderdoc-sys v1.1.0
+   Compiling rustls-webpki v0.103.17
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling glow v0.17.0
+   Compiling crossbeam-epoch v0.9.21
+   Compiling profiling v1.0.18
+   Compiling ureq v3.6.0
+   Compiling gpu-allocator v0.28.0
+   Compiling tracel-llvm-bundler v23.1.0-4
+   Compiling libloading v0.9.1
+   Compiling zstd-sys v2.2.0+zstd.1.6.0
+   Compiling cubecl-server v0.11.4
+   Compiling wgpu-core v30.0.2
+   Compiling crossbeam-deque v0.8.8
+   Compiling litrs v1.1.0
+   Compiling document-features v0.2.12
+   Compiling cubecl-core v0.11.4
+   Compiling cubecl-llvm v0.11.4
+   Compiling wgpu-core-deps-windows-linux-android v30.0.2
+   Compiling sanitize-filename v0.6.0
+   Compiling wgpu v30.0.2
+   Compiling rayon-core v1.13.0
+   Compiling cubecl-cpp v0.11.4
+   Compiling pliron-llvm v0.19.0
+   Compiling cubecl-cuda v0.11.4
+   Compiling cubecl-opt v0.11.4
+   Compiling cubecl-wgpu v0.11.4
+   Compiling zstd-safe v6.0.6
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling cubecl v0.11.4
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling rayon v1.12.0
+   Compiling zstd v0.12.4
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+   Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:361:17
+    |
+361 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+380 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:500:17
+    |
+500 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+504 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:592:17
+    |
+592 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+598 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:606:17
+    |
+606 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+612 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:620:17
+    |
+620 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+629 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:621:17
+    |
+621 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+630 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:782:17
+    |
+782 |     let mut x = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+790 |         x = regrets[roff + k * np + h];
+    |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:949:19
+    |
+949 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+961 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:950:19
+    |
+950 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+962 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:951:19
+    |
+951 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+963 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:952:19
+    |
+952 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+964 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: unused variable: `native`
+  --> crates/theta-postflop/src/gpu_cubecl/tests/solves.rs:97:44
+   |
+97 | fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+   |                                            ^^^^^^ help: if this is intentional, prefix it with an underscore: `_native`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `theta-postflop` (lib test) generated 12 warnings (run `cargo fix --lib -p theta-postflop --tests` to apply 1 suggestion)
+    Finished `fast-test` profile [optimized] target(s) in 2m 25s
+     Running unittests src/lib.rs (target/fast-test/build/theta-postflop/cc001cf382bde304/out/theta_postflop-cc001cf382bde304)
+
+running 31 tests
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 16-bit rounding: 0 of 323800 codes and scales differ from the CPU
+ok
+test gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 8-bit encoder: 0 of 163 rows differ from the CPU (182320 codes)
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07102, other rounding 0.07113, CubeCL 0.07111; EV OOP 46.78995 / 46.78990; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.000
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.09013, other rounding 0.08989, CubeCL 0.08971; EV OOP 43.93507 / 43.93504; action frequencies CPU-vs-other 0.005 points, CubeCL-vs-CPU 0.006
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+bunching Ks 7d 2c 5h 9s li false: exploitability 0.09048 vs 0.09049, OOP EV 47.07643 vs 47.07643
+  player 0: largest hand EV gap 7.47e-5 (bar 5.90e-1)
+  player 1: largest hand EV gap 7.47e-5 (bar 5.90e-1)
+bunching Ks 7d 2c 5h 9s li true: exploitability 0.22733 vs 0.22733, OOP EV 47.07261 vs 47.07261
+  player 0: largest hand EV gap 8.40e-5 (bar 7.27e-1)
+  player 1: largest hand EV gap 6.92e-5 (bar 7.27e-1)
+bunching Ks 7d 2c 5h li false: exploitability 0.12722 vs 0.12483, OOP EV 47.35313 vs 47.35540
+  player 0: largest hand EV gap 1.10e-1 (bar 6.27e-1)
+  player 1: largest hand EV gap 6.67e-2 (bar 6.27e-1)
+bunching Ks 7d 2c 5h li true: exploitability 9.25983 vs 8.93487, OOP EV 44.76911 vs 44.88836
+
+thread 'gpu_cubecl::tests::solves::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel' (11028) panicked at crates/theta-postflop/src/gpu_cubecl/tests/solves.rs:346:13:
+Ks 7d 2c 5h: exploitability 9.259833300184546 vs 8.934874355090685
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h CompactLevers { trim: false, share: false }: compact exploitability CPU 0.14582, other rounding 0.15167, CubeCL 0.15817; EV OOP 43.93928 / 43.93965; action frequencies CPU-vs-other 0.080 points, CubeCL-vs-CPU 0.054
+Ks 7d 2c 5h CompactLevers { trim: false, share: true }: compact exploitability CPU 0.14582, other rounding 0.15167, CubeCL 0.15817; EV OOP 43.93928 / 43.93965; action frequencies CPU-vs-other 0.080 points, CubeCL-vs-CPU 0.054
+Ks 7d 2c 5h CompactLevers { trim: true, share: false }: compact exploitability CPU 0.15002, other rounding 0.15167, CubeCL 0.17142; EV OOP 43.93931 / 43.93864; action frequencies CPU-vs-other 0.041 points, CubeCL-vs-CPU 0.048
+Ks 7d 2c 5h CompactLevers { trim: true, share: true }: compact exploitability CPU 0.15002, other rounding 0.15167, CubeCL 0.17142; EV OOP 43.93931 / 43.93864; action frequencies CPU-vs-other 0.041 points, CubeCL-vs-CPU 0.048
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s units 1: exploitability 0.223212 vs 0.223211, OOP EV 50.287863 vs 50.287864, strategy gap largest 3.04e-6 mean 7.00e-8
+Ks 7d 2c 5h 9s units 4: exploitability 0.223212 vs 0.223211, OOP EV 50.287863 vs 50.287864, strategy gap largest 3.04e-6 mean 7.00e-8
+Ks 7d 2c 5h 9s units 48: exploitability 0.223212 vs 0.223211, OOP EV 50.287863 vs 50.287864, strategy gap largest 3.04e-6 mean 7.00e-8
+Qh Jd 4c 4s 9h units 1: exploitability 0.232346 vs 0.232600, OOP EV 29.927802 vs 29.927747, strategy gap largest 4.73e-4 mean 3.55e-5
+Qh Jd 4c 4s 9h units 4: exploitability 0.232346 vs 0.232600, OOP EV 29.927802 vs 29.927747, strategy gap largest 4.73e-4 mean 3.55e-5
+Qh Jd 4c 4s 9h units 48: exploitability 0.232346 vs 0.232600, OOP EV 29.927802 vs 29.927747, strategy gap largest 4.73e-4 mean 3.55e-5
+wide river: exploitability 0.194568 vs 0.194569, OOP EV 45.131907 vs 45.131906, strategy gap largest 2.91e-5 mean 2.37e-7
+turn units 1: exploitability 0.311463 vs 0.311336, OOP EV 52.868656 vs 52.868589, strategy gap largest 5.77e-2 mean 8.73e-5
+turn units 6: exploitability 0.311463 vs 0.311336, OOP EV 52.868656 vs 52.868589, strategy gap largest 5.77e-2 mean 8.73e-5
+turn units 48: exploitability 0.311463 vs 0.311336, OOP EV 52.868656 vs 52.868589, strategy gap largest 5.77e-2 mean 8.73e-5
+low_memory river: exploitability 0.21859 vs 0.21859
+ok
+test gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu ... cubecl, frozen: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
+cubecl, lock then compress: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
+ok
+test gpu_lock_tests::a_lock_after_a_solve_warm_starts_as_the_cpu ... river, lock after 60 iterations on cubecl: exploitability 0.03890 vs CPU 0.03890, EV [47.74670293395584, 52.25329829994648] vs [47.74670298922219, 52.25329787795608]
+ok
+test gpu_lock_tests::compact_turn_locks_match_the_cpu ... turn compact, lock at the turn root on cubecl: exploitability 0.04763 vs CPU 0.11705, EV [45.9359672491192, 54.06403503937449] vs [45.927968508219294, 54.07203437211021]
+ok
+test gpu_lock_tests::f32_sums_against_the_cpu_f64_sums ... ignored, measurement
+test gpu_lock_tests::frozen_hands_and_locked_nodes_match_the_cpu ... turn, frozen hands and a locked node on cubecl: exploitability 4.50614 vs CPU 4.50614, EV [71.135543118234, 28.86445878899868] vs [71.13554332880881, 28.864459245630627]
+ok
+test gpu_lock_tests::gpu_readouts_are_the_cpus_f64_evaluation ... cubecl, tiny 1e-5, player 0: readout vs f64 evaluation, largest relative gap 1.05e-6
+cubecl, tiny 1e-5, player 1: readout vs f64 evaluation, largest relative gap 1.41e-7
+cubecl, tiny 1.4901161e-8, player 0: readout vs f64 evaluation, largest relative gap 6.27e-7
+cubecl, tiny 1.4901161e-8, player 1: readout vs f64 evaluation, largest relative gap 1.95e-7
+ok
+test gpu_lock_tests::isomorphic_trees_lock_as_the_cpu ... iso turn, symmetric root lock on cubecl: exploitability 0.16287 vs CPU 0.16287, EV [46.587024461623834, 53.4129792921019] vs [46.58702399859363, 53.412979178995286]
+iso turn, lock on one runout on cubecl: exploitability 0.30768 vs CPU 0.30951, EV [50.819240952686826, 49.18075876101206] vs [50.81891213232151, 49.18108566033224]
+ok
+test gpu_lock_tests::low_memory_locks_match_the_cpu ... turn low_memory, lock after a parked solve on cubecl: exploitability 0.04645 vs CPU 0.04604, EV [51.793125933430844, 48.20687554337579] vs [51.793139911145815, 48.206861476607145]
+ok
+test gpu_lock_tests::river_locks_match_the_cpu ... river, per-combo and range locks on cubecl: exploitability 0.00319 vs CPU 0.00319, EV [59.10298088356656, 40.89701911739251] vs [59.10298061454768, 40.897018979286564]
+ok
+test gpu_lock_tests::the_gpu_refuses_tiny_compatible_masses ... cubecl, tiny 1e-5: refused (a OOP hand (AdKd) keeps 1.6e-4 of the opponent's range compatible (under 1e-3): the GPU's f32 sums are not exact enough there, the CPU's f64 sums are)
+cubecl, tiny 1.4901161e-8: refused (a OOP hand (AdKd) keeps 2.3e-7 of the opponent's range compatible (under 1e-3): the GPU's f32 sums are not exact enough there, the CPU's f64 sums are)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river_wide cubecl-cuda: Gap3 { ev_pct: 0.00453757945276677, gain_pct: 0.008151650005351464, freq: 0.08093544531894148 }
+gpu-vs-cpu 3way-river_wide cubecl-cuda on cubecl: exploitability CPU 0.12273 GPU 0.12270, EV gap 0.00041, frequencies 0.081 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river_under_other_averaging_weights ... CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river_wide DcfrG3 cubecl-cuda: Gap3 { ev_pct: 0.0061738140107002615, gain_pct: 0.0071309124667548775, freq: 0.10147294550285624 }
+gpu-vs-cpu 3way-river_wide DcfrG3 cubecl-cuda on cubecl: exploitability CPU 0.11045 GPU 0.11027, EV gap 0.00056, frequencies 0.101 points (reference null)
+CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found): skipped
+gpu3-vs-cpu river_wide DcfrG4 cubecl-cuda: Gap3 { ev_pct: 0.007824215808069666, gain_pct: 0.0036353561581443155, freq: 0.11917528997423821 }
+gpu-vs-cpu 3way-river_wide DcfrG4 cubecl-cuda on cubecl: exploitability CPU 0.10448 GPU 0.10416, EV gap 0.00070, frequencies 0.119 points (reference null)
+ok
+test multiway::solver::zero_reach_tests::decisions_below_a_line_an_opponent_left_keep_averaging ... locked river after 301 iterations: EVs [2.498776890672697, 2.178184303778189, 5.323039137098524], best-response gains [2.405423635947674, 0.0002582738127530071, 0.00010100468388341] chips (pot 10)
+b8: average - regret match 0.0000, regret match - uniform 0.5000
+b8-c: average - regret match 0.0000, regret match - uniform 0.5000
+ok
+test solver::averaging::tests::a_change_mid_solve_restarts_the_averages ... ok
+test solver::averaging::tests::a_head_start_keeps_its_clock ... ok
+test solver::averaging::tests::a_save_never_mixes_weights ... ok
+test solver::averaging::tests::agrees_with_the_f64_reference ... ok
+test solver::averaging::tests::fast_loop_is_the_general_kernel ... ok
+test solver::averaging::tests::gpu_kernels_use_the_weight ... each_device: cpu, cubecl
+dcfr-g3 Kh7d2c5s9h on cubecl: rows within 4.4e-7, exploitability 0.34873 against 0.34874 chips
+each_device: cpu, cubecl
+dcfr-g4 Kh7d2c5s9h on cubecl: rows within 4.4e-7, exploitability 0.32145 against 0.32145 chips
+each_device: cpu, cubecl
+dcfr-g4 Kh7d2c5s on cubecl: rows within 3.9e-5, exploitability 0.76147 against 0.75343 chips
+ok
+test solver::averaging::tests::locks_and_trust_keep_the_weight ... ok
+test solver::averaging::tests::sums_hold_the_weights_they_claim ... ok
+test solver::averaging::tests::thousands_of_iterations ... dcfr 16-bit false: 0.01100 chips at 500, 0.00013 at 6000 (pot 100)
+dcfr-g4 16-bit false: 0.01527 chips at 500, 0.00022 at 6000 (pot 100)
+dcfr 16-bit true: 0.01115 chips at 500, 0.00049 at 6000 (pot 100)
+dcfr-g4 16-bit true: 0.01528 chips at 500, 0.00047 at 6000 (pot 100)
+ok
+test solver::averaging::tests::weights_are_the_general_kernels ... ok
+test solver::fast::tests::compact_sums_restart_averaging ... ok
+test solver::fast::variants::tests::averaging_exponent_leaves_the_regrets_alone ... ok
+
+failures:
+
+failures:
+    gpu_cubecl::tests::solves::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel
+
+test result: FAILED. 29 passed; 1 failed; 1 ignored; 0 measured; 231 filtered out; finished in 129.79s
+
+error: test failed, to rerun pass `-p theta-postflop --lib`
