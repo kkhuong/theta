@@ -10,9 +10,10 @@
 //! within [`AGREEMENT`] of the prize pool. Ties go to the CPU. No device, a refusal or the quick profile: the CPU with the
 //! reason. A class not measured is the CPU's.
 //!
-//! **Spots** (classes `preflop.fgs/<players>/preflop/small/icm/none/f32+depth=<1|2|3>`): 6 players to depth 1 and 2 (default
-//! profile); `--thorough` adds 9 players to depth 1 and 2 and 6 players to depth 3. Stacks 9.5 to 25 bb, BB ante of 1 bb posted first,
-//! from the stack, prizes 50/32/22/16/12.5/10/8/6.5/5 (the first as many as players), 3-way pots followed one hand.
+//! **Spots** (classes `preflop.fgs/<players>/preflop/small/icm/none/f32+depth=<1|2|3>`): the depths automatic depth gives, 4
+//! players to depth 3 and 6 to depth 2 (default profile); `--thorough` adds 5 and 7 players to depth 2, 6 to depth 3 and 9 to depth 2. Depth 1
+//! is not measured: its batches are too small for a GPU. Stacks 9.5 to 25 bb, BB ante of 1 bb posted first, from the stack,
+//! prizes 50/32/22/16/12.5/10/8/6.5/5 (the first as many as players), 3-way pots followed one hand.
 
 use super::flops::note;
 use super::{median, Profile, Session};
@@ -30,9 +31,9 @@ const AGREEMENT: f64 = 1e-9;
 
 fn spots(profile: Profile) -> &'static [(usize, usize)] {
     if profile == Profile::Thorough {
-        &[(6, 1), (6, 2), (9, 1), (9, 2), (6, 3)]
+        &[(4, 3), (6, 2), (5, 2), (7, 2), (6, 3), (9, 2)]
     } else {
-        &[(6, 1), (6, 2)]
+        &[(4, 3), (6, 2)]
     }
 }
 

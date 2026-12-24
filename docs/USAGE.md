@@ -233,8 +233,8 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   bits; without it (Metal, some Vulkan devices) the kernel works in double-float (about 48 bits) and values are within
   1e-12 of the prize pool. It pays with many hands at once, from depth 2 on
   (an RTX 4090 against 10 server cores: 9 players depth 2 16.4 to 5.5 s, 6 players depth 3 9.5 to 2.6 s, 6 players depth 2 0.54 to 0.35 s; results/fgs_gpu_2026-12-24; not measured on a Mac); depth 1 is faster on the CPU. A batch under 64 hands per CPU
-  thread stays on the CPU, under `gpu_only` too (`cpu_small_batch_hands`). `auto` follows the tuning file (`theta tune` races 6 players to depth 1
-  and 2, `--thorough` also 9 players to depth 1 and 2 and 6 players to depth 3); no file or a class not measured: the CPU. Bounties,
+  thread stays on the CPU, under `gpu_only` too (`cpu_small_batch_hands`). `auto` follows the tuning file (`theta tune` races 4 players to depth 3 and 6
+  to depth 2, `--thorough` also 5 and 7 players to depth 2, 6 to depth 3 and 9 to depth 2); no file or a class not measured: the CPU. Bounties,
   blind levels (`next_level`), dead small blinds, blinds all-in, busted players, every ante type and every depth are covered: they
   change a hand's end states, which the CPU works out. Node locks do not reach the simulated hands on any device. Refused (the
   CPU, with the reason in `run.fgs.device_note`): HRC's mode, `THETA_FGS=classic`, no device, a build without a kernel; `both`.
