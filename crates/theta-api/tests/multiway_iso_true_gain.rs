@@ -96,6 +96,50 @@ fn flop_trips_chip_ev_unequal() {
     holds("8s8h8d", UNEQUAL, json!({"model": "chip_ev"}), 40, 3.0);
 }
 
+/// Keeping twins equal cannot hide a real difference between suits: a range, for any one player, or a nodelock that
+/// treats two suits differently takes that swap (a lock: every swap) out of the reduction, and no hand is tied over it.
+#[test]
+fn suits_that_differ_are_not_tied() {
+    use theta_postflop::multiway::tree::Node;
+    fn tied(n: &Node) -> bool {
+        match n {
+            Node::Action(a) => a.twins.is_some() || a.children.iter().any(tied),
+            Node::Chance(c) => c.children.iter().any(tied),
+            Node::Terminal(_) => false,
+        }
+    }
+    let args = small_spot(TWO_PAIRS, DEEP, icm());
+    let g = game(&args, true, false, false);
+    assert!(g.is_reduced() && tied(&g.root));
+    for player in 0..3 {
+        let mut a = args.clone();
+        let range = format!("{},AhTh:0.5", a["players"][player]["range"].as_str().unwrap());
+        a["players"][player]["range"] = json!(range);
+        let g = game(&a, true, false, false);
+        assert!(!g.is_reduced() && !tied(&g.root), "player {player}'s hearts are not its clubs");
+    }
+    let mut a = args.clone();
+    a["locks"] = json!([{"line": "", "player": "SB", "strategy": {"x": "AhAc"}}]);
+    let g = game(&a, true, false, false);
+    assert!(!g.is_reduced() && !tied(&g.root), "a nodelock");
+    // On a monotone board one odd suit leaves the swap of the other two.
+    let mut a = small_spot("Ks8s4s7s", DEEP, icm());
+    a["players"][0]["range"] = json!("AA,KQ,QJ,99,AhTh:0.5");
+    let g = game(&a, true, false, false);
+    assert!(g.is_reduced());
+    let Node::Action(root) = &g.root else { panic!() };
+    let suit = |c: u8| c % 4;
+    let hearts = suit(theta_postflop::cards::parse_card("Ah").unwrap());
+    let hands = &g.ctx.hands[root.player];
+    for &(h, from) in &root.twins.as_ref().unwrap().0 {
+        let of = |h: u32| {
+            let (x, y) = theta_postflop::cards::combo_cards(hands[h as usize] as usize);
+            [x, y].map(|c| suit(c) == hearts).iter().filter(|&&b| b).count()
+        };
+        assert_eq!(of(h), of(from), "a hand with hearts tied to one without");
+    }
+}
+
 /// 2 and 4 players in this engine (4-way ICM runs on the general evaluator, so its ranges are a few hands).
 fn holds_for(players: usize, equity: Value, iters: u32) {
     let ranges = ["AA,QJs", "77,JTs", "88,AQs", "KQs,99"];

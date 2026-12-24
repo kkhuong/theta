@@ -94,7 +94,13 @@ unreported (9s 6s 5d 2d, short: 0.016 against 0.075); at 1,000, 7s 7h 7d 2c 0.18
 | chip EV, 16-bit | 20.0 | 19.7 | -1.3 % |
 | chip EV, f32 | 17.4 | 17.3 | -0.1 % |
 
+The flop Ks 8s 4d (three rounds, first 2 and 20 iterations, `raw/times_flop.txt`): single runs scatter by about 20 %, the medians by -15 to +24 % at 2 iterations and
+-8 to +6 % at 20, with no direction. A cost of a few percent on flops could hide in that. There is no compact storage in 3-way.
+
 Memory: 8 bytes more per decision.
+
+**Long runs after the fix** (`raw/long_after.txt`): ICM and chip EV at 2,000 and 5,000 iterations, Ks 8s 4d 7d in f32 and 16-bit and 7s 7h 7d 2c in 16-bit: 0.001 to
+0.004 % of the pot's worth, reported = true, twins equal to the bit. A flop at 2,000 iterations was still running when this was written.
 
 ## The same fault elsewhere
 
@@ -109,7 +115,7 @@ Memory: 8 bytes more per decision.
 | bunching | folded ranges must be suit-symmetric (checked), and `theta-bunching-suit-twins` makes the weights of twins equal to the bit with more than three folded players. 3-way with bunching was not measured here |
 
 What else could part twins in the 3-way engine: node locks and ranges that treat suits differently turn the reduction off (locks: always; ranges:
-for that swap); averaging and the predictive variants play from tied rows, and their predictions are tied where they are used.
+for that swap), so no hand is tied over a real difference (test `suits_that_differ_are_not_tied`; rake is the same for every suit); averaging and the predictive variants play from tied rows, and their predictions are tied where they are used.
 
 ## Earlier results and saved solves
 
@@ -121,7 +127,7 @@ for that swap); averaging and the predictive variants play from tied rows, and t
 
 ## Tests
 
-- `crates/theta-api/tests/multiway_iso_true_gain.rs` (18 tests and the measuring run, 5 minutes of CPU): true gain = reported gain and bit-equal twins on 12 spots
+- `crates/theta-api/tests/multiway_iso_true_gain.rs` (19 tests and the measuring run, 5 minutes of CPU): true gain = reported gain and bit-equal twins on 12 spots
   (two-tone, monotone, paired, trips; stacks 10 to 110; every model; f32 and 16-bit), 2 and 4 players, EVs against whole-equity payoffs on
   the full tree (root, hands, nodes, lines), EVs adding up to the prizes, every model through the baseline, saves. The 12 spots and the baseline test fail on main.
 - `crates/theta-postflop/tests/iso_true_gain_2way.rs`: the same for 2-way.
@@ -131,7 +137,7 @@ for that swap); averaging and the predictive variants play from tied rows, and t
 - Golden `postflop_multiway`: only memory and file sizes moved (8 bytes a decision). No golden holds a 3-way tournament flop or turn.
 
 Run: theta-postflop's CPU suite and theta-api's `multiway_*`, `audit_postflop`, `golden_*`, `realize`, `icm_ev_units`; theta-cli. On software Vulkan
-the tie test. The Metal shader's `tie` compiled as C++ (`metal_tie/`), and the crate type-checked for macOS, tests included.
+the tie test. The Metal shader's `tie` compiled as C++ (`metal_tie/`), and the crate type-checked for macOS, tests included. On the Mac: the `gpu3_` tests (below).
 
 ## Merging
 
@@ -159,7 +165,8 @@ f32 is not a mode Theta uses; the double-float run is the CUDA check below.
 
 ## Not checked
 
-- **Metal** (never compiled by Apple's tools). Owed, from `theta/`:
+- **Metal**: the `gpu3_` tests pass on the Mac at eb31887f (36 passed, none skipped; branch `theta-mac-checks-1224`). No kernel changed since, but `check_twins`' low-memory
+  bar did, so run them once more; clippy and the timings are still owed:
 
       cargo test --release -p theta-postflop --features gpu --lib -- gpu3_ gpu_multiway --nocapture
       cargo clippy -p theta-postflop --features gpu --all-targets
