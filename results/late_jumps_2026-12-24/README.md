@@ -43,8 +43,8 @@ last iterate (`low_memory`), last iterate `compact`. Then, on the turns: cheap (
 Turn Kh9h5d2d is added for the known bunching case.
 
 `patches/`: `theta-play-true-exploitability.patch`, the Play fix on main, and `...-on-train-6b9cdc1f.patch`, the same on the merge train's tip;
-`option-and-tracers-N.patch`, in order: the off-by-default option, the tracers and the replay, on top of the second. They become commits on this branch
-once the train has landed on main and main is merged in.
+`option-and-tracers-N.patch`, in order: the off-by-default option, the tracers and the replay, on top of the second. They are commits on this branch
+since the train landed on main and main was merged in; the files are kept as the record.
 
 ## New turns, fixed before they were run (07:55 UTC)
 
@@ -60,7 +60,7 @@ paired low 8s8d3cKh 5c5h4dTs 6h6c2dQs.
 
 # First report (08:55 UTC): what a user can get, and how often
 
-All figures 2-way postflop, chip EV, no bunching, CPU. Bunching, nodelocks, ICM, 3-way, compact on turns and flops are still running.
+Figures in this first report: 2-way postflop, chip EV, no bunching, CPU. Flops, ICM, nodelocks, 3-way, bunching and compact turns have their own sections below.
 
 ## 1. t^2 against t^4 on turns (128 spots, 32 boards x 4 stacks, to the solver's cap of 1,200 iterations)
 
@@ -133,7 +133,7 @@ not count as a spike; (c) it waited and came back to within 2x of the best. Wors
 | average t^4 | 2 late | 9 late |
 | average, 16-bit | 1 late | 4 late |
 | `low_memory` | 32 jump, 11 late | 32 jump, 26 late |
-| compact (full tree) | 32 jump, 31 late | running |
+| compact (full tree) | 32 jump, 31 late | 32 jump, 32 late |
 
 ## 4. The cause, so far, and a fix candidate
 
@@ -355,3 +355,43 @@ in the printed figures). They are left out below; for 3-way the cells are 12, 25
   On the 64 2-way turns and rivers there is no such lean: clearly worse at 898 checks on 10 spots, clearly better at 1,056 on 10. So storage moves a jump, as the other
   small changes of precision did, rather than causing it; two spots of one board do not show more.
 - **The last iterate jumps on nearly every turn**, on all eight board types, as in 2-way.
+
+## Compact storage on turns, and what its stops return (14:50 UTC)
+
+Matters most, because `storage: auto` picks compact when a tree is too big for the others. DCFR+ last iterate, full tree (isomorphism off, so compact's separate suit bug
+plays no part), the first 32 turns, 600 iterations. **All 32 have a late jump, 31 a large one; 31.1 % of all checks lie inside a jump.** Largest: Td8d4d2c 25bb, 0.062 to 45.1 %
+of the pot. By stack, checks inside a jump: 19.3 % (12bb), 35.1 % (25bb), 27.8 % (50bb), 42.2 % (97bb); by board type 18.6 % (two-tone high) to 39.9 % (paired low).
+
+What a stop returns, replayed as in section 2 (caps every 10 iterations from 60 to 480, 1,376 stops a row; `guard_replay FILE TARGET | node stop_table.mjs NAME`).
+"In a jump" is again the share of all stops, those at the target included.
+
+| mode, turns | target | stop | stops in a jump | median, how far off | not flagged | not flagged and 2x or more | worst not flagged |
+|---|---|---|---|---|---|---|---|
+| compact | 0.5 % | cap | 4.0 % | 1.53x | all 55 | 11 | 1.873 to 5.602 % |
+| compact | 0.5 % | cancel | 4.4 % | 1.84x | all 61 | 27 | 0.642 to 27.350 % |
+| compact | 0.1 % | cap | **12.2 %** | 1.58x | 164 of 168 | 19 | 0.217 to 0.844 % |
+| compact | 0.1 % | cancel | **13.4 %** | 2.01x | all 184 | 92 | 0.233 to 45.620 % |
+| low_memory | 0.5 % | cap | 3.7 % | 1.48x | all 51 | 3 | 2.611 to 6.582 % |
+| low_memory | 0.5 % | cancel | 4.5 % | 1.61x | all 62 | 25 | 1.019 to 7.095 % |
+| low_memory | 0.1 % | cap | 7.0 % | 1.53x | 93 of 97 | 6 | 2.611 to 6.582 % |
+| low_memory | 0.1 % | cancel | 8.1 % | 1.91x | all 112 | 53 | 0.144 to 11.466 % |
+| average t^2 | 0.5 % | cap, cancel | 0 | - | - | - | - |
+| average t^2 | 0.1 % | cap, cancel | 1.1 % | 1.65x | all 15 | 2 | 0.109 to 0.225 % |
+
+- The number shown is the true one in every case. What is missing is the message that the solve had been better.
+- On turns compact is about as exposed as `low_memory` at 0.5 % and nearly twice as much at 0.1 %, and more than on rivers (2.5 and 5.7 % at a cap). A tight target means
+  more iterations, so more chances to be stopped inside a jump.
+- The guard limits how far off a capped solve is. It does nothing for a cancel, which can return 45 % of the pot where 0.23 % had been reached.
+
+## Cheap (marginal) bunching (14:50 UTC)
+
+Six folded players' ranges, marginal method, nine turns (the first eight and Kh9h5d2d) at four stacks, 600 iterations.
+
+| mode | with a late jump, marginal | the same without bunching (eight turns) | checks inside a jump | largest factor, marginal |
+|---|---|---|---|---|
+| average t^2 | 3 of 36 (25bb twice, 50bb once) | 7 of 32 | 1.6 / 6.3 % | 3.1x (0.088 to 0.269 %, As7s3s9d 25bb) |
+| last iterate (`low_memory`) | 31 of 36 (all 36 jump) | 26 of 32 (all 32 jump) | 24.9 / 21.6 % | 483x (0.069 to 33.3 %, Ks7d2c5h 25bb) |
+
+- Bunching neither causes nor removes the jumps. Which spot jumps changes with it (9s6s5h9d 50bb jumps only with it, five others only without), as with any small change of the game.
+- The known case Kh9h5d2d does not jump in the average at any of the four stacks; its last iterate does.
+- Stops of the last iterate in a jump at 0.1 %: 9.9 % (cap) and 10.7 % (cancel). Of the average: 0.2 %.
