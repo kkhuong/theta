@@ -18,7 +18,7 @@ const VAULT_FILE: &[u8] = b"vault-sealed-line-AbC_-123\r\nsecond line without en
 fn look(temp: &Temp, remote: &Path) -> std::path::PathBuf {
     static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let dir = temp.path(&format!("check-{}", COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
-    sh(&temp.0, &["clone", "--quiet", text(remote), text(&dir)]);
+    copy(remote, &dir);
     dir
 }
 
@@ -203,7 +203,7 @@ fn ship_commits_pushes_and_then_publishes_a_version_higher_than_the_last() {
 
     // An install sees it and pulls it.
     let install = shop.temp.path("install");
-    sh(&shop.temp.0, &["clone", "--quiet", text(&shop.github), text(&install)]);
+    copy(&shop.github, &install);
     sh(&install, &["reset", "--quiet", "--hard", "HEAD~1"]);
     let mut updater = Updater::new(&install, "x", public());
     updater.fetch = Box::new({

@@ -38,6 +38,7 @@ RULES = {
     "hand-made-temp": "a test's folder under temp_dir() stays behind when it fails. Use theta_runtime::tempdir::TempDir",
     "python-encoding": "Python reads and writes cp1252 on Windows. Add encoding=\"utf-8\"",
     "python-name": "Windows has `python`; its `python3` opens the Store. Choose the one that runs (scripts/bench.sh, PY)",
+    "git-line-ends": "Git for Windows checks files out with `\\r\\n` unless told otherwise. Clone with -c core.autocrlf=false",
     "bash-time": "Git Bash's `time` can write 3.000 s as `2.:00`. Read it as scripts/bench.sh's stats does",
     "stale-reason": "this `windows:` reason allows nothing any more. Remove it",
     "file-name": "Windows cannot check this file out (`< > : \" | ? *`, a device's name, a dot or space at the end, over 180 characters, or two names that differ in case)",
@@ -193,6 +194,8 @@ def rust(s):
     for m in re.finditer(r'Command::new\("([^"\n]*)"\)', s.said):
         if m.group(1) not in PROGRAMS and not m.group(1).startswith("/") and not s.on_unix(m.start()):
             s.report("unix-program", s.line_of(m.start()), m.group(1))
+    if "core.autocrlf" not in s.said:
+        s.find("git-line-ends", r'"clone"', where=s.said, tests=True)
     s.find("hand-made-temp", r"\btemp_dir\(\)(?!\.join\(\w+\))", tests=True)
     mapped(s)
     clocks(s)
@@ -267,7 +270,8 @@ def in_loop(code, at):
 
 # Scripts that Windows runs: those named in a workflow, and the ones they call (Git Bash, Python, PowerShell).
 WINDOWS_SCRIPTS = ("scripts/bench.sh", "scripts/bench_util.py", "scripts/perf-ci.sh", "scripts/perf_ci.py", "scripts/ci-x86-nightly.sh",
-                   "scripts/x86-ab.sh", "scripts/build-x86-v3.sh", "scripts/same-bits.sh")
+                   "scripts/x86-ab.sh", "scripts/build-x86-v3.sh", "scripts/same-bits.sh",
+                   "scripts/check-arch.sh", "scripts/unsafe-checks.sh", ".githooks/pre-commit")
 
 
 def python(s, text=None, base=0):
@@ -285,7 +289,7 @@ def python(s, text=None, base=0):
 def shell(s):
     for i, line in enumerate(s.lines):
         code = re.sub(r"(^|\s)#.*", "", line)
-        if re.search(r"(?:^|[;&|(])\s*python3\s|command -v python3", code):
+        if re.search(r"(?:^|[;&|(])\s*python3\s|command -v (?:snake \|\| command -v )?python3", code):
             s.report("python-name", i)
         if "TIMEFORMAT=" in code:
             s.report("bash-time", i)
@@ -343,6 +347,7 @@ EXAMPLES = {
     "hand-made-temp": ("crates/a/tests/x.rs", T % 'let d = std::env::temp_dir().join(format!("a-{}", pid));', T % 'let d = TempDir::new("a");'),
     "python-encoding": ("scripts/perf_ci.py", 'open(p, "w").write(t)\n', 'open(p, "w", encoding="utf-8").write(t)\nopen(p, "rb")\n'),
     "python-name": ("scripts/bench.sh", "python3 a.py\n", "$PY a.py # python3 a.py\n"),
+    "git-line-ends": ("crates/a/tests/x.rs", T % 'sh(&["clone", a, b]);', T % 'sh(&["clone", "-c", "core.autocrlf=false", a, b]);'),
     "bash-time": ("scripts/bench.sh", "TIMEFORMAT=%R\n", "# TIMEFORMAT=%R\n"),
     "stale-reason": ("crates/a/src/x.rs", "// windows: nothing here needs it\nfn f() {}", "// Windows needs nothing here\nfn f() {}"),
     "file-name": ("docs/r:0", "x", None),

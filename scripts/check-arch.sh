@@ -344,9 +344,9 @@ say ""
 say "== 8 unsafe-gate: every unsafe site listed with its proof (safety/unsafe_sites.toml; burn-down safety/burndown.txt) =="
 # the owner 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
 # compared with the merge base of HEAD and origin/main (main where there is no origin).
-PY=$(command -v snake || command -v python3 || true)
+PY=$(for p in snake python3 python; do "$p" -c '' 2> /dev/null && { echo "$p"; break; }; done)
 if [ -z "$PY" ]; then
-  echo "  [ ] scripts/check_unsafe.py not run: neither snake nor python3 found" >> "$REPORT"
+  echo "  [ ] scripts/check_unsafe.py not run: no Python that runs (snake, python3, python)" >> "$REPORT"
   N_GATE=1
 else
   GBASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null || echo main)

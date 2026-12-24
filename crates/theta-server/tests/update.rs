@@ -82,7 +82,7 @@ fn the_update_endpoints() {
 
     // "GitHub", the author's copy with version 1 released, and an install of it.
     sh(&root, &["init", "--quiet", "--bare", "--initial-branch=main", &text(&github)]);
-    sh(&root, &["clone", "--quiet", &text(&github), &text(&author)]);
+    sh(&root, &["clone", "--quiet", "-c", "core.autocrlf=false", &text(&github), &text(&author)]);
     for (name, value) in [("user.email", "test@example.com"), ("user.name", "Test"), ("commit.gpgsign", "false")] {
         sh(&author, &["config", name, value]);
     }
@@ -95,7 +95,7 @@ fn the_update_endpoints() {
         *online.lock().unwrap() = Some(seal(&Release { version, at: "2026-11-14T15:00:00Z".into(), title: title.into() }, KEY).unwrap());
     };
     release(1, "First version");
-    sh(&root, &["clone", "--quiet", &text(&github), &text(&install)]);
+    sh(&root, &["clone", "--quiet", "-c", "core.autocrlf=false", &text(&github), &text(&install)]);
 
     // The program "running" was built from version 1; its build is a closure that can be made to fail.
     let build_fails: Arc<Mutex<Option<String>>> = Arc::default();

@@ -69,12 +69,18 @@ pub fn bare(dir: &Path) {
     );
 }
 
-/// A clone of `from` at `to` that can commit.
-pub fn clone(from: &Path, to: &Path) {
+/// A clone of `from` at `to` with the files as they are stored, whatever git is set to on this machine (Git for Windows
+/// turns `\n` into `\r\n` unless told otherwise).
+pub fn copy(from: &Path, to: &Path) {
     sh(
         to.parent().unwrap(),
-        &["clone", "--quiet", text(from), text(to)],
+        &["clone", "--quiet", "-c", "core.autocrlf=false", text(from), text(to)],
     );
+}
+
+/// A `copy` that can commit.
+pub fn clone(from: &Path, to: &Path) {
+    copy(from, to);
     who(to);
 }
 
@@ -82,6 +88,7 @@ pub fn who(repo: &Path) {
     sh(repo, &["config", "user.email", "test@example.com"]);
     sh(repo, &["config", "user.name", "Test"]);
     sh(repo, &["config", "commit.gpgsign", "false"]);
+    sh(repo, &["config", "core.autocrlf", "false"]);
 }
 
 pub fn write(path: &Path, contents: &str) {
