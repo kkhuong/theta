@@ -40,6 +40,9 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   - copies of the same logic (kernels and their second walks, engine and app, schemas, docs, a number typed by hand).
   Then test the new feature together with at least two others it meets, not only alone: features each right alone have been wrong together.
   Measure accuracy at least once on the tree with every suit written out, or by brute force on a small spot.
+- **Speed comes before design** (the owner, 2026-12-24: "performant code > better design"). Share code where it costs nothing: rules, payoffs, saves, loops
+  around a solve, options. In the hot loops a specialised copy stays when a measured A/B shows that sharing is slower; then the copy gets a test that
+  compares its answer with the general form, bit for bit where possible. No refactor lands that makes a solve slower (medians before and after).
 - **Any number of players, up to 9** (decided by the owner 2026-12-24: "the solver is not just gonna work for just 2 ways and 3 ways forever. We do need
   to grow"). Today postflop solves 2 to 4 players on the CPU (4-way showdowns by brute force, slow) and 3 on the GPU kernels; the
   rest is too slow, not unwanted. So: rules, payoffs, side pots, locks, bunching, saves, API and app take a list of players, never "the
