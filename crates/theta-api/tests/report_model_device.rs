@@ -188,6 +188,18 @@ fn a_shared_report_gives_the_cpus_and_the_gpus_figures() {
             && f(&rd["memory"]["model_locks_mb"]["cpu"]) >= 1.0,
         "{rd}"
     );
+    // The plan holds the locks beside each worker's tree (the full tree: the CPU's figure less its locks).
+    let (trees, locks) = (&rd["memory"], &rd["memory"]["model_locks_mb"]);
+    let full = f(&trees["cpu_tree_mb"]) - f(&locks["cpu"]);
+    let alone = if theta_study::spots::gpu_copies_in_host_memory() {
+        2.0 * full + 320.0
+    } else {
+        1.5 * full
+    };
+    let gap = f(&trees["gpu_tree_mb"]) - alone - f(&locks["gpu"]);
+    assert!(full > 1.0 && gap.abs() < 5.0, "{rd}");
+    // In the order asked for, whichever worker finished first.
+    assert_eq!(flops_of(&both), FLOPS);
     let by = &rd["flops_by_device"];
     assert!(
         f(&by["gpu"]) >= 1.0 && f(&by["cpu"]) >= 1.0 && f(&by["cpu"]) + f(&by["gpu"]) == 4.0,
@@ -452,4 +464,159 @@ fn the_cpu_worker_stays_on_the_cpu_where_auto_picks_the_gpu() {
         assert_eq!(rd["used"], "both", "{rd}");
         assert!(f(&rd["flops_by_device"]["cpu"]) >= 1.0, "{rd}");
     });
+}
+
+/// Either player as the model, chip EV, rake and ICM, a model that leaves decisions free and one that fixes them all (the
+/// cases the tests above leave out, not every combination): the CPU, the GPU and both give the same EVs within the accuracy they stopped at, and the model's player bets as
+/// often as the model says in the solve against him, on the GPU too.
+#[test]
+fn every_seat_and_payoff_agrees_on_every_device() {
+    if !gpu() {
+        return;
+    }
+    let icm = json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [150, 220], "other_stacks": [90, 300]}});
+    let rake = json!({"rake": {"fraction": 0.05, "cap": 8}});
+    let (free, fixed) = (leaves_decisions_free(), fixes_every_decision());
+    for (what, extra, player, model) in [
+        ("chip EV", json!({}), "oop", &free),
+        ("rake", rake.clone(), "oop", &free),
+        ("rake", rake, "ip", &fixed),
+        ("ICM", icm.clone(), "ip", &free),
+        ("ICM", icm, "oop", &fixed),
+    ] {
+        let of = |device: &str| {
+            let mut a = small(device, model.clone());
+            a["villain_model"]["player"] = json!(player);
+            // Three: of two, the CPU worker may take the second before the GPU worker starts.
+            a["flops"] = json!(["Kh7d2c", "QsQd6h", "9s8s4d"]);
+            for (k, v) in extra.as_object().unwrap() {
+                a["spot"][k] = v.clone();
+            }
+            report(&a)
+        };
+        let what = format!("{what}, {} as {player}", model["name"]);
+        let (cpu, gpu, both) = (of("cpu"), of("gpu"), of("both"));
+        assert!(
+            f(&both["run_device"]["flops_by_device"]["gpu"]) >= 1.0,
+            "{what}: {}",
+            both["run_device"]
+        );
+        // Values in the payoff's units: the pot's worth is what the players' EVs share.
+        let mut one = small("cpu", model.clone())["spot"].clone();
+        for (k, v) in extra.as_object().unwrap() {
+            one[k] = v.clone();
+        }
+        (one["board"], one["max_iterations"]) = (json!("Kh7d2c"), json!(0));
+        let worth = f(&theta_api::call("postflop_solve", &one).unwrap().json["pot_value"]) / 100.0;
+        for r in [&gpu, &both] {
+            assert_eq!(flops_of(&cpu), flops_of(r), "{what}");
+            for (x, y) in rows(&cpu).iter().zip(rows(r)) {
+                let err = |v: &Value| {
+                    f(&v["exploitability_pct"])
+                        + f(&v["villain_model"]["solved_again"]["exploitability_pct"])
+                };
+                let bound = err(x) + err(y) + 0.2;
+                for p in ["oop", "ip"] {
+                    let gap = (f(&x[p]["ev"]) - f(&y[p]["ev"])).abs() / worth;
+                    println!(
+                        "{what} {} {p} {}: gap {gap:.4} bound {bound:.3}",
+                        x["flop"], y["device"]
+                    );
+                    assert!(gap <= bound, "{what} {} {p}: {x} and {y}", x["flop"]);
+                }
+                // The model's own first decision: OOP's at the root, IP's after a check.
+                let bets: f64 = if player == "ip" {
+                    bet_after_check(y)
+                } else {
+                    y["oop"]["actions"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter(|a| a["key"] != "check")
+                        .map(|a| f(&a["frequency"]))
+                        .sum()
+                };
+                assert!(
+                    (bets - BETS).abs() < 2e-3,
+                    "{what} {}: the model bets {bets}",
+                    y["flop"]
+                );
+            }
+        }
+    }
+}
+
+/// A cancel at every stage (either worker's own solve, its solve against the model, just as a solve reaches its
+/// accuracy, as a row is finished), on every device: each row that comes back is the finished report's, to the bit.
+#[test]
+fn a_cancel_at_any_stage_leaves_only_whole_rows() {
+    if !gpu() {
+        return;
+    }
+    let of = |device: &str| small(device, leaves_decisions_free());
+    let whole: Vec<Value> = ["cpu", "gpu"]
+        .iter()
+        .flat_map(|d| {
+            rows(&report(&of(d)))
+                .iter()
+                .map(figures)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    for (device, stages) in [
+        ("cpu", &["own (CPU)", "model (CPU)", "accuracy", "row"][..]),
+        ("gpu", &["own (CPU)", "accuracy", "row"][..]),
+        (
+            "both",
+            &[
+                "own (CPU)",
+                "own (GPU)",
+                "model (CPU)",
+                "model (GPU)",
+                "accuracy",
+                "row",
+            ][..],
+        ),
+    ] {
+        for &stage in stages {
+            let control = Control::default();
+            let cancel = control.cancel.clone();
+            let progress = Arc::new(move |p: &Value| {
+                let s = p["status"].as_str().unwrap_or("");
+                let own = !s.contains("vs the model");
+                let hit = match stage {
+                    "row" => s.ends_with("flops"),
+                    _ if s.ends_with("flops") => false,
+                    "accuracy" => {
+                        own && p["exploitability_pct"]
+                            .as_f64()
+                            .is_some_and(|x| x > 0.0 && x <= 0.3)
+                    }
+                    _ => {
+                        own == stage.starts_with("own")
+                            && s.contains("(GPU)") == stage.contains("(GPU)")
+                    }
+                };
+                if hit {
+                    cancel.store(true, Ordering::Relaxed);
+                }
+            });
+            let control = Control {
+                progress: Some(progress),
+                ..control
+            };
+            let r = call_with("postflop_report", &of(device), control)
+                .unwrap()
+                .json;
+            assert_eq!(r["cancelled"], true, "{device}, {stage}");
+            assert!(
+                rows(&r).len() < FLOPS.len(),
+                "{device}, {stage}: {:?}",
+                flops_of(&r)
+            );
+            for row in rows(&r) {
+                assert!(whole.contains(&figures(row)), "{device}, {stage}: {row}");
+            }
+        }
+    }
 }
