@@ -112,6 +112,7 @@ uses all cores; it refuses a solve that would not fit in memory before starting 
 ## How it works
 
 - **[Theta Solver: how it works and how it is built](pdf/theta_solver.pdf)** (PDF guide, 63 pages): what Theta does; how a solver works, from game trees and regret matching to CFR step by step, fictitious play, and why preflop is different; how Theta is built (layers, crates, contracts, guardrails); every technique with what it buys, its costs and whether it is on by default; the experiments and checks against postflop-solver, GTO Wizard and Octopi; a comparison with other solvers; exercises with answers. Sources: [docs/guide/](docs/guide/).
+- **[A cheap correction for the bunching effect](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.pdf)** (PDF paper, 7 pages, draft): how folded cards change a postflop solve, a method that accounts for them at about 1.1 times the time per iteration, the maths, and what it loses on 16 flops. Source: [LaTeX](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.tex).
 
 ## Research
 
@@ -474,19 +475,21 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 </details>
 
 <details>
-<summary><b>Bunching</b> · 2026-12-14 · Shipped (opt-in)</summary>
+<summary><b>Bunching</b> · 2026-12-24 · Shipped (opt-in)</summary>
 
 **Question:** Folded players tend to hold weak cards, so the live hands are a bit stronger. Does that change postflop play?
 
 **What we found** (BTN vs BB, 8-max, BB ante 1bb)
 - [Theta] A little: EVs move by less than 0.1bb, under 1.5 % of the pot.
 - [Theta] Ace-high boards move most. On A♥8♦4♣ at 20bb the BTN c-bets 94 % of the time instead of 87 %.
+- [Theta] Playing the no-bunching strategy still gives a perfect opponent something: 0.5-4.2 % of the pot per player on 16 flops (average 1.5 %; six folded players, chip EV, no ante after the flop).
+- [Theta] The cheap `marginal` method cuts that to 0.02 % on average and 0.07 % at worst, measured against the default `separable` method, for about 1.1 times the time per iteration (`separable`: 4.8 times).
 
 **Verdict:** Adopted as an option on heads-up and 3-way postflop solves; off by default.
 
-**Our take (opinion):** Safe to ignore at the table, apart from c-betting ace-high boards slightly more after folds around.
+**Our take (opinion):** The adjustments are too small to memorise, apart from c-betting ace-high boards slightly more after folds around; in a solver, the cheap method makes it nearly free to include.
 
-**Sources:** [results](results/bunching_2026-12-14.md).
+**Sources:** [paper](results/bunching_more_spots_2026-12-23/paper/cheap_bunching.pdf), [results](results/bunching_2026-12-14.md).
 
 </details>
 
