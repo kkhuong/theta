@@ -116,16 +116,15 @@ fn auto_sizing_takes_bunching() {
 #[test]
 fn my_hands_models_the_players_who_folded() {
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/my_hands.txt")).unwrap();
-    let args = json!({"text": text, "max_iterations": 40, "accuracy": 5, "threads": 2, "why": false});
+    // The first hand is enough, barely solved: which folds the spot gets, not its answer.
+    let first = text[..text.match_indices("PokerStars Hand #").nth(1).unwrap().0].trim_end();
+    let args = json!({"text": first, "max_iterations": 3, "accuracy": 50, "threads": 2, "why": false});
     let on = call("my_hands", args.clone());
     let spots = |r: &Value| -> Vec<Value> { r["decisions"].as_array().unwrap().iter().filter(|d| d["street"] != "preflop").map(|d| d["open"]["spot"]["bunching"].clone()).collect() };
     let used = spots(&on);
     assert!(used.iter().any(|b| b["default"] == "8max" && b["players"].is_u64() && b["in_pot"].as_array().unwrap().len() == 2), "{used:?}");
     assert!(on["postflop_bunching"]["marginal"].as_u64().unwrap() > 0, "{}", on["postflop_bunching"]);
-    // Off: the first hand is enough.
     let mut off = args;
-    let second = text.match_indices("PokerStars Hand #").nth(1).unwrap().0;
-    off["text"] = json!(text[..second].trim_end());
     off["bunching"] = json!("none");
     let off = call("my_hands", off);
     assert!(spots(&off).iter().all(|b| b == "none"));

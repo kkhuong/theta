@@ -216,9 +216,10 @@ pub(crate) fn bunched(spot: &Spot, k: usize) -> Game {
     g
 }
 
-/// The 3-way bunching spots: (name, spot, folded players).
+/// The 3-way bunching spots: (name, spot, folded players). Six on the river: two move its EVs by only 0.05 % of the pot,
+/// too little to tell from the solves' own gap (CUDA, 2026-12-24: 0.008 %); six move them by 0.2 %.
 pub(crate) fn bunching_spots() -> [(&'static str, Spot, usize); 3] {
-    [("river", river_wide(), 2), ("turn", turn_small(), 5), ("isomorphic turn", turn_iso(), 5)]
+    [("river", river_wide(), 6), ("turn", turn_small(), 5), ("isomorphic turn", turn_iso(), 5)]
 }
 
 /// Bunching on the 3-way kernels: every terminal of a river, a turn and an isomorphic turn within `tol` of the CPU's
