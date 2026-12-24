@@ -616,3 +616,38 @@ pub fn install_file(game: &mut Game, path: &str) -> Result<Index, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
     install(game, &mut file).map_err(|e| format!("{path}: {e}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `install` refuses a file that does not say its suit twins played alike (written before 2026-12-24).
+    #[test]
+    #[cfg_attr(miri, ignore = "zstd is foreign code")]
+    fn a_file_without_equal_suit_twins_is_refused() {
+        let mut g = crate::multiway::solver::zero_reach_tests::river();
+        (0..3).for_each(|_| g.iterate());
+        let mut file = std::io::Cursor::new(vec![]);
+        save(&g, &serde_json::json!({}), &mut file, Options::default()).unwrap();
+        let file = file.into_inner();
+        // The directory (the metadata first) is one zstd block at the end; the header holds where and how long.
+        let at = u64::from_le_bytes(file[16..24].try_into().unwrap()) as usize;
+        let dir = zstd::stream::decode_all(&file[at..]).unwrap();
+        let load = |from: &str, to: &str| {
+            assert_eq!(from.len(), to.len());
+            let k = dir.windows(from.len()).position(|w| w == from.as_bytes()).expect("the metadata says so");
+            let mut dir = dir.clone();
+            dir[k..k + to.len()].copy_from_slice(to.as_bytes());
+            let packed = zstd::bulk::compress(&dir, 9).unwrap();
+            let mut file = file[..at].to_vec();
+            file[24..32].copy_from_slice(&(packed.len() as u64).to_le_bytes());
+            file.extend(packed);
+            install(&mut crate::multiway::solver::zero_reach_tests::river(), &mut std::io::Cursor::new(file)).map(|_| ())
+        };
+        load("suit_twins", "suit_twins").unwrap();
+        for (from, to) in [("suit_twins", "other_name"), ("\"equal\"", "\"apart\"")] {
+            let e = load(from, to).unwrap_err();
+            assert!(e.contains("solve the spot again"), "{e}");
+        }
+    }
+}

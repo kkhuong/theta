@@ -140,6 +140,39 @@ fn suits_that_differ_are_not_tied() {
     }
 }
 
+/// The predictive variants play from the regrets plus a prediction that is not stored tied: what they play is.
+#[test]
+fn predictive_variants_play_suit_twins_alike() {
+    use theta_postflop::multiway::solver::Algorithm;
+    use theta_postflop::multiway::tree::Node;
+    fn apart(g: &Game, n: &Node, seen: &mut (usize, usize)) {
+        match n {
+            Node::Action(a) => {
+                if let (Some(t), false) = (&a.twins, a.pred.is_empty()) {
+                    let nh = g.ctx.hands[a.player].len();
+                    for s in [a.current_strategy(nh), a.played_strategy(nh, 1.0, 1.0 / 3.0, None), a.played_strategy(nh, 1.0, 1.0, Some(5.0))] {
+                        for (row, &(h, from)) in s.chunks_exact(nh).flat_map(|row| t.0.iter().map(move |x| (row, x))) {
+                            seen.0 += 1;
+                            seen.1 += (row[h as usize].to_bits() != row[from as usize].to_bits()) as usize;
+                        }
+                    }
+                }
+                a.children.iter().for_each(|x| apart(g, x, seen));
+            }
+            Node::Chance(c) => c.children.iter().for_each(|x| apart(g, x, seen)),
+            Node::Terminal(_) => {}
+        }
+    }
+    for algorithm in ["pcfr+", "sapcfr+", "apcfr+", "apdcfr+"] {
+        let mut g = game(&small_spot(TWO_PAIRS, DEEP, icm()), true, false, false);
+        g.algorithm = Algorithm::parse(algorithm).unwrap();
+        (0..8).for_each(|_| g.iterate());
+        let mut seen = (0, 0);
+        apart(&g, &g.root, &mut seen);
+        assert!(seen.0 > 10_000 && seen.1 == 0, "{algorithm}: {} of {} differ", seen.1, seen.0);
+    }
+}
+
 /// 2 and 4 players in this engine (4-way ICM runs on the general evaluator, so its ranges are a few hands).
 fn holds_for(players: usize, equity: Value, iters: u32) {
     let ranges = ["AA,QJs", "77,JTs", "88,AQs", "KQs,99"];
@@ -271,6 +304,16 @@ fn every_model_takes_the_baseline_off() {
             let own: Vec<f32> = (0..27u32).map(|o| t[code_of(&std::array::from_fn::<_, 3, _>(|i| Some(o / 3u32.pow(i as u32) % 3))) * 3 + q]).collect();
             let (lo, hi) = own.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &x| (lo.min(x), hi.max(x)));
             assert!(lo == 0.0 && hi > 0.0, "{what}: player {q} gets {lo} to {hi} when the hand is checked down");
+        }
+        // Taken off in f64: the f32 cell is the rounded difference, not the difference of two rounded equities.
+        for ranks in [[2, 1, 0], [0, 2, 1], [1, 1, 0]] {
+            let v = p.value.value(&p.end_state(&key, &ranks.map(Some)).0).unwrap();
+            let code = code_of(&ranks.map(Some));
+            for q in 0..3 {
+                let net = v[p.seat[q]] - p.baseline[q];
+                let gap = (t[code * 3 + q] as f64 - net).abs();
+                assert!(gap <= 6e-8 * net.abs() + 1e-12 * p.baseline[q], "{what}: player {q}, {ranks:?}: {} against {net}", t[code * 3 + q]);
+            }
         }
     }
 }
