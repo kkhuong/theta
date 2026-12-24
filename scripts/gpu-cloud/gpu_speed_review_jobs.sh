@@ -30,6 +30,32 @@ ab() { # SPOT ITERS PAYOFF STORAGE PATH REPS
     done
   done
 }
+cuda_tests() {
+  local T; T=$(sed -n 's/.*Executable unittests src\/lib.rs (\(.*\))$/\1/p' /root/build_tests.log)
+  THETA_GPU_TEST=1 THETA_CUBECL_RUNTIME=cuda timeout 900 "$T" gpu_cubecl_cuda plan_bounds bounds:: tiers gpu3_ gpu_multiway gpu_fault gpu_lock gpu_unreached gpu_kernel df_acc realize::tests::gpu_flop --test-threads 1 --nocapture > "$OUT/tests_cuda.txt" 2>&1
+  echo "tests exit $?" >> "$OUT/tests_cuda.txt"
+  grep -E '^test .*(ok|FAILED|ignored)$|^test result|^tests exit' "$OUT/tests_cuda.txt" | tail -60
+}
+if [ "${REVIEW_PART:-1}" = 2 ]; then
+  say "tests on CUDA"; cuda_tests
+  # Flop types (dry and connected rainbow, two-tone, monotone, paired, trips) by chips behind (0.5, 2, 4, 8 pots): every flop
+  # at 2 pots, three of them at every depth. The real menu (33 / 75 %, a raise). Before and after alternate.
+  say "speed by flop and stack"
+  grid() { # SPOT ITERS REPS BOARDS STACKS
+    for b in $4; do for st in $5; do BOARD=$b STACK=$st ab "$1" "$2" plain f32 cc_cuda "$3"
+      sed -i "s/^{\"side\"/{\"board\":\"$b\",\"stack\":$st,\"side\"/" "$OUT/ab.jsonl"; done; done
+  }
+  grid flop_real 4 2 "Kh7d2c 6c5d4h 9h8h5d Ah9h5h KsKd5h 7c7d7h" 2000
+  grid flop_real 4 2 "Kh7d2c 9h8h5d Ah9h5h" "500 4000 8000"
+  grid turn_big 30 2 "Kh7d2c5s 9h8h5d2c Ah9h5h2h KsKd5h2c" "500 2000 8000"
+  mv "$OUT/ab.jsonl" "$OUT/ab_flops_stacks.jsonl"
+  say "accuracy by flop and stack"
+  export MENU=small ITERS=100,300
+  for b in Kh7d2c 6c5d4h 9h8h5d Ah9h5h KsKd5h 7c7d7h; do for st in 500 2000 8000; do
+    STACK=$st timeout 200 "$NEW/gpu_accuracy" "$b/f32/plain/iso" >> "$OUT/accuracy_flops_stacks.jsonl" 2>> "$OUT/accuracy_errors.txt"
+  done; done
+  exit 0
+fi
 say "before / after, CUDA"
 for s in "river_polar 8000" "river 6000" "river_big 4000" "river_wide 3000" "turn 800" "turn_big 100" "flop 60"; do ab $s plain f32 cc_cuda 5; done
 ab flop_real 8 plain f32 cc_cuda 3
@@ -46,10 +72,7 @@ for r in 1 2 3; do
 done
 
 say "tests on CUDA"
-T=$(sed -n 's/.*Executable unittests src\/lib.rs (\(.*\))$/\1/p' /root/build_tests.log)
-THETA_GPU_TEST=1 THETA_CUBECL_RUNTIME=cuda timeout 900 "$T" gpu_cubecl_cuda plan_bounds bounds:: tiers gpu3_ gpu_multiway gpu_fault gpu_lock gpu_unreached gpu_kernel df_acc realize::tests::gpu_flop --test-threads 1 --nocapture > "$OUT/tests_cuda.txt" 2>&1
-echo "tests exit $?" >> "$OUT/tests_cuda.txt"
-grep -E '^test .*(ok|FAILED|ignored)$|^test result|^tests exit' "$OUT/tests_cuda.txt" | tail -60
+cuda_tests
 
 say "accuracy: turns"
 acc() { timeout "$1" "$NEW/gpu_accuracy" "${@:3}" >> "$OUT/$2" 2>> "$OUT/accuracy_errors.txt"; }

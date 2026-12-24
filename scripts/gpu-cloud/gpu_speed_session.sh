@@ -11,6 +11,8 @@ MINUTES=${THETA_BENCH_MINUTES:-40}
 THETA=$(cd "$(dirname "$0")/../.." && pwd)
 # `launch --quick`: the review's runs.
 JOBS=gpu_speed_jobs.sh; [ "${THETA_BENCH_QUICK:-0}" = 1 ] && JOBS=gpu_speed_review_jobs.sh
+# With THETA_BENCH_SKIP_MAIN=1 too: its second session (flop types by stack, the tests again after merging main).
+export REVIEW_PART=1; [ "${THETA_BENCH_SKIP_MAIN:-0}" = 1 ] && REVIEW_PART=2
 END=$(( $(date +%s) + MINUTES * 60 ))
 export DEBIAN_FRONTEND=noninteractive CARGO_TERM_COLOR=never CARGO_TARGET_DIR=/root/theta-target
 say() { echo "[speed $(date -u +%H:%M:%S)] $*"; }

@@ -7,7 +7,7 @@
 //! PAYOFF: plain | lock (the first two decisions) | rake (5 %, capped at 3 % of the pot) | icm (three left) | bunch (exact, two
 //! folded players). TREE: iso | full. `ITERS` (200,500,1000): the checkpoints. `CPU=0`: the GPU alone. `MENU=small`: one bet a
 //! street and no raise (flops). JSON lines, exploitability in % of the pot (ICM: in the payoffs' unit x 1000). No ante: dead
-//! money of 1000 chips in the pot, 2500 behind.
+//! money of 1000 chips in the pot, `STACK` (2500) behind.
 
 use theta_postflop::cards::parse_board;
 use theta_postflop::gpu_cubecl::{device, CubeclSolver};
@@ -21,8 +21,9 @@ const IP: &str = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,
 
 fn game(board: &str, storage: &str, payoff: &str, iso: bool) -> Game {
     let small = std::env::var("MENU").is_ok_and(|v| v == "small");
+    let stack: f64 = std::env::var("STACK").map_or(2500.0, |v| v.parse().expect("STACK: chips"));
     let sizes = StreetSizes { bet: if small { vec![75.0] } else { vec![33.0, 75.0] }, raise: if small { vec![] } else { vec![60.0] }, reraise: vec![], donk: None, allin: !small };
-    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 1000.0, eff_stack: 2500.0, cap: if small { 1 } else { 2 }, ..Default::default() };
+    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 1000.0, eff_stack: stack, cap: if small { 1 } else { 2 }, ..Default::default() };
     cfg.sizes.iter_mut().flatten().for_each(|s| *s = sizes.clone());
     let r = [Range::parse(OOP).unwrap(), Range::parse(IP).unwrap()];
     let build = || Game::with_options(cfg.clone(), [&r[0], &r[1]], BuildOptions { compressed: storage == "16", isomorphic: iso }).unwrap();
@@ -37,7 +38,7 @@ fn game(board: &str, storage: &str, payoff: &str, iso: bool) -> Game {
     }
     match payoff {
         "rake" => (g.rake_fraction, g.rake_cap) = (0.05, 30.0),
-        "icm" => g.set_icm([3500.0, 3500.0], &[2000.0], &[50.0, 30.0, 20.0]).unwrap(),
+        "icm" => g.set_icm([stack + 1000.0; 2], &[2000.0], &[50.0, 30.0, 20.0]).unwrap(),
         "bunch" => {
             use theta_postflop::bunching::{Bunching, BunchingMethod};
             let folds = ["22+,A2s+,K8s+,Q9s+,J9s+,T9s,98s,87s,76s,65s,A8o+,KTo+,QJo", "22+,A2s+,K9s+,Q9s+,J9s+,T9s,98s,87s,A9o+,KJo+"].map(|r| Range::parse(r).unwrap());
@@ -129,7 +130,8 @@ fn main() {
             g.expand_isomorphic();
             let full = gain(&g);
             println!(
-                "{{\"case\":\"{case}\",\"on\":\"{}\",\"kernel\":\"{kernel}\",\"iters\":{at:?},\"pct\":[{}],\"reduced\":{reduced},\"true_pct\":{full:.4},\"twins\":{:.6},\"secs\":{:.1}}}",
+                "{{\"case\":\"{case}\",\"stack\":{},\"on\":\"{}\",\"kernel\":\"{kernel}\",\"iters\":{at:?},\"pct\":[{}],\"reduced\":{reduced},\"true_pct\":{full:.4},\"twins\":{:.6},\"secs\":{:.1}}}",
+                g.cfg.eff_stack,
                 if on_gpu { "gpu" } else { "cpu" },
                 e.join(","),
                 twins(&g),

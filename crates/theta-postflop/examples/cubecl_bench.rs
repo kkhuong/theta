@@ -12,6 +12,7 @@
 //! Prints one RESULT line of JSON: build times, first iteration, ms per iteration, the answers, and `bits`: an FNV hash
 //! of every regret and strategy sum after the run (equal hashes: bit-identical runs).
 //! `LOCKS=1` / `LOCKS=combo`: node locks on the game first (`apply_locks`).
+//! `BOARD=9h8h5d`: another board for the spot; `STACK=500`: other chips behind.
 //! No ante: the spots start postflop with the dead money in the pot (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -43,6 +44,10 @@ fn game(spot: &str, payoff: &str, storage: &str) -> Game {
         "flop" => (st(&[75.0], &[], false), 3500.0, 1, 1000.0, [BB_DEF, BTN_OPEN]),
         _ => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [BB_DEF, BTN_OPEN]),
     };
+    // BOARD / STACK: the spot's tree and ranges on another board, with other chips behind.
+    let board_env = std::env::var("BOARD").ok();
+    let board = board_env.as_deref().unwrap_or(board);
+    let stack = std::env::var("STACK").ok().map_or(stack, |v| v.parse().expect("STACK: chips"));
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot, eff_stack: stack, cap, ..Default::default() };
     for p in 0..2 {
         for s in 0..3 {

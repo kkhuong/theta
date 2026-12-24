@@ -21,7 +21,7 @@
 //! Spots flop_paired (7c7dAh), flop_trips (7c7d7h): the flop's tree; turn_twotone (Kh9h5d2d): the turn's. `ISO=1`
 //! builds the suit-isomorphic (reduced) tree, which the GPU kernels solve as it is (2026-12-20); without it the full
 //! tree (what postflop_solve built for the GPU before).
-//! `BOARD=AhKh2h7c`: the spot's tree and ranges on that board; `MENU=big`: river_big's bet menu on any spot;
+//! `BOARD=AhKh2h7c`: the spot's tree and ranges on that board; `STACK=500`: other chips behind; `MENU=big`: river_big's bet menu on any spot;
 //! `RANGES=wide`: every hand for both players (the spread of results/gpu_speed_2026-12-20).
 //! `GPU_TGW=N`: the breadth-first kernel's threadgroup width along the hands (default 64); `GPU_PROFILE=1`: its GPU
 //! time per phase (reaches, terminals, values), each phase in a command buffer of its own. `GPU_FUSE=1`: regret
@@ -56,6 +56,7 @@ fn game(spot: &str, board: &str, payoff: &str, storage: &str) -> Game {
         _ => (sizes, cap),
     };
     let ranges = if std::env::var("RANGES").is_ok_and(|v| v == "wide") { [ALL, ALL] } else { ranges };
+    let stack = std::env::var("STACK").ok().map_or(stack, |v| v.parse().expect("STACK: chips"));
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot, eff_stack: stack, cap, ..Default::default() };
     for p in 0..2 {
         for s in 0..3 {
