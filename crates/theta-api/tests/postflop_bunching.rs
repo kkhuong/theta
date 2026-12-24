@@ -216,6 +216,54 @@ fn folded_ranges_that_hold_a_whole_rank() {
     }
 }
 
+/// Nor can a tree without the weights take the solve's place: built, loaded or after freeing it (a saved and loaded copy of the
+/// same solve read OOP's EV 292 for 312, and Pio's commands answered again; found 2026-12-24).
+#[test]
+fn pios_commands_cannot_swap_the_tree() {
+    let dir = theta_runtime::tempdir::TempDir::new("bunching-swap");
+    let file = dir.path().join("copy.cfr");
+    let file = file.to_str().unwrap();
+    let mut a = river(Some(json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20})));
+    a["handle"] = json!("swap");
+    a["max_iterations"] = json!(60);
+    call("postflop_solve", a);
+    let node = || call("postflop_node", json!({"handle": "swap", "line": ""}))["players"].clone();
+    let before = node();
+    let script = dir.path().join("script.txt");
+    std::fs::write(&script, format!("load_tree {file}\n")).unwrap();
+    let asked = [format!("load_tree {file}"), "build_tree".into(), "free_tree".into(), "build_preflop_tree".into(), format!("load_script {}", script.display()), "calc_ev OOP r:0".into()];
+    call("upi", json!({"handle": "swap", "commands": [format!("dump_tree {file}")]}));
+    for c in &asked {
+        let said = call("upi", json!({"handle": "swap", "commands": [c]}));
+        assert!(said["replies"][0]["reply"].as_str().unwrap().contains("bunching weights"), "{c}: {said}");
+        assert_eq!(node(), before, "{c} changed the solve");
+    }
+    // A session of its own loads what it likes.
+    let own = call("upi", json!({"commands": ["set_board Kh7d2c5s9h", "set_pot 0 0 550", "set_eff_stack 1800", "build_tree", "free_tree"]}));
+    assert!(!own.to_string().contains("bunching"), "{own}");
+    call("postflop_close", json!({"handle": "swap"}));
+}
+
+/// Live ranges that leave nothing to deal: an error that says so, whatever the method (`separable` gave EVs of -31 and 132 of a
+/// 550 pot for KK against KK on a king, from the rounding of its card pairs; 2026-12-24).
+#[test]
+fn live_ranges_that_cannot_be_dealt() {
+    let aces = json!([{"seat": "CO", "range": "AA"}, {"seat": "SB", "range": "AA"}]);
+    let usual = json!([{"seat": "CO", "range": "72o,83o"}, {"seat": "SB", "range": "72o,J3o"}]);
+    for method in ["marginal", "separable", "exact"] {
+        for (oop, ip, folded) in [("AK,A5s", "KQ,88", &aces), ("KQ,88", "AA", &aces), ("KK", "KK", &usual)] {
+            for board in ["Kh7d2c5s9h", "Kh7d2c5s"] {
+                let mut a = river(Some(json!({"folded": folded, "method": method})));
+                (a["board"], a["oop_range"], a["ip_range"]) = (json!(board), json!(oop), json!(ip));
+                a["bets"] = json!({"turn": {"bet": "66"}, "river": {"bet": "75"}});
+                a["max_iterations"] = json!(20);
+                let e = theta_api::call("postflop_solve", &a).map(|o| o.json["game_value"].to_string()).unwrap_err();
+                assert!(e.contains("no pair of live hands can be dealt"), "{method} {oop} {ip} {board}: {e}");
+            }
+        }
+    }
+}
+
 /// Off, both ways to say it: the solve without bunching, bit for bit, and the report says it was asked for.
 #[test]
 fn none_is_off() {

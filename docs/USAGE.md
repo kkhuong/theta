@@ -1081,6 +1081,8 @@ and left out of the table and the patterns. Requests for a real spot (SRP BTN vs
 
 **Any Pio command** (`upi`): theta-upi's interpreter, in a new session or an open spot's (`handle`); `keep: true` keeps
 a new session open for later calls and `postflop_node`.
+On a spot solved with bunching the commands that weigh hands, solve on or put another tree in its place (`calc_ev`, `go`, `load_tree`, `build_tree`, ...)
+refuse: Pio's walks know no weights. Use `postflop_node` and `postflop_solve`, or a session of its own.
 
     theta --json call upi '{"handle":"pf1","commands":"show_children r:0\ncalc_ev OOP r:0:c"}'
     theta upi < tools/upi-harness/scripts/river_polar.upi        # as theta-upi does

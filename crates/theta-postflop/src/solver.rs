@@ -786,6 +786,9 @@ impl Game {
             }
         }
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
+        if !gb.any_deal(&self.cfg.board, &self.t.hands, [&self.t.weights[0], &self.t.weights[1]]) {
+            return Err("bunching: no pair of live hands can be dealt on this board: the folded players or the two ranges themselves always hold a card they need".into());
+        }
         self.t.bunching = Some(std::sync::Arc::new(gb));
         Ok(())
     }

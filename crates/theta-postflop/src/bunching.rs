@@ -50,6 +50,23 @@ impl GameBunching {
             })
     }
 
+    /// Whether any two live hands can be dealt on the root `board`: apart, off the board, and not always held by the folded
+    /// players. (By cards and not by a sum: `Separable`'s rounding leaves a little where nothing can come.)
+    pub(crate) fn any_deal(&self, board: &[Card], hands: &[Vec<(Card, Card)>; 2], weights: [&[f32]; 2]) -> bool {
+        let bm = board.iter().fold(0u64, |m, &c| m | 1 << c);
+        let mask = |(a, c): (Card, Card)| 1u64 << a | 1 << c;
+        let live = |p: usize| (0..hands[p].len()).filter(|&h| weights[p][h] > 0.0 && mask(hands[p][h]) & bm == 0).collect::<Vec<_>>();
+        let (l0, l1) = (live(0), live(1));
+        let apart = |h: usize, g: usize| mask(hands[0][h]) & mask(hands[1][g]) == 0;
+        match self.at(bm) {
+            BoardWeights::Marginal { q, .. } | BoardWeights::Separable { q, .. } => l0.iter().any(|&h| q[0][h] > 0.0 && l1.iter().any(|&g| q[1][g] > 0.0 && apart(h, g))),
+            BoardWeights::Exact { m } => l0.iter().any(|&h| l1.iter().any(|&g| m[h * hands[1].len() + g] > 0.0)),
+            BoardWeights::ExactRiver { ord, m, .. } => {
+                ord[0].iter().enumerate().any(|(i, &h)| weights[0][h as usize] > 0.0 && ord[1].iter().enumerate().any(|(j, &g)| weights[1][g as usize] > 0.0 && m[i * ord[1].len() + j] > 0.0))
+            }
+        }
+    }
+
     /// Bytes held by the per-board weights.
     pub fn memory_bytes(&self) -> u64 {
         self.boards
