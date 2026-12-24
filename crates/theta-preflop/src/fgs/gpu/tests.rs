@@ -53,9 +53,9 @@ fn cpu(n: usize, count: usize, iterations: usize) -> (Vec<Vec<f64>>, Vec<Group>,
 /// The largest gap to the CPU a double-float device may have on a value (prizes of 200 in all).
 const DF_GAP: f64 = 1e-10;
 
-/// Hands of 2 to 9 players on the device: with f64 the CPU's bits, with double-float within [`DF_GAP`].
+/// Hands of 2 to 9 players on the device: within [`DF_GAP`] of the CPU, or its bits (`exact`).
 #[allow(dead_code)]
-pub(super) fn device_matches_the_cpu(b: &mut dyn Backend, precision: Precision) {
+pub(super) fn device_matches_the_cpu(b: &mut dyn Backend, precision: Precision, exact: bool) {
     eprintln!("FGS kernel on {}", b.name());
     for (n, count, iterations) in [(2, 40, 50), (3, 200, 200), (4, 300, 50), (6, 100, 50), (9, 12, 200)] {
         let (values, groups, shape) = cpu(n, count, iterations);
@@ -68,10 +68,8 @@ pub(super) fn device_matches_the_cpu(b: &mut dyn Backend, precision: Precision) 
             same += usize::from(g.to_bits() == v.to_bits());
         }
         eprintln!("{precision:?} {n} players: {same} of {} the same bits, largest gap {worst:.3e}", n * count);
-        match precision {
-            Precision::F64 => assert_eq!(same, n * count),
-            Precision::DoubleFloat => assert!(worst < DF_GAP),
-        }
+        assert!(worst < DF_GAP);
+        assert!(!exact || same == n * count);
     }
 }
 
@@ -80,40 +78,87 @@ pub(super) fn device_matches_the_cpu(b: &mut dyn Backend, precision: Precision) 
 fn cubecl_matches_the_cpu() {
     for precision in [Precision::F64, Precision::DoubleFloat] {
         match cubecl_backend::CubeclBackend::new(precision) {
-            Ok(mut b) => device_matches_the_cpu(&mut b, precision),
+            Ok(mut b) => {
+                let exact = precision == Precision::F64 && b.ieee();
+                device_matches_the_cpu(&mut b, precision, exact)
+            }
             Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => panic!("THETA_GPU_TEST=1: {e}"),
             Err(e) => eprintln!("no CubeCL device for {precision:?} ({e}); skipping"),
         }
     }
 }
 
-/// Whole trees valued with the device's batches: the ends' equities are the CPU's.
+/// Whole push/fold trees valued with the device's batches, over what changes a future hand: depth, players, ante types,
+/// blinds that are all-in or miss (a dead small blind), knockout and progressive bounties, a next blind level, 3-way pots
+/// followed further, a splash pot. The ends' equities are the CPU's (`exact`: to the bit).
+#[allow(dead_code)]
+pub(super) fn trees_match_the_cpu(device: impl Fn() -> Box<dyn Backend>, exact: bool) {
+    use crate::betting::AnteType;
+    use crate::nash::{AlgorithmKind, EquityModel, NodeKind, Solver};
+    let bb = 200_000i64;
+    let level = NextLevel { at_depth: 2, big_blind: 300_000, small_blind: 150_000, ante: 300_000 };
+    type Case = (&'static str, Vec<f64>, usize, usize, Option<Bounty>, Option<NextLevel>, fn(&mut HandSetup));
+    let cases: Vec<Case> = vec![
+        ("4 players", vec![9.0, 14.0, 6.5, 11.0], 2, 1, None, None, |_| {}),
+        ("blinds all-in", vec![12.0, 0.4, 0.8, 20.0], 2, 1, None, None, |_| {}),
+        ("depth 3, 3-way pots followed", vec![12.0, 0.7, 20.0], 3, 3, None, None, |_| {}),
+        ("knockouts, next level", vec![9.0, 14.0, 6.5, 11.0], 2, 1, Some(Bounty::Knockout(4.0)), Some(level.clone()), |_| {}),
+        (
+            "progressive bounties, dead small blind",
+            vec![9.0, 14.0, 6.5, 11.0],
+            2,
+            1,
+            Some(Bounty::Progressive { bounties: vec![3.0, 8.0, 2.0, 5.0], factor: 0.5 }),
+            None,
+            |s| s.skip_sb = true,
+        ),
+        ("regular ante, moving button, splash", vec![9.0, 5.0, 6.5, 11.0], 2, 1, None, None, |s| {
+            s.ante_type = AnteType::Regular;
+            s.ante = 25_000;
+            s.moving_button = true;
+            s.splash = 100_000;
+        }),
+        ("heads-up", vec![9.0, 7.0], 3, 1, None, None, |_| {}),
+    ];
+    for (name, stacks, depth, depth_3way, bounty, next_level, change) in cases {
+        let mut setup = HandSetup::new(stacks.iter().map(|s| (s * bb as f64) as i64).collect(), bb, bb / 2, bb);
+        setup.ante_type = AnteType::BigBlindAnteFirst;
+        change(&mut setup);
+        let ends = || -> Vec<f64> {
+            let model = EquityModel::Fgs { payouts: vec![50.0, 30.0, 20.0], bounty: bounty.clone(), depth, depth_3way, next_level: next_level.clone() };
+            let s = Solver::new(setup.clone(), model, 3, AlgorithmKind::FictitiousPlay).unwrap();
+            let ends = s.nodes.iter().filter_map(|n| if let NodeKind::End(e) = &n.kind { Some(e.equity.concat()) } else { None });
+            ends.flatten().collect()
+        };
+        let cpu = ends();
+        let run = std::sync::Arc::new(Run { test_device: Stand(Mutex::new(Some(device()))), ..Run::new(1) });
+        let gpu = with(&run, ends);
+        let stats = run.stats();
+        assert_eq!(stats.failed, None, "{name}");
+        assert!(stats.hands > 0, "{name}");
+        let gap = cpu.iter().zip(&gpu).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        eprintln!("{name}: {} hands in {} batches, largest gap {gap:.1e}", stats.hands, stats.batches);
+        assert!(cpu.len() == gpu.len() && gap <= if exact { 0.0 } else { DF_GAP }, "{name}: {gap}");
+    }
+}
+
 #[cfg(feature = "gpu-cubecl")]
 #[test]
 fn whole_trees_match_the_cpu() {
-    use crate::nash::{AlgorithmKind, EquityModel, NodeKind, Solver};
-    if cubecl_backend::CubeclBackend::best().is_err() {
-        assert!(!std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1"), "THETA_GPU_TEST=1 and no device");
-        return;
+    use cubecl_backend::CubeclBackend;
+    for precision in [Precision::F64, Precision::DoubleFloat] {
+        match CubeclBackend::new(precision) {
+            // Vulkan may round a division otherwise (`exact` only where the device promises IEEE).
+            Ok(b) => trees_match_the_cpu(|| Box::new(CubeclBackend::new(precision).unwrap()), precision == Precision::F64 && b.ieee()),
+            Err(e) => assert!(!std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1"), "THETA_GPU_TEST=1: {e}"),
+        }
     }
-    let bb = 200_000i64;
-    for (stacks, depth) in [(vec![9.0, 14.0, 6.5, 11.0], 2), (vec![12.0, 0.7, 20.0], 3)] {
-        let mut setup = HandSetup::new(stacks.iter().map(|s| (s * bb as f64) as i64).collect(), bb, bb / 2, bb);
-        setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
-        let model = || EquityModel::Fgs { payouts: vec![50.0, 30.0, 20.0], bounty: None, depth, depth_3way: 1, next_level: None };
-        let ends = || -> Vec<f64> {
-            let s = Solver::new(setup.clone(), model(), 3, AlgorithmKind::FictitiousPlay).unwrap();
-            s.nodes.iter().filter_map(|n| if let NodeKind::End(e) = &n.kind { Some(e.equity.iter().flatten().copied().collect::<Vec<_>>()) } else { None }).flatten().collect()
-        };
-        let cpu = ends();
-        let run = std::sync::Arc::new(Run::new(1));
-        let gpu = with(&run, ends);
-        let stats = run.stats();
-        assert_eq!(stats.failed, None);
-        assert!(stats.hands > 0);
-        let gap = cpu.iter().zip(&gpu).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
-        eprintln!("{} players depth {depth}: {stats:?}, largest gap {gap:.1e}", stacks.len());
-        assert!(cpu.len() == gpu.len() && gap <= 1e-9, "{gap}");
+}
+
+#[test]
+fn whole_trees_on_the_metal_source_as_cpp_match_the_cpu() {
+    if CppShim::new().is_some() {
+        trees_match_the_cpu(|| Box::new(CppShim::new().expect("compiled above")), false);
     }
 }
 
@@ -192,7 +237,7 @@ fn the_metal_source_run_as_cpp_matches_the_cpu() {
         eprintln!("no C++ compiler; skipping");
         return;
     };
-    device_matches_the_cpu(&mut shim, Precision::DoubleFloat);
+    device_matches_the_cpu(&mut shim, Precision::DoubleFloat, false);
 }
 
 /// A device for one [`Run`] ([`Run::test_device`]).

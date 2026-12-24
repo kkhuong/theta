@@ -225,6 +225,24 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   `THETA_DEVICE` or the tuning file decides each run, the same for a session as for the file way. With equity
   realization, `THETA_DEVICE=gpu_only` is about the flops: the preflop deals run on the CPU and `run` says so; the
   argument `"device": "gpu_only"`, and either with the leaf net, is refused before the first round.
+- **On the GPU** (FGS's future hands, both engines, 2026-12-24): the same `device` argument. Class
+  `preflop.fgs/<players>/preflop/small/icm/none/f32+depth=<1|2|3>` (depths past 3 count as 3). FGS solves the different
+  hands of each depth as one batch; the GPU runs their push / call / overcall searches side by side (CUDA, Vulkan or DX12 with
+  build feature `gpu-cubecl`, Metal with `gpu` on a Mac) while the CPU works out the end states of the next batch (ICM, or
+  the values of the hands after). **Same answers**: with f64 on the device (NVIDIA through CUDA) every value has the CPU's
+  bits; without it (Metal, some Vulkan devices) the kernel works in double-float (about 48 bits) and values are within
+  1e-12 of the prize pool. It pays with many hands at once: from depth 2 with 9 players, depth 3 with 6
+  (@@NUMBERS@@; results/fgs_gpu_2026-12-24); depth 1 is faster on the CPU. A batch under 64 hands per CPU
+  thread stays on the CPU (`cpu_small_batch_hands`). `auto` follows the tuning file (`theta tune` races 6 players to depth 1
+  and 2, `--thorough` also 9 players to depth 1 and 2 and 6 players to depth 3); no file or a class not measured: the CPU. Bounties,
+  blind levels (`next_level`), dead small blinds, blinds all-in, busted players, every ante type and every depth are covered: they
+  change a hand's end states, which the CPU works out. Node locks do not reach the simulated hands on any device. Refused (the
+  CPU, with the reason in `run.fgs.device_note`): HRC's mode, `THETA_FGS=classic`, no device, a build without a kernel; `both`.
+  A device that fails, or gives results it did not write, leaves the rest of the hands to the CPU (`run.fgs.gpu_failure`);
+  under `gpu_only` that is an error. `gpu_only` asks for the GPU for the whole call, the engine's own part included. The
+  answer's `run.fgs` has `device`, `device_note`, `device_warning`, `gpu_kernel` (the device), `gpu_failure`, `gpu_hands` and
+  `cpu_small_batch_hands`, when the device was asked for, the GPU took part, or the decision has a note. Other operations that use FGS
+  (`postflop_solve` with a tournament payoff, spots, hand reviews) simulate on the CPU.
 - **Memory before a build:** `preflop_memory` (`{"nash": {...}}`) gives the RAM the game needs (`ram.needed_bytes`, the
   tree, the tables and the program; `fits` against the memory limit), the GPU and its memory, and `solve_on`. theta's
   preflop engines solve on the CPU (the Metal path is the postflop kernel only; `why_cpu` says so), so there is no

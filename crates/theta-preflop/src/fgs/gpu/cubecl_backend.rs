@@ -547,6 +547,12 @@ impl CubeclBackend {
         Ok(CubeclBackend { client, info, precision, tab: None, started: Default::default() })
     }
 
+    /// Whether the device's f64 operations round as IEEE says, divisions included: the CPU's bits. CUDA does; Vulkan allows a
+    /// division 2.5 units in the last place (Mesa's software driver divides exactly).
+    pub fn ieee(&self) -> bool {
+        self.info.runtime == "cuda" || self.info.software
+    }
+
     /// The device and the number format.
     pub fn label(&self) -> String {
         format!("{} ({:?})", self.info.text(), self.precision)

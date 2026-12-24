@@ -209,9 +209,16 @@ mod tests {
     #[test]
     fn metal_matches_the_cpu() {
         match MetalBackend::new() {
-            Ok(mut b) => super::super::tests::device_matches_the_cpu(&mut b, Precision::DoubleFloat),
+            Ok(mut b) => super::super::tests::device_matches_the_cpu(&mut b, Precision::DoubleFloat, false),
             Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => panic!("THETA_GPU_TEST=1: {e}"),
             Err(e) => eprintln!("no Metal device ({e}); skipping"),
+        }
+    }
+
+    #[test]
+    fn metal_whole_trees_match_the_cpu() {
+        if MetalBackend::new().is_ok() {
+            super::super::tests::trees_match_the_cpu(|| Box::new(MetalBackend::new().unwrap()), false);
         }
     }
 }
