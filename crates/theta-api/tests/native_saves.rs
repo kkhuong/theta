@@ -182,7 +182,7 @@ fn a_save_keeps_its_bunching_in_hrc_mode() {
     let three = json!({"board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "allin": true}, "iterations": 20, "threads": 2, "bunching": folds,
         "players": [{"stack": 60, "range": "KK,AK,JTs"}, {"stack": 60, "range": "AA,KQ,98s"}, {"stack": 60, "range": "QQ,AQ,76s"}]});
     for (solve, load, args) in [("postflop_solve", "postflop_load", two), ("postflop_solve_multiway", "postflop_load_multiway", three)] {
-        let file = d.join(&format!("{load}.theta")).to_string_lossy().into_owned();
+        let file = d.join(format!("{load}.theta")).to_string_lossy().into_owned();
         let mut args = args;
         args["save"] = json!(file);
         let solved = call(solve, args);
