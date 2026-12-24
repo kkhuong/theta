@@ -19,8 +19,9 @@ use theta_postflop::tree::{StreetSizes, TreeConfig};
 use theta_postflop::Game;
 
 /// The accuracy of the solves, % of the pot, and the most iterations.
-const TARGET: f64 = 0.2;
+const TARGET: f64 = 0.3;
 const CAP: u32 = 600;
+const TRACE: f32 = 0.03;
 
 struct Line {
     /// Seat, range, chips put in, still in; preflop order.
@@ -45,6 +46,11 @@ fn walk(game: &Value, line: &[String]) -> Line {
             ("C", x) => players[who].2 += x.parse::<f64>().unwrap(),
             _ => {}
         }
+    }
+    // A sampled strategy leaves traces of hands that do not play the line: out of the ranges in the pot (they cost as much time
+    // as the others). The folded ranges stay whole.
+    for p in players.iter_mut().filter(|p| p.3) {
+        p.1 .0.iter_mut().filter(|w| **w < TRACE).for_each(|w| *w = 0.0);
     }
     Line { players }
 }
@@ -92,10 +98,12 @@ fn main() {
         let build = || {
             let st = |bet: f64| StreetSizes { bet: vec![bet], raise: vec![], reraise: vec![], donk: None, allin: true };
             let player = || [st(33.0), st(75.0), st(75.0)];
-            let cfg = TreeConfig { board: cards.clone(), pot: pot_bb * 100.0, eff_stack: stack_bb * 100.0, sizes: [player(), player()], cap: 3, ..Default::default() };
+            let cfg = TreeConfig { board: cards.clone(), pot: pot_bb * 100.0, eff_stack: stack_bb * 100.0, sizes: [player(), player()], cap: 2, ..Default::default() };
             Game::with_options(cfg, [&l.players[oop].1, &l.players[ip].1], BuildOptions { compressed: false, isomorphic: true }).unwrap()
         };
         let pot = pot_bb * 100.0;
+        let live_combos = [oop, ip].map(|i| l.players[i].1.combos());
+        eprintln!("{name}: {live_combos:?} combos in the pot");
         let folded: Vec<Range> = l.players.iter().filter(|p| !p.3).map(|p| p.1.clone()).collect();
         let judge = Bunching::build(&folded, &cards, BunchingMethod::Separable, Counting::Auto).unwrap();
         let right = Bunching::new(&folded, &cards, BunchingMethod::Marginal).unwrap();
