@@ -33,7 +33,10 @@ mod tests {
 
     #[test]
     fn board() {
-        assert_eq!(parse_board_pio("Ks7h2d"), Some(parse_board("Ks7h2d").unwrap()));
+        assert_eq!(
+            parse_board_pio("Ks7h2d"),
+            Some(parse_board("Ks7h2d").unwrap())
+        );
         assert_eq!(parse_board_pio("ks7h2d"), None);
         assert_eq!(parse_board_pio("KsKs2d"), None);
     }

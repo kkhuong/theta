@@ -26,7 +26,12 @@ pub struct Publish<'a> {
 
 /// Puts `sealed` in `file` of the repository and pushes that as its only commit.
 pub fn publish_version(publish: &Publish) -> Result<(), String> {
-    let Publish { repo_url, repo_dir, file, sealed } = *publish;
+    let Publish {
+        repo_url,
+        repo_dir,
+        file,
+        sealed,
+    } = *publish;
     if file.is_empty() || file.contains(['/', '\\']) || file.starts_with('.') {
         return Err(format!("\"{file}\" is not the name of a version file"));
     }
@@ -35,7 +40,10 @@ pub fn publish_version(publish: &Publish) -> Result<(), String> {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
         let dir = repo_dir.to_string_lossy();
-        Run::new("git", &["clone", "--quiet", repo_url, &dir]).timeout(300).output().map_err(|e| format!("The public repository couldn't be cloned: {e}"))?;
+        Run::new("git", &["clone", "--quiet", repo_url, &dir])
+            .timeout(300)
+            .output()
+            .map_err(|e| format!("The public repository couldn't be cloned: {e}"))?;
     }
     let git = |args: &[&str]| git(repo_dir, args);
     // The clone follows the address of release.json, should that ever change.
@@ -44,15 +52,29 @@ pub fn publish_version(publish: &Publish) -> Result<(), String> {
     let mut last = String::new();
     for _attempt in 0..3 {
         // What the repository holds now: another program may have published since last time.
-        git(&["fetch", "--quiet", "--prune", "origin"]).map_err(|e| format!("The public repository couldn't be read: {e}"))?;
-        let remote = git(&["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"]).ok().filter(|sha| !sha.is_empty());
+        git(&["fetch", "--quiet", "--prune", "origin"])
+            .map_err(|e| format!("The public repository couldn't be read: {e}"))?;
+        let remote = git(&[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "refs/remotes/origin/main",
+        ])
+        .ok()
+        .filter(|sha| !sha.is_empty());
         match &remote {
             Some(sha) => {
                 git(&["checkout", "--quiet", "--force", "--detach", sha])?;
             }
             // An empty repository, as created: nothing to keep.
             None => {
-                let _ = git(&["checkout", "--quiet", "--force", "--orphan", "release-empty"]);
+                let _ = git(&[
+                    "checkout",
+                    "--quiet",
+                    "--force",
+                    "--orphan",
+                    "release-empty",
+                ]);
                 let _ = git(&["rm", "-r", "--quiet", "--cached", "--ignore-unmatch", "."]);
             }
         }
@@ -60,21 +82,48 @@ pub fn publish_version(publish: &Publish) -> Result<(), String> {
         git(&["clean", "-d", "--force", "--quiet", "-x"])?;
         let _ = git(&["branch", "--quiet", "-D", "release-tmp"]);
         git(&["checkout", "--quiet", "--orphan", "release-tmp"])?;
-        std::fs::write(repo_dir.join(file), format!("{sealed}\n")).map_err(|e| format!("{file}: {e}"))?;
+        std::fs::write(repo_dir.join(file), format!("{sealed}\n"))
+            .map_err(|e| format!("{file}: {e}"))?;
         git(&["add", "--", file])?;
-        git(&["-c", "user.name=release", "-c", "user.email=release@localhost", "-c", "commit.gpgsign=false", "commit", "--quiet", "--no-verify", "-m", "Update"])?;
+        git(&[
+            "-c",
+            "user.name=release",
+            "-c",
+            "user.email=release@localhost",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "--no-verify",
+            "-m",
+            "Update",
+        ])?;
         git(&["branch", "--quiet", "-M", "main"])?;
         // Every other file must be the very object the repository held: this program's file
         // is the only thing that may differ. Anything else is not pushed.
         if let Some(sha) = &remote {
             let changed = git(&["diff", "--name-only", "--no-renames", sha, "HEAD"])?;
-            if changed.lines().map(str::trim).any(|l| !l.is_empty() && l != file) {
-                return Err(format!("The version wasn't published: the commit would change more than {file} ({})", changed.replace('\n', ", ")));
+            if changed
+                .lines()
+                .map(str::trim)
+                .any(|l| !l.is_empty() && l != file)
+            {
+                return Err(format!(
+                    "The version wasn't published: the commit would change more than {file} ({})",
+                    changed.replace('\n', ", ")
+                ));
             }
         }
         // Only if the repository is still what was read; "main:" alone means "there is no main yet".
-        let lease = format!("--force-with-lease=main:{}", remote.as_deref().unwrap_or(""));
-        match Run::new("git", &["push", "--quiet", &lease, "-u", "origin", "main"]).in_dir(repo_dir).timeout(300).output() {
+        let lease = format!(
+            "--force-with-lease=main:{}",
+            remote.as_deref().unwrap_or("")
+        );
+        match Run::new("git", &["push", "--quiet", &lease, "-u", "origin", "main"])
+            .in_dir(repo_dir)
+            .timeout(300)
+            .output()
+        {
             Ok(_) => return Ok(()),
             Err(e) => last = e,
         }

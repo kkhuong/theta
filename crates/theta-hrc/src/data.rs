@@ -12,7 +12,10 @@ pub fn data_dirs() -> Vec<PathBuf> {
     if let Ok(dir) = std::env::var("THETA_DATA_DIR") {
         dirs.push(PathBuf::from(dir));
     }
-    dirs.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../theta-preflop/data")));
+    dirs.push(PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../theta-preflop/data"
+    )));
     dirs
 }
 
@@ -28,12 +31,19 @@ pub fn data_file(name: &str) -> Result<String, String> {
     }
     // The copies built into the program.
     match name {
-        "structures.json" => return Ok(include_str!("../../theta-preflop/data/structures.json").to_string()),
-        "htmlexport.template" => return Ok(include_str!("../../theta-preflop/data/htmlexport.template").to_string()),
+        "structures.json" => {
+            return Ok(include_str!("../../theta-preflop/data/structures.json").to_string())
+        }
+        "htmlexport.template" => {
+            return Ok(include_str!("../../theta-preflop/data/htmlexport.template").to_string())
+        }
         _ => {}
     }
     Err(format!(
         "{name} not found (looked in {}); copy it from the HRC jar or set THETA_DATA_DIR",
-        dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")
+        dirs.iter()
+            .map(|d| d.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
     ))
 }

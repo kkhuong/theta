@@ -109,7 +109,11 @@ impl Unit {
     /// Percent of the table's equity before the hand (`lm.c(double, lm)`);
     /// `share` is one over the sum of the players' equities.
     pub fn table_equity(share: f64, base: Option<Unit>) -> Unit {
-        Unit { kind: UnitKind::TableEquity, title: "Table Equity", ..Unit::regular_prizes(share, base) }
+        Unit {
+            kind: UnitKind::TableEquity,
+            title: "Table Equity",
+            ..Unit::regular_prizes(share, base)
+        }
     }
 
     /// `lm.a`, the unit of views without a hand: percent, factor 100.
@@ -121,7 +125,14 @@ impl Unit {
     /// chips, or over dollars if the pot is raked. `big_blind` is in the
     /// engine's hundredths of a chip.
     pub fn for_chip_ev(big_blind: i64, raked: bool) -> Unit {
-        Unit::big_blinds(100.0 / big_blind as f64, Some(if raked { Unit::dollars() } else { Unit::chips() }))
+        Unit::big_blinds(
+            100.0 / big_blind as f64,
+            Some(if raked {
+                Unit::dollars()
+            } else {
+                Unit::chips()
+            }),
+        )
     }
 
     /// The unit HRC picks for a tournament hand (`bH.c`) with its "equity
@@ -148,7 +159,11 @@ impl Unit {
         } else {
             2
         };
-        format!("{}{}", fixed(shown, digits, true), if with_symbol { self.symbol } else { "" })
+        format!(
+            "{}{}",
+            fixed(shown, digits, true),
+            if with_symbol { self.symbol } else { "" }
+        )
     }
 
     /// `toString`: symbol and title, as in HRC's unit selector.
@@ -170,7 +185,11 @@ pub fn short_number(x: f64) -> String {
 /// `[big, small, ante]` in hundredths of a chip.
 pub fn blinds_text(blinds: [i64; 3]) -> String {
     let f = DecimalFormat::new("0.##");
-    let mut s = format!("{}/{}", f.format(blinds[1] as f64 / 100.0), f.format(blinds[0] as f64 / 100.0));
+    let mut s = format!(
+        "{}/{}",
+        f.format(blinds[1] as f64 / 100.0),
+        f.format(blinds[0] as f64 / 100.0)
+    );
     if blinds[2] > 0 {
         s.push('/');
         s.push_str(&f.format(blinds[2] as f64 / 100.0));
