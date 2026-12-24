@@ -515,14 +515,8 @@ impl McSolver {
             .find_map(Node::decision)
             .map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
         let done = first.max(self.warm_up + self.iterations);
-        // The seed counts what the file has: the first decision. The solver's own count stands in for it after a reset, apart from it
-        // (another index), or a hand reset, sampled, written and read back would deal the hands after the reset again.
-        let seed = match (first, done) {
-            (0, 0) => seed,
-            (0, _) => seed ^ Rng::for_worker(done, u64::MAX - 1).next_long(),
-            _ => seed ^ Rng::for_worker(first, u64::MAX).next_long(),
-        };
-        let mut keys = Rng::for_worker(seed, 0x0067_7075);
+        // The seed as every later run of the hand has it; the index is one no CPU thread has.
+        let mut keys = Rng::for_worker(self.run_seed(seed), 0x0067_7075);
         let (decisions, cap) = (plan.decisions() as u64, max_batch());
         let mut run = GpuRun::default();
         let mut result = Ok(());
