@@ -1,0 +1,94 @@
+# 2-way postflop with bunching under tournament payoffs: wrong answers, the cause and the fix (2026-12-24)
+
+Branch `theta-2way-bunching-baseline`, on theta-merge-train-20261224b (b9c986d5c).
+
+**What was wrong**, on main too: 2-way flop and turn solves with `bunching` under ICM, satellite or bounty payoffs. With
+separable weights (main's default method) some boards ended up to 42 % of the pot's worth from equilibrium with 3.5 % reported,
+others near right. With exact weights EVs were off by up to 0.8 %, and the true gain was up to 0.24 % over the reported one.
+
+**Fixed.** The reported gain is the true one in every row measured.
+
+## Which solves are affected
+
+- `postflop_solve` from the flop or turn, over the API, CLI or MCP, with a `bunching` argument **and** `equity` other than
+  chip EV. On main bunching happens only when asked for; the method is separable unless `"method": "exact"` is given.
+  **Solve these again.**
+- Not affected: chip EV; anything without `bunching` (the app's solves, reports and My Hands do not send it on main);
+  rivers. Bunching before the flop is another model.
+- 3-way solves run marginal weights whatever is asked, and are fixed since theta-3way-icm-baseline.
+
+theta-bunching-default turns bunching on by itself, so this fix has to be in before it.
+
+## Cause
+
+A payoff was the player's whole equity: 3 to 48 times what the pot is worth in these spots. That is harmless only while
+a deal has the same weight on every street, so that the constant cancels. Bunching weights are each board's own. With every
+payoff 1 (`raw/constant_one.txt`) every hand should be worth 1. With uniform strategies all three methods give that to
+0.1 %. After 60 iterations marginal and exact are within 0.06 %, separable up to 10 % off (8s6s5s2s; 4.7 % on Ks8s4d7d).
+Times the whole equity, that is the error.
+
+## What changed
+
+`Game::count_payoffs_from_losing` (`payoff.rs`): with bunching the payoff table counts from losing the pot, in f64 before any
+kernel sees it, as chip EV counts from the stack behind. It already did so for a pot worth little to a player, and the
+readers of values already add it back. No kernel changed: CPU, Metal and CubeCL read this table. Chip EV solves and
+solves without bunching keep their bits.
+
+A second commit, found on the way: `compact_levers` read the first river card only. One that blocks no hand has whole rows, so
+a compact tree with the `trim` lever alone was taken for an untrimmed one, and `expand_isomorphic` copied rows of the
+wrong length (a panic in debug builds).
+
+## Results
+
+% of the pot's worth, 6 folded players, 600 iterations (flops 200). "True": the gain on the full tree with net payoffs. ICM,
+before the fix (`raw/before.txt`, measured on theta-bunching-default ca68c95e3, which has the marginal method too; four of its rows
+measured again on this base with the fix off are the same to the last digit):
+
+| Board | | OOP deep (IP x) | separable: reported / **true** | EVs off | exact: reported / true | EVs off | marginal: reported / true | EVs off |
+|---|---|---|---|---|---|---|---|---|
+| Ks8s4d7d | two-tone turn | 50 (x1.2) | 0.04 / **0.05** | 0.00 | 0.04 / 0.09 | 0.25 | 0.05 / 0.07 | 0.03 |
+| 9s6s5d2d | two-tone turn | 12 (x1.2) | 0.02 / **0.02** | 0.00 | 0.01 / 0.02 | 0.07 | 0.01 / 0.02 | 0.02 |
+| AsTs6d3d | two-tone turn | 100 (x1.2) | 1.47 / **20.90** | 45.77 | 0.05 / 0.16 | 0.44 | 0.05 / 0.16 | 0.15 |
+| Js8s4s7d | three-flush turn | 25 (x0.4) | 0.02 / **0.05** | 0.15 | 0.01 / 0.04 | 0.21 | 0.01 / 0.13 | 0.41 |
+| 8s6s5s2s | four-flush turn | 12 (x3) | 0.44 / **5.85** | 13.63 | 0.01 / 0.02 | 0.16 | 0.01 / 0.01 | 0.05 |
+| Ks8s4s7s | four-flush turn | 100 (x0.5) | 2.47 / **33.45** | 119.15 | 0.09 / 0.20 | 0.74 | 0.09 / 0.18 | 0.28 |
+| KsKh4d7c | paired turn | 50 (x1.2) | 0.05 / **0.04** | 0.02 | 0.04 / 0.07 | 0.22 | 0.04 / 0.05 | 0.03 |
+| 7s7h7d2c | trips turn | 25 (x3) | 0.01 / **0.06** | 0.15 | 0.02 / 0.11 | 0.27 | 0.01 / 0.09 | 0.22 |
+| Qh9c5d2s | rainbow turn | 25 (x1.2) | 0.00 / **0.00** | 0.00 | 0.00 / 0.01 | 0.03 | 0.00 / 0.01 | 0.02 |
+| Kd7c3h9s2d | river | 50 (x1.2) | 0.05 / **0.05** | 0.00 | 0.04 / 0.04 | 0.00 | 0.04 / 0.04 | 0.00 |
+| Ks8h4d | rainbow flop | 50 (x1.2) | 0.07 / **0.08** | 0.10 | 0.07 / 0.20 | 0.48 | 0.07 / 0.12 | 0.06 |
+| 9s7s5d | two-tone flop | 12 (x1.2) | 0.23 / **1.84** | 3.60 | 0.02 / 0.01 | 0.11 | 0.02 / 0.01 | 0.01 |
+| As9s4s | monotone flop | 100 (x0.5) | 3.54 / **41.98** | 136.22 | 0.04 / 0.28 | 0.80 | 0.04 / 0.34 | 0.13 |
+| QsQh3d | paired flop | 25 (x3) | 0.48 / **5.68** | 14.10 | 0.07 / 0.08 | 0.30 | 0.08 / 0.10 | 0.03 |
+| 8s8h8d | trips flop | 25 (x1.2) | 1.14 / **6.92** | 13.09 | 0.02 / 0.03 | 0.12 | 0.02 / 0.03 | 0.02 |
+
+After (`raw/after.txt`, this branch, separable and exact; satellite, bounties, 16 bits, the last iterate, 3 and 4 folded too):
+46 rows, reported and true equal to 4 decimals, EVs too; the largest gain is 0.17 (a last iterate).
+
+**What is left is the method's own error.** Marginal weights (theta-bunching-default) against drawn deals, three ICM turns with
+every folded seat of the 8-max table: EVs off by up to 0.454 % of the pot before the fix, 0.050 % after; true gain up to
+0.143 %, then 0.078 % (0.034 % of it shown). Chip EV turns there: 0.059 % and 0.073 % (`raw/table_ranges_icm.txt`).
+
+Chip EV with bunching adds up to 99.99 to 100.04 % of the pot on 8 boards, all three methods (`raw/chip_ev_sums.txt`).
+
+## Tests
+
+- `bunching_baseline_2way.rs`: 100 $ more for both players changes no gain or EV (10 spots: separable and exact; f32, 16 bits,
+  compact, low memory; the last iterate; river, turn, flop). Fails without the fix. With `gpu-cubecl`, the same on a device.
+- `compact_levers_expand.rs`: both tests fail without the second commit.
+
+Run on this branch: theta-postflop 319 passed, theta-api 468 passed, none failed, no golden moved. The device test ran on software
+Vulkan (CubeCL): exact weights within 0.03 % of the CPU, 100 $ more moves nothing.
+
+Compact storage without bunching had a fault of its own under these payoffs; the train's `tie_suit_twins` cures it. Six spots at 2,000
+iterations, CPU and CubeCL, reported = true: `raw/compact_on_train.txt`.
+
+## Owed on the Mac
+
+    cargo test --release -p theta-postflop --features gpu --lib -- gpu_ --nocapture
+    cargo test --release -p theta-postflop --features gpu-cubecl --test bunching_baseline_2way -- the_gpu --nocapture
+
+## Merging theta-bunching-default on top
+
+From the repository root: `git apply theta/results/2way_bunching_baseline_2026-12-24/for_bunching_default.patch`. It makes
+`node_values.rs` (new there) add the zero back, and `tests/bunching_marginal.rs`' count by hand start from losing the pot.
