@@ -1419,7 +1419,7 @@ export function postflopPage() {
       },
       onSave: () => saveReport(),
     });
-    openReport({ spot, onPick: (flop) => { f.board = flop; save(); drawForm(); toast(`Board ${flop}: solve it for the full tree`); } });
+    openReport({ spot, pos: { oop: f.oopPos, ip: f.ipPos }, onPick: (flop) => { f.board = flop; save(); drawForm(); toast(`Board ${flop}: solve it for the full tree`); } });
   }
   async function openSavedReport(path) {
     setStatus(`Opening ${path}…`);

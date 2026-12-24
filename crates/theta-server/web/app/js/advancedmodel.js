@@ -3,7 +3,7 @@
 //
 // A setting: { key, arg, group, label, kind, def, help, ... }
 //   key      the form's field; arg: the API's name ("table.ante"), also the field's data-arg
-//   kind     'num' (unit, min, max, int, scale: sent as value x scale), 'select' (options [[value, label, tooltip, off?]],
+//   kind     'text', 'num' (unit, min, max, int, scale: sent as value x scale), 'select' (options [[value, label, tooltip, off?]],
 //            off(f): why this choice cannot be taken), 'grid' (rows, cols: an object row -> col -> text; colOff: why a column does not count), 'json' (text)
 //   def      the value that sends nothing: the server's own default; `defText(f)` names it where it is blank
 //   help     one line: what it does and what it costs

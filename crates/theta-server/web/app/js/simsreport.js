@@ -19,7 +19,8 @@
 
 import { run } from './api.js';
 import { h, clear, toast } from './ui.js';
-import { reportPrefs, reportArgs } from './report.js';
+import { modelLine, reportPrefs, reportArgs } from './report.js';
+import { openPatterns } from './patterns.js';
 import { bb, pct, cardText, postflopNode, postflopSteps, isCard, boardCards } from './simsmodel.js';
 import { fromFlopReport, fromTurnCards, fromRiverNodes, keepRow, sortRows, average, columnsOf, groupRowsOf, valueOf, metricText, barPct } from './simsreportmodel.js';
 
@@ -193,13 +194,16 @@ export function createReports(o) {
     fn();
   }
 
+  function patterns() {
+    const pref = reportPrefs();
+    try { openPatterns({ args: reportArgs(o.spot(), pref, set && set !== 'cur' ? set : pref.flops), pos }); } catch (e) { toast(e.message, 'error'); }
+  }
+
   // ---------- running a flop report (report_queue) ----------
 
   async function start() {
-    let spot;
-    try { spot = o.spot(); } catch (e) { toast(e.message, 'error'); return; }
-    const pref = reportPrefs();
-    const args = reportArgs(spot, pref, set);
+    let args;
+    try { args = reportArgs(o.spot(), reportPrefs(), set); } catch (e) { toast(e.message, 'error'); return; }
     try {
       const r = await run('report_queue', { action: 'add', args });
       running = { id: r.id, args, progress: null };
@@ -326,6 +330,7 @@ export function createReports(o) {
     const unit = cur.kind === 'flop' ? 'flops' : `${cur.kind} cards`;
     const badges = [];
     if (doc?.kind === 'flop' && doc.unsettled.length) badges.push(h('span', { class: 'pill warn', title: `Still moving at the cap: ${doc.unsettled.join(', ')}` }, `${doc.unsettled.length} unsettled`));
+    if (doc?.kind === 'flop' && flopRaw?.villain_model) badges.push(h('span', { class: 'pill accent', title: modelLine(flopRaw.villain_model) }, `Against ${flopRaw.villain_model.model}`));
     if (doc?.kind === 'flop' && doc.partial) badges.push(h('span', { class: 'pill', title: 'The flops solved so far' }, 'Running'));
     if (doc && doc.kind !== 'flop') {
       if (doc.settle?.settled === false) badges.push(h('span', { class: 'pill warn', title: `The solve's first decisions still moved ${doc.settle.movement_pp == null ? '–' : doc.settle.movement_pp.toFixed(1)} points at its cap` }, 'Unsettled'));
@@ -379,7 +384,8 @@ export function createReports(o) {
       const n = SETS.find(([id]) => id === set)?.[2];
       const runBtn = h('button', { type: 'button', class: `sr-run${set === 'cur' ? ' done' : ''}`, disabled: set === 'cur', onclick: () => start() }, set === 'cur' ? 'Solved' : running ? 'Add to queue' : `Solve ${n.toLocaleString('en-US')} flops`);
       out.push(runBtn);
-      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Accuracy, sizes, Insights, best size, compare, CSV', onclick: () => o.settings?.() }, 'Settings…'));
+      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Accuracy, sizes, player model, device, Insights, best size, compare, CSV', onclick: () => o.settings?.() }, 'Settings…'));
+      out.push(h('button', { type: 'button', class: 'sm-linkbtn', title: 'Where each player bets most and least, by kind of flop, then by turn and river card', onclick: () => patterns() }, 'Patterns…'));
     }
     const bar = h('div', { class: 'sr-bar' }, out);
     if (isFlop && running) {

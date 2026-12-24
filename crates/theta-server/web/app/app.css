@@ -2627,3 +2627,8 @@ dd.im-v-mistake { color: var(--danger); }
 }
 .mw-player { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); }
 .mw-player:first-of-type { border-top: 0; }
+
+/* Patterns of the flop report (patterns.js) */
+.pt-crumbs { align-items: center; gap: 4px; flex-wrap: wrap; }
+.pt-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+.pt-all td { font-weight: 600; }

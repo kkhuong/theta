@@ -837,16 +837,20 @@ postflop_report.spot	app	report.js
 postflop_report.flops	app	report.js
 postflop_report.limit	out	the flop set says how many
 postflop_report.estimate_only	app	report.js
-postflop_report.refresh	todo	solve again instead of the saved answer
+postflop_report.refresh	app	reportsettings.js
 postflop_report.why	app	report.js
 postflop_report.threads	out	Settings has the thread count for every run
-postflop_report.device	todo	report on the GPU, or CPU and GPU together
-postflop_report.villain_model	todo	report against a player model, with trust
-postflop_report.villain_model.*	todo	report against a player model, with trust
-postflop_report.lead_raise	todo	IP's raise against a flop lead
+postflop_report.device	app	reportsettings.js#device
+postflop_report.villain_model	app	reportsettings.js#villain_model
+postflop_report.villain_model.model	app	reportsettings.js#model
+postflop_report.villain_model.player	app	reportsettings.js#player
+postflop_report.villain_model.aggressor	app	reportsettings.js#aggressor
+postflop_report.villain_model.trust	app	reportsettings.js#trust
+postflop_report.villain_model.dir	out	the models folder is fixed in the app
+postflop_report.lead_raise	app	reportsettings.js
 postflop_report.standard_sizes	out	the tree choice sends sizes
 postflop_report.sizes	app	report.js
-postflop_report.cache	todo	solve again instead of the saved answer
+postflop_report.cache	app	reportsettings.js
 my_hands	app	myhands.js#my_hands
 my_hands.text	app	myhands.js
 my_hands.path	app	main.js
@@ -880,9 +884,9 @@ postflop_best_size	app	report.js#postflop_best_size
 postflop_best_size.spot	app	report.js
 postflop_best_size.flops	app	report.js
 postflop_best_size.limit	out	the flop set says how many
-postflop_best_size.sizes	todo	candidate sizes of your own
-postflop_best_size.player	todo	IP's bet after a check, not OOP's first bet only
-postflop_best_size.refine	todo	also between the best size and its neighbours
+postflop_best_size.sizes	app	reportsettings.js
+postflop_best_size.player	app	reportsettings.js#player
+postflop_best_size.refine	app	reportsettings.js
 postflop_best_size.threads	out	Settings has the thread count for every run
 postflop_best_size.size_menu	app	report.js
 postflop_auto_sizing	app	autosizing.js#postflop_auto_sizing
@@ -903,8 +907,26 @@ postflop_auto_sizing.bb	app	autosizing.js
 postflop_auto_sizing.min_use	todo	all-in as a choice, rounds, raises, small sizes dropped
 postflop_auto_sizing.handle	out	the chosen tree opens under a new name
 postflop_auto_sizing.choose_raises	todo	all-in as a choice, rounds, raises, small sizes dropped
-postflop_patterns	todo	patterns by flop, turn and river class over many flops
-postflop_patterns.*	todo	patterns by flop, turn and river class over many flops
+postflop_patterns	app	patterns.js
+postflop_patterns.spot	app	patternsmodel.js#spot
+postflop_patterns.flops	app	patternsmodel.js#flops
+postflop_patterns.limit	out	the flop set says how many
+postflop_patterns.sizes	app	patternsmodel.js#sizes
+postflop_patterns.standard_sizes	out	sizes standard says the same
+postflop_patterns.lead_raise	app	patternsmodel.js#lead_raise
+postflop_patterns.device	app	patternsmodel.js#device
+postflop_patterns.threads	out	threads are set for the whole app (Settings)
+postflop_patterns.refresh	app	patternsmodel.js#refresh
+postflop_patterns.level	app	patternsmodel.js#level
+postflop_patterns.flop_class	app	patternsmodel.js#flop_class
+postflop_patterns.line	app	patternsmodel.js#line
+postflop_patterns.turn_class	app	patternsmodel.js#turn_class
+postflop_patterns.turn_line	app	patternsmodel.js#turn_line
+postflop_patterns.max_flops	app	patternsmodel.js#max_flops
+postflop_patterns.max_turn_cards	app	patternsmodel.js#max_turn_cards
+postflop_patterns.min_flops	app	patternsmodel.js#min_flops
+postflop_patterns.flop_rows	out	the report itself lists every flop
+postflop_patterns.cache	app	patternsmodel.js#cache
 report_queue	app	simsreport.js#report_queue
 report_queue.action	app	simsreport.js
 report_queue.args	app	simsreport.js

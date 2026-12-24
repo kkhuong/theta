@@ -100,6 +100,10 @@ function settingField(s, form, set) {
     control = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', placeholder: s.placeholder || '', 'aria-label': s.label, value: value() ?? '' });
     control.addEventListener('input', () => set(control.value));
     inputs = [control];
+  } else if (s.kind === 'text') {
+    control = h('input', { type: 'text', class: 'mono', 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
+    control.addEventListener('input', () => set(control.value));
+    inputs = [control];
   } else {
     control = h('input', { type: 'number', inputmode: 'decimal', step: s.int ? 1 : 'any', min: s.min, max: s.max, 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
     control.addEventListener('input', () => set(control.value === '' ? '' : Number(control.value)));
@@ -119,7 +123,7 @@ function settingField(s, form, set) {
       if (document.activeElement !== i && String(i.value) !== String(now)) i.value = now;
       if (i.dataset.col) i.title = s.colOff?.[i.dataset.col]?.(f) || s.rowOff?.(i.dataset.row, f) || '';
     }
-    if (s.kind === 'num') control.placeholder = s.defText?.(f) ?? '';
+    if (s.kind === 'num' || s.kind === 'text') control.placeholder = s.defText?.(f) ?? '';
     let choice = '';
     if (s.kind === 'select') {
       s.options.forEach(([, l, , no], i) => { const why = no?.(f) || ''; const o = control.options[i]; o.disabled = !!why; o.textContent = why ? `${l} (${why})` : l; });
