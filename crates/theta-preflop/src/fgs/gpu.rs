@@ -642,7 +642,29 @@ pub fn threshold_probe(
 /// [`Run::batch_bytes`] of a real solve. The host holds up to three batches: one being filled, one waiting, one uploading.
 const BATCH_BYTES: usize = 256 << 20;
 
+/// The prize pools (bounties included) a device takes. A pair of f32 overflows above this range, and below it loses its low part to
+/// underflow without a sign; f64 needs no more room.
+const PRIZES: std::ops::RangeInclusive<f64> = 1e-25..=1e30;
+
 impl Calculator {
+    /// An error for prizes outside [`PRIZES`] (none at all is fine: every value is 0).
+    fn prizes_fit(&self, items: &[Item]) -> Result<(), String> {
+        let bounties = |item: &Item| match &item.bounty {
+            None => 0.0,
+            Some(Bounty::Knockout(amount)) => amount * item.stacks.len() as f64,
+            Some(Bounty::Progressive { bounties, .. }) => bounties.iter().sum(),
+        };
+        let pool = self.payouts.iter().sum::<f64>() + items.iter().map(bounties).fold(0.0, f64::max);
+        if pool == 0.0 || PRIZES.contains(&pool) {
+            return Ok(());
+        }
+        Err(format!(
+            "the prizes add up to {pool:.1e}: the GPU takes {:.0e} to {:.0e} (give them in another unit)",
+            PRIZES.start(),
+            PRIZES.end()
+        ))
+    }
+
     /// Solves the hands `items` of `depth` on the device, by number of players, and remembers their values. The CPU's
     /// threads work out the next batch's end states while the device solves the one before. Hands it leaves out (a batch
     /// under `min_hands`, everything after a failure) are not in the cache afterwards.
@@ -674,6 +696,9 @@ impl Calculator {
         let fail = |why: String| {
             run.lock().failed.get_or_insert(why);
         };
+        if let Err(e) = self.prizes_fit(items) {
+            return fail(e);
+        }
         let table = match tables(self.template.compat) {
             Ok(t) => t,
             Err(e) => return fail(e),

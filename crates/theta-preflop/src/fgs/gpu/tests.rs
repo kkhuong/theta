@@ -486,6 +486,50 @@ fn a_batch_fits_the_devices_largest_buffer() {
     assert!(stats.hands > 200 && stats.batches > 4, "{stats:?}");
 }
 
+/// Prizes a pair of f32 cannot hold are the CPU's, with the reason; every other unit gives the CPU's values.
+#[test]
+fn prizes_out_of_range_stay_on_the_cpu() {
+    let bb = 200_000i64;
+    let setup = HandSetup::new(vec![9 * bb, 14 * bb, 6 * bb], bb, bb / 2, bb);
+    for (unit, fits) in [
+        (1e-40, false),
+        (1e-25, true),
+        (1e-9, true),
+        (1e9, true),
+        (1e28, true),
+        (1e34, false),
+        (0.0, true),
+    ] {
+        let Some(shim) = CppShim::new() else {
+            eprintln!("no C++ compiler; skipping");
+            return;
+        };
+        let value = || {
+            Calculator::new(&setup, vec![50.0 * unit, 30.0 * unit], 2, 1, None)
+                .unwrap()
+                .value(&setup.stacks, false, 1, None)
+                .unwrap()
+        };
+        let run = std::sync::Arc::new(Run {
+            test_device: Stand(Mutex::new(Some(Box::new(shim)))),
+            ..Run::new(1)
+        });
+        let (want, got) = (value(), with(&run, value));
+        for (a, b) in want.iter().zip(&got) {
+            assert!(
+                (a - b).abs() <= 1e-11 * 80.0 * unit,
+                "{unit:e}: {a:e} {b:e}"
+            );
+        }
+        let stats = run.stats();
+        assert_eq!(
+            (stats.failed.is_none(), stats.hands > 0),
+            (fits, fits),
+            "{unit:e}: {stats:?}"
+        );
+    }
+}
+
 /// Metal may fuse a product into the sum after it even with fast math off. In the averages that moves a last bit, and one at a half
 /// then rounds to another threshold (about one threshold in 15,000 in a solve).
 #[test]
