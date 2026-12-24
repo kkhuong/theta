@@ -52,3 +52,4 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-22T20:16:31Z	wpr6nx73qgltsn	CPU cpu3c x16	secure	0.48	42	0.336	estimate (rate x minutes)	-	
 2026-12-23T23:54:00Z	jm8s34fhvnvluu	CPU cpu3g x16	secure	0.64	58	0.619	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	
 2026-12-24T00:37:11Z	ci9znosn711s12	CPU cpu3g x16	secure	0.64	44	0.469	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	averaging weight, second list, 108 runs
+2026-12-24T02:27:06Z	53o8tt8igrktlg	CPU cpu3g x16	secure	0.64	81	0.864	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	averaging weights, timings (the billing API showed 0.25 at the end, it lags)
