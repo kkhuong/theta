@@ -384,6 +384,11 @@ spot has a test of its own on the means of 12 and 12 runs (four standard errors)
 `mc_gpu::inject_backend` lets a test put the safe twin in the device's place, so the paths around the kernel are tested in every
 build.
 
+**Host-side mutants** (2026-12-24): nine fixes were taken out one at a time (the plan checked before every sampling, a missing device as a
+refusal, `check_out`, the deals counted once, the twin's dealing flag, the bunched-ends refusal, the chunks through `sample_deals`, the
+refusals of `solve_branch` and `rng_state`); the tests in the table catch all nine. On lavapipe (`THETA_CUBECL_RUNTIME=wgpu`,
+`THETA_GPU_TEST=1`) the five device tests and theta-api's `preflop_gpu` pass, and `preflop_gpu` also passes with `THETA_GPU_ADAPTER=nonexistent`.
+
 **Session and file.** `load` has no `device` argument; `THETA_DEVICE` or the tuning file decides, and a session's run is what the
 same `load` does to the working file (`a_gpu_device_falls_back_or_is_refused_by_the_session_and_the_file_alike`).
 
