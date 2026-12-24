@@ -3,9 +3,17 @@
 //! progressive), valued by theta-preflop's own `Valuation` (no payout maths here), so an agent uses
 //! one vocabulary preflop and postflop.
 //!
-//! The table: OOP and IP (the two players in the pot) and `other_stacks`, the players not in
-//! the hand, whose stacks stay as they are. Seat order for the valuation (and for `bounties` of a
-//! progressive knockout) is [OOP, IP, others...]. Each player starts the hand with their chips
+//! The table is given in one of two ways ([`TableArgs`]):
+//! - `stacks` of OOP and IP and `other_stacks`, the players not in the hand. The order of the players
+//!   (`bounties` of a progressive knockout) is then [OOP, IP, others...]. That is no seating.
+//! - `table_stacks`, every seat in preflop order (the big blind last), and `seats`, the seats of OOP and IP.
+//!   `bounties` are then in that order.
+//!
+//! FGS and the continuation model play the next hands from the seating (the blinds move on from this hand's), so with
+//! three or more players at the table they need the second form. With exactly two the seating is known: IP is the button
+//! and small blind, OOP the big blind. The other models do not need it.
+//!
+//! The players not in the hand keep their stacks. OOP and IP start the hand with their chips
 //! behind plus half the pot (the assumption: the pot came from the two players equally; only
 //! FGS and bounties can tell the difference).
 //!
@@ -20,18 +28,26 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use theta_preflop::betting::{EndState, HandSetup};
-use theta_preflop::nash::{EquityModel, Valuation};
+use theta_preflop::nash::{Bounty, EquityModel, Valuation};
 
 /// The table around the spot, for the equity models (`postflop_solve`'s `table`).
 #[derive(serde::Deserialize, serde::Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct TableArgs {
-    /// Chips behind of OOP and IP when the spot starts (default: the effective stack each).
+    /// Chips behind of OOP and IP when the spot starts (default: their stacks in `table_stacks`, else the effective
+    /// stack each).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stacks: Option<[f64; 2]>,
-    /// Stacks of the other players at the table (not in the hand).
+    /// Stacks of the other players at the table (not in the hand), without a seating.
     #[serde(default)]
     pub other_stacks: Vec<f64>,
+    /// Every player's chips behind when the spot starts, in preflop order: the big blind last. FGS and the
+    /// continuation model need it with three or more players (with `seats`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table_stacks: Option<Vec<f64>>,
+    /// The places of OOP and IP in `table_stacks` (from 0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seats: Option<[usize; 2]>,
     /// Blinds and ante of the next hands (FGS); default a tenth of the pot and half that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub big_blind: Option<f64>,
@@ -39,17 +55,27 @@ pub struct TableArgs {
     pub small_blind: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ante: Option<f64>,
+    /// Who posts the ante in the next hands (default: every player).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ante_type: Option<crate::equity::AnteKind>,
+    /// The button always moves to a player still in (default: the dead button rule).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moving_button: Option<bool>,
 }
 
 pub fn table_schema() -> Value {
     json!({"type": "object", "additionalProperties": false,
-        "description": "The table, for equity models other than chip_ev. Seat order [OOP, IP, others...] (also for a progressive bounty's bounties). Each of OOP and IP starts the hand with its chips behind plus half the pot.",
+        "description": "The table, for equity models other than chip_ev: either stacks and other_stacks (a progressive bounty's bounties are then in the order OOP, IP, others), or table_stacks and seats (bounties in the order of table_stacks). fgs and continuation play the next hands from the seating, so with three or more players at the table they need table_stacks and seats; with two, IP is the button and small blind and OOP the big blind. Each of OOP and IP starts the hand with its chips behind plus half the pot.",
         "properties": {
-            "stacks": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "Chips behind of OOP and IP at the start of the spot (default: stack each)."},
-            "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the players not in the hand; they keep them."},
+            "stacks": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "Chips behind of OOP and IP at the start of the spot (default: theirs in table_stacks, else stack each)."},
+            "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the players not in the hand; they keep them. Not with table_stacks."},
+            "table_stacks": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 10, "description": "Every player's chips behind at the start of the spot, in preflop order, the big blind last: [.., BU, SB, BB], after a dead small blind [.., BU, BB], heads-up [SB, BB]. Leave empty seats out."},
+            "seats": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2, "description": "Where OOP and IP sit in table_stacks, from 0: [OOP, IP]. BTN against BB at a 6-handed table: [5, 3]."},
             "big_blind": {"type": "number", "description": "Blinds of the next hands (FGS; default a tenth of the pot)."},
             "small_blind": {"type": "number"},
             "ante": {"type": "number"},
+            "ante_type": {"enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "Who posts the ante in the next hands (FGS), as in nash; left out: every player."},
+            "moving_button": {"type": "boolean", "description": "How the blinds move after a bust-out (FGS), as in nash; left out: the dead button rule."},
         }})
 }
 
@@ -68,11 +94,112 @@ fn units(chips: f64) -> i64 {
     (chips * 100.0).round() as i64
 }
 
+/// The table as the valuation takes it.
+#[derive(Debug, PartialEq)]
+struct Seating {
+    /// Chips behind of every player, in the valuation's order.
+    behind: Vec<f64>,
+    /// The places of OOP and IP in it.
+    seats: [usize; 2],
+    /// For each place, the player's place in the order the table was given in (that of the bounties).
+    given: Vec<usize>,
+    /// How many players the table was given with.
+    count: usize,
+}
+
+/// Seats the table of a spot. `next_hands`: the model plays on from the seating, and is refused without one.
+fn seat(table: &TableArgs, stack: f64, next_hands: bool) -> Result<Seating, String> {
+    let bad = |s: &f64| !(s.is_finite() && *s >= 0.0);
+    if table.stacks.iter().flatten().chain(&table.other_stacks).chain(table.table_stacks.iter().flatten()).any(bad) {
+        return Err("table: stacks must be at least 0".into());
+    }
+    let out = match (&table.table_stacks, table.seats) {
+        (None, Some(_)) => return Err("table: seats are places in table_stacks (every player's stack in preflop order, the big blind last): give it too".into()),
+        (Some(_), None) => return Err("table: with table_stacks, give seats: the places of OOP and IP in it, from 0".into()),
+        (Some(all), Some(seats)) => {
+            let n = all.len();
+            if !table.other_stacks.is_empty() {
+                return Err("table: give either table_stacks or other_stacks, not both".into());
+            }
+            if let Some(s) = seats.iter().find(|s| **s >= n) {
+                return Err(format!("table: no seat {s} in table_stacks: {n} players, seats 0 to {}", n.max(1) - 1));
+            }
+            let [oop, ip] = seats;
+            if oop == ip {
+                return Err(format!("table: OOP and IP are both in seat {oop}"));
+            }
+            if (0..n).any(|i| i != oop && i != ip && all[i] <= 0.0) {
+                return Err("table: a player in table_stacks has no chips: leave empty seats out".into());
+            }
+            // After the flop the small blind acts first, then the big blind, then the others in order. The last seat but
+            // one is the button instead after a dead small blind: any opponent fits it (but for two players).
+            let place = |s: usize| if s == n - 1 { 0 } else { s + 1 };
+            let either = n > 2 && (oop == n - 2 || ip == n - 2);
+            if !either && place(oop) > place(ip) {
+                return Err(format!("table: seat {ip} acts before seat {oop} after the flop: seats is [OOP, IP], and the last seat of table_stacks is the big blind"));
+            }
+            for (p, name) in ["OOP", "IP"].into_iter().enumerate() {
+                if let Some(given) = table.stacks.filter(|s| (s[p] - all[seats[p]]).abs() > 1e-6) {
+                    return Err(format!("table: {name} has {} in stacks and {} in table_stacks (seat {}): chips behind as the spot starts in both, or leave stacks out", given[p], all[seats[p]], seats[p]));
+                }
+            }
+            if next_hands {
+                Seating { behind: all.clone(), seats, given: (0..n).collect(), count: n }
+            } else {
+                // The order the other form gives: the same table is the same numbers to the last bit.
+                let given: Vec<usize> = [oop, ip].into_iter().chain((0..n).filter(|&i| i != oop && i != ip)).collect();
+                Seating { behind: given.iter().map(|&i| all[i]).collect(), seats: [0, 1], given, count: n }
+            }
+        }
+        (None, None) => {
+            let mut behind = table.stacks.unwrap_or([stack, stack]).to_vec();
+            behind.extend(&table.other_stacks);
+            let count = behind.len();
+            if !next_hands {
+                Seating { given: (0..count).collect(), behind, seats: [0, 1], count }
+            } else if table.other_stacks.iter().all(|s| *s <= 0.0) {
+                // Two players: the button is the small blind and in position after the flop.
+                Seating { behind: vec![behind[1], behind[0]], seats: [1, 0], given: vec![1, 0], count }
+            } else {
+                return Err("the fgs and continuation models play the next hands from the seating, and with three or more players at the table it must be given: \
+                            table.table_stacks (every player's chips behind, preflop order, the big blind last) and table.seats (the places \
+                            of OOP and IP in it, from 0) instead of other_stacks"
+                    .into());
+            }
+        }
+    };
+    let [oop, ip] = out.seats.map(|s| out.behind[s]);
+    if oop.min(ip) + 1e-9 < stack {
+        return Err(format!("table: the stacks of OOP and IP, {oop} and {ip}, are smaller than the effective stack {stack}"));
+    }
+    Ok(out)
+}
+
+/// The bounties of `model` (one per player, in the order the table was given in) in the order of `seating`.
+fn seat_bounties(model: &mut EquityModel, seating: &Seating) -> Result<(), String> {
+    if let EquityModel::Icm { bounty, .. } | EquityModel::MttIcm { bounty, .. } | EquityModel::Fgs { bounty, .. } = model {
+        if let Some(Bounty::Progressive { bounties, .. }) = bounty {
+            if bounties.len() != seating.count {
+                return Err(format!(
+                    "one bounty per player is required: {} for {} players (in the order of table.table_stacks, else OOP, IP, others)",
+                    bounties.len(),
+                    seating.count
+                ));
+            }
+            *bounties = seating.given.iter().map(|&i| bounties[i]).collect();
+        }
+    }
+    Ok(())
+}
+
 pub struct Payoffs {
     valuation: Valuation,
+    /// The hand, its stacks in the valuation's order.
     setup: HandSetup,
-    behind: [i64; 2],
-    others: Vec<i64>,
+    /// Chips behind at the start of the spot, in that order.
+    behind: Vec<i64>,
+    /// The places of OOP and IP in it.
+    seats: [usize; 2],
     cache: Mutex<HashMap<EndState, [f64; 2]>>,
 }
 
@@ -80,26 +207,22 @@ impl Payoffs {
     /// `equity` as nash takes it, the table, the pot and the effective stack of the spot.
     pub fn new(equity: &Value, table: &TableArgs, pot: f64, stack: f64) -> Result<Payoffs, String> {
         let args: crate::equity::EquityArgs = crate::parse(equity).map_err(|e| format!("equity: {e}"))?;
-        let model: EquityModel = args.into_model()?;
-        let behind = table.stacks.unwrap_or([stack, stack]);
-        if behind.iter().chain(&table.other_stacks).any(|s| !(s.is_finite() && *s >= 0.0)) {
-            return Err("table: stacks must be at least 0".into());
+        let next_hands = matches!(args, crate::equity::EquityArgs::Fgs { .. } | crate::equity::EquityArgs::Continuation { .. });
+        let seating = seat(table, stack, next_hands)?;
+        let players = (0..seating.behind.len()).filter(|i| seating.seats.contains(i) || seating.behind[*i] > 0.0).count();
+        let mut model: EquityModel = args.into_model(players)?;
+        seat_bounties(&mut model, &seating)?;
+        let behind: Vec<i64> = seating.behind.iter().map(|&s| units(s)).collect();
+        let mut start = behind.clone();
+        for &s in &seating.seats {
+            start[s] = units(seating.behind[s] + pot / 2.0);
         }
-        if behind[0].min(behind[1]) + 1e-9 < stack {
-            return Err(format!("table.stacks {behind:?} are smaller than the effective stack {stack}"));
-        }
-        let mut start = vec![units(behind[0] + pot / 2.0), units(behind[1] + pot / 2.0)];
-        start.extend(table.other_stacks.iter().map(|&s| units(s)));
         let bb = table.big_blind.unwrap_or(pot / 10.0).max(0.01);
-        let setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb / 2.0)), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode());
+        let mut setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb / 2.0)), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode());
+        setup.ante_type = table.ante_type.unwrap_or_default().into();
+        setup.moving_button = table.moving_button.unwrap_or(false);
         let valuation = Valuation::new(model, &setup)?;
-        Ok(Payoffs {
-            valuation,
-            setup,
-            behind: [units(behind[0]), units(behind[1])],
-            others: table.other_stacks.iter().map(|&s| units(s)).collect(),
-            cache: Mutex::default(),
-        })
+        Ok(Payoffs { valuation, setup, behind, seats: seating.seats, cache: Mutex::default() })
     }
 
     pub fn is_chip_ev(&self) -> bool {
@@ -121,13 +244,18 @@ impl Payoffs {
 
     /// The two players' values for final stacks (chips) of OOP and IP.
     pub fn final_stacks(&self, fin: [f64; 2], split: bool, showdown: bool) -> Result<[f64; 2], String> {
-        let fin = [units(fin[0]).max(0), units(fin[1]).max(0)];
-        let mut stacks = vec![fin[0], fin[1]];
-        stacks.extend(&self.others);
+        self.end([units(fin[0]).max(0), units(fin[1]).max(0)], split, showdown)
+    }
+
+    /// The two players' values when OOP and IP end the hand with `fin` (hundredths of a chip) and the others with
+    /// what they have.
+    fn end(&self, fin: [i64; 2], split: bool, showdown: bool) -> Result<[f64; 2], String> {
+        let mut stacks = self.behind.clone();
         let mut busted_by = vec![None; stacks.len()];
         for p in 0..2 {
+            stacks[self.seats[p]] = fin[p];
             if fin[p] <= 0 {
-                busted_by[p] = Some(vec![1 - p]);
+                busted_by[self.seats[p]] = Some(vec![self.seats[1 - p]]);
             }
         }
         let end = EndState { stacks, split, busted_by, contestants: if showdown { 2 } else { 1 } };
@@ -135,18 +263,22 @@ impl Payoffs {
             return Ok(*v);
         }
         let v = self.valuation.end(&self.setup, &end)?;
-        let out = [v[0], v[1]];
+        let out = self.seats.map(|s| v[s]);
         self.cache.lock().unwrap().insert(end, out);
         Ok(out)
     }
 
     /// What the pot is worth in the model's units: half of each player's value of winning it over
-    /// losing it, with no more chips put in.
+    /// losing it, with no more chips put in; at least a trillionth of what the players hold (`MIN_POT_WORTH`: below it the
+    /// equities have no digits of the pot), so that a pot worth nothing still divides. A share, not an amount: the answer
+    /// may not depend on the unit the prizes are given in.
     pub fn pot_value(&self, pot: f64) -> Result<f64, String> {
         let b = self.start();
         let oop_wins = self.final_stacks([b[0] + pot, b[1]], false, false)?;
         let ip_wins = self.final_stacks([b[0], b[1] + pot], false, false)?;
-        Ok((((oop_wins[0] - ip_wins[0]) + (ip_wins[1] - oop_wins[1])) / 2.0).abs().max(1e-9))
+        let held = oop_wins.iter().chain(&ip_wins).fold(0.0f64, |m, v| m.max(v.abs()));
+        let least = if held > 0.0 { theta_postflop::realize::MIN_POT_WORTH * held } else { 1.0 };
+        Ok((((oop_wins[0] - ip_wins[0]) + (ip_wins[1] - oop_wins[1])) / 2.0).abs().max(least))
     }
 
     /// `player`'s value (payout units) if he folds now: he keeps his chips behind, the other player
@@ -174,44 +306,30 @@ impl Payoffs {
             EquityModel::MttIcm { payouts, other_stacks, .. } => (payouts, other_stacks),
             EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => return None,
         };
-        let table: i64 = self.behind.iter().chain(&self.others).sum();
+        let table: i64 = self.behind.iter().sum();
         let chips = table as f64 / 100.0 + elsewhere.iter().sum::<f64>() + pot;
-        let players = 2 + self.others.len() + elsewhere.len();
+        let players = self.behind.len() + elsewhere.len();
         Some(theta_preflop::evunits::prizes_left(payouts, players).map(|prizes| (chips, prizes)))
     }
 
     /// The stacks behind of OOP and IP at the start of the spot (chips).
     pub fn start(&self) -> [f64; 2] {
-        [self.behind[0] as f64 / 100.0, self.behind[1] as f64 / 100.0]
+        self.seats.map(|s| self.behind[s] as f64 / 100.0)
     }
 
     /// The two players' values when they put in `put_in` chips after the start of the spot and
     /// take `won` of the final pot (`split`: a tie at showdown; `showdown`: nobody folded).
     #[cfg(test)]
     pub fn terminal(&self, put_in: [f64; 2], won: [f64; 2], split: bool, showdown: bool) -> Result<[f64; 2], String> {
-        let fin = [self.behind[0] - units(put_in[0]) + units(won[0]), self.behind[1] - units(put_in[1]) + units(won[1])];
-        let mut stacks = vec![fin[0], fin[1]];
-        stacks.extend(&self.others);
-        let mut busted_by = vec![None; stacks.len()];
-        for p in 0..2 {
-            if fin[p] <= 0 {
-                busted_by[p] = Some(vec![1 - p]);
-            }
-        }
-        let end = EndState { stacks, split, busted_by, contestants: if showdown { 2 } else { 1 } };
-        if let Some(v) = self.cache.lock().unwrap().get(&end) {
-            return Ok(*v);
-        }
-        let v = self.valuation.end(&self.setup, &end)?;
-        let out = [v[0], v[1]];
-        self.cache.lock().unwrap().insert(end, out);
-        Ok(out)
+        let fin = [0, 1].map(|p| self.behind[self.seats[p]] - units(put_in[p]) + units(won[p]));
+        self.end(fin, split, showdown)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use theta_preflop::betting::AnteType;
 
     fn payoffs(equity: Value, other: Vec<f64>) -> Payoffs {
         let table = TableArgs { stacks: Some([1000.0, 2000.0]), other_stacks: other, ..Default::default() };
@@ -250,5 +368,173 @@ mod tests {
         // A progressive bounty needs one bounty per player.
         let table = TableArgs { stacks: Some([1000.0, 1000.0]), ..Default::default() };
         assert!(Payoffs::new(&json!({"model": "icm", "payouts": [1], "bounty": {"type": "progressive", "bounties": [1]}}), &table, 100.0, 1000.0).is_err());
+    }
+
+    const TABLE: [f64; 4] = [1500.0, 2000.0, 500.0, 1000.0];
+
+    /// [CO, BTN, SB, BB]; OOP is the BB (1000 behind), IP the BTN (2000).
+    fn seated() -> TableArgs {
+        TableArgs { table_stacks: Some(TABLE.to_vec()), seats: Some([3, 1]), big_blind: Some(100.0), ante: Some(10.0), ..Default::default() }
+    }
+
+    fn loose(others: &[f64]) -> TableArgs {
+        TableArgs { stacks: Some([1000.0, 2000.0]), other_stacks: others.to_vec(), big_blind: Some(100.0), ante: Some(10.0), ..Default::default() }
+    }
+
+    /// Ends of a 100-chip pot with 1000 and 2000 behind: a fold each way, a split, and all-in with each winner.
+    fn ends(p: &Payoffs) -> Vec<[f64; 2]> {
+        [([0.0, 0.0], [100.0, 0.0]), ([0.0, 0.0], [0.0, 100.0]), ([400.0, 400.0], [450.0, 450.0]), ([1000.0, 1000.0], [2100.0, 0.0]), ([1000.0, 1000.0], [0.0, 2100.0])]
+            .into_iter()
+            .map(|(put_in, won)| p.terminal(put_in, won, won[0] == won[1], put_in[0] > 0.0).unwrap())
+            .collect()
+    }
+
+    /// The value of those ends worked out preflop: the hand `setup` with the players in preflop order.
+    fn preflop(model: EquityModel, setup: &HandSetup, behind: &[f64], [oop, ip]: [usize; 2]) -> Vec<[f64; 2]> {
+        let valuation = Valuation::new(model, setup).unwrap();
+        [([1100.0, 2000.0], false, 1), ([1000.0, 2100.0], false, 1), ([1050.0, 2050.0], true, 2), ([2100.0, 1000.0], false, 2), ([0.0, 3100.0], false, 2)]
+            .into_iter()
+            .map(|(fin, split, contestants)| {
+                let mut stacks: Vec<i64> = behind.iter().map(|&s| units(s)).collect();
+                let mut busted_by = vec![None; stacks.len()];
+                (stacks[oop], stacks[ip]) = (units(fin[0]), units(fin[1]));
+                if fin[0] == 0.0 {
+                    busted_by[oop] = Some(vec![ip]);
+                }
+                let v = valuation.end(setup, &EndState { stacks, split, busted_by, contestants }).unwrap();
+                [v[oop], v[ip]]
+            })
+            .collect()
+    }
+
+    fn fgs(payouts: &[f64], bounty: Option<Bounty>) -> EquityModel {
+        EquityModel::Fgs { payouts: payouts.to_vec(), bounty, depth: 2, depth_3way: 1, next_level: None }
+    }
+
+    /// Two players: IP is the button and small blind, OOP the big blind, however the table is given. OOP as the small
+    /// blind (the order [OOP, IP] taken as preflop order, until 2026-12-24) posted the big blind twice in a row.
+    #[test]
+    fn heads_up_ip_is_the_small_blind() {
+        let equity = json!({"model": "fgs", "payouts": [60, 40], "depth": 2});
+        let new = |table: &TableArgs| ends(&Payoffs::new(&equity, table, 100.0, 1000.0).unwrap());
+        let got = new(&loose(&[]));
+        let mode = theta_preflop::compat::mode();
+        let hand = HandSetup::new(vec![units(2050.0), units(1050.0)], 10_000, 5_000, 1_000).with_compat(mode);
+        assert_eq!(got, preflop(fgs(&[60.0, 40.0], None), &hand, &[2000.0, 1000.0], [1, 0]));
+        let wrong = HandSetup::new(vec![units(1050.0), units(2050.0)], 10_000, 5_000, 1_000).with_compat(mode);
+        let wrong = preflop(fgs(&[60.0, 40.0], None), &wrong, &[1000.0, 2000.0], [0, 1]);
+        assert!(got.iter().zip(&wrong).any(|(a, b)| (a[0] - b[0]).abs() > 0.01), "{got:?} {wrong:?}");
+        // Empty seats, and the table given in preflop order.
+        assert_eq!(got, new(&loose(&[0.0, 0.0])));
+        let table = TableArgs { table_stacks: Some(vec![2000.0, 1000.0]), seats: Some([1, 0]), ..loose(&[]) };
+        assert_eq!(got, new(&TableArgs { stacks: None, ..table }));
+        for end in got {
+            assert!((end[0] + end[1] - 100.0).abs() < 1e-6, "{end:?}");
+        }
+    }
+
+    /// Three or more: FGS is refused without the seating, and with it values a hand as the same hand preflop. The blinds'
+    /// kind of ante and the button rule reach the next hands.
+    #[test]
+    fn a_table_is_seated_as_given() {
+        let equity = |bounty: Value| json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "bounty": bounty});
+        let err = Payoffs::new(&equity(Value::Null), &loose(&[1500.0, 500.0]), 100.0, 1000.0).err().unwrap();
+        assert!(err.contains("table.table_stacks") && err.contains("table.seats"), "{err}");
+
+        let hand = HandSetup::new([1500.0, 2050.0, 500.0, 1050.0].map(units).to_vec(), 10_000, 5_000, 1_000).with_compat(theta_preflop::compat::mode());
+        let heads = vec![1.0, 2.0, 4.0, 8.0];
+        for (json_bounty, bounty) in [
+            (Value::Null, None),
+            (json!({"type": "knockout", "amount": 5}), Some(Bounty::Knockout(5.0))),
+            // In the order of table_stacks: the BB (OOP), with 8 on his head, is the last.
+            (json!({"type": "progressive", "bounties": heads}), Some(Bounty::Progressive { bounties: heads.clone(), factor: 0.5 })),
+        ] {
+            let got = ends(&Payoffs::new(&equity(json_bounty), &seated(), 100.0, 1000.0).unwrap());
+            assert_eq!(got, preflop(fgs(&[50.0, 30.0, 20.0], bounty), &hand, &TABLE, [3, 1]));
+        }
+        let plain = ends(&Payoffs::new(&equity(Value::Null), &seated(), 100.0, 1000.0).unwrap());
+        for (table, change) in [
+            (TableArgs { moving_button: Some(true), ..seated() }, (true, AnteType::Regular)),
+            (TableArgs { ante_type: Some(crate::equity::AnteKind::BbBlindFirst), ..seated() }, (false, AnteType::BigBlindBlindFirst)),
+        ] {
+            let got = ends(&Payoffs::new(&equity(Value::Null), &table, 100.0, 1000.0).unwrap());
+            let mut hand = hand.clone();
+            (hand.moving_button, hand.ante_type) = change;
+            assert_eq!(got, preflop(fgs(&[50.0, 30.0, 20.0], None), &hand, &TABLE, [3, 1]));
+            assert_ne!(got, plain, "{change:?} changes nothing");
+        }
+    }
+
+    /// The models that value stacks alone give the same bits with the seating as without; the bounties are in the order
+    /// the table is given in.
+    #[test]
+    fn other_models_do_not_read_the_seats() {
+        let both = |equity: Value, seated_equity: Value| {
+            let a = ends(&Payoffs::new(&equity, &loose(&[1500.0, 500.0]), 100.0, 1000.0).unwrap());
+            let b = ends(&Payoffs::new(&seated_equity, &seated(), 100.0, 1000.0).unwrap());
+            assert_eq!(a.iter().flatten().map(|x| x.to_bits()).collect::<Vec<_>>(), b.iter().flatten().map(|x| x.to_bits()).collect::<Vec<_>>(), "{equity}");
+        };
+        for equity in [
+            json!({"model": "icm", "payouts": [50, 30, 20]}),
+            json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 7}}),
+            json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10, 5], "other_stacks": [700, 900, 2500]}),
+            json!({"model": "satellite", "seats": 2, "seat_value": 100}),
+        ] {
+            both(equity.clone(), equity);
+        }
+        // OOP 8, IP 2, then the CO's 1 and the SB's 4.
+        let pko = |bounties: [u32; 4]| json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": bounties}});
+        both(pko([8, 2, 1, 4]), pko([1, 2, 4, 8]));
+        let err = Payoffs::new(&json!({"model": "icm", "payouts": [1], "bounty": {"type": "progressive", "bounties": [1, 2, 3]}}), &seated(), 100.0, 1000.0).err().unwrap();
+        assert!(err.contains("one bounty per player"), "{err}");
+    }
+
+    #[test]
+    fn seatings_that_cannot_be_are_refused() {
+        let new = |table: TableArgs| Payoffs::new(&json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}), &table, 100.0, 1000.0).map(|_| ());
+        assert_eq!(new(seated()), Ok(()));
+        // The SB against the BB; a dead small blind: the last but one is the button, in position on everybody.
+        assert_eq!(new(TableArgs { table_stacks: Some(vec![1000.0; 4]), seats: Some([2, 3]), ..seated() }), Ok(()));
+        assert_eq!(new(TableArgs { table_stacks: Some(vec![1000.0; 4]), seats: Some([3, 2]), ..seated() }), Ok(()));
+        for (table, says) in [
+            (TableArgs { seats: None, ..seated() }, "give seats"),
+            (TableArgs { table_stacks: None, ..seated() }, "give it too"),
+            (TableArgs { other_stacks: vec![5.0], ..seated() }, "not both"),
+            (TableArgs { seats: Some([4, 1]), ..seated() }, "no seat 4"),
+            (TableArgs { seats: Some([1, 1]), ..seated() }, "both in seat 1"),
+            (TableArgs { seats: Some([1, 3]), ..seated() }, "acts before"),
+            (TableArgs { table_stacks: Some(vec![1000.0; 2]), seats: Some([0, 1]), ..seated() }, "acts before"),
+            (TableArgs { table_stacks: Some(vec![0.0, 2000.0, 500.0, 1000.0]), ..seated() }, "empty seats"),
+            (TableArgs { stacks: Some([1000.0, 1900.0]), ..seated() }, "IP has 1900"),
+            (TableArgs { table_stacks: Some(vec![1500.0, 900.0, 500.0, 1000.0]), ..seated() }, "smaller than the effective stack"),
+        ] {
+            let err = new(table).unwrap_err();
+            assert!(err.contains(says), "{says}: {err}");
+        }
+    }
+
+    /// The continuation model plays on from the seats too: refused without them for three or more players, and the value of
+    /// the same hand preflop with them; two players are seated as for FGS.
+    #[test]
+    fn the_continuation_model_is_seated_too() {
+        let equity = |payouts: Value, steps: usize| json!({"model": "continuation", "payouts": payouts, "steps": steps});
+        let err = Payoffs::new(&equity(json!([50, 30, 20]), 12), &loose(&[1500.0]), 100.0, 1000.0).err().unwrap();
+        assert!(err.contains("continuation") && err.contains("table.table_stacks"), "{err}");
+        let model = |payouts: &[f64], steps: usize| EquityModel::Continuation {
+            payouts: payouts.to_vec(),
+            options: theta_preflop::continuation::Options { players: 0, steps, max_active: 0 },
+            table: Default::default(),
+        };
+        let hand = |stacks: &[f64]| HandSetup::new(stacks.iter().map(|&s| units(s)).collect(), 10_000, 5_000, 1_000).with_compat(theta_preflop::compat::mode());
+
+        let two = ends(&Payoffs::new(&equity(json!([60, 40]), 40), &loose(&[]), 100.0, 1000.0).unwrap());
+        assert_eq!(two, preflop(model(&[60.0, 40.0], 40), &hand(&[2050.0, 1050.0]), &[2000.0, 1000.0], [1, 0]));
+        let wrong = preflop(model(&[60.0, 40.0], 40), &hand(&[1050.0, 2050.0]), &[1000.0, 2000.0], [0, 1]);
+        assert!(two.iter().zip(&wrong).any(|(a, b)| (a[0] - b[0]).abs() > 0.01), "{two:?} {wrong:?}");
+
+        // [BTN, SB, BB], the BB against the BTN.
+        let table = TableArgs { table_stacks: Some(vec![2000.0, 1500.0, 1000.0]), seats: Some([2, 0]), ..seated() };
+        let three = ends(&Payoffs::new(&equity(json!([50, 30, 20]), 12), &table, 100.0, 1000.0).unwrap());
+        assert_eq!(three, preflop(model(&[50.0, 30.0, 20.0], 12), &hand(&[2050.0, 1500.0, 1050.0]), &[2000.0, 1500.0, 1000.0], [2, 0]));
     }
 }

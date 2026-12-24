@@ -150,7 +150,7 @@ impl Class {
 
 /// The preflop paths (GPU everywhere plan item 9: preflop Monte Carlo, the Nash solver, FGS). `preflop.nash` has a GPU
 /// kernel since 2026-12-22 (theta-preflop `nash_gpu`: the enumerated engine's three-way updates on Metal; its caller
-/// decides with its own refusals); `preflop.mc` and `preflop.fgs` run on the CPU ([`decide_preflop`]).
+/// decides with its own refusals); `preflop.mc` has one since 2026-12-23 (theta-preflop `mc_gpu`, its own decision there); `preflop.fgs` runs on the CPU ([`decide_preflop`]).
 pub const PREFLOP_PATHS: [&str; 3] = ["preflop.mc", "preflop.nash", "preflop.fgs"];
 
 /// Why a preflop class without a kernel (`preflop.mc`, `preflop.fgs`) cannot run on the GPU yet.

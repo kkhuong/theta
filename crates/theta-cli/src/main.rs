@@ -668,7 +668,9 @@ enum PostflopAction {
         /// satellite, with bounty (knockout, progressive). Values are then in payout units.
         #[arg(long)]
         equity: Option<String>,
-        /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'.
+        /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'. fgs with three or more players
+        /// needs the seating: '{"table_stacks":[1500,2000,500,1000],"seats":[3,1],"big_blind":100,"small_blind":50}' (preflop
+        /// order, the big blind last; the places of OOP and IP, from 0).
         #[arg(long)]
         table: Option<String>,
         /// Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5).
@@ -1002,9 +1004,11 @@ struct NashArgs {
     /// With --mtt-others and --pko: average bounty on the players at the other tables.
     #[arg(long, default_value_t = 0.0)]
     other_bounty: f64,
-    /// With --icm: Future Game Simulation over this many future hands.
-    #[arg(long)]
-    fgs: Option<usize>,
+    /// With --icm: Future Game Simulation. Alone or "auto": the depth follows the number of players (2 to 4: 3 hands
+    /// ahead, 5 to 7: 2, more: 1). Or a depth (--fgs 2), or your own rules (--fgs "2,4,3;5,7,2;2,10,1": min players,
+    /// max players, depth).
+    #[arg(long, value_name = "DEPTH", num_args = 0..=1, default_missing_value = "auto")]
+    fgs: Option<String>,
     /// With --fgs: three-way pots are followed up only while the depth is below this.
     #[arg(long, default_value_t = 1)]
     fgs_3way: usize,
@@ -1277,11 +1281,16 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         if !a.mtt_others.is_empty() {
             equity = json!({"model": "mtt_icm", "payouts": a.icm, "other_stacks": a.mtt_others, "other_bounty": a.other_bounty});
         }
-        if let Some(depth) = a.fgs {
+        if let Some(depth) = &a.fgs {
             if !a.mtt_others.is_empty() {
                 return Err("--fgs and --mtt-others cannot be combined".into());
             }
-            equity = json!({"model": "fgs", "payouts": a.icm, "depth": depth, "depth_3way": a.fgs_3way});
+            equity = json!({"model": "fgs", "payouts": a.icm, "depth_3way": a.fgs_3way});
+            match depth.parse::<usize>() {
+                Ok(depth) => equity["depth"] = json!(depth),
+                Err(_) if depth == "auto" || depth.contains(',') => equity["depth_rules"] = json!(depth),
+                Err(_) => return Err(format!("--fgs takes a depth (0 to 20), auto, or depth rules, not \"{depth}\"")),
+            }
             if !a.fgs_next_level.is_empty() {
                 let l = &a.fgs_next_level;
                 if !(3..=4).contains(&l.len()) {
@@ -2173,6 +2182,23 @@ mod tests {
         argv.extend_from_slice(args);
         let Command::Nash(a) = Cli::try_parse_from(argv).map_err(|e| e.to_string())?.command else { unreachable!() };
         nash_arguments(&a)
+    }
+
+    /// `--fgs` alone is the automatic depth; a number or rules replace it, and it never swallows the next flag.
+    #[test]
+    fn fgs_depth_is_automatic_unless_given() {
+        let equity = |fgs: &[&str]| {
+            let mut args = vec!["--icm", "50,30,20", "--fgs"];
+            args.extend_from_slice(fgs);
+            nash(&args).map(|a| a["equity"].clone())
+        };
+        for auto in [&[][..], &["auto"], &["--iterations", "50"]] {
+            let e = equity(auto).unwrap();
+            assert!(e["depth_rules"] == "auto" && e.get("depth").is_none(), "{e}");
+        }
+        assert_eq!(equity(&["2"]).unwrap()["depth"], 2);
+        assert_eq!(equity(&["2,4,1;2,10,0"]).unwrap()["depth_rules"], "2,4,1;2,10,0");
+        assert!(equity(&["deep"]).unwrap_err().contains("--fgs takes a depth"));
     }
 
     /// Flags the chosen equity model ignores were dropped: `--satellite 2,100 --fgs 3` solved a plain satellite and

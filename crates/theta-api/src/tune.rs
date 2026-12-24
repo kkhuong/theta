@@ -29,6 +29,7 @@ mod device;
 use device::{batch_device, device_classes};
 mod flops;
 mod preflop;
+mod preflop_mc;
 mod background;
 pub use background::{background_calibrate, start_background_fill, BACKGROUND_ENV, BACKGROUND_WAIT_ENV};
 use background::start_background;

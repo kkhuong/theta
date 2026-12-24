@@ -11,6 +11,7 @@
 
 import { run } from './api.js';
 import { h, clear, toast, kv } from './ui.js';
+import { partWords, classWhy, classHeading } from './whymodel.js';
 import { createSimScreen, seg, cardChip, handPanel, ev2, pc1 } from './simscreen.js';
 import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
 import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
@@ -261,21 +262,18 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     })).then((res) => {
       if (c.screen.sel !== cls || c.screen.node?.path !== n.path) return;
       const of = (r) => {
-        const rows = (r.hands || []).filter((x) => classOf(x.hand) === cls && x.weight > 0);
-        const w = rows.reduce((s, x) => s + x.weight, 0);
-        if (!(w > 0)) return null;
-        const sum = (f) => rows.reduce((s, x) => s + x.weight * f(x), 0) / w;
-        const P = (k) => sum((x) => x.parts?.[k] || 0);
-        return { value: P('value'), bluff: P('bluff'), denial: P('denial'), draw: P('draw'), costs: P('pays') + P('bloat') + P('raised') + P('lost'), gain: sum((x) => x.gain || 0), kind: rows[0].kind, bet: rows[0].bet, rare: r.target?.share < 0.05 || r.base?.share < 0.05 };
+        const v = classWhy((r.hands || []).filter((x) => classOf(x.hand) === cls));
+        return v && { ...v, ...v.parts, rare: r.target?.share < 0.05 || r.base?.share < 0.05 };
       };
       const cols = res.map(({ t, r, err }) => ({ t, v: r ? of(r) : null, err }));
-      const first = cols.find((x) => x.v)?.v;
-      const ROWS = [['value', 'Value', '#1F3A93'], ['bluff', 'Bluff', '#E07B00'], ['denial', 'Denial', '#0E7C86'], ['draw', 'Draw', '#5B6573'], ['costs', 'Costs', '#B8B8B8'], ['gain', 'Gain', null]];
+      const say = (k) => partWords(k, { river: n.street === 'river', base: base.kind });
+      const ROWS = [...[['value', '#1F3A93'], ['bluff', '#E07B00'], ['denial', '#0E7C86'], ['draw', '#5B6573']].map(([k, col]) => [k, say(k).label, col, say(k).tip]),
+        ...(cols.some((x) => Math.abs(x.v?.split || 0) >= 0.005) ? [['split', say('split').label, '#5F8FB8', say('split').tip]] : []), ['costs', 'Costs', '#B8B8B8'], ['gain', 'Gain', null]];
       clear(body,
-        h('div', { class: 'sm-why-t' }, first ? [cls, String(first.kind || '').toLowerCase(), first.bet].filter(Boolean).join(', ') : `${cls}, not in range here`),
+        h('div', { class: 'sm-why-t' }, classHeading(cls, cols.map((x) => ({ name: x.t.short, v: x.v })))),
         h('table', { class: 'sm-tbl sm-why' },
           h('thead', null, h('tr', null, h('th', null, `vs ${base.label.replace(/ \d.*$/, '')}, bb`), cols.map((x) => h('th', { title: x.v?.rare ? 'Taken under 5% of the time: the split is rough' : '' }, `${x.t.short}${x.v?.rare ? '*' : ''}`)))),
-          h('tbody', null, ROWS.map(([k, label, col]) => h('tr', { class: k === 'gain' ? 'sm-why-gain' : '' },
+          h('tbody', null, ROWS.map(([k, label, col, tip]) => h('tr', { title: tip || '', class: k === 'gain' ? 'sm-why-gain' : '' },
             h('td', null, col ? h('i', { class: 'sm-dot', style: { background: col } }) : null, label),
             cols.map((x) => {
               const v = x.v?.[k];
@@ -292,7 +290,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
 
   // ---------- Fold ----------
 
-  /** The fold side of a call: Call - Fold split into ahead, catches up, chops, loses, loses later (foldmodel.js). */
+  /** The fold side of a call: Call - Fold split into the call's five parts (foldmodel.js). */
   function foldPanel(c) {
     const n = c.node;
     const call = n.actions.find((a) => a.kind === 'call');
@@ -337,14 +335,16 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const partsTbl = v ? h('table', { class: 'sm-tbl sm-fold-parts' }, h('tbody', null,
       m.parts.map((p) => h('tr', null, h('td', { title: p.tip }, p.label), h('td', { class: 'sm-fold-bar' }, barOf(v.parts[p.key], maxPart)), h('td', { class: tone(v.parts[p.key]) }, num(v.parts[p.key])))),
       h('tr', { class: 'sm-why-gain' }, h('td', null, 'Call − Fold'), h('td', { class: 'sm-fold-bar' }, barOf(v.gain, maxPart)), h('td', { class: tone(v.gain) }, num(v.gain))))) : null;
-    // By kind of hand: one decimal and only the call share, so the columns fit the panel (the rest is in the tooltips).
+    // By kind of hand: the name on a line of its own over its numbers, one decimal, so they fit the panel at every width (two
+    // decimals and the full words are in the tooltips).
     const one = (x) => signed(x, 1).replace('bb', '');
-    const part = (label, x) => h('td', { class: tone(x), title: `${label} ${signed(x)}` }, one(x));
+    const part = (label, x) => h('td', { class: tone(x), title: `${label}: ${signed(x)}` }, one(x));
     const kindTbl = h('table', { class: 'sm-tbl sm-fold-kinds' },
-      h('thead', null, h('tr', null, h('th', null, 'Hand class'), h('th', { title: 'How often the class calls' }, 'Call'), m.parts.map((p) => h('th', { title: p.tip }, p.label)), h('th', null, 'Call − Fold'))),
-      h('tbody', null, m.kinds.map((k) => h('tr', null,
-        h('td', { title: `${Math.round(k.combos * 10) / 10} combos` }, k.kind, ' ', h('small', null, (Math.round(k.combos * 10) / 10).toString())), h('td', { title: `Folds ${pct(k.fold)} of the time, calls ${pct(k.call)} of the time` }, pct(k.call, 0)),
-        m.parts.map((p) => part(p.label, k.parts[p.key])), part('Call − Fold', k.gain)))));
+      h('thead', null, h('tr', null, h('th', { title: 'How often the class calls' }, 'Call'), m.parts.map((p) => h('th', { title: `${p.label}: ${p.tip}` }, p.head)), h('th', null, 'Call − Fold'))),
+      h('tbody', null, m.kinds.flatMap((k) => { const combos = (Math.round(k.combos * 10) / 10).toString(); return [
+        h('tr', { class: 'sm-fold-kind' }, h('td', { colspan: String(m.parts.length + 2) }, k.kind, ' ', h('small', { title: `${combos} combos` }, combos))),
+        h('tr', null, h('td', { title: `Folds ${pct(k.fold)} of the time, calls ${pct(k.call)} of the time` }, pct(k.call, 0)),
+          m.parts.map((p) => part(p.label, k.parts[p.key])), part('Call − Fold', k.gain))]; })));
     // The grid, coloured by Call - Fold.
     const grid = h('div', { class: 'sm-fold-grid', role: 'group', 'aria-label': 'Call minus fold by hand class' }, CLASS_NAMES.map((name) => {
       const x = m.classes.get(name);

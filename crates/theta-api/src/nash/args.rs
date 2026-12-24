@@ -340,7 +340,8 @@ pub struct NashArgs {
     #[serde(default = "default_seed")]
     pub(super) seed: u64,
     /// Enumerated engine: where the three-way updates run (auto, cpu, gpu, gpu_only; else THETA_DEVICE, else auto):
-    /// class `preflop.nash`, theta-preflop `nash_gpu`.
+    /// class `preflop.nash`, theta-preflop `nash_gpu`. Monte Carlo engine: where the deals run, class `preflop.mc`,
+    /// `mc_gpu`.
     #[serde(default)]
     pub(super) device: Option<String>,
     #[serde(default)]
@@ -1096,14 +1097,7 @@ pub(crate) enum Selector {
     Label(String),
 }
 
-#[derive(Deserialize, Default, Clone, Copy)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum AnteKind {
-    #[default]
-    Regular,
-    BbAnteFirst,
-    BbBlindFirst,
-}
+pub(super) use theta_study::equity::AnteKind;
 
 #[derive(Deserialize, Default, Clone, Copy)]
 #[serde(rename_all = "snake_case")]

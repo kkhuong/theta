@@ -19,7 +19,7 @@
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast } from './ui.js';
 import { run as call } from './api.js';
-import { REASONS, COSTS } from './exploit.js';
+import { REASONS, COSTS, partWords } from './whymodel.js';
 
 /** Finished reports of this page visit, for Compare (newest first). */
 const DONE = [];
@@ -318,7 +318,7 @@ function whyTables(why) {
     let max = 1e-9;
     for (const l of lines) { const p = l.bet_parts || {}; max = Math.max(max, REASONS.reduce((s, q) => s + Math.max(0, p[q.key] ?? 0), 0), COSTS.reduce((s, q) => s - Math.min(0, p[q.key] ?? 0), 0)); }
     return [h('h3', { class: 'sec-t' }, `Insights: why ${who} bets (${w.flops} flops; per betting combo, % of the pot)`),
-      h('div', { class: 'why-key small' }, REASONS.map((q) => h('span', { title: q.tip }, h('span', { class: 'sw', style: { background: q.color } }), q.label)), h('span', null, h('span', { class: 'sw', style: { background: 'var(--text-3)' } }), 'Costs')),
+      h('div', { class: 'why-key small' }, REASONS.map((q) => h('span', { title: partWords(q.key).tip }, h('span', { class: 'sw', style: { background: q.color } }), q.label)), h('span', null, h('span', { class: 'sw', style: { background: 'var(--text-3)' } }), 'Costs')),
       h('div', { class: 'why-lines' }, lines.map((l) => {
         const p = l.bet_parts || {};
         const gain = h('span', { class: 'why-gain' }, REASONS.map((q) => (p[q.key] > 0 ? h('span', { style: { width: `${(p[q.key] / max) * 100}%`, background: q.color }, title: `${q.label} ${fmt.signed(p[q.key] * 100, 1)}%` }) : null)));

@@ -1,0 +1,63 @@
+# The same draw before the compact fix, compact storage only (it merges no river)
+## turns
+Ks7d2c4h seed 3 storage 3 kind 0 mirrors 0: 0.246633 % reported, 0.246634 % true gap 1.3e-8
+Ks7d2c4h seed 7 storage 3 kind 1 mirrors 0: 0.199740 % reported, 0.199740 % true gap 4.8e-9
+Ks7d2c4h seed 11 storage 3 kind 2 mirrors 0: 0.015431 % reported, 0.015431 % true gap 5.5e-9
+Ks7d2c4h seed 15 storage 3 kind 0 mirrors 0: 0.420676 % reported, 0.420676 % true gap 1.7e-8
+Ks7s2c4h seed 3 storage 3 kind 1 mirrors 0: 0.594888 % reported, 0.594887 % true gap 1.8e-8
+Ks7s2c4h seed 7 storage 3 kind 2 mirrors 0: 0.013078 % reported, 0.013078 % true gap 2.0e-9
+Ks7s2c4h seed 11 storage 3 kind 0 mirrors 0: 0.310475 % reported, 0.310476 % true gap 9.6e-9
+Ks7s2c4h seed 15 storage 3 kind 0 mirrors 0: 0.284033 % reported, 0.284033 % true gap 1.3e-8
+Ks7s2c4c seed 3 storage 3 kind 2 mirrors 0: 0.012761 % reported, 0.366414 % true gap 7.5e-3
+Ks7s2c4c seed 7 storage 3 kind 0 mirrors 0: 0.160736 % reported, 0.175100 % true gap 1.4e-4
+Ks7s2c4c seed 11 storage 3 kind 0 mirrors 0: 0.664046 % reported, 2.281548 % true gap 1.6e-2
+Ks7s2c4c seed 15 storage 3 kind 1 mirrors 0: 0.188544 % reported, 0.206938 % true gap 1.8e-4
+Ks7s2s4d seed 3 storage 3 kind 0 mirrors 0: 0.210286 % reported, 0.211389 % true gap 1.1e-5
+Ks7s2s4d seed 7 storage 3 kind 0 mirrors 0: 0.693530 % reported, 0.693540 % true gap 2.0e-5
+Ks7s2s4d seed 11 storage 3 kind 1 mirrors 0: 0.268959 % reported, 0.410740 % true gap 1.4e-3
+Ks7s2s4d seed 15 storage 3 kind 2 mirrors 0: 0.000000 % reported, 0.000000 % true gap 0.0e0
+Ks7s2s4s seed 3 storage 3 kind 0 mirrors 0: 0.310505 % reported, 0.437749 % true gap 1.3e-3
+Ks7s2s4s seed 7 storage 3 kind 1 mirrors 0: 3.230891 % reported, 3.825236 % true gap 5.9e-3
+Ks7s2s4s seed 11 storage 3 kind 2 mirrors 0: 0.037732 % reported, 0.189625 % true gap 2.3e-3
+Ks7s2s4s seed 15 storage 3 kind 0 mirrors 0: 0.284668 % reported, 0.286891 % true gap 2.3e-5
+KsKd2c4h seed 3 storage 3 kind 1 mirrors 0: 1.006572 % reported, 1.006562 % true gap 1.2e-6
+KsKd2c4h seed 7 storage 3 kind 2 mirrors 0: 0.032021 % reported, 0.359947 % true gap 3.3e-3
+KsKd2c4h seed 11 storage 3 kind 0 mirrors 0: 0.119407 % reported, 0.121617 % true gap 2.2e-5
+KsKd2c4h seed 15 storage 3 kind 0 mirrors 0: 0.171858 % reported, 0.171675 % true gap 3.2e-6
+7s7d7c4h seed 3 storage 3 kind 2 mirrors 0: 0.009017 % reported, 0.390806 % true gap 5.7e-3
+7s7d7c4h seed 7 storage 3 kind 0 mirrors 0: 0.257370 % reported, 0.264433 % true gap 7.1e-5
+7s7d7c4h seed 11 storage 3 kind 0 mirrors 0: 0.875084 % reported, 0.875047 % true gap 5.5e-6
+7s7d7c4h seed 15 storage 3 kind 1 mirrors 0: 2.176409 % reported, 2.181190 % true gap 4.8e-5
+Ks7d2c2s seed 3 storage 3 kind 0 mirrors 0: 0.129260 % reported, 0.129260 % true gap 1.8e-8
+Ks7d2c2s seed 7 storage 3 kind 0 mirrors 0: 0.105883 % reported, 0.105883 % true gap 1.7e-8
+Ks7d2c2s seed 11 storage 3 kind 1 mirrors 0: 1.047747 % reported, 1.047746 % true gap 1.8e-8
+Ks7d2c2s seed 15 storage 3 kind 2 mirrors 0: 0.026070 % reported, 0.026070 % true gap 3.7e-9
+Ah9h4c4h seed 3 storage 3 kind 0 mirrors 0: 1.223658 % reported, 1.224057 % true gap 4.0e-6
+Ah9h4c4h seed 7 storage 3 kind 1 mirrors 0: 0.371238 % reported, 0.370548 % true gap 7.9e-6
+Ah9h4c4h seed 11 storage 3 kind 2 mirrors 0: 0.018915 % reported, 0.410088 % true gap 3.9e-3
+Ah9h4c4h seed 15 storage 3 kind 0 mirrors 0: 0.224654 % reported, 0.225169 % true gap 5.2e-6
+8c5d3h8d seed 3 storage 3 kind 1 mirrors 0: 0.306850 % reported, 0.306850 % true gap 4.5e-9
+8c5d3h8d seed 7 storage 3 kind 2 mirrors 0: 0.056287 % reported, 0.056287 % true gap 7.1e-9
+8c5d3h8d seed 11 storage 3 kind 0 mirrors 0: 0.513002 % reported, 0.513003 % true gap 1.0e-8
+8c5d3h8d seed 15 storage 3 kind 0 mirrors 0: 0.245835 % reported, 0.245836 % true gap 1.2e-8
+merged in 92; worst gap 1.62e-2 of the pot: Ks7s2c4c seed 11 storage 3 kind 0 mirrors 0: 0.664046 % reported, 2.281548 % true
+(0.01617503002746139, "Ks7s2c4c seed 11 storage 3 kind 0 mirrors 0: 0.664046 % reported, 2.281548 % true")
+## flops
+Ks7d2c seed 3 storage 3 kind 0 mirrors 0: 1.284911 % reported, 1.284911 % true gap 1.8e-8
+Ks7s2c seed 3 storage 3 kind 1 mirrors 0: 0.820690 % reported, 0.821090 % true gap 4.0e-6
+Ks7s2s seed 3 storage 3 kind 2 mirrors 0: 0.050191 % reported, 0.213357 % true gap 3.2e-3
+KsKd2c seed 3 storage 3 kind 0 mirrors 0: 2.889824 % reported, 2.889559 % true gap 2.6e-6
+7s7d7c seed 3 storage 3 kind 0 mirrors 0: 1.088013 % reported, 1.091120 % true gap 3.1e-5
+merged in 21; worst gap 3.15e-3 of the pot: Ks7s2s seed 3 storage 3 kind 2 mirrors 0: 0.050191 % reported, 0.213357 % true
+(0.003151691351996533, "Ks7s2s seed 3 storage 3 kind 2 mirrors 0: 0.050191 % reported, 0.213357 % true")
+## long
+Ks7d2c4h seed 3 storage 3 kind 0 mirrors 0: 0.160322 % reported, 0.160322 % true gap 1.3e-8
+Ks7d2c4h seed 7 storage 3 kind 1 mirrors 0: 0.131089 % reported, 0.131089 % true gap 1.0e-8
+Ks7s2s4d seed 3 storage 3 kind 1 mirrors 0: 0.201542 % reported, 0.214830 % true gap 1.3e-4
+Ks7s2s4d seed 7 storage 3 kind 2 mirrors 0: 0.038787 % reported, 0.452353 % true gap 4.1e-3
+Ks7s2c4c seed 3 storage 3 kind 2 mirrors 0: 0.006799 % reported, 0.370973 % true gap 7.5e-3
+Ks7s2c4c seed 7 storage 3 kind 0 mirrors 0: 0.143983 % reported, 0.314115 % true gap 1.7e-3
+8c5d3h8d seed 3 storage 3 kind 0 mirrors 0: 0.221435 % reported, 0.221434 % true gap 3.7e-8
+8c5d3h8d seed 7 storage 3 kind 0 mirrors 0: 0.305058 % reported, 0.305058 % true gap 2.1e-8
+merged in 20; worst gap 7.53e-3 of the pot: Ks7s2c4c seed 3 storage 3 kind 2 mirrors 0: 0.006799 % reported, 0.370973 % true
+(0.007527332454753654, "Ks7s2c4c seed 3 storage 3 kind 2 mirrors 0: 0.006799 % reported, 0.370973 % true")

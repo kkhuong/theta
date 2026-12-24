@@ -21,7 +21,7 @@ use theta_runtime::device::{Choice, Class, Context, Decision, Refusals};
 pub fn class(path: &str, board: &str, pot: f64, eff_stack: f64, bets: &FlopBets, ranges: [&[f32]; 2], tournament: bool, target_pct: f64) -> Result<Class, String> {
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     let cfg = TreeConfig { board: crate::cards::parse_board(board)?, pot, eff_stack, cap: bets.cap, chip_unit: 0.01, sizes: sizes(bets), ..Default::default() };
-    let est = crate::estimate::estimate(&cfg, [&ranges[0], &ranges[1]], 1, 1.0)?;
+    let est = crate::estimate::estimate_with(&cfg, [&ranges[0], &ranges[1]], 1, 1.0, crate::dead_rivers::on_gpu())?;
     Ok(Class::postflop(path, 2, cfg.board.len(), est.bytes_isomorphic, if tournament { "icm" } else { "chipev" }, "none", "f32").with_extra(&format!("target={target_pct}")))
 }
 

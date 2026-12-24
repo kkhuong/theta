@@ -290,7 +290,8 @@ pub struct Bunching {
     groups: Vec<Group>,
     /// `Exact`: `rho` of every 4-, 5- and 6-card set (product over groups), f32.
     exact: Vec<Vec<f32>>,
-    folded: usize,
+    /// Each folded player's hands (two-card masks): who can hold what, for `deal::possible`.
+    folded: Vec<Vec<u64>>,
     counting: Counting,
 }
 
@@ -321,6 +322,14 @@ pub struct BunchingEstimate {
     pub kept_bytes: u64,
     /// Approximate build time on the M3 Pro (11 threads).
     pub seconds: f64,
+}
+
+/// Each range's hands as two-card masks.
+fn hand_masks(ranges: &[Range]) -> Vec<Vec<u64>> {
+    ranges
+        .iter()
+        .map(|r| (0..NUM_CARDS as Card).flat_map(|a| (0..a).map(move |b| (a, b))).filter(|&(a, b)| r.0[combo_index(a, b)] > 0.0).map(|(a, b)| 1u64 << a | 1 << b).collect())
+        .collect()
 }
 
 /// Split `k` players into groups of at most `size` (as equal as possible, larger first).
@@ -418,7 +427,7 @@ impl Bunching {
             groups.push(g);
             at += size;
         }
-        let mut b = Bunching { flop, method, groups, exact: Vec::new(), folded: folded.len(), counting: Counting::Groups(group_size) };
+        let mut b = Bunching { flop, method, groups, exact: Vec::new(), folded: hand_masks(folded), counting: Counting::Groups(group_size) };
         if method == BunchingMethod::Exact && !b.groups.is_empty() {
             let gs = &b.groups;
             b.exact = (4..=6)
@@ -442,7 +451,12 @@ impl Bunching {
 
     /// Number of folded players.
     pub fn folded(&self) -> usize {
-        self.folded
+        self.folded.len()
+    }
+
+    /// The hands each folded player can hold (two-card masks; the board's cards not taken out).
+    pub fn folded_hands(&self) -> &[Vec<u64>] {
+        &self.folded
     }
 
     /// Players per exact group.
@@ -637,7 +651,7 @@ impl Bunching {
             *u = f(j);
         }
         let g = Group { players: k, sums, uniform };
-        Ok(Bunching { flop, method: BunchingMethod::Separable, groups: vec![g], exact: Vec::new(), folded: k, counting: Counting::Sampled(kept) })
+        Ok(Bunching { flop, method: BunchingMethod::Separable, groups: vec![g], exact: Vec::new(), folded: hand_masks(folded), counting: Counting::Sampled(kept) })
     }
 }
 

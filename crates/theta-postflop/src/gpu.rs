@@ -12,7 +12,7 @@
 //!
 //! Payoffs: chip EV (with rake) or a utility table (`Game::payoff`: ICM, bounties, any per-terminal
 //! win / lose / split values, which enter the terminal coefficients exactly as in fast.rs).
-//! Limits: no locks, no bunching, f32 storage, the
+//! Node locks run too (2026-12-21, `subtree_plan::lock_entry`). Limits: exact bunching only, no 16-bit storage, the
 //! full tree (an isomorphic game is expanded first). Unified memory: every buffer is shared
 //! (`StorageModeShared`). The regrets and strategy sums are not copied at all when the game's
 //! arenas allow it (`crate::arena`: one block each, page-aligned, the usual case after a build):
@@ -633,10 +633,11 @@ inline void up_body(constant Params &p, device const uint *kind, device const ui
             uint c = card[f + i];
             if ((hc & 255) != c && (hc >> 8) != c) s += cfv[(f + i) * p.maxh + h];
         }
-        // Cards a reduced tree left out: the representative's row with the hands' suits swapped.
+        // Cards a reduced tree left out: the representative's row with the hands' suits swapped (7 rows per player,
+        // `subtree_plan::PERM_ROWS`: pair 6 is a dead-card river's identity).
         for (uint m = moff[v]; m < moff[v + 1]; m++) {
             uint4 e = mir[m];
-            if ((hc & 255) != e.z && (hc >> 8) != e.z) s += cfv[e.x * p.maxh + perm[(trav * 6 + e.y) * p.maxh + h]];
+            if ((hc & 255) != e.z && (hc >> 8) != e.z) s += cfv[e.x * p.maxh + perm[(trav * 7u + e.y) * p.maxh + h]];
         }
         cfv[v * p.maxh + h] = s * weight[v];
         return;
@@ -907,10 +908,11 @@ kernel void up_li(constant Params &p [[buffer(0)]], device const uint *kind [[bu
             uint c = card[f + i];
             if ((hc & 255) != c && (hc >> 8) != c) s += cfv[(f + i) * p.maxh + h];
         }
-        // Cards a reduced tree left out: the representative's row with the hands' suits swapped.
+        // Cards a reduced tree left out: the representative's row with the hands' suits swapped (7 rows per player,
+        // `subtree_plan::PERM_ROWS`: pair 6 is a dead-card river's identity).
         for (uint m = moff[v]; m < moff[v + 1]; m++) {
             uint4 e = mir[m];
-            if ((hc & 255) != e.z && (hc >> 8) != e.z) s += cfv[e.x * p.maxh + perm[(trav * 6 + e.y) * p.maxh + h]];
+            if ((hc & 255) != e.z && (hc >> 8) != e.z) s += cfv[e.x * p.maxh + perm[(trav * 7u + e.y) * p.maxh + h]];
         }
         cfv[v * p.maxh + h] = s * weight[v];
         return;
@@ -1468,7 +1470,7 @@ impl GpuSolver {
         MTLCreateSystemDefaultDevice().map(|d| d.name().to_string())
     }
 
-    /// Flatten `game` (chip EV, no locks) onto the GPU, starting from its current regrets and
+    /// Flatten `game` (node locks included) onto the GPU, starting from its current regrets and
     /// strategy sums and iteration count. A suit-isomorphic build stays reduced (its left-out cards are read through
     /// their twins, as the CPU does, `ChanceNode::mirrors`); with bunching it is expanded first.
     pub fn new(game: &mut Game) -> Result<GpuSolver, String> {
@@ -1713,10 +1715,8 @@ impl GpuSolver {
                     weight[v] = ch.weight as f32;
                     // The cards left out (suit isomorphism): each reads its representative's value row with the
                     // traverser's hands permuted (`fast::chance_sum`'s mirrors).
+                    // A dead-card river's mirror (`tree::IDENTITY_PAIR`) reads it as it is (`perm`'s 7th row).
                     for m in ch.mirrors.iter() {
-                        if m.pair == crate::tree::IDENTITY_PAIR {
-                            return Err("the GPU does not solve a tree with dead-card rivers (THETA_DEAD_RIVERS)".into());
-                        }
                         mirrors.push((v as u32, m.rep as u32, m.pair as u32, m.card as u32));
                     }
                 }
@@ -1829,16 +1829,9 @@ impl GpuSolver {
             }
         }
         let orb = if reduced { crate::subtree_plan::orbit_table(game, maxh as usize) } else { vec![0u32] };
-        let mut perm = vec![0u32; 2 * 6 * maxh as usize];
-        for q in 0..2 {
-            for pair in 0..6 {
-                let row = &mut perm[(q * 6 + pair) * maxh as usize..(q * 6 + pair + 1) * maxh as usize];
-                match game.t.suit_perm[q].get(pair).and_then(|x| x.as_ref()) {
-                    Some(pm) => row[..pm.len()].copy_from_slice(pm),
-                    None => row.iter_mut().enumerate().for_each(|(h, x)| *x = h as u32),
-                }
-            }
-        }
+        // The shaders' stride is 7 rows per player (`perm[(trav * 7u + pair) * maxh + h]`).
+        const _: () = assert!(crate::subtree_plan::PERM_ROWS == 7);
+        let perm = crate::subtree_plan::hand_perms(game, maxh as usize);
         // The prefix-sum terminal kernel's sweep layouts (the subtree kernel's): 0 = folds, 1 + b = showdown board b.
         let (ps_oh, ps_th, ps_loff, ps_seg) = crate::subtree_plan::layouts(game, n, &tables)?;
         let mut strength: Vec<u32> = vec![];
@@ -1907,6 +1900,7 @@ impl GpuSolver {
                 boff: &boff,
                 moff: &moff,
                 mir: &mir,
+                perm: &perm,
                 n,
                 maxh,
                 slots,

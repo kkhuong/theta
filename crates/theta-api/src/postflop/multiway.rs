@@ -6,6 +6,7 @@
 
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
+use theta_postflop::bunching::Bunching;
 use theta_postflop::cards::{combo_cards, combo_str, parse_board};
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
 use theta_postflop::gpu_multiway_route as route;
@@ -89,8 +90,8 @@ fn bounty(v: Option<&Value>) -> Result<Option<Bounty>, String> {
     }
 }
 
-/// The `equity` object of the `nash` operation (theta-api), plus the postflop rake.
-fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), String> {
+/// The `equity` object of the `nash` operation (theta-api) at a table of `players`, plus the postflop rake.
+fn equity_model(v: Option<&Value>, players: usize) -> Result<(EquityModel, Option<(f64, f64)>), String> {
     let default = json!({"model": "chip_ev"});
     let v = v.filter(|v| !v.is_null()).unwrap_or(&default);
     let payouts = || -> Result<Vec<f64>, String> {
@@ -168,11 +169,19 @@ fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), 
                 }),
                 None => None,
             };
+            let depth = match num(v, "depth")? {
+                Some(d) if d < 0.0 || d.fract() != 0.0 => return Err(format!("the FGS depth must be a whole number from 0 to 20, not {d}")),
+                d => d.map(|d| d as usize),
+            };
+            let rules = match v.get("depth_rules").filter(|r| !r.is_null()) {
+                Some(r) => Some(r.as_str().ok_or("'depth_rules' must be a text (\"auto\" or \"min players,max players,depth;..\")")?),
+                None => None,
+            };
             (
                 EquityModel::Fgs {
                     payouts: payouts()?,
                     bounty: bounty(v.get("bounty"))?,
-                    depth: num(v, "depth")?.unwrap_or(1.0) as usize,
+                    depth: theta_study::equity::fgs_depth(depth, rules, players)?,
                     depth_3way: num(v, "depth_3way")?.unwrap_or(1.0) as usize,
                     next_level,
                 },
@@ -287,7 +296,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     if start.iter().any(|&s| s <= 0) {
         return Err("every seat needs chips at the start of the hand (give 'invested' for a player all-in preflop)".into());
     }
-    let (model, eq_rake) = equity_model(args.get("equity"))?;
+    let (model, eq_rake) = equity_model(args.get("equity"), start.len())?;
     let chip_ev = matches!(model, EquityModel::ChipEv { .. });
     let rake = match args.get("rake").filter(|r| !r.is_null()) {
         Some(r) => Some((num(r, "fraction")?.unwrap_or(0.0), num(r, "cap")?.unwrap_or(f64::INFINITY))),
@@ -309,10 +318,20 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     if bb <= 0 || sb < 0 || ante < 0 {
         return Err("blinds: a big blind above 0, a small blind and an ante of at least 0".into());
     }
-    let setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode());
+    // How the next hands go on from the seating (FGS): who posts the ante, and the button rule after a bust-out. A dead
+    // small blind in this hand changes nothing afterwards: the next blinds follow from this hand's big blind.
+    let mut setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode());
+    if let Some(kind) = blinds.get("ante_type").filter(|k| !k.is_null()) {
+        let kind: theta_study::equity::AnteKind = serde_json::from_value(kind.clone()).map_err(|e| format!("blinds.ante_type: {e}"))?;
+        setup.ante_type = kind.into();
+    }
+    setup.moving_button = match args.get("moving_button").filter(|b| !b.is_null()) {
+        Some(b) => b.as_bool().ok_or("'moving_button' is true or false")?,
+        None => false,
+    };
     let valuation = Valuation::new(model, &setup)?;
-    let baseline = if chip_ev { (0..n).map(|p| behind[seat[p]] as f64 / UNIT as f64).collect() } else { vec![0.0; n] };
-    let payoff = PayoffModel { value: Arc::new(PreflopValue { setup, valuation }), seat, behind, pot: units(pot), rake, baseline };
+    // Every model's payoffs are net of a baseline taken off in f64; the engine adds it back to the EVs it reports.
+    let payoff = PayoffModel::new(Arc::new(PreflopValue { setup, valuation }), seat, behind, units(pot), rake)?;
     Ok(Parsed { cfg, ranges, names, payoff, chip_ev })
 }
 
@@ -364,14 +383,13 @@ pub fn solve(args: Value) -> Result<Value, String> {
     solve_with(args, None)
 }
 
-/// A step run on the built game before solving (e.g. `Game::set_bunching` from theta-api, which
-/// builds the folded players' weights with theta-postflop).
-pub type Setup<'a> = &'a (dyn Fn(&mut Game) -> Result<(), String> + Sync);
-
-/// `solve` with `setup` applied to the game after it is built (and before locks and solving).
-pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
+/// `solve` with the folded players' cards (`bunching`) out of the deck.
+pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
     let parsed = parse(&args)?;
+    let names: Vec<&str> = parsed.names.iter().map(String::as_str).collect();
+    let ranges: Vec<&[f32]> = parsed.ranges.iter().map(Vec::as_slice).collect();
+    theta_postflop::deals::check(&names, &ranges, &parsed.cfg.board, bunching)?;
     let kind = match args.get("evaluator").and_then(Value::as_str).unwrap_or("fast") {
         "fast" => Kind::Fast,
         "general" => Kind::General,
@@ -447,8 +465,8 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             }
             g.set_last_iterate();
         }
-        if let Some(f) = setup {
-            f(&mut g)?;
+        if let Some(b) = bunching {
+            g.set_bunching(b.folded(), &|m| b.rho_mask(m));
         }
         let mut unlock_at: Vec<(u32, String)> = vec![];
         for l in locks(&args, &parsed.names)? {
@@ -630,16 +648,22 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
 /// The arguments a save keeps (what rebuilds the game): `save_settings` when the caller gives
 /// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys and the
 /// `device` (another machine may open the file).
+///
+/// The FGS depth is kept as the number it was solved with.
 pub fn settings_of(args: &Value) -> Value {
-    if let Some(s) = args.get("save_settings").filter(|s| s.is_object()) {
-        return s.clone();
-    }
-    let mut s = args.clone();
-    if let Some(m) = s.as_object_mut() {
-        for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
-            m.remove(k);
+    let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
+        Some(s) => s.clone(),
+        None => {
+            let mut s = args.clone();
+            if let Some(m) = s.as_object_mut() {
+                for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
+                    m.remove(k);
+                }
+            }
+            s
         }
-    }
+    };
+    theta_study::equity::name_fgs_depth(&mut s);
     s
 }
 
@@ -816,8 +840,10 @@ pub fn schema() -> Value {
             "rake": {"type": "object", "properties": {"fraction": {"type": "number"}, "cap": {"type": "number"}}},
             "equity": {"type": "object", "description": "as the nash operation: {model: chip_ev | icm | mtt_icm | satellite | fgs, payouts, bounty, other_stacks, seats, seat_value, depth, ...}"},
             "others": {"type": "array", "items": {"type": "number"}, "description": "stacks of the seats not in the hand"},
-            "table_stacks": {"type": "array", "items": {"type": "number"}},
-            "blinds": {"type": "object", "properties": {"big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number"}}},
+            "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "every seat's chips behind in preflop order, the big blind last, with seat on each player (needed by fgs)"},
+            "blinds": {"type": "object", "description": "of the next hands (fgs)", "properties": {"big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number"},
+                "ante_type": {"enum": ["regular", "bb_ante_first", "bb_blind_first"], "description": "who posts the ante, as in nash; left out: every player"}}},
+            "moving_button": {"type": "boolean", "description": "how the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule"},
             "locks": {"type": "array", "items": {"type": "object", "required": ["player", "strategy"], "properties": {
                 "line": {"type": "string"}, "player": {"description": "name or index"},
                 "strategy": {"type": "object", "additionalProperties": range.clone(), "description": "action token -> range"},

@@ -231,8 +231,10 @@ and a click on it drops trust the read down over the grid (× or Esc close it).
   model (`model`: player, name, decisions locked, free, by kind, the evidence used); `postflop_trust` treats the
   modelled player as the read (the hero is the other player). `off: true` removes the model's locks.
 - **Reports**: `postflop_report` `villain_model: {model, player, aggressor, trust}` solves every flop with the model on
-  that player (and trust below 1 for the other); each flop's row has `villain_model`. The report cache keys on the
-  model's content.
+  that player (and trust below 1 for the other); each flop's row has `villain_model`, with
+  `solved_again` for the solve against the model (`device`, `iterations`, `exploitability_pct`, `exact_best_response`,
+  `note`). `device` `both` shares the flops between the CPU and the GPU (2026-12-24), except with trust below 1, which
+  the CPU solves. The report cache keys on the model's content.
 
 ## Limits
 

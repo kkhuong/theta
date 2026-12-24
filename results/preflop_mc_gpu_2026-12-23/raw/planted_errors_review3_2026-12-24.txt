@@ -1,0 +1,22 @@
+Errors planted by the third review (2026-12-24), one at a time, and the test that saw each.
+
+reference.rs (the twin):
+no_deal_repeats_in_a_long_run | the counter starts at 0
+no_deal_repeats_in_a_long_run | the counter is worked out from the key word (32 bits again)
+no_deal_repeats_in_a_long_run | the extra boards' counter starts at 0
+the_kernel_samples_what_the_cpu_samples | the extra boards are drawn from the deal's own stream
+the_kernel_samples_what_the_cpu_samples | 1.5 times the exploration
+the_kernel_samples_what_the_cpu_samples | prunes a third of the first decisions
+the_kernel_samples_what_the_cpu_samples | the last card is never dealt
+the_kernel_samples_what_the_cpu_samples | a tie loses
+the_metal_source_run_as_cpp_is_the_twin | the counter leaves out half of the key (not an error by itself: key word and counter still hold 64 bits; seen
+                                          because the kernels then differ)
+
+mc.metal, run as C++:
+the_metal_source_run_as_cpp_is_the_twin | another constant in the counter
+the_metal_source_run_as_cpp_is_the_twin | another constant in the extra boards' counter
+the_metal_source_run_as_cpp_is_the_twin | the wrong half of the key in the counter
+the_metal_source_run_as_cpp_is_the_twin | the log one entry past its room
+
+cubecl_backend.rs, on lavapipe:
+the_log_is_the_twins | another constant in the extra boards' counter

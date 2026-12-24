@@ -1,5 +1,6 @@
 //! CPU postflop benchmark of results/cpu_speed_2026-12-23: one spot, a fixed number of iterations, then exploitability
-//! checks, timed apart, and a fingerprint of the stored regrets and strategy sums (heads-up: the f32 ones), every hand's EV and the check's numbers.
+//! checks, timed apart (`iterate_s`: every iteration; `first_s`: the first, which also
+//! touches the tree's memory for the first time), and a fingerprint of the stored regrets and strategy sums (heads-up: the f32 ones), every hand's EV and the check's numbers.
 //!
 //!   cargo run --release -p theta-postflop --example cpu_speed -- hu    BOARD f32|16bit|li|compact ITERATIONS CHECKS
 //!   cargo run --release -p theta-postflop --example cpu_speed -- 3way  BOARD f32|16bit ITERATIONS CHECKS
@@ -129,7 +130,7 @@ fn hash_3way(n: &mt::Node, h: &mut H) {
     }
 }
 
-fn hu(board: &str, storage: &str, its: usize, checks: usize) -> (f64, f64, f64, u64) {
+fn hu(board: &str, storage: &str, its: usize, checks: usize) -> ([f64; 2], f64, f64, u64) {
     let board = parse_board(board).unwrap();
     let flop = board.len() == 3;
     let sizes = StreetSizes {
@@ -176,7 +177,9 @@ fn hu(board: &str, storage: &str, its: usize, checks: usize) -> (f64, f64, f64, 
         g.set_kernel_options(last);
     }
     let t = Instant::now();
-    (0..its).for_each(|_| g.iterate());
+    g.iterate();
+    let first_s = t.elapsed().as_secs_f64();
+    (1..its).for_each(|_| g.iterate());
     let it_s = t.elapsed().as_secs_f64();
     let t = Instant::now();
     let mut e = (0.0, [0.0; 2]);
@@ -191,10 +194,16 @@ fn hu(board: &str, storage: &str, its: usize, checks: usize) -> (f64, f64, f64, 
     [e.0, e.1[0], e.1[1]]
         .iter()
         .for_each(|x| x.to_bits().hash(&mut h));
-    (it_s, check_s, e.0 / 10.0, h.finish())
+    ([it_s, first_s], check_s, e.0 / 10.0, h.finish())
 }
 
-fn three(board: &str, storage: &str, icm: bool, its: usize, checks: usize) -> (f64, f64, f64, u64) {
+fn three(
+    board: &str,
+    storage: &str,
+    icm: bool,
+    its: usize,
+    checks: usize,
+) -> ([f64; 2], f64, f64, u64) {
     let u = |x: f64| (x * mt::UNIT as f64).round() as i64;
     let board = parse_board(board).unwrap();
     let flop = board.len() == 3;
@@ -246,7 +255,9 @@ fn three(board: &str, storage: &str, icm: bool, its: usize, checks: usize) -> (f
     )
     .unwrap();
     let t = Instant::now();
-    (0..its).for_each(|_| g.iterate());
+    g.iterate();
+    let first_s = t.elapsed().as_secs_f64();
+    (1..its).for_each(|_| g.iterate());
     let it_s = t.elapsed().as_secs_f64();
     let t = Instant::now();
     let mut e = (vec![], vec![]);
@@ -257,7 +268,12 @@ fn three(board: &str, storage: &str, icm: bool, its: usize, checks: usize) -> (f
     e.0.iter()
         .chain(&e.1)
         .for_each(|x| x.to_bits().hash(&mut h));
-    (it_s, check_s, e.1.iter().sum::<f64>(), h.finish())
+    (
+        [it_s, first_s],
+        check_s,
+        e.1.iter().sum::<f64>(),
+        h.finish(),
+    )
 }
 
 fn main() {
@@ -266,10 +282,10 @@ fn main() {
         panic!("cpu_speed hu|3way|3icm BOARD STORAGE ITERATIONS CHECKS")
     };
     let (its, checks) = (its.parse().unwrap(), checks.parse().unwrap());
-    let (it_s, check_s, gap, bits) = match kind.as_str() {
+    let ([it_s, first_s], check_s, gap, bits) = match kind.as_str() {
         "hu" => hu(board, storage, its, checks),
         "3way" | "3icm" => three(board, storage, kind == "3icm", its, checks),
         k => panic!("kind {k}"),
     };
-    println!("{{\"kind\":\"{kind}\",\"board\":\"{board}\",\"storage\":\"{storage}\",\"iterations\":{its},\"iterate_s\":{it_s:.6},\"checks\":{checks},\"check_s\":{check_s:.6},\"gap\":{gap:.6},\"bits\":\"{bits:016x}\"}}");
+    println!("{{\"kind\":\"{kind}\",\"board\":\"{board}\",\"storage\":\"{storage}\",\"iterations\":{its},\"iterate_s\":{it_s:.6},\"first_s\":{first_s:.6},\"checks\":{checks},\"check_s\":{check_s:.6},\"gap\":{gap:.6},\"bits\":\"{bits:016x}\"}}");
 }

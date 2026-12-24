@@ -25,7 +25,7 @@ pub(super) struct Own<'a> {
     pub ssum: usize,
 }
 
-/// Every index `rm`, `avg`, `down`, `term`, `term2` and `up` compute from `p` is in range. The error names the first
+/// Every index `rm`, `tie`, `avg`, `down`, `term`, `term2` and `up` compute from `p` is in range. The error names the first
 /// violation.
 pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), String> {
     let fail = |what: String| Err(format!("the 3-way kernel's bounds: {what}"));
@@ -133,6 +133,18 @@ pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), String> {
             }
         }
     }
+    // `tie`: a decision's hands that play their suit twin's strategy (main's 3-way ICM baseline, 2026-12-24): the row of the
+    // permutation table (`tpay` holds where it starts), each entry a hand of the decision's player.
+    for &(a, b) in p.tie_q.iter().chain([&p.tie_all]) {
+        of("suit twins", (a, b), &|v| p.kind[v] == ACTION)?;
+        for i in a as usize..b as usize {
+            let (v, at) = (p.list[i] as usize, p.tpay[i] as usize);
+            let nq = n[p.player[v] as usize];
+            if p.perm.get(at..at + nq).is_none_or(|t| t.iter().any(|&h| h as usize >= nq)) {
+                return fail(format!("node {v}: the twins of its hands at {at} of {}, or a hand of {nq} or more", p.perm.len()));
+            }
+        }
+    }
     // The boards' tables: strengths of every combo; each player's strength groups, card segments and rank rows.
     if p.cstr.len() < nctx * 1326 || own.rank_base.len() < 3 * nctx || own.gstr.len() < p.gstr.len() {
         return fail(format!("{} strengths, {} rank bases, {} groups for {nctx} boards", p.cstr.len(), own.rank_base.len(), own.gstr.len()));
@@ -184,6 +196,24 @@ mod tests {
         let tab = slots * (p.tabg + 53) as usize * 3 * p.words();
         let len = p.state_len as usize;
         check(p, &Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots, tab, row: p.maxn as usize, regrets: len, ssum: len })
+    }
+
+    /// A tree with suit twins: the plan passes, and a twin past the table or past the player's hands is refused.
+    #[test]
+    fn a_suit_twin_out_of_range_is_refused() {
+        let g = check3::turn_iso().game(false);
+        let build = || plan::build_with(&g, true).unwrap();
+        let good = build();
+        assert!(good.tie_all.1 > good.tie_all.0, "the tree has twins");
+        own_check(&good, 7).unwrap();
+        let at = good.tie_q.iter().find(|r| r.1 > r.0).unwrap().0 as usize;
+        let mut p = build();
+        p.tpay[at] = p.perm.len() as u32;
+        assert!(own_check(&p, 7).unwrap_err().contains("twins"));
+        let mut p = build();
+        let row = p.tpay[at] as usize;
+        p.perm[row] = p.n[p.player[p.list[at] as usize] as usize];
+        assert!(own_check(&p, 7).unwrap_err().contains("twins"));
     }
 
     /// Real plans pass, by depth and fused; each table broken in one entry is refused.

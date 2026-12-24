@@ -35,6 +35,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 const N: usize = NUM_CLASSES;
 
 mod view;
+/// The three-way updates on the GPU: the solver's device state, the density threshold, the flush ([`crate::nash_gpu`]).
+pub(crate) mod gpu;
 const EPS: f64 = 1e-12;
 
 /// HRC throws a `RuntimeException` when its bookkeeping stops adding up
@@ -106,15 +108,17 @@ pub(crate) fn icm_value(payouts: &[f64], stacks: &[i64], bounty: Option<&Bounty>
 }
 
 /// Equity of each player once a hand has ended: prizes and bounties won in
-/// it, plus `next_value` of the survivors' stacks in next-hand seat order.
+/// it, plus `next_value` of the survivors' stacks in next-hand seat order. `played`: the value
+/// depends on the seats ([`equity::next_hand_played`]).
 pub(crate) fn settle_hand(
     payouts: &[f64],
     setup: &HandSetup,
     end: &EndState,
     bounty: Option<&Bounty>,
+    played: bool,
     next_value: &mut dyn FnMut(&equity::NextHand, Option<&Bounty>) -> Result<Vec<f64>, String>,
 ) -> Result<Vec<f64>, String> {
-    let (mut out, next, next_bounty) = settle_start(payouts, setup, end, bounty);
+    let (mut out, next, next_bounty) = settle_start(payouts, setup, end, bounty, played);
     let survivors = next_value(&next, next_bounty.as_ref())?;
     settle_finish(&mut out, &next, &survivors);
     Ok(out)
@@ -127,9 +131,12 @@ pub(crate) fn settle_start(
     setup: &HandSetup,
     end: &EndState,
     bounty: Option<&Bounty>,
+    played: bool,
 ) -> (Vec<f64>, equity::NextHand, Option<Bounty>) {
     let mut out = equity::bustout_payouts(payouts, &setup.stacks, &end.stacks);
-    let next = equity::next_hand(&end.stacks, setup.moving_button, setup.skip_sb);
+    // HRC's seating is kept for the models that only value stacks (a seat changes at most the last bit there) and in HRC mode.
+    let seating = if played && !setup.compat.is_hrc() { equity::next_hand_played } else { equity::next_hand };
+    let next = seating(&end.stacks, setup.moving_button, setup.skip_sb);
     let mut next_bounty = None;
     if let Some(bounty) = bounty {
         let (paid, kept) = bounty.awards(&end.busted_by);
@@ -299,17 +306,17 @@ impl Valuation {
             EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None, self.compat),
             EquityModel::Fgs { .. } => return self.fgs.as_ref().expect("FGS calculator").end(setup, 0, end, bounty),
             EquityModel::Continuation { payouts, .. } => {
-                return settle_hand(payouts, setup, end, None, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
+                return settle_hand(payouts, setup, end, None, true, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
             }
             EquityModel::Icm { payouts, .. } => &payouts[..],
             EquityModel::Milestone { seats, seat_value, extra, .. } => {
                 let payouts = crate::satellite::payouts(*seats, *seat_value, extra);
-                return settle_hand(&payouts, setup, end, None, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
+                return settle_hand(&payouts, setup, end, None, false, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
             }
             // The players at the other tables are assumed to outlast anyone busting here.
             EquityModel::MttIcm { payouts, other_stacks, .. } => payouts.get(other_stacks.len()..).unwrap_or(&[]),
         };
-        settle_hand(payouts, setup, end, bounty, &mut |next, bounty| self.model.value(&next.stacks, bounty, self.compat))
+        settle_hand(payouts, setup, end, bounty, false, &mut |next, bounty| self.model.value(&next.stacks, bounty, self.compat))
     }
 }
 
@@ -320,7 +327,7 @@ impl Valuation {
     pub fn end_many(&self, setup: &HandSetup, ends: &[EndState]) -> Vec<Result<Vec<f64>, String>> {
         if let EquityModel::Icm { payouts, bounty } = &self.model {
             if ends.len() > 1 && !classic_ends() {
-                let started: Vec<_> = ends.iter().map(|end| settle_start(payouts, setup, end, bounty.as_ref())).collect();
+                let started: Vec<_> = ends.iter().map(|end| settle_start(payouts, setup, end, bounty.as_ref(), false)).collect();
                 let chips: Vec<Vec<f64>> = started.iter().map(|(_, next, _)| equity::to_chips(&next.stacks)).collect();
                 let tables = equity::icm_many(&chips, payouts);
                 return started
@@ -338,7 +345,7 @@ impl Valuation {
             if method.resolve(other_stacks.len(), self.compat) == crate::mtt_de::MttMethod::De && ends.len() > 1 && !classic_ends() {
                 let bounty = self.model.bounty();
                 let tail = payouts.get(other_stacks.len()..).unwrap_or(&[]);
-                let started: Vec<_> = ends.iter().map(|end| settle_start(tail, setup, end, bounty)).collect();
+                let started: Vec<_> = ends.iter().map(|end| settle_start(tail, setup, end, bounty, false)).collect();
                 let chips: Vec<Vec<f64>> = started.iter().map(|(_, next, _)| equity::to_chips(&next.stacks)).collect();
                 if let Ok(tables) = crate::mtt_de::equities_many(payouts, &chips, other_stacks) {
                     return started
@@ -1645,6 +1652,10 @@ pub struct Solver {
     pub run_device: Option<theta_runtime::device::RunDevice>,
     /// The bunching effect ([`crate::bunching`]); [`Solver::set_bunching`].
     bunching: Bunching,
+    /// The algorithm and the tree as the solve was built: the device class's `alg=` and `tree=`
+    /// ([`Solver::gpu_class`]).
+    algorithm_kind: AlgorithmKind,
+    tree_kind: crate::nash_gpu::TreeKind,
 }
 
 /// The device state of a solve whose three-way updates run on the GPU ([`Solver::use_gpu`]).
@@ -1660,6 +1671,11 @@ pub struct GpuFlush {
     /// Tasks sent to the GPU, and their (changed x present) class pairs: how dense the work was.
     pub tasks: u64,
     pub pairs: u64,
+    /// Flushes sparser than the density threshold ([`crate::nash_gpu::GPU_MIN_WORK`]) run on the CPU: how many did,
+    /// and the threshold (`min_work` + `work_per_task` per task, in [`crate::nash_gpu::flush_ops`]).
+    pub cpu_flushes: u64,
+    pub min_work: u64,
+    pub work_per_task: u64,
 }
 
 /// How far the children of a node may outweigh it, for one hand class, before [`combine_for_other_player`]
@@ -1772,7 +1788,14 @@ fn combine_totals(children: &[WeightedEv], check: Outweigh) -> Result<WeightedEv
         sum += first.ev * (first.weight - weight);
         weight = first.weight;
     }
-    Ok(if weight > EPS { WeightedEv { ev: sum / weight, weight } } else { WeightedEv::NONE })
+    Ok(if weight > EPS {
+        WeightedEv {
+            ev: sum / weight,
+            weight,
+        }
+    } else {
+        WeightedEv::NONE
+    })
 }
 
 impl EquityModel {
@@ -1851,6 +1874,12 @@ impl Solver {
                 gpu: None,
                 run_device: None,
                 bunching: Bunching::None,
+                algorithm_kind: algorithm,
+                tree_kind: if matches!(rules, TreeRules::PushFold) {
+                    crate::nash_gpu::TreeKind::PushFold
+                } else {
+                    crate::nash_gpu::TreeKind::Raise
+                },
             };
         let ones: Vec<Hands> = vec![vec![1.0; N]; n];
         solver.initialise(0, &ones)?;
@@ -2182,68 +2211,6 @@ impl Solver {
             }
         }
         Ok(())
-    }
-
-    /// The three-way updates of this solve from now on on the GPU (`nash_gpu`; the decision is the caller's:
-    /// `nash_gpu::decide`). `strict` (`gpu_only`): a GPU failure is then an error; otherwise the solve goes on on the
-    /// CPU from that flush (nothing was applied from the failed batch) and [`Solver::gpu`] says why. Errors: the GPU
-    /// refuses this solve (HRC's mode, no device, no kernel in this build).
-    pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
-        if let Some(why) = crate::nash_gpu::refusal(self.setup.compat) {
-            return Err(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED));
-        }
-        if self.bunching != Bunching::None {
-            return Err(format!("{}gpu: {}", theta_runtime::device::DEVICE_REFUSED, crate::nash_gpu::BUNCHING_REFUSAL));
-        }
-        self.gpu = Some(GpuFlush { strict, on: true, failure: None, batches: 0, tasks: 0, pairs: 0 });
-        Ok(())
-    }
-
-    /// The GPU state of the solve (None: the CPU only).
-    pub fn gpu(&self) -> Option<&GpuFlush> {
-        self.gpu.as_ref()
-    }
-
-    /// The tasks of one flush on the GPU: Ok(true) when their results are in, Ok(false) when the CPU is to compute them
-    /// (no GPU, or it failed under auto / gpu: recorded, the CPU from then on). A failure under `gpu_only` is an error.
-    fn flush_on_gpu(&mut self, tasks: &mut [Task]) -> Result<bool, String> {
-        use crate::nash_gpu::{Batch, Job, JobOut};
-        let Some(g) = self.gpu.as_mut().filter(|g| g.on) else { return Ok(false) };
-        let batch = Batch::pack(
-            &tasks
-                .iter()
-                .map(|t| match t {
-                    Task::Table(t) => Job::Table { delta: &t.delta, other: &t.other },
-                    Task::Triple(t) => Job::Triple { delta: &t.delta, reach_c: &t.reach_c, reach_d: &t.reach_d },
-                })
-                .collect::<Vec<_>>(),
-        );
-        let outs = crate::nash_gpu::backend().and_then(|mut b| b.run(&batch)).and_then(|raw| batch.unpack(&raw));
-        match outs {
-            Ok(outs) => {
-                for (task, out) in tasks.iter_mut().zip(outs) {
-                    match (task, out) {
-                        (Task::Table(t), JobOut::Table(rows)) => t.out = rows,
-                        (Task::Triple(t), JobOut::Triple { weight_c, weight_d, total }) => {
-                            t.weight_c = weight_c;
-                            t.weight_d = weight_d;
-                            t.total = total;
-                        }
-                        _ => return Err("preflop GPU batch: results in another order than the tasks".into()),
-                    }
-                }
-                g.batches += 1;
-                g.tasks += batch.heads.len() as u64;
-                g.pairs += batch.heads.iter().map(|h| h.n_changed as u64 * if h.kind == crate::nash_gpu::TABLE { h.n_present as u64 } else { crate::nash_gpu::N as u64 }).sum::<u64>();
-                Ok(true)
-            }
-            Err(e) if g.strict => Err(format!("{}gpu: the GPU failed at iteration {}: {e}", theta_runtime::device::DEVICE_REFUSED, self.iterations + 1)),
-            Err(e) => {
-                g.on = false;
-                g.failure = Some(format!("at iteration {} (after {} batches on the GPU): {e}", self.iterations + 1, g.batches));
-                Ok(false)
-            }
-        }
     }
 
     /// Computes and applies the deferred three-way updates (`rd.a()`).
@@ -2592,7 +2559,17 @@ impl Solver {
                 _ => {}
             }
         }
-        self.refresh_bunching()
+        self.refresh_bunching()?;
+        // The GPU was chosen before the bunching effect came on: `gpu_only` is an error, else the CPU with the reason.
+        let refused = self.gpu_refusal();
+        if let (Some(g), Some(why)) = (self.gpu.as_mut().filter(|g| g.on), refused) {
+            g.on = false;
+            g.failure = Some(why.clone());
+            if g.strict {
+                return Err(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED));
+            }
+        }
+        Ok(())
     }
 
     /// The folders on the way to a two-way showdown that the bunching effect applies to ([`Folders`]): every

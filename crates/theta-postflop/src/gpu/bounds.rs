@@ -10,7 +10,8 @@
 //!   hands), `lkoff[v] + n * (1 + na)` (lock entries);
 //! - reach `rslot[v] * (n0 + n1) + h` (or the parent's slot) and value rows `v * maxh + h` (also `index32`);
 //! - terminals: `board[v]` (showdown tables), `boff[v] + n0 * n1` (bunching matrices);
-//! - mirrors: `mir[moff[v]..moff[v + 1]]`, their representative node, suit pair and card.
+//! - mirrors: `mir[moff[v]..moff[v + 1]]`, their representative node, suit pair (< `subtree_plan::PERM_ROWS`: six swaps,
+//!   then a dead-card river's identity) and card, and the permutation `perm[(trav * PERM_ROWS + pair) * maxh + h]`.
 
 use super::{ACTION, CHANCE, FOLD, SHOW};
 
@@ -36,6 +37,8 @@ pub(crate) struct Tables<'a> {
     pub boff: &'a [u64],
     pub moff: &'a [u32],
     pub mir: &'a [[u32; 4]],
+    /// Each player's hand permutation per mirror pair (`subtree_plan::hand_perms`).
+    pub perm: &'a [u32],
     pub n: [u32; 2],
     pub maxh: u32,
     pub slots: u32,
@@ -126,7 +129,7 @@ pub(crate) fn check(t: &Tables) -> Result<(), String> {
                 } else {
                     for m in &t.mir[t.moff[v] as usize..t.moff[v + 1].max(t.moff[v]) as usize] {
                         let rep = m[0] as usize;
-                        if rep < t.first[v] as usize || rep >= t.first[v] as usize + k || m[1] >= 6 || m[2] >= 52 {
+                        if rep < t.first[v] as usize || rep >= t.first[v] as usize + k || m[1] as usize >= crate::subtree_plan::PERM_ROWS || m[2] >= 52 {
                             return fail(format!("{}: mirror {m:?} (children {}..{})", at(), t.first[v], t.first[v] as usize + k));
                         }
                     }
@@ -149,6 +152,15 @@ pub(crate) fn check(t: &Tables) -> Result<(), String> {
     // Mirror offsets: increasing, inside the table.
     if t.moff.windows(2).any(|w| w[1] < w[0]) || t.moff[nn] as usize != t.mir.len() {
         return fail(format!("mirror offsets (end {} of {})", t.moff[nn], t.mir.len()));
+    }
+    // The permutation rows a mirror reads: every pair's row for both players, each entry a hand < maxh.
+    let rows = 2 * crate::subtree_plan::PERM_ROWS * t.maxh as usize;
+    if !t.mir.is_empty() && (t.perm.len() < rows || t.perm.iter().any(|&x| x >= t.maxh)) {
+        return fail(format!(
+            "perm of {} entries (needs {rows}), or an entry >= maxh {}",
+            t.perm.len(),
+            t.maxh
+        ));
     }
     // The value rows and reach rows in 32-bit indices (the shader's `v * maxh + h`, `slot * (n0 + n1) + h`).
     crate::subtree_plan::index32("value rows", nn * t.maxh as usize)?;
@@ -179,6 +191,7 @@ mod tests {
         boff: Vec<u64>,
         moff: Vec<u32>,
         mir: Vec<[u32; 4]>,
+        perm: Vec<u32>,
         li: bool,
         strat: usize,
         regrets: usize,
@@ -204,6 +217,7 @@ mod tests {
             boff: vec![0; 3],
             moff: vec![0; 4],
             mir: vec![],
+            perm: vec![],
             li: false,
             strat: 20,
             regrets: 20,
@@ -230,6 +244,7 @@ mod tests {
             boff: &t.boff,
             moff: &t.moff,
             mir: &t.mir,
+            perm: &t.perm,
             n: [10, 10],
             maxh: 10,
             slots: 1,
@@ -274,5 +289,36 @@ mod tests {
         t.lkoff[0] = 0;
         t.lk = 30;
         assert_eq!(run(&t), Ok(()));
+    }
+
+    /// A river deal with two showdowns built and one card left out, read through child 1 with `pair`: the identity
+    /// (pair 6, a dead-card river) passes like a suit swap; a pair past the table's 7 rows, a table of the six swaps
+    /// only (the layout before the identity row) and a permutation entry past the hands are refused.
+    #[test]
+    fn breadth_first_bounds_check_mirror_pairs_and_perm() {
+        let chance = |pair: u32| T {
+            levels: vec![(0, 1), (1, 3)],
+            kind: vec![CHANCE, SHOW, SHOW],
+            nch: vec![2, 0, 0],
+            rlen: vec![0; 3],
+            moff: vec![0, 1, 1, 1],
+            mir: vec![[1, pair, 40, 0]],
+            perm: (0..2 * crate::subtree_plan::PERM_ROWS as u32)
+                .flat_map(|_| 0..10)
+                .collect(),
+            strat: 0,
+            regrets: 0,
+            ..small()
+        };
+        assert_eq!(run(&chance(0)), Ok(()));
+        assert_eq!(run(&chance(crate::tree::IDENTITY_PAIR as u32)), Ok(()));
+        let e = run(&chance(7)).expect_err("pair 7");
+        assert!(e.contains("mirror"), "{e}");
+        let mut t = chance(6);
+        t.perm.truncate(2 * 6 * 10);
+        assert!(run(&t).expect_err("six rows").contains("perm"));
+        let mut t = chance(6);
+        t.perm[2 * 7 * 10 - 1] = 10;
+        assert!(run(&t).expect_err("entry").contains("perm"));
     }
 }

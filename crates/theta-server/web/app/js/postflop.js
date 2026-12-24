@@ -38,7 +38,7 @@ import { openNodelock } from './nodelock.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
-import { DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs } from './postflopform.js';
+import { ANTES, DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs } from './postflopform.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -219,8 +219,27 @@ export function postflopPage() {
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
 
+  /** FGS: the payouts, the table as it is seated and the blinds of the next hands. */
+  function fgsFields() {
+    const check = (label, k, title) => h('label', { class: 'check', title }, h('input', { type: 'checkbox', checked: !!f[k], onchange: (e) => { f[k] = e.target.checked; save(); } }), label);
+    const set = (k) => (v) => { f[k] = v ?? ''; save(); };
+    const more = [f.fgsMore?.depth_3way != null ? `3-way pots while depth < ${f.fgsMore.depth_3way}` : null, f.fgsMore?.next_level ? `blinds up at depth ${f.fgsMore.next_level.at_depth}` : null].filter(Boolean).join(', ');
+    return [
+      field('Payouts, 1st first', text(f.payouts, { mono: true, label: 'FGS payouts', onInput: set('payouts') })),
+      field('Every stack behind (bb)', text(f.table, { mono: true, label: 'FGS table stacks', placeholder: 'preflop order, BB last', onInput: set('table') }), 'preflop order, BB last; the two players too'),
+      h('div', { class: 'grid3' },
+        field('Small blind (bb)', num(f.sb, { min: 0, step: 0.1, label: 'FGS small blind', onInput: set('sb') })),
+        field('Ante (bb)', num(f.ante, { min: 0, step: 0.125, label: 'FGS ante', onInput: set('ante') })),
+        field('Hands ahead', text(f.fgsDepth, { mono: true, label: 'FGS depth', placeholder: 'auto', onInput: set('fgsDepth') }), 'blank: automatic')),
+      field('Ante from', select(ANTES, f.anteType || 'regular', set('anteType'), { label: 'FGS ante type' })),
+      check('Moving button', 'movingButton', 'After a bust-out the button moves to a player still in; off: the dead button rule'),
+      check('Dead small blind', 'deadSb', 'Nobody posted the small blind this hand: the table is .., BTN, BB'),
+      more ? h('p', { class: 'small faint' }, more) : null,
+    ];
+  }
+
   function drawForm() {
-    const model = segmented([['chip', 'Chip EV'], ['icm', 'ICM']], f.model, (v) => { f.model = v; save(); drawForm(); }, { label: 'Model' });
+    const model = segmented([['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS']], f.model, (v) => { f.model = v; save(); drawForm(); }, { label: 'Model' });
     clear(formBody,
       boardPicker(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Positions'),
@@ -236,7 +255,7 @@ export function postflopPage() {
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
         h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } })), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
         model,
-        f.model === 'icm' ? [field('Both players\' stacks (bb)', text(f.behind, { mono: true, placeholder: 'the effective stack each', onInput: (v) => { f.behind = v; save(); } }), 'out of position first'), field('Payouts, 1st first', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } })), field('Other stacks (bb)', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } }))] : null),
+        f.model === 'icm' ? [field('Both players\' stacks (bb)', text(f.behind, { mono: true, placeholder: 'the effective stack each', onInput: (v) => { f.behind = v; save(); } }), 'out of position first'), field('Payouts, 1st first', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } })), field('Other stacks (bb)', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } }))] : f.model === 'fgs' ? fgsFields() : null),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
         h('div', { class: 'grid3' }, studyMode() === 'fast'
@@ -258,7 +277,7 @@ export function postflopPage() {
     // Fast: the server picks the accuracy (and says what it reached).
     if (args.mode === 'fast') delete args.accuracy;
     if (f.threads > 0) args.threads = Math.round(f.threads);
-    // Rake, bet limits and ICM, all in big blinds (a cash game's dollars converted; postflopform.js).
+    // Rake, bet limits and ICM or FGS, all in big blinds (a cash game's dollars converted; postflopform.js).
     return Object.assign(args, limitArgs(f));
   }
 
@@ -360,7 +379,7 @@ export function postflopPage() {
       solveInfo = r;
       store.set('postflop.handle', handle);
       store.set('postflop.solvedArgs', args);
-      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: f.model, pot: Number(f.pot), stack: Number(f.stack), board: f.board });
+      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: f.model === 'chip' ? 'chip' : 'icm', pot: Number(f.pot), stack: Number(f.stack), board: f.board });
       stale.solved(args, formNow());
       locks.refresh();
       treeFile = null;

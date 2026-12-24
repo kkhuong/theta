@@ -26,6 +26,9 @@ pub(crate) struct Engine {
     /// allocator heaps warmed up again while the old ones wound down: a GTO Wizard turn created 155 threads in 60
     /// iterations (results/arena_storage_2026-12-18).
     pool: std::sync::Mutex<Option<(usize, std::sync::Arc<rayon::ThreadPool>)>>,
+    /// The estimate counts the tree without the dead-card river merge (a feature that unmerges after the build: the
+    /// bunching effect).
+    unmerged_estimate: bool,
 }
 
 /// What `calc_results` reports: the game value of each player (chips of the pot they win on
@@ -48,7 +51,12 @@ pub(crate) enum NodeKind {
 
 impl Engine {
     pub fn new() -> Self {
-        Engine { session: Session::new(), broken: None, pool: std::sync::Mutex::new(None) }
+        Engine {
+            session: Session::new(),
+            broken: None,
+            pool: std::sync::Mutex::new(None),
+            unmerged_estimate: false,
+        }
     }
 
     /// Runs one UPI line and returns its reply. A reply line that starts with `ERROR` is an
@@ -190,6 +198,13 @@ impl Engine {
         self.game(f)
     }
 
+    /// [`Engine::with_game`] on the solve's threads (`threads` as for a solve): for a walk that is parallel inside, which
+    /// would else run on rayon's global pool, all the cores, whatever the spot's threads (a report's two workers).
+    pub fn with_game_on<R: Send>(&self, threads: usize, f: impl FnOnce(&mut Game) -> R + Send) -> Result<R, String> {
+        let pool = self.solve_pool(threads)?;
+        self.game(|g| pool.install(|| f(g)))
+    }
+
     /// `Game::state_fingerprint`: equal numbers, an untouched game.
     pub fn state(&self) -> Result<u64, String> {
         self.game(|g| g.state_fingerprint())
@@ -229,10 +244,28 @@ impl Engine {
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
     }
 
+    /// Refuses the configured spot when no two hands of its ranges can be dealt on its board (theta-postflop `deals`).
+    pub fn check_deals(&mut self, bunching: Option<&tp::bunching::Bunching>) -> Result<(), String> {
+        let board = self.session.tree_config_mut().board.clone();
+        let r = self.session.ranges();
+        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], &board, bunching)
+    }
+
     /// Memory and time of the tree the current settings would build, without building it.
     pub fn estimate(&mut self, threads: usize, target_pct: f64) -> Result<Estimate, String> {
         let cfg = self.session.tree_config_mut().clone();
-        tp::estimate::estimate(&cfg, self.session.ranges(), theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads), target_pct)
+        // The bunching effect unmerges the dead-card rivers after the build: count the unmerged tree then.
+        let dead = self.session.dead_rivers_on() && !self.unmerged_estimate;
+        tp::estimate::estimate_with(
+            &cfg,
+            self.session.ranges(),
+            theta_preflop::resources::resolve_threads_for(
+                theta_preflop::tuning::Workload::Postflop,
+                threads,
+            ),
+            target_pct,
+            dead,
+        )
     }
 
     /// The smallest chip amount bets are rounded to for the next `build_tree` (1: whole chips,
@@ -285,6 +318,12 @@ impl Engine {
     /// their scratch with them.
     pub fn release_pool(&self) {
         *self.pool.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    /// Whether a solve's threads are still kept ([`Engine::release_pool`]).
+    #[cfg(test)]
+    pub fn holds_threads(&self) -> bool {
+        self.pool.lock().unwrap_or_else(|e| e.into_inner()).is_some()
     }
 
     /// `n` iterations of theta's fast DCFR kernel on `threads` threads (0: theta's thread setting,
@@ -424,6 +463,17 @@ impl Engine {
     /// `build_tree` builds the suit-isomorphic tree (for the fast kernel).
     pub fn set_isomorphic_build(&mut self, on: bool) {
         self.session.set_isomorphic_build(on);
+    }
+
+    /// The next `estimate` counts the tree as the bunching effect leaves it (dead-card rivers unmerged).
+    pub fn set_unmerged_estimate(&mut self, on: bool) {
+        self.unmerged_estimate = on;
+    }
+
+    /// An isomorphic `build_tree` merges dead-card rivers or not (`Session::set_dead_rivers`; `None`: on
+    /// unless `THETA_DEAD_RIVERS=0`).
+    pub fn set_dead_rivers(&mut self, on: Option<bool>) {
+        self.session.set_dead_rivers(on);
     }
 
     /// `build_tree` leaves out the Pio v4 walks' payload (the fast kernel never reads it).

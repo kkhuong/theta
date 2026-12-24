@@ -762,6 +762,7 @@ mod tests {
     /// iteration: values and every stored regret and sum, with the batches on one thread and across threads, and with
     /// a line an opponent never takes (unreached subtrees).
     #[test]
+    #[cfg_attr(miri, ignore = "safe code only, and minutes under Miri")]
     fn river_phases_give_the_recursive_bits() {
         // Whatever the target's default or the environment: else both exploitability walks go node by node.
         crate::kernel::set_phases(true);
@@ -880,6 +881,7 @@ mod tests {
     /// Each lane against its own `Terminal` call, bit for bit: random rivers, ranges and reaches (zeros, repeated values,
     /// a lane without reach), payoffs constant and by class, all of other sizes in each lane, 2 and 4 lanes.
     #[test]
+    #[cfg_attr(miri, ignore = "safe code only, and minutes under Miri")]
     fn lanes_give_the_single_bits() {
         fn check<const K: usize>(next: &mut impl FnMut() -> u64, sc: &mut lanes::Scratch<K>) {
             let cc = combo_cards_table();

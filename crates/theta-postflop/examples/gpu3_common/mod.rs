@@ -28,6 +28,17 @@ fn rnd(seed: u64) -> f32 {
     (x >> 40) as f32 / (1u64 << 24) as f32
 }
 
+/// `range` with one weight for the suited and one for the offsuit combos of two ranks, so that every suit swap keeps it.
+fn symmetric_range(seed: u64, density: f32) -> Vec<f32> {
+    let by_class = range(seed, density);
+    (0..1326usize)
+        .map(|c| {
+            let (a, b) = theta_postflop::cards::combo_cards(c);
+            by_class[((a / 4).max(b / 4) as usize * 13 + (a / 4).min(b / 4) as usize) * 2 + (a % 4 == b % 4) as usize]
+        })
+        .collect()
+}
+
 /// About `density` of the combos, weights in (0.2, 1].
 fn range(seed: u64, density: f32) -> Vec<f32> {
     (0..1326u64).map(|c| if rnd(seed * 7919 + c) < density { 0.2 + 0.8 * rnd(seed * 104729 + c) } else { 0.0 }).collect()
@@ -59,9 +70,11 @@ pub fn game(class: &str) -> Game {
         "turn_narrow" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], false), menu(&[75.0], &[], false)], 1, [0.08, 0.06, 0.05], false),
         "river_wide" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.8, 0.6, 0.5], false),
         "flop" => ("Jc 7c 6d", 10.0, [50.0, 50.0, 50.0], [menu(&[50.0], &[], true), menu(&[75.0], &[], true), menu(&[], &[], true)], 1, [0.12, 0.1, 0.08], false),
+        // Clubs and spades are interchangeable: the only class with suit twins (`tie`; the others' ranges are random by combo).
+        "turn_iso" => ("Qh 9h 5d 2d", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], true), menu(&[75.0], &[], true)], 2, [0.3, 0.2, 0.15], true),
         "label" => ("Jc 7c 6d", 10.0, [50.0, 50.0, 90.0], [menu(&[33.0], &[], true), menu(&[], &[], true), menu(&[], &[], true)], 2, [0.40, 0.25, 0.12], true),
         "label_wide" => ("Kd 8s 3h", 10.0, [60.0, 60.0, 60.0], [menu(&[33.0], &[], true), menu(&[], &[], true), menu(&[], &[], true)], 2, [0.5, 0.35, 0.2], true),
-        _ => panic!("class: river | river_growing | river_big | turn_mid | turn | flop | label | label_wide"),
+        _ => panic!("class: river | river_growing | river_big | turn_mid | turn | turn_iso | flop | label | label_wide"),
     };
     let board = board_env.as_deref().unwrap_or(board);
     let u = |x: f64| (x * UNIT as f64).round() as i64;
@@ -78,7 +91,7 @@ pub fn game(class: &str) -> Game {
         sit_out: vec![false; 3],
         iso_swaps: [true; 6],
     };
-    let ranges: Vec<Vec<f32>> = (0..3).map(|p| range(p as u64 + 1, dens[p])).collect();
+    let ranges: Vec<Vec<f32>> = (0..3).map(|p| if class == "turn_iso" { symmetric_range(p as u64 + 1, dens[p]) } else { range(p as u64 + 1, dens[p]) }).collect();
     let payoff = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: st, pot: u(pot), rake: None, baseline: stacks.to_vec() };
     Game::new_with(cfg, &ranges, &payoff, Kind::Fast, 12 << 30, Some(compress)).unwrap()
 }

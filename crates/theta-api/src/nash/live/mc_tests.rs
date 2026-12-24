@@ -337,6 +337,56 @@ fn random_runs_equal_the_working_file_3() {
     random_runs_equal_the_working_file(3);
 }
 
+/// A GPU device asked of the Monte Carlo engine where it cannot run (here HRC's mode, which `cargo test` sets, on every
+/// machine; a build without the kernel and a machine without a device go the same way, theta-api tests/preflop_mc_gpu.rs
+/// and theta-preflop's `mc_gpu::path_tests`): `gpu` and `both` give the CPU's hand to the bit and the answer says why,
+/// `gpu_only` is refused with the same words by a session and by the file way. Preflop and river hands alike. A session
+/// keeps nothing of the device: a look at its hand is the look at the file.
+#[test]
+fn a_gpu_device_falls_back_or_is_refused_by_the_session_and_the_file_alike() {
+    let td = theta_runtime::tempdir::TempDir::new("live-mc");
+    let _guard = serial();
+    let preflop = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+                         "threads": 1, "iterations": 2000, "rng_state": [3, 1, 4, 1]});
+    let river = merged(&preflop, json!({"postflop": {"type": "basic"}, "abstraction": "perfect",
+                                        "subtree": {"board": "As9c7h4d2s", "start": "R250, C, X, X, X, X",
+                                                    "ranges": ["KsAh, QQ, 8s7s:0.5, 65s", "AdQd, 99, 77, Ts8s"]}}));
+    let view = json!({"detail": ["evs"], "full": true});
+    for (name, hand) in [("preflop", preflop), ("river", river)] {
+        let file = |device: &str| {
+            let path = scratch(&td, &format!("{name}-{device}.hrcz")).to_str().unwrap().to_string();
+            let out = job("nash", &merged(&hand, json!({"device": device, "full": true, "save": path})));
+            (path, out)
+        };
+        let (_, cpu) = file("cpu");
+        let mut cpu = cpu.unwrap();
+        assert_eq!(cpu["result"]["run"], json!({"device": "cpu"}));
+        for device in ["gpu", "both"] {
+            let (path, out) = file(device);
+            let mut out = out.unwrap();
+            let run = out["result"]["run"].take();
+            assert_eq!(run["device"], "cpu", "{name} {device}: {run}");
+            assert!(run["device_note"].as_str().is_some_and(|n| n.contains("CPU")), "{name} {device}: {run}");
+            for o in [&mut out, &mut cpu] {
+                o["result"].as_object_mut().unwrap().remove("run");
+                o["result"].as_object_mut().unwrap().remove("save");
+            }
+            same(&Ok(out), &Ok(cpu.clone()), &format!("{name} {device}"));
+            let id = create(&merged(&hand, json!({"device": device}))).unwrap();
+            let state = wait(&id).unwrap();
+            assert_eq!(state["state"], "idle", "{name} {device}: {state}");
+            same(&live_view(&id, &view), &job("load", &merged(&view, json!({"path": path}))), &format!("{name} {device}: view"));
+            close(&id);
+        }
+        let refused = file("gpu_only").1.unwrap_err();
+        assert!(refused.starts_with(theta_runtime::device::DEVICE_REFUSED), "{name}: {refused}");
+        let id = create(&merged(&hand, json!({"device": "gpu_only"}))).unwrap();
+        let state = wait(&id).unwrap();
+        assert_eq!((&state["state"], &state["error"]), (&json!("failed"), &json!(refused)), "{name}: {state}");
+        close(&id);
+    }
+}
+
 #[test]
 fn looks_during_a_run_change_nothing() {
     let td = theta_runtime::tempdir::TempDir::new("live-mc");

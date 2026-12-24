@@ -1,0 +1,153 @@
+{
+ "total": {
+  "hand": 12015,
+  "line": 362,
+  "class": 1478,
+  "text": 44
+ },
+ "wrong": {
+  "hand": 12,
+  "line": 2,
+  "class": 0,
+  "text": 0
+ },
+ "groups": {
+  "hand": {
+   "hands": 12,
+   "numbers": 0,
+   "words": 0
+  },
+  "line": {
+   "hands": 2,
+   "numbers": 0,
+   "words": 0
+  },
+  "class": {
+   "hands": 0,
+   "numbers": 0,
+   "words": 0
+  },
+  "text": {
+   "hands": 0,
+   "numbers": 0,
+   "words": 0
+  }
+ },
+ "reasons": {
+  "hand": {
+   "names a hand that does not belong": 12
+  },
+  "line": {
+   "names a hand that does not belong": 2
+  },
+  "class": {},
+  "text": {}
+ },
+ "notes": {
+  "parts of 0.005 bb or more with a hand named": 41209,
+  "hands named": 76453,
+  "parts of 0.005 bb or more with nobody named": 6990,
+  "flop (not recomputed): \"equity denial\"": 2162,
+  "flop (not recomputed): \"semi-bluff\"": 875,
+  "flop (not recomputed): \"value bet\"": 2496,
+  "flop (not recomputed): \"draw\"": 114,
+  "flop (not recomputed): \"bluff\"": 1530,
+  "flop (not recomputed): \"gains against better hands\"": 76,
+  "flop (not recomputed): \"value call\"": 1644,
+  "flop (not recomputed): \"bluff-catcher\"": 2314,
+  "flop (not recomputed): \"drawing call\"": 453,
+  "flop (not recomputed): \"float\"": 339,
+  "flop (not recomputed): \"underdog call\"": 9,
+  "flop (not recomputed): \"none\"": 3
+ },
+ "byStreet": {
+  "hand flop": {
+   "total": 12015,
+   "wrong": 12
+  },
+  "line flop": {
+   "total": 362,
+   "wrong": 2
+  },
+  "class flop": {
+   "total": 1478,
+   "wrong": 0
+  },
+  "text flop": {
+   "total": 44,
+   "wrong": 0
+  }
+ },
+ "spots": [
+  {
+   "board": "9s8s6d",
+   "texture": "connected two-tone",
+   "street": "flop",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 5789,
+     "wrong": 0
+    },
+    "line": {
+     "total": 184,
+     "wrong": 0
+    },
+    "class": {
+     "total": 746,
+     "wrong": 0
+    },
+    "text": {
+     "total": 22,
+     "wrong": 0
+    }
+   },
+   "nodes": 21,
+   "pairs": 22,
+   "numbers": 0,
+   "exploitability_pct": 0.6787313375801806,
+   "iterations": 50,
+   "seconds": 805
+  },
+  {
+   "board": "Tc5d5s",
+   "texture": "paired, low pair",
+   "street": "flop",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 6226,
+     "wrong": 12
+    },
+    "line": {
+     "total": 178,
+     "wrong": 2
+    },
+    "class": {
+     "total": 732,
+     "wrong": 0
+    },
+    "text": {
+     "total": 22,
+     "wrong": 0
+    }
+   },
+   "nodes": 21,
+   "pairs": 22,
+   "numbers": 0,
+   "exploitability_pct": 0.8579571675478262,
+   "iterations": 50,
+   "seconds": 782
+  }
+ ],
+ "examples": {
+  "hand: names a hand that does not belong": [
+   "Tc5d5s OOP at r:0:c:c:2c, Bet 4 (68%) over Check: Ac4c (Combo draw): \"Bluff\" from Pocket pair below top pair (\"Better hands fold\"): never folds"
+  ],
+  "line: names a hand that does not belong": [
+   "Tc5d5s OOP at r:0:c:b3:b15:c:2c, All-in 1.80 over Check: Flush draw: \"Bluff\" from Pocket pair below top pair: never folds"
+  ]
+ }
+}

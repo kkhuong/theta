@@ -21,7 +21,7 @@
 
 use theta_hrc::HrcSave;
 use super::super::{
-    abstraction_of, branch, decision_named, mc_rng, mc_sampling, report_monte_carlo, sample_monte_carlo, session, LoadArgs,
+    abstraction_of, branch, decision_named, load::mc_rng_again, mc_rng, mc_sampling, report_monte_carlo, sample_monte_carlo, session, LoadArgs,
     ResetArg, SubtreeView,
 };
 use super::{find_session, register, registry, Command, Error, Shared, State};
@@ -738,15 +738,19 @@ impl Worker {
         if options.samples() && (a.reset != ResetArg::All || hand.settings["engine"]["flopvalues"].is_object()) {
             crate::nash::realize::refuse_without_flop_values(&hand.settings, &hand.solver)?;
         }
-        hand.solver.set_rng(mc_rng(&options)?);
+        // Refused before anything changes, as by `load`; the generator itself is set after the reset.
+        mc_rng(&options)?;
         hand.solver.set_sampling(mc_sampling(a.sampling));
         let McHand { solver, settings, settings_text, state, set } = hand;
         // A run with later parts (locks, a branch, steps) can fail after it changed the hand: the
-        // hand as it was is kept, in memory as its save file would hold it, to go back to.
-        let snapshot = if options.has_later_parts() { Some(Save::of_solver(solver, settings.clone())?) } else { None };
+        // hand as it was is kept, in memory as its save file would hold it, to go back to. So can a run that must
+        // stay on the GPU (gpu_only), in any of its deals.
+        let can_fail = options.has_later_parts() || theta_runtime::device::requested(options.device.as_deref()) == "gpu_only";
+        let snapshot = if can_fail { Some(Save::of_solver(solver, settings.clone())?) } else { None };
         let started = Instant::now();
         self.changed = true;
         session::reset_all(solver, a.reset);
+        solver.set_rng(mc_rng_again(&options, solver)?);
         let before = solver.iterations;
         let control = crate::control::Control { cancel: self.shared.cancel.clone(), progress: Some(self.progress()) };
         let (settings, state_now, set_now): (&Value, &Value, &Option<AbstractionSet>) = (settings, state, set);

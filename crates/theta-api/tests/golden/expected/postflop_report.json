@@ -442,6 +442,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 10.57,
             "settle_warning": {
@@ -659,6 +660,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 8.38,
             "settle_warning": {
@@ -854,6 +856,9 @@
           "As8s3d"
         ],
         "flops_asked": 2,
+        "flops_by_storage": {
+          "f32": 2
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -2562,6 +2567,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 8.38,
             "settle_warning": {
@@ -2748,6 +2754,9 @@
           "As8s3d"
         ],
         "flops_asked": 1,
+        "flops_by_storage": {
+          "f32": 1
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -3296,6 +3305,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 31.05,
             "settle_warning": {
@@ -3561,6 +3571,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 34.56,
             "settle_warning": {
@@ -3781,6 +3792,9 @@
           "As8s3d"
         ],
         "flops_asked": 2,
+        "flops_by_storage": {
+          "f32": 2
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -4215,9 +4229,17 @@
                     "n": null
                   }
                 }
+              },
+              "solved_again": {
+                "device": "cpu",
+                "iterations": 0,
+                "exploitability_pct": 0.0,
+                "exact_best_response": true,
+                "note": "the model fixes every decision of its player: the answer is one walk on the CPU, no iterations"
               }
             },
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 10.57,
             "settle_warning": {
@@ -4373,6 +4395,9 @@
           "Kh7d2c"
         ],
         "flops_asked": 1,
+        "flops_by_storage": {
+          "f32": 1
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -4413,13 +4438,13 @@
         "flops": 47,
         "per_flop_seconds": "<masked>",
         "total_seconds": "<masked>",
-        "memory_bytes": 32288660,
+        "memory_bytes": 30740552,
         "fits_in_memory": true,
         "threads": "<masked>",
         "cached": false,
         "estimate": {
-          "memory_bytes": 32288660,
-          "memory_bytes_compressed": 31250044,
+          "memory_bytes": 30740552,
+          "memory_bytes_compressed": 29955088,
           "isomorphic": true,
           "memory_bytes_full_tree": 32288660,
           "low_memory": false,
@@ -4428,7 +4453,7 @@
           "memory_limit": 4294967296,
           "fits_in_memory": true,
           "threads": "<masked>",
-          "nodes": 26426,
+          "nodes": 19980,
           "hands": [
             29,
             31
@@ -4439,18 +4464,18 @@
           "est_seconds_range": "<masked>",
           "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it; with the compact levers (compact_levers, only when the tree does not fit without them) the river rows without the hands the turn and river cards block) + the node metadata (counted exactly; with the levers, one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + 13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
           "storage": "f32",
-          "storage_reason": "auto: 32 MB fits the 4295 MB memory limit",
+          "storage_reason": "auto: 31 MB fits the 4295 MB memory limit",
           "memory_parts": {
-            "rows": 3460784,
-            "metadata": 3049072,
+            "rows": 2616944,
+            "metadata": 2357696,
             "tables": 1354752,
             "scratch": 253952,
-            "base": 24170100
+            "base": 24157208
           }
         }
       },
       "text": [
-        "47 flops, about 0 s each: 0 min in all; 32 MB per tree (one at a time)"
+        "47 flops, about 0 s each: 0 min in all; 31 MB per tree (one at a time)"
       ]
     },
     {

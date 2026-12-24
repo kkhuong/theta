@@ -1201,7 +1201,7 @@ pub fn set_stochastic_rounding_strategy_only(on: bool) {
     STOCHASTIC.store(if on { 2 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn stochastic_rounding() -> bool {
+pub(crate) fn stochastic_rounding() -> bool {
     stochastic_mode() == 1
 }
 
@@ -1512,7 +1512,9 @@ pub const SUIT_PAIRS: [(u8, u8); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (
 
 /// `Mirror::pair` of a dead-card river (`Builder::dead_rivers`): the representative's subtree stands for the card
 /// unchanged, with no suit swapped (`pair_suits` gives a suit swapped with itself; `Tables::suit_perm`'s last entry
-/// is the identity).
+/// is the identity; the GPU tables' 7th row, `subtree_plan::PERM_ROWS`). Sound only while nothing tells the two
+/// river cards apart: a feature that does (the bunching effect, a nodelock on one river) must call
+/// `Game::unmerge_dead_rivers` first, as `set_bunching` and `attach_at` do.
 pub const IDENTITY_PAIR: u8 = 6;
 
 /// The two suits a mirror's `pair` swaps: `SUIT_PAIRS[pair]`, or a suit with itself (no swap) for `IDENTITY_PAIR`.
@@ -1849,12 +1851,12 @@ impl<'a> Builder<'a> {
         self
     }
 
-    /// Dead-card rivers (an experiment, off by default; results/speed_exp_2026-12-22; `Game` turns it on with
-    /// `THETA_DEAD_RIVERS=1`): at a river deal, cards of one rank in suits that cannot make a flush on that board (at
+    /// Dead-card rivers (on by default since 2026-12-23; results/speed_exp_2026-12-22; `Game` turns it off with
+    /// `THETA_DEAD_RIVERS=0`): at a river deal, cards of one rank in suits that cannot make a flush on that board (at
     /// most one card of the suit on the turn board) and that no hand of either range holds are built once; the others
     /// are mirrors with `IDENTITY_PAIR`. Lossless: no hand holds either card, so the two subtrees see the same hands,
     /// reaches and showdown order (a flush is impossible in both suits) and take the same values bit for bit. Not with
-    /// runout rules (menus by card) or the compact storage; the GPU refuses such a tree.
+    /// runout rules (menus by card) or the compact storage. The GPU kernels solve such a tree as it is.
     pub fn dead_rivers(mut self, on: bool) -> Self {
         self.dead = 0;
         if on {

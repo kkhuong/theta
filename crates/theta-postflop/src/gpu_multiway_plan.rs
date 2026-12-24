@@ -116,7 +116,8 @@ pub struct Plan3 {
     /// A chance node's left-out isomorphic cards: `iso[ioff[v] .. ioff[v + 1]]`, each `child index | swap << 16`.
     pub ioff: Vec<u32>,
     pub iso: Vec<u32>,
-    /// `perm[(player * 6 + swap) * maxn + hand]`: the hand with the suits swapped (NONE: not in the range).
+    /// `perm[(player * 6 + swap) * maxn + hand]`: the hand with the suits swapped (NONE: not in the range). After
+    /// those 18 rows, one row of `maxn` per set of suit twins (`tree::Twins`): the hand each hand copies (itself: none).
     pub perm: Vec<u32>,
     /// Each depth's node range.
     pub levels: Vec<(u32, u32)>,
@@ -137,7 +138,12 @@ pub struct Plan3 {
     /// Decisions: all, and by player (ranges into `list`).
     pub act_all: (u32, u32),
     pub act_q: [(u32, u32); 3],
+    /// The decisions with suit twins to keep equal (`tree::Twins`; none on a tree without left-out cards), as `act_all`
+    /// and `act_q`.
+    pub tie_all: (u32, u32),
+    pub tie_q: [(u32, u32); 3],
     /// Per entry of `list`: for terminals (in the `term` ranges) their payoff index and river context (0 elsewhere).
+    /// In the `tie` ranges `tpay` is where the decision's row of twins starts in `perm`.
     pub tpay: Vec<u32>,
     pub tctx: Vec<u32>,
     pub utab: Vec<f32>,
@@ -395,6 +401,9 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
     let mut state_len = 0u64;
     let mut depth_of: Vec<u32> = vec![];
     let mut tinfo: Vec<(u32, u32)> = vec![];
+    // The distinct sets of suit twins, and each decision's (NONE: none).
+    let mut sets: Vec<&crate::multiway::tree::Twins> = vec![];
+    let mut set_of: Vec<u32> = vec![];
     let mut v = 0u32;
     let too_big = |what: &str| format!("the 3-way GPU plan's {what} pass 2^32 entries");
     while let Some((node, par, edge, depth, board)) = queue.pop_front() {
@@ -429,8 +438,16 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
         p.rr.extend_from_slice(&rr);
         p.nzi.extend_from_slice(&nzi);
         let (mut pay, mut cx) = (0, 0);
+        set_of.push(NONE);
         match node {
             Node::Action(a) => {
+                if let Some(t) = &a.twins {
+                    let k = sets.iter().position(|s| std::ptr::eq(*s, &**t)).unwrap_or_else(|| {
+                        sets.push(t);
+                        sets.len() - 1
+                    });
+                    set_of[v as usize] = k as u32;
+                }
                 p.kind.push(ACTION);
                 p.player.push(a.player as u32);
                 p.fc.push(pushed as u32);
@@ -551,7 +568,15 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
     for q in 0..3u32 {
         p.act_q[q as usize] = range(&mut list, p.decisions.iter().copied().filter(|&v| p.player[v as usize] == q));
     }
+    let tied = |v: &u32| set_of[*v as usize] != NONE;
+    p.tie_all = range(&mut list, p.decisions.iter().copied().filter(tied));
+    for q in 0..3u32 {
+        p.tie_q[q as usize] = range(&mut list, p.decisions.iter().copied().filter(|v| tied(v) && p.player[*v as usize] == q));
+    }
     p.tpay = list.iter().map(|&v| tinfo[v as usize].0).collect();
+    for i in p.tie_all.0..p.tie_q[2].1 {
+        p.tpay[i as usize] = (18 + set_of[list[i as usize] as usize]) * maxn;
+    }
     p.tctx = list.iter().map(|&v| tinfo[v as usize].1).collect();
     p.list = list;
     for (table, folded) in ctx.payoffs.iter().zip(&ctx.folded) {
@@ -577,6 +602,13 @@ pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
                     p.perm[(q * 6 + sw) * maxn as usize + h] = x;
                 }
             }
+        }
+    }
+    for t in sets {
+        let at = p.perm.len();
+        p.perm.extend(0..maxn);
+        for &(h, from) in &t.0 {
+            p.perm[at + h as usize] = from;
         }
     }
     // River contexts, then the folds' (every strength 0, the hands in their own order).
@@ -733,6 +765,10 @@ pub trait Dispatch {
     fn rm(&mut self, p: &Params);
     /// The average strategy into the current-strategy rows (sums normalised; without sums the regret match).
     fn avg(&mut self, p: &Params);
+    /// Suit twins' entries of the current-strategy rows made equal, after `rm` or `avg` (one thread per decision and
+    /// hand; the entries are a `tie` range's). The CPU ties the stored rows (`ActionNode::tie`); here the regrets of a
+    /// copied hand are never read, its reach and strategy sums come out equal, and `scatter_state` ties what goes back.
+    fn tie(&mut self, p: &Params);
     /// Reach rows of one depth (one threadgroup per node).
     fn down(&mut self, p: &Params);
     /// Terminal values of one depth (one threadgroup per terminal).
@@ -762,6 +798,12 @@ impl PassState {
 
 fn with(base: &Params, r: (u32, u32)) -> Params {
     Params { lo: r.0, count: r.1 - r.0, ..*base }
+}
+
+fn tie(d: &mut dyn Dispatch, base: &Params, r: (u32, u32)) {
+    if r.1 > r.0 {
+        d.tie(&with(base, r));
+    }
 }
 
 /// `only`: the player whose rows go down (3: every player's; `None`: no row changed).
@@ -818,6 +860,7 @@ pub fn iterate(plan: &Plan3, d: &mut dyn Dispatch, s: &mut PassState) {
         if acts.1 > acts.0 {
             d.rm(&with(&base, acts));
         }
+        tie(d, &base, if only == 3 { plan.tie_all } else { plan.tie_q[only as usize] });
         down_and_up(plan, d, &base, Some(only));
         s.changed = trav;
     }
@@ -832,6 +875,7 @@ pub fn values_one(plan: &Plan3, d: &mut dyn Dispatch, s: &mut PassState, mode: u
     let base = Params { mode, ..plan.params(trav) };
     if trav == 0 {
         d.avg(&with(&base, plan.act_all));
+        tie(d, &base, plan.tie_all);
     }
     down_and_up(plan, d, &base, (trav == 0).then_some(3));
     s.changed = 3;

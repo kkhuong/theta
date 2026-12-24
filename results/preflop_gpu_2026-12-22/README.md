@@ -1,5 +1,8 @@
 # Preflop on the GPU: class `preflop.nash` on Metal (2026-12-22)
 
+Part 2 (2026-12-23): the bunching effect on the GPU, classes by tree and algorithm, the density threshold, the
+measured picks: `results/preflop_gpu_2026-12-23/README.md`.
+
 Branch `theta-preflop-gpu`. Design and what is still to do: the handoff note `preflop-gpu.md` (2026-12-22).
 
 The enumerated push/fold and raise-tree engine (`nash`, engine `enumerated`) spends about 91 % of a 6-max solve in

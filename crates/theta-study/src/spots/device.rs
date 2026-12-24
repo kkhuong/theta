@@ -313,6 +313,14 @@ pub fn gpu_identity() -> Option<GpuIdentity> {
     ID.get_or_init(gpu_identity_probe).clone()
 }
 
+/// Whether a GPU run's copies of the tree take the host's memory (theta-postflop `gpu_kernel::copies_in_host_memory`).
+pub fn gpu_copies_in_host_memory() -> bool {
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    return gpu_ready() && theta_postflop::gpu_kernel::copies_in_host_memory();
+    #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+    false
+}
+
 fn gpu_identity_probe() -> Option<GpuIdentity> {
     if !gpu_ready() {
         return None;
@@ -342,6 +350,17 @@ fn gpu_identity_probe() -> Option<GpuIdentity> {
 /// or after the choice reads this, not the bare argument.
 pub(super) fn requested_device(argument: Option<&str>) -> String {
     theta_runtime::device::requested(argument)
+}
+
+/// Whether a solve that asks for `requested` ([`requested_device`]) may use merged dead-card rivers: always on the CPU,
+/// and wherever it may end up on the GPU only if the kernel there does (theta_postflop::dead_rivers names the one
+/// constant). "auto" counts as the GPU where there is one: its choice needs the tree's size first.
+pub(super) fn merges_dead_rivers(requested: &str) -> bool {
+    if requested != "cpu" && gpu_ready() {
+        theta_postflop::dead_rivers::on_gpu()
+    } else {
+        theta_postflop::dead_rivers::on_cpu()
+    }
 }
 
 /// Whether a GPU run solves a suit-isomorphic tree reduced, as built: not with bunching, on device both, in the 16-bit
@@ -534,6 +553,23 @@ mod tests {
         assert_eq!(size(false, "both", false, true), full, "device both");
         assert_eq!(size(true, "gpu", false, true), full, "bunching");
         assert_eq!(size(false, "gpu", true, true), full, "16-bit");
+    }
+
+    /// Dead-card rivers are merged for every device; `theta_postflop::dead_rivers::METAL_SOLVES_DEAD_RIVERS` false takes
+    /// out the solves that may run on native Metal, and a CPU solve on a Mac still merges.
+    #[test]
+    fn dead_rivers_are_merged_where_the_device_may_solve_them() {
+        if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+            return;
+        }
+        #[cfg(all(feature = "gpu", target_os = "macos"))]
+        let metal = gpu_ready() && theta_postflop::gpu_kernel::family() == Ok(theta_postflop::gpu_kernel::Family::Metal);
+        #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+        let metal = false;
+        assert!(merges_dead_rivers("cpu"));
+        for d in ["auto", "gpu", "gpu_only", "both"] {
+            assert_eq!(merges_dead_rivers(d), !metal || theta_postflop::dead_rivers::METAL_SOLVES_DEAD_RIVERS, "{d}");
+        }
     }
 
     /// The overlap tracker: alone when nothing else ran; both of two overlapping solves are not alone, also the

@@ -1,0 +1,466 @@
+//! The CubeCL device every Theta GPU kernel written in CubeCL shares (feature `cubecl`; moved here from theta-postflop's
+//! `gpu_cubecl` on 2026-12-23 so that theta-preflop's Monte Carlo kernel uses the same device choice without an
+//! engine-to-engine dependency; theta-postflop re-exports these names): the process's one device ([`device`]: CUDA when built and
+//! its driver starts, CubeCL's native Metal runtime where built, else its wgpu runtime on a device Theta requests itself, with
+//! the adapter rule [`pick_adapter`]), and [`CubeBuf`], a device buffer of four-byte words with its length.
+
+/// CubeCL 0.11 keeps its `Runtime` trait out of the prelude (launches take a type-erased `Client`); the runtimes'
+/// `client` constructor is that trait's.
+pub use cubecl::__private::Runtime;
+use cubecl::prelude::*;
+
+/// Polls a future that the runtimes resolve without an executor.
+fn block_on<F: std::future::Future>(f: F) -> F::Output {
+    let mut f = std::pin::pin!(f);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    loop {
+        if let std::task::Poll::Ready(x) = f.as_mut().poll(&mut cx) {
+            return x;
+        }
+        std::thread::yield_now();
+    }
+}
+
+/// The client of runtime `R`'s default device.
+pub fn client<R: Runtime>() -> Client
+where
+    R::Device: Default,
+{
+    R::client(&Default::default())
+}
+
+/// A client of CubeCL's wgpu runtime on a device Theta requests itself, with no optional features and the adapter's
+/// limits (the adapter [`pick_adapter`] chooses). CubeCL's own device request asks for every feature the adapter
+/// lists, which Runpod's partly mounted NVIDIA driver refuses ("Initialization of an object has failed") while
+/// Theta's minimal request works.
+pub fn wgpu_client_minimal() -> Result<Client, String> {
+    wgpu_client_minimal_backend().map(|(c, _)| c)
+}
+
+/// What [`pick_adapter`] knows of a wgpu adapter: its name, its kind and its backend.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdapterKind {
+    Discrete,
+    Integrated,
+    Virtual,
+    /// A software adapter (Mesa lavapipe / llvmpipe, WARP).
+    Cpu,
+    Other,
+}
+
+/// The adapter to use among `adapters` (name, kind, backend name as wgpu prints it: "Vulkan", "Metal", "Dx12", "Gl"):
+/// the one whose name contains `want` (`THETA_GPU_ADAPTER`, case ignored; none: an error listing what was found),
+/// else the best kind, discrete, integrated, virtual, then software (`fallback`, `THETA_GPU_FALLBACK=1`: software
+/// first), and for the same kind Vulkan, then Metal, then DX12 (DX12 needs DXC). GL adapters are never chosen
+/// unless named. The rule of the retired WGSL kernel's adapter choice, kept for CubeCL (2026-12-22).
+pub fn pick_adapter(
+    adapters: &[(String, AdapterKind, String)],
+    want: Option<&str>,
+    fallback: bool,
+) -> Result<usize, String> {
+    let found = || {
+        adapters
+            .iter()
+            .map(|(n, _, b)| format!("{n} ({b})"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    if adapters.is_empty() {
+        return Err("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)".into());
+    }
+    if let Some(w) = want.map(str::to_ascii_lowercase).filter(|w| !w.is_empty()) {
+        return adapters
+            .iter()
+            .position(|(n, _, _)| n.to_ascii_lowercase().contains(&w))
+            .ok_or_else(|| {
+                format!(
+                    "CubeCL wgpu: no adapter named like {w:?} (THETA_GPU_ADAPTER; found: {})",
+                    found()
+                )
+            });
+    }
+    let rank = |(_, kind, backend): &(String, AdapterKind, String)| {
+        let k = match kind {
+            AdapterKind::Cpu if fallback => -1,
+            AdapterKind::Discrete => 0,
+            AdapterKind::Integrated => 1,
+            AdapterKind::Virtual => 2,
+            AdapterKind::Cpu => 3,
+            AdapterKind::Other => 4,
+        };
+        let b = match backend.to_ascii_lowercase().as_str() {
+            "vulkan" => 0,
+            "metal" => 1,
+            "dx12" => 2,
+            _ => 3,
+        };
+        (k, b)
+    };
+    adapters
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| {
+            matches!(
+                a.2.to_ascii_lowercase().as_str(),
+                "vulkan" | "metal" | "dx12"
+            )
+        })
+        .min_by_key(|(_, a)| rank(a))
+        .map(|(i, _)| i)
+        .ok_or_else(|| {
+            format!(
+                "CubeCL wgpu: no Vulkan, Metal or DX12 adapter (found: {})",
+                found()
+            )
+        })
+}
+
+/// Whether the adapter [`wgpu_client_minimal`] last chose is a CPU (software) adapter by its own kind.
+static WGPU_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Whether that adapter is integrated: its buffers are in the host's memory, as a software adapter's are.
+static WGPU_INTEGRATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "metal", "gl").
+fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
+    use cubecl::wgpu::wgpu;
+    let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+        backends,
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
+    });
+    let mut all = block_on(instance.enumerate_adapters(wgpu::Backends::all()));
+    let described: Vec<(String, AdapterKind, String)> = all
+        .iter()
+        .map(|a| {
+            let i = a.get_info();
+            let kind = match i.device_type {
+                wgpu::DeviceType::DiscreteGpu => AdapterKind::Discrete,
+                wgpu::DeviceType::IntegratedGpu => AdapterKind::Integrated,
+                wgpu::DeviceType::VirtualGpu => AdapterKind::Virtual,
+                wgpu::DeviceType::Cpu => AdapterKind::Cpu,
+                wgpu::DeviceType::Other => AdapterKind::Other,
+            };
+            (i.name.clone(), kind, format!("{:?}", i.backend))
+        })
+        .collect();
+    let want = std::env::var("THETA_GPU_ADAPTER").ok();
+    let fallback = std::env::var("THETA_GPU_FALLBACK").is_ok_and(|v| v == "1");
+    let pick = pick_adapter(&described, want.as_deref(), fallback)?;
+    WGPU_SOFTWARE.store(
+        described[pick].1 == AdapterKind::Cpu,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    WGPU_INTEGRATED.store(
+        described[pick].1 == AdapterKind::Integrated,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    let adapter = all.swap_remove(pick);
+    let backend = adapter.get_info().backend;
+    let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("theta cubecl"),
+        required_features: wgpu::Features::empty(),
+        required_limits: adapter.limits(),
+        ..Default::default()
+    }))
+    .map_err(|e| format!("CubeCL wgpu: no device ({e})"))?;
+    let name = format!("{backend:?}").to_ascii_lowercase();
+    let setup = cubecl::wgpu::WgpuSetup {
+        instance,
+        adapter,
+        device,
+        queue,
+        backend,
+    };
+    let dev = cubecl::wgpu::init_device(setup, Default::default());
+    Ok((<cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev), name))
+}
+
+/// The device a solver run uses (`gpu_kernel`'s CubeCL kernel): which runtime, the device's name, whether it is a
+/// software GPU, and why a preferred runtime was not used.
+#[derive(Clone, Debug)]
+pub struct DeviceInfo {
+    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan" / "wgpu-dx12" / "wgpu-metal" / "wgpu-gl".
+    pub runtime: String,
+    /// The device as it names itself ("NVIDIA GeForce RTX 4090", "Apple M3 Pro", "llvmpipe (LLVM 19.1.1, 256 bits)").
+    pub name: String,
+    /// A software GPU (Mesa lavapipe / llvmpipe, Microsoft WARP): never faster than the CPU it runs on.
+    pub software: bool,
+    /// Its buffers take the host's memory (a software or an integrated GPU), so the copies a run makes count there.
+    pub host_memory: bool,
+    /// Why the preferred runtime was not used (CUDA built but its driver did not start): a loud note, never silent.
+    pub fallback: Option<String>,
+}
+
+impl DeviceInfo {
+    /// One line: "CubeCL cuda: NVIDIA GeForce RTX 4090" (and the fallback's reason).
+    pub fn text(&self) -> String {
+        match &self.fallback {
+            Some(f) => format!("CubeCL {}: {} ({f})", self.runtime, self.name),
+            None => format!("CubeCL {}: {}", self.runtime, self.name),
+        }
+    }
+}
+
+/// A device buffer of four-byte elements with its length, for the CubeCL kernels. The fields are private and the only
+/// constructor uploads exactly `len` elements, so the length [`CubeBuf::arg`] states is always the buffer's own.
+pub struct CubeBuf {
+    h: cubecl::server::Handle,
+    len: usize,
+}
+
+impl CubeBuf {
+    /// Uploads the words `f(0) .. f(n - 1)` (one zero word for `n` = 0), written straight into the upload's bytes.
+    pub fn from_words(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
+        use rayon::prelude::*;
+        let len = n.max(1);
+        let mut bytes = vec![0u8; len * 4];
+        bytes[..n * 4]
+            .par_chunks_mut(1 << 20)
+            .enumerate()
+            .for_each(|(c, out)| {
+                for (i, w) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    *w = f((c << 18) + i).to_le_bytes();
+                }
+            });
+        CubeBuf {
+            h: client.create(cubecl::bytes::Bytes::from_bytes_vec(bytes)),
+            len,
+        }
+    }
+
+    /// A buffer of `n` words (at least 1) whose contents are not set: for kernels that write what is read back.
+    pub fn empty(client: &Client, n: usize) -> CubeBuf {
+        let len = n.max(1);
+        CubeBuf {
+            h: client.empty(4 * len),
+            len,
+        }
+    }
+
+    /// Elements (at least 1).
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Never: a buffer has at least one element.
+    pub fn is_empty(&self) -> bool {
+        false
+    }
+
+    /// The whole buffer, as f32.
+    pub fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
+        let bytes = client
+            .read_one(self.h.clone())
+            .map_err(|e| device_error(&e))?;
+        Ok(bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&c| f32::from_le_bytes(c))
+            .collect())
+    }
+
+    /// The first `n` words of the buffer (a read copies `n` words, not the whole buffer), as u32.
+    pub fn read_u32(&self, client: &Client, n: usize) -> Result<Vec<u32>, String> {
+        let bytes = client
+            .read_one(
+                self.h
+                    .clone()
+                    .offset_end(((self.len - n.min(self.len)) * 4) as u64),
+            )
+            .map_err(|e| device_error(&e))?;
+        Ok(bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&c| u32::from_le_bytes(c))
+            .collect())
+    }
+
+    /// The buffer as a launch argument.
+    pub fn arg(&self) -> BufferArg {
+        // SAFETY: `from_words` made the handle from exactly `len` four-byte elements, nothing resizes it, and the
+        // fields are private.
+        unsafe { BufferArg::from_raw_parts(self.h.clone(), self.len) }
+    }
+}
+
+/// A runtime's error in one line. CubeCL lists every launch skipped after the first failure (thousands of lines on a flop);
+/// the cause is what a reader needs: a buffer the device had no room for (CUDA's and wgpu's words for it) is said as such,
+/// else the last of the causes it names.
+pub fn device_error(e: &dyn std::fmt::Debug) -> String {
+    let all = format!("{e:?}");
+    let lines: Vec<&str> = all.lines().map(str::trim).collect();
+    let cut = |l: &str| l.chars().take(300).collect::<String>();
+    if let Some(l) = lines.iter().find(|l| l.contains("out of device memory") || l.contains("can't allocate buffer")) {
+        return format!("CubeCL: not enough memory on the GPU ({})", cut(l));
+    }
+    let cause = lines.iter().rposition(|l| *l == "Caused by:").and_then(|i| lines.get(i + 1));
+    format!("CubeCL: {}", cut(cause.or(lines.first()).unwrap_or(&"")))
+}
+
+/// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime
+/// (feature `gpu-cubecl-metal`), else its wgpu runtime; elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
+/// starts, else wgpu (Vulkan, DX12) on a device Theta requests with no optional features (`wgpu_client_minimal`).
+pub fn runtimes() -> Vec<&'static str> {
+    let mut v = vec![];
+    if cfg!(target_os = "macos") {
+        if cfg!(feature = "cubecl-metal") {
+            v.push("metal");
+        }
+    } else if cfg!(feature = "cubecl-cuda") {
+        v.push("cuda");
+    }
+    v.push("wgpu");
+    v
+}
+
+/// A client of `runtime` ("cuda", "metal", "wgpu"), or why not. CubeCL panics when a runtime finds no device (CUDA's
+/// `cuInit` failing, no Metal device): caught here and returned as the error.
+fn client_of(runtime: &str) -> Result<(Client, String), String> {
+    #[cfg_attr(
+        not(any(feature = "cubecl-cuda", feature = "cubecl-metal")),
+        allow(unused_variables)
+    )]
+    let caught = |f: &dyn Fn() -> Client| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|p| {
+            let msg = p
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+                .unwrap_or_default();
+            format!(
+                "CubeCL {runtime}: no device ({})",
+                msg.lines().next().unwrap_or("the runtime panicked")
+            )
+        })
+    };
+    match runtime {
+        #[cfg(feature = "cubecl-cuda")]
+        "cuda" => {
+            caught(&|| client::<cubecl::cuda::CudaRuntime>()).map(|c| (c, "cuda".to_string()))
+        }
+        #[cfg(feature = "cubecl-metal")]
+        "metal" => {
+            caught(&|| client::<cubecl::metal::MetalRuntime>()).map(|c| (c, "metal".to_string()))
+        }
+        "wgpu" => std::panic::catch_unwind(wgpu_client_minimal_backend)
+            .unwrap_or_else(|_| Err("CubeCL wgpu: the runtime panicked".into()))
+            .map(|(c, b)| (c, format!("wgpu-{b}"))),
+        other => Err(format!(
+            "THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {}",
+            runtimes().join(", ")
+        )),
+    }
+}
+
+/// The process's CubeCL device (made on first use and kept, so its compiled kernels are reused by every later solve of
+/// the same shape): `THETA_CUBECL_RUNTIME` when set, else the first runtime of [`runtimes`] that starts. Every runtime
+/// that failed before the one used is named in [`DeviceInfo::fallback`] (and printed on stderr once).
+pub fn device() -> Result<(Client, DeviceInfo), String> {
+    static DEV: std::sync::OnceLock<Result<(Client, DeviceInfo), String>> =
+        std::sync::OnceLock::new();
+    DEV.get_or_init(|| {
+        let asked = std::env::var("THETA_CUBECL_RUNTIME")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_ascii_lowercase());
+        let order: Vec<String> = match &asked {
+            Some(r) => vec![r.clone()],
+            None => runtimes().into_iter().map(str::to_string).collect(),
+        };
+        let mut failed: Vec<String> = vec![];
+        for r in &order {
+            match client_of(r) {
+                Ok((c, label)) => {
+                    let id = &c.properties().identity;
+                    let name = if id.name.is_empty() {
+                        c.name().to_string()
+                    } else {
+                        id.name.clone()
+                    };
+                    let lower = name.to_ascii_lowercase();
+                    // By name, and (wgpu) by the adapter's own kind: a CPU adapter is software whatever its name.
+                    let software = [
+                        "llvmpipe",
+                        "lavapipe",
+                        "warp",
+                        "swiftshader",
+                        "basic render",
+                    ]
+                    .iter()
+                    .any(|s| lower.contains(s))
+                        || (r == "wgpu"
+                            && WGPU_SOFTWARE.load(std::sync::atomic::Ordering::Relaxed));
+                    let host_memory = software
+                        || (r == "wgpu"
+                            && WGPU_INTEGRATED.load(std::sync::atomic::Ordering::Relaxed));
+                    let fallback = (!failed.is_empty()).then(|| failed.join("; "));
+                    if let Some(f) = &fallback {
+                        eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");
+                    }
+                    let info = DeviceInfo {
+                        runtime: label,
+                        name,
+                        software,
+                        host_memory,
+                        fallback,
+                    };
+                    return Ok((c, info));
+                }
+                Err(e) => failed.push(e),
+            }
+        }
+        Err(failed.join("; "))
+    })
+    .clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dev() -> Option<Client> {
+        match device() {
+            Ok((c, _)) => Some(c),
+            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => {
+                panic!("THETA_GPU_TEST=1 and no CubeCL device: {e}")
+            }
+            Err(_) => None,
+        }
+    }
+
+    /// What `CubeBuf::from_words` uploads is what the device holds: read back whole, and as a prefix (`read_u32`), the
+    /// words are the ones written; the buffer's length is the one `arg` states (the unsafe site's invariant).
+    #[test]
+    fn cubebuf_holds_what_was_uploaded() {
+        let Some(c) = dev() else { return };
+        let words: Vec<u32> = (0..1000u32)
+            .map(|i| i.wrapping_mul(2_654_435_761))
+            .collect();
+        let b = CubeBuf::from_words(&c, words.len(), |i| words[i]);
+        assert_eq!(b.len(), 1000);
+        assert_eq!(b.read_u32(&c, 1000).unwrap(), words);
+        assert_eq!(b.read_u32(&c, 10).unwrap(), words[..10]);
+        let e = CubeBuf::empty(&c, 0);
+        assert_eq!(e.len(), 1);
+        let z = CubeBuf::from_words(&c, 0, |_| 7);
+        assert_eq!(z.len(), 1);
+    }
+
+    /// The adapter rule: a named adapter wins, else the best kind (discrete, integrated, virtual, software), Vulkan first.
+    #[test]
+    fn the_adapter_rule_prefers_real_gpus() {
+        let a = |n: &str, k, b: &str| (n.to_string(), k, b.to_string());
+        let list = [
+            a("llvmpipe", AdapterKind::Cpu, "Vulkan"),
+            a("NVIDIA L4", AdapterKind::Discrete, "Vulkan"),
+            a("Apple M3", AdapterKind::Integrated, "Metal"),
+        ];
+        assert_eq!(pick_adapter(&list, None, false).unwrap(), 1);
+        assert_eq!(pick_adapter(&list, None, true).unwrap(), 0);
+        assert_eq!(pick_adapter(&list, Some("apple"), false).unwrap(), 2);
+        assert!(pick_adapter(&list, Some("radeon"), false).is_err());
+        assert!(pick_adapter(&[], None, false).is_err());
+    }
+}

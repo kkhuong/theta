@@ -9,7 +9,7 @@ use crate::multiway::payoff::PayoffModel;
 use crate::multiway::showdown::{combo_cards_table, Kind, Route, Terminal};
 use super::scratch::Buf;
 use crate::arena::{Arena, NodeArena, Row};
-use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
+use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig, Twins};
 use rayon::prelude::*;
 
 pub struct River {
@@ -28,7 +28,11 @@ pub struct Ctx {
     /// `[player][card]` -> hands holding the card.
     pub card_hands: Vec<Vec<Vec<u32>>>,
     pub rivers: Vec<River>,
+    /// Net values: `PayoffModel::baseline` taken off.
     pub payoffs: Vec<Vec<f32>>,
+    /// Per player, what turns a net value into the one reported (`PayoffModel::add_back`). Every function of `Game`
+    /// that returns an EV has added it; the f32 values inside (`root_values`, the GPU's rows) are net.
+    pub add_back: Vec<f64>,
     pub folded: Vec<Vec<bool>>,
     pub board_mask: u64,
     pub kind: Kind,
@@ -170,7 +174,7 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
     let cc = combo_cards_table();
     let mut hands = vec![];
     let mut init = vec![];
-    for (p, r) in ranges.iter().enumerate() {
+    for r in ranges {
         let mut h = vec![];
         let mut w = vec![];
         for (c, &x) in r.iter().enumerate() {
@@ -180,27 +184,14 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
                 w.push(x);
             }
         }
-        if h.is_empty() {
-            return Err(format!("player {p}'s range is empty on this board"));
-        }
         hands.push(h);
         init.push(w);
     }
     // At least one deal without shared cards (else every value is 0 / 0 and MCCFR finds no deal to sample).
-    fn deal(hands: &[Vec<u16>], used: u64, steps: &mut u32) -> bool {
-        let Some((first, rest)) = hands.split_first() else { return true };
-        let cc = combo_cards_table();
-        first.iter().any(|&c| {
-            *steps += 1;
-            let (a, b) = cc[c as usize];
-            let m = 1u64 << a | 1u64 << b;
-            // Past a million steps: taken as dealable (only ranges of a few combos each can have no deal).
-            *steps > 1_000_000 || (used & m == 0 && deal(rest, used | m, steps))
-        })
-    }
-    if !deal(&hands, board_mask, &mut 0) {
-        return Err("no deal: the players' ranges share all their cards (no hands for every player at once)".into());
-    }
+    let names: Vec<String> = (0..n).map(|p| format!("player {p}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let weights: Vec<&[f32]> = ranges.iter().map(Vec::as_slice).collect();
+    crate::deals::check(&names, &weights, &cfg.board, None)?;
     let mut cfg = cfg.clone();
     cfg.iso_swaps = range_swaps(&cfg, ranges);
     let built = build(&cfg, 50_000_000)?;
@@ -556,6 +547,7 @@ impl Game {
                 card_hands,
                 rivers,
                 payoffs,
+                add_back: payoff.add_back(),
                 folded,
                 board_mask,
                 kind,
@@ -576,7 +568,57 @@ impl Game {
             last_iterate: false,
         };
         game.ctx.plan_routes(kind);
+        game.tie_twins();
         Ok(game)
+    }
+
+    /// Whether cards were left out of the tree as mirror images of others (suit isomorphism).
+    pub fn is_reduced(&self) -> bool {
+        fn go(n: &Node) -> bool {
+            match n {
+                Node::Action(a) => a.children.iter().any(go),
+                // Swaps only fall away further down: the first card dealt says whether any held.
+                Node::Chance(c) => !c.iso.is_empty(),
+                Node::Terminal(_) => false,
+            }
+        }
+        go(&self.root)
+    }
+
+    /// Give every decision of a reduced tree its suit twins (`tree::Twins`): the swaps that hold there are those the
+    /// chance nodes reduce by (`tree::live_pairs`). Nothing on a tree without left-out cards.
+    fn tie_twins(&mut self) {
+        type Seen = std::collections::HashMap<[bool; 6], Vec<Option<std::sync::Arc<Twins>>>>;
+        fn go(n: &mut Node, live: [bool; 6], perm: &[Vec<Vec<u32>>], seen: &mut Seen) {
+            match n {
+                Node::Action(a) => {
+                    let sets = seen.entry(live).or_insert_with(|| {
+                        perm.iter()
+                            .map(|p| {
+                                let t = Twins::new(&(0..6).filter(|&s| live[s]).map(|s| &p[s][..]).collect::<Vec<_>>());
+                                (!t.0.is_empty()).then(|| std::sync::Arc::new(t))
+                            })
+                            .collect()
+                    });
+                    a.twins = sets[a.player].clone();
+                    a.children.iter_mut().for_each(|c| go(c, live, perm, seen));
+                }
+                Node::Chance(c) => {
+                    let cards: Vec<Card> = c.cards.iter().copied().collect();
+                    for (child, card) in c.children.iter_mut().zip(cards) {
+                        let under = crate::tree::live_pairs(&[card], &live);
+                        if under.contains(&true) {
+                            go(child, under, perm, seen);
+                        }
+                    }
+                }
+                Node::Terminal(_) => {}
+            }
+        }
+        if self.is_reduced() {
+            let live = crate::tree::board_pairs(&self.ctx.cfg.board, &self.ctx.cfg.iso_swaps);
+            go(&mut self.root, live, &self.ctx.perm, &mut Seen::new());
+        }
     }
 
     /// External-sampling MCCFR: `samples` sampled deals per player (opponents' actions and chance
@@ -751,14 +793,25 @@ impl Game {
         v.iter().zip(&self.ctx.init[p]).map(|(&x, &w)| x as f64 * w as f64).sum::<f64>() / total
     }
 
-    /// Each player's expected value under the average strategies (payoff units, net of baseline).
-    pub fn ev(&self) -> Vec<f64> {
-        (0..self.ctx.n).map(|p| self.per_deal(p, &self.root_values(p, Mode::Avg))).collect()
+    /// Each player's net value in `mode`, per deal.
+    fn net(&self, mode: Mode) -> Vec<f64> {
+        (0..self.ctx.n).map(|p| self.per_deal(p, &self.root_values(p, mode))).collect()
     }
 
-    /// Each player's best-response value against the others' average strategies.
+    /// Net values per player as they are reported (`Ctx::add_back`).
+    pub fn reported(&self, net: Vec<f64>) -> Vec<f64> {
+        net.iter().zip(&self.ctx.add_back).map(|(v, b)| v + b).collect()
+    }
+
+    /// Each player's expected value under the average strategies: chip EV net of the stack behind (chips won), the
+    /// whole equity under a tournament model.
+    pub fn ev(&self) -> Vec<f64> {
+        self.reported(self.net(Mode::Avg))
+    }
+
+    /// Each player's best-response value against the others' average strategies (as `ev`).
     pub fn best_response(&self) -> Vec<f64> {
-        (0..self.ctx.n).map(|p| self.per_deal(p, &self.root_values(p, Mode::Best))).collect()
+        self.reported(self.net(Mode::Best))
     }
 
     /// (EV, best-response gain) per player: `ev()` and `best_response()` in one walk per player (`values_both`:
@@ -768,7 +821,7 @@ impl Game {
         (ev, gain)
     }
 
-    /// `exploitability`, and each player's root values under the average strategies that it computed on the way
+    /// `exploitability`, and each player's root values (net) under the average strategies that it computed on the way
     /// (`hand_evs_from` turns them into `hand_evs` without another walk while the game is unchanged).
     pub fn exploitability_values(&self) -> (Vec<f64>, Vec<f64>, Vec<Vec<f32>>) {
         let mut ev = vec![];
@@ -784,15 +837,14 @@ impl Game {
             values.push(avg);
         }
         let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
-        (ev, gain, values)
+        (self.reported(ev), gain, values)
     }
 
     /// `exploitability` as two walks (`ev()` then `best_response()`): the reference of `values_both`'s test.
     pub fn exploitability_two_walks(&self) -> (Vec<f64>, Vec<f64>) {
-        let ev = self.ev();
-        let br = self.best_response();
+        let (ev, br) = (self.net(Mode::Avg), self.net(Mode::Best));
         let gain = br.iter().zip(&ev).map(|(b, e)| b - e).collect();
-        (ev, gain)
+        (self.reported(ev), gain)
     }
 
     /// Replace player `p`'s average strategy by a pure best response to the others' average
@@ -801,7 +853,7 @@ impl Game {
         let mut out = vec![0f32; self.ctx.hands[p].len()];
         let reach = self.ctx.init.clone();
         install_br(&self.ctx, &mut self.root, p, &reach, &mut out, self.ctx.board_mask);
-        self.per_deal(p, &out)
+        self.per_deal(p, &out) + self.ctx.add_back[p]
     }
 
     /// Lock the decision at `line` for player `player`'s hands in `mask` (per hand) to `strategy`
@@ -867,13 +919,13 @@ impl Game {
         };
         let mut norm = vec![0f32; ctx.hands[p].len()];
         crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut norm);
-        let evs: Vec<f64> = v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 && reach[p].len() > 0 { x as f64 / d as f64 } else { 0.0 }).collect();
+        let evs: Vec<f64> = v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 && !reach[p].is_empty() { x as f64 / d as f64 + ctx.add_back[p] } else { 0.0 }).collect();
         let (mut num, mut den) = (0.0, 0.0);
         for h in 0..v.len() {
             num += reach[p][h] as f64 * v[h] as f64;
             den += reach[p][h] as f64 * norm[h] as f64;
         }
-        (evs, if den > 0.0 { num / den } else { 0.0 })
+        (evs, if den > 0.0 { num / den + ctx.add_back[p] } else { 0.0 })
     }
 
     /// Per-hand EV at the root under the average strategies (0 where the hand can't be dealt).
@@ -885,7 +937,7 @@ impl Game {
     /// as it is now: the same numbers, without walking the tree again).
     pub fn hand_evs_from(&self, p: usize, v: &[f32]) -> Vec<f64> {
         let norm = self.norm(p);
-        v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 { x as f64 / d } else { 0.0 }).collect()
+        v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 { x as f64 / d + self.ctx.add_back[p] } else { 0.0 }).collect()
     }
 }
 

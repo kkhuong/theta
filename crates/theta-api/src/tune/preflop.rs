@@ -1,46 +1,109 @@
 //! The preflop classes of the calibration (GPU everywhere plan item 9; owner's decision 4: measured up front by the
 //! default profile). `preflop.nash` has a GPU kernel since 2026-12-22 (theta-preflop `nash_gpu`: each iteration's
-//! three-way updates on Metal, the rest on the CPU); `preflop.mc/*` and `preflop.fgs/*` stay the CPU (no kernel).
+//! three-way updates on Metal, the rest on the CPU); `preflop.mc` has one since 2026-12-23 (`preflop_mc`); `preflop.fgs/*` stays the CPU (no kernel).
 //!
-//! **What is timed**: an enumerated push/fold solve of [`ITERATIONS`] iterations (fictitious play, the default), from
-//! the same built tree, on the CPU (the Nash workload's threads) and with the three-way updates on the GPU. The GPU's
-//! one-time set-up (shader, the 92 MB double-float table) is paid in the warm-up, as a program solving many spots pays it
-//! once per thread.
+//! **What is timed**: an enumerated solve (the spot's algorithm and tree, the bunching effect as the default has it),
+//! from the same built tree, on the CPU (the Nash workload's threads) and with the three-way updates on the GPU (flushes
+//! sparser than `nash_gpu::GPU_MIN_WORK` on the CPU, as a real solve). The GPU's one-time set-up (shader, the 92 MB
+//! double-float table) is paid in the warm-up, as a program solving many spots pays it once per thread.
 //!
 //! **Rule**: as the other classes: a warm-up, at least 3 runs each, interleaved; the GPU must beat the CPU by
 //! max(5 %, twice the noise) and agree with it: every player's EV and exploitability within
-//! `nash_gpu::SOLVE_EV_TOLERANCE` of the largest EV. Ties go to the CPU.
+//! `nash_gpu::SOLVE_EV_TOLERANCE` of the largest EV. Ties go to the CPU. Only classes where the GPU is exact
+//! (`nash_gpu::exact`: CFR+ on any tree, fictitious play on push/fold) are measured; fictitious play on raise trees is
+//! never the GPU under auto.
 //!
-//! **Spots** (classes `preflop.nash/<players>/preflop/<size>/<payoff>/none/f32`): 6-max chip EV and 6-handed ICM
-//! (50/30/20), 12bb each with a BB ante of 1bb posted first, from the stack (default profile); `--thorough` adds 3-handed
-//! chip EV and 9-handed ICM. A class with other players runs on the CPU until measured (classes never stand for another
-//! number of players).
+//! **What is written**: the measured pick of each class (`would_choose`, `gpu_faster`) in the detail, and the same pick
+//! in the device table ([`AUTO_MAY_CHOOSE_GPU`], on by the owner's call 2026-12-23: the tuning file decides the
+//! device per class; results/preflop_gpu_2026-12-23).
+//!
+//! **Spots** (classes `preflop.nash/<players>/preflop/<size>/<payoff>/<bunching>/f32+alg=<fp|cfrplus>+tree=<..>`):
+//! 6-max chip EV and 6-handed ICM (50/30/20) push/fold by fictitious play, 12bb, and 6-max chip EV 25bb on a 2.2bb /
+//! all-in tree by CFR+ (default profile); `--thorough` adds 3-handed chip EV and 9-handed ICM push/fold, and 6-max push/fold
+//! by CFR+. BB ante of 1bb posted first, from the stack, everywhere. A class with other players runs on the CPU until
+//! measured (classes never stand for another number of players).
 
 use super::flops::{merge, note};
 use super::{median, Profile, Session};
 use serde_json::{json, Map};
 use theta_preflop::betting::{AnteType, HandSetup};
+use theta_preflop::bunching::Bunching;
 use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
-use theta_preflop::nash_gpu;
+use theta_preflop::nash_gpu::{self, TreeKind};
+use theta_preflop::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
 use theta_runtime::compat::Compat;
 
-/// Iterations of each timed solve.
+/// Iterations of each timed push/fold solve (raise trees by CFR+: [`RAISE_ITERATIONS`]).
 const ITERATIONS: usize = 100;
+const RAISE_ITERATIONS: usize = 40;
 
-/// One spot: players and whether the payoff is ICM.
-fn spots(profile: Profile) -> Vec<(usize, bool)> {
-    let mut v = vec![(6, false), (6, true)];
-    if profile == Profile::Thorough {
-        v.extend([(3, false), (9, true)]);
+/// Whether the device table may take the GPU for a class measured faster and exact. On (owner 2026-12-23: the tuning
+/// file decides CPU or GPU per class, as for every other path); off would keep the CPU and record the pick only.
+pub(crate) const AUTO_MAY_CHOOSE_GPU: bool = true;
+
+/// One spot: players, whether the payoff is ICM, the tree and the algorithm.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Spot {
+    pub players: usize,
+    pub icm: bool,
+    pub tree: TreeKind,
+    pub cfr: bool,
+}
+
+impl Spot {
+    fn algorithm(self) -> AlgorithmKind {
+        if self.cfr {
+            AlgorithmKind::CfrPlus { seed: 1 }
+        } else {
+            AlgorithmKind::FictitiousPlay
+        }
     }
+
+    fn iterations(self) -> usize {
+        if self.tree == TreeKind::Raise {
+            RAISE_ITERATIONS
+        } else {
+            ITERATIONS
+        }
+    }
+}
+
+fn spots(profile: Profile) -> Vec<Spot> {
+    let s = |players, icm, tree, cfr| Spot {
+        players,
+        icm,
+        tree,
+        cfr,
+    };
+    let mut v = vec![
+        s(6, false, TreeKind::PushFold, false),
+        s(6, true, TreeKind::PushFold, false),
+        s(6, false, TreeKind::Raise, true),
+    ];
+    if profile == Profile::Thorough {
+        v.extend([
+            s(3, false, TreeKind::PushFold, false),
+            s(9, true, TreeKind::PushFold, false),
+            s(6, false, TreeKind::PushFold, true),
+        ]);
+    }
+    debug_assert!(v.iter().all(|x| nash_gpu::exact(x.tree, x.algorithm())));
     v
 }
 
-/// The spot's solver: `players` at 12bb (blinds 5,000 / 10,000), a BB ante of 1bb posted first, from the stack; ICM
-/// 50/30/20 or chip EV.
-pub(crate) fn spot(players: usize, icm: bool) -> Result<Solver, String> {
+/// The spot's solver: `players` at 12bb push/fold or 25bb on a 2.2bb / all-in tree (blinds 5,000 / 10,000), a BB ante
+/// of 1bb posted first, from the stack; ICM 50/30/20 or chip EV; the bunching effect as the default has it.
+pub(crate) fn spot(sp: Spot) -> Result<Solver, String> {
+    let Spot {
+        players, icm, tree, ..
+    } = sp;
+    let stack = if tree == TreeKind::Raise {
+        250_000
+    } else {
+        120_000
+    };
     let mut setup =
-        HandSetup::new(vec![120_000; players], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+        HandSetup::new(vec![stack; players], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
     setup.ante_type = AnteType::BigBlindAnteFirst;
     let model = if icm {
         EquityModel::Icm {
@@ -50,17 +113,33 @@ pub(crate) fn spot(players: usize, icm: bool) -> Result<Solver, String> {
     } else {
         EquityModel::ChipEv { rake: None }
     };
-    Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay)
+    let rules = match tree {
+        TreeKind::PushFold => TreeRules::PushFold,
+        TreeKind::Raise => TreeRules::Simple(SimpleRules {
+            sizes: vec![Some(Sizings::parse("2.2bb")?), None, None, None],
+            ..SimpleRules::default()
+        }),
+    };
+    let mut s = Solver::with_rules(
+        setup,
+        model,
+        3,
+        sp.algorithm(),
+        &rules,
+        CheckRules::app(false),
+    )?;
+    s.set_bunching(Bunching::default_for(Compat::Fixed))?;
+    Ok(s)
 }
 
-/// Seconds of one solve of `base` on the CPU or the GPU, and the solved hand.
-fn solve(base: &Solver, gpu: bool) -> Result<(f64, Solver), String> {
+/// Seconds of one solve of `base` (`iterations`) on the CPU or the GPU, and the solved hand.
+fn solve(base: &Solver, gpu: bool, iterations: usize) -> Result<(f64, Solver), String> {
     let mut s = base.clone();
     if gpu {
         s.use_gpu(true)?;
     }
     let t = std::time::Instant::now();
-    s.iterate(ITERATIONS)?;
+    s.iterate(iterations)?;
     Ok((t.elapsed().as_secs_f64(), s))
 }
 
@@ -72,6 +151,7 @@ type Timed = ([Vec<f64>; 2], [Solver; 2]);
 /// leaves the class on the CPU.
 fn timed(
     base: &Solver,
+    iterations: usize,
     reps: usize,
     mut check: impl FnMut() -> Result<(), String>,
 ) -> Result<Result<Timed, String>, String> {
@@ -81,7 +161,7 @@ fn timed(
         for k in 0..2 {
             let i = (k + rep) % 2;
             check()?;
-            match solve(base, i == 1) {
+            match solve(base, i == 1, iterations) {
                 Ok((t, solved)) => {
                     times[i].push(t);
                     answers[i].get_or_insert(solved);
@@ -114,11 +194,14 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
     let mut table = Map::new();
     let mut costs = Map::new();
     let mut detail = Map::new();
-    // The paths without a kernel: the CPU, not measured.
-    for path in ["preflop.mc", "preflop.fgs"] {
-        table.insert(format!("{path}/*"), json!("cpu"));
-        detail.insert(format!("{path}/*"), json!({"choice": "cpu", "note": format!("not measured: {}", theta_runtime::device::PREFLOP_NO_KERNEL)}));
-    }
+    // The Monte Carlo classes: measured, CPU or GPU (the nash classes below return early when they cannot be measured).
+    super::preflop_mc::mc_classes(s, &mut table, &mut costs, &mut detail)?;
+    // The path without a kernel: the CPU, not measured.
+    table.insert("preflop.fgs/*".into(), json!("cpu"));
+    detail.insert(
+        "preflop.fgs/*".into(),
+        json!({"choice": "cpu", "note": format!("not measured: {}", theta_runtime::device::PREFLOP_NO_KERNEL)}),
+    );
     // preflop.nash: the CPU for every class not measured below.
     table.insert("preflop.nash/*".into(), json!("cpu"));
     let skip = if s.profile == Profile::Quick {
@@ -139,7 +222,12 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
         "preflop.nash/*".into(),
         json!({"choice": "cpu", "note": "classes not measured: the CPU"}),
     );
-    for (players, icm) in spots(s.profile) {
+    detail.insert(
+        "preflop.nash/*+alg=fp+tree=raise".into(),
+        json!({"choice": "cpu", "note": format!("not measured: {}", nash_gpu::NOT_EXACT)}),
+    );
+    for sp in spots(s.profile) {
+        let (players, icm, iterations) = (sp.players, sp.icm, sp.iterations());
         s.check()?;
         if s.over_budget() {
             note(
@@ -148,10 +236,20 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
             );
             break;
         }
-        let base = spot(players, icm)?;
-        let class = nash_gpu::class(players, base.memory_bytes(), icm).key();
+        let base = spot(sp)?;
+        let class = base.gpu_class().key();
+        // What the kernel does not take is the CPU's under every device, so it is no failure and nothing to time.
+        if let Some(why) = base.gpu_refusal() {
+            note(s, &format!("{class}: not measured, the CPU: {why}"));
+            detail.insert(
+                class.clone(),
+                json!({"choice": "cpu", "note": format!("not measured: {why}")}),
+            );
+            table.insert(class, json!("cpu"));
+            continue;
+        }
         // Warm-up: the GPU's shader and table on this thread, the CPU's three-way table.
-        let warm = solve(&base, false).and_then(|_| solve(&base, true));
+        let warm = solve(&base, false, iterations).and_then(|_| solve(&base, true, iterations));
         if let Err(e) = warm {
             detail.insert(
                 class.clone(),
@@ -161,7 +259,7 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
             continue;
         }
         let reps = s.repeats().max(3);
-        let (times, answers) = match timed(&base, reps, || s.check())? {
+        let (times, answers) = match timed(&base, iterations, reps, || s.check())? {
             Ok(m) => m,
             Err(e) => {
                 // A GPU failure mid-measurement: this class stays on the CPU, the calibration goes on.
@@ -189,24 +287,30 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
         let need = super::device::DEVICE_MARGIN.max(2.0 * noise(&times[0]).max(noise(&times[1])));
         let win = 1.0 - g / c;
         let agrees = gap <= nash_gpu::SOLVE_EV_TOLERANCE;
-        // Measured and recorded, but the CPU stays the choice: the GPU is opt-in (`device: "gpu"`) while fictitious
-        // play's best response can take the other side of a near tie once the last bits differ (raise trees: EVs about
-        // 1e-4 apart after 100 iterations, results/preflop_gpu_2026-12-22), and a class covers every tree.
+        // The measured pick (exact classes only, see `spots`); the device table takes it (AUTO_MAY_CHOOSE_GPU).
         let faster = agrees && win >= need;
-        let choice = json!("cpu");
+        let pick = if faster { "gpu" } else { "cpu" };
+        let choice = json!(if AUTO_MAY_CHOOSE_GPU { pick } else { "cpu" });
+        let flushes = answers[1].gpu().map_or(
+            json!(null),
+            |g| json!({"gpu": g.batches, "cpu_sparse": g.cpu_flushes, "min_work": g.min_work, "work_per_task": g.work_per_task}),
+        );
         let ms = |t: &[f64]| {
             t.iter()
                 .map(|x| (x * 1e4).round() / 10.0)
                 .collect::<Vec<_>>()
         };
         table.insert(class.clone(), choice.clone());
-        costs.insert(class.clone(), json!({"cpu": (c / ITERATIONS as f64 * 1e6).round() / 1e6, "gpu": (g / ITERATIONS as f64 * 1e6).round() / 1e6}));
+        costs.insert(class.clone(), json!({"cpu": (c / iterations as f64 * 1e6).round() / 1e6, "gpu": (g / iterations as f64 * 1e6).round() / 1e6}));
         detail.insert(class, json!({
-            "choice": choice, "iterations": ITERATIONS, "players": players, "payoff": if icm { "icm 50/30/20" } else { "chip EV" },
-            "stacks_bb": 12, "ante": "BB ante 1bb, posted first, from the stack",
+            "choice": choice, "would_choose": pick, "iterations": iterations, "players": players,
+            "payoff": if icm { "icm 50/30/20" } else { "chip EV" }, "tree": sp.tree.name(), "algorithm": nash_gpu::algorithm_name(sp.algorithm()),
+            "stacks_bb": if sp.tree == TreeKind::Raise { 25 } else { 12 }, "ante": "BB ante 1bb, posted first, from the stack",
+            "bunching": base.bunching().name(), "flushes": flushes,
             "cpu_runs_ms": ms(&times[0]), "gpu_runs_ms": ms(&times[1]), "win_vs_cpu": (win * 1e4).round() / 1e4,
             "margin_needed": (need * 1e4).round() / 1e4, "agrees": agrees, "gpu_faster": faster,
-            "note": "the GPU is opt-in (device gpu): fictitious play near ties, results/preflop_gpu_2026-12-22", "max_ev_gap": gap,
+            "note": if AUTO_MAY_CHOOSE_GPU { "measured pick" } else { "measured pick recorded; the device table keeps the CPU until the owner's call (results/preflop_gpu_2026-12-23)" },
+            "max_ev_gap": gap,
         }));
     }
     merge(s, "device", table, costs, detail);
@@ -220,13 +324,28 @@ mod tests {
     /// The spots have three-way showdowns (the GPU has work) and carry the BB ante.
     #[test]
     fn spots_are_what_the_notes_say() {
-        for (players, icm) in spots(Profile::Thorough) {
-            let s = spot(players, icm).unwrap();
-            assert_eq!(s.setup.players(), players);
+        for sp in spots(Profile::Thorough) {
+            let s = spot(sp).unwrap();
+            assert_eq!(s.setup.players(), sp.players);
             assert_eq!(s.setup.ante_type, AnteType::BigBlindAnteFirst);
+            assert_eq!(s.bunching(), Bunching::default_for(Compat::Fixed));
+            assert!(s.gpu_exact(), "{sp:?}: only exact classes are measured");
+            // With the default bunching the raise tree has ends the kernel refuses: tune writes the CPU and the reason.
             assert_eq!(
-                nash_gpu::class(players, s.memory_bytes(), icm).path,
-                "preflop.nash"
+                s.gpu_refusal().is_some(),
+                sp.tree == TreeKind::Raise,
+                "{sp:?}"
+            );
+            let class = s.gpu_class();
+            assert_eq!(class.path, "preflop.nash");
+            assert!(
+                class.key().ends_with(&format!(
+                    "+alg={}+tree={}",
+                    nash_gpu::algorithm_name(sp.algorithm()),
+                    sp.tree.name()
+                )),
+                "{}",
+                class.key()
             );
         }
     }
@@ -239,10 +358,11 @@ mod tests {
         if nash_gpu::ready().is_err() {
             return;
         }
-        let base = spot(3, false).unwrap();
+        // 6-max push/fold by CFR+: dense flushes, all past the density threshold.
+        let base = spot(spots(Profile::Thorough)[5]).unwrap();
         // The third GPU batch fails: inside the first GPU solve of the timed loop.
         inject(Some((2, Fault::Error)));
-        let r = timed(&base, 3, || Ok(()));
+        let r = timed(&base, ITERATIONS, 3, || Ok(()));
         inject(None);
         let Err(gpu_failed) = r.expect("the calibration goes on") else {
             panic!("the GPU did not fail");
@@ -252,7 +372,7 @@ mod tests {
             "{gpu_failed}"
         );
         // Without a fault: both paths timed.
-        let (times, _) = timed(&base, 1, || Ok(())).unwrap().unwrap();
+        let (times, _) = timed(&base, ITERATIONS, 1, || Ok(())).unwrap().unwrap();
         assert_eq!((times[0].len(), times[1].len()), (1, 1));
     }
 }

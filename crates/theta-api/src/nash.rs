@@ -272,9 +272,8 @@ pub(crate) fn check_straddle(setup: &HandSetup) -> Result<(), String> {
 pub(crate) fn choose_device(solver: &mut Solver, device: Option<&str>) -> Result<(), String> {
     use theta_preflop::nash_gpu;
     let requested = theta_runtime::device::requested(device);
-    let tournament = !matches!(solver.valuation.model, EquityModel::ChipEv { .. });
-    let class = nash_gpu::class(solver.setup.players(), solver.memory_bytes(), tournament);
-    let d = nash_gpu::decide_bunched(&requested, &class, solver.setup.compat, solver.bunching())?;
+    let class = solver.gpu_class();
+    let d = nash_gpu::decide(&requested, &class, solver.setup.compat, solver.gpu_exact(), solver.gpu_refusal())?;
     if d.choice.uses_gpu() {
         solver.use_gpu(d.strict)?;
     }
@@ -318,11 +317,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante)).with_compat(theta_preflop::compat::mode());
     setup.skip_sb = a.skip_sb;
     setup.moving_button = a.moving_button;
-    setup.ante_type = match a.ante_type {
-        AnteKind::Regular => AnteType::Regular,
-        AnteKind::BbAnteFirst => AnteType::BigBlindAnteFirst,
-        AnteKind::BbBlindFirst => AnteType::BigBlindBlindFirst,
-    };
+    setup.ante_type = a.ante_type.into();
     setup.straddle = match a.straddle {
         StraddleKind::Off => Straddle::Off,
         StraddleKind::Single => Straddle::Single,
@@ -332,9 +327,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     check_straddle(&setup)?;
     setup.splash = units(a.splash);
     setup.caps = caps::of_arguments(&a.tree, &a.postflop)?;
-    let auto_depth = fgsdepth::of_arguments(&a.equity, a.stacks.len())?;
-    let mut model = a.equity.into_model()?;
-    fgsdepth::apply(&mut model, auto_depth);
+    let model = a.equity.into_model(a.stacks.len())?;
     let algorithm = match a.algorithm {
         AlgorithmArg::FictitiousPlay => AlgorithmKind::FictitiousPlay,
         AlgorithmArg::CfrPlus => AlgorithmKind::CfrPlus { seed: a.seed },
@@ -372,9 +365,6 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         return Err("betting after the flop needs the monte_carlo engine".into());
     }
     if a.engine == EngineArg::MonteCarlo {
-        if a.device.as_deref().is_some_and(|d| d != "auto" && d != "cpu") {
-            return Err("device: the monte_carlo engine runs on the CPU (the GPU runs the enumerated engine's three-way updates)".into());
-        }
         if a.bunching == Some(BunchingArg::None) {
             return Err("bunching: the monte_carlo engine deals every seat a hand, so the bunching effect is always in; \"none\" is for the enumerated engine".into());
         }
@@ -391,6 +381,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
             return Err("plots need the enumerated engine; HRC has them for enumerated hands only".into());
         }
         let options = McOptions {
+            device: a.device.clone(),
             iterations: a.iterations.unwrap_or(1_000_000) as u64,
             threads: a.threads,
             memory_mb: a.memory_mb,

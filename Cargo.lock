@@ -4359,6 +4359,7 @@ dependencies = [
  "theta-script",
  "theta-study",
  "zip",
+ "zstd",
 ]
 
 [[package]]
@@ -4499,6 +4500,7 @@ version = "0.1.0"
 dependencies = [
  "brotli-decompressor",
  "crc32fast",
+ "cubecl",
  "libm",
  "memmap2",
  "objc2",
@@ -4518,10 +4520,12 @@ dependencies = [
 name = "theta-runtime"
 version = "0.1.0"
 dependencies = [
+ "cubecl",
  "libc",
  "libm",
  "objc2",
  "objc2-metal",
+ "rayon",
  "serde_json",
 ]
 
@@ -4565,6 +4569,7 @@ dependencies = [
  "serde",
  "serde_json",
  "theta-history",
+ "theta-hrc",
  "theta-library",
  "theta-pio",
  "theta-postflop",
