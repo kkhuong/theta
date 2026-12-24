@@ -539,7 +539,7 @@ postflop calculation the port made with it.
   class at the boundary in part (as the range editor's percent field fills it); above 100% it
   is still nothing. Either way `range_warnings` says what was read as nothing.
 - **`AK-A8` in a range** (`range.rs`, 2026-12-24). HRC reads `AKs-A8s` and `AKo-A8o` but drops `AK-A8` without a word. Now it is both,
-  as Pio reads it (theta's postflop ranges did already; a nodelock written so left those hands out).
+  as Pio reads it (theta's 2-way postflop ranges did already; a nodelock written so left those hands out). `AK@25` is a quarter of both.
 - **Libraries** (`organize.rs`, `gui/library.rs`, `organize_fixed.rs`). HRC: "Import Ranges"
   means to call a nameless folder "Imported" but compares the name with `==` (never true), and
   its message speaks of "Custom/Imported" whatever the folder is called; "Import Structures"

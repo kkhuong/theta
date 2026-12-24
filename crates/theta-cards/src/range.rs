@@ -55,8 +55,8 @@ pub(crate) fn clean(input: &str) -> Option<String> {
     Some(out)
 }
 
-/// `AK-A8` as Pio reads it, suited and offsuit: `AKs-A8s,AKo-A8o`, a weight behind it on both. HRC knows only the two
-/// written out and drops it without a word, and so does HRC mode.
+/// `AK-A8` as Pio reads it, suited and offsuit: `AKs-A8s,AKo-A8o`, a weight behind it on both; `AK@25` likewise. HRC knows only the two
+/// written out and drops the short form without a word, and so does HRC mode.
 pub(crate) fn both_suitings(text: String, compat: Compat) -> String {
     if compat.is_hrc() {
         return text;
@@ -74,7 +74,19 @@ pub(crate) fn both_suitings(text: String, compat: Compat) -> String {
             && c[i] == c[i + 3]
             && c[i + 1] != c[i]
             && c[i + 4] != c[i]
-            && (ends(i + 5) || ":@".contains(c[i + 5]));
+            && (ends(i + 5) || c[i + 5] == ':');
+        // `AK@25`, as AK alone is both.
+        let share = starts && i + 3 <= c.len() && is_rank(c[i]) && is_rank(c[i + 1]) && c[i] != c[i + 1] && c[i + 2] == '@';
+        if share {
+            let end = (i + 3..).find(|&k| ends(k)).unwrap_or(c.len());
+            let (hand, weight): (String, String) = (c[i..i + 2].iter().collect(), c[i + 2..end].iter().collect());
+            // A share that is no number stays as it was typed, for the message.
+            if weight[1..].parse::<f32>().is_ok() {
+                out.push_str(&format!("{hand}s{weight},{hand}o{weight}"));
+                i = end;
+                continue;
+            }
+        }
         if !dash {
             out.push(c[i]);
             i += 1;

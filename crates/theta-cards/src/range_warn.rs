@@ -311,6 +311,8 @@ mod tests {
             ("top 20%", "top"),
             ("AA,20%", "20%"),
             ("150%", "150%"),
+            ("QQ,AK-A8@50", "AK-A8@50"),
+            ("QQ,AK@x", "AK@x"),
         ] {
             assert_eq!(part(s).as_deref(), Some(want), "{s}");
             assert_eq!(unread(s, Compat::Hrc), None, "{s}");
@@ -320,9 +322,12 @@ mod tests {
             ("QQ, AK-A8", "QQ, AKs-A8s, AKo-A8o"),
             ("AK-A8:0.5,AK", "AKs-A8s:0.5,AKo-A8o:0.5,AK"),
             ("[25]KQ-K9, 55[/25]", "[25]KQs-K9s, KQo-K9o, 55[/25]"),
-            ("K9-KQ@50", "K9s-KQs@50,K9o-KQo@50"),
+            ("K9-KQ:0.5", "K9s-KQs:0.5,K9o-KQo:0.5"),
+            ("AK@25, 77", "AKs@25, AKo@25, 77"),
         ] {
             assert_eq!(read(short, Compat::Fixed), read(long, Compat::Fixed), "{short}");
+            assert_ne!(read(short, Compat::Fixed), read(short, Compat::Hrc), "{short}");
+            assert_eq!(part(short), None, "{short}");
         }
         assert_eq!(read("QQ, AK-A8", Compat::Hrc), read("QQ", Compat::Hrc));
         // What the program writes itself.
