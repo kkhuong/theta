@@ -75,9 +75,9 @@ integration test) and theta-study; theta-cli `golden_cli`; theta-api (386 tests,
 path-scan, secret-scan; clippy (nothing on the added lines). rustfmt: the new example is clean; the two `bunching.rs` files were not formatted as a whole on main
 and stay so.
 
-**Trial merges.** With the ten branches ready for the train: `theta-reference-solver` conflicts with main itself (`.gitignore`,
-`gpu_cubecl.rs`; taken from main here), and its `postflop_multiway` golden with this one: keep this branch's. The API goldens and bunching
-tests pass on that merge. With `theta-bunching-default` (the same fix): only that golden conflicts, take that branch's; golden and bunching
+**Trial merges.** Onto main 5b176dfe8 in the train's order (the ten ready branches, this one, `theta-warnings-zero-1` abcf30388): no
+conflicts. `postflop_multiway` recorded again on the merged tree is this branch's file, byte for byte; the API goldens and the bunching
+tests pass there. With `theta-bunching-default` (the same fix) only that golden conflicts: with that branch's, it and the bunching
 tests pass.
 
 **Not run:** Metal and CUDA. The kernels are unchanged; the exact method's matrices change in their last bits at most.
