@@ -13,7 +13,8 @@ import { run } from './api.js';
 import { h, clear, toast, kv } from './ui.js';
 import { partWords, classWhy, classHeading } from './whymodel.js';
 import { createSimScreen, seg, cardChip, handPanel, ev2, pc1 } from './simscreen.js';
-import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf } from './simsmodel.js';
+import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf, CLASS_NAMES } from './simsmodel.js';
+import { foldModel, potOdds, eqrNeeded, eqrOfCall, bestOfTwo } from './foldmodel.js';
 
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
@@ -237,11 +238,14 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
   // ---------- Insights ----------
 
   let whyBase = null;
+  let insTab = 'bets';
   function insightsPanel(c) {
     const n = c.node;
+    const canFold = n.toCall > 0 && n.actions.some((a) => a.kind === 'fold') && n.actions.some((a) => a.kind === 'call');
+    if (insTab === 'fold' && canFold) return foldPanel(c, canFold);
     const targets = n.actions.filter((a) => a.kind === 'bet' || a.kind === 'raise' || a.kind === 'allin');
     const bases = n.actions.filter((a) => a.kind === 'check' || a.kind === 'call' || a.kind === 'fold');
-    const head = h('div', { class: 'sm-ph' }, h('h3', null, 'Insights'));
+    const head = h('div', { class: 'sm-ph' }, h('h3', null, 'Insights'), canFold ? insSeg(c) : null);
     if (!targets.length || !bases.length) return h('div', null, head, h('p', { class: 'sm-note' }, 'No bet or raise to explain here.'));
     const base = bases.find((b) => b.token === whyBase) || bases.find((b) => b.kind !== 'fold') || bases[0];
     head.append(h('label', { class: 'sm-vs' }, 'vs', (() => {
@@ -278,6 +282,84 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
             }))))));
     });
     return h('div', null, head, body);
+  }
+
+  function insSeg(c) {
+    return seg([['bets', 'Bets'], ['fold', 'Fold', 'What the call gains and loses against the fold']], insTab, (v) => { insTab = v; c.screen.refresh(); }, { label: 'Insights view' });
+  }
+
+  // ---------- Fold ----------
+
+  /** The fold side of a call: Call - Fold split into ahead, catches up, chops, loses, loses later (foldmodel.js). */
+  function foldPanel(c) {
+    const n = c.node;
+    const call = n.actions.find((a) => a.kind === 'call');
+    const fold = n.actions.find((a) => a.kind === 'fold');
+    const head = h('div', { class: 'sm-ph' }, h('h3', null, 'Insights'), insSeg(c));
+    const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Splitting the call…'));
+    const key = `${n.path}|fold|${call.token}`;
+    if (!whyCache.has(key)) whyCache.set(key, run('postflop_why', { handle, line: n.path, base: fold.token, target: call.token }).catch((e) => { whyCache.delete(key); throw e; }));
+    const cls = c.sel;
+    whyCache.get(key).then((r) => {
+      if (c.screen.sel !== cls || c.screen.node?.path !== n.path || insTab !== 'fold') return;
+      clear(body, foldBody(c, n, call, fold, r, cls));
+    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    return h('div', null, head, body);
+  }
+  function foldBody(c, n, call, fold, r, cls) {
+    const m = foldModel(r, classOf);
+    const v = m.classes.get(cls);
+    const rawIdx = (a) => (n.raw?.actions || []).findIndex((x) => x.token === a.token);
+    const cell = n.cells?.[cls];
+    // Pot odds and EQR are chip EV: under ICM the break-even call also pays the risk premium, so they are left blank.
+    const chips = model !== 'icm';
+    const odds = chips ? potOdds(n.pot, n.toCall) : null;
+    const need = eqrNeeded(odds, cell?.equity);
+    const got = chips && v ? eqrOfCall(v.gain, n.pot, n.toCall, cell?.equity) : null;
+    const evOf = (a) => cell?.actionEv?.[rawIdx(a)];
+    const num = (x) => (x == null ? '–' : signed(x).replace('bb', ''));
+    const tone = (x) => (x == null ? '' : x > 0.005 ? 'sm-good' : x < -0.005 ? 'sm-bad' : '');
+    const tile = (k, val, tip, cl = '') => h('div', { class: 'sm-fold-tile', title: tip || null }, h('b', { class: cl }, val), h('span', null, k));
+    const tiles = h('div', { class: 'sm-fold-tiles' },
+      tile('Call − Fold', v ? signed(v.gain) : '–', `${cls}, EV(call) − EV(fold)`, tone(v?.gain)),
+      tile('Pot odds', pc1(odds), 'What the call costs over the pot after the bet'),
+      tile('EQR needed', need != null ? pc1(need) : '–', 'The call\'s EQR where Call − Fold is 0: pot odds over EQ'),
+      tile('Best action', v ? bestOfTwo(v.gain) : '–', ''),
+      tile('Parts check', m.gap.toFixed(3), 'Largest difference between a combo\'s parts and its Call − Fold, in bb'));
+    const facts = v ? h('div', { class: 'sm-fold-facts' },
+      kvRow('Fold, call', `${pct(v.fold)}, ${pct(v.call)}`, `${cls} folds ${pct(v.fold)} of the time and calls ${pct(v.call)} of the time`),
+      kvRow('EQ', pc1(cell?.equity)), kvRow('EQR (call)', pc1(got), 'What the call brings back over EQ times the pot with the call in it'),
+      kvRow('EV Fold', evOf(fold) != null ? signed(evOf(fold)) : '–'), kvRow('EV Call', evOf(call) != null ? signed(evOf(call)) : '–')) : h('p', { class: 'sm-note' }, `${cls} is not in the range here`);
+    // The selected class's parts, a bar each (bars share one scale).
+    const maxPart = Math.max(1e-9, ...(v ? m.parts.map((p) => Math.abs(v.parts[p.key])) : [0]), ...(v ? [Math.abs(v.gain)] : [0]));
+    const partsTbl = v ? h('table', { class: 'sm-tbl sm-fold-parts' }, h('tbody', null,
+      m.parts.map((p) => h('tr', null, h('td', { title: p.tip }, p.label), h('td', { class: 'sm-fold-bar' }, barOf(v.parts[p.key], maxPart)), h('td', { class: tone(v.parts[p.key]) }, num(v.parts[p.key])))),
+      h('tr', { class: 'sm-why-gain' }, h('td', null, 'Call − Fold'), h('td', { class: 'sm-fold-bar' }, barOf(v.gain, maxPart)), h('td', { class: tone(v.gain) }, num(v.gain))))) : null;
+    // By kind of hand: one decimal and only the call share, so the columns fit the panel (the rest is in the tooltips).
+    const one = (x) => signed(x, 1).replace('bb', '');
+    const part = (label, x) => h('td', { class: tone(x), title: `${label} ${signed(x)}` }, one(x));
+    const kindTbl = h('table', { class: 'sm-tbl sm-fold-kinds' },
+      h('thead', null, h('tr', null, h('th', null, 'Hand class'), h('th', { title: 'How often the class calls' }, 'Call'), m.parts.map((p) => h('th', { title: p.tip }, p.label)), h('th', null, 'Call − Fold'))),
+      h('tbody', null, m.kinds.map((k) => h('tr', null,
+        h('td', { title: `${Math.round(k.combos * 10) / 10} combos` }, k.kind, ' ', h('small', null, (Math.round(k.combos * 10) / 10).toString())), h('td', { title: `Folds ${pct(k.fold)} of the time, calls ${pct(k.call)} of the time` }, pct(k.call, 0)),
+        m.parts.map((p) => part(p.label, k.parts[p.key])), part('Call − Fold', k.gain)))));
+    // The grid, coloured by Call - Fold.
+    const grid = h('div', { class: 'sm-fold-grid', role: 'group', 'aria-label': 'Call minus fold by hand class' }, CLASS_NAMES.map((name) => {
+      const x = m.classes.get(name);
+      const b = h('button', { type: 'button', class: `sm-fold-cell${name === cls ? ' sm-sel' : ''}`, disabled: x ? null : true,
+        style: x ? { background: diverge(x.gain / Math.max(m.maxAbs, 1e-9)) } : null, title: x ? `${name}: Call − Fold ${signed(x.gain)}` : `${name} is not in the range`, 'aria-label': name }, name);
+      if (x) b.addEventListener('click', () => c.setSel(name));
+      return b;
+    }));
+    const key = h('div', { class: 'sm-runkey' }, h('span', null, `${signed(-m.maxAbs)}`), h('span', { class: 'sm-runkey-bar', 'aria-hidden': 'true' }), h('span', null, signed(m.maxAbs)));
+    return h('div', null, h('div', { class: 'sm-why-t' }, `${cls}, ${n.actor} facing ${bb(n.toCall)}`),
+      tiles, facts, partsTbl, h('div', { class: 'sm-why-t' }, 'By hand class'), kindTbl, grid, key,
+      m.aside ? h('p', { class: 'sm-note' }, 'Call played half the time in a private copy (it is under 5% of the time here)') : null);
+  }
+  function kvRow(k, v, tip) { return h('div', { class: 'sm-fold-kv', title: tip || null }, h('span', null, k), h('b', null, v)); }
+  function barOf(x, max) {
+    const w = Math.min(100, Math.abs(x) / max * 100);
+    return h('span', { class: 'sm-fold-track' }, h('span', { class: x >= 0 ? 'pos' : 'neg', style: { width: `${w / 2}%`, [x >= 0 ? 'left' : 'right']: '50%' } }));
   }
 
   const screen = createSimScreen(adapter);
