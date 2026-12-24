@@ -17,8 +17,9 @@ use theta_postflop::tree::CompactLevers;
 pub enum After {
     /// Nothing that depends on the storage.
     Any,
-    /// Nodelocks a player model (`Game::lock_player_with` refuses 16-bit): f32, else compact.
-    Nodelocks,
+    /// Nodelocks a player model on this player, 0 OOP or 1 IP (`Game::lock_player_with` refuses 16-bit): f32, else
+    /// compact with room for the locks ([`with_locks`]).
+    Nodelocks(usize),
     /// Nodelocks and a partly trusted read (`Game::set_trust` needs the average strategies too): f32.
     TrustedRead,
 }
@@ -153,6 +154,16 @@ pub fn compact_avg_bytes(f32_bytes: u64, low_memory: u64, compact: u64) -> u64 {
     compact + (sums - 2.0 * river).max(0.0) as u64
 }
 
+/// The compact estimates (`CompactLevers::ALL`'s order) of a tree a player model is nodelocked onto afterwards: `locks`
+/// bytes more (up to 4.5 per entry of that player, where a river row takes 1), and no gain from sharing the river's
+/// subtrees, which the locks build for good (`Game::unshare_rivers`).
+pub fn with_locks(bytes: [u64; 4], locks: u64) -> [u64; 4] {
+    std::array::from_fn(|i| {
+        let unshared = CompactLevers { share: false, ..CompactLevers::ALL[i] };
+        bytes[CompactLevers::ALL.iter().position(|&x| x == unshared).expect("every set is listed")] + locks
+    })
+}
+
 /// THETA_COMPACT_LEVERS (off, trim, share, on; auto or unset: None, `choose_levers` decides).
 pub fn forced_levers() -> Result<Option<CompactLevers>, String> {
     match std::env::var("THETA_COMPACT_LEVERS").ok().filter(|x| !x.is_empty() && x != "auto") {
@@ -170,6 +181,22 @@ mod tests {
     use super::*;
 
     const O: Options = Options { bytes: [8_000_000_000, 4_000_000_000, 1_100_000_000], sixteen_ok: true, compact_ok: true };
+
+    /// With a model's locks: more of every set, and sharing is never what makes the tree fit.
+    #[test]
+    fn locks_undo_the_shared_rivers() {
+        let bytes = CompactLevers::ALL.map(|l| match (l.share, l.trim) {
+            (false, false) => 400_000_000u64,
+            (true, false) => 300_000_000,
+            (false, true) => 350_000_000,
+            (true, true) => 250_000_000,
+        });
+        let locked = with_locks(bytes, 100_000_000);
+        for (l, b) in CompactLevers::ALL.iter().zip(locked) {
+            assert_eq!(b, if l.trim { 450_000_000 } else { 500_000_000 }, "{l:?}");
+        }
+        assert_eq!(choose_levers(None, locked, 460.0).0, CompactLevers { trim: true, share: false });
+    }
 
     #[test]
     fn auto_picks_the_first_that_fits() {

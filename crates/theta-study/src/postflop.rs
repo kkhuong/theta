@@ -1115,8 +1115,8 @@ pub fn report(args: &Value) -> Result<Output, String> {
     };
 
     let model = a.villain_model.as_ref().filter(|v| !v.is_null());
-    if let Some(why) = model.and_then(|vm| model_storage_refusal(vm, &spot)) {
-        return Err(why);
+    if let Some(vm) = model {
+        check_model(vm, &spot)?;
     }
     let solve_spot = |args: &Value| crate::spots::with_storage_for(after_solve(model), || crate::spots::solve(args));
 
@@ -1448,8 +1448,26 @@ fn after_solve(model: Option<&Value>) -> crate::spots::After {
     match model {
         None => crate::spots::After::Any,
         Some(vm) if partly_trusted(vm) => crate::spots::After::TrustedRead,
-        Some(_) => crate::spots::After::Nodelocks,
+        Some(vm) => crate::spots::After::Nodelocks(model_player(vm).unwrap_or(1)),
     }
+}
+
+/// The model's player (0 OOP, 1 IP; IP by default).
+fn model_player(vm: &Value) -> Result<usize, String> {
+    crate::models::postflop::player_index(vm.get("player").and_then(Value::as_str).unwrap_or("ip"))
+}
+
+/// Refuses what a report against the player model `vm` cannot do with `spot`, before anything is solved: these came after
+/// the first flop's solve, as the model was put on it.
+fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
+    if spot["algorithm"].as_str().is_some_and(|x| x != "theta") {
+        return Err("villain_model: play as model needs theta's kernel (algorithm \"theta\", the default)".into());
+    }
+    model_player(vm).map_err(|e| format!("villain_model: {e}"))?;
+    if let Some(who) = vm.get("aggressor").and_then(Value::as_str).filter(|x| *x != "none") {
+        crate::models::postflop::player_index(who).map_err(|_| format!("villain_model: aggressor \"{who}\": oop, ip or none"))?;
+    }
+    model_storage_refusal(vm, spot).map_or(Ok(()), Err)
 }
 
 /// Why the storage `spot` asks for cannot hold a report against the player model `vm` (None: it can): said before anything is
@@ -1459,7 +1477,7 @@ fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
     if storage == "16bit" {
         return Some("villain_model: storage 16bit cannot be nodelocked; leave storage out (f32, or compact where that does not fit) or raise memory_mb".into());
     }
-    let sums = !(storage == "compact" || spot["low_memory"] == true);
+    let sums = !(storage.starts_with("compact") || spot["low_memory"] == true);
     (partly_trusted(vm) && !sums).then(|| "villain_model: trust below 1 needs the average strategies: storage f32 without low_memory".into())
 }
 
@@ -1546,7 +1564,7 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     // released before) with the lock list. The locks are kept on the nodes, which can build a reduced tree in full.
     let mut locks_mb = Value::Null;
     if let Some(vm) = model {
-        let player = crate::models::postflop::player_index(vm.get("player").and_then(Value::as_str).unwrap_or("ip"))?;
+        let player = model_player(vm)?;
         let locks = crate::spots::model_lock_bytes(&e, player)?;
         let gpu_locks = (locks.game + GPU_LOCK_LISTS * locks.gpu_list) as f64;
         cpu_need = full + locks.game as f64;

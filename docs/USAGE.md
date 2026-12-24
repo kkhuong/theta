@@ -2667,9 +2667,11 @@ player, optionally with trust. With `device` `both` the flops are shared between
 (`exact_best_response: true`) that answer is one walk on the CPU, whichever device solved the flop. Not shared: `trust`
 below 1 (no GPU kernel runs a partly trusted read). `auto` never shares these reports: they are not measured.
 Where the flops do not fit the memory limit in f32, a report against a model is solved in `compact`, not 16-bit (which takes no
-nodelocks); `"storage": "16bit"`, and `trust` below 1 without f32, are refused before anything is solved. The model is fitted to the
-solved strategy, and compact keeps the last one instead of the average: the model's frequencies are the same, but it may bet
-other hands and sizes, so EVs differ from the f32 report's (1.4 % of the pot on one flop; give the model a `bet_size_pct` to fix the size).
+nodelocks), with room counted for the model's locks. `"storage": "16bit"`, `trust` below 1 without f32, Pio's algorithms and an unknown
+`player` or `aggressor` are refused before anything is solved. The model is fitted to the solved strategy, and compact keeps the last one
+instead of the average: the model bets as often, but other hands and sizes, so EVs differ from the f32 report's (up to 5 % of the pot on
+most flops tried, 19 % on one where the player almost never bets at equilibrium, so the fit scales up what little is there). The answer does not
+say which storage a flop was solved in (`estimate_only` does). A `bet_size_pct` in the model fixes the size, not the hands.
 
     theta --json call postflop_report '{"spot": {...}, "flops": "quick", "villain_model": {"model": "station", "player": "ip", "aggressor": "ip"}}'
 

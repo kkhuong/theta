@@ -974,7 +974,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let sixteen_bytes = if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed };
     // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
-    let levers_bytes = if isomorphic { est.bytes_isomorphic_compact_levers } else { est.bytes_compact_levers };
+    let mut levers_bytes = if isomorphic { est.bytes_isomorphic_compact_levers } else { est.bytes_compact_levers };
+    if let storage::After::Nodelocks(player) = storage::after() {
+        let count = if isomorphic { &est.count_isomorphic } else { &est.count };
+        levers_bytes = storage::with_locks(levers_bytes, theta_postflop::estimate::model_lock_bytes(count, est.hands, player).game);
+    }
     let (levers, mut compact_bytes, levers_reason) =
         storage::choose_levers(if compact_avg { Some(CompactLevers::OFF) } else { storage::forced_levers()? }, levers_bytes, limit_mb);
     if compact_avg {

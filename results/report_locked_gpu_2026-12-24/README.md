@@ -257,3 +257,62 @@ it was 75.08 and 73.72: 1.4 % of the pot apart, more than the solves' own error 
 would have (by reading, not measured).
 
 Tests: `crates/theta-api/tests/report_model_storage.rs`, CPU only. Owed: an independent review; nothing ran on a GPU.
+
+### Independent review of the follow-up (2026-12-24, on 050eab10)
+
+By the session that wrote the shared reports, not this follow-up. The fix is right for reports: with it undone, `report_model_storage` fails (automatic
+storage 16-bit; "turn compression off before locking" after the solve). Confirmed and fixed here:
+
+1. **Memory.** A compact report against a model could take twice its limit: 693 MB peak under a limit of 360 (plan 294; 264 without the model). The plan
+   left out the locks (up to 4.5 bytes for each of that player's entries, a river row being 1) and counted on sharing the river's subtrees, which the locks
+   build for good. Now both are counted. On the same spot (pot 1000, 4000 behind, no ante, bets 33 % and 75 %): 916 MB planned, 636 taken with a model that leaves decisions
+   free, 984 with "station", which fixes all of them, so still up to 7 % over. A limit the locks do not fit is refused before solving.
+2. **`compact_avg` with trust below 1** passed the new check and failed after both solves. Refused before.
+3. **Same kind of failure, older**: Pio's algorithms, an unknown `player` or `aggressor` failed after the first flop's solve. Refused before.
+
+**How far compact is from f32.** OOP's EV against the model (IP bets 60 % of the time, no number facing a bet), compact less f32, in % of the pot. Pot 100, no
+ante, one 75 % bet a street and all-in raises, cap 2, accuracy 0.3 %. In brackets the four solves' exploitabilities added up. "Last" is f32 without sums
+(`low_memory`), "tight" f32 at 0.1 %.
+
+| Stack | Model | Flop | f32 EV | tight | last | compact |
+|---|---|---|---|---|---|---|
+| 200 | no size | Kh7d2c (rainbow) | 91.44 | -0.43 | -5.03 | -4.93 (0.92) |
+| 200 | no size | 9s8s4d (two-tone) | 86.43 | +0.27 | -3.23 | -3.27 (1.01) |
+| 200 | no size | Ah9h5h (monotone) | 89.01 | +0.04 | -0.24 | -0.26 (0.79) |
+| 200 | no size | QsQd6h (paired) | 136.89 | +0.27 | +0.88 | +1.31 (0.76) |
+| 200 | no size | Tc7d3s (rainbow) | 58.91 | +0.24 | +0.17 | +0.18 (0.84) |
+| 200 | no size | JhTh8c (two-tone) | 66.21 | +0.02 | -0.49 | -0.51 (0.75) |
+| 200 | 75 % size | Kh7d2c (rainbow) | 85.07 | +0.15 | +0.78 | +0.80 (0.97) |
+| 200 | 75 % size | 9s8s4d (two-tone) | 82.15 | +0.21 | +0.13 | +0.15 (1.04) |
+| 200 | 75 % size | Ah9h5h (monotone) | 86.80 | +0.16 | +1.74 | +1.72 (0.81) |
+| 200 | 75 % size | QsQd6h (paired) | 132.96 | +0.32 | +0.63 | +0.75 (0.94) |
+| 200 | 75 % size | Tc7d3s (rainbow) | 57.84 | +0.15 | +0.85 | +0.86 (0.90) |
+| 200 | 75 % size | JhTh8c (two-tone) | 64.48 | +0.21 | +0.19 | +0.24 (0.84) |
+| 100 | no size | Kh7d2c (rainbow) | 75.97 | +0.26 | -0.42 | +0.22 (0.91) |
+| 100 | no size | 9s8s4d (two-tone) | 68.17 | +0.26 | +0.19 | +0.20 (0.94) |
+| 100 | no size | Ah9h5h (monotone) | 72.26 | +0.15 | +0.95 | +1.02 (0.87) |
+| 100 | no size | QsQd6h (paired) | 106.36 | +0.10 | -0.96 | -0.92 (0.81) |
+| 100 | no size | Tc7d3s (rainbow) | 55.30 | +0.66 | +1.23 | +1.02 (0.88) |
+| 100 | no size | JhTh8c (two-tone) | 58.09 | +0.08 | +0.09 | +0.02 (0.92) |
+| 400 | no size | Kh7d2c (rainbow) | 105.90 | +0.56 | -3.61 | -4.91 (1.13) |
+| 400 | no size | 9s8s4d (two-tone) | 109.28 | -0.08 | -3.02 | -3.41 (1.15) |
+| 400 | no size | Ah9h5h (monotone) | 116.61 | +0.19 | -3.57 | -2.69 (1.27) |
+| 400 | no size | QsQd6h (paired) | 189.81 | -0.06 | +0.42 | +19.28 (0.98) |
+
+- Of 16 cases without a bet size, 6 are inside the solves' own error and 4 just outside it (0.9 to 1.3 %); 5 are 2.7 to 4.9 % and one is 19.3 %. With a bet size of 75 %
+  (6 cases, 200 behind) one is outside it, by 1.7 %. f32 against itself at a tighter target moves at most 0.7 %.
+- "Last" follows compact on every line but the 19.3 % one (below): the cause is the last strategy in place of the average, not the 8-bit rows. `compact_avg`, which keeps an average, gave 90.95 on the first
+  line's spot (f32 91.44, compact 86.51).
+- **The 19.3 %** (QsQd6h, 400 behind): at equilibrium IP bets after a check 3.7 % of the time in f32 and 0.2 % in compact. To reach 60 % the fit scales up what
+  is there, noise included: 54 % bets of 75 % and 6 % all-in in f32, 13 % and 48 % in compact. With a bet size of 75 % the two EVs are 172.39 and 173.85. This weakness is the fit's
+  own and is there in f32 too: where the player almost never bets, a model without a size gets sizes from solver noise.
+- **The answer does not say so.** Neither the row nor `run_device` names the storage a flop was solved in; only `estimate_only` does. In one report some flops can fit in f32 and
+  others not. Nothing here was changed: the owner's call.
+
+Not changed: a report that does fit in f32 is planned without its locks (limit 2,014 MB: peak 2,048 and 2,392). `postflop_play_as_model` and `postflop_lock` on a spot solved in 16
+bits still say "turn compression off before locking", without naming a way out. On a GPU a compact report's solve against a model that leaves decisions free runs on the CPU, with the reason.
+
+Not checked: wide ranges in the table above (25 hands a player there), river-only or ICM spots, Metal, a full suite.
+
+Run after the fixes: `report_model_storage` (4), `models_ops`, `audit_postflop`, `storage_auto`, `reports`, `golden_api` and `device` on the CPU, theta-study (93), theta-postflop's estimate tests,
+`report_model_device` and `report_memory` on lavapipe, pre-ci with clippy, check-docs: all pass.
