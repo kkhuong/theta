@@ -19,15 +19,19 @@
 //! settings (the meta says which, and the shape of every decision is checked).
 //!
 //! A decision's record, in 32-bit words: kind, player, actions, hands, flags (bit 0: the whole
-//! node is locked, bit 1: a strategy lock follows), then by kind
+//! node is locked, bit 1: a strategy lock follows, bits 2 and 3 below), then by kind
 //! * 1 (`F32`): regrets and strategy sums, `actions x hands` floats each: exact, solvable further;
 //! * 2 (packed, a game with `set_compression(true)`): the two scales, then the 16-bit regrets
 //!   and strategy sums two per word: exact for that storage;
 //! * 3 (`Strategy16`): the average strategy as 16-bit fractions of 65535, two per word: for
 //!   viewing; installing it sets the strategy sums to it and the regrets to zero;
 //!
-//! and with flag bit 1 the lock: `actions x hands` floats and a mask of `hands` bits.
+//! and with flag bit 1 the lock: `actions x hands` floats and a mask of `hands` bits; then, since 2026-12-23, what the
+//! predictive variants (PCFR+ and its family) keep between iterations, in an exact save: with bit 2 the predictions,
+//! `actions x hands` floats, with bit 3 the adaptive step's sums, `2 x hands` floats. Without them a loaded solve went
+//! on as if its last iteration had predicted nothing. An older program reads a record without looking past the lock.
 
+use crate::kernel::Aux;
 use crate::solver::Game;
 use crate::tree::{Node, NodeLock};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -194,13 +198,57 @@ fn quantize(strategy: &[f32], actions: usize, hands: usize) -> Vec<u16> {
     q
 }
 
-fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) {
+/// What the predictive variants keep at every decision, in the order of `decisions`; empty without any.
+fn predictions(game: &Game) -> Vec<Option<&Aux>> {
+    fn walk<'a>(node: &'a Node, aux: Option<&'a Aux>, out: &mut Vec<Option<&'a Aux>>) {
+        let kid = |i: usize| aux.and_then(|x| x.kids.get(i));
+        match node {
+            Node::Action(a) => {
+                out.push(aux.filter(|x| !x.pred.is_empty()));
+                a.children.iter().enumerate().for_each(|(i, c)| walk(c, kid(i), out));
+            }
+            // Shared river subtrees: the shape stands for every card's.
+            Node::Chance(c) => match c.shape() {
+                Some(shape) => (0..c.cards.len()).for_each(|i| walk(shape, kid(i), out)),
+                None => c.children().iter().enumerate().for_each(|(i, c)| walk(c, kid(i), out)),
+            },
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(aux) = game.predictions() {
+        walk(&game.root, Some(aux), &mut out);
+    }
+    out
+}
+
+/// `Aux` for the whole tree from what the file holds per decision (in file order).
+fn aux_tree(node: &Node, held: &mut impl Iterator<Item = (Vec<f32>, Vec<f32>)>) -> Aux {
+    match node {
+        Node::Action(a) => {
+            let (pred, acc) = held.next().unwrap_or_default();
+            Aux { pred, acc, kids: a.children.iter().map(|c| aux_tree(c, held)).collect() }
+        }
+        Node::Chance(c) => Aux {
+            kids: match c.shape() {
+                Some(shape) => (0..c.cards.len()).map(|_| aux_tree(shape, held)).collect(),
+                None => c.children().iter().map(|c| aux_tree(c, held)).collect(),
+            },
+            ..Default::default()
+        },
+        _ => Aux::default(),
+    }
+}
+
+fn record(a: &crate::tree::ActionNode, aux: Option<&Aux>, precision: Precision, out: &mut Vec<u8>) {
     let (actions, hands) = (a.actions.len(), hands_of(a));
     let kind = match (&a.packed, precision) {
         (_, Precision::Strategy16) => KIND_STRATEGY16,
         // The compact storage's 8-bit rows are saved as f32 (exact: every code is an f32); installed into a compact
         // game they encode back to the same codes.
         (Some(p), _) if p.is_fp8() => KIND_F32,
+        // 16-bit rows without sums (a last iterate): decoded, its floored regrets as the sums.
+        (Some(p), _) if p.strat.is_empty() => KIND_F32,
         (Some(_), _) => KIND_PACKED,
         (None, _) => KIND_F32,
     };
@@ -208,7 +256,9 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
     put(out, a.player as u32);
     put(out, actions as u32);
     put(out, hands as u32);
-    put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1);
+    let aux = aux.filter(|_| kind != KIND_STRATEGY16);
+    let acc = aux.is_some_and(|x| !x.acc.is_empty());
+    put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1 | u32::from(aux.is_some()) << 2 | u32::from(acc) << 3);
     match kind {
         KIND_F32 if a.packed.is_some() => {
             // 8-bit: the decoded regrets, and as the sums the decoded sums (storage compact_avg, `has_sums8`) or, with
@@ -222,6 +272,9 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
                 pk.load_strat(&mut s);
                 put_f32s(out, &s);
             } else {
+                if !pk.is_fp8() {
+                    r.iter_mut().for_each(|x| *x = x.max(0.0));
+                }
                 put_f32s(out, &r);
             }
         }
@@ -247,7 +300,8 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
         }
         _ => {
             let sums: Vec<f32> = match &a.packed {
-                Some(p) if p.is_fp8() => a.sums().into_owned(),
+                // `sums` gives the floored regrets of 8-bit rows, and of 16-bit ones without sums (a last iterate).
+                Some(p) if p.is_fp8() || p.strat.is_empty() => a.sums().into_owned(),
                 Some(p) => p.strat.iter().map(|&s| f32::from(s)).collect(),
                 // Low memory, not parked, holds no sums: `sums` gives the regrets floored at 0 (the last iterate).
                 None => a.sums().into_owned(),
@@ -266,6 +320,10 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
         for w in words {
             put(out, w);
         }
+    }
+    if let Some(x) = aux {
+        put_f32s(out, &x.pred);
+        put_f32s(out, &x.acc);
     }
 }
 
@@ -297,6 +355,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     let settings: serde_json::Value = serde_json::from_str(settings).map_err(|e| format!("settings: {e}"))?;
     let inst = instances(game);
     let list = decisions(game, &inst);
+    let kept = predictions(game);
     let mut groups = Vec::new();
     let (mut start, mut size) = (0usize, 0usize);
     for (i, (_, a)) in list.iter().enumerate() {
@@ -313,9 +372,9 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     let compress = |&(a, b): &(usize, usize)| -> Result<(Vec<u8>, Vec<(u32, u32)>, u32), String> {
         let mut raw = Vec::new();
         let mut places = Vec::new();
-        for (_, node) in &list[a..b] {
+        for (i, (_, node)) in list[a..b].iter().enumerate() {
             let at = raw.len();
-            record(node, options.precision, &mut raw);
+            record(node, kept.get(a + i).copied().flatten(), options.precision, &mut raw);
             places.push((at as u32, (raw.len() - at) as u32));
         }
         let stored = zstd::bulk::compress(&planes(&raw), options.level).map_err(|e| format!("zstd: {e}"))?;
@@ -416,6 +475,10 @@ pub struct Decision {
     /// The average strategy (`actions x hands`), for every kind.
     pub strategy: Vec<f32>,
     pub lock: Option<NodeLock>,
+    /// The predictive variants' predictions (`actions x hands`) and the adaptive step's sums (`2 x hands`); empty
+    /// where the file has none.
+    pub pred: Vec<f32>,
+    pub acc: Vec<f32>,
 }
 
 impl Decision {
@@ -588,7 +651,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
     let (kind, player, actions, hands, flags) = (word()?, word()? as usize, word()? as usize, word()? as usize, word()?);
     let n = actions * hands;
     let mut floats = |k: usize| -> Result<Vec<f32>, String> { (0..k).map(|_| word().map(f32::from_bits)).collect() };
-    let mut d = Decision { player, actions, hands, locked: flags & 1 != 0, regrets: None, strat_sum: None, packed: None, strategy: Vec::new(), lock: None };
+    let mut d = Decision { player, actions, hands, locked: flags & 1 != 0, regrets: None, strat_sum: None, packed: None, strategy: Vec::new(), lock: None, pred: Vec::new(), acc: Vec::new() };
     let halves = |words: Vec<f32>, k: usize| -> Vec<u16> {
         words.iter().flat_map(|w| {
             let b = w.to_bits();
@@ -622,6 +685,12 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
         let mask = (0..hands).map(|h| words[h / 32].to_bits() >> (h % 32) & 1 == 1).collect();
         d.lock = Some(NodeLock { strategy, mask });
     }
+    if flags & 4 != 0 {
+        d.pred = floats(n)?;
+    }
+    if flags & 8 != 0 {
+        d.acc = floats(2 * hands)?;
+    }
     Ok(d)
 }
 
@@ -634,7 +703,7 @@ fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision) {
     // floored at 0) or else the file's average strategy, whose regret match is itself (8-bit rows: to their 4
     // significant bits; of the other files they take only last-iterate ones, `install` refuses the others).
     let no_sums = match a.packed.as_deref() {
-        Some(pk) => pk.is_fp8() && !pk.has_sums8(),
+        Some(pk) => pk.strat.is_empty(),
         None => a.strat_sum.is_empty() && !a.regrets.is_empty(),
     };
     if no_sums {
@@ -644,7 +713,9 @@ fn install_one(a: &mut crate::tree::ActionNode, mut d: Decision) {
         };
         match a.packed.as_deref_mut() {
             // `store`: a compact save's decoded codes come back as the same codes.
-            Some(pk) => pk.store(answer, answer),
+            Some(pk) if pk.is_fp8() => pk.store(answer, answer),
+            // 16-bit rows held without sums (`store` would give them some, which nothing then updates).
+            Some(pk) => pk.store_regrets(answer, 0),
             None => a.regrets.assign(answer),
         }
         return;
@@ -755,6 +826,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     let mut pending: std::collections::VecDeque<Decision> = Default::default();
     let mut next_batch = 0usize;
     let mut failed: Option<String> = None;
+    let mut kept: Vec<(Vec<f32>, Vec<f32>)> = Vec::new();
     for_each_decision(game, &mut |a| {
         if failed.is_some() {
             return;
@@ -769,12 +841,15 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
             }
             next_batch += 1;
         }
-        let d = pending.pop_front().expect("as many decisions as checked");
+        let mut d = pending.pop_front().expect("as many decisions as checked");
+        kept.push((std::mem::take(&mut d.pred), std::mem::take(&mut d.acc)));
         install_one(a, d);
     });
     if let Some(e) = failed {
         return Err(e);
     }
+    let aux = kept.iter().any(|x| !x.0.is_empty()).then(|| aux_tree(&game.root, &mut kept.into_iter()));
+    game.set_predictions(aux);
     // A file written before 2026-12-21 may hold a nodelock its reduced tree could not.
     game.expand_if_asymmetric();
     Ok(index)
@@ -874,22 +949,24 @@ mod tests {
     }
 
     /// A low-memory game between steps (not parked: no sums, the regrets are the last iterate) saved as
-    /// `Strategy16`: it read the empty sums and panicked (index out of bounds).
+    /// `Strategy16`: it read the empty sums and panicked (index out of bounds). The same for 16-bit rows, which drop their sums since 2026-12-24.
     #[test]
     fn strategy16_of_an_unparked_last_iterate() {
         use crate::kernel::{CfrVariant, KernelOptions};
-        let mut g = game(false);
-        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
-        for _ in 0..10 {
-            g.iterate();
-        }
-        let mut file = std::io::Cursor::new(Vec::new());
-        save(&g, "{}", &mut file, Options { precision: Precision::Strategy16, ..Options::default() }).unwrap();
-        let mut index = Index::read(&mut file).unwrap();
-        for (i, (_, a)) in decisions(&g, &[]).iter().enumerate() {
-            let d = index.decision(&mut file, i).unwrap();
-            let exact = average(&a.sums(), a.actions.len(), hands_of(a));
-            assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));
+        for compressed in [false, true] {
+            let mut g = game(compressed);
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            for _ in 0..10 {
+                g.iterate();
+            }
+            let mut file = std::io::Cursor::new(Vec::new());
+            save(&g, "{}", &mut file, Options { precision: Precision::Strategy16, ..Options::default() }).unwrap();
+            let mut index = Index::read(&mut file).unwrap();
+            for (i, (_, a)) in decisions(&g, &[]).iter().enumerate() {
+                let d = index.decision(&mut file, i).unwrap();
+                let exact = average(&a.sums(), a.actions.len(), hands_of(a));
+                assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));
+            }
         }
     }
 

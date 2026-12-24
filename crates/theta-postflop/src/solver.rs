@@ -182,9 +182,10 @@ impl Game {
         Game::build(cfg, ranges, false, false, None)
     }
 
-    /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage).
+    /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage). Refuses ranges without a deal
+    /// (`check_deal`).
     pub fn with_options(cfg: TreeConfig, ranges: [&Range; 2], opts: BuildOptions) -> Result<Game, String> {
-        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, None)
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, None)?.checked()
     }
 
     /// `with_options` with the dead-card river merge (`tree::Builder::dead_rivers`) on or off whatever
@@ -195,7 +196,7 @@ impl Game {
         opts: BuildOptions,
         dead: bool,
     ) -> Result<Game, String> {
-        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, Some(dead))
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, Some(dead))?.checked()
     }
 
     /// `new` with 16-bit storage from the start (`set_compression(true)` without ever
@@ -404,6 +405,15 @@ impl Game {
             return;
         }
         self.iterate_dcfr(averaging::DEFAULT);
+    }
+
+    /// What the predictive variants keep between iterations (`save`).
+    pub(crate) fn predictions(&self) -> Option<&crate::kernel::Aux> {
+        self.kernel.aux.as_ref()
+    }
+
+    pub(crate) fn set_predictions(&mut self, aux: Option<crate::kernel::Aux>) {
+        self.kernel.aux = aux;
     }
 
     /// Apply a restart of the averages a lock change left pending (`restart_pending`), or another averaging weight
@@ -1070,18 +1080,17 @@ impl Game {
     /// row leaves out blocked hands, `share` when a river deal's subtrees are shared. Both off for other storages
     /// (and `trim` off on a river root, which blocks no hand).
     pub fn compact_levers(&self) -> crate::tree::CompactLevers {
+        // Every river decision until both are found: which hands a row leaves out depends on the river card and on the
+        // player, so one card's first decision says nothing about the others (until 2026-12-23 only the first card was
+        // looked at: a tree whose rivers were built for good read as untrimmed, and its expansion failed).
         fn walk(n: &Node, l: &mut crate::tree::CompactLevers) {
             if l.trim && l.share {
                 return;
             }
             match n {
                 Node::Action(a) => {
-                    if a.packed.as_ref().is_some_and(|p| p.live.is_some()) {
-                        l.trim = true;
-                    }
-                    if a.board.len() < 5 {
-                        a.children.iter().for_each(|c| walk(c, l));
-                    }
+                    l.trim |= a.packed.as_ref().is_some_and(|p| p.live.is_some());
+                    a.children.iter().for_each(|c| walk(c, l));
                 }
                 Node::Chance(c) if c.is_shared() => {
                     l.share = true;
@@ -1093,6 +1102,9 @@ impl Game {
                 Node::Chance(c) => c.built_children().iter().for_each(|c| walk(c, l)),
                 _ => {}
             }
+        }
+        if !self.is_compact() {
+            return crate::tree::CompactLevers::OFF;
         }
         let mut l = crate::tree::CompactLevers::OFF;
         walk(&self.root, &mut l);

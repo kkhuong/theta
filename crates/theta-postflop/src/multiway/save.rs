@@ -17,15 +17,16 @@
 //! every decision is checked on load.
 //!
 //! A decision's record, in 32-bit words: kind, player, actions, hands, flags (bit 1: a lock
-//! follows, bit 2: predictive-CFR+ regrets follow), then by kind
+//! follows, bit 2: predictive-CFR+ regrets follow, bit 3: the adaptive step's sums follow), then by kind
 //! * 1 (`F32`): regrets and strategy sums, `actions x hands` floats each: exact;
 //! * 2 (packed, 16-bit storage): the two scales, then the i16 regrets and u16 strategy sums two
 //!   per word: exact for that storage;
 //! * 3 (`Strategy16`): the average strategy as 16-bit fractions of 65535: for viewing; installing
 //!   it sets the strategy sums to it and the regrets to zero;
 //!
-//! then (bit 2) the predictive regrets as floats, and (bit 1) the lock: `actions x hands` floats
-//! and a mask of `hands` bits.
+//! then (bit 2) the predictive regrets as floats, (bit 1) the lock: `actions x hands` floats
+//! and a mask of `hands` bits, and last (bit 3, since 2026-12-23) APCFR+ / APDCFR+'s adaptive step: `2 x hands` floats. An
+//! older program reads a record without looking past the lock, and goes on with the step started afresh.
 
 use crate::multiway::solver::Game;
 use crate::arena::Row;
@@ -172,7 +173,8 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
     put(out, a.player as u32);
     put(out, actions as u32);
     put(out, hands as u32);
-    put(out, u32::from(a.lock.is_some()) << 1 | u32::from(pred) << 2);
+    let acc = pred && !a.acc.is_empty();
+    put(out, u32::from(a.lock.is_some()) << 1 | u32::from(pred) << 2 | u32::from(acc) << 3);
     // Low-memory mode (`Game::set_last_iterate`) keeps no strategy sums: the answer, the current strategy (the regret
     // match, without the lock), stands in for them so that every record keeps its full size.
     let (regrets, sums) = a.state();
@@ -217,6 +219,9 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
         for w in words {
             put(out, w);
         }
+    }
+    if acc {
+        put_f32s(out, &a.acc);
     }
 }
 
@@ -357,6 +362,8 @@ pub struct Decision {
     /// Strategy16: the average strategy (`actions x hands`).
     pub strategy: Option<Vec<f32>>,
     pub pred: Option<Vec<f32>>,
+    /// APCFR+ / APDCFR+: `ActionNode::acc` (`2 x hands`).
+    pub acc: Option<Vec<f32>>,
     pub lock: Option<Lock>,
 }
 
@@ -483,7 +490,7 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
         out.truncate(n);
         Ok(out)
     };
-    let mut d = Decision { player, actions, hands, regrets: None, strat_sum: None, packed: None, strategy: None, pred: None, lock: None };
+    let mut d = Decision { player, actions, hands, regrets: None, strat_sum: None, packed: None, strategy: None, pred: None, acc: None, lock: None };
     match kind {
         KIND_F32 => {
             d.regrets = Some(floats(&mut word, m)?);
@@ -515,6 +522,9 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
             }
         }
         d.lock = Some(Lock { mask, strategy });
+    }
+    if flags & 8 != 0 {
+        d.acc = Some(floats(&mut word, 2 * hands)?);
     }
     Ok(d)
 }
@@ -603,6 +613,9 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         }
         if let Some(pred) = d.pred {
             a.pred = pred;
+        }
+        if let Some(acc) = d.acc {
+            a.acc = acc;
         }
         a.lock = d.lock.map(Box::new);
         // Rows re-encoded in 16 bits are dithered hand by hand.

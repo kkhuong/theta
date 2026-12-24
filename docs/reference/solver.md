@@ -850,6 +850,9 @@ settings with the same isomorphism, checks every decision's shape and installs t
 saved with t^2 averages, before t^4 became the default there (2026-12-24), starts its averages again under t^4 when it is solved on: the regrets stay. Pio's `.cfr` stays available for Pio.
 The format did not change with the arena layout below (the version stays 1): a decision's record is
 its row, written from and installed into the tree's arenas, so files from before load as they were.
+Since 2026-12-23 an exact save of a predictive variant (`pcfr+` and its family) also holds what the variant keeps between
+iterations (the predictions, and the adaptive step's sums), at the end of each decision's record: solving on after a load gives the
+bits of a solve that was never saved. An older program ignores them; an older file loads and solves on as before.
 
 ## Postflop storage layout and the Pio boundary
 

@@ -161,7 +161,7 @@ preflop and heads-up `.theta` files, header flag 2, meta `"kind": "multiway"`): 
 from (`settings`: board, players and ranges, bets, caps, rake, payoff model, locks; theta-api adds its own keys such as
 `cash` and `bunching`, passed as `save_settings`), then every decision in `tree::walk` order with its path, player,
 actions and hands, its regrets and strategy sums (f32, or the 16-bit storage as it is: both exact), predictive-CFR+
-regrets if any, and its lock; zstd-compressed in 1 MB chunks of byte planes, with an index. `"save_precision":
+regrets if any (and, since 2026-12-23, `apcfr+` / `apdcfr+`'s adaptive step), and its lock; zstd-compressed in 1 MB chunks of byte planes, with an index. `"save_precision":
 "strategy16"` keeps only each decision's average strategy in 16 bits (for viewing; installing it sets the strategy
 sums to it and the regrets to zero).
 

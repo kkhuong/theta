@@ -753,3 +753,18 @@ fn compact_storage_solves_reads_and_saves() {
         call("postflop_close", json!({"handle": h}));
     }
 }
+
+/// Both players can only hold the last two kings, so no hand is ever dealt and every EV is 0 / 0: refused, on the
+/// reduced and on the full tree (theta-pio itself still builds such a tree, as PioSOLVER does).
+#[test]
+fn ranges_without_a_deal_are_refused() {
+    for isomorphic in [true, false] {
+        let mut a = river();
+        a["board"] = json!("Kc Kd 7h 4s 2c");
+        a["oop_range"] = json!("KK");
+        a["ip_range"] = json!("KK");
+        a["isomorphic"] = json!(isomorphic);
+        let e = theta_api::call("postflop_solve", &a).expect_err("an error");
+        assert!(e.to_string().contains("can be dealt"), "{e}");
+    }
+}

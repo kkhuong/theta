@@ -381,6 +381,10 @@ pub fn prepare_full(game: &mut Game, rows8: bool, rows16: bool, keep_reduced: bo
     if game.is_compressed() && has_locks(game) {
         return Err("node locks need f32 storage (16-bit storage refuses them, as on the CPU)".into());
     }
+    // No sums beside such rows since 2026-12-24: the kernels read and write both. (theta-study never asks for it.)
+    if game.is_compressed() && (game.is_last_iterate() || game.kernel_options().last_iterate) {
+        return Err("the last iterate of 16-bit storage runs on the CPU (its rows hold no sums)".into());
+    }
     if (game.is_compressed() && !rows16) || (game.is_compact() && !rows8) {
         return Err("the subtree kernel has f32 storage only (16-bit and compact storage run on the CPU)".into());
     }

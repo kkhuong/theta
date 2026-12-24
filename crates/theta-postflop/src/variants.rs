@@ -151,8 +151,11 @@ impl Game {
             fn free(n: &mut Node) {
                 match n {
                     Node::Action(a) => {
-                        if a.packed.is_none() {
-                            a.strat_sum = crate::arena::Row::new();
+                        match a.packed.as_deref_mut() {
+                            None => a.strat_sum = crate::arena::Row::new(),
+                            // 16-bit rows too: left there, never written again, they read as the answer (uniform).
+                            Some(pk) if !pk.is_fp8() => pk.strat = crate::arena::Row::new(),
+                            Some(_) => {}
                         }
                         a.children.par_iter_mut().for_each(free);
                     }
@@ -180,6 +183,13 @@ impl Game {
                 Node::Action(a) => {
                     if a.packed.is_none() && a.strat_sum.len() != a.regrets.len() {
                         a.strat_sum = arena.row(a.regrets.len());
+                    }
+                    match a.packed.as_deref_mut() {
+                        Some(pk) if !pk.is_fp8() && pk.strat.is_empty() => {
+                            pk.strat = crate::arena::Row::zeros(pk.entries());
+                            pk.strat_scale = 0.0;
+                        }
+                        _ => {}
                     }
                     a.children.iter_mut().for_each(|c| give(c, arena));
                 }
@@ -538,6 +548,33 @@ pub(super) fn walk_k_nodes(
                 }
                 return;
             }
+            // Pruning ignores hands of ours that do not reach the node: such a hand would play a skipped action here, so
+            // its value is not known this iteration. It goes up as a NaN and stops at the decision where the hand turns
+            // away (it plays that action with probability 0): the regret that would learn from it stays as it is, like
+            // a skipped action's. Until 2026-12-23 the hand got the mean value of the walked actions instead, and nine
+            // iterations in ten the decision above learned from that made-up number: solves with pruning stalled
+            // (results/reference_fuzz_2026-12-23: 0.8 % of the pot with dcfr).
+            let mut unknown: Option<Vec<bool>> = None;
+            let mut held: Vec<usize> = vec![];
+            if ctx.prune.is_some() {
+                let mut unk = vec![false; n];
+                for act in 0..n_act {
+                    for h in 0..n {
+                        let i = act * n + h;
+                        if skip[act] {
+                            unk[h] |= strat[i] > 0.0;
+                        } else if cfv[i].is_nan() {
+                            cfv[i] = 0.0;
+                            if strat[i] > 0.0 {
+                                unk[h] = true;
+                            } else {
+                                held.push(i);
+                            }
+                        }
+                    }
+                }
+                unknown = unk.iter().any(|&u| u).then_some(unk);
+            }
             out.copy_from_slice(&cfv[..n]);
             for (o, s) in out.iter_mut().zip(&strat[..n]) {
                 *o *= *s;
@@ -547,47 +584,53 @@ pub(super) fn walk_k_nodes(
                     *o += c * s;
                 }
             }
+            if let Some(unk) = &unknown {
+                for (o, _) in out.iter_mut().zip(unk).filter(|x| *x.1) {
+                    *o = f32::NAN;
+                }
+            }
             if a.locked {
                 return;
             }
-            // Pruning that ignored unreached hands: a hand of ours that does not reach the node
-            // but would play a skipped action has no exact value here. Its value is the mean
-            // over the walked actions (renormalised), and its regrets stay as they are.
-            let mut unknown: Option<Vec<bool>> = None;
-            if skip.iter().any(|&s| s) {
-                let unk: Vec<bool> = (0..n).map(|h| (0..n_act).any(|act| skip[act] && strat[act * n + h] > 0.0)).collect();
-                if unk.iter().any(|&u| u) {
-                    for h in (0..n).filter(|&h| unk[h]) {
-                        let walked: f32 = (0..n_act).filter(|&act| !skip[act]).map(|act| strat[act * n + h]).sum();
-                        out[h] = if walked > 0.0 {
-                            out[h] / walked
-                        } else {
-                            let k = skip.iter().filter(|&&s| !s).count() as f32;
-                            (0..n_act).filter(|&act| !skip[act]).map(|act| cfv[act * n + h]).sum::<f32>() / k
-                        };
-                    }
-                    unknown = Some(unk);
-                }
-            }
-            update_k(a, n, ctx, (unpacked.as_deref_mut(), &reach), &cfv, out, Some(&skip), unknown.as_deref(), aux);
+            update_k(a, n, ctx, (unpacked.as_deref_mut(), &reach), &cfv, out, ctx.prune.is_some().then_some(Pruned { skip: &skip, unknown: unknown.as_deref(), held: &held }), aux);
         }
     }
 }
 
+/// What a pruning iteration does not learn from at a decision: the skipped actions, the hands of unknown value (NaN in the
+/// node's values), and the entries (action x hands + hand, ascending) whose value from below is unknown.
+#[derive(Clone, Copy)]
+pub(super) struct Pruned<'a> {
+    pub skip: &'a [bool],
+    pub unknown: Option<&'a [bool]>,
+    pub held: &'a [usize],
+}
+
 /// `walk_k`'s regret and strategy-sum updates at a traverser's decision that is not locked: `down` its decoded regrets
-/// (packed storage) and reaches, `cfv` its action rows, `out` the node's values; `skip` the pruned actions, `unknown`
-/// the hands without an exact value.
+/// (packed storage) and reaches, `cfv` its action rows, `out` the node's values; `pruned` what a pruning iteration leaves out.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn update_k(a: &mut crate::tree::ActionNode, n: usize, ctx: Ctx<'_>, down: (Option<&mut [f32]>, &[f32]), cfv: &[f32], out: &[f32], skip: Option<&[bool]>, unknown: Option<&[bool]>, aux: Option<&mut Aux>) {
+pub(super) fn update_k(a: &mut crate::tree::ActionNode, n: usize, ctx: Ctx<'_>, down: (Option<&mut [f32]>, &[f32]), cfv: &[f32], out: &[f32], pruned: Option<Pruned<'_>>, aux: Option<&mut Aux>) {
     let (mut unpacked, reach) = down;
     let step = ctx.step;
     let n_act = a.actions.len();
     let (pos, neg, clip, inst) = (step.pos, step.neg, step.clip, step.inst);
-    let mask = crate::tree::learn_mask(&a.extra).or(unknown);
+    let (skip, held) = (pruned.map(|p| p.skip), pruned.map_or(&[][..], |p| p.held));
+    // Hands that learn nothing here: nodelocked or frozen ones, and those of unknown value.
+    let both: Vec<bool>;
+    let mask = match (crate::tree::learn_mask(&a.extra), pruned.and_then(|p| p.unknown)) {
+        (Some(x), Some(y)) => {
+            both = x.iter().zip(y).map(|(&x, &y)| x || y).collect();
+            Some(&both[..])
+        }
+        (x, y) => x.or(y),
+    };
     let regrets: &mut [f32] = match unpacked.as_deref_mut() {
         Some(b) => b,
         None => &mut a.regrets,
     };
+    let kept: Vec<f32> = held.iter().map(|&i| regrets[i]).collect();
+    // A row's entries that a pruning iteration knows nothing about: their predictions stay too.
+    let known = |act: usize, h: usize| !out[h].is_nan() && held.binary_search(&(act * n + h)).is_err();
     let (mut pred, mut acc) = match aux.filter(|_| step.predictive) {
         Some(x) => (Some(&mut x.pred[..]), Some(&mut x.acc[..]).filter(|a| !a.is_empty())),
         None => (None, None),
@@ -630,7 +673,7 @@ pub(super) fn update_k(a: &mut crate::tree::ActionNode, n: usize, ctx: Ctx<'_>, 
         }
         if let (Some(a), Some(old), Some(p)) = (acc.as_deref_mut(), old.as_deref(), pred.as_deref()) {
             let m_old = &p[act * n..(act + 1) * n];
-            for h in 0..n {
+            for h in (0..n).filter(|&h| pruned.is_none() || known(act, h)) {
                 let dr = (crow[h] - out[h]) - m_old[h];
                 let dq = rrow[h] - old[h];
                 a[h] += dr * dr;
@@ -638,13 +681,19 @@ pub(super) fn update_k(a: &mut crate::tree::ActionNode, n: usize, ctx: Ctx<'_>, 
             }
         }
         if let Some(p) = pred.as_deref_mut() {
-            for ((m, &c), &v) in p[act * n..(act + 1) * n].iter_mut().zip(crow).zip(out.iter()) {
-                *m = c - v;
+            for (h, ((m, &c), &v)) in p[act * n..(act + 1) * n].iter_mut().zip(crow).zip(out.iter()).enumerate() {
+                if pruned.is_none() || known(act, h) {
+                    *m = c - v;
+                }
             }
         }
     }
+    for (&i, &r) in held.iter().zip(&kept) {
+        regrets[i] = r;
+    }
     let gamma = step.strat;
-    let update = |s: &mut [f32]| match mask {
+    // A hand of unknown value does not reach the node: it adds nothing to its sums, which are discounted as every hand's are.
+    let update = |s: &mut [f32]| match crate::tree::learn_mask(&a.extra) {
         None => {
             for (x, &r) in s.iter_mut().zip(reach.iter()) {
                 *x = *x * gamma + r;
@@ -789,13 +838,37 @@ fn walk_si(
 ) {
     use crate::kernel::Si;
     let own = matches!(node, Node::Action(a) if a.player == trav);
-    let zero = |r: &[f32]| r.iter().fold(0.0f32, |m, &x| m.max(x)) == 0.0;
-    if !own && zero(reach_o) && tl.as_ref().is_none_or(|t| zero(t.reach)) {
+    let mut tl = tl;
+    if !own && no_reach(reach_o) && tl.as_ref().is_none_or(|t| no_reach(t.reach)) {
+        // As `walk_k`: worth 0, but our decisions below still learn while we reach them.
         out.fill(0.0);
-        if let Some(t) = tl {
+        if let Some(t) = tl.as_mut() {
             t.out.fill(0.0);
         }
-        return;
+        if no_reach(reach_t) {
+            return;
+        }
+        match node {
+            Node::Fold { .. } | Node::Showdown { .. } => return,
+            Node::Chance(_) => {}
+            Node::Action(a) => {
+                let nt = out.len();
+                let zeros = tl.as_ref().map(|t| t.reach);
+                let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
+                let ax = kids(aux, a.children.len());
+                let one = |(child, mut x): (&mut Node, Option<&mut Aux>)| {
+                    let (mut row, mut row2) = (Buf::new(nt), Buf::new(nt));
+                    let t = zeros.map(|reach| Tilde { reach, out: &mut row2 });
+                    walk_si(g, child, x.as_deref_mut(), trav, reach_t, reach_o, ctx, si, pay, &mut row, t);
+                };
+                if par {
+                    a.children.par_iter_mut().zip(ax.into_par_iter()).for_each(one);
+                } else {
+                    a.children.iter_mut().zip(ax).for_each(one);
+                }
+                return;
+            }
+        }
     }
     match node {
         Node::Fold { folder, pot, invested, .. } => {
