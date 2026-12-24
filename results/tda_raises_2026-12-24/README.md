@@ -102,4 +102,4 @@ the six tests named above fail, and both ledger tests agree with the old rules.
 **Not in the TDA rules, as the author says:** in a 3-way pot without `min_bet` a first bet all-in for less than a big blind counts as a full bet.
 
 **After the author's addition:** theta-preflop, theta-hrc, theta-library, theta-history, theta-save and theta-script in full (379 passed), and of theta-api the unit, golden, save, random and bad-input tests (84 passed), 0 failed, no golden moved.
-The addition has been read by nobody else.
+The reviewer read the addition (2336a2a4) and agrees: only actions made elsewhere see it, the trees built in either mode do not. The rule and ledger tests and `tda_files.rs` pass on it; with it taken out its two new cases fail.
