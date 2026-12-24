@@ -100,7 +100,7 @@ The flop Ks 8s 4d (three rounds, first 2 and 20 iterations, `raw/times_flop.txt`
 Memory: 8 bytes more per decision.
 
 **Long runs after the fix** (`raw/long_after.txt`): ICM and chip EV at 2,000 and 5,000 iterations, Ks 8s 4d 7d in f32 and 16-bit and 7s 7h 7d 2c in 16-bit: 0.001 to
-0.004 % of the pot's worth, reported = true, twins equal to the bit. A flop at 2,000 iterations was still running when this was written.
+0.004 % of the pot's worth, reported = true, twins equal to the bit. The flop 9s 7s 5s (12 / 15 / 10, 16-bit) at 2,000: 0.0005 % under ICM, 0.0003 % in chip EV, the same.
 
 ## The same fault elsewhere
 
