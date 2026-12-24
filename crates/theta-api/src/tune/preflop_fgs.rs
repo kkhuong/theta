@@ -241,4 +241,49 @@ mod tests {
         let (seconds, ends, on_gpu) = build(6, 1, false).unwrap();
         assert!(seconds > 0.0 && ends.len() > 100 && on_gpu == 0);
     }
+
+    /// The race itself. Without a device: the CPU for the whole path, with the reason. With one (CI: a software device): each
+    /// spot's class gets a pick that follows its timings, and the device agreed with the CPU.
+    #[test]
+    fn the_race_records_a_pick_per_class() {
+        let mut s = Session {
+            profile: Profile::Default,
+            start: std::time::Instant::now(),
+            machine: crate::tune::Machine::now(),
+            deadline: std::time::Duration::from_secs(3600),
+            measured: 0,
+            cancel: None,
+            knobs: Map::new(),
+            speeds: Map::new(),
+            chosen: Vec::new(),
+            low_confidence: false,
+            holdout: None,
+        };
+        let (mut table, mut costs, mut detail) = (Map::new(), Map::new(), Map::new());
+        fgs_classes(&mut s, &mut table, &mut costs, &mut detail).unwrap();
+        assert_eq!(table["preflop.fgs/*"], "cpu");
+        if gpu::refusal(Compat::Fixed).is_some() || gpu::ready().is_err() {
+            assert_eq!(table.len(), 1);
+            assert!(detail["preflop.fgs/*"]["note"]
+                .as_str()
+                .unwrap()
+                .contains("preflop.fgs: "));
+            return;
+        }
+        for &(players, depth) in spots(Profile::Default) {
+            let key = gpu::class(players, depth).key();
+            let d = &detail[&key];
+            eprintln!("{key}: {d}");
+            assert_eq!(table[&key], d["choice"]);
+            if d["cpu_runs_ms"].is_array() {
+                assert_eq!(d["agrees"], true);
+                let faster =
+                    d["win_vs_cpu"].as_f64().unwrap() >= d["margin_needed"].as_f64().unwrap();
+                assert_eq!(d["choice"], if faster { "gpu" } else { "cpu" });
+            } else {
+                // Every batch too small for the device on a machine with this many threads.
+                assert!(d["note"].as_str().unwrap().contains("big enough"), "{d}");
+            }
+        }
+    }
 }
