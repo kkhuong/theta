@@ -529,7 +529,7 @@ mod tests {
     #[test]
     fn classify_spots() {
         use theta_preflop::betting::Action as A;
-        let act = |player: u8, kind: ActionKind, all_in: bool| A { street: 0, player, kind, amount: 0, all_in };
+        let act = |player: u8, kind: ActionKind, all_in: bool| A { street: 0, player, kind, amount: 0, all_in, grain: Default::default() };
         assert_eq!(classify(&[], 0), "rfi");
         assert_eq!(classify(&[act(0, ActionKind::Fold, false), act(1, ActionKind::Call, false)], 2), "vs_limp");
         assert_eq!(classify(&[act(0, ActionKind::Raise, false)], 1), "vs_open");

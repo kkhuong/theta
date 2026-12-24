@@ -106,7 +106,7 @@ impl Grain {
         let finest = allowed.clone().last().unwrap_or(Grain::ONE);
         let holds = |g: Grain| {
             amounts.iter().all(|&x| {
-                g.rounded(x).is_none() || (finest.rounded(x).is_some() && g.chips(g.units(x)) == finest.chips(finest.units(x)))
+                g.rounded(x).is_none() || (finest.rounded(x).is_some() && g.units(x) != 0 && g.chips(g.units(x)) == finest.chips(finest.units(x)))
             })
         };
         allowed.into_iter().find(|&g| holds(g)).unwrap_or(finest)
@@ -129,6 +129,7 @@ mod tests {
         // No grain holds a third: the finest, and the caller is told.
         assert_eq!(times(&[1.0, 1.0 / 3.0]), 10_000);
         assert_eq!(Grain(2).rounded(1.0 / 3.0), Some(0.333333));
+        assert_eq!(times(&[1.0, 1e-7]), 10_000, "an amount that vanishes is measured against the finest count");
         // A single-precision 0.1 is nearest to the same 0.1 in every grain.
         assert_eq!(times(&[1.0, f64::from(0.1f32)]), 1);
         // The limit holds after scaling: a finer grain is not allowed, and `rounded` says what is lost.

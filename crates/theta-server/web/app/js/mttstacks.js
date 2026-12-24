@@ -9,7 +9,7 @@
 // Stacks are in big blinds in the form (mttText); the server gets chips at CHIPS a big blind.
 
 import { run } from './api.js';
-import { CHIPS, parseList } from './spot.js';
+import { CHIPS, parseList, postChips } from './spot.js';
 import { h, clear, fmt, field, num, segmented, button, toast, dialog, copyText } from './ui.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -78,7 +78,7 @@ async function generateDialog(form) {
   players = Math.round(Number(pl.value));
   avg = Number(av.value);
   if (!(players > form.players) || !(avg > 0)) { toast('Enter more players than this table has and an average stack.', 'error'); return null; }
-  const args = { stacks: active.map((s) => Math.round(s * CHIPS)), big_blind: CHIPS, players, average: avg * CHIPS, randomize: rnd.checked, seed: Math.round(Number(seed.value)) || 1 };
+  const args = { stacks: active.map(postChips), big_blind: CHIPS, players, average: avg * CHIPS, randomize: rnd.checked, seed: Math.round(Number(seed.value)) || 1 };
   if (!auto.checked) args.shape = Number(shape.value);
   const r = await run('mtt_stacks', args);
   return r.other_stacks.map((x) => Math.round((x / CHIPS) * 100) / 100);
@@ -96,7 +96,7 @@ export function mttSection({ form, onChange, redraw }) {
     try { others = parseList(form.mttText || '', 'Stacks at the other tables').filter((x) => x > 0); } catch (e) { clear(summaryEl, h('p', { class: 'err' }, e.message)); return; }
     if (!others.length) { clear(summaryEl, h('p', { class: 'small faint' }, 'No stacks typed yet.')); return; }
     try {
-      const args = { stacks: form.stacks.map((s) => Math.round(s * CHIPS)), big_blind: CHIPS, other_stacks: others.map((x) => Math.round(x * CHIPS)) };
+      const args = { stacks: form.stacks.map(postChips), big_blind: CHIPS, other_stacks: others.map(postChips) };
       if (form.bountyMode === 'pko') { args.bounties = form.bounties.slice(0, form.players).map((b) => Number(b) || 0); if (Number(form.otherBounty) > 0) args.other_bounty = Number(form.otherBounty); }
       const r = await run('mtt_stacks', args);
       if (mine !== seq) return;

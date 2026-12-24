@@ -78,13 +78,13 @@ export async function formFromArgs(kind, a, name = '') {
     if (a.tree?.type === 'general' && !bet.tree) bet.tree = 'general';
     return f;
   }
-  const f = { ...defaultForm(), preset: null, name, players: n, stacks: a.stacks.map((s) => Math.round((s / bb) * 100) / 100), bounties: [], bet };
+  const f = { ...defaultForm(), preset: null, name, players: n, stacks: a.stacks.map((s) => toBb(s, bb)), bounties: [], bet };
   f.sb = toBb(a.small_blind, bb);
   f.ante = toBb(a.ante, bb);
   f.anteMode = !(a.ante > 0) ? 'none' : a.ante_type === 'regular' || !a.ante_type ? 'all' : 'bb';
   f.bbAnteOrder = a.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
   f.straddle = a.straddle || 'off';
-  f.splash = Math.round(((Number(a.splash) || 0) / bb) * 1000) / 1000;
+  f.splash = toBb(a.splash, bb);
   f.skipSb = !!a.skip_sb;
   f.movingButton = !!a.moving_button;
   f.left = n;
@@ -97,7 +97,7 @@ export async function formFromArgs(kind, a, name = '') {
     if (eq.depth_3way != null) f.fgsDepth3 = eq.depth_3way;
     if (eq.next_level) f.nextLevel = { on: true, at: eq.next_level.at_depth, sb: eq.next_level.small_blind / bb, bb: eq.next_level.big_blind / bb, ante: (eq.next_level.ante || 0) / bb };
   } else { f.model = 'icm'; f.payouts = payouts.join(', '); }
-  if (eq.other_stacks?.length) { f.mttMode = 'typed'; f.mttText = eq.other_stacks.map((s) => Math.round((s / bb) * 100) / 100).join('\n'); f.left = n + eq.other_stacks.length; }
+  if (eq.other_stacks?.length) { f.mttMode = 'typed'; f.mttText = eq.other_stacks.map((s) => toBb(s, bb)).join('\n'); f.left = n + eq.other_stacks.length; }
   const b = eq.bounty;
   if (b?.type === 'knockout') { f.bountyMode = 'ko'; f.koAmount = b.amount; }
   if (b?.type === 'progressive') { f.bountyMode = 'pko'; f.bounties = [...b.bounties]; f.pkoFactor = (b.factor ?? 0.5) * 100; if (eq.other_bounty != null) f.otherBounty = eq.other_bounty; }
@@ -201,7 +201,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       const bbCell = h('span', { class: 'num small faint' }, cash ? fmt.num(form.stacks[i] / (Number(form.bb) || 1), 1) : '');
       const chipsIn = chipBB ? num(Math.round(form.stacks[i] * chipBB), { min: 0, step: 1, label: `${l} stack in chips` }) : null;
       const stackIn = num(form.stacks[i], { min: 0, step: cash ? 1 : 0.5, label: `${l} stack`, onInput: (v) => { form.stacks[i] = v; if (chipsIn) chipsIn.value = Math.round((v || 0) * chipBB); if (cash) bbCell.textContent = fmt.num((v || 0) / (Number(form.bb) || 1), 1); saveForms(); } });
-      chipsIn?.addEventListener('input', () => { const v = Number(chipsIn.value) / chipBB; form.stacks[i] = Math.round(v * 1000) / 1000; stackIn.value = form.stacks[i]; saveForms(); });
+      chipsIn?.addEventListener('input', () => { form.stacks[i] = toBb(Number(chipsIn.value), chipBB); stackIn.value = form.stacks[i]; saveForms(); });
       rows.push(h('span', { class: 'seat-n' }, l), stackIn);
       if (cash) rows.push(bbCell);
       if (chipsIn) rows.push(chipsIn);
@@ -267,7 +267,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       form.stacks = a.stacks.map(Number); form.bb = bb; form.sb = a.small_blind;
       form.straddle = a.straddle && a.straddle !== 'off' ? (a.straddle === 'button' ? 'button' : true) : false;
     } else {
-      form.stacks = a.stacks.map((s) => Math.round((s / bb) * 100) / 100);
+      form.stacks = a.stacks.map((s) => toBb(s, bb));
       form.sb = toBb(a.small_blind, bb);
       form.ante = toBb(a.ante, bb);
       form.anteMode = !(a.ante > 0) ? 'none' : a.ante_type === 'regular' || !a.ante_type ? 'all' : 'bb';

@@ -44,6 +44,7 @@ fn writer(bounty: Option<Bounty>) -> Writer {
         date: "2026/01/02 03:04:05 UTC".into(),
         bounty,
         rake: None,
+        grain: Default::default(),
     }
 }
 

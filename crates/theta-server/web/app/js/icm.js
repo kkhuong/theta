@@ -7,7 +7,7 @@
 //   icmTool()  the Tools page tab: { el, run }
 
 import { run } from './api.js';
-import { CHIPS, seatLabels, typicalPayouts } from './spot.js';
+import { CHIPS, postChips, seatLabels, typicalPayouts } from './spot.js';
 import { h, clear, fmt, field, num, select, segmented, button, toast, store } from './ui.js';
 import { bubbleGrid } from './bubble.js';
 
@@ -109,9 +109,9 @@ export function icmTool() {
     errEl.hidden = true;
     calcBtn.disabled = true;
     try {
-      const table = f.stacks.map((s) => Math.round(Number(s) * CHIPS));
+      const table = f.stacks.map(postChips);
       if (table.some((s) => !(s > 0))) throw new Error('Every seat needs a stack above 0.');
-      const others = list(f.others, 'Other players').map((s) => Math.round(s * CHIPS)).filter((s) => s > 0);
+      const others = list(f.others, 'Other players').map(postChips).filter((s) => s > 0);
       const payouts = f.mode === 'satellite' ? Array(Math.round(Number(f.seats) || 0)).fill(Number(f.seatValue) || 1) : list(f.payouts, 'Payouts');
       if (!payouts.length) throw new Error('Enter the payouts.');
       const all = [...table, ...others];

@@ -909,7 +909,7 @@ pub(super) fn report_monte_carlo(
             }
             McNode::End(e) if full => {
                 let equity: Vec<Vec<f64>> =
-                    (0..n).map(|p| (0..e.outcome_count()).map(|o| e.equity(o)[p]).collect()).collect();
+                    (0..n).map(|p| detail.in_chips(&(0..e.outcome_count()).map(|o| e.equity(o)[p]).collect::<Vec<_>>())).collect();
                 Some(json!({"path": path, "type": "end", "players": e.players, "equity": equity}))
             }
             McNode::End(_) => None,
@@ -944,7 +944,7 @@ pub(super) fn report_monte_carlo(
         value["warnings"] = Value::Array(warnings);
     }
     if a.full {
-        value["ev_sum"] = json!(solver.ev_sum());
+        value["ev_sum"] = json!(detail.in_chips(&solver.ev_sum()));
     }
     if let Some(export) = &a.export {
         value["export"] = crate::library::export_mc(&solver, export, &settings)?;

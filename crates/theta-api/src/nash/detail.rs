@@ -160,7 +160,12 @@ impl Detail {
         }
     }
 
-    /// Engine value times this is the value shown.
+    /// An engine value as it is shown. A division, not a product with 1/100: the nearest double to it in the caller's chips.
+    fn shown(&self, value: f64) -> f64 {
+        value * self.unit.as_ref().map_or(1.0, |u| u.factor) / self.over()
+    }
+
+    /// Engine value times this is the value shown (to the last bit or two: [`Self::shown`] is exact).
     pub fn factor(&self) -> f64 {
         self.unit.as_ref().map_or(1.0, |u| u.factor) / self.over()
     }
@@ -206,11 +211,7 @@ impl Detail {
 
     /// Converts engine values in place.
     pub fn convert(&self, values: &mut [f64]) {
-        // A division, not a product with 1/100: the nearest double to the value in the caller's chips.
-        let (times, over) = (self.unit.as_ref().map_or(1.0, |u| u.factor), self.over());
-        if self.unit.is_some() || over != 1.0 {
-            values.iter_mut().for_each(|v| *v = *v * times / over);
-        }
+        values.iter_mut().for_each(|v| *v = self.shown(*v));
     }
 
     /// `unit` and `stack_info` of the result.
@@ -274,9 +275,9 @@ fn java_min(a: f64, b: f64) -> f64 {
 
 /// The two EV modes of the range view for one action (`EvRangeGrid.m932_a`,
 /// `m937_b`); `evs[action][hand]`.
-fn ev_modes(evs: &[Vec<f64>], action: usize, factor: f64) -> (Vec<f64>, Vec<f64>) {
+fn ev_modes(evs: &[Vec<f64>], action: usize, shown: impl Fn(f64) -> f64) -> (Vec<f64>, Vec<f64>) {
     let hands = evs[action].len();
-    let against_first = (0..hands).map(|h| (evs[action][h] - evs[0][h]) * factor).collect();
+    let against_first = (0..hands).map(|h| shown(evs[action][h] - evs[0][h])).collect();
     let against_best = (0..hands)
         .map(|h| {
             let mut least = f64::MAX;
@@ -285,7 +286,7 @@ fn ev_modes(evs: &[Vec<f64>], action: usize, factor: f64) -> (Vec<f64>, Vec<f64>
                     least = java_min(evs[action][h] - row[h], least);
                 }
             }
-            least * factor
+            shown(least)
         })
         .collect();
     (against_first, against_best)
@@ -318,7 +319,7 @@ pub(crate) fn nash_node(solver: &Solver, index: usize, detail: &Detail, node: &m
     let actions = node["actions"].as_array_mut().ok_or("a decision without actions")?;
     for (a, action) in actions.iter_mut().enumerate() {
         if let Some(evs) = &evs {
-            let (first, best) = ev_modes(evs, a, detail.factor());
+            let (first, best) = ev_modes(evs, a, |v| detail.shown(v));
             action["ev"] = json!(first);
             action["ev_vs_best"] = json!(best);
         }
@@ -374,7 +375,7 @@ fn eq_json(tree: &dyn theta_preflop::spot::SpotTree, index: usize, strategy: &[V
         "opponents": e.opponents, "pot": tree.setup().grain.value(e.pot),
         "eq": row(&e.eq),
         "eqr": e.eqr.as_deref().map_or(Value::Null, row),
-        "range": {"eq": opt(e.range_eq), "ev": opt(e.range_ev_share.map(|v| v * detail.factor())), "eqr": opt(e.range_eqr)},
+        "range": {"eq": opt(e.range_eq), "ev": opt(e.range_ev_share.map(|v| detail.shown(v))), "eqr": opt(e.range_eqr)},
         "note": e.note,
     }))
 }
@@ -425,7 +426,7 @@ pub(crate) fn stored_node(
     let evs: Option<Vec<Vec<f64>>> = values.map(|v| (0..n).map(|a| (0..NUM_CLASSES).map(|h| v[h][a]).collect()).collect());
     for (a, action) in actions.iter_mut().enumerate() {
         if let Some(evs) = &evs {
-            let (first, best) = ev_modes(evs, a, detail.factor());
+            let (first, best) = ev_modes(evs, a, |v| detail.shown(v));
             action["ev"] = json!(first);
             action["ev_vs_best"] = json!(best);
         }
@@ -449,7 +450,7 @@ fn frequency_lock(d: &theta_preflop::mc::Decision, detail: &Detail, node: &mut V
     let actual = d.node_average();
     let Some(targets) = d.targets() else { return };
     let wanted: Vec<Option<f64>> = targets.iter().map(|t| t.0).collect();
-    let edge: Vec<f64> = targets.iter().map(|t| if t.1 == 0.0 { 0.0 } else { -t.1 * detail.factor() }).collect();
+    let edge: Vec<f64> = targets.iter().map(|t| if t.1 == 0.0 { 0.0 } else { detail.shown(-t.1) }).collect();
     node["frequency_lock"] = json!({"targets": wanted, "actual": actual, "edge": edge});
 }
 
@@ -489,7 +490,7 @@ pub(crate) fn combo_node(
     for (a, action) in actions.iter_mut().enumerate() {
         let played: Vec<f64> = live.iter().map(|&c| per_bucket[bucket[c] as usize][a]).collect();
         if let Some(evs) = &evs {
-            let (first, best) = ev_modes(evs, a, detail.factor());
+            let (first, best) = ev_modes(evs, a, |v| detail.shown(v));
             action["ev"] = json!(first);
             action["ev_vs_best"] = json!(best);
         }
