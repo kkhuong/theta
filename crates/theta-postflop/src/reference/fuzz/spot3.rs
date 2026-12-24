@@ -696,6 +696,50 @@ fn scale(spec: &Spec3) -> f64 {
     }
 }
 
+/// How far apart player `p`'s hands that are the same but for interchangeable suits are played before a card is dealt:
+/// the largest difference of the products of frequencies on the way to a decision's action.
+fn twins_apart(rg: &RefGame3, now: &Profile3, p: usize) -> f64 {
+    // Which hand stands for which, from the first cards the tree leaves out.
+    let mut maps: Vec<&Vec<usize>> = vec![];
+    for (i, n) in rg.nodes.iter().enumerate() {
+        let own = matches!(n, RNode3::Act { player, .. } if *player == p);
+        if own && rg.lines[i].is_none() && rg.board_len[i] == rg.board.len() + 1 {
+            let m = &rg.source[i].1;
+            if !maps.contains(&m) {
+                maps.push(m);
+            }
+        }
+    }
+    if maps.is_empty() {
+        return 0.0;
+    }
+    let nh = rg.hands[p].len();
+    let mut worst = 0.0f64;
+    let mut todo = vec![(0, vec![1.0f64; nh])];
+    while let Some((i, reach)) = todo.pop() {
+        if rg.board_len[i] > rg.board.len() {
+            continue;
+        }
+        for m in &maps {
+            for h in 0..nh {
+                worst = worst.max((reach[h] - reach[m[h]]).abs());
+            }
+        }
+        let RNode3::Act { player, kids, .. } = &rg.nodes[i] else {
+            continue;
+        };
+        for (a, &k) in kids.iter().enumerate() {
+            let next = if *player == p {
+                (0..nh).map(|h| reach[h] * now.0[i][a * nh + h]).collect()
+            } else {
+                reach.clone()
+            };
+            todo.push((k, next));
+        }
+    }
+    worst
+}
+
 pub(super) fn step(
     spec: &Spec3,
     g: &mut Game,
@@ -730,6 +774,8 @@ pub(super) fn step(
             })
             .collect();
         s.load(regrets, before.sums.clone(), g.iterations);
+        let twins = twins_apart(rg, &s.current(), p);
+        r.bar("3-way suit twins apart (reach)", twins, 1e-3, || format!("player {p}: {twins:.3e}"));
         s.pass(p);
         let opp: f64 = (0..rg.n)
             .filter(|&q| q != p)
@@ -764,7 +810,11 @@ pub(super) fn step(
                 });
                 if !g.last_iterate {
                     let (mine, theirs) = (s.sums[i][x], after.sums[i][x]);
-                    let bar = loose * 2e-6 * (1.0 + mine.abs()) + 1.01 * after.step[i][1];
+                    let mut bar = loose * 2e-6 * (1.0 + mine.abs()) + 1.01 * after.step[i][1];
+                    if rg.lines[i].is_none() {
+                        // A left-out card's row is its twin's, reached by the twin hand (seed 52317).
+                        bar += twins;
+                    }
                     r.bar("3-way step sum", (mine - theirs).abs(), bar, || {
                         format!("{}: reference {mine:.8}, engine {theirs:.8}", place())
                     });
