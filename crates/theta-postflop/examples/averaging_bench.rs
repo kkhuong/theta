@@ -15,6 +15,9 @@
 //!   sizes), t^2 against t^4, each with its own seconds.
 //! - `gpu [ITERATIONS]` (a build with `gpu-cubecl-cuda`, `gpu-cubecl` or `gpu`): turns under t^2 and t^4 on the GPU and on the CPU, iterations and
 //!   seconds to 0.3 and 0.1 % of the pot and the exploitability after ITERATIONS (3,000), always measured by the CPU's best response.
+//! - `flop-default gpu|cpu [TARGET]` (gpu: a build as above): eight small flops at half a pot to 10 pots behind under t^2 and t^4, twice each in
+//!   turned order after a run that is not timed (it compiles the kernels): iterations and seconds (iterating only) to TARGET (0.3) % of the pot,
+//!   checked every 5 iterations by the CPU's best response; the last column is what `CfrVariant::automatic` picks.
 //! - `three [FILTER]`: the 3-way CPU engine (the largest best-response gain, % of the pot).
 //! - `time SPOTS REPEATS TARGET`: seconds to the target (SPOTS: KIND:BOARD, `timed`) in rotated order (iterating only, checks apart), f32 and 16-bit;
 //!   `dcfr-general` / `dcfr-g4-general` are the same weights through the general kernel.
@@ -816,6 +819,71 @@ fn gpu(last: u32) {
     }
 }
 
+/// Name, board, ranges, pots behind (`flop-default`): dry, two-tone, connected, paired, monotone and low flops.
+const FLOP_DEFAULT: [(&str, &str, [&str; 2], f64); 8] = [
+    ("dry", "Ks7d2c", [BB_DEF, BTN_OPEN], 1.0),
+    ("two-tone", "QsJs7d", [BB_DEF, BTN_OPEN], 3.0),
+    ("connected", "9s8d7h", [BB_DEF, BTN_OPEN], 6.0),
+    ("paired", "KhKd7c", [BB_DEF, BTN_OPEN], 4.0),
+    ("monotone", "9s7s4s", [BB_DEF, BTN_OPEN], 2.0),
+    ("3bet pot", "AcTd6h", ["TT+,AQs+,AKo,A5s-A2s,K9s,K5s,76s,65s,T8s", "JJ-66,AJs-A9s,KQs-KTs,QJs,JTs,T9s,98s,AQo"], 1.5),
+    ("low paired", "5c5d3h", [BB_DEF, BTN_OPEN], 10.0),
+    ("dry, shallow", "Ks7d2c", [BB_DEF, BTN_OPEN], 0.5),
+];
+
+/// The flop default timed on one device (module docs).
+fn flop_default(device: &str, target: f64) {
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+    use theta_postflop::gpu_kernel::GpuRun;
+    println!("spot\tpots_behind\tkernel\tweight\trepeat\titerations\tseconds\tpct\tdefault");
+    for (name, board, ranges, behind) in FLOP_DEFAULT {
+        let cfg = config(board, 1000.0, 1000.0 * behind, &[66.0], &[], 2);
+        // One untimed run, then both weights in one order and in the other.
+        for (repeat, v) in [CfrVariant::Dcfr, CfrVariant::Dcfr, CfrVariant::DcfrG4, CfrVariant::DcfrG4, CfrVariant::Dcfr].into_iter().enumerate() {
+            let mut g = build(&cfg, ranges, true, false);
+            g.set_kernel_options(opts(v));
+            g.settle();
+            let mut kernel = "cpu".to_string();
+            #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+            let mut run = (device == "gpu").then(|| GpuRun::start(&mut g).unwrap());
+            #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+            if let Some(r) = &run {
+                kernel = r.kernel().name().into();
+            }
+            #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+            assert_eq!(device, "cpu", "this build has no GPU kernel (--features gpu-cubecl-cuda, gpu-cubecl or gpu)");
+            let (mut done, mut secs, mut e) = (0, 0.0, f64::INFINITY);
+            let most = if repeat == 0 { 10 } else { 3000 };
+            while done < most && e > target {
+                let t = Instant::now();
+                #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+                match run.as_mut() {
+                    Some(r) => {
+                        r.iterate(5).unwrap();
+                        r.sync_strategy_sums(&mut g).unwrap();
+                    }
+                    None => (0..5).for_each(|_| g.iterate()),
+                }
+                #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+                (0..5).for_each(|_| g.iterate());
+                secs += t.elapsed().as_secs_f64();
+                done += 5;
+                e = pct(&g, 1000.0);
+            }
+            #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
+            if let Some(r) = run.take() {
+                r.finish(&mut g).unwrap();
+            }
+            assert_eq!(Some(g.averaging()), v.averaging());
+            if repeat > 0 {
+                let reached = if e <= target { done.to_string() } else { format!(">{done}") };
+                println!("{name}\t{behind}\t{kernel}\t{}\t{}\t{reached}\t{secs:.3}\t{e:.4}\t{}", v.name(), repeat.div_ceil(2), CfrVariant::automatic(3, 1000.0, 1000.0 * behind).name());
+            }
+            kernel.clear();
+        }
+    }
+}
+
 #[cfg(not(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 fn gpu(_: u32) {
     panic!("this build has no GPU kernel (--features gpu-cubecl-cuda, gpu-cubecl or gpu)");
@@ -843,6 +911,7 @@ fn main() {
             fuzz(arg(1).unwrap().parse().unwrap(), arg(2).unwrap().parse().unwrap(), flop);
         }
         Some("gpu") => gpu(arg(1).map_or(3000, |n| n.parse().unwrap())),
+        Some("flop-default") => flop_default(arg(1).expect("gpu or cpu"), arg(2).map_or(0.3, |x| x.parse().unwrap())),
         Some("review") => review_run(arg(1).unwrap().parse().unwrap(), arg(2).unwrap().parse().unwrap()),
         Some("wide") => wide(arg(1) == Some("turn"), arg(2).unwrap().parse().unwrap(), arg(3).unwrap().parse().unwrap()),
         Some("starts") => starts(),
@@ -854,6 +923,6 @@ fn main() {
             println!("spot\tstorage\tweight\trepeat\tplace\ttarget\titerations\tseconds\tcheck_seconds");
             time(arg(1).unwrap(), arg(2).unwrap().parse().unwrap(), arg(3).unwrap().parse().unwrap());
         }
-        _ => panic!("cases | fuzz | polar | flops | wide | review | starts | three | gpu | time (see the file's header)"),
+        _ => panic!("cases | fuzz | polar | flops | wide | review | starts | three | gpu | flop-default | time (see the file's header)"),
     }
 }
