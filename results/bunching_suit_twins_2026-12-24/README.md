@@ -77,7 +77,8 @@ and stay so.
 
 **Trial merges.** Onto main 5b176dfe8 in the train's order (the ten ready branches, this one, `theta-warnings-zero-1` abcf30388): no
 conflicts. `postflop_multiway` recorded again on the merged tree is this branch's file, byte for byte; the API goldens and the bunching
-tests pass there. With `theta-bunching-default` (the same fix) only that golden conflicts: with that branch's, it and the bunching
-tests pass.
+tests pass there. With `theta-bunching-default` 9b824003e that golden and nothing else conflicted, and it and the bunching tests passed with that
+branch's golden. Its later tip 0a1edcb7 has both fixes too and conflicts in the golden (take that branch's) and in
+`theta-postflop/src/bunching.rs` (one comment, and the new tests of both branches side by side: keep both); not built.
 
 **Not run:** Metal and CUDA. The kernels are unchanged; the exact method's matrices change in their last bits at most.
