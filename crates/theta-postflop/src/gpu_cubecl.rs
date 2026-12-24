@@ -1933,7 +1933,12 @@ impl CubeclSolver {
         // A suit-isomorphic tree stays reduced (`Shape::mr`, 2026-12-22), as on the Metal kernels, except with exact
         // bunching (its terminals' matrices are the full tree's) and in the 16-bit storage (theta-study's
         // `gpu_solves_reduced` counts both as the full tree).
-        let keep_reduced = game.bunching().is_none() && !game.is_compressed();
+        // On WARP (Windows' software D3D12 adapter) a nodelocked tree is written out in full too: its compiler does not come
+        // back from the kernel that has both the locks and a reduced tree's tables (public CI 51588252529, twice, no line for
+        // 27 minutes on Ks7d2c4h with a locked first decision; written out it takes half a minute). Dead-card rivers
+        // make every turn a reduced tree (2026-12-24), so a locked turn met that kernel there for the first time.
+        let warp_locks = is_warp(&client) && subtree_plan::has_locks(game);
+        let keep_reduced = game.bunching().is_none() && !game.is_compressed() && !warp_locks;
         let li = subtree_plan::prepare_full(game, true, true, keep_reduced, true)?;
         let mirrors = game.is_isomorphic();
         // An open bug: on WARP (Windows' software D3D12 adapter), 16-bit storage solves 47 points of frequency away from

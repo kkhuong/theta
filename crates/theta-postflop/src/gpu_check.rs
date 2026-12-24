@@ -372,14 +372,15 @@ mod tests {
         }
     }
 
-    /// Every kernel's last iterate against the CPU's at five stops, 400 to 800 iterations. One stop is a coin toss: now and
+    /// Every kernel's last iterate against the CPU's at five stops, 400 to 800 iterations (lavapipe: 240 to 400). One stop is a coin toss: now and
     /// then the last iterate's exploitability jumps for some tens of iterations and falls back, at a place one bit of
     /// rounding moves (KsKd5h, M3 Pro, 2026-12-24: Metal breadth-first 0.018 at 380 iterations, 0.271 at 400, 0.029 at
     /// 500, 0.010 at 800; without dead-card rivers the subtree kernel 0.523 at 450, 0.011 at 800). So
     /// `Bar::LastIterate`'s limit on exploitability holds the median stop, which a passing jump leaves alone and a solve
     /// that stays wrong does not, and its limits on EVs and frequencies hold every stop.
     fn last_iterate_median(class: &str, make: &dyn Fn() -> Game) {
-        const STOPS: [u32; 5] = [400, 500, 600, 700, 800];
+        // On lavapipe (`medium`) 400 iterations of the flop take eight minutes of the step's forty: the stops end there.
+        let stops: [u32; 5] = if spots() == "medium" { [240, 280, 320, 360, 400] } else { [400, 500, 600, 700, 800] };
         let median = |mut x: Vec<f64>| {
             assert!(x.iter().all(|v| v.is_finite()), "{class}: {x:?}");
             x.sort_by(f64::total_cmp);
@@ -398,7 +399,7 @@ mod tests {
             })
             .collect();
         let mut ecs = vec![];
-        for stop in STOPS {
+        for stop in stops {
             for _ in done..stop {
                 cpu.iterate();
             }
