@@ -21,7 +21,7 @@
 
 use theta_hrc::HrcSave;
 use super::super::{
-    abstraction_of, branch, decision_named, mc_rng, mc_rng_again, mc_sampling, report_monte_carlo, sample_monte_carlo, session, LoadArgs,
+    abstraction_of, branch, decision_named, load::mc_rng_again, mc_rng, mc_sampling, report_monte_carlo, sample_monte_carlo, session, LoadArgs,
     ResetArg, SubtreeView,
 };
 use super::{find_session, register, registry, Command, Error, Shared, State};
