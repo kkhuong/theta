@@ -395,3 +395,28 @@ Six folded players' ranges, marginal method, nine turns (the first eight and Kh9
 - Bunching neither causes nor removes the jumps. Which spot jumps changes with it (9s6s5h9d 50bb jumps only with it, five others only without), as with any small change of the game.
 - The known case Kh9h5d2d does not jump in the average at any of the four stacks; its last iterate does.
 - Stops of the last iterate in a jump at 0.1 %: 9.9 % (cap) and 10.7 % (cancel). Of the average: 0.2 %.
+
+## Exact bunching (17:00 UTC)
+
+The same nine turns with the same folded ranges, exact method, 25bb only: a solve takes 5 to 9 minutes on two threads here, about 15 to 40 times the solve without bunching.
+600 iterations. The eight turns that all three have, side by side, late jumps only (from below 0.5 %):
+
+| turn, 25bb, average t^2 | no bunching | marginal | exact |
+|---|---|---|---|
+| QsTs8h3c | - | - | - |
+| Ks7d2c5h | 0.119 to 0.195 % | 0.229 to 0.371 % | - |
+| As7s3s9d | 0.064 to 0.317 % | 0.088 to 0.269 % | 0.049 to 0.362 % |
+| JsJh5d8s | 0.082 to 0.165 % | - | - |
+| 6s5h4dKc | 0.035 to 0.097 % | - | 0.029 to 0.061 % |
+| 9s6s5h9d | - | - | 0.189 to 0.318 % |
+| Td8d4d2c | - | - | - |
+| 7s7h2s4s | 0.066 to 0.180 % | - | 0.082 to 0.251 % |
+| **late, of 8** | **5** | **2** | **4** |
+| checks inside a jump | 17.1 % | 5.2 % | 11.8 % |
+
+- The known case Kh9h5d2d does not jump in the average with exact bunching either.
+- Last iterate (`low_memory`): all nine jump with exact bunching, 7 of 9 late (no bunching 6 of 8, marginal 7 of 9); largest 0.049 to 31.6 % (As7s3s9d), 0.084 to 44.4 % (6s5h4dKc).
+- Stops in a jump at a 0.1 % target: average 3.9 % (cap and cancel, 15 of 387, none flagged, worst 0.108 to 0.251 %); last iterate 4.4 % (cap), 4.9 % (cancel, worst 0.570 to 17.2 %).
+  At 0.5 %: average 0, last iterate 3.1 and 3.9 %.
+- Same reading as for marginal bunching: it neither causes nor removes jumps, it changes which spots have one. Eight spots of one stack do not rank the three.
+  Other stacks with exact bunching: not run.
