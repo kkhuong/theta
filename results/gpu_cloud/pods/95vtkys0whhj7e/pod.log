@@ -1,0 +1,16 @@
+debconf: delaying package configuration, since apt-utils is not installed
+THETA-MACHINE:date_utc: 2026-12-24T02:27:47Z
+THETA-MACHINE:pod: 95vtkys0whhj7e
+THETA-MACHINE:commit: 61deea219c917b3a80a30d0e16eedcc073154057
+THETA-MACHINE:patch_sha256: ebb9978364662b2875f9532d0437227fbd5220c6339e9f10af1dc63e00e6eb8d
+THETA-MACHINE:launched_from: c6d09c9335feded9d4789e154a8ce8e043c14803
+THETA-MACHINE:cpu_model: AMD EPYC 7713P 64-Core Processor
+THETA-MACHINE:cpu_threads: 16
+THETA-MACHINE:cpu_quota: max 100000
+THETA-MACHINE:memory_kb: 1043849616
+THETA-MACHINE:gpu: none
+THETA-MACHINE:os: Ubuntu 24.04.5 LTS, kernel 6.8.0-147-generic
+THETA-NET OK 24.7 MB/s for 350184 KB
+THETA-POD-READY
+debconf: delaying package configuration, since apt-utils is not installed
+[averaging 02:28:28] build

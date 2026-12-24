@@ -265,3 +265,37 @@ AhKdQcJs	sizes 50, 100	head	dcfr-g3	25	40	65	120	180
 AhKdQcJs	sizes 50, 100	head	dcfr-g4	25	40	65	115	185
 AhKdQcJs	sizes 33, 75, 150	cold	dcfr	50	75	100	175	280
 AhKdQcJs	sizes 33, 75, 150	cold	dcfr-g3	45	70	90	160	290
+AhKdQcJs	sizes 33, 75, 150	cold	dcfr-g4	45	65	85	165	310
+AhKdQcJs	sizes 33, 75, 150	head	dcfr	15	30	50	95	205
+AhKdQcJs	sizes 33, 75, 150	head	dcfr-g3	15	30	40	90	230
+AhKdQcJs	sizes 33, 75, 150	head	dcfr-g4	15	30	50	95	245
+9h6d2cTh	stack x 0.7	cold	dcfr	40	60	75	135	195
+9h6d2cTh	stack x 0.7	cold	dcfr-g3	40	55	70	125	180
+9h6d2cTh	stack x 0.7	cold	dcfr-g4	35	55	70	125	180
+9h6d2cTh	stack x 0.7	head	dcfr	20	30	50	115	180
+9h6d2cTh	stack x 0.7	head	dcfr-g3	15	30	45	110	175
+9h6d2cTh	stack x 0.7	head	dcfr-g4	15	30	45	105	180
+9h6d2cTh	stack x 1.2	cold	dcfr	50	70	130	225	315
+9h6d2cTh	stack x 1.2	cold	dcfr-g3	45	65	130	210	295
+9h6d2cTh	stack x 1.2	cold	dcfr-g4	45	65	130	205	295
+9h6d2cTh	stack x 1.2	head	dcfr	35	55	75	155	240
+9h6d2cTh	stack x 1.2	head	dcfr-g3	35	50	70	150	235
+9h6d2cTh	stack x 1.2	head	dcfr-g4	35	50	70	150	240
+9h6d2cTh	stack x 1.8	cold	dcfr	70	100	170	290	420
+9h6d2cTh	stack x 1.8	cold	dcfr-g3	65	95	170	270	390
+9h6d2cTh	stack x 1.8	cold	dcfr-g4	65	90	170	260	390
+9h6d2cTh	stack x 1.8	head	dcfr	50	80	110	210	325
+9h6d2cTh	stack x 1.8	head	dcfr-g3	45	70	100	195	315
+9h6d2cTh	stack x 1.8	head	dcfr-g4	45	65	95	195	320
+9h6d2cTh	sizes 50, 100	cold	dcfr	45	65	85	165	245
+9h6d2cTh	sizes 50, 100	cold	dcfr-g3	45	60	80	155	235
+9h6d2cTh	sizes 50, 100	cold	dcfr-g4	40	55	75	155	235
+9h6d2cTh	sizes 50, 100	head	dcfr	30	50	70	140	225
+9h6d2cTh	sizes 50, 100	head	dcfr-g3	30	45	60	130	215
+9h6d2cTh	sizes 50, 100	head	dcfr-g4	30	40	60	130	220
+9h6d2cTh	sizes 33, 75, 150	cold	dcfr	55	80	105	190	300
+9h6d2cTh	sizes 33, 75, 150	cold	dcfr-g3	50	75	95	180	285
+9h6d2cTh	sizes 33, 75, 150	cold	dcfr-g4	50	70	95	175	295
+9h6d2cTh	sizes 33, 75, 150	head	dcfr	25	40	55	130	220
+9h6d2cTh	sizes 33, 75, 150	head	dcfr-g3	25	40	55	125	220
+9h6d2cTh	sizes 33, 75, 150	head	dcfr-g4	25	35	50	125	225
