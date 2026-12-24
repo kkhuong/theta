@@ -1,3 +1,6 @@
+0	general	2s2d8h	wide v wide	15	50 100, donk 33	plain	dcfr	380	470	765	0.692498
+0	general	2s2d8h	wide v wide	15	50 100, donk 33	plain	dcfr-g3	350	440	690	0.692498
+0	general	2s2d8h	wide v wide	15	50 100, donk 33	plain	dcfr-g4	340	430	675	0.692498
 1	general	2s8c5c	wide v narrow	4	33 75 125	plain	dcfr	125	160	325	0.550996
 1	general	2s8c5c	wide v narrow	4	33 75 125	plain	dcfr-g3	115	145	305	0.550996
 1	general	2s8c5c	wide v narrow	4	33 75 125	plain	dcfr-g4	110	140	300	0.550996
@@ -19,6 +22,9 @@
 7	general	2c6c8h	4bet pot	3	50 100, donk 33	plain	dcfr	105	165	265	0.219545
 7	general	2c6c8h	4bet pot	3	50 100, donk 33	plain	dcfr-g3	100	165	250	0.219545
 7	general	2c6c8h	4bet pot	3	50 100, donk 33	plain	dcfr-g4	95	165	260	0.219545
+8	general	4sJhKc	wide v wide	3	33 75	rake	dcfr	145	175	275	0.747238
+8	general	4sJhKc	wide v wide	3	33 75	rake	dcfr-g3	135	165	245	0.747238
+8	general	4sJhKc	wide v wide	3	33 75	rake	dcfr-g4	135	160	235	0.747238
 9	general	7s9d3s	wide v narrow	4	33 75 125	icm	dcfr	180	245	420	0.548105
 9	general	7s9d3s	wide v narrow	4	33 75 125	icm	dcfr-g3	165	225	380	0.548105
 9	general	7s9d3s	wide v narrow	4	33 75 125	icm	dcfr-g4	160	205	365	0.548105
@@ -58,6 +64,9 @@
 23	general	Th4cKh	4bet pot	10	50 100, donk 33	nodelock	dcfr	190	240	450	0.302447
 23	general	Th4cKh	4bet pot	10	50 100, donk 33	nodelock	dcfr-g3	185	235	450	0.302447
 23	general	Th4cKh	4bet pot	10	50 100, donk 33	nodelock	dcfr-g4	185	235	470	0.302447
+24	general	JcTh3c	wide v wide	10	33 75	plain	dcfr	115	160	285	0.549433
+24	general	JcTh3c	wide v wide	10	33 75	plain	dcfr-g3	110	150	270	0.549433
+24	general	JcTh3c	wide v wide	10	33 75	plain	dcfr-g4	110	150	265	0.549433
 25	general	6sKs7h	wide v narrow	15	33 75 125	plain	dcfr	230	335	675	1.298702
 25	general	6sKs7h	wide v narrow	15	33 75 125	plain	dcfr-g3	215	325	645	1.298702
 25	general	6sKs7h	wide v narrow	15	33 75 125	plain	dcfr-g4	215	325	630	1.298702
@@ -85,6 +94,9 @@
 33	general	AcJd9s	wide v narrow	1.5	33 75, raise 60	rake	dcfr	70	95	185	0.971101
 33	general	AcJd9s	wide v narrow	1.5	33 75, raise 60	rake	dcfr-g3	60	85	175	0.971101
 33	general	AcJd9s	wide v narrow	1.5	33 75, raise 60	rake	dcfr-g4	60	80	170	0.971101
+34	general	Qh8d5s	capped v wide	6	33 75 125	icm	dcfr	205	290	690	0.678969
+34	general	Qh8d5s	capped v wide	6	33 75 125	icm	dcfr-g3	190	255	645	0.678969
+34	general	Qh8d5s	capped v wide	6	33 75 125	icm	dcfr-g4	190	255	630	0.678969
 35	general	9dTc7s	narrow	1.5	33 75	nodelock	dcfr	65	80	130	0.276674
 35	general	9dTc7s	narrow	1.5	33 75	nodelock	dcfr-g3	60	75	115	0.276674
 35	general	9dTc7s	narrow	1.5	33 75	nodelock	dcfr-g4	60	70	115	0.276674
@@ -100,6 +112,12 @@
 39	general	Ks9hJc	4bet pot	10	33 75, raise 60	plain	dcfr	220	285	510	0.278918
 39	general	Ks9hJc	4bet pot	10	33 75, raise 60	plain	dcfr-g3	205	260	480	0.278918
 39	general	Ks9hJc	4bet pot	10	33 75, raise 60	plain	dcfr-g4	200	255	480	0.278918
+40	general	2d6sJs	wide v wide	6	50 100, donk 33	icm	dcfr	170	235	440	0.563891
+40	general	2d6sJs	wide v wide	6	50 100, donk 33	icm	dcfr-g3	155	205	410	0.563891
+40	general	2d6sJs	wide v wide	6	50 100, donk 33	icm	dcfr-g4	155	195	410	0.563891
+41	general	Ts8c2c	wide v narrow	3	33 75 125	nodelock	dcfr	95	120	245	0.705428
+41	general	Ts8c2c	wide v narrow	3	33 75 125	nodelock	dcfr-g3	85	110	235	0.705428
+41	general	Ts8c2c	wide v narrow	3	33 75 125	nodelock	dcfr-g4	85	105	235	0.705428
 42	general	4cQdQs	capped v wide	2	33 75 125	16bit	dcfr	85	110	220	0.328969
 42	general	4cQdQs	capped v wide	2	33 75 125	16bit	dcfr-g3	80	100	210	0.328969
 42	general	4cQdQs	capped v wide	2	33 75 125	16bit	dcfr-g4	75	95	210	0.328969
@@ -145,6 +163,12 @@
 56	general	Ad4dKd	wide v wide	1.5	33 75 125	plain	dcfr	70	85	155	0.430618
 56	general	Ad4dKd	wide v wide	1.5	33 75 125	plain	dcfr-g3	60	80	140	0.430618
 56	general	Ad4dKd	wide v wide	1.5	33 75 125	plain	dcfr-g4	60	75	135	0.430618
+57	general	AdJcKs	wide v narrow	3	33 75 125	plain	dcfr	80	130	230	0.632032
+57	general	AdJcKs	wide v narrow	3	33 75 125	plain	dcfr-g3	75	95	225	0.632032
+57	general	AdJcKs	wide v narrow	3	33 75 125	plain	dcfr-g4	80	95	220	0.632032
+58	general	JhTs6d	capped v wide	6	33 75, raise 60	rake	dcfr	160	205	365	0.666276
+58	general	JhTs6d	capped v wide	6	33 75, raise 60	rake	dcfr-g3	145	185	330	0.666276
+58	general	JhTs6d	capped v wide	6	33 75, raise 60	rake	dcfr-g4	140	175	330	0.666276
 59	general	Kc2cTd	narrow	1.5	50 100, donk 33	icm	dcfr	85	105	180	0.122473
 59	general	Kc2cTd	narrow	1.5	50 100, donk 33	icm	dcfr-g3	80	100	180	0.122473
 59	general	Kc2cTd	narrow	1.5	50 100, donk 33	icm	dcfr-g4	80	100	180	0.122473
@@ -160,6 +184,9 @@
 63	general	Jc2cTd	4bet pot	1	33 75, raise 60	plain	dcfr	35	45	75	0.115864
 63	general	Jc2cTd	4bet pot	1	33 75, raise 60	plain	dcfr-g3	30	40	70	0.115864
 63	general	Jc2cTd	4bet pot	1	33 75, raise 60	plain	dcfr-g4	30	40	65	0.115864
+64	general	2cQsAh	wide v wide	4	50 100, donk 33	rake	dcfr	130	170	300	0.586540
+64	general	2cQsAh	wide v wide	4	50 100, donk 33	rake	dcfr-g3	125	155	275	0.586540
+64	general	2cQsAh	wide v wide	4	50 100, donk 33	rake	dcfr-g4	120	150	265	0.586540
 65	general	Ah2h6h	wide v narrow	2	33 75	icm	dcfr	100	130	285	0.450110
 65	general	Ah2h6h	wide v narrow	2	33 75	icm	dcfr-g3	95	120	275	0.450110
 65	general	Ah2h6h	wide v narrow	2	33 75	icm	dcfr-g4	90	115	265	0.450110
@@ -271,6 +298,9 @@
 103	general	9c5c3h	4bet pot	3	33 75	icm	dcfr	150	205	380	0.275397
 103	general	9c5c3h	4bet pot	3	33 75	icm	dcfr-g3	145	190	355	0.275397
 103	general	9c5c3h	4bet pot	3	33 75	icm	dcfr-g4	145	190	350	0.275397
+104	general	Ac6dTd	wide v wide	2	33 75, raise 60	16bit	dcfr	85	110	210	0.748981
+104	general	Ac6dTd	wide v wide	2	33 75, raise 60	16bit	dcfr-g3	80	100	195	0.748981
+104	general	Ac6dTd	wide v wide	2	33 75, raise 60	16bit	dcfr-g4	75	95	190	0.748981
 105	general	3c7s6d	wide v narrow	10	33 75, raise 60	plain	dcfr	280	380	630	2.250435
 105	general	3c7s6d	wide v narrow	10	33 75, raise 60	plain	dcfr-g3	250	360	560	2.250435
 105	general	3c7s6d	wide v narrow	10	33 75, raise 60	plain	dcfr-g4	240	310	550	2.250435
@@ -295,6 +325,9 @@
 112	general	Tc4s8h	wide v wide	10	33 75 125	plain	dcfr	175	235	470	2.801274
 112	general	Tc4s8h	wide v wide	10	33 75 125	plain	dcfr-g3	165	220	440	2.801274
 112	general	Tc4s8h	wide v wide	10	33 75 125	plain	dcfr-g4	165	215	440	2.801274
+113	general	9s7d3h	wide v narrow	3	33 75 125	plain	dcfr	115	220	360	0.738220
+113	general	9s7d3h	wide v narrow	3	33 75 125	plain	dcfr-g3	105	215	335	0.738220
+113	general	9s7d3h	wide v narrow	3	33 75 125	plain	dcfr-g4	105	215	325	0.738220
 114	general	3hQsKs	capped v wide	4	33 75 125	rake	dcfr	190	240	410	0.321252
 114	general	3hQsKs	capped v wide	4	33 75 125	rake	dcfr-g3	135	235	375	0.321252
 114	general	3hQsKs	capped v wide	4	33 75 125	rake	dcfr-g4	135	235	365	0.321252
