@@ -83,6 +83,11 @@ impl Params {
     }
 }
 
+/// Most bytes of the terminals' own value rows (`Plan3::fused`; results/gpu_speed_2026-12-24). A terminal's values depend
+/// on the reaches only, so all of them can run side by side; on a river the wait for each depth's few was most of an
+/// iteration. A flop's terminals fill the GPU depth by depth already, and their rows would take gigabytes.
+const FUSED_BYTES: u64 = 128 << 20;
+
 /// The default `Params::snap` (f32 noise of the terminal sums; results/gpu_3way_2026-12-21).
 pub const SNAP: f32 = 2e-7;
 
@@ -125,6 +130,10 @@ pub struct Plan3 {
     /// Per depth, the first list index of its terminals with three hands live (`term`'s range holds the folds and the
     /// two-hand showdowns first).
     pub term3: Vec<u32>,
+    /// Every terminal of the tree (ranges into `list`: the folds and two-hand showdowns, then the ones with three hands
+    /// live), when each has a value row of its own (`FUSED_BYTES`): a pass then values them all at once, before its walk
+    /// up, instead of depth by depth.
+    pub fused: Option<[(u32, u32); 2]>,
     /// Decisions: all, and by player (ranges into `list`).
     pub act_all: (u32, u32),
     pub act_q: [(u32, u32); 3],
@@ -342,6 +351,11 @@ pub fn discounts(alg: Algorithm, t: u32) -> (f32, f32, f32, bool) {
 
 /// Flatten `game` (which `unsupported` accepted).
 pub fn build(game: &Game) -> Result<Plan3, String> {
+    build_with(game, std::env::var("THETA_GPU3_FUSE").map_or(true, |v| v != "0"))
+}
+
+/// `build`, with the terminals of a pass valued at once where their rows fit ([`Plan3::fused`]) or always by depth.
+pub fn build_with(game: &Game, fuse: bool) -> Result<Plan3, String> {
     if let Some(why) = unsupported(game) {
         return Err(why);
     }
@@ -495,6 +509,19 @@ pub fn build(game: &Game) -> Result<Plan3, String> {
         let all = range(&mut list, (lo..hi).filter(|&i| p.kind[i as usize] == TERM && live3(i)));
         p.term.push((few.0, all.1));
         p.term3.push(all.0);
+    }
+    let terminals = p.kind.iter().filter(|&&k| k == TERM).count() as u64;
+    let own_len = p.value_len + terminals * maxn as u64;
+    if terminals * maxn as u64 * 4 <= FUSED_BYTES && own_len <= u32::MAX as u64 && fuse {
+        let of = |full: bool| -> Vec<u32> {
+            p.term.iter().zip(&p.term3).flat_map(|(&(lo, hi), &mid)| if full { mid..hi } else { lo..mid }).map(|i| list[i as usize]).collect()
+        };
+        let (few, all) = (of(false), of(true));
+        for (i, &v) in few.iter().chain(&all).enumerate() {
+            p.vs[v as usize] = (p.value_len + i as u64 * maxn as u64) as u32;
+        }
+        p.fused = Some([range(&mut list, few.into_iter()), range(&mut list, all.into_iter())]);
+        p.value_len = own_len;
     }
     p.act_all = range(&mut list, p.decisions.iter().copied());
     for q in 0..3u32 {
@@ -725,19 +752,27 @@ fn down_and_up(plan: &Plan3, d: &mut dyn Dispatch, base: &Params, only: Option<u
         }
     }
     let slots = d.slots().max(1);
+    let mut terminals = |d: &mut dyn Dispatch, full: bool, (mut at, end): (u32, u32)| {
+        while at < end {
+            let c = (end - at).min(slots);
+            let p = with(base, (at, at + c));
+            if full {
+                d.term3(&p)
+            } else {
+                d.term(&p)
+            }
+            at += c;
+        }
+    };
+    if let Some([few, all]) = plan.fused {
+        terminals(d, false, few);
+        terminals(d, true, all);
+    }
     for depth in (0..plan.levels.len()).rev() {
         let ((lo, hi), mid) = (plan.term[depth], plan.term3[depth]);
-        for (full, mut at, end) in [(false, lo, mid), (true, mid, hi)] {
-            while at < end {
-                let c = (end - at).min(slots);
-                let p = with(base, (at, at + c));
-                if full {
-                    d.term3(&p)
-                } else {
-                    d.term(&p)
-                }
-                at += c;
-            }
+        if plan.fused.is_none() {
+            terminals(d, false, (lo, mid));
+            terminals(d, true, (mid, hi));
         }
         let r = plan.up[depth];
         if r.1 > r.0 {
@@ -785,6 +820,11 @@ pub trait Solver3 {
     fn iteration(&self) -> u32;
     /// `count` iterations (each: three traverser passes, as `Game::iterate`).
     fn iterate(&mut self, count: u32) -> Result<(), String>;
+    /// Most iterations [`run`] asks of one `iterate` call. 1 where a call is one command the system may cut off for its
+    /// length (a Metal command buffer).
+    fn most_per_call(&self) -> u32 {
+        1
+    }
     /// Every player's EV and best-response gain against the average strategies (chips; `norm`: `Game::norm`).
     fn exploitability(&mut self, game: &Game, norm: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String>;
     /// The regrets, strategy sums and iteration count back into `game` (the game the backend was built from).
@@ -852,7 +892,11 @@ pub fn run<S: Solver3 + ?Sized>(
     let mut next_check: Option<u32> = None;
     let t0 = std::time::Instant::now();
     while s.iteration() < cap {
-        s.iterate(1)?;
+        // The iterations up to the next check, as many a call as the backend takes: nothing is read between them.
+        let now = s.iteration();
+        let stop = next_check.unwrap_or((now / every + 1) * every).max(now + 1).min(cap);
+        let stop = if next_check.is_none() && now < plan.iterations { stop.min(plan.iterations) } else { stop };
+        s.iterate((stop - now).min(s.most_per_call().max(1)))?;
         let it = s.iteration();
         let check = match next_check {
             Some(n) => it >= n || it == cap,

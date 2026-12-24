@@ -125,7 +125,7 @@ impl GpuMultiway {
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
         let per_slot = ((p.term_table_floats() + p.total_floats()) * 4).max(1);
-        let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
+        let terms = p.term.iter().chain(p.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (SCRATCH_BYTES / per_slot).clamp(1, terms.max(1)).min(65535) as u32;
         let need = p.bytes(slots as usize);
         let limit = dev.recommendedMaxWorkingSetSize() as u64;
