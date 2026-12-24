@@ -205,6 +205,8 @@ impl Walk<'_> {
         let key = |j: &Job| match j.route {
             Route::TwoWay { l, d, om } => (1 + flat(&om) as u8, l, d, j.river),
             Route::Sweep { j: a, k: b, .. } => (3, a, b, j.river),
+            Route::Semi { j: a, k: b, .. } => (4, a, b, j.river),
+            Route::Folded { j: a, k: b, .. } => (5, a, b, j.river),
             _ => (0, 0, 0, j.river),
         };
         let Scratch { reach, vals, jobs, .. } = s;
@@ -275,7 +277,27 @@ impl Walk<'_> {
                             })
                         })
                     });
-                    lanes::sweep_u(&b, sc, (j as usize, x), (k as usize, y), &u, out);
+                    lanes::sweep_u(&b, sc, (j as usize, x), (k as usize, y), &u, |h, v| out[h] = v.map(|x| x as f32));
+                }
+                Route::Semi { j, k, .. } => {
+                    fill(j, x);
+                    fill(k, y);
+                    let w = std::array::from_fn(|q| match job(q).route {
+                        Route::Semi { w, .. } => w,
+                        _ => unreachable!("one kernel per batch"),
+                    });
+                    lanes::semi(&b, sc, (j as usize, x), (k as usize, y), w, out);
+                }
+                Route::Folded { j, k, .. } => {
+                    fill(j, x);
+                    fill(k, y);
+                    let u = std::array::from_fn(|c| {
+                        std::array::from_fn(|q| match job(q).route {
+                            Route::Folded { u, .. } => u[c],
+                            _ => unreachable!("one kernel per batch"),
+                        })
+                    });
+                    lanes::folded_showdown(&b, sc, (j as usize, x), (k as usize, y), u, out);
                 }
                 _ => unreachable!("not a lane kernel"),
             }
@@ -365,7 +387,7 @@ impl Walk<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::multiway::showdown::{combo_cards_table, Terminal};
+    use crate::multiway::showdown::{combo_cards_table, SemiWeights, Terminal};
     use crate::multiway::solver::{river_strengths, zero_reach_tests::river, Game};
 
     fn bits(v: &[f32]) -> Vec<u32> {
@@ -507,8 +529,14 @@ mod tests {
             };
             let mut out = vec![[3.0f32; K]; nt];
             let u = std::array::from_fn(|a| std::array::from_fn(|c| std::array::from_fn(|q| us[q][a][c])));
-            lanes::sweep_u(&b, sc, (j, &wide(j)), (k, &wide(k)), &u, &mut out);
+            lanes::sweep_u(&b, sc, (j, &wide(j)), (k, &wide(k)), &u, |h, v| out[h] = v.map(|x| x as f32));
             compare(&out, &|q| Route::Sweep { j: j as u8, k: k as u8, u: us[q] }, "sweep_u");
+            let ws: [SemiWeights; K] = std::array::from_fn(|q| SemiWeights { ub: us[q], lg: oms[q][0], le: oms[q][1], ag: oms[q][2], ae: us[q][2][0] });
+            lanes::semi(&b, sc, (j, &wide(j)), (k, &wide(k)), ws, &mut out);
+            compare(&out, &|q| Route::Semi { j: j as u8, k: k as u8, w: ws[q] }, "semi");
+            let w = std::array::from_fn(|c| std::array::from_fn(|q| oms[q][c]));
+            lanes::folded_showdown(&b, sc, (j, &wide(j)), (k, &wide(k)), w, &mut out);
+            compare(&out, &|q| Route::Folded { j: j as u8, k: k as u8, u: oms[q] }, "folded_showdown");
             for (l, d) in [(j, k), (k, j)] {
                 for constant in [false, true] {
                     let om = |q: usize| if constant { [oms[q][0]; 3] } else { oms[q] };

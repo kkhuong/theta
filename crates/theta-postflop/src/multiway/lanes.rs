@@ -1,6 +1,6 @@
 //! Several 3-player terminals of one river board in one sweep, one per SIMD lane: `K` terminals with the same kernel
 //! (`showdown::Route`), traverser and opponents, which differ in the opponents' reaches and the payoff. Each lane
-//! does the f64 operations of `Terminal::two_way` / `Terminal::sweep_u` in the same order, so it has the same bits as
+//! does the f64 operations of `Terminal`'s `two_way`, `sweep_u`, `semi` or `folded_showdown` in the same order, so it has the same bits as
 //! its own call (test `lanes_give_the_single_bits`). A single sweep cannot use a vector register: its sums depend on
 //! each other, and each of a hand's ~12 row entries waits for the last.
 //!
@@ -10,7 +10,7 @@
 //!
 //! Safe code only.
 
-use super::showdown::{combo_cards_table, combo_table, SNAP};
+use super::showdown::{combo_cards_table, combo_table, SemiWeights, SNAP};
 use crate::simd::v::{add, mul, sub, wide, V};
 
 /// What the terminals of one call share: a river's (or, for folds, any board's) tables and the traverser.
@@ -43,13 +43,40 @@ pub(super) struct Scratch<const K: usize> {
     tk: Vec<u32>,
     jrow: Box<Rows<K>>,
     krow: Box<Rows<K>>,
+    pairs: Pairs<K>,
+    /// `semi`: the separable part per traverser hand.
+    sep: Vec<V<K>>,
+}
+
+/// `showdown::PairSweep`: per combo, of j's hands b k's mass weaker than / tied with / stronger than b avoiding b, of
+/// k's hands c the strength group and j's mass weaker / tied / stronger avoiding c; per group j's mass by card
+/// weaker / tied; both totals by card. Entries of hands no lane reaches are stale (finite, and always weighted by a
+/// reach of 0).
+struct Pairs<const K: usize> {
+    klt: Vec<V<K>>,
+    keq: Vec<V<K>>,
+    kgt: Vec<V<K>>,
+    group: Vec<u32>,
+    alt: Vec<V<K>>,
+    aeq: Vec<V<K>>,
+    agt: Vec<V<K>>,
+    rows: Vec<[[V<K>; 53]; 2]>,
+    jtot: [V<K>; 53],
+    ktot: [V<K>; 53],
 }
 
 impl<const K: usize> Scratch<K> {
     pub(super) fn new() -> Scratch<K> {
         let rows = || Box::new(Rows { len: [0; 52], y: [[0; 52]; 52], s: [[0; 52]; 52], r: [[[0.0; K]; 52]; 52], same: [[[0.0; K]; 52]; 52] });
         let combos = || vec![[0.0; K]; 1326];
-        Scratch { rj: combos(), rk: combos(), wt: combos(), tj: vec![], tk: vec![], jrow: rows(), krow: rows() }
+        Scratch { rj: combos(), rk: combos(), wt: combos(), tj: vec![], tk: vec![], jrow: rows(), krow: rows(), pairs: Pairs::new(), sep: vec![] }
+    }
+}
+
+impl<const K: usize> Pairs<K> {
+    fn new() -> Pairs<K> {
+        let v = || vec![[0.0; K]; 1326];
+        Pairs { klt: v(), keq: v(), kgt: v(), group: vec![0; 1326], alt: v(), aeq: v(), agt: v(), rows: vec![], jtot: [[0.0; K]; 53], ktot: [[0.0; K]; 53] }
     }
 }
 
@@ -72,8 +99,13 @@ fn put<const K: usize>(acc: &mut [V<K>; 53], (a, b): (u8, u8), x: V<K>) {
 }
 
 #[inline(always)]
-fn snapped<const K: usize>(v: V<K>, tol: V<K>) -> [f32; K] {
-    std::array::from_fn(|k| if v[k].abs() <= tol[k] { 0.0 } else { v[k] as f32 })
+fn snapped<const K: usize>(v: V<K>, tol: V<K>) -> V<K> {
+    std::array::from_fn(|k| if v[k].abs() <= tol[k] { 0.0 } else { v[k] })
+}
+
+#[inline(always)]
+fn narrow<const K: usize>(v: V<K>) -> [f32; K] {
+    v.map(|x| x as f32)
 }
 
 /// The positions of `hands` in strength order that some lane reaches.
@@ -218,14 +250,14 @@ impl<const K: usize> TwoWay<'_, K> {
                 v = add(v, mul(wide(r), neg(lm[y], own, other)));
             }
         }
-        snapped(v, self.tol)
+        narrow(snapped(v, self.tol))
     }
 }
 
 /// `Terminal::sweep_u`: the reaches of the opponents `j` and `k` (`[hand][lane]`), `u[a][c]` the lanes' payoffs by
-/// the classes of j's and k's hands, `out[hand][lane]` the values.
-#[inline(never)]
-pub(super) fn sweep_u<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]]), u: &[[V<K>; 3]; 3], out: &mut [[f32; K]]) {
+/// the classes of j's and k's hands, `emit(hand, values)`.
+#[inline]
+pub(super) fn sweep_u<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]]), u: &[[V<K>; 3]; 3], mut emit: impl FnMut(usize, V<K>)) {
     let cc = combo_cards_table();
     let ct = combo_table();
     let st = |c: usize| b.strength[c];
@@ -383,7 +415,7 @@ pub(super) fn sweep_u<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, re
                         v = add(v, mul(wide(r), neg(phi[c][y], t1, t2)));
                     }
                 }
-                out[h as usize] = snapped(v, tol);
+                emit(h as usize, snapped(v, tol));
             }
         }
     }
@@ -393,4 +425,222 @@ pub(super) fn sweep_u<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, re
     for &c in b.hands[k].iter() {
         rk[c as usize] = [0.0; K];
     }
+}
+
+/// `PairSweep::fill`: `sc.pairs`, the live hands `sc.tj` / `sc.tk`, the reaches by combo `sc.rj` / `sc.rk` and k's
+/// hands by card `sc.krow` (its `same` is not filled). `unfill` zeroes the reaches again.
+fn fill<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]])) {
+    let cc = combo_cards_table();
+    let st = |c: usize| b.strength[c];
+    let Scratch { rj, rk, tj, tk, krow, pairs: p, .. } = sc;
+    live(&b.order[j], reach_j, tj);
+    live(&b.order[k], reach_k, tk);
+    p.jtot = [[0.0; K]; 53];
+    p.ktot = [[0.0; K]; 53];
+    for &i in tj.iter() {
+        let c = b.hands[j][i as usize] as usize;
+        rj[c] = wide(&reach_j[i as usize]);
+        put(&mut p.jtot, cc[c], rj[c]);
+    }
+    krow.len = [0; 52];
+    for &i in tk.iter() {
+        let c = b.hands[k][i as usize] as usize;
+        rk[c] = wide(&reach_k[i as usize]);
+        put(&mut p.ktot, cc[c], rk[c]);
+        let (x, y) = cc[c];
+        for (x, y) in [(x as usize, y), (y as usize, x)] {
+            let n = krow.len[x] as usize;
+            krow.y[x][n] = y;
+            krow.s[x][n] = st(c);
+            krow.r[x][n] = reach_k[i as usize];
+            krow.len[x] += 1;
+        }
+    }
+    p.rows.clear();
+    let (mut jl, mut kl) = ([[0.0; K]; 53], [[0.0; K]; 53]);
+    let (jat, kat) = (|i: usize| b.hands[j][tj[i] as usize] as usize, |i: usize| b.hands[k][tk[i] as usize] as usize);
+    let (mut a, mut z) = (0usize, 0usize);
+    while a < tj.len() || z < tk.len() {
+        let sa = if a < tj.len() { st(jat(a)) } else { u16::MAX };
+        let sz = if z < tk.len() { st(kat(z)) } else { u16::MAX };
+        let s = sa.min(sz);
+        let (mut a1, mut z1) = (a, z);
+        let (mut je, mut ke) = ([[0.0; K]; 53], [[0.0; K]; 53]);
+        while a1 < tj.len() && st(jat(a1)) == s {
+            put(&mut je, cc[jat(a1)], rj[jat(a1)]);
+            a1 += 1;
+        }
+        while z1 < tk.len() && st(kat(z1)) == s {
+            put(&mut ke, cc[kat(z1)], rk[kat(z1)]);
+            z1 += 1;
+        }
+        for i in a..a1 {
+            let c = jat(i);
+            let (x, y) = (cc[c].0 as usize, cc[c].1 as usize);
+            let above = |y: usize| neg(p.ktot[y], kl[y], ke[y]);
+            p.klt[c] = neg(kl[52], kl[x], kl[y]);
+            p.keq[c] = add(neg(ke[52], ke[x], ke[y]), rk[c]);
+            p.kgt[c] = neg(above(52), above(x), above(y));
+        }
+        if z1 > z {
+            let g = p.rows.len() as u32;
+            p.rows.push([jl, je]);
+            for i in z..z1 {
+                let c = kat(i);
+                let (x, y) = (cc[c].0 as usize, cc[c].1 as usize);
+                let above = |y: usize| neg(p.jtot[y], jl[y], je[y]);
+                p.group[c] = g;
+                p.alt[c] = neg(jl[52], jl[x], jl[y]);
+                p.aeq[c] = add(neg(je[52], je[x], je[y]), rj[c]);
+                p.agt[c] = neg(above(52), above(x), above(y));
+            }
+        }
+        for y in 0..53 {
+            jl[y] = add(jl[y], je[y]);
+            kl[y] = add(kl[y], ke[y]);
+        }
+        (a, z) = (a1, z1);
+    }
+}
+
+fn unfill<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, j: usize, k: usize) {
+    b.hands[j].iter().for_each(|&c| sc.rj[c as usize] = [0.0; K]);
+    b.hands[k].iter().for_each(|&c| sc.rk[c as usize] = [0.0; K]);
+}
+
+/// `r` in every lane where `on`, else 0.
+#[inline(always)]
+fn when<const K: usize>(on: bool, r: V<K>) -> V<K> {
+    if on { r } else { [0.0; K] }
+}
+
+/// `Terminal::folded_showdown`: the traverser folded, `u` the lanes' payoffs when j's hand wins, ties, loses.
+#[inline(never)]
+pub(super) fn folded_showdown<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]]), u: [V<K>; 3], out: &mut [[f32; K]]) {
+    fill(b, sc, (j, reach_j), (k, reach_k));
+    {
+        let Scratch { rj, rk, tj, krow, pairs: p, .. } = &*sc;
+        let (cc, ct) = (combo_cards_table(), combo_table());
+        let st = |c: usize| b.strength[c];
+        let mix = |x: V<K>, y: V<K>, z: V<K>, (a, c): (V<K>, V<K>)| add(add(mul(a, x), mul(u[1], y)), mul(c, z));
+        let mut g = [[0.0; K]; 53];
+        for &i in tj {
+            let c = b.hands[j][i as usize] as usize;
+            put(&mut g, cc[c], mul(rj[c], mix(p.klt[c], p.keq[c], p.kgt[c], (u[0], u[2]))));
+        }
+        let bm = |c: usize| mix(p.alt[c], p.aeq[c], p.agt[c], (u[2], u[0]));
+        let ucls = |sb: u16, sc: u16| if sb < sc { u[2] } else if sb == sc { u[1] } else { u[0] };
+        let tol: V<K> = std::array::from_fn(|q| SNAP * u.iter().fold(0f64, |m, x| m.max(x[q].abs())) * p.jtot[52][q] * p.ktot[52][q]);
+        for (o, &ch) in out.iter_mut().zip(b.hands[b.trav].iter()) {
+            let ch = ch as usize;
+            let (h1, h2) = (cc[ch].0 as usize, cc[ch].1 as usize);
+            let (rjh, rkh, sh) = (rj[ch], rk[ch], st(ch));
+            let fh = mix(p.klt[ch], p.keq[ch], p.kgt[ch], (u[0], u[2]));
+            let mut v = add(neg(g[52], g[h1], g[h2]), mul(rjh, fh));
+            v = sub(v, mul(rkh, bm(ch)));
+            for (hi, ho) in [(h1, h2), (h2, h1)] {
+                let n = krow.len[hi] as usize;
+                for ((&y, &sc), r) in krow.y[hi][..n].iter().zip(&krow.s[hi][..n]).zip(&krow.r[hi][..n]) {
+                    let y = y as usize;
+                    if y == ho {
+                        continue;
+                    }
+                    let c = ct[hi][y] as usize;
+                    let [lt, eq] = &p.rows[p.group[c] as usize];
+                    let q = ct[y][ho] as usize;
+                    let held = mix(lt[ho], eq[ho], neg(p.jtot[ho], lt[ho], eq[ho]), (u[2], u[0]));
+                    let m = add(add(sub(bm(c), held), mul(rjh, ucls(sh, sc))), mul(rj[q], ucls(st(q), sc)));
+                    v = sub(v, mul(wide(r), m));
+                }
+            }
+            *o = narrow(snapped(v, tol));
+        }
+    }
+    unfill(b, sc, j, k);
+}
+
+/// `Terminal::semi`: three players in, any payoff; `w[lane]` its weights.
+#[inline(never)]
+pub(super) fn semi<const K: usize>(b: &Board<'_>, sc: &mut Scratch<K>, (j, reach_j): (usize, &[[f32; K]]), (k, reach_k): (usize, &[[f32; K]]), w: [SemiWeights; K], out: &mut [[f32; K]]) {
+    let mut sep = std::mem::take(&mut sc.sep);
+    sep.clear();
+    sep.resize(out.len(), [0.0; K]);
+    let ub = std::array::from_fn(|a| std::array::from_fn(|c| w.map(|w| w.ub[a][c])));
+    sweep_u(b, sc, (j, reach_j), (k, reach_k), &ub, |h, v| sep[h] = v);
+    fill(b, sc, (j, reach_j), (k, reach_k));
+    {
+        let Scratch { rj, rk, tj, krow, pairs: p, .. } = &*sc;
+        let (cc, ct) = (combo_cards_table(), combo_table());
+        let st = |c: usize| b.strength[c];
+        let (lg, le, ag, ae) = (w.map(|w| w.lg), w.map(|w| w.le), w.map(|w| w.ag), w.map(|w| w.ae));
+        let tol: V<K> = std::array::from_fn(|q| SNAP * w[q].max() * p.jtot[52][q] * p.ktot[52][q]);
+        let jat = |i: usize| b.hands[j][tj[i] as usize] as usize;
+        let (mut qa_lt, mut qa_eq) = ([[0.0; K]; 53], [[0.0; K]; 53]);
+        for i in 0..tj.len() {
+            let c = jat(i);
+            put(&mut qa_lt, cc[c], mul(rj[c], p.klt[c]));
+            put(&mut qa_eq, cc[c], mul(rj[c], p.keq[c]));
+        }
+        let (mut ql_lt, mut ql_eq, mut jl) = ([[0.0; K]; 53], [[0.0; K]; 53], [[0.0; K]; 53]);
+        let hands = &b.hands[b.trav];
+        let mut pj = 0usize;
+        for group in b.order[b.trav].chunk_by(|&x, &y| st(hands[x as usize] as usize) == st(hands[y as usize] as usize)) {
+            let s = st(hands[group[0] as usize] as usize);
+            while pj < tj.len() && st(jat(pj)) < s {
+                let c = jat(pj);
+                put(&mut jl, cc[c], rj[c]);
+                put(&mut ql_lt, cc[c], mul(rj[c], p.klt[c]));
+                put(&mut ql_eq, cc[c], mul(rj[c], p.keq[c]));
+                pj += 1;
+            }
+            let mut je = [[0.0; K]; 53];
+            let mut qj = pj;
+            while qj < tj.len() && st(jat(qj)) == s {
+                put(&mut je, cc[jat(qj)], rj[jat(qj)]);
+                qj += 1;
+            }
+            let ge: [V<K>; 53] = std::array::from_fn(|y| sub(p.jtot[y], jl[y]));
+            for &h in group {
+                let ch = hands[h as usize] as usize;
+                let (h1, h2) = (cc[ch].0 as usize, cc[ch].1 as usize);
+                let (rjh, rkh) = (rj[ch], rk[ch]);
+                let mut all_gt = add(neg(qa_lt[52], qa_lt[h1], qa_lt[h2]), mul(rjh, p.klt[ch]));
+                let mut all_eq = add(neg(qa_eq[52], qa_eq[h1], qa_eq[h2]), mul(rjh, p.keq[ch]));
+                let mut ll_gt = neg(ql_lt[52], ql_lt[h1], ql_lt[h2]);
+                let mut ll_eq = neg(ql_eq[52], ql_eq[h1], ql_eq[h2]);
+                let gt = neg(sub(ge[52], je[52]), sub(ge[h1], je[h1]), sub(ge[h2], je[h2]));
+                let eq = add(neg(je[52], je[h1], je[h2]), rjh);
+                all_gt = sub(all_gt, mul(rkh, gt));
+                all_eq = sub(all_eq, mul(rkh, eq));
+                let base_ge = add(neg(ge[52], ge[h1], ge[h2]), rjh);
+                for (hi, ho) in [(h1, h2), (h2, h1)] {
+                    let n = krow.len[hi] as usize;
+                    for ((&y, &sc), r) in krow.y[hi][..n].iter().zip(&krow.s[hi][..n]).zip(&krow.r[hi][..n]) {
+                        let y = y as usize;
+                        if y == ho {
+                            continue;
+                        }
+                        let r = wide(r);
+                        let c = ct[hi][y] as usize;
+                        let [lt, eq] = &p.rows[p.group[c] as usize];
+                        let q = ct[y][ho] as usize;
+                        let (rjq, sq) = (rj[q], st(q));
+                        let pgt = add(add(sub(p.agt[c], neg(p.jtot[ho], lt[ho], eq[ho])), when(s > sc, rjh)), when(sq > sc, rjq));
+                        let peq = add(add(sub(p.aeq[c], eq[ho]), when(s == sc, rjh)), when(sq == sc, rjq));
+                        all_gt = sub(all_gt, mul(r, pgt));
+                        all_eq = sub(all_eq, mul(r, peq));
+                        if sc < s {
+                            let pge = add(sub(base_ge, ge[y]), when(sq >= s, rjq));
+                            ll_gt = sub(ll_gt, mul(r, sub(pgt, pge)));
+                            ll_eq = sub(ll_eq, mul(r, peq));
+                        }
+                    }
+                }
+                let v = add(add(add(add(sep[h as usize], mul(lg, ll_gt)), mul(le, ll_eq)), mul(ag, all_gt)), mul(ae, all_eq));
+                out[h as usize] = narrow(snapped(v, tol));
+            }
+        }
+    }
+    unfill(b, sc, j, k);
+    sc.sep = sep;
 }

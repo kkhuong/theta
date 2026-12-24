@@ -321,10 +321,31 @@ pub enum Route {
     TwoWay { l: u8, d: u8, om: [f64; 3] },
     /// Three players in, chip EV (`sweep_u`): the two opponents and the payoff by their classes.
     Sweep { j: u8, k: u8, u: [[f64; 3]; 3] },
-    /// Three players in, any payoff (`semi`).
-    Semi,
+    /// Three players in, any payoff (`semi`): the two opponents and its weights (`semi_weights`).
+    Semi { j: u8, k: u8, w: SemiWeights },
+    /// The traverser folded, the two opponents in, any payoff (`folded_showdown`): the opponents, and the payoff when
+    /// j wins, at a tie, when k wins.
+    Folded { j: u8, k: u8, u: [f64; 3] },
     /// Three players, any payoff (`general`).
     General,
+}
+
+/// `semi`'s payoffs: the separable part's by class (`sweep_u`), and the weights of the masses of ordered pairs: b > c
+/// and b = c both weaker than h (`lg`, `le`), and all (`ag`, `ae`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SemiWeights {
+    pub ub: [[f64; 3]; 3],
+    pub lg: f64,
+    pub le: f64,
+    pub ag: f64,
+    pub ae: f64,
+}
+
+impl SemiWeights {
+    /// The largest payoff (the scale of `snap`).
+    pub(super) fn max(&self) -> f64 {
+        self.ub.iter().flatten().chain(&[self.lg, self.le, self.ag, self.ae]).fold(0f64, |m, x| m.max(x.abs()))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -478,12 +499,12 @@ impl Terminal<'_> {
             Kind::Fast if self.n() == 4 && self.separable4() => Route::Four,
             _ if self.n() > 3 => Route::Brute,
             Kind::Fast if self.separable() => self.fast_route(),
-            Kind::Fast if self.n() == 3 && self.folded.iter().all(|f| !f) => Route::Semi,
+            Kind::Fast if self.n() == 3 && self.folded.iter().all(|f| !f) => self.semi_route(),
             Kind::Fast | Kind::General => {
                 if self.n() == 2 {
                     self.fast_route()
                 } else {
-                    Route::General
+                    self.folded_route().unwrap_or(Route::General)
                 }
             }
         }
@@ -497,7 +518,8 @@ impl Terminal<'_> {
             Route::HeadsUp => self.heads_up(out),
             Route::TwoWay { l, d, om } => self.two_way(out, l as usize, d as usize, om),
             Route::Sweep { j, k, u } => self.sweep_u(j as usize, k as usize, &u, |h, v| out[h] = v as f32),
-            Route::Semi => self.semi(out),
+            Route::Semi { j, k, w } => self.semi_weighted(j as usize, k as usize, &w, out),
+            Route::Folded { j, k, u } => self.folded_showdown(out, j as usize, k as usize, u),
             Route::General => self.general(out),
         }
     }
@@ -520,6 +542,56 @@ impl Terminal<'_> {
             return Route::TwoWay { l: opp[1] as u8, d: opp[0] as u8, om: [u[2][0], u[2][1], u[2][2]] };
         }
         Route::Sweep { j: opp[0] as u8, k: opp[1] as u8, u }
+    }
+
+    /// `semi`'s opponents and weights.
+    fn semi_route(&self) -> Route {
+        let opp = self.opponents();
+        let (j, k) = (opp[0], opp[1]);
+        let uu = |sh: u32, sb: u32, sc: u32| -> f64 {
+            let mut s = [None; 3];
+            s[self.trav] = Some(sh);
+            s[j] = Some(sb);
+            s[k] = Some(sc);
+            self.u(&s)
+        };
+        // Representatives: h = 3; weaker 1 / 2, tie 3, stronger 4 / 5.
+        let rep = [1u32, 3, 5];
+        let mut ubase = [[0f64; 3]; 3];
+        for x in 0..3 {
+            for y in 0..3 {
+                ubase[x][y] = match (x, y) {
+                    (0, 0) => uu(3, 1, 2),
+                    (2, 2) => uu(3, 4, 5),
+                    _ => uu(3, rep[x], rep[y]),
+                };
+            }
+        }
+        let ll = [uu(3, 2, 1) - ubase[0][0], uu(3, 1, 1) - ubase[0][0]]; // b > c, b = c
+        let ww = [uu(3, 5, 4) - ubase[2][2], uu(3, 4, 4) - ubase[2][2]];
+        // v = sum U M + ll . LL + ww . (ALL - LL - between): the between cells' payoffs absorb -ww.
+        let mut ub = ubase;
+        ub[2][0] -= ww[0];
+        ub[2][1] -= ww[0];
+        ub[1][0] -= ww[0];
+        ub[1][1] -= ww[1];
+        let w = SemiWeights { ub, lg: ll[0] - ww[0], le: ll[1] - ww[1], ag: ww[0], ae: ww[1] };
+        Route::Semi { j: j as u8, k: k as u8, w }
+    }
+
+    /// `folded_showdown`'s opponents and payoffs by the order of j's hand against k's, when it applies.
+    fn folded_route(&self) -> Option<Route> {
+        let opp = self.opponents();
+        if self.n() != 3 || !self.folded[self.trav] || opp.iter().any(|&p| self.folded[p]) {
+            return None;
+        }
+        let u = |sb: u32, sc: u32| {
+            let mut s = [None; 3];
+            s[opp[0]] = Some(sb);
+            s[opp[1]] = Some(sc);
+            self.u(&s)
+        };
+        Some(Route::Folded { j: opp[0] as u8, k: opp[1] as u8, u: [u(2, 1), u(2, 2), u(1, 2)] })
     }
 
     /// Brute force over all opponents' hands.
@@ -1150,9 +1222,8 @@ impl Terminal<'_> {
             s[k] = k_in.then_some(sc);
             self.u(&s)
         };
-        if !me_in && j_in && k_in {
-            // U by the order of b (j) vs c (k): [b wins, tie, c wins].
-            return self.folded_showdown(out, j, k, [u3(0, 2, 1), u3(0, 2, 2), u3(0, 1, 2)]);
+        if let Some(Route::Folded { u, .. }) = self.folded_route() {
+            return self.folded_showdown(out, j, k, u);
         }
         let pk = self.prefix(self.hands[k].iter().zip(self.reach[k]).map(|(&c, &r)| (c, r as f64)));
         let rk = self.scatter(k);
@@ -1301,38 +1372,14 @@ impl Terminal<'_> {
     /// LL), minus the pairs where c touches h: k's hands {h_i, y} only (about 2 x 2 n_k / 47 per hand),
     /// each priced from its strength group's per-card masses of j.
     pub fn semi(&self, out: &mut [f32]) {
-        let opp = self.opponents();
-        let (j, k) = (opp[0], opp[1]);
+        self.eval_routed(&self.semi_route(), out);
+    }
+
+    /// `semi` with its weights (`semi_weights`).
+    fn semi_weighted(&self, j: usize, k: usize, w: &SemiWeights, out: &mut [f32]) {
         let ct = combo_table();
         let cc = combo_cards_table();
-        let uu = |sh: u32, sb: u32, sc: u32| -> f64 {
-            let mut s = [None; 3];
-            s[self.trav] = Some(sh);
-            s[j] = Some(sb);
-            s[k] = Some(sc);
-            self.u(&s)
-        };
-        // Representatives: h = 3; weaker 1 / 2, tie 3, stronger 4 / 5.
-        let rep = [1u32, 3, 5];
-        let mut ubase = [[0f64; 3]; 3];
-        for x in 0..3 {
-            for y in 0..3 {
-                ubase[x][y] = match (x, y) {
-                    (0, 0) => uu(3, 1, 2),
-                    (2, 2) => uu(3, 4, 5),
-                    _ => uu(3, rep[x], rep[y]),
-                };
-            }
-        }
-        let ll = [uu(3, 2, 1) - ubase[0][0], uu(3, 1, 1) - ubase[0][0]]; // b > c, b = c
-        let ww = [uu(3, 5, 4) - ubase[2][2], uu(3, 4, 4) - ubase[2][2]];
-        // v = sum U M + ll . LL + ww . (ALL - LL - between): the between cells' payoffs absorb -ww.
-        let mut ub = ubase;
-        ub[2][0] -= ww[0];
-        ub[2][1] -= ww[0];
-        ub[1][0] -= ww[0];
-        ub[1][1] -= ww[1];
-        let (lg, le, ag, ae) = (ll[0] - ww[0], ll[1] - ww[1], ww[0], ww[1]);
+        let &SemiWeights { ub, lg, le, ag, ae } = w;
         let mut ps = PAIRS.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(PairSweep::new()));
         let mut sep = std::mem::take(&mut ps.sep);
         sep.clear();
@@ -1341,8 +1388,7 @@ impl Terminal<'_> {
         let mut ti = std::mem::take(&mut ps.ti);
         ps.fill(self, j, k);
         let p: &PairSweep = &ps;
-        let umax = ub.iter().flatten().chain(&[lg, le, ag, ae]).fold(0f64, |m, x| m.max(x.abs()));
-        let tol = SNAP * umax * p.jtot[52] * p.ktot[52];
+        let tol = SNAP * w.max() * p.jtot[52] * p.ktot[52];
         let st = |c: usize| self.strength[c];
         let add = |acc: &mut [f64; 53], c: usize, x: f64| {
             let (a, b) = cc[c];
