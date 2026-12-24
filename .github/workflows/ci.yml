@@ -140,8 +140,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
-      - name: Keep LF line endings
-        run: git config --global core.autocrlf false
+      # Git as it comes with Windows (core.autocrlf true), unlike the other jobs: the update tests failed with it until 2026-12-24
+      # and no job showed it. .gitattributes keeps this repository's own files as stored.
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
