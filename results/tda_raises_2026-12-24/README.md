@@ -5,7 +5,8 @@ Decided by the owner on 2026-12-24, to be easy to undo. It answers question 3 of
 ## How to undo it
 
 - **Try the old rules:** set `TDA_RAISES` to `false` in `crates/theta-runtime/src/rules.rs` and build. One switch for both engines; the old rules are still in the code beside it.
-- **For good:** `git revert` the commit "theta: short all-ins by the TDA rules" (`git log --grep "short all-ins by the TDA rules"`). The whole change is in that one commit: code, tests, docs, this note.
+- **For good:** revert the commits of `git log --oneline --grep "short all-ins by the TDA rules"`, newest first, in one call: `git revert ID ID` with the ids as it lists them (two: the change, and a correction of
+  this note). They hold the whole change: code, tests, docs, this note.
 
 Both were tried: the revert gives the code of before to the letter. With the switch off four tests fail, because they describe the TDA rules (the revert takes them back too):
 `short_all_ins_reopen_only_for_who_faces_a_full_raise`, `one_short_all_in_does_not_reopen` and `the_tda_examples` (theta-preflop, `betting.rs`), `short_all_ins_reopen_by_what_a_player_faces`
@@ -37,7 +38,10 @@ the TDA rules; the preflop engine's postflop streets follow Robert's Rules (no-l
 - 3-way (and 4-way) postflop: `multiway/tree.rs`. The big blind is not known there: a player who checked and faces a bet all-in for less than one may raise, unless `min_bet` is given.
 - 2-way postflop and Play already do this: with two players, a short all-in leaves nobody to raise against.
 - The GPU kernels take their trees from these functions; no kernel changed.
-- Imported hands are replayed with the same rule. A hand from a site that allowed a raise the TDA does not is refused as not legal; none of the test files has one.
+- **Imported hands are not affected** (a first version of this note said they could be refused; that was wrong). The history readers, the review and My Hands take the actions as the site wrote them. Four
+  made-up PokerStars hands, three with a re-raise the TDA forbids: `import_hands`, `review_hands` and `my_hands` open all four and give the same bytes with the switch on and off.
+  My Hands grades no decision in them, with either rule. The 331 hands of the test files have no raise that only the old reopening rule allows.
+- A line typed into a solve (`nash`, `subtree.start`) or a Monte Carlo save opened again must fit the solver's tree, so a raise the TDA forbids is refused there.
 
 ## What it changes
 
