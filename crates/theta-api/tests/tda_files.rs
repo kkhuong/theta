@@ -51,6 +51,17 @@ fn what_hrcs_rule_made_still_opens() {
             call("line_stats", json!({"path": file, "node": "", "hands": 200, "seed": 1, "threads": 1}));
         }
     }
+    // The other way round: the TDA's least raise over 2 / 2.5 / 3.2bb (to 4.2bb; HRC's is to 4.4bb), saved in theta's own mode and opened in
+    // HRC mode.
+    let source = "function getSizingsPreflop(ctx) { return ctx.getBetCount() < 2 ? ctx.sizingsPreflop('2bb, all-in') : ctx.getBetCount() == 4 ?
+        [ctx.sizingMinimum(), ctx.sizingAllIn()] : [ctx.sizingAllIn()]; } function canFlatCallPreflop(ctx) { return true; }
+        function hasNextStreetBetting(ctx) { return false; } function getSizingsPostflop(ctx) { return []; }";
+    let file = dir.file("own.theta");
+    let solved = call("nash", json!({"stacks": [50, 2.5, 50, 3.2, 50], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 1000, "seed": 1, "threads": 1,
+        "max_active": 4, "tree": {"type": "script", "source": source}, "save": file}));
+    compat::set(Compat::Hrc);
+    assert_eq!(call("load", json!({"path": file}))["ev"], solved["ev"]);
+    compat::set(Compat::Fixed);
     // A flop after such a line: the pot is the one played.
     for (stacks, line, path) in [
         (json!([50, 2.5, 50, 3.2, 50]), "R2, R2.5, C, R3.2, F, C, R8, C", "[R2, R2.5, C2.5, R3.2, F, C1.2, R8, C4.8]"),

@@ -6,11 +6,11 @@ Decided by the owner on 2026-12-24, to be easy to undo. It answers question 3 of
 
 - **Try the old rules:** set `TDA_RAISES` to `false` in `crates/theta-runtime/src/rules.rs` and build. One switch for both engines; the old rules are still in the code beside it.
 - **For good:** revert the commits of `git log --oneline --grep "short all-ins by the TDA rules"`, newest first, in one call: `git revert ID ID` with the ids as it lists them (the change, a correction of
-  this note, the review's fix and its test). They hold the whole change: code, tests, docs, this note.
+  this note, the review's fix and its tests, the author's addition to it). They hold the whole change: code, tests, docs, this note.
 
-Both were tried: the revert gives the code of before to the letter. With the switch off five tests fail, because they describe the TDA rules (the revert takes them back too):
+Both were tried: the revert gives the code of before to the letter. With the switch off six tests fail, because they describe the TDA rules (the revert takes them back too):
 `raises_made_by_hrcs_rule_are_replayed_as_they_are`, `short_all_ins_reopen_only_for_who_faces_a_full_raise`, `one_short_all_in_does_not_reopen` and `the_tda_examples` (theta-preflop, `betting.rs`), `short_all_ins_reopen_by_what_a_player_faces`
-(theta-postflop, `multiway/tree.rs`). The long Monte Carlo search fails as well, as its reference (`fuzz/chips.rs`) follows the TDA; the quick searches pass either way.
+(theta-postflop, `multiway/tree.rs`), `what_hrcs_rule_made_still_opens` (theta-api, `tests/tda_files.rs`). The long Monte Carlo search fails as well, as its reference (`fuzz/chips.rs`) follows the TDA; the quick searches pass either way.
 
 ## The rule
 
@@ -42,6 +42,7 @@ the TDA rules; the preflop engine's postflop streets follow Robert's Rules (no-l
   made-up PokerStars hands, three with a re-raise the TDA forbids: `import_hands`, `review_hands` and `my_hands` open all four and give the same bytes with the switch on and off.
   My Hands grades no decision in them, with either rule. The 331 hands of the test files have no raise that only the old reopening rule allows.
 - **What was made elsewhere stands** (since the review, below): a saved tree and a line typed into a solve (`subtree.start`) may have a raise that HRC's rule allows and the TDA's does not. HRC writes such files.
+  The other way round too: a tree saved in theta's own mode opens in HRC mode, and with `TDA_RAISES` off.
   `Position::replay` and `raise_as_given` accept it as it is; what theta offers itself, further down the same line too, is by the TDA alone.
 
 ## What it changes
@@ -59,7 +60,7 @@ commit (no platform code in it), Metal, CUDA.
 ## Review (2026-12-24)
 
 By an agent that wrote none of this; 51505a94 and 4d566e79 read in full against 61a627ac. **The rule is right in both engines. One real break was found and fixed: files of HRC's.** The reviewer's
-commits have not been read by anyone else.
+fix was read by the author of the rule, who agrees and added the other direction: a tree saved in theta's own mode with the TDA's least raise (to 4.2bb where HRC's is 4.4bb) was refused in HRC mode.
 
 **The rule, by hand first:** single short all-ins, several that add up, who has and has not acted, the least raise after each, short blinds, the four ante types, straddles, a dead small blind, a first bet for less than a big blind. Then two
 tests with a ledger that shares no code with the engines or with `fuzz/chips.rs` (what each player had in front when he last acted, and the wagers one by one), on hands made to meet the rule:
@@ -80,10 +81,12 @@ opened it. It does not take a re-raise: after an all-in of 1.5bb HRC's least rai
 "Add action" on a saved tree offers by the TDA. No place was forgotten.
 
 **Undo:** the commits that `git log --grep "short all-ins by the TDA rules"` lists, reverted newest first in one call: no conflict, and the tree of 61a627ac to the letter (tried with the first four of them). With the switch off
-exactly the five tests named above fail, and both ledger tests agree with the old rules.
+the six tests named above fail, and both ledger tests agree with the old rules.
 
 **Run** (Linux x86-64, `fast-test`): theta-preflop, theta-hrc, theta-library, theta-history, theta-play and theta-cli in full, the 3-way tests of theta-postflop, and of theta-api the unit, golden, 3-way and ICM tests with the new one: 523 passed,
 0 failed, no golden moved. Clippy: nothing on changed lines. `check-arch.sh --strict`, `check-docs.sh` and both scans clean. The other packages were not run again. Not run: macOS, Windows, any GPU.
 
 **Not in the TDA rules, as the author says:** in a 3-way pot without `min_bet` a first bet all-in for less than a big blind counts as a full bet.
 
+**After the author's addition:** theta-preflop, theta-hrc, theta-library, theta-history, theta-save and theta-script in full (379 passed), and of theta-api the unit, golden, save, random and bad-input tests (84 passed), 0 failed, no golden moved.
+The addition has been read by nobody else.
