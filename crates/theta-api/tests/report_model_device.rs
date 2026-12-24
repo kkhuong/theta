@@ -436,3 +436,20 @@ fn a_cancel_reaches_the_solve_against_the_model_on_the_gpu_worker() {
     a["device"] = json!("cpu");
     assert_eq!(rows(&report(&a)).len(), 4);
 }
+
+/// `auto` measured the GPU fastest for these flops: the CPU worker of a shared report still solves on the CPU (its cores and
+/// memory are planned for that, and the GPU is the other worker's).
+#[test]
+fn the_cpu_worker_stays_on_the_cpu_where_auto_picks_the_gpu() {
+    if !gpu() {
+        return;
+    }
+    let _serial = theta_runtime::tuning::device_test_guard();
+    let table = json!({"flop/small/chipev": "gpu", "flop/medium/chipev": "gpu", "flop/large/chipev": "gpu"});
+    theta_runtime::tuning::with_override("postflop.device", table, || {
+        let r = report(&small("both", leaves_decisions_free()));
+        let rd = &r["run_device"];
+        assert_eq!(rd["used"], "both", "{rd}");
+        assert!(f(&rd["flops_by_device"]["cpu"]) >= 1.0, "{rd}");
+    });
+}

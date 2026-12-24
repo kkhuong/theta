@@ -1526,9 +1526,15 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     if !locks_mb.is_null() {
         memory["model_locks_mb"] = locks_mb;
     }
+    let mut cpu = json!({"threads": cpu_threads, "memory_mb": b.cpu_mb});
+    // Against a model the CPU worker is the CPU's, also where auto would put its flops on the GPU, the other worker's:
+    // the plan above counts a CPU tree. (A plain report's CPU worker stays auto's: theta tune measures both that way.)
+    if model.is_some() {
+        cpu["device"] = json!("cpu");
+    }
     Ok(BatchPlan {
         gpu_worker: true,
-        cpu: json!({"threads": cpu_threads, "memory_mb": b.cpu_mb}),
+        cpu,
         gpu: json!({"device": "gpu", "threads": gpu_threads, "memory_mb": b.gpu_mb}),
         report: json!({"requested": a.device.clone().unwrap_or_else(|| "auto".into()), "source": source, "used": "both", "why": Value::Null,
                        "workers": {"cpu": {"threads": cpu_threads, "memory_mb": b.cpu_mb},
