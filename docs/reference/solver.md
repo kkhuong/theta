@@ -1355,9 +1355,8 @@ played out, solved, instead of the Malmuth-Harville formula:
   and a call; about 10x faster) or 3. The hand being solved always allows 3.
 - **Cost:** a 3-player table at 60 steps takes about 15 s on 4 threads with `max_active` 2; tables are kept per
   spec (payouts, chips in play, blinds, ante, options) for the process.
-- **Postflop:** `postflop_solve` takes the same `equity`. The model depends on the seats as FGS does: it uses
-  `table.table_stacks` and `table.seats` when given. Without them it takes [OOP, IP, others] as the seats, which is
-  wrong for most tables (heads-up it makes OOP the small blind); FGS refuses or corrects that, this experimental model does not yet.
+- **Postflop:** `postflop_solve` takes the same `equity`. The model depends on the seats as FGS does: with three or more
+  players at the table it needs `table.table_stacks` and `table.seats`, with two IP is the small blind and OOP the big blind.
 - **Measured** (E1): reproduces the paper's 3-player experiment (ICM's mean value error $8,924 vs their $9,036 on a
   $1M pool; jam/call frequencies change 15.9 % vs 14.1 %). On 3-handed final-table spots, evaluated in the full
   model, the continuation policy loses less than ICM's and FGS's (tables in the results).

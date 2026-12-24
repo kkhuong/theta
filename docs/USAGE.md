@@ -529,7 +529,7 @@ back, with the same numbers, the next time their handle is used.
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
   IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and
   `big_blind` / `small_blind` / `ante` for FGS. A progressive bounty's `bounties` are then in the order OOP, IP, others.
-  **FGS needs the seating** with three or more players at the table, because it plays the next hands and the blinds move
+  **FGS and the continuation model need the seating** with three or more players at the table, because they play the next hands and the blinds move
   on from where everyone sits (below); without it the solve is refused.
   Every terminal's end state is valued once by theta-preflop (the same valuation as preflop) and the engine solves the
   general-sum game; values are then in payout units (`units: "payouts"`), and `gain` gives each player's
@@ -539,7 +539,7 @@ back, with the same numbers, the next time their handle is used.
         "bets":{"river":{"bet":"100","raise":""}},"equity":{"model":"icm","payouts":[50,50]},
         "table":{"stacks":[100,100],"other_stacks":[150]}}'
 
-  **The seating** (`fgs`): instead of `other_stacks`, give `table_stacks`, every player's chips behind as the spot starts, in
+  **The seating** (`fgs`, `continuation`): instead of `other_stacks`, give `table_stacks`, every player's chips behind as the spot starts, in
   preflop order with the big blind last (`[.., BU, SB, BB]`; after a dead small blind `[.., BU, BB]`; empty seats left out), and
   `seats`, the places of OOP and IP in it, from 0. BB against BTN at a 4-handed table, stacks behind CO 500, BTN 700, SB 400,
   BB 500, blinds 100/50, ante 12.5 from every player:
@@ -552,8 +552,8 @@ back, with the same numbers, the next time their handle is used.
   is needed: IP is the button and small blind, OOP the big blind. `ante_type` (`bb_blind_first`, `bb_ante_first`) and
   `moving_button` are `nash`'s and shape the next hands. A dead small blind in this hand needs no key: the next hand's
   blinds follow from this hand's big blind, so nothing after the hand depends on it. The other models value stacks, not
-  seats, and give the same numbers either way; `continuation` plays on too and reads `table_stacks` when given (without it,
-  it takes OOP, IP, others as the seats). Before 2026-12-24 FGS took that order too, so OOP posted the big blind twice in a
+  seats, and give the same numbers either way.
+  Before 2026-12-24 both models took OOP, IP, others as the seats, so OOP posted the big blind twice in a
   row; how much it moved: `results/fgs_postflop_seating_2026-12-24/README.md`.
 
   On that bubble IP calls the all-in clearly less than under chip EV, a knockout bounty of 0 is the same as ICM, and a
