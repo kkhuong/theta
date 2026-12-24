@@ -66,7 +66,7 @@ fn unchecked<R: Runtime<Device: Default>>() {
         return;
     }
     for (what, make) in makes() {
-        // With the split sums the unchecked launch is refused (`bounds::check` proves the f32 sweep only).
+        // With the split sums the unchecked launch is refused (only the f32 sums are compared here).
         let mut g = make();
         let s = match CubeclSolver::with_variant(client::<R>(), &mut g, Some(6), Variant { unchecked: Some(true), ..Default::default() }) {
             Err(e) if warp_refused(&client::<R>(), &e, what) => continue,

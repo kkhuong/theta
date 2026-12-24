@@ -1939,6 +1939,12 @@ pub fn pick_adapter(adapters: &[(String, AdapterKind, String)], want: Option<&st
 const NO_SPIRV: &str = "this Vulkan driver lacks what CubeCL's SPIR-V kernels need (the Vulkan memory model with device scope, and \
     buffer device addresses; Vulkan 1.2 or later has both), and Theta does not fall back to WGSL. Update the GPU driver";
 
+/// Why SwiftShader is refused, a Vulkan driver in software that comes with Chromium: CubeCL's SPIR-V kernels run there and give
+/// wrong values (a river 43 % of the pot exploitable where Mesa's driver, WGSL and the CPU have 0.3 %; the kernels pass
+/// Khronos' validator; results/no_wgsl_2026-12-24, "Independent review").
+#[cfg(not(target_os = "macos"))]
+const SWIFTSHADER: &str = "SwiftShader runs CubeCL's SPIR-V kernels wrongly (measured 2026-12-24); use Mesa's driver, or the CPU";
+
 /// CubeCL picks its compiler when the runtime starts and names it in the client: on Vulkan anything but SPIR-V is refused.
 /// DX12 has WGSL only (CubeCL has no other compiler for it).
 #[cfg(not(target_os = "macos"))]
@@ -1982,6 +1988,7 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     let backend = adapter.get_info().backend;
     let what = format!("{} ({backend:?})", described[pick].0);
     let (device, queue) = match backend {
+        wgpu::Backend::Vulkan if described[pick].0.contains("SwiftShader") => return Err(format!("CubeCL wgpu: {what}: {SWIFTSHADER}")),
         // SPIR-V needs device features wgpu's own request leaves off, so CubeCL makes the device.
         wgpu::Backend::Vulkan => block_on(cubecl::wgpu::vulkan::try_request_vulkan_device(&adapter))
             .map_err(|e| format!("CubeCL wgpu: no device on {what} ({e})"))?
@@ -2287,10 +2294,10 @@ impl CubeclSolver {
         subtree_plan::index32("the plan's table", tab.len())?;
         check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len()))?;
         let want_unchecked = variant.unchecked.unwrap_or_else(|| std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1"));
-        // `bounds::check` proves the f32 sweep's workgroup indices only: the split sums' lo halves are not covered, so
-        // they always take the checked launch.
+        // The split sums always take the checked launch: no test compares the two launches there (`setup::check` proves their
+        // second halves' places).
         if want_unchecked && shape.split {
-            eprintln!("theta: the CubeCL kernel runs bounds-checked: the unchecked launch is not proven for the split sums");
+            eprintln!("theta: the CubeCL kernel takes the checked launch: the unchecked one is not offered for the split sums");
         }
         let unchecked = want_unchecked && !shape.split;
         let page = client.properties().memory.max_page_size;

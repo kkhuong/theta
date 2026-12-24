@@ -347,7 +347,7 @@ fn a_plan_with_an_index_out_of_range_is_refused() {
 /// What the review of 2026-12-24 found the proof did not cover (results/no_wgsl_2026-12-24, "Independent review").
 #[test]
 fn a_plan_the_first_proof_let_through_is_refused() {
-    use crate::subtree_plan::{ACTION, CHANCE, R8, SHOW};
+    use crate::subtree_plan::{CHANCE, R8, SHOW};
     let mut passed: Vec<&str> = vec![];
     let broken = |passed: &mut Vec<&str>, what: &'static str, make: &dyn Fn() -> Game, f: &dyn Fn(&mut Built) -> bool| {
         let mut b = built(make(), Some(6), 256);
