@@ -141,6 +141,8 @@ values what is left and `run.fgs.gpu_failure` says so; `gpu_only` makes it an er
 
 ## 6. Owed on a Mac
 
+The review changed `fgs.metal` (the averages) and added the check a device passes first; the first command below runs both.
+
 Metal has not run. Checked without a Mac: the shader compiled as C++ against the CPU, the host code type-checked for macOS. gpu.yml's
 `preflop-mc-metal` job now runs the FGS tests too, on GitHub's macOS runner (not run yet: it needs a public CI run). On the M3 Pro:
 
@@ -172,6 +174,59 @@ where the adapter has it), `tests/fgs_gpu.rs` and tune's race. On the RTX 4090: 
   the last player in the pot: about a quarter), would shorten it.
 - `min_hands` is a rule from one kind of card, not a measurement of the machine; `theta tune` measures the class with the rule in place.
 - Postflop payoffs, spots and hand reviews that use FGS simulate on the CPU (they have no preflop device argument).
+
+## Independent review
+
+2026-12-24, by a session that did not write the branch; commit reviewed 9c09b18e, then with `theta-preflop-mc-gpu-fixes` c0a206048 merged in, later its reviewed tip e629906e.
+Machine: 4 cores of a cloud Linux box, Mesa lavapipe 25.2.8 as the Vulkan device. No CUDA run and no pod: the CubeCL kernels did not change.
+
+**Findings, each fixed in its own commit with a test that failed before** (6 is a hardening, its test is of the new helper):
+
+1. *A driver with other arithmetic gave wrong values in silence.* The exclusive-or keeps a compiler from reordering sums; nothing
+   promises that a driver nobody tried rounds and orders as the kernels need, and nothing checked. The shader built by a compiler that
+   may reorder (`-ffast-math`) was off by 3.1e-4 of the prizes. Now a device solves 33 hands of 4 players against the CPU before its
+   first solve and is refused over 1e-11 of the prizes.
+2. *Metal could fuse the threshold averages*, the fault run 1 found on NVIDIA's Vulkan driver and fixed for CubeCL only: Metal may contract
+   a product into the sum with fast math off (`gpu_split_sums.metal` switches it off for that reason). Fused, 8 % of the averages move by a last
+   bit and about 1 threshold in 15,000 rounds another way in some round.
+3. *Batches were 256 MB whatever the device.* Where a buffer may have 128 MB (WebGPU's default, lavapipe) the first full batch of a deep
+   solve failed and the CPU did the rest. Now they fit the device's largest buffer.
+4. *Tiny prizes were wrong in silence in double-float*: off by 1e-5 of the prizes at a pool of 1e-38, by tenths at 1e-42. Pools outside 1e-25 to 1e30 stay on the
+   CPU, with the reason.
+5. *`theta nash` could not name the device* (only `THETA_DEVICE` or `theta call`): `--device`.
+6. *The shared Vulkan device now asks for f64*: a driver that lists it and refuses it would have cost postflop its GPU too. It then gets the
+   plain device it had before.
+
+**What holds.** A reference written from the definition of the game (`fgs/gpu/reference.rs`) gives the CPU solver's values (2 to 6 players, within
+1e-10). Made-up hands of 2 to 10 players with arbitrary end equities and forced thresholds, and random tournament trees (2 to 10
+players, depths to 6, the three ante types, blinds going up, stacks from under a blind to 400bb, flat, satellite, tiny and huge prizes, bounties):
+f64 on lavapipe gives the CPU's bits on every one; double-float and the Metal source are within 2e-13 of the first prize on 136 trees. The dumps in
+`raw/run3` and `raw/run5` were compared again: CUDA f64 has the CPU's bits on all of their trees. The Metal host code type-checks for macOS.
+
+**A limit, now in the docs.** Where candidates tie but for rounding (end equities of 0, 1 and 2 only), double-float may take another threshold than f64, and other
+players' values then differ by tenths of a prize. Seen on made-up hands only; the CPU's own choice there is rounding too.
+
+**Planted bugs**, one at a time, on the review's code: 17 of 19 caught. The CubeCL kernel's half rounding and its least push of one class were caught
+by the new tests only. The two not caught change nothing that is read or promised: a forced push for the last seat (nobody reads it), and which of
+two exactly equal candidates double-float takes.
+
+**The rest of the brief, by reading and by the tests named.** Workgroups of 64, counts under 65,535 per dimension, 32-bit indices with room (a batch has at
+most 64 million words). An error or a panic of the runtime becomes `gpu_failure` and the CPU goes on (`a_failing_device_leaves_the_rest_to_the_cpu`);
+losing a real device was not tried. A stop is looked at per hand; up to two batches on the device are waited for. Two solves in one process take turns
+on the device, one depth at a time. `auto` without a tuning file is the CPU; tune's race interleaves both, needs the larger of 5 % and twice the noise, and gives ties
+to the CPU. The solve cache keys the `device` argument (not `THETA_DEVICE`, as for every operation). Postflop's CubeCL kernels on the device that
+asks for f64: the same limits, all their tests pass.
+
+**Merges.** After the ten branches ready on 2026-12-24 and before `theta-fgs-auto-depth` (29279339d): two files conflict. `runpod.sh` (from the Monte
+Carlo branch): keep both sides, `PATCH_B64` from the environment, `BUNDLE=""`, and `logs_raw` with the key on stdin. The golden `ops_json.txt`: take either
+side and record it again (`GOLDEN_UPDATE=1 cargo test -p theta-cli --test golden_cli`); both descriptions are then in it, and `operations.md` merges by itself.
+On that merge the automatic depth is the same on both devices, for 3, 4 and 5 players and both engines, with the same EVs.
+
+**Tests run** (fast-test profile): the whole workspace on the final merge, 1,804 of 1,804 (golden_cli, golden_api with sqlite3); with `gpu-cubecl` on lavapipe the FGS and preflop
+Monte Carlo kernels (38), postflop's CubeCL kernels (30), theta-api's `fgs_gpu` and `preflop_mc_gpu`, tune's race; clippy on the changed
+crates, check-arch, check-docs, secret-scan, path-scan. **Not run**: anything on a Mac, DX12 or a real card since the review's changes (the check at the
+start has only run on lavapipe and on the Metal source as C++, with noise a hundred times a device's own error added), public CI, the full suite of the
+trial merge.
 
 ## Cost and raw data
 
