@@ -236,3 +236,20 @@ type-checks. check-arch, check-docs, secret-scan and path-scan pass.
 theta-cli, theta-api's goldens and device tests, and the lavapipe report tests pass. The full workspace suite was not run on the merge.
 
 **Not checked**: Metal, NVIDIA, AMD, an integrated GPU's memory, any timing.
+
+### The reviewer's changes, read by the branch's author (2026-12-24)
+
+The session that wrote the branch read 8c2bfe4d8 to ee888f27e, code and tests. The three fixes are right. With each one undone its test fails, for the reason
+given above: the CPU worker follows `auto` (0 flops on the CPU), the plan is 1.5x (501 MB planned, 805 taken), the locks go on the process-wide pool (the call
+waits for it).
+
+Two small faults found in the new code, fixed in 30a21178, **which nobody else has read**:
+
+- `with_game_on` starts the spot's threads, and a model put on without a solve (`postflop_play_as_model` with `max_iterations` 0), or an error, left them
+  running until the next solve. They are now let go. Test: `a_model_leaves_no_threads_on_the_spot` (fails without the fix).
+- CubeCL's own Metal runtime (a Mac with `THETA_GPU_KERNEL=cubecl`, for comparison only) copies the rows within the Mac's one memory but was planned as a GPU
+  with its own. It now counts as the host's. By reading only: there is no Mac here, and no test covers it.
+
+Run on 30a21178: `report_model_device` (9), `report_memory` (988 MB planned, 805 taken), `model_threads`, `device`, `models_ops` and `audit_postflop` on lavapipe;
+theta-study (93); theta-postflop's kernel, CubeCL and estimate tests; `golden_api`; pre-ci with clippy: all pass. Largest gap of `every_seat_and_payoff_agrees_on_every_device`: 0.018 % of
+the pot, as above. Not run again: the full suites, the trial merge, a build for macOS. Taken from the review without repeating it: the bunching, 16-bit and tighter-target figures.
