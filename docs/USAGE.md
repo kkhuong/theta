@@ -233,7 +233,8 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
   bits; without it (Metal, which has no doubles, and some Vulkan devices) the kernel works in double-float (about 48 bits) and values
   are within 1e-12 of the prize pool. Where two pushing or calling ranges are worth the same but for rounding, a device without the CPU's
   bits may take the other one, and the other players' values then differ by more (seen on made-up hands only, not on tournament hands). A
-  device first has to match the CPU on 33 small hands, once per program (about 0.1 s); one that does not is refused with the reason. Prizes that add up to
+  device first has to match the CPU on 33 small hands, once per program (0.4 s with f64 and 2 s without on Vulkan in software, compiling the kernels
+  included; not timed on a card); one that does not is refused with the reason, one that could not run them is tried again by the next solve. Prizes that add up to
   less than 1e-25 or more than 1e30 stay on the CPU. It pays with many hands at once: 7 players or more to depth 2, 6 to
   depth 3 (an RTX 4090 against 10 server cores: 9 players depth 2 16.4 to 5.5 s, 6 players depth 3 9.5 to 2.6 s). Up to 6 players to
   depth 2, or 4 to depth 3, the CPU takes about half a second or less and the GPU gains little or nothing; a program's first GPU

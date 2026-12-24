@@ -239,6 +239,44 @@ compile with Apple's headers) and texts; the tests they concern ran again. **Not
 start has only run on lavapipe and on the Metal source as C++, with noise a hundred times a device's own error added), public CI, the full suite of the
 trial merge.
 
+## Second reading: the reviewer's code
+
+2026-12-24, by the session that wrote the branch. **Who read what**: the kernels, the host and the tests to 9c09b18e were read by the reviewer
+(above); the reviewer's own commits after it, to ba55a036c, by this session, without what came in with `theta-preflop-mc-gpu-fixes` (read elsewhere);
+this session's fixes below (c2f7a26e) by nobody else yet. Machine: the same kind of cloud box, lavapipe; no pod, no Mac, no card.
+
+**Found and fixed**, each with a test that fails without it:
+
+1. *The start-up check passed a device with fused averages*, the one fault a real driver (NVIDIA's Vulkan) has had here. The Metal source with either product
+   fused passed the 33 hands. The check now also runs one round whose weights put an average on a half (36 rounded product by product, 35 with either fused);
+   both devices are off by 4.7e-4 of the prizes there and refused.
+2. *Any error during the check refused the device until the program ended*, also a passing one (memory another program holds). Only wrong
+   arithmetic does now; an error goes to the caller and the next solve tries again.
+3. *The f64 fall-back did not reach FGS.* A device made without f64 after the driver refused it still said it had f64, because CubeCL
+   reports what the adapter lists: FGS would have taken the f64 kernels and never double-float. `DeviceInfo::f64` now says what was granted.
+   Tested on the parts (the request, the choice of the format); no driver here refuses it.
+4. *The refusal could say "off by 0.0"* for values that are no numbers or missing. It now says which values and how many.
+
+**Right as it was**: the averages in `fgs.metal`, batches under the device's largest buffer (at least one group of 32 hands is always sent, 4.4 MB for 10 players; the 92 MB
+table has to fit too), `theta nash --device` (`both` is not offered: FGS has no such split). The pool range is right for devices that
+flush subnormal numbers to zero, which the first test did not do: a gap of 1.3e-12 of the prizes at 1e-25, 1.1e-10 at 1e-27, 9.3e-15 at 1e30 (now a test).
+Each of these fixes was taken out once: its test failed.
+
+**Can the check refuse a good device?** Not for rounding: the 33 hands hold with noise of 1e-13 (8 seeds), and the round of the averages uses only f32 products and
+one sum, rounded to nearest. **Can it pass a bad one?** One whose fault shows only for other numbers of players, in long solves or in rare values, yes: it is a test of the
+arithmetic, not of the card. **Cost**, once per program, at its first FGS solve on the device: 0.35 s with f64 and 2.0 s with double-float on lavapipe
+(fast-test build), with the kernels compiled and the table uploaded in that time, which the first solve needs anyway. Not timed on a card or a Mac.
+
+**`theta-fgs-postflop-seating`** (d291e2a5): confirmed, nothing to do on the GPU. By reading, both rules act in `ThresholdSolver::new` and in the settling of a hand,
+on the CPU for both devices. On a trial merge with c2f7a26e all 29 FGS tests pass, among them every hand of trees with all-in antes and blinds and with three
+players becoming two under a moving button, with the CPU's bits in f64. Conflicts: `docs/reference/solver.md` and the golden `ops_json.txt`.
+
+**Tests run** on the fixed code: FGS kernels (18) and the shared device (3) on lavapipe, in both number formats, and on the Metal source as C++; theta-api's `fgs_gpu` (3)
+and `preflop_mc_gpu` (11) on lavapipe; the FGS, device, tune, help and golden tests of theta-api, theta-cli and theta-runtime in the default build; postflop's CubeCL kernels on
+the shared device; clippy for Linux and, as a type check, macOS; check_unsafe, check-arch, check-docs, path-scan, secret-scan. Not the whole workspace.
+
+**Owed**: the kernel tests on a Mac (`fgs.metal` is unchanged since ba55a036c, the check around it is not) and on a real card.
+
 ## Cost and raw data
 
 Three RTX 4090 pods, $0.25, $0.62 and $0.13 (`results/gpu_cloud/ledger.tsv`; 9 of the second one's 42 minutes went to a slow package mirror). `raw/README.md` says

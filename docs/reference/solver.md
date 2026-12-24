@@ -94,7 +94,9 @@ intermediate goes through an exclusive-or with a zero the compiler cannot know, 
 `fma`. The f32 averages are guarded the same way in every format, because a last-bit change of an average at a half moves a
 threshold. No standard promises that this works on a driver nobody has tried, so a device has to give the CPU's values on 33 hands of 4
 players before its first solve (`self_check`, within 1e-11 of the prizes); the same source from a compiler that reorders sums is off by
-3e-4 there and refused. Two batches are on the device at a time, so one is uploaded while the other is solved; a batch
+3e-4 there and refused. Averages fused into one operation do not show on so few hands, so the check has a round of its own for them: weights
+that put an average on a half, where fusing either product gives another threshold. An error while the check runs (a card out of memory) is
+no refusal: the next solve tries again. Two batches are on the device at a time, so one is uploaded while the other is solved; a batch
 holds up to 256 MB of end equities (about 3,000 hands of 9 players), less where the device's largest buffer is smaller, and the host up
 to three of them.
 
