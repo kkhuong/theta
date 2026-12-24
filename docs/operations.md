@@ -1311,7 +1311,8 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `runout_bets` | array of object \| object |  |  | Bet menus that vary by runout and line, as GTO Wizard's library trees pick one size per player per runout: a list of rules, or {"file": path} of a JSON file holding the list (or {"rules": [...]}; scripts/gtow_runout_spot.sn writes one from GTO Wizard reads). A rule: {"street": "turn"\|"river", "cards": "4h 9s" (cards dealt after the board, turn first; "*" any card; absent: any runout), "line": "c:c" (the node path's action tokens since the root, cards left out: c check or call, b<chips> a bet or raise named by the bettor's chips since the root; "" the street's first decision at the root; absent: any line), "spr": [low, high] (the street's starting stack-to-pot ratio, high null = no bound; such a rule names no cards), "oop" / "ip": {bet, raise, donk} as in bets (kinds left out keep bets)}. The first matching rule wins; a decision no rule matches keeps bets. Suit isomorphism mirrors only cards whose menus match; river subtrees are not shared in the compact storage. |
 | `rake` | object |  |  | Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt). |
 | `caps` | object |  |  | Betting limits of a live cash game, as nash's trees take them (the preflop engine's caps semantics): sizes above a cap become the cap, an all-in is offered only within it. |
-| `bunching` | object \| string |  |  | The bunching effect: the cards of the players who folded before the flop are not random. "none": off. Left out: on (method marginal) when both ranges come from one saved GTO Wizard tree at the line that closes the betting ({"gtow": {file, line, actor}}: the line says who folded), else off, and the answer's bunching says why. Otherwise give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line. |
+| `bunching` | object \| string |  |  | The bunching effect: the cards of the players who folded before the flop are not random. "none": off. Left out: on (method marginal) when both ranges come from one saved GTO Wizard tree at the line that closes the betting ({"gtow": {file, line, actor}}: the line says who folded) or seats says where the two sat, else off, and the answer's bunching says why. Otherwise give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line. |
+| `seats` | object |  |  | Who sat where before the flop. With typed ranges this is how the bunching effect knows the folded players: their ranges come from Theta's 8-max charts (bunching's default). Not needed when bunching, or two {"gtow"} ranges at one line, name them. |
 | `device` | "auto" \| "cpu" \| "gpu" \| "gpu_only" \| "both" |  | `"auto"` | gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-cubecl: the CubeCL kernel, CUDA with gpu-cubecl-cuda, else Vulkan or DX12, on Linux and Windows; THETA_GPU_KERNEL picks metal or cubecl where both are built; node locks on Metal and CubeCL, not on both, and not with storage 16bit) for trees with bunching only with method exact, chip EV or tournament payoffs (the suit-isomorphic tree as the CPU builds it; the full tree with bunching, storage 16bit or on device both; about 3x its memory), in f32 storage (dcfr), storage 16bit (dcfr on the subtree kernels: Metal and CubeCL; not with bunching nor device both) or low_memory / storage compact (Metal and CubeCL; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact / 16bit; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran. |
 | `gpu_share` | number |  |  | device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used. |
 | `cash` | string |  |  | A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped). |
@@ -1397,16 +1398,37 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 |---|---|---|---|---|
 | `folded` | array of object |  |  | Each folded player: {seat (a name, for the report), range}. range: range text ("22-55,A2o-A8o", weights as "AKo:0.5"), {"combos": [1326 weights]}, {"classes": [169 weights, grid order AA AKs .. 22]} or {"gtow": {..}}. Ranges must be suit-symmetric (the same weight for every combo of a class). |
 | `default` | "8max" |  |  | theta's default folding ranges (with in_pot and depth_bb): seats before the opener (the first seat in in_pot) folded when folded to; seats after it not in the pot folded facing its open. |
-| `players` | integer |  |  | With default: players dealt in (default 8). Fewer: only their seats, counted back from the BB (6: LJ HJ CO BTN SB BB). |
-| `three_bettor` | string |  |  | With default, a 3-bet pot: the seat in the pot that 3-bet. The seats behind it folded to two raises, nearly every hand, not the charts' folds to an open: they are left out. |
-| `in_pot` | array of string |  |  | With default: the seats that saw the flop, our names (U8 U7 LJ HJ CO BTN SB BB). |
+| `players` | integer |  |  | With default: players dealt in (default 8, or 9 with U9 in the pot). Fewer: only their seats, counted back from the BB (6: LJ HJ CO BTN SB BB). U9 plays as the charts' U8. |
+| `raiser` | string |  |  | With default: the seat that raised first (default: the first seat in in_pot; with limped: nobody). Seats behind it folded facing its open, the others as if folded to. |
+| `limped` | boolean |  |  | With default: somebody limped in before any raise. |
+| `three_bettor` | string |  |  | With default, a 3-bet pot: the seat that 3-bet. The seats behind it folded to two raises, nearly every hand, not the charts' folds to an open: they are left out. |
+| `left_out` | array of string |  |  | With default: seats that folded after putting chips in (an opener that folded to a 3-bet): the charts do not know their hands, so their cards stay random. |
+| `dead_sb` | boolean |  |  | With default: nobody sits in the small blind (players counts the others). |
+| `in_pot` | array of string |  |  | With default: the seats that saw the flop, our names (U9 U8 U7 LJ HJ CO BTN SB BB). |
 | `depth_bb` | number |  |  | With default: effective stack in big blinds (the nearest table: 10 15 20 25 30 40 50 60 80 100). |
 | `from_gtow` | object |  |  |  |
 | `from_preflop` | object |  |  | The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line). |
+| `reason` | string |  |  | With method none: why it is off, when that was not the user's choice (kept in the spot and shown in the answer). |
 | `by_default` | boolean |  |  | The calling program's default, not the user's choice: off in HRC mode (which promises HRC's numbers). |
 | `read_from` | object |  |  | In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept). |
 | `method` | "marginal" \| "separable" \| "exact" \| "none" |  |  | marginal (default): each hand's own weight, ~1.13x the time per iteration, CPU and GPU, all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, O(hands^2), river and turn roots, CPU and GPU; none: off. Multiway is always marginal. |
 | `counting` | any |  |  | "auto" (default: exact up to 3 folded players, sampled deals beyond: 500,000 for marginal, 4 M for separable and multiway), "exact" (exact groups of 3, independent of each other), {"groups": 1..3} or {"samples": n}. |
+
+#### `seats`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `oop` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The out-of-position player's seat. |
+| `ip` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The in-position player's seat. |
+| `in_pot` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | In place of oop and ip: every seat that saw the flop (3-way pots). |
+| `players` | integer |  |  | Players dealt in. Left out: the two in the pot and table.other_stacks when those are given, else 8 (9 with U9 in the pot). |
+| `big_blind` | number |  |  | The big blind in the spot's chips: the stacks before the flop in big blinds pick the chart. |
+| `depth_bb` | number |  |  | In place of big_blind: the effective stack before the flop, in big blinds. |
+| `pot_type` | "auto" \| "limped" \| "raised" \| "3bet" |  | `"auto"` | auto: from the pot in big blinds per player in it (up to 2 limped, from 5 a 3-bet pot). In a 3-bet pot the later seat 3-bet unless three_bettor says otherwise. |
+| `raiser` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that raised first (default: the first seat in the pot). |
+| `three_bettor` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that 3-bet. |
+| `left_out` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | Seats that folded after putting chips in. |
+| `dead_sb` | boolean |  |  | Nobody sat in the small blind. |
 
 #### `equity`: one of
 
@@ -1620,14 +1642,15 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 |---|---|---|---|---|
 | `board` | string | yes |  | 3 to 5 cards. |
 | `pot` | number | yes |  | Chips in the pot at the start. |
-| `players` | array of object | yes |  | In postflop action order: {name, stack, range, bets?, invested?, seat?}. |
+| `players` | array of object | yes |  | In postflop action order: {name, stack, range, bets?, invested?, seat?}. range: text, or {"gtow": {file, line, actor}} as postflop_solve's. |
 | `bets` | object |  |  | {bet: [33, 75], raise: [100], allin: true} for every street, or per flop/turn/river. |
 | `cap` | integer |  |  |  |
 | `allin_threshold` | number |  |  |  |
 | `caps` | object |  |  | max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet. |
 | `rake` | object |  |  | {fraction, cap} |
 | `cash` | string |  |  | A cash preset (wa-1-3, wa-3-5-10): fills rake and caps. |
-| `bunching` | object \| string |  |  | The bunching effect, as postflop_solve's bunching (folded \| default with in_pot and depth_bb \| from_gtow; counting; "none": off). Left out: none, and the answer's bunching says so (a multiway spot does not name the preflop line). Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU. |
+| `bunching` | object \| string |  |  | The bunching effect, as postflop_solve's bunching (folded \| default with in_pot and depth_bb \| from_gtow; counting; "none": off). Left out: on when every range comes from one saved GTO Wizard tree at the line that closes the betting, or when seats says who sat where; else none, and the answer's bunching says why. Always the marginal model (each hand's weight; no cross terms between the live hands), on the CPU and the GPU. |
+| `seats` | object |  |  | Who sat where before the flop. With typed ranges this is how the bunching effect knows the folded players: their ranges come from Theta's 8-max charts (bunching's default). Not needed when bunching, or two {"gtow"} ranges at one line, name them. |
 | `equity` | object |  |  | As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty. |
 | `others` | array of number |  |  | Stacks of the other seats (ICM). |
 | `iterations` | integer |  | `1000` |  |
@@ -1640,6 +1663,22 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `save` | string |  |  | After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it. |
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
+
+#### `seats`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `oop` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The out-of-position player's seat. |
+| `ip` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The in-position player's seat. |
+| `in_pot` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | In place of oop and ip: every seat that saw the flop (3-way pots). |
+| `players` | integer |  |  | Players dealt in. Left out: the two in the pot and table.other_stacks when those are given, else 8 (9 with U9 in the pot). |
+| `big_blind` | number |  |  | The big blind in the spot's chips: the stacks before the flop in big blinds pick the chart. |
+| `depth_bb` | number |  |  | In place of big_blind: the effective stack before the flop, in big blinds. |
+| `pot_type` | "auto" \| "limped" \| "raised" \| "3bet" |  | `"auto"` | auto: from the pot in big blinds per player in it (up to 2 limped, from 5 a 3-bet pot). In a 3-bet pot the later seat 3-bet unless three_bettor says otherwise. |
+| `raiser` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that raised first (default: the first seat in the pot). |
+| `three_bettor` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The seat that 3-bet. |
+| `left_out` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | Seats that folded after putting chips in. |
+| `dead_sb` | boolean |  |  | Nobody sat in the small blind. |
 
 
 ## postflop_load_multiway
