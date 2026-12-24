@@ -5,11 +5,11 @@ Decided by the owner on 2026-12-24, to be easy to undo. It answers question 3 of
 ## How to undo it
 
 - **Try the old rules:** set `TDA_RAISES` to `false` in `crates/theta-runtime/src/rules.rs` and build. One switch for both engines; the old rules are still in the code beside it.
-- **For good:** revert the commits of `git log --oneline --grep "short all-ins by the TDA rules"`, newest first, in one call: `git revert ID ID` with the ids as it lists them (two: the change, and a correction of
-  this note). They hold the whole change: code, tests, docs, this note.
+- **For good:** revert the commits of `git log --oneline --grep "short all-ins by the TDA rules"`, newest first, in one call: `git revert ID ID` with the ids as it lists them (the change, a correction of
+  this note, the review's fix and its test). They hold the whole change: code, tests, docs, this note.
 
-Both were tried: the revert gives the code of before to the letter. With the switch off four tests fail, because they describe the TDA rules (the revert takes them back too):
-`short_all_ins_reopen_only_for_who_faces_a_full_raise`, `one_short_all_in_does_not_reopen` and `the_tda_examples` (theta-preflop, `betting.rs`), `short_all_ins_reopen_by_what_a_player_faces`
+Both were tried: the revert gives the code of before to the letter. With the switch off five tests fail, because they describe the TDA rules (the revert takes them back too):
+`raises_made_by_hrcs_rule_are_replayed_as_they_are`, `short_all_ins_reopen_only_for_who_faces_a_full_raise`, `one_short_all_in_does_not_reopen` and `the_tda_examples` (theta-preflop, `betting.rs`), `short_all_ins_reopen_by_what_a_player_faces`
 (theta-postflop, `multiway/tree.rs`). The long Monte Carlo search fails as well, as its reference (`fuzz/chips.rs`) follows the TDA; the quick searches pass either way.
 
 ## The rule
@@ -41,7 +41,8 @@ the TDA rules; the preflop engine's postflop streets follow Robert's Rules (no-l
 - **Imported hands are not affected** (a first version of this note said they could be refused; that was wrong). The history readers, the review and My Hands take the actions as the site wrote them. Four
   made-up PokerStars hands, three with a re-raise the TDA forbids: `import_hands`, `review_hands` and `my_hands` open all four and give the same bytes with the switch on and off.
   My Hands grades no decision in them, with either rule. The 331 hands of the test files have no raise that only the old reopening rule allows.
-- A line typed into a solve (`nash`, `subtree.start`) or a Monte Carlo save opened again must fit the solver's tree, so a raise the TDA forbids is refused there.
+- **What was made elsewhere stands** (since the review, below): a saved tree and a line typed into a solve (`subtree.start`) may have a raise that HRC's rule allows and the TDA's does not. HRC writes such files.
+  `Position::replay` and `raise_as_given` accept it as it is; what theta offers itself, further down the same line too, is by the TDA alone.
 
 ## What it changes
 
@@ -55,4 +56,30 @@ the TDA rules; the preflop engine's postflop streets follow Robert's Rules (no-l
 CPU workspace suite: 1,773 passed, 0 failed, 38 ignored; no golden changed; clippy adds no warning; check-docs, check-arch and both scans clean. Not run: macOS and Windows type-checks of this
 commit (no platform code in it), Metal, CUDA.
 
-Owes an independent review.
+## Review (2026-12-24)
+
+By an agent that wrote none of this; 51505a94 and 4d566e79 read in full against 61a627ac. **The rule is right in both engines. One real break was found and fixed: files of HRC's.** The reviewer's
+commits have not been read by anyone else.
+
+**The rule, by hand first:** single short all-ins, several that add up, who has and has not acted, the least raise after each, short blinds, the four ante types, straddles, a dead small blind, a first bet for less than a big blind. Then two
+tests with a ledger that shares no code with the engines or with `fuzz/chips.rs` (what each player had in front when he last acted, and the wagers one by one), on hands made to meet the rule:
+
+| | Decisions | Closed to who has acted | Opened by several short ones | Old rule says otherwise: who / the least |
+|---|---|---|---|---|
+| Preflop engine with its postflop streets, 300,000 hands, 3 to 6 players (`theta-preflop/tests/tda_raises.rs`) | 1,979,794 | 20,999 | 1,322 | 2,012 / 109,240 |
+| 3- and 4-way trees, 400, every node (`theta-postflop/tests/multiway_tda_raises.rs`) | 283,245 | 10,883 | 128 | |
+
+No difference in who may raise, the least or (preflop) the most. The same preflop hands in HRC mode match HRC's rule written out a second time. Both tests take about a second and follow the switch.
+
+**Found and fixed: hands saved by HRC did not open.** A Monte Carlo tree with one raise that only HRC's rule allows was refused as a whole (`load`, going on, `line_stats`, `hand_histories`, `bunching`), where the program of before
+opened it. It does not take a re-raise: after an all-in of 1.5bb HRC's least raise is to 2bb, the TDA's to 2.5bb, so any HRC tree with a minimum raise over a short all-in was refused. And a flop solved after such a line
+(`subtree.start` "R1.5, R2, F, C") was solved without a word as after R2.5, in another pot. Both stand as they were made now, with the EVs of before to the last bit. Tests: `theta-api/tests/tda_files.rs`,
+`raises_made_by_hrcs_rule_are_replayed_as_they_are`; the first fails without the fix.
+
+**Every place that decides:** all of theta-preflop, the previews, the memory estimate, live sessions, the hand writer and the training data go through `Position`; 3-way through `multiway/tree.rs`, its GPU plan included. 2-way postflop and Play have two players.
+"Add action" on a saved tree offers by the TDA. No place was forgotten.
+
+**Undo:** `HRC_SWITCH_NOTE`
+
+**Not in the TDA rules, as the author says:** in a 3-way pot without `min_bet` a first bet all-in for less than a big blind counts as a full bet.
+
