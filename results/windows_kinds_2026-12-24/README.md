@@ -130,17 +130,17 @@ One for each of the sweep's points that a user or a build meets. All are in the 
 | 3 the ledger read under a lock | `a_look_during_another_writers_step_waits_for_it` (theta-ledger) |
 | 5 names from people | `files::tests::a_colon_hides_the_file` (theta-runtime) |
 
-The last three cannot be shown by Wine (its list says why), so **no machine has run them yet**; they are type-checked for MSVC.
+The first passed under Wine. The other three cannot be shown there (the list says why), so **no machine has run them on Windows yet**; they are type-checked for MSVC.
 
 ## Checks
 
 | Check | Commit | Result |
 |---|---|---|
 | Whole CPU suite, doctests, check-docs, pre-ci without clippy | 1dd3c2ef | 1808 of 1808 passed (34 skipped); all ok |
-| The same again, with clippy | 49ecd358 | running |
+| The same again, with clippy | 49ecd358 | 1808 of 1808 passed (34 skipped, 28 min); all ok |
 | Type checks, all targets: macOS arm64, Windows MSVC | 49ecd358 | ok, 0 warnings |
-| `wine-tests.sh` | 49ecd358 | 320 of 321; the one failure (a test that reused a folder Wine could not delete) is fixed in c7027283, to be run again |
-| theta-update with `core.autocrlf=true`, Linux | before 2849bb6f / with it | 28 / 34 of 34 |
+| `wine-tests.sh` | 86a8cb93 | 321 of 321 passed, 7 min 6 s from an empty folder (on 49ecd358 one failed: a test that reused a folder Wine could not delete, fixed in c7027283) |
+| Update tests with `core.autocrlf=true`, Linux | 86a8cb93 | 35 of 35, theta-server's among them (before 2849bb6f: 28 of theta-update's 34) |
 | theta-desktop tests, theta-tracker check | the tree of 49ecd358 | 10 of 10; ok |
 
 ## Independent review
