@@ -2,13 +2,12 @@
 //! kernel (the hand-written WGSL kernel it was also timed against was retired 2026-12-22), same games, same iterations: results/gpu_cubecl_2026-12-20. One path per process (the first build pays the
 //! device and the compile), the games of the retired wgpu_vs_metal example (river_srp and friends).
 //!
-//! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-spirv,gpu-cubecl-cuda,gpu]
+//! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-cuda,gpu]
 //!  --example cubecl_bench -- SPOT ITERS PAYOFF STORAGE PATH`
 //! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn, flop (Kh7d2c, the small flop of gpu_bench). PAYOFF: plain | icm | exact (exact bunching, gpu_bench's). STORAGE: f32 |
 //! li | compact (the compact storage, DCFR+ last iterate) | 16 (the 16-bit storage, DCFR with sums; 2026-12-21). PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) |
-//! cc_wgsl (CubeCL, wgpu runtime, WGSL) | cc_min (CubeCL's wgpu runtime on a device Theta requests with no optional
-//! features) | cc_auto (CubeCL, wgpu runtime, its native compiler: SPIR-V on
-//! Vulkan with gpu-cubecl-spirv) | cc_metal (CubeCL's native Metal runtime, macOS) | cc_cuda. The three wgpu paths are not
+//! cc_wgsl (CubeCL, WGSL: a comparison, Theta does not use it on Vulkan) | cc_min (the solver's own device: SPIR-V on
+//! Vulkan) | cc_auto (CubeCL's default device, SPIR-V on Vulkan) | cc_metal (CubeCL's native Metal runtime, macOS) | cc_cuda. The three wgpu paths are not
 //! on a Mac (the owner 2026-12-24: native Metal and CubeCL's Metal runtime only).
 //! Prints one RESULT line of JSON: build times, first iteration, ms per iteration, the answers, and `bits`: an FNV hash
 //! of every regret and strategy sum after the run (equal hashes: bit-identical runs).

@@ -1,6 +1,6 @@
 # The portable GPU kernel (theta-postflop feature `gpu-cubecl`: the subtree-major DCFR walk in CubeCL, the GPU path off
 # macOS since 2026-12-20) built and tested on GitHub's GPU-less runners through software adapters and CubeCL's wgpu
-# runtime: Mesa lavapipe (Vulkan) on Linux, WARP (DX12) on Windows. The same tests run on a real GPU with
+# runtime: Mesa lavapipe (Vulkan, SPIR-V kernels) on Linux, WARP (DX12, WGSL: its only compiler) on Windows. The same tests run on a real GPU with
 # `THETA_GPU_TEST=1 cargo test -p theta-postflop --features gpu-cubecl --lib gpu_cubecl gpu_check` (docs/PLATFORMS.md).
 # Called by ci.yml on every push it runs (main, ci/**: a merge train's gate) and runs on its own for a push to gpu/**
 # (`scripts/ci-branch.sh REF --prefix gpu`), which runs nothing else. results/gpu_cubecl_2026-12-20/README.md. The

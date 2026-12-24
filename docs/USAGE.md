@@ -1329,7 +1329,7 @@ with chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`, flops and s
 kernel family where a build has several (default: `metal` on macOS with `--features gpu`, else `cubecl`); `metal-bf` or
 `metal-subtree` forces one Metal kernel (breadth-first or subtree) instead of the engine's routing (a tree the subtree
 kernel cannot take is refused loudly, not moved to the other one);
-`THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` (Linux, Windows) or `metal` (macOS, the only one there) picks CubeCL's runtime. On a Mac
+`THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` (Linux, Windows: SPIR-V kernels on Vulkan, never WGSL; WGSL on DX12) or `metal` (macOS, the only one there) picks CubeCL's runtime. On a Mac
 `wgpu` (CubeCL's WGSL route) is refused on every path, preflop included, with the two routes a Mac has: native Metal and CubeCL's Metal
 runtime (decided 2026-12-24). A value this build lacks is the reason of a
 loud CPU solve (`run.device_warning`). docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL".

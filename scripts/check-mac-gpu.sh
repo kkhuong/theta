@@ -2,7 +2,7 @@
 # No wgpu in a Mac build (the owner 2026-12-24: on macOS Theta's GPU routes are its native Metal kernels and CubeCL's own
 # Metal runtime; results/mac_no_wgsl_2026-12-24). A cargo feature applies to every system, so one `cubecl/wgpu` in a
 # [features] table would put the WGSL route back without a word: this asks cargo what each Mac target links with every
-# GPU feature on, and that Linux and Windows still link wgpu. Builds nothing; runs anywhere cargo does.
+# GPU feature on, and that Linux and Windows link wgpu with the SPIR-V compiler (Vulkan never runs WGSL). Builds nothing; runs anywhere cargo does.
 #
 #   scripts/check-mac-gpu.sh               what each target links (seconds)
 #   scripts/check-mac-gpu.sh --type-check  then the Mac GPU build type-checked, tests included, from any system (a WGSL
@@ -15,7 +15,7 @@ FEATURES=gpu,gpu-cubecl,gpu-cubecl-metal
 fail=0
 linked() { # target -> the wgpu crates in the programs that solve
   cargo tree --locked -p theta-cli -p theta-server --features "$FEATURES" --target "$1" -e normal --prefix none --format '{p}' \
-    | awk '/^(cubecl-wgpu|wgpu|wgpu-core|wgpu-hal|naga) /{print $1}' | sort -u | tr '\n' ' '
+    | awk '/^(cubecl-wgpu|cubecl-spirv|wgpu|wgpu-core|wgpu-hal|naga) /{print $1}' | sort -u | tr '\n' ' '
 }
 for t in aarch64-apple-darwin x86_64-apple-darwin; do
   got=$(linked "$t")
@@ -24,8 +24,8 @@ for t in aarch64-apple-darwin x86_64-apple-darwin; do
 done
 for t in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
   case " $(linked "$t")" in
-    *" cubecl-wgpu "*) echo "ok    $t: CubeCL's wgpu runtime" ;;
-    *) echo "FAIL  $t: CubeCL's wgpu runtime is missing"; fail=1 ;;
+    *" cubecl-spirv cubecl-wgpu "*) echo "ok    $t: CubeCL's wgpu runtime with the SPIR-V compiler" ;;
+    *) echo "FAIL  $t: CubeCL's wgpu runtime or its SPIR-V compiler is missing"; fail=1 ;;
   esac
 done
 if [ "${1:-}" = --type-check ] && [ $fail = 0 ]; then

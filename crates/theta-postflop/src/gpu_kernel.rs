@@ -123,8 +123,8 @@ pub fn family_named(asked: &str) -> Result<Family, String> {
 
 /// Why `THETA_GPU_KERNEL=wgsl` is refused (2026-12-22).
 pub const WGSL_RETIRED: &str = "the hand-written WGSL kernel was retired on 2026-12-22 (Theta's GPU kernels are native \
-    Metal on macOS and CubeCL elsewhere); use THETA_GPU_KERNEL=cubecl (THETA_CUBECL_RUNTIME=wgpu runs it on Vulkan or \
-    DX12 on Linux and Windows) or leave THETA_GPU_KERNEL unset";
+    Metal on macOS and CubeCL elsewhere); use THETA_GPU_KERNEL=cubecl (on Linux and Windows \
+    THETA_CUBECL_RUNTIME=wgpu runs it on Vulkan as SPIR-V, or on DX12) or leave THETA_GPU_KERNEL unset";
 
 /// The kernel `THETA_GPU_KERNEL` forces (`metal-bf`, `metal-subtree`, `cubecl`: tests and `theta tune`, plan 2.4);
 /// None: the family's own routing.

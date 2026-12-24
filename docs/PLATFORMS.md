@@ -648,7 +648,7 @@ solver path used it, and CubeCL's CUDA runtime is Theta's CUDA path ("GPU kernel
 **Native Metal stays on the Mac; CubeCL is the GPU kernel everywhere else** (NVIDIA through CUDA or Vulkan, AMD,
 Intel), replacing the hand-written WGSL kernel (retired 2026-12-22, below). theta-postflop's `gpu_cubecl` (feature `gpu-cubecl`) is the
 subtree walk written once in Rust (`#[cube]`) over the same host plan (`subtree_plan`), run by CubeCL's CUDA runtime
-(`gpu-cubecl-cuda`: LLVM NVPTX, the PTX loaded by the driver), its wgpu runtime (WGSL: Vulkan, DX12; Linux and Windows) or its native
+(`gpu-cubecl-cuda`: LLVM NVPTX, the PTX loaded by the driver), its wgpu runtime (SPIR-V on Vulkan, WGSL on DX12; Linux and Windows) or its native
 Metal runtime (macOS, the Mac's comparison path). The evaluation that led here (answers bit for bit,
 CUDA 0.5-1.0x the WGSL kernel's time on an RTX 4090, Metal 1.02-1.45x the native kernel):
 results/gpu_cubecl_2026-12-20/README.md.
@@ -666,7 +666,14 @@ wgpu), and `scripts/check-mac-gpu.sh` (CI's lint job) keeps it out. `THETA_CUBEC
 with that reason on every path (2-way and 3-way postflop, reports, preflop), whichever kernel would have run: `gpu_only` is an
 error, `gpu` and `auto` solve on the CPU and say why. A Mac's tuning file from a build with CubeCL is measured again
 (the fingerprint's features now say `gpu-cubecl-metal`). `gpu-cubecl-metal` as a cargo feature is the same as
-`gpu-cubecl`; `gpu-cubecl-msl` (wgpu's MSL on Metal) is gone. Linux and Windows are unchanged.
+`gpu-cubecl`; `gpu-cubecl-msl` (wgpu's MSL on Metal) is gone.
+
+**No WGSL on Vulkan** (decided 2026-12-24, results/no_wgsl_2026-12-24). CubeCL compiles Theta's kernels to SPIR-V for Vulkan. It
+would fall back to WGSL without a word on a driver that lacks what SPIR-V needs (the Vulkan memory model with device
+scope, buffer device addresses; Vulkan 1.2 or later has both), so Theta asks CubeCL for the device itself (`gpu_cubecl::wgpu_client_minimal`) and
+refuses such a driver with the reason: the solve runs on the CPU, or `gpu_only` is an error. DX12 still runs WGSL, the only
+compiler CubeCL has for it: Windows without a Vulkan driver, and CI's WARP. OpenGL adapters are refused. **3-way solves on Vulkan run on
+the CPU** until their plan has a bounds check (below).
 
 **Routing** (`gpu_kernel`, 2026-12-20; branch theta-cubecl-router). `device: "gpu"` / `"both"` / `"auto"` (when auto
 picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform's default:
@@ -679,8 +686,7 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 
 - **CubeCL's runtime**: `THETA_CUBECL_RUNTIME` (`cuda`, `wgpu`; on macOS `metal`), else on macOS `metal`, the only one
   there, elsewhere `cuda` (when built and the driver starts: `cuInit` fails on some containers, results README) then
-  `wgpu` on a device Theta requests with no optional features (`wgpu_client_minimal`; CubeCL's own request fails on
-  Runpod's partly mounted NVIDIA driver). A runtime that did not start is named in `run.gpu_kernel_note` and on stderr
+  `wgpu` (SPIR-V on a Vulkan device CubeCL requests; on DX12 WGSL, on a device with no optional features). A runtime that did not start is named in `run.gpu_kernel_note` and on stderr
   ("CubeCL cuda: no device (...); using CubeCL wgpu instead"), never silent. `THETA_GPU_ADAPTER` picks the wgpu adapter
   (the rule in the WGSL section below). One device per process; its compiled kernels are reused by every later solve of the same
   shape (the JIT: 0.3-0.6 s on the Mac, 0.8-4.8 s with CUDA, on the first solve of a shape).
@@ -743,7 +749,11 @@ plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, 
 |---|---|---|---|
 | CUDA | about 6-8 %, not yet a same-host A/B (RTX 4090, driver 595: checked on pod 3 0.0659 / 0.886 ms on river / turn, unchecked on pod 4 0.0621 / 0.820) | **checked**, until the NVIDIA session's same-host A/B (Theta's rule: unchecked where an A/B shows ~2 %+) | the measured CUDA wins (0.50-1.02x the WGSL kernel) used it |
 | native Metal (MSL) | nothing measurable (M3 Pro, every spot) | **checked** | free safety |
-| wgpu: Vulkan, DX12 (WGSL through naga) | 1.04-7.9x (RTX 4090 Vulkan: turn 9.04 vs 1.14 ms) | **unchecked**, behind the unsafe gate | the only way to beat the WGSL kernel (unchecked CubeCL 0.60-0.98x its time) |
+| wgpu on Vulkan (SPIR-V) | nothing: **the checked launch checks nothing** (measured 2026-12-24: a write past a buffer lands in the next one, which WGSL kept out) | every plan must pass `bounds::check` before its first launch, else the solve is refused with the reason | the kernel has no other protection: buffers are raw device addresses |
+| wgpu on DX12 (WGSL through naga) | 1.04-7.9x with WGSL on Vulkan (RTX 4090: turn 9.04 vs 1.14 ms) | checked, and the plan proved as above | |
+
+Since 2026-12-24 a plan that fails `bounds::check` is refused on every CubeCL runtime, whatever the runtime's own checks do
+(`tests::which_checked_launches_check`, run by name, says which runtimes check).
 
 The unchecked launch is `unsafe` (`CubeclSolver::iterate`, listed in safety/unsafe_sites.toml). Its SAFETY argument is
 the host-side plan's bounds: the plan must pass `shader_bounds` (every index the kernel computes from the tables is in
