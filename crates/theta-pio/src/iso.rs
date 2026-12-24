@@ -125,7 +125,12 @@ pub fn scatter_range(src: &[f32], sel0: i32, sel1: i32, street: usize) -> Vec<f3
 /// `0x140121540`. Both selectors 0 copy the bytes. Street byte 4 uses only
 /// the first selector. Any other street scatters through the second row onto
 /// a scratch, then through the first row onto the result.
-pub fn scatter_lock_bytes(src: &[u8; NUM_COMBOS], sel0: i32, sel1: i32, street: usize) -> [u8; NUM_COMBOS] {
+pub fn scatter_lock_bytes(
+    src: &[u8; NUM_COMBOS],
+    sel0: i32,
+    sel1: i32,
+    street: usize,
+) -> [u8; NUM_COMBOS] {
     if sel0 == 0 && sel1 == 0 {
         return *src;
     }

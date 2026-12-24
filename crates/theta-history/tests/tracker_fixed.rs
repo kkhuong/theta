@@ -1,10 +1,10 @@
 //! The tracker import with HRC's bugs fixed (`compat::Fixed`), next to HRC mode on the same
 //! rows. The tests take turns ([`mode`]) because the setting is process-wide.
 
-use theta_preflop::compat::{self, Compat};
-use theta_history::tracker::{convert_hem2, convert_pt4, Converted, Hem2Row, Pt4Row};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
+use theta_history::tracker::{convert_hem2, convert_pt4, Converted, Hem2Row, Pt4Row};
+use theta_preflop::compat::{self, Compat};
 
 static MODE: Mutex<()> = Mutex::new(());
 
@@ -16,7 +16,9 @@ fn mode(m: Compat) -> MutexGuard<'static, ()> {
 
 /// The first hand of a sample file.
 fn first_hand(name: &str) -> String {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/history/samples").join(name);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/history/samples")
+        .join(name);
     let text = std::fs::read_to_string(path).unwrap();
     text.split("\n\n\n").next().unwrap().trim().to_string()
 }
@@ -29,9 +31,15 @@ fn failures(c: &Converted) -> usize {
 fn hem2_logs_a_hand_once() {
     let rows = vec![
         // Site 1 is tried with the PokerStars parser, then Full Tilt's, which reads the hand.
-        Hem2Row { handhistory: first_hand("fulltilt.txt"), pokersite_id: 1 },
+        Hem2Row {
+            handhistory: first_hand("fulltilt.txt"),
+            pokersite_id: 1,
+        },
         // Site 24 has three parsers, none of which reads this.
-        Hem2Row { handhistory: "not a hand history at all".into(), pokersite_id: 24 },
+        Hem2Row {
+            handhistory: "not a hand history at all".into(),
+            pokersite_id: 24,
+        },
     ];
     let fixed = {
         let _guard = mode(Compat::Fixed);
@@ -76,9 +84,15 @@ fn pt4_time_offset_once() {
         (fixed, convert_pt4(&[row.clone()], offset).unwrap(), plain)
     };
     let t = fixed.hands[0].tournament.as_ref().unwrap();
-    assert_eq!((t.first_hand, t.last_hand), (Some(start), Some(start + 3_600_000)));
+    assert_eq!(
+        (t.first_hand, t.last_hand),
+        (Some(start), Some(start + 3_600_000))
+    );
     let t = hrc.hands[0].tournament.as_ref().unwrap();
-    assert_eq!((t.first_hand, t.last_hand), (Some(start + shift), Some(start + 3_600_000 + shift)));
+    assert_eq!(
+        (t.first_hand, t.last_hand),
+        (Some(start + shift), Some(start + 3_600_000 + shift))
+    );
     // The hand's own date comes from its text, not from the query: shifted once in both modes.
     let date = plain.hands[0].date.unwrap();
     assert_eq!(fixed.hands[0].date, Some(date + shift));

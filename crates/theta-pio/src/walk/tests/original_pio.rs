@@ -69,23 +69,45 @@ fn original_pio_diff_lane_count_keeps_a_two_action_front() {
         pio_game(Game::new(cfg, [&oop, &ip]).unwrap())
     };
     let two = count("Ac Kd 2h", 0, &[100.0]);
-    let Node::Action(a) = &two.game.root else { panic!("root") };
-    assert_eq!(original_pio_diff_lane_count(a, &two.game.t.hands), Some(1326));
+    let Node::Action(a) = &two.game.root else {
+        panic!("root")
+    };
+    assert_eq!(
+        original_pio_diff_lane_count(a, &two.game.t.hands),
+        Some(1326)
+    );
     let turn = count("Ac Kd 2h 4s", 1, &[100.0]);
-    let Node::Action(a) = &turn.game.root else { panic!("root") };
-    assert_eq!(original_pio_diff_lane_count(a, &turn.game.t.hands), Some(1326));
+    let Node::Action(a) = &turn.game.root else {
+        panic!("root")
+    };
+    assert_eq!(
+        original_pio_diff_lane_count(a, &turn.game.t.hands),
+        Some(1326)
+    );
 
     let mut three = count("Ac Kd 2h", 0, &[50.0, 100.0]);
-    let Node::Action(a) = &three.game.root else { panic!("root") };
-    assert_eq!(original_pio_diff_lane_count(a, &three.game.t.hands), Some(0));
-    let Node::Action(a) = &mut three.game.root else { panic!("root") };
+    let Node::Action(a) = &three.game.root else {
+        panic!("root")
+    };
+    assert_eq!(
+        original_pio_diff_lane_count(a, &three.game.t.hands),
+        Some(0)
+    );
+    let Node::Action(a) = &mut three.game.root else {
+        panic!("root")
+    };
     let n = three.game.t.hands[a.player].len();
     a.strat_sum[0] = 0.5;
     a.strat_sum[n] = 0.5;
-    assert_eq!(original_pio_diff_lane_count(a, &three.game.t.hands), Some(1));
+    assert_eq!(
+        original_pio_diff_lane_count(a, &three.game.t.hands),
+        Some(1)
+    );
 
     let river = count("Kc Qd 7h 4s 2c", 2, &[100.0]);
-    let Node::Action(a) = &river.game.root else { panic!("root") };
+    let Node::Action(a) = &river.game.root else {
+        panic!("root")
+    };
     assert_eq!(original_pio_diff_lane_count(a, &river.game.t.hands), None);
 }
 
@@ -182,7 +204,10 @@ fn original_pio_equal_tree_stores_uniform_on_flop() {
         a.locked = false;
         let mut mask = vec![1u8; NUM_COMBOS];
         mask[combo_index(45, 46)] = 0;
-        g.nodes.slot(a.id).get_or_insert_with(Default::default).combo_lock = Some(mask);
+        g.nodes
+            .slot(a.id)
+            .get_or_insert_with(Default::default)
+            .combo_lock = Some(mask);
         a.strat_sum.fill(0.2);
     }
     original_pio_set_equal_tree(&mut g.game.root, &g.nodes, &g.game.t.hands, false);
@@ -271,7 +296,12 @@ fn original_pio_equal_tree_stores_uniform_on_flop() {
         ipn.strat_sum.fill(0.3);
         ipn.regrets.fill(9.0);
     }
-    original_pio_set_equal_tree(&mut river.game.root, &river.nodes, &river.game.t.hands, false);
+    original_pio_set_equal_tree(
+        &mut river.game.root,
+        &river.nodes,
+        &river.game.t.hands,
+        false,
+    );
     {
         let Node::Action(a) = &river.game.root else {
             panic!("river");
@@ -301,7 +331,10 @@ fn original_pio_equal_tree_stores_uniform_on_flop() {
             for k in 0..ip_act - 1 {
                 assert_eq!(ipn.strat_sum[k * ip_n + h].to_bits(), share.to_bits());
             }
-            assert_eq!(ipn.strat_sum[(ip_act - 1) * ip_n + h].to_bits(), last.to_bits());
+            assert_eq!(
+                ipn.strat_sum[(ip_act - 1) * ip_n + h].to_bits(),
+                last.to_bits()
+            );
         }
         assert!(ipn.regrets.iter().all(|&x| x == 9.0));
     }
@@ -573,7 +606,12 @@ fn original_pio_river_init_is_uniform() {
         }
         assert!(river_equal_uses_mask(root.player, &root.children));
     }
-    original_pio_init(&mut primed.game.root, &primed.nodes, &primed.game.t.hands, false);
+    original_pio_init(
+        &mut primed.game.root,
+        &primed.nodes,
+        &primed.game.t.hands,
+        false,
+    );
     let Node::Action(root) = &primed.game.root else {
         panic!("root")
     };
@@ -637,8 +675,12 @@ fn original_pio_small_strats_packs_the_stored_row() {
     }
     full.iterate_original_pio();
     small.iterate_original_pio_mode(true);
-    let Node::Action(a) = &full.game.root else { panic!("root") };
-    let Node::Action(b) = &small.game.root else { panic!("root") };
+    let Node::Action(a) = &full.game.root else {
+        panic!("root")
+    };
+    let Node::Action(b) = &small.game.root else {
+        panic!("root")
+    };
     assert_ne!(a.strat_sum, b.strat_sum);
     let n_act = a.actions.len();
     let n = a.strat_sum.len() / n_act;
@@ -688,7 +730,10 @@ fn original_pio_facing_incentive_moves_the_call() {
             let Node::Action(ipn) = &mut root.children[1] else {
                 panic!("bet child")
             };
-            assert!(matches!(ipn.actions.first(), Some(theta_postflop::tree::Action::Fold)));
+            assert!(matches!(
+                ipn.actions.first(),
+                Some(theta_postflop::tree::Action::Fold)
+            ));
             if let Some(b) = call_bonus {
                 ipn.set_incentives_row(Some(vec![0.0, b]));
             }
@@ -757,7 +802,10 @@ fn original_pio_facing_incentive_moves_the_call() {
         panic!("root")
     };
     let bet_check = mean_row(&root.strat_sum, 1, root.actions.len());
-    assert!(bet_check < bet0, "check bonus left the bet at {bet_check} base {bet0}");
+    assert!(
+        bet_check < bet0,
+        "check bonus left the bet at {bet_check} base {bet0}"
+    );
 }
 
 /// A pure strategy whose played action is the only one with weight has

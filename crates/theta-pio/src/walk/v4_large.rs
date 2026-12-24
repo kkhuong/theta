@@ -65,7 +65,8 @@ pub(crate) fn v4l_write_ends(planes: &mut [f32], n_act: usize, n: usize, h: usiz
 /// at or past the width stores nothing and returns false. On a river the
 /// lane is the strength position. A missing row stores nothing.
 pub fn v4l_set_strategy_pack(
-    a: &mut theta_postflop::tree::ActionNode, a_pio: &mut PioSlot,
+    a: &mut theta_postflop::tree::ActionNode,
+    a_pio: &mut PioSlot,
     hands: &[(Card, Card)],
     h: usize,
     raw: &[f32],
@@ -124,7 +125,8 @@ pub fn v4l_set_strategy_pack(
 /// or past the width stay 0. Seventeen or more actions, and a missing
 /// plane, return `None`.
 pub fn v4l_action0_class_lanes(
-    a: &theta_postflop::tree::ActionNode, a_pio: &PioSlot,
+    a: &theta_postflop::tree::ActionNode,
+    a_pio: &PioSlot,
     hands: &[Vec<(Card, Card)>; 2],
 ) -> Option<[f32; 169]> {
     let n_act = a.actions.len();
@@ -187,9 +189,7 @@ pub fn v4l_anchors_finite(a: &theta_postflop::tree::ActionNode, a_pio: &PioSlot)
     }
     let n = row.planes.len() / n_planes;
     let start = (2 * n_act - 1) * n;
-    row.planes[start..]
-        .iter()
-        .all(|v| v.is_finite())
+    row.planes[start..].iter().all(|v| v.is_finite())
 }
 
 /// `+0 / dot` of the bit-30 expand, the divisor `0x14003be60` returns.
@@ -202,7 +202,8 @@ pub fn v4l_anchors_finite(a: &theta_postflop::tree::ActionNode, a_pio: &PioSlot)
 /// is +0 only while every copied anchor is finite, so a non-finite
 /// anchor returns `None`.
 pub fn v4l_line_quotient(
-    a: &theta_postflop::tree::ActionNode, a_pio: &PioSlot,
+    a: &theta_postflop::tree::ActionNode,
+    a_pio: &PioSlot,
     hands: &[Vec<(Card, Card)>; 2],
 ) -> Option<f64> {
     let n_board = a.board.len();
@@ -231,7 +232,11 @@ pub fn v4l_line_quotient(
     let share = 1.0 / n_act as f32;
     // `vcmpnltss` imm 5 keeps `1 - sum` when the sum is at most 1 or NaN.
     let complement = |sum: f32| -> f32 {
-        if sum > 1.0 { 0.0 } else { 1.0 - sum }
+        if sum > 1.0 {
+            0.0
+        } else {
+            1.0 - sum
+        }
     };
     let mut plane0 = [0.0f32; NUM_COMBOS];
     let mut plane1 = [0.0f32; NUM_COMBOS];
@@ -336,7 +341,8 @@ pub fn v4l_line_quotient(
 /// both of its anchors are `+0`. The expand zeros lanes from the width
 /// through 1325, and those do not count.
 pub fn v4l_diff_lane_count(
-    a: &theta_postflop::tree::ActionNode, a_pio: &PioSlot,
+    a: &theta_postflop::tree::ActionNode,
+    a_pio: &PioSlot,
     hands: &[Vec<(Card, Card)>; 2],
 ) -> Option<u32> {
     let n_act = a.actions.len();
@@ -375,7 +381,11 @@ pub fn v4l_diff_lane_count(
     Some((width - dead) as u32)
 }
 
-pub(crate) fn v4l_equal_action(a: &mut theta_postflop::tree::ActionNode, a_pio: &mut PioSlot, hands: &[(Card, Card)]) {
+pub(crate) fn v4l_equal_action(
+    a: &mut theta_postflop::tree::ActionNode,
+    a_pio: &mut PioSlot,
+    hands: &[(Card, Card)],
+) {
     let n_act = a.actions.len();
     if n_act < 2 {
         return;
@@ -502,7 +512,8 @@ pub(crate) fn v4l_fresh(n: usize, n_act: usize) -> V4Large {
 /// leaves the caller's buffer alone, which is `want_matchup == false`.
 pub(crate) fn v4l_walk(
     g: &Tables,
-    node: &mut Node, pio: &PioNodes,
+    node: &mut Node,
+    pio: &PioNodes,
     dead: &DeadActions,
     trav: usize,
     reach_t: &[f32],
@@ -570,7 +581,8 @@ pub(crate) fn v4l_walk(
                 .zip(cards.par_iter())
                 .map(|(child, &c)| {
                     let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                    let (mut v, _) = v4l_walk(g, child, pio, dead, trav, &rt, &ro, t, rake, false, iso);
+                    let (mut v, _) =
+                        v4l_walk(g, child, pio, dead, trav, &rt, &ro, t, rake, false, iso);
                     for &h in &g.card_hands[trav][c as usize] {
                         v[h as usize] = 0.0;
                     }
@@ -595,12 +607,15 @@ pub(crate) fn v4l_walk(
             // `t < 6` with a per-action incentive vector is the inline body.
             // `t >= 6` keeps the callees, which do not read `+0x530`.
             let incentive = if t < 6.0 {
-                a.incentives().map(|v| v.to_vec()).filter(|v| v.len() == n_act)
+                a.incentives()
+                    .map(|v| v.to_vec())
+                    .filter(|v| v.len() == n_act)
             } else {
                 None
             };
             if n_act >= 2 && a_pio.as_ref().is_none_or(|p| p.v4_large.is_none()) {
-                a_pio.get_or_insert_with(Default::default).v4_large = Some(Box::new(v4l_fresh(n, n_act)));
+                a_pio.get_or_insert_with(Default::default).v4_large =
+                    Some(Box::new(v4l_fresh(n, n_act)));
             }
             // The acting callee's vector body uses `1 - sum` with no floor.
             // The non-acting reach split stores 0 once that sum passes 1.
@@ -618,14 +633,24 @@ pub(crate) fn v4l_walk(
                         strat[(n_act - 1) * n + h] = (1.0 - acc).max(0.0);
                     }
                 }
-                let fetch0 = want_matchup
-                    || incentive.is_some()
-                    || (!a.locked && n_act >= 2);
+                let fetch0 = want_matchup || incentive.is_some() || (!a.locked && n_act >= 2);
                 // Children before the river on all cores, combined in child order afterwards:
                 // the same bits as the one-thread walk.
                 let par = a.board.len() < 5 && a.children.len() > 1;
                 let one = |(i, child): (usize, &mut Node)| {
-                    v4l_walk(g, child, pio, dead, trav, reach_t, reach_o, t, rake, i == 0 && fetch0, iso)
+                    v4l_walk(
+                        g,
+                        child,
+                        pio,
+                        dead,
+                        trav,
+                        reach_t,
+                        reach_o,
+                        t,
+                        rake,
+                        i == 0 && fetch0,
+                        iso,
+                    )
                 };
                 let parts: Vec<(Vec<f64>, Vec<f64>)> = if par {
                     a.children.par_iter_mut().enumerate().map(one).collect()
@@ -683,7 +708,10 @@ pub(crate) fn v4l_walk(
                     // falls into the same body: `jbe` at `0x14032f86c`
                     // compares `6/t` with `1.0` and is not taken. `t >= 6`
                     // never sets `incentive`.
-                    if a_pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) || n_act > 16 || incentive.is_some() {
+                    if a_pio.as_ref().is_some_and(|p| p.combo_lock.is_some())
+                        || n_act > 16
+                        || incentive.is_some()
+                    {
                         v4l_update_over(a, a_pio, &vals, g, reach_o, t, &gate);
                     } else if n_act <= 4 {
                         v4l_update(a, a_pio, &vals, g, reach_o, t, &gate);
@@ -716,7 +744,19 @@ pub(crate) fn v4l_walk(
                 let par = a.board.len() < 5 && a.children.len() > 1;
                 let one = |(i, child): (usize, &mut Node)| {
                     let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                    v4l_walk(g, child, pio, dead, trav, reach_t, &r, t, rake, want_matchup, iso)
+                    v4l_walk(
+                        g,
+                        child,
+                        pio,
+                        dead,
+                        trav,
+                        reach_t,
+                        &r,
+                        t,
+                        rake,
+                        want_matchup,
+                        iso,
+                    )
                 };
                 let parts: Vec<(Vec<f64>, Vec<f64>)> = if par {
                     a.children.par_iter_mut().enumerate().map(one).collect()
@@ -736,12 +776,7 @@ pub(crate) fn v4l_walk(
     }
 }
 
-pub(crate) fn v4l_strategy(
-    a_pio: &PioSlot,
-    n_act: usize,
-    n: usize,
-    clamp_last: bool,
-) -> Vec<f32> {
+pub(crate) fn v4l_strategy(a_pio: &PioSlot, n_act: usize, n: usize, clamp_last: bool) -> Vec<f32> {
     let mut s = vec![1.0 / n_act as f32; n_act * n];
     if n_act < 2 {
         return s;
@@ -784,7 +819,8 @@ pub(crate) fn v4l_strategy(
 /// whenever the sum is finite and nonzero. Five through sixteen actions
 /// use `v4l_update_wide`.
 pub(crate) fn v4l_update(
-    a: &mut theta_postflop::tree::ActionNode, a_pio: &mut PioSlot,
+    a: &mut theta_postflop::tree::ActionNode,
+    a_pio: &mut PioSlot,
     vals: &[Vec<f64>],
     g: &Tables,
     reach_o: &[f32],
@@ -828,7 +864,14 @@ pub(crate) fn v4l_update(
         _ => 0.5,
     };
     for h in 0..n {
-        if !(gate[h] > 0.0) || v4_hand_frozen(frozen_mask.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+        if !(gate[h] > 0.0)
+            || v4_hand_frozen(
+                frozen_mask.as_deref(),
+                &g.hands[a.player],
+                h,
+                strength.as_ref(),
+            )
+        {
             continue;
         }
         let (c1, c2) = g.hands[a.player][h];
@@ -933,7 +976,8 @@ pub(crate) fn v4l_update(
 /// below `width & !7` take the eight-wide body. Lanes from there up to
 /// the width take the remainder. A lane at or past the width is not stored.
 pub(crate) fn v4l_update_wide(
-    a: &mut theta_postflop::tree::ActionNode, a_pio: &mut PioSlot,
+    a: &mut theta_postflop::tree::ActionNode,
+    a_pio: &mut PioSlot,
     vals: &[Vec<f64>],
     g: &Tables,
     reach_o: &[f32],
@@ -977,7 +1021,14 @@ pub(crate) fn v4l_update_wide(
     let mut anchor = [0.0f32; 16];
     let mut adj = [0.0f32; 16];
     for h in 0..n {
-        if !(gate[h] > 0.0) || v4_hand_frozen(frozen_mask.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+        if !(gate[h] > 0.0)
+            || v4_hand_frozen(
+                frozen_mask.as_deref(),
+                &g.hands[a.player],
+                h,
+                strength.as_ref(),
+            )
+        {
             continue;
         }
         let (c1, c2) = g.hands[a.player][h];
@@ -1191,8 +1242,8 @@ pub(crate) fn rsqrt_newton_sep(x: f32) -> f32 {
 
 /// Separate `vmul` / `vadd` bit product. The inline body does not use `vfmadd`.
 pub(crate) fn bitlog_sep(q: f32, ratio: f32) -> f32 {
-    let mag = (ratio.to_bits() as i32 as f32) * f32::from_bits(0x3400_0000)
-        + f32::from_bits(0xc2fe_0000);
+    let mag =
+        (ratio.to_bits() as i32 as f32) * f32::from_bits(0x3400_0000) + f32::from_bits(0xc2fe_0000);
     q * (mag * f32::from_bits(0x3b63_2166) + 1.0)
 }
 
@@ -1214,7 +1265,8 @@ pub(crate) fn bitlog_sep(q: f32, ratio: f32) -> f32 {
 /// remainder at `0x1403314d5`. Seventeen actions store `0..11` and leave
 /// `12..15`.
 pub(crate) fn v4l_update_over(
-    a: &mut theta_postflop::tree::ActionNode, a_pio: &mut PioSlot,
+    a: &mut theta_postflop::tree::ActionNode,
+    a_pio: &mut PioSlot,
     vals: &[Vec<f64>],
     g: &Tables,
     reach_o: &[f32],
@@ -1254,7 +1306,14 @@ pub(crate) fn v4l_update_over(
     let mut anchor = vec![0.0f32; n_act];
     let mut adj = vec![0.0f32; n_act];
     for h in 0..n {
-        if !(gate[h] > 0.0) || v4_hand_frozen(frozen_mask.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+        if !(gate[h] > 0.0)
+            || v4_hand_frozen(
+                frozen_mask.as_deref(),
+                &g.hands[a.player],
+                h,
+                strength.as_ref(),
+            )
+        {
             continue;
         }
         let mut acc = 0.0;
@@ -1325,7 +1384,13 @@ pub(crate) fn v4l_update_over(
     }
 }
 
-pub(crate) fn snap_v4_large(a: &mut theta_postflop::tree::ActionNode, a_pio: &mut PioSlot, n_act: usize, n: usize, take: &[bool]) {
+pub(crate) fn snap_v4_large(
+    a: &mut theta_postflop::tree::ActionNode,
+    a_pio: &mut PioSlot,
+    n_act: usize,
+    n: usize,
+    take: &[bool],
+) {
     let n_front = n_act - 1;
     let expect = (3 * n_act - 2) * n;
     let mut copied = vec![0.0f32; n * n_front];

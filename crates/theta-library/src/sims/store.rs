@@ -31,33 +31,59 @@ const FAVOURITES_FORMAT: &str = "theta-library-favourites/1";
 
 /// Reads one index entry; `dir` is the library folder.
 pub fn entry_of(record: &Value, dir: &Path) -> Result<Entry, String> {
-    let id = record["id"].as_str().filter(|s| !s.is_empty()).ok_or("an entry without an id")?;
+    let id = record["id"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or("an entry without an id")?;
     let bad = |what: String| format!("entry {id}: {what}");
-    let format = record["format"].as_str().and_then(Format::from_id).ok_or_else(|| bad("format: cash, chipev, icm or bounty".into()))?;
+    let format = record["format"]
+        .as_str()
+        .and_then(Format::from_id)
+        .ok_or_else(|| bad("format: cash, chipev, icm or bounty".into()))?;
     let stage = match record["stage"].as_str() {
         None => format.staged().then_some(Stage::Other),
         Some(s) => Some(Stage::from_id(s).ok_or_else(|| bad(format!("stage {s:?}")))?),
     };
-    let players = record["players"].as_u64().filter(|n| (2..=10).contains(n)).ok_or_else(|| bad("players: 2 to 10".into()))? as usize;
-    let depth = record["depth"].as_f64().filter(|d| *d > 0.0).ok_or_else(|| bad("depth: above 0".into()))?;
+    let players = record["players"]
+        .as_u64()
+        .filter(|n| (2..=10).contains(n))
+        .ok_or_else(|| bad("players: 2 to 10".into()))? as usize;
+    let depth = record["depth"]
+        .as_f64()
+        .filter(|d| *d > 0.0)
+        .ok_or_else(|| bad("depth: above 0".into()))?;
     let line_text = record["line"].as_str().unwrap_or("").to_string();
     let acts = line::parse(&line_text).map_err(&bad)?;
     let walk = line::walk(&acts, players, depth).map_err(&bad)?;
-    let hero = walk.to_act.ok_or_else(|| bad("nobody acts after the line".into()))?;
+    let hero = walk
+        .to_act
+        .ok_or_else(|| bad("nobody acts after the line".into()))?;
     let name = line::name(&acts, players, depth, hero).map_err(&bad)?;
     let file = record["file"].as_str().unwrap_or("");
-    let path = if file.is_empty() { PathBuf::new() } else { dir.join(file) };
+    let path = if file.is_empty() {
+        PathBuf::new()
+    } else {
+        dir.join(file)
+    };
     let on_disk = !file.is_empty() && path.is_file();
     let state = match record["state"].as_str().and_then(State::from_id) {
         _ if !on_disk => State::Remote,
         Some(State::Included) => State::Included,
         _ => State::Downloaded,
     };
-    let bytes = record["bytes"].as_u64().or_else(|| std::fs::metadata(&path).ok().map(|m| m.len()));
+    let bytes = record["bytes"]
+        .as_u64()
+        .or_else(|| std::fs::metadata(&path).ok().map(|m| m.len()));
     Ok(Entry {
         id: format!("theta:{id}"),
-        title: record["title"].as_str().map(str::to_string).unwrap_or(name.title),
-        sub: record["sub"].as_str().map(str::to_string).unwrap_or(name.sub),
+        title: record["title"]
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or(name.title),
+        sub: record["sub"]
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or(name.sub),
         hero: name.hero,
         villain: name.villain,
         kind: name.kind,
@@ -67,7 +93,10 @@ pub fn entry_of(record: &Value, dir: &Path) -> Result<Entry, String> {
         players,
         depth,
         source: Source::Theta,
-        pack: record["pack"].as_str().unwrap_or("Theta library").to_string(),
+        pack: record["pack"]
+            .as_str()
+            .unwrap_or("Theta library")
+            .to_string(),
         exploitability_pct: record["exploitability_pct"].as_f64(),
         ante: Ante::from_json(&record["ante"]).map_err(&bad)?,
         tree: record["tree"].as_str().unwrap_or("").to_string(),
@@ -75,7 +104,11 @@ pub fn entry_of(record: &Value, dir: &Path) -> Result<Entry, String> {
         state,
         bytes,
         path: path.display().to_string(),
-        grid: if record["grid"].is_object() { Some(Arc::new(Grid::from_json(&record["grid"]).map_err(&bad)?)) } else { None },
+        grid: if record["grid"].is_object() {
+            Some(Arc::new(Grid::from_json(&record["grid"]).map_err(&bad)?))
+        } else {
+            None
+        },
     })
 }
 
@@ -88,7 +121,10 @@ pub fn read_index(dir: &Path) -> Result<(Vec<Entry>, Vec<String>), String> {
     }
     let v = read_json(&file)?;
     if v["format"].as_str() != Some(INDEX_FORMAT) {
-        return Err(format!("{}: not a theta library index ({INDEX_FORMAT})", file.display()));
+        return Err(format!(
+            "{}: not a theta library index ({INDEX_FORMAT})",
+            file.display()
+        ));
     }
     let mut entries = Vec::new();
     let mut problems = Vec::new();
@@ -111,7 +147,11 @@ fn write_json(file: &Path, v: &Value) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(v).map_err(|e| e.to_string())? + "\n").map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::write(
+        &tmp,
+        serde_json::to_string_pretty(v).map_err(|e| e.to_string())? + "\n",
+    )
+    .map_err(|e| format!("{}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
@@ -120,8 +160,14 @@ fn write_json(file: &Path, v: &Value) -> Result<(), String> {
 pub fn upsert(dir: &Path, record: &Value) -> Result<(), String> {
     entry_of(record, dir)?;
     let file = dir.join(INDEX);
-    let mut v = if file.is_file() { read_json(&file)? } else { json!({"format": INDEX_FORMAT, "name": "Theta library", "entries": []}) };
-    let list = v["entries"].as_array_mut().ok_or("the index has no entries list")?;
+    let mut v = if file.is_file() {
+        read_json(&file)?
+    } else {
+        json!({"format": INDEX_FORMAT, "name": "Theta library", "entries": []})
+    };
+    let list = v["entries"]
+        .as_array_mut()
+        .ok_or("the index has no entries list")?;
     let id = record["id"].as_str().unwrap_or("");
     match list.iter_mut().find(|r| r["id"].as_str() == Some(id)) {
         Some(old) => *old = record.clone(),
@@ -132,7 +178,16 @@ pub fn upsert(dir: &Path, record: &Value) -> Result<(), String> {
 
 /// The favourites of a library folder (ids of any source).
 pub fn favourites(dir: &Path) -> Vec<String> {
-    read_json(&dir.join(FAVOURITES)).ok().and_then(|v| v["ids"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())).unwrap_or_default()
+    read_json(&dir.join(FAVOURITES))
+        .ok()
+        .and_then(|v| {
+            v["ids"].as_array().map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+        })
+        .unwrap_or_default()
 }
 
 /// Marks or unmarks a favourite; returns the favourites.
@@ -143,7 +198,10 @@ pub fn set_favourite(dir: &Path, id: &str, on: bool) -> Result<Vec<String>, Stri
     if on {
         ids.insert(0, id.to_string());
     }
-    write_json(&dir.join(FAVOURITES), &json!({"format": FAVOURITES_FORMAT, "ids": ids}))?;
+    write_json(
+        &dir.join(FAVOURITES),
+        &json!({"format": FAVOURITES_FORMAT, "ids": ids}),
+    )?;
     Ok(ids)
 }
 
@@ -175,7 +233,11 @@ impl Catalog {
 
     /// As [`Catalog::load`], with the packs read by `read` (a cache). Of several saves of the same
     /// run ([`Pack::key`]) only the newest is listed.
-    pub fn load_with(library: Option<&Path>, reference: &[PathBuf], read: &mut dyn FnMut(&Path) -> Result<Option<ReadPack>, String>) -> Catalog {
+    pub fn load_with(
+        library: Option<&Path>,
+        reference: &[PathBuf],
+        read: &mut dyn FnMut(&Path) -> Result<Option<ReadPack>, String>,
+    ) -> Catalog {
         let mut entries = Vec::new();
         let mut problems = Vec::new();
         let mut favourites = Vec::new();
@@ -183,38 +245,68 @@ impl Catalog {
             match read_index(dir) {
                 Ok((list, bad)) => {
                     entries.extend(list);
-                    problems.extend(bad.into_iter().map(|e| (dir.join(INDEX).display().to_string(), e)));
+                    problems.extend(
+                        bad.into_iter()
+                            .map(|e| (dir.join(INDEX).display().to_string(), e)),
+                    );
                 }
                 Err(e) => problems.push((dir.display().to_string(), e)),
             }
-            favourites = self::favourites(dir).iter().map(|f| pack::normalise_id(f)).collect();
+            favourites = self::favourites(dir)
+                .iter()
+                .map(|f| pack::normalise_id(f))
+                .collect();
         }
         // (pack, its entries, its name in the ids: the path inside its reference folder)
         let mut read_packs: Vec<(Arc<Pack>, Arc<Vec<Entry>>, String)> = Vec::new();
         for r in reference {
-            let (files, bad) = if r.is_file() { (vec![r.clone()], Vec::new()) } else { pack::list_files(r) };
+            let (files, bad) = if r.is_file() {
+                (vec![r.clone()], Vec::new())
+            } else {
+                pack::list_files(r)
+            };
             problems.extend(bad.into_iter().map(|(p, e)| (p.display().to_string(), e)));
             for f in files {
                 match read(&f) {
                     Ok(Some((p, list))) => read_packs.push((p, list, pack::rel_name(r, &f))),
-                    Ok(None) if r.is_file() => problems.push((f.display().to_string(), "not a Range Library pack or a kk/1 tree".into())),
+                    Ok(None) if r.is_file() => problems.push((
+                        f.display().to_string(),
+                        "not a Range Library pack or a kk/1 tree".into(),
+                    )),
                     Ok(None) => {}
                     Err(e) => problems.push((f.display().to_string(), e)),
                 }
             }
         }
         // The newest save of each run: by date, then file name (dates in names sort).
-        read_packs.sort_by(|(a, ..), (b, ..)| a.key().cmp(&b.key()).then(b.date.cmp(&a.date)).then(b.path.cmp(&a.path)));
+        read_packs.sort_by(|(a, ..), (b, ..)| {
+            a.key()
+                .cmp(&b.key())
+                .then(b.date.cmp(&a.date))
+                .then(b.path.cmp(&a.path))
+        });
         read_packs.dedup_by(|(a, ..), (b, ..)| a.key() == b.key());
         let mut packs = Vec::new();
         let mut names = std::collections::HashSet::new();
         for (p, list, name) in read_packs {
             // Two reference folders with a pack at the same place: the second keeps its full path.
-            let name = if names.insert(name.clone()) { name } else { p.path.to_string_lossy().replace('\\', "/") };
-            entries.extend(list.iter().map(|e| Entry { id: pack::ref_id(&name, &e.line), ..e.clone() }));
+            let name = if names.insert(name.clone()) {
+                name
+            } else {
+                p.path.to_string_lossy().replace('\\', "/")
+            };
+            entries.extend(list.iter().map(|e| Entry {
+                id: pack::ref_id(&name, &e.line),
+                ..e.clone()
+            }));
             packs.push(p);
         }
-        Catalog { entries, packs, favourites, problems }
+        Catalog {
+            entries,
+            packs,
+            favourites,
+            problems,
+        }
     }
 
     /// The entry with the id; a reference id is read with `\\` as `/`, and may also name its pack
@@ -225,7 +317,9 @@ impl Catalog {
             if !id.starts_with("ref:") {
                 return None;
             }
-            self.entries.iter().find(|e| e.source.reference() && pack::ref_id(&e.path, &e.line) == id)
+            self.entries
+                .iter()
+                .find(|e| e.source.reference() && pack::ref_id(&e.path, &e.line) == id)
         })
     }
 
@@ -239,6 +333,9 @@ impl Catalog {
         if !e.source.reference() {
             return None;
         }
-        self.packs.iter().find(|p| p.path.display().to_string() == e.path).map(|p| p.as_ref())
+        self.packs
+            .iter()
+            .find(|p| p.path.display().to_string() == e.path)
+            .map(|p| p.as_ref())
     }
 }

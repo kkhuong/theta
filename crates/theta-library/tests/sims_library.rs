@@ -33,15 +33,25 @@ fn share(k: usize, seed: usize) -> f64 {
     (((k * 7 + seed * 13) % 26) * 2) as f64 / 100.0
 }
 fn enc(seed: usize) -> String {
-    (0..169).map(|k| AL[(share(k, seed) * 50.0).round() as usize] as char).collect()
+    (0..169)
+        .map(|k| AL[(share(k, seed) * 50.0).round() as usize] as char)
+        .collect()
 }
 fn pct_row(seed: usize) -> Vec<f64> {
     (0..169).map(|k| share(k, seed) * 100.0).collect()
 }
 
 /// The first-in decisions of an 8-max line up to the BTN, then the SB and BB against its open.
-const LINES: [(&str, u64); 8] =
-    [("", 0), ("F", 1), ("F-F", 2), ("F-F-F", 3), ("F-F-F-F", 4), ("F-F-F-F-F", 5), ("F-F-F-F-F-R2", 6), ("F-F-F-F-F-R2-F", 7)];
+const LINES: [(&str, u64); 8] = [
+    ("", 0),
+    ("F", 1),
+    ("F-F", 2),
+    ("F-F-F", 3),
+    ("F-F-F-F", 4),
+    ("F-F-F-F-F", 5),
+    ("F-F-F-F-F-R2", 6),
+    ("F-F-F-F-F-R2-F", 7),
+];
 
 fn range_library_pack(depth: f64) -> Value {
     let nodes: Vec<Value> = LINES
@@ -49,9 +59,26 @@ fn range_library_pack(depth: f64) -> Value {
         .enumerate()
         .map(|(i, (line, seat))| {
             if line.contains("R2") {
-                json!([line, seat, [[format!("R{depth}"), 10.0, 1, depth], ["R6", 5.0, 0, 6], ["C", 30.0, 0, 2], ["F", 55.0, 0, 0]], [enc(i), enc(i + 1), enc(i + 2), ""], enc(i + 3)])
+                json!([
+                    line,
+                    seat,
+                    [
+                        [format!("R{depth}"), 10.0, 1, depth],
+                        ["R6", 5.0, 0, 6],
+                        ["C", 30.0, 0, 2],
+                        ["F", 55.0, 0, 0]
+                    ],
+                    [enc(i), enc(i + 1), enc(i + 2), ""],
+                    enc(i + 3)
+                ])
             } else {
-                json!([line, seat, [["R2", 20.0, 0, 2], ["F", 80.0, 0, 0]], [enc(i), ""], ""])
+                json!([
+                    line,
+                    seat,
+                    [["R2", 20.0, 0, 2], ["F", 80.0, 0, 0]],
+                    [enc(i), ""],
+                    ""
+                ])
             }
         })
         .collect();
@@ -64,13 +91,25 @@ fn kk1_tree(source: &str) -> Value {
     for (i, (line, seat)) in LINES.iter().enumerate() {
         let actor = gtow[*seat as usize];
         let (actions, f) = if line.contains("R2") {
-            (json!([{"code": "F", "size": 0, "allin": false, "freq": 50.0}, {"code": "C", "size": 2, "allin": false, "freq": 40.0}, {"code": "R25", "size": 25, "allin": true, "freq": 10.0}]), json!([Value::Null, pct_row(i), pct_row(i + 5)]))
+            (
+                json!([{"code": "F", "size": 0, "allin": false, "freq": 50.0}, {"code": "C", "size": 2, "allin": false, "freq": 40.0}, {"code": "R25", "size": 25, "allin": true, "freq": 10.0}]),
+                json!([Value::Null, pct_row(i), pct_row(i + 5)]),
+            )
         } else {
-            (json!([{"code": "R2", "size": 2, "allin": false, "freq": 22.0}, {"code": "F", "size": 0, "allin": false, "freq": 78.0}]), json!([pct_row(i), Value::Null]))
+            (
+                json!([{"code": "R2", "size": 2, "allin": false, "freq": 22.0}, {"code": "F", "size": 0, "allin": false, "freq": 78.0}]),
+                json!([pct_row(i), Value::Null]),
+            )
         };
-        nodes.insert(format!("{actor} @ {line}"), json!({"line": line, "actor": actor, "actions": actions, "f": f}));
+        nodes.insert(
+            format!("{actor} @ {line}"),
+            json!({"line": line, "actor": actor, "actions": actions, "f": f}),
+        );
     }
-    nodes.insert("flop".into(), json!({"line": "x", "actor": "BB", "post": true, "actions": []}));
+    nodes.insert(
+        "flop".into(),
+        json!({"line": "x", "actor": "BB", "post": true, "actions": []}),
+    );
     json!({"meta": {"source": source, "n": 8, "stacks": vec![25; 8], "ante": 0.125, "anteType": "REGULAR", "bbAnte": 0, "icm": false,
         "model": "chipev", "date": "2026-01-02", "format": "kk/1", "order": grid_classes()}, "nodes": nodes})
 }
@@ -90,18 +129,46 @@ fn write(path: &Path, v: &Value) {
 fn setup(t: &Temp) -> (PathBuf, Vec<PathBuf>) {
     let lib = t.0.join("library");
     let refs = t.0.join("refs");
-    write(&refs.join("library/gtow_25.json"), &range_library_pack(25.0));
-    write(&refs.join("library/gtow_40.json"), &range_library_pack(40.0));
-    write(&refs.join("octopi/octopi_cev_8max_25bb.json"), &kk1_tree("Octopi"));
-    write(&refs.join("gtow/full_8max_25bb_2026-01-01.json"), &kk1_tree("GTOW custom"));
+    write(
+        &refs.join("library/gtow_25.json"),
+        &range_library_pack(25.0),
+    );
+    write(
+        &refs.join("library/gtow_40.json"),
+        &range_library_pack(40.0),
+    );
+    write(
+        &refs.join("octopi/octopi_cev_8max_25bb.json"),
+        &kk1_tree("Octopi"),
+    );
+    write(
+        &refs.join("gtow/full_8max_25bb_2026-01-01.json"),
+        &kk1_tree("GTOW custom"),
+    );
     write(&refs.join("gtow/catalog.json"), &json!({"spots": []}));
     std::fs::write(refs.join("gtow/broken.json"), "{not json").unwrap();
     write(&refs.join("_old/ignored.json"), &range_library_pack(10.0));
     std::fs::create_dir_all(&lib).unwrap();
     std::fs::write(lib.join("bb_vs_btn_25.json"), "{}").unwrap();
-    store::upsert(&lib, &theta_record("chipev-8max-25-bb-vs-btn", 25.0, "F-F-F-F-F-R2-F", "bb_vs_btn_25.json")).unwrap();
-    store::upsert(&lib, &theta_record("chipev-8max-40-btn", 40.0, "F-F-F-F-F", "missing.theta")).unwrap();
-    (lib, vec![refs.join("library"), refs.join("octopi"), refs.join("gtow")])
+    store::upsert(
+        &lib,
+        &theta_record(
+            "chipev-8max-25-bb-vs-btn",
+            25.0,
+            "F-F-F-F-F-R2-F",
+            "bb_vs_btn_25.json",
+        ),
+    )
+    .unwrap();
+    store::upsert(
+        &lib,
+        &theta_record("chipev-8max-40-btn", 40.0, "F-F-F-F-F", "missing.theta"),
+    )
+    .unwrap();
+    (
+        lib,
+        vec![refs.join("library"), refs.join("octopi"), refs.join("gtow")],
+    )
 }
 
 #[test]
@@ -113,38 +180,102 @@ fn reads_every_source_and_labels_it() {
     assert!(c.problems[0].0.ends_with("broken.json"));
     let count = |s: Source| c.entries.iter().filter(|e| e.source == s).count();
     // 8 decisions per pack; the 40bb Range Library pack too; the _old folder is skipped.
-    assert_eq!((count(Source::Theta), count(Source::RangeLibrary), count(Source::OctopiPack), count(Source::GtowPack)), (2, 16, 8, 8));
+    assert_eq!(
+        (
+            count(Source::Theta),
+            count(Source::RangeLibrary),
+            count(Source::OctopiPack),
+            count(Source::GtowPack)
+        ),
+        (2, 16, 8, 8)
+    );
     let theta = c.find("theta:chipev-8max-25-bb-vs-btn").unwrap();
-    assert_eq!((theta.title.as_str(), theta.sub.as_str(), theta.state), ("BTN vs BB", "BTN open to 2bb", State::Included));
+    assert_eq!(
+        (theta.title.as_str(), theta.sub.as_str(), theta.state),
+        ("BTN vs BB", "BTN open to 2bb", State::Included)
+    );
     assert_eq!(theta.expl_text(), "0.04% pot");
     assert_eq!(theta.ante.text(), "BB ante 1bb · from stack");
-    assert_eq!(c.find("theta:chipev-8max-40-btn").unwrap().state, State::Remote, "its file is missing");
+    assert_eq!(
+        c.find("theta:chipev-8max-40-btn").unwrap().state,
+        State::Remote,
+        "its file is missing"
+    );
 
-    let oct = c.entries.iter().find(|e| e.source == Source::OctopiPack && e.line == "F-F-F-F-F-R2-F").unwrap();
+    let oct = c
+        .entries
+        .iter()
+        .find(|e| e.source == Source::OctopiPack && e.line == "F-F-F-F-F-R2-F")
+        .unwrap();
     assert_eq!(oct.ante.kind, AnteKind::Each);
-    assert_eq!(oct.ante.text(), "0.125bb each · on top", "Octopi puts the ante on top");
-    assert_eq!((oct.expl_text().as_str(), oct.state, oct.read_only()), ("—", State::Local, true));
+    assert_eq!(
+        oct.ante.text(),
+        "0.125bb each · on top",
+        "Octopi puts the ante on top"
+    );
+    assert_eq!(
+        (oct.expl_text().as_str(), oct.state, oct.read_only()),
+        ("—", State::Local, true)
+    );
     assert_eq!(oct.version, "2026-01-02");
     // Ids name the pack by its path inside the reference folder, never an absolute OS path.
     assert_eq!(oct.id, "ref:octopi_cev_8max_25bb.json#F-F-F-F-F-R2-F");
-    assert_eq!(c.find(&format!("ref:{}#F-F-F-F-F-R2-F", refs[1].join("octopi_cev_8max_25bb.json").display())).map(|e| &e.id), Some(&oct.id), "an absolute id still finds it");
+    assert_eq!(
+        c.find(&format!(
+            "ref:{}#F-F-F-F-F-R2-F",
+            refs[1].join("octopi_cev_8max_25bb.json").display()
+        ))
+        .map(|e| &e.id),
+        Some(&oct.id),
+        "an absolute id still finds it"
+    );
     let parent = Catalog::load(None, &[refs[0].parent().unwrap().to_path_buf()]);
-    let nested = parent.find(r"ref:octopi\octopi_cev_8max_25bb.json#F-F-F-F-F-R2-F").expect("`\\` read as `/`");
-    assert_eq!(nested.id, "ref:octopi/octopi_cev_8max_25bb.json#F-F-F-F-F-R2-F");
+    let nested = parent
+        .find(r"ref:octopi\octopi_cev_8max_25bb.json#F-F-F-F-F-R2-F")
+        .expect("`\\` read as `/`");
+    assert_eq!(
+        nested.id,
+        "ref:octopi/octopi_cev_8max_25bb.json#F-F-F-F-F-R2-F"
+    );
     // Chart order: all-in first, then the call, the fold last; the fold row is what the others leave.
     let g = oct.grid.as_ref().unwrap();
-    assert_eq!(g.actions.iter().map(|a| a.label()).collect::<Vec<_>>(), ["All-in 25bb", "Call", "Fold"]);
+    assert_eq!(
+        g.actions.iter().map(|a| a.label()).collect::<Vec<_>>(),
+        ["All-in 25bb", "Call", "Fold"]
+    );
     for k in 0..169 {
         let sum: f32 = g.shares.iter().map(|r| r[k]).sum();
-        assert!((sum - 1.0).abs() < 1e-5 || sum < 1.0 + 1e-5, "hand {k}: {sum}");
+        assert!(
+            (sum - 1.0).abs() < 1e-5 || sum < 1.0 + 1e-5,
+            "hand {k}: {sum}"
+        );
     }
-    let gtow = c.entries.iter().find(|e| e.source == Source::GtowPack && e.line == "F-F-F-F-F-R2-F").unwrap();
+    let gtow = c
+        .entries
+        .iter()
+        .find(|e| e.source == Source::GtowPack && e.line == "F-F-F-F-F-R2-F")
+        .unwrap();
     assert_eq!(gtow.ante.text(), "0.125bb each · from stack");
-    let rl = c.entries.iter().find(|e| e.source == Source::RangeLibrary && e.line == "F-F-F-F-F-R2-F" && e.depth == 25.0).unwrap();
+    let rl = c
+        .entries
+        .iter()
+        .find(|e| e.source == Source::RangeLibrary && e.line == "F-F-F-F-F-R2-F" && e.depth == 25.0)
+        .unwrap();
     assert_eq!(rl.pack, "Range Library · GTOW");
     assert_eq!(rl.tree, "Open 2bb · 3-bet 6bb · all-in");
-    let labels: Vec<String> = rl.grid.as_ref().unwrap().actions.iter().map(|a| a.label()).collect();
-    assert_eq!(labels, ["All-in 25bb", "Raise to 6bb", "Call", "Fold"], "most aggressive first");
+    let labels: Vec<String> = rl
+        .grid
+        .as_ref()
+        .unwrap()
+        .actions
+        .iter()
+        .map(|a| a.label())
+        .collect();
+    assert_eq!(
+        labels,
+        ["All-in 25bb", "Raise to 6bb", "Call", "Fold"],
+        "most aggressive first"
+    );
 }
 
 #[test]
@@ -157,8 +288,19 @@ fn token_search_and_near_spots() {
     let hits: Vec<_> = c.entries.iter().filter(|e| q.matches(e, false)).collect();
     let mut sources: Vec<Source> = hits.iter().map(|e| e.source).collect();
     sources.sort();
-    assert_eq!(sources, [Source::Theta, Source::RangeLibrary, Source::GtowPack, Source::OctopiPack], "the same spot from every source");
-    assert!(hits.iter().all(|e| e.kind == Kind::VsOpen && e.hero == "BB"));
+    assert_eq!(
+        sources,
+        [
+            Source::Theta,
+            Source::RangeLibrary,
+            Source::GtowPack,
+            Source::OctopiPack
+        ],
+        "the same spot from every source"
+    );
+    assert!(hits
+        .iter()
+        .all(|e| e.kind == Kind::VsOpen && e.hero == "BB"));
 
     // Nothing at 30bb: the near spots at other depths, nearest first.
     let (q, _) = parse_query("BTN vs BB 30bb chipev");
@@ -171,21 +313,40 @@ fn token_search_and_near_spots() {
     // An ICM search finds the chip EV spots as other formats.
     let (q, _) = parse_query("BTN vs BB 25bb ICM bubble");
     let near = search::near(&c.entries, &q, &fav, 20);
-    assert!(near.iter().any(|(g, l)| *g == "other_formats" && !l.is_empty()));
+    assert!(near
+        .iter()
+        .any(|(g, l)| *g == "other_formats" && !l.is_empty()));
 
     // The tree: Format › players › depth for chip EV.
     let all: Vec<_> = c.entries.iter().collect();
     let tree = search::tree(&all);
-    let chip = tree.as_array().unwrap().iter().find(|n| n["id"] == "chipev").unwrap();
+    let chip = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == "chipev")
+        .unwrap();
     assert_eq!(chip["count"], 34);
     assert_eq!(chip["children"][0]["label"], "8-max");
-    let depths: Vec<&str> = chip["children"][0]["children"].as_array().unwrap().iter().map(|d| d["label"].as_str().unwrap()).collect();
+    let depths: Vec<&str> = chip["children"][0]["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["label"].as_str().unwrap())
+        .collect();
     assert_eq!(depths, ["25bb", "40bb"]);
 
     // Filters: source switches and on-disk only.
-    let f = Filter { sources: vec![Source::Theta], on_disk_only: true, ..Filter::default() };
+    let f = Filter {
+        sources: vec![Source::Theta],
+        on_disk_only: true,
+        ..Filter::default()
+    };
     assert_eq!(c.entries.iter().filter(|e| f.matches(e, false)).count(), 1);
-    let same = search::same_spot(&c.entries, c.find("theta:chipev-8max-25-bb-vs-btn").unwrap());
+    let same = search::same_spot(
+        &c.entries,
+        c.find("theta:chipev-8max-25-bb-vs-btn").unwrap(),
+    );
     assert_eq!(same.len(), 3);
     assert!(same.iter().all(|e| e.format == Format::ChipEv));
 }
@@ -195,7 +356,11 @@ fn ranges_along_the_line_and_favourites() {
     let t = Temp::new("ranges");
     let (lib, refs) = setup(&t);
     let c = Catalog::load(Some(&lib), &refs);
-    let e = c.entries.iter().find(|e| e.source == Source::OctopiPack && e.line == "F-F-F-F-F-R2-F").unwrap();
+    let e = c
+        .entries
+        .iter()
+        .find(|e| e.source == Source::OctopiPack && e.line == "F-F-F-F-F-R2-F")
+        .unwrap();
     let pack = c.pack_of(e).unwrap();
     // The BTN opened: its range is the share of R2 at its decision (seed 5), the SB folded, the BB
     // has its whole range (it has not acted).
@@ -204,12 +369,19 @@ fn ranges_along_the_line_and_favourites() {
         assert!((btn[k] as f64 - share(k, 5)).abs() < 1e-5);
     }
     assert!(pack.range(7, &e.line).unwrap().iter().all(|x| *x == 1.0));
-    assert!(pack.range(5, "F-F-F-F-F-R3-F").is_none(), "a decision the pack does not have");
+    assert!(
+        pack.range(5, "F-F-F-F-F-R3-F").is_none(),
+        "a decision the pack does not have"
+    );
 
     assert!(store::favourites(&lib).is_empty());
     store::set_favourite(&lib, &e.id, true).unwrap();
     let ids = store::set_favourite(&lib, "theta:chipev-8max-40-btn", true).unwrap();
-    assert_eq!(ids, ["theta:chipev-8max-40-btn", e.id.as_str()], "newest first");
+    assert_eq!(
+        ids,
+        ["theta:chipev-8max-40-btn", e.id.as_str()],
+        "newest first"
+    );
     let ids = store::set_favourite(&lib, &e.id, false).unwrap();
     assert_eq!(ids, ["theta:chipev-8max-40-btn"]);
     assert!(Catalog::load(Some(&lib), &refs).is_favourite("theta:chipev-8max-40-btn"));

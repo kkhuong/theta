@@ -41,9 +41,9 @@ use rayon::prelude::*;
 use crate::avx_approx::{bitlog, rcp_newton, rcp_raw, rsqrt_newton, rsqrt_raw};
 use crate::pio_mem::hand_width;
 
-use theta_postflop::cards::{combo_cards, combo_index, Card, NUM_CARDS, NUM_COMBOS};
-use crate::river_order::{river_published_order, river_removal_on, river_strength_pos};
 use crate::iso::{suit_iso, SuitIso};
+use crate::river_order::{river_published_order, river_removal_on, river_strength_pos};
+use theta_postflop::cards::{combo_cards, combo_index, Card, NUM_CARDS, NUM_COMBOS};
 use theta_postflop::solver::{add, both_values, deal, fold_values, showdown_values, Rake, Tables};
 use theta_postflop::tree::{ActionNode, Node};
 
@@ -51,10 +51,10 @@ pub use crate::game::{PioGame, PioNode, PioNodes, PioRef, PioSlot, FLAG_DEAD, FL
 
 mod original_pio;
 mod pio_cfr;
-mod v4_large;
-mod v4_small;
 #[cfg(test)]
 mod tests;
+mod v4_large;
+mod v4_small;
 
 pub use original_pio::*;
 pub use pio_cfr::*;
@@ -82,7 +82,9 @@ impl PioGame {
         for trav in 0..2 {
             v4_walk(
                 &game.t,
-                &mut game.root, pio, &dead,
+                &mut game.root,
+                pio,
+                &dead,
                 trav,
                 &game.t.weights[trav],
                 &game.t.weights[1 - trav],
@@ -136,7 +138,13 @@ impl PioGame {
             }
         }
         if start.saturating_add(count) >= V4_ANCHOR_FROM {
-            v4_show_anchor(&game.t, node_steps_mut(&mut game.root, steps), pio, &dead, false);
+            v4_show_anchor(
+                &game.t,
+                node_steps_mut(&mut game.root, steps),
+                pio,
+                &dead,
+                false,
+            );
         }
     }
 
@@ -179,7 +187,13 @@ impl PioGame {
             }
         }
         if start.saturating_add(count) >= V4_ANCHOR_FROM {
-            v4_show_anchor(&game.t, node_steps_mut(&mut game.root, steps), pio, &dead, true);
+            v4_show_anchor(
+                &game.t,
+                node_steps_mut(&mut game.root, steps),
+                pio,
+                &dead,
+                true,
+            );
         }
     }
 
@@ -324,7 +338,9 @@ impl PioGame {
         for trav in 0..2 {
             v4l_walk(
                 &game.t,
-                &mut game.root, pio, &dead,
+                &mut game.root,
+                pio,
+                &dead,
                 trav,
                 &game.t.weights[trav],
                 &game.t.weights[1 - trav],
@@ -458,8 +474,17 @@ pub fn payload_qword_is_null(node: &Node, pio: &PioNodes, flags: u64) -> bool {
 /// Pio's combo lock of a decision (`combo_lock_node`): the 1326 bytes the UPI commands show and the v4 walks
 /// read, and the same lock as the engine's frozen hands (`ActionNode::frozen`, what theta's kernels read).
 /// `hands` is the acting player's hand list. `None` clears both.
-pub fn set_combo_lock(a: &mut ActionNode, a_pio: &mut PioSlot, hands: &[(Card, Card)], bytes: Option<Vec<u8>>) {
-    a.set_frozen(bytes.as_deref().map(|b| combo_lock_mask(&a.board, hands, b)));
+pub fn set_combo_lock(
+    a: &mut ActionNode,
+    a_pio: &mut PioSlot,
+    hands: &[(Card, Card)],
+    bytes: Option<Vec<u8>>,
+) {
+    a.set_frozen(
+        bytes
+            .as_deref()
+            .map(|b| combo_lock_mask(&a.board, hands, b)),
+    );
     match bytes {
         Some(b) => a_pio.get_or_insert_with(Default::default).combo_lock = Some(b),
         None => {
@@ -592,7 +617,11 @@ pub(crate) fn sse_maxss(cur: f32, src: f32) -> f32 {
     if cur == 0.0 && src == 0.0 {
         return src;
     }
-    if src > cur { src } else { cur }
+    if src > cur {
+        src
+    } else {
+        cur
+    }
 }
 
 /// Gathered bits for the river mask, then `0x14001f9c0`.
@@ -759,7 +788,9 @@ pub type DeadActions = std::collections::HashMap<u32, Vec<bool>>;
 
 /// The dead mask of decision `id` with `n_act` actions, when it has one and at least one action stays live.
 pub(crate) fn dead_mask(dead: &DeadActions, id: u32, n_act: usize) -> Option<&[bool]> {
-    dead.get(&id).map(Vec::as_slice).filter(|m| m.len() == n_act && m.iter().any(|d| !d))
+    dead.get(&id)
+        .map(Vec::as_slice)
+        .filter(|m| m.len() == n_act && m.iter().any(|d| !d))
 }
 
 /// Strategy rows (`n_act` rows of `n` hands): a dead action plays 0 and each hand's live actions are
@@ -787,7 +818,11 @@ pub(crate) fn mask_dead_rows(rows: &mut [f32], dead: &[bool], n: usize) {
             if !dead[i] {
                 let x = rows[i * n + h];
                 let x = if x.is_finite() { x.max(0.0) } else { 0.0 };
-                rows[i * n + h] = if sum > 0.0 && sum.is_finite() { x / sum } else { 1.0 / live as f32 };
+                rows[i * n + h] = if sum > 0.0 && sum.is_finite() {
+                    x / sum
+                } else {
+                    1.0 / live as f32
+                };
             }
         }
     }
@@ -829,12 +864,21 @@ pub(crate) const V4_ANCHOR_FROM: u32 = 30;
 /// (iteration 30 on). Showing the front (the last iterate, which the walk plays) left the answer 0.7-2.5 % of the pot
 /// from the equilibrium however long it ran (audit-pio bug 3; tests/audit_pio.rs `walks_converge_on_a_river`).
 /// Locked decisions and combo-locked hands keep the rows their lock wrote; a dead action shows 0.
-pub(crate) fn v4_show_anchor(g: &Tables, node: &mut Node, pio: &PioNodes, dead: &DeadActions, large: bool) {
+pub(crate) fn v4_show_anchor(
+    g: &Tables,
+    node: &mut Node,
+    pio: &PioNodes,
+    dead: &DeadActions,
+    large: bool,
+) {
     match node {
         Node::Action(a) => {
             let n_act = a.actions.len();
             let n = g.hands[a.player].len();
-            if !a.locked && a.strat_sum.len() == n_act * n && ((2..=16).contains(&n_act) || (large && n_act > 16)) {
+            if !a.locked
+                && a.strat_sum.len() == n_act * n
+                && ((2..=16).contains(&n_act) || (large && n_act > 16))
+            {
                 let slot = pio.slot(a.id);
                 let mask = slot.as_ref().and_then(|p| p.combo_lock.as_deref());
                 let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
@@ -842,12 +886,19 @@ pub(crate) fn v4_show_anchor(g: &Tables, node: &mut Node, pio: &PioNodes, dead: 
                 let hands = &g.hands[a.player];
                 let lane_ok = |h: usize| {
                     let combo = combo_index(hands[h].0, hands[h].1);
-                    let lane = strength.as_ref().map(|pos| pos[combo] as usize).unwrap_or(combo);
+                    let lane = strength
+                        .as_ref()
+                        .map(|pos| pos[combo] as usize)
+                        .unwrap_or(combo);
                     lane < width && !v4_hand_frozen(mask, hands, h, strength.as_ref())
                 };
                 let mut shown = false;
                 if large {
-                    if let Some(row) = slot.as_ref().and_then(|p| p.v4_large.as_ref()).filter(|r| r.planes.len() == (3 * n_act - 2) * n) {
+                    if let Some(row) = slot
+                        .as_ref()
+                        .and_then(|p| p.v4_large.as_ref())
+                        .filter(|r| r.planes.len() == (3 * n_act - 2) * n)
+                    {
                         let at = (2 * n_act - 1) * n;
                         for h in (0..n).filter(|&h| lane_ok(h)) {
                             let mut sum = 0.0f32;
@@ -874,7 +925,11 @@ pub(crate) fn v4_show_anchor(g: &Tables, node: &mut Node, pio: &PioNodes, dead: 
                                 for (k, w) in words.iter_mut().enumerate().take(n_word) {
                                     *w = row.anchor_word[k * n + h];
                                 }
-                                decode_wide(&words[..n_word], row.anchor_byte[h], &mut out[..n_act]);
+                                decode_wide(
+                                    &words[..n_word],
+                                    row.anchor_byte[h],
+                                    &mut out[..n_act],
+                                );
                             }
                             for (k, &o) in out.iter().enumerate().take(n_act) {
                                 a.strat_sum[k * n + h] = o;

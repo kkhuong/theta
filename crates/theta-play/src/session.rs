@@ -14,10 +14,10 @@ use crate::rules::{other, AnteType, Kind, Move, Structure, Table};
 use crate::tree::{self, Menu, Step};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
-use theta_runtime::registry::{Limits, Registry};
 use std::time::Instant;
 use theta_postflop::cards::{all_combos, card_str, combo_index, Card};
 use theta_postflop::settle::{Settle, SettleConfig};
+use theta_runtime::registry::{Limits, Registry};
 
 pub const HUMAN: usize = 0;
 pub const THETA: usize = 1;
@@ -132,7 +132,15 @@ impl Settings {
             "live" => (BB, AnteType::Bb, false),
             "custom" => {
                 let a = (self.ante_bb * BB as f64).round() as i64;
-                (a, if a == 0 { AnteType::None } else { self.ante_type }, self.ante_mode == "on_top")
+                (
+                    a,
+                    if a == 0 {
+                        AnteType::None
+                    } else {
+                        self.ante_type
+                    },
+                    self.ante_mode == "on_top",
+                )
             }
             _ => (0, AnteType::None, false),
         }
@@ -142,13 +150,38 @@ impl Settings {
     pub fn ante_text(&self) -> String {
         let (a, t, top) = self.ante_rule();
         let x = a as f64 / BB as f64;
-        let bb = format!("{}bb", format!("{x:.3}").trim_end_matches('0').trim_end_matches('.'));
-        let from = if top { "on top of the stack" } else { "from the stack" };
+        let bb = format!(
+            "{}bb",
+            format!("{x:.3}")
+                .trim_end_matches('0')
+                .trim_end_matches('.')
+        );
+        let from = if top {
+            "on top of the stack"
+        } else {
+            "from the stack"
+        };
         match t {
             AnteType::None => "no ante (blinds 0.5/1bb)".into(),
-            AnteType::Regular => format!("{} ante: {bb} from each player, {from}", if self.ante == "online" { "online" } else { "custom" }),
-            AnteType::Bb => format!("{} ante: {bb} big-blind ante (posted after the blind), {from}", if self.ante == "live" { "live" } else { "custom" }),
-            AnteType::BbAnteFirst => format!("custom ante: {bb} big-blind ante (posted before the blind), {from}"),
+            AnteType::Regular => format!(
+                "{} ante: {bb} from each player, {from}",
+                if self.ante == "online" {
+                    "online"
+                } else {
+                    "custom"
+                }
+            ),
+            AnteType::Bb => format!(
+                "{} ante: {bb} big-blind ante (posted after the blind), {from}",
+                if self.ante == "live" {
+                    "live"
+                } else {
+                    "custom"
+                }
+            ),
+            AnteType::BbAnteFirst => {
+                format!("custom ante: {bb} big-blind ante (posted before the blind), {from}")
+            }
         }
     }
 
@@ -158,7 +191,13 @@ impl Settings {
         if on_top && ante_type != AnteType::None {
             stack += ante;
         }
-        Structure { stack, small_blind: BB / 2, big_blind: BB, ante, ante_type }
+        Structure {
+            stack,
+            small_blind: BB / 2,
+            big_blind: BB,
+            ante,
+            ante_type,
+        }
     }
 }
 
@@ -311,7 +350,11 @@ pub struct Hand {
 impl Hand {
     /// The blueprint action of each of theta's preflop moves, in order.
     pub fn blueprint_moves(&self) -> Vec<Option<usize>> {
-        self.bot.iter().filter(|b| b.street == 0).map(|b| b.blueprint).collect()
+        self.bot
+            .iter()
+            .filter(|b| b.street == 0)
+            .map(|b| b.blueprint)
+            .collect()
     }
 
     /// The big blind the hand was played at, in chips: amounts in big blinds times this are the hand's chips.
@@ -362,7 +405,8 @@ pub fn mix(mut x: u64) -> u64 {
 
 /// A uniform number in [0, 1) for (seed, stream, index).
 pub fn uniform(seed: u64, stream: u64, index: u64) -> f64 {
-    (mix(mix(seed ^ stream.wrapping_mul(0xA24B_AED4_963E_E407)) ^ index) >> 11) as f64 / (1u64 << 53) as f64
+    (mix(mix(seed ^ stream.wrapping_mul(0xA24B_AED4_963E_E407)) ^ index) >> 11) as f64
+        / (1u64 << 53) as f64
 }
 
 /// The deck of hand `number`: hole cards of seat 0, of seat 1, then the board.
@@ -388,7 +432,9 @@ pub fn quantize(r: &[f32]) -> Vec<f32> {
     if max <= 0.0 {
         return r.to_vec();
     }
-    r.iter().map(|&x| (x / max * 65535.0).round() / 65535.0).collect()
+    r.iter()
+        .map(|&x| (x / max * 65535.0).round() / 65535.0)
+        .collect()
 }
 
 fn block(r: &mut [f32], cards: &[Card]) {
@@ -415,7 +461,11 @@ pub fn combo_of(c: [Card; 2]) -> usize {
 }
 
 pub fn combo_name(c: [Card; 2]) -> String {
-    let (a, b) = if c[0] > c[1] { (c[0], c[1]) } else { (c[1], c[0]) };
+    let (a, b) = if c[0] > c[1] {
+        (c[0], c[1])
+    } else {
+        (c[1], c[0])
+    };
     format!("{}{}", card_str(a), card_str(b))
 }
 
@@ -435,7 +485,11 @@ pub fn label(t: &Table, m: Move) -> String {
         Move::RaiseTo(to) => {
             let l = t.legal();
             let allin = l.and_then(|l| l.raise).is_some_and(|(_, hi)| hi == to);
-            let word = if t.street > 0 && t.max_bet() == 0 { "Bet" } else { "Raise to" };
+            let word = if t.street > 0 && t.max_bet() == 0 {
+                "Bet"
+            } else {
+                "Raise to"
+            };
             if allin {
                 format!("All-in {}", bb(to))
             } else {
@@ -468,8 +522,11 @@ fn line_text(t: &Table) -> String {
             parts.push(format!("| {}", streets[street]));
         }
         // "You call", "theta calls"
-        let [fold, check, call, bet, raise] =
-            if a.seat == 0 { ["fold", "check", "call", "bet", "raise to"] } else { ["folds", "checks", "calls", "bets", "raises to"] };
+        let [fold, check, call, bet, raise] = if a.seat == 0 {
+            ["fold", "check", "call", "bet", "raise to"]
+        } else {
+            ["folds", "checks", "calls", "bets", "raises to"]
+        };
         let what = match a.kind {
             Kind::Fold => fold.to_string(),
             Kind::Check => check.to_string(),
@@ -504,7 +561,16 @@ type Solves = Registry<SolveKey, Arc<Solved>>;
 /// not refresh one: the oldest stored goes first).
 fn solves() -> &'static Solves {
     static SOLVES: OnceLock<&'static Solves> = OnceLock::new();
-    SOLVES.get_or_init(|| Registry::new("play.solves", Limits { max_entries: SOLVE_CACHE, ..Default::default() }).global())
+    SOLVES.get_or_init(|| {
+        Registry::new(
+            "play.solves",
+            Limits {
+                max_entries: SOLVE_CACHE,
+                ..Default::default()
+            },
+        )
+        .global()
+    })
 }
 
 fn cached(key: &SolveKey) -> Option<Arc<Solved>> {
@@ -545,15 +611,35 @@ fn settle_out(s: &Settle) -> (bool, Option<f64>) {
 const TREE_LIMIT: usize = 1500 << 20;
 
 fn flop_menu() -> Menu {
-    Menu { bets: FLOP_MENU_BETS.to_vec(), raises: FLOP_MENU_RAISES.to_vec(), cap: 3 }
+    Menu {
+        bets: FLOP_MENU_BETS.to_vec(),
+        raises: FLOP_MENU_RAISES.to_vec(),
+        cap: 3,
+    }
 }
 
 impl Session {
     pub fn new(settings: Settings, seed: u64) -> Result<Session, String> {
         settings.check()?;
-        let created = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let id = format!("p{:012x}", mix(seed ^ created ^ (std::process::id() as u64) << 20 ^ counter()) & 0xffff_ffff_ffff);
-        let mut s = Session { id, version: 1, settings, seed, created, hands: vec![], current: None, ended: false, tournament: None, clock: None };
+        let created = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let id = format!(
+            "p{:012x}",
+            mix(seed ^ created ^ (std::process::id() as u64) << 20 ^ counter()) & 0xffff_ffff_ffff
+        );
+        let mut s = Session {
+            id,
+            version: 1,
+            settings,
+            seed,
+            created,
+            hands: vec![],
+            current: None,
+            ended: false,
+            tournament: None,
+            clock: None,
+        };
         if let Some(t) = &s.settings.tournament {
             let st = t.resolve()?;
             s.tournament = Some(crate::tournament::MatchState::new(st, s.now_ms()));
@@ -580,7 +666,11 @@ impl Session {
     }
 
     pub fn now_ms(&self) -> u64 {
-        self.clock.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64))
+        self.clock.unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64)
+        })
     }
 
     /// Tournament: stop or restart the level clock; no hand can be dealt or played while paused.
@@ -621,7 +711,10 @@ impl Session {
             Some(n) => (None, n.max(1)),
             None => {
                 let ms = self.settings.time_ms.clamp(100, 10_000);
-                (Some(Instant::now() + std::time::Duration::from_millis(ms * 85 / 100)), MAX_ITER)
+                (
+                    Some(Instant::now() + std::time::Duration::from_millis(ms * 85 / 100)),
+                    MAX_ITER,
+                )
             }
         }
     }
@@ -639,7 +732,11 @@ impl Session {
             self.hands.push(h);
         }
         let number = self.hands.len() as u64 + 1;
-        let first = if self.settings.first_button == "human" { HUMAN } else { THETA };
+        let first = if self.settings.first_button == "human" {
+            HUMAN
+        } else {
+            THETA
+        };
         let button = if number % 2 == 1 { first } else { other(first) };
         let (hole, runout) = deal(self.seed, number, self.settings.duplicate);
         self.clock_start()?;
@@ -648,13 +745,26 @@ impl Session {
             None => Table::new(self.structure(), button, hole, runout),
             Some(m) => {
                 if let Some(w) = m.winner {
-                    return Err(format!("the match is over: {} won", if w == HUMAN { "you" } else { "theta" }));
+                    return Err(format!(
+                        "the match is over: {} won",
+                        if w == HUMAN { "you" } else { "theta" }
+                    ));
                 }
                 m.advance();
                 m.level_hands_played += 1;
                 level = m.level;
                 let l = m.structure.level(m.level).clone();
-                let st = Structure { stack: m.structure.starting_stack, small_blind: l.sb, big_blind: l.bb, ante: l.ante, ante_type: if l.ante > 0 { l.ante_type } else { AnteType::None } };
+                let st = Structure {
+                    stack: m.structure.starting_stack,
+                    small_blind: l.sb,
+                    big_blind: l.bb,
+                    ante: l.ante,
+                    ante_type: if l.ante > 0 {
+                        l.ante_type
+                    } else {
+                        AnteType::None
+                    },
+                };
                 Table::with_stacks(st, button, hole, runout, m.stacks)
             }
         };
@@ -681,7 +791,9 @@ impl Session {
     }
 
     pub fn hand(&mut self) -> Result<&mut Hand, String> {
-        self.current.as_mut().ok_or_else(|| "no hand in progress: deal one".into())
+        self.current
+            .as_mut()
+            .ok_or_else(|| "no hand in progress: deal one".into())
     }
 
     /// The human's move; then theta plays until the human's turn or the end of the hand.
@@ -724,7 +836,9 @@ impl Session {
             let mut rec = rec;
             rec.ms = t0.elapsed().as_millis() as u64;
             h.bot.push(rec);
-            h.table.apply(mv).map_err(|e| format!("theta's move {mv:?}: {e}"))?;
+            h.table
+                .apply(mv)
+                .map_err(|e| format!("theta's move {mv:?}: {e}"))?;
             self.after_move()?;
         }
     }
@@ -762,7 +876,11 @@ impl Session {
             let path: Vec<usize> = map.iter().map(|x| x.0).collect();
             [0, 1].map(|seat| b.range(&path, Blueprint::seat(t, seat)))
         } else {
-            let prev = h.solves.len().checked_sub(1).ok_or("no solve on the street before")?;
+            let prev = h
+                .solves
+                .len()
+                .checked_sub(1)
+                .ok_or("no solve on the street before")?;
             let s = self.solve(prev)?;
             let h = self.current.as_ref().unwrap();
             let root = h.street_root.as_ref().unwrap();
@@ -811,7 +929,12 @@ impl Session {
     /// Build and solve a recipe: (solve, iterations done, exploitability %, settled-root check). The solve stops at
     /// the target once its first decisions have settled, else at `max_iter` or the deadline (a rebuild from the
     /// recipe stops at the same iteration: `max_iter` is the recipe's count).
-    fn run_solve(&self, rec: &SolveRec, deadline: Option<Instant>, max_iter: u32) -> Result<SolveOut, String> {
+    fn run_solve(
+        &self,
+        rec: &SolveRec,
+        deadline: Option<Instant>,
+        max_iter: u32,
+    ) -> Result<SolveOut, String> {
         let h = self.current.as_ref().unwrap();
         let root = h.street_root.as_ref().ok_or("no street root")?;
         let ranges = &h.ranges[rec.street - 1];
@@ -827,10 +950,17 @@ impl Session {
                 &rec.extras,
                 &|t: &Table| tree::leaf_discount(t, FLOP_DISCOUNT),
             );
-            let mut f = FlopGame::new(root.board(), [&ranges[0], &ranges[1]], tr, other(root.button))?;
+            let mut f = FlopGame::new(
+                root.board(),
+                [&ranges[0], &ranges[1]],
+                tr,
+                other(root.button),
+            )?;
             for (line, j) in &rec.locks {
                 let old = self.solve(*j)?;
-                let Solved::Flop(o) = &*old else { return Err("lock from another kind of solve".into()) };
+                let Solved::Flop(o) = &*old else {
+                    return Err("lock from another kind of solve".into());
+                };
                 let po = o.path(line).ok_or("locked line not in the old tree")?;
                 let pn = f.path(line).ok_or("locked line not in the new tree")?;
                 let s = o.game.average(o.game.node_at(&po));
@@ -838,7 +968,13 @@ impl Session {
                 f.game.nodes[node].locked = Some(s);
             }
             let mut settle = Settle::new(settle_config());
-            let ex = f.solve_settled(pot * TARGET_PCT / 100.0, max_iter, deadline, 10, &mut settle);
+            let ex = f.solve_settled(
+                pot * TARGET_PCT / 100.0,
+                max_iter,
+                deadline,
+                10,
+                &mut settle,
+            );
             theta_runtime::gains::all_finite("the exploitability", &[ex])?;
             let it = f.game.iteration;
             Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
@@ -860,7 +996,9 @@ impl Session {
             }
             for (line, j) in &rec.locks {
                 let old = self.solve(*j)?;
-                let Solved::Exact(o) = &*old else { return Err("lock from another kind of solve".into()) };
+                let Solved::Exact(o) = &*old else {
+                    return Err("lock from another kind of solve".into());
+                };
                 let path = o.path(line).ok_or("locked line not in the old tree")?;
                 let s = o.strategy(&path)?;
                 e.path(line).ok_or("locked line not in the new tree")?;
@@ -888,38 +1026,84 @@ impl Session {
     /// from solve `g.from` there, and the human's alternative value per hand: the best EV of
     /// its actions in solve `g.from` (Burch et al. 2014's re-solve gadget; with `g.refined` every
     /// hand enters at least `REFINE_TREMBLE` of the time).
-    fn run_gadget(&self, rec: &SolveRec, g: &GadgetRec, deadline: Option<Instant>, max_iter: u32) -> Result<SolveOut, String> {
+    fn run_gadget(
+        &self,
+        rec: &SolveRec,
+        g: &GadgetRec,
+        deadline: Option<Instant>,
+        max_iter: u32,
+    ) -> Result<SolveOut, String> {
         let old = self.solve(g.from)?;
         let (evs, mut reach, old_prefix): (Vec<Vec<f64>>, [Vec<f32>; 2], Vec<Step>) = match &*old {
             Solved::Flop(f) => {
-                let p = f.path(&g.line).ok_or("the line is not in the solve it protects")?;
-                (f.action_evs_combos(&p), [f.range_at(&p, 0), f.range_at(&p, 1)], f.prefix.clone())
+                let p = f
+                    .path(&g.line)
+                    .ok_or("the line is not in the solve it protects")?;
+                (
+                    f.action_evs_combos(&p),
+                    [f.range_at(&p, 0), f.range_at(&p, 1)],
+                    f.prefix.clone(),
+                )
             }
             Solved::Exact(e) => {
-                let p = e.path(&g.line).ok_or("the line is not in the solve it protects")?;
-                (e.action_evs_combos(&p, HUMAN)?, [e.range_at(&p, 0)?, e.range_at(&p, 1)?], vec![])
+                let p = e
+                    .path(&g.line)
+                    .ok_or("the line is not in the solve it protects")?;
+                (
+                    e.action_evs_combos(&p, HUMAN)?,
+                    [e.range_at(&p, 0)?, e.range_at(&p, 1)?],
+                    vec![],
+                )
             }
         };
         let r_old = self.table_after(&old_prefix)?;
         let mut new_line = g.line.clone();
         let before = self.table_after(&g.line)?;
-        new_line.push(Step { seat: before.to_act.ok_or("nobody to act")?, mv: g.mv });
+        new_line.push(Step {
+            seat: before.to_act.ok_or("nobody to act")?,
+            mv: g.mv,
+        });
         let r_new = self.table_after(&new_line)?;
         let shift = (r_new.committed[HUMAN] - r_old.committed[HUMAN]) as f64;
         let alt: Vec<f32> = (0..1326)
-            .map(|c| evs.iter().map(|e| e[c]).filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max))
-            .map(|v| if v.is_finite() { (v + shift) as f32 } else { 0.0 })
+            .map(|c| {
+                evs.iter()
+                    .map(|e| e[c])
+                    .filter(|v| v.is_finite())
+                    .fold(f64::NEG_INFINITY, f64::max)
+            })
+            .map(|v| {
+                if v.is_finite() {
+                    (v + shift) as f32
+                } else {
+                    0.0
+                }
+            })
             .collect();
         let board = r_new.board().to_vec();
         floor(&mut reach[HUMAN], &board);
         let pot = r_new.pot() as f64;
         let tr = if rec.street == 1 {
             let menu = flop_menu();
-            tree::build(&r_new, &|t: &Table| tree::postflop_menu(t, &menu), &[], &|t: &Table| tree::leaf_discount(t, FLOP_DISCOUNT))
+            tree::build(
+                &r_new,
+                &|t: &Table| tree::postflop_menu(t, &menu),
+                &[],
+                &|t: &Table| tree::leaf_discount(t, FLOP_DISCOUNT),
+            )
         } else {
             let (b, r) = exact::menu(rec.street, false);
-            let menu = Menu { bets: b.iter().map(|x| x / 100.0).collect(), raises: r.iter().map(|x| x / 100.0).collect(), cap: 3 };
-            tree::build(&r_new, &|t: &Table| tree::postflop_menu(t, &menu), &[], &|_t: &Table| 0.0)
+            let menu = Menu {
+                bets: b.iter().map(|x| x / 100.0).collect(),
+                raises: r.iter().map(|x| x / 100.0).collect(),
+                cap: 3,
+            };
+            tree::build(
+                &r_new,
+                &|t: &Table| tree::postflop_menu(t, &menu),
+                &[],
+                &|_t: &Table| 0.0,
+            )
         };
         let tremble = if g.refined { REFINE_TREMBLE } else { 0.0 };
         let mut f = FlopGame::with_gadget(
@@ -934,7 +1118,13 @@ impl Session {
             new_line,
         )?;
         let mut settle = Settle::new(settle_config());
-        let ex = f.solve_settled(pot * TARGET_PCT / 100.0, max_iter, deadline, 10, &mut settle);
+        let ex = f.solve_settled(
+            pot * TARGET_PCT / 100.0,
+            max_iter,
+            deadline,
+            10,
+            &mut settle,
+        );
         theta_runtime::gains::all_finite("the exploitability", &[ex])?;
         let it = f.game.iteration;
         Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
@@ -960,7 +1150,11 @@ impl Session {
             }
         }
         let h = self.current.as_ref().unwrap();
-        let mut extras = h.solves.last().map(|s| s.extras.clone()).unwrap_or_default();
+        let mut extras = h
+            .solves
+            .last()
+            .map(|s| s.extras.clone())
+            .unwrap_or_default();
         if let Some(mv @ Move::RaiseTo(_)) = pending {
             extras.push((tree::line_of(&h.table), mv));
         }
@@ -974,12 +1168,30 @@ impl Session {
         // Safe re-solving: a bet or raise of the human that the latest solve does not have, on the
         // flop or river, gets a subgame rooted after it with the resolve gadget.
         let gadget = match (pending, h.solves.len().checked_sub(1)) {
-            (Some(mv @ Move::RaiseTo(_)), Some(from)) if street != 2 && self.settings.resolve != "unsafe" => {
-                Some(GadgetRec { from, line: tree::line_of(&h.table), mv, refined: self.settings.resolve == "refined" })
+            (Some(mv @ Move::RaiseTo(_)), Some(from))
+                if street != 2 && self.settings.resolve != "unsafe" =>
+            {
+                Some(GadgetRec {
+                    from,
+                    line: tree::line_of(&h.table),
+                    mv,
+                    refined: self.settings.resolve == "refined",
+                })
             }
             _ => None,
         };
-        let mut rec = SolveRec { street, extras, locks, iterations: 0, coarse: false, exploitability_pct: 0.0, ms: 0, gadget, settled: None, movement_pp: None };
+        let mut rec = SolveRec {
+            street,
+            extras,
+            locks,
+            iterations: 0,
+            coarse: false,
+            exploitability_pct: 0.0,
+            ms: 0,
+            gadget,
+            settled: None,
+            movement_pp: None,
+        };
         let (deadline, max_iter) = self.budget();
         let t0 = Instant::now();
         let (s, it, ex, (settled, movement)) = match self.run_solve(&rec, deadline, max_iter) {
@@ -995,10 +1207,20 @@ impl Session {
         rec.movement_pp = movement.map(|m| (m * 100.0).round() / 100.0);
         rec.ms = t0.elapsed().as_millis() as u64;
         let h = self.hand()?;
-        h.solve_ms.push((street, rec.ms, rec.iterations, (rec.exploitability_pct * 100.0).round() / 100.0));
+        h.solve_ms.push((
+            street,
+            rec.ms,
+            rec.iterations,
+            (rec.exploitability_pct * 100.0).round() / 100.0,
+        ));
         h.solves.push(rec);
         let i = h.solves.len() - 1;
-        let key = (self.id.clone(), self.current.as_ref().unwrap().number, street, i);
+        let key = (
+            self.id.clone(),
+            self.current.as_ref().unwrap().number,
+            street,
+            i,
+        );
         remember(key, Arc::new(s));
         Ok(i)
     }
@@ -1017,14 +1239,30 @@ impl Session {
             let node = b.game.node_at(&path);
             if b.tree.nodes[node].player != Some(Blueprint::seat(&t, THETA)) {
                 // The mapped line ended where the table goes on: take the passive move.
-                let mv = if t.legal().is_some_and(|l| l.check) { Move::Check } else { Move::Call };
-                let rec = BotMove { street: 0, line: tree::line_of(&t), solve: None, actions: vec![label(&t, mv)], strategy: vec![1.0], chosen: label(&t, mv), blueprint: None, ms: 0 };
+                let mv = if t.legal().is_some_and(|l| l.check) {
+                    Move::Check
+                } else {
+                    Move::Call
+                };
+                let rec = BotMove {
+                    street: 0,
+                    line: tree::line_of(&t),
+                    solve: None,
+                    actions: vec![label(&t, mv)],
+                    strategy: vec![1.0],
+                    chosen: label(&t, mv),
+                    blueprint: None,
+                    ms: 0,
+                };
                 return Ok((mv, rec));
             }
             let s = b.strategy(&path);
             let class = theta_preflop::hands::class_of_cards(t.hole[THETA][0], t.hole[THETA][1]);
             let n = theta_preflop::hands::NUM_CLASSES;
-            let moves: Vec<Move> = b.tree.moves[node].iter().map(|&m| preflop::translate(&b, node, m, &t)).collect();
+            let moves: Vec<Move> = b.tree.moves[node]
+                .iter()
+                .map(|&m| preflop::translate(&b, node, m, &t))
+                .collect();
             let row: Vec<f32> = (0..moves.len()).map(|a| s[a * n + class]).collect();
             (moves, row, None)
         } else {
@@ -1037,15 +1275,23 @@ impl Session {
                     let node = f.game.node_at(&path);
                     let st = f.game.average(node);
                     let n = f.hands[THETA].len();
-                    let hi = f.hand_index(THETA, mine).ok_or("theta's hand is not in its range")?;
+                    let hi = f
+                        .hand_index(THETA, mine)
+                        .ok_or("theta's hand is not in its range")?;
                     let moves = f.tree.moves[f.tree_node(&path)].clone();
-                    (moves.clone(), (0..moves.len()).map(|a| st[a * n + hi]).collect(), Some(i))
+                    (
+                        moves.clone(),
+                        (0..moves.len()).map(|a| st[a * n + hi]).collect(),
+                        Some(i),
+                    )
                 }
                 Solved::Exact(e) => {
                     let path = e.path(&line).ok_or("line not in the tree")?;
                     let st = e.strategy(&path)?;
                     let n = e.game.t.hands[e.player(THETA)].len();
-                    let hi = e.hand_index(THETA, mine).ok_or("theta's hand is not in its range")?;
+                    let hi = e
+                        .hand_index(THETA, mine)
+                        .ok_or("theta's hand is not in its range")?;
                     let moves: Vec<Move> = e
                         .actions(&path)
                         .iter()
@@ -1056,13 +1302,22 @@ impl Session {
                             theta_postflop::tree::Action::Bet(x) => Move::RaiseTo(x.round() as i64),
                         })
                         .collect();
-                    (moves.clone(), (0..moves.len()).map(|a| st[a * n + hi]).collect(), Some(i))
+                    (
+                        moves.clone(),
+                        (0..moves.len()).map(|a| st[a * n + hi]).collect(),
+                        Some(i),
+                    )
                 }
             }
         };
         // Moves the rules do not allow here (a re-raise after an incomplete all-in) are dropped.
         let legal: Vec<bool> = moves.iter().map(|&m| t.clone().apply(m).is_ok()).collect();
-        let total: f32 = strat.iter().zip(&legal).filter(|(_, &l)| l).map(|(x, _)| *x).sum();
+        let total: f32 = strat
+            .iter()
+            .zip(&legal)
+            .filter(|(_, &l)| l)
+            .map(|(x, _)| *x)
+            .sum();
         let u = uniform(self.seed, 2, number * 1024 + k) as f32 * total;
         let mut acc = 0.0;
         let mut pick = None;
@@ -1076,7 +1331,9 @@ impl Session {
                 break;
             }
         }
-        let pick = pick.or_else(|| legal.iter().rposition(|&l| l)).ok_or("theta has no legal move")?;
+        let pick = pick
+            .or_else(|| legal.iter().rposition(|&l| l))
+            .ok_or("theta has no legal move")?;
         let mv = moves[pick];
         let rec = BotMove {
             street: t.street,
@@ -1099,7 +1356,15 @@ impl Session {
         let hole = t.hole[HUMAN];
         let combo = combo_of(hole);
         let bbf = t.structure.big_blind as f64;
-        let (labels, freqs, evs, chosen, mapped, source, grid): (Vec<String>, Vec<f64>, Vec<f64>, usize, bool, String, Vec<ClassCell>);
+        let (labels, freqs, evs, chosen, mapped, source, grid): (
+            Vec<String>,
+            Vec<f64>,
+            Vec<f64>,
+            usize,
+            bool,
+            String,
+            Vec<ClassCell>,
+        );
         let moves_out: Vec<Move>;
         // The settled-root check of the solves the review reads (the preflop blueprint is solved once, settled).
         let mut settled = true;
@@ -1109,7 +1374,10 @@ impl Session {
             let mut probe = t.clone();
             probe.apply(mv)?;
             let map_after = preflop::map_line(&b, &probe, &h.blueprint_moves());
-            let path: Vec<usize> = map_after[..map_after.len() - 1].iter().map(|x| x.0).collect();
+            let path: Vec<usize> = map_after[..map_after.len() - 1]
+                .iter()
+                .map(|x| x.0)
+                .collect();
             let (a, m) = map_after[map_after.len() - 1];
             let node = b.game.node_at(&path);
             let s = b.strategy(&path);
@@ -1119,7 +1387,10 @@ impl Session {
             let ev = b.game.action_evs(&path);
             let blueprint_bb = b.root.structure.big_blind as f64;
             let k = b.tree.moves[node].len();
-            moves_out = b.tree.moves[node].iter().map(|&x| preflop::translate(&b, node, x, &t)).collect();
+            moves_out = b.tree.moves[node]
+                .iter()
+                .map(|&x| preflop::translate(&b, node, x, &t))
+                .collect();
             labels = moves_out.iter().map(|&x| label(&t, x)).collect();
             freqs = (0..k).map(|x| s[x * n + class] as f64).collect();
             evs = (0..k).map(|x| ev[x][class] / blueprint_bb).collect();
@@ -1165,8 +1436,12 @@ impl Session {
                     // value entering that subgame (theta never chose it: frequency 0).
                     read(i);
                     let sub = self.solve(i)?;
-                    let Solved::Flop(f) = &*sub else { return Err("your move is not in the solve".into()) };
-                    let hi = f.hand_index(HUMAN, combo).ok_or("your hand is not in the solve")?;
+                    let Solved::Flop(f) = &*sub else {
+                        return Err("your move is not in the solve".into());
+                    };
+                    let hi = f
+                        .hand_index(HUMAN, combo)
+                        .ok_or("your hand is not in the solve")?;
                     let bot_reach = f.game.init[THETA].clone();
                     let v = f.game.hand_values_at(f.game.sub_root, HUMAN, &bot_reach)[hi];
                     let r_new = self.table_after(&f.prefix)?;
@@ -1188,7 +1463,11 @@ impl Session {
         }
         let g = review::grade(&evs, &freqs, chosen, 0.5);
         // A solve whose first decisions had not settled is not graded: no mistake, no EV loss counted.
-        let (verdict, ev_loss_bb, counted_loss_bb) = if settled { (g.verdict.to_string(), g.ev_loss, g.counted_loss) } else { ("unsettled".to_string(), 0.0, 0.0) };
+        let (verdict, ev_loss_bb, counted_loss_bb) = if settled {
+            (g.verdict.to_string(), g.ev_loss, g.counted_loss)
+        } else {
+            ("unsettled".to_string(), 0.0, 0.0)
+        };
         let l = t.legal().unwrap();
         Ok(Decision {
             hand: number,
@@ -1203,7 +1482,11 @@ impl Session {
                 .iter()
                 .zip(&freqs)
                 .zip(&evs)
-                .map(|((a, f), e)| ActionEv { action: a.clone(), frequency: *f, ev_bb: if e.is_finite() { *e } else { 0.0 } })
+                .map(|((a, f), e)| ActionEv {
+                    action: a.clone(),
+                    frequency: *f,
+                    ev_bb: if e.is_finite() { *e } else { 0.0 },
+                })
                 .collect(),
             chosen,
             chosen_label: label(&t, mv),
@@ -1222,35 +1505,47 @@ impl Session {
 
     /// theta's view of a human decision in a solve: the actions, theta's frequency and the EV
     /// (chips, the solve's frame) of each for the human's combo, the class grid.
-    fn review_node(&self, s: &Solved, line: &[Step], combo: usize, t: &Table) -> Result<NodeReview, String> {
-        let classes = |hands: &[(Card, Card)], reach: &[f32], st: &[f32], k: usize| -> Vec<ClassCell> {
-            let n = hands.len();
-            let mut w = vec![0.0f64; 169];
-            let mut cnt = vec![0.0f64; 169];
-            let mut acc = vec![vec![0.0f64; k]; 169];
-            for (j, &(a, b)) in hands.iter().enumerate() {
-                let c = theta_preflop::hands::class_of_cards(a, b);
-                w[c] += reach[j] as f64;
-                cnt[c] += 1.0;
-                for x in 0..k {
-                    acc[c][x] += reach[j] as f64 * st[x * n + j] as f64;
+    fn review_node(
+        &self,
+        s: &Solved,
+        line: &[Step],
+        combo: usize,
+        t: &Table,
+    ) -> Result<NodeReview, String> {
+        let classes =
+            |hands: &[(Card, Card)], reach: &[f32], st: &[f32], k: usize| -> Vec<ClassCell> {
+                let n = hands.len();
+                let mut w = vec![0.0f64; 169];
+                let mut cnt = vec![0.0f64; 169];
+                let mut acc = vec![vec![0.0f64; k]; 169];
+                for (j, &(a, b)) in hands.iter().enumerate() {
+                    let c = theta_preflop::hands::class_of_cards(a, b);
+                    w[c] += reach[j] as f64;
+                    cnt[c] += 1.0;
+                    for x in 0..k {
+                        acc[c][x] += reach[j] as f64 * st[x * n + j] as f64;
+                    }
                 }
-            }
-            (0..169)
-                .map(|c| ClassCell {
-                    class: theta_preflop::hands::class_name(c),
-                    weight: r3(if cnt[c] > 0.0 { w[c] / cnt[c] } else { 0.0 }),
-                    strategy: acc[c].iter().map(|x| r3(if w[c] > 0.0 { x / w[c] } else { 0.0 })).collect(),
-                })
-                .collect()
-        };
+                (0..169)
+                    .map(|c| ClassCell {
+                        class: theta_preflop::hands::class_name(c),
+                        weight: r3(if cnt[c] > 0.0 { w[c] / cnt[c] } else { 0.0 }),
+                        strategy: acc[c]
+                            .iter()
+                            .map(|x| r3(if w[c] > 0.0 { x / w[c] } else { 0.0 }))
+                            .collect(),
+                    })
+                    .collect()
+            };
         match s {
             Solved::Flop(f) => {
                 let path = f.path(line).ok_or("line not in the solve's tree")?;
                 let node = f.game.node_at(&path);
                 let st = f.game.average(node);
                 let n = f.hands[HUMAN].len();
-                let hi = f.hand_index(HUMAN, combo).ok_or("your hand is not in the solve")?;
+                let hi = f
+                    .hand_index(HUMAN, combo)
+                    .ok_or("your hand is not in the solve")?;
                 let ev = f.game.action_evs(&path);
                 let moves = f.tree.moves[f.tree_node(&path)].clone();
                 let k = moves.len();
@@ -1276,7 +1571,9 @@ impl Session {
                 let st = e.strategy(&path)?;
                 let p = e.player(HUMAN);
                 let n = e.game.t.hands[p].len();
-                let hi = e.hand_index(HUMAN, combo).ok_or("your hand is not in the solve")?;
+                let hi = e
+                    .hand_index(HUMAN, combo)
+                    .ok_or("your hand is not in the solve")?;
                 let ev = e.action_evs(&path, HUMAN)?;
                 let k = ev.len();
                 let moves: Vec<Move> = e
@@ -1295,7 +1592,11 @@ impl Session {
                     evs: (0..k).map(|a| ev[a][hi]).collect(),
                     grid: classes(&e.game.t.hands[p], &reach[p], &st, k),
                     moves,
-                    source: if t.street == 2 { "turn (exact)".into() } else { "river (exact)".into() },
+                    source: if t.street == 2 {
+                        "turn (exact)".into()
+                    } else {
+                        "river (exact)".into()
+                    },
                     frame: self.table_after(&[])?,
                 })
             }
@@ -1327,9 +1628,26 @@ impl Session {
         };
         let date = date_text(created);
         let level = h.level + 1;
-        let ante_text = if is_tournament { format!("level {level}: {}", level_text(&t.structure)) } else { ante_text };
-        let history = crate::hh::write(t, h.number + id_num % 1_000_000 * 1000, id_num % 1_000_000_000, &date, &ante_text, level);
-        h.result = Some(HandResult { net_bb: net, allin_ev_bb: aiev, allin_equity: eq, showdown: t.showdown, history });
+        let ante_text = if is_tournament {
+            format!("level {level}: {}", level_text(&t.structure))
+        } else {
+            ante_text
+        };
+        let history = crate::hh::write(
+            t,
+            h.number + id_num % 1_000_000 * 1000,
+            id_num % 1_000_000_000,
+            &date,
+            &ante_text,
+            level,
+        );
+        h.result = Some(HandResult {
+            net_bb: net,
+            allin_ev_bb: aiev,
+            allin_equity: eq,
+            showdown: t.showdown,
+            history,
+        });
         // Keep finished hands small: the ranges and solve recipes are not needed any more.
         h.solves.clear();
         h.ranges.clear();
@@ -1369,7 +1687,11 @@ pub fn blinds_text(sb: i64, bb: i64, ante: i64, ante_type: AnteType) -> String {
             }
             out.push(c);
         }
-        if x < 0 { format!("-{out}") } else { out }
+        if x < 0 {
+            format!("-{out}")
+        } else {
+            out
+        }
     }
     let (s, b) = (chips(sb), chips(bb));
     match ante_type {
@@ -1393,7 +1715,11 @@ pub fn blueprint_structure(t: &Table) -> Structure {
         small_blind: ((t.structure.small_blind as f64 * scale).round() as i64).max(1),
         big_blind: BB,
         ante,
-        ante_type: if ante > 0 { t.structure.ante_type } else { AnteType::None },
+        ante_type: if ante > 0 {
+            t.structure.ante_type
+        } else {
+            AnteType::None
+        },
     }
 }
 
@@ -1421,13 +1747,20 @@ fn date_text(secs: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
-    format!("{y:04}/{m:02}/{d:02} {:02}:{:02}:{:02} UTC", rem / 3600, rem % 3600 / 60, rem % 60)
+    format!(
+        "{y:04}/{m:02}/{d:02} {:02}:{:02}:{:02} UTC",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
 }
 
 /// The human's (seat 0) equity with the board so far, over every way the rest can come.
 pub fn allin_equity(hole: [[Card; 2]; 2], board: &[Card]) -> f64 {
     use rayon::prelude::*;
-    let used = theta_postflop::cards::mask_of(board) | theta_postflop::cards::mask_of(&hole[0]) | theta_postflop::cards::mask_of(&hole[1]);
+    let used = theta_postflop::cards::mask_of(board)
+        | theta_postflop::cards::mask_of(&hole[0])
+        | theta_postflop::cards::mask_of(&hole[1]);
     let rest: Vec<Card> = (0..52u8).filter(|c| used & (1u64 << c) == 0).collect();
     let need = 5 - board.len();
     let score = |b: &[Card]| -> f64 {
@@ -1435,8 +1768,17 @@ pub fn allin_equity(hole: [[Card; 2]; 2], board: &[Card]) -> f64 {
         c0.extend_from_slice(&hole[0]);
         let mut c1 = b.to_vec();
         c1.extend_from_slice(&hole[1]);
-        let (a, z) = (theta_postflop::eval::eval(&c0), theta_postflop::eval::eval(&c1));
-        if a > z { 1.0 } else if a == z { 0.5 } else { 0.0 }
+        let (a, z) = (
+            theta_postflop::eval::eval(&c0),
+            theta_postflop::eval::eval(&c1),
+        );
+        if a > z {
+            1.0
+        } else if a == z {
+            0.5
+        } else {
+            0.0
+        }
     };
     if need == 0 {
         return score(board);
@@ -1449,8 +1791,21 @@ pub fn allin_equity(hole: [[Card; 2]; 2], board: &[Card]) -> f64 {
             let mut k = 0u64;
             let mut b = board.to_vec();
             b.push(rest[i]);
-            let rec = |b: &mut Vec<Card>, start: usize, left: usize, s: &mut f64, k: &mut u64, f: &dyn Fn(&[Card]) -> f64| {
-                fn go(b: &mut Vec<Card>, rest: &[Card], start: usize, left: usize, s: &mut f64, k: &mut u64, f: &dyn Fn(&[Card]) -> f64) {
+            let rec = |b: &mut Vec<Card>,
+                       start: usize,
+                       left: usize,
+                       s: &mut f64,
+                       k: &mut u64,
+                       f: &dyn Fn(&[Card]) -> f64| {
+                fn go(
+                    b: &mut Vec<Card>,
+                    rest: &[Card],
+                    start: usize,
+                    left: usize,
+                    s: &mut f64,
+                    k: &mut u64,
+                    f: &dyn Fn(&[Card]) -> f64,
+                ) {
                     if left == 0 {
                         *s += f(b);
                         *k += 1;

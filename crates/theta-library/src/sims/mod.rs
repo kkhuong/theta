@@ -70,7 +70,13 @@ pub enum Stage {
 }
 
 impl Stage {
-    pub const ALL: [Stage; 5] = [Stage::NearBubble, Stage::Bubble, Stage::Itm, Stage::FinalTable, Stage::Other];
+    pub const ALL: [Stage; 5] = [
+        Stage::NearBubble,
+        Stage::Bubble,
+        Stage::Itm,
+        Stage::FinalTable,
+        Stage::Other,
+    ];
     pub fn id(self) -> &'static str {
         match self {
             Stage::NearBubble => "near_bubble",
@@ -118,7 +124,11 @@ fn num_text(x: f64) -> String {
 }
 
 impl Ante {
-    pub const NONE: Ante = Ante { kind: AnteKind::None, bb: 0.0, on_top: false };
+    pub const NONE: Ante = Ante {
+        kind: AnteKind::None,
+        bb: 0.0,
+        on_top: false,
+    };
 
     /// "BB ante 1bb · from stack", "0.125bb each · on top", "No ante".
     pub fn text(&self) -> String {
@@ -156,7 +166,11 @@ impl Ante {
         if kind != AnteKind::None && !(bb > 0.0 && bb.is_finite()) {
             return Err("ante: bb must be above 0".into());
         }
-        Ok(Ante { kind, bb: if kind == AnteKind::None { 0.0 } else { bb }, on_top: v["on_top"].as_bool().unwrap_or(false) })
+        Ok(Ante {
+            kind,
+            bb: if kind == AnteKind::None { 0.0 } else { bb },
+            on_top: v["on_top"].as_bool().unwrap_or(false),
+        })
     }
     /// Reads a Range Library pack's text ("1bb BB ante, from the stack", "0.125bb ante from each
     /// player, on top of the stack", "no ante").
@@ -172,8 +186,16 @@ impl Ante {
         if bb <= 0.0 {
             return Ante::NONE;
         }
-        let kind = if t.contains("each") || t.contains("every") || t.contains("regular") { AnteKind::Each } else { AnteKind::BigBlind };
-        Ante { kind, bb, on_top: t.contains("on top") }
+        let kind = if t.contains("each") || t.contains("every") || t.contains("regular") {
+            AnteKind::Each
+        } else {
+            AnteKind::BigBlind
+        };
+        Ante {
+            kind,
+            bb,
+            on_top: t.contains("on top"),
+        }
     }
 }
 
@@ -187,7 +209,12 @@ pub enum Source {
 }
 
 impl Source {
-    pub const ALL: [Source; 4] = [Source::Theta, Source::RangeLibrary, Source::GtowPack, Source::OctopiPack];
+    pub const ALL: [Source; 4] = [
+        Source::Theta,
+        Source::RangeLibrary,
+        Source::GtowPack,
+        Source::OctopiPack,
+    ];
     pub fn id(self) -> &'static str {
         match self {
             Source::Theta => "theta",
@@ -234,7 +261,14 @@ impl State {
         }
     }
     pub fn from_id(id: &str) -> Option<State> {
-        [State::Included, State::Downloaded, State::Remote, State::Local].into_iter().find(|s| s.id() == id)
+        [
+            State::Included,
+            State::Downloaded,
+            State::Remote,
+            State::Local,
+        ]
+        .into_iter()
+        .find(|s| s.id() == id)
     }
     pub fn on_disk(self) -> bool {
         self != State::Remote
@@ -326,7 +360,12 @@ impl Grid {
         let mut actions = Vec::new();
         let mut shares = Vec::new();
         for a in list {
-            let s: Vec<f32> = a["shares"].as_array().ok_or("grid: an action without shares")?.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect();
+            let s: Vec<f32> = a["shares"]
+                .as_array()
+                .ok_or("grid: an action without shares")?
+                .iter()
+                .map(|x| x.as_f64().unwrap_or(0.0) as f32)
+                .collect();
             if s.len() != 169 {
                 return Err(format!("grid: {} shares, not 169", s.len()));
             }
@@ -352,7 +391,12 @@ impl Grid {
 
     /// Each action's label and overall frequency: what a row shows beside its chart.
     pub fn totals(&self) -> Value {
-        Value::Array(self.actions.iter().map(|a| json!({"code": a.code, "label": a.label(), "freq": round(a.freq, 2)})).collect())
+        Value::Array(
+            self.actions
+                .iter()
+                .map(|a| json!({"code": a.code, "label": a.label(), "freq": round(a.freq, 2)}))
+                .collect(),
+        )
     }
 }
 
@@ -456,7 +500,11 @@ impl Entry {
             "totals": self.grid.as_deref().map(Grid::totals),
         });
         if with_grid {
-            v["grid"] = self.grid.as_deref().map(Grid::to_json).unwrap_or(Value::Null);
+            v["grid"] = self
+                .grid
+                .as_deref()
+                .map(Grid::to_json)
+                .unwrap_or(Value::Null);
         }
         v
     }

@@ -50,7 +50,12 @@ fn is_name_start(c: char) -> bool {
 }
 
 fn is_name_char(c: char) -> bool {
-    is_name_start(c) || c.is_ascii_digit() || c == '-' || c == '.' || c == '\u{B7}' || c.is_numeric()
+    is_name_start(c)
+        || c.is_ascii_digit()
+        || c == '-'
+        || c == '.'
+        || c == '\u{B7}'
+        || c.is_numeric()
 }
 
 fn is_xml_char(c: char) -> bool {
@@ -67,7 +72,13 @@ struct Reader<'a, 'h> {
 
 /// Reads one document and reports it to `handler`.
 pub fn parse(xml: &str, handler: &mut dyn Handler) -> Result<(), Stop> {
-    let mut r = Reader { chars: xml.chars().collect(), pos: 0, handler, open: Vec::new(), _text: std::marker::PhantomData };
+    let mut r = Reader {
+        chars: xml.chars().collect(),
+        pos: 0,
+        handler,
+        open: Vec::new(),
+        _text: std::marker::PhantomData,
+    };
     r.document()
 }
 
@@ -225,7 +236,9 @@ impl Reader<'_, '_> {
                     }
                     attributes.0.push((key, value));
                 }
-                Some(_) => return malformed("element type must be followed by attributes, > or />"),
+                Some(_) => {
+                    return malformed("element type must be followed by attributes, > or />")
+                }
                 None => return malformed("unexpected end of document"),
             }
         }
@@ -273,7 +286,11 @@ impl Reader<'_, '_> {
 
     /// After `&`: a character reference or one of the five predefined entities.
     fn reference(&mut self) -> Result<char, Stop> {
-        let end = match self.chars[self.pos..].iter().take(12).position(|c| *c == ';') {
+        let end = match self.chars[self.pos..]
+            .iter()
+            .take(12)
+            .position(|c| *c == ';')
+        {
             Some(i) => self.pos + i,
             None => return malformed("reference without ;"),
         };
@@ -282,7 +299,10 @@ impl Reader<'_, '_> {
         let c = if let Some(hex) = body.strip_prefix("#x") {
             u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
         } else if let Some(dec) = body.strip_prefix('#') {
-            dec.parse::<u32>().ok().filter(|_| dec.chars().all(|c| c.is_ascii_digit())).and_then(char::from_u32)
+            dec.parse::<u32>()
+                .ok()
+                .filter(|_| dec.chars().all(|c| c.is_ascii_digit()))
+                .and_then(char::from_u32)
         } else {
             match body.as_str() {
                 "amp" => Some('&'),
@@ -416,7 +436,11 @@ impl Reader<'_, '_> {
             if self.pos >= self.chars.len() {
                 return malformed("unexpected end of document");
             }
-            let text: String = self.chars[start..self.pos].iter().collect::<String>().replace("\r\n", "\n").replace('\r', "\n");
+            let text: String = self.chars[start..self.pos]
+                .iter()
+                .collect::<String>()
+                .replace("\r\n", "\n")
+                .replace('\r', "\n");
             self.pos += 3;
             if text.is_empty() {
                 return Ok(());
@@ -470,8 +494,18 @@ mod tests {
         assert_eq!(
             log,
             [
-                "<a x=1,y=a&b c>", "\"\\n\"", "<b >", "</b>", "\"t1\\nt2\"", "\"\\nt3\"", "<c >", "\"A\"", "\"&\"",
-                "\"B\"", "</c>", "</a>"
+                "<a x=1,y=a&b c>",
+                "\"\\n\"",
+                "<b >",
+                "</b>",
+                "\"t1\\nt2\"",
+                "\"\\nt3\"",
+                "<c >",
+                "\"A\"",
+                "\"&\"",
+                "\"B\"",
+                "</c>",
+                "</a>"
             ]
         );
     }

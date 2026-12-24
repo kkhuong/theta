@@ -9,8 +9,8 @@
 //! them folded (`vs <opener> <seat>`, the opener's most frequent non-all-in open size). Seats in
 //! our names (U8 U7 LJ HJ CO BTN SB BB; GTO Wizard's UTG = U8, UTG+1 = U7).
 
-use theta_preflop::hands::{class_name, NUM_CLASSES};
 use theta_library::gtow::Tree;
+use theta_preflop::hands::{class_name, NUM_CLASSES};
 
 const GTOW: [&str; 8] = ["UTG", "UTG+1", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
 const OURS: [&str; 8] = ["U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
@@ -30,21 +30,37 @@ fn main() {
         text.push_str(&class_name(c));
     }
     text.push('\n');
-    let mut files: Vec<String> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    let mut files: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect();
     files.sort();
     for d in DEPTHS {
         // Latest plain tree at this depth.
-        let Some(file) = files.iter().rev().find(|f| f.starts_with(&format!("full_8max_{d}bb_2")) && f.ends_with(".json")) else {
+        let Some(file) = files
+            .iter()
+            .rev()
+            .find(|f| f.starts_with(&format!("full_8max_{d}bb_2")) && f.ends_with(".json"))
+        else {
             eprintln!("no tree at {d}bb");
             continue;
         };
         let tree = Tree::load(&format!("{dir}/{file}")).unwrap();
         text.push_str(&format!("depth {d} {file}\n"));
-        let row = |r: &[f32; NUM_CLASSES]| r.iter().map(|x| format!("{}", (x * 1000.0).round() as i64)).collect::<Vec<_>>().join(" ");
+        let row = |r: &[f32; NUM_CLASSES]| {
+            r.iter()
+                .map(|x| format!("{}", (x * 1000.0).round() as i64))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         let mut opens: Vec<Option<String>> = vec![None; 8];
         for i in 0..7 {
             let line = vec!["F"; i].join("-");
-            let Some(spot) = tree.spot(&line).filter(|s| s.actor == GTOW[i] && s.line == line) else {
+            let Some(spot) = tree
+                .spot(&line)
+                .filter(|s| s.actor == GTOW[i] && s.line == line)
+            else {
                 eprintln!("{d}bb: no first-in spot for {}", GTOW[i]);
                 continue;
             };
@@ -68,7 +84,10 @@ fn main() {
                 codes.push(open);
                 codes.extend(vec!["F"; j - i - 1]);
                 let line = codes.join("-");
-                let Some(spot) = tree.spot(&line).filter(|s| s.actor == GTOW[j] && s.line == line) else {
+                let Some(spot) = tree
+                    .spot(&line)
+                    .filter(|s| s.actor == GTOW[j] && s.line == line)
+                else {
                     eprintln!("{d}bb: no spot {line} for {}", GTOW[j]);
                     continue;
                 };
@@ -87,11 +106,18 @@ fn main() {
     if let Some(spots) = args.get(2) {
         let mut s = String::new();
         for (d, open) in [(20, "R2"), (100, "R2.5")] {
-            let file = files.iter().rev().find(|f| f.starts_with(&format!("full_8max_{d}bb_2"))).unwrap();
+            let file = files
+                .iter()
+                .rev()
+                .find(|f| f.starts_with(&format!("full_8max_{d}bb_2")))
+                .unwrap();
             let tree = Tree::load(&format!("{dir}/{file}")).unwrap();
             let line = format!("F-F-F-F-F-{open}-F-C");
             for actor in ["BTN", "BB"] {
-                s.push_str(&format!("{d} {actor} {}\n", tree.range_text(&line, actor).unwrap()));
+                s.push_str(&format!(
+                    "{d} {actor} {}\n",
+                    tree.range_text(&line, actor).unwrap()
+                ));
             }
         }
         std::fs::write(spots, s).unwrap();

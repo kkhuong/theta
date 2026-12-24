@@ -26,10 +26,28 @@ const DAY_MS: i64 = 86_400_000;
 const CUTOVER_DAY: i64 = -141_427;
 
 const MONTHS: [&str; 12] = [
-    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
     "December",
 ];
-const WEEKDAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEKDAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
 
 /// Days since 1970-01-01 of a proleptic Gregorian date (month 1..=12, any day).
 fn gregorian_day(year: i64, month: i64, day: i64) -> i64 {
@@ -115,8 +133,9 @@ fn decode_history(text: &str) -> Vec<Change> {
             _ => 63,
         })
         .collect();
-    let pairs: Vec<(i32, i32)> =
-        (0..digits[0] as usize).map(|i| SDF_OFFSETS[(digits[1 + 2 * i] << 6 | digits[2 + 2 * i]) as usize]).collect();
+    let pairs: Vec<(i32, i32)> = (0..digits[0] as usize)
+        .map(|i| SDF_OFFSETS[(digits[1 + 2 * i] << 6 | digits[2 + 2 * i]) as usize])
+        .collect();
     let mut at = 1 + 2 * pairs.len();
     let mut out: Vec<Change> = Vec::new();
     while at < digits.len() {
@@ -143,7 +162,11 @@ fn decode_history(text: &str) -> Vec<Change> {
         }
         let unit = if digit & 16 == 0 { 3600 } else { 1 };
         let (offset, saving) = pairs[(digit & 15) as usize];
-        out.push((out.last().map_or(HISTORY_START, |c| c.0) + delta * unit, offset, saving));
+        out.push((
+            out.last().map_or(HISTORY_START, |c| c.0) + delta * unit,
+            offset,
+            saving,
+        ));
     }
     out
 }
@@ -180,13 +203,20 @@ fn offsets_by_wall(zone: &NamedZone, wall: i64) -> (i64, i64) {
         }
     }
     // Past the table the last change stays (see above).
-    let index = found.unwrap_or(if low >= table.len() as i64 { table.len() as i64 - 1 } else { low - 1 });
+    let index = found.unwrap_or(if low >= table.len() as i64 {
+        table.len() as i64 - 1
+    } else {
+        low - 1
+    });
     if index < 0 {
         // Before the table: the raw offset.
         return (zone.raw, 0);
     }
     let (_, offset, saving) = table[index as usize];
-    ((i64::from(offset) - i64::from(saving)) * 1000, i64::from(saving) * 1000)
+    (
+        (i64::from(offset) - i64::from(saving)) * 1000,
+        i64::from(saving) * 1000,
+    )
 }
 
 /// `GregorianCalendar.computeTime` (lenient): out-of-range fields carry over,
@@ -242,7 +272,12 @@ fn starts_with_ignore_case(text: &[char], at: usize, name: &str) -> bool {
     for n in name.chars() {
         match text.get(i) {
             // String.regionMatches(ignoreCase = true, ...)
-            Some(c) if c.to_uppercase().eq(n.to_uppercase()) || c.to_lowercase().eq(n.to_lowercase()) => i += 1,
+            Some(c)
+                if c.to_uppercase().eq(n.to_uppercase())
+                    || c.to_lowercase().eq(n.to_lowercase()) =>
+            {
+                i += 1
+            }
             _ => return false,
         }
     }
@@ -273,7 +308,11 @@ fn parse_number(text: &[char], at: usize, limit: usize) -> Option<(i64, usize)> 
         return None;
     }
     // A Long keeps its low 32 bits, a Double (too big for a long) saturates.
-    let int = if overflow { i32::MAX } else { value as i64 as i32 };
+    let int = if overflow {
+        i32::MAX
+    } else {
+        value as i64 as i32
+    };
     let int = if negative { int.wrapping_neg() } else { int };
     Some((int as i64, i))
 }
@@ -283,7 +322,10 @@ impl SimpleDateFormat {
         let mut elements: Vec<Element> = Vec::new();
         for c in pattern.chars() {
             if c.is_ascii_alphabetic() {
-                assert!("yMdHhmsEzZ".contains(c), "pattern letter {c} is not supported");
+                assert!(
+                    "yMdHhmsEzZ".contains(c),
+                    "pattern letter {c} is not supported"
+                );
                 if let Some(Element::Field(l, n)) = elements.last_mut() {
                     if *l == c {
                         *n += 1;
@@ -304,7 +346,12 @@ impl SimpleDateFormat {
     pub fn parse(&self, text: &str, memory: &mut ZoneMemory) -> Option<i64> {
         let text: Vec<char> = text.chars().collect();
         let mut pos = 0;
-        let mut f = Fields { year: 1970, month: 0, day: 1, ..Fields::default() };
+        let mut f = Fields {
+            year: 1970,
+            month: 0,
+            day: 1,
+            ..Fields::default()
+        };
         for (i, element) in self.elements.iter().enumerate() {
             match *element {
                 Element::Literal(c) => {
@@ -354,14 +401,15 @@ impl SimpleDateFormat {
         }
         match letter {
             'M' if count >= 3 => {
-                let (index, end) = match_name(text, start, &MONTHS, false).or_else(|| match_name(text, start, &MONTHS, true))?;
+                let (index, end) = match_name(text, start, &MONTHS, false)
+                    .or_else(|| match_name(text, start, &MONTHS, true))?;
                 f.month = index as i64;
                 Some(end)
             }
             'E' => {
                 // The weekday must be a weekday; which one does not matter once the day of the month is known.
-                let (_, end) =
-                    match_name(text, start, &WEEKDAYS, false).or_else(|| match_name(text, start, &WEEKDAYS, true))?;
+                let (_, end) = match_name(text, start, &WEEKDAYS, false)
+                    .or_else(|| match_name(text, start, &WEEKDAYS, true))?;
                 Some(end)
             }
             'z' | 'Z' => zone(text, start, at, f, memory),
@@ -398,7 +446,8 @@ fn match_name(text: &[char], at: usize, names: &[&str], short: bool) -> Option<(
     let mut best: Option<(usize, usize)> = None;
     for (i, name) in names.iter().enumerate() {
         let name = if short { &name[..3] } else { name };
-        if best.map_or(true, |(_, len)| name.len() > len) && starts_with_ignore_case(text, at, name) {
+        if best.map_or(true, |(_, len)| name.len() > len) && starts_with_ignore_case(text, at, name)
+        {
             best = Some((i, name.len()));
         }
     }
@@ -408,7 +457,13 @@ fn match_name(text: &[char], at: usize, names: &[&str], short: bool) -> Option<(
 /// The zone field of `SimpleDateFormat.subParse`: "GMT", "GMT+h:mm", "+hhmm" or a zone name.
 /// `start` is where the field begins, `at` the first character after blanks: Java looks for
 /// "GMT" at the former, for everything else at the latter.
-fn zone(text: &[char], start: usize, at: usize, f: &mut Fields, memory: &mut ZoneMemory) -> Option<usize> {
+fn zone(
+    text: &[char],
+    start: usize,
+    at: usize,
+    f: &mut Fields,
+    memory: &mut ZoneMemory,
+) -> Option<usize> {
     let sign_at = |i: usize| match text.get(i) {
         Some('+') => 1,
         Some('-') => -1,
@@ -427,18 +482,31 @@ fn zone(text: &[char], start: usize, at: usize, f: &mut Fields, memory: &mut Zon
         return numeric_zone(text, start + 4, sign, true, f);
     }
     // The formatter's current zone first (UTC until a name was parsed), then the default zone, then all.
-    let order = memory.0.into_iter().chain([UTC_ROW]).chain(0..SDF_ZONES.len());
+    let order = memory
+        .0
+        .into_iter()
+        .chain([UTC_ROW])
+        .chain(0..SDF_ZONES.len());
     for row in order {
         let (long_standard, standard, long_daylight, daylight, raw, saving, rules) = SDF_ZONES[row];
         // `matchZoneString`: long standard, short standard, long daylight, short daylight.
         let names = [long_standard, standard, long_daylight, daylight];
-        let Some(index) = (0..4).find(|&i| !names[i].is_empty() && starts_with_ignore_case(text, at, names[i])) else {
+        let Some(index) =
+            (0..4).find(|&i| !names[i].is_empty() && starts_with_ignore_case(text, at, names[i]))
+        else {
             continue;
         };
-        let same = |a: &str, b: &str| a.chars().count() == b.chars().count() && starts_with_ignore_case(&a.chars().collect::<Vec<_>>(), 0, b);
+        let same = |a: &str, b: &str| {
+            a.chars().count() == b.chars().count()
+                && starts_with_ignore_case(&a.chars().collect::<Vec<_>>(), 0, b)
+        };
         // One name for standard and daylight time: the calendar decides which it is.
         let use_same_name = index < 2 && same(names[index], names[index + 2]);
-        let fixed = if index >= 2 { i64::from(saving) * 60_000 } else { 0 };
+        let fixed = if index >= 2 {
+            i64::from(saving) * 60_000
+        } else {
+            0
+        };
         let by_calendar = use_same_name || (index >= 2 && fixed == 0);
         memory.0 = Some(row);
         f.zone = Some(NamedZone {
@@ -453,7 +521,15 @@ fn zone(text: &[char], start: usize, at: usize, f: &mut Fields, memory: &mut Zon
 
 /// `SimpleDateFormat.subParseNumericZone`: "hh:mm" after "GMT+" (one hour digit allowed) or "hhmm".
 fn numeric_zone(text: &[char], at: usize, sign: i64, colon: bool, f: &mut Fields) -> Option<usize> {
-    let digit = |i: usize| text.get(i).and_then(|c| if c.is_ascii_digit() { c.to_digit(10) } else { None });
+    let digit = |i: usize| {
+        text.get(i).and_then(|c| {
+            if c.is_ascii_digit() {
+                c.to_digit(10)
+            } else {
+                None
+            }
+        })
+    };
     let mut i = at;
     let mut hours = digit(i)? as i64;
     i += 1;
@@ -588,7 +664,10 @@ impl StrictFormat {
     /// `None` where Java throws `DateTimeParseException`.
     pub fn parse(self, text: &str) -> Option<i64> {
         let chars: Vec<char> = text.chars().collect();
-        let mut c = Cursor { text: &chars, pos: 0 };
+        let mut c = Cursor {
+            text: &chars,
+            pos: 0,
+        };
         let (year, month, day, hour, minute, second, weekday);
         match self {
             StrictFormat::SlashedHour1 | StrictFormat::SlashedHour2 => {
@@ -598,7 +677,11 @@ impl StrictFormat {
                 c.literal('/')?;
                 day = c.two()?;
                 c.literal(' ')?;
-                hour = if self == StrictFormat::SlashedHour1 { c.digits(1, 19)?.0 } else { c.two()? };
+                hour = if self == StrictFormat::SlashedHour1 {
+                    c.digits(1, 19)?.0
+                } else {
+                    c.two()?
+                };
                 c.literal(':')?;
                 minute = c.two()?;
                 c.literal(':')?;
@@ -628,7 +711,12 @@ impl StrictFormat {
         }
         // Smart resolving takes 24:00:00 for the end of the day.
         let end_of_day = hour == 24 && minute == 0 && second == 0;
-        if !(1..=12).contains(&month) || !(1..=31).contains(&day) || (hour > 23 && !end_of_day) || minute > 59 || second > 59 {
+        if !(1..=12).contains(&month)
+            || !(1..=31).contains(&day)
+            || (hour > 23 && !end_of_day)
+            || minute > 59
+            || second > 59
+        {
             return None;
         }
         // Smart resolving: the 31st of a shorter month is its last day.
@@ -647,7 +735,16 @@ impl StrictFormat {
             }
         }
         // Timestamp.valueOf goes through java.util.Date, which has the same calendar as SimpleDateFormat.
-        Some(calendar_millis(Fields { year, month: month - 1, day, hour, minute, second, offset: 0, zone: None }))
+        Some(calendar_millis(Fields {
+            year,
+            month: month - 1,
+            day,
+            hour,
+            minute,
+            second,
+            offset: 0,
+            zone: None,
+        }))
     }
 }
 
@@ -665,7 +762,12 @@ pub fn format(millis: i64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + if month <= 2 { 1 } else { 0 };
-    format!("{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}", time / 3600, time / 60 % 60, time % 60)
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}",
+        time / 3600,
+        time / 60 % 60,
+        time % 60
+    )
 }
 
 #[cfg(test)]
@@ -673,60 +775,143 @@ mod tests {
     use super::*;
 
     fn sdf(pattern: &str, text: &str) -> Option<String> {
-        SimpleDateFormat::new(pattern).parse(text, &mut ZoneMemory::default()).map(format)
+        SimpleDateFormat::new(pattern)
+            .parse(text, &mut ZoneMemory::default())
+            .map(format)
     }
 
     #[test]
     fn lenient_formats() {
-        assert_eq!(sdf("yyyy/MM/dd HH:mm:ss", "2021/03/14 19:05:12 UTC").unwrap(), "2021-03-14 19:05:12");
-        assert_eq!(sdf("yyyy/MM/dd HH:mm:ss", "2021/13/45 25:61:61").unwrap(), "2022-02-15 02:02:01");
-        assert_eq!(sdf("yyyy/MM/dd HH:mm:ss", "2021/3/4 5:6:7").unwrap(), "2021-03-04 05:06:07");
-        assert_eq!(sdf("yyyy-MM-dd hh:mm:ss", "2014-01-05 12:21:31/GMT").unwrap(), "2014-01-05 00:21:31");
-        assert_eq!(sdf("yyyy-MM-dd hh:mm:ss", "2014-01-05 15:21:31").unwrap(), "2014-01-05 15:21:31");
-        assert_eq!(sdf("yyyyMMddHHmmss", "20120131235958").unwrap(), "2012-01-31 23:59:58");
+        assert_eq!(
+            sdf("yyyy/MM/dd HH:mm:ss", "2021/03/14 19:05:12 UTC").unwrap(),
+            "2021-03-14 19:05:12"
+        );
+        assert_eq!(
+            sdf("yyyy/MM/dd HH:mm:ss", "2021/13/45 25:61:61").unwrap(),
+            "2022-02-15 02:02:01"
+        );
+        assert_eq!(
+            sdf("yyyy/MM/dd HH:mm:ss", "2021/3/4 5:6:7").unwrap(),
+            "2021-03-04 05:06:07"
+        );
+        assert_eq!(
+            sdf("yyyy-MM-dd hh:mm:ss", "2014-01-05 12:21:31/GMT").unwrap(),
+            "2014-01-05 00:21:31"
+        );
+        assert_eq!(
+            sdf("yyyy-MM-dd hh:mm:ss", "2014-01-05 15:21:31").unwrap(),
+            "2014-01-05 15:21:31"
+        );
+        assert_eq!(
+            sdf("yyyyMMddHHmmss", "20120131235958").unwrap(),
+            "2012-01-31 23:59:58"
+        );
         assert_eq!(sdf("dd MMM yyyy HH:mm:ss", "05 sept 2011 12:00:00"), None);
-        assert_eq!(sdf("dd MMM yyyy HH:mm:ss", "05 SEPTEMBER 2011 12:00:00").unwrap(), "2011-09-05 12:00:00");
-        assert_eq!(sdf("EEEE,MMMM dd,HH:mm:ss yyyy", "Sunday,July 01,14:41:45 2007").unwrap(), "2007-07-01 14:41:45");
+        assert_eq!(
+            sdf("dd MMM yyyy HH:mm:ss", "05 SEPTEMBER 2011 12:00:00").unwrap(),
+            "2011-09-05 12:00:00"
+        );
+        assert_eq!(
+            sdf("EEEE,MMMM dd,HH:mm:ss yyyy", "Sunday,July 01,14:41:45 2007").unwrap(),
+            "2007-07-01 14:41:45"
+        );
         assert_eq!(sdf("yyyy/MM/dd HH:mm:ss", "2021/03/14"), None);
         assert_eq!(sdf("yyyy/MM/dd HH:mm:ss", "x2021/03/14 01:02:03"), None);
-        assert_eq!(sdf("yyyy-MM-dd HH:mm:ss", "2021--1-14 01:02:03").unwrap(), "2020-11-14 01:02:03");
+        assert_eq!(
+            sdf("yyyy-MM-dd HH:mm:ss", "2021--1-14 01:02:03").unwrap(),
+            "2020-11-14 01:02:03"
+        );
     }
 
     #[test]
     fn zones() {
         let p = "EEE MMM dd HH:mm:ss z yyyy";
-        assert_eq!(sdf(p, "Mon Jul 13 20:37:35 GMT 2009").unwrap(), "2009-07-13 20:37:35");
-        assert_eq!(sdf(p, "Mon Jul 13 20:37:35 GMT+01:00 2009").unwrap(), "2009-07-13 19:37:35");
+        assert_eq!(
+            sdf(p, "Mon Jul 13 20:37:35 GMT 2009").unwrap(),
+            "2009-07-13 20:37:35"
+        );
+        assert_eq!(
+            sdf(p, "Mon Jul 13 20:37:35 GMT+01:00 2009").unwrap(),
+            "2009-07-13 19:37:35"
+        );
         assert_eq!(sdf(p, "Mon Jul 13 20:37:35 GMT+0100 2009"), None);
-        assert_eq!(sdf(p, "Mon Jul 13 20:37:35 -0430 2009").unwrap(), "2009-07-14 01:07:35");
-        assert_eq!(sdf(p, "Mon Jul 13 20:37:35 CEST 2009").unwrap(), "2009-07-13 18:37:35");
-        assert_eq!(sdf(p, "Mon Jul 13 20:37:35 est 2009").unwrap(), "2009-07-14 01:37:35");
+        assert_eq!(
+            sdf(p, "Mon Jul 13 20:37:35 -0430 2009").unwrap(),
+            "2009-07-14 01:07:35"
+        );
+        assert_eq!(
+            sdf(p, "Mon Jul 13 20:37:35 CEST 2009").unwrap(),
+            "2009-07-13 18:37:35"
+        );
+        assert_eq!(
+            sdf(p, "Mon Jul 13 20:37:35 est 2009").unwrap(),
+            "2009-07-14 01:37:35"
+        );
         assert_eq!(sdf(p, "Mon Jul 13 20:37:35 XYZ 2009"), None);
         // A name stands for the zone of the first row of the JDK's table that has it, with that zone's
         // offset at the date: "MSK" is found at a zone two hours ahead of UTC in 2009 and three in 2012.
-        assert_eq!(sdf(p, "Mon Jul 13 20:37:35 MSK 2009").unwrap(), "2009-07-13 18:37:35");
-        assert_eq!(sdf(p, "Fri Jul 13 20:37:35 MSK 2012").unwrap(), "2012-07-13 17:37:35");
-        assert_eq!(sdf(p, "Mon Jul 13 20:37:35 MSD 2009").unwrap(), "2009-07-13 17:37:35");
+        assert_eq!(
+            sdf(p, "Mon Jul 13 20:37:35 MSK 2009").unwrap(),
+            "2009-07-13 18:37:35"
+        );
+        assert_eq!(
+            sdf(p, "Fri Jul 13 20:37:35 MSK 2012").unwrap(),
+            "2012-07-13 17:37:35"
+        );
+        assert_eq!(
+            sdf(p, "Mon Jul 13 20:37:35 MSD 2009").unwrap(),
+            "2009-07-13 17:37:35"
+        );
         // Long names, and a daylight name in winter (the saving is applied all the same).
-        assert_eq!(sdf(p, "Mon Jul 13 20:37:35 Eastern Daylight Time 2009").unwrap(), "2009-07-14 00:37:35");
-        assert_eq!(sdf(p, "Tue Jan 13 20:37:35 Central European Summer Time 2009").unwrap(), "2009-01-13 18:37:35");
-        assert_eq!(sdf("yyyy/MM/dd HH:mm:ss Z", "2012/01/31 23:59:58 +0200").unwrap(), "2012-01-31 21:59:58");
+        assert_eq!(
+            sdf(p, "Mon Jul 13 20:37:35 Eastern Daylight Time 2009").unwrap(),
+            "2009-07-14 00:37:35"
+        );
+        assert_eq!(
+            sdf(p, "Tue Jan 13 20:37:35 Central European Summer Time 2009").unwrap(),
+            "2009-01-13 18:37:35"
+        );
+        assert_eq!(
+            sdf("yyyy/MM/dd HH:mm:ss Z", "2012/01/31 23:59:58 +0200").unwrap(),
+            "2012-01-31 21:59:58"
+        );
     }
 
     #[test]
     fn strict_formats() {
         let p = |f: StrictFormat, s: &str| f.parse(s).map(format);
-        assert_eq!(p(StrictFormat::SlashedHour1, "2021/03/14 9:05:12").unwrap(), "2021-03-14 09:05:12");
-        assert_eq!(p(StrictFormat::SlashedHour1, "2021/02/31 19:05:12").unwrap(), "2021-02-28 19:05:12");
+        assert_eq!(
+            p(StrictFormat::SlashedHour1, "2021/03/14 9:05:12").unwrap(),
+            "2021-03-14 09:05:12"
+        );
+        assert_eq!(
+            p(StrictFormat::SlashedHour1, "2021/02/31 19:05:12").unwrap(),
+            "2021-02-28 19:05:12"
+        );
         assert_eq!(p(StrictFormat::SlashedHour1, "2021/3/14 19:05:12"), None);
         assert_eq!(p(StrictFormat::SlashedHour1, "2021/03/14 24:05:12"), None);
         assert_eq!(p(StrictFormat::SlashedHour1, "2021/03/14 19:05:12 "), None);
         assert_eq!(p(StrictFormat::SlashedHour2, "2021/03/14 9:05:12"), None);
-        assert_eq!(p(StrictFormat::SlashedHour2, "+12021/03/14 09:05:12").unwrap(), "12021-03-14 09:05:12");
-        assert_eq!(p(StrictFormat::JavaDate, "Sat Jun 28 19:21:31 EDT 2008").unwrap(), "2008-06-28 19:21:31");
-        assert_eq!(p(StrictFormat::JavaDate, "Sun Jun 28 19:21:31 EDT 2008"), None);
-        assert_eq!(p(StrictFormat::JavaDate, "Sat Jun 28 19:21:31 XYZ 2008"), None);
-        assert_eq!(p(StrictFormat::JavaDate, "sat Jun 28 19:21:31 EDT 2008"), None);
+        assert_eq!(
+            p(StrictFormat::SlashedHour2, "+12021/03/14 09:05:12").unwrap(),
+            "12021-03-14 09:05:12"
+        );
+        assert_eq!(
+            p(StrictFormat::JavaDate, "Sat Jun 28 19:21:31 EDT 2008").unwrap(),
+            "2008-06-28 19:21:31"
+        );
+        assert_eq!(
+            p(StrictFormat::JavaDate, "Sun Jun 28 19:21:31 EDT 2008"),
+            None
+        );
+        assert_eq!(
+            p(StrictFormat::JavaDate, "Sat Jun 28 19:21:31 XYZ 2008"),
+            None
+        );
+        assert_eq!(
+            p(StrictFormat::JavaDate, "sat Jun 28 19:21:31 EDT 2008"),
+            None
+        );
     }
 
     #[test]

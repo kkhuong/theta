@@ -9,7 +9,10 @@ use theta_play::{auto_move, rules::Move};
 // THETA_PLAY_DIR is process-wide: the tests take turns, each with its own folder (removed when it ends).
 static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn dir() -> (std::sync::MutexGuard<'static, ()>, theta_runtime::tempdir::TempDir) {
+fn dir() -> (
+    std::sync::MutexGuard<'static, ()>,
+    theta_runtime::tempdir::TempDir,
+) {
     let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let d = theta_runtime::tempdir::TempDir::new("play");
     std::env::set_var("THETA_PLAY_DIR", &*d);
@@ -44,8 +47,18 @@ fn same_seed_same_game() {
     let _dir = dir();
     let a = run(settings(40.0, 25), 11, 4, "theta");
     let b = run(settings(40.0, 25), 11, 4, "theta");
-    let la: Vec<_> = a.hands.iter().chain(a.current.iter()).map(|h| (h.table.log.clone(), h.table.runout)).collect();
-    let lb: Vec<_> = b.hands.iter().chain(b.current.iter()).map(|h| (h.table.log.clone(), h.table.runout)).collect();
+    let la: Vec<_> = a
+        .hands
+        .iter()
+        .chain(a.current.iter())
+        .map(|h| (h.table.log.clone(), h.table.runout))
+        .collect();
+    let lb: Vec<_> = b
+        .hands
+        .iter()
+        .chain(b.current.iter())
+        .map(|h| (h.table.log.clone(), h.table.runout))
+        .collect();
     assert_eq!(la, lb);
 }
 
@@ -66,7 +79,9 @@ fn playing_thetas_main_action_costs_nothing() {
         let probe = if l.check { Move::Check } else { Move::Call };
         let d = s.review_human(probe).unwrap();
         // theta's most frequent action for the human's combo.
-        let best = (0..d.actions.len()).max_by(|&a, &b| d.actions[a].frequency.total_cmp(&d.actions[b].frequency)).unwrap();
+        let best = (0..d.actions.len())
+            .max_by(|&a, &b| d.actions[a].frequency.total_cmp(&d.actions[b].frequency))
+            .unwrap();
         s.act(d.moves[best]).unwrap();
         decisions += 1;
         let h = s.current.as_ref().unwrap();
@@ -83,13 +98,25 @@ fn playing_thetas_main_action_costs_nothing() {
 fn reviews_are_graded_only_against_settled_solves() {
     let _dir = dir();
     let post = |s: &Session| -> Vec<theta_play::session::Decision> {
-        s.hands.iter().chain(s.current.iter()).flat_map(|h| h.human.iter()).filter(|d| d.street > 0).cloned().collect()
+        s.hands
+            .iter()
+            .chain(s.current.iter())
+            .flat_map(|h| h.human.iter())
+            .filter(|d| d.street > 0)
+            .cloned()
+            .collect()
     };
     let short = run(settings(20.0, 30), 3, 3, "call");
     let d = post(&short);
     assert!(!d.is_empty());
     for x in &d {
-        assert!(!x.settled && x.verdict == "unsettled" && x.ev_loss_bb == 0.0 && x.counted_loss_bb == 0.0, "{x:?}");
+        assert!(
+            !x.settled
+                && x.verdict == "unsettled"
+                && x.ev_loss_bb == 0.0
+                && x.counted_loss_bb == 0.0,
+            "{x:?}"
+        );
     }
     let st = theta_play::stats(&short);
     assert_eq!(st["unsettled_decisions"], d.len());
@@ -100,7 +127,11 @@ fn reviews_are_graded_only_against_settled_solves() {
     for x in &d {
         assert_eq!(x.verdict == "unsettled", !x.settled, "{x:?}");
     }
-    println!("{} of {} postflop decisions graded with room to solve", graded, d.len());
+    println!(
+        "{} of {} postflop decisions graded with room to solve",
+        graded,
+        d.len()
+    );
 }
 
 #[test]
@@ -110,7 +141,8 @@ fn ranges_at_each_street_are_distributions() {
     for seed in 1..40 {
         let mut s = Session::new(settings(100.0, 30), seed).unwrap();
         s.deal().unwrap();
-        while !s.current.as_ref().unwrap().finished && s.current.as_ref().unwrap().table.street < 2 {
+        while !s.current.as_ref().unwrap().finished && s.current.as_ref().unwrap().table.street < 2
+        {
             let mv = auto_move(&mut s, "call").unwrap();
             s.act(mv).unwrap();
         }
@@ -142,8 +174,14 @@ fn ranges_at_each_street_are_distributions() {
 #[ignore]
 fn match_self_play_and_fixed_bots() {
     let _dir = dir();
-    let n: usize = std::env::var("PLAY_HANDS").ok().and_then(|x| x.parse().ok()).unwrap_or(200);
-    let it: u32 = std::env::var("PLAY_ITER").ok().and_then(|x| x.parse().ok()).unwrap_or(60);
+    let n: usize = std::env::var("PLAY_HANDS")
+        .ok()
+        .and_then(|x| x.parse().ok())
+        .unwrap_or(200);
+    let it: u32 = std::env::var("PLAY_ITER")
+        .ok()
+        .and_then(|x| x.parse().ok())
+        .unwrap_or(60);
     let policies = std::env::var("PLAY_POLICIES").unwrap_or_else(|_| "theta,call,raise_pot".into());
     for policy in policies.split(',') {
         let mut st: Settings = settings(100.0, it.max(1));
@@ -177,8 +215,19 @@ use theta_play::tree::Step;
 /// A river spot: 20bb stacks checked to the river (seat 0 on the button, seat 1 out of position).
 fn river_root() -> Table {
     let c = |s: &str| theta_postflop::cards::parse_card(s).unwrap();
-    let s = Structure { stack: 2000, small_blind: 50, big_blind: 100, ante: 0, ante_type: AnteType::None };
-    let mut t = Table::new(s, 0, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")]);
+    let s = Structure {
+        stack: 2000,
+        small_blind: 50,
+        big_blind: 100,
+        ante: 0,
+        ante_type: AnteType::None,
+    };
+    let mut t = Table::new(
+        s,
+        0,
+        [[c("As"), c("Ks")], [c("Qh"), c("Qd")]],
+        [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")],
+    );
     t.apply(Move::RaiseTo(250)).unwrap();
     t.apply(Move::Call).unwrap();
     for _ in 0..2 {
@@ -200,7 +249,10 @@ fn strategy_gap(a: &[f32], b: &[f32], reach: &[f32]) -> f64 {
     let k = a.len() / n;
     let (mut num, mut den) = (0.0f64, 0.0f64);
     for h in 0..n {
-        let d: f64 = (0..k).map(|x| (a[x * n + h] - b[x * n + h]).abs() as f64).sum::<f64>() / 2.0;
+        let d: f64 = (0..k)
+            .map(|x| (a[x * n + h] - b[x * n + h]).abs() as f64)
+            .sum::<f64>()
+            / 2.0;
         num += d * reach[h] as f64;
         den += reach[h] as f64;
     }
@@ -214,7 +266,10 @@ fn resolving_with_the_blueprints_sizes_reproduces_it() {
     let mut a = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
     let ex_a = a.solve(0.1, 2000, None);
     // OOP (seat 1) bets 75% (1000 into... pot 500: 375); theta (seat 0) answers.
-    let bet = Step { seat: 1, mv: Move::RaiseTo(375) };
+    let bet = Step {
+        seat: 1,
+        mv: Move::RaiseTo(375),
+    };
     let mut t = root.clone();
     t.apply(Move::Check).ok();
     let _ = t;
@@ -236,7 +291,14 @@ fn resolving_with_the_blueprints_sizes_reproduces_it() {
         let s = g.strategy(p).unwrap();
         let n = reach.len();
         let tot: f64 = reach.iter().map(|&x| x as f64).sum();
-        (0..s.len() / n).map(|k| (0..n).map(|h| s[k * n + h] as f64 * reach[h] as f64).sum::<f64>() / tot).collect()
+        (0..s.len() / n)
+            .map(|k| {
+                (0..n)
+                    .map(|h| s[k * n + h] as f64 * reach[h] as f64)
+                    .sum::<f64>()
+                    / tot
+            })
+            .collect()
     };
     let (fa, fb) = (freqs(&a, &pa), freqs(&b, &pb));
     let gap = strategy_gap(&a.strategy(&pa).unwrap(), &b.strategy(&pb).unwrap(), &reach);
@@ -246,7 +308,10 @@ fn resolving_with_the_blueprints_sizes_reproduces_it() {
     for (x, y) in fa.iter().zip(&fb) {
         assert!((x - y).abs() < 0.03, "reply frequencies {fa:?} vs {fb:?}");
     }
-    assert!((va[0] - vb[0]).abs() / pot < 0.005, "game value {va:?} vs {vb:?}");
+    assert!(
+        (va[0] - vb[0]).abs() / pot < 0.005,
+        "game value {va:?} vs {vb:?}"
+    );
 }
 
 #[test]
@@ -254,7 +319,10 @@ fn an_off_tree_size_is_solved_exactly() {
     let root = river_root();
     let r = wide();
     // OOP bets 260 into 500 (52%): not in the river menu (33, 75, 150%).
-    let line = vec![Step { seat: 1, mv: Move::RaiseTo(260) }];
+    let line = vec![Step {
+        seat: 1,
+        mv: Move::RaiseTo(260),
+    }];
     let a = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
     assert!(a.path(&line).is_none());
     let (raise, pct) = size_pct(&root, 260);
@@ -268,15 +336,38 @@ fn an_off_tree_size_is_solved_exactly() {
         let reach = g.game.walk_path(path).unwrap().reach[1].clone();
         let n = reach.len();
         let acts = g.actions(path);
-        let fold = acts.iter().position(|a| matches!(a, theta_postflop::tree::Action::Fold)).unwrap();
+        let fold = acts
+            .iter()
+            .position(|a| matches!(a, theta_postflop::tree::Action::Fold))
+            .unwrap();
         let tot: f64 = reach.iter().map(|&x| x as f64).sum();
-        1.0 - (0..n).map(|h| s[fold * n + h] as f64 * reach[h] as f64).sum::<f64>() / tot
+        1.0 - (0..n)
+            .map(|h| s[fold * n + h] as f64 * reach[h] as f64)
+            .sum::<f64>()
+            / tot
     };
-    let small = b.path(&[Step { seat: 1, mv: Move::RaiseTo(165) }]).unwrap();
-    let big = b.path(&[Step { seat: 1, mv: Move::RaiseTo(375) }]).unwrap();
-    let (c33, c52, c75) = (call_share(&b, &small), call_share(&b, &p), call_share(&b, &big));
+    let small = b
+        .path(&[Step {
+            seat: 1,
+            mv: Move::RaiseTo(165),
+        }])
+        .unwrap();
+    let big = b
+        .path(&[Step {
+            seat: 1,
+            mv: Move::RaiseTo(375),
+        }])
+        .unwrap();
+    let (c33, c52, c75) = (
+        call_share(&b, &small),
+        call_share(&b, &p),
+        call_share(&b, &big),
+    );
     println!("defence vs 33% {c33:.3}, 52% {c52:.3}, 75% {c75:.3}");
-    assert!(c33 + 0.02 >= c52 && c52 + 0.02 >= c75, "defence is monotone in the size");
+    assert!(
+        c33 + 0.02 >= c52 && c52 + 0.02 >= c75,
+        "defence is monotone in the size"
+    );
 }
 
 /// How much the depth-limited flop strategy loses against a full flop tree (flop, turn and
@@ -289,10 +380,19 @@ fn depth_limited_flop_against_the_full_tree() {
     use theta_play::flop::{FlopGame, FLOP_DISCOUNT};
     use theta_play::tree::{self, Menu};
     let boards = std::env::var("PLAY_FLOPS").unwrap_or_else(|_| "Kh7d2c,9s8s3d,AhQc5h".into());
-    let stack: i64 = std::env::var("PLAY_STACK").ok().and_then(|x| x.parse().ok()).unwrap_or(3000);
+    let stack: i64 = std::env::var("PLAY_STACK")
+        .ok()
+        .and_then(|x| x.parse().ok())
+        .unwrap_or(3000);
     for b in boards.split(',') {
         let board = theta_postflop::cards::parse_board(b).unwrap();
-        let s = Structure { stack, small_blind: 50, big_blind: 100, ante: 0, ante_type: AnteType::None };
+        let s = Structure {
+            stack,
+            small_blind: 50,
+            big_blind: 100,
+            ante: 0,
+            ante_type: AnteType::None,
+        };
         // Seat 0 button raises to 250, seat 1 calls: SRP at the given stack.
         let mut runout = [0u8; 5];
         runout[..3].copy_from_slice(&board);
@@ -304,13 +404,26 @@ fn depth_limited_flop_against_the_full_tree() {
         root.apply(Move::RaiseTo(250)).unwrap();
         root.apply(Move::Call).unwrap();
         assert_eq!(root.street, 1);
-        let ip = theta_postflop::range::Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,64s+,54s,A7o+,KTo+,QTo+,JTo").unwrap().0;
+        let ip = theta_postflop::range::Range::parse(
+            "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,64s+,54s,A7o+,KTo+,QTo+,JTo",
+        )
+        .unwrap()
+        .0;
         let oop = theta_postflop::range::Range::parse("22-99,A2s-AJs,K2s+,Q6s+,J7s+,T7s+,96s+,85s+,74s+,63s+,53s+,43s,A2o-AJo,K9o+,Q9o+,J9o+,T9o,98o").unwrap().0;
         let ranges = [ip.clone(), oop.clone()]; // seat 0 (button, IP), seat 1 (OOP)
         let pot = root.pot() as f64;
         let t0 = std::time::Instant::now();
-        let menu = Menu { bets: vec![0.33, 0.75], raises: vec![0.6], cap: 3 };
-        let tr = tree::build(&root, &|t: &Table| tree::postflop_menu(t, &menu), &[], &|t: &Table| tree::leaf_discount(t, FLOP_DISCOUNT));
+        let menu = Menu {
+            bets: vec![0.33, 0.75],
+            raises: vec![0.6],
+            cap: 3,
+        };
+        let tr = tree::build(
+            &root,
+            &|t: &Table| tree::postflop_menu(t, &menu),
+            &[],
+            &|t: &Table| tree::leaf_discount(t, FLOP_DISCOUNT),
+        );
         let mut f = FlopGame::new(root.board(), [&ranges[0], &ranges[1]], tr, 1).unwrap();
         let ex_dl = f.game.solve(pot * 0.005, 1000, None, 10);
         let dl_ms = t0.elapsed().as_millis();
@@ -332,14 +445,19 @@ fn depth_limited_flop_against_the_full_tree() {
                     total += 1;
                     if let Some(path) = g.path(&line) {
                         if g.actions(&path).len() == f.tree.moves[i].len() {
-                            g.game.lock_strategy(&path, &f.game.average(i), None).unwrap();
+                            g.game
+                                .lock_strategy(&path, &f.game.average(i), None)
+                                .unwrap();
                             locked += 1;
                         }
                     }
                 }
                 for (a, &ch) in node.children.iter().enumerate() {
                     let mut l = line.clone();
-                    l.push(Step { seat: p, mv: f.tree.moves[i][a] });
+                    l.push(Step {
+                        seat: p,
+                        mv: f.tree.moves[i][a],
+                    });
                     stack_nodes.push((ch, l));
                 }
             }
@@ -358,7 +476,6 @@ fn depth_limited_flop_against_the_full_tree() {
     }
 }
 
-
 // ---------------------------------------------------------------- ante presets
 
 fn preset(ante: &str, stack: f64) -> Settings {
@@ -369,7 +486,12 @@ fn preset(ante: &str, stack: f64) -> Settings {
 fn ante_presets_pots_and_stacks() {
     let c = |s: &str| theta_postflop::cards::parse_card(s).unwrap();
     let deal = |st: Structure, button: usize| {
-        Table::new(st, button, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")])
+        Table::new(
+            st,
+            button,
+            [[c("As"), c("Ks")], [c("Qh"), c("Qd")]],
+            [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")],
+        )
     };
     // Play's big blind is 200 chips. None: 1.5bb, stacks 99.5 / 99.
     let t = deal(preset("none", 100.0).structure(), 0);
@@ -391,15 +513,24 @@ fn ante_presets_pots_and_stacks() {
     st.ante_type = theta_play::rules::AnteType::BbAnteFirst;
     let t = deal(st, 0);
     assert_eq!((t.dead, t.committed[1], t.pot()), (200, 100, 400));
-    assert!(t.finished, "both blinds matched and the big blind all-in: run out");
+    assert!(
+        t.finished,
+        "both blinds matched and the big blind all-in: run out"
+    );
     // Postflop pots include the antes: live, limp and check to the flop = 3bb.
     let mut t = deal(preset("live", 100.0).structure(), 0);
     t.apply(Move::Call).unwrap();
     t.apply(Move::Check).unwrap();
     assert_eq!((t.street, t.pot()), (1, 600));
     // Different ante settings have different blueprints (the key covers the ante).
-    assert_ne!(preset("online", 100.0).structure(), preset("live", 100.0).structure());
-    assert_ne!(preset("none", 100.0).structure(), preset("online", 100.0).structure());
+    assert_ne!(
+        preset("online", 100.0).structure(),
+        preset("live", 100.0).structure()
+    );
+    assert_ne!(
+        preset("none", 100.0).structure(),
+        preset("online", 100.0).structure()
+    );
 }
 
 #[test]
@@ -410,8 +541,17 @@ fn bb_ante_moves_with_the_big_blind() {
     let mut posters = vec![];
     for _ in 0..4 {
         let h = s.current.as_ref().unwrap();
-        let ante = h.table.log.iter().find(|a| a.kind == theta_play::rules::Kind::Ante).unwrap();
-        assert_eq!(ante.seat, 1 - h.table.button, "the big blind posts the ante");
+        let ante = h
+            .table
+            .log
+            .iter()
+            .find(|a| a.kind == theta_play::rules::Kind::Ante)
+            .unwrap();
+        assert_eq!(
+            ante.seat,
+            1 - h.table.button,
+            "the big blind posts the ante"
+        );
         assert_eq!(ante.amount, 200);
         posters.push(ante.seat);
         while !s.current.as_ref().unwrap().finished {
@@ -466,8 +606,8 @@ fn flop_solve_speed() {
 mod safe {
     use super::*;
     use theta_play::flop::FlopGame;
-    use theta_preflop::play_matrix::{Gadget, GadgetKind, MGame};
     use theta_play::tree::{self, Menu, StreetTree};
+    use theta_preflop::play_matrix::{Gadget, GadgetKind, MGame};
 
     pub const HUMAN: usize = 1; // the big blind, out of position: acts first after the flop
     pub const BOT: usize = 0;
@@ -480,7 +620,13 @@ mod safe {
         for (k, i) in (b.len()..5).enumerate() {
             runout[i] = rest[k];
         }
-        let s = Structure { stack: 5000, small_blind: 50, big_blind: 100, ante: 0, ante_type: AnteType::None };
+        let s = Structure {
+            stack: 5000,
+            small_blind: 50,
+            big_blind: 100,
+            ante: 0,
+            ante_type: AnteType::None,
+        };
         let mut t = Table::new(s, 0, [[rest[10], rest[11]], [rest[12], rest[13]]], runout);
         t.apply(Move::RaiseTo(250)).unwrap();
         t.apply(Move::Call).unwrap();
@@ -492,12 +638,21 @@ mod safe {
     }
 
     pub fn menu() -> Menu {
-        Menu { bets: vec![0.33, 0.75], raises: vec![0.6], cap: 3 }
+        Menu {
+            bets: vec![0.33, 0.75],
+            raises: vec![0.6],
+            cap: 3,
+        }
     }
 
     pub fn build(root: &Table, extra: &[(Vec<Step>, Move)]) -> StreetTree {
         let m = menu();
-        tree::build(root, &|t: &Table| tree::postflop_menu(t, &m), extra, &|_t: &Table| 0.0)
+        tree::build(
+            root,
+            &|t: &Table| tree::postflop_menu(t, &m),
+            extra,
+            &|_t: &Table| 0.0,
+        )
     }
 
     pub fn game(root: &Table, tr: StreetTree, ranges: &[Vec<f32>; 2]) -> FlopGame {
@@ -507,9 +662,14 @@ mod safe {
     /// Copy the decisions of `from` (node `fi`) onto `to` (node `ti`) where the two trees have
     /// the same shape (child by child), for `seat` only.
     pub fn copy(from: &MGame, fi: usize, to: &mut MGame, ti: usize, seat: usize) {
-        let (Some(p), Some(q)) = (from.nodes[fi].player, to.nodes[ti].player) else { return };
+        let (Some(p), Some(q)) = (from.nodes[fi].player, to.nodes[ti].player) else {
+            return;
+        };
         assert_eq!(p, q);
-        let (fc, tc) = (from.nodes[fi].children.clone(), to.nodes[ti].children.clone());
+        let (fc, tc) = (
+            from.nodes[fi].children.clone(),
+            to.nodes[ti].children.clone(),
+        );
         assert_eq!(fc.len(), tc.len(), "trees differ");
         if p == seat {
             to.nodes[ti].locked = Some(from.average(fi));
@@ -527,7 +687,13 @@ mod safe {
 
     /// The bot's full-game exploitability for each way of answering the human's off-tree bet of
     /// `x_frac` of the pot at the street's root.
-    pub fn experiment(board: &str, street: usize, x_frac: f64, ranges: &[Vec<f32>; 2], tremble: f32) -> (Vec<Outcome>, f64) {
+    pub fn experiment(
+        board: &str,
+        street: usize,
+        x_frac: f64,
+        ranges: &[Vec<f32>; 2],
+        tremble: f32,
+    ) -> (Vec<Outcome>, f64) {
         let root = spot(board, street);
         let pot = root.pot() as f64;
         let x = (pot * x_frac).round() as i64;
@@ -545,7 +711,10 @@ mod safe {
         let near = (0..b.tree.moves[0].len())
             .filter(|&k| matches!(b.tree.moves[0][k], Move::RaiseTo(_)))
             .min_by(|&i, &j| {
-                let d = |k: usize| match b.tree.moves[0][k] { Move::RaiseTo(t) => ((t as f64) / (x as f64)).ln().abs(), _ => f64::INFINITY };
+                let d = |k: usize| match b.tree.moves[0][k] {
+                    Move::RaiseTo(t) => ((t as f64) / (x as f64)).ln().abs(),
+                    _ => f64::INFINITY,
+                };
                 d(i).total_cmp(&d(j))
             })
             .unwrap();
@@ -554,7 +723,13 @@ mod safe {
         let evs = b.game.action_evs(&[]);
         let n_h = b.hands[HUMAN].len();
         let alt: Vec<f32> = (0..n_h)
-            .map(|h| evs.iter().map(|e| e[h]).filter(|v| v.is_finite()).fold(f64::NEG_INFINITY, f64::max) as f32 + x as f32)
+            .map(|h| {
+                evs.iter()
+                    .map(|e| e[h])
+                    .filter(|v| v.is_finite())
+                    .fold(f64::NEG_INFINITY, f64::max) as f32
+                    + x as f32
+            })
             .collect();
         let mut s_root = root.clone();
         s_root.apply(xmove).unwrap();
@@ -570,12 +745,20 @@ mod safe {
             }
             strategy_src(&mut full.game);
             let br = full.game.best_response(HUMAN);
-            out.push(Outcome { name, exploitability_pct: (br - v_star) / pot * 100.0, ms });
+            out.push(Outcome {
+                name,
+                exploitability_pct: (br - v_star) / pot * 100.0,
+                ms,
+            });
         };
         // Translation: answer x as if it were the nearest size (the blueprint's strategy there).
         {
             let bn = b.game.nodes[0].children[near];
-            evaluate("translation (no re-solve)", &|full: &mut MGame| copy(&b.game, bn, full, gx_node, BOT), 0);
+            evaluate(
+                "translation (no re-solve)",
+                &|full: &mut MGame| copy(&b.game, bn, full, gx_node, BOT),
+                0,
+            );
         }
         let solve_sub = |kind: Option<GadgetKind>, tremble: f32| -> (MGame, u128) {
             let t0 = std::time::Instant::now();
@@ -585,36 +768,72 @@ mod safe {
                 None => {
                     // Unsafe: assume the human's range is its blueprint range for the nearest size.
                     init[HUMAN] = b.game.reach(&[near])[HUMAN].clone();
-                    MGame::new(s.game.nodes.clone(), theta_preflop::play_matrix::Matrix::new(s.hands[0].len(), s.hands[1].len(), w_of(&s), &e_of(&s)), init, HUMAN)
+                    MGame::new(
+                        s.game.nodes.clone(),
+                        theta_preflop::play_matrix::Matrix::new(
+                            s.hands[0].len(),
+                            s.hands[1].len(),
+                            w_of(&s),
+                            &e_of(&s),
+                        ),
+                        init,
+                        HUMAN,
+                    )
                 }
                 Some(k) => MGame::with_gadget(
                     s.game.nodes.clone(),
-                    theta_preflop::play_matrix::Matrix::new(s.hands[0].len(), s.hands[1].len(), w_of(&s), &e_of(&s)),
+                    theta_preflop::play_matrix::Matrix::new(
+                        s.hands[0].len(),
+                        s.hands[1].len(),
+                        w_of(&s),
+                        &e_of(&s),
+                    ),
                     init,
                     HUMAN,
-                    Gadget { kind: k, player: HUMAN, alt: alt.clone(), tremble },
+                    Gadget {
+                        kind: k,
+                        player: HUMAN,
+                        alt: alt.clone(),
+                        tremble,
+                    },
                 ),
             };
             // Max-margin moves its opponent's hand distribution every iteration: its own
             // exploitability measure does not settle, so it gets a fixed iteration count.
-            let cap = if kind == Some(GadgetKind::MaxMargin) { 600 } else { 2000 };
+            let cap = if kind == Some(GadgetKind::MaxMargin) {
+                600
+            } else {
+                2000
+            };
             m.solve(pot * 0.0005, cap, None, 50);
             (m, t0.elapsed().as_millis())
         };
         for (name, kind, tr) in [
             ("unsafe (nearest size's range)", None, 0.0),
             ("resolve gadget", Some(GadgetKind::Resolve), 0.0),
-            ("resolve gadget, refined", Some(GadgetKind::Resolve), tremble),
+            (
+                "resolve gadget, refined",
+                Some(GadgetKind::Resolve),
+                tremble,
+            ),
             ("max-margin gadget", Some(GadgetKind::MaxMargin), 0.0),
         ] {
             let (m, ms) = solve_sub(kind, tr);
             let root_i = m.sub_root;
-            evaluate(name, &|full: &mut MGame| copy(&m, root_i, full, gx_node, BOT), ms);
+            evaluate(
+                name,
+                &|full: &mut MGame| copy(&m, root_i, full, gx_node, BOT),
+                ms,
+            );
         }
         // The exact answer: the full game's own strategy (about 0).
         {
             let gg = &g.game;
-            evaluate("full re-solve of the street (exact here)", &|full: &mut MGame| copy(gg, gx_node, full, gx_node, BOT), 0);
+            evaluate(
+                "full re-solve of the street (exact here)",
+                &|full: &mut MGame| copy(gg, gx_node, full, gx_node, BOT),
+                0,
+            );
         }
         (out, pot)
     }
@@ -628,7 +847,11 @@ mod safe {
     }
 
     pub fn ranges() -> [Vec<f32>; 2] {
-        let bot = theta_postflop::range::Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,A7o+,KTo+,QTo+,JTo").unwrap().0;
+        let bot = theta_postflop::range::Range::parse(
+            "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,A7o+,KTo+,QTo+,JTo",
+        )
+        .unwrap()
+        .0;
         let human = theta_postflop::range::Range::parse("22-99,A2s-AJs,K2s+,Q6s+,J7s+,T7s+,96s+,85s+,74s+,64s+,53s+,A2o-AJo,K9o+,Q9o+,J9o+,T9o,98o").unwrap().0;
         [bot, human]
     }
@@ -638,25 +861,56 @@ mod safe {
 fn resolve_gadget_protects_the_alternative() {
     let r = safe::ranges();
     let (out, _pot) = safe::experiment("Kh7d2c5s9h", 3, 0.5, &r, 0.01);
-    let get = |n: &str| out.iter().find(|o| o.name.starts_with(n)).unwrap().exploitability_pct;
+    let get = |n: &str| {
+        out.iter()
+            .find(|o| o.name.starts_with(n))
+            .unwrap()
+            .exploitability_pct
+    };
     for o in &out {
-        println!("{:<44} {:>8.3}% of the pot  {:>6} ms", o.name, o.exploitability_pct, o.ms);
+        println!(
+            "{:<44} {:>8.3}% of the pot  {:>6} ms",
+            o.name, o.exploitability_pct, o.ms
+        );
     }
     assert!(get("full re-solve") < 0.2);
-    assert!(get("resolve gadget") <= get("unsafe") + 0.2, "the gadget is not worse than unsafe re-solving");
+    assert!(
+        get("resolve gadget") <= get("unsafe") + 0.2,
+        "the gadget is not worse than unsafe re-solving"
+    );
 }
 
 #[test]
 #[ignore]
 fn safe_resolving_exploitability() {
     let r = safe::ranges();
-    let spots: Vec<(&str, usize)> = vec![("Kh7d2c5s9h", 3), ("Ah9s6s3d2c", 3), ("Kh7d2c5s", 2), ("9s8s3dQh", 2)];
+    let spots: Vec<(&str, usize)> = vec![
+        ("Kh7d2c5s9h", 3),
+        ("Ah9s6s3d2c", 3),
+        ("Kh7d2c5s", 2),
+        ("9s8s3dQh", 2),
+    ];
     for (board, street) in spots {
-        for x in if street == 3 { vec![0.5, 1.25] } else { vec![0.5] } {
+        for x in if street == 3 {
+            vec![0.5, 1.25]
+        } else {
+            vec![0.5]
+        } {
             let (out, pot) = safe::experiment(board, street, x, &r, 0.01);
-            println!("{board} ({}) human bets {:.0}% of {pot} (off-tree; menu 33/75%):", if street == 3 { "river" } else { "turn, river checked down" }, x * 100.0);
+            println!(
+                "{board} ({}) human bets {:.0}% of {pot} (off-tree; menu 33/75%):",
+                if street == 3 {
+                    "river"
+                } else {
+                    "turn, river checked down"
+                },
+                x * 100.0
+            );
             for o in &out {
-                println!("    {:<44} {:>8.3}% of the pot  {:>6} ms", o.name, o.exploitability_pct, o.ms);
+                println!(
+                    "    {:<44} {:>8.3}% of the pot  {:>6} ms",
+                    o.name, o.exploitability_pct, o.ms
+                );
             }
         }
     }
@@ -669,19 +923,36 @@ fn off_tree_sizes_get_safe_resolves(mode: &str) {
     let mut st = settings(60.0, 40);
     st.resolve = mode.into();
     let s = run(st, 77, 6, "odd_size");
-    let decisions: Vec<_> = s.hands.iter().chain(s.current.iter()).flat_map(|h| h.human.iter()).collect();
-    let safe = decisions.iter().filter(|d| d.source.contains("safe re-solve")).count();
+    let decisions: Vec<_> = s
+        .hands
+        .iter()
+        .chain(s.current.iter())
+        .flat_map(|h| h.human.iter())
+        .collect();
+    let safe = decisions
+        .iter()
+        .filter(|d| d.source.contains("safe re-solve"))
+        .count();
     // An off-tree size answered by a safe re-solve is reviewed in the solve it protects, with
     // the human's size added as the last action (theta's frequency 0).
     let off = decisions
         .iter()
-        .filter(|d| d.street > 0 && d.street != 2 && d.chosen == d.actions.len() - 1 && d.actions[d.chosen].frequency == 0.0 && d.chosen_label.starts_with("Bet"))
+        .filter(|d| {
+            d.street > 0
+                && d.street != 2
+                && d.chosen == d.actions.len() - 1
+                && d.actions[d.chosen].frequency == 0.0
+                && d.chosen_label.starts_with("Bet")
+        })
         .count();
     println!("{mode}: {} decisions, {off} off-tree bets answered by safe re-solves, {safe} later decisions read from them", decisions.len());
     if mode == "unsafe" {
         assert_eq!(safe, 0);
     } else {
-        assert!(off > 0, "the policy's off-tree bets went through the gadget");
+        assert!(
+            off > 0,
+            "the policy's off-tree bets went through the gadget"
+        );
     }
     // Every decision has finite EVs and its chosen action.
     for d in &decisions {
@@ -729,7 +1000,13 @@ fn tournament_levels_by_hands_and_antes_change() {
     for _ in 0..6 {
         s.deal().unwrap();
         let h = s.current.as_ref().unwrap();
-        let antes: Vec<(usize, i64)> = h.table.log.iter().filter(|a| a.kind == theta_play::rules::Kind::Ante).map(|a| (a.seat, a.amount)).collect();
+        let antes: Vec<(usize, i64)> = h
+            .table
+            .log
+            .iter()
+            .filter(|a| a.kind == theta_play::rules::Kind::Ante)
+            .map(|a| (a.seat, a.amount))
+            .collect();
         seen.push((h.level, h.table.structure.big_blind, antes.clone()));
         if h.level == 1 {
             assert_eq!(antes, vec![(1 - h.table.button, 30)], "the BB ante");
@@ -748,10 +1025,17 @@ fn tournament_levels_by_hands_and_antes_change() {
         }
     }
     let levels: Vec<usize> = seen.iter().map(|x| x.0).collect();
-    assert_eq!(&levels[..levels.len().min(6)], &[0, 0, 1, 1, 2, 2][..levels.len().min(6)]);
+    assert_eq!(
+        &levels[..levels.len().min(6)],
+        &[0, 0, 1, 1, 2, 2][..levels.len().min(6)]
+    );
     // The hand history records the level.
     let hh = &s.hands.last().unwrap().result.as_ref().unwrap().history;
-    assert!(hh.contains("Level II (15/30)") || hh.contains("Level III (25/50)") || hh.contains("Level I (10/20)"));
+    assert!(
+        hh.contains("Level II (15/30)")
+            || hh.contains("Level III (25/50)")
+            || hh.contains("Level I (10/20)")
+    );
     let st = theta_play::stats(&s);
     assert!(st["tournament"]["by_level"].as_array().unwrap().len() >= 2);
 }
@@ -773,7 +1057,11 @@ fn tournament_levels_by_time_with_pause() {
     assert!(s.deal().is_err(), "paused");
     s.pause(false).unwrap();
     s.deal().unwrap();
-    assert_eq!(s.current.as_ref().unwrap().level, 0, "paused time does not count");
+    assert_eq!(
+        s.current.as_ref().unwrap().level,
+        0,
+        "paused time does not count"
+    );
     finish(&mut s, "call");
     // Three minutes of play later: level 2.
     s.clock = Some(1_000_000 + 3_600_000 + 181_000);
@@ -785,7 +1073,9 @@ fn tournament_levels_by_time_with_pause() {
 #[test]
 fn tournament_ends_when_a_player_busts() {
     let _dir = dir();
-    let st = tourney(json!({"starting_stack": 400, "level_hands": 50, "levels": [{"sb": 50, "bb": 100}]}));
+    let st = tourney(
+        json!({"starting_stack": 400, "level_hands": 50, "levels": [{"sb": 50, "bb": 100}]}),
+    );
     let mut s = Session::new(st, 8).unwrap();
     let mut hands = 0;
     loop {
@@ -808,8 +1098,20 @@ fn tournament_blueprints_by_depth_and_ante() {
     use theta_play::session::blueprint_structure;
     let c = |x: &str| theta_postflop::cards::parse_card(x).unwrap();
     let t = |sb: i64, bb: i64, ante: i64, at: AnteType, stacks: [i64; 2]| {
-        let s = Structure { stack: 0, small_blind: sb, big_blind: bb, ante, ante_type: at };
-        Table::with_stacks(s, 0, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")], stacks)
+        let s = Structure {
+            stack: 0,
+            small_blind: sb,
+            big_blind: bb,
+            ante,
+            ante_type: at,
+        };
+        Table::with_stacks(
+            s,
+            0,
+            [[c("As"), c("Ks")], [c("Qh"), c("Qd")]],
+            [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")],
+            stacks,
+        )
     };
     // The same depth and ante in other chips: the same blueprint.
     let a = blueprint_structure(&t(10, 20, 0, AnteType::None, [400, 900]));
@@ -817,11 +1119,23 @@ fn tournament_blueprints_by_depth_and_ante() {
     assert_eq!(a, b);
     assert_eq!(a.stack, 20 * 200);
     // Every big blind under 25bb is its own depth; an ante is its own key.
-    assert_ne!(blueprint_structure(&t(10, 20, 0, AnteType::None, [420, 900])), a);
-    assert_ne!(blueprint_structure(&t(10, 20, 20, AnteType::Bb, [400, 900])), a);
-    assert_ne!(blueprint_structure(&t(10, 20, 20, AnteType::Bb, [400, 900])), blueprint_structure(&t(10, 20, 20, AnteType::Regular, [400, 900])));
+    assert_ne!(
+        blueprint_structure(&t(10, 20, 0, AnteType::None, [420, 900])),
+        a
+    );
+    assert_ne!(
+        blueprint_structure(&t(10, 20, 20, AnteType::Bb, [400, 900])),
+        a
+    );
+    assert_ne!(
+        blueprint_structure(&t(10, 20, 20, AnteType::Bb, [400, 900])),
+        blueprint_structure(&t(10, 20, 20, AnteType::Regular, [400, 900]))
+    );
     // 37bb and 38bb share the 35bb... no: 37.0 rounds to 35, 38 to 40.
-    assert_eq!(blueprint_structure(&t(10, 20, 0, AnteType::None, [740, 900])).stack, 35 * 200);
+    assert_eq!(
+        blueprint_structure(&t(10, 20, 0, AnteType::None, [740, 900])).stack,
+        35 * 200
+    );
 }
 
 /// Latency of Play's safe re-solves at the default 3 s budget (the human bets sizes theta's
@@ -835,7 +1149,10 @@ fn safe_resolve_latency() {
     let s = run(st, 31, 8, "odd_size");
     for h in s.hands.iter().chain(s.current.iter()) {
         for (street, ms, it, ex) in &h.solve_ms {
-            println!("hand {} street {street}: {ms} ms, {it} iterations, {ex}% of the pot", h.number);
+            println!(
+                "hand {} street {street}: {ms} ms, {it} iterations, {ex}% of the pot",
+                h.number
+            );
         }
         for w in &h.wait_ms {
             println!("hand {} answer at street {}: {} ms", h.number, w.0, w.1);
@@ -852,21 +1169,42 @@ fn bb_ante_default_is_blind_first() {
     let _dir = dir();
     let live: Settings = serde_json::from_value(json!({"ante": "live"})).unwrap();
     assert_eq!(live.structure().ante_type, AnteType::Bb);
-    assert!(live.ante_text().contains("after the blind"), "{}", live.ante_text());
+    assert!(
+        live.ante_text().contains("after the blind"),
+        "{}",
+        live.ante_text()
+    );
     let preset = theta_play::tournament::preset("live").unwrap();
     assert!(preset.levels.iter().all(|l| l.ante_type == AnteType::Bb));
-    for (kind, blind_first) in [("bb", true), ("bb_blind_first", true), ("bb_ante_first", false)] {
+    for (kind, blind_first) in [
+        ("bb", true),
+        ("bb_blind_first", true),
+        ("bb_ante_first", false),
+    ] {
         let st = tourney(json!({"starting_stack": 300, "level_hands": 5,
             "levels": [{"sb": 100, "bb": 200, "ante": 200, "ante_type": kind}]}));
         let mut s = Session::new(st, 3).unwrap();
         s.deal().unwrap();
         let t = &s.current.as_ref().unwrap().table;
         let bb = 1 - t.button;
-        let posted = |k: Kind| t.log.iter().find(|a| a.kind == k && a.seat == bb).map(|a| a.amount);
+        let posted = |k: Kind| {
+            t.log
+                .iter()
+                .find(|a| a.kind == k && a.seat == bb)
+                .map(|a| a.amount)
+        };
         if blind_first {
-            assert_eq!((posted(Kind::BigBlind), posted(Kind::Ante)), (Some(200), Some(100)), "{kind}: a live blind");
+            assert_eq!(
+                (posted(Kind::BigBlind), posted(Kind::Ante)),
+                (Some(200), Some(100)),
+                "{kind}: a live blind"
+            );
         } else {
-            assert_eq!((posted(Kind::Ante), posted(Kind::BigBlind)), (Some(200), Some(100)), "{kind}: the whole ante");
+            assert_eq!(
+                (posted(Kind::Ante), posted(Kind::BigBlind)),
+                (Some(200), Some(100)),
+                "{kind}: the whole ante"
+            );
         }
     }
 }
@@ -878,16 +1216,37 @@ fn blinds_in_the_compact_form() {
     use theta_play::rules::AnteType;
     use theta_play::session::blinds_text;
     assert_eq!(blinds_text(100, 200, 200, AnteType::Bb), "100/200(200)");
-    assert_eq!(blinds_text(100, 200, 200, AnteType::BbAnteFirst), "100/200(200)");
-    assert_eq!(blinds_text(100, 200, 25, AnteType::Regular), "100(25)/200(25)");
+    assert_eq!(
+        blinds_text(100, 200, 200, AnteType::BbAnteFirst),
+        "100/200(200)"
+    );
+    assert_eq!(
+        blinds_text(100, 200, 25, AnteType::Regular),
+        "100(25)/200(25)"
+    );
     assert_eq!(blinds_text(100, 200, 0, AnteType::Bb), "100/200");
     assert_eq!(blinds_text(100, 200, 50, AnteType::None), "100/200");
-    assert_eq!(blinds_text(5000, 10000, 10000, AnteType::Bb), "5,000/10,000(10,000)");
-    let v = theta_play::play_structures(&serde_json::json!({})).unwrap().json;
-    let live = v["presets"].as_array().unwrap().iter().find(|p| p["id"] == "live").unwrap();
+    assert_eq!(
+        blinds_text(5000, 10000, 10000, AnteType::Bb),
+        "5,000/10,000(10,000)"
+    );
+    let v = theta_play::play_structures(&serde_json::json!({}))
+        .unwrap()
+        .json;
+    let live = v["presets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "live")
+        .unwrap();
     assert_eq!(live["levels"][0]["blinds"], "100/200(200)");
     assert_eq!(live["levels"][0]["stack_bb"], 100.0);
-    let turbo = v["presets"].as_array().unwrap().iter().find(|p| p["id"] == "turbo").unwrap();
+    let turbo = v["presets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "turbo")
+        .unwrap();
     assert_eq!(turbo["levels"][0]["blinds"], "10/20");
     assert_eq!(turbo["starting_stack"], 1500);
 }

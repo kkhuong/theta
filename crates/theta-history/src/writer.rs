@@ -30,13 +30,15 @@
 //! empty call is not written), and bounty lines follow any elimination.
 //! Hands with a straddle or a seat that never acts are refused in both modes.
 
-use theta_preflop::betting::{Action, ActionKind, AnteType, BettingState, HandSetup, Position, Rake, Straddle};
+use std::fmt::Write;
+use theta_preflop::betting::{
+    Action, ActionKind, AnteType, BettingState, HandSetup, Position, Rake, Straddle,
+};
 use theta_preflop::cards::cards_to_string;
-use theta_runtime::compat;
 use theta_preflop::eval::evaluate;
 use theta_preflop::hands::combos;
 use theta_preflop::nash::Bounty;
-use std::fmt::Write;
+use theta_runtime::compat;
 
 /// Which of HRC's two formats to write.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,24 +107,54 @@ const POSITIONS_NO_SB: [&str; 11] = [
     "UTG,EP1,EP2,MP1,MP2,HJ,CO,BU,BB",
     "UTG,EP1,EP2,MP1,MP2,MP3,HJ,CO,BU,BB",
 ];
-const FOLDED_WHEN: [&str; 4] = ["before the Flop", "before the Turn", "before the River", "on the River"];
+const FOLDED_WHEN: [&str; 4] = [
+    "before the Flop",
+    "before the Turn",
+    "before the River",
+    "on the River",
+];
 const STREET_NAMES: [&str; 4] = ["", "FLOP", "TURN", "RIVER"];
 
 /// The players' names (`nX.a(String[], String, String)` over the position names).
-pub fn player_names(players: usize, skip_sb: bool, prefix: Option<&str>, postfix: Option<&str>) -> Result<Vec<String>, String> {
-    let table = if skip_sb { &POSITIONS_NO_SB } else { &POSITIONS };
-    let names = table.get(players).filter(|_| players > 0).ok_or("position names exist for 1 to 10 players")?;
-    Ok(names.split(',').map(|name| format!("{}{name}{}", prefix.unwrap_or(""), postfix.unwrap_or(""))).collect())
+pub fn player_names(
+    players: usize,
+    skip_sb: bool,
+    prefix: Option<&str>,
+    postfix: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let table = if skip_sb {
+        &POSITIONS_NO_SB
+    } else {
+        &POSITIONS
+    };
+    let names = table
+        .get(players)
+        .filter(|_| players > 0)
+        .ok_or("position names exist for 1 to 10 players")?;
+    Ok(names
+        .split(',')
+        .map(|name| format!("{}{name}{}", prefix.unwrap_or(""), postfix.unwrap_or("")))
+        .collect())
 }
 
 /// Java's `String.format("%.2f", x)`: the shortest decimal that reads back as `x`, rounded half up.
 pub fn java_two_decimals(x: f64) -> String {
     if !x.is_finite() {
-        return if x.is_nan() { "NaN".into() } else if x > 0.0 { "Infinity".into() } else { "-Infinity".into() };
+        return if x.is_nan() {
+            "NaN".into()
+        } else if x > 0.0 {
+            "Infinity".into()
+        } else {
+            "-Infinity".into()
+        };
     }
     let text = format!("{}", x.abs());
     let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
-    let mut digits: Vec<u8> = whole.bytes().chain(fraction.bytes().chain(std::iter::repeat(b'0')).take(2)).map(|b| b - b'0').collect();
+    let mut digits: Vec<u8> = whole
+        .bytes()
+        .chain(fraction.bytes().chain(std::iter::repeat(b'0')).take(2))
+        .map(|b| b - b'0')
+        .collect();
     if fraction.as_bytes().get(2).is_some_and(|&d| d >= b'5') {
         let mut i = digits.len();
         loop {
@@ -141,13 +173,23 @@ pub fn java_two_decimals(x: f64) -> String {
     }
     let split = digits.len() - 2;
     let text: String = digits.iter().map(|d| (d + b'0') as char).collect();
-    format!("{}{}.{}", if x.is_sign_negative() { "-" } else { "" }, &text[..split], &text[split..])
+    format!(
+        "{}{}.{}",
+        if x.is_sign_negative() { "-" } else { "" },
+        &text[..split],
+        &text[split..]
+    )
 }
 
 /// Card names with a space between cards (`nX.b(long)`).
 fn spaced(cards: u64) -> String {
     let names = cards_to_string(cards);
-    names.as_bytes().chunks(2).map(|c| std::str::from_utf8(c).unwrap()).collect::<Vec<_>>().join(" ")
+    names
+        .as_bytes()
+        .chunks(2)
+        .map(|c| std::str::from_utf8(c).unwrap())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// One pot of the showdown (`lG`).
@@ -164,7 +206,12 @@ impl Pot {
 
 /// The pots of a finished hand and who busted whom (`lH.a(lK, int[], List, boolean)`
 /// with pot details). `state` has all bets collected; `ranks` are those of the unfolded players.
-fn pots(state: &BettingState, ranks: &[i32], rake: Option<&Rake>, actions: &[Action]) -> (Vec<Pot>, Vec<Option<Vec<usize>>>) {
+fn pots(
+    state: &BettingState,
+    ranks: &[i32],
+    rake: Option<&Rake>,
+    actions: &[Action],
+) -> (Vec<Pot>, Vec<Option<Vec<usize>>>) {
     let n = state.players();
     let mut stacks = state.stacks.clone();
     let mut bets = state.bets.clone();
@@ -176,7 +223,10 @@ fn pots(state: &BettingState, ranks: &[i32], rake: Option<&Rake>, actions: &[Act
             top = p;
         }
     }
-    let second = (0..n).filter(|&p| p != top).map(|p| invested[p]).fold(0, i64::max);
+    let second = (0..n)
+        .filter(|&p| p != top)
+        .map(|p| invested[p])
+        .fold(0, i64::max);
     if invested[top] > second {
         let back = (invested[top] - second).min(bets[top]);
         bets[top] -= back;
@@ -186,7 +236,11 @@ fn pots(state: &BettingState, ranks: &[i32], rake: Option<&Rake>, actions: &[Act
     let unfolded = state.unfolded_players();
     let showdown = unfolded.len() > 1 || state.street > 0;
     // Best hand first; among equals the smaller investment, then the higher seat.
-    let mut order: Vec<(i32, i64, usize)> = unfolded.iter().zip(ranks).map(|(&p, &rank)| (rank, invested[p], p)).collect();
+    let mut order: Vec<(i32, i64, usize)> = unfolded
+        .iter()
+        .zip(ranks)
+        .map(|(&p, &rank)| (rank, invested[p], p))
+        .collect();
     order.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(b.2.cmp(&a.2)));
     let mut place = vec![None; n];
     for (i, e) in order.iter().enumerate() {
@@ -199,7 +253,10 @@ fn pots(state: &BettingState, ranks: &[i32], rake: Option<&Rake>, actions: &[Act
         if i != 0 && order[i].1 <= level {
             continue;
         }
-        let ties = 1 + order[i + 1..].iter().take_while(|e| e.0 == order[i].0).count();
+        let ties = 1 + order[i + 1..]
+            .iter()
+            .take_while(|e| e.0 == order[i].0)
+            .count();
         let winners: Vec<usize> = order[i..i + ties].iter().map(|e| e.2).collect();
         let mut pot = if i == 0 { state.dead } else { 0 };
         let mut contributors = 0;
@@ -214,7 +271,10 @@ fn pots(state: &BettingState, ranks: &[i32], rake: Option<&Rake>, actions: &[Act
             }
         }
         level = order[i].1;
-        let mut entry = Pot { won: vec![0; n], rake: 0 };
+        let mut entry = Pot {
+            won: vec![0; n],
+            rake: 0,
+        };
         if contributors > 1 {
             if let Some(r) = rake {
                 let fee = r.take(pot, raked, showdown, actions);
@@ -228,7 +288,11 @@ fn pots(state: &BettingState, ranks: &[i32], rake: Option<&Rake>, actions: &[Act
         }
         // HRC's stacks give the odd chips to the first of the tied players, its pot record to the
         // last; fixed, the record follows the stacks.
-        let odd = if compat::hrc() { winners[ties - 1] } else { winners[0] };
+        let odd = if compat::hrc() {
+            winners[ties - 1]
+        } else {
+            winners[0]
+        };
         entry.won[odd] += pot % ties as i64;
         result.push(entry);
     }
@@ -250,14 +314,30 @@ impl Writer {
     }
 
     /// `nX.a(String, String[], long, long[], int)`.
-    fn post(&self, what: &str, names: &[String], amount: i64, stacks: &mut [i64], seat: usize) -> String {
+    fn post(
+        &self,
+        what: &str,
+        names: &[String],
+        amount: i64,
+        stacks: &mut [i64],
+        seat: usize,
+    ) -> String {
         if stacks[seat] == 0 || amount == 0 {
             return String::new();
         }
         let paid = amount.min(stacks[seat]);
         // HRC deducts the whole amount, so a short ante leaves the stack negative.
         stacks[seat] -= if compat::hrc() { amount } else { paid };
-        format!("{}: posts {what} {}{}\n", names[seat], self.amount(paid), if stacks[seat] == 0 { " and is all-in" } else { "" })
+        format!(
+            "{}: posts {what} {}{}\n",
+            names[seat],
+            self.amount(paid),
+            if stacks[seat] == 0 {
+                " and is all-in"
+            } else {
+                ""
+            }
+        )
     }
 
     /// The board line of a street (`nX.a(lV, int)`).
@@ -266,7 +346,11 @@ impl Writer {
         match street {
             1 => format!("[{}]", spaced(boards[1])),
             2 => format!("[{}] [{new}]", spaced(boards[1])),
-            _ => format!("[{} {}] [{new}]", spaced(boards[1]), spaced(boards[2] ^ boards[1])),
+            _ => format!(
+                "[{} {}] [{new}]",
+                spaced(boards[1]),
+                spaced(boards[2] ^ boards[1])
+            ),
         }
     }
 
@@ -288,7 +372,10 @@ impl Writer {
                 // The tree caps an all-in at what an opponent can call; the player puts in
                 // his whole stack and the rest comes back uncalled.
                 action.amount = everything;
-            } else if action.kind == ActionKind::Raise && action.all_in && action.amount < pos.state.stacks[p] {
+            } else if action.kind == ActionKind::Raise
+                && action.all_in
+                && action.amount < pos.state.stacks[p]
+            {
                 if action.amount < pos.min_raise {
                     action.amount = pos.min_raise;
                     action.all_in = pos.min_raise - pos.state.bets[p] >= pos.state.stacks[p];
@@ -306,14 +393,34 @@ impl Writer {
 
     /// Writes one hand, with a blank line after it, as part of output file
     /// number `file` (1 for `1.txt`), and advances the hand number.
-    pub fn write_hand(&mut self, out: &mut String, hand: &PlayedHand, file: i64) -> Result<(), String> {
+    pub fn write_hand(
+        &mut self,
+        out: &mut String,
+        hand: &PlayedHand,
+        file: i64,
+    ) -> Result<(), String> {
         let setup = hand.setup;
         let n = setup.players();
         let actions = Self::normalize(hand)?;
-        let names = player_names(n, setup.skip_sb, self.prefix.as_deref(), self.postfix.as_deref())?;
+        let names = player_names(
+            n,
+            setup.skip_sb,
+            self.prefix.as_deref(),
+            self.postfix.as_deref(),
+        )?;
         let table = combos();
-        let button = if n == 2 { Some(0) } else if setup.skip_sb { n.checked_sub(2) } else { n.checked_sub(3) };
-        let small_blind = if setup.skip_sb { None } else { n.checked_sub(2) };
+        let button = if n == 2 {
+            Some(0)
+        } else if setup.skip_sb {
+            n.checked_sub(2)
+        } else {
+            n.checked_sub(3)
+        };
+        let small_blind = if setup.skip_sb {
+            None
+        } else {
+            n.checked_sub(2)
+        };
         let big_blind = n - 1;
 
         // Header (`nX.a(StringBuffer, mk, int)`).
@@ -332,11 +439,19 @@ impl Writer {
                 "1"
             }
             Format::Cash => {
-                let _ = writeln!(out, "PokerStars Game #{number}:  Hold'em No Limit ({small}/{big}) - {}", self.date);
+                let _ = writeln!(
+                    out,
+                    "PokerStars Game #{number}:  Hold'em No Limit ({small}/{big}) - {}",
+                    self.date
+                );
                 "HRC CASHGAME SELFPLAY"
             }
         };
-        let _ = writeln!(out, "Table '{table_name}' {n}-max Seat #{} is the button", button.map_or(0, |b| b as i64 + 1));
+        let _ = writeln!(
+            out,
+            "Table '{table_name}' {n}-max Seat #{} is the button",
+            button.map_or(0, |b| b as i64 + 1)
+        );
 
         // Seats (`nX.a(StringBuffer, mk, String[])`).
         let progressive = match (&self.bounty, self.format) {
@@ -347,7 +462,13 @@ impl Writer {
             let chips = self.amount(setup.stacks[seat]);
             match progressive {
                 Some(bounties) => {
-                    let _ = writeln!(out, "Seat {}: {} ({chips} in chips, ${} bounty)", seat + 1, names[seat], java_two_decimals(bounties[seat]));
+                    let _ = writeln!(
+                        out,
+                        "Seat {}: {} ({chips} in chips, ${} bounty)",
+                        seat + 1,
+                        names[seat],
+                        java_two_decimals(bounties[seat])
+                    );
                 }
                 None => {
                     let _ = writeln!(out, "Seat {}: {} ({chips} in chips)", seat + 1, names[seat]);
@@ -366,7 +487,9 @@ impl Writer {
                     out.push_str(&self.post("the ante", &names, setup.ante, &mut stacks, seat));
                 }
             }
-            AnteType::BigBlindAnteFirst => out.push_str(&self.post("the ante", &names, setup.ante, &mut stacks, big_blind)),
+            AnteType::BigBlindAnteFirst => {
+                out.push_str(&self.post("the ante", &names, setup.ante, &mut stacks, big_blind))
+            }
             AnteType::BigBlindBlindFirst => {}
         }
         if let Some(sb) = small_blind {
@@ -379,7 +502,12 @@ impl Writer {
 
         out.push_str("*** HOLE CARDS ***\n");
         for seat in 0..n {
-            let _ = writeln!(out, "Dealt to {} [{}]", names[seat], spaced(table.cards[hand.hands[seat]]));
+            let _ = writeln!(
+                out,
+                "Dealt to {} [{}]",
+                names[seat],
+                spaced(table.cards[hand.hands[seat]])
+            );
         }
 
         // Actions (`nX.a(StringBuffer, mk, String[])` returning the final position).
@@ -388,7 +516,12 @@ impl Writer {
             while pos.state.street < action.street {
                 pos = pos.next_street();
                 let street = pos.state.street as usize;
-                let _ = writeln!(out, "*** {} *** {}", STREET_NAMES[street], Self::board_line(hand.boards, street));
+                let _ = writeln!(
+                    out,
+                    "*** {} *** {}",
+                    STREET_NAMES[street],
+                    Self::board_line(hand.boards, street)
+                );
             }
             // Fixed: a player with no chips left (all-in from the ante) "calls 0"; not written.
             let empty = !compat::hrc()
@@ -406,14 +539,21 @@ impl Writer {
                         let _ = writeln!(out, "{name}: checks");
                     }
                     ActionKind::Call => {
-                        let _ = writeln!(out, "{name}: calls {}{all_in}", self.amount(action.amount));
+                        let _ =
+                            writeln!(out, "{name}: calls {}{all_in}", self.amount(action.amount));
                     }
                     ActionKind::Raise if pos.state.raises == 0 => {
-                        let _ = writeln!(out, "{name}: bets {}{all_in}", self.amount(action.amount));
+                        let _ =
+                            writeln!(out, "{name}: bets {}{all_in}", self.amount(action.amount));
                     }
                     ActionKind::Raise => {
                         let by = action.amount - pos.state.max_bet();
-                        let _ = writeln!(out, "{name}: raises {} to {}{all_in}", self.amount(by), self.amount(action.amount));
+                        let _ = writeln!(
+                            out,
+                            "{name}: raises {} to {}{all_in}",
+                            self.amount(by),
+                            self.amount(action.amount)
+                        );
                     }
                 }
             }
@@ -423,7 +563,11 @@ impl Writer {
         let uncalled = |s: &BettingState| {
             let mut all: Vec<i64> = (0..n).map(|p| total(s, p)).collect();
             all.sort_unstable();
-            if n >= 2 { all[n - 1] - all[n - 2] } else { 0 }
+            if n >= 2 {
+                all[n - 1] - all[n - 2]
+            } else {
+                0
+            }
         };
         let back = uncalled(&pos.state);
         if back > 0 {
@@ -433,14 +577,24 @@ impl Writer {
                     who = p;
                 }
             }
-            let _ = writeln!(out, "Uncalled bet ({}) returned to {}", self.amount(back), names[who]);
+            let _ = writeln!(
+                out,
+                "Uncalled bet ({}) returned to {}",
+                self.amount(back),
+                names[who]
+            );
         }
         let unfolded = pos.state.unfolded_players();
         if unfolded.len() > 1 {
             while pos.state.street < 3 {
                 pos = pos.next_street();
                 let street = pos.state.street as usize;
-                let _ = writeln!(out, "*** {} *** {}", STREET_NAMES[street], Self::board_line(hand.boards, street));
+                let _ = writeln!(
+                    out,
+                    "*** {} *** {}",
+                    STREET_NAMES[street],
+                    Self::board_line(hand.boards, street)
+                );
             }
         }
 
@@ -462,20 +616,36 @@ impl Writer {
             settled.committed[who] -= back;
             settled.stacks[who] += back;
         }
-        let ranks: Vec<i32> = unfolded.iter().map(|&p| evaluate(hand.boards[3] | table.cards[hand.hands[p]]) as i32).collect();
+        let ranks: Vec<i32> = unfolded
+            .iter()
+            .map(|&p| evaluate(hand.boards[3] | table.cards[hand.hands[p]]) as i32)
+            .collect();
         let (pots, busted_by) = pots(&settled, &ranks, self.rake.as_ref(), &actions);
         let won = |p: usize| pots.iter().map(|pot| pot.won[p]).sum::<i64>();
         let showdown = unfolded.len() != 1;
         if !showdown {
-            let _ = writeln!(out, "{} collected {} from pot", names[unfolded[0]], self.amount(won(unfolded[0])));
+            let _ = writeln!(
+                out,
+                "{} collected {} from pot",
+                names[unfolded[0]],
+                self.amount(won(unfolded[0]))
+            );
         } else {
             out.push_str("*** SHOW DOWN ***\n");
             for &p in &unfolded {
-                let _ = writeln!(out, "{}: shows [{}]", names[p], spaced(table.cards[hand.hands[p]]));
+                let _ = writeln!(
+                    out,
+                    "{}: shows [{}]",
+                    names[p],
+                    spaced(table.cards[hand.hands[p]])
+                );
             }
             // HRC: main pot first. Fixed: as PokerStars, the last side pot first.
-            let order: Vec<usize> =
-                if compat::hrc() { (0..pots.len()).collect() } else { (0..pots.len()).rev().collect() };
+            let order: Vec<usize> = if compat::hrc() {
+                (0..pots.len()).collect()
+            } else {
+                (0..pots.len()).rev().collect()
+            };
             for i in order {
                 let pot = &pots[i];
                 let label = if pots.len() == 1 {
@@ -487,7 +657,12 @@ impl Writer {
                 };
                 for &p in &unfolded {
                     if pot.won[p] > 0 {
-                        let _ = writeln!(out, "{} collected {} from {label}", names[p], self.amount(pot.won[p]));
+                        let _ = writeln!(
+                            out,
+                            "{} collected {} from {label}",
+                            names[p],
+                            self.amount(pot.won[p])
+                        );
                     }
                 }
             }
@@ -504,7 +679,9 @@ impl Writer {
                 };
                 let mut own: Vec<f64> = (0..n).map(current).collect();
                 for p in 0..n {
-                    let Some(winners) = &busted_by[p] else { continue };
+                    let Some(winners) = &busted_by[p] else {
+                        continue;
+                    };
                     if !(current(p) > 0.0) {
                         continue;
                     }
@@ -538,28 +715,57 @@ impl Writer {
         out.push_str("*** SUMMARY ***\n");
         let total_pot = self.amount(settled.pot());
         if pots.len() == 1 {
-            let _ = writeln!(out, "Total pot {total_pot} | Rake {}", self.amount(pots[0].rake));
+            let _ = writeln!(
+                out,
+                "Total pot {total_pot} | Rake {}",
+                self.amount(pots[0].rake)
+            );
         } else {
             if compat::hrc() {
                 // The last pot is called the main pot here, the first one in the showdown.
                 let last = pots.last().ok_or("a hand without a pot")?;
-                let _ = write!(out, "Total pot {total_pot} Main pot {}.", self.amount(last.total()));
+                let _ = write!(
+                    out,
+                    "Total pot {total_pot} Main pot {}.",
+                    self.amount(last.total())
+                );
                 for i in (0..pots.len() - 1).rev() {
-                    let _ = write!(out, " Side pot-{} {}.", pots.len() - i - 1, self.amount(pots[i].total()));
+                    let _ = write!(
+                        out,
+                        " Side pot-{} {}.",
+                        pots.len() - i - 1,
+                        self.amount(pots[i].total())
+                    );
                 }
             } else {
-                let _ = write!(out, "Total pot {total_pot} Main pot {}.", self.amount(pots[0].total()));
+                let _ = write!(
+                    out,
+                    "Total pot {total_pot} Main pot {}.",
+                    self.amount(pots[0].total())
+                );
                 for (i, pot) in pots.iter().enumerate().skip(1) {
                     let _ = write!(out, " Side pot-{i} {}.", self.amount(pot.total()));
                 }
             }
-            let _ = writeln!(out, " | Rake {}", self.amount(pots.iter().map(|p| p.rake).sum()));
+            let _ = writeln!(
+                out,
+                " | Rake {}",
+                self.amount(pots.iter().map(|p| p.rake).sum())
+            );
         }
-        let last_action = actions.last().ok_or("HRC fails on a hand without actions (NoSuchElementException)")?;
-        let board_street = if showdown { 3 } else { last_action.street as usize };
+        let last_action = actions
+            .last()
+            .ok_or("HRC fails on a hand without actions (NoSuchElementException)")?;
+        let board_street = if showdown {
+            3
+        } else {
+            last_action.street as usize
+        };
         if board_street > 0 {
-            let cards: Vec<String> =
-                (1..=board_street).map(|s| spaced(hand.boards[s] & !hand.boards[s - 1])).filter(|s| !s.is_empty()).collect();
+            let cards: Vec<String> = (1..=board_street)
+                .map(|s| spaced(hand.boards[s] & !hand.boards[s - 1]))
+                .filter(|s| !s.is_empty())
+                .collect();
             let _ = writeln!(out, "Board [{}]", cards.join(" "));
         }
         for p in 0..n {
@@ -570,12 +776,18 @@ impl Writer {
             let marks = format!(
                 "{}{}{}",
                 if Some(p) == button { "(button) " } else { "" },
-                if Some(p) == small_blind { "(small blind) " } else { "" },
+                if Some(p) == small_blind {
+                    "(small blind) "
+                } else {
+                    ""
+                },
                 if p == big_blind { "(big blind) " } else { "" }
             );
             let (seat, name) = (p + 1, &names[p]);
             if pos.state.is_folded(p) {
-                let bet = own.iter().any(|a| a.kind != ActionKind::Fold) || Some(p) == small_blind || p == big_blind;
+                let bet = own.iter().any(|a| a.kind != ActionKind::Fold)
+                    || Some(p) == small_blind
+                    || p == big_blind;
                 let _ = writeln!(
                     out,
                     "Seat {seat}: {name} {marks}folded {}{}",
@@ -590,9 +802,17 @@ impl Writer {
                     self.amount(won(p))
                 );
             } else if showdown {
-                let _ = writeln!(out, "Seat {seat}: {name} {marks}showed [{}] and lost", spaced(table.cards[hand.hands[p]]));
+                let _ = writeln!(
+                    out,
+                    "Seat {seat}: {name} {marks}showed [{}] and lost",
+                    spaced(table.cards[hand.hands[p]])
+                );
             } else {
-                let _ = writeln!(out, "Seat {seat}: {name} {marks}collected ({})", self.amount(won(p)));
+                let _ = writeln!(
+                    out,
+                    "Seat {seat}: {name} {marks}collected ({})",
+                    self.amount(won(p))
+                );
             }
         }
         out.push('\n');
@@ -603,7 +823,10 @@ impl Writer {
 /// `lB.a(ly)`: the action as given, without checking that the tree would offer it.
 fn apply<'a>(pos: &Position<'a>, action: Action) -> Result<Position<'a>, String> {
     if pos.actor != Some(action.player as usize) {
-        return Err(format!("{action} by seat {} is out of turn", action.player + 1));
+        return Err(format!(
+            "{action} by seat {} is out of turn",
+            action.player + 1
+        ));
     }
     Ok(pos.apply(action))
 }
@@ -622,7 +845,12 @@ pub fn header_date(millis: i64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:03}/{month:02}/{day:02} {:02}:{:02}:{:02} UTC", seconds / 3600, seconds / 60 % 60, seconds % 60)
+    format!(
+        "{year:03}/{month:02}/{day:02} {:02}:{:02}:{:02} UTC",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
+    )
 }
 
 #[cfg(test)]
@@ -648,8 +876,14 @@ mod tests {
 
     #[test]
     fn names() {
-        assert_eq!(player_names(3, false, Some("HRC|"), None).unwrap(), ["HRC|BU", "HRC|SB", "HRC|BB"]);
-        assert_eq!(player_names(3, true, None, Some("!")).unwrap(), ["CO!", "BU!", "BB!"]);
+        assert_eq!(
+            player_names(3, false, Some("HRC|"), None).unwrap(),
+            ["HRC|BU", "HRC|SB", "HRC|BB"]
+        );
+        assert_eq!(
+            player_names(3, true, None, Some("!")).unwrap(),
+            ["CO!", "BU!", "BB!"]
+        );
         assert!(player_names(11, false, None, None).is_err());
     }
 }

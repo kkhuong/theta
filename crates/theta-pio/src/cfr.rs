@@ -46,8 +46,8 @@
 //! as 16192/64800). Chip shorts at `+0x2e` and `+0x30` are the line builder's
 //! invested-chip fields.
 
-use theta_postflop::cards::{all_combos, combo_index, mask_of, Card, NUM_COMBOS};
 use crate::pio_mem::hand_width;
+use theta_postflop::cards::{all_combos, combo_index, mask_of, Card, NUM_COMBOS};
 use theta_postflop::solver::{average, Game};
 
 use crate::game::{PioGame, FLAG_DEAD, FLAG_MARKED};
@@ -267,7 +267,17 @@ fn write_node(
             }
             for (i, child) in a.children.iter().enumerate() {
                 idx.push(i as u32);
-                write_node(out, pg, idx, child, &a.board, hands, depth + 1, limit, compress)?;
+                write_node(
+                    out,
+                    pg,
+                    idx,
+                    child,
+                    &a.board,
+                    hands,
+                    depth + 1,
+                    limit,
+                    compress,
+                )?;
                 idx.pop();
             }
             Ok(())
@@ -302,7 +312,17 @@ fn write_node(
                 );
                 if let Some(child) = c.children().first() {
                     idx.push(0);
-                    write_node(out, pg, idx, child, &c.board, hands, depth + 1, limit, compress)?;
+                    write_node(
+                        out,
+                        pg,
+                        idx,
+                        child,
+                        &c.board,
+                        hands,
+                        depth + 1,
+                        limit,
+                        compress,
+                    )?;
                     idx.pop();
                 }
                 return Ok(());
@@ -343,7 +363,17 @@ fn write_node(
                     .copy_from_slice(&after_blob.to_le_bytes());
                 for (i, child) in c.children().iter().take(stored_children).enumerate() {
                     idx.push(i as u32);
-                    write_node(out, pg, idx, child, &c.board, hands, depth + 1, child_limit, compress)?;
+                    write_node(
+                        out,
+                        pg,
+                        idx,
+                        child,
+                        &c.board,
+                        hands,
+                        depth + 1,
+                        child_limit,
+                        compress,
+                    )?;
                     idx.pop();
                 }
                 let after_children = (HEADER + out.len()) as u64;
@@ -376,7 +406,17 @@ fn write_node(
             let after_payload = (HEADER + out.len()) as u64;
             for (i, child) in c.children().iter().take(stored_children).enumerate() {
                 idx.push(i as u32);
-                write_node(out, pg, idx, child, &c.board, hands, depth + 1, child_limit, compress)?;
+                write_node(
+                    out,
+                    pg,
+                    idx,
+                    child,
+                    &c.board,
+                    hands,
+                    depth + 1,
+                    child_limit,
+                    compress,
+                )?;
                 idx.pop();
             }
             let after_children = (HEADER + out.len()) as u64;
@@ -464,7 +504,11 @@ fn write_strategy(
         // before 2026-12-14, made a loaded file play every non-argmax action at about 0.505.)
         for row in 0..stored {
             let action = if arg > row { row } else { row + 1 };
-            let bit = if row < s { ((arg >> ((s - 1) - row)) & 1) as u16 } else { 0 };
+            let bit = if row < s {
+                ((arg >> ((s - 1) - row)) & 1) as u16
+            } else {
+                0
+            };
             words[row * width + hand] = floor_quantum(probs[action]) | (bit << 15);
         }
     }
@@ -699,7 +743,12 @@ fn read_node(input: &mut &[u8], depth: u32) -> Result<SavedNode, u8> {
         if kind < 2 {
             strategy = decode_decision_rows(bytes, nchildren, width)?;
         } else if kind == 4 {
-            ranges = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+            ranges = bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect();
         }
     }
     if has_pay != 0 {
@@ -873,7 +922,9 @@ pub fn load_error(code: u8) -> &'static str {
 /// The ranges the saved tree was built with (OOP, IP; 1326 weights each), as the root stores them.
 /// `None` when the root has no range planes or a weight is negative or not finite (`set_range` refuses those).
 pub fn file_ranges(saved: &SavedNode) -> Option<[Vec<f32>; 2]> {
-    if saved.ranges.len() != 2 * NUM_COMBOS || saved.ranges.iter().any(|w| !w.is_finite() || *w < 0.0) {
+    if saved.ranges.len() != 2 * NUM_COMBOS
+        || saved.ranges.iter().any(|w| !w.is_finite() || *w < 0.0)
+    {
         return None;
     }
     let (oop, ip) = saved.ranges.split_at(NUM_COMBOS);
@@ -949,10 +1000,10 @@ fn apply_rows(a: &mut theta_postflop::tree::ActionNode, strategy: &[f32], hands:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::PioGame;
     use theta_postflop::cards::parse_board;
     use theta_postflop::range::Range;
     use theta_postflop::solver::Game;
-    use crate::game::PioGame;
     use theta_postflop::tree::{Node, TreeConfig};
 
     #[test]
@@ -990,8 +1041,14 @@ mod tests {
         assert_eq!(read[4], 3);
         assert_eq!(read[5], 0x0a);
         assert_eq!(&read[0x18..0x20], b"0166ea58");
-        assert_eq!(u32::from_le_bytes(read[0x10..0x14].try_into().unwrap()), 0x1505);
-        assert_eq!(u64::from_le_bytes(read[8..16].try_into().unwrap()), read.len() as u64);
+        assert_eq!(
+            u32::from_le_bytes(read[0x10..0x14].try_into().unwrap()),
+            0x1505
+        );
+        assert_eq!(
+            u64::from_le_bytes(read[8..16].try_into().unwrap()),
+            read.len() as u64
+        );
         let saved = decode(&read, LoadMode::Full).unwrap();
         let mut loaded = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
         install_strategy(&saved, &mut loaded);
@@ -1011,10 +1068,7 @@ mod tests {
         }
         let kd = theta_postflop::cards::parse_card("Kd").unwrap();
         let kh = theta_postflop::cards::parse_card("Kh").unwrap();
-        let at = cols
-            .iter()
-            .position(|&c| c == combo_index(kd, kh))
-            .unwrap();
+        let at = cols.iter().position(|&c| c == combo_index(kd, kh)).unwrap();
         let payload = HEADER + RECORD + ROOT_STRAT + ROOT_PAY + RECORD;
         let head = &read[payload..payload + 14];
         assert_eq!(&head[0..4], &2172u32.to_le_bytes());
@@ -1167,12 +1221,18 @@ mod tests {
                 let stored0 = u64::from_le_bytes(input[0..8].try_into().unwrap());
                 assert_eq!(stored0, (*at + CHANCE_WRAP + count as usize) as u64);
                 after_children = Some(u64::from_le_bytes(input[8..16].try_into().unwrap()));
-                assert_eq!(&input[CHANCE_WRAP..CHANCE_WRAP + 5], &[0x28, 0xB5, 0x2F, 0xFD, 0x60]);
+                assert_eq!(
+                    &input[CHANCE_WRAP..CHANCE_WRAP + 5],
+                    &[0x28, 0xB5, 0x2F, 0xFD, 0x60]
+                );
                 assert_eq!(
                     &input[CHANCE_WRAP + 5..CHANCE_WRAP + 7],
                     &(CHANCE_SOURCE as u16).wrapping_sub(0x100).to_le_bytes()
                 );
-                assert_eq!(&input[CHANCE_WRAP + 7..CHANCE_WRAP + 10], &[0xc1, 0xa5, 0x00]);
+                assert_eq!(
+                    &input[CHANCE_WRAP + 7..CHANCE_WRAP + 10],
+                    &[0xc1, 0xa5, 0x00]
+                );
                 *saw_turn = true;
             }
             if has_strat != 0 {
@@ -1235,11 +1295,7 @@ mod tests {
         assert!(full[planes + ROOT_STRAT..planes + ROOT_STRAT + ROOT_PAY]
             .iter()
             .all(|&b| b == 0));
-        let flags = u64::from_le_bytes(
-            full[HEADER + 0x18..HEADER + 0x20]
-                .try_into()
-                .unwrap(),
-        );
+        let flags = u64::from_le_bytes(full[HEADER + 0x18..HEADER + 0x20].try_into().unwrap());
         assert_eq!(flags, 0x2_0000_0000);
         assert_eq!(
             u64::from_le_bytes(full[HEADER..HEADER + 8].try_into().unwrap()),
@@ -1251,11 +1307,7 @@ mod tests {
         );
 
         let cut = encode(&game, [&oop.0, &ip.0], 4, true).unwrap();
-        let cut_flags = u64::from_le_bytes(
-            cut[HEADER + 0x18..HEADER + 0x20]
-                .try_into()
-                .unwrap(),
-        );
+        let cut_flags = u64::from_le_bytes(cut[HEADER + 0x18..HEADER + 0x20].try_into().unwrap());
         assert_eq!(cut_flags, 0x2_0000_0010);
         assert_eq!(plane(&cut, planes), oop.0.as_slice());
         assert!(cut[planes + ROOT_STRAT..planes + ROOT_STRAT + ROOT_PAY]
@@ -1263,11 +1315,8 @@ mod tests {
             .all(|&b| b == 0));
 
         let turns = encode(&game, [&oop.0, &ip.0], 3, true).unwrap();
-        let turn_flags = u64::from_le_bytes(
-            turns[HEADER + 0x18..HEADER + 0x20]
-                .try_into()
-                .unwrap(),
-        );
+        let turn_flags =
+            u64::from_le_bytes(turns[HEADER + 0x18..HEADER + 0x20].try_into().unwrap());
         assert_eq!(turn_flags, 0x2_0000_0010);
     }
 
@@ -1296,9 +1345,11 @@ mod tests {
             u64::from_le_bytes(turns[HEADER + 0x18..HEADER + 0x20].try_into().unwrap());
         assert_eq!(turn_flags, 0x10);
         assert_eq!(plane(&full, HEADER + RECORD), oop.0.as_slice());
-        assert!(full[HEADER + RECORD + ROOT_STRAT..HEADER + RECORD + ROOT_STRAT + ROOT_PAY]
-            .iter()
-            .all(|&b| b == 0));
+        assert!(
+            full[HEADER + RECORD + ROOT_STRAT..HEADER + RECORD + ROOT_STRAT + ROOT_PAY]
+                .iter()
+                .all(|&b| b == 0)
+        );
     }
 
     /// A chance on or below the limit with `r12d == 0` is one `0x5338`.
@@ -1464,7 +1515,13 @@ mod tests {
     fn a_saved_solve_loads_as_solved() {
         for iso in [false, true] {
             let board = parse_board("Qh Jd 7h 2c").unwrap();
-            let mut cfg = TreeConfig { board, pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
+            let mut cfg = TreeConfig {
+                board,
+                pot: 100.0,
+                eff_stack: 200.0,
+                cap: 2,
+                ..Default::default()
+            };
             for p in 0..2 {
                 for st in 0..3 {
                     cfg.sizes[p][st].bet = vec![33.0, 75.0];
@@ -1474,8 +1531,12 @@ mod tests {
             }
             let oop = Range::parse("AA,KK,QQ,JJ,TT,AK,AQ,AJ,KQ,QJ,JT,T9s,98s,A5s").unwrap();
             let ip = Range::parse("QQ-22,AK,AQ,AJ,KQ,KJ,QJ,JT,T9s,87s").unwrap();
-            let opts = theta_postflop::solver::BuildOptions { isomorphic: iso, ..Default::default() };
-            let mut game = PioGame::new(Game::with_options(cfg.clone(), [&oop, &ip], opts).unwrap());
+            let opts = theta_postflop::solver::BuildOptions {
+                isomorphic: iso,
+                ..Default::default()
+            };
+            let mut game =
+                PioGame::new(Game::with_options(cfg.clone(), [&oop, &ip], opts).unwrap());
             for _ in 0..80 {
                 game.iterate();
             }
@@ -1513,9 +1574,15 @@ mod tests {
             let mut worst = 0.0f32;
             compare(&game.root, &loaded.root, &mut worst);
             // Each stored action is floored to 16/64800; the argmax takes what is left.
-            assert!(worst < 8.0 * 16.0 / 64800.0, "iso {iso}: strategies differ by {worst}");
+            assert!(
+                worst < 8.0 * 16.0 / 64800.0,
+                "iso {iso}: strategies differ by {worst}"
+            );
             let (a, b) = (game.ev(), loaded.ev());
-            assert!((a[0] - b[0]).abs() < 0.05 && (a[1] - b[1]).abs() < 0.05, "iso {iso}: {a:?} vs {b:?}");
+            assert!(
+                (a[0] - b[0]).abs() < 0.05 && (a[1] - b[1]).abs() < 0.05,
+                "iso {iso}: {a:?} vs {b:?}"
+            );
         }
     }
 }

@@ -4,10 +4,10 @@
 //! player's realization discount (`FLOP_DISCOUNT`, scaled by the stack-to-pot ratio). The
 //! turn and river are solved exactly when they come (`exact.rs`).
 
-use theta_preflop::play_matrix::{MGame, Matrix};
 use rayon::prelude::*;
 use theta_postflop::cards::{all_combos, Card};
 use theta_postflop::settle::Settle;
+use theta_preflop::play_matrix::{MGame, Matrix};
 
 pub const FLOP_DISCOUNT: f64 = 0.06;
 
@@ -29,7 +29,11 @@ pub fn hands_of(range: &[f32], board: &[Card]) -> (Vec<(Card, Card)>, Vec<f32>, 
 
 /// Pair weights (1 when two hands share no card) and player 0's equity over every way the board
 /// can be completed (flop: turn and river; turn: river; river: the board itself).
-pub fn equity_matrix(board: &[Card], h0: &[(Card, Card)], h1: &[(Card, Card)]) -> (Vec<f32>, Vec<f32>) {
+pub fn equity_matrix(
+    board: &[Card],
+    h0: &[(Card, Card)],
+    h1: &[(Card, Card)],
+) -> (Vec<f32>, Vec<f32>) {
     let used = theta_postflop::cards::mask_of(board);
     let rest: Vec<Card> = (0..52u8).filter(|c| used & (1u64 << c) == 0).collect();
     // Every way to complete the board to five cards (a river board: the board itself).
@@ -116,14 +120,27 @@ pub fn equity_matrix(board: &[Card], h0: &[(Card, Card)], h1: &[(Card, Card)]) -
 
 /// `equity_matrix` through a small cache (the last 4 boards and hand lists): a re-solve of the
 /// same street (an off-tree size) reuses the matrix.
-pub fn cached_equity(board: &[Card], h0: &[(Card, Card)], h1: &[(Card, Card)]) -> (Vec<f32>, Vec<f32>) {
+pub fn cached_equity(
+    board: &[Card],
+    h0: &[(Card, Card)],
+    h1: &[(Card, Card)],
+) -> (Vec<f32>, Vec<f32>) {
     use std::sync::{Arc, OnceLock};
     use theta_runtime::registry::{Limits, Registry};
     type Key = (Vec<Card>, Vec<(Card, Card)>, Vec<(Card, Card)>);
     type Cache = Registry<Key, Arc<(Vec<f32>, Vec<f32>)>>;
     // The resource manager's registry `play.equity`: the last 4 stored (a lookup does not refresh one).
     static CACHE: OnceLock<&'static Cache> = OnceLock::new();
-    let c = CACHE.get_or_init(|| Registry::new("play.equity", Limits { max_entries: 4, ..Default::default() }).global());
+    let c = CACHE.get_or_init(|| {
+        Registry::new(
+            "play.equity",
+            Limits {
+                max_entries: 4,
+                ..Default::default()
+            },
+        )
+        .global()
+    });
     let key: Key = (board.to_vec(), h0.to_vec(), h1.to_vec());
     if let Some(v) = c.peek(&key) {
         return (v.0.clone(), v.1.clone());
@@ -166,9 +183,27 @@ impl FlopGame {
         }
         let (w, e) = cached_equity(board, &h0, &h1);
         let idx = if player == 0 { &i0 } else { &i1 };
-        let g = theta_preflop::play_matrix::Gadget { kind, player, alt: idx.iter().map(|&c| alt[c]).collect(), tremble };
-        let game = MGame::with_gadget(tree.nodes.clone(), Matrix::new(h0.len(), h1.len(), w, &e), [w0, w1], oop_seat, g);
-        Ok(FlopGame { board: board.to_vec(), hands: [h0, h1], combo: [i0, i1], tree, game, prefix })
+        let g = theta_preflop::play_matrix::Gadget {
+            kind,
+            player,
+            alt: idx.iter().map(|&c| alt[c]).collect(),
+            tremble,
+        };
+        let game = MGame::with_gadget(
+            tree.nodes.clone(),
+            Matrix::new(h0.len(), h1.len(), w, &e),
+            [w0, w1],
+            oop_seat,
+            g,
+        );
+        Ok(FlopGame {
+            board: board.to_vec(),
+            hands: [h0, h1],
+            combo: [i0, i1],
+            tree,
+            game,
+            prefix,
+        })
     }
 
     /// The game's path (child positions from node 0) of a line of the street, which must start
@@ -176,12 +211,20 @@ impl FlopGame {
     pub fn path(&self, line: &[crate::tree::Step]) -> Option<Vec<usize>> {
         let rest = line.strip_prefix(self.prefix.as_slice())?;
         let p = crate::tree::path_of(&self.tree, rest)?;
-        Some(if self.game.sub_root == 2 { std::iter::once(1).chain(p).collect() } else { p })
+        Some(if self.game.sub_root == 2 {
+            std::iter::once(1).chain(p).collect()
+        } else {
+            p
+        })
     }
 
     /// The tree (moves) node of a game path.
     pub fn tree_node(&self, path: &[usize]) -> usize {
-        let p = if self.game.sub_root == 2 { &path[1..] } else { path };
+        let p = if self.game.sub_root == 2 {
+            &path[1..]
+        } else {
+            path
+        };
         p.iter().fold(0, |i, &a| self.tree.nodes[i].children[a])
     }
     pub fn new(
@@ -196,8 +239,20 @@ impl FlopGame {
             return Err("a range is empty on this flop".into());
         }
         let (w, e) = cached_equity(board, &h0, &h1);
-        let game = MGame::new(tree.nodes.clone(), Matrix::new(h0.len(), h1.len(), w, &e), [w0, w1], oop_seat);
-        Ok(FlopGame { board: board.to_vec(), hands: [h0, h1], combo: [i0, i1], tree, game, prefix: vec![] })
+        let game = MGame::new(
+            tree.nodes.clone(),
+            Matrix::new(h0.len(), h1.len(), w, &e),
+            [w0, w1],
+            oop_seat,
+        );
+        Ok(FlopGame {
+            board: board.to_vec(),
+            hands: [h0, h1],
+            combo: [i0, i1],
+            tree,
+            game,
+            prefix: vec![],
+        })
     }
 
     /// Position of a combo (1326 index) in a seat's hand list.
@@ -226,7 +281,14 @@ impl FlopGame {
     /// Iterates to `target` (chips) as `MGame::solve` does (a check every `every` iterations, `max_iter`, the
     /// deadline), with the settled-root check (theta_postflop::settle): the target stops the solve only once
     /// `settle` says the first decisions have settled. Returns the exploitability in chips.
-    pub fn solve_settled(&mut self, target: f64, max_iter: u32, deadline: Option<std::time::Instant>, every: u32, settle: &mut Settle) -> f64 {
+    pub fn solve_settled(
+        &mut self,
+        target: f64,
+        max_iter: u32,
+        deadline: Option<std::time::Instant>,
+        every: u32,
+        settle: &mut Settle,
+    ) -> f64 {
         let tracked = if settle.on() { self.tracked() } else { vec![] };
         let mut ex = f64::INFINITY;
         while self.game.iteration < max_iter {
@@ -235,7 +297,11 @@ impl FlopGame {
                 ex = self.game.exploitability();
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {
-                    settle.record(it, tracked.iter().map(|p| self.frequencies(p)).collect(), false);
+                    settle.record(
+                        it,
+                        tracked.iter().map(|p| self.frequencies(p)).collect(),
+                        false,
+                    );
                 }
                 if ex <= target && settle.settled() {
                     break;
@@ -254,13 +320,18 @@ impl FlopGame {
     /// The settled-root check's decisions as game paths: this game's first decision and, where it is one, the
     /// other player's decision after its check.
     pub fn tracked(&self) -> Vec<Vec<usize>> {
-        let Some(root) = self.path(&self.prefix) else { return vec![] };
+        let Some(root) = self.path(&self.prefix) else {
+            return vec![];
+        };
         let mut out = vec![];
         if self.game.nodes[self.game.node_at(&root)].player.is_none() {
             return out;
         }
         out.push(root.clone());
-        if let Some(c) = self.tree.moves[self.tree_node(&root)].iter().position(|m| *m == crate::rules::Move::Check) {
+        if let Some(c) = self.tree.moves[self.tree_node(&root)]
+            .iter()
+            .position(|m| *m == crate::rules::Move::Check)
+        {
             let mut p = root;
             p.push(c);
             if self.game.nodes[self.game.node_at(&p)].player.is_some() {
@@ -273,7 +344,9 @@ impl FlopGame {
     /// The range-weighted action frequencies of the decision at the game path `path`.
     pub fn frequencies(&self, path: &[usize]) -> Vec<f64> {
         let i = self.game.node_at(path);
-        let Some(p) = self.game.nodes[i].player else { return vec![] };
+        let Some(p) = self.game.nodes[i].player else {
+            return vec![];
+        };
         theta_postflop::settle::range_frequencies(&self.game.average(i), &self.game.reach(path)[p])
     }
 

@@ -239,7 +239,13 @@ pub fn terminal_sides(oop: u16, ip: u16, add32: u16, add38: u16) -> [f32; 3] {
 }
 
 /// Equal shorts. `dest` and `src` are the matchup products.
-pub fn terminal_equal(oop: u16, add32: u16, add38: u16, dest: &[f32; CLASSES], src: &[f32; CLASSES]) -> [f32; CLASSES] {
+pub fn terminal_equal(
+    oop: u16,
+    add32: u16,
+    add38: u16,
+    dest: &[f32; CLASSES],
+    src: &[f32; CLASSES],
+) -> [f32; CLASSES] {
     let packed = u32::from(add32) + (u32::from(add38) << 16);
     let other = (u32::from(oop) + packed) as f32;
     let scale = f32::from(oop);
@@ -277,7 +283,9 @@ pub fn terminal_unequal(
 /// `(uint16(+0x38) << 16) | uint16(+0x32)`, plus the two pot shorts, as a signed f32.
 pub fn acting_pot_term(oop: u16, ip: u16, add32: u16, add38: u16) -> f32 {
     let packed = (u32::from(add38) << 16) | u32::from(add32);
-    let sum = packed.wrapping_add(u32::from(oop)).wrapping_add(u32::from(ip));
+    let sum = packed
+        .wrapping_add(u32::from(oop))
+        .wrapping_add(u32::from(ip));
     (sum as i32) as f32
 }
 
@@ -358,7 +366,10 @@ pub fn acting_child_sums(
     group1: &[f32],
     group2: &[f32],
 ) -> Option<(Vec<[f32; CLASSES]>, [f32; CLASSES], [f32; CLASSES])> {
-    if strategy.len() != group1.len() || strategy.len() != group2.len() || strategy.len() % CLASSES != 0 {
+    if strategy.len() != group1.len()
+        || strategy.len() != group2.len()
+        || strategy.len() % CLASSES != 0
+    {
         return None;
     }
     let n = strategy.len() / CLASSES;
@@ -565,7 +576,11 @@ fn sort_tree(node: &mut crate::preflop::PfNode) {
             }
         }
         2 | 4 => {
-            let n = if node.ty == 4 { 1 } else { usize::from(node.nchild) };
+            let n = if node.ty == 4 {
+                1
+            } else {
+                usize::from(node.nchild)
+            };
             if let Some(kids) = node.kids.as_mut() {
                 for child in kids.iter_mut().take(n) {
                     sort_tree(child);
@@ -807,7 +822,8 @@ static PF_TABLES: &[u8] = include_bytes!("../../../re/bin/pf_tables.dat");
 
 /// `$THETA_DATA_DIR/pf_tables.dat` when that file exists, else the copy built into the program.
 pub fn load_plane() -> Option<Vec<[f64; CLASSES]>> {
-    let from_dir = std::env::var_os("THETA_DATA_DIR").and_then(|d| std::fs::read(std::path::Path::new(&d).join("pf_tables.dat")).ok());
+    let from_dir = std::env::var_os("THETA_DATA_DIR")
+        .and_then(|d| std::fs::read(std::path::Path::new(&d).join("pf_tables.dat")).ok());
     match from_dir {
         Some(raw) => derived_plane(&raw),
         None => derived_plane(PF_TABLES),
@@ -839,10 +855,30 @@ pub fn run_passes(
         tree.step = schedule_step(tree.step, mode, step_size, n);
         tree.iter = n;
         let step = tree.step;
-        if walk(&mut tree.root, &[0.0; CLASSES], &tree.oop, &tree.ip, 0, step, plane).is_none() {
+        if walk(
+            &mut tree.root,
+            &[0.0; CLASSES],
+            &tree.oop,
+            &tree.ip,
+            0,
+            step,
+            plane,
+        )
+        .is_none()
+        {
             return false;
         }
-        if walk(&mut tree.root, &[0.0; CLASSES], &tree.oop, &tree.ip, 1, step, plane).is_none() {
+        if walk(
+            &mut tree.root,
+            &[0.0; CLASSES],
+            &tree.oop,
+            &tree.ip,
+            1,
+            step,
+            plane,
+        )
+        .is_none()
+        {
             return false;
         }
     }
@@ -857,7 +893,11 @@ struct Groups {
 /// Type-4 return at `0x14012f0dd`. Lanes `0..167` store
 /// `rcp_unfused_scale(g1, g2)` and `g2 * player_mean`. Lane 168 stores
 /// `g1 / g2` and the same product (`vdivss` at `0x14012f2fe`).
-fn scale_type4_return(g1: &mut [f32; CLASSES], g2: &mut [f32; CLASSES], player_mean: &[f32; CLASSES]) {
+fn scale_type4_return(
+    g1: &mut [f32; CLASSES],
+    g2: &mut [f32; CLASSES],
+    player_mean: &[f32; CLASSES],
+) {
     let orig = *g2;
     for i in 0..CLASSES - 1 {
         g1[i] = crate::avx_approx::rcp_unfused_scale(g1[i], orig[i]);
@@ -912,7 +952,10 @@ pub fn child_token(parent: &crate::preflop::PfNode, child: &crate::preflop::PfNo
 }
 
 /// `r:0` is child 0 of the type-4 root. Later tokens use `child_token`.
-pub fn node_at<'a>(root: &'a crate::preflop::PfNode, steps: &[&str]) -> Option<&'a crate::preflop::PfNode> {
+pub fn node_at<'a>(
+    root: &'a crate::preflop::PfNode,
+    steps: &[&str],
+) -> Option<&'a crate::preflop::PfNode> {
     let mut node = root.kids.as_ref()?.first()?;
     for step in steps {
         let kids = node.kids.as_ref()?;
@@ -979,7 +1022,14 @@ fn walk(
         let g1 = if compare_pot_shorts(node.pot[0], node.pot[1]) == 2 {
             terminal_equal(node.pot[0], node.pot[2], node.pot[5], &arg3, &arg4)
         } else {
-            terminal_unequal(player, node.pot[0], node.pot[1], node.pot[2], node.pot[5], &arg4)
+            terminal_unequal(
+                player,
+                node.pot[0],
+                node.pot[1],
+                node.pot[2],
+                node.pot[5],
+                &arg4,
+            )
         };
         return Some(Groups { g1, g2: arg4 });
     }
@@ -1037,7 +1087,8 @@ fn walk(
             return None;
         }
         let (player_slot, other_slot) = if player == 0 { (0, 1) } else { (1, 0) };
-        let player_mean = zero_tail_mean(&strat[player_slot * CLASSES..(player_slot + 1) * CLASSES]);
+        let player_mean =
+            zero_tail_mean(&strat[player_slot * CLASSES..(player_slot + 1) * CLASSES]);
         let other_mean = zero_tail_mean(&strat[other_slot * CLASSES..(other_slot + 1) * CLASSES]);
         let den = arg4_sum(&player_mean, &other_mean);
         let num = arg4_sum(&player_mean, fifth);
@@ -1045,7 +1096,10 @@ fn walk(
         let gates = [0u8; CLASSES];
         node.strat = stored_acting_rows(&strat, &child_g1, &child_g2, &gates, pot, step, num, den)?;
     }
-    Some(Groups { g1: sum_g1, g2: sum_g2 })
+    Some(Groups {
+        g1: sum_g1,
+        g2: sum_g2,
+    })
 }
 
 #[cfg(test)]
@@ -1116,7 +1170,10 @@ mod tests {
         g2[168] = 6.0;
         mean[168] = 0.5;
         scale_type4_return(&mut g1, &mut g2, &mean);
-        assert_eq!(g1[0].to_bits(), crate::avx_approx::rcp_unfused_scale(3.0, 6.0).to_bits());
+        assert_eq!(
+            g1[0].to_bits(),
+            crate::avx_approx::rcp_unfused_scale(3.0, 6.0).to_bits()
+        );
         assert_ne!(g1[0].to_bits(), (3.0f32 / 6.0).to_bits());
         assert_eq!(g2[0], 3.0);
         assert_eq!(g1[168].to_bits(), (3.0f32 / 6.0).to_bits());
@@ -1153,8 +1210,14 @@ mod tests {
             ret.g1[0].to_bits(),
             crate::avx_approx::rcp_unfused_scale(g1_before[0], arg4[0]).to_bits()
         );
-        assert_eq!(ret.g1[168].to_bits(), (g1_before[168] / arg4[168]).to_bits());
-        assert_eq!(ret.g2[168].to_bits(), (arg4[168] * player_mean[168]).to_bits());
+        assert_eq!(
+            ret.g1[168].to_bits(),
+            (g1_before[168] / arg4[168]).to_bits()
+        );
+        assert_eq!(
+            ret.g2[168].to_bits(),
+            (arg4[168] * player_mean[168]).to_bits()
+        );
     }
 
     #[test]
@@ -1205,7 +1268,8 @@ mod tests {
 
     #[test]
     fn hold_em_file_matches_the_aa_kk_counts() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/bin/pf_tables.dat");
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/bin/pf_tables.dat");
         let Ok(raw) = std::fs::read(&path) else {
             return;
         };
@@ -1239,13 +1303,46 @@ mod tests {
         let mut regrets = [[0f32; CLASSES]; 1];
         regrets[0][0] = 4.0;
         let mut strategy = [0.5f32];
-        acting_lane(&mut regrets, &mut strategy, 0, 0.0, 0.01, 0, 1.0, 0.25, 1.0, 1.0);
+        acting_lane(
+            &mut regrets,
+            &mut strategy,
+            0,
+            0.0,
+            0.01,
+            0,
+            1.0,
+            0.25,
+            1.0,
+            1.0,
+        );
         assert_eq!(regrets[0][0], 4.0);
         assert_eq!(strategy[0], 0.5);
-        acting_lane(&mut regrets, &mut strategy, 0, 0.0, 1.0, 1, 1.0, 0.25, 1.0, 1.0);
+        acting_lane(
+            &mut regrets,
+            &mut strategy,
+            0,
+            0.0,
+            1.0,
+            1,
+            1.0,
+            0.25,
+            1.0,
+            1.0,
+        );
         assert_eq!(regrets[0][0], 4.0);
         regrets[0][168] = 1.0;
-        acting_lane(&mut regrets, &mut strategy, 168, 2.0, 1.0, 0, 1.0, 0.25, 1.0, 1.0);
+        acting_lane(
+            &mut regrets,
+            &mut strategy,
+            168,
+            2.0,
+            1.0,
+            0,
+            1.0,
+            0.25,
+            1.0,
+            1.0,
+        );
         assert_eq!(regrets[0][168], -1.0);
         assert_eq!(strategy[0], 0.5);
     }
@@ -1257,7 +1354,18 @@ mod tests {
         regrets[1][0] = -1.0;
         let mut strategy = [0.5f32, 0.5];
         let pot = acting_pot_term(0, 0, 0x4240, 0x000f);
-        acting_lane(&mut regrets, &mut strategy, 0, 0.0, 1.0, 0, pot, 0.25, 0.0, 1.0);
+        acting_lane(
+            &mut regrets,
+            &mut strategy,
+            0,
+            0.0,
+            1.0,
+            0,
+            pot,
+            0.25,
+            0.0,
+            1.0,
+        );
         assert_eq!(regrets[0][0], 2.0);
         assert_eq!(regrets[1][0], -1.0);
         assert_eq!(strategy, [0.625, 0.375]);
@@ -1269,7 +1377,18 @@ mod tests {
         regrets[0][4] = 1.0;
         regrets[1][4] = 1.0;
         let mut strategy = [1e-6f32, 0.5];
-        acting_lane(&mut regrets, &mut strategy, 4, 0.0, 1.0, 0, 1.0e6, 0.0, 1.0, 1.0);
+        acting_lane(
+            &mut regrets,
+            &mut strategy,
+            4,
+            0.0,
+            1.0,
+            0,
+            1.0e6,
+            0.0,
+            1.0,
+            1.0,
+        );
         assert_eq!(strategy, [0.0, 1.0]);
     }
 
@@ -1300,7 +1419,8 @@ mod tests {
         group1.extend(std::iter::repeat_n(0.0, CLASSES));
         let group2 = vec![1.0f32; CLASSES * 2];
         let gates = [0u8; CLASSES];
-        let stored = stored_acting_rows(&strategy, &group1, &group2, &gates, 1.0e6, 0.25, 0.0, 1.0).unwrap();
+        let stored =
+            stored_acting_rows(&strategy, &group1, &group2, &gates, 1.0e6, 0.25, 0.0, 1.0).unwrap();
         assert_eq!(stored.len(), CLASSES);
         assert_eq!(stored[0], 0.4375);
         assert_eq!(stored[168], 0.4375);
@@ -1315,7 +1435,8 @@ mod tests {
         let group1 = two_children(2.0, 0.0);
         let group2 = vec![0.0f32; CLASSES * 2];
         let gates = [0u8; CLASSES];
-        let stored = stored_acting_rows(&strategy, &group1, &group2, &gates, 1.0, 0.25, 1.0, 1.0).unwrap();
+        let stored =
+            stored_acting_rows(&strategy, &group1, &group2, &gates, 1.0, 0.25, 1.0, 1.0).unwrap();
         assert_eq!(stored[7], 0.5);
     }
 
@@ -1325,9 +1446,11 @@ mod tests {
         let group1 = two_children(1.0, -1.0);
         let group2 = vec![1.0f32; CLASSES * 2];
         let gates = [0u8; CLASSES];
-        let flat = stored_acting_rows(&strategy, &group1, &group2, &gates, 1.0, 0.25, 0.0, 1.0).unwrap();
+        let flat =
+            stored_acting_rows(&strategy, &group1, &group2, &gates, 1.0, 0.25, 0.0, 1.0).unwrap();
         assert_eq!(flat[0], 0.625);
-        let shifted = stored_acting_rows(&strategy, &group1, &group2, &gates, 1.0, 0.25, 1.0, 1.0).unwrap();
+        let shifted =
+            stored_acting_rows(&strategy, &group1, &group2, &gates, 1.0, 0.25, 1.0, 1.0).unwrap();
         let ratio = 1.0f32;
         let factor = (ratio / (ratio + 0.02)) * 1.02 * 0.1;
         let add = ((-1.0f32) * factor).max(-0.001);
@@ -1354,14 +1477,18 @@ mod tests {
     /// `go` uses the zero-tail pair instead.
     #[test]
     fn facing_call_row_after_one_player_zero_pass() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/bin/pf_tables.dat");
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/bin/pf_tables.dat");
         let Ok(raw) = std::fs::read(&path) else {
             return;
         };
         let plane = derived_plane(&raw).unwrap();
         let ones_range = vec![1f32; NUM_COMBOS];
         let mean = fold_class_mean(&ones_range);
-        assert_eq!(mean[0].to_bits(), crate::avx_approx::rcp_unfused_scale(6.0, 6.0).to_bits());
+        assert_eq!(
+            mean[0].to_bits(),
+            crate::avx_approx::rcp_unfused_scale(6.0, 6.0).to_bits()
+        );
         assert_ne!(mean[0].to_bits(), 1.0f32.to_bits());
         assert_eq!(mean[168], 1.0);
         let ones = [1f32; CLASSES];
@@ -1393,8 +1520,8 @@ mod tests {
         assert_eq!(pot, 150.0);
         let den: f32 = arg4.iter().sum();
         assert!(den > 0.0);
-        let stored = stored_acting_rows(&strategy, &group1, &group2, &gates, pot, 0.2, den, den)
-            .unwrap();
+        let stored =
+            stored_acting_rows(&strategy, &group1, &group2, &gates, pot, 0.2, den, den).unwrap();
         assert_eq!(stored.len(), CLASSES);
 
         let ratio = den / den;
@@ -1451,14 +1578,18 @@ mod tests {
     /// passes one sum as both quotient arguments.
     #[test]
     fn facing_call_row_after_two_passes_rebuilds_the_omitted_row() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/bin/pf_tables.dat");
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/bin/pf_tables.dat");
         let Ok(raw) = std::fs::read(&path) else {
             return;
         };
         let plane = derived_plane(&raw).unwrap();
         let ones_range = vec![1f32; NUM_COMBOS];
         let mean = fold_class_mean(&ones_range);
-        assert_eq!(mean[0].to_bits(), crate::avx_approx::rcp_unfused_scale(6.0, 6.0).to_bits());
+        assert_eq!(
+            mean[0].to_bits(),
+            crate::avx_approx::rcp_unfused_scale(6.0, 6.0).to_bits()
+        );
         assert_ne!(mean[0].to_bits(), 1.0f32.to_bits());
         assert_eq!(mean[168], 1.0);
         let ones = [1f32; CLASSES];
@@ -1480,15 +1611,15 @@ mod tests {
         let gates = [0u8; CLASSES];
         let pot = acting_pot_term(50, 100, 0, 0);
         let den: f32 = arg4.iter().sum();
-        let stored = stored_acting_rows(&strategy, &group1, &group2, &gates, pot, 0.2, den, den)
-            .unwrap();
+        let stored =
+            stored_acting_rows(&strategy, &group1, &group2, &gates, pot, 0.2, den, den).unwrap();
         let mut second = vec![0f32; CLASSES * 2];
         second[..CLASSES].copy_from_slice(&stored);
         for lane in 0..CLASSES {
             second[CLASSES + lane] = (1.0 - stored[lane]).max(0.0);
         }
-        let stored2 = stored_acting_rows(&second, &group1, &group2, &gates, pot, 0.2, den, den)
-            .unwrap();
+        let stored2 =
+            stored_acting_rows(&second, &group1, &group2, &gates, pot, 0.2, den, den).unwrap();
         assert_eq!(stored2.len(), CLASSES);
         assert_ne!(stored2[7], stored[7]);
         let ratio = den / den;
@@ -1558,8 +1689,12 @@ mod tests {
         assert_eq!(class_count[2], 12);
         let aa: Vec<usize> = (0..NUM_COMBOS).filter(|&i| pio_class(i) == 0).collect();
         let suited: Vec<usize> = (0..NUM_COMBOS).filter(|&i| pio_class(i) == 1).collect();
-        assert!(aa.iter().all(|&i| call_line[i] == 1.0 && fold_line[i] == 0.0));
-        assert!(suited.iter().all(|&i| call_line[i] == 0.5 && fold_line[i] == 0.5));
+        assert!(aa
+            .iter()
+            .all(|&i| call_line[i] == 1.0 && fold_line[i] == 0.0));
+        assert!(suited
+            .iter()
+            .all(|&i| call_line[i] == 0.5 && fold_line[i] == 0.5));
         assert_ne!(call_line[aa[0]], call_line[suited[0]]);
         assert_eq!(class_count[168], 6);
 
@@ -1576,7 +1711,9 @@ mod tests {
         assert_eq!(printed.len(), NUM_COMBOS);
         let hand7: Vec<usize> = (0..NUM_COMBOS).filter(|&i| pio_class(i) == 7).collect();
         assert!(hand7.len() > 1);
-        assert!(hand7.iter().all(|&i| printed[i] == 0.3 && omitted[i] == 0.7));
+        assert!(hand7
+            .iter()
+            .all(|&i| printed[i] == 0.3 && omitted[i] == 0.7));
         assert_ne!(printed[hand7[0]], omitted[hand7[0]]);
     }
 
@@ -1606,7 +1743,8 @@ mod tests {
         strategy.extend_from_slice(&omitted);
         let zeros = vec![0f32; CLASSES * 4];
         let gates = [0u8; CLASSES];
-        let stored = stored_acting_rows(&strategy, &zeros, &zeros, &gates, 150.0, 0.2, 1.0, 1.0).unwrap();
+        let stored =
+            stored_acting_rows(&strategy, &zeros, &zeros, &gates, 150.0, 0.2, 1.0, 1.0).unwrap();
         assert_eq!(stored, four);
     }
 
@@ -1683,8 +1821,10 @@ mod tests {
         assert_ne!(num, den);
         let gates = [0u8; CLASSES];
         let pot = acting_pot_term(50, 100, 0, 0);
-        let expected = stored_acting_rows(&init, &group1, &group2, &gates, pot, 0.2, num, den).unwrap();
-        let forced = stored_acting_rows(&init, &group1, &group2, &gates, pot, 0.2, den, den).unwrap();
+        let expected =
+            stored_acting_rows(&init, &group1, &group2, &gates, pot, 0.2, num, den).unwrap();
+        let forced =
+            stored_acting_rows(&init, &group1, &group2, &gates, pot, 0.2, den, den).unwrap();
         let (regrets, baseline, block2) = acting_child_sums(&init, &group1, &group2).unwrap();
         assert_eq!(regrets.len(), 2);
         let factor_num = (num / den / (num / den + 0.02)) * 1.02 * 0.1;
@@ -1729,14 +1869,28 @@ mod tests {
             iter: 0,
             step: 0.0,
         };
-        assert!(
-            super::walk(&mut tree.root, &[0.0; CLASSES], &tree.oop, &tree.ip, 0, 0.2, &plane).is_some()
-        );
+        assert!(super::walk(
+            &mut tree.root,
+            &[0.0; CLASSES],
+            &tree.oop,
+            &tree.ip,
+            0,
+            0.2,
+            &plane
+        )
+        .is_some());
         let stored = tree.root.kids.as_ref().unwrap()[0].strat.clone();
         assert_eq!(stored, expected);
-        assert!(
-            super::walk(&mut tree.root, &[0.0; CLASSES], &tree.oop, &tree.ip, 1, 0.2, &plane).is_some()
-        );
+        assert!(super::walk(
+            &mut tree.root,
+            &[0.0; CLASSES],
+            &tree.oop,
+            &tree.ip,
+            1,
+            0.2,
+            &plane
+        )
+        .is_some());
         assert_eq!(tree.root.kids.as_ref().unwrap()[0].strat, stored);
 
         let mut once = crate::preflop::alloc_type4([50, 100, 0, 0, 0, 0, 0, 0, 0]);

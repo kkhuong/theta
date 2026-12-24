@@ -23,7 +23,11 @@ pub fn write(t: &Table, number: u64, session: u64, date: &str, ante: &str, level
         s.small_blind,
         s.big_blind
     );
-    let _ = writeln!(o, "Table '{session} 1' 2-max Seat #{} is the button", t.button + 1);
+    let _ = writeln!(
+        o,
+        "Table '{session} 1' 2-max Seat #{} is the button",
+        t.button + 1
+    );
     for p in 0..2 {
         let _ = writeln!(o, "Seat {}: {} ({} in chips)", p + 1, NAMES[p], t.start[p]);
     }
@@ -79,15 +83,33 @@ pub fn write(t: &Table, number: u64, session: u64, date: &str, ante: &str, level
     let _ = writeln!(o, "Total pot {} | Rake 0", t.pot());
     // The session's ante setting (Play vs theta), a line the importers skip.
     let _ = writeln!(o, "Ante setting: {ante}");
-    let shown = if t.showdown { 5 } else { [0, 3, 4, 5][street.min(3)] };
+    let shown = if t.showdown {
+        5
+    } else {
+        [0, 3, 4, 5][street.min(3)]
+    };
     if shown > 0 {
         let _ = writeln!(o, "Board [{}]", cards(&t.runout[..shown]));
     }
     for p in 0..2 {
-        let pos = if p == t.button { " (button) (small blind)" } else { " (big blind)" };
+        let pos = if p == t.button {
+            " (button) (small blind)"
+        } else {
+            " (big blind)"
+        };
         let what = if t.folded == Some(p) {
-            let st = t.log.iter().find(|a| a.seat == p && a.kind == Kind::Fold).map_or(0, |a| a.street);
-            ["folded before the Flop", "folded on the Flop", "folded on the Turn", "folded on the River"][st].to_string()
+            let st = t
+                .log
+                .iter()
+                .find(|a| a.seat == p && a.kind == Kind::Fold)
+                .map_or(0, |a| a.street);
+            [
+                "folded before the Flop",
+                "folded on the Flop",
+                "folded on the Turn",
+                "folded on the River",
+            ][st]
+                .to_string()
         } else if t.showdown {
             if t.won[p] > 0 {
                 format!("showed [{}] and won ({})", cards(&t.hole[p]), t.won[p])
@@ -105,7 +127,21 @@ pub fn write(t: &Table, number: u64, session: u64, date: &str, ante: &str, level
 /// A level number as PokerStars writes it (I, II, ..., XIV).
 pub fn roman(mut n: usize) -> String {
     let mut out = String::new();
-    for (v, s) in [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")] {
+    for (v, s) in [
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ] {
         while n >= v {
             out.push_str(s);
             n -= v;
@@ -116,7 +152,14 @@ pub fn roman(mut n: usize) -> String {
 
 fn other_first(t: &Table) -> usize {
     // The last aggressor shows first; otherwise the big blind.
-    t.log.iter().rev().find(|a| matches!(a.kind, Kind::Bet | Kind::Raise) && a.street == t.log.last().map_or(0, |l| l.street)).map_or(1 - t.button, |a| a.seat)
+    t.log
+        .iter()
+        .rev()
+        .find(|a| {
+            matches!(a.kind, Kind::Bet | Kind::Raise)
+                && a.street == t.log.last().map_or(0, |l| l.street)
+        })
+        .map_or(1 - t.button, |a| a.seat)
 }
 
 fn hole(o: &mut String, t: &Table) {

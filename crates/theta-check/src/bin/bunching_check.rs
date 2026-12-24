@@ -41,7 +41,11 @@ fn checkdown() -> bool {
 
 fn canon(s: &str) -> String {
     let (a, b) = (&s[0..2], &s[2..4]);
-    if a < b { format!("{a}{b}") } else { format!("{b}{a}") }
+    if a < b {
+        format!("{a}{b}")
+    } else {
+        format!("{b}{a}")
+    }
 }
 
 struct Out {
@@ -56,15 +60,30 @@ struct Out {
 
 fn theta(board: &str, k: usize, method: Option<BunchingMethod>) -> Out {
     let sizes = if checkdown() {
-        StreetSizes { bet: vec![], raise: vec![], reraise: vec![], donk: None, allin: false }
+        StreetSizes {
+            bet: vec![],
+            raise: vec![],
+            reraise: vec![],
+            donk: None,
+            allin: false,
+        }
     } else {
-        StreetSizes { bet: vec![33.0, 75.0], raise: vec![], reraise: vec![], donk: None, allin: true }
+        StreetSizes {
+            bet: vec![33.0, 75.0],
+            raise: vec![],
+            reraise: vec![],
+            donk: None,
+            allin: true,
+        }
     };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),
         pot: 1000.0,
         eff_stack: 2000.0,
-        sizes: [[sizes.clone(), sizes.clone(), sizes.clone()], [sizes.clone(), sizes.clone(), sizes]],
+        sizes: [
+            [sizes.clone(), sizes.clone(), sizes.clone()],
+            [sizes.clone(), sizes.clone(), sizes],
+        ],
         cap: 2,
         allin_threshold: 0.0,
         caps: Default::default(),
@@ -72,14 +91,21 @@ fn theta(board: &str, k: usize, method: Option<BunchingMethod>) -> Out {
         allin_commit: [0.0; 3],
         runout: Default::default(),
     };
-    let (ro, ri) = (Range::parse(BB_DEF).unwrap(), Range::parse(BTN_OPEN).unwrap());
+    let (ro, ri) = (
+        Range::parse(BB_DEF).unwrap(),
+        Range::parse(BTN_OPEN).unwrap(),
+    );
     let mut g = Game::with_options(cfg, [&ro, &ri], BuildOptions::default()).unwrap();
     let t0 = Instant::now();
     if let Some(m) = method {
         let folded: Vec<Range> = (0..k).map(|i| Range::parse(FOLDS[i]).unwrap()).collect();
         let b = Bunching::new(&folded, &g.cfg.board, m).unwrap();
         g.set_bunching(&b).unwrap();
-        println!("    theta {m:?}: tables {} MB, game weights {} MB", b.memory_bytes() >> 20, g.bunching().unwrap().memory_bytes() >> 20);
+        println!(
+            "    theta {m:?}: tables {} MB, game weights {} MB",
+            b.memory_bytes() >> 20,
+            g.bunching().unwrap().memory_bytes() >> 20
+        );
     }
     let prep = t0.elapsed().as_secs_f64();
     let t0 = Instant::now();
@@ -101,7 +127,10 @@ fn theta(board: &str, k: usize, method: Option<BunchingMethod>) -> Out {
     for p in 0..2 {
         let evs = g.hand_evs_fast(p);
         for (i, &(a, b)) in g.t.hands[p].iter().enumerate() {
-            hand_ev[p].insert(canon(&(card_str(a) + &card_str(b))), (evs[i], g.t.weights[p][i] as f64));
+            hand_ev[p].insert(
+                canon(&(card_str(a) + &card_str(b))),
+                (evs[i], g.t.weights[p][i] as f64),
+            );
         }
     }
     let mut root = vec![];
@@ -112,22 +141,52 @@ fn theta(board: &str, k: usize, method: Option<BunchingMethod>) -> Out {
         let w = &g.t.weights[a.player];
         let tw: f64 = w.iter().map(|&x| x as f64).sum();
         for (k, act) in a.actions.iter().enumerate() {
-            let f: f64 = (0..n).map(|h| st[k * n + h] as f64 * w[h] as f64).sum::<f64>() / tw;
+            let f: f64 = (0..n)
+                .map(|h| st[k * n + h] as f64 * w[h] as f64)
+                .sum::<f64>()
+                / tw;
             root.push((format!("{act:?}"), f));
         }
     }
-    Out { secs, prep, iters: it, expl: 100.0 * expl / 1000.0, value: 100.0 * ev[0] / 1000.0, hand_ev, root }
+    Out {
+        secs,
+        prep,
+        iters: it,
+        expl: 100.0 * expl / 1000.0,
+        value: 100.0 * ev[0] / 1000.0,
+        hand_ev,
+        root,
+    }
 }
 
 fn postflop(board: &str, k: usize, bunching: bool) -> Out {
-    let sizes = if checkdown() { pf::BetSizeOptions::try_from(("", "")).unwrap() } else { pf::BetSizeOptions::try_from(("33%,75%,a", "a")).unwrap() };
-    let cards: Vec<&str> = (0..board.len() / 2).map(|i| &board[2 * i..2 * i + 2]).collect();
+    let sizes = if checkdown() {
+        pf::BetSizeOptions::try_from(("", "")).unwrap()
+    } else {
+        pf::BetSizeOptions::try_from(("33%,75%,a", "a")).unwrap()
+    };
+    let cards: Vec<&str> = (0..board.len() / 2)
+        .map(|i| &board[2 * i..2 * i + 2])
+        .collect();
     let (state, turn, river) = match cards.len() {
-        4 => (pf::BoardState::Turn, pf::card_from_str(cards[3]).unwrap(), pf::NOT_DEALT),
-        _ => (pf::BoardState::River, pf::card_from_str(cards[3]).unwrap(), pf::card_from_str(cards[4]).unwrap()),
+        4 => (
+            pf::BoardState::Turn,
+            pf::card_from_str(cards[3]).unwrap(),
+            pf::NOT_DEALT,
+        ),
+        _ => (
+            pf::BoardState::River,
+            pf::card_from_str(cards[3]).unwrap(),
+            pf::card_from_str(cards[4]).unwrap(),
+        ),
     };
     let flop = pf::flop_from_str(&cards[..3].concat()).unwrap();
-    let card_config = pf::CardConfig { range: [BB_DEF.parse().unwrap(), BTN_OPEN.parse().unwrap()], flop, turn, river };
+    let card_config = pf::CardConfig {
+        range: [BB_DEF.parse().unwrap(), BTN_OPEN.parse().unwrap()],
+        flop,
+        turn,
+        river,
+    };
     let tree_config = pf::TreeConfig {
         initial_state: state,
         starting_pot: 1000,
@@ -193,9 +252,25 @@ fn postflop(board: &str, k: usize, bunching: bool) -> Out {
     let root = acts
         .iter()
         .enumerate()
-        .map(|(k, a)| (format!("{a:?}"), (0..n).map(|h| st[k * n + h] as f64 * w[h] as f64).sum::<f64>() / tw))
+        .map(|(k, a)| {
+            (
+                format!("{a:?}"),
+                (0..n)
+                    .map(|h| st[k * n + h] as f64 * w[h] as f64)
+                    .sum::<f64>()
+                    / tw,
+            )
+        })
         .collect();
-    Out { secs, prep, iters: it, expl: 100.0 * expl as f64 / 1000.0, value: 100.0 * value / 1000.0, hand_ev, root }
+    Out {
+        secs,
+        prep,
+        iters: it,
+        expl: 100.0 * expl as f64 / 1000.0,
+        value: 100.0 * value / 1000.0,
+        hand_ev,
+        root,
+    }
 }
 
 fn show(name: &str, o: &Out) {
@@ -226,12 +301,25 @@ fn hand_diff(a: &Out, b: &Out, p: usize) -> f64 {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let streets: Vec<&str> = if args.is_empty() { vec!["river", "turn"] } else { vec![args[0].as_str()] };
-    let ks: Vec<usize> = args.get(1).map(|s| vec![s.parse().unwrap()]).unwrap_or(vec![1, 2, 3]);
+    let streets: Vec<&str> = if args.is_empty() {
+        vec!["river", "turn"]
+    } else {
+        vec![args[0].as_str()]
+    };
+    let ks: Vec<usize> = args
+        .get(1)
+        .map(|s| vec![s.parse().unwrap()])
+        .unwrap_or(vec![1, 2, 3]);
     let mut ok = true;
     for street in streets {
-        let board = if street == "river" { "Kh7d2c5s9h" } else { "Kh7d2c5s" };
-        println!("== {street} {board}: BB (OOP) vs BTN, pot 1000, stack 2000, bets 33/75 % + all-in");
+        let board = if street == "river" {
+            "Kh7d2c5s9h"
+        } else {
+            "Kh7d2c5s"
+        };
+        println!(
+            "== {street} {board}: BB (OOP) vs BTN, pot 1000, stack 2000, bets 33/75 % + all-in"
+        );
         let base_t = theta(board, 0, None);
         let base_p = postflop(board, 0, false);
         show("theta no bunching", &base_t);
@@ -240,7 +328,11 @@ fn main() {
             println!(" -- {k} folded player(s)");
             let p = postflop(board, k, true);
             show("postflop-solver", &p);
-            for m in [BunchingMethod::Exact, BunchingMethod::Separable, BunchingMethod::Marginal] {
+            for m in [
+                BunchingMethod::Exact,
+                BunchingMethod::Separable,
+                BunchingMethod::Marginal,
+            ] {
                 let t = theta(board, k, Some(m));
                 show(&format!("theta {m:?}"), &t);
                 let dv = (t.value - p.value).abs();

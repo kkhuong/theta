@@ -499,7 +499,6 @@ fn join_nums<T: std::fmt::Display>(vals: &[T]) -> String {
     s
 }
 
-
 pub fn show_categories(board: &[Card]) -> String {
     let (evals, made) = evals_and_made(board);
     let combos = all_combos();

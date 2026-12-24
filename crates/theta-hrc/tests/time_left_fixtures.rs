@@ -13,10 +13,17 @@ fn time_left_as_hrc_estimates_it() {
     let text = std::fs::read_to_string(path).unwrap();
     let found = time_left::replay(text.lines().map(str::to_string));
     assert!(found.differences.is_empty(), "{:#?}", found.differences);
-    assert!(found.compared >= 150 && found.compared == found.equal, "{found:?}");
+    assert!(
+        found.compared >= 150 && found.compared == found.equal,
+        "{found:?}"
+    );
     // The recording has every kind of status line.
     for kind in ["none", "<1min", "minutes", "hours"] {
-        assert!(found.texts.get(kind).is_some_and(|&n| n > 0), "no step with ETA {kind}: {:?}", found.texts);
+        assert!(
+            found.texts.get(kind).is_some_and(|&n| n > 0),
+            "no step with ETA {kind}: {:?}",
+            found.texts
+        );
     }
     assert!(found.waits > 0 && found.estimates > 100, "{found:?}");
 }

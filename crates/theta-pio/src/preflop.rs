@@ -179,7 +179,12 @@ fn insert_at(node: &mut PfNode, chips: &[i32], index: usize, stack_word: u16) ->
                 .iter()
                 .position(|c| i32::from(c.pot[actor]) == chip);
             if let Some(hit) = hit {
-                return insert_at(&mut node.kids.as_mut().unwrap()[hit], chips, index + 1, stack_word);
+                return insert_at(
+                    &mut node.kids.as_mut().unwrap()[hit],
+                    chips,
+                    index + 1,
+                    stack_word,
+                );
             }
             if node.nchild > 15 {
                 return 2;
@@ -463,10 +468,7 @@ mod tests {
     use theta_postflop::cards::{combo_index, parse_card};
 
     fn hand(s: &str) -> usize {
-        combo_index(
-            parse_card(&s[..2]).unwrap(),
-            parse_card(&s[2..]).unwrap(),
-        )
+        combo_index(parse_card(&s[..2]).unwrap(), parse_card(&s[2..]).unwrap())
     }
 
     #[test]

@@ -9,7 +9,10 @@
 const MAGIC: &[u8] = b"\x93NUMPY\x01\x00";
 
 pub fn write(path: &str, values: &[u32], columns: usize) -> Result<(), String> {
-    let mut header = format!("{{'descr': '<u4', 'fortran_order': False, 'shape': ({}, {columns}), }}", values.len() / columns);
+    let mut header = format!(
+        "{{'descr': '<u4', 'fortran_order': False, 'shape': ({}, {columns}), }}",
+        values.len() / columns
+    );
     while (MAGIC.len() + 2 + header.len() + 1) % 64 != 0 {
         header.push(' ');
     }
@@ -22,7 +25,10 @@ pub fn write(path: &str, values: &[u32], columns: usize) -> Result<(), String> {
         bytes.extend_from_slice(&v.to_le_bytes());
     }
     std::fs::write(path, bytes).map_err(|e| format!("{path}: {e}"))?;
-    println!("wrote {path}: {} x {columns} counts", values.len() / columns);
+    println!(
+        "wrote {path}: {} x {columns} counts",
+        values.len() / columns
+    );
     Ok(())
 }
 
@@ -32,9 +38,12 @@ pub fn read(path: &str) -> Result<Vec<u32>, String> {
         return Err(format!("{path} is not a version 1.0 .npy file"));
     }
     let header_len = u16::from_le_bytes([bytes[8], bytes[9]]) as usize;
-    let header = String::from_utf8_lossy(bytes.get(10..10 + header_len).ok_or("truncated header")?).to_string();
+    let header = String::from_utf8_lossy(bytes.get(10..10 + header_len).ok_or("truncated header")?)
+        .to_string();
     if !header.contains("'<u4'") || !header.contains("'fortran_order': False") {
-        return Err(format!("{path}: expected little-endian u32 in row order, found {header}"));
+        return Err(format!(
+            "{path}: expected little-endian u32 in row order, found {header}"
+        ));
     }
     // The shape says how many values follow: a file cut short (an interrupted write) or with bytes after them used to
     // be read as whatever whole values were there.
@@ -42,15 +51,29 @@ pub fn read(path: &str) -> Result<Vec<u32>, String> {
         .split_once("'shape':")
         .and_then(|(_, rest)| rest.trim_start().strip_prefix('('))
         .and_then(|rest| rest.split_once(')'))
-        .map(|(dims, _)| dims.split(',').map(str::trim).filter(|d| !d.is_empty()).map(str::parse::<usize>).collect::<Result<Vec<_>, _>>())
+        .map(|(dims, _)| {
+            dims.split(',')
+                .map(str::trim)
+                .filter(|d| !d.is_empty())
+                .map(str::parse::<usize>)
+                .collect::<Result<Vec<_>, _>>()
+        })
         .and_then(Result::ok)
         .ok_or_else(|| format!("{path}: no shape in the header {header}"))?;
-    let count = shape.iter().try_fold(1usize, |n, &d| n.checked_mul(d)).ok_or_else(|| format!("{path}: shape too large"))?;
+    let count = shape
+        .iter()
+        .try_fold(1usize, |n, &d| n.checked_mul(d))
+        .ok_or_else(|| format!("{path}: shape too large"))?;
     let data = &bytes[10 + header_len..];
     if count.checked_mul(4) != Some(data.len()) {
         return Err(format!("{path}: the header announces {count} values ({shape:?}), the file holds {} bytes of them", data.len()));
     }
-    Ok(data.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect())
+    Ok(data
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_le_bytes(*b))
+        .collect())
 }
 
 #[cfg(test)]
@@ -78,7 +101,9 @@ mod tests {
         let bytes = std::fs::read(path).unwrap();
         for cut in [&bytes[..bytes.len() - 12], &bytes[..bytes.len() - 1]] {
             std::fs::write(path, cut).unwrap();
-            assert!(super::read(path).unwrap_err().contains("announces 30 values"));
+            assert!(super::read(path)
+                .unwrap_err()
+                .contains("announces 30 values"));
         }
         let mut longer = bytes.clone();
         longer.extend([0; 4]);

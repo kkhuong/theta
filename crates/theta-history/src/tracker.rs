@@ -19,9 +19,9 @@
 
 use super::sites::State;
 use super::{parser, Hand, Import, Site, Tournament};
-use theta_runtime::compat;
 use theta_preflop::hands::{class_name, NUM_CLASSES};
 use theta_preflop::range::Range;
+use theta_runtime::compat;
 
 /// The filter of HRC's tracker import (`HandQueryFilter`). `None` means
 /// "not used". Hold'em Manager 2 only honours `since`, `until`,
@@ -76,7 +76,13 @@ impl Filter {
 
     /// No restriction at all.
     pub fn none() -> Filter {
-        Filter { since: None, limit: None, min_buyin: None, max_buyin: None, ..Filter::hrc_default(0) }
+        Filter {
+            since: None,
+            limit: None,
+            min_buyin: None,
+            max_buyin: None,
+            ..Filter::hrc_default(0)
+        }
     }
 }
 
@@ -101,7 +107,11 @@ pub fn java_double(x: f64) -> String {
         return "NaN".into();
     }
     if x.is_infinite() {
-        return if x > 0.0 { "Infinity".into() } else { "-Infinity".into() };
+        return if x > 0.0 {
+            "Infinity".into()
+        } else {
+            "-Infinity".into()
+        };
     }
     let magnitude = x.abs();
     if magnitude == 0.0 || (1e-3..1e7).contains(&magnitude) {
@@ -109,7 +119,11 @@ pub fn java_double(x: f64) -> String {
     }
     let text = format!("{x:e}");
     let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
-    let mantissa = if mantissa.contains('.') { mantissa.to_string() } else { format!("{mantissa}.0") };
+    let mantissa = if mantissa.contains('.') {
+        mantissa.to_string()
+    } else {
+        format!("{mantissa}.0")
+    };
     format!("{mantissa}E{exponent}")
 }
 
@@ -124,9 +138,12 @@ fn last_day(filter: &Filter, now: i64) -> String {
 /// result: `handhistory` and `pokersite_id` ([`Hem2Row`]).
 pub fn hem2_query(filter: &Filter, now: i64) -> String {
     let offset = filter.time_offset.unwrap_or(0);
-    let since = filter
-        .since
-        .map_or_else(String::new, |s| format!("date(handtimestamp + interval ' {offset} hours')>='{}' and ", sql_date(s)));
+    let since = filter.since.map_or_else(String::new, |s| {
+        format!(
+            "date(handtimestamp + interval ' {offset} hours')>='{}' and ",
+            sql_date(s)
+        )
+    });
     format!(
         "select gamenumber, handtimestamp + interval ' {offset} hours' as handtimestamp, tourneynumber, handhistory, \
          pokersite_id from handhistories where pokersite_id in (0,1,2,4,9,12,17,19,20,22,24) and tourneynumber != '' and \
@@ -178,10 +195,16 @@ pub fn pt4_query(filter: &Filter, now: i64) -> String {
         q.push_str(&format!("amt_bb<={} and ", java_double(x)));
     }
     if let Some(x) = filter.min_buyin {
-        q.push_str(&format!("(ts.amt_buyin+ts.amt_fee)>={} and ", java_double(x)));
+        q.push_str(&format!(
+            "(ts.amt_buyin+ts.amt_fee)>={} and ",
+            java_double(x)
+        ));
     }
     if let Some(x) = filter.max_buyin {
-        q.push_str(&format!("(ts.amt_buyin+ts.amt_fee)<={} and ", java_double(x)));
+        q.push_str(&format!(
+            "(ts.amt_buyin+ts.amt_fee)<={} and ",
+            java_double(x)
+        ));
     }
     match filter.hero {
         Some(id) if id >= 0 => q.push_str(&format!("thps.id_player={id} and ")),
@@ -212,7 +235,8 @@ pub fn pt4_query(filter: &Filter, now: i64) -> String {
 /// HRC's test that a database is Hold'em Manager 2's (`C_pQ_.m2179_a`); a failure means it is not.
 pub const HEM2_PROBE: &str = "select * from hand_markings limit 1";
 /// The same for PokerTracker 4 (`C_pR_.m2183_a`).
-pub const PT4_PROBE: &str = "Select amt_before, position from tourney_hand_player_statistics limit 1";
+pub const PT4_PROBE: &str =
+    "Select amt_before, position from tourney_hand_player_statistics limit 1";
 /// PokerTracker 4: players whose name starts with a text (`C_pR_.m2181_a`). Parameters: the
 /// number of characters to compare (the length of the text, or 100 for the whole name) and
 /// the text in lower case. Columns: `id_player`, `id_site`, `player_name`.
@@ -334,7 +358,9 @@ pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Result<Converted, Str
         if time_offset != 0 {
             hand.date = match hand.date {
                 Some(date) => Some(date + shift),
-                None if compat::hrc() => return Err("a hand without a date (HRC's import fails here)".into()),
+                None if compat::hrc() => {
+                    return Err("a hand without a date (HRC's import fails here)".into())
+                }
                 None => None,
             };
             if let Some(t) = &mut hand.tournament {
@@ -345,12 +371,20 @@ pub fn convert_hem2(rows: &[Hem2Row], time_offset: i32) -> Result<Converted, Str
         match &hand.tournament {
             Some(t) if t.first_hand.is_some() && t.last_hand.is_some() => {}
             _ if !compat::hrc() => {}
-            _ => return Err("a hand without a tournament or tournament dates (HRC's import fails here)".into()),
+            _ => {
+                return Err(
+                    "a hand without a tournament or tournament dates (HRC's import fails here)"
+                        .into(),
+                )
+            }
         }
         out.hands.push(hand);
     }
     out.merge_tournaments();
-    Ok(Converted { hands: out.hands, log })
+    Ok(Converted {
+        hands: out.hands,
+        log,
+    })
 }
 
 /// PokerTracker 4 rows to hands (the loop of `C_pR_.m2182_a`). The first
@@ -372,16 +406,23 @@ pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Result<Converted, Strin
     let mut log = String::new();
     let mut tournaments: Vec<(i32, Tournament)> = Vec::new();
     for row in rows {
-        let found = pt4_sites(row.id_site).iter().find_map(|&site| parser(site).parse(&row.history, &mut state).ok());
+        let found = pt4_sites(row.id_site)
+            .iter()
+            .find_map(|&site| parser(site).parse(&row.history, &mut state).ok());
         let Some(mut hand) = found else {
-            log.push_str(&format!("Failed to parse hand (PT4 site id: {}):\n", row.id_site));
+            log.push_str(&format!(
+                "Failed to parse hand (PT4 site id: {}):\n",
+                row.id_site
+            ));
             log.push_str(java_trim(&row.history));
             log.push_str("\n\n");
             continue;
         };
         hand.date = match hand.date {
             Some(date) => Some(date + shift),
-            None if compat::hrc() => return Err("a hand without a date (HRC's import fails here)".into()),
+            None if compat::hrc() => {
+                return Err("a hand without a date (HRC's import fails here)".into())
+            }
             None => None,
         };
         if !tournaments.iter().any(|(id, _)| *id == row.id_tourney) {
@@ -397,7 +438,10 @@ pub fn convert_pt4(rows: &[Pt4Row], time_offset: i32) -> Result<Converted, Strin
                 },
             ));
         }
-        hand.tournament = tournaments.iter().find(|(id, _)| *id == row.id_tourney).map(|(_, t)| t.clone());
+        hand.tournament = tournaments
+            .iter()
+            .find(|(id, _)| *id == row.id_tourney)
+            .map(|(_, t)| t.clone());
         hands.push(hand);
     }
     Ok(Converted { hands, log })

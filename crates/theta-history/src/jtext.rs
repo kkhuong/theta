@@ -124,7 +124,10 @@ pub fn strip(s: &str) -> &str {
 /// separator followed by exactly one or two digits is a decimal point.
 pub fn amount(text: Option<&str>) -> Thrown<f64> {
     let text = text.ok_or("amount missing")?;
-    let kept: Vec<char> = text.chars().filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.').collect();
+    let kept: Vec<char> = text
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
+        .collect();
     let mut divisor = 1.0;
     if kept.len() > 2 {
         if let Some(pos) = kept.iter().rposition(|c| *c == ',' || *c == '.') {
@@ -142,7 +145,9 @@ pub fn amount(text: Option<&str>) -> Thrown<f64> {
         return Ok(0.0);
     }
     // Long.parseLong
-    let value: i64 = digits.parse().map_err(|_| format!("number too large: {digits}"))?;
+    let value: i64 = digits
+        .parse()
+        .map_err(|_| format!("number too large: {digits}"))?;
     Ok(value as f64 / divisor)
 }
 
@@ -155,7 +160,10 @@ pub fn buy_in(text: Option<&str>) -> Thrown<[f64; 2]> {
     Ok(match parts.len() {
         1 => [amount(Some(parts[0]))?, 0.0],
         2 => [amount(Some(parts[0]))?, amount(Some(parts[1]))?],
-        3 => [amount(Some(parts[0]))? + amount(Some(parts[1]))?, amount(Some(parts[2]))?],
+        3 => [
+            amount(Some(parts[0]))? + amount(Some(parts[1]))?,
+            amount(Some(parts[2]))?,
+        ],
         _ => [0.0, 0.0],
     })
 }
@@ -170,7 +178,11 @@ pub fn blinds(parts: &[&str]) -> Thrown<Option<[f64; 3]>> {
     for (i, p) in parts.iter().enumerate() {
         v[i] = amount(Some(p))?;
     }
-    Ok(Some(if parts.len() == 2 { [v[1], v[0], 0.0] } else { [v[1], v[0], v[2]] }))
+    Ok(Some(if parts.len() == 2 {
+        [v[1], v[0], 0.0]
+    } else {
+        [v[1], v[0], v[2]]
+    }))
 }
 
 /// `new DecimalFormat("#,##0", ENGLISH).parse(text).doubleValue()` (the same
@@ -201,7 +213,9 @@ pub fn decimal(text: Option<&str>) -> Thrown<f64> {
     if !seen_digit {
         return Err(format!("Unparseable number: \"{text}\""));
     }
-    let value: f64 = number.parse().map_err(|_| format!("Unparseable number: \"{text}\""))?;
+    let value: f64 = number
+        .parse()
+        .map_err(|_| format!("Unparseable number: \"{text}\""))?;
     Ok(if negative { -value } else { value })
 }
 
@@ -230,7 +244,12 @@ pub fn parse_double(text: Option<&str>) -> Thrown<f64> {
             return Err(bad());
         }
     }
-    let end = t.len() - if rest.len() < t.strip_prefix(['+', '-']).unwrap_or(t).len() { 1 } else { 0 };
+    let end = t.len()
+        - if rest.len() < t.strip_prefix(['+', '-']).unwrap_or(t).len() {
+            1
+        } else {
+            0
+        };
     t[..end].parse().map_err(|_| bad())
 }
 
@@ -238,10 +257,17 @@ pub fn parse_double(text: Option<&str>) -> Thrown<f64> {
 pub fn parse_int(text: Option<&str>) -> Thrown<i32> {
     let text = text.ok_or("number missing")?;
     // Java accepts a leading '+' or '-' and nothing else but digits.
-    if text.is_empty() || !text.strip_prefix(['+', '-']).unwrap_or(text).chars().all(|c| c.is_ascii_digit()) {
+    if text.is_empty()
+        || !text
+            .strip_prefix(['+', '-'])
+            .unwrap_or(text)
+            .chars()
+            .all(|c| c.is_ascii_digit())
+    {
         return Err(format!("For input string: \"{text}\""));
     }
-    text.parse().map_err(|_| format!("For input string: \"{text}\""))
+    text.parse()
+        .map_err(|_| format!("For input string: \"{text}\""))
 }
 
 /// `C_mU_.m1895_a`: rank of a card as the first bit of its four (-64 if unknown).
@@ -275,7 +301,10 @@ fn bit(n: i32) -> u64 {
 
 fn card_pairs(text: &str) -> Thrown<Vec<(char, char)>> {
     // replaceAll("\\W", "")
-    let kept: Vec<char> = text.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+    let kept: Vec<char> = text
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
     // The loop counter is a Java byte: it wraps after 126 and substring throws.
     if kept.len() % 2 != 0 || kept.len() > 126 {
         return Err(format!("not a list of cards: \"{text}\""));
@@ -290,13 +319,17 @@ fn card_pairs(text: &str) -> Thrown<Vec<(char, char)>> {
 /// are not an error in HRC and set some other bit; the same bits here.
 pub fn cards(text: Option<&str>) -> Thrown<u64> {
     let text = text.ok_or("cards missing")?;
-    Ok(card_pairs(text)?.into_iter().fold(0, |set, (r, s)| set | bit(rank_bits(r) + suit_bits(s))))
+    Ok(card_pairs(text)?
+        .into_iter()
+        .fold(0, |set, (r, s)| set | bit(rank_bits(r) + suit_bits(s))))
 }
 
 /// `C_nr.m2058_a`: the same with the suit written first ("H7 DA").
 pub fn cards_suit_first(text: Option<&str>) -> Thrown<u64> {
     let text = text.ok_or("cards missing")?;
-    Ok(card_pairs(text)?.into_iter().fold(0, |set, (s, r)| set | bit(suit_bits(s) + rank_bits(r))))
+    Ok(card_pairs(text)?
+        .into_iter()
+        .fold(0, |set, (s, r)| set | bit(suit_bits(s) + rank_bits(r))))
 }
 
 /// `C_mU_.m1896_a`: the cards of a set, highest first.

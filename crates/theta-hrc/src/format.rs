@@ -16,7 +16,9 @@
 
 use serde_json::Value;
 use std::io::{Read, Seek, Write};
-use theta_save::{decode_action, encode_action, node_data_len, Body, DecisionData, EndData, Save, SavedNode};
+use theta_save::{
+    decode_action, encode_action, node_data_len, Body, DecisionData, EndData, Save, SavedNode,
+};
 
 const DECISION: u8 = 1;
 const END: u8 = 2;
@@ -66,7 +68,10 @@ impl<'a> Cursor<'a> {
 
     fn floats(&mut self, n: usize) -> Result<Vec<f32>, String> {
         let bytes = self.take(n.checked_mul(4).ok_or("size overflow")?)?;
-        Ok(bytes.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect())
+        Ok(bytes
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+            .collect())
     }
 }
 
@@ -81,38 +86,64 @@ fn tree_record(c: &mut Cursor) -> Result<(usize, SavedNode), String> {
     let kind = c.u8()?;
     let actions = usize::from(c.u8()?);
     let children = usize::from(c.u16()?);
-    let who = if kind == DECISION { Some((c.u8()?, c.u8()?)) } else { None };
-    let actions = (0..actions).map(|_| decode_action(c.u64()?)).collect::<Result<Vec<_>, _>>()?;
+    let who = if kind == DECISION {
+        Some((c.u8()?, c.u8()?))
+    } else {
+        None
+    };
+    let actions = (0..actions)
+        .map(|_| decode_action(c.u64()?))
+        .collect::<Result<Vec<_>, _>>()?;
     let body = match (kind, who) {
         (DECISION, Some((street, player))) => Body::Decision {
             street,
             player,
-            children: (0..children).map(|_| c.i32().map(id_of)).collect::<Result<_, _>>()?,
+            children: (0..children)
+                .map(|_| c.i32().map(id_of))
+                .collect::<Result<_, _>>()?,
             data: None,
         },
         (END, _) => Body::End { data: None },
         _ => return err(format!("node {id} has the unknown type {kind}")),
     };
-    Ok((id, SavedNode { parent, actions, body }))
+    Ok((
+        id,
+        SavedNode {
+            parent,
+            actions,
+            body,
+        },
+    ))
 }
 
 /// One node's records, as a viewer reads them through `idx.dat`: `tree` is
 /// its record of `gametree.dat` and `data` that of `nodedata.dat`, empty if
 /// the file has none for this node.
 pub(crate) fn node_from_records(tree: &[u8], data: &[u8]) -> Result<(usize, SavedNode), String> {
-    let (id, mut node) = tree_record(&mut Cursor { bytes: tree, what: "a node's record" })?;
+    let (id, mut node) = tree_record(&mut Cursor {
+        bytes: tree,
+        what: "a node's record",
+    })?;
     if !data.is_empty() {
-        let mut c = Cursor { bytes: data, what: "a node's data" };
+        let mut c = Cursor {
+            bytes: data,
+            what: "a node's data",
+        };
         let found = data_record(&mut c, |_| Some(&mut node))?;
         if found != id {
-            return err(format!("the index points node {id} to the data of node {found}"));
+            return err(format!(
+                "the index points node {id} to the data of node {found}"
+            ));
         }
     }
     Ok((id, node))
 }
 
 /// One record of `nodedata.dat` (`pY`), stored into the node `find` returns for its id.
-fn data_record<'n>(c: &mut Cursor, find: impl FnOnce(usize) -> Option<&'n mut SavedNode>) -> Result<usize, String> {
+fn data_record<'n>(
+    c: &mut Cursor,
+    find: impl FnOnce(usize) -> Option<&'n mut SavedNode>,
+) -> Result<usize, String> {
     let id = c.count()?;
     let length = c.count()?;
     c.i32()?;
@@ -120,29 +151,46 @@ fn data_record<'n>(c: &mut Cursor, find: impl FnOnce(usize) -> Option<&'n mut Sa
     let size = c.count()?;
     let locked = c.count()?;
     c.take(8)?;
-    let mut payload = Cursor { bytes: c.take(length)?, what: "a node's data" };
+    let mut payload = Cursor {
+        bytes: c.take(length)?,
+        what: "a node's data",
+    };
     let Some(node) = find(id) else {
-        return err(format!("nodedata.dat has a record for node {id}, which the tree lacks"));
+        return err(format!(
+            "nodedata.dat has a record for node {id}, which the tree lacks"
+        ));
     };
     match &mut node.body {
         Body::Decision { data, .. } => {
-            let locked =
-                (0..locked).map(|_| Ok((payload.count()?, payload.floats(size)?))).collect::<Result<Vec<_>, String>>()?;
+            let locked = (0..locked)
+                .map(|_| Ok((payload.count()?, payload.floats(size)?)))
+                .collect::<Result<Vec<_>, String>>()?;
             let values = payload.floats(payload.bytes.len() / 4)?;
-            *data = Some(DecisionData { kind, buckets: size, locked, values });
+            *data = Some(DecisionData {
+                kind,
+                buckets: size,
+                locked,
+                values,
+            });
         }
         Body::End { data } => {
             if kind != END_DATA {
                 return err(format!("end node {id} has data of type {kind}"));
             }
-            *data = Some(EndData { rows: size, values: payload.floats(length / 4)? });
+            *data = Some(EndData {
+                rows: size,
+                values: payload.floats(length / 4)?,
+            });
         }
     }
     Ok(id)
 }
 
 fn parse_tree(bytes: &[u8]) -> Result<Vec<SavedNode>, String> {
-    let mut c = Cursor { bytes, what: "gametree.dat" };
+    let mut c = Cursor {
+        bytes,
+        what: "gametree.dat",
+    };
     let count = c.count()?;
     let mut nodes: Vec<Option<SavedNode>> = Vec::new();
     nodes.resize_with(count, || None);
@@ -160,11 +208,17 @@ fn parse_tree(bytes: &[u8]) -> Result<Vec<SavedNode>, String> {
     if !c.bytes.is_empty() {
         return err("gametree.dat has data after its last node");
     }
-    nodes.into_iter().map(|n| n.ok_or_else(|| "gametree.dat does not have every node".to_string())).collect()
+    nodes
+        .into_iter()
+        .map(|n| n.ok_or_else(|| "gametree.dat does not have every node".to_string()))
+        .collect()
 }
 
 fn parse_data(bytes: &[u8], nodes: &mut [SavedNode]) -> Result<(), String> {
-    let mut c = Cursor { bytes, what: "nodedata.dat" };
+    let mut c = Cursor {
+        bytes,
+        what: "nodedata.dat",
+    };
     c.count()?;
     // A viewer save has records for some nodes only, so read what is there.
     let mut records = 0u32;
@@ -187,7 +241,10 @@ pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
         // In pieces, so that the reading of a large file can be stopped (`theta_preflop::interrupt`).
         loop {
             theta_preflop::interrupt::check()?;
-            let read = (&mut file).take(4 << 20).read_to_end(&mut bytes).map_err(|e| format!("{name}: {e}"))?;
+            let read = (&mut file)
+                .take(4 << 20)
+                .read_to_end(&mut bytes)
+                .map_err(|e| format!("{name}: {e}"))?;
             if read == 0 {
                 break;
             }
@@ -204,7 +261,11 @@ pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
     let state = json("state.json", entry("state.json")?)?;
     let mut nodes = parse_tree(&entry("gametree.dat")?)?;
     parse_data(&entry("nodedata.dat")?, &mut nodes)?;
-    Ok(Save { settings, state, nodes })
+    Ok(Save {
+        settings,
+        state,
+        nodes,
+    })
 }
 
 /// The three binary entries: tree, data and index.
@@ -218,7 +279,8 @@ fn encode(save: &Save) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>), String> {
         let (tree_start, data_start) = (tree.len(), data.len());
         tree.extend((i as i32).to_le_bytes());
         tree.extend(id(node.parent).to_le_bytes());
-        let actions = u8::try_from(node.actions.len()).map_err(|_| "more than 255 actions between two nodes")?;
+        let actions = u8::try_from(node.actions.len())
+            .map_err(|_| "more than 255 actions between two nodes")?;
         let mut header = |kind: u32, size: usize, locked: usize, length: usize| {
             data.extend((i as i32).to_le_bytes());
             data.extend((length as i32).to_le_bytes());
@@ -229,15 +291,31 @@ fn encode(save: &Save) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>), String> {
             data.extend([0u8; 8]);
         };
         match &node.body {
-            Body::Decision { street, player, children, data: record } => {
-                let kids = u16::try_from(children.len()).map_err(|_| "too many actions at a node")?;
+            Body::Decision {
+                street,
+                player,
+                children,
+                data: record,
+            } => {
+                let kids =
+                    u16::try_from(children.len()).map_err(|_| "too many actions at a node")?;
                 tree.extend([DECISION, actions]);
                 tree.extend(kids.to_le_bytes());
                 tree.extend([*street, *player]);
-                tree.extend(node.actions.iter().flat_map(|a| encode_action(a).to_le_bytes()));
+                tree.extend(
+                    node.actions
+                        .iter()
+                        .flat_map(|a| encode_action(a).to_le_bytes()),
+                );
                 tree.extend(children.iter().flat_map(|&c| id(c).to_le_bytes()));
                 if let Some(record) = record {
-                    let length = 4 * (record.values.len() + record.locked.iter().map(|(_, f)| 1 + f.len()).sum::<usize>());
+                    let length = 4
+                        * (record.values.len()
+                            + record
+                                .locked
+                                .iter()
+                                .map(|(_, f)| 1 + f.len())
+                                .sum::<usize>());
                     header(record.kind, record.buckets, record.locked.len(), length);
                     for (action, frequencies) in &record.locked {
                         data.extend((*action as i32).to_le_bytes());
@@ -248,7 +326,11 @@ fn encode(save: &Save) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>), String> {
             }
             Body::End { data: record } => {
                 tree.extend([END, actions, 0, 0]);
-                tree.extend(node.actions.iter().flat_map(|a| encode_action(a).to_le_bytes()));
+                tree.extend(
+                    node.actions
+                        .iter()
+                        .flat_map(|a| encode_action(a).to_le_bytes()),
+                );
                 if let Some(record) = record {
                     header(END_DATA, record.rows, 0, 4 * record.values.len());
                     data.extend(record.values.iter().flat_map(|f| f.to_le_bytes()));
@@ -261,7 +343,11 @@ fn encode(save: &Save) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>), String> {
         index.extend((if written > 0 { data_start as i64 } else { 0 }).to_le_bytes());
         index.extend((written as i32).to_le_bytes());
     }
-    if save.nodes.iter().any(|n| node_data_len(n) + HEADER > 1 << 28) {
+    if save
+        .nodes
+        .iter()
+        .any(|n| node_data_len(n) + HEADER > 1 << 28)
+    {
         return err("a node's data is larger than HRC accepts");
     }
     Ok((tree, data, index))
@@ -286,7 +372,8 @@ pub(crate) fn write<W: Write + Seek>(save: &Save, writer: W) -> Result<(), Strin
         ("idx.dat", index),
     ] {
         let failed = |e: std::io::Error| format!("{name}: {e}");
-        zip.start_file(name, options).map_err(|e| format!("{name}: {e}"))?;
+        zip.start_file(name, options)
+            .map_err(|e| format!("{name}: {e}"))?;
         if name == "state.json" {
             // Gson's spelling of a value that is not a number.
             let text = String::from_utf8(bytes).unwrap().replace("\"NaN\"", "NaN");
@@ -350,8 +437,20 @@ mod tests {
 
     #[test]
     fn files_round_trip() {
-        let fold = Action { street: 0, player: 0, kind: ActionKind::Fold, amount: 0, all_in: false };
-        let shove = Action { street: 0, player: 0, kind: ActionKind::Raise, amount: 100_000, all_in: true };
+        let fold = Action {
+            street: 0,
+            player: 0,
+            kind: ActionKind::Fold,
+            amount: 0,
+            all_in: false,
+        };
+        let shove = Action {
+            street: 0,
+            player: 0,
+            kind: ActionKind::Raise,
+            amount: 100_000,
+            all_in: true,
+        };
         let save = Save {
             settings: serde_json::json!({"handdata": {"stacks": [100000, 100000]}}),
             state: serde_json::json!({"eqpre": [1.0, 2.0], "eqpost": [null, null]}),
@@ -374,18 +473,33 @@ mod tests {
                 SavedNode {
                     parent: Some(0),
                     actions: vec![fold],
-                    body: Body::End { data: Some(EndData { rows: 1, values: vec![0.5, 1.5] }) },
+                    body: Body::End {
+                        data: Some(EndData {
+                            rows: 1,
+                            values: vec![0.5, 1.5],
+                        }),
+                    },
                 },
-                SavedNode { parent: Some(0), actions: vec![shove], body: Body::End { data: None } },
+                SavedNode {
+                    parent: Some(0),
+                    actions: vec![shove],
+                    body: Body::End { data: None },
+                },
             ],
         };
         let mut bytes = std::io::Cursor::new(Vec::new());
         write(&save, &mut bytes).unwrap();
-        assert_eq!(read(std::io::Cursor::new(bytes.into_inner())).unwrap(), save);
+        assert_eq!(
+            read(std::io::Cursor::new(bytes.into_inner())).unwrap(),
+            save
+        );
     }
 
     #[test]
     fn bare_nan() {
-        assert_eq!(bare_nan_to_null(r#"{"a": [NaN, 1.0], "b": "NaN\"NaN"}"#), r#"{"a": [null, 1.0], "b": "NaN\"NaN"}"#);
+        assert_eq!(
+            bare_nan_to_null(r#"{"a": [NaN, 1.0], "b": "NaN\"NaN"}"#),
+            r#"{"a": [null, 1.0], "b": "NaN\"NaN"}"#
+        );
     }
 }

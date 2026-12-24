@@ -87,7 +87,11 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { precision: Precision::F32, level: 3, chunk_bytes: 1 << 20 }
+        Options {
+            precision: Precision::F32,
+            level: 3,
+            chunk_bytes: 1 << 20,
+        }
     }
 }
 
@@ -99,7 +103,10 @@ pub fn is_theta(head: &[u8]) -> bool {
 /// Whether the file at `path` is a `.theta` file (by its first bytes).
 pub fn is_theta_file(path: impl AsRef<std::path::Path>) -> bool {
     let mut head = [0u8; 8];
-    std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head)).is_ok() && is_theta(&head)
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .is_ok()
+        && is_theta(&head)
 }
 
 /// Whether a save to `path` is written in theta's format: a `.theta` path, or one without an
@@ -149,12 +156,19 @@ fn put_f32s(out: &mut Vec<u8>, values: &[f32]) {
 fn strategy_rows(record: &DecisionData, actions: usize) -> (Option<Vec<f64>>, Vec<Vec<f64>>) {
     let values: Vec<f64> = record.values.iter().map(|&v| f64::from(v)).collect();
     let rows = (0..record.buckets)
-        .map(|b| theta_preflop::mc::average_of(record.kind, actions, &values, b).unwrap_or_else(|| vec![1.0 / actions as f64; actions]))
+        .map(|b| {
+            theta_preflop::mc::average_of(record.kind, actions, &values, b)
+                .unwrap_or_else(|| vec![1.0 / actions as f64; actions])
+        })
         .collect();
     // Node-level sums: kinds 25, 27, 31 and 63 keep them right after the update count.
     let node = match record.kind {
         25 | 27 | 31 | 63 => {
-            let prefix = if record.kind == 63 { 2 * actions + 3 } else { 0 };
+            let prefix = if record.kind == 63 {
+                2 * actions + 3
+            } else {
+                0
+            };
             values.get(prefix + 1..prefix + 1 + actions).map(|s| {
                 let s: Vec<f64> = s.iter().map(|v| v.max(0.0)).collect();
                 let sum: f64 = s.iter().sum();
@@ -174,7 +188,11 @@ fn strategy_rows(record: &DecisionData, actions: usize) -> (Option<Vec<f64>>, Ve
 fn quantize(row: &[f64], out: &mut Vec<u16>) {
     let mut left = 65535i64;
     for (i, &p) in row.iter().enumerate() {
-        let q = if i + 1 == row.len() { left } else { ((p * 65535.0).round() as i64).clamp(0, left) };
+        let q = if i + 1 == row.len() {
+            left
+        } else {
+            ((p * 65535.0).round() as i64).clamp(0, left)
+        };
         left -= q;
         out.push(q as u16);
     }
@@ -182,7 +200,11 @@ fn quantize(row: &[f64], out: &mut Vec<u16>) {
 
 /// HRC values that give these strategies: kind 23 (per bucket: regrets, weight, sums) or, with
 /// a node-level row, 31 (update count, node sums, then per bucket regrets, weight, sums).
-fn values_of_strategies(node: Option<&[f32]>, rows: &[Vec<f32>], actions: usize) -> (u32, Vec<f32>) {
+fn values_of_strategies(
+    node: Option<&[f32]>,
+    rows: &[Vec<f32>],
+    actions: usize,
+) -> (u32, Vec<f32>) {
     let mut values = vec![1.0f32];
     let kind = match node {
         Some(n) => {
@@ -201,7 +223,11 @@ fn values_of_strategies(node: Option<&[f32]>, rows: &[Vec<f32>], actions: usize)
 
 fn node_record(node: &SavedNode, precision: Precision, out: &mut Vec<u8>) {
     match &node.body {
-        Body::Decision { data: Some(d), children, .. } => {
+        Body::Decision {
+            data: Some(d),
+            children,
+            ..
+        } => {
             let locked = |out: &mut Vec<u8>| {
                 for (action, frequencies) in &d.locked {
                     put(out, *action as u32);
@@ -209,7 +235,8 @@ fn node_record(node: &SavedNode, precision: Precision, out: &mut Vec<u8>) {
                 }
             };
             let actions = children.len();
-            let known = theta_preflop::mc::buckets_of(d.kind, actions, d.values.len()) == Some(d.buckets);
+            let known =
+                theta_preflop::mc::buckets_of(d.kind, actions, d.values.len()) == Some(d.buckets);
             // A node with frequency targets (kind 63, a node-level nodelock) keeps its exact record: its targets, value
             // bounds and former kind are not strategies, and a 16-bit record would load it back as an unlocked node.
             if precision == Precision::Strategy16 && known && actions > 0 && d.kind != TARGET_KIND {
@@ -258,15 +285,24 @@ struct Words<'a> {
 
 impl Words<'_> {
     fn u32(&mut self) -> Result<u32, String> {
-        let (head, tail) = self.bytes.split_at_checked(4).ok_or("a node record ends early")?;
+        let (head, tail) = self
+            .bytes
+            .split_at_checked(4)
+            .ok_or("a node record ends early")?;
         self.bytes = tail;
         Ok(u32::from_le_bytes(head.try_into().unwrap()))
     }
 
     fn f32s(&mut self, n: usize) -> Result<Vec<f32>, String> {
-        let (head, tail) = self.bytes.split_at_checked(n.checked_mul(4).ok_or("size overflow")?).ok_or("a node record ends early")?;
+        let (head, tail) = self
+            .bytes
+            .split_at_checked(n.checked_mul(4).ok_or("size overflow")?)
+            .ok_or("a node record ends early")?;
         self.bytes = tail;
-        Ok(head.chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect())
+        Ok(head
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+            .collect())
     }
 }
 
@@ -282,7 +318,9 @@ fn read_record(node: &mut SavedNode, record: &[u8]) -> Result<(), String> {
             if kind == STRATEGY16 {
                 let actions = n;
                 let _hrc_kind = w.u32()?;
-                let locked = (0..nlocked).map(|_| Ok((w.u32()? as usize, w.f32s(buckets)?))).collect::<Result<Vec<_>, String>>()?;
+                let locked = (0..nlocked)
+                    .map(|_| Ok((w.u32()? as usize, w.f32s(buckets)?)))
+                    .collect::<Result<Vec<_>, String>>()?;
                 let has_node = w.u32()? == 1;
                 let total = (buckets + usize::from(has_node)) * actions;
                 let mut q = Vec::with_capacity(total + 1);
@@ -291,20 +329,38 @@ fn read_record(node: &mut SavedNode, record: &[u8]) -> Result<(), String> {
                     q.push(word as u16);
                     q.push((word >> 16) as u16);
                 }
-                let mut rows: Vec<Vec<f32>> = q[..total].chunks_exact(actions.max(1)).map(|r| r.iter().map(|&v| f32::from(v) / 65535.0).collect()).collect();
+                let mut rows: Vec<Vec<f32>> = q[..total]
+                    .chunks_exact(actions.max(1))
+                    .map(|r| r.iter().map(|&v| f32::from(v) / 65535.0).collect())
+                    .collect();
                 let node_row = if has_node { Some(rows.remove(0)) } else { None };
                 let (kind, values) = values_of_strategies(node_row.as_deref(), &rows, actions);
-                *data = Some(DecisionData { kind, buckets, locked, values });
+                *data = Some(DecisionData {
+                    kind,
+                    buckets,
+                    locked,
+                    values,
+                });
             } else {
-                let locked = (0..nlocked).map(|_| Ok((w.u32()? as usize, w.f32s(buckets)?))).collect::<Result<Vec<_>, String>>()?;
+                let locked = (0..nlocked)
+                    .map(|_| Ok((w.u32()? as usize, w.f32s(buckets)?)))
+                    .collect::<Result<Vec<_>, String>>()?;
                 let values = w.f32s(n)?;
-                *data = Some(DecisionData { kind, buckets, locked, values });
+                *data = Some(DecisionData {
+                    kind,
+                    buckets,
+                    locked,
+                    values,
+                });
             }
         }
         Body::End { data } => {
             let rows = w.u32()? as usize;
             let n = w.u32()? as usize;
-            *data = Some(EndData { rows, values: w.f32s(n)? });
+            *data = Some(EndData {
+                rows,
+                values: w.f32s(n)?,
+            });
         }
     }
     Ok(())
@@ -314,18 +370,36 @@ fn tree_bytes(nodes: &[SavedNode], out: &mut Vec<u8>) -> Result<(), String> {
     let id = |v: Option<usize>| v.map_or(-1i32, |v| v as i32);
     for node in nodes {
         out.extend(id(node.parent).to_le_bytes());
-        let actions = u8::try_from(node.actions.len()).map_err(|_| "more than 255 actions between two nodes")?;
+        let actions = u8::try_from(node.actions.len())
+            .map_err(|_| "more than 255 actions between two nodes")?;
         match &node.body {
-            Body::Decision { street, player, children, .. } => {
+            Body::Decision {
+                street,
+                player,
+                children,
+                ..
+            } => {
                 out.extend([1, actions]);
-                out.extend(u16::try_from(children.len()).map_err(|_| "too many actions at a node")?.to_le_bytes());
+                out.extend(
+                    u16::try_from(children.len())
+                        .map_err(|_| "too many actions at a node")?
+                        .to_le_bytes(),
+                );
                 out.extend([*street, *player]);
-                out.extend(node.actions.iter().flat_map(|a| crate::encode_action(a).to_le_bytes()));
+                out.extend(
+                    node.actions
+                        .iter()
+                        .flat_map(|a| crate::encode_action(a).to_le_bytes()),
+                );
                 out.extend(children.iter().flat_map(|&c| id(c).to_le_bytes()));
             }
             Body::End { .. } => {
                 out.extend([2, actions, 0, 0, 0, 0]);
-                out.extend(node.actions.iter().flat_map(|a| crate::encode_action(a).to_le_bytes()));
+                out.extend(
+                    node.actions
+                        .iter()
+                        .flat_map(|a| crate::encode_action(a).to_le_bytes()),
+                );
             }
         }
     }
@@ -342,7 +416,13 @@ fn parse_tree(c: &mut &[u8], count: usize) -> Result<Vec<SavedNode>, String> {
     for _ in 0..count {
         let parent = i32::from_le_bytes(take(4)?.try_into().unwrap());
         let h = take(6)?;
-        let (kind, nactions, nchildren, street, player) = (h[0], h[1] as usize, u16::from_le_bytes([h[2], h[3]]) as usize, h[4], h[5]);
+        let (kind, nactions, nchildren, street, player) = (
+            h[0],
+            h[1] as usize,
+            u16::from_le_bytes([h[2], h[3]]) as usize,
+            h[4],
+            h[5],
+        );
         let actions = (0..nactions)
             .map(|_| crate::decode_action(u64::from_le_bytes(take(8)?.try_into().unwrap())))
             .collect::<Result<Vec<_>, _>>()?;
@@ -351,21 +431,31 @@ fn parse_tree(c: &mut &[u8], count: usize) -> Result<Vec<SavedNode>, String> {
                 street,
                 player,
                 children: (0..nchildren)
-                    .map(|_| Ok(usize::try_from(i32::from_le_bytes(take(4)?.try_into().unwrap())).ok()))
+                    .map(|_| {
+                        Ok(usize::try_from(i32::from_le_bytes(take(4)?.try_into().unwrap())).ok())
+                    })
                     .collect::<Result<_, String>>()?,
                 data: None,
             },
             2 => Body::End { data: None },
             k => return Err(format!("a node of unknown type {k}")),
         };
-        nodes.push(SavedNode { parent: usize::try_from(parent).ok(), actions, body });
+        nodes.push(SavedNode {
+            parent: usize::try_from(parent).ok(),
+            actions,
+            body,
+        });
     }
     Ok(nodes)
 }
 
 impl Save {
     /// Writes the hand as a `.theta` file. Chunks are compressed in parallel.
-    pub fn write_theta<W: Write + Seek>(&self, mut writer: W, options: Options) -> Result<(), String> {
+    pub fn write_theta<W: Write + Seek>(
+        &self,
+        mut writer: W,
+        options: Options,
+    ) -> Result<(), String> {
         use rayon::prelude::*;
         theta_preflop::interrupt::check()?;
         // Records, grouped into chunks of consecutive nodes.
@@ -393,7 +483,8 @@ impl Save {
                     node_record(node, options.precision, &mut raw);
                     places.push((at as u32, (raw.len() - at) as u32));
                 }
-                let stored = zstd::bulk::compress(&planes(&raw), options.level).map_err(|e| format!("zstd: {e}"))?;
+                let stored = zstd::bulk::compress(&planes(&raw), options.level)
+                    .map_err(|e| format!("zstd: {e}"))?;
                 Ok((stored, places, raw.len() as u32))
             })
             .collect();
@@ -423,7 +514,9 @@ impl Save {
             "settings": self.settings, "state": self.state,
         });
         let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
-        let mut directory = Vec::with_capacity(meta.len() + chunk_table.len() + index.len() + 64 * self.nodes.len());
+        let mut directory = Vec::with_capacity(
+            meta.len() + chunk_table.len() + index.len() + 64 * self.nodes.len(),
+        );
         directory.extend((meta.len() as u32).to_le_bytes());
         directory.extend(&meta);
         tree_bytes(&self.nodes, &mut directory)?;
@@ -468,11 +561,19 @@ impl Save {
             if chunk == NO_CHUNK {
                 continue;
             }
-            let raw = raws.get(chunk as usize).ok_or_else(|| format!("node {id} points to a missing chunk"))?;
-            let record = raw.get(at as usize..(at + len) as usize).ok_or_else(|| format!("node {id} points outside its chunk"))?;
+            let raw = raws
+                .get(chunk as usize)
+                .ok_or_else(|| format!("node {id} points to a missing chunk"))?;
+            let record = raw
+                .get(at as usize..(at + len) as usize)
+                .ok_or_else(|| format!("node {id} points outside its chunk"))?;
             read_record(node, record).map_err(|e| format!("node {id}: {e}"))?;
         }
-        Ok(Save { settings: index.settings, state: index.state, nodes })
+        Ok(Save {
+            settings: index.settings,
+            state: index.state,
+            nodes,
+        })
     }
 }
 
@@ -513,7 +614,9 @@ impl Index {
         }
         let version = u16::from_le_bytes([header[8], header[9]]);
         if version != VERSION {
-            return Err(format!(".theta version {version}; this program reads version {VERSION}"));
+            return Err(format!(
+                ".theta version {version}; this program reads version {VERSION}"
+            ));
         }
         match u16::from_le_bytes([header[10], header[11]]) {
             0 => {}
@@ -525,11 +628,18 @@ impl Index {
         let mut stored = vec![0u8; usize::try_from(len).map_err(|_| "directory too large")?];
         reader.seek(SeekFrom::Start(at)).map_err(failed)?;
         reader.read_exact(&mut stored).map_err(failed)?;
-        let size = zstd::zstd_safe::get_frame_content_size(&stored).ok().flatten().ok_or("the directory has no size")?;
-        let directory = zstd::bulk::decompress(&stored, size as usize).map_err(|e| format!("the directory: {e}"))?;
+        let size = zstd::zstd_safe::get_frame_content_size(&stored)
+            .ok()
+            .flatten()
+            .ok_or("the directory has no size")?;
+        let directory = zstd::bulk::decompress(&stored, size as usize)
+            .map_err(|e| format!("the directory: {e}"))?;
         let mut c = &directory[..];
-        let meta_len = u32::from_le_bytes(c.get(..4).ok_or("empty directory")?.try_into().unwrap()) as usize;
-        let mut meta: Value = serde_json::from_slice(c.get(4..4 + meta_len).ok_or("the directory ends early")?).map_err(|e| format!("meta: {e}"))?;
+        let meta_len =
+            u32::from_le_bytes(c.get(..4).ok_or("empty directory")?.try_into().unwrap()) as usize;
+        let mut meta: Value =
+            serde_json::from_slice(c.get(4..4 + meta_len).ok_or("the directory ends early")?)
+                .map_err(|e| format!("meta: {e}"))?;
         c = &c[4 + meta_len..];
         let count = meta["nodes"].as_u64().ok_or("meta has no node count")? as usize;
         let chunks = meta["chunks"].as_u64().ok_or("meta has no chunk count")? as usize;
@@ -541,14 +651,40 @@ impl Index {
         let chunk_table = (0..chunks)
             .map(|i| {
                 let e = &c[16 * i..16 * i + 16];
-                (u64::from_le_bytes(e[..8].try_into().unwrap()), word(e, 8), word(e, 12))
+                (
+                    u64::from_le_bytes(e[..8].try_into().unwrap()),
+                    word(e, 8),
+                    word(e, 12),
+                )
             })
             .collect();
         let rest = &c[16 * chunks..];
-        let places = (0..count).map(|i| (word(rest, 12 * i), word(rest, 12 * i + 4), word(rest, 12 * i + 8))).collect();
-        let settings = meta.get_mut("settings").map(Value::take).unwrap_or(Value::Null);
-        let state = meta.get_mut("state").map(Value::take).unwrap_or(Value::Null);
-        Ok(Index { settings, state, meta, tree, chunks: chunk_table, places, cache: None })
+        let places = (0..count)
+            .map(|i| {
+                (
+                    word(rest, 12 * i),
+                    word(rest, 12 * i + 4),
+                    word(rest, 12 * i + 8),
+                )
+            })
+            .collect();
+        let settings = meta
+            .get_mut("settings")
+            .map(Value::take)
+            .unwrap_or(Value::Null);
+        let state = meta
+            .get_mut("state")
+            .map(Value::take)
+            .unwrap_or(Value::Null);
+        Ok(Index {
+            settings,
+            state,
+            meta,
+            tree,
+            chunks: chunk_table,
+            places,
+            cache: None,
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -565,21 +701,39 @@ impl Index {
     }
 
     /// One node, with its numbers when `with_data`; reads (and keeps) its chunk.
-    pub fn node<R: Read + Seek>(&mut self, reader: &mut R, id: usize, with_data: bool) -> Result<SavedNode, String> {
-        let mut node = self.tree.get(id).cloned().ok_or_else(|| format!("the file has {} nodes, no node {id}", self.tree.len()))?;
+    pub fn node<R: Read + Seek>(
+        &mut self,
+        reader: &mut R,
+        id: usize,
+        with_data: bool,
+    ) -> Result<SavedNode, String> {
+        let mut node = self
+            .tree
+            .get(id)
+            .cloned()
+            .ok_or_else(|| format!("the file has {} nodes, no node {id}", self.tree.len()))?;
         let (chunk, at, len) = self.places[id];
         if !with_data || chunk == NO_CHUNK {
             return Ok(node);
         }
         if self.cache.as_ref().is_none_or(|(c, _)| *c != chunk) {
-            let &(offset, stored_len, raw_len) = self.chunks.get(chunk as usize).ok_or("a node points to a missing chunk")?;
+            let &(offset, stored_len, raw_len) = self
+                .chunks
+                .get(chunk as usize)
+                .ok_or("a node points to a missing chunk")?;
             let mut stored = vec![0u8; stored_len as usize];
-            reader.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
-            reader.read_exact(&mut stored).map_err(|e| format!("the file ends early: {e}"))?;
+            reader
+                .seek(SeekFrom::Start(offset))
+                .map_err(|e| e.to_string())?;
+            reader
+                .read_exact(&mut stored)
+                .map_err(|e| format!("the file ends early: {e}"))?;
             self.cache = Some((chunk, decode_chunk(&stored, raw_len)?));
         }
         let raw = &self.cache.as_ref().unwrap().1;
-        let record = raw.get(at as usize..(at + len) as usize).ok_or_else(|| format!("node {id} points outside its chunk"))?;
+        let record = raw
+            .get(at as usize..(at + len) as usize)
+            .ok_or_else(|| format!("node {id} points outside its chunk"))?;
         read_record(&mut node, record).map_err(|e| format!("node {id}: {e}"))?;
         Ok(node)
     }
@@ -588,11 +742,19 @@ impl Index {
 impl Save {
     /// Writes a `.theta` file through a temporary file next to `path` (named for this process and call, so that two
     /// writers of one path never share it), synced before it replaces `path`, and removed if anything fails.
-    pub fn write_theta_file(&self, path: impl AsRef<std::path::Path>, options: Options) -> Result<(), String> {
+    pub fn write_theta_file(
+        &self,
+        path: impl AsRef<std::path::Path>,
+        options: Options,
+    ) -> Result<(), String> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let path = path.as_ref();
         let mut temporary = path.as_os_str().to_owned();
-        temporary.push(format!(".{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        temporary.push(format!(
+            ".{}-{}.tmp",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
         let temporary = std::path::PathBuf::from(temporary);
         let written = (|| -> Result<(), String> {
             let file = std::fs::File::create(&temporary).map_err(|e| e.to_string())?;
@@ -617,7 +779,14 @@ mod tests {
 
     fn round_trip(save: &Save, precision: Precision) -> Save {
         let mut bytes = std::io::Cursor::new(Vec::new());
-        save.write_theta(&mut bytes, Options { precision, ..Default::default() }).unwrap();
+        save.write_theta(
+            &mut bytes,
+            Options {
+                precision,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         bytes.set_position(0);
         Save::read_theta(bytes).unwrap()
     }
@@ -631,16 +800,35 @@ mod tests {
         let mut values = vec![0.3, 0.7, -1.0, 2.0, 0.0, 0.0, 31.0];
         values.extend([5.0, 1.5, 3.5]);
         values.extend([0.1, -0.1, 1.0, 2.0, 3.0]);
-        assert_eq!(theta_preflop::mc::buckets_of(TARGET_KIND, actions, values.len()), Some(1));
-        let data = DecisionData { kind: TARGET_KIND, buckets: 1, locked: vec![], values };
+        assert_eq!(
+            theta_preflop::mc::buckets_of(TARGET_KIND, actions, values.len()),
+            Some(1)
+        );
+        let data = DecisionData {
+            kind: TARGET_KIND,
+            buckets: 1,
+            locked: vec![],
+            values,
+        };
         let save = Save {
             settings: json!({}),
             state: json!({}),
-            nodes: vec![SavedNode { parent: None, actions: vec![], body: Body::Decision { street: 0, player: 0, children: vec![None; actions], data: Some(data.clone()) } }],
+            nodes: vec![SavedNode {
+                parent: None,
+                actions: vec![],
+                body: Body::Decision {
+                    street: 0,
+                    player: 0,
+                    children: vec![None; actions],
+                    data: Some(data.clone()),
+                },
+            }],
         };
         for precision in [Precision::F32, Precision::Strategy16] {
             let back = round_trip(&save, precision);
-            let Body::Decision { data: Some(d), .. } = &back.nodes[0].body else { panic!("no decision data") };
+            let Body::Decision { data: Some(d), .. } = &back.nodes[0].body else {
+                panic!("no decision data")
+            };
             assert_eq!(d, &data, "{precision:?}");
         }
     }
@@ -654,7 +842,11 @@ mod tests {
         let save = |n: usize| Save {
             settings: json!({"n": n, "pad": "x".repeat(200_000 * n)}),
             state: json!({}),
-            nodes: vec![SavedNode { parent: None, actions: vec![], body: Body::End { data: None } }],
+            nodes: vec![SavedNode {
+                parent: None,
+                actions: vec![],
+                body: Body::End { data: None },
+            }],
         };
         let (a, b) = (save(1), save(2));
         std::thread::scope(|scope| {
@@ -669,9 +861,15 @@ mod tests {
         });
         let back = Save::read_theta(std::fs::File::open(&path).unwrap()).unwrap();
         assert!(back == a || back == b);
-        let left: Vec<_> = std::fs::read_dir(&td).unwrap().map(|e| e.unwrap().file_name()).collect();
-        assert_eq!(left, [std::ffi::OsString::from("hand.theta")], "no temporary file is left");
+        let left: Vec<_> = std::fs::read_dir(&td)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(
+            left,
+            [std::ffi::OsString::from("hand.theta")],
+            "no temporary file is left"
+        );
         std::fs::remove_dir_all(&td).unwrap();
     }
-
 }

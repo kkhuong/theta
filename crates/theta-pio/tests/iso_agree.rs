@@ -12,7 +12,11 @@ use theta_pio::iso::suit_iso;
 /// Which suit pairs each test calls interchangeable on `board`.
 fn both(board: &[Card]) -> ([[bool; 4]; 4], [[bool; 4]; 4]) {
     // A river: the flop, then the turn and river cards together (Pio's street 5 composes the two card swaps).
-    let streets: Vec<u64> = if board.len() == 5 { vec![mask_of(&board[..3]), mask_of(board)] } else { (3..=board.len()).map(|n| mask_of(&board[..n])).collect() };
+    let streets: Vec<u64> = if board.len() == 5 {
+        vec![mask_of(&board[..3]), mask_of(board)]
+    } else {
+        (3..=board.len()).map(|n| mask_of(&board[..n])).collect()
+    };
     let order = boards_order(&streets);
     if board.len() == 3 {
         assert_eq!(order, suit_order(mask_of(board)));
@@ -20,7 +24,10 @@ fn both(board: &[Card]) -> ([[bool; 4]; 4], [[bool; 4]; 4]) {
     let iso = suit_iso(board);
     // Two ranks on no board card: the combos (r1 of a, r2 of a) and (r1 of b, r2 of b) are in one class
     // exactly when suits a and b are interchangeable.
-    let free: Vec<u8> = (0..13u8).rev().filter(|&r| board.iter().all(|&c| c >> 2 != r)).collect();
+    let free: Vec<u8> = (0..13u8)
+        .rev()
+        .filter(|&r| board.iter().all(|&c| c >> 2 != r))
+        .collect();
     let (r1, r2) = (free[0], free[1]);
     let mut hrc = [[false; 4]; 4];
     let mut board_test = [[false; 4]; 4];
@@ -29,7 +36,8 @@ fn both(board: &[Card]) -> ([[bool; 4]; 4], [[bool; 4]; 4]) {
             hrc[a as usize][b as usize] = order[a as usize] == order[b as usize];
             let ca = combo_index(r1 * 4 + a, r2 * 4 + a);
             let cb = combo_index(r1 * 4 + b, r2 * 4 + b);
-            board_test[a as usize][b as usize] = a == b || iso.as_ref().is_some_and(|m| m.canon[ca] == m.canon[cb]);
+            board_test[a as usize][b as usize] =
+                a == b || iso.as_ref().is_some_and(|m| m.canon[ca] == m.canon[cb]);
         }
     }
     (hrc, board_test)
@@ -38,7 +46,10 @@ fn both(board: &[Card]) -> ([[bool; 4]; 4], [[bool; 4]; 4]) {
 fn check(board: &[Card], bad: &mut Vec<String>) {
     let (h, p) = both(board);
     if h != p && bad.len() < 10 {
-        bad.push(format!("{}: HRC {h:?}, board {p:?}", theta_cards::cards::board_str(board)));
+        bad.push(format!(
+            "{}: HRC {h:?}, board {p:?}",
+            theta_cards::cards::board_str(board)
+        ));
     }
 }
 
@@ -64,7 +75,9 @@ fn hrc_and_board_suit_classes_agree() {
     for _ in 0..50_000 {
         let mut board = Vec::new();
         while board.len() < 5 {
-            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            x = x
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             let c = ((x >> 33) % 52) as u8;
             if !board.contains(&c) {
                 board.push(c);
@@ -73,5 +86,9 @@ fn hrc_and_board_suit_classes_agree() {
         check(&board, &mut bad);
         n += 1;
     }
-    assert!(bad.is_empty(), "{n} boards; disagreements:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "{n} boards; disagreements:\n{}",
+        bad.join("\n")
+    );
 }

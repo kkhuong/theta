@@ -8,7 +8,10 @@
 //! owns, or one instruction that reads a counter; each has its `SAFETY` note. The tests call each
 //! function once on this machine; Miri cannot run foreign calls or inline assembly, so they are
 //! skipped under Miri.
-#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
+#![deny(
+    clippy::undocumented_unsafe_blocks,
+    clippy::multiple_unsafe_ops_per_block
+)]
 
 /// Bytes of physical RAM and memory the OS can hand out.
 ///
@@ -33,8 +36,11 @@ pub(crate) fn host_memory() -> (u64, u64) {
         // results/arena_storage_2026-12-18).
         let total = sysctl_uint(c"hw.memsize").unwrap_or(0);
         let page = sysctl_uint(c"hw.pagesize").unwrap_or(4096);
-        let avail = theta_runtime::sysinfo::available_memory()
-            .unwrap_or_else(|| sysctl_uint(c"vm.page_free_count").unwrap_or(0).saturating_mul(page));
+        let avail = theta_runtime::sysinfo::available_memory().unwrap_or_else(|| {
+            sysctl_uint(c"vm.page_free_count")
+                .unwrap_or(0)
+                .saturating_mul(page)
+        });
         return (total, avail);
     }
     #[cfg(target_os = "linux")]
@@ -260,20 +266,47 @@ fn sysctl_uint(name: &std::ffi::CStr) -> Option<u64> {
     }
     let mut len = 0usize;
     // SAFETY: `name` is NUL-terminated (a `CStr`); a null buffer only asks for the size, written to `len`.
-    if unsafe { sysctlbyname(name.as_ptr(), std::ptr::null_mut(), &mut len, std::ptr::null_mut(), 0) } != 0 {
+    if unsafe {
+        sysctlbyname(
+            name.as_ptr(),
+            std::ptr::null_mut(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    } != 0
+    {
         return None;
     }
     if len == 8 {
         let mut v = 0u64;
         // SAFETY: as above; the buffer is a live `u64` and `len` is its size, so the kernel writes at most 8 bytes.
-        if unsafe { sysctlbyname(name.as_ptr(), &mut v as *mut u64 as *mut std::ffi::c_void, &mut len, std::ptr::null_mut(), 0) } != 0 {
+        if unsafe {
+            sysctlbyname(
+                name.as_ptr(),
+                &mut v as *mut u64 as *mut std::ffi::c_void,
+                &mut len,
+                std::ptr::null_mut(),
+                0,
+            )
+        } != 0
+        {
             return None;
         }
         Some(v)
     } else if len == 4 {
         let mut v = 0u32;
         // SAFETY: as above with a live `u32` and `len` = 4.
-        if unsafe { sysctlbyname(name.as_ptr(), &mut v as *mut u32 as *mut std::ffi::c_void, &mut len, std::ptr::null_mut(), 0) } != 0 {
+        if unsafe {
+            sysctlbyname(
+                name.as_ptr(),
+                &mut v as *mut u32 as *mut std::ffi::c_void,
+                &mut len,
+                std::ptr::null_mut(),
+                0,
+            )
+        } != 0
+        {
             return None;
         }
         Some(v as u64)
@@ -325,14 +358,27 @@ mod tests {
     use super::*;
 
     #[test]
-    #[cfg_attr(miri, ignore = "calls into the OS (sysctl, /proc, kernel32), which Miri cannot run")]
+    #[cfg_attr(
+        miri,
+        ignore = "calls into the OS (sysctl, /proc, kernel32), which Miri cannot run"
+    )]
     fn machine_and_process_memory() {
         let (total, available) = host_memory();
-        if cfg!(any(target_os = "windows", target_os = "macos", target_os = "linux")) {
+        if cfg!(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "linux"
+        )) {
             assert!(total >= 64 << 20, "total {total}");
-            assert!(available > 0 && available <= total, "available {available} of {total}");
+            assert!(
+                available > 0 && available <= total,
+                "available {available} of {total}"
+            );
             let (resident, peak, _) = process_memory().expect("process memory");
-            assert!(resident > 0 && peak >= resident, "resident {resident}, peak {peak}");
+            assert!(
+                resident > 0 && peak >= resident,
+                "resident {resident}, peak {peak}"
+            );
         }
     }
 

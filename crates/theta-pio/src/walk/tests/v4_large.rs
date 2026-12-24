@@ -13,18 +13,41 @@ fn v4l_set_strategy_pack_writes_both_ends() {
     planes[2] = 3.5;
     planes[4] = 4.5;
     let (mut node, mut node_pio) = {
-        let a = theta_postflop::tree::ActionNode::new(0, vec![theta_postflop::tree::Action::Check; 2].into(), Default::default(), vec![0.0; 4].into(), vec![0.5; 4].into(), 100.0, [0.0, 0.0], flop.clone().into());
-        let a_pio: PioSlot = Some(Box::new(PioNode { v4_large: Some(Box::new(V4Large { planes })), ..Default::default() }));
+        let a = theta_postflop::tree::ActionNode::new(
+            0,
+            vec![theta_postflop::tree::Action::Check; 2].into(),
+            Default::default(),
+            vec![0.0; 4].into(),
+            vec![0.5; 4].into(),
+            100.0,
+            [0.0, 0.0],
+            flop.clone().into(),
+        );
+        let a_pio: PioSlot = Some(Box::new(PioNode {
+            v4_large: Some(Box::new(V4Large { planes })),
+            ..Default::default()
+        }));
         (a, a_pio)
     };
-    assert!(v4l_set_strategy_pack(&mut node, &mut node_pio, &hands, 0, &[0.2, 0.9]));
+    assert!(v4l_set_strategy_pack(
+        &mut node,
+        &mut node_pio,
+        &hands,
+        0,
+        &[0.2, 0.9]
+    ));
     assert!(!v4l_set_strategy_pack(
-        &mut node, &mut node_pio,
+        &mut node,
+        &mut node_pio,
         &hands,
         1,
         &[0.8]
     ));
-    let planes = &node_pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
+    let planes = &node_pio
+        .as_ref()
+        .and_then(|p| p.v4_large.as_ref())
+        .unwrap()
+        .planes;
     assert_eq!(planes[0].to_bits(), 0.2f32.to_bits());
     assert_eq!(planes[1].to_bits(), 9.0f32.to_bits());
     assert_eq!(planes[2].to_bits(), 3.5f32.to_bits());
@@ -37,17 +60,34 @@ fn v4l_set_strategy_pack_writes_both_ends() {
 
     let planes3 = vec![8.0f32; 7];
     let (mut three, mut three_pio) = {
-        let a = theta_postflop::tree::ActionNode::new(0, vec![theta_postflop::tree::Action::Check; 3].into(), Default::default(), vec![0.0; 3].into(), vec![0.25; 3].into(), 100.0, [0.0, 0.0], flop.into());
-        let a_pio: PioSlot = Some(Box::new(PioNode { v4_large: Some(Box::new(V4Large { planes: planes3 })), ..Default::default() }));
+        let a = theta_postflop::tree::ActionNode::new(
+            0,
+            vec![theta_postflop::tree::Action::Check; 3].into(),
+            Default::default(),
+            vec![0.0; 3].into(),
+            vec![0.25; 3].into(),
+            100.0,
+            [0.0, 0.0],
+            flop.into(),
+        );
+        let a_pio: PioSlot = Some(Box::new(PioNode {
+            v4_large: Some(Box::new(V4Large { planes: planes3 })),
+            ..Default::default()
+        }));
         (a, a_pio)
     };
     assert!(v4l_set_strategy_pack(
-        &mut three, &mut three_pio,
+        &mut three,
+        &mut three_pio,
         &hands[..1],
         0,
         &[0.6, 0.6, 0.1]
     ));
-    let planes3 = &three_pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
+    let planes3 = &three_pio
+        .as_ref()
+        .and_then(|p| p.v4_large.as_ref())
+        .unwrap()
+        .planes;
     assert_eq!(planes3[0].to_bits(), 0.6f32.to_bits());
     assert_eq!(planes3[5].to_bits(), 0.6f32.to_bits());
     assert_eq!(planes3[1].to_bits(), 0.6f32.to_bits());
@@ -69,25 +109,43 @@ fn v4l_set_strategy_pack_writes_both_ends() {
     let river_hands = [(ks, kd), (kc, kd)];
     let river_planes = vec![1.0f32; 8];
     let (mut river_node, mut river_node_pio) = {
-        let a = theta_postflop::tree::ActionNode::new(0, vec![theta_postflop::tree::Action::Check; 2].into(), Default::default(), vec![0.0; 4].into(), vec![0.5; 4].into(), 100.0, [0.0, 0.0], river.into());
-        let a_pio: PioSlot = Some(Box::new(PioNode { v4_large: Some(Box::new(V4Large {
-            planes: river_planes,
-        })), ..Default::default() }));
+        let a = theta_postflop::tree::ActionNode::new(
+            0,
+            vec![theta_postflop::tree::Action::Check; 2].into(),
+            Default::default(),
+            vec![0.0; 4].into(),
+            vec![0.5; 4].into(),
+            100.0,
+            [0.0, 0.0],
+            river.into(),
+        );
+        let a_pio: PioSlot = Some(Box::new(PioNode {
+            v4_large: Some(Box::new(V4Large {
+                planes: river_planes,
+            })),
+            ..Default::default()
+        }));
         (a, a_pio)
     };
     assert!(v4l_set_strategy_pack(
-        &mut river_node, &mut river_node_pio,
+        &mut river_node,
+        &mut river_node_pio,
         &river_hands,
         0,
         &[0.25, 0.5]
     ));
     assert!(!v4l_set_strategy_pack(
-        &mut river_node, &mut river_node_pio,
+        &mut river_node,
+        &mut river_node_pio,
         &river_hands,
         1,
         &[0.25, 0.5]
     ));
-    let river_planes = &river_node_pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
+    let river_planes = &river_node_pio
+        .as_ref()
+        .and_then(|p| p.v4_large.as_ref())
+        .unwrap()
+        .planes;
     assert_eq!(river_planes[0].to_bits(), 0.25f32.to_bits());
     assert_eq!(river_planes[1].to_bits(), 1.0f32.to_bits());
     assert_eq!(river_planes[6].to_bits(), 0.25f32.to_bits());
@@ -98,7 +156,8 @@ fn v4l_set_strategy_pack_writes_both_ends() {
         p.v4_large = None;
     }
     assert!(!v4l_set_strategy_pack(
-        &mut river_node, &mut river_node_pio,
+        &mut river_node,
+        &mut river_node_pio,
         &river_hands,
         0,
         &[0.25, 0.5]
@@ -137,7 +196,10 @@ fn v4l_line_quotient_dots_the_anchor_planes() {
         quot("Kc Qd 7h 4s 2c", 2, "KK", "QQ").to_bits(),
         0.0f64.to_bits()
     );
-    assert_eq!(quot("Kc Qd 7h 4s 2c", 2, "33", "33").to_bits(), 0.0f64.to_bits());
+    assert_eq!(
+        quot("Kc Qd 7h 4s 2c", 2, "33", "33").to_bits(),
+        0.0f64.to_bits()
+    );
     assert!(quot("Kc Qd 7h 4s 2c", 2, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
     assert!(quot("Kc Qd 7h 4s 2c", 2, "AA", "AA").is_nan());
     assert_eq!(quot("Ac Kd 2h", 0, "AA", "KK").to_bits(), 0.0f64.to_bits());
@@ -164,7 +226,12 @@ fn v4l_line_quotient_dots_the_anchor_planes() {
         panic!("root");
     };
     let n = g.game.t.hands[0].len();
-    g.nodes.slot(a.id).as_mut().and_then(|p| p.v4_large.as_mut()).unwrap().planes[(2 * 2 - 1) * n] = f32::NAN;
+    g.nodes
+        .slot(a.id)
+        .as_mut()
+        .and_then(|p| p.v4_large.as_mut())
+        .unwrap()
+        .planes[(2 * 2 - 1) * n] = f32::NAN;
     assert!(v4l_line_quotient(a, &g.nodes.get(a.id), &g.game.t.hands).is_none());
 }
 
@@ -188,15 +255,25 @@ fn v4l_diff_lane_count_drops_a_zero_pair() {
         panic!("root");
     };
     let width = hand_width(&a.board) as u32;
-    assert_eq!(v4l_diff_lane_count(a, &g.nodes.get(a.id), &g.game.t.hands), Some(width));
+    assert_eq!(
+        v4l_diff_lane_count(a, &g.nodes.get(a.id), &g.game.t.hands),
+        Some(width)
+    );
     let n = g.game.t.hands[0].len();
     let n_act = a.actions.len();
     assert!(n_act >= 3);
     let mut a_slot = g.nodes.slot(a.id);
-    let planes = &mut a_slot.as_mut().and_then(|p| p.v4_large.as_mut()).unwrap().planes;
+    let planes = &mut a_slot
+        .as_mut()
+        .and_then(|p| p.v4_large.as_mut())
+        .unwrap()
+        .planes;
     planes[(2 * n_act - 1) * n] = 0.0;
     planes[2 * n_act * n] = 0.0;
-    assert_eq!(v4l_diff_lane_count(a, &a_slot, &g.game.t.hands), Some(width - 1));
+    assert_eq!(
+        v4l_diff_lane_count(a, &a_slot, &g.game.t.hands),
+        Some(width - 1)
+    );
 }
 
 /// `set_equal_strats` on `v4_large`: every live lane becomes f32 `1/n`
@@ -239,7 +316,10 @@ fn v4l_equal_tree_fills_front_and_anchor() {
         for h in 0..n {
             a.strat_sum[n + h] = 1.0;
         }
-        g.nodes.slot(a.id).get_or_insert_with(Default::default).v4_large = Some(Box::new(dirty_v4l(n, n_act)));
+        g.nodes
+            .slot(a.id)
+            .get_or_insert_with(Default::default)
+            .v4_large = Some(Box::new(dirty_v4l(n, n_act)));
     }
     let ip_before = {
         let Node::Action(root) = &mut g.game.root else {
@@ -250,7 +330,13 @@ fn v4l_equal_tree_fills_front_and_anchor() {
         };
         assert!(ipn.actions.len() >= 2);
         ipn.strat_sum.fill(0.2);
-        g.nodes.slot(ipn.id).get_or_insert_with(Default::default).v4_large = Some(Box::new(dirty_v4l(g.game.t.hands[1].len(), ipn.actions.len())));
+        g.nodes
+            .slot(ipn.id)
+            .get_or_insert_with(Default::default)
+            .v4_large = Some(Box::new(dirty_v4l(
+            g.game.t.hands[1].len(),
+            ipn.actions.len(),
+        )));
         ipn.strat_sum.clone()
     };
     v4l_set_equal_tree(&mut g.game.root, &g.nodes, &g.game.t.hands);
@@ -285,9 +371,15 @@ fn v4l_equal_tree_fills_front_and_anchor() {
             panic!("root");
         };
         a.locked = true;
-        g.nodes.slot(a.id).get_or_insert_with(Default::default).combo_lock = Some(vec![0; NUM_COMBOS]);
+        g.nodes
+            .slot(a.id)
+            .get_or_insert_with(Default::default)
+            .combo_lock = Some(vec![0; NUM_COMBOS]);
         a.strat_sum.fill(0.25);
-        g.nodes.slot(a.id).get_or_insert_with(Default::default).v4_large = Some(Box::new(dirty_v4l(n, n_act)));
+        g.nodes
+            .slot(a.id)
+            .get_or_insert_with(Default::default)
+            .v4_large = Some(Box::new(dirty_v4l(n, n_act)));
     }
     v4l_set_equal_tree(&mut g.game.root, &g.nodes, &g.game.t.hands);
     {
@@ -320,9 +412,15 @@ fn v4l_equal_tree_fills_front_and_anchor() {
         let mut mask = vec![0u8; NUM_COMBOS];
         let pos = river_strength_pos(&a.board);
         mask[pos[combo_index(45, 46)] as usize] = 1;
-        g.nodes.slot(a.id).get_or_insert_with(Default::default).combo_lock = Some(mask);
+        g.nodes
+            .slot(a.id)
+            .get_or_insert_with(Default::default)
+            .combo_lock = Some(mask);
         a.strat_sum.fill(0.25);
-        g.nodes.slot(a.id).get_or_insert_with(Default::default).v4_large = Some(Box::new(dirty_v4l(n, n_act)));
+        g.nodes
+            .slot(a.id)
+            .get_or_insert_with(Default::default)
+            .v4_large = Some(Box::new(dirty_v4l(n, n_act)));
     }
     v4l_set_equal_tree(&mut g.game.root, &g.nodes, &g.game.t.hands);
     {
@@ -354,9 +452,15 @@ fn v4l_equal_tree_fills_front_and_anchor() {
         let pos = river_strength_pos(&ipn.board);
         mask[pos[combo_index(42, 43)] as usize] = 0;
         ipn.locked = false;
-        g.nodes.slot(ipn.id).get_or_insert_with(Default::default).combo_lock = Some(mask);
+        g.nodes
+            .slot(ipn.id)
+            .get_or_insert_with(Default::default)
+            .combo_lock = Some(mask);
         ipn.strat_sum.fill(0.2);
-        g.nodes.slot(ipn.id).get_or_insert_with(Default::default).v4_large = Some(Box::new(dirty_v4l(ip_n, ip_act)));
+        g.nodes
+            .slot(ipn.id)
+            .get_or_insert_with(Default::default)
+            .v4_large = Some(Box::new(dirty_v4l(ip_n, ip_act)));
     }
     v4l_set_equal_tree(&mut g.game.root, &g.nodes, &g.game.t.hands);
     {
@@ -389,7 +493,16 @@ fn v4l_equal_tree_fills_front_and_anchor() {
     }
 
     // Seventeen actions never allocate planes. A locked node stores nothing.
-    let mut wide = theta_postflop::tree::ActionNode::new(0, vec![theta_postflop::tree::Action::Check; 17].into(), Default::default(), vec![].into(), vec![0.25; 17 * 2].into(), 0.0, [0.0, 0.0], board.clone().into());
+    let mut wide = theta_postflop::tree::ActionNode::new(
+        0,
+        vec![theta_postflop::tree::Action::Check; 17].into(),
+        Default::default(),
+        vec![].into(),
+        vec![0.25; 17 * 2].into(),
+        0.0,
+        [0.0, 0.0],
+        board.clone().into(),
+    );
     let wide_hands = [(45u8, 46u8), (45, 47)];
     let mut wide_pio: PioSlot = None;
     v4l_equal_action(&mut wide, &mut wide_pio, &wide_hands);
@@ -746,7 +859,10 @@ fn v4_large_partial_lock_keeps_the_frozen_combo() {
         };
         let mut mask = vec![0u8; NUM_COMBOS];
         mask[frozen] = 1;
-        g.nodes.slot(root.id).get_or_insert_with(Default::default).combo_lock = Some(mask);
+        g.nodes
+            .slot(root.id)
+            .get_or_insert_with(Default::default)
+            .combo_lock = Some(mask);
         root.locked = false;
     }
     g.iterate_v4_large();
@@ -775,7 +891,11 @@ fn v4_large_partial_lock_keeps_the_frozen_combo() {
         };
         let mut mask = vec![0u8; NUM_COMBOS];
         mask[frozen] = 1;
-        small.nodes.slot(root.id).get_or_insert_with(Default::default).combo_lock = Some(mask);
+        small
+            .nodes
+            .slot(root.id)
+            .get_or_insert_with(Default::default)
+            .combo_lock = Some(mask);
     }
     small.iterate_v4_small();
     let Node::Action(root) = &small.game.root else {
@@ -817,7 +937,10 @@ fn v4_large_partial_lock_free_hand_uses_the_inline_body() {
             };
             let mut mask = vec![0u8; NUM_COMBOS];
             mask[frozen] = 1;
-            g.nodes.slot(root.id).get_or_insert_with(Default::default).combo_lock = Some(mask);
+            g.nodes
+                .slot(root.id)
+                .get_or_insert_with(Default::default)
+                .combo_lock = Some(mask);
             root.locked = false;
         }
         g.iterate_v4_large();
@@ -838,7 +961,11 @@ fn v4_large_partial_lock_free_hand_uses_the_inline_body() {
     let two = [100.0];
     let five = [10.0, 20.0, 30.0, 40.0];
     assert_ne!(front(&two, false), front(&two, true), "two-action callee");
-    assert_ne!(front(&five, false), front(&five, true), "five-action callee");
+    assert_ne!(
+        front(&five, false),
+        front(&five, true),
+        "five-action callee"
+    );
 }
 
 /// Width at least 8 stores every lane with raw `vrsqrtps` and `vrcpps`.
@@ -877,8 +1004,20 @@ fn v4_large_raw_lane_uses_vrsqrtps() {
     }
     fn run(board: &[u8], oop: (u8, u8), ip: (u8, u8), v0: f32, v1: f32) -> u32 {
         let (mut a, mut a_pio) = {
-            let a = theta_postflop::tree::ActionNode::new(0, vec![theta_postflop::tree::Action::Check; 2].into(), Default::default(), vec![0.0; 2].into(), vec![0.25; 2].into(), 100.0, [0.0, 0.0], board.to_vec().into());
-            let a_pio: PioSlot = Some(Box::new(PioNode { v4_large: Some(Box::new(v4l_fresh(1, 2))), ..Default::default() }));
+            let a = theta_postflop::tree::ActionNode::new(
+                0,
+                vec![theta_postflop::tree::Action::Check; 2].into(),
+                Default::default(),
+                vec![0.0; 2].into(),
+                vec![0.25; 2].into(),
+                100.0,
+                [0.0, 0.0],
+                board.to_vec().into(),
+            );
+            let a_pio: PioSlot = Some(Box::new(PioNode {
+                v4_large: Some(Box::new(v4l_fresh(1, 2))),
+                ..Default::default()
+            }));
             (a, a_pio)
         };
         let g = Tables {
@@ -893,7 +1032,8 @@ fn v4_large_raw_lane_uses_vrsqrtps() {
             bunching: None,
         };
         v4l_update(
-            &mut a, &mut a_pio,
+            &mut a,
+            &mut a_pio,
             &[vec![f64::from(v0)], vec![f64::from(v1)]],
             &g,
             &[1.0],
@@ -987,8 +1127,20 @@ fn v4_large_wide_lane_splits_on_width() {
     assert_ne!(raw.to_bits(), tail.to_bits());
     let run = |board: &[u8], oop: (u8, u8)| {
         let (mut a, mut a_pio) = {
-            let a = theta_postflop::tree::ActionNode::new(0, vec![theta_postflop::tree::Action::Check; 5].into(), Default::default(), vec![0.0; 5].into(), vec![0.25; 5].into(), 100.0, [0.0, 0.0], board.to_vec().into());
-            let a_pio: PioSlot = Some(Box::new(PioNode { v4_large: Some(Box::new(v4l_fresh(1, 5))), ..Default::default() }));
+            let a = theta_postflop::tree::ActionNode::new(
+                0,
+                vec![theta_postflop::tree::Action::Check; 5].into(),
+                Default::default(),
+                vec![0.0; 5].into(),
+                vec![0.25; 5].into(),
+                100.0,
+                [0.0, 0.0],
+                board.to_vec().into(),
+            );
+            let a_pio: PioSlot = Some(Box::new(PioNode {
+                v4_large: Some(Box::new(v4l_fresh(1, 5))),
+                ..Default::default()
+            }));
             (a, a_pio)
         };
         let g = Tables {
@@ -1183,7 +1335,9 @@ fn v4_large_three_actions_prefer_the_pot_bet() {
         let row = v4l_of(&g.nodes, root.id).unwrap();
         assert_eq!(row.planes.len(), 7 * n);
         let third = f32::from_bits(0x3eaaaaab);
-        assert!(row.planes[5 * n..].iter().all(|&x| x.to_bits() == third.to_bits()));
+        assert!(row.planes[5 * n..]
+            .iter()
+            .all(|&x| x.to_bits() == third.to_bits()));
     }
     g.iterate_v4_large();
     {
@@ -1197,7 +1351,9 @@ fn v4_large_three_actions_prefer_the_pot_bet() {
             .iter()
             .zip(row.planes[..2 * n].iter())
             .all(|(anchor, front)| anchor.to_bits() == front.to_bits()));
-        assert!(row.planes[5 * n..].iter().any(|&x| x.to_bits() != third.to_bits()));
+        assert!(row.planes[5 * n..]
+            .iter()
+            .any(|&x| x.to_bits() != third.to_bits()));
     }
     for _ in 0..10 {
         g.iterate_v4_large();
@@ -1251,7 +1407,9 @@ fn v4_large_four_actions_prefer_the_largest_bet() {
         let row = v4l_of(&g.nodes, root.id).unwrap();
         assert_eq!(row.planes.len(), 10 * n);
         let quarter = 0.25f32;
-        assert!(row.planes[7 * n..].iter().all(|&x| x.to_bits() == quarter.to_bits()));
+        assert!(row.planes[7 * n..]
+            .iter()
+            .all(|&x| x.to_bits() == quarter.to_bits()));
     }
     for _ in 0..11 {
         g.iterate_v4_large();
@@ -1331,7 +1489,9 @@ fn v4_large_five_actions_prefer_the_largest_bet() {
         let row = v4l_of(&g.nodes, root.id).unwrap();
         assert_eq!(row.planes.len(), 13 * n);
         let share = 1.0f32 / 5.0;
-        assert!(row.planes[9 * n..].iter().all(|&x| x.to_bits() == share.to_bits()));
+        assert!(row.planes[9 * n..]
+            .iter()
+            .all(|&x| x.to_bits() == share.to_bits()));
     }
     g.iterate_v4_large();
     {
@@ -1345,7 +1505,9 @@ fn v4_large_five_actions_prefer_the_largest_bet() {
             .iter()
             .zip(row.planes[..4 * n].iter())
             .all(|(anchor, front)| anchor.to_bits() == front.to_bits()));
-        assert!(row.planes[9 * n..].iter().any(|&x| x.to_bits() != share.to_bits()));
+        assert!(row.planes[9 * n..]
+            .iter()
+            .any(|&x| x.to_bits() != share.to_bits()));
     }
     for _ in 0..10 {
         g.iterate_v4_large();
@@ -1402,7 +1564,9 @@ fn v4_large_eight_actions_snap_the_anchor_at_iteration_30() {
             .iter()
             .zip(row.planes[..7 * n].iter())
             .all(|(anchor, front)| anchor.to_bits() == front.to_bits()));
-        assert!(row.planes[15 * n..].iter().any(|&x| x.to_bits() != share.to_bits()));
+        assert!(row.planes[15 * n..]
+            .iter()
+            .any(|&x| x.to_bits() != share.to_bits()));
         assert!(root.regrets.iter().all(|&r| r == 0.0));
     }
     for _ in 0..10 {
