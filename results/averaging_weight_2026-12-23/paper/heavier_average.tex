@@ -27,7 +27,7 @@
 Poker solvers based on counterfactual regret minimization return an \emph{average} of the strategies they play while solving. The
 common choice, from discounted CFR, weights the strategy of iteration $t$ by $t^2$. We measure what happens in heads-up postflop
 poker when this is raised to $t^3$ or $t^4$ and nothing else changes. In \Runs{} comparisons on 31 flops at two stack depths, 12 turns and 8 rivers, some in two storage formats,
-$t^4$ reached an exploitability of 0.1\,\% of the pot in a median of \SavFourB\,\% fewer iterations, and never needed more iterations than $t^2$. The change is one
+$t^4$ reached an exploitability of 0.1\,\% of the pot in a median of \SavFourB\,\% fewer iterations, and never needed more iterations than $t^2$. In a later check on random river spots with polarised ranges it usually still saved iterations, but in a minority it needed more. The change is one
 exponent and costs no memory. The saving in time was smaller in our test, because the new exponents did not yet run in the solver's fastest
 loop. The exponent is a known parameter and larger values have been used before; our contribution is the measurement on many real poker boards.
 \end{abstract}
@@ -184,7 +184,7 @@ solve took \TwoSlow\,\% longer and the 16-bit solve \TwoFast\,\% less. Larger be
 
 \begin{itemize}
 \item \textbf{Simple trees.} Almost all flops have one bet size plus all-in. Full bet menus have not been tested.
-\item \textbf{One pair of ranges.} Narrow or polarised ranges may behave differently.
+\item \textbf{One pair of ranges, and polarised ranges can go the other way.} A later check, not part of the tables above, solved 2,000 random rivers in which one player holds only very strong and very weak hands. At 0.1\,\%, $t^4$ needed 17\,\% fewer iterations at the median, but more than $t^2$ in 102 of them, by up to 1.8 times. At 0.01\,\% it needed more in 575. The answers are as accurate either way; only the number of iterations differs.
 \item \textbf{One kind of game.} No tournament payouts (ICM), rake, fixed (``nodelocked'') strategies, or pots with three players. With three players the usual convergence guarantee is missing in any case.
 \item \textbf{Weaker worst-case bound.} The published bound that covers larger exponents~\cite{hs} is weaker for $t^4$ than for $t^2$, and it assumes that both players update at the same time, while our solver updates them in turn. We rely on measuring the exploitability of every answer.
 \item \textbf{Other accuracies.} We looked at 0.3\,\% and 0.1\,\%. Much tighter or much looser targets may differ.
@@ -194,7 +194,7 @@ solve took \TwoSlow\,\% longer and the 16-bit solve \TwoFast\,\% less. Larger be
 
 \section{Conclusion}
 
-Counting iteration $t$ in proportion to $t^4$ instead of $t^2$ saved about a tenth of the iterations of heads-up postflop solves, on every type of board we tried and without a case where it needed more. It is a one-number change with no memory cost.
+Counting iteration $t$ in proportion to $t^4$ instead of $t^2$ saved about a tenth of the iterations of heads-up postflop solves, on every type of board we tried and, with the ranges of this study, without a case where it needed more. Rivers with polarised ranges are an exception to that: there it usually helps but sometimes costs iterations. It is a one-number change with no memory cost.
 Whether the full saving appears as time, and whether it holds for full bet menus and other games, remains to be shown.
 
 \begin{thebibliography}{9}\small

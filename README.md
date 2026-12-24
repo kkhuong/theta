@@ -150,6 +150,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] Against t^2, t^4 needed 11 % fewer iterations at the median, to 0.3 % and to 0.1 % of the pot, and never more in any solve. t^3 saved 8-9 %.
 - [Theta] Time gains are smaller, because the larger exponents ran outside the fastest loop: 4 % less on deep flops and turns, 11 % less on short-stacked flops, but 4 % more on rivers.
 - [Theta] The one flop with two bet sizes saved only 3-8 % of iterations at 0.1 %.
+- [Theta] Polarised rivers can go the other way: in a later check of 2,000 random ones, t^4 saved 17 % at the median (to 0.1 %) but needed more iterations than t^2 in 102, up to 1.8 times.
 
 **Verdict:** Adopted as an option on the CPU (`cfr_variant` `dcfr-g3`, `dcfr-g4`); the default measured here is t^2.
 
