@@ -1,0 +1,289 @@
+3-way river 1   3-way dcfr / Fast              iters   20  gains ref [11.108, 19.929, 25.460] engine [11.108, 19.929, 25.460]  ok
+3-way river 1   3-way cfr+ / Fast              iters   30  gains ref [14.386, 13.890, 14.201] engine [14.386, 13.890, 14.201]  ok
+3-way river 1   3-way linear / Fast            iters   30  gains ref [15.157, 16.019, 13.820] engine [15.156, 16.019, 13.820]  ok
+3-way river 1   3-way vanilla / Fast           iters   90  gains ref [29.326, 22.409, 21.610] engine [29.326, 22.409, 21.610]  ok
+3-way river 1   3-way dcfr+ / Fast             iters   20  gains ref [5.863, 10.560, 14.047] engine [5.863, 10.560, 14.047]  ok
+3-way river 1   3-way pcfr+ / Fast             iters   20  gains ref [9.817, 18.399, 20.732] engine [9.817, 18.399, 20.731]  ok
+3-way river 1   3-way dcfr / General           iters   20  gains ref [11.108, 19.929, 25.460] engine [11.108, 19.929, 25.460]  ok
+3-way river 1   3-way cfr+ / General           iters   30  gains ref [14.386, 13.890, 14.201] engine [14.386, 13.890, 14.201]  ok
+3-way river 1   3-way linear / General         iters   30  gains ref [15.157, 16.019, 13.820] engine [15.156, 16.019, 13.820]  ok
+3-way river 1   3-way vanilla / General        iters   90  gains ref [29.326, 22.409, 21.610] engine [29.326, 22.409, 21.610]  ok
+3-way river 1   3-way dcfr+ / General          iters   20  gains ref [5.863, 10.560, 14.047] engine [5.863, 10.560, 14.047]  ok
+3-way river 1   3-way pcfr+ / General          iters   20  gains ref [9.817, 18.399, 20.732] engine [9.817, 18.399, 20.731]  ok
+3-way river big-bet lock 1   3-way dcfr / Fast              iters  200  gains ref [898.898, 0.005, 0.003] engine [898.898, 0.005, 0.003]  ok
+3-way river big-bet lock 1   3-way cfr+ / Fast              iters  200  gains ref [899.584, 0.074, 0.099] engine [899.584, 0.074, 0.099]  ok
+3-way river big-bet lock 1   3-way linear / Fast            iters  200  gains ref [899.386, 0.104, 0.164] engine [899.386, 0.104, 0.164]  ok
+3-way river big-bet lock 1   3-way vanilla / Fast           iters  200  gains ref [918.428, 5.480, 8.205] engine [918.428, 5.480, 8.205]  ok
+3-way river big-bet lock 1   3-way dcfr+ / Fast             iters  200  gains ref [898.810, 0.008, 0.001] engine [898.810, 0.008, 0.001]  ok
+3-way river big-bet lock 1   3-way pcfr+ / Fast             iters  200  gains ref [898.949, 0.004, 0.002] engine [898.949, 0.004, 0.002]  ok
+3-way river big-bet lock 1   3-way dcfr / General           iters  200  gains ref [898.898, 0.005, 0.003] engine [898.898, 0.005, 0.003]  ok
+3-way river big-bet lock 1   3-way cfr+ / General           iters  200  gains ref [899.584, 0.074, 0.099] engine [899.584, 0.074, 0.099]  ok
+3-way river big-bet lock 1   3-way linear / General         iters  200  gains ref [899.386, 0.104, 0.164] engine [899.386, 0.104, 0.164]  ok
+3-way river big-bet lock 1   3-way vanilla / General        iters  200  gains ref [918.428, 5.480, 8.205] engine [918.428, 5.480, 8.205]  ok
+3-way river big-bet lock 1   3-way dcfr+ / General          iters  200  gains ref [898.810, 0.008, 0.001] engine [898.810, 0.008, 0.001]  ok
+3-way river big-bet lock 1   3-way pcfr+ / General          iters  200  gains ref [898.949, 0.004, 0.002] engine [898.949, 0.004, 0.002]  ok
+3-way turn 1   3-way dcfr / Fast              iters   20  gains ref [2.645, 4.970, 3.501] engine [2.645, 4.970, 3.501]  ok
+3-way turn 1   3-way cfr+ / Fast              iters   30  gains ref [2.114, 4.051, 4.647] engine [2.114, 4.051, 4.647]  ok
+3-way turn 1   3-way linear / Fast            iters   30  gains ref [2.748, 4.283, 4.479] engine [2.748, 4.283, 4.479]  ok
+3-way turn 1   3-way vanilla / Fast           iters   90  gains ref [4.966, 9.533, 7.467] engine [4.966, 9.533, 7.467]  ok
+3-way turn 1   3-way dcfr+ / Fast             iters   20  gains ref [0.331, 3.987, 0.264] engine [0.331, 3.987, 0.264]  ok
+3-way turn 1   3-way pcfr+ / Fast             iters   20  gains ref [1.925, 3.761, 2.163] engine [1.925, 3.761, 2.163]  ok
+3-way turn 1   3-way dcfr / General           iters   20  gains ref [2.645, 4.970, 3.501] engine [2.645, 4.970, 3.501]  ok
+3-way turn 1   3-way cfr+ / General           iters   30  gains ref [2.114, 4.051, 4.647] engine [2.114, 4.051, 4.647]  ok
+3-way turn 1   3-way linear / General         iters   30  gains ref [2.748, 4.283, 4.479] engine [2.748, 4.283, 4.479]  ok
+3-way turn 1   3-way vanilla / General        iters   90  gains ref [4.966, 9.533, 7.467] engine [4.966, 9.533, 7.467]  ok
+3-way turn 1   3-way dcfr+ / General          iters   20  gains ref [0.331, 3.987, 0.264] engine [0.331, 3.987, 0.264]  ok
+3-way turn 1   3-way pcfr+ / General          iters   20  gains ref [1.925, 3.761, 2.163] engine [1.925, 3.761, 2.163]  ok
+3-way river 2   3-way dcfr / Fast              iters   20  gains ref [5.348, 1.705, 6.697] engine [5.348, 1.705, 6.697]  ok
+3-way river 2   3-way cfr+ / Fast              iters   30  gains ref [7.917, 7.078, 10.047] engine [7.917, 7.078, 10.047]  ok
+3-way river 2   3-way linear / Fast            iters   30  gains ref [9.233, 6.053, 10.626] engine [9.233, 6.053, 10.626]  ok
+3-way river 2   3-way vanilla / Fast           iters  130  gains ref [4.029, 15.645, 19.161] engine [4.029, 15.645, 19.161]  ok
+3-way river 2   3-way dcfr+ / Fast             iters   20  gains ref [2.787, 0.089, 2.002] engine [2.787, 0.089, 2.002]  ok
+3-way river 2   3-way pcfr+ / Fast             iters   20  gains ref [12.935, 2.241, 5.802] engine [12.935, 2.241, 5.802]  ok
+3-way river 2   3-way dcfr / General           iters   20  gains ref [5.348, 1.705, 6.697] engine [5.348, 1.705, 6.697]  ok
+3-way river 2   3-way cfr+ / General           iters   30  gains ref [7.917, 7.078, 10.047] engine [7.917, 7.078, 10.047]  ok
+3-way river 2   3-way linear / General         iters   30  gains ref [9.233, 6.053, 10.626] engine [9.233, 6.053, 10.626]  ok
+3-way river 2   3-way vanilla / General        iters  130  gains ref [4.029, 15.645, 19.161] engine [4.029, 15.645, 19.161]  ok
+3-way river 2   3-way dcfr+ / General          iters   20  gains ref [2.787, 0.089, 2.002] engine [2.787, 0.089, 2.002]  ok
+3-way river 2   3-way pcfr+ / General          iters   20  gains ref [12.935, 2.241, 5.802] engine [12.935, 2.241, 5.802]  ok
+3-way river big-bet lock 2   3-way dcfr / Fast              iters  200  gains ref [193.612, 0.003, 0.061] engine [193.612, 0.003, 0.061]  ok
+3-way river big-bet lock 2   3-way cfr+ / Fast              iters  200  gains ref [193.483, 0.068, 0.119] engine [193.483, 0.068, 0.119]  ok
+3-way river big-bet lock 2   3-way linear / Fast            iters  200  gains ref [193.307, 0.108, 0.183] engine [193.307, 0.108, 0.183]  ok
+3-way river big-bet lock 2   3-way vanilla / Fast           iters  200  gains ref [192.209, 6.281, 8.569] engine [192.209, 6.281, 8.569]  ok
+3-way river big-bet lock 2   3-way dcfr+ / Fast             iters  200  gains ref [193.533, 0.000, 0.033] engine [193.533, 0.000, 0.033]  ok
+3-way river big-bet lock 2   3-way pcfr+ / Fast             iters  200  gains ref [193.495, 0.001, 0.007] engine [193.495, 0.001, 0.007]  ok
+3-way river big-bet lock 2   3-way dcfr / General           iters  200  gains ref [193.612, 0.003, 0.061] engine [193.612, 0.003, 0.061]  ok
+3-way river big-bet lock 2   3-way cfr+ / General           iters  200  gains ref [193.483, 0.068, 0.119] engine [193.483, 0.068, 0.119]  ok
+3-way river big-bet lock 2   3-way linear / General         iters  200  gains ref [193.307, 0.108, 0.183] engine [193.307, 0.108, 0.183]  ok
+3-way river big-bet lock 2   3-way vanilla / General        iters  200  gains ref [192.209, 6.281, 8.569] engine [192.209, 6.281, 8.569]  ok
+3-way river big-bet lock 2   3-way dcfr+ / General          iters  200  gains ref [193.533, 0.000, 0.033] engine [193.533, 0.000, 0.033]  ok
+3-way river big-bet lock 2   3-way pcfr+ / General          iters  200  gains ref [193.495, 0.001, 0.007] engine [193.495, 0.001, 0.007]  ok
+3-way turn 2   3-way dcfr / Fast              iters   20  gains ref [3.694, 0.206, 3.655] engine [3.694, 0.206, 3.655]  ok
+3-way turn 2   3-way cfr+ / Fast              iters   30  gains ref [10.873, 0.795, 13.722] engine [10.873, 0.795, 13.722]  ok
+3-way turn 2   3-way linear / Fast            iters   30  gains ref [8.193, 0.750, 14.163] engine [8.193, 0.750, 14.163]  ok
+3-way turn 2   3-way vanilla / Fast           iters  230  gains ref [8.204, 1.021, 19.424] engine [8.204, 1.021, 19.424]  ok
+3-way turn 2   3-way dcfr+ / Fast             iters   10  gains ref [5.866, 0.192, 1.376] engine [5.866, 0.192, 1.376]  ok
+3-way turn 2   3-way pcfr+ / Fast             iters   20  gains ref [3.873, 0.198, 3.516] engine [3.873, 0.198, 3.516]  ok
+3-way turn 2   3-way dcfr / General           iters   20  gains ref [3.694, 0.206, 3.655] engine [3.694, 0.206, 3.655]  ok
+3-way turn 2   3-way cfr+ / General           iters   30  gains ref [10.873, 0.795, 13.722] engine [10.873, 0.795, 13.722]  ok
+3-way turn 2   3-way linear / General         iters   30  gains ref [8.193, 0.750, 14.163] engine [8.193, 0.750, 14.163]  ok
+3-way turn 2   3-way vanilla / General        iters  230  gains ref [8.204, 1.021, 19.424] engine [8.204, 1.021, 19.424]  ok
+3-way turn 2   3-way dcfr+ / General          iters   10  gains ref [5.866, 0.192, 1.376] engine [5.866, 0.192, 1.376]  ok
+3-way turn 2   3-way pcfr+ / General          iters   20  gains ref [3.873, 0.198, 3.516] engine [3.873, 0.198, 3.516]  ok
+3-way river 3   3-way dcfr / Fast              iters   30  gains ref [13.724, 3.281, 1.536] engine [13.724, 3.281, 1.536]  ok
+3-way river 3   3-way cfr+ / Fast              iters   60  gains ref [15.748, 3.434, 3.464] engine [15.748, 3.434, 3.464]  ok
+3-way river 3   3-way linear / Fast            iters   30  gains ref [14.865, 8.368, 13.883] engine [14.865, 8.368, 13.883]  ok
+3-way river 3   3-way vanilla / Fast           iters  190  gains ref [12.992, 6.938, 19.361] engine [12.992, 6.938, 19.361]  ok
+3-way river 3   3-way dcfr+ / Fast             iters   30  gains ref [14.060, 4.689, 0.031] engine [14.060, 4.689, 0.031]  ok
+3-way river 3   3-way pcfr+ / Fast             iters   20  gains ref [15.785, 8.138, 5.315] engine [15.785, 8.138, 5.315]  ok
+3-way river 3   3-way dcfr / General           iters   30  gains ref [13.724, 3.281, 1.536] engine [13.724, 3.281, 1.536]  ok
+3-way river 3   3-way cfr+ / General           iters   60  gains ref [15.748, 3.434, 3.464] engine [15.748, 3.434, 3.464]  ok
+3-way river 3   3-way linear / General         iters   30  gains ref [14.865, 8.368, 13.883] engine [14.865, 8.368, 13.883]  ok
+3-way river 3   3-way vanilla / General        iters  190  gains ref [12.992, 6.938, 19.361] engine [12.992, 6.938, 19.361]  ok
+3-way river 3   3-way dcfr+ / General          iters   30  gains ref [14.060, 4.689, 0.031] engine [14.060, 4.689, 0.031]  ok
+3-way river 3   3-way pcfr+ / General          iters   20  gains ref [15.785, 8.138, 5.315] engine [15.785, 8.138, 5.315]  ok
+3-way river big-bet lock 3   3-way dcfr / Fast              iters  200  gains ref [424.254, 0.008, 0.001] engine [424.254, 0.008, 0.001]  ok
+3-way river big-bet lock 3   3-way cfr+ / Fast              iters  200  gains ref [424.998, 0.072, 0.089] engine [424.998, 0.072, 0.089]  ok
+3-way river big-bet lock 3   3-way linear / Fast            iters  200  gains ref [424.290, 0.164, 0.085] engine [424.290, 0.164, 0.085]  ok
+3-way river big-bet lock 3   3-way vanilla / Fast           iters  200  gains ref [419.832, 5.371, 7.804] engine [419.832, 5.371, 7.804]  ok
+3-way river big-bet lock 3   3-way dcfr+ / Fast             iters  200  gains ref [425.542, 0.021, 0.000] engine [425.542, 0.021, 0.000]  ok
+3-way river big-bet lock 3   3-way pcfr+ / Fast             iters  200  gains ref [425.633, 0.002, 0.001] engine [425.633, 0.002, 0.001]  ok
+3-way river big-bet lock 3   3-way dcfr / General           iters  200  gains ref [424.254, 0.008, 0.001] engine [424.254, 0.008, 0.001]  ok
+3-way river big-bet lock 3   3-way cfr+ / General           iters  200  gains ref [424.998, 0.072, 0.089] engine [424.998, 0.072, 0.089]  ok
+3-way river big-bet lock 3   3-way linear / General         iters  200  gains ref [424.290, 0.164, 0.085] engine [424.290, 0.164, 0.085]  ok
+3-way river big-bet lock 3   3-way vanilla / General        iters  200  gains ref [419.832, 5.371, 7.804] engine [419.832, 5.371, 7.804]  ok
+3-way river big-bet lock 3   3-way dcfr+ / General          iters  200  gains ref [425.542, 0.021, 0.000] engine [425.542, 0.021, 0.000]  ok
+3-way river big-bet lock 3   3-way pcfr+ / General          iters  200  gains ref [425.633, 0.002, 0.001] engine [425.633, 0.002, 0.001]  ok
+3-way turn 3   3-way dcfr / Fast              iters   40  gains ref [18.221, 3.794, 0.085] engine [18.221, 3.794, 0.085]  ok
+3-way turn 3   3-way cfr+ / Fast              iters   40  gains ref [28.900, 7.277, 0.784] engine [28.900, 7.277, 0.784]  ok
+3-way turn 3   3-way linear / Fast            iters  140  gains ref [29.024, 5.984, 0.122] engine [29.024, 5.983, 0.122]  ok
+3-way turn 3   3-way vanilla / Fast           iters  120  gains ref [26.180, 20.035, 3.454] engine [26.180, 20.035, 3.454]  ok
+3-way turn 3   3-way dcfr+ / Fast             iters   30  gains ref [19.836, 5.512, 0.047] engine [19.836, 5.512, 0.047]  ok
+3-way turn 3   3-way pcfr+ / Fast             iters   40  gains ref [20.018, 5.152, 0.050] engine [20.018, 5.152, 0.050]  ok
+3-way turn 3   3-way dcfr / General           iters   40  gains ref [18.221, 3.794, 0.085] engine [18.221, 3.794, 0.085]  ok
+3-way turn 3   3-way cfr+ / General           iters   40  gains ref [28.900, 7.277, 0.784] engine [28.900, 7.277, 0.784]  ok
+3-way turn 3   3-way linear / General         iters  140  gains ref [29.024, 5.984, 0.122] engine [29.024, 5.983, 0.122]  ok
+3-way turn 3   3-way vanilla / General        iters  120  gains ref [26.180, 20.035, 3.454] engine [26.180, 20.035, 3.454]  ok
+3-way turn 3   3-way dcfr+ / General          iters   30  gains ref [19.836, 5.512, 0.047] engine [19.836, 5.512, 0.047]  ok
+3-way turn 3   3-way pcfr+ / General          iters   40  gains ref [20.018, 5.152, 0.050] engine [20.018, 5.152, 0.050]  ok
+3-way river 4   3-way dcfr / Fast              iters   20  gains ref [15.154, 8.776, 4.969] engine [15.154, 8.776, 4.969]  ok
+3-way river 4   3-way cfr+ / Fast              iters   20  gains ref [27.421, 24.178, 24.652] engine [27.421, 24.178, 24.652]  ok
+3-way river 4   3-way linear / Fast            iters   40  gains ref [25.202, 9.747, 6.130] engine [25.202, 9.747, 6.130]  ok
+3-way river 4   3-way vanilla / Fast           iters  110  gains ref [16.011, 18.894, 28.862] engine [16.011, 18.894, 28.862]  ok
+3-way river 4   3-way dcfr+ / Fast             iters   20  gains ref [8.312, 2.578, 0.347] engine [8.312, 2.578, 0.347]  ok
+3-way river 4   3-way pcfr+ / Fast             iters   20  gains ref [25.614, 15.758, 3.286] engine [25.614, 15.758, 3.286]  ok
+3-way river 4   3-way dcfr / General           iters   20  gains ref [15.154, 8.776, 4.969] engine [15.154, 8.776, 4.969]  ok
+3-way river 4   3-way cfr+ / General           iters   20  gains ref [27.421, 24.178, 24.652] engine [27.421, 24.178, 24.652]  ok
+3-way river 4   3-way linear / General         iters   40  gains ref [25.202, 9.747, 6.130] engine [25.202, 9.747, 6.130]  ok
+3-way river 4   3-way vanilla / General        iters  110  gains ref [16.011, 18.894, 28.862] engine [16.011, 18.894, 28.862]  ok
+3-way river 4   3-way dcfr+ / General          iters   20  gains ref [8.312, 2.578, 0.347] engine [8.312, 2.578, 0.347]  ok
+3-way river 4   3-way pcfr+ / General          iters   20  gains ref [25.614, 15.758, 3.286] engine [25.614, 15.758, 3.286]  ok
+3-way river big-bet lock 4   3-way dcfr / Fast              iters  200  gains ref [278.180, 0.001, 0.001] engine [278.180, 0.001, 0.001]  ok
+3-way river big-bet lock 4   3-way cfr+ / Fast              iters  200  gains ref [278.052, 0.083, 0.077] engine [278.052, 0.083, 0.077]  ok
+3-way river big-bet lock 4   3-way linear / Fast            iters  200  gains ref [278.057, 0.079, 0.077] engine [278.057, 0.079, 0.077]  ok
+3-way river big-bet lock 4   3-way vanilla / Fast           iters  200  gains ref [274.409, 5.720, 7.681] engine [274.409, 5.720, 7.681]  ok
+3-way river big-bet lock 4   3-way dcfr+ / Fast             iters  200  gains ref [278.182, 0.000, 0.000] engine [278.182, 0.000, 0.000]  ok
+3-way river big-bet lock 4   3-way pcfr+ / Fast             iters  200  gains ref [278.178, 0.001, 0.001] engine [278.178, 0.001, 0.001]  ok
+3-way river big-bet lock 4   3-way dcfr / General           iters  200  gains ref [278.180, 0.001, 0.001] engine [278.180, 0.001, 0.001]  ok
+3-way river big-bet lock 4   3-way cfr+ / General           iters  200  gains ref [278.052, 0.083, 0.077] engine [278.052, 0.083, 0.077]  ok
+3-way river big-bet lock 4   3-way linear / General         iters  200  gains ref [278.057, 0.079, 0.077] engine [278.057, 0.079, 0.077]  ok
+3-way river big-bet lock 4   3-way vanilla / General        iters  200  gains ref [274.409, 5.720, 7.681] engine [274.409, 5.720, 7.681]  ok
+3-way river big-bet lock 4   3-way dcfr+ / General          iters  200  gains ref [278.182, 0.000, 0.000] engine [278.182, 0.000, 0.000]  ok
+3-way river big-bet lock 4   3-way pcfr+ / General          iters  200  gains ref [278.178, 0.001, 0.001] engine [278.178, 0.001, 0.001]  ok
+3-way turn 4   3-way dcfr / Fast              iters   30  gains ref [14.990, 4.704, 2.003] engine [14.990, 4.704, 2.003]  ok
+3-way turn 4   3-way cfr+ / Fast              iters   60  gains ref [21.317, 5.065, 3.166] engine [21.317, 5.065, 3.166]  ok
+3-way turn 4   3-way linear / Fast            iters   50  gains ref [20.670, 5.485, 2.929] engine [20.670, 5.485, 2.929]  ok
+3-way turn 4   3-way vanilla / Fast           iters  390  gains ref [29.967, 7.673, 5.369] engine [29.967, 7.673, 5.369]  ok
+3-way turn 4   3-way dcfr+ / Fast             iters   20  gains ref [16.269, 5.966, 1.711] engine [16.269, 5.966, 1.711]  ok
+3-way turn 4   3-way pcfr+ / Fast             iters   30  gains ref [25.052, 6.039, 1.812] engine [25.052, 6.039, 1.812]  ok
+3-way turn 4   3-way dcfr / General           iters   30  gains ref [14.990, 4.704, 2.003] engine [14.990, 4.704, 2.003]  ok
+3-way turn 4   3-way cfr+ / General           iters   60  gains ref [21.317, 5.065, 3.166] engine [21.317, 5.065, 3.166]  ok
+3-way turn 4   3-way linear / General         iters   50  gains ref [20.670, 5.485, 2.929] engine [20.670, 5.485, 2.929]  ok
+3-way turn 4   3-way vanilla / General        iters  390  gains ref [29.967, 7.673, 5.369] engine [29.967, 7.673, 5.369]  ok
+3-way turn 4   3-way dcfr+ / General          iters   20  gains ref [16.269, 5.966, 1.711] engine [16.269, 5.966, 1.711]  ok
+3-way turn 4   3-way pcfr+ / General          iters   30  gains ref [25.052, 6.039, 1.812] engine [25.052, 6.039, 1.812]  ok
+3-way river 5   3-way dcfr / Fast              iters   10  gains ref [16.640, 4.594, 6.629] engine [16.640, 4.594, 6.629]  ok
+3-way river 5   3-way cfr+ / Fast              iters   20  gains ref [12.619, 6.982, 6.619] engine [12.619, 6.982, 6.618]  ok
+3-way river 5   3-way linear / Fast            iters   20  gains ref [7.590, 7.028, 5.361] engine [7.590, 7.028, 5.361]  ok
+3-way river 5   3-way vanilla / Fast           iters   40  gains ref [11.772, 17.971, 15.735] engine [11.772, 17.971, 15.735]  ok
+3-way river 5   3-way dcfr+ / Fast             iters   20  gains ref [6.327, 0.153, 3.469] engine [6.327, 0.153, 3.469]  ok
+3-way river 5   3-way pcfr+ / Fast             iters   20  gains ref [5.512, 0.627, 1.752] engine [5.512, 0.627, 1.752]  ok
+3-way river 5   3-way dcfr / General           iters   10  gains ref [16.640, 4.594, 6.629] engine [16.640, 4.594, 6.629]  ok
+3-way river 5   3-way cfr+ / General           iters   20  gains ref [12.619, 6.982, 6.619] engine [12.619, 6.982, 6.618]  ok
+3-way river 5   3-way linear / General         iters   20  gains ref [7.590, 7.028, 5.361] engine [7.590, 7.028, 5.361]  ok
+3-way river 5   3-way vanilla / General        iters   40  gains ref [11.772, 17.971, 15.735] engine [11.772, 17.971, 15.735]  ok
+3-way river 5   3-way dcfr+ / General          iters   20  gains ref [6.327, 0.153, 3.469] engine [6.327, 0.153, 3.469]  ok
+3-way river 5   3-way pcfr+ / General          iters   20  gains ref [5.512, 0.627, 1.752] engine [5.512, 0.627, 1.752]  ok
+3-way river big-bet lock 5   3-way dcfr / Fast              iters  200  gains ref [148.335, 0.000, 0.000] engine [148.335, 0.000, 0.000]  ok
+3-way river big-bet lock 5   3-way cfr+ / Fast              iters  200  gains ref [148.320, 0.030, 0.033] engine [148.319, 0.030, 0.033]  ok
+3-way river big-bet lock 5   3-way linear / Fast            iters  200  gains ref [148.320, 0.030, 0.033] engine [148.320, 0.030, 0.033]  ok
+3-way river big-bet lock 5   3-way vanilla / Fast           iters  200  gains ref [146.721, 2.866, 3.260] engine [146.721, 2.866, 3.260]  ok
+3-way river big-bet lock 5   3-way dcfr+ / Fast             iters  200  gains ref [148.335, 0.000, 0.000] engine [148.335, 0.000, 0.000]  ok
+3-way river big-bet lock 5   3-way pcfr+ / Fast             iters  200  gains ref [148.335, 0.000, 0.000] engine [148.335, 0.000, 0.000]  ok
+3-way river big-bet lock 5   3-way dcfr / General           iters  200  gains ref [148.335, 0.000, 0.000] engine [148.335, 0.000, 0.000]  ok
+3-way river big-bet lock 5   3-way cfr+ / General           iters  200  gains ref [148.320, 0.030, 0.033] engine [148.319, 0.030, 0.033]  ok
+3-way river big-bet lock 5   3-way linear / General         iters  200  gains ref [148.320, 0.030, 0.033] engine [148.320, 0.030, 0.033]  ok
+3-way river big-bet lock 5   3-way vanilla / General        iters  200  gains ref [146.721, 2.866, 3.260] engine [146.721, 2.866, 3.260]  ok
+3-way river big-bet lock 5   3-way dcfr+ / General          iters  200  gains ref [148.335, 0.000, 0.000] engine [148.335, 0.000, 0.000]  ok
+3-way river big-bet lock 5   3-way pcfr+ / General          iters  200  gains ref [148.335, 0.000, 0.000] engine [148.335, 0.000, 0.000]  ok
+3-way turn 5   3-way dcfr / Fast              iters   40  gains ref [14.562, 2.272, 12.958] engine [14.562, 2.272, 12.958]  ok
+3-way turn 5   3-way cfr+ / Fast              iters   60  gains ref [22.679, 7.128, 27.655] engine [22.679, 7.128, 27.655]  ok
+3-way turn 5   3-way linear / Fast            iters   70  gains ref [25.327, 4.958, 29.971] engine [25.327, 4.958, 29.971]  ok
+3-way turn 5   3-way vanilla / Fast           iters  310  gains ref [29.816, 13.641, 22.518] engine [29.816, 13.641, 22.518]  ok
+3-way turn 5   3-way dcfr+ / Fast             iters   20  gains ref [17.166, 1.499, 21.786] engine [17.166, 1.499, 21.786]  ok
+3-way turn 5   3-way pcfr+ / Fast             iters   40  gains ref [10.238, 2.231, 15.527] engine [10.238, 2.231, 15.526]  ok
+3-way turn 5   3-way dcfr / General           iters   40  gains ref [14.562, 2.272, 12.958] engine [14.562, 2.272, 12.958]  ok
+3-way turn 5   3-way cfr+ / General           iters   60  gains ref [22.679, 7.128, 27.655] engine [22.679, 7.128, 27.655]  ok
+3-way turn 5   3-way linear / General         iters   70  gains ref [25.327, 4.958, 29.971] engine [25.327, 4.958, 29.971]  ok
+3-way turn 5   3-way vanilla / General        iters  310  gains ref [29.816, 13.641, 22.518] engine [29.816, 13.641, 22.518]  ok
+3-way turn 5   3-way dcfr+ / General          iters   20  gains ref [17.166, 1.499, 21.786] engine [17.166, 1.499, 21.786]  ok
+3-way turn 5   3-way pcfr+ / General          iters   40  gains ref [10.238, 2.231, 15.527] engine [10.238, 2.231, 15.526]  ok
+3-way river 6   3-way dcfr / Fast              iters   10  gains ref [15.546, 7.220, 8.730] engine [15.546, 7.220, 8.730]  ok
+3-way river 6   3-way cfr+ / Fast              iters   20  gains ref [9.131, 4.900, 4.077] engine [9.131, 4.900, 4.077]  ok
+3-way river 6   3-way linear / Fast            iters   20  gains ref [6.999, 3.520, 2.814] engine [6.999, 3.520, 2.814]  ok
+3-way river 6   3-way vanilla / Fast           iters   30  gains ref [12.651, 14.323, 15.435] engine [12.651, 14.323, 15.435]  ok
+3-way river 6   3-way dcfr+ / Fast             iters   10  gains ref [13.009, 6.685, 7.042] engine [13.009, 6.685, 7.042]  ok
+3-way river 6   3-way pcfr+ / Fast             iters   10  gains ref [18.509, 13.689, 8.888] engine [18.509, 13.689, 8.888]  ok
+3-way river 6   3-way dcfr / General           iters   10  gains ref [15.546, 7.220, 8.730] engine [15.546, 7.220, 8.730]  ok
+3-way river 6   3-way cfr+ / General           iters   20  gains ref [9.131, 4.900, 4.077] engine [9.131, 4.900, 4.077]  ok
+3-way river 6   3-way linear / General         iters   20  gains ref [6.999, 3.520, 2.814] engine [6.999, 3.520, 2.814]  ok
+3-way river 6   3-way vanilla / General        iters   30  gains ref [12.651, 14.323, 15.435] engine [12.651, 14.323, 15.435]  ok
+3-way river 6   3-way dcfr+ / General          iters   10  gains ref [13.009, 6.685, 7.042] engine [13.009, 6.685, 7.042]  ok
+3-way river 6   3-way pcfr+ / General          iters   10  gains ref [18.509, 13.689, 8.888] engine [18.509, 13.689, 8.888]  ok
+3-way river big-bet lock 6   3-way dcfr / Fast              iters  200  gains ref [109.694, 0.002, 0.006] engine [109.694, 0.002, 0.006]  ok
+3-way river big-bet lock 6   3-way cfr+ / Fast              iters  200  gains ref [109.653, 0.021, 0.026] engine [109.653, 0.021, 0.026]  ok
+3-way river big-bet lock 6   3-way linear / Fast            iters  200  gains ref [109.363, 0.046, 0.076] engine [109.363, 0.046, 0.076]  ok
+3-way river big-bet lock 6   3-way vanilla / Fast           iters  200  gains ref [107.973, 1.951, 2.212] engine [107.973, 1.951, 2.211]  ok
+3-way river big-bet lock 6   3-way dcfr+ / Fast             iters  200  gains ref [109.686, 0.000, 0.009] engine [109.686, 0.000, 0.009]  ok
+3-way river big-bet lock 6   3-way pcfr+ / Fast             iters  200  gains ref [109.681, 0.000, 0.001] engine [109.681, 0.000, 0.001]  ok
+3-way river big-bet lock 6   3-way dcfr / General           iters  200  gains ref [109.694, 0.002, 0.006] engine [109.694, 0.002, 0.006]  ok
+3-way river big-bet lock 6   3-way cfr+ / General           iters  200  gains ref [109.653, 0.021, 0.026] engine [109.653, 0.021, 0.026]  ok
+3-way river big-bet lock 6   3-way linear / General         iters  200  gains ref [109.363, 0.046, 0.076] engine [109.363, 0.046, 0.076]  ok
+3-way river big-bet lock 6   3-way vanilla / General        iters  200  gains ref [107.973, 1.951, 2.212] engine [107.973, 1.951, 2.211]  ok
+3-way river big-bet lock 6   3-way dcfr+ / General          iters  200  gains ref [109.686, 0.000, 0.009] engine [109.686, 0.000, 0.009]  ok
+3-way river big-bet lock 6   3-way pcfr+ / General          iters  200  gains ref [109.681, 0.000, 0.001] engine [109.681, 0.000, 0.001]  ok
+3-way turn 6   3-way dcfr / Fast              iters   40  gains ref [12.873, 5.713, 4.713] engine [12.873, 5.713, 4.713]  ok
+3-way turn 6   3-way cfr+ / Fast              iters   40  gains ref [16.309, 11.978, 13.361] engine [16.309, 11.978, 13.361]  ok
+3-way turn 6   3-way linear / Fast            iters   80  gains ref [17.458, 6.404, 6.262] engine [17.458, 6.404, 6.262]  ok
+3-way turn 6   3-way vanilla / Fast           iters  270  gains ref [19.289, 7.587, 8.679] engine [19.289, 7.587, 8.679]  ok
+3-way turn 6   3-way dcfr+ / Fast             iters   40  gains ref [5.010, 5.260, 3.243] engine [5.010, 5.261, 3.243]  ok
+3-way turn 6   3-way pcfr+ / Fast             iters   50  gains ref [15.914, 8.887, 6.201] engine [15.914, 8.887, 6.201]  ok
+3-way turn 6   3-way dcfr / General           iters   40  gains ref [12.873, 5.713, 4.713] engine [12.873, 5.713, 4.713]  ok
+3-way turn 6   3-way cfr+ / General           iters   40  gains ref [16.309, 11.978, 13.361] engine [16.309, 11.978, 13.361]  ok
+3-way turn 6   3-way linear / General         iters   80  gains ref [17.458, 6.404, 6.262] engine [17.458, 6.404, 6.262]  ok
+3-way turn 6   3-way vanilla / General        iters  270  gains ref [19.289, 7.587, 8.679] engine [19.289, 7.587, 8.679]  ok
+3-way turn 6   3-way dcfr+ / General          iters   40  gains ref [5.010, 5.260, 3.243] engine [5.010, 5.261, 3.243]  ok
+3-way turn 6   3-way pcfr+ / General          iters   50  gains ref [15.914, 8.887, 6.201] engine [15.914, 8.887, 6.201]  ok
+3-way river 7   3-way dcfr / Fast              iters   40  gains ref [22.107, 20.659, 1.553] engine [22.107, 20.659, 1.553]  ok
+3-way river 7   3-way cfr+ / Fast              iters   40  gains ref [27.607, 14.173, 5.735] engine [27.607, 14.172, 5.735]  ok
+3-way river 7   3-way linear / Fast            iters   60  gains ref [21.733, 20.421, 3.056] engine [21.733, 20.421, 3.056]  ok
+3-way river 7   3-way vanilla / Fast           iters  160  gains ref [27.175, 20.976, 12.583] engine [27.175, 20.976, 12.583]  ok
+3-way river 7   3-way dcfr+ / Fast             iters   30  gains ref [19.441, 7.441, 5.969] engine [19.441, 7.441, 5.969]  ok
+3-way river 7   3-way pcfr+ / Fast             iters   50  gains ref [16.656, 6.441, 1.396] engine [16.656, 6.441, 1.396]  ok
+3-way river 7   3-way dcfr / General           iters   40  gains ref [22.107, 20.659, 1.553] engine [22.107, 20.659, 1.553]  ok
+3-way river 7   3-way cfr+ / General           iters   40  gains ref [27.607, 14.173, 5.735] engine [27.607, 14.172, 5.735]  ok
+3-way river 7   3-way linear / General         iters   60  gains ref [21.733, 20.421, 3.056] engine [21.733, 20.421, 3.056]  ok
+3-way river 7   3-way vanilla / General        iters  160  gains ref [27.175, 20.976, 12.583] engine [27.175, 20.976, 12.583]  ok
+3-way river 7   3-way dcfr+ / General          iters   30  gains ref [19.441, 7.441, 5.969] engine [19.441, 7.441, 5.969]  ok
+3-way river 7   3-way pcfr+ / General          iters   50  gains ref [16.656, 6.441, 1.396] engine [16.656, 6.441, 1.396]  ok
+3-way river big-bet lock 7   3-way dcfr / Fast              iters  200  gains ref [485.086, 0.144, 0.000] engine [485.086, 0.144, 0.000]  ok
+3-way river big-bet lock 7   3-way cfr+ / Fast              iters  200  gains ref [485.488, 0.117, 0.060] engine [485.488, 0.117, 0.060]  ok
+3-way river big-bet lock 7   3-way linear / Fast            iters  200  gains ref [485.570, 0.469, 0.060] engine [485.570, 0.469, 0.060]  ok
+3-way river big-bet lock 7   3-way vanilla / Fast           iters  200  gains ref [491.078, 9.757, 5.770] engine [491.078, 9.757, 5.770]  ok
+3-way river big-bet lock 7   3-way dcfr+ / Fast             iters  200  gains ref [484.967, 0.052, 0.000] engine [484.967, 0.052, 0.000]  ok
+3-way river big-bet lock 7   3-way pcfr+ / Fast             iters  200  gains ref [485.129, 0.004, 0.000] engine [485.129, 0.004, 0.000]  ok
+3-way river big-bet lock 7   3-way dcfr / General           iters  200  gains ref [485.086, 0.144, 0.000] engine [485.086, 0.144, 0.000]  ok
+3-way river big-bet lock 7   3-way cfr+ / General           iters  200  gains ref [485.488, 0.117, 0.060] engine [485.488, 0.117, 0.060]  ok
+3-way river big-bet lock 7   3-way linear / General         iters  200  gains ref [485.570, 0.469, 0.060] engine [485.570, 0.469, 0.060]  ok
+3-way river big-bet lock 7   3-way vanilla / General        iters  200  gains ref [491.078, 9.757, 5.770] engine [491.078, 9.757, 5.770]  ok
+3-way river big-bet lock 7   3-way dcfr+ / General          iters  200  gains ref [484.967, 0.052, 0.000] engine [484.967, 0.052, 0.000]  ok
+3-way river big-bet lock 7   3-way pcfr+ / General          iters  200  gains ref [485.129, 0.004, 0.000] engine [485.129, 0.004, 0.000]  ok
+3-way turn 7   3-way dcfr / Fast              iters   50  gains ref [11.004, 6.973, 2.215] engine [11.004, 6.973, 2.215]  ok
+3-way turn 7   3-way cfr+ / Fast              iters   80  gains ref [17.245, 5.614, 2.334] engine [17.245, 5.614, 2.334]  ok
+3-way turn 7   3-way linear / Fast            iters   80  gains ref [19.489, 13.494, 5.007] engine [19.489, 13.494, 5.007]  ok
+3-way turn 7   3-way vanilla / Fast           iters  590  gains ref [19.648, 7.015, 3.954] engine [19.648, 7.015, 3.954]  ok
+3-way turn 7   3-way dcfr+ / Fast             iters   50  gains ref [8.557, 7.276, 1.231] engine [8.557, 7.276, 1.231]  ok
+3-way turn 7   3-way pcfr+ / Fast             iters   90  gains ref [16.265, 6.865, 1.932] engine [16.265, 6.865, 1.932]  ok
+3-way turn 7   3-way dcfr / General           iters   50  gains ref [11.004, 6.973, 2.215] engine [11.004, 6.973, 2.215]  ok
+3-way turn 7   3-way cfr+ / General           iters   80  gains ref [17.245, 5.614, 2.334] engine [17.245, 5.614, 2.334]  ok
+3-way turn 7   3-way linear / General         iters   80  gains ref [19.489, 13.494, 5.007] engine [19.489, 13.494, 5.007]  ok
+3-way turn 7   3-way vanilla / General        iters  590  gains ref [19.648, 7.015, 3.954] engine [19.648, 7.015, 3.954]  ok
+3-way turn 7   3-way dcfr+ / General          iters   50  gains ref [8.557, 7.276, 1.231] engine [8.557, 7.276, 1.231]  ok
+3-way turn 7   3-way pcfr+ / General          iters   90  gains ref [16.265, 6.865, 1.932] engine [16.265, 6.865, 1.932]  ok
+3-way river 8   3-way dcfr / Fast              iters   20  gains ref [6.517, 11.146, 8.721] engine [6.517, 11.146, 8.721]  ok
+3-way river 8   3-way cfr+ / Fast              iters   30  gains ref [11.641, 16.294, 6.938] engine [11.641, 16.294, 6.938]  ok
+3-way river 8   3-way linear / Fast            iters   20  gains ref [18.015, 16.553, 19.728] engine [18.015, 16.553, 19.728]  ok
+3-way river 8   3-way vanilla / Fast           iters  100  gains ref [19.285, 18.781, 14.321] engine [19.285, 18.781, 14.321]  ok
+3-way river 8   3-way dcfr+ / Fast             iters   20  gains ref [5.376, 10.156, 3.886] engine [5.376, 10.156, 3.886]  ok
+3-way river 8   3-way pcfr+ / Fast             iters   30  gains ref [4.715, 12.562, 4.967] engine [4.715, 12.562, 4.967]  ok
+3-way river 8   3-way dcfr / General           iters   20  gains ref [6.517, 11.146, 8.721] engine [6.517, 11.146, 8.721]  ok
+3-way river 8   3-way cfr+ / General           iters   30  gains ref [11.641, 16.294, 6.938] engine [11.641, 16.294, 6.938]  ok
+3-way river 8   3-way linear / General         iters   20  gains ref [18.015, 16.553, 19.728] engine [18.015, 16.553, 19.728]  ok
+3-way river 8   3-way vanilla / General        iters  100  gains ref [19.285, 18.781, 14.321] engine [19.285, 18.781, 14.321]  ok
+3-way river 8   3-way dcfr+ / General          iters   20  gains ref [5.376, 10.156, 3.886] engine [5.376, 10.156, 3.886]  ok
+3-way river 8   3-way pcfr+ / General          iters   30  gains ref [4.715, 12.562, 4.967] engine [4.715, 12.562, 4.967]  ok
+3-way river big-bet lock 8   3-way dcfr / Fast              iters  200  gains ref [2300.533, 0.014, 0.011] engine [2300.533, 0.014, 0.011]  ok
+3-way river big-bet lock 8   3-way cfr+ / Fast              iters  200  gains ref [2302.815, 0.185, 0.136] engine [2302.814, 0.185, 0.136]  ok
+3-way river big-bet lock 8   3-way linear / Fast            iters  200  gains ref [2300.451, 0.103, 0.140] engine [2300.451, 0.103, 0.140]  ok
+3-way river big-bet lock 8   3-way vanilla / Fast           iters  200  gains ref [2301.763, 6.796, 10.839] engine [2301.763, 6.796, 10.839]  ok
+3-way river big-bet lock 8   3-way dcfr+ / Fast             iters  200  gains ref [2300.460, 0.004, 0.007] engine [2300.460, 0.004, 0.007]  ok
+3-way river big-bet lock 8   3-way pcfr+ / Fast             iters  200  gains ref [2304.009, 0.032, 0.006] engine [2304.009, 0.032, 0.005]  ok
+3-way river big-bet lock 8   3-way dcfr / General           iters  200  gains ref [2300.533, 0.014, 0.011] engine [2300.533, 0.014, 0.011]  ok
+3-way river big-bet lock 8   3-way cfr+ / General           iters  200  gains ref [2302.815, 0.185, 0.136] engine [2302.814, 0.185, 0.136]  ok
+3-way river big-bet lock 8   3-way linear / General         iters  200  gains ref [2300.451, 0.103, 0.140] engine [2300.451, 0.103, 0.140]  ok
+3-way river big-bet lock 8   3-way vanilla / General        iters  200  gains ref [2301.763, 6.796, 10.839] engine [2301.763, 6.796, 10.839]  ok
+3-way river big-bet lock 8   3-way dcfr+ / General          iters  200  gains ref [2300.460, 0.004, 0.007] engine [2300.460, 0.004, 0.007]  ok
+3-way river big-bet lock 8   3-way pcfr+ / General          iters  200  gains ref [2304.009, 0.032, 0.006] engine [2304.009, 0.032, 0.005]  ok
+3-way turn 8   3-way dcfr / Fast              iters   30  gains ref [7.822, 1.923, 8.345] engine [7.822, 1.923, 8.345]  ok
+3-way turn 8   3-way cfr+ / Fast              iters   40  gains ref [4.802, 5.793, 8.656] engine [4.802, 5.793, 8.656]  ok
+3-way turn 8   3-way linear / Fast            iters   50  gains ref [7.458, 3.940, 6.187] engine [7.458, 3.940, 6.187]  ok
+3-way turn 8   3-way vanilla / Fast           iters  270  gains ref [5.099, 7.949, 9.261] engine [5.099, 7.949, 9.261]  ok
+3-way turn 8   3-way dcfr+ / Fast             iters   30  gains ref [5.286, 0.708, 5.503] engine [5.286, 0.708, 5.504]  ok
+3-way turn 8   3-way pcfr+ / Fast             iters   40  gains ref [2.670, 1.041, 6.641] engine [2.670, 1.041, 6.641]  ok
+3-way turn 8   3-way dcfr / General           iters   30  gains ref [7.822, 1.923, 8.345] engine [7.822, 1.923, 8.345]  ok
+3-way turn 8   3-way cfr+ / General           iters   40  gains ref [4.802, 5.793, 8.656] engine [4.802, 5.793, 8.656]  ok
+3-way turn 8   3-way linear / General         iters   50  gains ref [7.458, 3.940, 6.187] engine [7.458, 3.940, 6.187]  ok
+3-way turn 8   3-way vanilla / General        iters  270  gains ref [5.099, 7.949, 9.261] engine [5.099, 7.949, 9.261]  ok
+3-way turn 8   3-way dcfr+ / General          iters   30  gains ref [5.286, 0.708, 5.503] engine [5.286, 0.708, 5.504]  ok
+3-way turn 8   3-way pcfr+ / General          iters   40  gains ref [2.670, 1.041, 6.641] engine [2.670, 1.041, 6.641]  ok
+0 spots, 0 failures, 118.8s

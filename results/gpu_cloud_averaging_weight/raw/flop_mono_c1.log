@@ -1,0 +1,5 @@
+load at start 
+flop_mono dcfr: 0.5% at 110 it 5.12s, 0.3% at 200 it 9.11s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+flop_mono dcfr-g3: 0.5% at 100 it 4.55s, 0.3% at 185 it 8.53s (last 0.098%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+flop_mono dcfr-g4: 0.5% at 95 it 4.45s, 0.3% at 180 it 8.34s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

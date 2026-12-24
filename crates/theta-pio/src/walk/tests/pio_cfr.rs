@@ -25,10 +25,7 @@ fn pio_cfr_line_quotient_dots_the_regret_share() {
         };
         pio_cfr_line_quotient(a, &g.game.t.hands).unwrap()
     };
-    assert_eq!(
-        quot("Ac Kd 2h", 0, "AA", "KK").to_bits(),
-        0.0f64.to_bits()
-    );
+    assert_eq!(quot("Ac Kd 2h", 0, "AA", "KK").to_bits(), 0.0f64.to_bits());
     assert!(quot("Ac Kd 2h", 0, "3c3d,3c3h,3c3s", "3c3d,3c3h,3c3s").is_nan());
     assert_eq!(
         quot("Ac Kd 2h 4s", 1, "AA", "KK").to_bits(),
@@ -53,7 +50,9 @@ fn pio_cfr_diff_lane_count_drops_a_zero_share() {
     let oop = Range::parse("AA").unwrap();
     let ip = Range::parse("KK").unwrap();
     let g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
-    let Node::Action(a) = &g.game.root else { panic!("root") };
+    let Node::Action(a) = &g.game.root else {
+        panic!("root")
+    };
     assert_eq!(pio_cfr_diff_lane_count(a, &g.game.t.hands), Some(1326));
 
     let mut cfg = TreeConfig {
@@ -64,7 +63,9 @@ fn pio_cfr_diff_lane_count_drops_a_zero_share() {
     };
     cfg.sizes[0][0].bet = vec![50.0, 100.0];
     let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
-    let Node::Action(a) = &mut g.game.root else { panic!("root") };
+    let Node::Action(a) = &mut g.game.root else {
+        panic!("root")
+    };
     let n = g.game.t.hands[a.player].len();
     a.regrets[2 * n] = 1.0;
     assert_eq!(pio_cfr_diff_lane_count(a, &g.game.t.hands), Some(1325));
@@ -77,7 +78,9 @@ fn pio_cfr_diff_lane_count_drops_a_zero_share() {
     };
     cfg.sizes[0][2].bet = vec![100.0];
     let g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
-    let Node::Action(a) = &g.game.root else { panic!("root") };
+    let Node::Action(a) = &g.game.root else {
+        panic!("root")
+    };
     assert_eq!(pio_cfr_diff_lane_count(a, &g.game.t.hands), None);
 }
 
@@ -177,7 +180,10 @@ fn pio_cfr_equal_tree_stores_uniform_on_flop() {
         a.locked = false;
         let mut mask = vec![1u8; NUM_COMBOS];
         mask[combo_index(45, 46)] = 0;
-        g.nodes.slot(a.id).get_or_insert_with(Default::default).combo_lock = Some(mask);
+        g.nodes
+            .slot(a.id)
+            .get_or_insert_with(Default::default)
+            .combo_lock = Some(mask);
         a.strat_sum.fill(0.2);
         a.regrets.fill(4.0);
         a.regrets[kd_kh] = 0.5;
@@ -253,7 +259,12 @@ fn pio_cfr_equal_tree_stores_uniform_on_flop() {
         ipn.strat_sum.fill(0.3);
         ipn.regrets.fill(9.0);
     }
-    pio_cfr_set_equal_tree(&mut river.game.root, &river.nodes, &river.game.t.hands, false);
+    pio_cfr_set_equal_tree(
+        &mut river.game.root,
+        &river.nodes,
+        &river.game.t.hands,
+        false,
+    );
     {
         let Node::Action(a) = &river.game.root else {
             panic!("river");
@@ -288,8 +299,14 @@ fn pio_cfr_equal_tree_stores_uniform_on_flop() {
                 assert_eq!(ipn.strat_sum[k * ip_n + h].to_bits(), share.to_bits());
                 assert_eq!(ipn.regrets[k * ip_n + h].to_bits(), 9.0f32.to_bits());
             }
-            assert_eq!(ipn.strat_sum[(ip_act - 1) * ip_n + h].to_bits(), last.to_bits());
-            assert_eq!(ipn.regrets[(ip_act - 1) * ip_n + h].to_bits(), 0.0f32.to_bits());
+            assert_eq!(
+                ipn.strat_sum[(ip_act - 1) * ip_n + h].to_bits(),
+                last.to_bits()
+            );
+            assert_eq!(
+                ipn.regrets[(ip_act - 1) * ip_n + h].to_bits(),
+                0.0f32.to_bits()
+            );
         }
     }
 }
@@ -298,6 +315,8 @@ fn pio_cfr_equal_tree_stores_uniform_on_flop() {
 /// Five actions make `1/5` miss the raw f32. Regrets stay the clear-arm
 /// numerator. An IP river packs the unscaled `1/(n-1)` fronts.
 #[test]
+// Indexed on purpose: the index also addresses the flat `action * hands + hand` rows.
+#[allow(clippy::needless_range_loop)]
 fn pio_cfr_equal_tree_small_strats_packs_the_front() {
     let board = parse_board("Kc Qd 7h").unwrap();
     let mut cfg = TreeConfig {
@@ -362,7 +381,12 @@ fn pio_cfr_equal_tree_small_strats_packs_the_front() {
         ipn.strat_sum.fill(0.3);
         ipn.regrets.fill(9.0);
     }
-    pio_cfr_set_equal_tree(&mut river.game.root, &river.nodes, &river.game.t.hands, true);
+    pio_cfr_set_equal_tree(
+        &mut river.game.root,
+        &river.nodes,
+        &river.game.t.hands,
+        true,
+    );
     let Node::Action(a) = &river.game.root else {
         panic!("river");
     };
@@ -380,7 +404,10 @@ fn pio_cfr_equal_tree_small_strats_packs_the_front() {
         for k in 0..ip_act - 1 {
             assert_eq!(ipn.regrets[k * ip_n + h].to_bits(), 9.0f32.to_bits());
         }
-        assert_eq!(ipn.regrets[(ip_act - 1) * ip_n + h].to_bits(), 0.0f32.to_bits());
+        assert_eq!(
+            ipn.regrets[(ip_act - 1) * ip_n + h].to_bits(),
+            0.0f32.to_bits()
+        );
     }
 }
 
@@ -393,30 +420,120 @@ fn pio_cfr_hand_matches_the_cap_and_the_alt() {
     let mut strat = [0.0f32; 2];
     let lo = f32::from_bits(0x3e19999a);
     let hi = f32::from_bits(0x3eb33333);
-    pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 1, 100.0, 1.0, false, &mut reg, &mut strat);
+    pio_cfr_hand(
+        &[0.0, 0.0],
+        &[100.0, 0.0],
+        0.0,
+        1,
+        100.0,
+        1.0,
+        false,
+        &mut reg,
+        &mut strat,
+    );
     assert_eq!(reg[0], lo * 100.0);
     assert_eq!(reg[1], 0.0);
     assert_eq!(strat, [1.0, 0.0]);
-    pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 24, 100.0, 1.0, false, &mut reg, &mut strat);
+    pio_cfr_hand(
+        &[0.0, 0.0],
+        &[100.0, 0.0],
+        0.0,
+        24,
+        100.0,
+        1.0,
+        false,
+        &mut reg,
+        &mut strat,
+    );
     assert_eq!(reg[0], lo * 100.0);
-    pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 25, 100.0, 1.0, false, &mut reg, &mut strat);
+    pio_cfr_hand(
+        &[0.0, 0.0],
+        &[100.0, 0.0],
+        0.0,
+        25,
+        100.0,
+        1.0,
+        false,
+        &mut reg,
+        &mut strat,
+    );
     assert_eq!(reg[0], hi * 100.0);
-    pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 30, 100.0, 1.0, false, &mut reg, &mut strat);
+    pio_cfr_hand(
+        &[0.0, 0.0],
+        &[100.0, 0.0],
+        0.0,
+        30,
+        100.0,
+        1.0,
+        false,
+        &mut reg,
+        &mut strat,
+    );
     assert_eq!(reg[0], hi * 100.0);
-    pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 74, 100.0, 1.0, false, &mut reg, &mut strat);
+    pio_cfr_hand(
+        &[0.0, 0.0],
+        &[100.0, 0.0],
+        0.0,
+        74,
+        100.0,
+        1.0,
+        false,
+        &mut reg,
+        &mut strat,
+    );
     assert_eq!(reg[0], hi * 100.0);
-    pio_cfr_hand(&[0.0, 0.0], &[100.0, -100.0], 0.0, 75, 100.0, 1.0, false, &mut reg, &mut strat);
+    pio_cfr_hand(
+        &[0.0, 0.0],
+        &[100.0, -100.0],
+        0.0,
+        75,
+        100.0,
+        1.0,
+        false,
+        &mut reg,
+        &mut strat,
+    );
     assert_eq!(reg[0], 100.0);
     assert_eq!(reg[1], 0.0);
     assert_eq!(strat, [1.0, 0.0]);
-    pio_cfr_hand(&[0.0, 0.0], &[100.0, -100.0], 0.0, 80, 100.0, 1.0, false, &mut reg, &mut strat);
+    pio_cfr_hand(
+        &[0.0, 0.0],
+        &[100.0, -100.0],
+        0.0,
+        80,
+        100.0,
+        1.0,
+        false,
+        &mut reg,
+        &mut strat,
+    );
     assert_eq!(reg[0], 100.0);
     let alt = 100.0 + f32::from_bits(0x3d99999a) * 100.0;
     assert!((alt - 107.5).abs() < 1e-3, "{alt}");
-    pio_cfr_hand(&[0.0, 0.0], &[0.0, 0.0], 0.0, 80, 100.0, 1.0, false, &mut reg, &mut strat);
+    pio_cfr_hand(
+        &[0.0, 0.0],
+        &[0.0, 0.0],
+        0.0,
+        80,
+        100.0,
+        1.0,
+        false,
+        &mut reg,
+        &mut strat,
+    );
     assert_eq!(reg, [0.0, 0.0]);
     assert_eq!(strat, [0.5, 0.5]);
-    pio_cfr_hand(&[-4.0, 2.0], &[0.0, 0.0], 0.0, 80, 100.0, 1.0, false, &mut reg, &mut strat);
+    pio_cfr_hand(
+        &[-4.0, 2.0],
+        &[0.0, 0.0],
+        0.0,
+        80,
+        100.0,
+        1.0,
+        false,
+        &mut reg,
+        &mut strat,
+    );
     assert_eq!(reg[0], 0.0);
     assert_eq!(reg[1], 2.0);
     let played = pio_cfr_played(&[0.0, 0.0, 0.0, 0.0], 2, 2, false);
@@ -442,8 +559,28 @@ fn pio_cfr_vector_lane_takes_the_newton_step() {
     let mut exact = [0.0f32; 2];
     let mut approx = [0.0f32; 2];
     // `2` and `0.23` are a pair whose `vrcpps` step is not `1/sum`.
-    pio_cfr_hand(&[0.0, 0.0], &[2.0, 0.23], 0.0, 80, 100.0, 1.0, false, &mut reg, &mut exact);
-    pio_cfr_hand(&[0.0, 0.0], &[2.0, 0.23], 0.0, 80, 100.0, 1.0, true, &mut reg, &mut approx);
+    pio_cfr_hand(
+        &[0.0, 0.0],
+        &[2.0, 0.23],
+        0.0,
+        80,
+        100.0,
+        1.0,
+        false,
+        &mut reg,
+        &mut exact,
+    );
+    pio_cfr_hand(
+        &[0.0, 0.0],
+        &[2.0, 0.23],
+        0.0,
+        80,
+        100.0,
+        1.0,
+        true,
+        &mut reg,
+        &mut approx,
+    );
     assert_ne!(approx[0].to_bits(), exact[0].to_bits());
     assert_eq!(approx[1].to_bits(), (1.0 - approx[0]).to_bits());
     let alt0 = 2.0 + PIO_CFR_ALT * 2.0;
@@ -458,6 +595,8 @@ fn pio_cfr_vector_lane_takes_the_newton_step() {
 /// The first pass still sees the zero row, so the regrets match the
 /// full-precision pass and the stored rows are that result packed.
 #[test]
+// Indexed on purpose: the index also addresses the flat `action * hands + hand` rows.
+#[allow(clippy::needless_range_loop)]
 fn pio_cfr_small_strats_packs_the_stored_row() {
     let y = {
         let packed = (0.5f32 * f32::from_bits(0x477f_f000)).trunc() as i32 as u16;
@@ -489,8 +628,12 @@ fn pio_cfr_small_strats_packs_the_stored_row() {
     let mut small = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     full.iterate_pio_cfr();
     small.iterate_pio_cfr_mode(true);
-    let Node::Action(a) = &full.game.root else { panic!("root") };
-    let Node::Action(b) = &small.game.root else { panic!("root") };
+    let Node::Action(a) = &full.game.root else {
+        panic!("root")
+    };
+    let Node::Action(b) = &small.game.root else {
+        panic!("root")
+    };
     assert_eq!(a.regrets, b.regrets);
     let n_act = a.actions.len();
     let n = a.strat_sum.len() / n_act;
@@ -574,8 +717,14 @@ fn pio_cfr_river_init_uses_the_mask() {
             assert_eq!(faced.strat_sum[k * n + h].to_bits(), front.to_bits());
             assert_eq!(faced.regrets[k * n + h].to_bits(), 1.0f32.to_bits());
         }
-        assert_eq!(faced.strat_sum[(ip_n - 1) * n + h].to_bits(), last.to_bits());
-        assert_eq!(faced.regrets[(ip_n - 1) * n + h].to_bits(), 0.0f32.to_bits());
+        assert_eq!(
+            faced.strat_sum[(ip_n - 1) * n + h].to_bits(),
+            last.to_bits()
+        );
+        assert_eq!(
+            faced.regrets[(ip_n - 1) * n + h].to_bits(),
+            0.0f32.to_bits()
+        );
     }
 
     let wide = Range::parse("KK,22").unwrap();
@@ -594,7 +743,12 @@ fn pio_cfr_river_init_uses_the_mask() {
         }
         root.locked = true;
     }
-    pio_cfr_init(&mut primed.game.root, &primed.nodes, &primed.game.t.hands, false);
+    pio_cfr_init(
+        &mut primed.game.root,
+        &primed.nodes,
+        &primed.game.t.hands,
+        false,
+    );
     let Node::Action(root) = &primed.game.root else {
         panic!("root")
     };
@@ -606,7 +760,12 @@ fn pio_cfr_river_init_uses_the_mask() {
         };
         root.locked = false;
     }
-    pio_cfr_init(&mut primed.game.root, &primed.nodes, &primed.game.t.hands, false);
+    pio_cfr_init(
+        &mut primed.game.root,
+        &primed.nodes,
+        &primed.game.t.hands,
+        false,
+    );
     let Node::Action(root) = &primed.game.root else {
         panic!("root")
     };
@@ -716,7 +875,10 @@ fn pio_cfr_facing_incentive_moves_the_call() {
             let Node::Action(ipn) = &mut root.children[1] else {
                 panic!("bet child")
             };
-            assert!(matches!(ipn.actions.first(), Some(theta_postflop::tree::Action::Fold)));
+            assert!(matches!(
+                ipn.actions.first(),
+                Some(theta_postflop::tree::Action::Fold)
+            ));
             if let Some(b) = call_bonus {
                 ipn.set_incentives_row(Some(vec![0.0, b]));
             }
@@ -787,16 +949,7 @@ fn pio_cfr_facing_incentive_moves_the_call() {
 /// action 0 over that sum. +0, −0, and NaN store `1/count`.
 #[test]
 fn pio_cfr_regret_share_divides_a_nonzero_sum() {
-    let rows = [
-        3.0f32,
-        -0.0,
-        f32::NAN,
-        1.0,
-        1.0,
-        0.0,
-        1.0,
-        -1.0,
-    ];
+    let rows = [3.0f32, -0.0, f32::NAN, 1.0, 1.0, 0.0, 1.0, -1.0];
     let out = pio_cfr_regret_share(&rows, 2, 4);
     assert_eq!(out[0].to_bits(), 0.75f32.to_bits());
     assert_eq!(out[1].to_bits(), 0.5f32.to_bits());
@@ -941,9 +1094,7 @@ fn pio_cfr_suit_iso_averages_a_monotone_flop() {
         let n_act = root.actions.len();
         let h = root.strat_sum.len() / n_act;
         let row = |hand: usize| -> Vec<f32> {
-            (0..n_act)
-                .map(|a| root.strat_sum[a * h + hand])
-                .collect()
+            (0..n_act).map(|a| root.strat_sum[a * h + hand]).collect()
         };
         (row(blocked), row(clear))
     };

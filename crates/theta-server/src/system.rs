@@ -42,11 +42,16 @@ pub fn mark_started() {
 }
 
 fn started_unix() -> Option<u64> {
-    start_time().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs())
+    start_time()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs())
 }
 
 fn binary_newer() -> bool {
-    let modified = std::env::current_exe().and_then(std::fs::metadata).and_then(|m| m.modified());
+    let modified = std::env::current_exe()
+        .and_then(std::fs::metadata)
+        .and_then(|m| m.modified());
     modified.is_ok_and(|m| m > start_time())
 }
 
@@ -64,22 +69,37 @@ pub fn limit_live_memory() {
     if std::env::var("THETA_LIVE_MAX_BYTES").is_ok() {
         return;
     }
-    let percent = std::env::var("THETA_LIVE_MEMORY_PERCENT").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(50).min(100);
+    let percent = std::env::var("THETA_LIVE_MEMORY_PERCENT")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(50)
+        .min(100);
     if let (Some(total), _) = machine_memory() {
         let limits = theta_api::live::limits();
-        theta_api::live::set_limits(theta_api::live::Limits { max_bytes: total / 100 * percent, ..limits });
+        theta_api::live::set_limits(theta_api::live::Limits {
+            max_bytes: total / 100 * percent,
+            ..limits
+        });
     }
 }
 
 fn output_of(program: &str, args: &[&str]) -> Option<String> {
     let output = Command::new(program).args(args).output().ok()?;
-    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// The value of a "Name:   123 kB" line of a /proc file, in bytes.
 fn proc_kilobytes(text: &str, name: &str) -> Option<u64> {
     let line = text.lines().find(|line| line.starts_with(name))?;
-    line[name.len()..].split_whitespace().next()?.parse::<u64>().ok().map(|kb| kb * 1024)
+    line[name.len()..]
+        .split_whitespace()
+        .next()?
+        .parse::<u64>()
+        .ok()
+        .map(|kb| kb * 1024)
 }
 
 /// Resident memory of this process, in bytes.
@@ -101,7 +121,10 @@ pub fn process_memory() -> Option<u64> {
 /// Memory of the machine and what of it is free for a process to take, in bytes
 /// (`theta_runtime::sysinfo::total_memory` / `available_memory`).
 pub fn machine_memory() -> (Option<u64>, Option<u64>) {
-    (theta_runtime::sysinfo::total_memory(), theta_runtime::sysinfo::available_memory())
+    (
+        theta_runtime::sysinfo::total_memory(),
+        theta_runtime::sysinfo::available_memory(),
+    )
 }
 
 #[cfg(test)]
@@ -110,7 +133,10 @@ mod tests {
 
     #[test]
     fn reads_proc() {
-        assert_eq!(proc_kilobytes("VmPeak:\t  100 kB\nVmRSS:\t    2048 kB\n", "VmRSS:"), Some(2048 * 1024));
+        assert_eq!(
+            proc_kilobytes("VmPeak:\t  100 kB\nVmRSS:\t    2048 kB\n", "VmRSS:"),
+            Some(2048 * 1024)
+        );
         assert_eq!(proc_kilobytes("VmPeak: 100 kB\n", "VmRSS:"), None);
     }
 
@@ -119,9 +145,18 @@ mod tests {
         let status = status();
         assert_eq!(status["pid"], std::process::id());
         if cfg!(any(target_os = "linux", target_os = "macos", windows)) {
-            assert!(status["memory"]["process"].as_u64().unwrap() > 100_000, "{status}");
-            assert!(status["memory"]["total"].as_u64().unwrap() > status["memory"]["process"].as_u64().unwrap());
-            assert_eq!(status["memory"]["total"].as_u64(), theta_runtime::sysinfo::total_memory());
+            assert!(
+                status["memory"]["process"].as_u64().unwrap() > 100_000,
+                "{status}"
+            );
+            assert!(
+                status["memory"]["total"].as_u64().unwrap()
+                    > status["memory"]["process"].as_u64().unwrap()
+            );
+            assert_eq!(
+                status["memory"]["total"].as_u64(),
+                theta_runtime::sysinfo::total_memory()
+            );
         }
     }
 }

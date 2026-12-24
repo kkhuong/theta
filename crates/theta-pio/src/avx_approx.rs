@@ -15,7 +15,12 @@ const RCP_MANT: &[u8] = include_bytes!("avx_rcp.bin");
 
 fn word(off: usize) -> u32 {
     let i = off * 4;
-    u32::from_le_bytes([RCP_MANT[i], RCP_MANT[i + 1], RCP_MANT[i + 2], RCP_MANT[i + 3]])
+    u32::from_le_bytes([
+        RCP_MANT[i],
+        RCP_MANT[i + 1],
+        RCP_MANT[i + 2],
+        RCP_MANT[i + 3],
+    ])
 }
 
 fn floor_div2(ub: i32) -> i32 {

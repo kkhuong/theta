@@ -1,0 +1,5 @@
+load at start 
+short:6s5s4d dcfr: 0.5% at 40 it 0.99s, 0.3% at 65 it 1.59s (last 0.088%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:6s5s4d dcfr-g3: 0.5% at 35 it 0.92s, 0.3% at 60 it 1.55s (last 0.082%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:6s5s4d dcfr-g4: 0.5% at 35 it 0.91s, 0.3% at 55 it 1.41s (last 0.092%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

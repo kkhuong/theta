@@ -1130,6 +1130,51 @@ mod tests {
         let _ = discount(CfrVariant::Dcfr.step(3));
     }
 
+    /// The average is never read back: with t^2, t^3 and t^4 the regrets (so every iteration's strategy) are the same
+    /// bits, in f32 and in 16-bit storage, and only the sums differ.
+    #[test]
+    fn averaging_exponent_leaves_the_regrets_alone() {
+        fn rows(n: &Node, regrets: &mut Vec<u32>, sums: &mut Vec<u32>) {
+            match n {
+                Node::Action(a) => {
+                    match &a.packed {
+                        Some(pk) => {
+                            regrets.push(pk.regret_scale.to_bits());
+                            regrets.extend(pk.regrets.iter().map(|&x| x as u32));
+                            sums.extend(pk.strat.iter().map(|&x| x as u32));
+                        }
+                        None => {
+                            regrets.extend(a.regrets.iter().map(|x| x.to_bits()));
+                            sums.extend(a.strat_sum.iter().map(|x| x.to_bits()));
+                        }
+                    }
+                    a.children.iter().for_each(|c| rows(c, regrets, sums));
+                }
+                Node::Chance(c) => c.children().iter().for_each(|c| rows(c, regrets, sums)),
+                _ => {}
+            }
+        }
+        for compressed in [false, true] {
+            let run = |variant| {
+                let mut g = turn();
+                g.set_compression(compressed);
+                let mut k = Kernel::new(KernelOptions { variant, prune: None, last_iterate: false });
+                for _ in 0..12 {
+                    g.iterate_with(&mut k);
+                }
+                let (mut r, mut s) = (vec![], vec![]);
+                rows(&g.root, &mut r, &mut s);
+                (r, s)
+            };
+            let (r2, s2) = run(CfrVariant::Dcfr);
+            for v in [CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
+                let (r, s) = run(v);
+                assert!(!r.is_empty() && r == r2, "{} (16-bit: {compressed}): other regrets", v.name());
+                assert!(s != s2, "{} (16-bit: {compressed}): the same sums", v.name());
+            }
+        }
+    }
+
     /// Every variant converges on the turn, and pruning keeps results thread-count independent.
     #[test]
     fn variants_converge_and_pruning_is_deterministic() {

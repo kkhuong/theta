@@ -1,13 +1,16 @@
 //! Full Tilt Poker tournaments (`C_nh`).
 
-use super::{action, actor, after_big_blind, empty_seats, find, index_of, put, street_from_zero, substring, Parser, State};
-use theta_preflop::betting::ActionKind;
-use theta_runtime::compat;
+use super::{
+    action, actor, after_big_blind, empty_seats, find, index_of, put, street_from_zero, substring,
+    Parser, State,
+};
 use crate::jdate::SimpleDateFormat;
 use crate::jregex::{Pattern, DOTALL, MULTILINE};
 use crate::jtext::{cards, decimal, lines, parse_double, parse_int, Thrown};
 use crate::model::{Event, Hand, Seat, Tournament};
 use crate::Site;
+use theta_preflop::betting::ActionKind;
+use theta_runtime::compat;
 
 pub(crate) struct FullTilt {
     head: Pattern,
@@ -33,10 +36,16 @@ impl FullTilt {
                 r"()Full ?Tilt ?Poker Game #(\d+): .*?\((\w+)\), (?:Table|Match) \d+ -(?: NL Hold.em -)? ([\d\,]+)/([\d\,]+)(?:(?: Ante |/)([\d\,]+))? - (?:No Limit Hold.em - )?(.*? - .*?)( \[.*?\])?\s",
                 f,
             ),
-            blind: Pattern::new(r".*?\s+([^:\t\n\x0B\f\r]+?) posts the (small|big) blind of ([\d\,]+)\s", f),
+            blind: Pattern::new(
+                r".*?\s+([^:\t\n\x0B\f\r]+?) posts the (small|big) blind of ([\d\,]+)\s",
+                f,
+            ),
             ante: Pattern::new(r".*? antes (\d)+\s", f),
             ante_whole: Pattern::new(r".*? antes ([\d\,]+)\s", f),
-            seat: Pattern::new(r".*?(Seat (\d{1,2}): ([^:\t\n\x0B\f\r]+?) \(([\d\,]+)\))(.*)", f),
+            seat: Pattern::new(
+                r".*?(Seat (\d{1,2}): ([^:\t\n\x0B\f\r]+?) \(([\d\,]+)\))(.*)",
+                f,
+            ),
             dealt: Pattern::new(r".*?Dealt to ([^:\t\n\x0B\f\r]+?) \[([\w\ ]+)\]", f),
             action: Pattern::new(
                 r"([^:\t\n\x0B\f\r]+?) (folds|calls |raises to |checks|bets )([\d\,]*\d)?(?:, and is all in)?",
@@ -74,7 +83,10 @@ impl Parser for FullTilt {
         }
         // "19:05:12 ET - 2011/03/14": the zone is cut out.
         let stamp = self.date_gap.replace_all(m.group(7).unwrap_or(""), " - ");
-        let date = self.date.parse_plain(&stamp).ok_or_else(|| format!("date \"{stamp}\""))?;
+        let date = self
+            .date
+            .parse_plain(&stamp)
+            .ok_or_else(|| format!("date \"{stamp}\""))?;
         hand.id = m.group(2).map(str::to_string);
         let tournament_id = m.group(3);
         let mut b = self.button.matcher(text);
@@ -89,11 +101,20 @@ impl Parser for FullTilt {
         while m.looking_at() {
             let number = parse_int(m.group(2))?;
             let stack = decimal(m.group(4))?;
-            put(&mut seats, number as i64 - 1, Seat::new(m.group(3).unwrap_or(""), number, stack))?;
+            put(
+                &mut seats,
+                number as i64 - 1,
+                Seat::new(m.group(3).unwrap_or(""), number, stack),
+            )?;
             m.region(m.end(1), m.end(0));
         }
 
-        let mut m = if compat::hrc() { &self.ante } else { &self.ante_whole }.matcher(text);
+        let mut m = if compat::hrc() {
+            &self.ante
+        } else {
+            &self.ante_whole
+        }
+        .matcher(text);
         let mut ante: f64 = 0.0;
         while m.looking_at() {
             ante = ante.max(decimal(m.group(1))?);
@@ -121,23 +142,44 @@ impl Parser for FullTilt {
                 let verb = m.group(2).unwrap_or("");
                 // HRC takes "an amount is present" for "is all in"; fixed, the flag is the
                 // optional ", and is all in" the line ends with.
-                let flag = if compat::hrc() { m.group(3).is_some() } else { line.ends_with(", and is all in") };
-                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else { continue };
+                let flag = if compat::hrc() {
+                    m.group(3).is_some()
+                } else {
+                    line.ends_with(", and is all in")
+                };
+                let Some(player) = actor(&hand.seats, m.group(1).unwrap_or(""))? else {
+                    continue;
+                };
                 if verb.starts_with("checks") {
-                    hand.events.push(action(player, ActionKind::Check, 0.0, false)?);
+                    hand.events
+                        .push(action(player, ActionKind::Check, 0.0, false)?);
                 } else if verb.starts_with("folds") {
-                    hand.events.push(action(player, ActionKind::Fold, 0.0, false)?);
+                    hand.events
+                        .push(action(player, ActionKind::Fold, 0.0, false)?);
                 } else if verb.starts_with("calls") {
-                    hand.events.push(action(player, ActionKind::Call, decimal(m.group(3))?, flag)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Call,
+                        decimal(m.group(3))?,
+                        flag,
+                    )?);
                 } else if verb.starts_with("raises") || verb.starts_with("bets") {
-                    hand.events.push(action(player, ActionKind::Raise, decimal(m.group(3))?, flag)?);
+                    hand.events.push(action(
+                        player,
+                        ActionKind::Raise,
+                        decimal(m.group(3))?,
+                        flag,
+                    )?);
                 }
                 continue;
             }
             let mut m = self.board.matcher(line);
             if m.matches() {
                 let street = street_from_zero(m.group(1).unwrap_or(""));
-                hand.events.push(Event::Board { street, cards: cards(m.group(2))? });
+                hand.events.push(Event::Board {
+                    street,
+                    cards: cards(m.group(2))?,
+                });
                 continue;
             }
             let mut m = self.dealt.matcher(line);

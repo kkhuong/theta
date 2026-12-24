@@ -100,8 +100,11 @@ whole solve (the predictive variants keep their predictions in it: one more f32 
 terminal tables, bunching, locks (a locked node is never pruned). Measured in `results/kernel_2026-12-14.md`
 (`examples/kernel_bench.rs`); theta-check takes `THETA_CHECK_VARIANT=<name>` and `THETA_CHECK_PRUNE=1`.
 
-- `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
+- `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
   - `dcfr` (default): alpha 1.5, negative regrets x 0.5, gamma 2.
+  - `dcfr-g3`, `dcfr-g4`: `dcfr` with gamma 3 / 4, i.e. averaging weights t^3 / t^4 (CPU only, in the general walk). Over
+    108 runs `dcfr-g4` needed a median 11 % fewer iterations to 0.1 % pot and never more (polarised rivers can need more); time saved less so far
+    (`results/averaging_weight_2026-12-23`).
   - `dcfr-pf`: postflop-solver's schedule (gamma 3, the strategy sum restarted at its iterations 1, 4, 16, 64, ...):
     8-12 % fewer iterations to 0.3 % pot on the river, turn and rainbow flop, but slower below ~0.1 % (turn to
     0.05 %: 375 vs 320 iterations) and it stalls on the polarised river toy (never 0.01 %). An option for quick
@@ -670,3 +673,19 @@ tests are `crates/theta-api/tests/multiway_*.rs`. Before / after numbers of the 
 - `Game` is the heads-up mode; 3 players (2 to 4): `multiway::Game` (section "3-player mode" below). Node locks: a locked node keeps playing its regret-matched strategy (as in `iterate_reference`).
 - Verification: `cargo test --release -p theta-postflop` and `cargo run --release -p theta-check` (same spots in
   postflop-solver: values and per-hand EVs agree within both exploitabilities).
+
+## The independent reference solver (`reference`)
+
+A deliberately slow second solver that shares only the game definition with the engine (board, ranges, the betting tree as built,
+rake, node locks) and is otherwise written from scratch: explicit-node f64 CFR that visits every node for every deal whatever the
+reach, a 21-subset 7-card evaluator, its own best response and exploitability, and a 3-player version with its own side-pot payoff.
+Compiled for tests and with `--features reference`, never in a release binary. Every fast walk and GPU twin is judged by it
+(`reference::tests`, `reference::gpu_tests`): the reference's exploitability of the strategy a path produced must equal the engine's own
+reading and reach the solve's target. Design, bars, mutation checks, results and findings: `results/reference_solver_2026-12-23/README.md`.
+
+- CI-sized checks (about 30 s): `cargo test -p theta-postflop --profile fast-test --lib reference::`.
+- Heavy sweeps: `cargo run -p theta-postflop --profile fast-test --features reference --example reference_check -- --family all --from 1 --to 12`.
+- GPU: `THETA_GPU_TEST=1 cargo test -p theta-postflop --profile fast-test --features gpu,reference --lib reference::gpu_tests -- --nocapture --test-threads 1`
+  (Metal; `gpu-cubecl,reference` for CubeCL).
+- Mutation checks (reintroduce the zero-reach shortcut and other bugs locally, the checks must fail):
+  `results/reference_solver_2026-12-23/mutations/run.sh`.

@@ -1,0 +1,5 @@
+load at start 
+short:AhAd6c dcfr: 0.5% at 75 it 1.45s, 0.3% at 125 it 2.40s (last 0.093%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:AhAd6c dcfr-g3: 0.5% at 65 it 1.33s, 0.3% at 115 it 2.32s (last 0.093%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:AhAd6c dcfr-g4: 0.5% at 65 it 1.34s, 0.3% at 110 it 2.23s (last 0.095%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

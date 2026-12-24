@@ -91,7 +91,9 @@ pub(crate) fn put(seats: &mut Seats, index: i64, seat: Seat) -> Thrown<()> {
 }
 
 pub(crate) fn rotate(seats: &Seats, start: usize, first_slot: usize) -> Vec<Seat> {
-    let present: Vec<Seat> = (0..seats.len()).filter_map(|i| seats[(start + i) % seats.len()].clone()).collect();
+    let present: Vec<Seat> = (0..seats.len())
+        .filter_map(|i| seats[(start + i) % seats.len()].clone())
+        .collect();
     let n = present.len();
     let mut out: Vec<Option<Seat>> = vec![None; n];
     for (k, seat) in present.into_iter().enumerate() {
@@ -112,7 +114,9 @@ pub(crate) fn button_slot(players: usize) -> usize {
 /// `C_mX_.m1906_a` and its inlined copies: the players in action order given
 /// the button's seat number. Fails if nobody sits there.
 pub(crate) fn from_button(seats: &Seats, button: i64) -> Thrown<Vec<Seat>> {
-    let index = seats.iter().rposition(|s| s.as_ref().is_some_and(|s| s.seat as i64 == button));
+    let index = seats
+        .iter()
+        .rposition(|s| s.as_ref().is_some_and(|s| s.seat as i64 == button));
     let index = index.ok_or("No BU found.")?;
     let players = seats.iter().flatten().count();
     Ok(rotate(seats, index, button_slot(players)))
@@ -133,7 +137,9 @@ pub(crate) fn after_big_blind(seats: &Seats, big_blind: Option<&str>) -> Thrown<
         }
     }
     let len = seats.len() as i64;
-    Ok((1..=len).filter_map(|k| seats[((index + k) % len) as usize].clone()).collect())
+    Ok((1..=len)
+        .filter_map(|k| seats[((index + k) % len) as usize].clone())
+        .collect())
 }
 
 /// Action order in the two XML parsers (`C_nl`, `C_nu`): from the dealer's
@@ -141,7 +147,10 @@ pub(crate) fn after_big_blind(seats: &Seats, big_blind: Option<&str>) -> Thrown<
 /// depends on whether a small blind was posted.
 pub(crate) fn from_dealer(seats: &Seats, dealer: i64, skip_sb: bool) -> Thrown<Vec<Seat>> {
     let len = seats.len() as i64;
-    let mut index = seats.iter().rposition(|s| s.as_ref().is_some_and(|s| s.seat as i64 == dealer)).map(|i| i as i64);
+    let mut index = seats
+        .iter()
+        .rposition(|s| s.as_ref().is_some_and(|s| s.seat as i64 == dealer))
+        .map(|i| i as i64);
     if index.is_none() {
         let mut j = len + dealer - 1;
         while j >= dealer - 1 {
@@ -172,7 +181,10 @@ pub(crate) fn from_dealer(seats: &Seats, dealer: i64, skip_sb: bool) -> Thrown<V
 pub(crate) fn renumber(hand: &mut Hand) -> Thrown<()> {
     let mut position = [0usize; 11];
     for (i, seat) in hand.seats.iter().enumerate() {
-        *usize::try_from(seat.seat).ok().and_then(|s| position.get_mut(s)).ok_or("seat out of bounds")? = i;
+        *usize::try_from(seat.seat)
+            .ok()
+            .and_then(|s| position.get_mut(s))
+            .ok_or("seat out of bounds")? = i;
     }
     for event in hand.events.iter_mut() {
         if let Event::Action(a) = event {
@@ -198,7 +210,10 @@ pub(crate) fn order(seats: &Seats, big_blind: Option<&str>, button: i64) -> Thro
 /// `C_mS_.m1892_a`: index of a player by name; a name containing "[ME]" is "Hero".
 pub(crate) fn find(seats: &[Seat], name: &str) -> Thrown<usize> {
     let name = if name.contains("[ME]") { "Hero" } else { name };
-    seats.iter().position(|s| s.name == name).ok_or_else(|| format!("Player '{name}'not found."))
+    seats
+        .iter()
+        .position(|s| s.name == name)
+        .ok_or_else(|| format!("Player '{name}'not found."))
 }
 
 /// The player of an action line. HRC looks the name up with [`find`], so a line that looks like
@@ -213,11 +228,23 @@ pub(crate) fn actor(seats: &[Seat], name: &str) -> Thrown<Option<usize>> {
 }
 
 /// `new ly(street, player, kind, amount, allIn)`.
-pub(crate) fn action_at(street: i8, player: usize, kind: ActionKind, amount: i64, all_in: bool) -> Thrown<Event> {
+pub(crate) fn action_at(
+    street: i8,
+    player: usize,
+    kind: ActionKind,
+    amount: i64,
+    all_in: bool,
+) -> Thrown<Event> {
     if amount > 140_737_488_355_328 {
         return Err("amount too large".into());
     }
-    Ok(Event::Action(PlayerAction { street, player, kind, amount, all_in }))
+    Ok(Event::Action(PlayerAction {
+        street,
+        player,
+        kind,
+        amount,
+        all_in,
+    }))
 }
 
 /// `new ly(player, kind, chips, allIn)`, the deprecated constructor most
@@ -260,7 +287,9 @@ pub(crate) fn raises_to_totals(hand: &mut Hand, posts: &[(usize, i64)]) {
         match event {
             Event::Board { .. } => street.iter_mut().for_each(|s| *s = 0),
             Event::Action(a) => {
-                let Some(before) = street.get(a.player).copied() else { continue };
+                let Some(before) = street.get(a.player).copied() else {
+                    continue;
+                };
                 let most = street.iter().copied().max().unwrap_or(0);
                 match a.kind {
                     ActionKind::Call => street[a.player] += a.amount,
@@ -297,7 +326,9 @@ pub(crate) fn all_in_raises_for_less_are_calls(hand: &mut Hand, posts: &[(usize,
         match event {
             Event::Board { .. } => street.iter_mut().for_each(|s| *s = 0),
             Event::Action(a) => {
-                let Some(before) = street.get(a.player).copied() else { continue };
+                let Some(before) = street.get(a.player).copied() else {
+                    continue;
+                };
                 let most = street.iter().copied().max().unwrap_or(0);
                 match a.kind {
                     ActionKind::Call => street[a.player] += a.amount,
@@ -335,7 +366,9 @@ pub(crate) fn all_in_calls_that_raise(hand: &mut Hand, posts: &[(usize, i64)]) {
         match event {
             Event::Board { .. } => street.iter_mut().for_each(|s| *s = 0),
             Event::Action(a) => {
-                let Some(before) = street.get(a.player).copied() else { continue };
+                let Some(before) = street.get(a.player).copied() else {
+                    continue;
+                };
                 let most = street.iter().copied().max().unwrap_or(0);
                 match a.kind {
                     ActionKind::Call => {
@@ -371,7 +404,12 @@ mod tests {
     fn table(numbers: &[i32]) -> Seats {
         let mut seats = empty_seats();
         for &n in numbers {
-            put(&mut seats, n as i64 - 1, Seat::new(&format!("p{n}"), n, 1000.0)).unwrap();
+            put(
+                &mut seats,
+                n as i64 - 1,
+                Seat::new(&format!("p{n}"), n, 1000.0),
+            )
+            .unwrap();
         }
         seats
     }
@@ -383,12 +421,27 @@ mod tests {
     #[test]
     fn action_order() {
         let seats = table(&[1, 3, 4, 7]);
-        assert_eq!(names(&from_button(&seats, 3).unwrap()), ["p1", "p3", "p4", "p7"]);
-        assert_eq!(names(&from_button(&seats, 7).unwrap()), ["p4", "p7", "p1", "p3"]);
+        assert_eq!(
+            names(&from_button(&seats, 3).unwrap()),
+            ["p1", "p3", "p4", "p7"]
+        );
+        assert_eq!(
+            names(&from_button(&seats, 7).unwrap()),
+            ["p4", "p7", "p1", "p3"]
+        );
         assert!(from_button(&seats, 2).is_err());
-        assert_eq!(names(&from_button(&table(&[2, 9]), 9).unwrap()), ["p9", "p2"]);
-        assert_eq!(names(&after_big_blind(&seats, Some("p4")).unwrap()), ["p7", "p1", "p3", "p4"]);
-        assert_eq!(names(&after_big_blind(&seats, Some("nobody")).unwrap()), ["p1", "p3", "p4", "p7"]);
+        assert_eq!(
+            names(&from_button(&table(&[2, 9]), 9).unwrap()),
+            ["p9", "p2"]
+        );
+        assert_eq!(
+            names(&after_big_blind(&seats, Some("p4")).unwrap()),
+            ["p7", "p1", "p3", "p4"]
+        );
+        assert_eq!(
+            names(&after_big_blind(&seats, Some("nobody")).unwrap()),
+            ["p1", "p3", "p4", "p7"]
+        );
         assert!(after_big_blind(&seats, None).is_err());
         assert!(after_big_blind(&empty_seats(), None).unwrap().is_empty());
         assert!(from_button(&empty_seats(), 1).is_err());
