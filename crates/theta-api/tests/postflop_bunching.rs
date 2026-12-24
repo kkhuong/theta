@@ -356,5 +356,6 @@ fn the_resolved_arguments_name_the_method() {
     // A calling program's own default gives way to HRC mode (cargo test's).
     let mut by_default = of(None);
     by_default["by_default"] = json!(true);
-    assert_eq!(r(by_default), json!("none"));
+    assert_eq!(r(by_default.clone()), json!({"method": "none", "reason": "HRC mode"}));
+    assert_eq!(r(r(by_default.clone())), r(by_default));
 }

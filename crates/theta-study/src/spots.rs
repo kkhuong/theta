@@ -933,13 +933,23 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let hands = e.hand_order()?;
     let classes = hands.iter().map(|h| class_of(h)).collect();
     let TreeSetup { board, isomorphic } = set_up_tree(&mut e, a, fast)?;
-    // Estimate first, from the settings alone: nothing is allocated yet.
-    let est = e.estimate(threads, accuracy.max(0.01))?;
+    let board_len = board.split_whitespace().collect::<String>().len() / 2;
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
     let limit_mb = a.memory_mb.unwrap_or_else(|| {
         theta_preflop::resources::default_memory_limit().map_or(available_mb.unwrap_or(f64::INFINITY), |b| b as f64 / 1e6)
     });
+    let sampled = bunching.and_then(|b| bunching::sampled_where_tight(b, limit_mb));
+    let bunching = sampled.as_ref().or(bunching);
+    // The method first, so that the estimate counts it.
+    let narrow = match bunching.map(|b| bunching::settle(b, a, &mut e, board_len, handle_hint)).transpose()? {
+        Some(bunching::Settled::Exact(answer)) => return Ok(*answer),
+        Some(bunching::Settled::AsGiven(n)) => n,
+        None => None,
+    };
+    // The estimate, from the settings alone: nothing of the tree is allocated yet.
+    let est = e.estimate(threads, accuracy.max(0.01))?;
+    let cost = bunching::cost(bunching, est.hands, board_len)?;
     let (nodes, seconds_per_iteration) = if isomorphic {
         (est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
     } else {
@@ -969,9 +979,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         (true, false) => &est.count_isomorphic,
         _ => &est.count,
     };
-    let board_len = board.split_whitespace().collect::<String>().len() / 2;
-    let beside = bunching.map_or(Ok(0), |b| bunching::held_bytes(b, est.hands, board_len))?;
-    let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, variant: a.cfr_variant.as_deref().filter(|v| *v != "auto"), beside };
+    let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, variant: a.cfr_variant.as_deref().filter(|v| *v != "auto"), beside: cost.held, least: cost.building };
     let storage::Plan { storage, bytes: need_bytes, reason: storage_reason, levers, levers_reason, lock_bytes } = storage::plan(&est, isomorphic, board_len, ask, limit_mb)?;
     let compact_avg = storage == Storage::CompactAvg;
     // The compact tree, with sums (compact_avg) or without.
@@ -981,7 +989,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // This machine's measured speed against the model's (theta tune): measured / predicted
     // seconds per iteration on the calibration's turn, kept within 4x either way.
     let speed_scale = theta_preflop::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
-    let seconds_per_iteration = seconds_per_iteration * speed_scale.unwrap_or(1.0);
+    let seconds_per_iteration = seconds_per_iteration * speed_scale.unwrap_or(1.0) * cost.time_factor;
     let need_mb = need_bytes as f64 / 1e6;
     let max_iterations = a.max_iterations.unwrap_or(crate::mode::default_max_iterations(crate::mode::board_cards(&a.board)));
     let iterations = (est.iterations as u64).min(max_iterations).max(1);
@@ -1006,8 +1014,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     estimate["storage"] = json!(storage.name());
     estimate["storage_reason"] = json!(storage_reason);
     estimate["memory_parts"] = storage::parts(count_of(compact), est.hands, board_len, est.threads, storage, levers, low_memory, lock_bytes);
-    if beside > 0 {
-        estimate["memory_parts"]["bunching"] = json!(beside);
+    if bunching.is_some() {
+        estimate["memory_parts"]["bunching"] = json!(cost.held);
     }
     if compact {
         estimate["memory_bytes_compact"] = json!(need_bytes);
@@ -1021,12 +1029,21 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if let Some(b) = bunching {
         let cards = board.split_whitespace().collect::<String>().len() / 2;
         estimate["bunching"] = bunching::estimate(b, est.hands, cards)?;
+        if let Some(n) = narrow.as_ref().filter(|_| a.estimate_only) {
+            n.report(&mut estimate["bunching"]);
+        }
     }
     if a.estimate_only {
+        if let Some(why) = cost.refused.or_else(|| (need_mb > limit_mb).then(|| format!("the solve needs about {need_mb:.0} MB, more than the memory limit {limit_mb:.0} MB"))) {
+            estimate["cannot_run"] = json!(why);
+        }
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
                           iterations: 0, locked: vec![], ladders: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false, nodelocks: Default::default(),
                           fast_run: None, payoffs: None },
                    json!({"estimate": estimate})));
+    }
+    if let Some(why) = cost.refused {
+        return Err(format!("bunching: {why}"));
     }
     if need_mb > limit_mb {
         return Err(format!(
@@ -1039,20 +1056,6 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             },
             if compact { format!("; compact levers {levers_reason}") } else { String::new() }
         ));
-    }
-    // Folds too narrow for the cheap bunching method: `bunching::narrow` says so, and decides what to solve with instead.
-    let mut narrow = bunching.map(|b| bunching::narrow_of(b, &a.board, &mut e)).transpose()?.flatten();
-    if let Some((n, b)) = narrow.as_mut().zip(bunching).filter(|_| !a.saved) {
-        if let Some(instead) = n.instead(b) {
-            // Where exact cannot run (its weights over the memory limit, say) the cheap method does, with the warning.
-            match build_and_solve(&SolveArgs { bunching: Some(instead), ..a.clone() }, handle_hint) {
-                Ok((spot, mut info)) => {
-                    info["run"]["bunching"]["why_exact"] = json!(n.why_exact());
-                    return Ok((spot, info));
-                }
-                Err(why) => n.refused = Some(why),
-            }
-        }
     }
     let mut kernel = kernel_options(a, compact)?;
     if compact_avg {
@@ -1414,7 +1417,9 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     let est = e.estimate(a.threads.unwrap_or(0) as usize, accuracy.max(0.01))?;
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
-    Ok(per * scale * est.iterations as f64)
+    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let on = a.bunching.as_ref().filter(|b| matches!(bunching::method(b), Ok(Some(_))));
+    Ok(per * scale * bunching::cost(on, est.hands, cards)?.time_factor * est.iterations as f64)
 }
 
 /// Fast mode's tree: the call's own when theta's estimate reaches the Fast target within a third of the

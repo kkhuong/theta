@@ -189,8 +189,9 @@ pub struct Ask<'a> {
     pub gpu_required: bool,
     /// The CFR variant by name; None: automatic.
     pub variant: Option<&'a str>,
-    /// Held beside the tree in every storage (`bunching::held_bytes`).
+    /// Held beside the tree in every storage (`bunching::Cost`), and the least any storage takes (the most before the tree is built).
     pub beside: u64,
+    pub least: u64,
 }
 
 /// The storage of a solve, with its estimate and why.
@@ -223,14 +224,15 @@ pub fn plan(est: &Estimate, isomorphic: bool, board_len: usize, ask: Ask, limit_
         levers_bytes = with_locks(levers_bytes, lock_bytes);
     }
     // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
-    let (levers, compact_bytes, levers_reason) = choose_levers(forced_levers()?, levers_bytes.map(|b| b + ask.beside), limit_mb);
+    let (levers, compact_bytes, levers_reason) = choose_levers(forced_levers()?, levers_bytes.map(|b| (b + ask.beside).max(ask.least)), limit_mb);
     let compact_avg_bytes = memory(unmerged, est.hands, board_len, est.threads, estimate::Storage::CompactSums).total() + lock_bytes;
     let variant_ok = match ask.variant {
         Some(v) => CfrVariant::parse(v)?.clips_regrets(),
         None => true,
     };
     let options = Options {
-        bytes: [if ask.low_memory { low_memory_bytes } else { f32_bytes } + lock_bytes + ask.beside, sixteen_bytes + ask.beside, compact_avg_bytes + ask.beside, compact_bytes],
+        bytes: [if ask.low_memory { low_memory_bytes } else { f32_bytes } + lock_bytes, sixteen_bytes, compact_avg_bytes, compact_bytes - ask.beside.min(compact_bytes)]
+            .map(|b| (b + ask.beside).max(ask.least)),
         sixteen_ok: ask.fast && !ask.low_memory && after == After::Any,
         // No GPU kernel keeps its sums: not where the GPU is required.
         compact_avg_ok: ask.fast && variant_ok && !ask.low_memory && !ask.gpu_required && matches!(after, After::Nodelocks(_)),

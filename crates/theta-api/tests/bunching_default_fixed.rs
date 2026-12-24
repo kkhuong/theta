@@ -432,6 +432,23 @@ fn every_operation_on_a_spot_follows_the_seats() {
     }
 }
 
+/// Typed folds that hold cards both players need: every operation over flops names the flops it is unsure of, and quiet ones are not named.
+#[test]
+fn every_operation_over_flops_names_the_doubtful_ones() {
+    compat::set(Compat::Fixed);
+    let spot = json!({"pot": 550, "stack": 600, "oop_range": "AK,88,76s", "ip_range": "KQ,66,A5s", "accuracy": 0, "max_iterations": 3, "settle": false, "threads": 2,
+        "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}}, "bunching": {"folded": [{"seat": "HJ", "range": "KK"}]}});
+    let flops = json!(["Kh7d2c", "Jh7d2c"]);
+    for (op, more) in [("postflop_report", json!({})), ("postflop_patterns", json!({})), ("postflop_best_size", json!({"sizes": [33, 75]}))] {
+        let mut a = json!({"spot": spot, "flops": flops});
+        a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let out = theta_api::call(op, &a).unwrap_or_else(|e| panic!("{op}: {e}"));
+        let named = out.json["narrow_fold_flops"].as_array().unwrap_or_else(|| panic!("{op}: {}", out.json));
+        assert!(named.iter().any(|f| f.as_str().unwrap().starts_with('K')), "{op}: {named:?}");
+        assert!(out.text.contains("bunching unsure"), "{op}: {}", out.text);
+    }
+}
+
 /// The re-solve that follows a nodelock goes on in the same game: the value stays the one with bunching.
 #[test]
 fn a_resolve_keeps_the_folds() {
@@ -471,14 +488,14 @@ fn seats_beside_the_folds_are_the_same_cached_solve() {
 fn narrow_folds_are_warned_of() {
     let warned = |r: &Value, b: &Value| {
         let w = b["warning"].as_str().unwrap_or_else(|| panic!("no warning: {b}"));
-        assert!(w.contains("can be off here by about 11 % of the pot") && b["exploitability"].is_string(), "{w}");
+        assert!(w.contains("can be off by about 11 % of the pot") && b["exploitability"].is_string(), "{w}");
         assert!(r.get("warnings").is_none_or(|l| l.as_array().unwrap().iter().any(|x| x == w)), "{r}");
     };
     let spot = |method: &str| json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "bets": {"river": {"bet": "75", "raise": "a"}},
         "bunching": {"folded": [{"seat": "HJ", "range": "KK"}], "method": method}, "accuracy": 0.05, "threads": 2});
     let cheap = theta_api::call("postflop_solve", &{ compat::set(Compat::Fixed); spot("marginal") }).unwrap();
     warned(&cheap.json, &cheap.json["run"]["bunching"]);
-    assert!(cheap.text.contains("cheap bunching method can be off"), "{}", cheap.text);
+    assert!(cheap.text.contains("The players who folded often held cards both of you need"), "{}", cheap.text);
     let exact = call("postflop_solve", spot("exact"));
     // Without a word on the method Theta takes exact by itself on rivers and turns and says why; on a flop it warns.
     let unsaid = |board: &str| {
@@ -494,6 +511,36 @@ fn narrow_folds_are_warned_of() {
     let flop = call("postflop_solve", unsaid("Kh7d2c"));
     assert_eq!(flop["run"]["bunching"]["method"], "marginal");
     assert!(flop["run"]["bunching"]["warning"].as_str().unwrap().contains("slow from a flop"));
+    // The estimate is of the method that will run, with its time.
+    let estimate = |b: Value| {
+        let mut a = unsaid("Kh7d2c5s9h");
+        (a["bunching"], a["estimate_only"]) = (b, json!(true));
+        call("postflop_solve", a)["estimate"].clone()
+    };
+    let of = |m: Option<&str>| {
+        let mut b = unsaid("Kh7d2c5s9h")["bunching"].clone();
+        if let Some(m) = m {
+            b["method"] = json!(m);
+        }
+        estimate(b)
+    };
+    let (unsaid_e, exact_e, cheap_e, off_e) = (of(None), of(Some("exact")), of(Some("marginal")), estimate(json!("none")));
+    assert_eq!(unsaid_e["bunching"]["method"], "exact");
+    assert!(unsaid_e["bunching"]["why_exact"].is_string() && exact_e["bunching"].get("why_exact").is_none());
+    let per = |e: &Value| e["seconds_per_iteration"].as_f64().unwrap() / off_e["seconds_per_iteration"].as_f64().unwrap();
+    for e in [&unsaid_e, &exact_e, &cheap_e] {
+        assert!((per(e) / e["bunching"]["time_factor"].as_f64().unwrap() - 1.0).abs() < 1e-9, "{e}");
+        assert!(e["memory_bytes"].as_u64().unwrap() >= e["bunching"]["tables_bytes_peak"].as_u64().unwrap(), "{e}");
+    }
+    // AK against KQ with KK folded, alone: no deal of the spot can come.
+    for board in ["Kh7d2c5s9h", "Kh7d2c5s", "Kh7d2c"] {
+        for m in ["marginal", "separable", "exact"] {
+            let mut a = unsaid(board);
+            (a["oop_range"], a["ip_range"], a["bunching"]["method"]) = (json!("AK"), json!("KQ"), json!(m));
+            let e = theta_api::call("postflop_solve", &a).map(|_| ()).expect_err("cannot be dealt");
+            assert!(e.contains("no pair of live hands can be dealt"), "{board}, {m}: {e}");
+        }
+    }
     // Opened again and solved again: still Theta's choice, still exact.
     let again = theta_study::inputs::resolve("postflop_solve", &unsaid("Kh7d2c5s9h")).unwrap();
     assert_eq!((&again["bunching"]["by_default"], &again["bunching"]["method"]), (&json!(true), &json!("marginal")));
@@ -565,8 +612,9 @@ fn a_default_turn_with_the_seats_folds() {
         near(&auto, &full, "the tree written out");
         let off = call("postflop_solve", spot("dt-off", "66", json!({"bunching": "none"})));
         assert!((f(&auto["game_value"]["oop"]) - f(&off["game_value"]["oop"])).abs() > 0.002 * worth, "icm {icm}: the folds change nothing here");
+        // (Always checking is one game for all three; a frequency between would keep each solve's own choice of hands.)
         let lock = |handle: &str| {
-            let r = call("postflop_lock", json!({"handle": format!("{handle}-{icm}"), "line": "", "frequency": {"action": "Check", "frequency": 0.4}, "accuracy": 0.1, "max_iterations": 3000}));
+            let r = call("postflop_lock", json!({"handle": format!("{handle}-{icm}"), "line": "", "frequency": {"action": "Check", "frequency": 1.0}, "accuracy": 0.1, "max_iterations": 3000}));
             r["after"].clone()
         };
         let locked = lock("dt-auto");

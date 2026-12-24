@@ -628,7 +628,7 @@ fn flop_level(a: &Args) -> Result<Value, String> {
             })
             .collect::<Vec<_>>());
     }
-    for k in ["bunching", "unsettled_flops", "run_device", "cancelled"] {
+    for k in ["bunching", "narrow_fold_flops", "unsettled_flops", "run_device", "cancelled"] {
         if let Some(v) = rep.get(k).filter(|v| !v.is_null()) {
             out[k] = v.clone();
         }
@@ -836,6 +836,7 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
     let id = ID.fetch_add(1, Ordering::Relaxed);
     let mut all: Vec<Point> = Vec::new();
     let mut flops_out = Vec::new();
+    let mut narrow: Vec<Value> = Vec::new();
     let mut cancelled = false;
     let n = members.len();
     for (k, (flop, weight)) in members.iter().enumerate() {
@@ -920,6 +921,9 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         normalise(&mut pts, *weight);
         flops_out.push(json!({"flop": flop, "weight": weight, "cards": pts.len(), "skipped": skipped, "skip_reason": why,
                               "exploitability_pct": r4(solved["exploitability_pct"].as_f64().unwrap_or(f64::NAN)), "device": solved["run"]["device"]}));
+        if solved["run"]["bunching"].get("warning").is_some() {
+            narrow.push(json!(flop));
+        }
         all.extend(pts);
     }
     if all.is_empty() && !cancelled {
@@ -954,6 +958,9 @@ fn drill(a: &Args, raw: &Value, river: bool) -> Result<Value, String> {
         out["turn_line"] = json!(turn_line);
     }
     out["bunching"] = crate::spots::bunching::used_by(&solve_spot);
+    if !narrow.is_empty() {
+        out["narrow_fold_flops"] = json!(narrow);
+    }
     out["cancelled"] = json!(cancelled);
     out["next"] = json!(if river {
         "another flop_class, turn_class or line"
@@ -1012,6 +1019,9 @@ pub fn text(v: &Value) -> String {
     };
     if let Some(b) = crate::spots::bunching::used_text(&v["bunching"]) {
         s.push_str(&format!("{b}\n"));
+    }
+    if let Some(t) = crate::spots::bunching::narrow_flops_text(&v["narrow_fold_flops"]) {
+        s.push_str(&format!("{t}\n"));
     }
     let cell = |row: &Value, side: &str, ks: &[String]| -> String {
         ks.iter()

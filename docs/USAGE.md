@@ -667,7 +667,7 @@ back, with the same numbers, the next time their handle is used.
   the wrong hands; over 0.005 for each pair of players (0.002 on a flop with folded ranges you typed: the charts' folds and a line's are safer there) the answer carries `run.bunching.warning` (also in `warnings` and the text), with the
   size of the error, and says that the exploitability is against the approximate model. A 2-way turn or river whose method you did not
   name is solved with `exact` there by itself (`run.bunching.why_exact`; where `exact` cannot run, `why_not_exact` says so and the cheap
-  method's answer has the warning); a method you name stays, also beside `seats`, and a save opened again keeps the method it was solved with. Flops and 3-way pots keep the cheap method with the warning. A
+  method's answer has the warning; `estimate_only` names the method that will run, with its time and memory); a method you name stays, also beside `seats`, and a save opened again keeps the method it was solved with. Flops and 3-way pots keep the cheap method with the warning. A
   report lists such flops in `narrow_fold_flops`. Lines of ordinary charts stay under it at every depth (`results/bunching_everywhere_2026-12-24`). BTN vs BB at 20bb moves the BB's EV
   by about +0.04bb on a K-high river (`results/bunching_2026-12-14.md`). **Solve again** flops and turns solved
   with `bunching` under ICM, satellite or bounty payoffs before 2026-12-24: some were far from equilibrium and did not say so. Under

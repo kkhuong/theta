@@ -1791,9 +1791,8 @@ fn report_text(v: &Value) -> String {
     if let Some(b) = crate::spots::bunching::used_text(&v["bunching"]) {
         s.push_str(&format!("  {b}\n"));
     }
-    if let Some(u) = v["narrow_fold_flops"].as_array() {
-        let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
-        s.push_str(&format!("  bunching unsure (the folded players hold cards both players need; each flop's bunching_warning says how much): {}\n", names.join(", ")));
+    if let Some(t) = crate::spots::bunching::narrow_flops_text(&v["narrow_fold_flops"]) {
+        s.push_str(&format!("  {t}\n"));
     }
     if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();

@@ -64,8 +64,8 @@ fn r3(x: f64) -> Value {
 }
 
 /// One report with the player's flop bet set to `size`: per flop (EV of the player, exploitability in chips).
-/// `bunching`: filled with what the solves did about the folded players (the report's line).
-fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Value) -> Result<Vec<(String, f64, f64, f64)>, String> {
+/// `bunching`: filled with what the solves did about the folded players (the report's line), `narrow` with the flops they warn of.
+fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Value, narrow: &mut Vec<Value>) -> Result<Vec<(String, f64, f64, f64)>, String> {
     let player = a.player.as_deref().unwrap_or("oop");
     let mut spot = a.spot.clone();
     let pot = spot["pot"].as_f64().ok_or("spot: pot")?;
@@ -108,6 +108,11 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str, bunching: &mut Valu
         None => crate::postflop::report(&args)?,
     };
     *bunching = r.json["bunching"].clone();
+    for flop in r.json["narrow_fold_flops"].as_array().into_iter().flatten() {
+        if !narrow.contains(flop) {
+            narrow.push(flop.clone());
+        }
+    }
     let side = if player == "oop" { "oop" } else { "ip" };
     Ok(r.json["flops"]
         .as_array()
@@ -138,10 +143,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     let flops = a.flops.clone().unwrap_or(json!("quick"));
     // flop -> (weight, [(size, ev, exploitability)])
-    let mut bunching = Value::Null;
+    let (mut bunching, mut narrow) = (Value::Null, vec![]);
     let mut table: Vec<(String, f64, Vec<(f64, f64, f64)>)> = Vec::new();
     for (i, &s) in sizes.iter().enumerate() {
-        for (flop, w, ev, ex) in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()), &mut bunching)? {
+        for (flop, w, ev, ex) in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()), &mut bunching, &mut narrow)? {
             match table.iter_mut().find(|r| r.0 == flop) {
                 Some(r) => r.2.push((s, ev, ex)),
                 None => table.push((flop, w, vec![(s, ev, ex)])),
@@ -169,7 +174,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
                 if table[k].2.iter().any(|x| x.0 == s) {
                     continue;
                 }
-                if let Some((_, _, ev, ex)) = run_size(&a, &json!([[flop.clone(), table[k].1]]), s, &format!("{flop} at {s}%"), &mut bunching)?.into_iter().next() {
+                if let Some((_, _, ev, ex)) = run_size(&a, &json!([[flop.clone(), table[k].1]]), s, &format!("{flop} at {s}%"), &mut bunching, &mut narrow)?.into_iter().next() {
                     table[k].2.push((s, ev, ex));
                 }
             }
@@ -210,10 +215,14 @@ pub fn run(args: &Value) -> Result<Output, String> {
     if let Some(b) = crate::spots::bunching::used_text(&bunching) {
         text.push_str(&format!("  {b}\n"));
     }
+    let narrow = if narrow.is_empty() { Value::Null } else { json!(narrow) };
+    if let Some(t) = crate::spots::bunching::narrow_flops_text(&narrow) {
+        text.push_str(&format!("  {t}\n"));
+    }
     Ok(Output {
         json: json!({"player": a.player.as_deref().unwrap_or("oop"), "sizes": sizes, "flops": rows,
                      "best_mix": best_share.iter().map(|(s, w)| json!({"size": s, "share": r3(w / total_w)})).collect::<Vec<_>>(),
-                     "one_size": one, "unseparable": unsep, "bunching": bunching}),
+                     "one_size": one, "unseparable": unsep, "bunching": bunching, "narrow_fold_flops": narrow}),
         text,
     })
 }

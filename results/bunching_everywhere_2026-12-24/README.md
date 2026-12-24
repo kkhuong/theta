@@ -1,9 +1,9 @@
 # Bunching on by default for every way into a postflop solve (2026-12-24, branch theta-bunching-default-everywhere)
 
-**This branch must not reach main before `theta-2way-bunching-baseline` and `theta-3way-icm-baseline` are both there.** It turns
+**This work needs `theta-2way-bunching-baseline` and `theta-3way-icm-baseline`** (both on main since 2026-12-24). It turns
 bunching on for spots with tournament payouts too, and those solves are wrong without the two fixes: 2-way by up to 0.3 % of the pot's worth
 with `marginal` (up to 40 % with `separable`), 3-way as described in `../3way_icm_baseline_2026-12-24`. The branch it builds on,
-`theta-bunching-default`, has the same condition. Merged here so far: `theta-3way-icm-baseline` c3a4134f7. Not yet: the 2-way fix.
+`theta-bunching-default`, has the same condition.
 
 Bunching: the folded players' likely cards change how likely each hand and runout is. The default method is `marginal`, about 1.1x the time
 (`../bunching_default_2026-12-24`).
@@ -50,7 +50,21 @@ counts as limped, from 5bb a player as 3-bet, unless `pot_type` says otherwise.
 
 ## How good are the folds?
 
-RESULTS
+Measured with `theta-api/examples/bunching_folds_check.rs`: a preflop game solved by Theta gives the right folds of a line; the flop is solved with
+each way of guessing them, and every answer is read in the finest game (`separable`, 4 million deals, the right folds). The table of all its spots was not kept; the case that changed the rule was:
+
+### Limped pots
+
+LJ limps, the BB checks, Kh7d2c, 25bb, chip EV; what perfect opponents gain, % of the pot, the mean of the two players:
+
+| Folds given to the solve | Lost |
+|---|---|
+| none (no bunching) | 0.61 % |
+| the charts' folds of an unopened pot, for the seats behind the limper (the first version) | 0.76 % |
+| the charts' folds facing the limper's open (**now**) | 0.33 % |
+| the right folds, of that very preflop solve | 0.28 % |
+
+The charts have no limped pots, so the seats behind a limper fold as they do to its open.
 
 ## Where the cheap method itself goes wrong: narrow folds
 
@@ -86,7 +100,7 @@ The EV error is about the share itself in 95 spots of 100, whatever the payouts.
 | Theta's charts, 6-handed | 634 | 0.18 % | 0.24 % | 0.27 % |
 
 **What Theta does**: over 0.5 % for each pair of players in the pot (1.5 % 3-way) the answer, the text, reports, My Hands and the app say that the cheap method can be off by about that much,
-and that the exploitability is against the approximate model. With the folds Theta gives by itself this never happened; it takes folds typed by hand or read from a file. One
+and that the exploitability is against the approximate model. The method is settled before the estimate, which counts its time, its weights and its tables. With the folds Theta gives by itself this never happened; it takes folds typed by hand or read from a file. One
 place decides (`ON_NARROW` in `spots/bunching.rs`): set to `Exact` (the owner's choice, on), 2-way turns and rivers over the limit are solved with `exact` and flops and 3-way pots still warn.
 On a flop with folded ranges typed by hand the limit is 0.2 % (`NARROW_SHARE_TYPED_FLOP`): of 50 random typed spots between 0.2 and 0.5 % some were off by up to 1.17 % of the pot (EV) and hid a gain
 of up to 1.24 %. With the charts' folds marginal was within 0.06 % of the pot of exact on flops (both from the independent reading of this branch).
@@ -121,4 +135,7 @@ Not built; from reading the code.
 
 ## Not done
 
-NOTDONE
+- Flops inside preflop solves (above).
+- A flop, or a 3-way pot, with folds too narrow for `marginal` keeps it and warns: exact is too slow from a flop, and there is none for three players.
+- A spot whose file names `marginal` opens in the app's form as "On (fast)", which leaves narrow turns and rivers to the program; the form has no setting for "marginal and nothing else".
+- The charts are 8-max chip EV with equal stacks: with other antes, stacks or a tournament the folds are those of the nearest chart.

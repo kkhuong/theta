@@ -22,7 +22,7 @@
 //! live Monte Carlo hand, which are theta-api's sessions: it goes through the host ([`crate::host::preflop_line`]).
 
 use serde_json::{json, Value};
-use theta_postflop::bunching::{misdealt_share, chart_fold, range_from_classes, Bunching, BunchingMethod, Counting, SEATS_9MAX};
+use theta_postflop::bunching::{chart_fold, misdealt_share, never_dealt, range_from_classes, Bunching, BunchingMethod, Counting, SEATS_9MAX};
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 
@@ -244,7 +244,7 @@ pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
     // The program's choice of method, not the user's: none named, or the calling program says so.
     let own = v["by_default"] == true || v.get("method").is_none_or(Value::is_null);
     if v.as_object_mut().and_then(|o| o.shift_remove("by_default")) == Some(json!(true)) && theta_preflop::compat::hrc() {
-        *v = json!("none");
+        *v = none_because("HRC mode");
         return Ok(());
     }
     // A line on which the charts know no folded seat: off, and the spot says why.
@@ -637,7 +637,8 @@ pub struct Narrow {
 /// The measure for a resolved `bunching` and the live ranges (1326 weights each); None: another method, or none. The tables it counts
 /// are the solve's own ([`build`] keeps them).
 pub fn narrow(v: &Value, board: &str, live: &[Vec<f32>]) -> Result<Option<Narrow>, String> {
-    if live.len() == 2 && !is(Some(v), BunchingMethod::Marginal) {
+    // (Exact's own weights see what cannot be dealt.)
+    if live.len() == 2 && is(Some(v), BunchingMethod::Exact) {
         return Ok(None);
     }
     let (tables, _) = build(v, board, live.len() > 2)?;
@@ -645,7 +646,15 @@ pub fn narrow(v: &Value, board: &str, live: &[Vec<f32>]) -> Result<Option<Narrow
         live.iter().map(|w| w.iter().enumerate().filter(|x| *x.1 > 0.0).map(|(i, &x)| (theta_postflop::cards::combo_cards(i), x)).collect()).collect();
     let cards = parse_board(board)?;
     let lists: Vec<&[((u8, u8), f32)]> = hands.iter().map(Vec::as_slice).collect();
-    Ok(Some(Narrow { share: misdealt_share(&tables, &cards, &lists), players: live.len(), cards: cards.len(), typed: typed(v), refused: None }))
+    // Every deal of the marginal weights is one that cannot come (AK against KQ on a king with KK folded).
+    if live.len() == 2 && never_dealt(&tables, &cards, lists[0], lists[1]) {
+        return Err("bunching: no pair of live hands can be dealt on this board: the folded players always hold a card that one of the two needs".into());
+    }
+    if live.len() == 2 && !is(Some(v), BunchingMethod::Marginal) {
+        return Ok(None);
+    }
+    let share = misdealt_share(&tables, &cards, &lists);
+    Ok(Some(Narrow { share, players: live.len(), cards: cards.len(), typed: typed(v), refused: None }))
 }
 
 /// A player's range as the engine has it (1326 weights, theta's combo order), before the tree is built.
@@ -663,6 +672,9 @@ pub(super) fn narrow_of(v: &Value, board: &str, e: &mut super::Engine) -> Result
 
 /// Sets the weights of a resolved `bunching` in the engine; `estimate` (its cost) becomes the whole report on them.
 pub(super) fn set(v: &Value, board: &str, e: &mut super::Engine, estimate: &mut Value) -> Result<(), String> {
+    if !is(Some(v), BunchingMethod::Exact) {
+        drop_large(None);
+    }
     let (tables, mut info) = build(v, board, false)?;
     e.check_deals(Some(&tables))?;
     e.set_bunching(&tables)?;
@@ -698,7 +710,7 @@ impl Narrow {
 
     /// Why a solve took `exact` by itself ([`Narrow::instead`]).
     pub fn why_exact(&self) -> String {
-        format!("exact by itself: the folded players hold cards that the players in the pot need, and the cheap method would be off here by about {} % of the pot", self.about())
+        format!("exact by itself: the players who folded often held cards both of you need, and the fast method could be off here by about {} % of the pot", self.about())
     }
 
     /// Writes the measure into the run report's `bunching`, and the warning where the method is unsure.
@@ -723,12 +735,13 @@ impl Narrow {
     fn text(&self) -> String {
         let about = self.about();
         let then = match (self.players, self.cards) {
-            _ if self.refused.is_some() => "; method \"exact\" could not run here",
-            (2, 3) => "; method \"exact\" is right, but slow from a flop",
-            (2, _) => "; use method \"exact\"",
-            _ => " (3 and more players have no exact method)",
+            _ if self.refused.is_some() => " Method \"exact\" could not run here.",
+            (2, 3) => " Method \"exact\" is right, but slow from a flop.",
+            (2, _) => " Use method \"exact\".",
+            _ => " (3 and more players have no exact method.)",
         };
-        format!("the folded players hold cards that the players in the pot need: the cheap bunching method can be off here by about {about} % of the pot, and the exploitability shown is against that method{then}")
+        let you = if self.players == 2 { "both of you need" } else { "several of you need" };
+        format!("The players who folded often held cards {you}. EVs here can be off by about {about} % of the pot, and the exploitability shown does not see it.{then}")
     }
 }
 
@@ -772,17 +785,84 @@ pub fn used_text(used: &Value) -> Option<String> {
     }
 }
 
+/// The flops of a report whose `bunching_warning` says that the folds are too narrow, as a line of a text answer.
+pub fn narrow_flops_text(flops: &Value) -> Option<String> {
+    let names: Vec<&str> = flops.as_array()?.iter().filter_map(Value::as_str).collect();
+    Some(format!("bunching unsure (the players who folded often held cards both players need, so EVs can be off): {}", names.join(", ")))
+}
+
 /// A solve's lines of text on bunching: [`used_text`], the warning, and why it took exact by itself.
 pub(super) fn run_text(used: &Value) -> String {
     let warning = used["warning"].as_str().map(|w| format!("warning: {w}"));
     [used_text(used), warning, used["why_exact"].as_str().map(String::from)].into_iter().flatten().map(|l| format!("\n{l}")).collect()
 }
 
-/// What a solve's memory holds of a resolved `bunching` beside its tree: the weights on every board and the folded players'
-/// tables. (Building the tables takes more for a moment, before the tree exists.)
-pub(super) fn held_bytes(v: &Value, hands: [usize; 2], board_len: usize) -> Result<u64, String> {
-    let e = theta_postflop::bunching::estimate_game(folded(v)?.0.len(), method(v)?.ok_or("bunching is off")?, hands, board_len);
-    Ok(e.weight_bytes + e.tables.kept_bytes)
+/// What a resolved `bunching` adds to a solve, for its estimate.
+pub(super) struct Cost {
+    /// Held beside the tree: the weights on every board and the folded players' tables.
+    pub held: u64,
+    /// The most the building of those tables takes, before the tree exists.
+    pub building: u64,
+    /// Time per iteration against the same solve without.
+    pub time_factor: f64,
+    /// Why `exact` cannot run (its weights over `THETA_BUNCHING_EXACT_MB`).
+    pub refused: Option<String>,
+}
+
+pub(super) fn cost(v: Option<&Value>, hands: [usize; 2], board_len: usize) -> Result<Cost, String> {
+    let Some(v) = v else { return Ok(Cost { held: 0, building: 0, time_factor: 1.0, refused: None }) };
+    let folds = folded(v)?.0.len();
+    let e = theta_postflop::bunching::estimate_game(folds, method(v)?.ok_or("bunching is off")?, hands, board_len);
+    let sampled = Bunching::estimate_sampled(folds);
+    // Counted by sampled deals where the call says so (or, above three folds, by itself).
+    let tables = if v["counting"]["samples"].is_u64() { sampled } else { e.tables };
+    Ok(Cost { held: e.weight_bytes + tables.kept_bytes, building: tables.peak_bytes, time_factor: e.time_factor, refused: e.refused })
+}
+
+/// The program's own marginal counts up to three folded players exactly, which takes 240 MB for a moment: over the solve's memory limit it
+/// samples deals, as it does for more players.
+pub(super) fn sampled_where_tight(v: &Value, limit_mb: f64) -> Option<Value> {
+    let auto = v["by_default"] == true && v["counting"] == "auto" && is(Some(v), BunchingMethod::Marginal);
+    let c = auto.then(|| cost(Some(v), [0, 0], 5).ok()).flatten()?;
+    (c.building as f64 / 1e6 > limit_mb).then(|| {
+        let mut v = v.clone();
+        v["counting"] = json!({"samples": theta_postflop::bunching::auto_samples(BunchingMethod::Marginal)});
+        v
+    })
+}
+
+/// The method a solve (or its estimate) runs with ([`settle`]).
+pub(super) enum Settled {
+    /// The answer, solved with exact by itself.
+    Exact(Box<(super::Spot, Value)>),
+    /// As given; how narrow the folds are, where that was measured.
+    AsGiven(Option<Narrow>),
+}
+
+/// Measures the folds of the spot whose ranges are set in `e`, and solves (or estimates) with exact where [`Narrow::instead`] says so. An
+/// estimate needs the measure only where it can change the method; a save keeps the method it was solved with.
+pub(super) fn settle(v: &Value, a: &super::SolveArgs, e: &mut super::Engine, cards: usize, handle: Option<&str>) -> Result<Settled, String> {
+    if a.estimate_only && (a.saved || !may_switch(v, cards)) {
+        return Ok(Settled::AsGiven(None));
+    }
+    let mut n = narrow_of(v, &a.board, e)?;
+    if let Some((n, instead)) = n.as_mut().filter(|_| !a.saved).and_then(|n| n.instead(v).map(|b| (n, b))) {
+        // Where exact cannot run (its weights over the memory limit, say) the cheap method does, with the warning.
+        match super::build_and_solve(&super::SolveArgs { bunching: Some(instead), ..a.clone() }, handle) {
+            Ok((_, info)) if info["estimate"]["cannot_run"].is_string() && a.estimate_only => n.refused = info["estimate"]["cannot_run"].as_str().map(String::from),
+            Ok((spot, mut info)) => {
+                info[if a.estimate_only { "estimate" } else { "run" }]["bunching"]["why_exact"] = json!(n.why_exact());
+                return Ok(Settled::Exact(Box::new((spot, info))));
+            }
+            Err(why) => n.refused = Some(why),
+        }
+    }
+    Ok(Settled::AsGiven(n))
+}
+
+/// Whether [`Narrow::instead`] can turn `v` into exact on a board of `cards` cards: an estimate measures the folds only then.
+pub(super) fn may_switch(v: &Value, cards: usize) -> bool {
+    ON_NARROW == OnNarrow::Exact && v["by_default"] == true && cards > 3 && is(Some(v), BunchingMethod::Marginal)
 }
 
 /// What bunching will cost (`estimate`), from the folded players' count and the method.
@@ -802,6 +882,14 @@ pub fn estimate(v: &Value, hands: [usize; 2], board_len: usize) -> Result<Value,
 /// (turns and rivers of one study, a re-solve) reuse them.
 static CACHE: std::sync::Mutex<Vec<(u64, std::sync::Arc<Bunching>)>> = std::sync::Mutex::new(Vec::new());
 const CACHE_SIZE: usize = 8;
+/// Tables larger than this (exact's, up to 370 MB; exact counts of three folded players are 2 MB) are kept one at a time, and only
+/// until a solve with another method.
+const CACHE_LARGE: u64 = 32 << 20;
+
+/// Drops the large tables but the one of `keep`.
+fn drop_large(keep: Option<u64>) {
+    CACHE.lock().unwrap().retain(|(k, b)| Some(*k) == keep || b.memory_bytes() <= CACHE_LARGE);
+}
 
 fn key(ranges: &[Range], method: BunchingMethod, counting: Counting, flop: &[u8]) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -841,6 +929,10 @@ pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<B
     let b = match cached {
         Some(b) => b,
         None => {
+            // Not two large tables at a time.
+            if method == BunchingMethod::Exact {
+                drop_large(None);
+            }
             let b = std::sync::Arc::new(Bunching::build(&ranges, &cards, method, counting)?);
             let mut c = CACHE.lock().unwrap();
             if c.len() >= CACHE_SIZE {
@@ -880,7 +972,7 @@ mod narrow_tests {
     #[test]
     fn narrow_folds_are_told_from_wide_ones() {
         let (river, turn, flop) = ("Kh7d2c5s9h", "Kh7d2c5s", "Kh7d2c");
-        for (board, says) in [(river, "use method \"exact\""), (turn, "use method \"exact\""), (flop, "slow from a flop")] {
+        for (board, says) in [(river, "Use method \"exact\""), (turn, "Use method \"exact\""), (flop, "slow from a flop")] {
             let n = measure("KK", board, &["AK,88", "KQ,66"]);
             assert!(n.over() && n.text().contains(says) && n.text().contains("11 %"), "{board}: {} {}", n.share, n.text());
             let mut used = json!({"method": "marginal"});

@@ -544,6 +544,13 @@ impl Bunching {
         BunchingEstimate { folded, groups, peak_bytes: peak, kept_bytes: kept, seconds: secs }
     }
 
+    /// [`Bunching::estimate`] of tables counted by sampled deals.
+    pub fn estimate_sampled(folded: usize) -> BunchingEstimate {
+        let sets = (BINOM[N][4] + BINOM[N][3] + BINOM[N][2] + N) as u64;
+        // (Seconds: a sample count's own, `theta-postflop`'s `estimate_game`.)
+        BunchingEstimate { folded, groups: vec![folded], peak_bytes: 64 * 4 * sets, kept_bytes: 8 * (sets + 1), seconds: 0.0 }
+    }
+
     /// How the cards were counted.
     pub fn counting(&self) -> Counting {
         self.counting
@@ -742,6 +749,54 @@ pub fn range_from_classes(w: &[f64]) -> Result<Range, String> {
 /// A player's hands in the pot: the two cards and the weight of each.
 pub type LiveHands<'a> = &'a [((Card, Card), f32)];
 
+/// Two cards the folded players never leave live together: their term of [`weighed`]'s `k`.
+const NEVER_TOGETHER: f64 = 1e-9 - 1.0;
+
+/// The marginal weights of the live hands on `board` (hands without any left out), and `k[x * NUM_CARDS + y]`: how much likelier cards x and y are
+/// live together than each alone says, less 1. None: the folded players hold a card of the board on every deal.
+#[allow(clippy::type_complexity)]
+fn weighed(b: &Bunching, board: &[Card], live: &[LiveHands]) -> Option<(Vec<f64>, Vec<Vec<(usize, usize, f64)>>)> {
+    let flop = flop_mask(b.flop());
+    let bm = board.iter().fold(0u64, |m, &c| m | 1 << c);
+    let dead = bm & !flop;
+    let rb = b.rho_mask(dead);
+    if rb <= 0.0 {
+        return None;
+    }
+    let mut s = [0.0f64; NUM_CARDS];
+    for (x, sx) in s.iter_mut().enumerate().filter(|(x, _)| bm & 1 << x == 0) {
+        *sx = b.rho_mask(dead | 1 << x) / rb;
+    }
+    let mut k = vec![0.0f64; NUM_CARDS * NUM_CARDS];
+    for x in 0..NUM_CARDS {
+        for y in (0..x).filter(|&y| s[x] * s[y] > 0.0) {
+            let v = b.rho_mask(dead | 1 << x | 1 << y) / (rb * (s[x] * s[y])) - 1.0;
+            (k[x * NUM_CARDS + y], k[y * NUM_CARDS + x]) = (v, v);
+        }
+    }
+    let weighed = live
+        .iter()
+        .map(|hands| {
+            hands
+                .iter()
+                .filter(|((a, c), w)| *w > 0.0 && bm & (1 << a | 1 << c) == 0)
+                .map(|&((a, c), w)| (a as usize, c as usize, w as f64 * s[a as usize] * s[c as usize] * (1.0 + k[a as usize * NUM_CARDS + c as usize])))
+                .filter(|h| h.2 > 0.0)
+                .collect()
+        })
+        .collect();
+    Some((k, weighed))
+}
+
+/// Whether two players' hands can never be dealt together on `board` though each can alone: every pair of them holds two cards
+/// that the folded players never leave live together (AK and KQ on a king with KK folded). The marginal weights do not see it.
+pub fn never_dealt(b: &Bunching, board: &[Card], one: LiveHands, two: LiveHands) -> bool {
+    let Some((k, w)) = weighed(b, board, &[one, two]) else { return false };
+    let apart = |x: usize, y: usize| k[x * NUM_CARDS + y] < NEVER_TOGETHER;
+    let mut pairs = w[0].iter().flat_map(|h| w[1].iter().map(move |g| (h, g))).filter(|(h, g)| h.0 != g.0 && h.0 != g.1 && h.1 != g.0 && h.1 != g.1).peekable();
+    pairs.peek().is_some() && pairs.all(|(h, g)| apart(h.0, g.0) || apart(h.0, g.1) || apart(h.1, g.0) || apart(h.1, g.1))
+}
+
 /// The share of the deals (0 to 1) that the marginal model gives to the wrong hands of the players in the pot, on `board`.
 ///
 /// `Marginal` weighs each live hand by itself, so two hands that need the same cards beside the folded players' still count
@@ -753,41 +808,12 @@ pub type LiveHands<'a> = &'a [((Card, Card), f32)];
 ///
 /// Needs counts of up to four cards beside the flop, which every method has: about 1 ms for two ranges of 400 hands.
 pub fn misdealt_share(b: &Bunching, board: &[Card], live: &[LiveHands]) -> f64 {
-    let flop = flop_mask(b.flop());
-    let bm = board.iter().fold(0u64, |m, &c| m | 1 << c);
-    let dead = bm & !flop;
-    let rb = b.rho_mask(dead);
-    if rb <= 0.0 {
-        return 0.0;
-    }
-    let mut s = [0.0f64; NUM_CARDS];
-    for (x, sx) in s.iter_mut().enumerate().filter(|(x, _)| bm & 1 << x == 0) {
-        *sx = b.rho_mask(dead | 1 << x) / rb;
-    }
-    // k[x][y]: how much likelier the two cards are together than each alone says, less 1 (-1: never together).
-    let mut k = vec![0.0f64; NUM_CARDS * NUM_CARDS];
-    for x in 0..NUM_CARDS {
-        for y in (0..x).filter(|&y| s[x] * s[y] > 0.0) {
-            let v = b.rho_mask(dead | 1 << x | 1 << y) / (rb * (s[x] * s[y])) - 1.0;
-            (k[x * NUM_CARDS + y], k[y * NUM_CARDS + x]) = (v, v);
-        }
-    }
-    let weighed: Vec<Vec<(usize, usize, f64)>> = live
-        .iter()
-        .map(|hands| {
-            hands
-                .iter()
-                .filter(|((a, c), w)| *w > 0.0 && bm & (1 << a | 1 << c) == 0)
-                .map(|&((a, c), w)| (a as usize, c as usize, w as f64 * s[a as usize] * s[c as usize] * (1.0 + k[a as usize * NUM_CARDS + c as usize])))
-                .filter(|h| h.2 > 0.0)
-                .collect()
-        })
-        .collect();
+    let Some((k, weighed)) = weighed(b, board, live) else { return 0.0 };
     let pair = |one: &[(usize, usize, f64)], two: &[(usize, usize, f64)]| -> f64 {
         // Two cards that are never live together make the pair impossible, whatever the other cards add.
         let factor = |a: usize, c: usize, x: usize, y: usize| {
             let f = [k[a * NUM_CARDS + x], k[a * NUM_CARDS + y], k[c * NUM_CARDS + x], k[c * NUM_CARDS + y]];
-            if f.iter().any(|&v| v < 1e-9 - 1.0) { 0.0 } else { (1.0 + f.iter().sum::<f64>()).max(0.0) }
+            if f.iter().any(|&v| v < NEVER_TOGETHER) { 0.0 } else { (1.0 + f.iter().sum::<f64>()).max(0.0) }
         };
         let each = |f: &mut dyn FnMut(f64, f64)| {
             for &(a, c, w) in one {
