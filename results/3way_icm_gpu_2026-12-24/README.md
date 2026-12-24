@@ -302,7 +302,8 @@ CPU engine's files are untouched. **Suites** (fast-test profile, 4 threads): the
 goldens, every `multiway_*` but `mccfr` and `speed`). Of these, 13 cases of
 `golden_api` fail here and on b258df16f: both are older than main's f472fa0a, which records those 13 again for the zero-reach fix;
 main with b258df16f merged passes them. (Run them through `cargo test`: started directly, without `.cargo/config.toml`'s variables,
-tests of `cancel`, `device` and `progress` fail for that reason alone.) Merged with main and the nine ready branches: `golden_cli`,
+tests of `cancel` and `progress` fail for that reason alone.) `a_gpu_left_unused_is_loud` (`device`) fails in a `gpu-cubecl` build with
+lavapipe, on main 4509a23b too. Merged with main and the nine ready branches: `golden_cli`,
 `docs/operations.md`, the pair tests and the operation's pass.
 
 **Not run:** Metal; CUDA for the three new tests; the full workspace suite and public CI (the merge's gates).
