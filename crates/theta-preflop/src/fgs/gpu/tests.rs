@@ -269,6 +269,10 @@ fn whole_trees_match_the_cpu() {
                 || Box::new(CubeclBackend::new(precision).unwrap()),
                 precision == Precision::F64 && b.ieee(),
             ),
+            // As in `cubecl_matches_the_cpu`: Apple GPUs have no f64.
+            Err(e) if cfg!(target_os = "macos") && precision == Precision::F64 => {
+                eprintln!("{precision:?}: {e}")
+            }
             Err(e) => assert!(
                 !std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1"),
                 "THETA_GPU_TEST=1: {e}"

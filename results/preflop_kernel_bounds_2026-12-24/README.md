@@ -119,21 +119,23 @@ Asked: does the proof rule out our index as the cause of the crash? **Yes.** Tri
 
 ## Not checked
 
-- **No real card.** Nothing here ran on CUDA or on a Metal device: CPU and software Vulkan only.
+- **No CUDA card**, and no timing on a real one. This branch was written on the CPU and software Vulkan; the Mac's run is below.
 - The guard words catch writes just past a buffer, not reads and not far writes. The proof is the barrier; they back it up.
 - The proof is about the sources. A compiler or driver that turns a right index into a wrong one is outside it (that is what the guard words and the comparisons with the CPU are for).
 - The third preflop kernel, `nash_gpu` (native Metal only, the enumerated engine), has host checks of its own (`bounds_checks_catch_bad_batches`) and was not touched.
 
-## Owed on the Mac
+## The Mac's run
 
-The Metal sources changed: FGS's clamp, both backends' proofs and guard words. In `theta/`:
+Reported by the Mac session at ff811767: native Metal 54 passed, the API's tests 15 of 15, CubeCL's Metal runtime 9. Two tests were wrong for macOS and are corrected (a6c6424af, read here): a broken hash offset pointed
+4 GB away, where macOS's sanitizer says nothing, and `cubecl_matches_the_cpu` asked for f64, which Apple GPUs do not have (its double-float half passes, largest gap 6.2e-13). `whole_trees_match_the_cpu` had the
+same f64 mistake; corrected here, **not run on a Mac since**. No kernel and no Metal code changed after ff811767. To run it all again, in `theta/`:
 
     THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-preflop --features gpu --lib -- mc_gpu fgs::gpu --test-threads 1
     THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-api --features gpu --test preflop_mc_gpu --test preflop_gpu
 
-And CubeCL's Metal runtime (the guard words' write into part of a buffer has not run there):
+And CubeCL's Metal runtime (`fgs::gpu::cubecl_backend`, the guard test, and `whole_trees` are new to it):
 
-    THETA_GPU_TEST=1 THETA_GPU_KERNEL=cubecl THETA_CUBECL_RUNTIME=metal cargo test --profile fast-test -p theta-preflop --features gpu-cubecl,gpu-cubecl-metal --lib -- cubecl fgs::gpu::reference --test-threads 1
+    THETA_GPU_TEST=1 THETA_GPU_KERNEL=cubecl THETA_CUBECL_RUNTIME=metal cargo test --profile fast-test -p theta-preflop --features gpu-cubecl,gpu-cubecl-metal --lib -- cubecl fgs::gpu::reference whole_trees_match --test-threads 1
 
 **Owed on an NVIDIA card** (no machine was rented): the same tests with CUDA, and one timing run to confirm the cost.
 
@@ -158,4 +160,7 @@ By a session that wrote none of this (session_01NocKKKu1g4mDXJZK7AT3eq), at ff81
 - FGS's start-up check refuses a device whose guard words were overwritten for good; before, the next solve tried it again.
 
 Run again after it: theta-preflop's unit tests with the CubeCL kernels on software Vulkan 187 passed, theta-runtime 72, the API's Monte Carlo 11 and FGS 3; type-checks of both crates for both Mac targets. The kernels
-themselves did not change. **The two code changes still need a second reader.**
+themselves did not change. The two code changes were read by the same reviewer at 3ebd095f: right, branch ready.
+
+Added after that reading: `every_written_buffer_has_its_guard_compared` (each of FGS's six written buffers, its guard changed, ends the batch with an error naming it) and the macOS corrections: tests only, and one
+test helper in theta-runtime (`CubeBuf::spoil_guard`). 77 kernel and proof tests pass on software Vulkan.

@@ -1312,3 +1312,51 @@ impl CubeclBackend {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::{tables, Backend, Compat, Group, Shape};
+    use super::*;
+
+    /// Every buffer the kernels write has its own guard, compared at the end of the batch: each one changed in turn ends the batch with an
+    /// error that names it, and the batch without a change has values.
+    #[test]
+    fn every_written_buffer_has_its_guard_compared() {
+        let mut b = match CubeclBackend::best() {
+            Ok(b) => b,
+            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => {
+                panic!("THETA_GPU_TEST=1: {e}")
+            }
+            Err(e) => return eprintln!("no CubeCL device ({e}); skipping"),
+        };
+        let shape = Shape::new(3);
+        // One hand of forced thresholds and no prizes.
+        let mut group = Group::new(&shape);
+        group.lanes = 1;
+        let groups = [group];
+        let batch = Batch {
+            shape: &shape,
+            groups: &groups,
+        };
+        let (table, rounds) = (tables(Compat::Fixed).unwrap(), super::super::rounds(2));
+        let mut run = |spoil: Option<&str>| {
+            b.start(table, &batch, &rounds).unwrap();
+            let s = b.started.back().expect("started");
+            let mut all = vec![("out", &s.out)];
+            all.extend(s.written.iter().map(|(what, x)| (*what, x)));
+            assert_eq!(all.len(), 6);
+            for (_, x) in all.iter().filter(|(what, _)| Some(*what) == spoil) {
+                x.spoil_guard(&b.client);
+            }
+            b.finish()
+        };
+        assert_eq!(run(None).unwrap().len(), 3);
+        for what in ["out", "thr", "avg", "answer", "list", "count"] {
+            let e = run(Some(what)).unwrap_err();
+            assert!(
+                theta_runtime::gpu_fault::is_past_end(&e) && e.contains(&format!("`{what}`")),
+                "{what}: {e}"
+            );
+        }
+    }
+}

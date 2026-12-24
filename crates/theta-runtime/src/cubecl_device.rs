@@ -291,6 +291,19 @@ impl CubeBuf {
         }
     }
 
+    /// Tests: changes the last guard word, as a kernel that wrote past the buffer would.
+    #[doc(hidden)]
+    pub fn spoil_guard(&self, client: &Client) {
+        assert!(self.guard > 0, "no guard");
+        client.write(
+            &self
+                .h
+                .clone()
+                .offset_start(4 * (self.len + self.guard - 1) as u64),
+            cubecl::bytes::Bytes::from_bytes_vec(vec![0; 4]),
+        );
+    }
+
     /// The first `n` words of each buffer (0: none of them), in one read, and every guard: an error names the buffer a kernel
     /// wrote past. A buffer without a guard is only read.
     pub fn read_guarded(
