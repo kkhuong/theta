@@ -11,7 +11,7 @@ and not to the average. Now:
    itself with another algorithm: over 43 cases a median of 0.49 % of the pot, 6 cases over 2.5 %; f32 with DCFR+ 0.89 % and 8; `compact` 1.25 % and 13.
 2. **Sizes from noise**: a model without a bet size now says where the EVs hang on sizes the solve hardly ever takes, how little that was, and asks
    for `bet_size_pct`. The fit itself is unchanged.
-3. **Memory**: every storage is planned with the model's nodelocks (and a trusted read's rows). 58 reports measured, all inside their plan; before, up
+3. **Memory**: every storage is planned with the model's nodelocks (and a trusted read's rows). 176 reports measured, all inside their plan (at most 93 % of it); before, up
    to 1,153 MB for 670 planned.
 4. Small: a row names its storage with `max_iterations` 0; USAGE lists `compact_avg`; a refused nodelock names the storages that take one.
 
