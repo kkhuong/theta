@@ -118,6 +118,19 @@ pub fn pick_adapter(
 /// Whether the adapter [`wgpu_client_minimal`] last chose is a CPU (software) adapter by its own kind.
 static WGPU_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// The device with the optional features `wanted`, else the one without any: a driver that lists a feature and then refuses it
+/// (Runpod's partly mounted NVIDIA one) must not take the kernels that do not need it off the GPU.
+fn plain_if_refused<T, E>(
+    wanted: cubecl::wgpu::wgpu::Features,
+    mut request: impl FnMut(cubecl::wgpu::wgpu::Features) -> Result<T, E>,
+) -> Result<T, E> {
+    let none = cubecl::wgpu::wgpu::Features::empty();
+    match request(wanted) {
+        Err(_) if wanted != none => request(none),
+        answer => answer,
+    }
+}
+
 /// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "metal", "gl").
 fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     use cubecl::wgpu::wgpu;
@@ -151,13 +164,17 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     let adapter = all.swap_remove(pick);
     let backend = adapter.get_info().backend;
     // Doubles in shaders where the adapter has them (FGS's kernel); no other optional feature.
-    let f64_feature = adapter.features() & wgpu::Features::SHADER_F64;
-    let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("theta cubecl"),
-        required_features: f64_feature,
-        required_limits: adapter.limits(),
-        ..Default::default()
-    }))
+    let (device, queue) = plain_if_refused(
+        adapter.features() & wgpu::Features::SHADER_F64,
+        |features| {
+            block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("theta cubecl"),
+                required_features: features,
+                required_limits: adapter.limits(),
+                ..Default::default()
+            }))
+        },
+    )
     .map_err(|e| format!("CubeCL wgpu: no device ({e})"))?;
     let name = format!("{backend:?}").to_ascii_lowercase();
     let setup = cubecl::wgpu::WgpuSetup {
@@ -428,6 +445,28 @@ mod tests {
         assert_eq!(e.len(), 1);
         let z = CubeBuf::from_words(&c, 0, |_| 7);
         assert_eq!(z.len(), 1);
+    }
+
+    /// A driver that lists f64 and refuses it: the plain device postflop's kernels had before f64 was asked for.
+    #[test]
+    fn a_refused_feature_leaves_the_plain_device() {
+        use cubecl::wgpu::wgpu::Features;
+        let mut asked = vec![];
+        let mut request = |f: Features| {
+            asked.push(f);
+            f.is_empty().then_some("plain").ok_or("refused")
+        };
+        assert_eq!(
+            plain_if_refused(Features::SHADER_F64, &mut request),
+            Ok("plain")
+        );
+        assert_eq!(asked, [Features::SHADER_F64, Features::empty()]);
+        let mut tries = 0;
+        let lost = plain_if_refused(Features::empty(), |_| {
+            tries += 1;
+            Err::<(), _>("lost")
+        });
+        assert_eq!((lost, tries), (Err("lost"), 1));
     }
 
     /// The adapter rule: a named adapter wins, else the best kind (discrete, integrated, virtual, software), Vulkan first.
