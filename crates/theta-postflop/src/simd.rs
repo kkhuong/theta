@@ -131,6 +131,63 @@ pub(crate) mod v {
         }
     }
 
+    /// The most terminals the 2-way and the 3-way chip-EV kernels value in one sweep. Eight on arm64: NEON holds two f64
+    /// per register, but its cores run four such operations at once, and a hand's bookkeeping (its cards, its place in the
+    /// strength order) is shared by more lanes. On x86-64 eight gained nothing over one AVX2 register
+    /// (results/cpu_speed_2026-12-23). The ICM kernels stay at four: with every kernel at eight, ICM turns were slower on x86-64
+    /// and on Neoverse cores (results/cpu_speed_arm64_2026-12-24).
+    pub(crate) const WIDEST: usize = if cfg!(target_arch = "aarch64") { 8 } else { 4 };
+
+    #[cfg(test)]
+    thread_local! {
+        /// Another `WIDEST` for this thread's walks (tests).
+        pub(crate) static WIDEST_NOW: std::cell::Cell<usize> = const { std::cell::Cell::new(WIDEST) };
+    }
+
+    #[inline(always)]
+    pub(crate) fn widest() -> usize {
+        #[cfg(test)]
+        return WIDEST_NOW.get();
+        #[cfg(not(test))]
+        WIDEST
+    }
+
+    /// `jobs` in batches for sweeps of 1, 2, 4 or (`most` = 8) 8 lanes, in order. Eight only from six jobs on: spare lanes cost
+    /// as much as used ones, so five are four and one (3-way flops, whose batches are small, took 1.26 times as long with
+    /// every batch of five or more in eight lanes).
+    pub(crate) fn batches<T>(mut jobs: &[T], most: usize) -> impl Iterator<Item = &[T]> {
+        std::iter::from_fn(move || {
+            let n = if most == 8 && jobs.len() < 6 { 4 } else { most };
+            let (batch, rest) = jobs.split_at(n.min(jobs.len()));
+            jobs = rest;
+            (!batch.is_empty()).then_some(batch)
+        })
+    }
+
+    /// The first lanes of `v` to the rows of `vals` that start at `at`, lane `k` to the `k`th (at most `K`, rows apart
+    /// from each other).
+    pub(crate) fn lanes_to<const K: usize>(v: &[[f32; K]], at: impl ExactSizeIterator<Item = usize> + Clone, vals: &mut [f32]) {
+        let n = v.len();
+        if K == 4 && at.len() == 4 {
+            let mut a = at.clone().map(|a| a..a + n);
+            let rows = std::array::from_fn(|_| a.next().expect("four rows"));
+            let [a, b, c, d] = vals.get_disjoint_mut::<_, 4>(rows).expect("rows apart from each other");
+            return split4(v.as_flattened().as_chunks::<4>().0, a, b, c, d);
+        }
+        for (k, a) in at.enumerate() {
+            lane(v, k, &mut vals[a..a + n]);
+        }
+    }
+
+    /// Four lanes in one pass. A function of its own: its rows are known to be apart, so it is a vector transpose
+    /// (`ld4` on arm64) where lane by lane is one scalar load and store per value.
+    #[inline(never)]
+    fn split4(v: &[[f32; 4]], a: &mut [f32], b: &mut [f32], c: &mut [f32], d: &mut [f32]) {
+        for ((((x, a), b), c), d) in v.iter().zip(a).zip(b).zip(c).zip(d) {
+            [*a, *b, *c, *d] = *x;
+        }
+    }
+
     /// Lane `k` of `v` into `out`.
     #[inline(always)]
     pub(crate) fn lane<const K: usize>(v: &[[f32; K]], k: usize, out: &mut [f32]) {
@@ -252,6 +309,18 @@ mod tests {
                 if i % 7 == 0 { 0.0 } else { x }
             })
             .collect()
+    }
+
+    #[test]
+    fn batches_keep_every_job_in_order() {
+        for (n, four, eight) in [(0, vec![], vec![]), (5, vec![4, 1], vec![4, 1]), (6, vec![4, 2], vec![6]), (13, vec![4, 4, 4, 1], vec![8, 4, 1]), (14, vec![4, 4, 4, 2], vec![8, 6])] {
+            let jobs: Vec<usize> = (0..n).collect();
+            for (most, want) in [(4, four), (8, eight), (1, vec![1; n])] {
+                let got: Vec<&[usize]> = v::batches(&jobs, most).collect();
+                assert_eq!(got.iter().map(|b| b.len()).collect::<Vec<_>>(), want, "{n} jobs, at most {most}");
+                assert_eq!(got.concat(), jobs);
+            }
+        }
     }
 
     #[test]

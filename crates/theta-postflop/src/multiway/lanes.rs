@@ -25,13 +25,12 @@ pub(super) struct Shared<'a> {
 }
 
 /// `showdown::DeadRows` and `SameCombo` with `K` reaches per entry: per card, the hands holding it that have reach in
-/// some lane (the other card, the reaches, the other opponent's reaches of the same combo, the combo's strength).
+/// some lane (the other card, the combo's strength, the reaches).
 struct Rows<const K: usize> {
     len: [u8; 52],
     y: [[u8; 52]; 52],
     s: [[u16; 52]; 52],
     r: [[[f32; K]; 52]; 52],
-    same: [[[f32; K]; 52]; 52],
 }
 
 /// One thread's buffers for `K` lanes. `rj` / `rk` / `wt` are zero between calls, by combo.
@@ -39,6 +38,13 @@ pub(super) struct Scratch<const K: usize> {
     rj: Vec<V<K>>,
     rk: Vec<V<K>>,
     wt: Vec<V<K>>,
+    /// `two_way`: the live opponent's reach times its payoff in its class now, by combo. Zero between calls.
+    ol: Vec<V<K>>,
+    /// `sweep_u`, by combo: j's reach times `u[j's class now][z]` for each `z`. Zero between calls.
+    uj: Vec<[V<K>; 3]>,
+    /// `sweep_u`, by combo: k's reach times `u[a][a]`, `a` the class of j's hand, and j's reach times `u[c][c]`, `c` that of
+    /// k's hand. Stale but for the live hands of j and of k, the only ones read.
+    both: Vec<[V<K>; 2]>,
     tj: Vec<u32>,
     tk: Vec<u32>,
     jrow: Box<Rows<K>>,
@@ -50,7 +56,7 @@ pub(super) struct Scratch<const K: usize> {
 
 /// `showdown::PairSweep`: per combo, of j's hands b k's mass weaker than / tied with / stronger than b avoiding b, of
 /// k's hands c the strength group and j's mass weaker / tied / stronger avoiding c; per group j's mass by card
-/// weaker / tied; both totals by card. Entries of hands no lane reaches are stale (finite, and always weighted by a
+/// stronger / tied (`semi`) or its mixture (`folded_showdown`); both totals by card. Entries of hands no lane reaches are stale (finite, and always weighted by a
 /// reach of 0).
 struct Pairs<const K: usize> {
     klt: Vec<V<K>>,
@@ -61,6 +67,9 @@ struct Pairs<const K: usize> {
     aeq: Vec<V<K>>,
     agt: Vec<V<K>>,
     rows: Vec<[[V<K>; 53]; 2]>,
+    held: Vec<[V<K>; 53]>,
+    /// `folded_showdown`: the mixture of `alt`, `aeq`, `agt`.
+    mixed: Vec<V<K>>,
     jtot: [V<K>; 53],
     ktot: [V<K>; 53],
 }
@@ -73,7 +82,6 @@ impl<const K: usize> Scratch<K> {
                 y: [[0; 52]; 52],
                 s: [[0; 52]; 52],
                 r: [[[0.0; K]; 52]; 52],
-                same: [[[0.0; K]; 52]; 52],
             })
         };
         let combos = || vec![[0.0; K]; 1326];
@@ -81,6 +89,9 @@ impl<const K: usize> Scratch<K> {
             rj: combos(),
             rk: combos(),
             wt: combos(),
+            ol: combos(),
+            uj: vec![[[0.0; K]; 3]; 1326],
+            both: vec![[[0.0; K]; 2]; 1326],
             tj: vec![],
             tk: vec![],
             jrow: rows(),
@@ -103,6 +114,8 @@ impl<const K: usize> Pairs<K> {
             aeq: v(),
             agt: v(),
             rows: vec![],
+            held: vec![],
+            mixed: v(),
             jtot: [[0.0; K]; 53],
             ktot: [[0.0; K]; 53],
         }
@@ -162,6 +175,7 @@ pub(super) fn two_way<const K: usize>(
         rj: rl,
         rk: rd,
         wt,
+        ol,
         tj: tl,
         jrow: rows,
         ..
@@ -186,6 +200,7 @@ pub(super) fn two_way<const K: usize>(
         let t = sub(add(ad[x as usize], ad[y as usize]), rd[c as usize]);
         rl[c as usize] = r;
         wt[c as usize] = mul(r, t);
+        ol[c as usize] = mul(om[2], r);
         ltot = add(ltot, r);
         put(&mut lm, (x, y), mul(om[2], r));
         put(&mut lt, (x, y), mul(mul(om[2], r), t));
@@ -202,9 +217,7 @@ pub(super) fn two_way<const K: usize>(
         for (x, y) in [(x as usize, y), (y as usize, x)] {
             let n = rows.len[x] as usize;
             rows.y[x][n] = y;
-            rows.s[x][n] = st(c as usize);
             rows.r[x][n] = *r;
-            rows.same[x][n] = rl[c as usize].map(|x| x as f32);
             rows.len[x] += 1;
         }
     }
@@ -216,25 +229,29 @@ pub(super) fn two_way<const K: usize>(
             rl,
             wt,
             rows,
-            strength: b.strength,
             om,
             tol,
         };
         let hands = &b.hands[b.trav];
         if flat {
             for (o, &ch) in out.iter_mut().zip(hands.iter()) {
-                *o = rows.value::<true>(ch as usize, 0, &lm, &lt);
+                *o = rows.value(ch as usize, &lm, &lt, ol);
             }
         } else {
             live(&b.order[l], reach_l, tl);
             let ti = &b.order[b.trav];
             let lh = &b.hands[l];
-            let shift =
-                |lm: &mut [V<K>; 53], lt: &mut [V<K>; 53], c: usize, old: usize, new: usize| {
-                    let dm = sub(om[new], om[old]);
-                    put(lm, cc[c], mul(dm, rl[c]));
-                    put(lt, cc[c], mul(dm, wt[c]));
-                };
+            let shift = |lm: &mut [V<K>; 53],
+                         lt: &mut [V<K>; 53],
+                         ol: &mut [V<K>],
+                         c: usize,
+                         old: usize,
+                         new: usize| {
+                let dm = sub(om[new], om[old]);
+                put(lm, cc[c], mul(dm, rl[c]));
+                put(lt, cc[c], mul(dm, wt[c]));
+                ol[c] = mul(om[new], rl[c]);
+            };
             let at = |i: usize| lh[tl[i] as usize] as usize;
             let (mut pl, mut pe) = (0usize, 0usize);
             for group in ti
@@ -242,16 +259,16 @@ pub(super) fn two_way<const K: usize>(
             {
                 let s = st(hands[group[0] as usize] as usize);
                 while pl < tl.len() && st(at(pl)) < s {
-                    shift(&mut lm, &mut lt, at(pl), if pl < pe { 1 } else { 2 }, 0);
+                    shift(&mut lm, &mut lt, ol, at(pl), if pl < pe { 1 } else { 2 }, 0);
                     pl += 1;
                 }
                 pe = pl;
                 while pe < tl.len() && st(at(pe)) == s {
-                    shift(&mut lm, &mut lt, at(pe), 2, 1);
+                    shift(&mut lm, &mut lt, ol, at(pe), 2, 1);
                     pe += 1;
                 }
                 for &h in group {
-                    out[h as usize] = rows.value::<false>(hands[h as usize] as usize, s, &lm, &lt);
+                    out[h as usize] = rows.value(hands[h as usize] as usize, &lm, &lt, ol);
                 }
             }
         }
@@ -259,6 +276,7 @@ pub(super) fn two_way<const K: usize>(
     for &c in b.hands[l].iter() {
         rl[c as usize] = [0.0; K];
         wt[c as usize] = [0.0; K];
+        ol[c as usize] = [0.0; K];
     }
     for &c in b.hands[d].iter() {
         rd[c as usize] = [0.0; K];
@@ -272,7 +290,6 @@ struct TwoWay<'a, const K: usize> {
     rl: &'a [V<K>],
     wt: &'a [V<K>],
     rows: &'a Rows<K>,
-    strength: &'a [u16],
     om: [V<K>; 3],
     tol: V<K>,
 }
@@ -284,14 +301,11 @@ fn cls(x: u16, s: u16) -> usize {
 }
 
 impl<const K: usize> TwoWay<'_, K> {
+    /// The value of combo `ch`. `ol`: per combo of the live opponent, reach times payoff in its class against `ch`'s
+    /// strength (`TwoWayRows` works both products of a row entry out again for every hand; a combo changes class twice
+    /// in a sweep, so `two_way` keeps them: half the instructions, the same products).
     #[inline(always)]
-    fn value<const FLAT: bool>(
-        &self,
-        ch: usize,
-        s: u16,
-        lm: &[V<K>; 53],
-        lt: &[V<K>; 53],
-    ) -> [f32; K] {
+    fn value(&self, ch: usize, lm: &[V<K>; 53], lt: &[V<K>; 53], ol: &[V<K>]) -> [f32; K] {
         let ct = combo_table();
         let &TwoWay {
             ad,
@@ -310,25 +324,13 @@ impl<const K: usize> TwoWay<'_, K> {
         let mut v = sub(mul(kh, m), t);
         for (hi, ho) in [(h1, h2), (h2, h1)] {
             let n = rows.len[hi] as usize;
-            let row = rows.y[hi][..n]
-                .iter()
-                .zip(&rows.s[hi][..n])
-                .zip(rows.r[hi][..n].iter().zip(&rows.same[hi][..n]));
-            for ((&y, &sc), (r, same)) in row {
+            for (&y, r) in rows.y[hi][..n].iter().zip(&rows.r[hi][..n]) {
                 let y = y as usize;
                 if y == ho {
                     continue;
                 }
-                let q = ct[y][ho] as usize;
-                let own = mul(if FLAT { om[2] } else { om[cls(sc, s)] }, wide(same));
-                let other = mul(
-                    if FLAT {
-                        om[2]
-                    } else {
-                        om[cls(self.strength[q], s)]
-                    },
-                    rl[q],
-                );
+                let of = &ct[y];
+                let (own, other) = (ol[of[hi] as usize], ol[of[ho] as usize]);
                 v = add(v, mul(wide(r), neg(lm[y], own, other)));
             }
         }
@@ -353,6 +355,8 @@ pub(super) fn sweep_u<const K: usize>(
     let Scratch {
         rj,
         rk,
+        uj,
+        both,
         tj,
         tk,
         jrow,
@@ -383,12 +387,15 @@ pub(super) fn sweep_u<const K: usize>(
             }
         }
     }
-    for (rows, other) in [(&mut **jrow, &*rk), (&mut **krow, &*rj)] {
-        for x in 0..52 {
-            for i in 0..rows.len[x] as usize {
-                rows.same[x][i] = other[ct[x][rows.y[x][i] as usize] as usize].map(|x| x as f32);
-            }
-        }
+    // Every opponent hand starts stronger (class 2); `jmove` and `kmove` keep these with the classes.
+    for &i in tj.iter() {
+        let c = b.hands[j][i as usize] as usize;
+        uj[c] = u[2].map(|u| mul(u, rj[c]));
+        both[c][0] = mul(rk[c], u[2][2]);
+    }
+    for &i in tk.iter() {
+        let c = b.hands[k][i as usize] as usize;
+        both[c][1] = mul(u[2][2], rj[c]);
     }
     {
         let (rj, rk, jrow, krow): (&[V<K>], &[V<K>], &Rows<K>, &Rows<K>) = (rj, rk, jrow, krow);
@@ -406,26 +413,38 @@ pub(super) fn sweep_u<const K: usize>(
             diag = add(diag, mul(rj[c], rk[c]));
         }
         diag = mul(diag, u[2][2]);
-        let jmove =
-            |phi: &mut [[V<K>; 53]; 3], diag: &mut V<K>, c: usize, old: usize, new: usize| {
-                let (x, y) = cc[c];
-                for z in 0..3 {
-                    let d = mul(rj[c], sub(u[new][z], u[old][z]));
-                    phi[z][x as usize] = add(phi[z][x as usize], d);
-                    phi[z][y as usize] = add(phi[z][y as usize], d);
-                }
-                *diag = add(*diag, mul(mul(rj[c], rk[c]), sub(u[new][old], u[old][old])));
-            };
-        let kmove =
-            |psi: &mut [[V<K>; 53]; 3], diag: &mut V<K>, c: usize, old: usize, new: usize| {
-                let (x, y) = cc[c];
-                for z in 0..3 {
-                    let d = mul(rk[c], sub(u[z][new], u[z][old]));
-                    psi[z][x as usize] = add(psi[z][x as usize], d);
-                    psi[z][y as usize] = add(psi[z][y as usize], d);
-                }
-                *diag = add(*diag, mul(mul(rj[c], rk[c]), sub(u[new][new], u[new][old])));
-            };
+        let jmove = |phi: &mut [[V<K>; 53]; 3],
+                     diag: &mut V<K>,
+                     uj: &mut [[V<K>; 3]],
+                     both: &mut [[V<K>; 2]],
+                     c: usize,
+                     old: usize,
+                     new: usize| {
+            let (x, y) = cc[c];
+            uj[c] = u[new].map(|u| mul(u, rj[c]));
+            both[c][0] = mul(rk[c], u[new][new]);
+            for z in 0..3 {
+                let d = mul(rj[c], sub(u[new][z], u[old][z]));
+                phi[z][x as usize] = add(phi[z][x as usize], d);
+                phi[z][y as usize] = add(phi[z][y as usize], d);
+            }
+            *diag = add(*diag, mul(mul(rj[c], rk[c]), sub(u[new][old], u[old][old])));
+        };
+        let kmove = |psi: &mut [[V<K>; 53]; 3],
+                     diag: &mut V<K>,
+                     both: &mut [[V<K>; 2]],
+                     c: usize,
+                     old: usize,
+                     new: usize| {
+            let (x, y) = cc[c];
+            both[c][1] = mul(u[new][new], rj[c]);
+            for z in 0..3 {
+                let d = mul(rk[c], sub(u[z][new], u[z][old]));
+                psi[z][x as usize] = add(psi[z][x as usize], d);
+                psi[z][y as usize] = add(psi[z][y as usize], d);
+            }
+            *diag = add(*diag, mul(mul(rj[c], rk[c]), sub(u[new][new], u[new][old])));
+        };
         let (mut jl, mut kl) = ([[0.0; K]; 53], [[0.0; K]; 53]);
         let (mut jpl, mut jpe, mut kpl, mut kpe) = (0usize, 0usize, 0usize, 0usize);
         let hands = &b.hands[b.trav];
@@ -442,7 +461,15 @@ pub(super) fn sweep_u<const K: usize>(
             let s = st(hands[group[0] as usize] as usize);
             while jpl < tj.len() && st(jat(jpl)) < s {
                 let c = jat(jpl);
-                jmove(&mut phi, &mut diag, c, if jpl < jpe { 1 } else { 2 }, 0);
+                jmove(
+                    &mut phi,
+                    &mut diag,
+                    uj,
+                    both,
+                    c,
+                    if jpl < jpe { 1 } else { 2 },
+                    0,
+                );
                 put(&mut jl, cc[c], rj[c]);
                 jpl += 1;
             }
@@ -450,13 +477,20 @@ pub(super) fn sweep_u<const K: usize>(
             jpe = jpl;
             while jpe < tj.len() && st(jat(jpe)) == s {
                 let c = jat(jpe);
-                jmove(&mut phi, &mut diag, c, 2, 1);
+                jmove(&mut phi, &mut diag, uj, both, c, 2, 1);
                 put(&mut je, cc[c], rj[c]);
                 jpe += 1;
             }
             while kpl < tk.len() && st(kat(kpl)) < s {
                 let c = kat(kpl);
-                kmove(&mut psi, &mut diag, c, if kpl < kpe { 1 } else { 2 }, 0);
+                kmove(
+                    &mut psi,
+                    &mut diag,
+                    both,
+                    c,
+                    if kpl < kpe { 1 } else { 2 },
+                    0,
+                );
                 put(&mut kl, cc[c], rk[c]);
                 kpl += 1;
             }
@@ -464,7 +498,7 @@ pub(super) fn sweep_u<const K: usize>(
             kpe = kpl;
             while kpe < tk.len() && st(kat(kpe)) == s {
                 let c = kat(kpe);
-                kmove(&mut psi, &mut diag, c, 2, 1);
+                kmove(&mut psi, &mut diag, both, c, 2, 1);
                 put(&mut ke, cc[c], rk[c]);
                 kpe += 1;
             }
@@ -526,35 +560,30 @@ pub(super) fn sweep_u<const K: usize>(
                     let row = jrow.y[hi][..n]
                         .iter()
                         .zip(&jrow.s[hi][..n])
-                        .zip(jrow.r[hi][..n].iter().zip(&jrow.same[hi][..n]));
-                    for ((&y, &sb), (r, o)) in row {
+                        .zip(&jrow.r[hi][..n]);
+                    for ((&y, &sb), r) in row {
                         let y = y as usize;
                         if y == ho {
                             continue;
                         }
-                        let a = cls(sb, s);
-                        v = add(
-                            v,
-                            mul(
-                                wide(r),
-                                sub(add(psi[a][hi], psi[a][y]), mul(wide(o), u[a][a])),
-                            ),
-                        );
+                        let psi = &psi[cls(sb, s)];
+                        let own = both[ct[y][hi] as usize][0];
+                        v = add(v, mul(wide(r), sub(add(psi[hi], psi[y]), own)));
                     }
                     let n = krow.len[hi] as usize;
                     let row = krow.y[hi][..n]
                         .iter()
                         .zip(&krow.s[hi][..n])
-                        .zip(krow.r[hi][..n].iter().zip(&krow.same[hi][..n]));
-                    for ((&y, &sc), (r, o)) in row {
+                        .zip(&krow.r[hi][..n]);
+                    for ((&y, &sc), r) in row {
                         let y = y as usize;
                         if y == ho {
                             continue;
                         }
                         let c = cls(sc, s);
-                        let q = ct[y][ho] as usize;
-                        let same = mul(u[c][c], wide(o));
-                        let other = mul(u[cls(st(q), s)][c], rj[q]);
+                        let of = &ct[y];
+                        let same = both[of[hi] as usize][1];
+                        let other = uj[of[ho] as usize][c];
                         let (t1, t2) = if hi == h1 {
                             (same, other)
                         } else {
@@ -569,6 +598,7 @@ pub(super) fn sweep_u<const K: usize>(
     }
     for &c in b.hands[j].iter() {
         rj[c as usize] = [0.0; K];
+        uj[c as usize] = [[0.0; K]; 3];
     }
     for &c in b.hands[k].iter() {
         rk[c as usize] = [0.0; K];
@@ -576,12 +606,15 @@ pub(super) fn sweep_u<const K: usize>(
 }
 
 /// `PairSweep::fill`: `sc.pairs`, the live hands `sc.tj` / `sc.tk`, the reaches by combo `sc.rj` / `sc.rk` and k's
-/// hands by card `sc.krow` (its `same` is not filled). `unfill` zeroes the reaches again.
+/// hands by card `sc.krow`. `group(pairs, lt, eq)` keeps what the kernel needs of j's mass by card weaker and tied, at each
+/// strength group with a hand of k. `unfill` zeroes the reaches again.
+#[inline(always)]
 fn fill<const K: usize>(
     b: &Shared<'_>,
     sc: &mut Scratch<K>,
     (j, reach_j): (usize, &[[f32; K]]),
     (k, reach_k): (usize, &[[f32; K]]),
+    group: impl Fn(&mut Pairs<K>, &[V<K>; 53], &[V<K>; 53]),
 ) {
     let cc = combo_cards_table();
     let st = |c: usize| b.strength[c];
@@ -618,6 +651,8 @@ fn fill<const K: usize>(
         }
     }
     p.rows.clear();
+    p.held.clear();
+    let mut groups = 0;
     let (mut jl, mut kl) = ([[0.0; K]; 53], [[0.0; K]; 53]);
     let (jat, kat) = (
         |i: usize| b.hands[j][tj[i] as usize] as usize,
@@ -647,8 +682,9 @@ fn fill<const K: usize>(
             p.kgt[c] = neg(above(52), above(x), above(y));
         }
         if z1 > z {
-            let g = p.rows.len() as u32;
-            p.rows.push([jl, je]);
+            let g = groups;
+            groups += 1;
+            group(p, &jl, &je);
             for i in z..z1 {
                 let c = kat(i);
                 let (x, y) = (cc[c].0 as usize, cc[c].1 as usize);
@@ -696,7 +732,21 @@ pub(super) fn folded_showdown<const K: usize>(
     u: [V<K>; 3],
     out: &mut [[f32; K]],
 ) {
-    fill(b, sc, (j, reach_j), (k, reach_k));
+    let mix = |x: V<K>, y: V<K>, z: V<K>, (a, c): (V<K>, V<K>)| {
+        add(add(mul(a, x), mul(u[1], y)), mul(c, z))
+    };
+    // A row entry of k's hand c needs j's mixture avoiding c, and the mixture holding the traverser's other card at c's
+    // strength: a few hundred of the first and 52 per group of the second, each read many times, so worked out once.
+    fill(b, sc, (j, reach_j), (k, reach_k), |p, lt, eq| {
+        let held =
+            std::array::from_fn(|y| mix(lt[y], eq[y], neg(p.jtot[y], lt[y], eq[y]), (u[2], u[0])));
+        p.held.push(held);
+    });
+    for &i in &sc.tk {
+        let c = b.hands[k][i as usize] as usize;
+        let p = &mut sc.pairs;
+        p.mixed[c] = mix(p.alt[c], p.aeq[c], p.agt[c], (u[2], u[0]));
+    }
     {
         let Scratch {
             rj,
@@ -708,9 +758,6 @@ pub(super) fn folded_showdown<const K: usize>(
         } = &*sc;
         let (cc, ct) = (combo_cards_table(), combo_table());
         let st = |c: usize| b.strength[c];
-        let mix = |x: V<K>, y: V<K>, z: V<K>, (a, c): (V<K>, V<K>)| {
-            add(add(mul(a, x), mul(u[1], y)), mul(c, z))
-        };
         let mut g = [[0.0; K]; 53];
         for &i in tj {
             let c = b.hands[j][i as usize] as usize;
@@ -720,7 +767,6 @@ pub(super) fn folded_showdown<const K: usize>(
                 mul(rj[c], mix(p.klt[c], p.keq[c], p.kgt[c], (u[0], u[2]))),
             );
         }
-        let bm = |c: usize| mix(p.alt[c], p.aeq[c], p.agt[c], (u[2], u[0]));
         let ucls = |sb: u16, sc: u16| {
             if sb < sc {
                 u[2]
@@ -739,7 +785,7 @@ pub(super) fn folded_showdown<const K: usize>(
             let (rjh, rkh, sh) = (rj[ch], rk[ch], st(ch));
             let fh = mix(p.klt[ch], p.keq[ch], p.kgt[ch], (u[0], u[2]));
             let mut v = add(neg(g[52], g[h1], g[h2]), mul(rjh, fh));
-            v = sub(v, mul(rkh, bm(ch)));
+            v = sub(v, mul(rkh, p.mixed[ch]));
             for (hi, ho) in [(h1, h2), (h2, h1)] {
                 let n = krow.len[hi] as usize;
                 for ((&y, &sc), r) in krow.y[hi][..n]
@@ -751,17 +797,11 @@ pub(super) fn folded_showdown<const K: usize>(
                     if y == ho {
                         continue;
                     }
-                    let c = ct[hi][y] as usize;
-                    let [lt, eq] = &p.rows[p.group[c] as usize];
-                    let q = ct[y][ho] as usize;
-                    let held = mix(
-                        lt[ho],
-                        eq[ho],
-                        neg(p.jtot[ho], lt[ho], eq[ho]),
-                        (u[2], u[0]),
-                    );
+                    let of = &ct[y];
+                    let (c, q) = (of[hi] as usize, of[ho] as usize);
+                    let held = p.held[p.group[c] as usize][ho];
                     let m = add(
-                        add(sub(bm(c), held), mul(rjh, ucls(sh, sc))),
+                        add(sub(p.mixed[c], held), mul(rjh, ucls(sh, sc))),
                         mul(rj[q], ucls(st(q), sc)),
                     );
                     v = sub(v, mul(wide(r), m));
@@ -788,7 +828,10 @@ pub(super) fn semi<const K: usize>(
     sep.resize(out.len(), [0.0; K]);
     let ub = std::array::from_fn(|a| std::array::from_fn(|c| w.map(|w| w.ub[a][c])));
     sweep_u(b, sc, (j, reach_j), (k, reach_k), &ub, |h, v| sep[h] = v);
-    fill(b, sc, (j, reach_j), (k, reach_k));
+    fill(b, sc, (j, reach_j), (k, reach_k), |p, lt, eq| {
+        let gt = std::array::from_fn(|y| neg(p.jtot[y], lt[y], eq[y]));
+        p.rows.push([gt, *eq]);
+    });
     {
         let Scratch {
             rj,
@@ -864,15 +907,12 @@ pub(super) fn semi<const K: usize>(
                             continue;
                         }
                         let r = wide(r);
-                        let c = ct[hi][y] as usize;
-                        let [lt, eq] = &p.rows[p.group[c] as usize];
-                        let q = ct[y][ho] as usize;
+                        let of = &ct[y];
+                        let (c, q) = (of[hi] as usize, of[ho] as usize);
+                        let [gt, eq] = &p.rows[p.group[c] as usize];
                         let (rjq, sq) = (rj[q], st(q));
                         let pgt = add(
-                            add(
-                                sub(p.agt[c], neg(p.jtot[ho], lt[ho], eq[ho])),
-                                when(s > sc, rjh),
-                            ),
+                            add(sub(p.agt[c], gt[ho]), when(s > sc, rjh)),
                             when(sq > sc, rjq),
                         );
                         let peq = add(
