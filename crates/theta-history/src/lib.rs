@@ -35,6 +35,7 @@ pub mod vault;
 pub mod view;
 pub mod writer;
 pub mod xml;
+#[rustfmt::skip] // generated tables, one row per line (re/harness/gen_zones.py)
 mod zones;
 
 pub use model::{Event, Hand, PlayerAction, Seat, Tournament};
