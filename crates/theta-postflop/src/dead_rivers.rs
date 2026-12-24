@@ -45,7 +45,10 @@ impl Game {
     /// Before a GPU kernel takes the game (`metal`: a native Metal one): a merged tree built without knowing the device
     /// (a save from another machine, a spot moved to the GPU later) gets its dead-card rivers built one by one where that
     /// kernel does not solve them merged. What is solved so far stays.
-    #[cfg_attr(not(any(test, all(feature = "gpu", target_os = "macos"))), allow(dead_code))]
+    #[cfg_attr(
+        not(any(test, all(feature = "gpu", target_os = "macos"))),
+        allow(dead_code)
+    )]
     pub(crate) fn unmerge_dead_rivers_for_gpu(&mut self, metal: bool) {
         if !on_kernel(metal) {
             self.unmerge_dead_rivers();
@@ -61,10 +64,27 @@ mod tests {
     use crate::tree::{Node, StreetSizes, TreeConfig};
 
     fn game(dead: bool) -> Game {
-        let s = StreetSizes { bet: vec![66.0], allin: true, ..Default::default() };
-        let sizes = [[StreetSizes::default(), s.clone(), s.clone()], [StreetSizes::default(), s.clone(), s]];
-        let cfg = TreeConfig { board: crate::cards::parse_board("Ks7d2c4h").unwrap(), pot: 4400.0, eff_stack: 3000.0, cap: 2, sizes, ..Default::default() };
-        let r = [Range::parse("QQ+,AKs,AKo,A5s").unwrap(), Range::parse("QQ+,AKs,AKo").unwrap()];
+        let s = StreetSizes {
+            bet: vec![66.0],
+            allin: true,
+            ..Default::default()
+        };
+        let sizes = [
+            [StreetSizes::default(), s.clone(), s.clone()],
+            [StreetSizes::default(), s.clone(), s],
+        ];
+        let cfg = TreeConfig {
+            board: crate::cards::parse_board("Ks7d2c4h").unwrap(),
+            pot: 4400.0,
+            eff_stack: 3000.0,
+            cap: 2,
+            sizes,
+            ..Default::default()
+        };
+        let r = [
+            Range::parse("QQ+,AKs,AKo,A5s").unwrap(),
+            Range::parse("QQ+,AKs,AKo").unwrap(),
+        ];
         Game::with_dead_rivers(cfg, [&r[0], &r[1]], BuildOptions::default(), dead).unwrap()
     }
 

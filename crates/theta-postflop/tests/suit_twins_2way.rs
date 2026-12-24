@@ -9,13 +9,24 @@ use theta_postflop::cards::{card_str, parse_board};
 use theta_postflop::kernel::{CfrVariant, Kernel, KernelOptions};
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
-use theta_postflop::tree::{build_compact_with, build_without_sums, child_id, CompactLevers, Node, StreetSizes, TreeConfig};
+use theta_postflop::tree::{
+    build_compact_with, build_without_sums, child_id, CompactLevers, Node, StreetSizes, TreeConfig,
+};
 use theta_postflop::Game;
 
 /// "16bit": regrets rounded at random too (`THETA_STOCHASTIC_ROUNDING=1`), the setting that could set twins apart;
 /// tests/dead_rivers_true_gain.rs has the default rounding.
 const STORAGES: [&str; 10] = [
-    "f32", "16bit", "low_memory", "compact pcfr+", "compact", "compact share", "compact trim", "compact share+trim", "compact_avg pcfr+", "compact iro-prm+",
+    "f32",
+    "16bit",
+    "low_memory",
+    "compact pcfr+",
+    "compact",
+    "compact share",
+    "compact trim",
+    "compact share+trim",
+    "compact_avg pcfr+",
+    "compact iro-prm+",
 ];
 const KINDS: [&str; 5] = ["chips", "rake", "icm", "bunching", "nodelock"];
 /// Pots behind.
@@ -51,24 +62,56 @@ struct Spot {
 fn spot(r: &mut Rng, board: &str, storage: usize, kind: usize) -> Spot {
     let b = parse_board(board).unwrap();
     let flop = b.len() == 3;
-    let mut cfg = TreeConfig { board: b, pot: 1000.0, eff_stack: 1000.0 * STACKS[r.of(5)], cap: if flop { 1 } else { 2 }, ..Default::default() };
+    let mut cfg = TreeConfig {
+        board: b,
+        pot: 1000.0,
+        eff_stack: 1000.0 * STACKS[r.of(5)],
+        cap: if flop { 1 } else { 2 },
+        ..Default::default()
+    };
     for p in 0..2 {
         for st in 0..3 {
-            let bet = if flop && st == 0 { vec![] } else { vec![[33.0, 66.0, 125.0][r.of(3)]] };
-            let raise = if !flop && r.of(2) == 0 { vec![60.0] } else { vec![] };
-            cfg.sizes[p][st] = StreetSizes { bet, raise, allin: st == 2 || !flop, ..Default::default() };
+            let bet = if flop && st == 0 {
+                vec![]
+            } else {
+                vec![[33.0, 66.0, 125.0][r.of(3)]]
+            };
+            let raise = if !flop && r.of(2) == 0 {
+                vec![60.0]
+            } else {
+                vec![]
+            };
+            cfg.sizes[p][st] = StreetSizes {
+                bet,
+                raise,
+                allin: st == 2 || !flop,
+                ..Default::default()
+            };
         }
     }
     let n = if flop { 2 } else { 8 };
-    let ranges = [Range::parse(RANGES[r.of(n)]).unwrap(), Range::parse(RANGES[r.of(n)]).unwrap()];
-    Spot { cfg, ranges, storage, kind }
+    let ranges = [
+        Range::parse(RANGES[r.of(n)]).unwrap(),
+        Range::parse(RANGES[r.of(n)]).unwrap(),
+    ];
+    Spot {
+        cfg,
+        ranges,
+        storage,
+        kind,
+    }
 }
 
 impl Spot {
     fn game(&self, iso: bool) -> Game {
         let s = self.storage;
-        let opts = BuildOptions { compressed: s == 1, isomorphic: iso };
-        let mk = || Game::with_options(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]], opts).unwrap();
+        let opts = BuildOptions {
+            compressed: s == 1,
+            isomorphic: iso,
+        };
+        let mk = || {
+            Game::with_options(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]], opts).unwrap()
+        };
         let lever = |trim, share| CompactLevers { trim, share };
         let mut g = match s {
             2 => build_without_sums(mk),
@@ -82,8 +125,20 @@ impl Spot {
             g.enable_compact_sums().unwrap();
         }
         if s >= 2 {
-            let variant = [CfrVariant::PcfrPlus, CfrVariant::IroPrmPlus, CfrVariant::DcfrPlus][match s { 3 | 8 => 0, 9 => 1, _ => 2 }];
-            g.set_kernel_options(KernelOptions { variant, prune: None, last_iterate: s != 8 });
+            let variant = [
+                CfrVariant::PcfrPlus,
+                CfrVariant::IroPrmPlus,
+                CfrVariant::DcfrPlus,
+            ][match s {
+                3 | 8 => 0,
+                9 => 1,
+                _ => 2,
+            }];
+            g.set_kernel_options(KernelOptions {
+                variant,
+                prune: None,
+                last_iterate: s != 8,
+            });
         }
         self.extras(&mut g);
         g
@@ -93,16 +148,33 @@ impl Spot {
         let behind = self.cfg.eff_stack;
         match self.kind {
             1 => (g.rake_fraction, g.rake_cap) = (0.05, 100.0),
-            2 => g.set_icm([behind + 500.0, behind], &[4000.0, 900.0], &[50.0, 30.0, 20.0]).unwrap(),
+            2 => g
+                .set_icm(
+                    [behind + 500.0, behind],
+                    &[4000.0, 900.0],
+                    &[50.0, 30.0, 20.0],
+                )
+                .unwrap(),
             3 => {
-                let folds: Vec<Range> = ["22+,A2s+,KTs+,QTs+,JTs,ATo+,KJo+", "22+,A8s+,KTs+,AJo+"].iter().map(|r| Range::parse(r).unwrap()).collect();
-                g.set_bunching(&Bunching::new(&folds, &self.cfg.board, BunchingMethod::Marginal).unwrap()).unwrap();
+                let folds: Vec<Range> = ["22+,A2s+,KTs+,QTs+,JTs,ATo+,KJo+", "22+,A8s+,KTs+,AJo+"]
+                    .iter()
+                    .map(|r| Range::parse(r).unwrap())
+                    .collect();
+                g.set_bunching(
+                    &Bunching::new(&folds, &self.cfg.board, BunchingMethod::Marginal).unwrap(),
+                )
+                .unwrap();
             }
             4 => {
                 // By rank, so that suit twins get the same row and the tree stays reduced.
                 let (p, st) = g.strategy_at("r:0").unwrap();
                 let hands = g.t.hands[p].clone();
-                let row: Vec<f32> = (0..st.len()).map(|k| (1 + ((hands[k % hands.len()].0 >> 2) as usize + k / hands.len()) % 4) as f32).collect();
+                let row: Vec<f32> = (0..st.len())
+                    .map(|k| {
+                        (1 + ((hands[k % hands.len()].0 >> 2) as usize + k / hands.len()) % 4)
+                            as f32
+                    })
+                    .collect();
                 g.lock_strategy("r:0", &row, None).unwrap();
             }
             _ => {}
@@ -114,7 +186,8 @@ impl Spot {
         fn go(n: &mut Node, path: String, from: &Game) {
             match n {
                 Node::Action(a) => {
-                    a.strat_sum.copy_from_slice(&from.strategy_at(&path).unwrap().1);
+                    a.strat_sum
+                        .copy_from_slice(&from.strategy_at(&path).unwrap().1);
                     let invested = a.invested;
                     a.children.iter_mut().for_each(|c| {
                         let q = format!("{path}:{}", child_id(invested, c));
@@ -123,12 +196,20 @@ impl Spot {
                 }
                 Node::Chance(c) => {
                     let cards = c.cards.clone();
-                    c.children_mut().iter_mut().zip(cards.iter()).for_each(|(c, &x)| go(c, format!("{path}:{}", card_str(x)), from));
+                    c.children_mut()
+                        .iter_mut()
+                        .zip(cards.iter())
+                        .for_each(|(c, &x)| go(c, format!("{path}:{}", card_str(x)), from));
                 }
                 _ => {}
             }
         }
-        let plain = Spot { cfg: self.cfg.clone(), ranges: self.ranges.clone(), storage: 0, kind: self.kind };
+        let plain = Spot {
+            cfg: self.cfg.clone(),
+            ranges: self.ranges.clone(),
+            storage: 0,
+            kind: self.kind,
+        };
         let mut full = plain.game(false);
         go(&mut full.root, "r:0".into(), g);
         full
@@ -167,7 +248,11 @@ fn solve(g: &mut Game, iters: u32, by: By) {
 fn run(boards: &[&str], iters: u32, storages: &[usize], gpu: bool) {
     let env = |k: &str| std::env::var(k).ok();
     let seeds: usize = env("TWINS_SEEDS").map_or(1, |x| x.parse().unwrap());
-    let (at, of) = env("TWINS_SHARD").map_or((0, 1), |x| x.split_once('/').map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap());
+    let (at, of) = env("TWINS_SHARD").map_or((0, 1), |x| {
+        x.split_once('/')
+            .map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap()))
+            .unwrap()
+    });
     let iters = env("TWINS_ITERS").map_or(iters, |x| x.parse().unwrap());
     theta_postflop::tree::set_stochastic_rounding(true);
     let (mut k, mut worst) = (0usize, (0.0f64, String::new()));
@@ -178,11 +263,16 @@ fn run(boards: &[&str], iters: u32, storages: &[usize], gpu: bool) {
                 if k % of != at {
                     continue;
                 }
-                let mut r = Rng(0x9e37_79b9_7f4a_7c15 ^ (k as u64) << 23 ^ (seed as u64 + 1) * 7919);
+                let mut r =
+                    Rng(0x9e37_79b9_7f4a_7c15 ^ ((k as u64) << 23) ^ ((seed as u64 + 1) * 7919));
                 (0..8).for_each(|_| _ = r.of(2));
                 // The 16-bit storage takes no nodelock.
                 let mut kind = (seed + bi + storage) % if storage == 1 { 4 } else { 5 };
-                let by = if gpu { By::Gpu } else { [By::Iterate, By::IterateWith][(seed + bi) % 2] };
+                let by = if gpu {
+                    By::Gpu
+                } else {
+                    [By::Iterate, By::IterateWith][(seed + bi) % 2]
+                };
                 if gpu && kind == 3 {
                     // The GPU does not take the marginal bunching model.
                     kind = 0;
@@ -198,8 +288,10 @@ fn run(boards: &[&str], iters: u32, storages: &[usize], gpu: bool) {
                 g.unshare_rivers();
                 let truly = s.written_out(&g).exploitability_fast().0 / unit;
                 let mut case = format!(
-                    "{board}\t{}\t{}\t{}\t{}\t{iters}\t{said:.6}\t{truly:.6}",
-                    STORAGES[storage], KINDS[kind], format!("{by:?}"), s.cfg.eff_stack / s.cfg.pot
+                    "{board}\t{}\t{}\t{by:?}\t{}\t{iters}\t{said:.6}\t{truly:.6}",
+                    STORAGES[storage],
+                    KINDS[kind],
+                    s.cfg.eff_stack / s.cfg.pot
                 );
                 let flop = s.cfg.board.len() == 3;
                 if flop || env("TWINS_FULL").is_some() {
@@ -209,7 +301,10 @@ fn run(boards: &[&str], iters: u32, storages: &[usize], gpu: bool) {
                     case += &format!("\t{full:.6}");
                     // Twins tied wrongly (hands the dealt card tells apart, or not at all) is a worse answer honestly
                     // reported: 4 to 10 times the full tree's here, at most 1.0 times when right. (Turns are too noisy.)
-                    assert!(!flop || truly <= 2.0 * full + 0.05, "worse than the same solve on the full tree: {case}");
+                    assert!(
+                        !flop || truly <= 2.0 * full + 0.05,
+                        "worse than the same solve on the full tree: {case}"
+                    );
                 }
                 println!("CASE\t{case}");
                 if (said - truly).abs() >= worst.0 {
@@ -220,10 +315,17 @@ fn run(boards: &[&str], iters: u32, storages: &[usize], gpu: bool) {
     }
     println!("worst gap {:.2e} % of the pot: {}", worst.0, worst.1);
     // Measured: at most 4e-6 when twins are tied; 0.05 to 0.9 when they are not.
-    assert!(worst.0 < 5e-5, "reported and true exploitability {:.5} % of the pot apart: {}", worst.0, worst.1);
+    assert!(
+        worst.0 < 5e-5,
+        "reported and true exploitability {:.5} % of the pot apart: {}",
+        worst.0,
+        worst.1
+    );
 }
 
-const TURNS: [&str; 8] = ["Ks7s2c4c", "Ks7s2s4d", "Ks7s2s4s", "KsKd2c4h", "7s7d2c2h", "Ts9s8d4d", "Ah9h4c4s", "6s5s2d2c"];
+const TURNS: [&str; 8] = [
+    "Ks7s2c4c", "Ks7s2s4d", "Ks7s2s4s", "KsKd2c4h", "7s7d2c2h", "Ts9s8d4d", "Ah9h4c4s", "6s5s2d2c",
+];
 const FLOPS: [&str; 4] = ["Ks7s2c", "Ts8s5s", "QsQd4c", "7s7d7c"];
 
 #[test]
@@ -241,7 +343,10 @@ fn flops_report_what_their_answer_gives_up() {
 #[test]
 fn gpu_turns_report_what_their_answer_gives_up() {
     if let Err(e) = theta_postflop::gpu_cubecl::device() {
-        assert!(std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device: {e}");
+        assert!(
+            std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+            "THETA_GPU_TEST=1 and no CubeCL device: {e}"
+        );
         eprintln!("no CubeCL device ({e}): skipped");
         return;
     }
