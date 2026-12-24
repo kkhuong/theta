@@ -264,19 +264,25 @@ pub fn gpu_hardware() -> Vec<GpuHardware> {
     {
         // `wmic` is gone from Windows 11 24H2 and Server 2025 on (an optional feature there): PowerShell answers the same
         // question, in the same `node,driver,name` lines; it takes about a second to start, so only where wmic is missing.
-        let text = |program: &str, args: &[&str]| {
-            std::process::Command::new(program).args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        };
-        let list = text("wmic", &["path", "win32_VideoController", "get", "name,driverversion", "/format:csv"])
+        let list = program_text("wmic", &["path", "win32_VideoController", "get", "name,driverversion", "/format:csv"])
             .map(|t| parse_video_controllers(&t))
             .filter(|l| !l.is_empty());
-        out = list.unwrap_or_else(|| {
-            text("powershell", &["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_VideoController | ForEach-Object { 'pc,' + $_.DriverVersion + ',' + $_.Name }"])
-                .map(|t| parse_video_controllers(&t))
-                .unwrap_or_default()
-        });
+        out = list.unwrap_or_else(|| controllers_from_powershell().map(|t| parse_video_controllers(&t)).unwrap_or_default());
     }
     out
+}
+
+/// What a program that ends well prints.
+#[cfg(windows)]
+fn program_text(program: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(program).args(args).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[cfg(windows)]
+fn controllers_from_powershell() -> Option<String> {
+    let query = "Get-CimInstance Win32_VideoController | ForEach-Object { 'pc,' + $_.DriverVersion + ',' + $_.Name }";
+    program_text("powershell", &["-NoProfile", "-NonInteractive", "-Command", query])
 }
 
 /// Windows' display adapters from lines `node,driver version,name` (wmic's CSV, whose lines end in `\r\r\n` and whose
@@ -434,6 +440,17 @@ use crate::os::platform as os;
 
 #[cfg(test)]
 mod tests {
+    /// PowerShell gives the lines the parser reads, on a machine with or without `wmic` (every Windows has an adapter, if
+    /// only its own basic one, which the parser leaves out).
+    #[cfg(windows)]
+    #[test]
+    fn powershell_names_the_display_adapters() {
+        let text = controllers_from_powershell().expect("powershell answers");
+        let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        assert!(!lines.is_empty() && lines.iter().all(|l| l.starts_with("pc,") && l.splitn(3, ',').nth(2).is_some_and(|n| !n.is_empty())), "{text:?}");
+        eprintln!("adapters: {lines:?}, read as {:?}", parse_video_controllers(&text).iter().map(|g| g.name.clone()).collect::<Vec<_>>());
+    }
+
     #[test]
     fn windows_display_adapters() {
         let wmic = "\r\r\nNode,DriverVersion,Name\r\r\nPC,32.0.15.6614,NVIDIA GeForce RTX 4090\r\r\nPC,10.0.26100.1,Microsoft Basic Render Driver\r\r\n";

@@ -39,6 +39,7 @@ RULES = {
     "python-encoding": "Python reads and writes cp1252 on Windows. Add encoding=\"utf-8\"",
     "python-name": "Windows has `python`; its `python3` opens the Store. Choose the one that runs (scripts/bench.sh, PY)",
     "bash-time": "Git Bash's `time` can write 3.000 s as `2.:00`. Read it as scripts/bench.sh's stats does",
+    "stale-reason": "this `windows:` reason allows nothing any more. Remove it",
     "file-name": "Windows cannot check this file out (`< > : \" | ? *`, a device's name, a dot or space at the end, over 180 characters, or two names that differ in case)",
 }
 
@@ -60,6 +61,7 @@ class Source:
         with open(os.path.join(root, name), encoding="utf-8", errors="replace") as f:
             self.text = f.read()
         self.lines = self.text.split("\n")
+        self.used = set()
 
     def report(self, rule, line, note=""):
         if self.name.startswith(HOME.get(rule, ())) and HOME.get(rule):
@@ -67,9 +69,15 @@ class Source:
         for i in [line] + list(self.above(line)):
             m = REASON.search(self.lines[i])
             if m:
+                self.used.add(i)
                 ALLOWED.append((self.name, line + 1, rule, m.group(1).strip()))
                 return
         FOUND.append((self.name, line + 1, rule, note))
+
+    def stale(self):
+        for i, line in enumerate(self.lines):
+            if i not in self.used and REASON.match(line.strip()):
+                FOUND.append((self.name, i + 1, "stale-reason", ""))
 
     def above(self, line):
         """The comment and attribute lines directly over a line's statement."""
@@ -336,6 +344,7 @@ EXAMPLES = {
     "python-encoding": ("scripts/perf_ci.py", 'open(p, "w").write(t)\n', 'open(p, "w", encoding="utf-8").write(t)\nopen(p, "rb")\n'),
     "python-name": ("scripts/bench.sh", "python3 a.py\n", "$PY a.py # python3 a.py\n"),
     "bash-time": ("scripts/bench.sh", "TIMEFORMAT=%R\n", "# TIMEFORMAT=%R\n"),
+    "stale-reason": ("crates/a/src/x.rs", "// windows: nothing here needs it\nfn f() {}", "// Windows needs nothing here\nfn f() {}"),
     "file-name": ("docs/r:0", "x", None),
 }
 
@@ -357,7 +366,7 @@ def self_test():
                     with open(os.path.join(d, name), "w", encoding="utf-8") as f:
                         f.write(text)
                     look(d, name)
-                    if want and not wrong:
+                    if want and rule != "stale-reason":
                         # a reason allows it, one that says nothing does not
                         n = len(FOUND)
                         for reason, left in (("windows: only read by people", 0), ("windows: ok", n)):
@@ -379,11 +388,17 @@ def self_test():
 
 def look(root, f):
     if f.endswith(".rs") and f.startswith("crates/"):
-        rust(Rust(root, f))
+        s = Rust(root, f)
+        rust(s)
     elif f in WINDOWS_SCRIPTS:
-        (python if f.endswith(".py") else shell)(Source(root, f))
+        s = Source(root, f)
+        (python if f.endswith(".py") else shell)(s)
     elif f.startswith(".github/workflows/") and f.endswith(".yml"):
-        workflow(Source(root, f))
+        s = Source(root, f)
+        workflow(s)
+    else:
+        return
+    s.stale()
 
 
 def main():

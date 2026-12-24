@@ -42,9 +42,9 @@ writes the same way.
 
 ## The guard: `scripts/check-windows.sh`
 
-Group 10 of `check-arch.sh --strict`, so `pre-ci.sh`, `test-affected.sh`, `integrate.sh` and CI run it. 19 rules (`--rules`), 1.8 s over the whole tree, a
+Group 10 of `check-arch.sh --strict`, so `pre-ci.sh`, `test-affected.sh`, `integrate.sh` and CI run it. 20 rules (`--rules`), 1.8 s over the whole tree, a
 self-test with a wrong and a right example of each rule (`--self-test`, run by the same group). A line that is right as it is says why in a comment,
-`windows: REASON` (at least three words); there are 42.
+`windows: REASON` (at least three words), and a reason that allows nothing any more is a finding too; there are 42 allowed lines.
 
 Proof on the old failures: run on the public commit of each failed run (`proof.tsv` has every row).
 
@@ -64,8 +64,8 @@ On the day's tree it first found 62 lines, part of the sweep above; about two th
 It works. The Windows (GNU) test programs build on Linux in about 4 minutes on 4 cores and run under Ubuntu's Wine 9, with the real Git for Windows and
 sqlite3. The script runs the nextest profile `windows-first`; `--all` the whole suite.
 
-- **Does it show the old failures?** 22 of them, run on two old trees (79edfa6f, 3a8ea2b9): 21 fail with the messages of CI (`fatal: cannot mkdir \\?\C:\...`,
-  error 1224, error 5, "No such process", "47 CLI golden case(s) differ"). The ledger's (2 tests) do not. The test runs took 9.5 s and 6.2 s.
+- **Does it show the old failures?** 25 of them, run on two old trees (79edfa6f, 3a8ea2b9): 22 fail with the messages of CI (`fatal: cannot mkdir \\?\C:\...`,
+  error 1224, error 5, "No such process", "47 CLI golden case(s) differ"). The ledger's (2 tests) and the clock's (`a_fast_gpu_takes_the_tail`) do not. The test runs took 9.5 s and 6.2 s.
 - **Does it fail where Windows does not?** Of the first 1,104 tests of the whole suite (stopped there: the rest is mostly solver arithmetic), 2 of
   theta-pio's goldens (MinGW's maths library), plus one that needed sqlite3, now supplied. `scripts/wine-tests.known` lists those and two more.
 - **What it cannot show**, measured with a probe of the system calls:

@@ -535,6 +535,8 @@ mod tests {
         assert_eq!(plain_name("../../etc/passwd").as_deref(), Some("passwd"));
         assert_eq!(plain_name("C:\\x\\hand.hrcz").as_deref(), Some("hand.hrcz"));
         assert_eq!(plain_name(".."), None);
+        let colon = if cfg!(windows) { "10_30.hrcz" } else { "10:30.hrcz" };
+        assert_eq!(plain_name("10:30.hrcz").as_deref(), Some(colon));
         assert_eq!(plain_name("dir/"), None);
     }
 }

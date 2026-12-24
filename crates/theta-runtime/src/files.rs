@@ -178,6 +178,46 @@ mod tests {
         assert_eq!(held_by_another(&error(32)), cfg!(windows));
     }
 
+    /// Another program holds the file without sharing it (as a virus scanner or a spreadsheet does) and lets go a moment
+    /// later: the save waits for it. A plain rename at that moment is refused.
+    #[cfg(windows)]
+    #[test]
+    fn a_save_waits_for_a_program_that_holds_the_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const SHARE_READ: u32 = 1;
+        let dir = TempDir::new("files-held");
+        let (path, other) = (dir.join("a"), dir.join("b"));
+        std::fs::write(&path, "old").unwrap();
+        std::fs::write(&other, "b").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(SHARE_READ).open(&path).unwrap();
+        let refused = std::fs::rename(&other, &path).unwrap_err();
+        assert!(held_by_another(&refused), "{refused:?}");
+        // Let go from inside the retries, so the first try is always refused.
+        let mut held = Some(held);
+        let mut tries = 0;
+        patiently(Duration::from_secs(60), held_by_another, || {
+            tries += 1;
+            let done = std::fs::rename(&other, &path);
+            held.take();
+            done
+        })
+        .unwrap();
+        assert!(tries >= 2 && std::fs::read(&path).unwrap() == b"b", "{tries} tries");
+        write_whole(&path, "new").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+    }
+
+    /// Why [`name_problem`] refuses a colon: Windows reports success and the folder shows another file.
+    #[cfg(windows)]
+    #[test]
+    fn a_colon_hides_the_file() {
+        let dir = TempDir::new("files-colon");
+        std::fs::write(dir.join("10:30.hrcz"), "x").unwrap();
+        assert_eq!(names(&dir), ["10"]);
+        write_whole(&dir.join(portable_name("10:30.hrcz")), "x").unwrap();
+        assert_eq!(names(&dir), ["10", "10_30.hrcz"]);
+    }
+
     #[test]
     fn names_windows_refuses() {
         for good in ["hand.hrcz", "BU vs BB (3-bet pot) 40bb", "console.json", "com10", "K♠ 8♦", ".theta", "v1.2.json"] {

@@ -3,3 +3,5 @@ golden_river # solver arithmetic: MinGW's maths library rounds differently from 
 golden_turn # the same
 files::tests::replaces_a_file_that_is_being_read # Wine 9 has no rename over an open file, Windows 10 (1809) and later do
 os::tests::a_child_s_peak_memory # Wine does not report a child's peak memory
+files::tests::a_colon_hides_the_file # Wine writes a file of that name, Windows a hidden stream
+a_look_during_another_writers_step_waits_for_it # Wine's file locks do not stop a read (error 33 on Windows)

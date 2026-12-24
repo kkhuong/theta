@@ -124,6 +124,9 @@ fn a_look_during_another_writers_step_waits_for_it() {
                 .unwrap()
         });
         locked.wait();
+        // What a plain read meets there now.
+        #[cfg(windows)]
+        assert_eq!(std::fs::read(&path).unwrap_err().raw_os_error(), Some(33));
         looks.wait();
         assert_eq!(reader.refresh().unwrap().gen, 1);
     });

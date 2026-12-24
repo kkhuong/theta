@@ -285,7 +285,7 @@ T() {
   case $TIME_KIND in
     bsd) /usr/bin/time -l "$@" > "$o" 2> "$tm" ;;
     gnu) /usr/bin/time -v "$@" > "$o" 2> "$tm" ;;
-    # windows: stats() reads its "2.:00" as 3.000 s (branch theta-bench-bash-time)
+    # windows: stats() reads its "2.:00" as 3.000 s (its function sec, from branch theta-bench-bash-time)
     *) local TIMEFORMAT='%R real %U user %S sys' s
        { time "$@" > "$o" 2> "$tm.err"; } 2> "$tm"; s=$?; cat "$tm.err" >> "$tm"; rm -f "$tm.err"; return $s ;;
   esac
