@@ -4,7 +4,7 @@
 accuracy in fewer iterations? The idea of raising it for flops and turns is GTOpen's (1.66.1, Apache-2.0), re-implemented;
 no code copied.
 
-**Status: measured on 31 flops at two depths, 12 turns and 8 rivers down to 0.1 %; t^4 never needed more iterations than t^2. Not a default.** `dcfr-g3` and `dcfr-g4` are options of the CPU kernel only.
+**Status: measured on 31 flops at two depths, 12 turns and 8 rivers down to 0.1 %; t^4 never needed more iterations than t^2. Not a default in the version measured here.** There, `dcfr-g3` and `dcfr-g4` are options of the CPU kernel only.
 
 Iterations to the target (checked every 5; counts are deterministic, so machine load does not change them):
 
@@ -191,7 +191,7 @@ On flops the saving shrinks as the target tightens (12-17 % to 3-12 %), on the t
 **Ante structure:** none; pot 1,000 chips, 3,500 behind on the flop and 2,000 on the turn and river. Seconds in `raw/` were
 taken on a shared, busy machine: not timings.
 
-**Before it could become a default:** the exponent in the fast loop, full bet menus, narrow ranges, 3-way, node locks
-and re-solves; then the same exponent in the Metal and CubeCL twins with agreement tests, and real timings.
+**Not measured here:** the exponent in the fast loop, full bet menus, narrow ranges, 3-way, node locks and re-solves, the
+GPU kernels (they run t^2 only), and repeated timings.
 
 Command: `cargo run --release -p theta-postflop --example kernel_bench -- SPOT dcfr,dcfr-g3,dcfr-g4 1`

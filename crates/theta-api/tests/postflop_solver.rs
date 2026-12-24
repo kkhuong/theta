@@ -642,7 +642,7 @@ fn kernel_options_solve_the_same_spot() {
         r
     };
     let reference = base(json!({}));
-    for v in ["dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+"] {
+    for v in ["dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+"] {
         for prune in [false, true] {
             let r = base(json!({"cfr_variant": v, "prune": prune}));
             assert!(f(&r["exploitability_pct"]) <= 0.3, "{v}: {r}");

@@ -101,8 +101,8 @@ players. With $\gamma\to\infty$ only the last iteration would remain, which has 
 The original DCFR paper proves a convergence bound with $\gamma=2$~\cite{dcfr}. The same paper also uses quadratic averaging for CFR$^+$~\cite{cfrplus}, which originally weighted iteration $t$ by $t$. Later
 variants use larger values: DCFR$^+$ takes $\gamma=4$, and PDCFR$^+$ takes $\gamma=5$; the same work also raises only the exponent of another variant, PCFR$^+$, from 2 to 5 and finds it better in nine of twelve games~\cite{pdcfr}.
 Hyperparameter schedules~\cite{hs} start $\gamma$ at 15 or 30 and lower it by 5 during the solve, and report faster convergence
-over many games. That paper also proves a bound for any $\gamma$ up to a fixed limit $U$; the bound grows in proportion to $U+1$. We were prompted by the open-source poker solver GTOpen~\cite{gtopen}, whose release notes for version 1.66.1
-report about 10\,\% fewer iterations on flops and turns from giving later iterations more weight. We implemented the idea ourselves; no code was copied.
+over many games. That paper also proves a bound for any $\gamma$ up to a fixed limit $U$; the bound grows in proportion to $U+1$. We were prompted by the open-source poker solver GTOpen~\cite{gtopen}, whose change log for version 1.66.1
+reports about 10\,\% fewer iterations on flops and turns from giving later iterations more weight. We implemented the idea ourselves; no code was copied.
 
 We therefore claim no new algorithm. What we add is a one-change comparison, with the regret update left alone, over many poker boards, streets and stack depths. We tested fixed exponents only,
 not schedules.
@@ -173,7 +173,7 @@ Flop & Boards & $t^3$ & $t^4$ & $t^3$ & $t^4$\\
 
 The exponent does not change the work of an iteration, so in principle the time saved should match the iterations saved. In our test it did not. The solver has a specialised loop for $t^2$, while $t^3$ and $t^4$ ran in a more general one that takes
 \PerMin--\PerMax\,\% longer per iteration (medians by street and storage format). As a result $t^4$ took \TimeFlop\,\% less time than $t^2$ on deep flops, \TimeShort\,\% less on flops with one pot behind, \TimeTurn\,\% less on turns, and \TimeRiver\,\% \emph{more} on
-rivers (medians, 32-bit, to 0.1\,\%). These are single runs, with $t^2$ always first. Moving the exponent into the fast loop and timing it properly is the next step.
+rivers (medians, 32-bit, to 0.1\,\%). These are single runs, with $t^2$ always first. We have not timed the larger exponents in the fast loop.
 
 \subsection{More bet sizes}
 
@@ -189,7 +189,7 @@ solve took \TwoSlow\,\% longer and the 16-bit solve \TwoFast\,\% less. Larger be
 \item \textbf{Weaker worst-case bound.} The published bound that covers larger exponents~\cite{hs} is weaker for $t^4$ than for $t^2$, and it assumes that both players update at the same time, while our solver updates them in turn. We rely on measuring the exploitability of every answer.
 \item \textbf{Other accuracies.} We looked at 0.3\,\% and 0.1\,\%. Much tighter or much looser targets may differ.
 \item \textbf{Same exploitability, not same strategy.} Two solutions with equal exploitability can mix differently between actions of nearly equal value. We did not compare frequencies.
-\item \textbf{Status.} In Theta the exponents are options of the CPU solver. The default remains $t^2$.
+\item \textbf{Status.} In the version of Theta measured here, $t^3$ and $t^4$ are options of the CPU solver and the default is $t^2$.
 \end{itemize}
 
 \section{Conclusion}
