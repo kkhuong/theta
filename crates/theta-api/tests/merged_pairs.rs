@@ -86,7 +86,8 @@ fn a_3way_all_in_half_a_hundredth_short_does_not_reopen() {
         let node = find_mut(&mut tree.root, &line, parsed.cfg.chip).unwrap();
         (node.player, node.actions.iter().any(|a| matches!(a, Act::Bet(_))))
     };
-    for (short, open) in [(3.995, false), (4.0, true)] {
+    // With the switch off any raise opens it again, as before.
+    for (short, open) in [(3.995, !theta_runtime::rules::TDA_RAISES), (4.0, true)] {
         for scale in [1.0, 100.0] {
             assert_eq!(may(short, scale), (0, open), "all-in to {short}, chips x {scale}");
         }
