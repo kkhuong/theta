@@ -226,6 +226,16 @@ fn report_files_keep_the_depth_they_were_made_with() {
     assert_eq!(depth(), 3);
     save(json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 2}));
     assert_eq!(depth(), 2);
+    // A file from before, its request as it was sent: a report without a depth was made at depth 1, also with rules.
+    for (equity, want) in [
+        (json!({"model": "fgs", "payouts": [50, 30, 20]}), 1),
+        (json!({"model": "fgs", "payouts": [50, 30, 20], "depth_rules": "auto"}), 1),
+        (json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 2, "depth_rules": "auto"}), 2),
+    ] {
+        let old = theta_save::report::Report { title: "old".into(), request: request(equity), flop: json!({"flops": []}), turn: Default::default(), river: Default::default() };
+        old.write_file(std::path::Path::new(&file), 0).unwrap();
+        assert_eq!(depth(), want);
+    }
 }
 
 /// Empty seats are no players: with them the table of three would be one of five, and the depth 2.
