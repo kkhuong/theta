@@ -57,7 +57,7 @@ note() { echo "runpod.sh: $*" >&2; }
 
 SCRIPT=scripts/gpu-cloud/bench_gpu.sh
 GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
-COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=""; PATCH_FILE=""
+COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=${THETA_PATCH_B64:-}; [ -z "$PATCH_B64" ] && [ -r "${THETA_PATCH_B64_FILE:-}" ] && PATCH_B64=$(tr -d "\n" < "$THETA_PATCH_B64_FILE"); PATCH_FILE=""
 # Results (2026-12-21: paid results are never lost): an ssh box's job writes under RESULTS; it is copied to the Mac
 # every SYNC seconds and once more, by checksum, before terminate, which refuses without that copy.
 RESULTS=/root/out; SYNC=${THETA_SYNC_SECS:-120}; DISCARD=0; PRIVATE=0; NOJOB=0; FETCHED=""
@@ -476,10 +476,10 @@ cmd_status() {
 # The container log as plain lines (SSE `data: {"line": ...}` events), backfilling up to 5000 lines.
 logs_raw() { # pod follow
   load_key
-  local args=(-sS -N -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") -H 'Accept: text/event-stream')
+  local args=(-sS -N -H 'Accept: text/event-stream')
   [ "$2" = 1 ] || args+=(-m 60)
   [ "$DRY" = 1 ] && { echo "--- dry run: GET $V2/pods/$1/logs?source=container&tail=5000 (Authorization: Bearer <redacted>)" >&2; return 0; }
-  curl "${args[@]}" "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
+  curl "${args[@]}" -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
 }
 
 cmd_logs() { logs_raw "$POD_ARG" "$FOLLOW"; }
@@ -523,7 +523,7 @@ fetch_from_text() { # file
   got=$( (shasum -a 256 "$tmp/$name" 2>/dev/null || sha256sum "$tmp/$name") | cut -d' ' -f1)
   [ "$got" = "$sum" ] || die "checksum mismatch for $name (got $got, want $sum): the log is incomplete or was cut; files in $tmp"
   dest="$THETA/results"
-  grep -qvE '^gpu_(cubecl_)?cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
+  grep -qvE '^(gpu_(cubecl_|twins_)?|reference_solver_)cloud_[^/]*/' < <(tar -tzf "$tmp/$name") && die "unexpected paths in $name (left in $tmp)"
   tar -C "$dest" -xzf "$tmp/$name"
   rm -rf "$tmp"
   echo "results: $dest/$(echo "$name" | sed 's/\.tgz$//')/ (checksum ok)"

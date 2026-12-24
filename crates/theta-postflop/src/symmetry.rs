@@ -11,8 +11,8 @@
 //! `NodeExtra` is taken apart field by field in the two functions below, without `..`: a new kind of attachment does
 //! not compile until it says how it behaves under a swap.
 
-use super::Game;
-use crate::tree::{live_pairs, Node, NodeExtra, NodeLock};
+use super::{fast, first_f32_row, has_mirrors, next_stamp, Game};
+use crate::tree::{live_pairs, Builder, Node, NodeExtra, NodeLock};
 
 /// Whether suit twins (`perm`) are treated alike.
 fn same_under(e: &NodeExtra, perm: &[u32]) -> bool {
@@ -46,6 +46,51 @@ pub(super) fn in_frame(e: &NodeExtra, perm: &[u32]) -> NodeExtra {
 }
 
 impl Game {
+    /// The reduced tree without its dead-card rivers (`Builder::dead_rivers`): each merged river built again with its
+    /// twin's rows (the identity: the same numbers), the suit-isomorphic mirrors kept. For what tells such rivers apart
+    /// (the bunching effect: the folded players' card removal differs between them). A no-op without dead rivers.
+    pub fn unmerge_dead_rivers(&mut self) {
+        if self.has_dead_rivers() {
+            self.rebuild_from_reduced(Some(self.t.sym));
+        }
+    }
+
+    /// The tree built again from the settings (`iso`: suit isomorphism on these pairs, never dead-card rivers; `None`:
+    /// the full tree), every row copied from the reduced tree (`fast::expand`).
+    pub(super) fn rebuild_from_reduced(&mut self, iso: Option<[bool; 6]>) {
+        let compressed = self.is_compressed();
+        let compact = self.is_compact();
+        // The game's own river rows (with or without the blocked hands) on the full tree too.
+        let trim = self.compact_levers().trim;
+        // Expansion copies subtrees node by node: the compact storage's shared river subtrees are built for good on
+        // both sides (`crate::rivers`).
+        self.unshare_rivers();
+        // A last-iterate game parked between chunks keeps its regrets in `strat_sum` (`park_last_iterate`): the rows
+        // are copied unparked, each where the full tree keeps it, and parked again after.
+        let parked = self.parked;
+        self.unpark_last_iterate();
+        // A game built without strategy sums (low_memory) gets a full tree without them too: sums rows of zeros would
+        // double the memory and read as the answer while the game is unparked.
+        let no_sums = !compressed && !compact && first_f32_row(&self.root).is_some_and(|a| a.strat_sum.is_empty());
+        let build = || {
+            Builder::new(&self.cfg, &self.t.hands)
+                .compressed(compressed)
+                .compact(compact)
+                .levers(crate::tree::CompactLevers { trim, share: false })
+                .isomorphic(iso)
+                .build()
+        };
+        let mut full = if no_sums { crate::tree::build_without_sums(build) } else { build() };
+        fast::expand(&self.t, &mut self.root, &mut full);
+        self.root = full;
+        self.stamp = next_stamp();
+        self.reduced = has_mirrors(&self.root);
+        if parked {
+            self.park_last_iterate();
+        }
+        self.rebuild_trust();
+    }
+
     /// Makes room for `extra` on the decision at `path` alone: the full tree is built first when the reduced one
     /// could not hold it (the module's comment).
     pub(super) fn attach_at(&mut self, path: &str, extra: &NodeExtra) -> Result<(), String> {
@@ -56,11 +101,14 @@ impl Game {
         if !self.reduced {
             return Ok(());
         }
-        // A dead-card river's subtree stands for other cards too (`Builder::dead_rivers`): anything attached goes on
-        // the full tree.
-        if has_dead_rivers(&self.root) {
-            self.expand_isomorphic();
-            return Ok(());
+        // A dead-card river's subtree stands for other cards too (`Builder::dead_rivers`): anything attached on a river
+        // goes on the rivers built one by one (`unmerge_dead_rivers`). Above the rivers the merge stays exact: every
+        // merged river is reached from the same turn decision, which the attachment changes alike for all of them.
+        if has_dead_rivers(&self.root) && self.walk_path(path)?.board.len() == 5 {
+            self.unmerge_dead_rivers();
+            if !self.reduced {
+                return Ok(());
+            }
         }
         let at = self.walk_path(path)?;
         let Node::Action(a) = at.node else {
@@ -90,14 +138,110 @@ impl Game {
                 _ => true,
             }
         }
+        // Something attached on a river with dead-card rivers merged (`attach_at`).
         fn attached(n: &Node) -> bool {
             match n {
-                Node::Action(a) => a.extra.is_some() || a.children.iter().any(attached),
+                Node::Action(a) => {
+                    (a.extra.is_some() && a.board.len() == 5) || a.children.iter().any(attached)
+                }
                 Node::Chance(c) => c.built_children().iter().any(attached),
                 _ => false,
             }
         }
         !self.reduced || (walk(self, &self.root) && !(has_dead_rivers(&self.root) && attached(&self.root)))
+    }
+
+    /// Whether the reduced tree holds dead-card rivers (`Builder::dead_rivers`, `THETA_DEAD_RIVERS`): a native save
+    /// records it (`save::save`'s meta `dead_rivers`), and its file installs only into a game built the same way.
+    pub fn has_dead_rivers(&self) -> bool {
+        self.reduced && has_dead_rivers(&self.root)
+    }
+
+    /// After every iteration in a storage that rounds regrets by hand index (compact's 8-bit river rows; 16 bits with
+    /// `THETA_STOCHASTIC_ROUNDING=1`): gives suit twins (one orbit of the swaps a flop or turn decision's board keeps)
+    /// equal rows there. A left-out card is read through its twin with the hands' suits swapped, which is exact only
+    /// while the decisions above the deal play twins alike; the rounding gives twins different noise and the solve
+    /// amplifies it: until 2026-12-24 Ks7s2c4c in compact storage reported 0.66 % of the pot where the answer written
+    /// out on the full tree gave up 2.28 % (`tests/compact_twins.rs`, `tests/suit_twins_2way.rs`). A predictive variant's
+    /// predictions are left alone: their noise is one iteration old and never adds up. The GPU kernels do the same with `subtree_plan::orbit_table`; f32 regrets, and 16-bit ones
+    /// rounded to nearest, stay equal by themselves (the f64 sums give twins the same f32). A river decision deals no
+    /// card: nothing to do there.
+    pub(super) fn tie_suit_twins(&mut self) {
+        let skips_cards = self.reduced || self.t.fast_iso;
+        let rounds = self.is_compact() || (self.is_compressed() && crate::tree::stochastic_rounding());
+        if !skips_cards || !self.t.sym.contains(&true) || !rounds {
+            return;
+        }
+        /// The hands of each orbit with two or more, under the swaps `live`.
+        fn orbits(perms: &[Option<Vec<u32>>], live: &[bool; 6], n: usize) -> Vec<Vec<u32>> {
+            let mut seen = vec![false; n];
+            let mut out = vec![];
+            for h in 0..n {
+                if seen[h] {
+                    continue;
+                }
+                seen[h] = true;
+                let mut orbit = vec![h as u32];
+                let mut at = 0;
+                while at < orbit.len() {
+                    for k in (0..6).filter(|&k| live[k]) {
+                        let q = perms[k].as_ref().expect("a swap of the problem")[orbit[at] as usize];
+                        if !std::mem::replace(&mut seen[q as usize], true) {
+                            orbit.push(q);
+                        }
+                    }
+                    at += 1;
+                }
+                if orbit.len() > 1 {
+                    out.push(orbit);
+                }
+            }
+            out
+        }
+        /// f32 rows: the twins' mean.
+        fn tie(row: &mut [f32], n: usize, orbits: &[Vec<u32>]) {
+            for row in row.chunks_exact_mut(n) {
+                for o in orbits {
+                    let mean = o.iter().map(|&h| row[h as usize] as f64).sum::<f64>() / o.len() as f64;
+                    o.iter().for_each(|&h| row[h as usize] = mean as f32);
+                }
+            }
+        }
+        /// 16-bit codes: the first twin's (a rounded mean would lean one way).
+        fn tie_codes<T: Copy>(row: &mut [T], n: usize, orbits: &[Vec<u32>]) {
+            for row in row.chunks_exact_mut(n) {
+                for o in orbits {
+                    let first = row[o[0] as usize];
+                    o.iter().for_each(|&h| row[h as usize] = first);
+                }
+            }
+        }
+        type Known = std::collections::HashMap<(usize, [bool; 6]), Vec<Vec<u32>>>;
+        fn walk(g: &super::Tables, n: &mut Node, known: &mut Known) {
+            match n {
+                Node::Action(a) => {
+                    let live = live_pairs(&a.board[g.root_cards..], &g.sym);
+                    if a.board.len() == 5 || !live.contains(&true) {
+                        // The streets below keep no swap this one does not.
+                        return;
+                    }
+                    let hands = g.hands[a.player].len();
+                    let orbits = known
+                        .entry((a.player, live))
+                        .or_insert_with(|| orbits(&g.suit_perm[a.player], &live, hands));
+                    tie(&mut a.regrets, hands, orbits);
+                    tie(&mut a.strat_sum, hands, orbits);
+                    if let Some(pk) = a.packed.as_deref_mut() {
+                        tie_codes(&mut pk.regrets, hands, orbits);
+                        tie_codes(&mut pk.strat, hands, orbits);
+                    }
+                    a.children.iter_mut().for_each(|c| walk(g, c, known));
+                }
+                Node::Chance(c) if c.board.len() == 3 => c.children_mut().iter_mut().for_each(|c| walk(g, c, known)),
+                _ => {}
+            }
+        }
+        walk(&self.t, &mut self.root, &mut Known::new());
     }
 
     /// `attachments_symmetric`, or the full tree.
@@ -109,6 +253,11 @@ impl Game {
 }
 
 impl Game {
+    /// The game, or `check_deal`'s error.
+    pub(super) fn checked(self) -> Result<Game, String> {
+        self.check_deal().map(|()| self)
+    }
+
     /// An error when every pair of hands shares a card: no deal exists and every value is 0 / 0 (as the multiway build
     /// refuses). `new` does not call it: theta-pio builds such trees as PioSOLVER does and answers "undefined".
     /// Stops at the first pair that can be dealt, so only ranges of a few combos are walked at length.

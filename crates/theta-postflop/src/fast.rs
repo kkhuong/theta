@@ -803,9 +803,28 @@ fn chance_sum_into<'r>(
 
 /// A card relabelling from a full tree's frame to a reduced tree's frame (`expand`), and the
 /// hand permutation it induces per player (full-tree hand -> reduced-tree hand).
-struct Frame {
+pub(crate) struct Frame {
     cards: [Card; 52],
-    perm: [Vec<u32>; 2],
+    pub(crate) perm: [Vec<u32>; 2],
+}
+
+/// For walks of two trees of one spot together: which of the children built at `c`, a deal of the more reduced tree,
+/// stands for `card` of the other tree, whose cards and hands are `c`'s through `frame` (`None`: the same). The
+/// child's index, and the frame below it where a suit swap changes it (`None`: as above; a dead-card river's mirror
+/// swaps nothing). `None`: the card cannot come at `c`. `g`: the reduced tree's tables.
+pub(crate) fn twin_child(
+    g: &Tables,
+    c: &crate::tree::ChanceNode,
+    card: Card,
+    frame: Option<&Frame>,
+) -> Option<(usize, Option<Frame>)> {
+    let x = frame.map_or(card, |f| f.cards[card as usize]);
+    if let Some(i) = c.cards.iter().position(|&y| y == x) {
+        return Some((i, None));
+    }
+    let m = c.mirrors.iter().find(|m| m.card == x)?;
+    let swaps = m.pair != crate::tree::IDENTITY_PAIR;
+    Some((m.rep, swaps.then(|| Frame::then_swap(g, frame, m.pair))))
 }
 
 impl Frame {
@@ -925,12 +944,8 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
             let d = &mut **d;
             let dcards = d.cards.clone();
             for (dc, &card) in d.children_mut().iter_mut().zip(&dcards) {
-                let x = f.cards[card as usize];
-                if let Some(k) = s.cards.iter().position(|&c| c == x) {
-                    copy_framed(g, &s.children()[k], dc, f);
-                } else if let Some(m) = s.mirrors.iter().find(|m| m.card == x) {
-                    let f2 = Frame::then_swap(g, Some(f), m.pair);
-                    copy_framed(g, &s.children()[m.rep], dc, &f2);
+                if let Some((k, below)) = twin_child(g, s, card, Some(f)) {
+                    copy_framed(g, &s.children()[k], dc, below.as_ref().unwrap_or(f));
                 }
             }
         }

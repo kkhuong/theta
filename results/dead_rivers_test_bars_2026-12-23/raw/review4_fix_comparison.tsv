@@ -1,0 +1,301 @@
+set	fix	board	storage	payoff	entry	pots_behind	iterations	reported_pct	true_pct	full_tree_pct
+long	tie	6s5s2d2c	16bit	chips	iterate_with	0.5	3000	0.000090	0.000090
+long	tie	6s5s2d2c	compact	rake	iterate_with	2	3000	0.511681	0.511681
+long	tie	6s5s2d2c	compact iro-prm+	rake	iterate_with	4	3000	0.060284	0.060284
+long	tie	6s5s2d2c	compact pcfr+	chips	iterate_with	1	3000	0.039034	0.039035
+long	tie	6s5s2d2c	compact share	icm	iterate_with	4	3000	0.006518	0.006518
+long	tie	6s5s2d2c	compact share+trim	nodelock	iterate_with	4	3000	0.175862	0.175862
+long	tie	6s5s2d2c	compact trim	bunching	iterate_with	1	3000	0.046034	0.046034
+long	tie	6s5s2d2c	compact_avg	chips	iterate_with	9	3000	0.025821	0.025822
+long	tie	6s5s2d2c	f32	icm	iterate_with	4	3000	0.000197	0.000196
+long	tie	6s5s2d2c	low_memory	nodelock	iterate_with	9	3000	0.054588	0.054589
+long	tie	7s7d2c2h	16bit	rake	iterate	0.5	3000	0.000000	0.000000
+long	tie	7s7d2c2h	compact	bunching	iterate	0.5	3000	0.093881	0.093882
+long	tie	7s7d2c2h	compact iro-prm+	bunching	iterate	9	3000	0.291910	0.291908
+long	tie	7s7d2c2h	compact pcfr+	icm	iterate	4	3000	0.005783	0.005782
+long	tie	7s7d2c2h	compact share	nodelock	iterate	2	3000	0.119966	0.119966
+long	tie	7s7d2c2h	compact share+trim	rake	iterate	0.5	3000	0.036694	0.036694
+long	tie	7s7d2c2h	compact trim	chips	iterate	1	3000	0.159903	0.159904
+long	tie	7s7d2c2h	compact_avg	icm	iterate	2	3000	0.000959	0.000959
+long	tie	7s7d2c2h	f32	nodelock	iterate	0.5	3000	0.000045	0.000045
+long	tie	7s7d2c2h	low_memory	rake	iterate	4	3000	0.271386	0.271387
+long	tie	Ah9h4c4s	16bit	bunching	iterate	2	3000	0.002071	0.002071
+long	tie	Ah9h4c4s	compact	chips	iterate	9	3000	0.682986	0.682986
+long	tie	Ah9h4c4s	compact iro-prm+	chips	iterate	1	3000	0.059966	0.059967
+long	tie	Ah9h4c4s	compact pcfr+	nodelock	iterate	2	3000	0.033557	0.033557
+long	tie	Ah9h4c4s	compact share	rake	iterate	4	3000	0.253664	0.253664
+long	tie	Ah9h4c4s	compact share+trim	bunching	iterate	2	3000	0.086296	0.086296
+long	tie	Ah9h4c4s	compact trim	icm	iterate	2	3000	0.034420	0.034420
+long	tie	Ah9h4c4s	compact_avg	nodelock	iterate	4	3000	0.004079	0.004079
+long	tie	Ah9h4c4s	f32	rake	iterate	9	3000	0.001315	0.001314
+long	tie	Ah9h4c4s	low_memory	bunching	iterate	1	3000	0.025870	0.025870
+long	tie	Ks7s2c4c	16bit	rake	iterate	4	3000	0.003338	0.003338
+long	tie	Ks7s2c4c	compact	nodelock	iterate	0.5	3000	0.000000	0.000000
+long	tie	Ks7s2c4c	compact iro-prm+	nodelock	iterate	0.5	3000	0.004553	0.004553
+long	tie	Ks7s2c4c	compact pcfr+	bunching	iterate	9	3000	0.455786	0.455785
+long	tie	Ks7s2c4c	compact share	chips	iterate	2	3000	0.280820	0.280821
+long	tie	Ks7s2c4c	compact share+trim	icm	iterate	4	3000	0.007023	0.007022
+long	tie	Ks7s2c4c	compact trim	rake	iterate	2	3000	0.823805	0.823805
+long	tie	Ks7s2c4c	compact_avg	bunching	iterate	1	3000	0.006426	0.006427
+long	tie	Ks7s2c4c	f32	chips	iterate	1	3000	0.000070	0.000070
+long	tie	Ks7s2c4c	low_memory	icm	iterate	2	3000	0.000000	0.000000
+long	tie	Ks7s2s4d	16bit	icm	iterate_with	4	3000	0.000042	0.000041
+long	tie	Ks7s2s4d	compact	chips	iterate_with	1	3000	0.106411	0.106411
+long	tie	Ks7s2s4d	compact iro-prm+	chips	iterate_with	2	3000	0.094230	0.094230
+long	tie	Ks7s2s4d	compact pcfr+	nodelock	iterate_with	9	3000	0.100867	0.100867
+long	tie	Ks7s2s4d	compact share	rake	iterate_with	1	3000	0.537348	0.537349
+long	tie	Ks7s2s4d	compact share+trim	bunching	iterate_with	2	3000	0.216350	0.216349
+long	tie	Ks7s2s4d	compact trim	icm	iterate_with	2	3000	0.016316	0.016316
+long	tie	Ks7s2s4d	compact_avg	nodelock	iterate_with	0.5	3000	0.000074	0.000074
+long	tie	Ks7s2s4d	f32	rake	iterate_with	0.5	3000	0.000000	0.000000
+long	tie	Ks7s2s4d	low_memory	bunching	iterate_with	0.5	3000	0.025269	0.025267
+long	tie	Ks7s2s4s	16bit	bunching	iterate	9	3000	0.002572	0.002571
+long	tie	Ks7s2s4s	compact	rake	iterate	2	3000	0.115918	0.115918
+long	tie	Ks7s2s4s	compact iro-prm+	rake	iterate	4	3000	0.162976	0.162975
+long	tie	Ks7s2s4s	compact pcfr+	chips	iterate	9	3000	0.317968	0.317971
+long	tie	Ks7s2s4s	compact share	icm	iterate	4	3000	0.013628	0.013627
+long	tie	Ks7s2s4s	compact share+trim	nodelock	iterate	1	3000	0.056010	0.056010
+long	tie	Ks7s2s4s	compact trim	bunching	iterate	2	3000	0.293320	0.293320
+long	tie	Ks7s2s4s	compact_avg	chips	iterate	4	3000	0.003416	0.003416
+long	tie	Ks7s2s4s	f32	icm	iterate	4	3000	0.000504	0.000504
+long	tie	Ks7s2s4s	low_memory	nodelock	iterate	2	3000	0.006831	0.006831
+long	tie	KsKd2c4h	16bit	chips	iterate_with	0.5	3000	0.000134	0.000135
+long	tie	KsKd2c4h	compact	icm	iterate_with	1	3000	0.027902	0.027902
+long	tie	KsKd2c4h	compact iro-prm+	icm	iterate_with	4	3000	0.004567	0.004567
+long	tie	KsKd2c4h	compact pcfr+	rake	iterate_with	2	3000	0.140354	0.140354
+long	tie	KsKd2c4h	compact share	bunching	iterate_with	0.5	3000	0.013662	0.013662
+long	tie	KsKd2c4h	compact share+trim	chips	iterate_with	0.5	3000	0.121829	0.121830
+long	tie	KsKd2c4h	compact trim	nodelock	iterate_with	1	3000	0.043130	0.043130
+long	tie	KsKd2c4h	compact_avg	rake	iterate_with	0.5	3000	0.000676	0.000676
+long	tie	KsKd2c4h	f32	bunching	iterate_with	9	3000	0.001407	0.001408
+long	tie	KsKd2c4h	low_memory	chips	iterate_with	2	3000	0.073114	0.073115
+long	tie	Ts9s8d4d	16bit	icm	iterate_with	4	3000	0.000001	0.000001
+long	tie	Ts9s8d4d	compact	nodelock	iterate_with	1	3000	0.055168	0.055168
+long	tie	Ts9s8d4d	compact iro-prm+	nodelock	iterate_with	0.5	3000	0.007510	0.007510
+long	tie	Ts9s8d4d	compact pcfr+	bunching	iterate_with	4	3000	0.150403	0.150402
+long	tie	Ts9s8d4d	compact share	chips	iterate_with	1	3000	0.000002	0.000002
+long	tie	Ts9s8d4d	compact share+trim	icm	iterate_with	4	3000	0.011626	0.011625
+long	tie	Ts9s8d4d	compact trim	rake	iterate_with	1	3000	0.041597	0.041596
+long	tie	Ts9s8d4d	compact_avg	bunching	iterate_with	4	3000	0.008910	0.008910
+long	tie	Ts9s8d4d	f32	chips	iterate_with	4	3000	0.000533	0.000534
+long	tie	Ts9s8d4d	low_memory	icm	iterate_with	2	3000	0.000000	0.000000
+long	202dd0b8	6s5s2d2c	16bit	chips	iterate_with	0.5	3000	0.000203	0.000608
+long	202dd0b8	6s5s2d2c	compact	rake	iterate_with	2	3000	0.755128	0.755128
+long	202dd0b8	6s5s2d2c	compact iro-prm+	rake	iterate_with	4	3000	0.128336	0.128337
+long	202dd0b8	6s5s2d2c	compact pcfr+	chips	iterate_with	1	3000	0.035959	0.035959
+long	202dd0b8	6s5s2d2c	compact share	icm	iterate_with	4	3000	0.006864	0.006864
+long	202dd0b8	6s5s2d2c	compact share+trim	nodelock	iterate_with	4	3000	0.300071	0.300071
+long	202dd0b8	6s5s2d2c	compact trim	bunching	iterate_with	1	3000	0.051191	0.051191
+long	202dd0b8	6s5s2d2c	compact_avg	chips	iterate_with	9	3000	0.026576	0.026577
+long	202dd0b8	6s5s2d2c	f32	icm	iterate_with	4	3000	0.000197	0.000196
+long	202dd0b8	6s5s2d2c	low_memory	nodelock	iterate_with	9	3000	0.054588	0.054589
+long	202dd0b8	7s7d2c2h	16bit	rake	iterate	0.5	3000	0.000006	0.000006
+long	202dd0b8	7s7d2c2h	compact	bunching	iterate	0.5	3000	0.079474	0.079473
+long	202dd0b8	7s7d2c2h	compact iro-prm+	bunching	iterate	9	3000	0.324978	0.324976
+long	202dd0b8	7s7d2c2h	compact pcfr+	icm	iterate	4	3000	0.009177	0.009176
+long	202dd0b8	7s7d2c2h	compact share	nodelock	iterate	2	3000	0.277747	0.277747
+long	202dd0b8	7s7d2c2h	compact share+trim	rake	iterate	0.5	3000	0.108844	0.108843
+long	202dd0b8	7s7d2c2h	compact trim	chips	iterate	1	3000	0.477616	0.477618
+long	202dd0b8	7s7d2c2h	compact_avg	icm	iterate	2	3000	0.002082	0.002082
+long	202dd0b8	7s7d2c2h	f32	nodelock	iterate	0.5	3000	0.000045	0.000045
+long	202dd0b8	7s7d2c2h	low_memory	rake	iterate	4	3000	0.271386	0.271387
+long	202dd0b8	Ah9h4c4s	16bit	bunching	iterate	2	3000	0.002242	0.002694
+long	202dd0b8	Ah9h4c4s	compact	chips	iterate	9	3000	1.341882	1.341883
+long	202dd0b8	Ah9h4c4s	compact iro-prm+	chips	iterate	1	3000	0.049539	0.049540
+long	202dd0b8	Ah9h4c4s	compact pcfr+	nodelock	iterate	2	3000	0.022986	0.022986
+long	202dd0b8	Ah9h4c4s	compact share	rake	iterate	4	3000	0.341505	0.341505
+long	202dd0b8	Ah9h4c4s	compact share+trim	bunching	iterate	2	3000	0.108219	0.108219
+long	202dd0b8	Ah9h4c4s	compact trim	icm	iterate	2	3000	0.059262	0.059262
+long	202dd0b8	Ah9h4c4s	compact_avg	nodelock	iterate	4	3000	0.004255	0.004255
+long	202dd0b8	Ah9h4c4s	f32	rake	iterate	9	3000	0.001315	0.001314
+long	202dd0b8	Ah9h4c4s	low_memory	bunching	iterate	1	3000	0.025870	0.025870
+long	202dd0b8	Ks7s2c4c	16bit	rake	iterate	4	3000	0.004474	0.114247
+long	202dd0b8	Ks7s2c4c	compact	nodelock	iterate	0.5	3000	0.000000	0.000000
+long	202dd0b8	Ks7s2c4c	compact iro-prm+	nodelock	iterate	0.5	3000	0.004698	0.004698
+long	202dd0b8	Ks7s2c4c	compact pcfr+	bunching	iterate	9	3000	0.548477	0.548477
+long	202dd0b8	Ks7s2c4c	compact share	chips	iterate	2	3000	0.344145	0.344146
+long	202dd0b8	Ks7s2c4c	compact share+trim	icm	iterate	4	3000	0.006309	0.006309
+long	202dd0b8	Ks7s2c4c	compact trim	rake	iterate	2	3000	1.144443	1.144444
+long	202dd0b8	Ks7s2c4c	compact_avg	bunching	iterate	1	3000	0.002562	0.002562
+long	202dd0b8	Ks7s2c4c	f32	chips	iterate	1	3000	0.000070	0.000070
+long	202dd0b8	Ks7s2c4c	low_memory	icm	iterate	2	3000	0.000000	0.000000
+long	202dd0b8	Ks7s2s4d	16bit	icm	iterate_with	4	3000	0.073535	0.392259
+long	202dd0b8	Ks7s2s4d	compact	chips	iterate_with	1	3000	0.120810	0.120811
+long	202dd0b8	Ks7s2s4d	compact iro-prm+	chips	iterate_with	2	3000	0.133882	0.133882
+long	202dd0b8	Ks7s2s4d	compact pcfr+	nodelock	iterate_with	9	3000	0.109405	0.109405
+long	202dd0b8	Ks7s2s4d	compact share	rake	iterate_with	1	3000	0.795180	0.795180
+long	202dd0b8	Ks7s2s4d	compact share+trim	bunching	iterate_with	2	3000	0.216038	0.216038
+long	202dd0b8	Ks7s2s4d	compact trim	icm	iterate_with	2	3000	0.022316	0.022316
+long	202dd0b8	Ks7s2s4d	compact_avg	nodelock	iterate_with	0.5	3000	0.000081	0.000081
+long	202dd0b8	Ks7s2s4d	f32	rake	iterate_with	0.5	3000	0.000000	0.000000
+long	202dd0b8	Ks7s2s4d	low_memory	bunching	iterate_with	0.5	3000	0.025269	0.025267
+long	202dd0b8	Ks7s2s4s	16bit	bunching	iterate	9	3000	0.002000	0.002482
+long	202dd0b8	Ks7s2s4s	compact	rake	iterate	2	3000	0.222693	0.222692
+long	202dd0b8	Ks7s2s4s	compact iro-prm+	rake	iterate	4	3000	0.208857	0.208855
+long	202dd0b8	Ks7s2s4s	compact pcfr+	chips	iterate	9	3000	0.611682	0.611681
+long	202dd0b8	Ks7s2s4s	compact share	icm	iterate	4	3000	0.032888	0.032888
+long	202dd0b8	Ks7s2s4s	compact share+trim	nodelock	iterate	1	3000	0.138258	0.138258
+long	202dd0b8	Ks7s2s4s	compact trim	bunching	iterate	2	3000	0.478758	0.478758
+long	202dd0b8	Ks7s2s4s	compact_avg	chips	iterate	4	3000	0.007561	0.007561
+long	202dd0b8	Ks7s2s4s	f32	icm	iterate	4	3000	0.000504	0.000504
+long	202dd0b8	Ks7s2s4s	low_memory	nodelock	iterate	2	3000	0.006831	0.006831
+long	202dd0b8	KsKd2c4h	16bit	chips	iterate_with	0.5	3000	0.009495	0.024774
+long	202dd0b8	KsKd2c4h	compact	icm	iterate_with	1	3000	0.069172	0.069172
+long	202dd0b8	KsKd2c4h	compact iro-prm+	icm	iterate_with	4	3000	0.005765	0.005764
+long	202dd0b8	KsKd2c4h	compact pcfr+	rake	iterate_with	2	3000	0.130438	0.130437
+long	202dd0b8	KsKd2c4h	compact share	bunching	iterate_with	0.5	3000	0.018202	0.018202
+long	202dd0b8	KsKd2c4h	compact share+trim	chips	iterate_with	0.5	3000	0.242228	0.242229
+long	202dd0b8	KsKd2c4h	compact trim	nodelock	iterate_with	1	3000	0.073693	0.073693
+long	202dd0b8	KsKd2c4h	compact_avg	rake	iterate_with	0.5	3000	0.001998	0.001998
+long	202dd0b8	KsKd2c4h	f32	bunching	iterate_with	9	3000	0.001407	0.001408
+long	202dd0b8	KsKd2c4h	low_memory	chips	iterate_with	2	3000	0.073114	0.073115
+long	202dd0b8	Ts9s8d4d	16bit	icm	iterate_with	4	3000	0.088430	0.116771
+long	202dd0b8	Ts9s8d4d	compact	nodelock	iterate_with	1	3000	0.139026	0.139027
+long	202dd0b8	Ts9s8d4d	compact iro-prm+	nodelock	iterate_with	0.5	3000	0.007949	0.007949
+long	202dd0b8	Ts9s8d4d	compact pcfr+	bunching	iterate_with	4	3000	0.171590	0.171589
+long	202dd0b8	Ts9s8d4d	compact share	chips	iterate_with	1	3000	0.000001	0.000001
+long	202dd0b8	Ts9s8d4d	compact share+trim	icm	iterate_with	4	3000	0.015541	0.015541
+long	202dd0b8	Ts9s8d4d	compact trim	rake	iterate_with	1	3000	0.068699	0.068698
+long	202dd0b8	Ts9s8d4d	compact_avg	bunching	iterate_with	4	3000	0.008102	0.008101
+long	202dd0b8	Ts9s8d4d	f32	chips	iterate_with	4	3000	0.000533	0.000534
+long	202dd0b8	Ts9s8d4d	low_memory	icm	iterate_with	2	3000	0.000000	0.000000
+long	both	6s5s2d2c	16bit	chips	iterate_with	0.5	3000	0.000090	0.000090
+long	both	6s5s2d2c	compact	rake	iterate_with	2	3000	0.755128	0.755128
+long	both	6s5s2d2c	compact iro-prm+	rake	iterate_with	4	3000	0.121407	0.121406
+long	both	6s5s2d2c	compact pcfr+	chips	iterate_with	1	3000	0.035959	0.035959
+long	both	6s5s2d2c	compact share	icm	iterate_with	4	3000	0.006864	0.006864
+long	both	6s5s2d2c	compact share+trim	nodelock	iterate_with	4	3000	0.300071	0.300071
+long	both	6s5s2d2c	compact trim	bunching	iterate_with	1	3000	0.051191	0.051191
+long	both	6s5s2d2c	compact_avg	chips	iterate_with	9	3000	0.026576	0.026577
+long	both	6s5s2d2c	f32	icm	iterate_with	4	3000	0.000197	0.000196
+long	both	6s5s2d2c	low_memory	nodelock	iterate_with	9	3000	0.054588	0.054589
+long	both	7s7d2c2h	16bit	rake	iterate	0.5	3000	0.000000	0.000000
+long	both	7s7d2c2h	compact	bunching	iterate	0.5	3000	0.079474	0.079473
+long	both	7s7d2c2h	compact iro-prm+	bunching	iterate	9	3000	0.293695	0.293693
+long	both	7s7d2c2h	compact pcfr+	icm	iterate	4	3000	0.009177	0.009176
+long	both	7s7d2c2h	compact share	nodelock	iterate	2	3000	0.277747	0.277747
+long	both	7s7d2c2h	compact share+trim	rake	iterate	0.5	3000	0.108844	0.108843
+long	both	7s7d2c2h	compact trim	chips	iterate	1	3000	0.477616	0.477618
+long	both	7s7d2c2h	compact_avg	icm	iterate	2	3000	0.002082	0.002082
+long	both	7s7d2c2h	f32	nodelock	iterate	0.5	3000	0.000045	0.000045
+long	both	7s7d2c2h	low_memory	rake	iterate	4	3000	0.271386	0.271387
+long	both	Ah9h4c4s	16bit	bunching	iterate	2	3000	0.002071	0.002071
+long	both	Ah9h4c4s	compact	chips	iterate	9	3000	1.341882	1.341883
+long	both	Ah9h4c4s	compact iro-prm+	chips	iterate	1	3000	0.052969	0.052970
+long	both	Ah9h4c4s	compact pcfr+	nodelock	iterate	2	3000	0.022986	0.022986
+long	both	Ah9h4c4s	compact share	rake	iterate	4	3000	0.341505	0.341505
+long	both	Ah9h4c4s	compact share+trim	bunching	iterate	2	3000	0.108219	0.108219
+long	both	Ah9h4c4s	compact trim	icm	iterate	2	3000	0.059262	0.059262
+long	both	Ah9h4c4s	compact_avg	nodelock	iterate	4	3000	0.004255	0.004255
+long	both	Ah9h4c4s	f32	rake	iterate	9	3000	0.001315	0.001314
+long	both	Ah9h4c4s	low_memory	bunching	iterate	1	3000	0.025870	0.025870
+long	both	Ks7s2c4c	16bit	rake	iterate	4	3000	0.003338	0.003338
+long	both	Ks7s2c4c	compact	nodelock	iterate	0.5	3000	0.000000	0.000000
+long	both	Ks7s2c4c	compact iro-prm+	nodelock	iterate	0.5	3000	0.004698	0.004698
+long	both	Ks7s2c4c	compact pcfr+	bunching	iterate	9	3000	0.548477	0.548477
+long	both	Ks7s2c4c	compact share	chips	iterate	2	3000	0.344145	0.344146
+long	both	Ks7s2c4c	compact share+trim	icm	iterate	4	3000	0.006309	0.006309
+long	both	Ks7s2c4c	compact trim	rake	iterate	2	3000	1.144443	1.144444
+long	both	Ks7s2c4c	compact_avg	bunching	iterate	1	3000	0.002562	0.002562
+long	both	Ks7s2c4c	f32	chips	iterate	1	3000	0.000070	0.000070
+long	both	Ks7s2c4c	low_memory	icm	iterate	2	3000	0.000000	0.000000
+long	both	Ks7s2s4d	16bit	icm	iterate_with	4	3000	0.000042	0.000041
+long	both	Ks7s2s4d	compact	chips	iterate_with	1	3000	0.120810	0.120811
+long	both	Ks7s2s4d	compact iro-prm+	chips	iterate_with	2	3000	0.135073	0.135073
+long	both	Ks7s2s4d	compact pcfr+	nodelock	iterate_with	9	3000	0.109405	0.109405
+long	both	Ks7s2s4d	compact share	rake	iterate_with	1	3000	0.795180	0.795180
+long	both	Ks7s2s4d	compact share+trim	bunching	iterate_with	2	3000	0.216038	0.216038
+long	both	Ks7s2s4d	compact trim	icm	iterate_with	2	3000	0.022316	0.022316
+long	both	Ks7s2s4d	compact_avg	nodelock	iterate_with	0.5	3000	0.000081	0.000081
+long	both	Ks7s2s4d	f32	rake	iterate_with	0.5	3000	0.000000	0.000000
+long	both	Ks7s2s4d	low_memory	bunching	iterate_with	0.5	3000	0.025269	0.025267
+long	both	Ks7s2s4s	16bit	bunching	iterate	9	3000	0.002572	0.002571
+long	both	Ks7s2s4s	compact	rake	iterate	2	3000	0.222693	0.222692
+long	both	Ks7s2s4s	compact iro-prm+	rake	iterate	4	3000	0.218320	0.218320
+long	both	Ks7s2s4s	compact pcfr+	chips	iterate	9	3000	0.611682	0.611681
+long	both	Ks7s2s4s	compact share	icm	iterate	4	3000	0.032888	0.032888
+long	both	Ks7s2s4s	compact share+trim	nodelock	iterate	1	3000	0.138258	0.138258
+long	both	Ks7s2s4s	compact trim	bunching	iterate	2	3000	0.478758	0.478758
+long	both	Ks7s2s4s	compact_avg	chips	iterate	4	3000	0.007561	0.007561
+long	both	Ks7s2s4s	f32	icm	iterate	4	3000	0.000504	0.000504
+long	both	Ks7s2s4s	low_memory	nodelock	iterate	2	3000	0.006831	0.006831
+long	both	KsKd2c4h	16bit	chips	iterate_with	0.5	3000	0.000134	0.000135
+long	both	KsKd2c4h	compact	icm	iterate_with	1	3000	0.069172	0.069172
+long	both	KsKd2c4h	compact iro-prm+	icm	iterate_with	4	3000	0.006744	0.006744
+long	both	KsKd2c4h	compact pcfr+	rake	iterate_with	2	3000	0.130438	0.130437
+long	both	KsKd2c4h	compact share	bunching	iterate_with	0.5	3000	0.018202	0.018202
+long	both	KsKd2c4h	compact share+trim	chips	iterate_with	0.5	3000	0.242228	0.242229
+long	both	KsKd2c4h	compact trim	nodelock	iterate_with	1	3000	0.073693	0.073693
+long	both	KsKd2c4h	compact_avg	rake	iterate_with	0.5	3000	0.001998	0.001998
+long	both	KsKd2c4h	f32	bunching	iterate_with	9	3000	0.001407	0.001408
+long	both	KsKd2c4h	low_memory	chips	iterate_with	2	3000	0.073114	0.073115
+long	both	Ts9s8d4d	16bit	icm	iterate_with	4	3000	0.000001	0.000001
+long	both	Ts9s8d4d	compact	nodelock	iterate_with	1	3000	0.139026	0.139027
+long	both	Ts9s8d4d	compact iro-prm+	nodelock	iterate_with	0.5	3000	0.007949	0.007949
+long	both	Ts9s8d4d	compact pcfr+	bunching	iterate_with	4	3000	0.171590	0.171589
+long	both	Ts9s8d4d	compact share	chips	iterate_with	1	3000	0.000001	0.000001
+long	both	Ts9s8d4d	compact share+trim	icm	iterate_with	4	3000	0.015541	0.015541
+long	both	Ts9s8d4d	compact trim	rake	iterate_with	1	3000	0.068699	0.068698
+long	both	Ts9s8d4d	compact_avg	bunching	iterate_with	4	3000	0.008102	0.008101
+long	both	Ts9s8d4d	f32	chips	iterate_with	4	3000	0.000533	0.000534
+long	both	Ts9s8d4d	low_memory	icm	iterate_with	2	3000	0.000000	0.000000
+flop	tie	7s7d7c	16bit	chips	iterate_with	1	250	0.010800	0.010800	0.011355
+flop	tie	7s7d7c	compact	icm	iterate_with	2	250	0.119308	0.119307	0.120312
+flop	tie	7s7d7c	compact pcfr+	rake	iterate_with	2	250	0.293672	0.293672	0.277888
+flop	tie	7s7d7c	compact share+trim	chips	iterate_with	0.5	250	0.092898	0.092898	0.101162
+flop	tie	7s7d7c	compact_avg	rake	iterate_with	2	250	0.032153	0.032153	0.035175
+flop	tie	Ks7s2c	16bit	rake	iterate	1	250	0.008875	0.008873	0.008811
+flop	tie	Ks7s2c	compact	nodelock	iterate	2	250	0.717334	0.717335	0.647782
+flop	tie	Ks7s2c	compact pcfr+	bunching	iterate	4	250	0.364077	0.364076	0.357316
+flop	tie	Ks7s2c	compact share+trim	icm	iterate	9	250	0.014618	0.014617	0.015365
+flop	tie	Ks7s2c	compact_avg	bunching	iterate	0.5	250	0.003912	0.003912	0.003812
+flop	tie	QsQd4c	16bit	bunching	iterate	0.5	250	0.004290	0.004289	0.004426
+flop	tie	QsQd4c	compact	rake	iterate	0.5	250	0.056714	0.056713	0.058665
+flop	tie	QsQd4c	compact pcfr+	chips	iterate	4	250	0.413486	0.413486	0.404112
+flop	tie	QsQd4c	compact share+trim	nodelock	iterate	9	250	0.538306	0.538306	0.479433
+flop	tie	QsQd4c	compact_avg	chips	iterate	1	250	0.021953	0.021953	0.020413
+flop	tie	Ts8s5s	16bit	icm	iterate_with	2	250	0.001522	0.001522	0.001632
+flop	tie	Ts8s5s	compact	chips	iterate_with	4	250	0.377463	0.377463	0.282126
+flop	tie	Ts8s5s	compact pcfr+	nodelock	iterate_with	2	250	0.157558	0.157559	0.167646
+flop	tie	Ts8s5s	compact share+trim	bunching	iterate_with	1	250	0.127189	0.127190	0.135379
+flop	tie	Ts8s5s	compact_avg	nodelock	iterate_with	0.5	250	0.006623	0.006623	0.005934
+flop	202dd0b8	7s7d7c	16bit	chips	iterate_with	1	250	0.110313	0.324702	0.011355
+flop	202dd0b8	7s7d7c	compact	icm	iterate_with	2	250	0.142842	0.142841	0.182219
+flop	202dd0b8	7s7d7c	compact pcfr+	rake	iterate_with	2	250	0.295713	0.295713	0.337933
+flop	202dd0b8	7s7d7c	compact share+trim	chips	iterate_with	0.5	250	0.200046	0.200046	0.085947
+flop	202dd0b8	7s7d7c	compact_avg	rake	iterate_with	2	250	0.037177	0.037177	0.039302
+flop	202dd0b8	Ks7s2c	16bit	rake	iterate	1	250	0.009226	0.011007	0.008811
+flop	202dd0b8	Ks7s2c	compact	nodelock	iterate	2	250	0.774908	0.774908	0.837446
+flop	202dd0b8	Ks7s2c	compact pcfr+	bunching	iterate	4	250	0.333349	0.333349	0.346827
+flop	202dd0b8	Ks7s2c	compact share+trim	icm	iterate	9	250	0.013136	0.013135	0.011782
+flop	202dd0b8	Ks7s2c	compact_avg	bunching	iterate	0.5	250	0.004533	0.004533	0.004306
+flop	202dd0b8	QsQd4c	16bit	bunching	iterate	0.5	250	0.004572	0.004767	0.004426
+flop	202dd0b8	QsQd4c	compact	rake	iterate	0.5	250	0.070374	0.070374	0.067910
+flop	202dd0b8	QsQd4c	compact pcfr+	chips	iterate	4	250	0.404763	0.404764	0.439711
+flop	202dd0b8	QsQd4c	compact share+trim	nodelock	iterate	9	250	0.888838	0.888838	0.733773
+flop	202dd0b8	QsQd4c	compact_avg	chips	iterate	1	250	0.024274	0.024274	0.027069
+flop	202dd0b8	Ts8s5s	16bit	icm	iterate_with	2	250	0.049458	0.316072	0.001632
+flop	202dd0b8	Ts8s5s	compact	chips	iterate_with	4	250	0.423457	0.423457	0.326439
+flop	202dd0b8	Ts8s5s	compact pcfr+	nodelock	iterate_with	2	250	0.201411	0.201411	0.171731
+flop	202dd0b8	Ts8s5s	compact share+trim	bunching	iterate_with	1	250	0.136526	0.136526	0.134522
+flop	202dd0b8	Ts8s5s	compact_avg	nodelock	iterate_with	0.5	250	0.006490	0.006490	0.006046
+flop	both	7s7d7c	16bit	chips	iterate_with	1	250	0.010800	0.010800	0.011355
+flop	both	7s7d7c	compact	icm	iterate_with	2	250	0.142842	0.142841	0.182219
+flop	both	7s7d7c	compact pcfr+	rake	iterate_with	2	250	0.295713	0.295713	0.337933
+flop	both	7s7d7c	compact share+trim	chips	iterate_with	0.5	250	0.200046	0.200046	0.085947
+flop	both	7s7d7c	compact_avg	rake	iterate_with	2	250	0.037177	0.037177	0.039302
+flop	both	Ks7s2c	16bit	rake	iterate	1	250	0.008875	0.008873	0.008811
+flop	both	Ks7s2c	compact	nodelock	iterate	2	250	0.774908	0.774908	0.837446
+flop	both	Ks7s2c	compact pcfr+	bunching	iterate	4	250	0.333349	0.333349	0.346827
+flop	both	Ks7s2c	compact share+trim	icm	iterate	9	250	0.013136	0.013135	0.011782
+flop	both	Ks7s2c	compact_avg	bunching	iterate	0.5	250	0.004533	0.004533	0.004306
+flop	both	QsQd4c	16bit	bunching	iterate	0.5	250	0.004290	0.004289	0.004426
+flop	both	QsQd4c	compact	rake	iterate	0.5	250	0.070374	0.070374	0.067910
+flop	both	QsQd4c	compact pcfr+	chips	iterate	4	250	0.404763	0.404764	0.439711
+flop	both	QsQd4c	compact share+trim	nodelock	iterate	9	250	0.888838	0.888838	0.733773
+flop	both	QsQd4c	compact_avg	chips	iterate	1	250	0.024274	0.024274	0.027069
+flop	both	Ts8s5s	16bit	icm	iterate_with	2	250	0.001522	0.001522	0.001632
+flop	both	Ts8s5s	compact	chips	iterate_with	4	250	0.423457	0.423457	0.326439
+flop	both	Ts8s5s	compact pcfr+	nodelock	iterate_with	2	250	0.201411	0.201411	0.171731
+flop	both	Ts8s5s	compact share+trim	bunching	iterate_with	1	250	0.136526	0.136526	0.134522
+flop	both	Ts8s5s	compact_avg	nodelock	iterate_with	0.5	250	0.006490	0.006490	0.006046

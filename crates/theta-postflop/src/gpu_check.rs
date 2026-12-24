@@ -16,6 +16,12 @@ use crate::Game;
 pub(crate) enum Bar<'a> {
     /// f32 with strategy sums: exploitability and EVs within 0.2 % of the pot, frequencies within 1 point.
     F32,
+    /// [`Bar::F32`] without the frequency bar, for a kernel whose terminal sums fell back to plain f32 (`f32_sums`): a
+    /// hand facing no compatible reach then has regrets of about 1e-6 where the CPU's f64 sums give exactly 0, regret
+    /// matching turns that residue into a pure strategy, and the solve can settle on another, equally good equilibrium.
+    /// Only for a spot where a CPU solve with f32 terminal sums does the same; the caller also checks that the
+    /// exploitability keeps falling with the CPU's.
+    F32Sums,
     /// The last iterate (low_memory, compact): exploitability within 1.5x the CPU's plus 0.02 % of the pot, EVs within
     /// 0.5 % of the pot, frequencies within 5 points.
     LastIterate,
@@ -42,9 +48,19 @@ pub(crate) struct Gap {
     pub ref_freq: Option<f64>,
 }
 
-/// `THETA_GPU_TEST_SPOTS=small` (CI's WARP, which compiles a deep tree's kernel for many minutes): rivers only.
+/// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,
+/// `medium` (lavapipe) one board per chance class, else all.
+pub(crate) fn spots() -> &'static str {
+    match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
+        Ok("small") => "small",
+        Ok("medium") => "medium",
+        _ => "all",
+    }
+}
+
+/// `spots()` is `small`: rivers only.
 pub(crate) fn small_spots() -> bool {
-    std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small")
+    spots() == "small"
 }
 
 /// Every GPU kernel this build has and this machine runs (none: the checks are skipped with a note; with
@@ -83,6 +99,29 @@ pub(crate) fn kernels() -> Vec<Kernel> {
         eprintln!("no GPU: skipped");
     }
     v
+}
+
+/// Why kernel `name` solves `game` with plain f32 terminal sums (None: the split, double-float ones). CubeCL falls back
+/// to f32 where the device's compiler breaks double-float arithmetic (`gpu_df_cube::df_refusal`: Vulkan on NVIDIA,
+/// lavapipe, wgpu on Metal); Metal's kernels and CUDA run the split sums. A device that cannot be opened: None, the
+/// check itself then reports it.
+#[allow(unused_variables)]
+pub(crate) fn f32_sums(name: &str, game: &mut Game) -> Option<String> {
+    #[cfg(feature = "gpu-cubecl")]
+    if name == "cubecl" {
+        let (client, info) = crate::gpu_cubecl::device().ok()?;
+        let note = crate::gpu_cubecl::CubeclSolver::new(client, game)
+            .ok()?
+            .sums_note()
+            .map(str::to_string);
+        // CUDA keeps the split sums: f32 there is a fault to report, not a reason for the looser bar.
+        assert!(
+            note.is_none() || !info.runtime.contains("cuda"),
+            "CubeCL on CUDA fell back to f32 terminal sums: {note:?}"
+        );
+        return note;
+    }
+    None
 }
 
 /// [`gpu_vs_cpu`] on every kernel of [`kernels`]; a kernel whose refusal is listed in `refused` (its name and a part
@@ -144,6 +183,7 @@ pub(crate) fn gpu_vs_cpu(class: &str, make: &dyn Fn() -> Game, cpu: &mut Game, r
     let pot = cpu.cfg.pot;
     let (ok, ref_freq) = match bar {
         Bar::F32 => ((eg - ec).abs() < 2e-3 * pot && ev < 2e-3 * pot && freq <= 1.0, None),
+        Bar::F32Sums => ((eg - ec).abs() < 2e-3 * pot && ev < 2e-3 * pot, None),
         Bar::LastIterate => (eg <= 1.5 * ec + 2e-4 * pot && ev < 5e-3 * pot && freq <= 5.0, None),
         Bar::Reference(_) => {
             let o = reference.expect("Bar::Reference needs the reference solve");
@@ -280,16 +320,6 @@ mod tests {
     fn river_f32_and_16bit_against_the_cpu() {
         all_kernels("river-f32", &|| river(false, false), 200, Bar::F32, &[]);
         all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit"), ("cubecl", "CubeCL on WARP")]);
-    }
-
-    /// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,
-    /// `medium` (lavapipe) one board per chance class.
-    fn spots() -> &'static str {
-        match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
-            Ok("small") => "small",
-            Ok("medium") => "medium",
-            _ => "all",
-        }
     }
 
     /// The WGSL kernel's test spots (retired 2026-12-22), on every kernel: a river or turn with one 50 % bet, a 100 %

@@ -1,0 +1,26 @@
+
+running 1 test
+test gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel ... dead-rivers Ks 7d 2c 4h on cubecl: exploitability and EVs only, no frequency bar: f32 terminal sums: the device's compiler breaks double-float sums (1 + 0e0)
+dead-rivers Ks 7d 2c 4h on cubecl, 400 iterations: exploitability CPU 0.29226 GPU 0.26729, EV gap 0.02948, frequencies 5.386 points
+gpu-vs-cpu dead-rivers Ks 7d 2c 4h on cubecl: exploitability CPU 3.37255 GPU 3.70792, EV gap 0.18590, frequencies 5.420 points (reference null)
+dead-rivers Ks 7d 2c 4h on cubecl: GPU merged 3.70792 vs CPU full 3.37255, EV gap 0.18590 (vs CPU merged 3.37255)
+dead-rivers Ks 7d 2c 4h li on cubecl, 280 iterations: exploitability CPU 8.61640 GPU 10.40830, EV gap 0.08179, frequencies 0.293 points
+dead-rivers Ks 7d 2c 4h li on cubecl, 290 iterations: exploitability CPU 4.80036 GPU 5.94944, EV gap 0.04931, frequencies 0.478 points
+dead-rivers Ks 7d 2c 4h li on cubecl, 300 iterations: exploitability CPU 5.91623 GPU 9.93452, EV gap 0.17745, frequencies 0.562 points
+dead-rivers Ks 7d 2c 4h li on cubecl, 310 iterations: exploitability CPU 8.73283 GPU 3.40711, EV gap 0.18195, frequencies 0.985 points
+dead-rivers Ks 7d 2c 4h li on cubecl, 320 iterations: exploitability CPU 7.06427 GPU 7.99329, EV gap 0.06887, frequencies 1.230 points
+dead-rivers Ks 7d 2c 4h li on cubecl: mean exploitability CPU 7.02602 GPU 7.53853
+dead-rivers Ks 7d 2c on cubecl: exploitability and EVs only, no frequency bar: f32 terminal sums: the device's compiler breaks double-float sums (1 + 0e0)
+dead-rivers Ks 7d 2c on cubecl, 400 iterations: exploitability CPU 0.48151 GPU 0.43552, EV gap 0.05431, frequencies 0.024 points
+gpu-vs-cpu dead-rivers Ks 7d 2c on cubecl: exploitability CPU 8.93758 GPU 7.88338, EV gap 0.12114, frequencies 0.656 points (reference null)
+dead-rivers Ks 7d 2c on cubecl: GPU merged 7.88338 vs CPU full 8.93758, EV gap 0.12114 (vs CPU merged 8.93758)
+dead-rivers Ks 7d 2c li on cubecl, 280 iterations: exploitability CPU 3.38374 GPU 3.81720, EV gap 0.07075, frequencies 0.139 points
+dead-rivers Ks 7d 2c li on cubecl, 290 iterations: exploitability CPU 3.81328 GPU 3.60993, EV gap 0.02829, frequencies 0.120 points
+dead-rivers Ks 7d 2c li on cubecl, 300 iterations: exploitability CPU 3.24910 GPU 3.20111, EV gap 0.00195, frequencies 0.134 points
+dead-rivers Ks 7d 2c li on cubecl, 310 iterations: exploitability CPU 3.65045 GPU 3.06816, EV gap 0.01348, frequencies 0.033 points
+dead-rivers Ks 7d 2c li on cubecl, 320 iterations: exploitability CPU 3.11729 GPU 3.07253, EV gap 0.00543, frequencies 0.051 points
+dead-rivers Ks 7d 2c li on cubecl: mean exploitability CPU 3.44277 GPU 3.35379
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 236 filtered out; finished in 557.82s
+

@@ -50,6 +50,7 @@ mod df_accept_tests;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
+pub mod dead_rivers;
 /// Which kernel runs a `device: "gpu"` solve: on macOS the Metal subtree kernel, else the breadth-first fallback, and
 /// why; elsewhere the CubeCL kernel (feature `gpu-cubecl`).
 #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
@@ -65,6 +66,8 @@ pub mod gpu_split;
 pub mod subtree_plan;
 /// The subtree kernel written once in CubeCL (feature `gpu-cubecl`): the GPU path off macOS (results/gpu_cubecl_2026-12-20).
 #[cfg(feature = "gpu-cubecl")]
+// `let mut x = 0` before the branches that set it: a `#[cube]` function has no uninitialised variables.
+#[allow(unused_assignments)]
 pub mod gpu_cubecl;
 /// What a device's double-float arithmetic must return (sums and products), shared by the GPU backends.
 #[cfg(any(feature = "gpu", feature = "gpu-cubecl", test))]
@@ -93,6 +96,9 @@ pub mod gpu_multiway;
 /// Tests: the 3-way GPU kernels against the CPU engine (every terminal, solves), backend-agnostic (Metal, CubeCL).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_multiway_check;
+/// Tests: dead-card rivers (`tree::IDENTITY_PAIR` mirrors) on every GPU kernel against the CPU (2026-12-23).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+pub(crate) mod gpu_dead_rivers_tests;
 /// Tests: injected GPU failures on every kernel (`gpu_fault`; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_fault_tests;
@@ -125,7 +131,10 @@ pub use tree::{Action, Node, StreetSizes, TreeConfig, IP, OOP};
 
 /// The GPU tests' bar for a GPU answer against the CPU's (`gpu`, `gpu_subtree`), f32 with sums: after the
 /// same iterations, exploitability and both EVs within 0.2 % of the pot.
-#[cfg(all(test, feature = "gpu", target_os = "macos"))]
+#[cfg(all(
+    test,
+    any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")
+))]
 pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, String> {
     let (eg, ec) = (gpu.exploitability_fast().0, cpu.exploitability_fast().0);
     let (vg, vc) = (gpu.ev_fast(), cpu.ev_fast());

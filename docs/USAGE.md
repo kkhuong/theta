@@ -508,14 +508,18 @@ back, with the same numbers, the next time their handle is used.
   is not built; it is read through its twin with the suits swapped. Same results as the full tree (game values,
   exploitability, every node and hand, every card), less memory: a monotone flop about a third of the full tree, a
   two-tone flop about 60 %, a rainbow flop the same (peak RSS through `theta postflop solve`, 75 % + all-in, BB defend
-  vs BTN open: Ks7s2s 1.92 -> 0.36 GB, Ks7s2h 1.92 -> 0.74 GB, Kh7d2c 1.38 -> 1.19 GB; `results/iso_api_2026-12-14.md`). The tree stays reduced while you read nodes (`postflop_node`) and under a lock
+  vs BTN open: Ks7s2s 1.92 -> 0.36 GB, Ks7s2h 1.92 -> 0.74 GB, Kh7d2c 1.38 -> 1.19 GB; `results/iso_api_2026-12-14.md`). The same
+  setting builds rivers that differ only in a card nobody can hold once ("Dead-card rivers", section 9): on narrow
+  ranges that makes a rainbow board's tree smaller too. The tree stays reduced while you read nodes (`postflop_node`) and under a lock
   that treats suits alike (e.g. hand classes at a flop node). It is expanded to the full tree (the full tree's memory
   from then on) by a lock on one runout or one that treats suits differently (`AhKh` but not `AdKd`, or a frequency
   lock that splits a class), by `save` / `postflop_save` (the `.cfr` holds every card) and by a `upi` command that
   reads nodes in the spot's session. The estimate (`estimate_only`, the memory limit) counts the tree that is built:
   `memory_bytes` is the isomorphic tree's, `memory_bytes_full_tree` the full one's; the result's `isomorphic` (and
-  `tree.isomorphic`) says whether the spot's tree is still reduced. `isomorphic: false` builds the full tree from the
-  start (the Pio algorithms always do).
+  `tree.isomorphic`) says whether the spot's tree is still reduced, by either rule: it is `true` on a rainbow board
+  whose suits do not swap when only dead-card rivers are left out (before 2026-12-23 it was `false` there).
+  `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
+  `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
   IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and
@@ -1155,6 +1159,18 @@ GPU's working rows take several times the compact storage, so on the GPU it save
 regrets at or above zero, as with `low_memory` (the GPU: `dcfr+` only). A `.theta` save
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
+
+**Dead-card rivers (on by default since 2026-12-23).** In the suit-isomorphic build (`isomorphic`, the default), two
+river cards of one rank, in suits that cannot make a flush on that board, that no hand of either range holds, lead to
+river subtrees the solver computes identically. Theta builds one and reads the other through it. The answers do not
+change (same iterations, exploitability and EVs; on the GPU the same within f32), the tree gets smaller where both
+ranges leave whole ranks out (a narrow 4-bet pot about 38 % fewer entries, a tight 3-bet pot about 31 %, a wide
+single-raised pot none), and `run.estimate` (`memory_bytes`, `nodes`, the time) counts the merged tree. The bunching
+effect, a nodelock on a river and a player model build those rivers one by one first (the estimate then counts the
+tree without the merge for bunching), and the compact storage does not merge. `THETA_DEAD_RIVERS=0` turns the merge
+off for the process (to compare, or to read a node count as before), `THETA_DEAD_RIVERS=1` turns it on for every device; a
+`.theta` save records whether its tree was merged and opens into a game built the same way, whatever the setting or the
+device is when it is opened. Pio's `.cfr` files are byte for byte the same either way.
 
 **`storage: "compact_avg"`** (a prototype, opt-in, never picked by `auto`; `results/storage_compare_2026-12-20`): the
 compact storage without the levers plus strategy sums, u16 beside each 8-bit river row (2 bytes per river entry and a

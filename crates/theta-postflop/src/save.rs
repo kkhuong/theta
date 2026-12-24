@@ -417,6 +417,12 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
         "writer": concat!("theta-postflop ", env!("CARGO_PKG_VERSION")),
         "settings": settings,
     });
+    let mut meta = meta;
+    if game.has_dead_rivers() {
+        // Only then: a save without dead-card rivers stays byte for byte as before. The loader builds the game the
+        // same way (`Game::with_dead_rivers`), whatever `THETA_DEAD_RIVERS` says then.
+        meta["dead_rivers"] = serde_json::json!(true);
+    }
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
     let mut dir = Vec::new();
     dir.extend((meta.len() as u32).to_le_bytes());
@@ -531,6 +537,11 @@ impl Index {
             paths.push(String::from_utf8(take(plen)?.to_vec()).map_err(|_| "a path is not UTF-8")?);
         }
         Ok(Index { meta, paths, chunks, places, cache: None })
+    }
+
+    /// Whether the file was saved from a game with dead-card rivers (`Game::has_dead_rivers`; absent: off).
+    pub fn dead_rivers(&self) -> bool {
+        self.meta["dead_rivers"].as_bool().unwrap_or(false)
     }
 
     /// The settings the game was saved with (the caller rebuilds the game from them).
@@ -757,6 +768,12 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     game.unpark_last_iterate();
     if index.meta["isomorphic"].as_bool() != Some(game.is_isomorphic()) {
         return Err("the file was saved from a game with the other isomorphism setting".into());
+    }
+    if index.dead_rivers() != game.has_dead_rivers() {
+        return Err(format!(
+            "the file was saved from a game with dead-card rivers {} (THETA_DEAD_RIVERS=0 turns them off); build the game with them {0} (Game::with_dead_rivers)",
+            if index.dead_rivers() { "on" } else { "off" }
+        ));
     }
 
     // Two passes over the file, a batch of chunks at a time: check every decision's shape (nothing is changed
