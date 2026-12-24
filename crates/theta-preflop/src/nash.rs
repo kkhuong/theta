@@ -189,6 +189,17 @@ impl EquityModel {
         }
     }
 
+    /// [`Self::value`] of the continuation model for a next hand that may have a dead small blind; the others value stacks alone.
+    fn next_value(&self, stacks: &[i64], dead_sb: bool, compat: Compat) -> Result<Vec<f64>, String> {
+        if let (true, EquityModel::Continuation { table, .. }) = (dead_sb, self) {
+            let threads = crate::resources::threads_for(crate::tuning::Workload::Nash);
+            if let Some(values) = table.0.as_ref().map(|t| t.value_dead(stacks, threads)).transpose()?.flatten() {
+                return Ok(values);
+            }
+        }
+        self.value(stacks, None, compat)
+    }
+
     /// MTT ICM: all bounties in the tournament, valued in proportion to chips (`li.b`, `lh.a()`),
     /// added to the table's equities `out` (`chips`: `stacks` in chips).
     fn add_mtt_bounties(&self, out: &mut [f64], stacks: &[i64], chips: &[f64], bounty: Option<&Bounty>) {
@@ -294,6 +305,7 @@ impl Valuation {
         match &self.fgs {
             // HRC reports the value of these stacks one hand on (`lc.a()`), not of the hand being solved.
             Some(fgs) => fgs.value(&setup.stacks, setup.skip_sb, 1, self.model.bounty()),
+            None if setup.skip_sb && matches!(self.model, EquityModel::Continuation { .. }) => self.model.next_value(&setup.stacks, true, self.compat),
             None => self.model.value(&setup.stacks, self.model.bounty(), self.compat),
         }
     }
@@ -306,7 +318,7 @@ impl Valuation {
             EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None, self.compat),
             EquityModel::Fgs { .. } => return self.fgs.as_ref().expect("FGS calculator").end(setup, 0, end, bounty),
             EquityModel::Continuation { payouts, .. } => {
-                return settle_hand(payouts, setup, end, None, true, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
+                return settle_hand(payouts, setup, end, None, true, &mut |next, _| self.model.next_value(&next.stacks, next.skip_sb, self.compat));
             }
             EquityModel::Icm { payouts, .. } => &payouts[..],
             EquityModel::Milestone { seats, seat_value, extra, .. } => {

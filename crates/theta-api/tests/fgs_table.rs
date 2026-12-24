@@ -363,3 +363,51 @@ fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
         );
     }
 }
+
+/// The big blind busts with three players left: the next hand has no small blind. The continuation model values it as that hand
+/// (until 2026-12-24: as one in which somebody posted). `nash` solves it with `skip_sb`, its ends paid by the same model.
+#[test]
+fn the_continuation_model_plays_a_dead_small_blind() {
+    compat::set(Compat::Fixed);
+    // [CO, BTN, SB, BB]: the BB, out of position and the shorter stack, loses all-in to the BTN or the CO.
+    let behind = [900.0, 1400.0, 1100.0, 500.0];
+    let equity = json!({"model": "continuation", "payouts": PAYOUTS, "steps": 45});
+    let (mut right, mut posted) = (0.0f64, 0.0f64);
+    for ip in [0, 1] {
+        let table = TableArgs {
+            table_stacks: Some(behind.to_vec()),
+            seats: Some([3, ip]),
+            big_blind: Some(100.0),
+            small_blind: Some(50.0),
+            ante: Some(12.0),
+            ..Default::default()
+        };
+        let payoffs = Payoffs::new(&equity, &table, POT, 500.0).unwrap();
+        let mut chips = behind.to_vec();
+        (chips[ip], chips[3]) = (behind[ip] + 500.0 + POT, 0.0);
+        let got = payoffs.final_stacks([0.0, chips[ip]], false, true).unwrap();
+        assert_eq!(got[0], 0.0, "fourth place pays nothing");
+        let (order, dead) = next_hand(&chips, false);
+        assert!(dead);
+        let value = |dead: bool| {
+            let args = json!({"stacks": order.iter().map(|&c| chips[c]).collect::<Vec<_>>(), "big_blind": 100, "small_blind": 50, "ante": 12,
+                "skip_sb": dead, "iterations": 100, "equity": equity});
+            theta_api::call("nash", &args).unwrap().json["ev"]
+                [order.iter().position(|&o| o == ip).unwrap()]
+            .as_f64()
+            .unwrap()
+        };
+        println!(
+            "IP in seat {ip}: {:.3}, nash {:.3}, with a posted small blind {:.3}",
+            got[1],
+            value(true),
+            value(false)
+        );
+        right = right.max((got[1] - value(true)).abs());
+        posted = posted.max((got[1] - value(false)).abs());
+    }
+    assert!(
+        right < 0.1 && posted > 1.5 * right,
+        "{right:.3}, against a posted small blind {posted:.3}"
+    );
+}
