@@ -880,7 +880,7 @@ mod tests {
     }
 
     /// Each lane against its own `Terminal` call, bit for bit: random rivers, ranges and reaches (zeros, repeated values,
-    /// a lane without reach), payoffs constant and by class, 2 and 4 lanes.
+    /// a lane without reach), payoffs constant and by class and of other sizes in each lane, 2 and 4 lanes.
     #[test]
     fn lanes_give_the_single_bits() {
         fn check<const K: usize>(next: &mut impl FnMut() -> u64, sc: &mut lanes::Scratch<K>) {
@@ -933,10 +933,15 @@ mod tests {
                     })
                     .collect()
             });
-            let mut pay = || (next() % 20000) as f32 as f64 / 100.0 - 100.0;
+            // Payoffs of very different sizes side by side: a lane's noise bound (`SNAP`) is its own.
+            let turn = next() as usize;
+            let mut pay = |q: usize| {
+                let size = [1.0, 1e-13, 1e13, 1e-3][(q + turn) % 4];
+                ((next() % 20000) as f32 as f64 / 100.0 - 100.0) * size
+            };
             let (us, oms): ([[[f64; 3]; 3]; K], [[f64; 3]; K]) = (
-                std::array::from_fn(|_| std::array::from_fn(|_| std::array::from_fn(|_| pay()))),
-                std::array::from_fn(|_| std::array::from_fn(|_| pay())),
+                std::array::from_fn(|q| std::array::from_fn(|_| std::array::from_fn(|_| pay(q)))),
+                std::array::from_fn(|q| std::array::from_fn(|_| pay(q))),
             );
             let wide = |p: usize| {
                 let mut w = vec![[0.0f32; K]; hands[p].len()];
