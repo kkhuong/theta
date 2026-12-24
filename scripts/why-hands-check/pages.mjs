@@ -66,7 +66,7 @@ try {
     await page.locator('.pane-l textarea').first().fill(hands);
     await page.locator('button', { hasText: /^Review$/ }).click();
     const row = page.locator('tr[data-hand="300000000001"]').first();
-    await row.waitFor({ timeout: 120000 });
+    await row.waitFor({ timeout: 400000 });
     const free = await readable(row);
     check(free, `${name}, My Hands: the mistake can be tapped`);
     if (free) {

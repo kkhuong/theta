@@ -4,6 +4,7 @@
 //   REASONS, COSTS                 the parts of a gain, with the colours of the Insights view
 //   partWords(part, ctx)           { label, tip } of a part. ctx: river, closes (a call over the fold), base ('check',
 //                                  'call', 'fold', 'bet' or 'raise': the action compared with)
+//   bestSide(split)                'target' or 'base': where My Hands puts Best (the other action, never yours), else null
 //   baseOf(label)                  that word for an action's label ("Check", "Call 2", "Bet 4 (33%)")
 //   lineNames(line, part)          the kinds of hand worth naming behind a line's part
 //   handNames(split, part)         the same for one hand's split ({ parts, who })
@@ -59,6 +60,9 @@ export function partWords(part, { river = false, closes = false, base = 'check' 
     default: return { label: part, tip: '' };
   }
 }
+
+/** `best` says that the other action is the solve's best: the quieter one (`base`) when yours is the louder (`target`). */
+export const bestSide = (w) => (w.best && w.yours ? (w.yours === 'target' ? 'base' : 'target') : null);
 
 export function baseOf(label) {
   const l = String(label || '');

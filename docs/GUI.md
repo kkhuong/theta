@@ -442,9 +442,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   line at the number it is read against (equity and the call's share against the pot odds, the solve's continue share
   against MDF, the solve's folds against what a bluff needs), and the sum in the hand's own amounts; definitions in the
   rows' tooltips (formulas: docs/reference/my_hands_odds.md). Why (`decisions[].whys`, after GTOpen 1.52): your action
-  against every other choice the solve has there, folds included; where yours is not the solve's best, the best
-  comes first with a Best tag; each block "louder over quieter: ±bb", yours marked, the kind of bet or call, then the
-  parts (a call against the fold: Ahead, Catches up, Loses, Loses later). A result without `whys` shows the older
+  against every other choice the solve has there, folds included; where yours is not the solve's best, the block
+  against the best comes first, with a Best tag at that action; each block "louder over quieter: ±bb", yours marked, the kind of bet or call, then the
+  parts (a call against the fold: Favourite; Underdog, gains; Chops; Underdog, loses; Favourite, loses). A result without `whys` shows the older
   Insights block (`decisions[].why`: the bet against the check). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
   set whose tree fits in 70 % of the free memory, `treeMemory` of postflop.js). After GTOpen 1.46-1.49
   (results/gtopen3_2026-12-17).
