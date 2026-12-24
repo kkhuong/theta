@@ -399,6 +399,66 @@ Carlo engine has", keep this branch's replacement (named above), and keep that b
 `random_runs_equal_the_working_file`: with a device, separate GPU runs need not use the same batches as one run.
 
 **Owed on a Mac** (nothing here ran on Metal): the commands of section 4, now with `metal_a_dropped_launch_is_no_result`, the
-bounty spot and `cargo test -p theta-api --features gpu --test preflop_gpu`. **Owed on NVIDIA**: the same through
-`gpu-cubecl-cuda`. The speed tables of 3.3 were measured before `check_out`, which reads the log once more per launch on the
-host: not measured again.
+bounty spot and `cargo test -p theta-api --features gpu --test preflop_gpu`. NVIDIA and the speed with `check_out`: section 8.
+
+## 8. Second review (2026-12-24, of c0a206048)
+
+By a separate session that did not write the work. It read the diff against main, wrote its own tests and ran the kernels on an NVIDIA L4
+(CUDA) and on lavapipe. The eleven fixes of section 7 hold. Found and fixed here (the first with a test that failed before; the second was read in the
+code, its test holds the new limits):
+
+| finding | now | tests |
+|---|---|---|
+| **Deals repeated.** One 32-bit word was the whole state that told deals apart, so there were 2^32 deals in all: 4.2 million deals repeated 1,974 of them, 100 million repeat about 1.2 million (computed), and past 4 billion there is nothing new | the counter of a deal's stream starts anywhere too: 64 bits per deal, in the twin, CubeCL and Metal alike, at no cost. **A seed gives other deals than before** | `no_deal_repeats_in_a_long_run` |
+| `THETA_MC_GPU_BATCH` past 2^32 was cut to its low 32 bits; a log past 2^32 words would have wrapped around in the kernel | the batch is at most one launch's groups (4,194,240 deals), the log at most what a 32-bit index reaches; the plan refuses tables past 32-bit offsets | `a_launch_fits_in_32_bits` |
+
+**The kernel's sampling against the CPU's, with a stated power** (`the_kernel_samples_what_the_cpu_samples`). Regrets are frozen, so batches and
+run-to-run spread play no part: 393,216 deals of the CPU engine's own walk and as many of the twin on the same regrets, and the
+means of every seat's EV and, per decision, hand group and action, of the updates, strategies and regret gains. All of them must agree within 5
+standard errors. Nine spots (section 7's, and `chip3_raise_100bb_bba1`: 3-handed, 100 bb, BB ante 1 bb posted first, from the stacks), the raise trees also on a
+fresh hand. A bias of a seat's EV of 0.09 % (3-handed ICM) to 0.5 % (9-handed chip EV) of the largest EV would show with 90 % power. Nothing smaller is claimed.
+
+**Planted errors**: 15 in `mc.metal` (run as C++), 9 in the twin (`raw/planted_errors_2026-12-24.txt`). One of the 24 changes nothing. Four lived at first and
+showed gaps in the tests, now closed: a write past the log (guard words behind it), the fold beside a free check, the 1 % walk and the count of
+own decisions (a fresh hand, rare decisions, a decision's total).
+
+**NVIDIA L4, CUDA** (5 CPU threads of an EPYC 9254 by the container's quota; `results/gpu_cloud_2026-12-24_preflop_mc_nvidia_l4`, an earlier run in `.._run1`):
+all 23 kernel and path tests pass, and so does theta-api's `monte_carlo_device` (the `nash` operation, `gpu` and `gpu_only`). All 14 spots
+are within the CPU's spread on both measures, in both runs (section 3.2 had 12 of 14 with one seed). 100 million deals of
+`chip6_push_bba1`, 2 device runs against 3 CPU runs: EV gap 5.9e-5 (CPU pairs 5.6e-5, at most 6.2e-5); strategy gap 0.010 (CPU pairs 0.009, at most
+0.010): just past the largest CPU pair, with three pairs to compare with.
+
+Speed with `check_out`, 8 runouts, medians of 3, the device against 5 CPU threads (in brackets against one thread):
+
+| spot | 2,000,000 deals | the same in chunks of 25,000 | 400,000 deals |
+|---|---|---|---|
+| chip3_push_bba1 | 1.23x (2.44x) | 1.01x | 0.66x |
+| icm3_push_reg0125 | 1.24x (2.31x) | 1.10x | 0.70x |
+| chip3_raise_bba1_top | 1.36x (3.03x) | 0.99x | 0.75x |
+| chip6_push_bba1 | 1.36x (3.04x) | 1.62x | 0.98x |
+| icm6_push_reg0125 | 1.22x (2.67x) | 1.24x | 0.94x |
+| chip9_push_reg0125 | 1.18x (3.10x) | 1.32x | 0.90x |
+| icm9_push_bba1 | 1.15x (2.88x) | 1.08x | 0.88x |
+
+- The run before it, on the same kind of machine, gave 0.85x to 1.39x for 2,000,000 deals: differences of 10 to 20 % are the machine's noise.
+- Beside 5 threads the GPU wins long runs by a little; beside the 15 threads of section 3.3 the CPU won everywhere. Numbers of threads between
+  were not measured.
+- Checking and sorting the log takes about half of the apply step (0.17 to 0.60 s of 2,000,000 deals). The two were not timed apart.
+- The kernel's first launch in a process costs about 0.45 s more (compile, upload).
+- With one runout the device does as well or better (1.06x to 2.15x against 5 threads), so the class needs no runouts in its key.
+
+**`auto`**: `AUTO_MAY_CHOOSE_GPU` is as it was. `theta tune` times 400,000 deals, the length at which the device looks worst (small first batches), and
+asks for 5 % or twice the noise: on this machine its rule gives the CPU for every spot in the last column, although long runs would gain. The error is on the safe
+side; a longer timing would find those gains. `theta tune` itself was not run on the pod (the rule was applied to the table by hand). A
+class picked for the GPU also takes short calls, which pay the first launch.
+
+**Reported, not fixed here**: the CPU engine's `McSolver::run_seed` counts the deals of the first decision and the solver's own twice, so on the CPU a hand
+sampled twice in one call, saved, read back and sampled again with the same seed deals the second sampling's hands again. It is so on main; the fix changes the
+CPU's later deals (goldens). The GPU path counts them once (`a_hand_that_goes_on_deals_new_hands`).
+
+**For `theta-fgs-gpu`** (built on e2c9e5b5c): merge this branch into it before it lands. It must take this branch's `mc_gpu/reference.rs`,
+`cubecl_backend.rs` and `mc.metal` together (the stream changed in all three; a mix fails the twin tests), and `make_bundle.sh` conflicts: keep the crate
+list and `--api` of this branch and add its files.
+
+**Owed on a Mac**: section 7's list; the stream's change makes every Metal log a new one, and the deep spot is in the suite now.
+Pods: $0.265, $0.023 (stopped to add measurements) and $0.322 (`results/gpu_cloud/ledger.tsv`).
