@@ -28,8 +28,8 @@ Poker solvers based on counterfactual regret minimization return an \emph{averag
 common choice, from discounted CFR, weights the strategy of iteration $t$ by $t^2$. We measure what happens in postflop
 poker with two players in the pot when this is raised to $t^3$ or $t^4$ and nothing else changes. In \Runs{} comparisons on 31 flops at two stack depths, 12 turns and 8 rivers, some in two storage formats,
 $t^4$ reached an exploitability of 0.1\,\% of the pot in a median of \SavFourB\,\% fewer iterations, and in these runs never needed more iterations than $t^2$. That does not hold in general: on rivers with polarised ranges a minority of solves needed more. An iteration costs the same
-under every exponent, so time falls with the iterations. We then fixed a rule for changing a solver's default and tested it on wider sets. Solves that start on the turn passed (551 spots, \WideTurnTimeA\,\% less time at 0.3\,\% of the pot) and now use $t^4$; flops narrowly missed
-the rule and rivers have a slow tail, so both keep $t^2$. The price of $t^4$ on turns is that the exploitability rises again late in a solve more often, although it is usually lower than with $t^2$ at the same iteration. The exponent is a known parameter and larger values have been used before; our contribution is the measurement on many real poker boards.
+under every exponent, so time falls with the iterations. We then fixed a rule for changing a solver's default and tested it on wider sets. Solves that start on the turn passed (551 spots, \WideTurnTimeA\,\% less time at 0.3\,\% of the pot) and now use $t^4$. Flops narrowly missed
+the rule, all because of spots with half a pot behind; a fresh set confirmed those with at least one pot behind (156 spots, 9.1\,\% less time), which now use $t^4$ too. Shallower flops, and rivers, which have a slow tail, keep $t^2$. The price of $t^4$ on turns is that the exploitability rises again late in a solve more often, although it is usually lower than with $t^2$ at the same iteration. The exponent is a known parameter and larger values have been used before; our contribution is the measurement on many real poker boards.
 \end{abstract}
 
 \section{The average is the answer}
@@ -181,7 +181,7 @@ $t^4$ saved 14\,\% of the time on flops with 3.5 pots behind, 11\,\% with one po
 \subsection{More bet sizes}
 
 An earlier list of six spots used the same ranges. It contains our only flop with two bet sizes, 33\,\% and 75\,\%: K\he{}7\di{}2\cl{} with 3,500 behind. There $t^4$ saved \TwoLooseA\,\% of the iterations at 0.3\,\% but only \TwoA\,\% (32-bit) and \TwoB\,\% (16-bit) at 0.1\,\%. Later timings in the specialised loop do not show that larger menus benefit less in general:
-at 0.3\,\%, $t^4$ saved 11\,\% of the time on a flop with three bet sizes and a raise, and 6\,\% (median of four) on a turn and a river with four bet sizes and two raises. Menus as large as those of commercial solvers are still untested on flops.
+at 0.3\,\%, $t^4$ saved 11\,\% of the time on a flop with three bet sizes and a raise, and 6\,\% (median of four) on a turn and a river with four bet sizes and two raises. Section~\ref{sec:default} has six flops with menus as large as a commercial solver's.
 
 \section{Choosing a default}\label{sec:default}
 
@@ -213,12 +213,15 @@ Street & Exponent & Spots & 0.3\,\% & 0.1\,\% & 0.3\,\% & 0.1\,\% & Rule\\
 \ReviewTimeA\,\% less time at 0.3\,\% and \ReviewTimeB\,\% at 0.1\,\%, with \ReviewSlowA\,\% and \ReviewSlowB\,\% of spots over 10\,\% slower.
 
 \paragraph{Flops narrowly miss.} At 0.3\,\%, 13 of 213 flops (6.1\,\%) were over 10\,\% slower. All 13 have half a pot behind and need only 20 to 40 iterations; 12 of them lose a single check, which is 5 iterations. Among the 81 flops with one pot or more behind, none was over 10\,\% slower at 0.3\,\% and one at 0.1\,\%.
-We saw this split only after the result, so it explains the miss but does not undo it. By the rule, flops keep $t^2$. $t^3$ would pass on both streets, with a smaller saving.
+We saw this split only after the result, so it explains the miss but does not undo it. By the rule, flops as a whole keep $t^2$. $t^3$ would pass on both streets, with a smaller saving.
 
 \paragraph{The flop set is biased.} Flops that take over 0.1 seconds per iteration on one thread were left out to keep the test affordable: 640 were left out and 213 solved. The set therefore leans to narrow ranges and shallow stacks, and 132 of the 213 have half a pot behind, which is where the slow cases are. On 67 other random flops, without that limit
 and with 0.6 to 3 pots behind, $t^4$ needed more iterations once at 0.3\,\% (5\,\% more) and once at 0.1\,\% (2\,\% more), and saved 9\,\% of the iterations in total.
-% FLOP CONFIRMATION: the result on a fresh set of flops goes here (and in the abstract, Table gen_default.tex and the conclusion).
-Whether flops should change needs a fresh set, drawn before looking, that includes the larger trees.
+Whether some flops should change therefore needed a fresh set, drawn before looking, that includes the larger trees.
+
+\paragraph{Flops with one pot or more behind pass.} We wrote down the narrower question first: heads-up flops with 1 to 15 pots behind, the same rule, no spot left out for its size. On 156 new flops (24 with bunching, 6 with menus as large as a commercial solver's, others with rake, ICM, nodelocks or 16-bit storage)
+$t^4$ took 9.1\,\% less time at 0.3\,\% and 9.6\,\% less at 0.1\,\%; none was over 10\,\% slower at 0.3\,\% and two were at 0.1\,\%. On 36 new flops with half a pot behind the slow cases came back: 4 were over 10\,\% slower at 0.3\,\%. So the default on a flop depends on the effective stack at the root:
+$t^4$ if it is at least the pot, $t^2$ if it is less. Half a pot and one pot were measured, nothing between them; the line is at the shallowest depth that was confirmed. These are CPU solves.
 
 \paragraph{Rivers have a tail.} On 190 random rivers $t^4$ needed more iterations in 7 at 0.3\,\% and in 4 at 0.1\,\%. With polarised ranges the tail is longer. We solved 2,000 random rivers in which one player holds only some of the strongest and the weakest hands and the other only hands in between. At 0.1\,\%, $t^4$ needed 17\,\% fewer iterations at the median, but
 more than $t^2$ in 102 of them, up to 1.8 times as many; at 0.3\,\% it needed more in 163, and at 0.01\,\% in 575. A river solves in milliseconds, so there is little to gain and we left the default alone. A likely reason, which we have not tested, is that with few hands per side the strategies circle the answer, and a
@@ -242,9 +245,9 @@ The last two points do not conflict. A jump is measured against the best that th
 \section{Limits}
 
 \begin{itemize}
-\item \textbf{Simple trees in the first study.} Almost all of its flops have one bet size plus all-in. The wider sets go up to three sizes with a raise on some spots. Full commercial menus on flops have not been tested.
-\item \textbf{Large flops.} They are missing from the wider set (Section~\ref{sec:default}).
-\item \textbf{Flops outside plain chip EV.} Rake, ICM, bounties, nodelocks and bunching were measured on many turns, but only on small flop trees. Bunching with $t^4$ was slower on three of five such flops at 0.3\,\%.
+\item \textbf{Simple trees in the first study.} Almost all of its flops have one bet size plus all-in. The wider sets go up to three sizes with a raise on some spots. Menus as large as a commercial solver's were tested on six flops.
+\item \textbf{Flops outside plain chip EV.} In the fresh set, rake, ICM and nodelocks have 18 flops each and bunching 24, with none over 10\,\% slower at 0.3\,\%. Only 8 of the 156 are monotone; 24 more, solved apart, saved 9.0 and 5.8\,\%. Bounties were tested on small flop trees only.
+\item \textbf{Late rises on flops.} They were studied on turns. The fresh flops were stopped at their targets, so a rise after that would not show.
 \item \textbf{Three players.} Flops with three players are unmeasured, and so are three-player solves with ICM, bunching or nodelocks. With three players the usual convergence guarantee is missing in any case.
 \item \textbf{Weaker worst-case bound.} The published bound that covers larger exponents~\cite{hs} is weaker for $t^4$ than for $t^2$, and it assumes that both players update at the same time, while our solver updates them in turn. We rely on measuring the exploitability of every answer.
 \item \textbf{Very tight targets.} The saving fades below 0.05\,\% of the pot. At 0.01\,\%, $t^4$ needed more iterations on 48 of 189 random rivers.
@@ -254,7 +257,7 @@ The last two points do not conflict. A jump is measured against the best that th
 \section{Conclusion}
 
 Counting iteration $t$ in proportion to $t^4$ instead of $t^2$ is a one-number change with no memory cost. It saved about a tenth of the iterations of postflop solves with two players in the pot, and the same share of the time once it ran in the solver's main loop. It is not always better: rivers with polarised ranges and very shallow flops contain
-cases that need more iterations. Under a rule fixed beforehand, turns passed and use $t^4$ by default; flops narrowly missed and rivers were left alone, so both keep $t^2$. On turns $t^4$ was usually the more accurate at the same iteration as well, at the price of more frequent late rises. A fresh set of flops with the larger trees included is the next step.
+cases that need more iterations. Under a rule fixed beforehand, turns passed and use $t^4$ by default, and so do flops with at least one pot behind, after a second test on fresh spots. Shallower flops and rivers keep $t^2$. On turns $t^4$ was usually the more accurate at the same iteration as well, at the price of more frequent late rises.
 
 \begin{thebibliography}{9}\small
 \bibitem{dcfr} N.~Brown and T.~Sandholm. Solving Imperfect-Information Games via Discounted Regret Minimization. \emph{AAAI}, 2019. \href{https://arxiv.org/abs/1809.04040}{arXiv:1809.04040}.
@@ -300,5 +303,5 @@ Board & $t^2$ & $t^3$ & $t^4$ & $t^2$ & $t^3$ & $t^4$\\
 \raggedright
 The measuring program is \path{crates/theta-postflop/examples/kernel_bench.rs}; the variants are \texttt{dcfr}, \texttt{dcfr-g3} and \texttt{dcfr-g4}. Raw results: \path{results/gpu_cloud_averaging_boards} (the \Runs{} runs) and
 \path{results/gpu_cloud_averaging_weight} (the earlier list, whose column names say 0.5 and 0.3 for the targets 0.3\,\% and 0.1\,\%). \path{tables.mjs}, next to this paper's source, writes the tables, Figure~\ref{fig:scatter} and the summary numbers from the raw files.
-The wider sets, the polarised rivers, the timings and the comparison of answers are in \path{results/averaging_weight_fast_2026-12-24}, measured by \path{crates/theta-postflop/examples/averaging_bench.rs}. The study of late jumps is in \path{results/late_jumps_2026-12-24}.
+The wider sets, the polarised rivers, the timings and the comparison of answers are in \path{results/averaging_weight_fast_2026-12-24}, measured by \path{crates/theta-postflop/examples/averaging_bench.rs}. The fresh flops are in \path{results/averaging_flop_check_2026-12-24}, measured by \path{crates/theta-postflop/examples/averaging_check.rs}. The study of late jumps is in \path{results/late_jumps_2026-12-24}.
 \end{document}

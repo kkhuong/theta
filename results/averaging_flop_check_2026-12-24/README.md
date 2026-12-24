@@ -53,6 +53,8 @@ an average was over 1.5 times its next target at the last one.
 
 All 192 counted spots ran and t^2 solved every one to both targets, so nothing is missing or left out. No default is changed here; that is the owner's decision.
 
+**Decided 2026-12-24:** t^4 is the default on 2-way flop starts with at least one pot behind (effective stack / pot at the root), t^2 stays below that. The rule is `CfrVariant::automatic` (`crates/theta-postflop/src/kernel.rs`); `docs/USAGE.md` says how it reads a stack.
+
 | By the rule above, against t^2 | Verdict | Time saved at 0.3 % / 0.1 % | Over 10 % slower at 0.3 % / 0.1 % | Allowed |
 |---|---|---|---|---|
 | **t^4, one pot or more behind (156)** | **confirmed** | 9.1 % / 9.6 % | 0 / 2 | 7 |
