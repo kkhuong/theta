@@ -1250,3 +1250,46 @@ fn blinds_in_the_compact_form() {
     assert_eq!(turbo["levels"][0]["blinds"], "10/20");
     assert_eq!(turbo["starting_stack"], 1500);
 }
+
+/// Theta's thinking time can end between two exploitability checks: the exploitability a solve returns is that of the
+/// strategy it returns, not of the last check's (results/late_jumps_2026-12-24).
+#[test]
+fn a_deadline_between_checks_measures_the_answer() {
+    use std::time::{Duration, Instant};
+    use theta_play::flop::FlopGame;
+    use theta_play::tree::{self, Menu};
+    use theta_postflop::settle::{Settle, SettleConfig};
+    let (root, r) = (river_root(), wide());
+    let menu = Menu {
+        bets: vec![0.33, 0.75],
+        raises: vec![0.6],
+        cap: 3,
+    };
+    let (mut exact, mut matrix) = (0, 0);
+    // Longer and longer deadlines until three stops fell between two checks.
+    for ms in (2..2000).step_by(7) {
+        if exact == 3 {
+            break;
+        }
+        let mut g = ExactGame::build(&root, [&r, &r], &[], false).unwrap();
+        let ex = g.solve(0.0, 100_000, Some(Instant::now() + Duration::from_millis(ms)));
+        let true_ex = g.game.exploitability_fast().0 / g.game.cfg.pot * 100.0;
+        let it = g.game.iteration;
+        assert_eq!(ex.to_bits(), true_ex.to_bits(), "exact: stopped at {it}");
+        exact += (it > 10 && !it.is_multiple_of(10)) as u32;
+    }
+    for ms in (5..4000).step_by(23) {
+        if matrix == 3 {
+            break;
+        }
+        let tr = tree::build(&root, &|t: &Table| tree::postflop_menu(t, &menu), &[], &|_: &Table| 0.0);
+        let mut g = FlopGame::new(root.board(), [&r, &r], tr, 1).unwrap();
+        let mut off = Settle::new(SettleConfig::OFF);
+        let end = Instant::now() + Duration::from_millis(ms);
+        let ex = g.solve_settled(0.0, 100_000, Some(end), 4, &mut off);
+        let it = g.game.iteration;
+        assert_eq!(ex.to_bits(), g.game.exploitability().to_bits(), "matrix: stopped at {it}");
+        matrix += (it > 4 && !it.is_multiple_of(4)) as u32;
+    }
+    assert!(exact == 3 && matrix == 3, "too few stops between two checks: {exact}, {matrix}");
+}

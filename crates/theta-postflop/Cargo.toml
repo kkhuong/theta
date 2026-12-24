@@ -35,11 +35,11 @@ gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal", "theta-runtime/me
 # CubeCL's wgpu runtime (WGSL; `-msl` native MSL on Metal, `-spirv` SPIR-V on Vulkan), its native Metal runtime
 # (`gpu-cubecl-metal`) or its CUDA runtime (`gpu-cubecl-cuda`). Off by default; `gpu_kernel` routes `device: "gpu"` to it
 # off macOS (the owner 2026-12-20; on a Mac with THETA_GPU_KERNEL=cubecl).
-gpu-cubecl = ["dep:cubecl", "cubecl/wgpu", "dep:bytemuck"]
+gpu-cubecl = ["dep:cubecl", "cubecl/wgpu", "dep:bytemuck", "theta-runtime/cubecl"]
 gpu-cubecl-msl = ["gpu-cubecl", "cubecl/wgpu-msl"]
 gpu-cubecl-spirv = ["gpu-cubecl", "cubecl/wgpu-spirv"]
-gpu-cubecl-metal = ["gpu-cubecl", "cubecl/metal-native"]
-gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda"]
+gpu-cubecl-metal = ["gpu-cubecl", "cubecl/metal-native", "theta-runtime/cubecl-metal"]
+gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-runtime/cubecl-cuda"]
 # The safe variant of every `unsafe` fast path (the unsafe gate, safety/unsafe_sites.toml): bounds-checked showdown
 # sweep, arena rows and node lists in their own heap blocks. Same answers, bit for bit; slower or bigger, which is
 # why the default build does not use it. `cargo test --features theta-postflop/checked-kernels` runs the suite on it.

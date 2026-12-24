@@ -14,6 +14,7 @@ use rayon::prelude::*;
 
 #[path = "fast.rs"]
 mod fast;
+pub(crate) use fast::{twin_child, Frame};
 #[cfg(test)]
 pub(crate) use fast::no_reach as fast_no_reach;
 #[path = "rnr.rs"]
@@ -97,8 +98,8 @@ pub struct BuildOptions {
     pub compressed: bool,
     /// Build only one turn / river card of each suit-isomorphic class (postflop-solver's suit
     /// isomorphism): a monotone flop needs about a third of the memory, a two-tone flop about
-    /// 60 %, a rainbow flop the same. Exact: the left-out cards' values are their twins' with the
-    /// suits swapped. The fast DCFR and every reader of `Game` handle it; the Pio walks and
+    /// 60 %, a rainbow flop the same (dead-card rivers, `Builder::dead_rivers`, come on top). Exact:
+    /// the left-out cards' values are their twins' with the suits swapped. The fast DCFR and every reader of `Game` handle it; the Pio walks and
     /// `lock_strategy` first call `expand_isomorphic` (the full tree, built on demand).
     pub isomorphic: bool,
 }
@@ -176,21 +177,38 @@ impl Game {
     /// The full tree (every turn and river card), f32 storage: what theta-pio (UPI, the Pio walks)
     /// use. `with_options(cfg, ranges, BuildOptions::default())` is the smaller isomorphic build.
     pub fn new(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
-        Game::build(cfg, ranges, false, false)
+        Game::build(cfg, ranges, false, false, None)
     }
 
     /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage).
     pub fn with_options(cfg: TreeConfig, ranges: [&Range; 2], opts: BuildOptions) -> Result<Game, String> {
-        Game::build(cfg, ranges, opts.compressed, opts.isomorphic)
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, None)
+    }
+
+    /// `with_options` with the dead-card river merge (`tree::Builder::dead_rivers`) on or off whatever
+    /// `THETA_DEAD_RIVERS` says (tests and measurements; only an isomorphic build merges).
+    pub fn with_dead_rivers(
+        cfg: TreeConfig,
+        ranges: [&Range; 2],
+        opts: BuildOptions,
+        dead: bool,
+    ) -> Result<Game, String> {
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, Some(dead))
     }
 
     /// `new` with 16-bit storage from the start (`set_compression(true)` without ever
     /// allocating the f32 vectors): about half the memory of `new`.
     pub fn new_compressed(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
-        Game::build(cfg, ranges, true, false)
+        Game::build(cfg, ranges, true, false, None)
     }
 
-    fn build(cfg: TreeConfig, ranges: [&Range; 2], compressed: bool, isomorphic: bool) -> Result<Game, String> {
+    fn build(
+        cfg: TreeConfig,
+        ranges: [&Range; 2],
+        compressed: bool,
+        isomorphic: bool,
+        dead: Option<bool>,
+    ) -> Result<Game, String> {
         if !(3..=5).contains(&cfg.board.len()) {
             return Err("board must have 3 to 5 cards".into());
         }
@@ -240,9 +258,10 @@ impl Game {
         let sym = Builder::new(&cfg, &hands).problem_pairs(sym);
         let iso = (isomorphic && cfg.board.len() < 5).then_some(sym);
         let root_cards = cfg.board.len();
-        // Dead-card rivers: an experiment, off unless THETA_DEAD_RIVERS=1 (`Builder::dead_rivers`,
-        // results/speed_exp_2026-12-22). Only with an isomorphic build, whose readers know mirrors.
-        let dead = isomorphic && cfg.board.len() < 5 && std::env::var("THETA_DEAD_RIVERS").is_ok_and(|v| v == "1");
+        // Dead-card rivers: on by default since 2026-12-23, `THETA_DEAD_RIVERS=0` turns them off (`Builder::dead_rivers`,
+        // results/speed_exp_2026-12-22, results/dead_rivers_default_2026-12-23). Only with an isomorphic build, whose
+        // readers know mirrors.
+        let dead = isomorphic && cfg.board.len() < 5 && dead.unwrap_or_else(crate::dead_rivers::on_cpu);
         let root = Builder::new(&cfg, &hands).compressed(compressed).isomorphic(iso).dead_rivers(dead).build();
         let reduced = has_mirrors(&root);
         Ok(Game {
@@ -276,8 +295,6 @@ impl Game {
         })
     }
 
-    /// Whether the tree leaves suit-isomorphic cards out (`BuildOptions::isomorphic` on a board
-    /// with interchangeable suits, before `expand_isomorphic`).
     /// A number that names the tree `root` is: new for every build and for `expand_isomorphic`
     /// (which builds the full tree). State kept beside the tree, keyed by `ActionNode::id` (theta-pio's),
     /// belongs to one stamp.
@@ -285,6 +302,9 @@ impl Game {
         self.stamp
     }
 
+    /// Whether the tree is reduced: cards left out by suit isomorphism (`BuildOptions::isomorphic` on a board with
+    /// interchangeable suits) or as dead-card rivers (`Builder::dead_rivers`: on a rainbow board too), before
+    /// `expand_isomorphic` or `unmerge_dead_rivers` built them.
     pub fn is_isomorphic(&self) -> bool {
         self.reduced
     }
@@ -294,39 +314,9 @@ impl Game {
     /// regrets and strategy: same results, the full tree's memory. Called by the Pio walks,
     /// `install_exploitative` and `lock_strategy`; a no-op on a full tree.
     pub fn expand_isomorphic(&mut self) {
-        if !self.reduced {
-            return;
+        if self.reduced {
+            self.rebuild_from_reduced(None);
         }
-        let compressed = self.is_compressed();
-        let compact = self.is_compact();
-        // The game's own river rows (with or without the blocked hands) on the full tree too.
-        let trim = self.compact_levers().trim;
-        // Expansion copies subtrees node by node: the compact storage's shared river subtrees are built for good on
-        // both sides (`crate::rivers`).
-        self.unshare_rivers();
-        // A last-iterate game parked between chunks keeps its regrets in `strat_sum` (`park_last_iterate`): the rows
-        // are copied unparked, each where the full tree keeps it, and parked again after.
-        let parked = self.parked;
-        self.unpark_last_iterate();
-        // A game built without strategy sums (low_memory) gets a full tree without them too: sums rows of zeros would
-        // double the memory and read as the answer while the game is unparked.
-        let no_sums = !compressed && !compact && first_f32_row(&self.root).is_some_and(|a| a.strat_sum.is_empty());
-        let build = || {
-            Builder::new(&self.cfg, &self.t.hands)
-                .compressed(compressed)
-                .compact(compact)
-                .levers(crate::tree::CompactLevers { trim, share: false })
-                .build()
-        };
-        let mut full = if no_sums { crate::tree::build_without_sums(build) } else { build() };
-        fast::expand(&self.t, &mut self.root, &mut full);
-        self.root = full;
-        self.stamp = next_stamp();
-        self.reduced = false;
-        if parked {
-            self.park_last_iterate();
-        }
-        self.rebuild_trust();
     }
 
     /// Build every shared river subtree for good (the compact storage's `crate::rivers`: each card's subtree with its
@@ -505,6 +495,7 @@ impl Game {
                 &mut out,
             );
         }
+        self.tie_suit_twins();
     }
 
     /// The DCFR of `iterate` on the original f64 walk (`cfr`): same algorithm, kept as the
@@ -787,6 +778,8 @@ impl Game {
                 ));
             }
         }
+        // Dead-card rivers are alike only without it (`unmerge_dead_rivers`).
+        self.unmerge_dead_rivers();
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
         if !gb.any_deal(&self.cfg.board, &self.t.hands, [&self.t.weights[0], &self.t.weights[1]]) {
             return Err("bunching: no pair of live hands can be dealt on this board: the folded players or the two ranges themselves always hold a card they need".into());
@@ -842,7 +835,7 @@ impl Game {
             let values = [0, 1].map(|p| self.fast_values(p, false));
             let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
             let evs = [0, 1].map(|p| self.hand_evs_of(p, &values[p]));
-            return (((gap[0] + gap[1]) / 2.0, br), Some(evs));
+            return (((gap[0] + gap[1]) / 2.0, [0, 1].map(|p| self.in_payoff_units(p, br[p]))), Some(evs));
         }
         // Unraked trees sum to the pot. Rake leaves the average-EV sum short by the rake.
         // With bunching the per-street weights are approximate (separable model, sampled or grouped
@@ -857,13 +850,19 @@ impl Game {
     }
 
     /// In a game with a utility (`set_utility` / `set_icm`): each player's best-response gain in its own utility units and
-    /// the per-hand EVs, from the walks of [`Self::exploitability_fast_evs`] (4 per check). None in a chip game.
+    /// the per-hand EVs **less the payoff table's zero** (`TerminalTable::zero`: a player's EV may differ from it in the
+    /// 12th digit only), from the walks of [`Self::exploitability_fast_evs`] (4 per check). None in a chip game.
     pub fn exploitability_fast_gaps(&self) -> Option<([f64; 2], [Vec<f64>; 2])> {
         self.payoff.as_ref()?;
         let br = [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, true)));
         let values = [0, 1].map(|p| self.fast_values(p, false));
         let gap = [0, 1].map(|p| br[p] - self.per_pair(p, &values[p]));
-        Some((gap, [0, 1].map(|p| self.hand_evs_of(p, &values[p]))))
+        Some((gap, [0, 1].map(|p| self.stored_hand_evs(p, &values[p]))))
+    }
+
+    /// [`Self::hand_evs_fast`] less the payoff table's zero, as [`Self::exploitability_fast_gaps`] gives them.
+    pub(crate) fn hand_evs_from_zero(&self, p: usize) -> Vec<f64> {
+        self.stored_hand_evs(p, &self.fast_values(p, false))
     }
 
     /// Each player's best-response gain over the average strategies (own units: chips, or the
@@ -879,7 +878,7 @@ impl Game {
     /// Expected payoff per player under both average strategies, per hand pair (fast walk; own
     /// units). Chip EV: equals `ev` to f32 precision.
     pub fn ev_fast(&self) -> [f64; 2] {
-        [0, 1].map(|p| self.per_pair(p, &self.fast_values(p, false)))
+        [0, 1].map(|p| self.in_payoff_units(p, self.per_pair(p, &self.fast_values(p, false))))
     }
 
     /// Per-hand EV of `p` at the root under the average strategies (fast walk; own units).
@@ -889,10 +888,20 @@ impl Game {
 
     /// Per-hand EVs of `p` from its values `v` under the average strategies (`fast_values(p, false)`).
     fn hand_evs_of(&self, p: usize, v: &[f32]) -> Vec<f64> {
+        self.evs_of(p, v, |x| self.in_payoff_units(p, x))
+    }
+
+    /// The same less the payoff table's zero.
+    fn stored_hand_evs(&self, p: usize, v: &[f32]) -> Vec<f64> {
+        self.evs_of(p, v, |x| x)
+    }
+
+    /// Each hand's value per unit of compatible opponent reach, through `units`; 0 for a hand that meets none.
+    fn evs_of(&self, p: usize, v: &[f32], units: impl Fn(f64) -> f64) -> Vec<f64> {
         let norm = self.match_weights(p, &self.t.weights[1 - p], &self.cfg.board);
         v.iter()
             .zip(&norm)
-            .map(|(&x, n)| if *n > 0.0 { x as f64 / n } else { 0.0 })
+            .map(|(&x, n)| if *n > 0.0 { units(x as f64 / n) } else { 0.0 })
             .collect()
     }
 
@@ -938,6 +947,16 @@ impl Game {
     pub fn set_terminal_values(
         &mut self,
         start: [f64; 2],
+        value: impl FnMut(&crate::payoff::Terminal) -> crate::payoff::OutcomeValues,
+    ) -> Result<(), String> {
+        self.set_terminal_values_less(start, [0.0; 2], value)
+    }
+
+    /// [`Self::set_terminal_values`] where `value` gives each player's values less `base` (`TerminalTable::build_less`).
+    pub(crate) fn set_terminal_values_less(
+        &mut self,
+        start: [f64; 2],
+        base: [f64; 2],
         mut value: impl FnMut(&crate::payoff::Terminal) -> crate::payoff::OutcomeValues,
     ) -> Result<(), String> {
         if start.iter().any(|&s| s < self.cfg.eff_stack - 1e-9) {
@@ -947,25 +966,9 @@ impl Game {
             ));
         }
         let rake = self.terminal_rake();
-        let table = crate::payoff::TerminalTable::build_with(&self.root, start, &rake, &mut value);
+        let table = crate::payoff::TerminalTable::build_less(&self.root, start, &rake, base, &mut value);
         self.payoff = Some(std::sync::Arc::new(table));
         Ok(())
-    }
-
-    /// ICM (Malmuth-Harville) payoffs: OOP and IP start with `start` behind, `others` are the
-    /// fixed stacks of everyone else still in the tournament, `payouts[k]` is the prize for place
-    /// `k` (0 = first). Values are $ equity (payout units).
-    pub fn set_icm(&mut self, start: [f64; 2], others: &[f64], payouts: &[f64]) -> Result<(), String> {
-        if payouts.is_empty() {
-            return Err("ICM needs at least one payout".into());
-        }
-        let others = others.to_vec();
-        let payouts = payouts.to_vec();
-        self.set_utility(start, move |p, fin| {
-            let mut stacks = vec![fin[0], fin[1]];
-            stacks.extend_from_slice(&others);
-            crate::payoff::icm_equity(&stacks, &payouts)[p]
-        })
     }
 
     /// 16-bit storage of regrets and strategy sums (postflop-solver's compression): halves the

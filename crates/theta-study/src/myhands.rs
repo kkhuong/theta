@@ -96,7 +96,7 @@ pub fn schema() -> Value {
             "ranges": {"type": "object", "description": "Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35. A player's last preflop action decides the role (an opener who calls a 3-bet has call_three_bet). Roles without a default, whose pots are graded only when you give the range: check_bb (big blind of a limped pot), raise_limpers, limp_call, limp_raise, call_four_bet, five_bet, call_five_bet."},
             "threads": {"type": "integer"},
             "bunching": {"type": "string", "enum": ["none"], "description": "none: solve the flops as if the folded players' cards were random. Left out: the hand says who folded, so their folds (theta's 8-max charts at the nearest depth: GTO Wizard ChipEV, BB ante 1bb) weight the solve (postflop_solve's bunching, method marginal), except where the charts have no such line: a limped pot (the blinds' aside), a player who folded after putting chips in, a dead small blind, an opener with more than 7 players behind. Seats that folded to a 3-bet folded nearly everything and are left out. postflop_bunching counts both."},
-            "why": {"type": "boolean", "default": true, "description": "At each graded postflop decision but a fold, explain the bet (postflop_why on the hand's solve, for the hero's own combo): what the bet or raise gains over the check or call (value, bluff, equity denial, draw) and what it costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes from. The hero's bet or raise is explained; after a check or call, the bet or raise the solve makes most there. Adds about one best-response walk per decision."},
+            "why": {"type": "boolean", "default": true, "description": "At each graded postflop decision but a fold, explain the bet (postflop_why on the hand's solve, for the hero's own combo): what the bet or raise gains over the check or call (value, bluff, denial, draw = called by better) and what it costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes from. The hero's bet or raise is explained; after a check or call, the bet or raise the solve makes most there. Adds about one best-response walk per decision."},
             "postflop_icm": {"type": "boolean", "description": "Tournament hands: grade the postflop decisions under ICM too. Default: true when payouts (two prizes or more) are given, else false (true without payouts is refused); false grades postflop in chip EV. Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot)."},
         }
     })
@@ -1238,8 +1238,8 @@ fn why_for(handle: &str, path: &str, base: Option<Value>, target: Option<Value>,
         "gain_bb": bb(&row["gain"]), "kind": row["kind"], "bet": row["bet"], "frequency": row["frequency"],
         "parts": parts, "who": who, "notes": w["notes"], "units": "bb",
     });
-    // A call against the fold: the call's four parts (value = ahead, draw = catches up, pays = loses, bloat = loses
-    // later) and a kind of call in `bet`.
+    // A call against the fold: the call's four parts (value = favourite, draw = underdog that gains, pays = underdog
+    // that loses, bloat = favourite that loses) and a kind of call in `bet`.
     if w["closes"] == true {
         out["closes"] = json!(true);
     }

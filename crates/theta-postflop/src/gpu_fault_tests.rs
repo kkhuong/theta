@@ -78,6 +78,12 @@ fn check(what: &str, make: &dyn Fn() -> Game) {
     let mut never = make();
     cpu(&mut never, 10);
     let never = state(&never);
+    // The split solves the tree written out in full (`SplitRun::new`: suit twins and dead-card rivers built one by one),
+    // and the game keeps that tree: a fresh one of the same shape is what its restart must equal.
+    let mut full = make();
+    full.expand_isomorphic();
+    cpu(&mut full, 10);
+    let never_full = state(&full);
     let mut ran = 0;
     for (kernel, per, run) in steppers() {
         inject(None);
@@ -91,6 +97,7 @@ fn check(what: &str, make: &dyn Fn() -> Game) {
             Err((i, e)) => panic!("{what} on {kernel}: iteration {i} failed with nothing injected: {e}"),
         }
         ran += 1;
+        let never = if kernel == "cpu+gpu split" { &never_full } else { &never };
         for fault in [Fault::Error, Fault::LateError, Fault::Silent] {
             for at in [0, STEPS / 2, STEPS - 1] {
                 // The last pass of iteration `at`, so the split's failure is in its second pass once too.
@@ -104,7 +111,7 @@ fn check(what: &str, make: &dyn Fn() -> Game) {
                 g.restart_solve().unwrap();
                 assert_eq!(g.iteration, 0);
                 cpu(&mut g, 10);
-                assert!(state(&g) == never, "{what} on {kernel}: {fault:?} at {at}: the solve after the restart is not a fresh one");
+                assert!(state(&g) == *never, "{what} on {kernel}: {fault:?} at {at}: the solve after the restart is not a fresh one");
             }
         }
     }

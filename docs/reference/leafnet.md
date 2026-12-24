@@ -113,7 +113,13 @@ stack-off rule; theta trains on ICM solves directly):
 
 - **Target**: per player and class, postflop minus check-down value in prize money divided by what the pot is worth to
   that player (its ICM value if it wins the pot minus if it loses it), from exact flop solves with ICM payoffs
-  (`theta_postflop::realize::solve_flop_evs_icm`: `Game::set_icm` on the bet tree and the check-down tree).
+  (`theta_postflop::realize::solve_flop_evs_icm`: `Game::set_icm` on the bet tree and the check-down tree). The other
+  stacks may be the whole field left, at any table: up to 10 players left the values are Malmuth-Harville by subsets, above
+  it the same model by DE-ICM (`theta_payout::mtt_de::equities_with_busted`, 2026-12-23).
+  A flop where winning the pot is worth less than a trillionth of the largest difference between two prizes to either
+  player (a safe seat, equal prizes) has no such target and is refused (`realize::MIN_POT_WORTH`; why there:
+  `results/postflop_mtt_icm_2026-12-23`). The shipped nets were trained on tables of 3 to 9 players; no data with a larger
+  field exists yet.
 - **Inputs**: the chip net's 31 plus two ICM features, `realize::leafnet::icm_features`: for each player (own,
   other) `ln((V(win pot + E) - V(win pot)) / (V(lose pot) - V(lose pot + E)))`, with `V` the player's ICM value and `E`
   the effective stack behind: what winning the stacks behind adds over what losing them costs. 0 in a chip game and

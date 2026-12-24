@@ -57,7 +57,7 @@ fn ranges_without_a_deal_are_an_error() {
         });
         let r = rx.recv_timeout(std::time::Duration::from_secs(60)).expect("the solve returns (MCCFR looked for a deal forever)");
         let e = r.expect_err("an error");
-        assert!(e.contains("no deal"), "{e}");
+        assert!(e.contains("no three hands can be dealt together on this board"), "{e}");
     }
 }
 

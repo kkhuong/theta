@@ -57,7 +57,7 @@ note() { echo "runpod.sh: $*" >&2; }
 
 SCRIPT=scripts/gpu-cloud/bench_gpu.sh
 GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
-COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=${THETA_PATCH_B64:-}; [ -z "$PATCH_B64" ] && [ -r "${THETA_PATCH_B64_FILE:-}" ] && PATCH_B64=$(tr -d "\n" < "$THETA_PATCH_B64_FILE"); PATCH_FILE=""
+COST=""; POD_ARG=""; NOTE=""; FILE=""; CPU=""; VCPU=8; SSH=0; RETRIES=2; CODE=0; PATCH_B64=${THETA_PATCH_B64:-}; [ -z "$PATCH_B64" ] && [ -r "${THETA_PATCH_B64_FILE:-}" ] && PATCH_B64=$(tr -d "\n" < "$THETA_PATCH_B64_FILE"); PATCH_FILE=""; BUNDLE=""
 # Results (2026-12-21: paid results are never lost): an ssh box's job writes under RESULTS; it is copied to the Mac
 # every SYNC seconds and once more, by checksum, before terminate, which refuses without that copy.
 RESULTS=/root/out; SYNC=${THETA_SYNC_SECS:-120}; DISCARD=0; PRIVATE=0; NOJOB=0; FETCHED=""
@@ -215,6 +215,12 @@ health_command() {
 # part, `--code`), and the fetch is the network test: under THETA_MIN_MBPS (default 5) MB/s the pod prints
 # THETA-NET SLOW and exits, and launch treats the host as bad (slow network). THETA-POD-READY when all is in place.
 code_command() {
+  # --bundle (2026-12-23): the code is a tarball sent through the exec API once the pod is healthy (`push_bundle`), for a tree
+  # the public mirror does not have and a patch cannot describe; the pod waits for /root/bundle.ok.
+  if [ -n "$BUNDLE" ]; then
+    printf '%s' 'mkdir -p /opt/theta; rm -f /root/bundle.ok /root/bundle.b64; echo THETA-BUNDLE-WAIT; while [ ! -e /root/bundle.ok ]; do sleep 3; done; echo THETA-POD-READY; '
+    return 0
+  fi
   [ -n "$COMMIT" ] || return 0
   printf '%s' 'mkdir -p /opt/theta && cd /opt/theta && git init -q && git remote add origin https://github.com/kkhuong/theta && t0=$(date +%s%N) && git fetch -q --depth 1 origin $THETA_COMMIT && git checkout -q FETCH_HEAD || { echo THETA-NET SLOW fetch failed; exit 4; }; ms=$(( ($(date +%s%N) - t0) / 1000000 + 1 )); kb=$(du -sk .git | cut -f1); mbps=$(awk -v k=$kb -v ms=$ms '"'"'BEGIN { printf "%.1f", k / 1024 / (ms / 1000) }'"'"'); if awk -v m=$mbps -v t=${THETA_MIN_MBPS:-5} '"'"'BEGIN { exit !(m < t) }'"'"'; then echo THETA-NET SLOW $mbps MB/s for $kb KB; exit 4; fi; echo THETA-NET OK $mbps MB/s for $kb KB; if [ -n "${THETA_PATCH_B64:-}" ]; then echo $THETA_PATCH_B64 | base64 -d | gunzip | git apply --whitespace=nowarn || { echo THETA-PATCH-FAILED; exit 5; }; fi; echo THETA-POD-READY; cd /; '
 }
@@ -328,8 +334,9 @@ resolve_code() {
 cmd_launch() {
   local r est spent live total name stop body resp bal
   [ "$CODE" = 1 ] && [ -z "$COMMIT" ] && [ -z "$PATCH_B64" ] && resolve_code
-  [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || COMMIT=$(mirror_head)
-  [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || die "no --commit and the mirror's head could not be read"
+  [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || [ -n "$BUNDLE" ] || COMMIT=$(mirror_head)
+  [ -n "$COMMIT" ] || [ "$SSH" = 1 ] || [ -n "$BUNDLE" ] || die "no --commit and the mirror's head could not be read"
+  [ -z "$BUNDLE" ] || [ -f "$BUNDLE" ] || die "--bundle $BUNDLE: no such file"
   # The pod fetches one commit by name, and GitHub serves only a full id: an abbreviated one failed the fetch, which
   # read as a slow network and marked a good host bad (2026-12-22).
   if [ -n "$COMMIT" ] && ! printf '%s' "$COMMIT" | grep -Eq '^[0-9a-f]{40}$'; then
@@ -375,6 +382,7 @@ cmd_launch() {
   local h=0
   wait_health "$LAUNCHED" || h=$?
   [ "$h" = 0 ] && [ -n "$PATCH_FILE" ] && { push_patch "$LAUNCHED" || h=2; }
+  [ "$h" = 0 ] && [ -n "$BUNDLE" ] && { push_bundle "$LAUNCHED" || h=2; }
   [ "$h" = 0 ] && return 0
   [ "$h" = 2 ] && { POD_ARG=$LAUNCHED NOJOB=1 REASON="patch failed" cmd_terminate || true; die "the patch did not apply on the mirror commit: nothing to retry"; }
   # Unhealthy: terminated (its cost in the ledger), the host marked bad, and another try (secure cloud after a
@@ -385,6 +393,24 @@ cmd_launch() {
   RETRIES=$((RETRIES - 1))
   [ "$CLOUD" = community ] && { note "retrying on secure cloud"; CLOUD=secure; } || note "retrying"
   cmd_launch
+}
+
+# --bundle: the tarball (gzip) as base64 in pieces of 96 KB, each cut into arguments of 4000 characters of one exec call
+# (`POST /v2/pods/{id}/exec`: at most 256 arguments of 4096), appended to /root/bundle.b64, then decoded, checked against its
+# sha256 and unpacked into /opt/theta, where the waiting pod command goes on.
+push_bundle() { # pod
+  local pod=$1 b64 n i chunk body sum
+  b64=$(base64 < "$BUNDLE" | tr -d '\n'); sum=$(sha256sum "$BUNDLE" | cut -d' ' -f1); n=${#b64}
+  api POST "$V2/pods/$pod/exec" '{"command": ["sh", "-c", "rm -f /root/bundle.b64; touch /root/bundle.b64"], "timeoutSeconds": 20}' > /dev/null || { note "exec failed on $pod"; return 1; }
+  # A call's body is an argument of curl (at most ~128 KB on Linux): 96,000 characters of base64 per call, 24 arguments of 4000.
+  for ((i = 0; i < n; i += 96000)); do
+    chunk=${b64:i:96000}
+    body=$(printf '%s' "$chunk" | jq -Rsc '{command: (["sh", "-c", "for a in \"$@\"; do printf %s \"$a\"; done >> /root/bundle.b64", "sh"] + [range(0; length; 4000) as $k | .[$k:$k + 4000]]), timeoutSeconds: 20}')
+    api POST "$V2/pods/$pod/exec" "$body" > /dev/null || { note "the bundle's piece at $i did not reach $pod"; return 1; }
+  done
+  body=$(jq -cn --arg s "$sum" '{command: ["sh", "-c", "base64 -d /root/bundle.b64 > /root/bundle.tgz && [ \"$(sha256sum /root/bundle.tgz | cut -d\" \" -f1)\" = \"$1\" ] && tar xzf /root/bundle.tgz -C /opt/theta && touch /root/bundle.ok && echo THETA-BUNDLE-OK", "sh", $s], timeoutSeconds: 25}')
+  api POST "$V2/pods/$pod/exec" "$body" | jq -r '.stdout // ""' | grep -q THETA-BUNDLE-OK || { note "the bundle did not unpack on $pod"; return 1; }
+  note "bundle on $pod ($(wc -c < "$BUNDLE") bytes gzip, through exec)"
 }
 
 # A patch too big for the environment, into an ssh box's /opt/theta once its sshd answers (2 minutes at most).
@@ -491,14 +517,19 @@ cmd_status() {
 # The container log as plain lines (SSE `data: {"line": ...}` events), backfilling up to 5000 lines.
 logs_raw() { # pod follow
   load_key
-  local args=(-sS -N -H 'Accept: text/event-stream')
+  # The key goes to curl as its config on stdin (`-K -`): not in argv, not in the environment, and (unlike a process
+  # substitution held across the pipeline, which Linux's bash closed: "-K: error encountered when reading a file", 2026-12-23)
+  # also on Linux.
+  local args=(-sS -N -K - -H 'Accept: text/event-stream')
   [ "$2" = 1 ] || args+=(-m 60)
   [ "$DRY" = 1 ] && { echo "--- dry run: GET $V2/pods/$1/logs?source=container&tail=5000 (Authorization: Bearer <redacted>)" >&2; return 0; }
-  # The key's pipe belongs to the curl command itself: bash 5 closes one opened in an array assignment at its end.
-  curl -K <(printf 'header = "Authorization: Bearer %s"\n' "$KEY") "${args[@]}" "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
+  printf 'header = "Authorization: Bearer %s"\n' "$KEY" | curl "${args[@]}" "$V2/pods/$1/logs?source=container&tail=5000" | sed -un 's/^data: //p' | jq -r --unbuffered '.line // empty' || true
 }
 
 cmd_logs() { logs_raw "$POD_ARG" "$FOLLOW"; }
+
+# `bundle POD --bundle FILE`: the bundle into a pod that is already waiting for it (a `run` that was interrupted).
+cmd_bundle() { [ -n "$BUNDLE" ] && [ -f "$BUNDLE" ] || die "bundle POD --bundle FILE"; push_bundle "$POD_ARG"; }
 
 cmd_fetch() {
   if [ "$DRY" != 1 ] && [ "$(pod_field "$POD_ARG" 8)" = ssh ]; then pull_pod "$POD_ARG" final; return; fi
@@ -774,6 +805,7 @@ while [ $# -gt 0 ]; do
     --reason) REASON=$2; shift ;;
     --retries) RETRIES=$2; shift ;;
     --code) CODE=1 ;;
+    --bundle) BUNDLE=$2; shift ;;
     --results) RESULTS=$2; shift ;;
     --private) PRIVATE=1 ;;
     --discard-results) DISCARD=1 ;;
@@ -808,6 +840,7 @@ case $CMD in
   gone) cmd_gone ;;
   sync-loop) [ -n "$POD_ARG" ] || die "sync-loop POD"; cmd_sync_loop ;;
   logs) [ -n "$POD_ARG" ] || die "logs POD"; cmd_logs ;;
+  bundle) [ -n "$POD_ARG" ] || die "bundle POD --bundle FILE"; cmd_bundle ;;
   fetch) [ -n "$POD_ARG" ] || die "fetch POD"; cmd_fetch ;;
   terminate) [ -n "$POD_ARG" ] || die "terminate POD"; cmd_terminate ;;
   cleanup) cmd_cleanup ;;

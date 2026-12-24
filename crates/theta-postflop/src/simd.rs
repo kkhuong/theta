@@ -6,7 +6,7 @@
 //! vectorises these loops, and the explicit versions were within +-5 % or slower (`examples/simd_bench.rs`,
 //! `results/kernel_2026-12-14.md`); the kernel never called them. They were removed with their 12 `unsafe` sites
 //! by the unsafe gate's burn-down (results/unsafe_gate_2026-12-17); a later SIMD experiment starts from the safe
-//! reference here and passes the gate (safety/unsafe_sites.toml).
+//! reference here and passes the gate (safety/unsafe_sites.toml), as the lanes of `v` do.
 
 /// Scalar regret matching as `fast::regret_match_into` writes it (3 passes + a copy).
 pub fn regret_match_ref(regrets: &[f32], n: usize, denom: &mut [f32], out: &mut [f32]) {
@@ -67,28 +67,58 @@ pub fn strat_update_ref(s: &mut [f32], reach: &[f32], gamma: f32) {
     }
 }
 /// `K` f64 side by side (lanes), for the kernels that value several terminals in one sweep (`fast/lanes.rs`,
-/// `multiway/lanes.rs`): plain arrays, which LLVM puts in vector registers; each lane is its own scalar IEEE sum.
+/// `multiway/lanes.rs`): plain arrays; each lane is its own scalar IEEE sum. LLVM puts most of the arithmetic in vector
+/// registers by itself, but not reliably: around a choice between two values it fell back to one lane at a time (the ICM
+/// kernels, results/cpu_micro_2026-12-23). So where the build has AVX, four lanes go through `avx`, the same operations
+/// on one register: ICM iterations and checks 5-12 % faster, the same bits. `arrays` is the safe variant (feature `checked-kernels`)
+/// and what every other target runs.
 pub(crate) mod v {
     pub(crate) type V<const K: usize> = [f64; K];
 
-    #[inline(always)]
-    pub(crate) fn add<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
-        std::array::from_fn(|k| a[k] + b[k])
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx", not(feature = "checked-kernels")))]
+    use super::avx;
+
+    /// The operations on the arrays.
+    pub(super) mod arrays {
+        use super::V;
+
+        #[inline(always)]
+        pub(crate) fn add<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
+            std::array::from_fn(|k| a[k] + b[k])
+        }
+        #[inline(always)]
+        pub(crate) fn sub<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
+            std::array::from_fn(|k| a[k] - b[k])
+        }
+        #[inline(always)]
+        pub(crate) fn mul<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
+            std::array::from_fn(|k| a[k] * b[k])
+        }
+        #[inline(always)]
+        pub(crate) fn wide<const K: usize>(r: &[f32; K]) -> V<K> {
+            std::array::from_fn(|k| r[k] as f64)
+        }
     }
 
-    #[inline(always)]
-    pub(crate) fn sub<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
-        std::array::from_fn(|k| a[k] - b[k])
+    macro_rules! lanes {
+        ($($(#[$doc:meta])* $name:ident($($x:ident: $t:ty),*);)*) => {$(
+            $(#[$doc])*
+            #[inline(always)]
+            pub(crate) fn $name<const K: usize>($($x: $t),*) -> V<K> {
+                #[cfg(all(target_arch = "x86_64", target_feature = "avx", not(feature = "checked-kernels")))]
+                if K == 4 {
+                    return avx::$name($($x),*);
+                }
+                arrays::$name($($x),*)
+            }
+        )*};
     }
-
-    #[inline(always)]
-    pub(crate) fn mul<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
-        std::array::from_fn(|k| a[k] * b[k])
-    }
-
-    #[inline(always)]
-    pub(crate) fn wide<const K: usize>(r: &[f32; K]) -> V<K> {
-        std::array::from_fn(|k| r[k] as f64)
+    lanes! {
+        add(a: V<K>, b: V<K>);
+        sub(a: V<K>, b: V<K>);
+        mul(a: V<K>, b: V<K>);
+        /// f32 lanes as f64 (exact).
+        wide(r: &[f32; K]);
     }
 
     /// `rows[k][h]` as `out[h][k]`.
@@ -110,9 +140,107 @@ pub(crate) mod v {
     }
 }
 
+/// `v`'s operations on four lanes in one AVX register. Compiled only into builds whose target has AVX for the whole
+/// program (x86-64-v3, native), so the instructions need no check at run time. Every function asserts `K == 4`; the
+/// caller's `if K == 4` makes that a constant.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx"))]
+#[cfg_attr(feature = "checked-kernels", allow(dead_code))]
+#[deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
+mod avx {
+    use super::v::V;
+    use std::arch::x86_64::{__m128, __m256d, _mm256_add_pd, _mm256_cvtps_pd, _mm256_mul_pd, _mm256_sub_pd};
+    use std::mem::transmute_copy;
+
+    #[inline(always)]
+    fn reg<const K: usize>(a: V<K>) -> __m256d {
+        assert!(K == 4);
+        // SAFETY: K == 4 (asserted): `[f64; 4]` and `__m256d` are 32 bytes, and any bits are a value of either;
+        // `transmute_copy` reads unaligned.
+        unsafe { transmute_copy::<V<K>, __m256d>(&a) }
+    }
+
+    #[inline(always)]
+    fn arr<const K: usize>(a: __m256d) -> V<K> {
+        assert!(K == 4);
+        // SAFETY: as in `reg`, the other way.
+        unsafe { transmute_copy::<__m256d, V<K>>(&a) }
+    }
+
+    #[inline(always)]
+    pub(super) fn add<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
+        // SAFETY: the instruction needs AVX, which this module's `cfg` requires of the build (as for all below).
+        arr(unsafe { _mm256_add_pd(reg(a), reg(b)) })
+    }
+
+    #[inline(always)]
+    pub(super) fn sub<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
+        // SAFETY: AVX, as in `add`.
+        arr(unsafe { _mm256_sub_pd(reg(a), reg(b)) })
+    }
+
+    #[inline(always)]
+    pub(super) fn mul<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
+        // SAFETY: AVX, as in `add`.
+        arr(unsafe { _mm256_mul_pd(reg(a), reg(b)) })
+    }
+
+    #[inline(always)]
+    pub(super) fn wide<const K: usize>(r: &[f32; K]) -> V<K> {
+        assert!(K == 4);
+        // SAFETY: K == 4 (asserted): `[f32; 4]` and `__m128` are 16 bytes, any bits valid, read unaligned.
+        let r = unsafe { transmute_copy::<[f32; K], __m128>(r) };
+        // SAFETY: AVX, as in `add`.
+        arr(unsafe { _mm256_cvtps_pd(r) })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `v`'s operations (AVX registers in an x86-64-v3 or native build) against the plain arrays, bit for bit, for every
+    /// lane count the kernels could take: random bit patterns (whole mantissas, so sums and products round; subnormals,
+    /// infinities and NaNs among them), numbers of like size (sums that cancel), zeros of both signs and the ends of the range.
+    #[test]
+    fn vector_lanes_match_the_arrays() {
+        fn check<const K: usize>(next: &mut impl FnMut() -> u64) {
+            let mut num = || match next() % 12 {
+                0 => 0.0,
+                1 => -0.0,
+                2 => f64::INFINITY,
+                3 => f64::NEG_INFINITY,
+                4 => f64::from_bits(next() >> 12 | next() << 63),
+                5 => [f64::MAX, f64::MIN_POSITIVE, f64::from_bits(1), -f64::MAX][next() as usize % 4],
+                6 => f64::from_bits(next()),
+                _ => f64::from_bits(next() >> 12 | (1003 + next() % 40) << 52 | next() << 63),
+            };
+            let (a, b): ([f64; K], [f64; K]) = (std::array::from_fn(|_| num()), std::array::from_fn(|_| num()));
+            // Any NaN for a NaN (inf - inf, 0 x inf): its sign is the processor's choice.
+            let bits = |x: [f64; K]| x.map(|x| if x.is_nan() { u64::MAX } else { x.to_bits() });
+            assert_eq!(bits(v::add(a, b)), bits(v::arrays::add(a, b)), "{a:?} + {b:?}");
+            assert_eq!(bits(v::sub(a, b)), bits(v::arrays::sub(a, b)), "{a:?} - {b:?}");
+            assert_eq!(bits(v::mul(a, b)), bits(v::arrays::mul(a, b)), "{a:?} x {b:?}");
+            let r: [f32; K] = std::array::from_fn(|_| match next() % 4 {
+                0 => f32::from_bits(next() as u32 & 0x807f_ffff), // subnormals and zeros
+                _ => f32::from_bits(next() as u32),
+            });
+            assert_eq!(bits(v::wide(&r)), bits(v::arrays::wide(&r)), "{r:?}");
+        }
+        // The high half of each state is the good half of this generator: two steps per number.
+        let mut s = 0x51d_u64;
+        let mut half = move || {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            s >> 32
+        };
+        let mut next = move || half() << 32 | half();
+        for _ in 0..if cfg!(miri) { 50 } else { 20_000 } {
+            check::<1>(&mut next);
+            check::<2>(&mut next);
+            check::<3>(&mut next);
+            check::<4>(&mut next);
+            check::<8>(&mut next);
+        }
+    }
 
     fn data(len: usize, seed: u64) -> Vec<f32> {
         let mut s = seed;

@@ -501,6 +501,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 12.87,
             "settle_warning": {
@@ -718,6 +719,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 10.47,
             "settle_warning": {
@@ -917,6 +919,9 @@
           "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         },
         "flops_asked": 2,
+        "flops_by_storage": {
+          "f32": 2
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -1424,6 +1429,9 @@
           "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         },
         "flops_asked": 2,
+        "flops_by_storage": {
+          "f32": 2
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",

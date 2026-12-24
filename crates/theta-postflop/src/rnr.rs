@@ -220,10 +220,10 @@ impl Game {
         Some(TrustReadout {
             hero,
             trust: p,
-            ev_vs_read,
-            ev_vs_free,
-            ev_vs_mix,
-            villain_best,
+            ev_vs_read: self.in_payoff_units(hero, ev_vs_read),
+            ev_vs_free: self.in_payoff_units(hero, ev_vs_free),
+            ev_vs_mix: self.in_payoff_units(hero, ev_vs_mix),
+            villain_best: self.in_payoff_units(villain, villain_best),
             worst_case: constant_sum.then(|| self.cfg.pot - villain_best),
             gap_hero,
             gap_read,
@@ -286,7 +286,7 @@ impl Game {
                     }
                 }
             }
-            rows.push(out.iter().zip(&m).map(|(&x, &d)| x as f64 / d).collect());
+            rows.push(out.iter().zip(&m).map(|(&x, &d)| self.in_payoff_units(player, x as f64 / d)).collect());
         }
         let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
         Ok((rows, w))

@@ -1,0 +1,10 @@
+theta-runtime rc=101 passed=69 failed=1 ignored=1
+theta-study rc=0 passed=92 failed=0 ignored=1
+theta-cli rc=0 passed=10 failed=0 ignored=0
+theta-postflop rc=0 passed=250 failed=0 ignored=6
+theta-api rc=0 passed=386 failed=0 ignored=14
+runtime rc=0
+cli cubecl rc=0
+api cubecl rc=101
+study cubecl rc=0
+postflop cubecl rc=0

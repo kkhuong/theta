@@ -349,6 +349,16 @@ pub(crate) fn portable_identity_of(f: Family) -> Option<(String, bool)> {
     }
 }
 
+/// Whether a run's copies of the rows take the host's memory: CubeCL on a software or an integrated GPU. False on Metal
+/// (the rows are shared, not copied), on a GPU with its own memory and without a GPU.
+pub fn copies_in_host_memory() -> bool {
+    match family() {
+        #[cfg(feature = "gpu-cubecl")]
+        Ok(Family::Cubecl) => crate::gpu_cubecl::device().is_ok_and(|(_, i)| i.host_memory),
+        _ => false,
+    }
+}
+
 impl GpuRun {
     /// Whether this machine has a GPU for the run: a device of [`family`]'s kernel (a Metal device; a CubeCL runtime's
     /// device). False when `THETA_GPU_KERNEL` names a kernel this build lacks ([`unavailable_reason`]).
@@ -421,7 +431,10 @@ impl GpuRun {
     fn start_family(game: &mut Game, family: Family) -> Result<GpuRun, String> {
         match family {
             #[cfg(all(feature = "gpu", target_os = "macos"))]
-            Family::Metal => Self::start_metal(game),
+            Family::Metal => {
+                game.unmerge_dead_rivers_for_gpu(true);
+                Self::start_metal(game)
+            }
             #[cfg(feature = "gpu-cubecl")]
             Family::Cubecl => {
                 let (client, info) = crate::gpu_cubecl::device()?;

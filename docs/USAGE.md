@@ -189,17 +189,42 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
 - **On the GPU** (enumerated engine, 2026-12-22): `device` (`auto` default, `cpu`, `gpu`, `gpu_only`; else
   `THETA_DEVICE`) runs each iteration's three-way updates (the showdown tables and card-removal weights of three-player
   pots, about 90 % of a 6-max push/fold solve's time) on the Apple GPU (Metal; build feature `gpu`), the tree walks
-  and the algorithm on the CPU. Class `preflop.nash/<players>/preflop/<size>/<chipev|icm>/none/f32`; `auto` stays on
-  the CPU for now: the GPU is opt-in (`theta tune` measures 6-max chip EV and 6-handed ICM, 3- and 9-handed in
-  `--thorough`, and records `gpu_faster`, but keeps the CPU). The kernel works in double-float (about 48 bits): with
-  CFR+, and with fictitious play on push/fold trees, answers match the CPU's to rounding (EVs within 1e-13 of the
-  largest EV); fictitious play on raise trees can split a near tie the other way once the last bits differ and then
-  follows its own path (EVs about 1e-4 apart after 100 iterations; `results/preflop_gpu_2026-12-22`). Refused: HRC's mode (exact
-  bits), the Monte Carlo engine (the CPU only; a `device` other than `auto` / `cpu` is an error there), a machine
-  without Metal. `gpu_only` makes a refusal or a GPU failure an error; under `gpu` / `auto` a GPU failure mid-solve
+  and the algorithm on the CPU. Class `preflop.nash/<players>/preflop/<size>/<chipev|icm>/<none|folded>/f32+alg=<fp|cfrplus>+tree=<pushfold|raise>`;
+  `auto` follows the tuning file: `theta tune` measures the exact classes (6-max chip EV and
+  6-handed ICM push/fold and a 6-max raise tree by CFR+, more in `--thorough`) and writes the faster device for each;
+  without a tuning file, or for a class not measured, `auto` stays on the CPU (`results/preflop_gpu_2026-12-23`). The kernel works in
+  double-float (about 48 bits): with CFR+, and with fictitious play on push/fold trees, answers match the CPU's to
+  rounding (EVs within 1e-13 of the largest EV), with the bunching effect on or off; fictitious play on raise trees can
+  split a near tie the other way once the last bits differ and then follows its own path (EVs about 1e-4 apart after
+  100 iterations; `results/preflop_gpu_2026-12-22`), so `auto` never takes the GPU there, whatever a tuning file says.
+  Flushes with little work (fewer than `nash_gpu::GPU_MIN_WORK` changed × present class pairs) stay on the CPU, where
+  a launch would cost more than the work. Refused: HRC's mode (exact
+  bits), a machine without Metal, and with the bunching effect a hand with a two-way showdown after a third player put
+  chips in and folded (such ends come with a flat allowed on a raise tree; until the kernel's agreement with the CPU is
+  checked there). `gpu_only` makes a refusal or a GPU failure an error; under `gpu` / `auto` a GPU failure mid-solve
   goes on on the CPU from that iteration (nothing of the failed step is used) and `run.gpu_failure` says so. The
   answer has a `run` block (`device`, `device_note`, `device_warning`, `gpu_kernel`, `gpu_failure`) when the device was
   asked for, the GPU took part, or the decision has a note.
+- **On the GPU** (Monte Carlo engine, 2026-12-23): the same `device` argument. Class
+  `preflop.mc/<players>/preflop/<size>/<chipev|icm>/none/f32+tree=<pushfold|raise>`. A batch of sampled deals (up to
+  16,384, growing with the deals done, `THETA_MC_GPU_BATCH`) is dealt, evaluated and walked on the GPU against a snapshot of the
+  regrets, one thread per deal (Metal with build feature `gpu` on a Mac, CubeCL with `gpu-cubecl`: CUDA, Vulkan,
+  DX12); the CPU then applies the regret updates in a fixed order with the engine's own f64 store, so a seed gives the same hand
+  on every device and run. It is a different sample from the CPU engine's (its own random stream, batches of deals that
+  do not see each other's updates), so the bar is the CPU's own seed-to-seed spread (results/preflop_mc_gpu_2026-12-23).
+  `auto` follows the tuning file (`theta tune` measures `preflop.mc` classes: 6-max chip EV and 6-handed ICM push/fold,
+  more in `--thorough`); no file or an unmeasured class: the CPU. Refused (the CPU, with the reason in `run.device_note`):
+  HRC's mode, node locks and frequency locks, betting after the flop, a subtree calculation, equity realization, an
+  abstraction other than the hand classes, more than 16 runouts, a call with `rng_state` (it repeats a CPU run), no device.
+  The hand is checked again before every sampling: deals after a step that locks (`lock`, `set_strategy`,
+  `frequency_lock`, `best_response`) and the deals of a `solve_branch` run on the CPU, and `run` says `cpu` with the number
+  of deals the GPU ran before; `add_branch`, pruning, `target_ci` and watched jobs stay on the GPU. `gpu_only` makes a
+  refusal or a GPU failure an error, never a CPU run in silence. A launch counts only after its result proved that it
+  ran (every EV written, every deal's update of the first decision there, no broken entry); a failure mid-run under `gpu` /
+  `auto` goes on on the CPU from that batch (`run.gpu_failure`). `load` and live sessions have no `device` argument:
+  `THETA_DEVICE` or the tuning file decides each run, the same for a session as for the file way. With equity
+  realization, `THETA_DEVICE=gpu_only` is about the flops: the preflop deals run on the CPU and `run` says so; the
+  argument `"device": "gpu_only"`, and either with the leaf net, is refused before the first round.
 - **Memory before a build:** `preflop_memory` (`{"nash": {...}}`) gives the RAM the game needs (`ram.needed_bytes`, the
   tree, the tables and the program; `fits` against the memory limit), the GPU and its memory, and `solve_on`. theta's
   preflop engines solve on the CPU (the Metal path is the postflop kernel only; `why_cpu` says so), so there is no
@@ -518,14 +543,18 @@ back, with the same numbers, the next time their handle is used.
   is not built; it is read through its twin with the suits swapped. Same results as the full tree (game values,
   exploitability, every node and hand, every card), less memory: a monotone flop about a third of the full tree, a
   two-tone flop about 60 %, a rainbow flop the same (peak RSS through `theta postflop solve`, 75 % + all-in, BB defend
-  vs BTN open: Ks7s2s 1.92 -> 0.36 GB, Ks7s2h 1.92 -> 0.74 GB, Kh7d2c 1.38 -> 1.19 GB; `results/iso_api_2026-12-14.md`). The tree stays reduced while you read nodes (`postflop_node`) and under a lock
+  vs BTN open: Ks7s2s 1.92 -> 0.36 GB, Ks7s2h 1.92 -> 0.74 GB, Kh7d2c 1.38 -> 1.19 GB; `results/iso_api_2026-12-14.md`). The same
+  setting builds rivers that differ only in a card nobody can hold once ("Dead-card rivers", section 9): on narrow
+  ranges that makes a rainbow board's tree smaller too. The tree stays reduced while you read nodes (`postflop_node`) and under a lock
   that treats suits alike (e.g. hand classes at a flop node). It is expanded to the full tree (the full tree's memory
   from then on) by a lock on one runout or one that treats suits differently (`AhKh` but not `AdKd`, or a frequency
   lock that splits a class), by `save` / `postflop_save` (the `.cfr` holds every card) and by a `upi` command that
   reads nodes in the spot's session. The estimate (`estimate_only`, the memory limit) counts the tree that is built:
   `memory_bytes` is the isomorphic tree's, `memory_bytes_full_tree` the full one's; the result's `isomorphic` (and
-  `tree.isomorphic`) says whether the spot's tree is still reduced. `isomorphic: false` builds the full tree from the
-  start (the Pio algorithms always do).
+  `tree.isomorphic`) says whether the spot's tree is still reduced, by either rule: it is `true` on a rainbow board
+  whose suits do not swap when only dead-card rivers are left out (before 2026-12-23 it was `false` there).
+  `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
+  `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
   IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and
@@ -801,12 +830,12 @@ at the node, before and after):
   (`base`), or any action against a quieter one (fold, then check or call, then bets and raises by size: a call
   against the fold, a raise against the fold, a big bet against a small one; GTOpen 1.52.0's idea), each hand's EV gain
   split by the opponent's holding and reply. A call has no reply: it gets one stand-in reply (`closes: true`), its
-  gain over the fold falls in `value` (ahead now), `draw` (behind now, catches up), `pays` (behind, loses) and `bloat`
-  (ahead now, loses later), plus `split` against the same hand, and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
-  call to improve). The parts of a bet: `value` (called by worse), `bluff` (folds
+  gain over the fold falls in `value` (ahead: over half of the all-in equity), `draw` (behind,
+  still gains), `pays` (behind, loses) and `bloat` (ahead, still loses), plus `split` against the same hand, and each hand's `bet` is a kind of call (bluff-catcher, value call, drawing call, float,
+  underdog call, splits the pot). The parts of a bet: `value` (called by worse), `bluff` (folds
   out better; on the river also what a raise-back earns over folding to a better hand's raise), `denial` (folds out
-  worse that had equity), `draw` (called or raised by better and still ahead of the check: a draw's bigger pot, a made
-  hand's cheaper showdown, a block bet; on the river, a bet that is raised by a better hand, folds, and still lost less
+  worse, which before the river had equity), `draw` (called or raised by better and still ahead of the check: a bigger pot
+  for a hand that improves or bluffs later, a cheaper showdown; on the river, a bet that is raised by a better hand, folds, and still lost less
   than it would have called after the check; GTOpen 1.56.2), and the costs `pays` (called by better), `bloat`,
   `raised`, `lost` (folds out hands that would have paid). The same hand (an opponent holding that splits the pot on
   most runouts with neither side 5 points ahead, AK against AK; GTOpen 1.56.1) is neither better nor worse: it is the
@@ -815,7 +844,8 @@ at the node, before and after):
   cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
   parts add up to `gain` = EV(target) - EV(base) of the node's own action EVs (`check.max_parts_minus_gain`). Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
-  denial / block bet / draw), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
+  denial (river: folds out worse, or the same hand) / draw, where better hands stay in and the hand has a draw / gains against better
+  hands, the same without one / block bet, the same on the river / splits the pot, by its largest gain), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
   betting combo, `from`). The play after each action is the solved (average) strategy; where the range takes an
   action under 5 % of the time its line was hardly solved, so by default (`aside`) the split is made on a private
   copy that plays that action half the time (the same locks, the line held as solved, solved to the spot's accuracy;
@@ -909,11 +939,13 @@ one call:
   (the CPU worker from the front of the list, the GPU worker from the back, and only while the CPU worker alone would
   take longer on what is left than the GPU on one flop); the CPU worker gets the cores less the GPU worker's
   (`THETA_BATCH_GPU_THREADS`, default 2: its host thread and its exploitability checks), and each worker's memory limit
-  leaves room for the other's tree. Only where it can: a GPU, no `villain_model`, two flops or more, four threads or
-  more, f32 trees, both trees inside 90 % of the memory limit; else the CPU worker alone with the reason. A flop the
-  GPU refuses goes back to the CPU worker. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
+  leaves room for the other's tree (`run_device.memory`: the GPU worker's is 1.5x the full tree, or, where a CubeCL
+  GPU has no memory of its own, 2x and 320 MB). Only where it can: a GPU (Metal, or CubeCL off macOS), two flops or more, four
+  threads or more, f32 trees, both trees inside 90 % of the memory limit, no `villain_model` trusted below 1; else the
+  CPU worker alone with the reason. A flop the GPU refuses, or fails on midway, goes back to the CPU worker, which
+  takes the rest too. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
   faster (`batch.device`), else the CPU worker alone with each flop's device auto. `run_device` says what ran
-  (`requested`, `source`, `used`, `why`, `workers` with threads and memory, `flops_by_device`); every row has `device`.
+  (`requested`, `source`, `used`, `why`, `workers` with threads and memory, `flops_by_device`); every row has `device` and `storage`.
   The rows are in flop order whatever finished first; a flop's answer is that of a postflop_solve on its device (the
   CPU's the same bits at any thread count). The app's report and Sims screens (report_queue) use auto.
   `estimate_only` times the first flop and multiplies; as a job the progress has `status` ("flop 3/13 Kc9d5h"),
@@ -1258,6 +1290,18 @@ regrets at or above zero, as with `low_memory` (the GPU: `dcfr+` only). A `.thet
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
 
+**Dead-card rivers (on by default since 2026-12-23).** In the suit-isomorphic build (`isomorphic`, the default), two
+river cards of one rank, in suits that cannot make a flush on that board, that no hand of either range holds, lead to
+river subtrees the solver computes identically. Theta builds one and reads the other through it. The answers do not
+change (same iterations, exploitability and EVs; on the GPU the same within f32), the tree gets smaller where both
+ranges leave whole ranks out (a narrow 4-bet pot about 38 % fewer entries, a tight 3-bet pot about 31 %, a wide
+single-raised pot none), and `run.estimate` (`memory_bytes`, `nodes`, the time) counts the merged tree. The bunching
+effect, a nodelock on a river and a player model build those rivers one by one first (the estimate then counts the
+tree without the merge for bunching), and the compact storage does not merge. `THETA_DEAD_RIVERS=0` turns the merge
+off for the process (to compare, or to read a node count as before), `THETA_DEAD_RIVERS=1` turns it on for every device; a
+`.theta` save records whether its tree was merged and opens into a game built the same way, whatever the setting or the
+device is when it is opened. Pio's `.cfr` files are byte for byte the same either way.
+
 **`storage: "compact_avg"`** (a prototype, opt-in, never picked by `auto`; `results/storage_compare_2026-12-20`): the
 compact storage without the levers plus strategy sums, u16 beside each 8-bit river row (2 bytes per river entry and a
 scale) and f32 before the river, so `dcfr+` runs with its average strategy instead of the last iterate (no spike
@@ -1399,7 +1443,7 @@ on the CPU, with the reason, until they are measured on the GPU. With device `gp
 ladders, `postflop_play_as_model`) re-solves on the GPU from the solve's regrets, as the CPU does (averages restarted,
 locked hands playing their rows exactly, per combo, class or range; a lock that breaks a suit symmetry expands the
 reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the
-river); device `both` refuses them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+river, except a player model's, which hold on the river too); device `both` refuses them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
 **Tiny compatible ranges run on the CPU** (2026-12-21). The GPU kernels keep the showdown and fold sums in f32, where
 the CPU uses f64. A hand whose compatible opponent mass is a tiny remainder of large blocked masses loses that
 remainder to rounding. On such spots a GPU solve measured per-hand EVs up to 5 % of the pot (and strategies up to 0.16)
@@ -1524,7 +1568,9 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
 A player's `range` is text or `{"gtow": {file, line, actor}}`. `bunching` and `seats` are section 9's (three `{"gtow"}` ranges at one
 closed line, or `"seats":{"in_pot":["CO","BTN","BB"],"big_blind":1}`, turn it on by themselves); multiway
 always uses the marginal model (each live hand weighted by the folded players' card removal; the interactions between
-the live hands' cards are left out, about 5-10 % of the effect), and the result reports `bunching`.
+the live hands' cards are left out, about 5-10 % of the effect), and the result reports `bunching`. A spot in which
+the ranges, the board and the folded players' cards leave no hand for every player at once is refused before solving,
+and the error names the player or the cards that are the reason.
 
 **GPU for 3-way solves** (`device`, 2026-12-21; macOS, a theta built with `--features gpu`): `"device": "gpu"` solves a
 3-player spot on the native Metal kernel: chip EV (rake, side pots and unequal stacks included), any betting menu, every
@@ -1713,7 +1759,7 @@ The server's confinement applies: the reference folders must be inside its root 
 
 | Task | Operation (CLI) |
 |---|---|
-| Open a saved hand, sample more | `load` (`theta load`). A leafnet or realization save is shown, not sampled on (section 5). |
+| Open a saved hand, sample more | `load` (`theta load`). The same `seed` deals new hands: the deals the hand has had are part of it (a repeated call on the same file repeats itself with `threads: 1`; `rng_state` is taken as given). A leafnet or realization save is shown, not sampled on (section 5). |
 | Convert between `.hrcz` and `.theta` | `convert` (`theta convert`) |
 | Solve from a postflop decision of a saved hand | `subtree_from` (`theta subtree-from`) |
 | Hands filtered by EV edge, EV graph | `filter_by_edge`, `ev_graph` |
@@ -1795,7 +1841,7 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
 - WHY at each graded postflop decision but a fold (`why`, default true; after GTOpen 1.49.0): while the flop's solve
   is open, `postflop_why` splits what the hero's bet or raise gains over the check or call for his own combo (after
   a check or call: the bet or raise the solve makes most there, so you see what you passed up) into value, bluff,
-  equity denial, draw / block and the costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes
+  equity denial, called by better (`draw`) and the costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes
   from (`decisions[].why`: target, base, gain_bb, kind, bet, frequency, parts, who, notes). `why: false` skips it (one
   best-response walk per decision; seconds on a wide flop).
 - WHY against every other choice (`decisions[].whys`, with `why`; after GTOpen 1.52.0): at each graded postflop
@@ -2064,7 +2110,7 @@ on to see how the other player adapted.
 - **Grid view** switch above the actions: *Solved*, *Best response* (`B`: each hand's best reply to the other
   player as he plays now, locks included, without a re-solve; the panel gives the solved EV, the best-response EV and
   the gain a hand) and *Why* (`W`: how often each hand bets, coloured by what the bet gains over the check: value,
-  bluff, equity denial, draw / block; hover a hand for its parts and the kind of bet). The WHY lines under the grid,
+  bluff, equity denial, called by better, split; hover a hand for its parts and the kind of bet). The WHY lines under the grid,
   one per kind of hand, show the gains (right) and costs (left) per betting combo; hover a line to see only those
   hands, click to keep them; with several sizes, pick the size to explain.
 - **Nodelock panel** (`N` or *Nodelock…* at a decision; `app/js/nodelock.js`): Set by *Whole range* (a slider per
@@ -2124,12 +2170,13 @@ on to see how the other player adapted.
   it most) with Δ points, EV Δ, value and bluffs removed. Tests: `crates/theta-server/tests/study_views_model.mjs`.
 - **Fold** view (Sims, Insights panel: segments Bets and Fold, shown where the player faces a bet; `web/app/js/foldmodel.js`):
   `postflop_why` with the fold as `base` and the call as `target` (default `aside`, flagged when the call is under 5 % of
-  the time), shown as what the call gains over the fold: **Ahead** (`value`), **Catches up** (`draw`), **Chops**
-  (`split`, shown only when nonzero somewhere), **Loses** (`pays`) and **Loses later** (`bloat`), which add to
+  the time), shown as what the call gains over the fold: **Favourite** (`value`), **Underdog, gains** (`draw`),
+  **Chops** (`split`, shown only when nonzero somewhere), **Underdog, loses** (`pays`) and **Favourite, loses** (`bloat`): the
+  words of My Hands (`whymodel.js`), favourite = more than half the all-in equity. They add to
   Call − Fold = EV(call) − EV(fold) (the Parts check tile is the largest gap). Tiles: Call − Fold, pot odds, EQR needed
   (pot odds over EQ), best action, parts check. EQR (call) is the call's own EQR, what it brings back over EQ times the pot
   with the call in it, so it compares with EQR needed; under ICM both and the pot odds are left blank. Below: the selected class's parts with bars, the table by hand class
-  (its combos in small type, how often it calls, the five parts, Call − Fold, to one decimal; two and the fold share in the tooltips) and the 13 x 13 grid coloured by Call − Fold
+  (each class with its combos over a line of numbers: how often it calls, the five parts, Call − Fold, to one decimal; two, the full words and the fold share in the tooltips) and the 13 x 13 grid coloured by Call − Fold
   (green: the call gains); click a cell to select the class. Chops needed no engine change: `postflop_why` already
   splits the same-hand ties out as the `split` part (GTOpen 1.56.1's idea).
 - **Cell height** (`H`, toolbar): Weight (the hand's weight), Normalized (relative to the heaviest hand, for thin
@@ -2308,7 +2355,7 @@ file, accessor), `crates/theta-api/src/tune.rs` (calibration).
 | `deicm.lanes` | `THETA_DEICM_LANES` | 4 | DE-ICM tables and field nodes side by side (2, 4, 8) |
 | `postflop.split` | `THETA_POSTFLOP_SPLIT` | 5 | the kernel splits action nodes across threads while the board has fewer cards (4 flop only, 5 flop+turn, 6 all) |
 | `batch.device` | `THETA_BATCH_DEVICE` (`cpu`/`both`) | CPU workers only | `postflop_report` `device: auto`: `{"flop": "both"}` runs a GPU worker beside the CPU worker (measured on a 4-flop report, `theta tune` and `--thorough`; not by `--quick`) |
-| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.nash` (the enumerated engine's three-way updates, §5 "On the GPU"; measured by `theta tune`, the CPU kept: the GPU is opt-in), `preflop.mc` / `preflop.fgs` (the CPU, `preflop.mc/*`, until they have a GPU kernel); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` (also `marginal`) or `exact`; storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
+| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.nash` (the enumerated engine's three-way updates, §5 "On the GPU"; extras `+alg=fp|cfrplus+tree=pushfold|raise`; `theta tune` measures the exact classes and writes the faster device; the CPU without a measurement, for a class the kernel refuses and always for fictitious play on raise trees), `preflop.mc` (the Monte Carlo engine's deals, §5 "On the GPU"; extra `+tree=pushfold|raise`; measured by `theta tune`, the CPU kept without a measurement) / `preflop.fgs` (the CPU, `preflop.fgs/*`, until it has a GPU kernel); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` (also `marginal`) or `exact` (`preflop.nash`: `none` or `folded`); storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
 
 Why each is answer-neutral: thread counts, chunks and splits only change who computes which independent piece (each
 written to its own slot, combined in a fixed order: the same bits; multi-thread Monte Carlo was never repeatable,
@@ -2537,7 +2584,10 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   left out = its default written out), `20` = `20.0`, spaces in ranges. Arguments that cannot change the result are
   not part of it: `threads`, `progress`, `memory_mb` / `memory_limit_mb`, `estimate_limit`, `refresh`, `handle`,
   the `save` path. theta's version, the program build (a rebuilt `theta` starts a fresh cache) and the compat mode
-  (`THETA_COMPAT`) are.
+  (`THETA_COMPAT`) are, and so is `THETA_DEVICE` where the answer depends on it: the call names no `device`, or it is a `nash` hand with
+  realization, whose flops follow the variable alone (`postflop_solve_multiway` reads only its argument). Until 2026-12-24
+  `THETA_DEVICE=gpu_only` could be answered by an earlier CPU solve; the files of the realization rounds are kept apart
+  for it too.
 - **Files named in the arguments** (`runout_bets: {"file"}`, `{"gtow": {"file"}}` ranges, `bunching`'s `from_gtow` and
   `from_preflop`, and a report's `spot` with any of these) count by what they hold: the file is read once, its content
   is part of the question, and that same read is what is solved and saved. So an edited file is a new question, and a
@@ -2785,7 +2835,19 @@ removes it.
     theta --json call postflop_play_as_model '{"handle": "pf1", "off": true}'
 
 **Reports against a player model** (`postflop_report` `villain_model`): every flop is solved with the model on one
-player, optionally with trust.
+player, optionally with trust. With `device` `both` the flops are shared between the CPU and the GPU like any report's
+(since 2026-12-24): both solves of a flop run on its worker's device, and the memory check counts the model's locks
+(`run_device.memory.model_locks_mb`); the CPU worker's flops stay on the CPU, also where auto would pick the GPU. Each row's `villain_model.solved_again` says where the answer to the model ran
+(`device`, `iterations`, `exploitability_pct`, `note`); where the model fixes every decision of its player
+(`exact_best_response: true`) that answer is one walk on the CPU, whichever device solved the flop. Not shared: `trust`
+below 1 (no GPU kernel runs a partly trusted read). `auto` never shares these reports: they are not measured.
+Where the flops do not fit the memory limit in f32, a report against a model is solved in `compact`, not 16-bit (which takes no
+nodelocks), with room counted for the model's locks. `"storage": "16bit"`, `trust` below 1 without f32, Pio's algorithms and an unknown
+`player` or `aggressor` are refused before anything is solved. The model is fitted to the solved strategy, and compact keeps the last one
+instead of the average: the model bets as often, but other hands and sizes, so EVs differ from the f32 report's: usually by up to about 5 % of
+the pot, once by 19.3 % (22 cases, 25 hands a player; on a flop where the player almost never bets at equilibrium, so the fit scales up what little is there), and by at most 1.7 % with a
+`bet_size_pct` in the model, which fixes the size, not the hands. `low_memory` keeps the last strategy too. Every report names its storage: each row's
+`storage` (`f32`, `16bit`, `compact`) and `flops_by_storage`; `storage_note`, and `villain_model.fitted_to` in the row, say when a model was fitted to the last strategy.
 
     theta --json call postflop_report '{"spot": {...}, "flops": "quick", "villain_model": {"model": "station", "player": "ip", "aggressor": "ip"}}'
 

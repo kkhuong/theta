@@ -236,8 +236,14 @@ fn check(name: &str, g: &mut Game, pays: Pays, unit: f64, sums_to: Option<f64>, 
     let ((mean, br), ev) = (g.exploitability_fast(), g.ev_fast());
     g.expand_isomorphic();
     let hand = [0, 1].map(|p| g.hand_evs_fast(p));
-    let mut j = Judge { g, deals: Deals::new(&folds, flop), pays, locked };
+    // A tournament's values count from losing the pot (chips from the stack behind): the weights differ from board to board,
+    // so the equity a player holds anyway must not be weighed (results/2way_bunching_baseline_2026-12-24).
+    let base = [0, 1].map(|p| if g.payoff.is_some() { pays(p, [0.0; 2], 0.0, false) } else { 0.0 });
+    let net = |p: usize, inv: [f64; 2], won: f64, fold: bool| pays(p, inv, won, fold) - base[p];
+    let mut j = Judge { g, deals: Deals::new(&folds, flop), pays: &net, locked };
     let (e, b, h) = j.answer();
+    let (e, b) = ([0, 1].map(|p| e[p] + base[p]), [0, 1].map(|p| b[p] + base[p]));
+    let h = [0, 1].map(|p| h[p].iter().map(|x| if *x == 0.0 { 0.0 } else { x + base[p] }).collect::<Vec<f64>>());
     eprintln!("{name}: EV {ev:?}, by hand {e:?}; best responses {br:?}, {b:?}; EV sum {:.5}", e[0] + e[1]);
     let tol = 2e-5 * unit;
     for p in 0..2 {

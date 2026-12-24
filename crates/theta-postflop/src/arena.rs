@@ -96,7 +96,23 @@ fn os_map(bytes: usize) -> *mut u8 {
     if p == libc::MAP_FAILED {
         std::ptr::null_mut()
     } else {
+        #[cfg(all(target_os = "linux", not(miri)))]
+        ask_huge_pages(p as *mut u8, bytes);
         p as *mut u8
+    }
+}
+
+/// Asks Linux to back a new mapping of [`os_map`] with 2 MiB pages (`madvise(MADV_HUGEPAGE)`): most distributions give
+/// them only to programs that ask. A tree's arena is written whole in the first iteration, so it takes the same
+/// memory either way, in 512 times fewer page faults: that iteration runs 1.4-6x faster, a whole flop solve 2-3 %
+/// (results/cpu_micro_2026-12-23). Only advice: a kernel without them (or set to `never`) says no and nothing changes.
+#[cfg(all(target_os = "linux", not(miri)))] // Miri has no `madvise`
+fn ask_huge_pages(p: *mut u8, bytes: usize) {
+    const HUGE: usize = 2 << 20;
+    if bytes >= HUGE {
+        // SAFETY: the caller's fresh mapping of exactly `bytes` bytes; the advice changes how the kernel backs it, not
+        // its contents or its protection.
+        unsafe { libc::madvise(p as *mut libc::c_void, bytes, libc::MADV_HUGEPAGE) };
     }
 }
 
@@ -1333,6 +1349,39 @@ mod tests {
             let checked = scenario!(crate::arena_checked, seed);
             assert_eq!(fast, checked, "seed {seed}");
         }
+    }
+
+    /// The kernel marks a big arena's mapping for huge pages (`hg` in its `VmFlags`), where it has them, and the arena is
+    /// zero and writable from end to end.
+    #[test]
+    #[cfg(target_os = "linux")]
+    #[cfg_attr(miri, ignore = "reads /proc/self/smaps; Miri has no madvise")]
+    #[cfg_attr(theta_asan, ignore = "under AddressSanitizer blocks come from the global allocator")]
+    #[cfg_attr(feature = "checked-kernels", ignore = "the checked arena's rows are heap blocks")]
+    fn a_big_arena_asks_for_huge_pages() {
+        let n = (8 << 20) / 4 + 5;
+        let mut row = Arena::<f32>::with_capacity(n).row(n);
+        assert!(row.iter().all(|&x| x == 0.0));
+        row.iter_mut().enumerate().for_each(|(i, x)| *x = i as f32);
+        assert!(row.iter().enumerate().all(|(i, &x)| x == i as f32));
+        if !std::path::Path::new("/sys/kernel/mm/transparent_hugepage/enabled").exists() {
+            return; // a kernel without them
+        }
+        let at = row.as_ptr() as usize;
+        let maps = std::fs::read_to_string("/proc/self/smaps").unwrap();
+        let mut ours = false;
+        for line in maps.lines() {
+            if let Some((a, b)) = line.split_whitespace().next().and_then(|r| r.split_once('-')) {
+                if let (Ok(a), Ok(b)) = (usize::from_str_radix(a, 16), usize::from_str_radix(b, 16)) {
+                    ours = (a..b).contains(&at);
+                }
+            }
+            if ours && line.starts_with("VmFlags:") {
+                assert!(line.split_whitespace().any(|f| f == "hg"), "{line}");
+                return;
+            }
+        }
+        panic!("the arena's mapping is not in /proc/self/smaps");
     }
 
     #[test]

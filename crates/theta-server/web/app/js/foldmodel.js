@@ -1,6 +1,6 @@
 // theta app: the Fold view's model (simspost.js Insights, third segment "Fold"), no DOM. From postflop_why with the call
 // as target and the fold as base (closes: true, hands: true) it gives what the call gains over the fold, split into
-//   Ahead (value), Catches up (draw), Chops (split), Loses (pays), Loses later (bloat),
+//   Favourite (value), Underdog, gains (draw), Chops (split), Underdog, loses (pays), Favourite, loses (bloat),
 // per combo, per hand class (the 169 grid) and per kind of hand (made hand, else best draw). The parts add to
 // Call - Fold = EV(call) - EV(fold) of the node's own action EVs; `gap` is the largest difference found.
 // Chops is the engine's `split` part (GTOpen 1.56.1's idea, already in postflop_why): no engine change was needed.
@@ -11,14 +11,12 @@
 //   eqrNeeded(odds, eq) -> the call's EQR where Call - Fold = 0
 //   eqrOfCall(gain, pot, toCall, eq) -> the call's EQR on that same pot (the node's EQR leaves the bet out of its pot)
 
-/** The five parts in the order shown, with the postflop_why part each reads. */
-export const FOLD_PARTS = [
-  { key: 'value', label: 'Ahead', tip: 'The opponent piece is behind now and the call gains' },
-  { key: 'draw', label: 'Catches up', tip: 'The piece is ahead now and the call still gains: the hand\'s outs' },
-  { key: 'split', label: 'Chops', tip: 'The opponent holds the same hand and ties split the pot' },
-  { key: 'pays', label: 'Loses', tip: 'The piece is ahead now and at the river: the call pays it' },
-  { key: 'bloat', label: 'Loses later', tip: 'The piece is behind now and outdraws the hand by the river' },
-];
+import { partWords } from './whymodel.js';
+
+/** The five parts in the order shown, with the postflop_why part each reads and the call's words for it (whymodel.js); `head`: the same
+ *  in a narrow column. */
+const HEADS = { value: 'Fav. gains', draw: 'Dog gains', split: 'Chops', pays: 'Dog loses', bloat: 'Fav. loses' };
+export const FOLD_PARTS = Object.keys(HEADS).map((key) => ({ key, head: HEADS[key], ...partWords(key, { closes: true }) }));
 
 const EPS = 0.005;
 

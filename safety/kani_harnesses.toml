@@ -36,6 +36,7 @@ arena_common = [
   "crates/theta-postflop/src/arena.rs::zeroable",
   "crates/theta-postflop/src/arena.rs::mapped_from_os",
   "crates/theta-postflop/src/arena.rs::os_map",
+  "crates/theta-postflop/src/arena.rs::ask_huge_pages",
   "crates/theta-postflop/src/arena.rs::os_unmap",
 ]
 row_arena = [

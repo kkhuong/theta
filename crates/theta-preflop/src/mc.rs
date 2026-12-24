@@ -34,6 +34,8 @@ use crate::tree::{CheckRules, PostflopRules, TreeRules};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod boardlock;
+mod gpu;
+pub use gpu::{GpuPath, GpuRun};
 mod branch;
 /// The "Bunching" tab of HRC's node dialog: theta-cards' panel over this engine's actions and generator.
 pub mod bunching {
@@ -179,6 +181,18 @@ impl Buckets for ClassBuckets {
     }
 }
 
+/// What a count mixed into a seed counts ([`McSolver::run_seed`], [`McSolver::branch_seed`]): equal counts of two kinds give two seeds.
+#[derive(Clone, Copy)]
+#[repr(u64)]
+enum SeedOf {
+    /// The updates of all decisions.
+    Run = u64::MAX,
+    /// The deals before a reset.
+    Reset = u64::MAX - 1,
+    /// The updates of the decision a branch solve starts at.
+    Branch = u64::MAX - 2,
+}
+
 /// xoshiro256**, with the derived methods of Commons RNG 1.6 (`XoShiRo256StarStar`, `LongProvider`).
 #[derive(Debug, Clone)]
 pub struct Rng {
@@ -205,7 +219,7 @@ impl Rng {
         Rng::new([next(), next(), next(), next()])
     }
 
-    fn next_long(&mut self) -> u64 {
+    pub(crate) fn next_long(&mut self) -> u64 {
         let [s0, s1, s2, s3] = &mut self.state;
         let result = s1.wrapping_mul(5).rotate_left(7).wrapping_mul(9);
         let t = *s1 << 17;
@@ -1420,6 +1434,10 @@ pub struct McSolver {
     runouts: u32,
     /// Street of the last decision before each end, while more than one runout is played.
     end_street: Vec<u8>,
+    /// The deals on the GPU ([`McSolver::use_gpu`]; `None`: the CPU).
+    gpu: Option<Box<gpu::GpuPath>>,
+    /// What the device decision was, for the answer's `run` block (set by the caller that decided).
+    pub run_device: Option<theta_runtime::device::RunDevice>,
 }
 
 /// The stores of a whole hand: [`StoreKind::BucketSums`] preflop,
@@ -1480,7 +1498,7 @@ impl McSolver {
             return Err("nobody has a decision in this hand".into());
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() };
+            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None };
         Ok((solver, map))
     }
 
@@ -1632,7 +1650,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err("nobody has a decision in this hand".into());
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() })
+        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, warm_up: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new(), gpu: None, run_device: None })
     }
 
     /// Runs `iterations` sampled deals on the calling thread. With the same
@@ -1666,18 +1684,32 @@ impl McSolver {
     /// its own generator (`Rng::for_worker(seed, t)`), so one thread deals
     /// exactly the sequence it dealt before the batches.
     /// The seed [`Self::run_parallel`] starts its threads' generators from: `seed` itself on a hand that has dealt nothing,
-    /// else `seed` mixed with the deals so far (those of this run, before a restart of the count, and those a hand read
-    /// from its file shows in its first decision's count), so a later run deals new hands. A test can check it directly:
+    /// else `seed` mixed with what the hand has learnt, so a later run deals new hands: the updates of all its decisions, which
+    /// its file has too, so a hand read back goes on as the one in memory. (Not the deals: a call on one thread, a branch
+    /// solve and a run on several threads must not reach one number at different times. Until 2026-12-24 it was the first
+    /// decision's count and the solver's own added up, the same deals twice.) After a reset the decisions count nothing while
+    /// the solver's own count stays: that one is mixed in apart from the updates, which start again. A test can check it directly:
     /// with several threads the hands a run deals depend on how the threads share the batches, so its sums are no
     /// test of the seed.
     pub fn run_seed(&self, seed: u64) -> u64 {
-        let first = self.nodes.iter().find_map(Node::decision).map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
-        let done = self.warm_up + self.iterations + first;
-        if done == 0 {
-            seed
-        } else {
-            seed ^ Rng::for_worker(done, u64::MAX).next_long()
+        let updates: u64 = self.nodes.iter().filter_map(Node::decision).map(|d| d.store.visits.load(Ordering::Relaxed)).sum();
+        match (updates, self.warm_up + self.iterations) {
+            (0, 0) => seed,
+            (0, deals) => Self::seed_after(seed, deals, SeedOf::Reset),
+            _ => Self::seed_after(seed, updates, SeedOf::Run),
         }
+    }
+
+    /// `seed` for sampling that comes after `count`: another one for every count and every kind of it.
+    fn seed_after(seed: u64, count: u64, of: SeedOf) -> u64 {
+        seed ^ Rng::for_worker(count, of as u64).next_long()
+    }
+
+    /// The generator of a call that samples this hand further on one thread ([`Self::run`], [`Self::run_branch`]) from
+    /// `seed`, for a hand that brings no generator of its own (read from its file, or a live session's between two runs):
+    /// `Rng::for_worker(seed, 0)` on a hand that has learnt nothing, else other hands than its earlier calls dealt.
+    pub fn call_rng(&self, seed: u64) -> Rng {
+        Rng::for_worker(self.run_seed(seed), 0)
     }
 
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
@@ -1686,7 +1718,6 @@ impl McSolver {
         // into the seed. Until 2026-12-22 every call started the threads' generators from the same seed again, so the
         // second phase dealt the first one's hands again (exactly so where the strategies were pure). A first run
         // keeps its seed.
-        // The deals of a hand read from a file show only in its nodes' counts: the first decision's is mixed in too.
         let seed = self.run_seed(seed);
         self.prepare_runouts();
         let batch = deal_batch();

@@ -403,7 +403,8 @@
             "iterations": 10,
             "seconds": "<masked>",
             "villain_model": null,
-            "device": "cpu"
+            "device": "cpu",
+            "storage": "f32"
           },
           {
             "flop": "As8s3d",
@@ -588,7 +589,8 @@
             "iterations": 10,
             "seconds": "<masked>",
             "villain_model": null,
-            "device": "cpu"
+            "device": "cpu",
+            "storage": "f32"
           }
         ],
         "spot": {
@@ -762,6 +764,9 @@
           "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         },
         "flops_asked": 2,
+        "flops_by_storage": {
+          "f32": 2
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",

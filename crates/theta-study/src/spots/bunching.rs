@@ -633,6 +633,7 @@ pub(super) fn narrow_of(v: &Value, board: &str, e: &mut super::Engine) -> Result
 /// Sets the weights of a resolved `bunching` in the engine; `estimate` (its cost) becomes the whole report on them.
 pub(super) fn set(v: &Value, board: &str, e: &mut super::Engine, estimate: &mut Value) -> Result<(), String> {
     let (tables, mut info) = build(v, board, false)?;
+    e.check_deals(Some(&tables))?;
     e.set_bunching(&tables)?;
     if let (Some(i), Some(m)) = (info.as_object_mut(), estimate.as_object()) {
         for (k, v) in m {

@@ -193,6 +193,9 @@ pub struct Estimate {
     /// equal to the full tree on a rainbow board or with asymmetric ranges): its tree counts,
     /// peak bytes and time per iteration.
     pub count_isomorphic: TreeCount,
+    /// `count_isomorphic` without the dead-card river merge (the compact storage's tree; the bound a later unmerge
+    /// (bunching, a river nodelock) grows back to).
+    pub count_isomorphic_unmerged: TreeCount,
     pub bytes_isomorphic: u64,
     pub bytes_isomorphic_compressed: u64,
     /// Peak bytes in the compact storage (`tree::build_compact`: 4 bytes per flop / turn entry, 1 per river entry, no
@@ -219,7 +222,25 @@ pub struct Estimate {
 
 /// Estimate a solve of `cfg` with `ranges` on `threads` threads (0 = all cores) down to
 /// `target_pct` exploitability (% of the pot).
+///
+/// The suit-isomorphic figures count the tree `Game::with_options` builds: with the dead-card rivers merged
+/// (`Builder::dead_rivers`, on unless `THETA_DEAD_RIVERS=0`: [`crate::dead_rivers::on_cpu`]), counted exactly
+/// as the build walks it (a test checks the count against the built tree). Compact figures stay on the unmerged
+/// tree (the compact storage does not merge). Never an underestimate of what a build holds; a feature that unmerges
+/// afterwards (the bunching effect, a nodelock on a river, a player model) grows the tree back: use
+/// [`estimate_with`] with `dead = false` for those.
 pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pct: f64) -> Result<Estimate, String> {
+    estimate_with(cfg, ranges, threads, target_pct, crate::dead_rivers::on_cpu())
+}
+
+/// [`estimate`] for an isomorphic build with the dead-card rivers merged (`dead`) or not.
+pub fn estimate_with(
+    cfg: &TreeConfig,
+    ranges: [&Range; 2],
+    threads: usize,
+    target_pct: f64,
+    dead: bool,
+) -> Result<Estimate, String> {
     if !(3..=5).contains(&cfg.board.len()) {
         return Err("board must have 3 to 5 cards".into());
     }
@@ -241,10 +262,27 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
     }
     let count = Builder::new(cfg, &hands).count();
     let sym = crate::solver::symmetric_pairs(&hands, &weights);
-    let count_isomorphic = if cfg.board.len() < 5 {
+    // The unmerged suit-isomorphic count: the compact storage's figures and the upper bound.
+    let count_isomorphic_unmerged = if cfg.board.len() < 5 {
         Builder::new(cfg, &hands).isomorphic(Some(sym)).count()
     } else {
         count
+    };
+    // The tree the isomorphic build holds: dead-card rivers merged (an isomorphic build merges even when no suit pair
+    // is symmetric, `Game::build`), when that is on and there is a river to deal.
+    let count_isomorphic = if dead && cfg.board.len() < 5 {
+        let merged = Builder::new(cfg, &hands)
+            .isomorphic(Some(sym))
+            .dead_rivers(true)
+            .count();
+        // Never above the unmerged tree (the merge only removes subtrees).
+        if merged.entries <= count_isomorphic_unmerged.entries {
+            merged
+        } else {
+            count_isomorphic_unmerged
+        }
+    } else {
+        count_isomorphic_unmerged
     };
     let n = [hands[0].len(), hands[1].len()];
     let threads = if threads == 0 { rayon::current_num_threads() } else { threads };
@@ -267,7 +305,7 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
     let bytes_isomorphic = bytes(&count_isomorphic, Storage::F32);
     let bytes_isomorphic_compressed = bytes(&count_isomorphic, Storage::Sixteen);
     let bytes_compact_levers = CompactLevers::ALL.map(|l| bytes(&count, Storage::Compact(l)));
-    let bytes_isomorphic_compact_levers = CompactLevers::ALL.map(|l| bytes(&count_isomorphic, Storage::Compact(l)));
+    let bytes_isomorphic_compact_levers = CompactLevers::ALL.map(|l| bytes(&count_isomorphic_unmerged, Storage::Compact(l)));
     let (bytes_compact, bytes_isomorphic_compact) = (bytes_compact_levers[0], bytes_isomorphic_compact_levers[0]);
     let bytes_low_memory = bytes(&count, Storage::F32NoSums);
     let bytes_isomorphic_low_memory = bytes(&count_isomorphic, Storage::F32NoSums);
@@ -279,6 +317,7 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         bytes_uncompressed,
         bytes_compressed,
         count_isomorphic,
+        count_isomorphic_unmerged,
         bytes_isomorphic,
         bytes_isomorphic_compressed,
         bytes_compact,
@@ -319,6 +358,26 @@ pub fn gpu_working_bytes(c: &TreeCount, hands: [usize; 2], board_cards: usize) -
     4 * c.entries + 4 * maxh * c.nodes() + 4 * (hands[0] + hands[1]) as u64 * rows + 64 * c.nodes() + layouts * (28 * (hands[0] + hands[1]) as u64 + 432 + 16)
 }
 
+/// Bytes a player model on every decision of `player` adds to the f32 tree `c` (`Game::lock_player_with`), an upper bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelLockBytes {
+    /// In the game: each locked decision's rows (4 per entry), its mask (1 per hand) and the allocations around them.
+    pub game: u64,
+    /// One copy of the GPU's lock list (`subtree_plan::lock_entry`: a flag per hand and the rows, 4 each).
+    pub gpu_list: u64,
+}
+
+/// [`ModelLockBytes`] of `player` (0 OOP, 1 IP). The river's decisions are counted for that player exactly
+/// (`TreeCount::river_acts`); before the river, where the count does not split the players, every decision is taken as
+/// his. A decision has two actions or more, so its hands are at most half its entries.
+pub fn model_lock_bytes(c: &TreeCount, hands: [usize; 2], player: usize) -> ModelLockBytes {
+    let entries = c.street_entries[0] + c.street_entries[1] + c.river_acts[player] * hands[player] as u64;
+    let decisions: u64 = c.action.iter().sum();
+    // The node's extra (`tree::NodeExtra`) and three heap blocks (it, the rows, the mask), 32 bytes of slack each.
+    let around = (std::mem::size_of::<crate::tree::NodeExtra>() + 3 * 32) as u64;
+    ModelLockBytes { game: 4 * entries + entries.div_ceil(2) + around * decisions, gpu_list: 4 * (entries + entries.div_ceil(2)) }
+}
+
 /// Physical memory in bytes, or `None` where the OS does not say: `theta_runtime::sysinfo::total_memory` (Linux
 /// `MemTotal` capped by the container's cgroup limit, macOS `hw.memsize`, FreeBSD `hw.physmem`, Windows
 /// `GlobalMemoryStatusEx`). Until 2026-12-18 this had its own copy: Linux without the cgroup limit, macOS through a
@@ -332,6 +391,47 @@ mod tests {
     use super::*;
     use crate::cards::parse_board;
     use crate::tree::{Node, StreetSizes};
+
+    /// `model_lock_bytes` bounds what a model on every decision of a player really holds, and by less than 1.5x on a
+    /// flop (its river decisions, nearly all of the tree, are counted exactly).
+    #[test]
+    fn model_lock_bytes_bound_the_locks() {
+        fn held(n: &Node, hands: [usize; 2]) -> (u64, u64) {
+            let add = |a: (u64, u64), b: (u64, u64)| (a.0 + b.0, a.1 + b.1);
+            match n {
+                Node::Action(a) => {
+                    let own = a.strategy_lock().map_or((0, 0), |l| {
+                        // `subtree_plan::lock_entry` (GPU builds only): a flag per hand, then the rows.
+                        let list = hands[a.player] + l.strategy.len();
+                        #[cfg(any(feature = "gpu", feature = "gpu-cubecl"))]
+                        assert_eq!(crate::subtree_plan::lock_entry(a, hands[a.player]).unwrap().len(), list);
+                        ((4 * l.strategy.len() + l.mask.len() + std::mem::size_of::<crate::tree::NodeExtra>()) as u64, 4 * list as u64)
+                    });
+                    a.children.iter().fold(own, |s, c| add(s, held(c, hands)))
+                }
+                Node::Chance(c) => c.children().iter().fold((0, 0), |s, c| add(s, held(c, hands))),
+                _ => (0, 0),
+            }
+        }
+        for board in ["Kh7d2c", "Kh7d2c5s"] {
+            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
+            cfg.sizes.iter_mut().flatten().for_each(|s| *s = StreetSizes { bet: vec![75.0], raise: vec![100.0], ..Default::default() });
+            // Uneven ranges: each player's own hands count.
+            let (o, i) = (Range::parse("AA,KK,AK,QJs").unwrap(), Range::parse("TT+,AQ+,KQ,JTs,T9s").unwrap());
+            let est = estimate(&cfg, [&o, &i], 1, 1.0).unwrap();
+            for player in 0..2 {
+                let mut g = crate::Game::new(cfg.clone(), [&o, &i]).unwrap();
+                let locks = g.lock_player_with(player, &|_| false, &|_, avg, _| (Some(avg.to_vec()), ())).unwrap();
+                assert!(!locks.locked.is_empty());
+                let (game, list) = held(&g.root, est.hands);
+                let b = model_lock_bytes(&est.count, est.hands, player);
+                assert!(b.game >= game && b.gpu_list >= list, "{board} {player}: {b:?} for {game} and {list}");
+                if board.len() == 6 {
+                    assert!(2 * b.gpu_list <= 3 * list, "{board} {player}: {b:?} for {list}");
+                }
+            }
+        }
+    }
 
     /// The built tree's counts, its node metadata as laid out in the node arena (so the count's
     /// `meta_bytes`, which sizes the arena, is checked exact too; the shared action lists are outside it).
@@ -581,6 +681,92 @@ mod tests {
             assert_eq!(e.count_isomorphic, c, "{board}");
             println!("{board}: {} of {} entries", c.entries, e.count.entries);
             assert!(c.entries <= e.count.entries);
+        }
+    }
+
+    /// The estimate counts the tree the default build holds, dead-card rivers merged, and never less than it: exact
+    /// against the built tree (nodes, entries, metadata), every storage's bytes at least the built tree's, a narrow
+    /// 4-bet pot (merges a lot) and a wide single-raised pot (merges nothing); off, the unmerged tree.
+    #[test]
+    fn estimate_counts_the_merged_rivers_and_never_underestimates() {
+        let wide = "22+,A2s+,K9s+,QTs+,J9s+,T9s,98s,87s,A5o+,KTo+,QJo";
+        for (name, range, board) in [
+            ("narrow 4-bet pot", "QQ+,AK", "Ks 7d 2c 4h"),
+            ("wide SRP", wide, "Ks 7d 2c 4h"),
+        ] {
+            let mut cfg = TreeConfig {
+                board: parse_board(board).unwrap(),
+                pot: 100.0,
+                eff_stack: 300.0,
+                cap: 2,
+                ..Default::default()
+            };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st] = StreetSizes {
+                        bet: vec![75.0],
+                        raise: vec![],
+                        reraise: vec![],
+                        donk: None,
+                        allin: true,
+                    };
+                }
+            }
+            let r = Range::parse(range).unwrap();
+            let opts = crate::solver::BuildOptions {
+                compressed: false,
+                isomorphic: true,
+            };
+            let off = estimate_with(&cfg, [&r, &r], 4, 0.3, false).unwrap();
+            for dead in [false, true] {
+                let e = estimate_with(&cfg, [&r, &r], 4, 0.3, dead).unwrap();
+                let g = crate::Game::with_dead_rivers(cfg.clone(), [&r, &r], opts, dead).unwrap();
+                let mut c = TreeCount::default();
+                walk(&g.root, &mut c);
+                (c.river_kept, c.river_words) = (
+                    e.count_isomorphic.river_kept,
+                    e.count_isomorphic.river_words,
+                );
+                c.meta_compact = e.count_isomorphic.meta_compact;
+                assert_eq!(
+                    e.count_isomorphic, c,
+                    "{name} dead {dead}: the count is the built tree's"
+                );
+                let n = [g.t.hands[0].len(), g.t.hands[1].len()];
+                for storage in [Storage::F32, Storage::F32NoSums, Storage::Sixteen] {
+                    let actual = memory(&c, n, 4, 4, storage).total();
+                    let built = match storage {
+                        Storage::Sixteen => e.bytes_isomorphic_compressed,
+                        Storage::F32NoSums => e.bytes_isomorphic_low_memory,
+                        _ => e.bytes_isomorphic,
+                    };
+                    assert!(
+                        built >= actual,
+                        "{name} dead {dead} {storage:?}: estimate {built} < actual {actual}"
+                    );
+                }
+                if dead {
+                    assert!(e.bytes_isomorphic <= off.bytes_isomorphic);
+                    println!(
+                        "{name}: entries {} merged vs {} unmerged, bytes {} vs {}",
+                        e.count_isomorphic.entries,
+                        off.count_isomorphic.entries,
+                        e.bytes_isomorphic,
+                        off.bytes_isomorphic
+                    );
+                    if name.starts_with("narrow") {
+                        assert!(
+                            e.count_isomorphic.entries < off.count_isomorphic.entries,
+                            "a narrow 4-bet pot merges"
+                        );
+                    } else {
+                        assert_eq!(
+                            e.count_isomorphic, off.count_isomorphic,
+                            "a wide pot merges nothing"
+                        );
+                    }
+                }
+            }
         }
     }
 }

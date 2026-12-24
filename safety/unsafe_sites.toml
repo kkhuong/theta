@@ -138,14 +138,28 @@ validation = "mapped::check before any value is read: file size and mapping leng
 
 [[site]]
 file = "crates/theta-postflop/src/arena.rs"
-item = ["os_map", "os_unmap", "Block::zeroed", "Block::from_slice", "<Block as Drop>::drop", "<Block as Send>", "<Block as Sync>", "Chunk::new", "<Chunk as Drop>::drop", "<Chunk as Send>", "<Chunk as Sync>"]
-sites = 17
-safety = "A block / chunk is one allocation (an anonymous private mapping from 1 MiB, the global allocator below, and always the allocator under ASan and Kani) with a non-zero size, owned by an Arc that every row or handle into it holds; it is freed once, where it came from, when the last handle drops. Blocks hold `Zeroable` numbers (sealed: f32, f64, the integers), whose all-zero bit pattern is a valid value; chunks hold bytes only (each value is owned and dropped by its handle). Send / Sync as for Box<[T]>."
+item = ["os_map", "ask_huge_pages", "os_unmap", "Block::zeroed", "Block::from_slice", "<Block as Drop>::drop", "<Block as Send>", "<Block as Sync>", "Chunk::new", "<Chunk as Drop>::drop", "<Chunk as Send>", "<Chunk as Sync>"]
+sites = 18
+safety = "A block / chunk is one allocation (an anonymous private mapping from 1 MiB, the global allocator below, and always the allocator under ASan and Kani) with a non-zero size, owned by an Arc that every row or handle into it holds; it is freed once, where it came from, when the last handle drops. Blocks hold `Zeroable` numbers (sealed: f32, f64, the integers), whose all-zero bit pattern is a valid value; chunks hold bytes only (each value is owned and dropped by its handle). Send / Sync as for Box<[T]>. On Linux a new mapping of 2 MiB or more is advised to use huge pages (`madvise(MADV_HUGEPAGE)` over exactly that mapping: advice, no change of contents or protection; compiled out under Miri, which has no madvise)."
 safe_variant = "crate::arena_checked (feature checked-kernels makes it crate::arena): every row, body and list in a Vec / Box of its own, the same API and accounting, no unsafe"
-diff_test = ["arenas_match_on_random_operations", "checked_handles_have_the_arena_sizes", "rows_are_disjoint_contiguous_and_outlive_the_arena", "node_lists_and_boxes_own_their_values"]
+diff_test = ["a_big_arena_asks_for_huge_pages", "arenas_match_on_random_operations", "checked_handles_have_the_arena_sizes", "rows_are_disjoint_contiguous_and_outlive_the_arena", "node_lists_and_boxes_own_their_values"]
 miri = ["arenas_match_on_random_operations", "rows_are_disjoint_contiguous_and_outlive_the_arena", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena"]
 kani = ["arena_row_stays_in_its_block", "arena_rows_do_not_overlap", "arena_spill_block_holds_its_row", "node_boxes_are_aligned_and_in_their_chunk", "node_seq_is_aligned_and_in_its_chunk_0", "node_seq_is_aligned_and_in_its_chunk_1", "node_seq_is_aligned_and_in_its_chunk_2", "node_seq_is_aligned_and_in_its_chunk_3"]
 asan = ["arenas_match_on_random_operations", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits", "a_small_river_tree_is_one_arena"]
+
+# ------------------------------------------------------------------------------------------------------------------
+# theta-postflop: the lane kernels' four f64 in one AVX register (2026-12-24, results/cpu_micro_2026-12-23: ICM 5-12 %).
+
+[[site]]
+file = "crates/theta-postflop/src/simd.rs"
+item = ["avx::reg", "avx::arr", "avx::add", "avx::sub", "avx::mul", "avx::wide"]
+sites = 7
+safety = "The module exists only in builds whose target has AVX for the whole program (`cfg(target_feature = \"avx\")`: x86-64-v3, native), so its instructions are always available. The conversions copy between types of the same size whose every bit pattern is a value ([f64; 4] and __m256d, [f32; 4] and __m128), after asserting K == 4; no pointers, no memory reads beyond the argument."
+safe_variant = "simd::v::arrays (feature checked-kernels selects it, and every target without AVX runs it): the same IEEE operation per lane on plain arrays"
+diff_test = ["vector_lanes_match_the_arrays", "lanes_give_the_single_bits", "river_phases_give_the_recursive_bits"]
+miri = ["vector_lanes_match_the_arrays"] # built with `-C target-feature=+avx` (scripts/unsafe-checks.sh does): the module is compiled out otherwise
+kani = "none: nothing to bound (no index, no pointer); the size of each conversion is asserted"
+asan = ["vector_lanes_match_the_arrays", "lanes_give_the_single_bits"]
 
 [[site]]
 file = "crates/theta-postflop/src/arena.rs"
@@ -171,6 +185,20 @@ diff_test = ["metal_matches_the_twin_bit_for_bit", "the_twin_matches_the_engine_
 miri = "none: Metal (objc2 calls into the GPU driver) cannot run under Miri; the twin and the host checks it relies on are safe Rust"
 kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared buffer"
 asan = ["metal_matches_the_twin_bit_for_bit", "whole_solves_match_the_cpu"]
+
+# ------------------------------------------------------------------------------------------------------------------
+# theta-preflop: the Monte Carlo engine's deals on Metal (`mc_gpu::metal`, feature `gpu`, macOS; 2026-12-23).
+
+[[site]]
+file = "crates/theta-preflop/src/mc_gpu/metal.rs"
+item = ["view", "upload", "as_bytes", "<MetalBackend as Backend>::run"]
+sites = 11
+safety = "Every buffer is this module's own StorageModeShared buffer (CPU-visible, page-aligned), never wrapped over other memory and never handed out. `view` asserts the length against the buffer and takes `&mut Buffer`; it is called only while no command buffer runs: the table and snapshot buffers right after they are made (before any command), the counter and the EVs (filled with the unwritten mark) before the command is encoded, and the results after `metal_submit` waited for the command and checked its status (the one place that waits). `as_bytes` views slices of `u32`, `f32` and the nine-word `Params` only (no padding: asserted at compile time). The encoder binds live buffers of ours at offset 0 and copies the 36 bytes of `Params` by setBytes. The kernel's own reads: `Plan::check` proves on the host, before anything is copied, that every child, offset, end table, order list and combo lies inside its array and that the tree is acyclic and within the stack; `Snapshot::check` that the snapshot has the plan's lengths, no NaN and probabilities in [0, 1]; the kernel's writes stay inside the EV buffer (deals * seats words), the log (entries below `capacity`, a larger count is a reported fault) and the counter (two words). A launch that did not run leaves the counter at 0 and the EVs unwritten: `mc_gpu::check_out` makes that, and every entry outside the tables, an error before anything is applied, as the run's fault bits are."
+safe_variant = "none: a GPU buffer's contents have no safe view; `mc_gpu::reference` (the kernel written again in safe Rust, operation for operation: the checked twin) is what the Metal log must equal bit for bit, `mc.metal` compiled as C++ is held to the same twin on any machine, and the CPU engine's own `Store::update` applies every log"
+diff_test = ["metal_log_is_the_twins", "metal_every_sampling_mode_matches_the_twin", "metal_a_full_log_is_a_fault", "metal_a_dropped_launch_is_no_result", "metal_runs_are_the_twins_and_the_cpus_spread", "the_metal_source_run_as_cpp_is_the_twin", "the_plan_of_every_spot_checks_and_a_damaged_one_does_not"]
+miri = "none: Metal (objc2 calls into the GPU driver) cannot run under Miri; the twin and the host checks it relies on are safe Rust"
+kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared buffer"
+asan = ["metal_log_is_the_twins", "metal_runs_are_the_twins_and_the_cpus_spread"]
 
 # ------------------------------------------------------------------------------------------------------------------
 # theta-postflop: Metal (feature `gpu`, macOS) and CubeCL (feature `gpu-cubecl`; the CUDA / HIP layer `gpu_rt` was removed
@@ -221,12 +249,12 @@ kani = "none: Kani cannot model the Metal driver or the GPU's side of a shared b
 asan = ["gpu3_terminals_match_the_cpu_river", "gpu3_matches_the_cpu_turn", "gpu3_profile_gives_the_same_bits", "pass_guards"]
 
 [[site]]
-file = "crates/theta-postflop/src/gpu_cubecl.rs"
+file = "crates/theta-runtime/src/cubecl_device.rs"
 item = "CubeBuf::arg"
 sites = 1
-safety = "`BufferArg::from_raw_parts` states the handle's element count. `CubeBuf::from_words`, the only constructor, uploads exactly `len` four-byte words; the fields are private to the module and nothing resizes the buffer. The launches that take it are CubeCL's checked ones."
+safety = "`BufferArg::from_raw_parts` states the handle's element count. `CubeBuf::from_words` and `CubeBuf::empty`, the only constructors, make a handle of exactly `len` four-byte words (`from_words` uploads them); the fields are private to the module and nothing resizes the buffer. The launches that take it are CubeCL's checked ones."
 safe_variant = "none: a GPU buffer's contents have no safe view; the results are compared with the CPU's in the differential tests"
-diff_test = ["gpu3_cubecl_terminals_match_the_cpu_river", "gpu3_cubecl_matches_the_cpu_turn", "gpu_df_cubecl_canary"]
+diff_test = ["cubebuf_holds_what_was_uploaded"]
 miri = "none: CubeCL calls into the GPU driver, which Miri cannot run"
 kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
 asan = "none: the site only states a length to CubeCL; the device memory it describes is outside the sanitizer"

@@ -97,7 +97,7 @@ impl Game {
         }
         // Weights in the path's frame: bunching weights are suit-symmetric.
         let m = self.match_weights(player, opp, &v.board);
-        let ev = out.iter().zip(&m).map(|(&x, &d)| x as f64 / d).collect();
+        let ev = out.iter().zip(&m).map(|(&x, &d)| x as f64 / d).map(|v| if chips { v } else { self.in_payoff_units(player, v) }).collect();
         let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
         Ok((ev, w))
     }

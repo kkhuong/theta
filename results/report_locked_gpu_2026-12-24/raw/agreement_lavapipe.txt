@@ -1,0 +1,16 @@
+cpu / gpu "Kh7d2c" oop: 51.16397457338758 "cpu" / 51.23215487453718 "gpu", bound 1.195
+cpu / gpu "Kh7d2c" ip: 48.83602614696932 "cpu" / 48.76784582393266 "gpu", bound 1.195
+cpu / gpu "9s8s4d" oop: 50.51033917128123 "cpu" / 50.511599847094956 "gpu", bound 1.010
+cpu / gpu "9s8s4d" ip: 49.489661182576334 "cpu" / 49.48840188231122 "gpu", bound 1.010
+cpu / gpu "AhJc5d" oop: 48.99873723366137 "cpu" / 48.87330753435042 "gpu", bound 1.179
+cpu / gpu "AhJc5d" ip: 51.001263328199784 "cpu" / 51.12669340721396 "gpu", bound 1.179
+cpu / gpu "QsQd6h" oop: 81.86142654340694 "cpu" / 81.86419410743875 "gpu", bound 1.030
+cpu / gpu "QsQd6h" ip: 18.13857520597544 "cpu" / 18.135807612384408 "gpu", bound 1.030
+cpu / shared "Kh7d2c" oop: 51.16397457338758 "cpu" / 51.16397457338758 "cpu", bound 1.242
+cpu / shared "Kh7d2c" ip: 48.83602614696932 "cpu" / 48.83602614696932 "cpu", bound 1.242
+cpu / shared "9s8s4d" oop: 50.51033917128123 "cpu" / 50.51033917128123 "cpu", bound 1.009
+cpu / shared "9s8s4d" ip: 49.489661182576334 "cpu" / 49.489661182576334 "cpu", bound 1.009
+cpu / shared "AhJc5d" oop: 48.99873723366137 "cpu" / 48.99873723366137 "cpu", bound 1.117
+cpu / shared "AhJc5d" ip: 51.001263328199784 "cpu" / 51.001263328199784 "cpu", bound 1.117
+cpu / shared "QsQd6h" oop: 81.86142654340694 "cpu" / 81.86419410743875 "gpu", bound 1.030
+cpu / shared "QsQd6h" ip: 18.13857520597544 "cpu" / 18.135807612384408 "gpu", bound 1.030

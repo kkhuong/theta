@@ -18,6 +18,8 @@
 
 pub mod cache;
 pub mod compat;
+#[cfg(feature = "cubecl")]
+pub mod cubecl_device;
 pub mod control;
 /// A failed GPU step never passes for one that ran: proof-of-work marks and injected failures (every GPU kernel;
 /// moved from theta-postflop on 2026-12-22, shared with theta-preflop).

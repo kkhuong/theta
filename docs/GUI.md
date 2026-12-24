@@ -242,7 +242,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   card's first decision on the turn; colour by either player's EV or the first player's bets; a click shows the card,
   Go to the turn / river opens it; Full report: the Turn cards dialog), Equity (both players' equity curves from
   postflop_study, hover shows both hands at that percentile; EV, EQ, EQR, combos and the pot), Hand and Insights
-  (postflop_why for the class against the check or call, or the fold: value, bluff, denial, draw, costs and the gain
+  (postflop_why for the class against the check or call, or the fold: value, bluff, denial, called by better, split, costs and the gain
   of each bet or raise, `*` where the action is taken under 5 % and the split is rough). The current card's Lock and
   the setup's full browser (locks, best response, quiz, exports) are one click away; Change goes to the setup, whose
   "Sims screen" button comes back; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work on the Sims
@@ -438,7 +438,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Exploit tools** (2026-12-14 night, `app/js/exploit.js`; ideas from GTOpen's Browse, reimplemented): a *Grid view*
   switch above the actions (Solved / Best response / Insights: tabs inside the panel, no new page). Best response draws each
   hand's best reply (pure per combo) with the action colours; Insights draws how often a hand bets with four reason colours
-  (value teal `#2f8f83`, bluff `#c0703f`, denial `#7b68b5`, draw / block `#c9a33a`, costs in the text-3 grey; a view of
+  (value teal `#2f8f83`, bluff `#c0703f`, denial `#7b68b5`, called by better (on the river Block) `#c9a33a`, costs in the text-3 grey; a view of
   its own with its own legend, never mixed with the action scale) and lists one line per kind of hand: gains to the
   right of a zero line, costs to the left, hover to preview the hands on the grid, click to keep them. The locks bar
   under the line: one chip per lock (who, where, mix; click to go, × to remove), Undo / Redo, and an amber "older
@@ -502,9 +502,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   line at the number it is read against (equity and the call's share against the pot odds, the solve's continue share
   against MDF, the solve's folds against what a bluff needs), and the sum in the hand's own amounts; definitions in the
   rows' tooltips (formulas: docs/reference/my_hands_odds.md). Why (`decisions[].whys`, after GTOpen 1.52): your action
-  against every other choice the solve has there, folds included; where yours is not the solve's best, the best
-  comes first with a Best tag; each block "louder over quieter: ±bb", yours marked, the kind of bet or call, then the
-  parts (a call against the fold: Ahead, Catches up, Loses, Loses later). A result without `whys` shows the older
+  against every other choice the solve has there, folds included; where yours is not the solve's best, the block
+  against the best comes first, with a Best tag at that action; each block "louder over quieter: ±bb", yours marked, the kind of bet or call, then the
+  parts (a call against the fold: Favourite; Underdog, gains; Chops; Underdog, loses; Favourite, loses). A result without `whys` shows the older
   Insights block (`decisions[].why`: the bet against the check). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
   set whose tree fits in 70 % of the free memory, `treeMemory` of postflop.js). After GTOpen 1.46-1.49
   (results/gtopen3_2026-12-17).

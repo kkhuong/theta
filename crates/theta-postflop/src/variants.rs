@@ -75,6 +75,7 @@ impl Game {
             }
         }
         kernel.aux = aux;
+        self.tie_suit_twins();
     }
 }
 

@@ -180,6 +180,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/turncards.js", "text/javascript; charset=utf-8"),
     asset!("app/js/ui.js", "text/javascript; charset=utf-8"),
     asset!("app/js/update.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/whymodel.js", "text/javascript; charset=utf-8"),
 ];
 
 /// How a server is started.

@@ -331,12 +331,19 @@ pub fn orbit_table(game: &Game, maxh: usize) -> Vec<u32> {
     orb
 }
 
-/// Each player's hand permutation per suit pair, `maxh` entries each (`Plan::perm`).
+/// Rows per player in [`hand_perms`]: one per suit pair (`tree::SUIT_PAIRS`), then the identity
+/// (`tree::IDENTITY_PAIR`, a dead-card river's mirror: the same hands, no suit swapped). The kernels' stride
+/// (`gpu_subtree.rs`'s and `gpu.rs`'s shaders, `gpu_cubecl.rs`'s walk) and `bounds::mirrors` use it.
+pub const PERM_ROWS: usize = crate::tree::IDENTITY_PAIR as usize + 1;
+
+/// Each player's hand permutation per mirror pair (`PERM_ROWS` rows: the six suit swaps, then the identity), `maxh`
+/// entries each (`Plan::perm[(q * PERM_ROWS + pair) * maxh + h]`). A swap the range is not symmetric under gets the
+/// identity too (no mirror uses it).
 pub fn hand_perms(game: &Game, maxh: usize) -> Vec<u32> {
-    let mut perm = vec![0u32; 2 * 6 * maxh];
+    let mut perm = vec![0u32; 2 * PERM_ROWS * maxh];
     for q in 0..2 {
-        for pair in 0..6 {
-            let row = &mut perm[(q * 6 + pair) * maxh..(q * 6 + pair + 1) * maxh];
+        for pair in 0..PERM_ROWS {
+            let row = &mut perm[(q * PERM_ROWS + pair) * maxh..(q * PERM_ROWS + pair + 1) * maxh];
             match game.t.suit_perm[q].get(pair).and_then(|x| x.as_ref()) {
                 Some(pm) => row[..pm.len()].copy_from_slice(pm),
                 None => row.iter_mut().enumerate().for_each(|(h, x)| *x = h as u32),
@@ -604,7 +611,7 @@ pub struct PlanOptions {
 #[derive(Clone, Debug)]
 pub struct Plan {
     /// A reduced tree's left-out cards (see the chance node's `lc`) and each player's hand permutation per suit pair
-    /// (`perm[(q * 6 + pair) * maxh + h]`, the identity where a range is not symmetric).
+    /// (`perm[(q * PERM_ROWS + pair) * maxh + h]`, [`hand_perms`]: row 6 the identity of a dead-card river).
     pub mir: Vec<u32>,
     pub perm: Vec<u32>,
     /// A reduced tree's orbit representatives (`orbit_table`; empty for a full tree), read where a decision's `lc`
@@ -896,11 +903,9 @@ impl Plan {
                     g.aux = (ch.weight as f32).to_bits();
                     // A reduced tree's left-out cards (`ChanceNode::mirrors`): `lc`'s low 24 bits (a chance node has
                     // no sweep layout) are 1 + the start of its list in `mir`: the count, then per card its
-                    // representative's child index | suit pair << 8 | card << 16.
+                    // representative's child index | suit pair << 8 | card << 16 (pair `IDENTITY_PAIR`: a dead-card
+                    // river, the representative's row as it is).
                     if !ch.mirrors.is_empty() {
-                        if ch.mirrors.iter().any(|m| m.pair == crate::tree::IDENTITY_PAIR) {
-                            return Err("the GPU does not solve a tree with dead-card rivers (THETA_DEAD_RIVERS)".into());
-                        }
                         if mir.len() + 1 >= 1 << 24 {
                             return Err("too many left-out cards for the subtree kernel".into());
                         }
