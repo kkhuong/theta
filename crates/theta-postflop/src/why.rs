@@ -52,8 +52,8 @@
 //! against the fold, a raise against the call, a big bet against a small one. A call ends the
 //! betting, so the other player has no reply to it: it gets one stand-in reply that every hand of
 //! his takes, counted as a call (`WhySplit::closes`), and its gain falls in the four call parts:
-//! value (ahead now), draw (behind now, still gains: catches up), pays (behind, loses) and bloat
-//! (ahead now, loses: outdrawn later). A fold is always solved (nothing follows it).
+//! value (ahead: over half of the all-in equity), draw (behind, still gains), pays (behind, loses)
+//! and bloat (ahead, still loses). A fold is always solved (nothing follows it).
 
 use rayon::prelude::*;
 

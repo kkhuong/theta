@@ -24,16 +24,19 @@ pub fn kind_label(k: usize) -> &'static str {
     }
 }
 
-/// The name of a kind of bet.
-pub fn bet_label(kind: BetKind) -> &'static str {
+/// The name of a kind of bet. On the river nobody has a card to come, so a bet that gains most by worse hands folding
+/// (they no longer bluff, or give up their share of a split pot) denies no equity.
+pub fn bet_label(kind: BetKind, river: bool) -> &'static str {
     match kind {
         BetKind::None => "none",
         BetKind::Value => "value bet",
+        BetKind::EquityDenial if river => "folds out worse",
         BetKind::EquityDenial => "equity denial",
         BetKind::SemiBluff => "semi-bluff",
         BetKind::Bluff => "bluff",
         BetKind::Block => "block bet",
         BetKind::Draw => "draw",
+        BetKind::AgainstBetter => "gains against better hands",
     }
 }
 
@@ -46,6 +49,24 @@ pub fn call_label(kind: theta_postflop::exploit::CallKind) -> &'static str {
         CallKind::ValueCall => "value call",
         CallKind::Drawing => "drawing call",
         CallKind::Float => "float",
-        CallKind::Improve => "call to improve",
+        CallKind::Improve => "underdog call",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_equity_to_deny_on_the_river() {
+        assert_eq!(bet_label(BetKind::EquityDenial, false), "equity denial");
+        assert_eq!(bet_label(BetKind::EquityDenial, true), "folds out worse");
+        assert_eq!(bet_label(BetKind::Value, true), "value bet");
+    }
+
+    /// 22 on 9s8s6d calls mostly on its gain against open-enders it is ahead of now: it need not improve.
+    #[test]
+    fn a_made_hand_that_calls_as_the_underdog_need_not_improve() {
+        assert_eq!(call_label(theta_postflop::exploit::CallKind::Improve), "underdog call");
     }
 }
