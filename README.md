@@ -320,11 +320,11 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] CubeCL gave the same bits as Metal, but was 1.21–1.45x slower on the bigger rivers and the turn.
 - [Theta] An RTX 4090 running wgpu was only 1.13x 20 server CPU threads on a turn, and slower on a small river.
 
-**Verdict:** Both: Metal stays on the Mac, CubeCL runs everywhere else, and the hand-written wgpu shader was retired on 2026-12-22, once CubeCL did everything it did.
+**Verdict:** Both: Metal stays on the Mac, CubeCL runs everywhere else, and the hand-written wgpu shader was retired on 2026-12-22, once CubeCL did everything it did. Since 2026-12-24 a Mac has native Metal and CubeCL's own Metal runtime only: CubeCL's wgpu route missed three accuracy bars there.
 
 **Our take (opinion):** Two kernels cost upkeep, but Mac users would feel the slowdown.
 
-**Sources:** [wgpu against Metal](results/gpu_wgpu_vs_metal_2026-12-20/README.md), [CubeCL](results/gpu_cubecl_2026-12-20/README.md), [platforms](docs/PLATFORMS.md).
+**Sources:** [wgpu against Metal](results/gpu_wgpu_vs_metal_2026-12-20/README.md), [CubeCL](results/gpu_cubecl_2026-12-20/README.md), [no WGSL on a Mac](results/mac_no_wgsl_2026-12-24/README.md), [platforms](docs/PLATFORMS.md).
 
 </details>
 

@@ -863,7 +863,7 @@ mod metal {
 
 /// The double-float canary (any backend: `sum` adds the slice in one GPU thread with the shared double-float header
 /// and returns (hi, lo)): 1 + 1000 x 2^-30 needs more than f32's 24 bits; the low word must carry it and the pair
-/// must be exact. Fails under fast math (wgpu on Metal: expected to fail, not run).
+/// must be exact. Fails under fast math.
 pub(crate) fn check_df_canary(sum: impl Fn(&[f32]) -> Result<(f32, f32), String>) {
     let tiny = (-30f32).exp2();
     let mut xs = vec![1.0f32];

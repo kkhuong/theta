@@ -595,7 +595,7 @@ section 9):
   (now the routed kernel), and no class here is faster on the GPU but exact
   bunching. A bigger Apple GPU (Max, Ultra) can measure otherwise and `auto` then follows its own measurement.
   **Suit symmetry on the GPU** (2026-12-20, results/gtopen_port_2026-12-20): all three kernels (breadth-first and
-  subtree Metal, wgpu) solve the suit-isomorphic tree as the CPU builds it, a left-out card read through its twin with
+  subtree Metal, CubeCL) solve the suit-isomorphic tree as the CPU builds it, a left-out card read through its twin with
   the hands' suits swapped, twin hands kept exactly symmetric (orbit representatives at the traverser's decisions):
   1.04-3.96x faster and a third to two thirds less GPU memory on paired and trips flops and two-tone turns, never
   slower; exact bunching and device both still build the full tree. `gpu_bench` `ISO=1` builds the reduced tree.
@@ -626,7 +626,7 @@ section 9):
 (`gpu_multiway`, feature `gpu`, macOS). Regrets, strategy sums, strategies, reach and value rows are GPU buffers in f32,
 separate from the game's storage: a 16-bit game needs six to seven times its state in GPU memory (a label tree: 445 MB, 3.0 GB), and a spot over half the
 GPU's recommended working set solves on the CPU with the reason. The library is compiled with fast math off, which the
-double-float sums need; the kernel therefore does not run through wgpu on Metal. Off the Mac the CubeCL version runs
+double-float sums need, so it never ran through wgpu (not offered on a Mac). Off the Mac the CubeCL version runs
 the same spots ("3-player solves" under "GPU kernels off the Mac: CubeCL" below). `results/gpu_3way_2026-12-21/README.md`.
 
 ### GPU runtime for Linux and Windows (CUDA, HIP): removed 2026-12-22
@@ -648,15 +648,25 @@ solver path used it, and CubeCL's CUDA runtime is Theta's CUDA path ("GPU kernel
 **Native Metal stays on the Mac; CubeCL is the GPU kernel everywhere else** (NVIDIA through CUDA or Vulkan, AMD,
 Intel), replacing the hand-written WGSL kernel (retired 2026-12-22, below). theta-postflop's `gpu_cubecl` (feature `gpu-cubecl`) is the
 subtree walk written once in Rust (`#[cube]`) over the same host plan (`subtree_plan`), run by CubeCL's CUDA runtime
-(`gpu-cubecl-cuda`: LLVM NVPTX, the PTX loaded by the driver), its wgpu runtime (WGSL: Vulkan, DX12) or its native
-Metal runtime (`gpu-cubecl-metal`, the Mac's comparison path). The evaluation that led here (answers bit for bit,
+(`gpu-cubecl-cuda`: LLVM NVPTX, the PTX loaded by the driver), its wgpu runtime (WGSL: Vulkan, DX12; Linux and Windows) or its native
+Metal runtime (macOS, the Mac's comparison path). The evaluation that led here (answers bit for bit,
 CUDA 0.5-1.0x the WGSL kernel's time on an RTX 4090, Metal 1.02-1.45x the native kernel):
 results/gpu_cubecl_2026-12-20/README.md.
 
     cargo build --release -p theta-cli -p theta-server --features gpu-cubecl        # Linux / Windows: Vulkan, DX12
     cargo build --release -p theta-cli -p theta-server --features gpu-cubecl-cuda   # NVIDIA: CUDA first (bundled LLVM: +minutes, ~90 MB binary)
     cargo test  --release -p theta-postflop --features gpu-cubecl --lib -- gpu_cubecl gpu_kernel   # against the CPU, the router
-    cargo build --release -p theta-cli --features gpu,gpu-cubecl-metal              # a Mac with both: THETA_GPU_KERNEL=cubecl
+    cargo build --release -p theta-cli --features gpu,gpu-cubecl                    # a Mac with both: THETA_GPU_KERNEL=cubecl
+
+**No WGSL on a Mac** (decided 2026-12-24, results/mac_no_wgsl_2026-12-24). macOS has two GPU routes: Theta's native Metal kernels
+(`gpu`, the default) and CubeCL on its own Metal runtime (`gpu-cubecl` with `THETA_GPU_KERNEL=cubecl`). CubeCL's WGSL route
+(wgpu) missed three of the CPU's bars on the turn Ks7d2c5h there, where CubeCL's Metal runtime passes them. wgpu is not
+in a Mac build at all: the runtime is chosen by the system in theta-postflop's `Cargo.toml` (`cubecl-metal` does not use
+wgpu), and `scripts/check-mac-gpu.sh` (CI's lint job) keeps it out. `THETA_CUBECL_RUNTIME=wgpu` and `THETA_GPU_KERNEL=wgpu` on a Mac are refused
+with that reason on every path (2-way and 3-way postflop, reports, preflop), whichever kernel would have run: `gpu_only` is an
+error, `gpu` and `auto` solve on the CPU and say why. A Mac's tuning file from a build with CubeCL is measured again
+(the fingerprint's features now say `gpu-cubecl-metal`). `gpu-cubecl-metal` as a cargo feature is the same as
+`gpu-cubecl`; `gpu-cubecl-msl` (wgpu's MSL on Metal) is gone. Linux and Windows are unchanged.
 
 **Routing** (`gpu_kernel`, 2026-12-20; branch theta-cubecl-router). `device: "gpu"` / `"both"` / `"auto"` (when auto
 picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform's default:
@@ -667,8 +677,8 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 | `cubecl` | CubeCL (`gpu-cubecl`) | everywhere else | `cubecl` |
 | `wgsl` | retired 2026-12-22: an error naming `cubecl` (the WGSL kernel and `gpu-wgpu` are gone) | never | — |
 
-- **CubeCL's runtime**: `THETA_CUBECL_RUNTIME` (`cuda`, `wgpu`, `metal`), else on macOS `metal` (when built) then
-  `wgpu`, elsewhere `cuda` (when built and the driver starts: `cuInit` fails on some containers, results README) then
+- **CubeCL's runtime**: `THETA_CUBECL_RUNTIME` (`cuda`, `wgpu`; on macOS `metal`), else on macOS `metal`, the only one
+  there, elsewhere `cuda` (when built and the driver starts: `cuInit` fails on some containers, results README) then
   `wgpu` on a device Theta requests with no optional features (`wgpu_client_minimal`; CubeCL's own request fails on
   Runpod's partly mounted NVIDIA driver). A runtime that did not start is named in `run.gpu_kernel_note` and on stderr
   ("CubeCL cuda: no device (...); using CubeCL wgpu instead"), never silent. `THETA_GPU_ADAPTER` picks the wgpu adapter
@@ -699,7 +709,7 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **Shared memory**: none. CubeCL has no API to import host memory, so the rows are copied to the device and back at
   `sync_strategy_sums` / `finish`, in chunks of at most 32 MB (2026-12-22; Theta's sharing rule is reachable only
   through native Metal).
-- **Tested**: the Mac (M3 Pro) through CubeCL's Metal and wgpu-Metal runtimes, every CPU bar and the router; CI's
+- **Tested**: the Mac (M3 Pro) through CubeCL's Metal runtime, every CPU bar and the router; CI's
   `gpu cubecl` job on Mesa lavapipe (Vulkan) and WARP (DX12, smallest river), plus a `postflop_solve` with
   `device: "gpu"` that must report `run.gpu_kernel: "cubecl"` and agree with the CPU. Real NVIDIA / AMD / Intel runs
   come in a separate Runpod session (CUDA and Vulkan; what they must answer is in the results README).
@@ -713,8 +723,8 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **CUDA is the only runtime off the Mac that has solved with it.** The terminal sums are double-float (two f32,
   `gpu_df_cube`), which breaks where a compiler reorders or fuses f32 arithmetic. Before a solve the device computes a
   sum and products that f32 cannot hold (`df_refusal`, cases in `gpu_df_check`); one that gets them wrong is refused
-  and the CPU solves, with the reason in the returned note. wgpu fails on NVIDIA's Vulkan driver (RTX 3090) and on
-  Metal. AMD and Intel cards: untested; decided by the probe at run time.
+  and the CPU solves, with the reason in the returned note. wgpu fails on NVIDIA's Vulkan driver (RTX 3090); it
+  failed on Metal too and is not offered there. AMD and Intel cards: untested; decided by the probe at run time.
 - **Products**: CUDA fuses `*` with a later `-`, so a double-float product must form its rounded part with
   `fma(a, b, 0)`, never `a * b`.
 - **`auto`** takes CUDA from 10,000 decisions (`auto_min_decisions`): a river ran slower than on the CPU, a turn of
@@ -724,7 +734,7 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **Tables that differ from Metal's on purpose**: a rank table per river context (where each strength starts and ends
   in each card's hands) replaces a binary search per hand and card, and the walk over every hand is cut in 32 chunks.
 - **Env**: `THETA_GPU3_DF=0` sums in compensated f32 (a comparison, not a mode to use). On a Mac the tests run on
-  CubeCL's native Metal runtime (`gpu-cubecl-metal`).
+  CubeCL's native Metal runtime.
 
 **Bounds checks, per backend** (the decision; implemented on branch theta-cubecl-unchecked after the WGSL kernel's
 plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, same table layout):
@@ -733,7 +743,7 @@ plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, 
 |---|---|---|---|
 | CUDA | about 6-8 %, not yet a same-host A/B (RTX 4090, driver 595: checked on pod 3 0.0659 / 0.886 ms on river / turn, unchecked on pod 4 0.0621 / 0.820) | **checked**, until the NVIDIA session's same-host A/B (Theta's rule: unchecked where an A/B shows ~2 %+) | the measured CUDA wins (0.50-1.02x the WGSL kernel) used it |
 | native Metal (MSL) | nothing measurable (M3 Pro, every spot) | **checked** | free safety |
-| wgpu: Vulkan, DX12, Metal (WGSL through naga) | 1.04-7.9x (RTX 4090 Vulkan: turn 9.04 vs 1.14 ms) | **unchecked**, behind the unsafe gate | the only way to beat the WGSL kernel (unchecked CubeCL 0.60-0.98x its time) |
+| wgpu: Vulkan, DX12 (WGSL through naga) | 1.04-7.9x (RTX 4090 Vulkan: turn 9.04 vs 1.14 ms) | **unchecked**, behind the unsafe gate | the only way to beat the WGSL kernel (unchecked CubeCL 0.60-0.98x its time) |
 
 The unchecked launch is `unsafe` (`CubeclSolver::iterate`, listed in safety/unsafe_sites.toml). Its SAFETY argument is
 the host-side plan's bounds: the plan must pass `shader_bounds` (every index the kernel computes from the tables is in
@@ -820,12 +830,12 @@ backends, the same software adapters in CI and the same environment:
 |---|---|---|---|---|
 | Linux | Vulkan | NVIDIA (proprietary driver), AMD and Intel (Mesa RADV / ANV) | CI: Mesa lavapipe (Vulkan on the CPU), every merge | no |
 | Windows | Vulkan, then DX12 (needs DXC's `dxcompiler.dll` next to the program or on the PATH, which `scripts\setup.ps1` puts there; FXC cannot compile the kernel) | NVIDIA, AMD, Intel drivers (all ship Vulkan) | CI: WARP (DX12 on the CPU) with DXC, every merge | no |
-| macOS | Metal (the native kernel, feature `gpu`, is the Mac's path; CubeCL's native Metal runtime, `gpu-cubecl-metal`, and its wgpu runtime on Metal are the comparison paths) | Apple GPUs | this Mac (M3 Pro): the same tests | no (not the Mac's path) |
+| macOS | Metal (the native kernel, feature `gpu`, is the Mac's path; CubeCL's native Metal runtime, `gpu-cubecl`, is the comparison path; no wgpu since 2026-12-24) | Apple GPUs | this Mac (M3 Pro): the same tests | no (not the Mac's path) |
 
 - Environment: `THETA_GPU_ADAPTER` (part of an adapter's name: `nvidia`, `radeon`, `intel`, `llvmpipe`),
-  `THETA_GPU_FALLBACK=1` (a software adapter), wgpu's `WGPU_BACKEND` (`vulkan`, `dx12`, `metal`) and
+  `THETA_GPU_FALLBACK=1` (a software adapter), wgpu's `WGPU_BACKEND` (`vulkan`, `dx12`) and
   `WGPU_DX12_COMPILER` (`dxc`, `fxc`). Without them CubeCL's wgpu runtime (`gpu_cubecl::pick_adapter`) takes a
-  discrete GPU, then integrated, then virtual (software only with `THETA_GPU_FALLBACK=1`); Vulkan, then Metal, then DX12.
+  discrete GPU, then integrated, then virtual (software only with `THETA_GPU_FALLBACK=1`); Vulkan, then DX12. None of these apply on a Mac.
 - Copies: regrets and strategy sums go to the device and back in chunks of at most 32 MB straight between the rows
   and CubeCL's staging memory (`gpu_cubecl::CHUNK`), no whole-tree host copy.
 

@@ -92,26 +92,28 @@ fn unchecked<R: Runtime<Device: Default>>() {
     }
 }
 
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_readbacks_agree() {
     readback::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
 }
 
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_unchecked_is_the_checked_bits() {
     unchecked::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_readbacks_agree() {
     readback::<cubecl::metal::MetalRuntime>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_unchecked_is_the_checked_bits() {

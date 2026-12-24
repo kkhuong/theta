@@ -1,6 +1,6 @@
 //! The subtree-major DCFR walk written once in Rust with CubeCL (feature `gpu-cubecl`, off by default; an evaluation,
 //! results/gpu_cubecl_2026-12-20). CubeCL (github.com/tracel-ai/cubecl, MIT OR Apache-2.0, the Burn project's GPU
-//! language) turns the `#[cube]` functions below into MSL (its native Metal runtime, or wgpu's Metal backend), WGSL,
+//! language) turns the `#[cube]` functions below into MSL (its native Metal runtime, the only one on macOS), WGSL,
 //! SPIR-V (Vulkan) or CUDA C++ at run time.
 //!
 //! The kernel is a line-for-line port of the hand-written WGSL kernel (`gpu_wgpu.wgsl`, retired 2026-12-22; the Metal original is
@@ -16,6 +16,10 @@
 //! Mac with `THETA_GPU_KERNEL=cubecl` (CubeCL's native Metal runtime: the proxy measurement). [`device`] is the
 //! process's one device. The bench (`examples/cubecl_bench.rs`) and the tests compare it with the CPU kernel and the
 //! hand-written kernels.
+
+// Its cargo feature would put wgpu back into a Mac build, whatever the target tables in Cargo.toml say.
+#[cfg(all(target_os = "macos", feature = "gpu-cubecl-spirv"))]
+compile_error!("feature gpu-cubecl-spirv is CubeCL's wgpu runtime on Vulkan: a Mac build has CubeCL's Metal runtime only (gpu-cubecl)");
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
@@ -1876,7 +1880,8 @@ where
 /// A client of CubeCL's wgpu runtime on a device Theta requests itself, with no optional features and the adapter's
 /// limits (the adapter [`pick_adapter`] chooses). CubeCL's own device request asks for every feature the adapter
 /// lists, which Runpod's partly mounted NVIDIA driver refuses ("Initialization of an object has failed") while
-/// Theta's minimal request works.
+/// Theta's minimal request works. Not on macOS: wgpu is not in a Mac build (the owner 2026-12-24; [`runtimes`]).
+#[cfg(not(target_os = "macos"))]
 pub fn wgpu_client_minimal() -> Result<Client, String> {
     wgpu_client_minimal_backend().map(|(c, _)| c)
 }
@@ -1935,9 +1940,11 @@ pub fn pick_adapter(adapters: &[(String, AdapterKind, String)], want: Option<&st
 }
 
 /// Whether the adapter [`wgpu_client_minimal`] last chose is a CPU (software) adapter by its own kind.
+#[cfg(not(target_os = "macos"))]
 static WGPU_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "metal", "gl").
+/// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "gl").
+#[cfg(not(target_os = "macos"))]
 fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     use cubecl::wgpu::wgpu;
     let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
@@ -1980,7 +1987,7 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
 /// software GPU, and why a preferred runtime was not used.
 #[derive(Clone, Debug)]
 pub struct DeviceInfo {
-    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan" / "wgpu-dx12" / "wgpu-metal" / "wgpu-gl".
+    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan" / "wgpu-dx12" / "wgpu-gl".
     pub runtime: String,
     /// The device as it names itself ("NVIDIA GeForce RTX 4090", "Apple M3 Pro", "llvmpipe (LLVM 19.1.1, 256 bits)").
     pub name: String,
@@ -2041,25 +2048,22 @@ impl CubeBuf {
 }
 
 /// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime
-/// (feature `gpu-cubecl-metal`), else its wgpu runtime; elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
+/// and nothing else (the owner 2026-12-24: no WGSL on a Mac; wgpu is not in its build); elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
 /// starts, else wgpu (Vulkan, DX12) on a device Theta requests with no optional features (`wgpu_client_minimal`).
 pub fn runtimes() -> Vec<&'static str> {
-    let mut v = vec![];
     if cfg!(target_os = "macos") {
-        if cfg!(feature = "gpu-cubecl-metal") {
-            v.push("metal");
-        }
+        vec!["metal"]
     } else if cfg!(feature = "gpu-cubecl-cuda") {
-        v.push("cuda");
+        vec!["cuda", "wgpu"]
+    } else {
+        vec!["wgpu"]
     }
-    v.push("wgpu");
-    v
 }
 
 /// A client of `runtime` ("cuda", "metal", "wgpu"), or why not. CubeCL panics when a runtime finds no device (CUDA's
 /// `cuInit` failing, no Metal device): caught here and returned as the error.
 fn client_of(runtime: &str) -> Result<(Client, String), String> {
-    #[cfg_attr(not(any(feature = "gpu-cubecl-cuda", feature = "gpu-cubecl-metal")), allow(unused_variables))]
+    #[cfg_attr(not(any(feature = "gpu-cubecl-cuda", target_os = "macos")), allow(unused_variables))]
     let caught = |f: &dyn Fn() -> Client| {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|p| {
             let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
@@ -2069,12 +2073,15 @@ fn client_of(runtime: &str) -> Result<(Client, String), String> {
     match runtime {
         #[cfg(feature = "gpu-cubecl-cuda")]
         "cuda" => caught(&|| client::<cubecl::cuda::CudaRuntime>()).map(|c| (c, "cuda".to_string())),
-        #[cfg(feature = "gpu-cubecl-metal")]
+        #[cfg(target_os = "macos")]
         "metal" => caught(&|| client::<cubecl::metal::MetalRuntime>()).map(|c| (c, "metal".to_string())),
+        #[cfg(not(target_os = "macos"))]
         "wgpu" => std::panic::catch_unwind(wgpu_client_minimal_backend)
             .unwrap_or_else(|_| Err("CubeCL wgpu: the runtime panicked".into()))
             .map(|(c, b)| (c, format!("wgpu-{b}"))),
-        other => Err(format!("THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {}", runtimes().join(", "))),
+        other => Err(theta_runtime::device::wgpu_refusal("", other, cfg!(target_os = "macos")).unwrap_or_else(|| {
+            format!("THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {}", runtimes().join(", "))
+        })),
     }
 }
 
@@ -2097,8 +2104,9 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                     let name = if id.name.is_empty() { c.name().to_string() } else { id.name.clone() };
                     let lower = name.to_ascii_lowercase();
                     // By name, and (wgpu) by the adapter's own kind: a CPU adapter is software whatever its name.
-                    let software = ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| lower.contains(s))
-                        || (r == "wgpu" && WGPU_SOFTWARE.load(std::sync::atomic::Ordering::Relaxed));
+                    let software = ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| lower.contains(s));
+                    #[cfg(not(target_os = "macos"))]
+                    let software = software || (r == "wgpu" && WGPU_SOFTWARE.load(std::sync::atomic::Ordering::Relaxed));
                     let fallback = (!failed.is_empty()).then(|| failed.join("; "));
                     if let Some(f) = &fallback {
                         eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");

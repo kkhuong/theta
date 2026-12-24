@@ -238,7 +238,7 @@ pub fn gpu_unready_reason() -> Option<String> {
     })
 }
 
-/// Whether the GPU is there, probed once per process: a wgpu probe (CubeCL's wgpu runtime) makes a new instance and enumerates the adapters
+/// Whether the GPU is there, probed once per process: a wgpu probe (CubeCL's wgpu runtime, off macOS) makes a new instance and enumerates the adapters
 /// each time, and on an NVIDIA container (RTX 4090, driver 580; results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090)
 /// the hundreds of probes of a `theta tune` started failing ("no GPU adapter") while one solve's probe found the GPU.
 fn gpu_available_cached() -> bool {

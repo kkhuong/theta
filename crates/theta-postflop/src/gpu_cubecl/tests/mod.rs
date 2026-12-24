@@ -1,5 +1,10 @@
 //! gpu_cubecl's tests: the encoder tests and the shared helpers here; whole solves, plan bounds and readbacks in the
 //! submodules (moved out of gpu_cubecl.rs 2026-12-22, the 3,000-line rule).
+//!
+//! **No WGSL on a Mac** (the owner 2026-12-24): the `gpu_cubecl_wgsl_*` and `gpu_cubecl_auto_*` tests run CubeCL's wgpu
+//! runtime, which a Mac build does not have: wgpu compiled for Metal with fast math and missed three bars on the turn
+//! Ks 7d 2c 5h (results/mac_no_wgsl_2026-12-24). They keep running on Linux and Windows. Each has a
+//! `gpu_cubecl_metal_*` twin, the same suite with the same bars on CubeCL's own Metal runtime, which is what a Mac runs.
 use super::*;
 use crate::cards::parse_board;
 use crate::range::Range;
@@ -536,13 +541,14 @@ fn game16(board: &str, scale: f32) -> Game {
     g
 }
 
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_16bit_rounding_matches_the_cpu() {
     encoder16_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_16bit_rounding_matches_the_cpu() {
@@ -556,13 +562,14 @@ fn gpu_cubecl_cuda_16bit_rounding_matches_the_cpu() {
     encoder16_bits::<cubecl::cuda::CudaRuntime>(false);
 }
 
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_encoder_matches_the_cpu() {
     encoder_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_encoder_matches_the_cpu() {

@@ -201,7 +201,7 @@ pub enum Kernel {
     MetalBf,
     /// Native Metal, subtree-major (`gpu_subtree::SubtreeSolver`).
     MetalSubtree,
-    /// CubeCL (CUDA, or its wgpu runtime: Vulkan, DX12, Metal).
+    /// CubeCL (CUDA, or its wgpu runtime: Vulkan, DX12; on macOS its own Metal runtime).
     Cubecl,
 }
 
@@ -220,6 +220,39 @@ impl Kernel {
         let s = s.trim().to_ascii_lowercase();
         Kernel::ALL.into_iter().find(|k| k.name() == s)
     }
+}
+
+/// Why a Mac refuses CubeCL's WGSL route (the owner 2026-12-24: native Metal and CubeCL's Metal runtime only; the route
+/// missed three bars there, results/mac_no_wgsl_2026-12-24), naming the two routes that exist.
+pub const NO_WGPU_ON_MACOS: &str = "CubeCL's WGSL route (wgpu) is not offered on macOS; Theta's two GPU routes there are its \
+    native Metal kernels (THETA_GPU_KERNEL=metal, the default with feature gpu) and CubeCL's own Metal runtime \
+    (THETA_GPU_KERNEL=cubecl with THETA_CUBECL_RUNTIME unset or metal, feature gpu-cubecl)";
+
+/// [`NO_WGPU_ON_MACOS`] with the variable that asked for the route: `kernel` is `THETA_GPU_KERNEL`'s value, `runtime`
+/// `THETA_CUBECL_RUNTIME`'s (empty: not set). None off macOS, or when neither names it.
+pub fn wgpu_refusal(kernel: &str, runtime: &str, macos: bool) -> Option<String> {
+    let names_it = |v: &str| {
+        let v = v.trim().to_ascii_lowercase();
+        v == "wgsl" || v.starts_with("wgpu")
+    };
+    [
+        ("THETA_GPU_KERNEL", kernel),
+        ("THETA_CUBECL_RUNTIME", runtime),
+    ]
+    .into_iter()
+    .find(|(_, v)| macos && names_it(v))
+    .map(|(var, v)| format!("{var}={}: {NO_WGPU_ON_MACOS}", v.trim()))
+}
+
+/// [`wgpu_refusal`] for this process: the request is refused on every path ([`decide`], the postflop kernels' own
+/// choice), whichever kernel the path would have run, never answered with another route.
+pub fn wgpu_refused_here() -> Option<String> {
+    let var = |name: &str| std::env::var(name).unwrap_or_default();
+    wgpu_refusal(
+        &var("THETA_GPU_KERNEL"),
+        &var("THETA_CUBECL_RUNTIME"),
+        cfg!(target_os = "macos"),
+    )
 }
 
 /// What a class runs on, as the tuning file names it (format 3): `"cpu"`, `"gpu"`, `{"gpu": "<kernel>"}`,
@@ -413,7 +446,7 @@ pub fn decide(requested: &str, class: &Class, refusals: &Refusals, cx: &Context)
         return Ok(base);
     }
     let required = cx.required || strict;
-    let why_not = refusals.gpu.clone();
+    let why_not = wgpu_refused_here().or_else(|| refusals.gpu.clone());
     let both_why = why_not.clone().or_else(|| refusals.split.clone());
     if required && requested != "auto" {
         let why = if requested == "both" { &both_why } else { &why_not };
@@ -631,6 +664,7 @@ mod tests {
         assert_eq!(Choice::parse(&json!("both")), None);
         assert_eq!(Choice::parse(&json!({"both": 0})), None);
         assert_eq!(Choice::parse(&json!({"gpu": "wgsl"})), None);
+        assert_eq!(Choice::parse(&json!({"gpu": "wgpu"})), None);
         assert_eq!(Choice::parse(&json!({"workers": {"gpu": 0}})), None);
         assert_eq!(Choice::parse(&json!({"workers": {"gpu": 1}})), Some(Choice::Workers { gpu: 1, cpu_threads: 0 }));
         assert_eq!(Kernel::parse("Metal-Subtree"), Some(Kernel::MetalSubtree));
@@ -709,6 +743,42 @@ mod tests {
             assert_eq!((d.choice, d.note.clone(), d.source), (Choice::Cpu, None, Source::Argument));
             assert!(decide("fast", &river, &none, &cx()).is_err());
         });
+    }
+
+    /// CubeCL's WGSL route on a Mac: refused by the variable that names it, with both routes that exist in the reason;
+    /// Linux and Windows keep it, and nothing else is refused.
+    #[test]
+    fn a_mac_refuses_the_wgsl_route_by_name() {
+        for (kernel, runtime, var) in [
+            ("wgpu", "", "THETA_GPU_KERNEL=wgpu"),
+            (" WGSL ", "", "THETA_GPU_KERNEL=WGSL"),
+            ("", "wgpu", "THETA_CUBECL_RUNTIME=wgpu"),
+            ("cubecl", "Wgpu-Metal", "THETA_CUBECL_RUNTIME=Wgpu-Metal"),
+            ("metal", "wgsl", "THETA_CUBECL_RUNTIME=wgsl"),
+        ] {
+            let why = wgpu_refusal(kernel, runtime, true)
+                .unwrap_or_else(|| panic!("{kernel:?} {runtime:?}: accepted on a Mac"));
+            assert!(why.starts_with(&format!("{var}: ")), "{why}");
+            assert!(
+                why.contains("native Metal") && why.contains("CubeCL's own Metal runtime"),
+                "{why}"
+            );
+            assert_eq!(wgpu_refusal(kernel, runtime, false), None);
+        }
+        for (kernel, runtime) in [
+            ("", ""),
+            ("metal", ""),
+            ("metal-bf", ""),
+            ("cubecl", "metal"),
+            ("cubecl", ""),
+            ("vulkan", "cuda"),
+        ] {
+            assert_eq!(
+                wgpu_refusal(kernel, runtime, true),
+                None,
+                "{kernel:?} {runtime:?}"
+            );
+        }
     }
 
     #[test]

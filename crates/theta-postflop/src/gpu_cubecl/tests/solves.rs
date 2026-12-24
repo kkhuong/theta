@@ -178,28 +178,30 @@ fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_cache_keeps_the_bits() {
     cache_bits::<cubecl::metal::MetalRuntime>(true);
 }
 
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_cache_keeps_the_bits() {
     cache_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
 }
 
-/// The CubeCL kernel on CubeCL's wgpu runtime with its WGSL compiler (every platform with a wgpu adapter).
+/// The CubeCL kernel on CubeCL's wgpu runtime with its WGSL compiler (Linux, Windows).
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_matches_the_cpu_kernel() {
     suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
 }
 
-/// The same on the wgpu runtime's native compiler (MSL on Metal with gpu-cubecl-msl, SPIR-V on Vulkan with
-/// gpu-cubecl-spirv; else WGSL again).
+/// The same on the wgpu runtime's native compiler (SPIR-V on Vulkan with gpu-cubecl-spirv; else WGSL again).
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_auto_matches_the_cpu_kernel() {
@@ -207,7 +209,7 @@ fn gpu_cubecl_auto_matches_the_cpu_kernel() {
 }
 
 /// The same on CubeCL's native Metal runtime.
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_matches_the_cpu_kernel() {
@@ -377,7 +379,7 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
 
 /// On a Mac with the native kernel and CubeCL's native Metal runtime: the compact storage on CubeCL (plane sweep and
 /// cache, the native kernel's design) gives the native Metal subtree kernel's bits, 8-bit words and scales included.
-#[cfg(all(feature = "gpu", target_os = "macos", feature = "gpu-cubecl-metal"))]
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_compact_is_the_native_kernels_bits() {
@@ -482,7 +484,7 @@ fn sixteen_suite<R: Runtime<Device: Default>>() {
 /// contraction, measured 2026-12-21: with it off on both sides (CubeCL's `InstCombinePass`, Metal's `fp contract`)
 /// every word is equal, 30 iterations included (results/gpu_cubecl_storage_2026-12-21). The plain variant still
 /// parts with it off.
-#[cfg(all(feature = "gpu", target_os = "macos", feature = "gpu-cubecl-metal"))]
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_16bit_is_the_native_kernels_bits() {
@@ -514,13 +516,14 @@ fn gpu_cubecl_metal_16bit_is_the_native_kernels_bits() {
     }
 }
 
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve() {
     sixteen_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_16bit_matches_a_cpu_16bit_solve() {
@@ -534,26 +537,28 @@ fn gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve() {
     sixteen_suite::<cubecl::cuda::CudaRuntime>();
 }
 
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_compact_matches_the_cpu_kernel() {
     compact_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
 }
 
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_bunching_matches_the_cpu_kernel() {
     bunching_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_compact_matches_the_cpu_kernel() {
     compact_suite::<cubecl::metal::MetalRuntime>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_bunching_matches_the_cpu_kernel() {
@@ -611,13 +616,14 @@ fn chunked_bits<R: Runtime<Device: Default>>() {
     }
 }
 
+#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_wgsl_chunked_copies_keep_every_bit() {
     chunked_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
 }
 
-#[cfg(feature = "gpu-cubecl-metal")]
+#[cfg(target_os = "macos")]
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn gpu_cubecl_metal_chunked_copies_keep_every_bit() {

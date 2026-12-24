@@ -630,6 +630,97 @@ fn gpu_matches_the_cpu_kernel_with_exact_bunching() {
     }
 }
 
+/// The same in the last-iterate mode (low_memory): the native half of the case CubeCL's WGSL route missed on Metal
+/// (turn Ks 7d 2c 5h, 10 iterations), with `gpu_cubecl::tests::solves::bunching_suite`'s bars. The turn is compared early:
+/// from about iteration 20 rounding decides where the last iterate is (results/zero_reach_landing_2026-12-23.md).
+#[test]
+#[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+fn gpu_low_memory_matches_the_cpu_kernel_with_exact_bunching() {
+    use crate::bunching::{Bunching, BunchingMethod};
+    if !GpuSolver::available() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    let folds: Vec<Range> = [
+        "22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+",
+        "55+,A8s+,KTs+,QJs,AJo+,KQo",
+    ]
+    .iter()
+    .map(|r| Range::parse(r).unwrap())
+    .collect();
+    for (board, early) in [("Ks 7d 2c 5h 9s", false), ("Ks 7d 2c 5h", true)] {
+        let game = || {
+            let mut cfg = TreeConfig {
+                board: parse_board(board).unwrap(),
+                pot: 100.0,
+                eff_stack: 150.0,
+                cap: 2,
+                ..Default::default()
+            };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![50.0];
+                    cfg.sizes[p][st].raise = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s").unwrap();
+            let mut g =
+                crate::tree::build_without_sums(|| Game::new(cfg.clone(), [&r, &r]).unwrap());
+            g.set_kernel_options(LI);
+            g.set_bunching(
+                &Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact)
+                    .unwrap(),
+            )
+            .unwrap();
+            g
+        };
+        let iters = if early { 10 } else { 80 };
+        let (mut cpu, mut g) = (game(), game());
+        for _ in 0..iters {
+            cpu.iterate();
+        }
+        let mut gpu = GpuSolver::new(&mut g).unwrap();
+        assert!(gpu.is_last_iterate(), "{board}");
+        gpu.iterate(iters).unwrap();
+        gpu.finish(&mut g).unwrap();
+        let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
+        let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
+        eprintln!(
+            "bunching low_memory {board}: exploitability {ec:.5} vs {eg:.5}, OOP EV {:.5} vs {:.5}",
+            vc[0], vg[0]
+        );
+        let tol = if early {
+            0.01
+        } else {
+            2e-3 * cpu.cfg.pot + 0.1 * ec
+        };
+        assert!(
+            (ec - eg).abs() < tol,
+            "{board}: exploitability {ec} vs {eg}"
+        );
+        for p in 0..2 {
+            assert!(
+                (vc[p] - vg[p]).abs() < tol,
+                "{board}: values {vc:?} vs {vg:?}"
+            );
+            let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
+            let (hg, _) = g.node_hand_evs("r:0", p).unwrap();
+            let hand_tol = if early { 0.05 } else { 0.5 + ec };
+            for h in 0..hc.len() {
+                if wc[h] > 0.0 && hc[h].is_finite() {
+                    assert!(
+                        (hc[h] - hg[h]).abs() < hand_tol,
+                        "{board} player {p} hand {h}: {} vs {}",
+                        hc[h],
+                        hg[h]
+                    );
+                }
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------ the last-iterate mode (low_memory, compact)
 
 /// Rows encoded by the GPU's 8-bit encoder (`enc8_rows`: the `encode_row` of `up8`): (words, scale) per row.

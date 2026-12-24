@@ -78,7 +78,7 @@ Not scheduled yet:
   library, which slows the postflop solver; today the workaround is `scripts/build-native.sh`.
 - **GPU off macOS.** The subtree kernel runs on Linux and Windows GPUs through CubeCL (feature `gpu-cubecl`; CUDA,
   else Vulkan / DX12 through its wgpu runtime; the hand-written WGSL kernel of 2026-12-19 was retired 2026-12-22);
-  its speed on real hardware is the open measurement.
+  its speed on real hardware is the open measurement. A Mac has no wgpu route (2026-12-24).
 - **GPU everywhere (owner, 2026-12-22): every path gets a GPU option**, preflop included, even where `theta tune` then
   picks the CPU by default; the user can always force the CPU (`THETA_DEVICE=cpu`). Phase 1 (branch
   `theta-gpu-everywhere-1`): one device decision and tuned-file format 3 for every path (`theta_runtime::device`), the
