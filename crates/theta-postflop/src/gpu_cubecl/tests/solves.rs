@@ -292,9 +292,72 @@ fn compact_suite<R: Runtime<Device: Default>>() {
     }
 }
 
+/// One iteration of the CPU and of CubeCL from the same state (the CPU's after `at` iterations), compared row by row:
+/// what a whole trajectory cannot show. Where two actions are worth exactly the same, one f32 step decides whether a hand
+/// mixes them or plays one, and the trajectories part for good (results/cuda_bunching_2026-12-24: CUDA fuses
+/// multiply-adds, the CPU does not). From one state such a tie moves the regrets by a rounding step only. The second
+/// traverser of the iteration already answers the first one's new strategy, so a tie of the first may move it: its rows
+/// are held to the bar only where the first's strategies agree. Returns how many states had both traversers compared.
+fn steps_agree<R: Runtime<Device: Default>>(name: &str, game: impl Fn() -> Game, at: &[u32], bar: f32) -> usize {
+    fn rows<'a>(n: &'a Node, p: usize, out: &mut Vec<(&'a [f32], usize)>) {
+        match n {
+            Node::Action(a) => {
+                if a.player == p {
+                    out.push((&a.regrets, a.actions.len()));
+                }
+                a.children.iter().for_each(|c| rows(c, p, out));
+            }
+            Node::Chance(c) => c.children().iter().for_each(|c| rows(c, p, out)),
+            _ => {}
+        }
+    }
+    let mut both = 0;
+    let mut cpu = game();
+    let mut t = 0;
+    for &n in at {
+        while t < n {
+            cpu.iterate();
+            t += 1;
+        }
+        let mut g = game();
+        (0..n).for_each(|_| g.iterate());
+        let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+        s.iterate(1).unwrap();
+        s.finish(&mut g).unwrap();
+        cpu.iterate();
+        t += 1;
+        let mut same_play = true;
+        for p in 0..2 {
+            let (mut a, mut b) = (vec![], vec![]);
+            rows(&cpu.root, p, &mut a);
+            rows(&g.root, p, &mut b);
+            let scale = a.iter().flat_map(|r| r.0).fold(0.0f32, |m, x| m.max(x.abs()));
+            let gap = a.iter().zip(&b).flat_map(|(x, y)| x.0.iter().zip(y.0)).fold(0.0f32, |m, (x, y)| m.max((x - y).abs())) / scale;
+            let mut flips = 0;
+            for (x, y) in a.iter().zip(&b) {
+                let hands = x.0.len() / x.1;
+                for h in 0..hands {
+                    let sum = |r: &[f32]| (0..x.1).map(|k| r[k * hands + h].max(0.0)).sum::<f32>();
+                    let (u, v) = (sum(x.0), sum(y.0));
+                    let play = |r: &[f32], s: f32, k: usize| if s > 0.0 { r[k * hands + h].max(0.0) / s } else { 1.0 / x.1 as f32 };
+                    flips += usize::from((0..x.1).any(|k| (play(x.0, u, k) - play(y.0, v, k)).abs() > 0.01));
+                }
+            }
+            eprintln!("step {name} it {n} player {p}: largest regret gap {gap:.1e} of the largest regret {scale:.0}, {flips} hands play otherwise");
+            if p == 0 || same_play {
+                assert!(gap < bar, "{name}: iteration {} player {p}: regrets {gap} of the largest apart", n + 1);
+                both += p;
+            }
+            same_play &= flips == 0;
+        }
+    }
+    both
+}
+
 /// Exact bunching on CubeCL agrees with the CPU kernel (the breadth-first Metal kernel's bars,
 /// `gpu::tests::gpu_matches_the_cpu_kernel_with_exact_bunching`): exploitability, values and per-hand EVs at the
-/// root; river and turn, DCFR with sums and low_memory; every cut gives the same bits.
+/// root; river and turn, DCFR with sums and low_memory; one iteration from the CPU's own states, row by row
+/// (`steps_agree`); every cut gives the same bits.
 fn bunching_suite<R: Runtime<Device: Default>>() {
     use crate::bunching::{Bunching, BunchingMethod};
     if !gpu_or_skip::<R>() {
@@ -304,6 +367,7 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
     let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo"].iter().map(|r| Range::parse(r).unwrap()).collect();
     let boards: &[&str] = if small { &["Ks 7d 2c 5h 9s"] } else { &["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] };
     for &board in boards {
+        let b = Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
         for li in [false, true] {
             let game = || {
                 let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
@@ -315,7 +379,6 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                     }
                 }
                 let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s").unwrap();
-                let b = Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
                 let mut g = if li {
                     let mut g = crate::tree::build_without_sums(|| Game::new(cfg.clone(), [&r, &r]).unwrap());
                     g.set_kernel_options(LI);
@@ -326,11 +389,15 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
                 g.set_bunching(&b).unwrap();
                 g
             };
-            // The turn's last iterate is compared early: from about iteration 20 rounding decides where it is. At 80 the
-            // CPU alone ends anywhere from 0.25 to 0.81 when the pot moves by 1e-6 of itself, at 10 within 0.001 of 9.26
-            // (results/zero_reach_landing_2026-12-23.md).
-            let early = li && board.len() < 14;
-            let iters = if early { 10 } else { 80 };
+            // Row by row from one state: at most 1.6e-6 of the largest regret apart on software Vulkan (2026-12-24).
+            let at = [0, 1, 2, 4, 9, 39];
+            let n = steps_agree::<R>(&format!("bunching {board} li {li}"), game, &at, 1e-5);
+            assert!(n * 2 > at.len(), "{board} li {li}: the second player compared at {n} of {} states only", at.len());
+            // Then whole solves. The turn's last iterate has exact ties that rounding decides: which path it takes is no
+            // error (at 80 iterations the CPU alone ends anywhere from 0.24 to 0.88 when its input moves by f32 steps, at
+            // 320 from 0.04 to 0.07; results/cuda_bunching_2026-12-24), so it is compared where it has converged.
+            let late = li && board.len() < 14;
+            let iters = if late { 320 } else { 80 };
             let (mut cpu, mut g) = (game(), game());
             for _ in 0..iters {
                 cpu.iterate();
@@ -342,13 +409,14 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
             let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
             let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
             eprintln!("bunching {board} li {li}: exploitability {ec:.5} vs {eg:.5}, OOP EV {:.5} vs {:.5}", vc[0], vg[0]);
-            let tol = if early { 0.01 } else { 2e-3 * cpu.cfg.pot + 0.1 * ec };
+            let tol = 2e-3 * cpu.cfg.pot + 0.1 * ec;
+            assert!(!late || (ec < 0.12 && eg < 0.12), "{board}: not converged: {ec} and {eg}");
             assert!((ec - eg).abs() < tol, "{board}: exploitability {ec} vs {eg}");
             for p in 0..2 {
                 assert!((vc[p] - vg[p]).abs() < tol, "{board}: values {vc:?} vs {vg:?}");
                 let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
                 let (hg, _) = g.node_hand_evs("r:0", p).unwrap();
-                let hand_tol = if early { 0.05 } else { 0.5 + ec };
+                let hand_tol = 0.5 + ec;
                 let gap = (0..hc.len()).filter(|&h| wc[h] > 0.0 && hc[h].is_finite()).map(|h| (hc[h] - hg[h]).abs()).fold(0.0, f64::max);
                 eprintln!("  player {p}: largest hand EV gap {gap:.2e} (bar {hand_tol:.2e})");
                 for h in 0..hc.len() {
@@ -373,6 +441,194 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
             }
         }
     }
+}
+
+/// Every (decision, hand) of two solves of one tree in pre-order: how far the strategies regret matching gives are apart, and
+/// a line with the regrets of both.
+fn parted(g: &Game, x: &Node, y: &Node, path: String, out: &mut Vec<(f32, String)>) {
+    match (x, y) {
+        (Node::Action(a), Node::Action(b)) => {
+            let (na, n) = (a.actions.len(), g.t.hands[a.player].len());
+            for h in 0..n {
+                let row = |r: &[f32]| (0..na).map(|k| r[k * n + h]).collect::<Vec<f32>>();
+                let play = |r: &[f32]| {
+                    let s: f32 = r.iter().map(|v| v.max(0.0)).sum();
+                    r.iter().map(|v| if s > 0.0 { v.max(0.0) / s } else { 1.0 / na as f32 }).collect::<Vec<f32>>()
+                };
+                let (ra, rb) = (row(&a.regrets), row(&b.regrets));
+                let far = play(&ra).iter().zip(play(&rb)).map(|(p, q)| (p - q).abs()).fold(0.0, f32::max);
+                let cards = g.t.hands[a.player][h];
+                out.push((far, format!("{path} player {} hand {cards:?} {:?}: cpu {ra:?} gpu {rb:?}", a.player, a.actions)));
+            }
+            for (k, (c, d)) in a.children.iter().zip(&b.children).enumerate() {
+                parted(g, c, d, format!("{path}:{k}"), out);
+            }
+        }
+        (Node::Chance(a), Node::Chance(b)) => {
+            for (k, (c, d)) in a.children().iter().zip(b.children().iter()).enumerate() {
+                parted(g, c, d, format!("{path}:c{k}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The (decision, hand) rows where an action's regret is above zero in one solve and not in the other.
+fn seeds_of(g: &Game, x: &Node, y: &Node, path: String, out: &mut Vec<String>) {
+    match (x, y) {
+        (Node::Action(a), Node::Action(b)) => {
+            let (na, n) = (a.actions.len(), g.t.hands[a.player].len());
+            for h in 0..n {
+                let row = |r: &[f32]| (0..na).map(|k| r[k * n + h]).collect::<Vec<f32>>();
+                let (ra, rb) = (row(&a.regrets), row(&b.regrets));
+                if ra.iter().zip(&rb).any(|(p, q)| (*p > 0.0) != (*q > 0.0)) {
+                    out.push(format!("{path} player {} hand {:?} {:?}: cpu {ra:?} gpu {rb:?}", a.player, g.t.hands[a.player][h], a.actions));
+                }
+            }
+            for (k, (c, d)) in a.children.iter().zip(&b.children).enumerate() {
+                seeds_of(g, c, d, format!("{path}:{k}"), out);
+            }
+        }
+        (Node::Chance(a), Node::Chance(b)) => {
+            for (k, (c, d)) in a.children().iter().zip(b.children().iter()).enumerate() {
+                seeds_of(g, c, d, format!("{path}:c{k}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Diagnostic, not a check: the bunching suite's spot iteration by iteration, exploitability (the CPU's best response) of
+/// the CPU, of the CPU with rounding-sized nudges, and of CubeCL. `BUN=0`: without bunching. `BOARD`, `NUDGES` (12), `AT`.
+fn bunching_trace<R: Runtime<Device: Default>>() {
+    use crate::bunching::{Bunching, BunchingMethod};
+    let env = |k: &str, d: &str| std::env::var(k).unwrap_or(d.to_string());
+    let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo"].iter().map(|r| Range::parse(r).unwrap()).collect();
+    let board = env("BOARD", "Ks 7d 2c 5h");
+    let at: Vec<u32> = env("AT", "1,2,3,4,5,6,7,8,9,10,12,15,20,40,80,160,320,640").split(',').map(|x| x.parse().unwrap()).collect();
+    let nudges: u32 = env("NUDGES", "12").parse().unwrap();
+    let from: u32 = env("FROM", "0").parse().unwrap();
+    let method = match env("BUN", "exact").as_str() {
+        "0" => None,
+        "marginal" => Some(BunchingMethod::Marginal),
+        "separable" => Some(BunchingMethod::Separable),
+        _ => Some(BunchingMethod::Exact),
+    };
+    let b = method.map(|m| Bunching::new(&folds, &parse_board(&board).unwrap(), m).unwrap());
+    for storage in env("STORAGES", "li,f32,compact").split(',') {
+        // nudge k: 0 none; odd: every (k+1)/2 + 1-th weight one f32 step up; even: the pot times 1 + k 2^-22.
+        let game = |k: u32| {
+            let pot = 100.0 * if k.is_multiple_of(2) { 1.0 + k as f64 / (1u64 << 22) as f64 } else { 1.0 };
+            let mut cfg = TreeConfig { board: parse_board(&board).unwrap(), pot, eff_stack: 150.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![50.0];
+                    cfg.sizes[p][st].raise = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s").unwrap();
+            let build = || Game::new(cfg.clone(), [&r, &r]).unwrap();
+            let mut g = match storage {
+                "li" => crate::tree::build_without_sums(build),
+                "compact" => crate::tree::build_compact(build),
+                _ => build(),
+            };
+            if storage != "f32" {
+                g.set_kernel_options(LI);
+            }
+            if let Some(b) = &b {
+                g.set_bunching(b).unwrap();
+            }
+            // Nudges 1000 and up: each weight 0 to 3 f32 steps up, by a hash of its hand and the nudge.
+            if k >= 1000 {
+                for (i, w) in g.t.weights.iter_mut().flat_map(|w| w.iter_mut()).enumerate() {
+                    let z = (i as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_mul(k as u64 | 1);
+                    *w = f32::from_bits(w.to_bits() + (z >> 62) as u32);
+                }
+            } else if k % 2 == 1 {
+                for w in g.t.weights.iter_mut().flat_map(|w| w.iter_mut().step_by((k as usize).div_ceil(2) + 1)) {
+                    *w = f32::from_bits(w.to_bits() + 1);
+                }
+            }
+            g
+        };
+        let cpu: Vec<Vec<f64>> = (0..=nudges)
+            .map(|k| if k == 0 { 0 } else { k + from })
+            .map(|k| {
+                let mut g = game(k);
+                let mut t = 0;
+                at.iter()
+                    .map(|&n| {
+                        while t < n {
+                            g.iterate();
+                            t += 1;
+                        }
+                        g.exploitability_fast().0
+                    })
+                    .collect()
+            })
+            .collect();
+        let gpu: Vec<f64> = if method.is_some_and(|m| m != BunchingMethod::Exact) {
+            vec![f64::NAN; at.len()]
+        } else {
+            at.iter()
+                .map(|&n| {
+                    let mut g = game(0);
+                    let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+                    s.iterate(n).unwrap();
+                    s.finish(&mut g).unwrap();
+                    if storage != "compact" && std::env::var("DUMP").is_ok() {
+                        let mut c = game(0);
+                        (0..n).for_each(|_| c.iterate());
+                        let mut out = vec![];
+                        parted(&c, &c.root, &g.root, "r".into(), &mut out);
+                        let far = out.iter().filter(|x| x.0 > 0.01).count();
+                        eprintln!("DUMP {storage} it {n}: {far} of {} (decision, hand) rows play an action 1 % apart or more", out.len());
+                        // Where it starts: an action one side never plays and the other plays with a rounding-sized regret.
+                        let mut seeds = vec![];
+                        seeds_of(&c, &c.root, &g.root, "r".into(), &mut seeds);
+                        eprintln!("  {} rows with an action played on one side only; the first:", seeds.len());
+                        seeds.iter().take(6).for_each(|x| eprintln!("  seed {x}"));
+                        out.iter().filter(|x| x.0 > 0.01).take(12).for_each(|x| eprintln!("  {}", x.1));
+                    }
+                    g.exploitability_fast().0
+                })
+                .collect()
+        };
+        if std::env::var("ALL").is_ok() {
+            for (i, n) in at.iter().enumerate() {
+                let mut v: Vec<String> = cpu.iter().map(|c| format!("{:.2}", c[i])).collect();
+                v.sort();
+                let mut out: Vec<(String, u32)> = vec![];
+                for x in v {
+                    match out.last_mut() {
+                        Some(l) if l.0 == x => l.1 += 1,
+                        _ => out.push((x, 1)),
+                    }
+                }
+                eprintln!("ALL {storage} it {n}: {out:?}");
+            }
+        }
+        for (i, n) in at.iter().enumerate() {
+            let mut v: Vec<f64> = cpu[1..].iter().map(|c| c[i]).collect();
+            v.sort_by(f64::total_cmp);
+            eprintln!("TRACE {storage} it {n:4}: cpu {:.5} gpu {:.5} | nudged cpu {:.5} .. {:.5} .. {:.5}", cpu[0][i], gpu[i], v[0], v[v.len() / 2], v[v.len() - 1]);
+        }
+    }
+}
+
+#[test]
+#[ignore = "diagnostic: BUN, BOARD, STORAGES, NUDGES, AT"]
+fn bunching_trace_wgsl() {
+    bunching_trace::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+#[ignore = "diagnostic: BUN, BOARD, STORAGES, NUDGES, AT"]
+fn bunching_trace_cuda() {
+    bunching_trace::<cubecl::cuda::CudaRuntime>();
 }
 
 /// On a Mac with the native kernel and CubeCL's native Metal runtime: the compact storage on CubeCL (plane sweep and

@@ -1,0 +1,16 @@
+
+running 1 test
+test gpu_cubecl::tests::solves::bunching_trace_cuda has been running for over 60 seconds
+TRACE compact it  480: cpu 0.11676 gpu 0.11261 | nudged cpu 0.10366 .. 0.11032 .. 0.18133
+TRACE compact it  520: cpu 0.11183 gpu 0.10912 | nudged cpu 0.09916 .. 0.10869 .. 0.13439
+TRACE compact it  560: cpu 0.10479 gpu 0.10330 | nudged cpu 0.09710 .. 0.10511 .. 0.14212
+TRACE compact it  600: cpu 0.10233 gpu 0.10808 | nudged cpu 0.09877 .. 0.10471 .. 0.11596
+TRACE compact it  640: cpu 0.10451 gpu 0.13815 | nudged cpu 0.09563 .. 0.10183 .. 0.13365
+TRACE compact it  680: cpu 0.10278 gpu 0.09944 | nudged cpu 0.09316 .. 0.10072 .. 0.13049
+TRACE compact it  720: cpu 0.09526 gpu 0.09391 | nudged cpu 0.09392 .. 0.10136 .. 0.17592
+TRACE compact it  800: cpu 0.09369 gpu 0.10464 | nudged cpu 0.09112 .. 0.09787 .. 0.13002
+TRACE compact it  960: cpu 0.09184 gpu 0.09033 | nudged cpu 0.08824 .. 0.09438 .. 0.11442
+test gpu_cubecl::tests::solves::bunching_trace_cuda ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 249 filtered out; finished in 118.70s
+

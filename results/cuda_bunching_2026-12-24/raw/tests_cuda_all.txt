@@ -1,0 +1,167 @@
+
+running 24 tests
+test gpu_check::tests::flops_and_reduced_trees_against_the_cpu ... gpu-vs-cpu reduced 7c 7d Ah on cubecl: exploitability CPU 0.44709 GPU 0.44626, EV gap 0.00012, frequencies 0.002 points (reference null)
+gpu-vs-cpu reduced 7c 7d Ah li on cubecl: exploitability CPU 0.01801 GPU 0.01585, EV gap 0.00014, frequencies 0.026 points (reference null)
+gpu-vs-cpu reduced 7c 7d 7h on cubecl: exploitability CPU 0.18320 GPU 0.18324, EV gap 0.00001, frequencies 0.001 points (reference null)
+gpu-vs-cpu reduced 7c 7d 7h li on cubecl: exploitability CPU 0.00764 GPU 0.00835, EV gap 0.00001, frequencies 0.015 points (reference null)
+gpu-vs-cpu reduced Ks Kd 5h on cubecl: exploitability CPU 0.41641 GPU 0.41653, EV gap 0.00001, frequencies 0.000 points (reference null)
+gpu-vs-cpu reduced Ks Kd 5h li on cubecl: exploitability CPU 0.02263 GPU 0.02081, EV gap 0.00003, frequencies 0.016 points (reference null)
+gpu-vs-cpu reduced Kh 9h 5d 2d on cubecl: exploitability CPU 0.72590 GPU 0.73800, EV gap 0.00401, frequencies 0.526 points (reference null)
+gpu-vs-cpu reduced Kh 9h 5d 2d li on cubecl: exploitability CPU 0.05125 GPU 0.03403, EV gap 0.00022, frequencies 0.054 points (reference null)
+gpu-vs-cpu reduced Kh 9h 5d 2d compact on cubecl: exploitability CPU 0.08833 GPU 0.08359, EV gap 0.00068, frequencies 0.103 points (reference null)
+gpu-vs-cpu full flop 7c 7d 7h on cubecl: exploitability CPU 0.18320 GPU 0.18322, EV gap 0.00000, frequencies 0.001 points (reference null)
+ok
+test gpu_check::tests::river_f32_and_16bit_against_the_cpu ... gpu-vs-cpu river-f32 on cubecl: exploitability CPU 0.03555 GPU 0.03555, EV gap 0.00000, frequencies 0.000 points (reference null)
+gpu-vs-cpu river-16bit on cubecl: exploitability CPU 0.03551 GPU 0.03555, EV gap 0.00005, frequencies 0.000 points (reference 0.0005)
+ok
+test gpu_check::tests::tiny_ranges_against_the_cpu ... gpu-vs-cpu tiny ranges on cubecl: exploitability CPU 0.10013 GPU 0.10012, EV gap 0.00000, frequencies 0.000 points (reference null)
+ok
+test gpu_check::tests::utility_tables_against_the_cpu ... gpu-vs-cpu icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.00093 GPU 0.00098, EV gap 0.00192, frequencies 0.125 points (reference null)
+gpu-vs-cpu icm Ks 7d 2c 5h on cubecl: exploitability CPU 0.00102 GPU 0.00107, EV gap 0.00078, frequencies 0.077 points (reference null)
+gpu-vs-cpu bounty river on cubecl: exploitability CPU 0.01105 GPU 0.01105, EV gap 0.00000, frequencies 0.000 points (reference null)
+ok
+test gpu_cubecl::tests::gpu_cubecl_cuda_16bit_rounding_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 16-bit rounding: 0 of 323800 codes and scales differ from the CPU
+ok
+test gpu_cubecl::tests::gpu_cubecl_cuda_encoder_matches_the_cpu ... CubeCL runtime cuda: 1024
+CubeCL 8-bit encoder: 0 of 163 rows differ from the CPU (182320 codes)
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s: 16-bit exploitability CPU 0.07102, other rounding 0.07113, CubeCL 0.07111; EV OOP 46.78995 / 46.78990; action frequencies CPU-vs-other 0.000 points, CubeCL-vs-CPU 0.000
+Ks 7d 2c 5h: 16-bit exploitability CPU 0.09013, other rounding 0.08989, CubeCL 0.08971; EV OOP 43.93507 / 43.93504; action frequencies CPU-vs-other 0.005 points, CubeCL-vs-CPU 0.006
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_bunching_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+step bunching Ks 7d 2c 5h 9s li false it 0 player 0: largest regret gap 8.2e-7 of the largest regret 4745, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 0 player 1: largest regret gap 5.1e-7 of the largest regret 9506, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 1 player 0: largest regret gap 5.4e-7 of the largest regret 19850, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 1 player 1: largest regret gap 3.5e-7 of the largest regret 8324, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 2 player 0: largest regret gap 1.7e-7 of the largest regret 17698, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 2 player 1: largest regret gap 5.3e-7 of the largest regret 22013, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 4 player 0: largest regret gap 1.8e-7 of the largest regret 16336, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 4 player 1: largest regret gap 3.2e-7 of the largest regret 13602, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 9 player 0: largest regret gap 1.9e-7 of the largest regret 16138, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 9 player 1: largest regret gap 3.4e-7 of the largest regret 9306, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 39 player 0: largest regret gap 4.0e-7 of the largest regret 7309, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li false it 39 player 1: largest regret gap 4.8e-7 of the largest regret 6059, 0 hands play otherwise
+bunching Ks 7d 2c 5h 9s li false: exploitability 0.09048 vs 0.09049, OOP EV 47.07643 vs 47.07643
+  player 0: largest hand EV gap 7.47e-5 (bar 5.90e-1)
+  player 1: largest hand EV gap 7.47e-5 (bar 5.90e-1)
+step bunching Ks 7d 2c 5h 9s li true it 0 player 0: largest regret gap 8.2e-7 of the largest regret 4745, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 0 player 1: largest regret gap 5.1e-7 of the largest regret 9506, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 1 player 0: largest regret gap 1.3e-6 of the largest regret 8047, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 1 player 1: largest regret gap 2.9e-7 of the largest regret 8540, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 2 player 0: largest regret gap 4.5e-7 of the largest regret 6666, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 2 player 1: largest regret gap 3.1e-7 of the largest regret 8001, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 4 player 0: largest regret gap 5.0e-7 of the largest regret 7746, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 4 player 1: largest regret gap 2.6e-7 of the largest regret 5591, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 9 player 0: largest regret gap 3.2e-7 of the largest regret 9127, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 9 player 1: largest regret gap 3.3e-7 of the largest regret 3887, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 39 player 0: largest regret gap 4.4e-7 of the largest regret 6649, 0 hands play otherwise
+step bunching Ks 7d 2c 5h 9s li true it 39 player 1: largest regret gap 5.4e-7 of the largest regret 3612, 0 hands play otherwise
+bunching Ks 7d 2c 5h 9s li true: exploitability 0.22733 vs 0.22733, OOP EV 47.07261 vs 47.07261
+  player 0: largest hand EV gap 8.40e-5 (bar 7.27e-1)
+  player 1: largest hand EV gap 6.92e-5 (bar 7.27e-1)
+step bunching Ks 7d 2c 5h li false it 0 player 0: largest regret gap 6.2e-7 of the largest regret 4698, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 0 player 1: largest regret gap 2.4e-7 of the largest regret 9195, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 1 player 0: largest regret gap 2.0e-7 of the largest regret 29283, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 1 player 1: largest regret gap 3.1e-7 of the largest regret 11114, 244 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 2 player 0: largest regret gap 2.1e-7 of the largest regret 27974, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 2 player 1: largest regret gap 2.2e-7 of the largest regret 21888, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 4 player 0: largest regret gap 2.9e-7 of the largest regret 20260, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 4 player 1: largest regret gap 1.9e-7 of the largest regret 20567, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 9 player 0: largest regret gap 2.6e-7 of the largest regret 18639, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 9 player 1: largest regret gap 1.9e-7 of the largest regret 15047, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 39 player 0: largest regret gap 2.0e-7 of the largest regret 22382, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li false it 39 player 1: largest regret gap 4.2e-7 of the largest regret 9287, 0 hands play otherwise
+bunching Ks 7d 2c 5h li false: exploitability 0.12722 vs 0.12483, OOP EV 47.35313 vs 47.35540
+  player 0: largest hand EV gap 1.10e-1 (bar 6.27e-1)
+  player 1: largest hand EV gap 6.67e-2 (bar 6.27e-1)
+step bunching Ks 7d 2c 5h li true it 0 player 0: largest regret gap 6.2e-7 of the largest regret 4698, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 0 player 1: largest regret gap 2.4e-7 of the largest regret 9195, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 1 player 0: largest regret gap 7.6e-7 of the largest regret 7697, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 1 player 1: largest regret gap 4.7e-7 of the largest regret 8371, 285 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 2 player 0: largest regret gap 6.0e-7 of the largest regret 5678, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 2 player 1: largest regret gap 6.3e-7 of the largest regret 6184, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 4 player 0: largest regret gap 7.5e-7 of the largest regret 7794, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 4 player 1: largest regret gap 4.6e-7 of the largest regret 6395, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 9 player 0: largest regret gap 4.1e-7 of the largest regret 7152, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 9 player 1: largest regret gap 3.8e-7 of the largest regret 5113, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 39 player 0: largest regret gap 6.3e-7 of the largest regret 6246, 0 hands play otherwise
+step bunching Ks 7d 2c 5h li true it 39 player 1: largest regret gap 6.6e-7 of the largest regret 5908, 0 hands play otherwise
+bunching Ks 7d 2c 5h li true: exploitability 0.05075 vs 0.05091, OOP EV 47.37602 vs 47.37608
+  player 0: largest hand EV gap 3.36e-2 (bar 5.51e-1)
+  player 1: largest hand EV gap 9.58e-2 (bar 5.51e-1)
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_compact_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h 9s CompactLevers { trim: false, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: false }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h 9s CompactLevers { trim: true, share: true }: compact exploitability CPU 0.09174, other rounding 0.09614, CubeCL 0.11970; EV OOP 46.79864 / 46.79871; action frequencies CPU-vs-other 0.299 points, CubeCL-vs-CPU 0.140
+Ks 7d 2c 5h CompactLevers { trim: false, share: false }: compact exploitability CPU 0.14582, other rounding 0.15167, CubeCL 0.15817; EV OOP 43.93928 / 43.93965; action frequencies CPU-vs-other 0.080 points, CubeCL-vs-CPU 0.054
+Ks 7d 2c 5h CompactLevers { trim: false, share: true }: compact exploitability CPU 0.14582, other rounding 0.15167, CubeCL 0.15817; EV OOP 43.93928 / 43.93965; action frequencies CPU-vs-other 0.080 points, CubeCL-vs-CPU 0.054
+Ks 7d 2c 5h CompactLevers { trim: true, share: false }: compact exploitability CPU 0.15002, other rounding 0.15167, CubeCL 0.17142; EV OOP 43.93931 / 43.93864; action frequencies CPU-vs-other 0.041 points, CubeCL-vs-CPU 0.048
+Ks 7d 2c 5h CompactLevers { trim: true, share: true }: compact exploitability CPU 0.15002, other rounding 0.15167, CubeCL 0.17142; EV OOP 43.93931 / 43.93864; action frequencies CPU-vs-other 0.041 points, CubeCL-vs-CPU 0.048
+ok
+test gpu_cubecl::tests::solves::gpu_cubecl_cuda_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s units 1: exploitability 0.223212 vs 0.223211, OOP EV 50.287863 vs 50.287864, strategy gap largest 3.04e-6 mean 7.00e-8
+Ks 7d 2c 5h 9s units 4: exploitability 0.223212 vs 0.223211, OOP EV 50.287863 vs 50.287864, strategy gap largest 3.04e-6 mean 7.00e-8
+Ks 7d 2c 5h 9s units 48: exploitability 0.223212 vs 0.223211, OOP EV 50.287863 vs 50.287864, strategy gap largest 3.04e-6 mean 7.00e-8
+Qh Jd 4c 4s 9h units 1: exploitability 0.232346 vs 0.232600, OOP EV 29.927802 vs 29.927747, strategy gap largest 4.73e-4 mean 3.55e-5
+Qh Jd 4c 4s 9h units 4: exploitability 0.232346 vs 0.232600, OOP EV 29.927802 vs 29.927747, strategy gap largest 4.73e-4 mean 3.55e-5
+Qh Jd 4c 4s 9h units 48: exploitability 0.232346 vs 0.232600, OOP EV 29.927802 vs 29.927747, strategy gap largest 4.73e-4 mean 3.55e-5
+wide river: exploitability 0.194568 vs 0.194569, OOP EV 45.131907 vs 45.131906, strategy gap largest 2.91e-5 mean 2.37e-7
+turn units 1: exploitability 0.311463 vs 0.311336, OOP EV 52.868656 vs 52.868589, strategy gap largest 5.77e-2 mean 8.73e-5
+turn units 6: exploitability 0.311463 vs 0.311336, OOP EV 52.868656 vs 52.868589, strategy gap largest 5.77e-2 mean 8.73e-5
+turn units 48: exploitability 0.311463 vs 0.311336, OOP EV 52.868656 vs 52.868589, strategy gap largest 5.77e-2 mean 8.73e-5
+low_memory river: exploitability 0.21859 vs 0.21859
+ok
+test gpu_fault_tests::a_failed_step_is_an_error_and_the_restart_is_a_fresh_solve ... CubeCL on CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+river F32: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+river LowMemory: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+river Compact: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+river 16-bit: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+turn Iso: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+turn Compact: 1 kernels
+ok
+test gpu_fault_tests::a_restart_keeps_the_nodelocks ... CubeCL on CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+locked river F32: 1 kernels
+CubeCL on CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+locked river LowMemory: 1 kernels
+ok
+test gpu_fault_tests::a_restart_on_the_cpu_is_a_fresh_solve ... ok
+test gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu ... cubecl, frozen: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
+cubecl, lock then compress: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
+ok
+test gpu_lock_tests::a_lock_after_a_solve_warm_starts_as_the_cpu ... river, lock after 60 iterations on cubecl: exploitability 0.03890 vs CPU 0.03890, EV [47.74670293395584, 52.25329829994648] vs [47.74670298922219, 52.25329787795608]
+ok
+test gpu_lock_tests::compact_turn_locks_match_the_cpu ... turn compact, lock at the turn root on cubecl: exploitability 0.04763 vs CPU 0.11705, EV [45.9359672491192, 54.06403503937449] vs [45.927968508219294, 54.07203437211021]
+ok
+test gpu_lock_tests::f32_sums_against_the_cpu_f64_sums ... ignored, measurement
+test gpu_lock_tests::frozen_hands_and_locked_nodes_match_the_cpu ... turn, frozen hands and a locked node on cubecl: exploitability 4.50614 vs CPU 4.50614, EV [71.135543118234, 28.86445878899868] vs [71.13554332880881, 28.864459245630627]
+ok
+test gpu_lock_tests::gpu_readouts_are_the_cpus_f64_evaluation ... cubecl, tiny 1e-5, player 0: readout vs f64 evaluation, largest relative gap 1.05e-6
+cubecl, tiny 1e-5, player 1: readout vs f64 evaluation, largest relative gap 1.41e-7
+cubecl, tiny 1.4901161e-8, player 0: readout vs f64 evaluation, largest relative gap 6.27e-7
+cubecl, tiny 1.4901161e-8, player 1: readout vs f64 evaluation, largest relative gap 1.95e-7
+ok
+test gpu_lock_tests::isomorphic_trees_lock_as_the_cpu ... iso turn, symmetric root lock on cubecl: exploitability 0.16287 vs CPU 0.16287, EV [46.587024461623834, 53.4129792921019] vs [46.58702399859363, 53.412979178995286]
+iso turn, lock on one runout on cubecl: exploitability 0.30768 vs CPU 0.30951, EV [50.819240952686826, 49.18075876101206] vs [50.81891213232151, 49.18108566033224]
+ok
+test gpu_lock_tests::low_memory_locks_match_the_cpu ... turn low_memory, lock after a parked solve on cubecl: exploitability 0.04645 vs CPU 0.04604, EV [51.793125933430844, 48.20687554337579] vs [51.793139911145815, 48.206861476607145]
+ok
+test gpu_lock_tests::river_locks_match_the_cpu ... river, per-combo and range locks on cubecl: exploitability 0.00319 vs CPU 0.00319, EV [59.10298088356656, 40.89701911739251] vs [59.10298061454768, 40.897018979286564]
+ok
+test gpu_lock_tests::the_gpu_refuses_tiny_compatible_masses ... cubecl, tiny 1e-5: refused (a OOP hand (AdKd) keeps 1.6e-4 of the opponent's range compatible (under 1e-3): the GPU's f32 sums are not exact enough there, the CPU's f64 sums are)
+cubecl, tiny 1.4901161e-8: refused (a OOP hand (AdKd) keeps 2.3e-7 of the opponent's range compatible (under 1e-3): the GPU's f32 sums are not exact enough there, the CPU's f64 sums are)
+ok
+test gpu_unreached_tests::pruned_lines_keep_their_strategy_sums_on_every_kernel ... gpu-vs-cpu nodelock unreached on cubecl: exploitability CPU 0.06493 GPU 0.06685, EV gap 0.00040, frequencies 0.006 points (reference null)
+cubecl: r:0:b2904:c:2d max distance from uniform 0.5 (CPU 0.5)
+ok
+
+test result: ok. 23 passed; 0 failed; 1 ignored; 0 measured; 226 filtered out; finished in 147.59s
+
