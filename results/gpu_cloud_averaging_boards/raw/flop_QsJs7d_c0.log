@@ -1,0 +1,5 @@
+load at start 
+flop:QsJs7d dcfr: 0.5% at 100 it 4.28s, 0.3% at 170 it 7.09s (last 0.096%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+flop:QsJs7d dcfr-g3: 0.5% at 90 it 4.11s, 0.3% at 150 it 6.63s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+flop:QsJs7d dcfr-g4: 0.5% at 85 it 3.94s, 0.3% at 145 it 6.49s (last 0.099%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 
