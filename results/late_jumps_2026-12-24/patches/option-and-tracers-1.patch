@@ -1,9 +1,9 @@
 From 816613d28c5f9ad0ae7e8a8518e6e2fa72142c80 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 24 Dec 2026 07:35:59 +0000
-Subject: [PATCH 2/2] theta: late jumps: an engine option that stops
- discounting positive regrets from an iteration on (off, CPU only, the GPU
- refuses it), and the tracers
+Subject: [PATCH] theta: late jumps: an engine option that stops discounting
+ positive regrets from an iteration on (off, CPU only, the GPU refuses it),
+ and the tracers
 
 ---
  .../theta-postflop/examples/guard_replay.rs   |  49 ++++
