@@ -444,9 +444,10 @@ impl Game {
             let mut k = std::mem::take(&mut self.kernel);
             self.iterate_with(&mut k);
             self.kernel = k;
-            return;
+        } else {
+            self.iterate_dcfr();
         }
-        self.iterate_dcfr();
+        self.tie_suit_twins();
     }
 
     /// Apply a restart of the averages a lock change left pending (`restart_pending`); `iterate`

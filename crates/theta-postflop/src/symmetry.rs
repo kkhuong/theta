@@ -112,6 +112,75 @@ impl Game {
         self.reduced && has_dead_rivers(&self.root)
     }
 
+    /// Compact storage on a suit-isomorphic tree: gives suit twins (one orbit of the swaps a flop or turn decision's
+    /// board keeps) the mean of their rows there, after every iteration. A left-out card is read through its twin with
+    /// the hands' suits swapped, which is exact only while the decisions above the deal play twins alike. The 8-bit
+    /// river rows round by hand index, so twins get different noise, and the solve amplifies it: until 2026-12-24
+    /// Ks7s2c4c reported 0.66 % of the pot where the answer written out on the full tree gave up 2.28 %
+    /// (`tests/compact_twins.rs`). The GPU kernels do the same with `subtree_plan::orbit_table`; the f32 and 16-bit
+    /// regrets of twins stay equal by themselves. A river decision deals no card: nothing to do there.
+    pub(super) fn tie_suit_twins(&mut self) {
+        if !self.reduced || !self.t.sym.contains(&true) || !self.is_compact() {
+            return;
+        }
+        /// The hands of each orbit with two or more, under the swaps `live`.
+        fn orbits(perms: &[Option<Vec<u32>>], live: &[bool; 6], n: usize) -> Vec<Vec<u32>> {
+            let mut seen = vec![false; n];
+            let mut out = vec![];
+            for h in 0..n {
+                if seen[h] {
+                    continue;
+                }
+                seen[h] = true;
+                let mut orbit = vec![h as u32];
+                let mut at = 0;
+                while at < orbit.len() {
+                    for k in (0..6).filter(|&k| live[k]) {
+                        let q = perms[k].as_ref().expect("a swap of the problem")[orbit[at] as usize];
+                        if !std::mem::replace(&mut seen[q as usize], true) {
+                            orbit.push(q);
+                        }
+                    }
+                    at += 1;
+                }
+                if orbit.len() > 1 {
+                    out.push(orbit);
+                }
+            }
+            out
+        }
+        fn tie(row: &mut [f32], n: usize, orbits: &[Vec<u32>]) {
+            for row in row.chunks_exact_mut(n) {
+                for o in orbits {
+                    let mean = o.iter().map(|&h| row[h as usize] as f64).sum::<f64>() / o.len() as f64;
+                    o.iter().for_each(|&h| row[h as usize] = mean as f32);
+                }
+            }
+        }
+        type Known = std::collections::HashMap<(usize, [bool; 6]), Vec<Vec<u32>>>;
+        fn walk(g: &super::Tables, n: &mut Node, known: &mut Known) {
+            match n {
+                Node::Action(a) => {
+                    let live = live_pairs(&a.board[g.root_cards..], &g.sym);
+                    if a.board.len() == 5 || !live.contains(&true) {
+                        // The streets below keep no swap this one does not.
+                        return;
+                    }
+                    let hands = g.hands[a.player].len();
+                    let orbits = known
+                        .entry((a.player, live))
+                        .or_insert_with(|| orbits(&g.suit_perm[a.player], &live, hands));
+                    tie(&mut a.regrets, hands, orbits);
+                    tie(&mut a.strat_sum, hands, orbits);
+                    a.children.iter_mut().for_each(|c| walk(g, c, known));
+                }
+                Node::Chance(c) if c.board.len() == 3 => c.children_mut().iter_mut().for_each(|c| walk(g, c, known)),
+                _ => {}
+            }
+        }
+        walk(&self.t, &mut self.root, &mut Known::new());
+    }
+
     /// `attachments_symmetric`, or the full tree.
     pub(crate) fn expand_if_asymmetric(&mut self) {
         if !self.attachments_symmetric() {
