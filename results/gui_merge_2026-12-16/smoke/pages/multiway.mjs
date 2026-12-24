@@ -1,7 +1,7 @@
 // The 3-way page (#/multiway, js/multiway.js): a turn solved from the form, walked to a river card on the Sims screen, saved,
 // opened again from the file; a nodelock.
 const SMALL = { board: 'Kh7d2c5s', pot: 9, players: [{ pos: 'BB', stack: 20, range: 'AA,KQs,QJs,76s,99', put: '' }, { pos: 'CO', stack: 25, range: 'KK,AKs,JTs,A5s', put: '' }, { pos: 'BTN', stack: 30, range: '77,AQs,T9s,KJs', put: '' }],
-  bets: { flop: ['33', ''], turn: ['66', ''], river: ['66', ''] }, cap: 1, iterations: 60, bunching: 'auto', folded: null };
+  bets: { flop: ['33', ''], turn: ['66', ''], river: ['66', ''] }, cap: 1, iterations: 60, bunching: 'auto', folded: null, posGuess: true };
 export async function before() { localStorage.setItem('theta.multiway.form', JSON.stringify(SMALL)); }
 export default async function (t) {
   const $ = (s) => document.querySelector(s);
@@ -11,7 +11,7 @@ export default async function (t) {
   t.check('three players, in the order they act', [...document.querySelectorAll('.mw-player select')].map((s) => s.value).join() === 'BB,CO,BTN');
   btn('Solve') ? btn('Solve').click() : $('.solve-bar .btn.primary').click();
   await t.until(() => $('dialog'), 5000);
-  t.check('asks who folded, for three seats', document.querySelectorAll('dialog select').length === 3 && /U8 U7 LJ HJ SB/.test($('dialog').textContent), $('dialog')?.textContent);
+  t.check('asks who folded, for three seats', document.querySelectorAll('dialog select').length === 4 && /U8 U7 LJ HJ SB/.test($('dialog').textContent), $('dialog')?.textContent);
   btn('Solve with these folds').click();
   await t.until(() => $('.sm-strip') || !$('.solve-bar .err').hidden, 60000);
   t.check('solved', !!$('.sm-strip'), $('.solve-bar .err')?.textContent);
@@ -40,7 +40,7 @@ export default async function (t) {
   location.hash = '#/multiway';
   await t.until(() => $('.sm-strip'), 10000);
   const form = store('theta.multiway.form');
-  t.check('opened: the form is the file\'s', form.board === 'Kh7d2c5s' && form.players.map((p) => `${p.pos}${p.stack}`).join() === 'BB20,CO25,BTN30' && form.folded?.in_pot?.length === 3, JSON.stringify(form).slice(0, 300));
+  t.check('opened: the form is the file\'s', form.board === 'Kh7d2c5s' && form.players.map((p) => `${p.pos}${p.stack}`).join() === 'BB20,CO25,BTN30' && !form.posGuess && form.bunching === 'auto', JSON.stringify(form).slice(0, 300));
 
   // A nodelock from the decision on screen: the spot is solved again with it.
   btn('Nodelock').click();

@@ -36,13 +36,10 @@ export default async function (t) {
   put($('input[aria-label="Target stack"]'), '20');
   await sleep(50);
   check('a target stack: this table only, no bounties', !$('select[aria-label="Bounties"]') && $('input[aria-label="Players left"]').disabled && t.w.document.activeElement?.getAttribute('aria-label') === 'Target stack', t.w.document.activeElement?.outerHTML?.slice(0, 80));
-  $('.seg[aria-label="Payout model"] [data-value="continuation"]').click();
-  await sleep(50);
-  put($('input[aria-label="Players solved"]'), '9');
+  put($('input[aria-label="Target stack"]'), '-1');
   click('Solve');
   await sleep(200);
-  check('a mistake names its field', /from 2 to 4/.test(text('.solve-bar .err')) && t.w.document.activeElement?.getAttribute('aria-label') === 'Players solved', text('.solve-bar .err'));
-  put($('input[aria-label="Players solved"]'), '');
+  check('a mistake names its field', /target stack is above 0/.test(text('.solve-bar .err')) && t.w.document.activeElement?.getAttribute('aria-label') === 'Target stack', text('.solve-bar .err'));
 
   // The whole hand with the leaf net: solved in one go, not sampled on.
   $('.seg[aria-label="Payout model"] [data-value="chip"]').click();
