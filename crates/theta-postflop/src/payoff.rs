@@ -230,6 +230,19 @@ impl TerminalTable {
 }
 
 impl crate::Game {
+    /// A value of player `p` read off the payoff table's numbers in the game's payoff units: the table's zero added back
+    /// (`TerminalTable::zero`). Every reader of values does this; gains (differences of one player's values) need not.
+    pub(crate) fn in_payoff_units(&self, p: usize, v: f64) -> f64 {
+        let zero = self.payoff_zero(p);
+        // Nothing to add: the value's own bits.
+        if zero == 0.0 { v } else { zero + v }
+    }
+
+    /// What the payoff table counts `p`'s values from (0 for chips).
+    pub(crate) fn payoff_zero(&self, p: usize) -> f64 {
+        self.payoff.as_deref().map_or(0.0, |t| t.zero(p))
+    }
+
     /// ICM payoffs: OOP and IP start with `start` behind, `others` are the fixed stacks of everyone else still in the
     /// tournament, at this table or any other (field sizes in the thousands are fine), `payouts[k]` is the prize for
     /// place `k` (0 = first). Values are $ equity (payout units). Up to 10 players left the subset recursion, above it

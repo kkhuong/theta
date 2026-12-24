@@ -811,19 +811,6 @@ impl Game {
             / self.pair_weight()
     }
 
-    /// A value of player `p` read off the payoff table's numbers in the game's payoff units: the table's zero added back
-    /// (`TerminalTable::zero`). Every reader of values does this; gains (differences of one player's values) need not.
-    pub(super) fn in_payoff_units(&self, p: usize, v: f64) -> f64 {
-        let zero = self.payoff_zero(p);
-        // Nothing to add: the value's own bits.
-        if zero == 0.0 { v } else { zero + v }
-    }
-
-    /// What the payoff table counts `p`'s values from (0 for chips).
-    pub(crate) fn payoff_zero(&self, p: usize) -> f64 {
-        self.payoff.as_deref().map_or(0.0, |t| t.zero(p))
-    }
-
     /// `exploitability` on the fast f32 walk (`fast.rs`): (mean gain of the two best responses,
     /// best-response values). Chip EV: same definition as `exploitability`, agreeing to about
     /// 1e-6 of the pot. With a utility (`set_icm`), the game is general-sum: the first number is
