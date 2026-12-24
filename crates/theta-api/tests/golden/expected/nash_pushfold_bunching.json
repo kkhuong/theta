@@ -253,7 +253,13 @@
           "root": "[]",
           "decisions": 15,
           "missing": []
-        }
+        },
+        "warnings": [
+          {
+            "code": "amount_rounded",
+            "message": "ante: 0.125 was played as 0.13. Amounts are kept in hundredths of a chip: give the hand in chips (for example big_blind 100) for exact ones."
+          }
+        ]
       },
       "text": [
         "CO    start    12.0000  ev    12.1214  (+0.1214)  exploitable by 0.000010",
@@ -267,7 +273,8 @@
         "",
         "[F, F, R11.87] BB to act",
         "  F         61.4%  K4o-K2o, Q6s:0.907, Q5s-Q2s, Q7o-Q2o, J7s-J2s, J9o:0.599, J8o-J2o, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C10.87    38.6%  22+, A2s+, A2o+, K2s+, K5o+, Q7s+, Q6s:0.093, Q8o+, J8s+, JTo, J9o:0.401, T9s"
+        "  C10.87    38.6%  22+, A2s+, A2o+, K2s+, K5o+, Q7s+, Q6s:0.093, Q8o+, J8s+, JTo, J9o:0.401, T9s",
+        "warning: ante: 0.125 was played as 0.13. Amounts are kept in hundredths of a chip: give the hand in chips (for example big_blind 100) for exact ones."
       ]
     },
     {
@@ -521,7 +528,13 @@
           "root": "[]",
           "decisions": 15,
           "missing": []
-        }
+        },
+        "warnings": [
+          {
+            "code": "amount_rounded",
+            "message": "ante: 0.125 was played as 0.13. Amounts are kept in hundredths of a chip: give the hand in chips (for example big_blind 100) for exact ones."
+          }
+        ]
       },
       "text": [
         "CO    start    12.0000  ev    12.1305  (+0.1305)  exploitable by 0.000008",
@@ -535,7 +548,8 @@
         "",
         "[F, F, R11.87] BB to act",
         "  F         59.1%  K3o-K2o, Q4s-Q2s, Q7o-Q2o, J7s-J2s, J8o-J2o, T7s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C10.87    40.9%  22+, A2s+, A2o+, K2s+, K4o+, Q5s+, Q8o+, J8s+, J9o+, T8s+"
+        "  C10.87    40.9%  22+, A2s+, A2o+, K2s+, K4o+, Q5s+, Q8o+, J8s+, J9o+, T8s+",
+        "warning: ante: 0.125 was played as 0.13. Amounts are kept in hundredths of a chip: give the hand in chips (for example big_blind 100) for exact ones."
       ]
     },
     {
