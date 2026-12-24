@@ -116,8 +116,9 @@ fn cpu_moments(s: &McSolver, layout: &Layout, deals: u64, seed: u64) -> Moments 
             let gains: Vec<f64> = (0..n).map(|a| change(row + a) / time).collect();
             let strategy: Vec<f64> = (0..n).map(|a| change(row + n + 1 + a) / time).collect();
             layout.update(&mut m, *node, class, &strategy, &gains);
-            for at in row..row + 2 * n + 1 {
-                d.store.data[at].set(kept[at]);
+            let cells = row..row + 2 * n + 1;
+            for (cell, value) in d.store.data[cells.clone()].iter().zip(&kept[cells]) {
+                cell.set(*value);
             }
             d.store.data[0].set(*count);
             d.store.visits.store(*visits, Ordering::Relaxed);
