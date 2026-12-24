@@ -103,7 +103,7 @@ impl Grain {
     pub fn for_amounts(amounts: &[f64]) -> Grain {
         let largest = amounts.iter().fold(0f64, |m, x| m.max(x.abs()));
         let allowed = Grain::ALL.into_iter().filter(|g| *g == Grain::ONE || largest * (g.times() as f64) < MOST_CHIPS_FINER);
-        let finest = allowed.clone().last().unwrap_or(Grain::ONE);
+        let finest = allowed.clone().next_back().unwrap_or(Grain::ONE);
         let holds = |g: Grain| {
             amounts.iter().all(|&x| {
                 g.rounded(x).is_none() || (finest.rounded(x).is_some() && g.units(x) != 0 && g.chips(g.units(x)) == finest.chips(finest.units(x)))

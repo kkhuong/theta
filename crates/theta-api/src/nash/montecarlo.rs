@@ -944,7 +944,7 @@ pub(super) fn report_monte_carlo(
         value["warnings"] = Value::Array(warnings);
     }
     if a.full {
-        value["ev_sum"] = json!(detail.in_chips(&solver.ev_sum()));
+        value["ev_sum"] = json!(detail.in_chips(solver.ev_sum()));
     }
     if let Some(export) = &a.export {
         value["export"] = crate::library::export_mc(&solver, export, &settings)?;

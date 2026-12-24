@@ -122,7 +122,12 @@ studies, the continuation experiments and the leaf-net data (they set hundredths
 
 ## Checks
 
-GATES
+- Whole CPU workspace suite (nextest, fast-test): 1,785 run, 1,785 passed, 37 skipped; doctests pass. Three lint-only edits (no change of meaning) came
+  after it; after them the new tests, the API goldens and theta-preflop's tests of amounts were run again.
+- check-docs, check-arch (0 violations), path-scan, secret-scan and `pre-ci --base origin/theta-preflop-fuzz` (clippy included) pass; pre-ci's two warnings
+  are rustfmt, which does not block, and a reminder about goldens (those tests pass).
+- The 16 new tests all fail on c0996e2fb, two of them weakly: the cache test needs a stub there (its function is new), and the HRC-mode test fails only on
+  the wording of the warning (HRC mode still rounds, on purpose).
 
 CubeCL build (`gpu-cubecl`): type-checks with its tests. No GPU kernel reads an amount in chips: they get the hand's units and EVs as before.
 Owed on the Mac: `cargo test --profile fast-test -p theta-preflop --features gpu --lib nash_gpu` and the 3-way tests of `theta-postflop --features gpu`.

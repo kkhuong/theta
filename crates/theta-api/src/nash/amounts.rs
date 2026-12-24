@@ -33,7 +33,7 @@ pub(super) fn of_call(a: &NashArgs) -> Vec<(String, f64)> {
     }
     let raises = a.subtree.iter().map(|s| ("subtree.start", s.start.as_str())).chain(add.map(|b| ("add_branch.action", b.action.as_str())));
     for (name, text) in raises {
-        for token in strip(text).split(|c: char| c == ',' || c == '|') {
+        for token in strip(text).split([',', '|']) {
             if let Some(chips) = token.trim().strip_prefix(['R', 'r']).and_then(|x| x.trim().parse::<f64>().ok()) {
                 out.push((name.to_string(), chips));
             }
