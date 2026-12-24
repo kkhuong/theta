@@ -207,7 +207,7 @@ impl Rng {
         Rng::new([next(), next(), next(), next()])
     }
 
-    fn next_long(&mut self) -> u64 {
+    pub(crate) fn next_long(&mut self) -> u64 {
         let [s0, s1, s2, s3] = &mut self.state;
         let result = s1.wrapping_mul(5).rotate_left(7).wrapping_mul(9);
         let t = *s1 << 17;

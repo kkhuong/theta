@@ -466,8 +466,11 @@ pub fn walk(
             me[i] = 0u32;
         }
         let key = mix(key0 ^ mix(deal ^ key1));
+        let ctr = mix(key1 ^ mix(deal ^ key0 ^ 0xA511_E9B3u32));
         me[RNG] = key;
+        me[RNG + 1] = ctr;
         me[RNG + 2] = mix(key ^ 0xC2B2_AE35u32);
+        me[RNG + 3] = mix(ctr ^ 0x27D4_EB2Fu32);
         for i in 0..10usize {
             me[MAIN + i] = 0xFFFF_FFFFu32;
         }

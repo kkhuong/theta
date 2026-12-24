@@ -194,6 +194,11 @@ impl Plan {
         {
             return bad("the combo or evaluator tables have the wrong size".into());
         }
+        // The offsets in the nodes are 32-bit words.
+        let longest = self.kids.len().max(self.ends.len()).max(self.eq.len());
+        if longest.max(self.reg_len) > u32::MAX as usize {
+            return bad("a table past 32-bit offsets".into());
+        }
         for c in 0..COMBOS {
             let (a, b, k) = (
                 self.combos[3 * c],

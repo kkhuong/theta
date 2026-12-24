@@ -60,6 +60,7 @@ const BREAKS: [Break; 13] = [
 #[derive(Default)]
 struct Script {
     launches: Vec<u32>,
+    keys: Vec<[u32; 2]>,
     broken: Option<(usize, Break)>,
 }
 
@@ -79,6 +80,7 @@ impl Backend for Faulty {
         let mut out = Reference.run(plan, snap, launch)?;
         let mut script = self.0.borrow_mut();
         script.launches.push(launch.deals);
+        script.keys.push(launch.key);
         let at = script.launches.len() - 1;
         let Some((_, how)) = script.broken.filter(|&(good, _)| good == at) else {
             return Ok(out);
@@ -134,8 +136,8 @@ struct Device(Rc<RefCell<Script>>);
 impl Device {
     fn new(broken: Option<(usize, Break)>) -> Device {
         let script = Rc::new(RefCell::new(Script {
-            launches: Vec::new(),
             broken,
+            ..Script::default()
         }));
         let own = script.clone();
         inject_backend(Some(Rc::new(
@@ -383,4 +385,22 @@ fn batches_grow_with_the_deals_counted_once() {
     let before = device.0.borrow().launches.len();
     sample(&mut s, 10_000).unwrap();
     assert_eq!(device.0.borrow().launches[before], 2000);
+}
+
+/// A hand that goes on deals new hands with the same seed: in the next sampling, and after its file was written and read
+/// back, however many samplings there were before. No two launches have one key.
+#[test]
+fn a_hand_that_goes_on_deals_new_hands() {
+    let device = Device::new(None);
+    let mut s = hand(0);
+    for step in 0..5 {
+        s.choose_device("gpu_only", None).unwrap();
+        sample(&mut s, 3000).unwrap();
+        if step == 1 || step == 3 {
+            crate::mc::live::read_back(&mut s).unwrap();
+        }
+    }
+    let keys = device.0.borrow().keys.clone();
+    let distinct: std::collections::HashSet<_> = keys.iter().collect();
+    assert_eq!((keys.len(), distinct.len()), (15, 15));
 }

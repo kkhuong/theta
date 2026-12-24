@@ -90,6 +90,30 @@ fn the_stream_is_uniform_and_distinct_per_deal() {
     }
 }
 
+/// No deal is dealt twice in a long run: the streams of 256 batches of 16,384 deals (4.2 million, keyed as
+/// `McSolver::run_gpu` keys them) start with different numbers, and so do the streams of their extra boards. A stream
+/// known by 32 bits only has 2^32 deals to give: about 2,000 of these would repeat, and 1.2 million of a run of 100
+/// million (how it was until 2026-12-24).
+#[test]
+fn no_deal_repeats_in_a_long_run() {
+    let mut keys = crate::mc::Rng::for_worker(5, 0x0067_7075);
+    let mut heads: [Vec<u128>; 2] = Default::default();
+    for _ in 0..256 {
+        let key = keys.next_long();
+        for deal in 0..16_384 {
+            let deals = Stream::of_deal([key as u32, (key >> 32) as u32], deal);
+            for (heads, mut s) in heads.iter_mut().zip([deals, deals.second()]) {
+                heads.push((0..4).fold(0, |h, _| h << 32 | u128::from(s.word())));
+            }
+        }
+    }
+    for (what, mut heads) in ["deals", "extra boards"].into_iter().zip(heads) {
+        heads.sort_unstable();
+        let repeats = heads.windows(2).filter(|w| w[0] == w[1]).count();
+        assert_eq!(repeats, 0, "{what} dealt again, of {}", heads.len());
+    }
+}
+
 #[test]
 fn the_plan_of_every_spot_checks_and_a_damaged_one_does_not() {
     for spot in accuracy::spots(false) {
@@ -607,6 +631,7 @@ fn the_metal_source_run_as_cpp_is_the_twin() {
             );
         }
     }
+    device_full_log_is_a_fault(&mut shim);
     // Whole runs through the checked backend: every batch of a run, with the regrets moving. The even-blinds spot's are
     // long enough for the walks one deal in a hundred takes after its check.
     for (spot, deals) in [
