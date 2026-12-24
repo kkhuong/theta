@@ -71,3 +71,10 @@ reserved places for every all-in player: it kept big stacks from calling each ot
 
 ## Checks
 
+Linux x86-64, CPU build, `fast-test` profile, the whole workspace with its doctests: 1,770 passed, 34 ignored, 2 failed: `golden_api` for want of the `sqlite3` program,
+and an assertion new here in `multiway_correctness` that looked at a hand in which nobody busts. With `sqlite3` installed and the assertion corrected both test
+programs pass in full, as do `crates/theta-api/tests/fgs_seating.rs` (added while the suite ran) and `golden_cli`. The program's code did not change after the suite started.
+
+Two goldens were recorded again, for the `table` argument's schema and help text only: `ops_json.txt`, `help_postflop_solve.txt`. No golden with solver numbers moved.
+`check-arch.sh --strict` 0, `check-docs.sh`, `secret-scan.sh` and `path-scan.sh` clean; `--features gpu-cubecl` type-checks. The app's form was solved with in a
+browser (4-handed, BB v BTN). Not run: any GPU, Metal, macOS, Windows. An independent review is owed before a merge.
