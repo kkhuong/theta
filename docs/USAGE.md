@@ -958,6 +958,22 @@ one call:
     theta --json call postflop_auto_sizing '{"spot":{"board":"Ks7d2c","pot":5.5,"stack":97.5,"oop_range":"...","ip_range":"...",
       "bets":{"turn":{"bet":"75,a","raise":"a"},"river":{"bet":"75,a","raise":"a"}}},"max_bets":2,"max_raises":1}'
 
+- **Auto sizes screen** (web app, Sims > Postflop > Auto sizes; 2026-12-23): the front end of `postflop_auto_sizing`.
+  The spot is the Postflop page's saved form (chip EV; an ICM form is refused); the screen runs the operation as a job.
+  A one-line settings bar holds the preset (Theta, the GTOW libraries per pot type, Custom), the streets (default the
+  board's street) and Run, with the elapsed time while it runs (the operation reports no stage, so there is no
+  "flop bets, round 1" line). The left column has the size menu chips (Theta shows its own list, another preset the menu of its
+  last run and none before one; a click turns it into a Custom menu sent as `bets` / `raises`, all-in always added), the max-sizes grid (`max_bets`,
+  `max_raises`: one value each for every street, the operation has no per-street value and no re-raise count, re-raises
+  are all-in only; the Single switch per street is `single`) and the dropped sizes (from the last round's `dropped`, by EV
+  lost). The right column has a stat strip (exploitability of the full menu and the chosen sizes, tree nodes, time,
+  Open solve for `handle`), the chosen sizes table (per decision the sizes most aggressive first, each chip with its
+  `use` as "X% of the time", a range bar of those shares, EV lost and % of pot from the slot's `nodelocked_loss_bb` /
+  `_pct_pot` of the last round) and EV by player (`rich.ev`, `simplified.ev`, `ev_lost`). Cells the answer cannot
+  fill are left out: the check, call and fold split of the range bar (only the size shares are drawn), EQ and EQR per
+  player, the ante, a progress stage, and the mockup's Auto sizes toggle and Save preset button. The model is
+  `web/app/js/autosizingmodel.js`, tested by `crates/theta-server/tests/auto_sizing_model.mjs`.
+
 - **Size conventions** (checked chip by chip in theta-postflop's `tests/sizing_rules.rs`, 2026-12-22): `bNN` puts in
   NN % of the pot before the bet: the spot's `pot` (dead money: blinds, antes, earlier streets) plus every chip put in
   since the root. `rNN` (a `raise` size) is the call plus NN % of the pot after calling: raise to = the bet faced +
