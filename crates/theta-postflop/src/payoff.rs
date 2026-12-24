@@ -11,6 +11,11 @@
 //! for the pot. A table therefore stores each player's values counted from a [`TerminalTable::zero`]: 0, or where the pot is
 //! under a [`FAR`]th of the player's value the value of losing it. The strategies, best-response gains and WHY only see
 //! differences of values of one player; the readers of values (`Game::ev_fast`, `node_hand_evs`, ...) add the zero back.
+//!
+//! **Bunching.** The bunching weights are each board's own, and do not keep a deal's weight from street to street: a
+//! constant in the payoffs is worth more on a hand that ends now or later, and whole equities would move the strategies and
+//! EVs (results/2way_bunching_baseline_2026-12-24). With bunching a table always counts from losing the pot
+//! (`Game::count_payoffs_from_losing`), as chip EV counts from the stack behind.
 
 use std::collections::HashMap;
 
@@ -33,6 +38,8 @@ pub struct TerminalTable {
     zero: [f64; 2],
     /// Per player, winning the root's pot over losing it (NaN in a tree without a showdown).
     swing: [f64; 2],
+    /// Per player, the stored value of losing the root's pot (NaN in a tree without a showdown).
+    losing: [f64; 2],
 }
 
 /// Where losing the pot leaves a player with more than this many times what the pot is worth to them, the table counts the
@@ -99,6 +106,7 @@ impl TerminalTable {
             start,
             zero: base,
             swing: [f64::NAN; 2],
+            losing: [f64::NAN; 2],
         };
         // The showdown with the fewest chips put in: its pot is the root's.
         let mut first: Option<(f64, TerminalValues)> = None;
@@ -170,10 +178,20 @@ impl TerminalTable {
         for p in 0..2 {
             let [win, lose, _] = v[p];
             self.swing[p] = win - lose;
+            self.losing[p] = lose;
             if (self.zero[p] + lose).abs() > FAR * (win - lose).abs() {
-                self.zero[p] += lose;
-                self.map.values_mut().for_each(|x| x[p].iter_mut().for_each(|x| *x -= lose));
+                self.shift(p);
             }
+        }
+    }
+
+    /// Count `p`'s values from losing the pot.
+    fn shift(&mut self, p: usize) {
+        let lose = self.losing[p];
+        if lose.is_finite() && lose != 0.0 {
+            self.zero[p] += lose;
+            self.losing[p] = 0.0;
+            self.map.values_mut().for_each(|x| x[p].iter_mut().for_each(|x| *x -= lose));
         }
     }
 
@@ -236,6 +254,15 @@ impl crate::Game {
         let zero = self.payoff_zero(p);
         // Nothing to add: the value's own bits.
         if zero == 0.0 { v } else { zero + v }
+    }
+
+    /// With bunching: the payoff table counts from losing the pot whatever that is worth (see the module comment). Called
+    /// wherever the weights or the payoffs are set; nothing without both.
+    pub(crate) fn count_payoffs_from_losing(&mut self) {
+        if let (Some(t), true) = (&mut self.payoff, self.t.bunching.is_some()) {
+            let t = std::sync::Arc::make_mut(t);
+            (0..2).for_each(|p| t.shift(p));
+        }
     }
 
     /// What the payoff table counts `p`'s values from (0 for chips).
