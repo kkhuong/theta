@@ -279,6 +279,12 @@ LAUNCHED=""
 # branch with scripts/ci-branch.sh and pass --commit instead.
 resolve_code() {
   local base_ref=${THETA_CODE_BASE:-origin/main} mb c tree map
+  # THETA_CODE_AT=MONOREPO_SHA:MIRROR_SHA names the pair (HANDOFF.md, "Landed") where GitHub's API cannot be asked, as in a
+  # cloud session. A wrong pair is caught in the pod: the patch does not apply and it ends (THETA-PATCH-FAILED).
+  if [ -n "${THETA_CODE_AT:-}" ]; then
+    c=${THETA_CODE_AT%%:*}; COMMIT=${THETA_CODE_AT##*:}
+    git -C "$THETA" merge-base --is-ancestor "$c" HEAD || die "--code: THETA_CODE_AT: $c is not under HEAD"
+  else
   mb=$(git -C "$THETA" merge-base HEAD "$base_ref") || die "--code: no merge base of HEAD and $base_ref"
   map=$(curl -fsS "https://api.github.com/repos/kkhuong/theta/commits?sha=main&per_page=100" | jq -r '.[] | "\(.commit.tree.sha) \(.sha)"') \
     || die "--code: could not read the mirror's commits"
@@ -287,6 +293,7 @@ resolve_code() {
     COMMIT=$(echo "$map" | awk -v t="$tree" '$1 == t { print $2; exit }')
     [ -n "$COMMIT" ] && break
   done
+  fi
   [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
   "$THETA/scripts/secret-scan.sh" "$c..HEAD" >&2 || die "--code: the credential scan refused $c..HEAD: nothing was sent"
   PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' | gzip -9 | base64 | tr -d '\n')
