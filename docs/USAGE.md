@@ -1100,7 +1100,7 @@ bounties) with per-player exploitability.
 `iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr-g3` /
 `dcfr-g4` and `dcfr+` for the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
 theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
-`postflop_solve` parameters `"cfr_variant"` (default `"dcfr"`) and `"prune"` (default false), algorithm `"theta"` only;
+`postflop_solve` parameters `"cfr_variant"` (default `"auto"`: `dcfr`, or `dcfr+` without strategy sums) and `"prune"` (default false), algorithm `"theta"` only;
 a `"device": "gpu"` solve with any other falls back to the CPU with `run.device_note`). The default stays DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
 measured across river, turn and flop spots when deep targets count. `dcfr-g3` / `dcfr-g4` (an experiment, also
 `postflop_solve_multiway`'s `algorithm`) weight the average strategy by t^3 / t^4 instead of t^2

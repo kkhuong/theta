@@ -29,7 +29,7 @@ export const DEFAULT_FORM = {
 const KEPT = ['accuracy', 'accuracyV', 'maxIterations', 'averaging', 'threads'];
 
 /** How much late iterations count in the average strategy: `cfr_variant` ('' leaves it to the solver). */
-export const AVERAGING = [['', 'Default'], ['dcfr', 't²'], ['dcfr-g3', 't³'], ['dcfr-g4', 't⁴']];
+export const AVERAGING = [['', 'Automatic'], ['dcfr', 't²'], ['dcfr-g3', 't³'], ['dcfr-g4', 't⁴']];
 const FIELDS = Object.keys(DEFAULT_FORM);
 
 const round = (x) => Math.round(x * 1e4) / 1e4;

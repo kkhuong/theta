@@ -341,6 +341,11 @@ impl Engine {
         self.game(|g| g.enable_compact_sums())?
     }
 
+    /// The name of the CFR variant the game runs.
+    pub fn cfr_variant(&self) -> Result<&'static str, String> {
+        self.game(|g| g.kernel_options().variant.name())
+    }
+
     /// The fast kernel's CFR variant and pruning (theta-postflop `kernel`) for the built game.
     pub fn set_kernel_options(&self, o: tp::kernel::KernelOptions) -> Result<(), String> {
         self.game(|g| g.set_kernel_options(o))

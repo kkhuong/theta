@@ -650,6 +650,10 @@ fn kernel_options_solve_the_same_spot() {
             assert!(d < 0.6, "{v} prune {prune}: value differs by {d}");
         }
     }
+    // auto is what no choice runs, and the run says which that was; without sums it is dcfr+.
+    let auto = base(json!({"cfr_variant": "auto"}));
+    assert_eq!((&auto["run"]["cfr_variant"], &auto["game_value"]), (&json!("dcfr"), &reference["game_value"]));
+    assert_eq!(base(json!({"cfr_variant": "auto", "low_memory": true}))["run"]["cfr_variant"], "dcfr+");
     // The other averaging weights: the same value; a save opens with its own weight and storage without sums refuses them.
     for v in ["dcfr-g3", "dcfr-g4"] {
         let r = base(json!({"cfr_variant": v}));
