@@ -1078,11 +1078,8 @@ impl Game {
                         l.trim = true;
                     }
                 }
-                Node::Chance(c) => {
-                    if let Some(first) = c.built_children().first() {
-                        walk(first, l);
-                    }
-                }
+                // Every card: a river card that blocks no hand (a deuce in ranges without one) has whole rows.
+                Node::Chance(c) => c.built_children().iter().for_each(|c| walk(c, l)),
                 _ => {}
             }
         }
