@@ -1,9 +1,10 @@
 //! gpu_cubecl's tests: the encoder tests and the shared helpers here; whole solves, plan bounds and readbacks in the
 //! submodules (moved out of gpu_cubecl.rs 2026-12-22, the 3,000-line rule).
 //!
-//! **No WGSL on a Mac** (the owner 2026-12-24): the `gpu_cubecl_wgsl_*` and `gpu_cubecl_auto_*` tests run CubeCL's wgpu
-//! runtime, which a Mac build does not have: wgpu compiled for Metal with fast math and missed three bars on the turn
-//! Ks 7d 2c 5h (results/mac_no_wgsl_2026-12-24). They keep running on Linux and Windows. Each has a
+//! **No WGSL** (the owner 2026-12-24): the `gpu_cubecl_wgpu_*` tests run CubeCL's wgpu runtime, on Vulkan with its SPIR-V
+//! compiler, and fail when CubeCL chose WGSL there instead ([`gpu_or_skip`]). On Windows without Vulkan (CI's WARP) they run
+//! on DX12, whose only compiler is WGSL. A Mac build does not have the runtime: wgpu compiled for Metal with fast math and
+//! missed three bars on the turn Ks 7d 2c 5h (results/mac_no_wgsl_2026-12-24). Each test has a
 //! `gpu_cubecl_metal_*` twin, the same suite with the same bars on CubeCL's own Metal runtime, which is what a Mac runs.
 use super::*;
 use crate::cards::parse_board;
@@ -110,10 +111,109 @@ fn gpu_or_skip<R: Runtime<Device: Default>>() -> bool {
     let ok = std::panic::catch_unwind(|| {
         let c = client::<R>();
         eprintln!("CubeCL runtime {}: {:?}", c.name(), c.properties().hardware.max_units_per_cube);
-    })
-    .is_ok();
-    assert!(ok || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
-    ok
+        c.name().to_string()
+    });
+    assert!(ok.is_ok() || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no CubeCL device");
+    let Ok(name) = ok else { return false };
+    // Off Windows the wgpu runtime is on Vulkan: a fall-back to WGSL is a failure, not a pass.
+    assert!(cfg!(windows) || name != "wgpu<wgsl>", "CubeCL fell back to WGSL");
+    true
+}
+
+/// On Vulkan the solver takes CubeCL's SPIR-V compiler or refuses; DX12 has WGSL only.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn vulkan_never_falls_back_to_wgsl() {
+    assert_eq!(compiled_as_offered(true, "wgpu<spirv>"), Ok(()));
+    let e = compiled_as_offered(true, "wgpu<wgsl>").unwrap_err();
+    assert!(e.contains("wgpu<wgsl>") && e.contains("does not fall back to WGSL"), "{e}");
+    assert_eq!(compiled_as_offered(false, "wgpu<wgsl>"), Ok(()));
+}
+
+thread_local! {
+    /// Breaks the next plan a solver builds, after the planner and before `bounds::check`.
+    static TAMPER: std::cell::Cell<Option<fn(&mut Plan)>> = const { std::cell::Cell::new(None) };
+}
+
+/// The plan as built, or broken by [`TAMPER`].
+pub(super) fn tampered(mut plan: Plan) -> Plan {
+    if let Some(f) = TAMPER.take() {
+        f(&mut plan);
+    }
+    plan
+}
+
+/// A plan with an index past a buffer is refused before anything is launched, on every runtime: CubeCL's own launch
+/// checks are not what stands between a bad plan and the memory next to a buffer.
+fn broken_plans_are_refused<R: Runtime<Device: Default>>() {
+    if !gpu_or_skip::<R>() {
+        return;
+    }
+    let make = || game("Ks 7d 2c 5h", &[50.0], 2, false);
+    let cases: [(&str, fn(&mut Plan)); 3] = [
+        ("a row past the regrets", |p| {
+            let v = p.nodes.iter().position(|n| n.kp & 15 == ACTION).unwrap();
+            p.nodes[v].roff = p.entries as u32;
+        }),
+        ("a value row past its buffer", |p| {
+            let u = p.units[0] as usize;
+            p.nodes[u].vslot = p.slots;
+        }),
+        ("fewer entries than the rows", |p| p.entries /= 2),
+    ];
+    for (what, f) in cases {
+        TAMPER.set(Some(f));
+        let e = CubeclSolver::new(client::<R>(), &mut make()).err().unwrap_or_else(|| panic!("{what}: a broken plan was accepted"));
+        assert!(e.contains("kernel's bounds"), "{what}: refused for another reason: {e}");
+    }
+    assert!(CubeclSolver::new(client::<R>(), &mut make()).is_ok());
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgpu_broken_plans_are_refused() {
+    broken_plans_are_refused::<cubecl::wgpu::WgpuRuntime>();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_metal_broken_plans_are_refused() {
+    broken_plans_are_refused::<cubecl::metal::MetalRuntime>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_cuda_broken_plans_are_refused() {
+    broken_plans_are_refused::<cubecl::cuda::CudaRuntime>();
+}
+
+/// Writes `out[i + shift]` (`shift` 0 .. the buffer's length: past its end).
+#[cube(launch)]
+fn write_past(out: &mut [f32], shift: u32) {
+    out[ABSOLUTE_POS + shift as usize] = 5.0f32;
+}
+
+/// Whether `client`'s checked launch keeps a write past a buffer's end out of the buffers beside it.
+fn checked_launch_checks(client: &Client) -> bool {
+    let n = 64usize;
+    let full = |x: f32| client.create_from_slice(&bytes_f32(&vec![x; n]));
+    let (before, out, after) = (full(7.0), full(2.0), full(9.0));
+    // SAFETY: the buffer holds `n` floats. The kernel writes the next `n` on purpose; the neighbours are this test's own.
+    unsafe { write_past::launch(client, CubeCount::Static(1, 1, 1), CubeDim::new_1d(n as u32), BufferArg::from_raw_parts(out, n), n as u32) };
+    let kept = |h: &Handle, x: f32| f32_of(&client.read_one(h.clone()).unwrap())[..n].iter().all(|&v| v == x);
+    kept(&before, 7.0) && kept(&after, 9.0)
+}
+
+/// What docs/PLATFORMS.md's bounds-check table says of each runtime, measured: run by name on a new machine or a new CubeCL.
+#[test]
+#[ignore = "a measurement, run by name"]
+fn which_checked_launches_check() {
+    for (name, c) in crate::gpu_multiway_cubecl::test_clients() {
+        eprintln!("CubeCL {name} ({}): the checked launch checks: {}", c.name(), checked_launch_checks(&c));
+    }
 }
 
 // ---------------------------------------------------------------- the compact storage and exact bunching (2026-12-21)
@@ -541,11 +641,11 @@ fn game16(board: &str, scale: f32) -> Game {
     g
 }
 
-#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_16bit_rounding_matches_the_cpu() {
-    encoder16_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
+fn gpu_cubecl_wgpu_16bit_rounding_matches_the_cpu() {
+    encoder16_bits::<cubecl::wgpu::WgpuRuntime>(false);
 }
 
 #[cfg(target_os = "macos")]
@@ -562,11 +662,11 @@ fn gpu_cubecl_cuda_16bit_rounding_matches_the_cpu() {
     encoder16_bits::<cubecl::cuda::CudaRuntime>(false);
 }
 
-#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_encoder_matches_the_cpu() {
-    encoder_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
+fn gpu_cubecl_wgpu_encoder_matches_the_cpu() {
+    encoder_bits::<cubecl::wgpu::WgpuRuntime>(false);
 }
 
 #[cfg(target_os = "macos")]

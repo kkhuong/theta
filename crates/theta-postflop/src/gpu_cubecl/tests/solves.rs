@@ -185,26 +185,18 @@ fn gpu_cubecl_metal_cache_keeps_the_bits() {
     cache_bits::<cubecl::metal::MetalRuntime>(true);
 }
 
-#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_cache_keeps_the_bits() {
-    cache_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
+fn gpu_cubecl_wgpu_cache_keeps_the_bits() {
+    cache_bits::<cubecl::wgpu::WgpuRuntime>(false);
 }
 
-/// The CubeCL kernel on CubeCL's wgpu runtime with its WGSL compiler (Linux, Windows).
-#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
+/// The CubeCL kernel on CubeCL's wgpu runtime (Linux, Windows: SPIR-V on Vulkan).
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_matches_the_cpu_kernel() {
-    suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
-}
-
-/// The same on the wgpu runtime's native compiler (SPIR-V on Vulkan with gpu-cubecl-spirv; else WGSL again).
-#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
-#[test]
-#[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_auto_matches_the_cpu_kernel() {
+fn gpu_cubecl_wgpu_matches_the_cpu_kernel() {
     suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
@@ -516,11 +508,11 @@ fn gpu_cubecl_metal_16bit_is_the_native_kernels_bits() {
     }
 }
 
-#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_16bit_matches_a_cpu_16bit_solve() {
-    sixteen_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_16bit_matches_a_cpu_16bit_solve() {
+    sixteen_suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
 #[cfg(target_os = "macos")]
@@ -537,18 +529,18 @@ fn gpu_cubecl_cuda_16bit_matches_a_cpu_16bit_solve() {
     sixteen_suite::<cubecl::cuda::CudaRuntime>();
 }
 
-#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_compact_matches_the_cpu_kernel() {
-    compact_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_compact_matches_the_cpu_kernel() {
+    compact_suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
-#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_bunching_matches_the_cpu_kernel() {
-    bunching_suite::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_bunching_matches_the_cpu_kernel() {
+    bunching_suite::<cubecl::wgpu::WgpuRuntime>();
 }
 
 #[cfg(target_os = "macos")]
@@ -616,11 +608,11 @@ fn chunked_bits<R: Runtime<Device: Default>>() {
     }
 }
 
-#[cfg(not(target_os = "macos"))] // no WGSL on a Mac: see tests/mod.rs
+#[cfg(not(target_os = "macos"))] // no wgpu on a Mac: see tests/mod.rs
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
-fn gpu_cubecl_wgsl_chunked_copies_keep_every_bit() {
-    chunked_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+fn gpu_cubecl_wgpu_chunked_copies_keep_every_bit() {
+    chunked_bits::<cubecl::wgpu::WgpuRuntime>();
 }
 
 #[cfg(target_os = "macos")]

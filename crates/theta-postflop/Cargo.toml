@@ -22,7 +22,7 @@ bytemuck = { version = "1", optional = true }
 # which does not use wgpu) on macOS, where wgpu is not in the build at all (the owner 2026-12-24, results/mac_no_wgsl_2026-12-24;
 # scripts/check-mac-gpu.sh keeps it out: never write `cubecl/wgpu` in a feature, it applies to every system).
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu"] }
+cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "wgpu-spirv"] }
 
 [target.'cfg(target_os = "macos")'.dependencies.cubecl]
 version = "=0.11.4"
@@ -48,7 +48,6 @@ gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal", "theta-runtime/me
 # on a Mac with THETA_GPU_KERNEL=cubecl). `gpu-cubecl-metal` is the same as `gpu-cubecl` since 2026-12-24 (a Mac build has
 # CubeCL's Metal runtime and no other), kept for the commands that name it.
 gpu-cubecl = ["dep:cubecl", "dep:bytemuck"]
-gpu-cubecl-spirv = ["gpu-cubecl", "cubecl/wgpu-spirv"]
 gpu-cubecl-metal = ["gpu-cubecl"]
 gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda"]
 # The safe variant of every `unsafe` fast path (the unsafe gate, safety/unsafe_sites.toml): bounds-checked showdown
@@ -71,6 +70,10 @@ required-features = ["gpu"]
 
 [[example]]
 name = "cubecl_bench"
+required-features = ["gpu-cubecl"]
+
+[[example]]
+name = "vulkan_ab"
 required-features = ["gpu-cubecl"]
 
 [[example]]

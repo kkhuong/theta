@@ -17,10 +17,6 @@
 //! process's one device. The bench (`examples/cubecl_bench.rs`) and the tests compare it with the CPU kernel and the
 //! hand-written kernels.
 
-// Its cargo feature would put wgpu back into a Mac build, whatever the target tables in Cargo.toml say.
-#[cfg(all(target_os = "macos", feature = "gpu-cubecl-spirv"))]
-compile_error!("feature gpu-cubecl-spirv is CubeCL's wgpu runtime on Vulkan: a Mac build has CubeCL's Metal runtime only (gpu-cubecl)");
-
 use cubecl::prelude::*;
 use cubecl::server::Handle;
 /// CubeCL 0.11 keeps its `Runtime` trait out of the prelude (launches take a type-erased `Client`); the runtimes'
@@ -1877,10 +1873,9 @@ where
     R::client(&Default::default())
 }
 
-/// A client of CubeCL's wgpu runtime on a device Theta requests itself, with no optional features and the adapter's
-/// limits (the adapter [`pick_adapter`] chooses). CubeCL's own device request asks for every feature the adapter
-/// lists, which Runpod's partly mounted NVIDIA driver refuses ("Initialization of an object has failed") while
-/// Theta's minimal request works. Not on macOS: wgpu is not in a Mac build (the owner 2026-12-24; [`runtimes`]).
+/// A client of CubeCL's wgpu runtime on the adapter [`pick_adapter`] chooses: on Vulkan with CubeCL's SPIR-V compiler or an
+/// error, never WGSL (the owner 2026-12-24); on DX12, which has no other compiler, with WGSL on a device with no optional
+/// features. Not on macOS: wgpu is not in a Mac build (the owner 2026-12-24; [`runtimes`]).
 #[cfg(not(target_os = "macos"))]
 pub fn wgpu_client_minimal() -> Result<Client, String> {
     wgpu_client_minimal_backend().map(|(c, _)| c)
@@ -1939,11 +1934,26 @@ pub fn pick_adapter(adapters: &[(String, AdapterKind, String)], want: Option<&st
         .ok_or_else(|| format!("CubeCL wgpu: no Vulkan, Metal or DX12 adapter (found: {})", found()))
 }
 
+/// Why a Vulkan device is refused (the owner 2026-12-24: no WGSL): CubeCL would fall back to WGSL there without a word.
+#[cfg(not(target_os = "macos"))]
+const NO_SPIRV: &str = "this Vulkan driver lacks what CubeCL's SPIR-V kernels need (the Vulkan memory model with device scope, and \
+    buffer device addresses; Vulkan 1.2 or later has both), and Theta does not fall back to WGSL. Update the GPU driver";
+
+/// CubeCL picks its compiler when the runtime starts and names it in the client: on Vulkan anything but SPIR-V is refused.
+/// DX12 has WGSL only (CubeCL has no other compiler for it).
+#[cfg(not(target_os = "macos"))]
+fn compiled_as_offered(vulkan: bool, name: &str) -> Result<(), String> {
+    if vulkan && name != "wgpu<spirv>" {
+        return Err(format!("CubeCL chose {name}: {NO_SPIRV}"));
+    }
+    Ok(())
+}
+
 /// Whether the adapter [`wgpu_client_minimal`] last chose is a CPU (software) adapter by its own kind.
 #[cfg(not(target_os = "macos"))]
 static WGPU_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "gl").
+/// [`wgpu_client_minimal`] and the backend with its compiler ("vulkan-spirv", "dx12").
 #[cfg(not(target_os = "macos"))]
 fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     use cubecl::wgpu::wgpu;
@@ -1970,24 +1980,34 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     WGPU_SOFTWARE.store(described[pick].1 == AdapterKind::Cpu, std::sync::atomic::Ordering::Relaxed);
     let adapter = all.swap_remove(pick);
     let backend = adapter.get_info().backend;
-    let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("theta cubecl"),
-        required_features: wgpu::Features::empty(),
-        required_limits: adapter.limits(),
-        ..Default::default()
-    }))
-    .map_err(|e| format!("CubeCL wgpu: no device ({e})"))?;
-    let name = format!("{backend:?}").to_ascii_lowercase();
+    let what = format!("{} ({backend:?})", described[pick].0);
+    let (device, queue) = match backend {
+        // SPIR-V needs device features wgpu's own request leaves off, so CubeCL makes the device.
+        wgpu::Backend::Vulkan => block_on(cubecl::wgpu::vulkan::try_request_vulkan_device(&adapter))
+            .map_err(|e| format!("CubeCL wgpu: no device on {what} ({e})"))?
+            .ok_or_else(|| format!("CubeCL wgpu: {what}: {NO_SPIRV}"))?,
+        wgpu::Backend::Dx12 => block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("theta cubecl"),
+            required_features: wgpu::Features::empty(),
+            required_limits: adapter.limits(),
+            ..Default::default()
+        }))
+        .map_err(|e| format!("CubeCL wgpu: no device on {what} ({e})"))?,
+        _ => return Err(format!("CubeCL wgpu: {what}: Theta runs on Vulkan or DX12 only")),
+    };
     let setup = cubecl::wgpu::WgpuSetup { instance, adapter, device, queue, backend };
     let dev = cubecl::wgpu::init_device(setup, Default::default());
-    Ok((<cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev), name))
+    let client = <cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev);
+    compiled_as_offered(backend == wgpu::Backend::Vulkan, client.name()).map_err(|e| format!("CubeCL wgpu: {what}: {e}"))?;
+    let label = if backend == wgpu::Backend::Vulkan { "vulkan-spirv" } else { "dx12" };
+    Ok((client, label.to_string()))
 }
 
 /// The device a solver run uses (`gpu_kernel`'s CubeCL kernel): which runtime, the device's name, whether it is a
 /// software GPU, and why a preferred runtime was not used.
 #[derive(Clone, Debug)]
 pub struct DeviceInfo {
-    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan" / "wgpu-dx12" / "wgpu-gl".
+    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan-spirv" / "wgpu-dx12".
     pub runtime: String,
     /// The device as it names itself ("NVIDIA GeForce RTX 4090", "Apple M3 Pro", "llvmpipe (LLVM 19.1.1, 256 bits)").
     pub name: String,
@@ -2049,7 +2069,7 @@ impl CubeBuf {
 
 /// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime
 /// and nothing else (the owner 2026-12-24: no WGSL on a Mac; wgpu is not in its build); elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
-/// starts, else wgpu (Vulkan, DX12) on a device Theta requests with no optional features (`wgpu_client_minimal`).
+/// starts, else wgpu (`wgpu_client_minimal`: SPIR-V on Vulkan, WGSL on DX12).
 pub fn runtimes() -> Vec<&'static str> {
     if cfg!(target_os = "macos") {
         vec!["metal"]
@@ -2237,6 +2257,8 @@ impl CubeclSolver {
         let order = subtree_plan::preorder(game);
         let cap = if ncap > 0 { ncap } else { usize::MAX };
         let (plan, bun) = plan_of(game, &order, units, cap, li)?;
+        #[cfg(test)]
+        let plan = tests::tampered(plan);
         debug_assert_eq!(plan.maxh, maxh);
         let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
@@ -2259,24 +2281,17 @@ impl CubeclSolver {
             Some(mut b) => (std::mem::take(&mut b.mats), Some(b)),
             None => (vec![0.0], None),
         };
-        // The unchecked launch only for a plan whose every index is in range (`bounds::check`); any other plan runs
-        // checked, saying why (a debug build stops: a plan that fails is a planner bug).
+        // Every buffer index the kernel computes from this plan is in range, or the solve is refused with the reason, as on
+        // native Metal. CubeCL's own checks are not relied on: its checked launch checks nothing on Vulkan's SPIR-V, where
+        // a write past a buffer lands in the next one (results/no_wgsl_2026-12-24).
+        check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len()))?;
         let want_unchecked = variant.unchecked.unwrap_or_else(|| std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1"));
         // `bounds::check` proves the f32 sweep's workgroup indices only: the split sums' lo halves are not covered, so
-        // they always run checked.
+        // they always take the checked launch.
         if want_unchecked && shape.split {
             eprintln!("theta: the CubeCL kernel runs bounds-checked: the unchecked launch is not proven for the split sums");
         }
-        let unchecked = want_unchecked && !shape.split && {
-            match check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len())) {
-                Ok(()) => true,
-                Err(e) => {
-                    debug_assert!(false, "{e}");
-                    eprintln!("theta: {e}: the CubeCL kernel runs bounds-checked");
-                    false
-                }
-            }
-        };
+        let unchecked = want_unchecked && !shape.split;
         let page = client.properties().memory.max_page_size;
         if 4 * mats.len() as u64 > page {
             return Err(format!("CubeCL: exact bunching's weights take {} MB, over the {} MB one buffer of this device may hold", 4 * mats.len() as u64 / 1_000_000, page / 1_000_000));
@@ -2392,10 +2407,9 @@ impl CubeclSolver {
                     // SAFETY: `from_raw_parts` states each buffer's element count: the handles are this solver's
                     // own, made in `with_options` from vectors of exactly those lengths (tab_len words, entries, the
                     // sums' and value rows' lengths), never resized (`iterate` remakes the value rows at `vrow_len`).
-                    // The default launch is CubeCL's checked one (bounds checks in the kernel); `launch_unchecked`
-                    // (THETA_CUBECL_UNCHECKED=1) runs only when `bounds::check` proved every index the kernel computes
-                    // from this plan in range against these lengths (`with_variant`), with the checked = unchecked
-                    // differential tests (tests::solves) as the second net.
+                    // Either launch runs only when `bounds::check` proved every buffer index the kernel computes from
+                    // this plan in range against these lengths (`with_variant` refuses the game otherwise), with the
+                    // checked = unchecked differential tests (tests::solves) as the second net.
                     unsafe {
                         if self.unchecked {
                             walk::launch_unchecked(
