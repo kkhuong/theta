@@ -23,9 +23,10 @@ export const DEFAULT_FORM = {
   bets: SRP_SIZES.bets, cap: SRP_SIZES.cap, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '', behind: '',
   accuracy: '', maxIterations: '', threads: 0, maxBet: '', maxRaises: '', increment: '', minBet: '',
   oopPos: 'BB', ipPos: 'BTN',
-  // The bunching effect: how (auto: on, the marginal method), who folded with what ranges (postflop_solve's `bunching`
-  // without its method; null: not known), and the folds of the preflop line the spot came from, to switch back to.
-  bunching: 'auto', folded: null, lineFolded: null,
+  // The bunching effect: how (auto: on, the marginal method); who folded: null, the charts by the two positions (sent as
+  // `seats`, the server's rule), or a line's own folds (postflop_solve's `bunching` without its method); that line's, to switch
+  // back to. For the charts: players dealt in, the pot (seats.pot_type), stacks before the flop in bb ('': from pot and stack).
+  bunching: 'auto', folded: null, lineFolded: null, players: '', potType: 'auto', depth: '',
 };
 
 /** What a new spot leaves as it was: how to solve, not what. */
@@ -45,22 +46,35 @@ export const BUNCHING = [
   ['exact', 'Exact', 'A weight for every pair of hands. Turns and rivers'],
 ];
 
-/** The seats of the 8-max charts, first to act first. */
-const CHART_SEATS = ['U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+/** Every seat, first to act first. */
+const SEATS = [...POSITIONS].reverse();
 
-/** Folds from Theta's 8-max charts for the form's two positions; null where the charts have no such pot. `threeBet`: the
- *  later seat 3-bet, and the seats behind it, which folded to two raises, are left out (none behind the BB: null). */
-export function chartFolds(f, depthBb = null, threeBet = false) {
-  const at = [f.oopPos, f.ipPos].map((p) => CHART_SEATS.indexOf(p)).sort((a, b) => a - b);
-  if (at[0] < 0 || at[0] === at[1]) return null;
-  // The stacks before the flop: what is left and about half the pot.
-  const depth = depthBb ?? (Number(f.stack) + Number(f.pot) / 2);
-  if (threeBet && at[1] === CHART_SEATS.length - 1) return null;
-  return { default: '8max', in_pot: at.map((i) => CHART_SEATS[i]), depth_bb: round(depth), ...(threeBet ? { three_bettor: CHART_SEATS[at[1]] } : {}) };
+/** The pots the charts tell apart (seats.pot_type): value, label. */
+export const POT_TYPES = [['auto', 'Auto'], ['raised', 'Raised'], ['3bet', '3-bet'], ['limped', 'Limped']];
+
+/** Why the two positions cannot say who folded, as a request to the user; null when they can. */
+export function seatsAsk(f) {
+  const at = [f.oopPos, f.ipPos].map((p) => SEATS.indexOf(p));
+  if (at.some((i) => i < 0)) return 'Choose both positions';
+  if (at[0] === at[1]) return 'Choose two different positions';
+  const n = Number(f.players);
+  if (n > 0 && Math.min(...at) < SEATS.length - n && n > 2) return `Choose positions of a ${n}-handed table`;
+  return null;
 }
 
-/** Where the form's folds come from: '' (not known), 'line' (given, a preflop line's), 'charts' or 'charts3' (a 3-bet pot's). */
-export const foldsFrom = (f) => (!f.folded ? '' : !f.folded.default ? 'line' : f.folded.three_bettor ? 'charts3' : 'charts');
+/** The form's positions as postflop_solve's `seats` (everything in big blinds); undefined while they cannot say (seatsAsk). */
+export function seatsArg(f) {
+  if (seatsAsk(f)) return undefined;
+  return {
+    oop: f.oopPos, ip: f.ipPos, big_blind: 1,
+    ...(Number(f.players) > 0 ? { players: Number(f.players) } : {}),
+    ...(Number(f.depth) > 0 ? { depth_bb: Number(f.depth) } : {}),
+    ...(f.potType && f.potType !== 'auto' ? { pot_type: f.potType } : {}),
+  };
+}
+
+/** Where the form's folds come from: 'charts' (by the positions) or 'line' (a preflop line's, a hand's). */
+export const foldsFrom = (f) => (f.folded ? 'line' : 'charts');
 
 /** The folds of a line on which nobody folded (heads-up), as postflop_solve takes it: off, with that reason. */
 export const NOBODY = 'nobody folded';
@@ -74,34 +88,69 @@ export function lineFolds(players, where) {
 }
 
 /**
- * The form's folds after one of its two positions changed: the charts follow them, a preflop line's folds are dropped once
- * a seat that folded on it (or, on a line without folds, any other seat) is one of the two in the pot.
+ * The form's folds after one of its two positions changed: the charts follow them by themselves; a line's folds are dropped
+ * once the two in the pot are not the line's any more (one of them folded on it, or it names others, or nobody folded on it).
  */
 export function movePositions(f) {
-  const from = foldsFrom(f);
-  if (from.startsWith('charts')) f.folded = (from === 'charts3' && chartFolds(f, f.folded.depth_bb, true)) || chartFolds(f, f.folded.depth_bb);
   const line = f.lineFolded;
-  if (line && (line === NOBODY || (line.folded || []).some((x) => x.seat === f.oopPos || x.seat === f.ipPos))) {
-    if (foldsFrom(f) === 'line') f.folded = null;
-    f.lineFolded = null;
-  }
+  if (!line) return;
+  const two = [f.oopPos, f.ipPos];
+  const gone = line === NOBODY || line.method === 'none' || (line.folded || []).some((x) => two.includes(x.seat)) || (line.in_pot && !two.every((p) => line.in_pot.includes(p)));
+  if (gone) f.folded = f.lineFolded = null;
 }
 
-/** The form's bunching as postflop_solve takes it; undefined: nothing known, the server solves without and says so. */
+/** The form after a player's range came from a preflop solve ("From preflop…"): `src` { seat, live (the seats still in),
+ *  folds (lineFolds) } of handoff.ranges. The player sits where the line has him; with only two left in, the other one too, and
+ *  the line's folds come along. Before that the charts by the positions stand in. */
+export function takeRange(f, who, src) {
+  if (!POSITIONS.includes(src.seat)) return;
+  const [mine, theirs] = who === 'oop' ? ['oopPos', 'ipPos'] : ['ipPos', 'oopPos'];
+  f[mine] = src.seat;
+  const other = src.live?.length === 2 ? src.live.find((s) => s !== src.seat) : null;
+  if (other && POSITIONS.includes(other)) {
+    f[theirs] = other;
+    f.folded = f.lineFolded = structuredClone(src.folds ?? null);
+  } else movePositions(f);
+}
+
+/** The form's bunching as postflop_solve takes it, beside `seats` (seatsArg): undefined where the seats say it all. */
 export function bunchingArg(f) {
   if (f.bunching === 'none') return 'none';
-  if (!f.folded) return undefined;
-  if (f.folded === NOBODY) return NOBODY;
-  return f.bunching && f.bunching !== 'auto' ? { ...f.folded, method: f.bunching } : { ...f.folded, method: 'marginal', by_default: true };
+  const method = f.bunching && f.bunching !== 'auto' ? f.bunching : null;
+  // Without folds a method alone is an error: the badge says what is missing.
+  if (!f.folded) return method && seatsArg(f) ? { method } : undefined;
+  if (f.folded === NOBODY || f.folded.method === 'none') return f.folded;
+  return method ? { ...f.folded, method } : { ...f.folded, method: 'marginal', by_default: true };
 }
 
-/** A solve's `bunching` as form fields (the reverse). */
-function bunchingFields(b) {
-  if (b === 'none' || b?.method === 'none') return { bunching: 'none' };
-  if (b === NOBODY) return { bunching: 'auto', folded: NOBODY, lineFolded: NOBODY };
-  if (!b || typeof b !== 'object') return {};
+/** What a request says of the folded players: { bunching?, seats? }. */
+export function foldArgs(f) {
+  const [bunching, seats] = [bunchingArg(f), seatsArg(f)];
+  return { ...(bunching !== undefined ? { bunching } : {}), ...(seats ? { seats } : {}) };
+}
+
+/** The two in the pot as postflop order has them (the blinds first), from a line's `in_pot`. */
+function potFields(line) {
+  if (line?.in_pot?.length !== 2) return {};
+  const place = (s) => (SEATS.indexOf(s) + 2) % SEATS.length;
+  const [oopPos, ipPos] = [...line.in_pot].sort((a, b) => place(a) - place(b));
+  return { oopPos, ipPos };
+}
+
+/** A solve's `bunching` and `seats` as form fields (the reverse). */
+function bunchingFields(b, seats) {
+  const s = seats ? {
+    oopPos: seats.oop, ipPos: seats.ip, players: seats.players ?? null, potType: seats.pot_type ?? null, depth: seats.depth_bb ?? null,
+  } : {};
+  if (b === 'none' || (b?.method === 'none' && !b.reason)) return { ...s, bunching: 'none' };
+  if (b === NOBODY) return seats ? { ...s, bunching: 'auto' } : { bunching: 'auto', folded: NOBODY, lineFolded: NOBODY };
+  if (!b || typeof b !== 'object') return s;
   const { method, by_default: _, ...folded } = b;
-  return { bunching: !method || method === 'marginal' ? 'auto' : method, folded, lineFolded: folded.default ? null : folded };
+  const how = { bunching: !method || method === 'marginal' || method === 'none' ? 'auto' : method };
+  // The charts by the seats: worked out again from them, so that a changed position or pot counts.
+  if (seats && (b.read_from?.source === 'seats' || method === 'none')) return { ...s, ...how };
+  if (method === 'none') return { ...s, ...how, folded: b, lineFolded: b };
+  return { ...potFields(folded), ...s, ...how, folded, lineFolded: folded };
 }
 
 /** What a solve used, for its badge: { label, tip } from `run.bunching` (a tree opened: its spot's setting). */
@@ -109,10 +158,10 @@ export function bunchingLabel(r) {
   const used = r?.run?.bunching;
   const b = used || (r?.spot && (typeof r.spot.bunching === 'object' && r.spot.bunching ? r.spot.bunching : { method: 'none' }));
   if (!b) return null;
-  if (b.method === 'none') return { label: 'No bunching', tip: b.reason ? `Folded cards random: ${b.reason}` : 'Folded cards random' };
+  if (b.method === 'none') return { label: 'No bunching', tip: b.reason ? `Folded cards random: ${b.reason.replace(/: give seats.*$/, ': choose the positions')}` : 'Folded cards random' };
   const seats = (b.folded || []).map((x) => (typeof x === 'string' ? x : x.seat)).filter(Boolean);
   const name = { marginal: 'Bunching', separable: 'Bunching, separable', exact: 'Bunching, exact' }[b.method] || 'Bunching';
-  return { label: name, tip: [seats.length ? `Folded ${seats.join(' ')}` : null, b.default || b.source === 'default' ? `8-max charts, ${b.depth_bb}bb` : b.line || b.read_from?.line || null].filter(Boolean).join('\n') };
+  return { label: name, tip: [seats.length ? `Folded ${seats.join(' ')}` : null, b.left_out?.length ? `Random cards ${b.left_out.join(' ')}` : null, b.default || b.source === 'default' ? `8-max charts, ${b.depth_bb}bb` : b.line || b.read_from?.line || null].filter(Boolean).join('\n') };
 }
 
 /** The form after a spot came in: `spot` holds form fields (null: not given); `form` is the form before it. */
@@ -186,7 +235,7 @@ export function solveSpotFields(s, bigBlind = 1) {
     fields: {
       board: s.board == null ? null : String(s.board).replace(/\s+/g, ''), pot: inBb(s.pot, bigBlind), stack: inBb(s.stack, bigBlind), oop: text(s.oop_range), ip: text(s.ip_range),
       bets: s.bets ? Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [sizeText(s.bets[st]?.bet), sizeText(s.bets[st]?.raise)]])) : null,
-      ...bunchingFields(s.bunching), cap: s.cap, ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model,
+      ...bunchingFields(s.bunching, s.seats), cap: s.cap, ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model,
     },
   };
 }

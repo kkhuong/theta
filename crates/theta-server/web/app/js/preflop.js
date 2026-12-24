@@ -689,7 +689,10 @@ export function preflopPage() {
 
   function publishRanges({ spot, steps, seats }) {
     const { weights, folded } = rangesAt(spot, steps);
-    handoff.ranges = weights.map((w, i) => ({ label: seats[i], where: `at ${lineText(steps, seats)}`, weights: Array.from(w) })).filter((_, i) => !folded[i]);
+    const where = lineText(steps, seats);
+    const live = seats.filter((_, i) => !folded[i]);
+    const folds = live.length === 2 ? lineFolds(seats.map((seat, i) => ({ seat, range: folded[i] ? rangeText(weights[i], 'pio') : null })), where) : null;
+    handoff.ranges = weights.map((w, i) => ({ label: seats[i], seat: seats[i], live, folds, where: `at ${where}`, weights: Array.from(w) })).filter((_, i) => !folded[i]);
   }
 
   function lineText(steps, seats) {

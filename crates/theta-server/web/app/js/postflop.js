@@ -38,7 +38,7 @@ import { openNodelock } from './nodelock.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
-import { DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs, BUNCHING, bunchingArg, bunchingLabel, chartFolds, foldsFrom, movePositions, NOBODY } from './postflopform.js';
+import { DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs, BUNCHING, foldArgs, bunchingLabel, foldsFrom, movePositions, takeRange, seatsAsk, POT_TYPES, NOBODY } from './postflopform.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -64,6 +64,8 @@ export function postflopPage() {
   // Max iterations blank: the street's default (defaultMaxIterations: 2000 on a flop, 1200 on a turn or river). A form
   // saved with the old 1000 becomes blank once (accuracyV 3).
   if ((savedForm.accuracyV ?? 0) < 3 && Number(savedForm.maxIterations) === 1000) savedForm.maxIterations = '';
+  // Folds from the charts are the positions' own since 2026-12-24 (seatsArg), not kept in the form.
+  if (savedForm.folded?.default && !savedForm.lineFolded) savedForm.folded = null;
   let f = { ...DEFAULT_FORM, ...savedForm, accuracyV: 3 };
   f.bets = { ...DEFAULT_FORM.bets, ...(f.bets || {}) };
   // From Preflop's "Flop after …": pot, stack and both ranges of that line.
@@ -188,8 +190,9 @@ export function postflopPage() {
       const pick = await dialog({ title: `${label} range from the preflop solve`, body: h('p', { class: 'small muted' }, `At ${src[0].where}`), buttons: [...src.map((s, i) => [s.label, i, '']), ['Cancel', null]] });
       if (pick == null) return;
       const sw = src[pick].weights; f[who] = comboRangeText(sw.length === 1326 ? Float64Array.from(sw) : expandClasses(sw), 'pio') || 'AA:0';
-      save(); load();
-    }, { kind: 'sm', title: 'A player\'s range at the node you looked at in Preflop' });
+      takeRange(f, who, src[pick]);
+      save(); drawForm();
+    }, { kind: 'sm', title: 'A player\'s range at the node you looked at in Preflop, with the line\'s folded players' });
     const paste = button('Paste', async () => {
       const w = await importRange({ title: `${label} range: paste HRC, Pio or GTO Wizard text` });
       if (!w) return;
@@ -222,17 +225,23 @@ export function postflopPage() {
   /** The folds follow the two positions (postflopform.js). */
   function movePos() { movePositions(f); save(); drawForm(); }
 
-  /** Bunching effect: the method, who folded (the preflop line's folds, or the 8-max charts), the charts' depth. */
+  /** Bunching effect: the method; who folded: the charts by the two positions, or the preflop line's own folds. */
   function bunchingSection() {
     const from = foldsFrom(f);
-    const seats = f.folded === NOBODY ? 'nobody folded' : (f.folded?.folded || []).map((x) => x.seat).join(' ');
-    const sources = [['', 'Not known'], ...(f.lineFolded ? [['line', 'Preflop line']] : []), ...(chartFolds(f) ? [['charts', '8-max charts']] : []), ...(chartFolds(f, null, true) ? [['charts3', '3-bet pot charts']] : [])];
-    const pick = (v) => { f.folded = v === 'line' ? f.lineFolded : v === 'charts' || v === 'charts3' ? chartFolds(f, null, v === 'charts3') : null; save(); drawForm(); };
-    return h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards' }, 'Bunching effect'),
+    const line = f.folded === NOBODY ? 'nobody folded' : f.folded?.reason || (f.folded?.folded || []).map((x) => x.seat).join(' ') || (f.folded?.default ? `8-max charts, ${f.folded.depth_bb}bb` : '');
+    const ask = from === 'charts' ? seatsAsk(f) : null;
+    const sources = [['charts', '8-max charts'], ...(f.lineFolded ? [['line', 'Preflop line']] : [])];
+    const set = (k) => (v) => { f[k] = v ?? ''; save(); };
+    return h('div', { class: 'sec pf-bunch' }, h('div', { class: 'sec-t', title: 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards' }, 'Bunching effect'),
       segmented(BUNCHING, f.bunching || 'auto', (v) => { f.bunching = v; save(); drawForm(); }, { label: 'Bunching effect', small: true }),
-      f.bunching === 'none' ? null : h('div', { class: 'grid2' },
-        field('Folded players', select(sources, from, pick, { label: 'Folded players' }), from === 'line' ? seats : from === '' ? 'solved without' : null),
-        from.startsWith('charts') ? field('Depth (bb)', num(f.folded.depth_bb, { min: 1, step: 1, title: 'Effective stack before the flop: the nearest of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { if (v > 0) { f.folded = { ...f.folded, depth_bb: v }; save(); } } })) : null));
+      f.bunching === 'none' ? null : [
+        h('div', { class: 'grid2' },
+          field('Folded players', select(sources, from, (v) => { f.folded = v === 'line' ? f.lineFolded : null; save(); drawForm(); }, { label: 'Folded players' }), from === 'line' ? line : null),
+          from === 'charts' ? field('Pot', select(POT_TYPES, f.potType || 'auto', set('potType'), { label: 'Pot type' })) : null),
+        from === 'charts' ? h('div', { class: 'grid2' },
+          field('Players dealt in', select([['', 'Auto'], ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), String(n)])], String(f.players || ''), (v) => { f.players = v; save(); drawForm(); }, { label: 'Players dealt in' })),
+          field('Depth (bb)', num(f.depth, { min: 1, step: 1, placeholder: f.pot > 0 && f.stack > 0 ? fmt.num(Number(f.stack) + Number(f.pot) / 2, 0) : '', title: 'Effective stack before the flop: the nearest chart of 10 15 20 25 30 40 50 60 80 100. Blank: from the pot and the stack', onInput: set('depth') }))) : null,
+        ask ? h('p', { class: 'small err pf-ask', role: 'status' }, `${ask}: solved without bunching until then`) : null]);
   }
 
   function drawForm() {
@@ -275,8 +284,7 @@ export function postflopPage() {
     // Fast: the server picks the accuracy (and says what it reached).
     if (args.mode === 'fast') delete args.accuracy;
     if (f.threads > 0) args.threads = Math.round(f.threads);
-    const bunching = bunchingArg(f);
-    if (bunching !== undefined) args.bunching = bunching;
+    Object.assign(args, foldArgs(f));
     // Rake, bet limits and ICM, all in big blinds (a cash game's dollars converted; postflopform.js).
     return Object.assign(args, limitArgs(f));
   }

@@ -6,7 +6,7 @@
 
 import { h, clear, store, kv, runJob, progressBar, toast } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
-import { limitArgs } from './postflopform.js';
+import { limitArgs, foldArgs, bunchingLabel } from './postflopform.js';
 import { pct } from './simsmodel.js';
 import {
   PRESETS, BET_MENU, RAISE_MENU, menuOf, chipsOf, STREETS, streetLabel, boardStreet, cleanState, requestOf, buildResult, progressOf, spotFacts,
@@ -140,7 +140,8 @@ export function autoSizingPage() {
     const r = result.built;
     clear(strip, r.strip.map((s) => h('div', { class: 'as-stat', title: s.tip }, h('b', null, s.value), h('span', null, s.label))),
       r.handle ? h('button', { type: 'button', class: 'btn as-open', title: 'The simplified solve on the Sims screen', onclick: () => openSolve(r.handle) }, 'Open solve') : null);
-    clear(chosenHead, kv(r.facts));
+    const bunch = bunchingLabel({ run: { bunching: result.raw.bunching } });
+    clear(chosenHead, kv(r.facts), bunch ? h('span', { class: 'pill', title: bunch.tip }, bunch.label) : null);
     const th = (t, tip, cls, span) => h('th', { class: cls || null, title: tip || null, colspan: span || null }, t);
     // A number cell; `l` names it on a phone, where a row is a small card.
     const td = (l, text, cls = 'num') => h('td', { class: text ? cls : `${cls} none`, 'data-l': l }, text || '');
@@ -195,7 +196,7 @@ export function autoSizingPage() {
   async function run() {
     err.hidden = true;
     let req;
-    try { req = requestOf(form, state, limitArgs(form)); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
+    try { req = requestOf(form, state, { ...limitArgs(form), ...foldArgs(form) }); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
     const started = Date.now();
     const askedPreset = req.preset ? state.preset : null; // the settings can change while it runs
     runBtn.textContent = 'Stop';

@@ -12,8 +12,9 @@
 //! **Left out** (the owner 2026-12-24: on by default): a solve that knows who folded, and with what ranges, models it with
 //! the marginal method; otherwise it solves without and says so ([`why_none`]). What a solve can know by itself is the
 //! preflop line of its two ranges ([`from_ranges`]: both read from one saved GTO Wizard tree at the line that closes the
-//! betting). Whoever builds a spot from a preflop line (the app's flop after a preflop line, My Hands) gives the folded
-//! ranges. Never seats guessed from two typed ranges.
+//! betting) or the `seats` argument ([`from_seats`]: where the players of typed ranges sat; the charts give the folds).
+//! Whoever builds a spot from a preflop line (the app's flop after a preflop line, My Hands) gives the folded
+//! ranges, or the reason there are none ([`none_because`]). Never seats guessed from two typed ranges.
 //! [`resolve`] writes the method into the arguments, so the solve cache's key and a save's settings hold it; a save of
 //! before, without one, was solved with `separable` ([`of_a_save`]).
 //!
@@ -21,7 +22,7 @@
 //! live Monte Carlo hand, which are theta-api's sessions: it goes through the host ([`crate::host::preflop_line`]).
 
 use serde_json::{json, Value};
-use theta_postflop::bunching::{default_folded, range_from_classes, Bunching, BunchingMethod, Counting, SEATS_8MAX};
+use theta_postflop::bunching::{chart_fold, range_from_classes, Bunching, BunchingMethod, Counting, SEATS_9MAX};
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 
@@ -30,7 +31,7 @@ pub fn schema() -> Value {
         "type": ["object", "string"], "additionalProperties": false,
         "description": "The bunching effect: the cards of the players who folded before the flop are not random. \"none\": off. Left out: on \
                         (method marginal) when both ranges come from one saved GTO Wizard tree at the line that closes the betting \
-                        ({\"gtow\": {file, line, actor}}: the line says who folded), else off, and the answer's bunching says why. Otherwise give the folded players' \
+                        ({\"gtow\": {file, line, actor}}: the line says who folded) or seats says where the two sat, else off, and the answer's bunching says why. Otherwise give the folded players' \
                         folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, \
                         10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' \
                         chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line.",
@@ -42,9 +43,13 @@ pub fn schema() -> Value {
                                  "properties": {"seat": {"type": "string"}, "range": {}}}},
             "default": {"type": "string", "enum": ["8max"], "description": "theta's default folding ranges (with in_pot and depth_bb): seats before the \
                         opener (the first seat in in_pot) folded when folded to; seats after it not in the pot folded facing its open."},
-            "players": {"type": "integer", "minimum": 2, "maximum": 8, "description": "With default: players dealt in (default 8). Fewer: only their seats, counted back from the BB (6: LJ HJ CO BTN SB BB)."},
-            "three_bettor": {"type": "string", "description": "With default, a 3-bet pot: the seat in the pot that 3-bet. The seats behind it folded to two raises, nearly every hand, not the charts' folds to an open: they are left out."},
-            "in_pot": {"type": "array", "items": {"type": "string"}, "description": "With default: the seats that saw the flop, our names (U8 U7 LJ HJ CO BTN SB BB)."},
+            "players": {"type": "integer", "minimum": 2, "maximum": 9, "description": "With default: players dealt in (default 8, or 9 with U9 in the pot). Fewer: only their seats, counted back from the BB (6: LJ HJ CO BTN SB BB). U9 plays as the charts' U8."},
+            "raiser": {"type": "string", "description": "With default: the seat that raised first (default: the first seat in in_pot; with limped: nobody). Seats behind it folded facing its open, the others as if folded to."},
+            "limped": {"type": "boolean", "description": "With default: somebody limped in before any raise."},
+            "three_bettor": {"type": "string", "description": "With default, a 3-bet pot: the seat that 3-bet. The seats behind it folded to two raises, nearly every hand, not the charts' folds to an open: they are left out."},
+            "left_out": {"type": "array", "items": {"type": "string"}, "description": "With default: seats that folded after putting chips in (an opener that folded to a 3-bet): the charts do not know their hands, so their cards stay random."},
+            "dead_sb": {"type": "boolean", "description": "With default: nobody sits in the small blind (players counts the others)."},
+            "in_pot": {"type": "array", "items": {"type": "string"}, "description": "With default: the seats that saw the flop, our names (U9 U8 U7 LJ HJ CO BTN SB BB)."},
             "depth_bb": {"type": "number", "description": "With default: effective stack in big blinds (the nearest table: 10 15 20 25 30 40 50 60 80 100)."},
             "from_gtow": {"type": "object", "additionalProperties": false, "required": ["file", "line"],
                           "properties": {"file": {"type": "string", "description": "A GTO Wizard tree saved by poker-coach (kk/1)."},
@@ -54,6 +59,7 @@ pub fn schema() -> Value {
                                             "node": {"description": "The decision (number or line, as the bunching operation's --node)."},
                                             "action": {"type": "integer", "description": "One of its actions (the node below it), as the bunching operation's --action."}},
                              "description": "The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line)."},
+            "reason": {"type": "string", "description": "With method none: why it is off, when that was not the user's choice (kept in the spot and shown in the answer)."},
             "by_default": {"type": "boolean", "description": "The calling program's default, not the user's choice: off in HRC mode (which promises HRC's numbers)."},
             "read_from": {"type": "object", "description": "In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept)."},
             "method": {"type": "string", "enum": ["marginal", "separable", "exact", "none"], "description": "marginal (default): each hand's own weight, \
@@ -121,6 +127,11 @@ const SOURCES: [&str; 4] = ["folded", "default", "from_gtow", "from_preflop"];
 /// The `bunching` of a spot whose preflop line nobody folded on: off, with its own reason ([`why_none`]).
 pub const NOBODY: &str = "nobody folded";
 
+/// A `bunching` that is off for a reason of its own, not by the user's choice.
+pub fn none_because(why: &str) -> Value {
+    json!({"method": "none", "reason": why})
+}
+
 /// Whether a `bunching` object is on but names no folded players (a method alone).
 pub(crate) fn names_nobody(v: &Value) -> bool {
     v.as_object().is_some_and(|m| !SOURCES.iter().any(|k| m.contains_key(*k))) && !matches!(method(v), Ok(None))
@@ -141,22 +152,28 @@ fn method_name(m: BunchingMethod) -> String {
 /// players ([`NOBODY`]: a heads-up line). None: who folded is not known. HRC mode and the Pio algorithms promise other
 /// programs' numbers: never.
 pub(crate) fn from_ranges(spot: &Value) -> Option<Value> {
-    if theta_preflop::compat::hrc() || !matches!(spot["algorithm"].as_str(), None | Some("theta")) {
+    if !may_default(spot) {
         return None;
     }
-    let source = |who: &str| -> Option<(String, String, String)> {
-        let g = &spot[who]["gtow"];
+    let source = |r: &Value| -> Option<(String, String, String)> {
+        let g = &r["gtow"];
         let text = |k: &str| g[k].as_str().map(|s| s.trim().to_string());
         Some((text("file")?, text("line").filter(|l| !l.is_empty())?, text("actor")?))
     };
-    let ((file, line, oop), (f2, l2, ip)) = (source("oop_range")?, source("ip_range")?);
-    if file != f2 || line != l2 || oop == ip {
+    let ranges: Vec<&Value> = match spot["players"].as_array() {
+        Some(p) => p.iter().map(|p| &p["range"]).collect(),
+        None => vec![&spot["oop_range"], &spot["ip_range"]],
+    };
+    let named: Vec<(String, String, String)> = ranges.into_iter().map(source).collect::<Option<_>>()?;
+    let (file, line, _) = named.first()?.clone();
+    let live: Vec<&str> = named.iter().map(|x| x.2.as_str()).collect();
+    if live.len() < 2 || named.iter().any(|x| x.0 != file || x.1 != line) || (1..live.len()).any(|i| live[..i].contains(&live[i])) {
         return None;
     }
     // The file's own errors are the ranges' to give.
     let tree = theta_library::gtow::Tree::load(&file).ok()?;
-    // The betting is over, and everyone but these two folded. A saved tree may lack spots (rare lines are not read), so a
-    // line without a spot does not say so by itself: every seat of the tree has acted on the line, and the two left have
+    // The betting is over, and everyone but these folded. A saved tree may lack spots (rare lines are not read), so a
+    // line without a spot does not say so by itself: every seat of the tree has acted on the line, and those left have
     // answered its last raise.
     if tree.spots.iter().any(|s| s.line == line) {
         return None;
@@ -172,21 +189,22 @@ pub(crate) fn from_ranges(spot: &Value) -> Option<Value> {
     let raise = codes.iter().rposition(|c| c.starts_with('R')).unwrap_or(0);
     let in_pot = |who: &str| last(who).is_some_and(|k| codes[k] != "F" && k >= raise);
     let folded = actors.iter().filter(|a| last(a).is_some_and(|k| codes[k] == "F")).count();
-    let others = tree.spots.iter().any(|s| s.actor != oop && s.actor != ip && last(&s.actor).is_some_and(|k| codes[k] != "F"));
-    if !in_pot(&oop) || !in_pot(&ip) || others {
+    let others = tree.spots.iter().any(|s| !live.contains(&s.actor.as_str()) && last(&s.actor).is_some_and(|k| codes[k] != "F"));
+    if !live.iter().all(|w| in_pot(w)) || others {
         return None;
     }
     Some(if folded == 0 { json!(NOBODY) } else { json!({"from_gtow": {"file": file, "line": line}}) })
 }
 
 /// Why a solve runs without bunching (`run.bunching`'s reason), from its resolved arguments.
-pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> &'static str {
+pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> &str {
     match bunching {
+        Some(b) if b["reason"].is_string() => b["reason"].as_str().unwrap_or(""),
         Some(b) if b == NOBODY => "nobody folded before the flop",
         Some(b) if !b.is_null() => "off (asked for)",
         _ if !theta_kernel => "Pio's algorithms do not model it",
         _ if theta_preflop::compat::hrc() => "HRC mode",
-        _ => "who folded before the flop is not known (only the ranges in the pot are)",
+        _ => "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching",
     }
 }
 
@@ -207,13 +225,22 @@ pub fn of_a_save(spot: &mut Value) {
 /// by the folded ranges they give, as `folded` with `read_from` for the note ([`crate::inputs`]), and writes the method.
 pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
     let Some(m) = method(v)? else {
-        if v != NOBODY {
+        // A reason stays with the spot: a save opened again must not read as the user's choice.
+        if v["reason"].is_string() {
+            *v = none_because(v["reason"].as_str().unwrap_or(""));
+        } else if v != NOBODY {
             *v = json!("none");
         }
         return Ok(());
     };
     if v.as_object_mut().and_then(|o| o.shift_remove("by_default")) == Some(json!(true)) && theta_preflop::compat::hrc() {
         *v = json!("none");
+        return Ok(());
+    }
+    // A line on which the charts know no folded seat: off, and the spot says why.
+    if v.get("default").is_some() && folded(v)?.0.is_empty() {
+        let line = folded(v)?.1;
+        *v = if line.get("left_out").is_some() { none_because(ONLY_UNKNOWN) } else { json!(NOBODY) };
         return Ok(());
     }
     v["method"] = json!(method_name(m));
@@ -237,6 +264,212 @@ pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
     m.insert("folded".into(), Value::Array(folded));
     m.insert("read_from".into(), note);
     Ok(())
+}
+
+/// A preflop line by its seats, for the charts (`bunching.default`): who is dealt in, who is in the pot, who raised first,
+/// who 3-bet. Seats are places in [`SEATS_9MAX`].
+struct Line {
+    dealt: Vec<usize>,
+    in_pot: Vec<usize>,
+    raiser: Option<usize>,
+    three_bettor: Option<usize>,
+    left_out: Vec<usize>,
+}
+
+impl Line {
+    fn of(m: &serde_json::Map<String, Value>, in_pot: &[&str]) -> Result<Line, String> {
+        let at = |s: &str| SEATS_9MAX.iter().position(|x| x.eq_ignore_ascii_case(s)).ok_or(format!("bunching: unknown seat '{s}' ({})", SEATS_9MAX.join(" ")));
+        let one = |k: &str| -> Result<Option<usize>, String> {
+            match m.get(k) {
+                None | Some(Value::Null) => Ok(None),
+                Some(v) => at(v.as_str().ok_or(format!("bunching.{k}: a seat"))?).map(Some).map_err(|e| e.replacen("bunching", &format!("bunching.{k}"), 1)),
+            }
+        };
+        let flag = |k: &str| m.get(k).and_then(Value::as_bool).unwrap_or(false);
+        let mut pot: Vec<usize> = in_pot.iter().map(|s| at(s)).collect::<Result<_, _>>()?;
+        pot.sort_unstable();
+        pot.dedup();
+        if pot.len() < 2 {
+            return Err("bunching.in_pot: name at least two seats in the pot".into());
+        }
+        let left_out: Vec<usize> = match m.get("left_out").filter(|v| !v.is_null()) {
+            None => vec![],
+            Some(v) => v.as_array().ok_or("bunching.left_out: a list of seats")?.iter().map(|s| at(s.as_str().unwrap_or(""))).collect::<Result<_, _>>()?,
+        };
+        let dead = flag("dead_sb");
+        let n = m.get("players").and_then(Value::as_u64).map_or(if pot[0] == 0 { 9 } else { 8 }, |n| n as usize);
+        if !(2..=9 - dead as usize).contains(&n) {
+            return Err(format!("bunching.players: 2 to {}", 9 - dead as usize));
+        }
+        let dealt: Vec<usize> = (9 - n - dead as usize..9).filter(|&s| !(dead && s == 7)).collect();
+        let raiser = one("raiser")?.or(if flag("limped") { None } else { Some(pot[0]) });
+        let three_bettor = one("three_bettor")?;
+        for &s in pot.iter().chain(&left_out).chain(&raiser).chain(&three_bettor) {
+            if !dealt.contains(&s) {
+                return Err(format!("bunching: {} is no seat of a {n}-handed table ({})", SEATS_9MAX[s], dealt.iter().map(|&k| SEATS_9MAX[k]).collect::<Vec<_>>().join(" ")));
+            }
+        }
+        if raiser == Some(8) && !flag("limped") {
+            return Err("bunching: the BB cannot open".into());
+        }
+        // They raised, so they are in the pot or folded later with chips in: any other seat is a slip.
+        for (k, s) in [("raiser", raiser), ("three_bettor", three_bettor)] {
+            if let Some(s) = s.filter(|s| !pot.contains(s) && !left_out.contains(s)) {
+                return Err(format!("bunching.{k}: {} is neither in the pot nor in left_out", SEATS_9MAX[s]));
+            }
+        }
+        if three_bettor.is_some_and(|t| raiser.is_none_or(|r| r == t)) {
+            return Err("bunching.three_bettor: a seat other than the first raiser's".into());
+        }
+        Ok(Line { dealt, in_pot: pot, raiser, three_bettor, left_out })
+    }
+
+    /// Whether the charts have the range a folded seat folded: not one that put chips in first, and none behind a 3-bettor
+    /// (those fold nearly every hand, close to random cards; the charts' folds to an open there are worse than none:
+    /// results/bunching_default_2026-12-24, the review).
+    fn charted(&self, s: usize) -> bool {
+        !self.left_out.contains(&s) && self.raiser != Some(s) && self.three_bettor != Some(s) && self.behind_3bet(s).is_none()
+    }
+
+    /// The 3-bettor a seat first acted behind. (A limper that 3-bets, or the blinds' 3-bet of a late open: nobody first acts behind it.)
+    fn behind_3bet(&self, s: usize) -> Option<usize> {
+        self.three_bettor.filter(|&t| s > t && self.raiser.is_some_and(|r| r < t))
+    }
+
+    fn folded(&self) -> impl Iterator<Item = usize> + '_ {
+        self.dealt.iter().copied().filter(|s| !self.in_pot.contains(s))
+    }
+
+    /// The folded seats the charts know, each with the raise it faced (None: folded to; a limp counts as that).
+    fn known(&self) -> Vec<(&'static str, Option<&'static str>)> {
+        self.folded().filter(|&s| self.charted(s)).map(|s| (SEATS_9MAX[s], self.raiser.filter(|&r| r < s).map(|r| SEATS_9MAX[r]))).collect()
+    }
+
+    /// The folded seats they do not know, whose cards stay random.
+    fn unknown(&self) -> Vec<&'static str> {
+        self.folded().filter(|&s| !self.charted(s)).map(|s| SEATS_9MAX[s]).collect()
+    }
+}
+
+/// Why the charts have no folded range at all for a line whose folded seats are all unknown.
+pub(crate) const ONLY_UNKNOWN: &str = "everyone who folded had put chips in or faced a 3-bet, and the charts have no range for that";
+
+/// Whether the charts know any folded seat of a `bunching.default` line (an error of the line: no).
+pub(crate) fn charts_know(v: &Value) -> bool {
+    folded(v).is_ok_and(|f| !f.0.is_empty())
+}
+
+/// `postflop_solve`'s `seats`: where the players of two typed ranges sat, so that the charts can say who folded.
+pub fn seats_schema() -> Value {
+    let seat = |d: &str| json!({"type": "string", "enum": SEATS_9MAX, "description": d});
+    json!({
+        "type": "object", "additionalProperties": false,
+        "description": "Who sat where before the flop. With typed ranges this is how the bunching effect knows the folded players: their ranges come from Theta's 8-max charts (bunching's default). \
+                        Not needed when bunching, or two {\"gtow\"} ranges at one line, name them.",
+        "properties": {
+            "oop": seat("The out-of-position player's seat."),
+            "ip": seat("The in-position player's seat."),
+            "in_pot": {"type": "array", "items": {"type": "string", "enum": SEATS_9MAX}, "description": "In place of oop and ip: every seat that saw the flop (3-way pots)."},
+            "players": {"type": "integer", "minimum": 2, "maximum": 9, "description": "Players dealt in. Left out: the two in the pot and table.other_stacks when those are given, else 8 (9 with U9 in the pot)."},
+            "big_blind": {"type": "number", "exclusiveMinimum": 0, "description": "The big blind in the spot's chips: the stacks before the flop in big blinds pick the chart."},
+            "depth_bb": {"type": "number", "exclusiveMinimum": 0, "description": "In place of big_blind: the effective stack before the flop, in big blinds."},
+            "pot_type": {"type": "string", "enum": ["auto", "limped", "raised", "3bet"], "default": "auto",
+                         "description": "auto: from the pot in big blinds per player in it (up to 2 limped, from 5 a 3-bet pot). In a 3-bet pot the later seat 3-bet unless three_bettor says otherwise."},
+            "raiser": seat("The seat that raised first (default: the first seat in the pot)."),
+            "three_bettor": seat("The seat that 3-bet."),
+            "left_out": {"type": "array", "items": {"type": "string", "enum": SEATS_9MAX}, "description": "Seats that folded after putting chips in."},
+            "dead_sb": {"type": "boolean", "description": "Nobody sat in the small blind."}
+        }
+    })
+}
+
+/// The `bunching` that a spot's `seats` say; None without them (or in a mode without bunching). An error: seats that no
+/// table has, or no way to tell the stacks' depth.
+pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
+    let Some(s) = spot.get("seats").filter(|s| !s.is_null()) else { return Ok(None) };
+    let s = s.as_object().ok_or("seats: an object (oop, ip, big_blind)")?;
+    let known = seats_schema();
+    if let Some(k) = s.keys().find(|k| known["properties"].get(k.as_str()).is_none()) {
+        return Err(format!("seats: unknown field `{k}` ({})", known["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>().join(", ")));
+    }
+    let text = |k: &str| s.get(k).and_then(Value::as_str);
+    let mut pot: Vec<&str> = match s.get("in_pot").and_then(Value::as_array) {
+        Some(v) => v.iter().map(|x| x.as_str().ok_or("seats.in_pot: seats")).collect::<Result<_, _>>()?,
+        None => vec![text("oop").ok_or("seats: oop and ip (or in_pot)")?, text("ip").ok_or("seats: oop and ip (or in_pot)")?],
+    };
+    let at = |x: &str| SEATS_9MAX.iter().position(|y| y.eq_ignore_ascii_case(x)).ok_or(format!("seats: unknown seat '{x}' ({})", SEATS_9MAX.join(" ")));
+    for x in &pot {
+        at(x)?;
+    }
+    pot.sort_by_key(|x| at(x).unwrap_or(0));
+    if pot.len() < 2 || pot.windows(2).any(|w| w[0].eq_ignore_ascii_case(w[1])) {
+        return Err("seats: two players in one seat".into());
+    }
+    // Stacks before the flop: what is behind and an even share of the pot; the second biggest stack is the effective one.
+    let num = |v: &Value| v.as_f64();
+    let pot_chips = num(&spot["pot"]).ok_or("seats: the spot has no pot")?;
+    let stack = match spot["players"].as_array() {
+        Some(p) => {
+            let mut x: Vec<f64> = p.iter().filter_map(|q| num(&q["stack"])).collect();
+            x.sort_by(|a, b| b.total_cmp(a));
+            *x.get(1).ok_or("seats: the spot has no stacks")?
+        }
+        None => num(&spot["stack"]).ok_or("seats: the spot has no stack")?,
+    } + pot_chips / pot.len() as f64;
+    let positive = |k: &str| s.get(k).and_then(Value::as_f64).filter(|x| *x > 0.0);
+    let depth = positive("depth_bb").or_else(|| positive("big_blind").map(|bb| stack / bb)).ok_or("seats: give big_blind (in chips) or depth_bb: the charts go by the stacks before the flop")?;
+    let each_bb = positive("big_blind").map_or(pot_chips * depth / stack, |bb| pot_chips / bb) / pot.len() as f64;
+    let first = pot[0];
+    let last = pot[pot.len() - 1];
+    let players = s.get("players").and_then(Value::as_u64).or_else(|| {
+        let others = spot["table"]["other_stacks"].as_array().or(spot["others"].as_array()).filter(|o| !o.is_empty())?.len();
+        // Never fewer seats than the first one in the pot needs.
+        Some(((others + pot.len()).min(9) as u64).max(9 - at(first).ok()? as u64))
+    });
+    if players == Some(2) {
+        return Ok(may_default(spot).then(|| json!(NOBODY)));
+    }
+    let mut out = json!({"default": "8max", "in_pot": pot, "depth_bb": (depth * 1e3).round() / 1e3});
+    let m = out.as_object_mut().unwrap();
+    for (k, v) in [("players", players.map(|n| json!(n))), ("raiser", s.get("raiser").cloned()), ("left_out", s.get("left_out").cloned()), ("dead_sb", s.get("dead_sb").cloned())] {
+        if let Some(v) = v.filter(|v| !v.is_null()) {
+            m.insert(k.into(), v);
+        }
+    }
+    let kind = match text("pot_type").unwrap_or("auto") {
+        "auto" if s.contains_key("three_bettor") => "3bet",
+        "auto" if each_bb <= LIMPED_EACH_BB && !s.contains_key("raiser") => "limped",
+        "auto" if each_bb >= THREE_BET_EACH_BB => "3bet",
+        "auto" => "raised",
+        k @ ("limped" | "raised" | "3bet") => k,
+        _ => return Err("seats.pot_type: auto, limped, raised or 3bet".into()),
+    };
+    match kind {
+        "limped" => {
+            m.insert("limped".into(), json!(true));
+        }
+        "3bet" => {
+            m.insert("three_bettor".into(), json!(text("three_bettor").unwrap_or(last)));
+        }
+        _ => {}
+    }
+    m.insert("by_default".into(), json!(true));
+    m.insert("read_from".into(), json!({"source": "seats"}));
+    // An error of the line (a seat the table does not have) is given even where the mode leaves bunching off.
+    folded(&out).map_err(|e| e.replacen("bunching", "seats", 1))?;
+    Ok(may_default(spot).then_some(out))
+}
+
+/// The pot per player in it, in big blinds, that `seats.pot_type` auto reads as limped (up to) and as 3-bet (from). A limped pot
+/// has at most 4 for two players (1bb of antes and the small blind in it), a min-raise and a call at least 4.5; a 3-bet pot
+/// at 15bb about 11, a raise to 3 and a call at most 8.5.
+const LIMPED_EACH_BB: f64 = 2.0;
+const THREE_BET_EACH_BB: f64 = 5.0;
+
+/// Whether a spot may take bunching nobody asked for: not in HRC mode nor with Pio's algorithms, which promise other
+/// programs' numbers.
+fn may_default(spot: &Value) -> bool {
+    !theta_preflop::compat::hrc() && matches!(spot["algorithm"].as_str(), None | Some("theta"))
 }
 
 /// The folded players `(seat, range)` and a note on where they came from.
@@ -292,27 +525,18 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
             .map_err(|e| format!("bunching.in_pot: {e}"))?;
         let depth = m.get("depth_bb").and_then(Value::as_f64).ok_or("bunching.default needs depth_bb")?;
         let refs: Vec<&str> = in_pot.iter().map(String::as_str).collect();
-        let (mut f, d) = default_folded(table, &refs, depth)?;
-        // A shorter table: the seats dealt in, counted back from the BB (the table's are 8-max).
-        let n = m.get("players").and_then(Value::as_u64).unwrap_or(8) as usize;
-        if !(2..=8).contains(&n) {
-            return Err("bunching.players: 2 to 8".into());
+        let line = Line::of(m, &refs)?;
+        let (mut f, mut d) = (vec![], depth);
+        for (seat, raiser) in line.known() {
+            let (r, at) = chart_fold(table, depth, raiser, seat)?;
+            d = at;
+            f.push((seat.to_string(), r));
         }
-        let seats = &SEATS_8MAX[8 - n..];
-        if let Some(s) = in_pot.iter().find(|s| !seats.iter().any(|x| x.eq_ignore_ascii_case(s))) {
-            return Err(format!("bunching: {s} is no seat of a {n}-handed table ({})", seats.join(" ")));
+        let mut note = json!({"source": "default", "table": table, "depth_bb": d, "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb"});
+        if !line.unknown().is_empty() {
+            note["left_out"] = json!(line.unknown());
         }
-        // Behind a 3-bettor the folds are nearly every hand, close to random cards; the charts' folds to an open there are worse
-        // than none (results/bunching_default_2026-12-24, the review).
-        let mut last = SEATS_8MAX.len();
-        if let Some(t) = m.get("three_bettor").filter(|t| !t.is_null()) {
-            let t = t.as_str().ok_or("bunching.three_bettor: a seat in the pot")?;
-            let at = |s: &str| SEATS_8MAX.iter().position(|x| x.eq_ignore_ascii_case(s));
-            last = at(t).filter(|&k| in_pot.iter().any(|s| at(s) == Some(k)) && in_pot.iter().any(|s| at(s) < Some(k))).ok_or(format!("bunching.three_bettor: {t} is no seat in the pot behind the opener"))?;
-        }
-        f.retain(|(s, _)| seats.contains(&s.as_str()) && SEATS_8MAX.iter().position(|x| x == s) < Some(last));
-        return Ok((f, json!({"source": "default", "table": table, "depth_bb": d,
-                             "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb"})));
+        return Ok((f, note));
     }
     let g = &m["from_gtow"];
     let file = g.get("file").and_then(Value::as_str).ok_or("bunching.from_gtow.file")?;
@@ -332,7 +556,7 @@ pub fn used(info: &Value, on: bool, why: &str) -> Value {
         return json!({"method": "none", "reason": why});
     }
     let mut out = json!({"method": info["method"], "folded": info["folded"], "source": info["source"], "counting": info["counting"]});
-    for k in ["file", "line", "depth_bb"] {
+    for k in ["file", "line", "depth_bb", "left_out"] {
         if let Some(x) = info.get(k) {
             out[k] = x.clone();
         }
@@ -359,7 +583,10 @@ pub fn used_text(used: &Value) -> Option<String> {
     let seats: Vec<&str> = used["folded"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     match used["method"].as_str()? {
         "none" => Some(format!("bunching: none, {}", used["reason"].as_str().unwrap_or(""))),
-        m => Some(format!("bunching: {m}, folded {}", seats.join(" "))),
+        m => {
+            let out: Vec<&str> = used["left_out"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            Some(format!("bunching: {m}, folded {}{}", seats.join(" "), if out.is_empty() { String::new() } else { format!(" (random cards: {})", out.join(" ")) }))
+        }
     }
 }
 

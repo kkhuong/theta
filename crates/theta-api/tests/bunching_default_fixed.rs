@@ -162,3 +162,143 @@ fn my_hands_models_the_players_who_folded() {
     assert!(spots(&off).iter().all(|b| b == "none"));
     assert_eq!(off["postflop_bunching"]["marginal"], 0);
 }
+
+/// The folded seats and the bunching a spot is solved with, without solving it.
+fn resolved(spot: Value) -> Result<Value, String> {
+    compat::set(Compat::Fixed);
+    theta_study::inputs::resolve("postflop_solve", &spot).map(|s| theta_study::spots::bunching::used_by(&s))
+}
+
+fn seated(pot: f64, stack: f64, seats: Value) -> Value {
+    let mut a = river();
+    (a["pot"], a["stack"], a["seats"]) = (json!(pot), json!(stack), seats);
+    a
+}
+
+/// Typed ranges with `seats`: the charts' folds without being asked for, the same solve as `bunching.default` by hand.
+#[test]
+fn seats_turn_bunching_on() {
+    let typed = seated(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "big_blind": 100}));
+    let auto = call("postflop_solve", typed.clone());
+    let used = &auto["run"]["bunching"];
+    assert_eq!((&used["method"], &used["folded"], &used["depth_bb"]), (&json!("marginal"), &json!(["U8", "U7", "LJ", "HJ", "CO", "SB"]), &json!(20.0)), "{used}");
+    let mut by_hand = river();
+    by_hand["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20.75});
+    assert_eq!(auto["game_value"], call("postflop_solve", by_hand)["game_value"]);
+    // Off stays off, and a method alone keeps the seats' folds.
+    let with = |b: Value| {
+        let mut a = typed.clone();
+        a["bunching"] = b;
+        resolved(a).unwrap()
+    };
+    assert_eq!(with(json!("none")), json!({"method": "none", "reason": "off (asked for)"}));
+    assert_eq!((&with(json!({"method": "separable"}))["method"], &with(json!({"method": "separable"}))["folded"]), (&json!("separable"), &used["folded"]));
+    // Pio's algorithms promise Pio's numbers; HRC mode HRC's (the seats are checked all the same).
+    let mut pio = typed.clone();
+    pio["algorithm"] = json!("original_pio");
+    assert!(resolved(pio).unwrap()["reason"].as_str().unwrap().contains("Pio"));
+}
+
+/// The folded seats for tables of 2 to 9 players and each kind of pot.
+#[test]
+fn seats_of_every_table_and_pot() {
+    let folded = |pot: f64, stack: f64, mut seats: Value| {
+        seats["big_blind"] = json!(100);
+        let u = resolved(seated(pot, stack, seats)).unwrap();
+        (u["folded"].clone(), u["left_out"].clone(), u["reason"].clone())
+    };
+    let all = ["U9", "U8", "U7", "LJ", "HJ", "CO", "BTN", "SB", "BB"];
+    for n in 3..=9usize {
+        let want: Vec<&str> = all[9 - n..].iter().copied().filter(|s| *s != "BTN" && *s != "BB").collect();
+        assert_eq!(folded(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "players": n})).0, json!(want), "{n} players");
+    }
+    assert_eq!(folded(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "players": 2})).2, "nobody folded before the flop");
+    // U9 in the pot means nine players.
+    assert_eq!(folded(550.0, 1800.0, json!({"oop": "BB", "ip": "U9"})).0.as_array().unwrap().len(), 7);
+    // A 3-bet pot by its size: the seats behind the 3-bettor stay random; the same pot named as raised does not.
+    assert_eq!(folded(1700.0, 3200.0, json!({"oop": "CO", "ip": "BTN"})), (json!(["U8", "U7", "LJ", "HJ"]), json!(["SB", "BB"]), Value::Null));
+    assert_eq!(folded(1700.0, 3200.0, json!({"oop": "CO", "ip": "BTN", "pot_type": "raised"})).0.as_array().unwrap().len(), 6);
+    assert_eq!(folded(750.0, 3200.0, json!({"oop": "CO", "ip": "BTN"})).1, Value::Null);
+    // Limped: nobody faced a raise, the same as folded to.
+    let spot = |pot: f64, extra: Value| {
+        let mut s = json!({"oop": "BB", "ip": "CO", "big_blind": 100});
+        s.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        theta_study::inputs::resolve("postflop_solve", &seated(pot, 3900.0, s)).unwrap()["bunching"].clone()
+    };
+    compat::set(Compat::Fixed);
+    assert_eq!(spot(350.0, json!({}))["limped"], true);
+    assert!(spot(550.0, json!({})).get("limped").is_none());
+    // A seat with chips in that folded, a dead small blind.
+    assert_eq!(folded(2500.0, 3000.0, json!({"oop": "BB", "ip": "BTN", "raiser": "HJ", "left_out": ["HJ"], "players": 6})), (json!(["LJ", "CO", "SB"]), json!(["HJ"]), Value::Null));
+    assert_eq!(folded(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "players": 5, "dead_sb": true})).0, json!(["LJ", "HJ", "CO"]));
+    // The stacks of the others say how many play.
+    let mut icm = seated(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "big_blind": 100}));
+    icm["table"] = json!({"other_stacks": [2000, 900]});
+    assert_eq!(resolved(icm).unwrap()["folded"], json!(["CO", "SB"]));
+    // Everyone who folded faced a 3-bet: off, with that reason, and still so when the spot comes back.
+    let none = theta_study::inputs::resolve("postflop_solve", &seated(1900.0, 3000.0, json!({"oop": "SB", "ip": "BTN", "players": 3, "big_blind": 100}))).unwrap();
+    assert!(none["bunching"]["reason"].as_str().unwrap().contains("faced a 3-bet"), "{}", none["bunching"]);
+    assert_eq!(theta_study::inputs::resolve("postflop_solve", &none).unwrap()["bunching"], none["bunching"]);
+}
+
+/// Seats no table has are errors that say what to give, not a silent solve without.
+#[test]
+fn seats_that_cannot_be() {
+    for (seats, says) in [
+        (json!({"oop": "BB", "ip": "BTN"}), "big_blind"),
+        (json!({"oop": "BB", "ip": "BB", "big_blind": 100}), "one seat"),
+        (json!({"oop": "BB", "ip": "LJ", "players": 4, "big_blind": 100}), "4-handed"),
+        (json!({"oop": "BB", "ip": "UTG", "big_blind": 100}), "UTG"),
+        (json!({"oop": "BB", "ip": "BTN", "big_blind": 100, "opener": "BTN"}), "opener"),
+        (json!({"oop": "BB", "big_blind": 100}), "ip"),
+    ] {
+        let e = resolved(seated(550.0, 1800.0, seats.clone())).unwrap_err();
+        assert!(e.contains(says) && e.starts_with("seats"), "{seats}: {e}");
+    }
+}
+
+/// Three players: from a line that names all three ranges, and from the seats of typed ones.
+#[test]
+fn three_players_know_who_folded() {
+    let order: Vec<String> = (0..169).map(theta_library::gtow::class).collect();
+    let node = |line: &str, actor: &str, on: &str, share: usize| {
+        let on_row: Vec<f64> = (0..169).map(|k| if k < share { 100.0 } else { 0.0 }).collect();
+        json!({"line": line, "actor": actor, "actions": [{"code": "F", "name": "Fold"}, {"code": on, "name": on}], "f": [on_row.iter().map(|x| 100.0 - x).collect::<Vec<_>>(), on_row]})
+    };
+    let tree = json!({"meta": {"order": order}, "nodes": {
+        "CO open": node("", "CO", "R2", 50), "BTN open": node("F", "BTN", "R2", 80), "SB vs BTN": node("F-R2", "SB", "C", 40), "BB vs BTN SB": node("F-R2-C", "BB", "C", 100),
+    }});
+    let file = tempfile_like::File::new("three.json", &tree.to_string());
+    let args = |range: &dyn Fn(&str) -> Value| json!({"board": "Kh7d2c5s9h", "pot": 700, "bets": {"bet": [75], "allin": true}, "iterations": 5, "threads": 2,
+        "players": (["SB", "BB", "BTN"].map(|s| json!({"name": s, "stack": 1800, "range": range(s)})))});
+    let from_line = |line: &str| args(&|s| json!({"gtow": {"file": file.path, "line": line, "actor": s}}));
+    let on = call("postflop_solve_multiway", from_line("F-R2-C-C"));
+    assert_eq!((&on["bunching"]["method"], &on["bunching"]["folded"]), (&json!("marginal"), &json!(["CO"])), "{}", on["bunching"]);
+    // A line where one of the three still has to act does not say it is over.
+    let open = call("postflop_solve_multiway", from_line("F-R2-C"));
+    assert!(open["bunching"]["reason"].as_str().unwrap().contains("not known"), "{}", open["bunching"]);
+    let mut typed = args(&|_| json!("22+,A2s+,K9s+,QTs+,ATo+"));
+    assert!(call("postflop_solve_multiway", typed.clone())["bunching"]["reason"].as_str().unwrap().contains("seats"));
+    typed["seats"] = json!({"in_pot": ["SB", "BB", "BTN"], "players": 6, "big_blind": 100});
+    assert_eq!(call("postflop_solve_multiway", typed.clone())["bunching"]["folded"], json!(["LJ", "HJ", "CO"]));
+    typed["bunching"] = json!("none");
+    assert_eq!(call("postflop_solve_multiway", typed)["bunching"]["reason"], "off (asked for)");
+}
+
+/// Saved and opened again: the seats' folds, the user's off and a reason of the spot's own all come back.
+#[test]
+fn a_save_keeps_what_was_used() {
+    let dir = theta_runtime::tempdir::TempDir::new("bunching-seats");
+    let seats = json!({"oop": "BB", "ip": "BTN", "big_blind": 100});
+    for (k, (bunching, want)) in [(Value::Null, "8max"), (json!("none"), "none"), (json!({"method": "none", "reason": "a reason"}), "a reason")].into_iter().enumerate() {
+        let file = dir.path().join(format!("s{k}.theta")).to_string_lossy().into_owned();
+        let mut a = seated(550.0, 1800.0, seats.clone());
+        (a["bunching"], a["save"], a["max_iterations"]) = (bunching, json!(file), json!(5));
+        call("postflop_solve", a);
+        let back = call("postflop_load", json!({"file": file}))["spot"].clone();
+        assert_eq!(back["seats"], seats);
+        let got = &back["bunching"];
+        assert!(got == want || got["default"] == want || got["reason"] == want, "{got} for {want}");
+        assert_eq!(resolved(back.clone()).unwrap()["method"], if want == "8max" { "marginal" } else { "none" });
+    }
+}
