@@ -948,28 +948,41 @@ fn profile(g: &Game, rg: &RefGame, r: &mut Report) -> Option<Profile> {
     Some(prof)
 }
 
-/// The largest frequency difference between two hands that are the same but for interchangeable suits, before any card is
-/// dealt that tells the suits apart.
+/// How far apart two hands that are the same but for interchangeable suits are played, before any card is dealt that tells
+/// the suits apart: the largest difference of the products of frequencies on the way there (a row the hand never comes to
+/// counts for nothing).
 fn twins_apart(g: &Game, rg: &RefGame, prof: &Profile) -> f64 {
     let mut worst = 0.0f64;
-    for (i, n) in rg.nodes.iter().enumerate() {
-        let RNode::Act { player, kids, .. } = n else {
-            continue;
-        };
-        let dealt: Vec<u8> = rg.paths[i]
-            .split(':')
-            .skip(2)
-            .filter_map(crate::cards::parse_card)
-            .collect();
-        let live = crate::tree::live_pairs(&dealt, &g.t.sym);
-        let nh = rg.hands[*player].len();
-        for k in (0..6).filter(|&k| live[k]) {
-            let q = g.t.suit_perm[*player][k]
-                .as_ref()
-                .expect("a symmetric range");
-            for x in 0..kids.len() * nh {
-                let h = x % nh;
-                worst = worst.max((prof.0[i][x] - prof.0[i][x - h + q[h] as usize]).abs());
+    for p in 0..2 {
+        let nh = rg.hands[p].len();
+        let mut todo = vec![(0, vec![1.0f64; nh], vec![])];
+        while let Some((i, reach, dealt)) = todo.pop() {
+            let live = crate::tree::live_pairs(&dealt, &g.t.sym);
+            for k in (0..6).filter(|&k| live[k]) {
+                let q = g.t.suit_perm[p][k].as_ref().expect("a symmetric range");
+                for h in 0..nh {
+                    worst = worst.max((reach[h] - reach[q[h] as usize]).abs());
+                }
+            }
+            match &rg.nodes[i] {
+                RNode::Act { player, kids, .. } => {
+                    for (a, &k) in kids.iter().enumerate() {
+                        let next = if *player == p {
+                            (0..nh).map(|h| reach[h] * prof.0[i][a * nh + h]).collect()
+                        } else {
+                            reach.clone()
+                        };
+                        todo.push((k, next, dealt.clone()));
+                    }
+                }
+                RNode::Chance { cards, .. } => {
+                    for &(c, k) in cards {
+                        let mut d = dealt.clone();
+                        d.push(c);
+                        todo.push((k, reach.clone(), d));
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -1000,10 +1013,13 @@ pub(super) fn judge(
         0.0
     };
     r.tally.worst(
-        &format!("suit twins apart, {:?} (frequency)", spec.storage),
+        &format!("suit twins apart, {:?} (share of a hand)", spec.storage),
         apart,
         spec.seed,
     );
+    // Nearly indifferent hands of 8- and 16-bit rows can be up to 16 % apart after a few iterations and move the values by
+    // 1e-5 of the largest payoff at most (3377 spots, seed 73024 the worst): never allow more than 5e-5 for it.
+    let apart = apart.min(5e-5);
     let bar = unit * (5e-7 + 1e-7 * all / rg.pair_weight() + apart);
     let (x, br) = exploitability(rg, &prof);
     let e = ev(rg, &prof);
