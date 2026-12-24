@@ -1203,7 +1203,7 @@ pub fn set_stochastic_rounding_strategy_only(on: bool) {
     STOCHASTIC.store(if on { 2 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn stochastic_rounding() -> bool {
+pub(crate) fn stochastic_rounding() -> bool {
     stochastic_mode() == 1
 }
 

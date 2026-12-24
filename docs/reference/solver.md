@@ -1448,9 +1448,12 @@ results/dead_rivers_gpu_2026-12-23.
 
 A suit-isomorphic tree reads a left-out card through its twin with the hands' suits swapped, which is exact only while
 suit twins play alike at the decisions above the deal. The compact storage's 8-bit river rows round by hand index, so
-twins get different noise, and the solve amplified it: the reported exploitability was too low (worst found: 0.66 % of
-the pot reported, 2.28 % on the full tree; often under 0.1 % off). `Game::iterate` now gives twins the mean of their
-regrets (and sums) at the flop and turn decisions of a compact reduced tree after every iteration
-(`Game::tie_suit_twins`, no measurable time). The GPU kernels already did this in every storage; f32, 16-bit and
-low_memory solves on the CPU were never affected. A compact save made before may understate its exploitability the same way:
-solve it again.
+twins get different noise, and the solve amplified it: the strategies drifted to a worse answer and the reported
+exploitability did not show it (worst found: 0.66 % of the pot reported, 2.28 % on the full tree). Every step of the
+kernel (`Game::iterate`, `iterate_with`, so `solve_with` too) now gives twins the mean of their regrets, sums and
+predictions at the flop and turn decisions of such a tree (`Game::tie_suit_twins`, no measurable time), in every
+`cfr_variant`, with and without the memory levers, and in `compact_avg`. 16-bit storage had the same fault only with its
+regrets rounded at random (`THETA_STOCHASTIC_ROUNDING=1`, not the default) and is tied there too. The GPU kernels already
+did this in every storage; f32, low_memory and default 16-bit solves on the CPU were not affected
+(`tests/suit_twins_2way.rs` judges every storage on the full tree). A compact save made before may understate its
+exploitability the same way: solve it again.

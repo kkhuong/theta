@@ -399,10 +399,9 @@ impl Game {
             let mut k = std::mem::take(&mut self.kernel);
             self.iterate_with(&mut k);
             self.kernel = k;
-        } else {
-            self.iterate_dcfr();
+            return;
         }
-        self.tie_suit_twins();
+        self.iterate_dcfr();
     }
 
     /// Apply a restart of the averages a lock change left pending (`restart_pending`); `iterate`
@@ -498,6 +497,7 @@ impl Game {
                 &mut out,
             );
         }
+        self.tie_suit_twins(None);
     }
 
     /// The DCFR of `iterate` on the original f64 walk (`cfr`): same algorithm, kept as the
