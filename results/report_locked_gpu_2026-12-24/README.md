@@ -251,7 +251,8 @@ A report against a model whose flops did not fit in f32 was solved in 16 bits an
 reaches its accuracy. But the model is fitted to the solved strategy, and compact keeps the last strategy, not the average. On Kh7d2c5s (pot 100, 200
 behind, no ante) the equilibrium's OOP EV was 48.96 in f32 and 48.98 in compact, while the model, which has no bet size of its own, went all-in 8 % of the time on
 the turn in f32 and never in compact. OOP's EV against it: 68.76 (f32, 0.013 % exploitable) and 68.86 (compact, 0.033 %). On the flop Kh7d2c, with bets on every street,
-it was 75.08 and 73.72: 1.4 % of the pot apart, more than the solves' own error (0.76 % bound). Both answer the model they were given; they are not the same model.
+it was 75.08 and 73.72: 1.4 % of the pot apart, more than the solves' own error (0.76 % bound). Both answer the model they were given; they are not the same model. One flop is not the size of the
+effect: over the 22 cases of the review below it is usually up to about 5 % of the pot, once 19.3 %, and at most 1.7 % with a `bet_size_pct`.
 
 **Memory.** The limit is checked without the model's locks, as before: up to 4 bytes for each of that player's entries, so a compact report can take about what 16 bits
 would have (by reading, not measured).
@@ -306,7 +307,7 @@ ante, one 75 % bet a street and all-in raises, cap 2, accuracy 0.3 %. In bracket
 - **The 19.3 %** (QsQd6h, 400 behind): at equilibrium IP bets after a check 3.7 % of the time in f32 and 0.2 % in compact. To reach 60 % the fit scales up what
   is there, noise included: 54 % bets of 75 % and 6 % all-in in f32, 13 % and 48 % in compact. With a bet size of 75 % the two EVs are 172.39 and 173.85. This weakness is the fit's
   own and is there in f32 too: where the player almost never bets, a model without a size gets sizes from solver noise.
-- **The answer does not say so.** Neither the row nor `run_device` names the storage a flop was solved in; only `estimate_only` does. In one report some flops can fit in f32 and
+- **The answer does not say so** (it does now: "Second reading" below). Neither the row nor `run_device` names the storage a flop was solved in; only `estimate_only` does. In one report some flops can fit in f32 and
   others not. Nothing here was changed: the owner's call.
 
 Not changed: a report that does fit in f32 is planned without its locks (limit 2,014 MB: peak 2,048 and 2,392). `postflop_play_as_model` and `postflop_lock` on a spot solved in 16
@@ -316,3 +317,15 @@ Not checked: wide ranges in the table above (25 hands a player there), river-onl
 
 Run after the fixes: `report_model_storage` (4), `models_ops`, `audit_postflop`, `storage_auto`, `reports`, `golden_api` and `device` on the CPU, theta-study (93), theta-postflop's estimate tests,
 `report_model_device` and `report_memory` on lavapipe, pre-ci with clippy, check-docs: all pass.
+
+### Second reading, and the storage named in the answer (2026-12-24)
+
+By the session that wrote the follow-up, not the patch above. Read against the code: the locks' bytes and the river subtrees they build for good are counted in every compact estimate, and only there; the
+refusals come before any solve. Nothing in the patch had to change.
+
+Added, as the coordination asked: each row has `storage`, the report `flops_by_storage`, and a report whose model was fitted to the last strategy says so (`storage_note`, also in the text;
+`villain_model.fitted_to` in the row). It covers `low_memory` in f32 as well as compact: the "last" column above shows it moves the EVs the same way. The fit itself is unchanged.
+
+Goldens: `postflop_report`, `_queue` and `_settle_off` gain `storage` in each row and `flops_by_storage`, nothing else (key order kept).
+
+Run: theta-study, theta-api and theta-cli on the CPU, 495 pass; check-arch, check-docs, no new clippy warning. Nothing on a GPU.
