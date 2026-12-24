@@ -284,7 +284,12 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   the title "N unsettled"; a turn or river report carries its solve's verdict (Unsettled, or Not checked for a solve
   run without the check). The flop report's set (N solved, 13, 44, 95, 184, 1,755) and Solve N flops run it through
   report_queue with the report settings (the settle check stays on), the rows filling in as flops finish, Stop;
-  Settings… opens the report dialog (accuracy, sizes, Insights, best size, compare, CSV). Turn report: two
+  Settings… opens the report dialog (accuracy, sizes, Insights, best size, compare, CSV, and an Advanced section from
+  `reportsettings.js`: a player model for one of the two with trust, IP's raise against a lead, device, solve again, and whose bet and
+  which sizes Best size compares; both ways to run a report use them, and a report against a model carries "Against nit").
+  Patterns… (`patterns.js`, model `patternsmodel.js`, operation postflop_patterns): where each player bets most and least, in
+  sentences, and a table by kind of flop; a kind opens its turn cards, a kind of turn card its river cards.
+  Turn report: two
   postflop_turn_cards reads (after "" and the check); river report: postflop_node at every river card and after its
   check (six at a time). Save Report writes the flop report with every turn and river report read
   (postflop_report_save `turn` / `river`); opening the file shows the report page (on the Sims screen when the
@@ -580,6 +585,18 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   range (ranked by EV when the editor was given EVs, with Filter by edge ⌘E and an EV view of the grid), range
   warnings, and Manage… for the saved-ranges library (categories, rename, copy / cut / paste, move, import, export,
   another library file).
+
+## Advanced sections of the smaller pages (2026-12-24)
+
+`pageadvanced.js` draws the lists of `pagesettings.js` as the Postflop page's Advanced section; what is changed is kept with the page's
+own settings. **Auto sizes**: the all-in as a size like the others, raises fixed, rounds, sizes dropped below a use. **My hands**:
+accuracy and iterations of the flops, bunching, no explanations (faster), the flop ranges by role. **Play**: the first button, each deck
+twice with the cards swapped, fixed iterations, how a size Theta did not expect is answered. **Play as model**: streets, accuracy,
+iterations. **A model from VAULT**: until a day, your own hands, corrections by raise size.
+Beside them: **Bonus…** in the nodelock box (`incentives.js`, postflop_incentives: a bonus in bb on an action while solving; the box says
+when a spot has one), **Within (bb)** for Practice's close hands, **Remove** on a ladder, the first hand number and date of self-play
+histories, **Nutted, equity from** in Study, **Solve further…** on a 3-way spot, and Settings > **This computer** (`tunesection.js`, tune:
+what was measured, every automatic choice and where it comes from, Measure, Forget).
 
 ## What the app covers (2026-12-24)
 

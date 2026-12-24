@@ -4,6 +4,8 @@
 // the full menu and with the chosen sizes) and EV, EQ and EQR by player. Numbers and short labels only; definitions are
 // tooltips. The model (request, table building) is autosizingmodel.js.
 
+import { pageAdvanced } from './pageadvanced.js';
+import { AUTO_SIZE_SETTINGS } from './pagesettings.js';
 import { h, clear, store, kv, runJob, progressBar, toast } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { limitArgs } from './postflopform.js';
@@ -51,6 +53,9 @@ export function autoSizingPage() {
   const err = h('p', { class: 'err small', hidden: true });
   const bar = h('div', { class: 'as-bar panel-box' },
     preset, h('span', { class: 'small muted' }, 'Streets'), ...streetBoxes, h('span', { class: 'as-grow' }), pb.el, runBtn);
+
+  state.more ??= {};
+  const adv = pageAdvanced({ id: 'autosizes', settings: AUTO_SIZE_SETTINGS, more: state.more, save: () => save() });
 
   // ---------- left column ----------
   const menuBody = h('div', { class: 'as-body' });
@@ -117,7 +122,7 @@ export function autoSizingPage() {
   const maxPanel = panel('Max sizes', { text: 'per decision', tip: 'Most sizes Theta may keep at one decision, all-in not counted' }, maxBody);
   const dropPanel = panel('Dropped sizes', { text: 'EV lost', tip: 'EV the player loses when the size is removed (nodelocked, opponent best-responds)' }, dropBody);
   dropPanel.hidden = true;
-  const left = h('div', { class: 'as-col' }, menuPanel, maxPanel, dropPanel);
+  const left = h('div', { class: 'as-col' }, menuPanel, maxPanel, adv.el, dropPanel);
 
   // ---------- right column ----------
   const strip = h('div', { class: 'as-strip' });
@@ -195,7 +200,7 @@ export function autoSizingPage() {
   async function run() {
     err.hidden = true;
     let req;
-    try { req = requestOf(form, state, limitArgs(form)); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
+    try { req = adv.send(requestOf(form, state, limitArgs(form))); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
     const started = Date.now();
     const askedPreset = req.preset ? state.preset : null; // the settings can change while it runs
     runBtn.textContent = 'Stop';

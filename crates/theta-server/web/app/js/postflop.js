@@ -34,6 +34,7 @@ import { ladderPanel } from './ladder.js';
 import { ladderArgs } from './laddermodel.js';
 import { playAsModelSection } from './models.js';
 import { openNodelock } from './nodelock.js';
+import { bonusText, listBonuses, openBonus } from './incentives.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, bunchingArg, bunchingLabel, movePositions } from './postflopform.js';
@@ -875,6 +876,13 @@ export function postflopPage() {
       onRun: (s) => { ladderSetup = s; store.set('postflop.ladderSetup', s); runLadder(); },
       onPick: (c) => pickStep(c),
       onReply: (i) => { ladder.reply = i; draw(); },
+      onRemove: ladder.savedIndex == null ? null : async () => {
+        const base = ladder.base?.handle || handle;
+        try { await run('postflop_ladders', { handle: base, index: ladder.savedIndex, remove: true }); } catch (e) { toast(e.message, 'error'); return; }
+        await ladderBack();
+        ladder.record = null; ladder.savedIndex = null; ladder.loadedFor = null; ladder.picked = 'theory';
+        draw();
+      },
       onExport: (format) => exportLadder(format),
       onSaved: async (i) => {
         const base = ladder.base?.handle || handle;
@@ -1145,8 +1153,12 @@ export function postflopPage() {
         button('Set frequencies…', () => lockFrequencies(deco), { kind: 'sm', title: 'e.g. c-bet 80%: hands chosen by EV' }),
         button('Paint an action…', () => lockPaint(deco), { kind: 'sm', title: 'Paint the combos that take an action with the range editor' }),
         sel != null ? button(`Set ${CLASS_NAMES[sel]}…`, () => lockHand(deco, CLASS_NAMES[sel]), { kind: 'sm' }) : null,
+        button('Bonus…', () => openBonus({ handle, path, actions: deco, laterStreet: String(node.board || '').length > 6 || path.split(':').length > 2, solve: resolveAgain }), { kind: 'sm', title: 'A bonus in bb on an action while solving: the range takes it more, without a fixed frequency' }),
         button('Exploit…', () => setView('ladder'), { kind: 'sm', title: 'Exploit ladder: lock a leak in steps (+5, +10, +20 points) and solve each again (X)' }),
         node.locked ? button('Unlock', () => doLock({ unlock: true }), { kind: 'sm danger' }) : null));
+    const bonus = h('p', { class: 'small', hidden: true });
+    s.append(bonus);
+    if (/^theta/.test(solveInfo?.algorithm || 'theta')) listBonuses(handle).then((l) => { bonus.textContent = l.length ? `${bonusText(l)}: not an equilibrium of the game itself.` : ''; bonus.hidden = !l.length; }, () => {});
     if (lockCompare) {
       const b = lockCompare.before?.game_value || {};
       const a = lockCompare.after?.game_value || {};

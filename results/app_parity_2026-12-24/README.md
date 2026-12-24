@@ -8,7 +8,8 @@ default in postflop solves whatever the payouts. Base: `theta-bunching-default` 
 payouts by default, and main's answers for that from a flop or turn are off until those two are in.
 
 ## The list
-`before.md`: 90 operations, 1,123 arguments of their own (nested ones included): 243 missing, 8 partly there. Kept true by
+`before.md`: 90 operations, 1,123 arguments of their own (nested ones included): 243 missing, 8 partly there. `after.md`: of 1,131 names
+(the seating merge and `load.runouts` added some), 958 are in the app, none is missing or partly there, 173 are left out with a reason each. Kept true by
 `crates/theta-server/tests/app_coverage.rs` and its table. What a line proves: a module of the app builds an argument of that name.
 It does not prove that the value reaches the server; the tests below do, for the screens done here.
 
@@ -61,6 +62,26 @@ Older page test that fails the same way on the base version: `w3-tournament` 1 c
 The settings of the exact flop solves were measured once (a flop solve takes half a minute of a core, so the test only checks that the hand
 is taken): 2 players, 6bb, one flop. Of 14, 11 change the EVs alone; `max_spots`, `target_pct` and `three_way` do not on that hand (it has
 one 2-way pot, 20 iterations end before the target, and there is no third player).
+## Flop reports
+Advanced (a player model with trust, the raise against a lead, device, solve again, Best size's player and sizes) and Patterns, a screen
+for `postflop_patterns`. `report_patterns.png`, `report_advanced_phone.png`.
+
+| Check | Result |
+|---|---|
+| Every setting from the dialog against the arguments written by hand, solved on 3 flops of a small spot (`tests/report_settings.rs`) | taken; model, player, trust and lead raise change the report; device and "solve again" do not; "last raiser" is only checked for being taken |
+| Best size with own sizes for IP; patterns at the flop, turn and river level | solved |
+| Page tests `report-advanced` (new), `report` | pass |
+
+## The other pages
+Advanced in Auto sizes, My hands, Play, Play as model and the VAULT dialog; bonuses on actions; Settings > This computer; "Solve further"
+for 3-way spots; the last single fields. `settings_this_computer_phone.png`.
+
+| Check | Result |
+|---|---|
+| Every setting as the page sends it, taken by the server (`tests/page_settings.rs`) | all taken; the ones of My hands and the bonus are also seen to change the answer, for the others only that they are taken |
+| VAULT settings | only checked up to the missing database: no VAULT database here |
+| Page tests `page-settings` (new), `autosizing`, `play`, `w5-shell`, `w5-myhands`, `models`, `w4-tools`, `hands` | pass (`hands` takes 200 s here and runs out of time when the machine is busy, on the base version too) |
+
 **Schema gap:** `postflop_solve_multiway` takes settings its published schema does not name (algorithm, low_memory, compress,
 isomorphism, spike_guard, spike_grace, mccfr_samples, round_to, evaluator, detail_depth, lines, hand_evs, check_every). The page has
 the useful ones, but the coverage test cannot see them.

@@ -1,0 +1,62 @@
+// Run by tests/page_settings.rs: the Advanced settings of Auto sizes, My hands, Play, models, and the bonus and "solve further"
+// requests (web/app/js/pagesettings.js, incentives.js, multiwaymodel.js, practicemodel.js) without a page.
+//
+//   node tests/page_settings.mjs WEB_APP_JS_DIR            the checks
+//   node tests/page_settings.mjs WEB_APP_JS_DIR --cases    JSON for the server: { page: { setting: arguments } }
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+
+globalThis.document ??= { addEventListener() {}, documentElement: { dataset: {}, style: {}, classList: { toggle() {} } } };
+globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
+globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+const [jsDir, mode] = process.argv.slice(2);
+const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
+const P = await load('pagesettings.js');
+const M = await load('advancedmodel.js');
+const B = await load('incentives.js');
+const W = await load('multiwaymodel.js');
+const R = await load('practicemodel.js');
+const T = await load('tunesection.js');
+const bad = [];
+const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
+const refuses = (name, run, says) => { try { run(); bad.push(`${name}: not refused`); } catch (e) { if (!e.message.includes(says)) bad.push(`${name}: ${e.message}`); } };
+
+// setting -> what the page keeps, and the same by hand.
+const PAGES = {
+  auto: [P.AUTO_SIZE_SETTINGS, {}, { allin: ['choose', { allin: 'choose' }], chooseRaises: ['off', { choose_raises: false }], rounds: [1, { rounds: 1 }], minUse: [5, { min_use: 0.05 }] }],
+  hands: [P.MY_HANDS_SETTINGS, { postflop: true }, { accuracy: [3, { accuracy: 3 }], maxIterations: [50, { max_iterations: 50 }], bunching: ['none', { bunching: 'none' }], why: ['off', { why: false }], ranges: [{ open_early: { range: '30' }, open_middle: { range: '35' }, open_late: { range: '55' }, open_sb: { range: '50' }, call_open: { range: '25 %' }, defend_bb: { range: '22+,A2s+,KTo+' }, three_bet: { range: '12' }, call_three_bet: { range: '20' }, four_bet: { range: '5' }, limp: { range: '45' } }, { ranges: { open_early: 0.3, open_middle: 0.35, open_late: 0.55, open_sb: 0.5, call_open: 0.25, defend_bb: '22+,A2s+,KTo+', three_bet: 0.12, call_three_bet: 0.2, four_bet: 0.05, limp: 0.45 } }] }],
+  play: [P.PLAY_SETTINGS, {}, { firstButton: ['theta', { first_button: 'theta' }], duplicate: ['on', { duplicate: true }], iterations: [50, { iterations: 50 }], resolve: ['unsafe', { resolve: 'unsafe' }] }],
+  vault: [P.VAULT_SETTINGS, {}, { until: ['2026-12-01', { until: '2026-12-01' }], includeHero: ['on', { include_hero: true }], corrections: ['off', { corrections: false }] }],
+  model: [P.AS_MODEL_SETTINGS, {}, { streets: ['flop,turn', { streets: ['flop', 'turn'] }], accuracy: [2, { accuracy: 2 }], maxIterations: [0, { max_iterations: 0 }] }],
+};
+const send = (page, key) => { const [list, form, all] = PAGES[page]; return M.sendSettings(list, { ...form, [key]: all[key][0] }, {}); };
+
+if (mode === '--cases') {
+  writeFileSync(1, JSON.stringify(Object.fromEntries(Object.entries(PAGES).map(([p, [, , all]]) => [p, Object.fromEntries(Object.keys(all).map((k) => [k, send(p, k)]))]))));
+  process.exit(0);
+}
+for (const [page, [list, form, all]] of Object.entries(PAGES)) {
+  eq(`${page}: nothing changed, nothing sent`, M.sendSettings(list, { ...form }, {}), {});
+  eq(`${page}: every setting is tried`, list.map((s) => s.key).sort(), Object.keys(all).sort());
+  for (const [k, [v, want]] of Object.entries(all)) { eq(`${page}, ${k}`, send(page, k), want); if (k !== 'ranges') eq(`${page}, ${k} read back`, M.readSettings(list, want)[k], v); }
+}
+eq('no flops: their settings are not sent', M.sendSettings(P.MY_HANDS_SETTINGS, { postflop: false, accuracy: 3, why: 'off' }, {}), {});
+eq('one player: the own hands are not asked about', M.sendSettings(P.VAULT_SETTINGS, { player: 'x', includeHero: 'on' }, {}), {});
+refuses('a share over 100%', () => M.sendSettings(P.MY_HANDS_SETTINGS, { postflop: true, ranges: { limp: { range: '120' } } }, {}), 'at most 100');
+refuses('a day', () => M.sendSettings(P.VAULT_SETTINGS, { until: 'May' }, {}), 'a day like');
+eq('bonus', B.bonusArgs('h', 'r:0', ['', '0.5', '-1'], true), { handle: 'h', line: 'r:0', incentives: [0, 0.5, -1], all_runouts: true });
+refuses('no bonus', () => B.bonusArgs('h', 'r:0', ['', '0']), 'at least one');
+refuses('not a number', () => B.bonusArgs('h', 'r:0', ['x']), 'a number in bb');
+eq('bonus text', [B.bonusText([]), B.bonusText([1]), B.bonusText([1, 2])], ['', '1 decision has a bonus', '2 decisions have a bonus']);
+eq('further', W.furtherArgs('f', '100', '0.4'), { file: 'f', iterations: 100, target_exploitability: 0.4 });
+eq('further, as before', W.furtherArgs('f', 100), { file: 'f', iterations: 100 });
+refuses('further by nothing', () => W.furtherArgs('f', 0), 'whole number');
+eq('close hands', R.roundArgs({ review: 1, closeOnly: true, closeBb: '0.1' }).close_bb, 0.1);
+eq('close is not asked for', R.roundArgs({ review: 1, closeOnly: false, closeBb: '0.1' }).close_bb, undefined);
+eq('tune: not measured', T.tunedText({ state: 'missing' }), 'Not measured yet: the built-in choices are used.');
+eq('tune: rows', T.tuneRows({ knobs: { 'a.b': { what: 'threads', value: 4, source: 'tuning file', default: null } } }), [{ id: 'a.b', what: 'threads', now: '4', from: 'tuning file', def: 'not measured' }]);
+
+if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
+console.log('ok');

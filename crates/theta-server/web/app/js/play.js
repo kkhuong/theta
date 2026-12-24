@@ -7,6 +7,8 @@
 // Study and sparring only. Keys on your move: F fold, C check / call, A all-in size, 1-5 a size chip, B the size
 // field, Enter bet; N or Space the next hand; P pause a match. The model (no DOM) is playmodel.js.
 
+import { pageAdvanced } from './pageadvanced.js';
+import { PLAY_SETTINGS } from './pagesettings.js';
 import { h, clear, button, toast, store, segmented, copyText, dialog, kv as kvRow } from './ui.js';
 import { decorate } from './actions.js';
 import { run } from './api.js';
@@ -138,6 +140,8 @@ export function playPage() {
   }
 
   function drawSetup() {
+    form.more ??= {};
+    const adv = pageAdvanced({ id: 'play', settings: PLAY_SETTINGS, more: form.more, save: () => saveForm() });
     const problem = h('div', { class: 'pl-problem', role: 'alert' });
     const deal = h('button', { type: 'button', class: 'pl-btn pl-primary pl-deal' }, 'Deal');
     const check = () => {
@@ -151,7 +155,8 @@ export function playPage() {
       saveForm();
       deal.disabled = true;
       deal.textContent = 'Dealing…';
-      const args = form.mode === 'match' ? M.matchArgs(form) : M.sessionArgs(form);
+      let args;
+      try { args = adv.send(form.mode === 'match' ? M.matchArgs(form) : M.sessionArgs(form)); } catch (e) { drawSetup(); toast(e.message, 'error'); return; }
       const v = await act('play_new', args);
       if (!v) drawSetup();
     });
@@ -293,7 +298,7 @@ export function playPage() {
       form.mode === 'match' ? matchEl() : sessionEl(),
       seg('theta thinks', TIMES, form.timeMs, (v) => { form.timeMs = Number(v); saveForm(); }, 'pl-times'),
       h('div', { class: 'pl-note' }, 'Per decision after the flop. theta tanks up to this long; longer is stronger.'),
-      problem,
+      adv.el, problem,
       h('div', { class: 'pl-row' }, deal,
         resumeId ? h('button', { type: 'button', class: 'pl-btn pl-btn-l', onclick: () => act('play_state', { session: resumeId }, { theta: false }) }, 'Resume last session') : null));
     clear(leftEl, h('section', { class: 'pl-setup', 'aria-label': 'New match' }, body));

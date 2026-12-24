@@ -234,7 +234,29 @@ export function multiwayPage() {
         h('li', null, 'One bet size a street keeps the tree small. A river takes a second, a turn seconds to minutes, a flop minutes to hours.'), h('li', null, 'Solve. The result opens on the Sims screen.'))));
       return;
     }
-    clear(middle, h('div', { class: 'empty' }, h('h3', null, 'Solved'), usedList(used(), true), h('p', null, button('Sims screen', () => showSims(), { kind: 'primary' }))));
+    clear(middle, h('div', { class: 'empty' }, h('h3', null, 'Solved'), usedList(used(), true), h('p', { class: 'row' }, button('Sims screen', () => showSims(), { kind: 'primary' }), button('Solve further…', () => further(), { title: 'More iterations on this solution, or a lower target' }))));
+  }
+
+  /** More iterations on the solved spot: the saved game goes on (postflop_load_multiway). */
+  async function further() {
+    if (!solved || job) return;
+    const its = num(300, { min: 1, step: 100, label: 'More iterations' });
+    const target = num('', { min: 0.01, step: 0.1, label: 'Target', placeholder: 'as before' });
+    const ok = await dialog({ title: 'Solve further', body: h('div', { class: 'grid2' }, field('More iterations, at most', its), field('Stop at (% of the pot)', target)), buttons: [['Cancel', null], ['Solve', true, 'primary']] });
+    if (!ok) return;
+    const old = solved;
+    let ask;
+    try { ask = M.furtherArgs(old.file, its.value, target.value); } catch (e) { toast(e.message, 'error'); return; }
+    busy(true);
+    pb.set(null, 'Reading the solution…');
+    try {
+      const file = joinPath((await fs.info()).work, `3way-${Date.now()}.theta`);
+      job = runJob('postflop_load_multiway', { ...ask, detail_depth: 1, hand_evs: true, save: file }, (p) => pb.set(p.fraction ?? null, p.status || (p.iterations != null ? `${fmt.num(p.iterations, 0)} it` : '')));
+      const r = await job.promise;
+      forget();
+      open(r, old.args, file, old.question);
+      if (!old.question) solved.work = true;
+    } catch (e) { formError(e); } finally { job = null; busy(false); }
   }
 
   // ---------- reading decisions from the file ----------

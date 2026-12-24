@@ -248,3 +248,15 @@ export function gainsText(r) {
   const most = gains.reduce((a, b) => ((pct ? b[1] : b[2]) > (pct ? a[1] : a[2]) ? b : a), gains[0]);
   return most ? `nobody gains more than ${pct ? `${most[1].toPrecision(2)} % of the pot` : `${most[2].toPrecision(2)} in prizes`} alone` : '';
 }
+
+/** postflop_load_multiway's arguments to go on with a saved solution; `target` blank: the one it was solved with. */
+export function furtherArgs(file, iterations, target = '') {
+  const n = Number(iterations);
+  if (!Number.isInteger(n) || n < 1) throw new Error('More iterations: a whole number of at least 1.');
+  const out = { file, iterations: n };
+  if (String(target ?? '').trim() !== '') {
+    if (!(Number(target) > 0)) throw new Error('Stop at: a percentage of the pot above 0, or blank.');
+    out.target_exploitability = Number(target);
+  }
+  return out;
+}
