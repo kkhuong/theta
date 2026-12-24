@@ -365,6 +365,18 @@ fn two(r: &mut Rng) -> (String, u64) {
             text += &format!(" warm {warm}");
         }
     }
+    if storage == "f32" && r.chance(0.3) {
+        // Incentives at the root (the least-exploitable frequency fit's).
+        let len = g
+            .strategy_at("r:0")
+            .map_or(0, |(p, st)| st.len() / g.t.hands[p].len());
+        let bonus: Vec<f32> = (0..len).map(|_| (r.unit() * pot * 0.1) as f32).collect();
+        let done = g.set_incentives("r:0", Some(bonus));
+        format!("{done:?}").hash(&mut h);
+        (0..3).for_each(|_| g.iterate());
+        state2(&g, &mut h);
+        text += &format!(" incentives {}", done.is_ok());
+    }
     (text, h.finish())
 }
 
