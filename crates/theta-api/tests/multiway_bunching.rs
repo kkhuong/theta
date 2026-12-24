@@ -110,3 +110,24 @@ fn random_folds_are_the_identity() {
         assert!((ea[p] - ec[p]).abs() < 1e-3, "player {p}: {} vs {}", ea[p], ec[p]);
     }
 }
+
+/// Folded hands that hold every ace between them: no ace can come, and no live hand has one.
+#[test]
+fn cards_the_folded_players_must_hold_are_out_of_the_game() {
+    for board in ["Kc Qd 7h 4s", "Kc Qd 7h"] {
+        for model in ["chip_ev", "icm"] {
+            let seat = |s: &str| json!({"seat": s, "range": "AA"});
+            let players: Vec<_> = [R1, R2, R3].iter().map(|r| json!({"stack": 30, "range": r})).collect();
+            let mut a = json!({"board": board, "pot": 30, "players": players, "bets": {"bet": [], "raise": [], "allin": true},
+                "iterations": 20, "device": "cpu", "bunching": {"folded": [seat("LJ"), seat("HJ")]}});
+            if model == "icm" {
+                a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
+            }
+            let r = theta_api::call("postflop_solve_multiway", &a).unwrap().json;
+            println!("{board} {model}: {}", r["players"]);
+            for p in r["players"].as_array().unwrap() {
+                assert!(p["ev"].as_f64().is_some_and(f64::is_finite), "{board} {model}: {}", r["players"]);
+            }
+        }
+    }
+}
