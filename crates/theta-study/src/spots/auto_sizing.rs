@@ -355,31 +355,61 @@ struct St {
     prev: Option<usize>,
 }
 
-/// The menu size a bet of `pct` % of the pot came from: the nearest one (chips are rounded to the spot's unit). `capped`:
-/// the bet is as big as the spot's caps allow ([`at_cap`]), so it came from a bigger size: the smallest of those, or, when
-/// only the all-in is bigger, its own % (the nearest one is another bet of the same decision).
-fn menu_size(menu: &[Size], pct: f64, capped: bool) -> Option<Size> {
-    let sizes = menu
-        .iter()
-        .filter_map(|s| if let Size::Pct(m) = s { Some(*m) } else { None });
-    if capped {
-        let own = (pct * 10.0).round() / 10.0;
-        let bigger = sizes.filter(|m| *m >= pct - 0.05);
-        return Some(Size::Pct(bigger.min_by(|x, y| x.partial_cmp(y).unwrap()).unwrap_or(own)));
-    }
-    sizes
-        .min_by(|x, y| (x - pct).abs().partial_cmp(&(y - pct).abs()).unwrap())
+/// Whether a live game's caps changed a bet's size (`TreeConfig::caps`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Cut {
+    No,
+    /// The biggest bet allowed: a bigger size was cut down to it.
+    Down,
+    /// The smallest bet allowed: a smaller size was raised to it.
+    Up,
+}
+
+/// The menu size a bet of `pct` % of the pot came from: the nearest one (chips are rounded to the spot's unit). The
+/// biggest bet allowed is the smallest size at or over it, else the all-in, which is then that bet; the smallest bet
+/// allowed is the biggest size at or under it. (The nearest size may be another bet of the same decision.)
+fn menu_size(menu: &[Size], pct: f64, cut: Cut) -> Option<Size> {
+    let sizes = || {
+        menu.iter()
+            .filter_map(|s| if let Size::Pct(m) = s { Some(*m) } else { None })
+    };
+    let by = |x: &f64, y: &f64| x.partial_cmp(y).unwrap();
+    let from = match cut {
+        Cut::No => None,
+        Cut::Down => match sizes().filter(|m| *m >= pct - 0.05).min_by(by) {
+            None => return Some(Size::AllIn),
+            x => x,
+        },
+        Cut::Up => sizes().filter(|m| *m <= pct + 0.05).max_by(by),
+    };
+    from.or_else(|| sizes().min_by(|x, y| (x - pct).abs().partial_cmp(&(y - pct).abs()).unwrap()))
         .map(Size::Pct)
 }
 
-/// Whether a bet or raise to `t` on a street whose largest bet is `largest` is the biggest one a live game's caps allow
-/// (`TreeConfig::caps`; whole steps, as the tree rounds them down to the cap).
-fn at_cap(cfg: &theta_postflop::tree::TreeConfig, largest: f64, t: f64) -> bool {
+/// How the caps changed the bet or raise to `t`, under the all-in `all_in`, on a street whose largest bet is `largest`
+/// (whole steps, as the tree rounds them inside the limits).
+fn cut_of(cfg: &theta_postflop::tree::TreeConfig, largest: f64, all_in: f64, t: f64) -> Cut {
     let caps = &cfg.caps;
-    let top = [caps.max_bet.map(|by| largest + by), caps.max_bet_total];
-    let unit = if cfg.chip_unit > 0.0 { cfg.chip_unit } else { 1.0 };
+    let unit = if cfg.chip_unit > 0.0 {
+        cfg.chip_unit
+    } else {
+        1.0
+    };
     let step = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit);
-    top.into_iter().flatten().any(|top| t > top - step + 1e-9)
+    let top = [caps.max_bet.map(|by| largest + by), caps.max_bet_total]
+        .into_iter()
+        .flatten()
+        .fold(all_in, f64::min);
+    if top < all_in && t > top - step + 1e-9 {
+        Cut::Down
+    } else if caps
+        .min_bet
+        .is_some_and(|by| t < largest + by + step - 1e-9)
+    {
+        Cut::Up
+    } else {
+        Cut::No
+    }
 }
 
 /// The decision's slot and each action's menu size, when it is in `menus`.
@@ -426,7 +456,7 @@ fn classify(
         .iter()
         .map(|x| match *x {
             Action::Bet(t) if t >= all_in - 1e-6 => Some(Size::AllIn),
-            Action::Bet(t) => menu_size(menu, pct_of(t), at_cap(cfg, sb[0].max(sb[1]), t)),
+            Action::Bet(t) => menu_size(menu, pct_of(t), cut_of(cfg, sb[0].max(sb[1]), all_in, t)),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -1048,7 +1078,7 @@ fn decisions_json(
                 // A size by its menu name, as in `chosen` (b33 of 5.5 is 1.82 chips, 33.1 % of the pot).
                 let size = match (a["allin"] == true, a["pct_pot"].as_f64()) {
                     (true, _) => json!("allin"),
-                    (_, Some(pct)) => menu.and_then(|m| menu_size(m, pct, at_cap(&cfg, 0.0, a["amount"].as_f64().unwrap_or(0.0) * unit))).map_or_else(|| a["size"].clone(), |s| json!(label(Kind::Bet, s))),
+                    (_, Some(pct)) => menu.and_then(|m| menu_size(m, pct, cut_of(&cfg, 0.0, cfg.eff_stack, a["amount"].as_f64().unwrap_or(0.0) * unit))).map_or_else(|| a["size"].clone(), |s| json!(label(Kind::Bet, s))),
                     _ => a["action"].clone(),
                 };
                 json!({"action": a["action"], "size": size, "amount_bb": a["amount"].as_f64().map(|x| r3(x / bb)), "frequency": a["frequency"].as_f64().map(r4)})
@@ -1091,7 +1121,7 @@ fn solve(
     Ok(Solved { spot, fig })
 }
 
-/// The kept sizes and their neighbours in `menu` (a capped bet's own size, [`menu_size`], is not in it: kept too).
+/// The kept sizes and their neighbours in `menu`.
 fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
     let mut out: Vec<Size> = vec![];
     for (i, s) in menu.iter().enumerate() {
@@ -1102,8 +1132,6 @@ fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
             out.push(*s);
         }
     }
-    out.extend(kept.iter().filter(|k| !menu.contains(k)));
-    out.sort_by(|a, b| a.partial_cmp(b).unwrap());
     out
 }
 

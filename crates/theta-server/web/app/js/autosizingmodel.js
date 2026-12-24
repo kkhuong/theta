@@ -156,11 +156,11 @@ export const sizeText = (label) => (label === 'allin' ? 'All-in' : PASSIVE.inclu
 const PASSIVE = ['check', 'call', 'fold'];
 
 /** { b33: 0.44, check: 0.38 } as chips, most aggressive first: text, share, colour, and the bar's width. */
-function splitOf(shares) {
+function splitOf(shares, name = sizeText) {
   return orderActions(Object.entries(shares).filter(([, f]) => num(f) != null).map(([label, f]) => {
     const k = PASSIVE.includes(label) ? { kind: label } : sizeKey(label);
     return { label, kind: k.kind, size: k.pct, use: f };
-  })).map((a) => ({ label: a.label, text: sizeText(a.label), use: a.use, useText: `${pct(a.use, 0)} of the time`, color: a.color, ink: a.ink, width: a.use * 100 }));
+  })).map((a) => ({ label: a.label, text: name(a.label), use: a.use, useText: `${pct(a.use, 0)} of the time`, color: a.color, ink: a.ink, width: a.use * 100 }));
 }
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -208,11 +208,13 @@ export function spotFacts(ctx) {
 }
 
 /**
- * The operation's JSON as the tables draw it. ctx: { pos: { oop, ip }, board, pot, stack } (the form at the time of the
- * run). Rows come in the operation's order (street, player, kind); sizes and the range bar most aggressive first.
+ * The operation's JSON as the tables draw it. ctx: { pos: { oop, ip }, board, pot, stack, maxBet (the spot's largest
+ * bet, if it has one) } (the form at the time of the run). Rows come in the operation's order (street, player, kind); sizes and the range bar most aggressive first.
  */
 export function buildResult(result, ctx = {}) {
   const pos = { OOP: ctx.pos?.oop || 'OOP', IP: ctx.pos?.ip || 'IP' };
+  // Under a largest bet (a cash game's cap) the menu's all-in is that bet.
+  const name = (label) => (label === 'allin' && Number(ctx.maxBet) > 0 ? 'Max bet' : sizeText(label));
   const rich = result.rich || {};
   const simple = result.simplified || {};
 
@@ -242,14 +244,14 @@ export function buildResult(result, ctx = {}) {
     }));
     const sizes = acts.map((a) => ({
       label: a.label,
-      text: sizeText(a.label),
+      text: name(a.label),
       use: hasUse && num(use[a.label]) != null ? use[a.label] : null,
       useText: hasUse && num(use[a.label]) != null ? `${pct(use[a.label], 0)} of the time` : null,
       color: a.color,
       ink: a.ink,
     }));
     // The whole split; the colours of the sizes are the chips'.
-    const split = c.split ? splitOf(c.split) : [];
+    const split = c.split ? splitOf(c.split, name) : [];
     const passive = split.filter((a) => PASSIVE.includes(a.label));
     const bar = [...sizes.filter((s) => s.use > 0).map((s) => ({ label: s.text, width: s.use * 100, color: s.color, useText: s.useText })),
       ...passive.filter((a) => a.use > 0).map((a) => ({ label: a.text, width: a.width, color: a.color, useText: a.useText }))];
@@ -276,7 +278,7 @@ export function buildResult(result, ctx = {}) {
         sizes: [...slot.dropped]
           .filter((d) => num(d.ev_lost_bb) != null)
           .sort((a, b) => b.ev_lost_bb - a.ev_lost_bb)
-          .map((d) => ({ label: d.size, text: sizeText(d.size), evLost: bb3(d.ev_lost_bb), why: d.why || null })),
+          .map((d) => ({ label: d.size, text: name(d.size), evLost: bb3(d.ev_lost_bb), why: d.why || null })),
       });
     }
   }
@@ -286,7 +288,7 @@ export function buildResult(result, ctx = {}) {
   // The first decisions (the root, and the in-position player's after a check), full menu against chosen sizes.
   const at = (solve, path) => (solve.decisions || []).find((d) => d.path === path) || null;
   const decisionName = (d) => (d.path === 'r:0' ? `${pos[d.player]} first to act` : `${pos[d.player]} after a check`);
-  const splitAt = (d) => (d ? splitOf(Object.fromEntries(d.actions.map((a) => [a.size, a.frequency]))) : []);
+  const splitAt = (d) => (d ? splitOf(Object.fromEntries(d.actions.map((a) => [a.size, a.frequency])), name) : []);
   const decisions = (simple.decisions || []).map((d) => ({
     title: decisionName(d),
     path: d.path,

@@ -209,7 +209,7 @@ export function autoSizingPage() {
     try {
       const r = await job.promise;
       ran = { board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack };
-      result = { raw: r, built: buildResult(r, { pos, board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack }), preset: askedPreset };
+      result = { raw: r, built: buildResult(r, { pos, maxBet: req.spot.caps?.max_bet, board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack }), preset: askedPreset };
       result.menu = result.built.menu;
       empty.hidden = true;
       right.hidden = false;

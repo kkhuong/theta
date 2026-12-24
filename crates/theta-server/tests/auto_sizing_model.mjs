@@ -60,6 +60,8 @@ eq('no use: chips without a number, no bar', [bare.sizes[0].useText, bare.bar, b
 eq('an answer without decisions still draws', [old.decisions, old.after, old.players[0].eq, old.players[0].full], [[], [], null, '3.524bb']);
 eq('EV lost comes from the last round', [b.rows[0].evLost, b.rows[0].evLostPot], ['0.012bb', '0.2%']);
 eq('EV lost missing: the cell is left out', [b.rows[2].evLost, b.rows[2].evLostPot], [null, null]);
+const capped = M.buildResult(result, { maxBet: 25 });
+eq('a largest bet: the all-in of the menu is that bet', [capped.rows[1].sizes[0].text, capped.rows[1].bar[0].label, capped.decisions[0].menus[0].actions[0].text], ['Max bet', 'Max bet', 'Max bet']);
 eq('% of pot: one form, no signed zero', M.buildResult({ ...result, ev_lost: { oop_bb: -0.035, ip_bb: 0, oop_pct_pot: -0.583, ip_pct_pot: -0.001 }, seconds: 0.34 }, {}).players.map((p) => p.lostPot), ['−0.6%', '0.0%']);
 eq('time: a short run has a decimal', M.buildResult({ ...result, seconds: 0.34 }, {}).strip[3].value, '0.3 s');
 eq('spot facts from the form', M.spotFacts({ board: 'Ks7d2c', pot: '5.9', stack: 96.8 }), [['Board', 'Ks7d2c'], ['Pot', '5.9bb'], ['Eff', '96.8bb']]);

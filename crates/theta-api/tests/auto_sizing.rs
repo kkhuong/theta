@@ -336,45 +336,120 @@ fn a_card_that_takes_a_players_last_hand_is_left_out() {
     call("postflop_close", &json!({"handle": out["handle"]}));
 }
 
-/// A live game's largest bet (`caps`): the bet at the cap came from a bigger size of the menu, so it has that size's name
-/// (or, over every size but the all-in, its own %), never the name of the bet below it. Until 2026-12-24 both were "b33".
+/// A live game's caps: the biggest bet allowed is named as the menu size cut down to it (the all-in, when no size is as
+/// big), the smallest as the size raised to it, never as the other bet beside it. Until 2026-12-24 both were "b33".
 #[test]
-fn a_capped_bet_keeps_its_own_name() {
-    // Menu, largest bet, the root's sizes with their chips.
-    let cases: [(&str, f64, &[(&str, f64)]); 2] = [
-        ("33,50,75,a", 4.0, &[("b33", 3.3), ("b50", 4.0)]),
-        ("33,50,a", 7.0, &[("b33", 3.3), ("b50", 5.0), ("b70", 7.0)]),
+fn bets_at_a_live_games_caps_keep_their_own_names() {
+    // Pot, stack, caps, menu; then the root's sizes with their chips.
+    type Case = (
+        f64,
+        f64,
+        Value,
+        &'static str,
+        &'static [(&'static str, f64)],
+    );
+    let cases: [Case; 5] = [
+        (
+            10.0,
+            30.0,
+            json!({"max_bet": 4}),
+            "33,50,75,a",
+            &[("b33", 3.3), ("b50", 4.0)],
+        ),
+        (
+            10.0,
+            30.0,
+            json!({"max_bet": 7}),
+            "33,50,a",
+            &[("b33", 3.3), ("b50", 5.0), ("allin", 7.0)],
+        ),
+        // 16 is 53.33 % of the pot: rebuilt in every round, it is still 16 chips.
+        (
+            30.0,
+            90.0,
+            json!({"max_bet": 16}),
+            "33,50,a",
+            &[("b33", 9.9), ("b50", 15.0), ("allin", 16.0)],
+        ),
+        (
+            10.0,
+            30.0,
+            json!({"max_bet": 7, "min_bet": 6}),
+            "20,75,a",
+            &[("b20", 6.0), ("b75", 7.0)],
+        ),
+        // The stack is under the cap: 9 is b85 in whole steps, not a bigger size cut down.
+        (
+            10.0,
+            9.3,
+            json!({"max_bet": 9.5, "bet_increment": 1}),
+            "85,100,a",
+            &[("b85", 9.0), ("allin", 9.3)],
+        ),
     ];
-    for (bets, cap, want) in cases {
-        let mut base = spot("Kh7d2c5s9h", 30.0);
-        base["caps"] = json!({"max_bet": cap});
+    for (pot, stack, caps, bets, want) in cases {
+        let what = format!("{bets} with {caps}");
+        let mut base = spot("Kh7d2c5s9h", stack);
+        base["pot"] = json!(pot);
+        base["caps"] = caps;
         let out = call(
             "postflop_auto_sizing",
-            &json!({"spot": base, "bets": bets, "raises": "55,a", "max_bets": 3, "single": []}),
+            &json!({"spot": base, "bets": bets, "raises": "55,a", "max_bets": 3, "single": [], "choose_raises": false}),
         );
         for d in out["rich"]["decisions"].as_array().unwrap() {
-            let got: Vec<(&str, f64)> = d["actions"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|a| a["action"] == "bet")
-                .map(|a| (a["size"].as_str().unwrap(), a["amount_bb"].as_f64().unwrap()))
-                .collect();
-            assert_eq!(got, want, "{bets} capped at {cap}: {d}");
+            assert_eq!(bets_of(d), want, "{what}: {d}");
         }
-        // Every slot's split is of named, different sizes: together all of its decisions.
+        // The bets kept in the end are bets of the full menu, to the chip, and every slot's split is whole.
+        for d in out["simplified"]["decisions"].as_array().unwrap() {
+            assert!(bets_of(d).iter().all(|b| want.contains(b)), "{what}: {d}");
+        }
         for c in out["chosen"].as_array().unwrap() {
-            let split = c["split"].as_object().unwrap();
+            let Some(split) = c["split"].as_object() else {
+                continue;
+            };
             let total: f64 = split.values().map(|x| x.as_f64().unwrap()).sum();
-            close(&json!(total), 1.0, 0.004, &format!("{c}"));
-        }
-        // What the first round measured names the capped bet too, so it can be kept.
-        let slot = &out["stages"][0]["rounds"][0]["slots"][0];
-        for (name, _) in want {
-            assert!(slot["use"][*name].is_number(), "{name}: {slot}");
+            close(&json!(total), 1.0, 0.004, &format!("{what}: {c}"));
         }
         call("postflop_close", &json!({"handle": out["handle"]}));
     }
+}
+
+/// On a later street the cap is another % of every pot; it is one size there, the all-in, not one per pot.
+#[test]
+fn a_cap_is_one_size_on_a_later_street() {
+    let mut base = spot("Kh7d2c5s", 60.0);
+    base["caps"] = json!({"max_bet": 14});
+    let out = call(
+        "postflop_auto_sizing",
+        &json!({"spot": base, "streets": ["river"], "bets": "33,50,a", "raises": "a", "single": [], "rounds": 1, "choose_raises": false}),
+    );
+    for slot in out["stages"][0]["rounds"][0]["slots"].as_array().unwrap() {
+        let names: Vec<&String> = slot["use"].as_object().unwrap().keys().collect();
+        assert!(
+            names
+                .iter()
+                .all(|n| ["b33", "b50", "allin"].contains(&n.as_str())
+                    || slot["slot"].as_str().unwrap().contains("raise")),
+            "{slot}"
+        );
+    }
+    call("postflop_close", &json!({"handle": out["handle"]}));
+}
+
+/// A decision's bets: size name and chips.
+fn bets_of(d: &Value) -> Vec<(&str, f64)> {
+    d["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["action"] == "bet")
+        .map(|a| {
+            (
+                a["size"].as_str().unwrap(),
+                a["amount_bb"].as_f64().unwrap(),
+            )
+        })
+        .collect()
 }
 
 /// Progress names the street, stage and round, its fraction only grows, and it ends on the chosen sizes' solve.
