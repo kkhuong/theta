@@ -105,4 +105,22 @@ const neg = M.buildResult({ chosen: [], ev_lost: { oop_bb: -0.0004, ip_bb: -0.09
 eq('a gain reads with the minus sign, and no minus zero', neg.map((x) => [x.lost, x.lostPot]), [['0bb', '0.0%'], ['−0.098bb', '−0.5%']]);
 eq('state: max sizes clamped', [M.cleanState({ maxBets: 9, maxRaises: 0 }).maxBets, M.cleanState({ maxBets: 9, maxRaises: 0 }).maxRaises], [3, 1]);
 
+// Stop pressed before the job has its number: the cancel goes out as soon as it has (ui.js runJob; page globals stubbed).
+const stub = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => '' : stub), apply: () => stub, set: () => true });
+Object.assign(globalThis, { document: stub, window: globalThis, localStorage: { getItem: () => null, setItem() {} }, matchMedia: () => stub, addEventListener() {} });
+const { runJob } = await import(pathToFileURL(path.join(jsDir, 'ui.js')).href);
+const calls = [];
+let stopped = false;
+globalThis.fetch = async (url, init) => {
+  const at = `${init?.method || 'GET'} ${String(url).replace(/^.*api\//, '')}`;
+  calls.push(at);
+  if (at.endsWith('/cancel')) stopped = true;
+  const body = at === 'POST jobs/x' ? { job: 7 } : stopped ? { state: 'failed', error: 'stopped' } : calls.length > 5 ? { state: 'done', result: 1 } : { state: 'running' };
+  return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+};
+const early = runJob('x', {}, null);
+early.cancel();
+eq('cancel before the job has its number still ends it', await early.promise.then((r) => r, (e) => e.message), 'stopped');
+eq('cancel before the job has its number: sent once', calls.filter((c) => c === 'POST jobs/7/cancel').length, 1);
+
 process.stdout.write(JSON.stringify({ checks }));

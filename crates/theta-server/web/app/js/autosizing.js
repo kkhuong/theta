@@ -18,6 +18,7 @@ export function autoSizingPage() {
   const form = store.get('postflop.form', null) || {};
   let state = cleanState(store.get(STATE_KEY, null), form.board);
   let job = null;
+  let gone = false; // the page was left
   let result = null;
   let ran = null; // the form facts at the time of the run
   const first = STREETS.indexOf(boardStreet(form.board));
@@ -214,12 +215,12 @@ export function autoSizingPage() {
       right.hidden = false;
       drawResult();
     } catch (e) {
-      if (!job.cancelled) { err.textContent = e.message; err.hidden = false; } else toast('Stopped');
+      if (!job.cancelled) { err.textContent = e.message; err.hidden = false; } else if (!gone) toast('Stopped');
     } finally {
       clearInterval(tick);
       pb.el.hidden = true;
       runBtn.textContent = 'Run';
-      setStatus();
+      if (!gone) setStatus(); // the status line belongs to the next page once this one is left
       job = null;
     }
   }
@@ -228,5 +229,5 @@ export function autoSizingPage() {
   drawMenu();
   drawMax();
   const el = h('div', { class: 'as-page' }, bar, err, h('div', { class: 'as-wrap' }, left, h('div', { class: 'as-col as-main' }, right, empty)));
-  return { el, dispose: () => { job?.cancel(); setStatus(); } };
+  return { el, dispose: () => { gone = true; job?.cancel(); setStatus(); } };
 }
