@@ -117,5 +117,9 @@ const ctx = { board: 'Kh7d2c5s9h', pot: 9, players: [{ pos: 'BB', stack: 20 }, {
 const n = M.multiwayNode({ path: 'x-b6.75-c', player: 'BB', pot: '22.5', actions: ['f', 'c', 'b20'], frequencies: [0.5, 0.3, 0.2], range_combos: [10, 5, 5], ev: [1, 2, 3], strategy: { AhAd: [0, 0.5, 0.5] }, hand_ev: { AhAd: 4 }, classes: { AA: { combos: 6, strategy: [0, 0.5, 0.5], ev: 4 } } }, ctx);
 eq('node', [n.type, n.actor, n.other, n.pot, n.potStart, n.toCall, n.behind, n.actions.map((a) => a.label)], ['decision', 'BB', 'CO, BTN', 22.5, 9, 6.75, { p0: 20, p1: 18.25, p2: 23.25 }, ['All-in 20bb', 'Call 6.75bb', 'Fold']]);
 eq('an all-in for less', (() => { const s = M.replay('x-x-b30-c', ctx); return [s.pot, s.behind, s.actor]; })(), [59, [0, 25, 0], 1]);
+const suited = M.strategyRanges({ actions: [{ token: 'x', index: 0 }], cells: { AKs: { cls: 'AKs', strategy: [0.5] }, AA: { cls: 'AA', strategy: [0.25] } }, hands: [['AhKh', 'AKs', 1], ['AsKs', 'AKs', 0], ['AhAs', 'AA', 0.25], ['AcAd', 'AA', 0.25]].map(([combo, cls, x]) => ({ combo, cls, strategy: [x] })) });
+eq('suits that play differently stay apart', suited, { x: 'AhKh,AA:0.25' });
+const plainFile = M.requestFields({ board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p) => ({ name: p.pos, stack: p.stack, range: p.range })), bets: { river: { bet: [75] } } }).fields;
+eq('a file by API: whole chips, no all-in unless it says so', [plainFile.roundTo, plainFile.bets.river], [1, ['75', '']]);
 eq('ranges to nodelock', M.strategyRanges(n), { b20: 'AA:0.5', c: 'AA:0.5', f: '' });
 done();

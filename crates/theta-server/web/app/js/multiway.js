@@ -80,7 +80,7 @@ export function multiwayPage() {
     const rows = f.players.map((p, i) => h('div', { class: 'mw-player', 'data-arg': 'players' },
       h('div', { class: 'row' },
         field(['Acts first', 'Second', 'Third', 'Fourth'][i], select(POSITIONS.map((x) => [x, x]), p.pos, (v) => { movePlayer(p, v); }, { label: `Position of player ${i + 1}` })),
-        tournament ? null : field('Stack behind (bb)', num(p.stack, { min: 0, step: 0.5, label: `Stack of the ${p.pos}`, onInput: (v) => { p.stack = v; save(); } })),
+        tournament ? null : field('Stack behind (bb)', num(p.stack, { min: 0, step: 0.5, label: `Stack of the ${p.pos}`, onInput: (v) => { change(() => { p.stack = v; }); } })),
         tournament ? field('Put in before (bb)', num(p.put, { min: 0, step: 0.5, label: `Put in before the flop by the ${p.pos}`, placeholder: fmt.num(Number(f.pot) / f.players.length, 2), title: 'For bounties and the next hands: the stack at the start of the hand. Blank: an equal share of the pot', onInput: (v) => { p.put = v ?? ''; save(); } })) : null),
       rangeInput(p, 'range', p.pos, save, (src) => { takeRange(f, p, src); redraw(); })));
     const count = select([[3, '3 players'], [4, '4 players (much slower)']], f.players.length, (v) => {
@@ -121,14 +121,29 @@ export function multiwayPage() {
       h('span', { class: 'small mono', style: { flex: 1 } }, `${l.player} ${l.line ? `after ${l.line}` : 'first decision'}`), button('Remove', () => { f.locks.splice(i, 1); redraw(); }, { kind: 'ghost sm' }))));
   }
 
+  /** The pot or the stacks change: the charts' depth goes along (postflopform.js). */
+  function change(edit) {
+    edit();
+    save();
+    drawBunching();
+  }
+  // Drawn again on its own, so the field being typed in keeps the focus.
+  let bunchEl = null;
+  function drawBunching() {
+    const next = bunchingSection({ f, save, redraw, multiway: true });
+    if (bunchEl?.isConnected) bunchEl.replaceWith(next);
+    bunchEl = next;
+    return next;
+  }
+
   function drawForm() {
     clear(formBody, h('div', { 'data-arg': 'board' }, boardPicker(f, save)), playersSection(),
-      h('div', { class: 'sec', 'data-arg': 'pot' }, field('Pot (bb)', num(f.pot, { min: 0, step: 0.5, label: 'Pot', onInput: (v) => { f.pot = v; save(); } }))),
-      bunchingSection({ f, save, redraw, multiway: true }), sizesSection(), locksSection(),
+      h('div', { class: 'sec', 'data-arg': 'pot' }, field('Pot (bb)', num(f.pot, { min: 0, step: 0.5, label: 'Pot', onInput: (v) => { change(() => { f.pot = v; }); } }))),
+      drawBunching(), sizesSection(), locksSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
         h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } })), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
-        payoutSection({ f, save: () => { M.settle(f); save(); }, redraw, models: M.MODELS, target: false })),
+        payoutSection({ f, save: () => change(() => M.settle(f)), redraw, models: M.MODELS, target: false })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'How much any one player could still gain by changing alone' }, 'Accuracy'),
         h('div', { class: 'grid3' }, field('% of pot', num(f.accuracy, { min: 0.001, step: 0.1, placeholder: isTournament(f) ? 'not used' : '0.3', disabled: isTournament(f), label: 'Accuracy', onInput: (v) => { f.accuracy = v ?? ''; save(); } }), isTournament(f) ? 'tournament payouts: all iterations are run' : null),
           field('Max iterations', num(f.iterations, { min: 1, step: 100, placeholder: '1000', label: 'Max iterations', onInput: (v) => { f.iterations = v ?? ''; save(); } })),
@@ -320,7 +335,7 @@ export function multiwayPage() {
   /** Every player at this decision: what is left, the range that is here, the EV; and what he could gain alone. */
   function playersPanel(n, ev) {
     const { result: r, ctx } = solved;
-    return h('div', null, h('div', { class: 'sm-ph' }, h('h2', null, 'Players'), h('span', { class: 'sm-psub' }, 'EV from here on')),
+    return h('div', null, h('div', { class: 'sm-ph' }, h('h2', null, 'Players'), h('span', { class: 'sm-psub' }, 'EV since the first decision')),
       h('table', { class: 'sm-tbl' }, h('thead', null, h('tr', null, ['Player', 'Behind', 'Combos', 'EV', 'Gain'].map((t, i) => h('th', { title: i === 4 ? 'At the first decision: what this player would win by changing alone, the others as solved' : null }, t)))),
         h('tbody', null, ctx.players.map((p, i) => {
           const v = n.values[`p${i}`];

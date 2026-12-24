@@ -48,7 +48,7 @@ export function bunchingSection({ f, save, redraw, multiway = false }) {
     const browse = kind ? button('Choose…', async () => { const p = await openDialog({ kind }); if (p) { path.value = p; set('file', p); } }, { kind: 'sm' }) : null;
     const act = kind ? field('Action taken there', num(src.action ?? '', { min: 0, step: 1, label: 'Action taken there', onInput: (v) => set('action', v ?? undefined) }), 'its number from 0; the flop comes after it') : null;
     return [h('div', { class: 'row', 'data-arg': `bunching.${key}.file bunching.${key}` }, field('File', path), browse),
-      h('div', { class: act ? 'grid2' : '' }, h('div', { 'data-arg': `bunching.${key}.${second}` }, field(label, text(src[second], { mono: true, label, onInput: (v) => set(second, v) }), hint)), act ? h('div', { 'data-arg': `bunching.${key}.action` }, act) : null)];
+      h('div', { class: act ? 'grid2 bf-file' : 'bf-file' }, h('div', { 'data-arg': `bunching.${key}.${second}` }, field(label, text(src[second], { mono: true, label, onInput: (v) => set(second, v) }), hint)), act ? h('div', { 'data-arg': `bunching.${key}.action` }, act) : null)];
   }
   return h('div', { class: 'sec', 'data-arg': 'bunching bunching.method bunching.default seats' }, h('div', { class: 'sec-t', title: TITLE }, 'Bunching effect'), seg, line, more);
 }

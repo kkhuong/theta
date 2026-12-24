@@ -125,7 +125,8 @@ export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
       rake: rake?.fraction > 0 ? round(rake.fraction * 100) : '', rakeCap: rake?.cap ? inBb(rake.cap, bigBlind) : '',
       ...bunchingFields(a.bunching, a.seats), posGuess: !known,
       locks: a.locks || [], iterations: a.iterations ?? '', accuracy: a.target_exploitability ?? '',
-      ...readSettings(MULTIWAY_SETTINGS, a, bigBlind), ...model, seated: true,
+      // Without a unit of its own the solver bets whole chips.
+      ...readSettings(MULTIWAY_SETTINGS, { ...a, round_to: a.round_to ?? 1 }, bigBlind), ...model, seated: true,
     },
   };
 }
@@ -232,10 +233,20 @@ export function multiwayNode(raw, ctx) {
   out.values = Object.fromEntries(ctx.players.map((p, j) => [key(j), { ev: raw.ev?.[j] ?? null, combos: raw.range_combos?.[j] ?? null, folded: s.folded[j] }]));
   return out;
 }
-/** A decision's strategy as nodelock ranges per action ("AA,AKs:0.45"), to change and lock: { token: text }. */
+/** A decision's strategy as nodelock ranges per action ("AA,AKs:0.45,AhKd:0.2"), to change and lock: { token: text }. A class whose
+ *  suits play differently is written combo by combo: its average would be another strategy. */
 export function strategyRanges(node) {
   const out = {};
-  for (const a of node.actions) out[a.token] = Object.values(node.cells).filter((c) => c.strategy[a.index] > 0.0005).map((c) => { const x = Math.round(c.strategy[a.index] * 1000) / 1000; return x >= 0.999 ? c.cls : `${c.cls}:${x}`; }).join(',');
+  const part = (name, v) => { const x = Math.round(v * 1000) / 1000; return x < 0.001 ? '' : x >= 0.999 ? name : `${name}:${x}`; };
+  const byClass = {};
+  for (const x of node.hands || []) (byClass[x.cls] ??= []).push(x);
+  for (const a of node.actions) {
+    out[a.token] = Object.values(node.cells).flatMap((c) => {
+      const suits = byClass[c.cls] || [];
+      const one = suits.every((x) => Math.abs(x.strategy[a.index] - suits[0].strategy[a.index]) < 0.002);
+      return one ? part(c.cls, c.strategy[a.index]) : suits.map((x) => part(x.combo, x.strategy[a.index]));
+    }).filter(Boolean).join(',');
+  }
   return out;
 }
 

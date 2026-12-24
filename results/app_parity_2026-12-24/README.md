@@ -93,3 +93,23 @@ prize money). Fixed.
 ## Not checked
 A GPU (none on this machine; the device choice is sent and reported, and fell back to the CPU). A saved preflop solve or GTO Wizard
 tree as the source of the folds. 2-way flops and turns under every payout model; a 3-way flop.
+## Independent review of the 2-way screen (at b83d8764, branch theta-app-parity-review)
+Fixed there:
+1. The eight new page modules were not in the server's embedded file list (`http.rs`): an installed app answers 404 and Postflop does not open. Two server tests failed for it.
+2. `500,300,200` without spaces was read as one number (one prize of 500,300,200). The same for stacks and bounties.
+3. The 8-max charts kept the old depth when the pot or the effective stack changed: 20bb behind was solved with the 100bb folds.
+4. Both players' stacks larger than the effective stack went through: an all-in then busts nobody. Now an error at the field.
+5. The answer to "Who folded?" could name a seat that the table does not have: Solve then did nothing, without a word.
+6. List / by seat: stacks were lost and bounties went to other players. FGS to ICM went back to the old list.
+7. Other tables and bounties that FGS, the continuation model or a target stack do not use: now said.
+8. Practice kept the last spot's payouts, positions and settings; My Hands dropped the note on what the form cannot hold.
+9. An opened file set "Equal suits once" to Off for every later spot; its positions fell back to BB and BTN (also after a dead small blind).
+10. Continuation offered 4 players in a pot (the solver takes 3); "Action taken there" stuck out of the pane.
+
+## Independent review of the 3-way page (at e650e31f, same branch, e650e31f merged in)
+Fixed there:
+1. Its four modules were not in the embedded file list either: 404 in an installed app.
+2. A nodelock "as solved" took each hand class's average over its suits: on Kh7h2h5s9d it moved the BB's EV from 5.74 to 5.67. Suits that play differently are now written combo by combo.
+3. A file made by API or CLI opened with other settings than it was solved with: bets rounded to 0.01 instead of whole chips, and an all-in nobody had.
+4. The charts' depth did not follow the pot and the stacks; chip EV to ICM took the table of an earlier spot over the players' stacks.
+5. "EV from here on" is the EV since the first decision (a fold after a bet of 6.75 shows about -6.75), as on the 2-way page.

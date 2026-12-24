@@ -49,8 +49,13 @@ export const livePositions = (f) => f.live || [f.oopPos, f.ipPos];
 const fail = (arg, message) => { throw Object.assign(new Error(message), { arg }); };
 const blank = (x) => x == null || String(x).trim() === '';
 const numberIn = (x) => (blank(x) || !Number.isFinite(Number(x)) ? null : Number(x));
-/** The numbers of a list ("50, 30 20"); thousands separators are read ("1,234,567"). */
-export const numbersIn = (text) => String(text ?? '').replace(/(\d),(?=\d{3}(?!\d))/g, '$1').split(/[,;\s]+/).filter(Boolean).map(Number);
+/** The numbers of a list ("50, 30 20", "500,300,200"). A comma without a space is a thousands separator only where something
+ *  else separates the numbers ("1,234,567; 800,000"), or where a group could not be a number of its own ("10,000"). */
+export function numbersIn(text) {
+  const t = String(text ?? '').trim();
+  const thousands = /;|,\s|[^,\s]\s+[^,\s]/.test(t) || /^\d{1,3}(,\d{3})*,0\d\d(,\d{3})*$/.test(t);
+  return (thousands ? t.replace(/(\d),(?=\d{3}(?!\d))/g, '$1') : t).split(/[,;\s]+/).filter(Boolean).map(Number);
+}
 const round = (x) => Math.round(x * 1e4) / 1e4;
 /** Chips (or dollars) as big blinds; null for none. */
 export const inBb = (chips, bigBlind) => (chips == null || !(bigBlind > 0) ? null : round(chips / bigBlind));
@@ -140,6 +145,12 @@ function whole(f, key, arg, name, min, max) {
   return x;
 }
 
+/** Both players have more behind than the effective stack: an all-in would leave everyone chips, and nobody could bust. */
+function coversBoth(arg, name, both, eff) {
+  const least = Math.min(...both);
+  if (least > eff + 1e-3) fail(arg, `${name}: the effective stack is ${eff}, but both players have at least ${least} behind. Correct one of them.`);
+}
+
 /** `table`: the stacks as a list or by seat, and what the next hands need. */
 function tableArgs(f) {
   const name = { fgs: 'FGS', continuation: 'Continuation', satellite: 'Satellite' }[f.model] || 'ICM';
@@ -149,6 +160,7 @@ function tableArgs(f) {
     const behind = numbersIn(f.behind);
     if (behind.length && (behind.length !== 2 || behind.some((x) => !(x > 0)))) fail('table.stacks', `${name}: give both players' stacks, out of position first, or leave them blank.`);
     if (behind.length && Math.min(...behind) < eff - 1e-9) fail('table.stacks', `${name}: a player's stack is smaller than the effective stack.`);
+    if (behind.length) coversBoth('table.stacks', name, behind, eff);
     const others = numbersIn(f.others);
     if (others.some((x) => !(x >= 0))) fail('table.other_stacks', `${name}: the other stacks are numbers, separated by commas.`);
     return { ...(behind.length ? { stacks: behind } : {}), other_stacks: others };
@@ -161,6 +173,7 @@ function tableArgs(f) {
   seats.forEach((s, i) => { if (s < 0) fail('table.seats', `${name}: there is no ${pos[i]} at a table of ${n}${f.deadSb ? ' with a dead small blind' : ''}.`); });
   if (new Set(seats).size < seats.length) fail('table.seats', `${name}: ${pos.length === 2 ? 'the two players are' : 'two players are'} in the same seat.`);
   seats.forEach((s, i) => { if (stacks[s] < eff - 1e-9) fail('table.table_stacks', `${name}: the stack of the ${pos[i]} (${stacks[s]}) is smaller than the effective stack (${eff}).`); });
+  if (!f.live) coversBoth('table.table_stacks', name, seats.map((s) => stacks[s]), eff);
   if (!playsOn(f)) return { table_stacks: stacks, seats };
   const [sb, ante] = [numberIn(f.sb) ?? 0.5, numberIn(f.ante) ?? 0];
   if (sb < 0 || sb > 1) fail('table.small_blind', `${name}: the small blind is 0 to 1 big blind.`);
@@ -214,11 +227,32 @@ export function equityArgs(f) {
   if (f.model === 'continuation') {
     const players = whole(f, 'contPlayers', 'equity.players', 'Continuation, players solved', 2, 4);
     const steps = whole(f, 'contSteps', 'equity.steps', 'Continuation, grid', 6, 400);
-    const most = whole(f, 'contPot', 'equity.max_active', 'Continuation, players in a pot', 2, 4);
+    const most = whole(f, 'contPot', 'equity.max_active', 'Continuation, players in a pot', 2, 3);
     return { equity: { model: 'continuation', payouts, ...(players != null ? { players } : {}), ...(steps != null ? { steps } : {}), ...(most != null ? { max_active: most } : {}) }, table };
   }
   if (!field.length) return { equity: { model: 'icm', payouts, ...extra }, table };
   return { equity: { model: 'mtt_icm', payouts, other_stacks: field, ...extra, ...(f.mttMethod && f.mttMethod !== 'auto' ? { method: f.mttMethod } : {}) }, table };
+}
+
+/** What is entered but does not count under the chosen model, in words; '' for nothing. */
+export function unusedText(f) {
+  if (!isTournament(f)) return '';
+  const field = (playsOn(f) || isMilestone(f)) && numbersIn(f.fieldStacks).length;
+  const bounty = (f.model === 'continuation' || isMilestone(f)) && (f.bountyMode || 'none') !== 'none';
+  const what = [field ? 'the other tables' : '', bounty ? 'the bounties' : ''].filter(Boolean).join(' and ');
+  return what ? `Not used with ${isMilestone(f) ? 'a target stack' : f.model === 'fgs' ? 'FGS' : 'the continuation model'}: ${what}` : '';
+}
+
+/** The seats' stacks as a list, with the bounties in the list's order (OOP, IP, the others); false: a position has no seat. */
+export function listTheSeats(f) {
+  const [stacks, bounties] = [numbersIn(f.table), numbersIn(f.bounties)];
+  const two = [f.oopPos, f.ipPos].map((p) => seatOf(p, stacks.length, f.deadSb));
+  if (two.some((s) => s < 0) || two[0] === two[1]) return false;
+  const rest = stacks.map((_, i) => i).filter((i) => !two.includes(i));
+  f.behind = two.map((i) => stacks[i]).join(', ');
+  f.others = rest.map((i) => stacks[i]).join(', ');
+  if (bounties.length === stacks.length) f.bounties = [...two, ...rest].map((i) => bounties[i]).join(', ');
+  return true;
 }
 
 /** Where the table stands: "19 left, 18 paid", '' for chip EV or an unfinished form. */

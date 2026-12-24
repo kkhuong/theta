@@ -17,7 +17,8 @@ export function menuOf(bet, raise, what) {
   const num = (x) => { const v = Number(x); if (!(v > 0)) throw Object.assign(new Error(`${what}: "${x}" is no size: % of the pot, or "a" for all-in.`), { arg: 'bets' }); return v; };
   return { bet: parts[0].filter((x) => x !== 'a').map(num), raise: parts[1].filter((x) => x !== 'a').map(num), allin: parts.some((p) => p.includes('a')) };
 }
-export const menuText = (m) => [[...(m?.bet || []), ...(m?.allin === false ? [] : ['a'])].join(','), [...(m?.raise || []), ...(m?.allin === false ? [] : ['a'])].join(',')];
+/** The reverse; a menu that does not say all-in has none, as the solver reads it. */
+export const menuText = (m) => [m?.bet, m?.raise].map((x) => [].concat(x ?? [], m?.allin ? ['a'] : []).join(','));
 
 export const MULTIWAY_SETTINGS = [
   { key: 'ownSizes', arg: 'players.bets', group: 'tree', label: 'Sizes of one player', kind: 'grid', def: '',

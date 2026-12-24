@@ -68,14 +68,14 @@ static ASSETS: &[Asset] = &[
     asset!("app/app.css", "text/css; charset=utf-8"),
     asset!("app/js/about.js", "text/javascript; charset=utf-8"),
     asset!("app/js/actions.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/advanced.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/advancedmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/api.js", "text/javascript; charset=utf-8"),
     asset!("app/js/autosizing.js", "text/javascript; charset=utf-8"),
     asset!(
         "app/js/autosizingmodel.js",
         "text/javascript; charset=utf-8"
     ),
-    asset!("app/js/advanced.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/advancedmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/bunchingform.js", "text/javascript; charset=utf-8"),
     asset!("app/js/incentives.js", "text/javascript; charset=utf-8"),
     asset!("app/js/pageadvanced.js", "text/javascript; charset=utf-8"),

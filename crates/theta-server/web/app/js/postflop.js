@@ -139,11 +139,26 @@ export function postflopPage() {
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
 
-  /** The folds follow the two positions (postflopform.js). */
   /** A range taken from a preflop solve: its seat and the line's folds come along (postflopform.js). */
   const take = (who) => (src) => { takeRange(f, who, src); save(); drawForm(); };
 
+  /** The folds follow the two positions (postflopform.js). */
   function movePos() { movePositions(f); save(); drawForm(); }
+
+  /** The pot or the effective stack: the charts' depth goes along (the server works it out from them). */
+  function putStacks(part) {
+    Object.assign(f, part);
+    save();
+    drawBunching();
+  }
+  // Drawn again on its own, so the field being typed in keeps the focus.
+  let bunchEl = null;
+  function drawBunching() {
+    const next = bunchingSection({ f, save, redraw: drawForm });
+    if (bunchEl?.isConnected) bunchEl.replaceWith(next);
+    bunchEl = next;
+    return next;
+  }
 
   /** A mistake in the form: its text by the Solve button, and the field it is about opened (advanced.js showArg). */
   function formError(e) {
@@ -174,10 +189,10 @@ export function postflopPage() {
           field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
           field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
-        h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => { f.pot = v; save(); } })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => { f.stack = v; save(); } }))),
+        h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => putStacks({ pot: v }) })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => putStacks({ stack: v }) }))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput(f, 'oop', 'OOP', save, take('oop')), rangeInput(f, 'ip', 'IP', save, take('ip'))),
-      bunchingSection({ f, save, redraw: drawForm }),
+      drawBunching(),
       sizesSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
@@ -274,7 +289,8 @@ export function postflopPage() {
     let args;
     try { args = argsOf(); } catch (e) { formError(e); return; }
     if (!await foldsKnown() || job) return;
-    args = argsOf();
+    // The positions may have changed with the answer: a seat the payout model's table does not have is said here.
+    try { args = argsOf(); } catch (e) { formError(e); return; }
     // Ask before a big tree.
     try {
       memInfo = await treeMemory(args);
@@ -1350,6 +1366,8 @@ export function postflopPage() {
       treeAuto = null;
       markTree(false);
       if (r.spot) {
+        // How the tree was built (also off where no two suits are alike), not a setting: it would stay for the next spots.
+        delete r.spot.isomorphic;
         const { fields, note } = solveSpotFields(r.spot);
         f = spotForm(f, fields);
         store.set('postflop.form', f);

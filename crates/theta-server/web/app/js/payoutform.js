@@ -5,7 +5,7 @@
 //   payoutSection({ f, save, redraw })   the section's nodes; f is edited in place
 import { run } from './api.js';
 import { h, field, num, text, select, segmented, button, toast, fmt } from './ui.js';
-import { ANTES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, resizeTable, seatOf, standing, tableSize } from './payouts.js';
+import { ANTES, BOUNTIES, MODELS, POSITIONS, bountySeats, bySeat, dealtIn, inBb, isTournament, livePositions, numbersIn, playsOn, positionOf, listTheSeats, resizeTable, seatOf, standing, tableSize, unusedText } from './payouts.js';
 
 export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]), target = true }) {
   const where = h('span', { class: 'small muted', role: 'status' });
@@ -17,9 +17,12 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   const check = (label, k, name, title) => arg(name, h('label', { class: 'check', title }, h('input', { type: 'checkbox', checked: !!f[k], onchange: (e) => { f[k] = e.target.checked; save(); redraw(); } }), label));
 
   const model = arg('equity.model', select(MODELS.filter((m) => models.includes(m[0])).map(([v, l]) => [v, l]), f.model, (v) => {
+    // The next hands are played from the seats: a table of the stacks known so far, to correct. It stays by seat after.
+    if (playsOn(f)) f.seated = true;
+    // The 3-way form: a table from an earlier spot is not this one's. Chip EV has the players' own stacks.
+    const own = f.live && !isTournament(f) && isTournament({ model: v }) && f.players.some((p) => numbersIn(f.table)[seatOf(p.pos, numbersIn(f.table).length, f.deadSb)] !== Number(p.stack));
     f.model = v;
-    // The next hands are played from the seats: a table of the stacks known so far, to correct.
-    if (bySeat(f) && !numbersIn(f.table).length) seatTheStacks(f);
+    if (own || (bySeat(f) && (!f.seated || !numbersIn(f.table).length))) { seatTheStacks(f); f.seated = true; }
     save(); redraw();
   }, { label: 'Payout model' }));
   const tip = MODELS.find((m) => m[0] === f.model)?.[2];
@@ -27,6 +30,7 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   if (!isTournament(f)) return [head];
   note();
   const out = [head, where];
+  if (unusedText(f)) out.push(h('p', { class: 'small warn-text', role: 'status' }, unusedText(f)));
   const milestone = f.model === 'satellite' && String(f.satTarget ?? '').trim() !== '';
 
   if (f.model === 'satellite') {
@@ -41,8 +45,10 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
   else out.push(h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Stacks behind (bb)'),
     segmented([['list', 'As a list'], ['seat', 'By seat']], seated ? 'seat' : 'list', (v) => {
       if (playsOn(f) && v === 'list') { toast('The next hands are played from the seats.'); redraw(); return; }
+      // The stacks (and bounties) go along: each stays with its player.
+      if (v === 'list' && !listTheSeats(f)) { toast(`There is no ${f.oopPos} and ${f.ipPos} at a table of ${tableSize(f)}.`, 'error'); redraw(); return; }
+      if (v === 'seat') seatTheStacks(f);
       f.seated = v === 'seat';
-      if (f.seated && !numbersIn(f.table).length) seatTheStacks(f);
       save(); redraw();
     }, { label: 'Stacks', small: true })));
   if (seated) out.push(seatTable({ f, save, redraw, note, arg }));
@@ -78,7 +84,7 @@ export function payoutSection({ f, save, redraw, models = MODELS.map((m) => m[0]
           h('small', { class: 'fld-h' }, 'in today\'s big blinds'))));
   }
   if (f.model === 'continuation') {
-    out.push(h('div', { class: 'grid3' }, nf('Players solved', 'contPlayers', 'equity.players', { min: 2, max: 4, step: 1, placeholder: '3', hint: 'more left: ICM; 4 takes far longer' }), nf('Grid steps', 'contSteps', 'equity.steps', { min: 6, step: 1, placeholder: '60', hint: 'finer: longer' }), nf('Players in a pot', 'contPot', 'equity.max_active', { min: 2, max: 4, step: 1, placeholder: '2', hint: '3: about 10 times longer' })));
+    out.push(h('div', { class: 'grid3' }, nf('Players solved', 'contPlayers', 'equity.players', { min: 2, max: 4, step: 1, placeholder: '3', hint: 'more left: ICM; 4 takes far longer' }), nf('Grid steps', 'contSteps', 'equity.steps', { min: 6, step: 1, placeholder: '60', hint: 'finer: longer' }), nf('Players in a pot', 'contPot', 'equity.max_active', { min: 2, max: 3, step: 1, placeholder: '2', hint: '3: about 10 times longer' })));
   }
   return out;
 }
@@ -95,6 +101,13 @@ export function seatTheStacks(f) {
   while (n < 9 && live.some((p) => seatOf(p, n, f.deadSb) < 0)) n++;
   const xs = Array(n).fill(null);
   live.forEach((p, i) => { const s = seatOf(p, n, f.deadSb); if (s >= 0 && back(p) >= 0) xs[s] = own[i]; });
+  // Bounties in the list's order (OOP, IP, the others) go to the seats of their players.
+  const heads = numbersIn(f.bounties);
+  const two = live.map((p) => seatOf(p, n, f.deadSb));
+  if (!f.live && heads.length === n && others.length === n - 2) {
+    const rest = heads.slice(2);
+    f.bounties = xs.map((_, i) => (two.includes(i) ? heads[two.indexOf(i)] : rest.shift())).join(', ');
+  }
   for (let i = 0; i < n; i++) if (xs[i] == null) xs[i] = others.shift() ?? (Number(f.stack) || Math.max(...own));
   f.table = xs.join(', ');
 }

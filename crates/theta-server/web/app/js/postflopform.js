@@ -287,6 +287,18 @@ export function flopSpotFields({ args, pot, behind, others = [], table = null, s
   };
 }
 
+/** The two seats of a request that names them for its folds (`bunching.in_pot`): positions as form fields, {} for none. A table
+ *  by seat has them already, but for a dead small blind: that seating fits two pairs of names, and the folds say which. */
+function potSeats(b, table) {
+  const after = (p) => ['SB', 'BB'].indexOf(p) + 1 || 3 + SEATS.indexOf(p);
+  const two = [...(b?.in_pot || [])].sort((x, y) => after(x) - after(y));
+  if (two.length !== 2 || !two.every((p) => POSITIONS.includes(p))) return {};
+  const [oopPos, ipPos] = two;
+  if (!table?.table_stacks) return { oopPos, ipPos };
+  const fits = (dead) => two.every((p, i) => seatOf(p, table.table_stacks.length, dead) === table.seats?.[i]);
+  return !fits(false) && fits(true) ? { oopPos, ipPos, deadSb: true } : {};
+}
+
 /** A postflop_solve request (a saved tree's, a pack's, a review's; its chips at `bigBlind` a big blind) as form fields. */
 export function solveSpotFields(s, bigBlind = 1) {
   // The next hands' blinds make the big blind, and the form's is 1: such a request is in its own big blinds (default a
@@ -301,7 +313,7 @@ export function solveSpotFields(s, bigBlind = 1) {
       bets: s.bets ? Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [sizeText(s.bets[st]?.bet), sizeText(s.bets[st]?.raise)]])) : null,
       // Every setting as the spot has it: the default where it says nothing (the form's own are not left over).
       ...readSettings(POSTFLOP_SETTINGS, s, bigBlind),
-      ...bunchingFields(s.bunching, s.seats), cap: s.cap, ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model,
+      ...bunchingFields(s.bunching, s.seats), cap: s.cap, ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model, ...(s.seats ? (s.seats.dead_sb ? { deadSb: true } : {}) : potSeats(s.bunching, s.table)),
     },
   };
 }
