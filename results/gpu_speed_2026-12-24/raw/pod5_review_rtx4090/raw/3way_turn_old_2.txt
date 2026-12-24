@@ -1,0 +1,6 @@
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+device: CubeCL cuda: NVIDIA GeForce RTX 4090
+gpu: set-up 0.27 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.007619 s per iteration (60 iterations, double-float true)
+gpu: 0.006686 s per iteration, one iteration a call
+gpu: exploitability check 0.036 s (largest gain 0.0386 chips)

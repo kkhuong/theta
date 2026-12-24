@@ -1,0 +1,6 @@
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+device: CubeCL cuda: NVIDIA GeForce RTX 4090
+gpu: set-up 3.90 s, 4273 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.139627 s per iteration (5 iterations, double-float true)
+gpu: 0.179685 s per iteration, one iteration a call
+gpu: exploitability check 0.565 s (largest gain 2.0770 chips)
