@@ -205,8 +205,8 @@ fn compare(a: &Moments, b: &Moments, layout: &Layout) -> Distance {
     }
 }
 
-/// Standard errors allowed: with the few thousand quantities of all spots, chance alone passes it in less than one run
-/// of the test in a hundred (the seeds are fixed, so it either always passes or never does).
+/// Standard errors allowed: with the 24,000 quantities of all spots, chance alone passes it in at most about one run
+/// of the test in seventy (the seeds are fixed, so it either always passes or never does).
 const BAR: f64 = 5.0;
 
 /// On every spot of the kernels' tests, after enough deals to make the strategies real, and on the raise
