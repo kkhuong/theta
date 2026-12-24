@@ -12,9 +12,9 @@
 pub mod native;
 pub mod report;
 
+use serde_json::{json, Value};
 use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::mc::{McSolver, NodeKind, TreeNode};
-use serde_json::{json, Value};
 
 /// Write `path` through a temporary file of its own (named for the process and the call, so two writers of one
 /// path never share one), synced before it is renamed into place and removed if anything fails: a reader sees the
@@ -25,7 +25,11 @@ pub fn write_file_atomically(
 ) -> Result<(), String> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut temporary = path.as_os_str().to_owned();
-    temporary.push(format!(".{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    temporary.push(format!(
+        ".{}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     let temporary = std::path::PathBuf::from(temporary);
     let written = (|| -> Result<(), String> {
         let file = std::fs::File::create(&temporary).map_err(|e| e.to_string())?;
@@ -101,7 +105,9 @@ pub fn encode_action(action: &Action) -> u64 {
         ActionKind::Call => 2,
         ActionKind::Raise => 3,
     };
-    let who = (u64::from(action.street) << 5) | (u64::from(action.all_in) << 4) | u64::from(action.player);
+    let who = (u64::from(action.street) << 5)
+        | (u64::from(action.all_in) << 4)
+        | u64::from(action.player);
     kind | (who << 8) | ((action.amount as u64) << 16)
 }
 
@@ -126,7 +132,9 @@ pub fn decode_action(code: u64) -> Result<Action, String> {
 /// Bytes of a node's numbers as `.hrcz` and `.theta` store them (4 per value, plus an index per locked action).
 pub fn node_data_len(node: &SavedNode) -> usize {
     match &node.body {
-        Body::Decision { data: Some(d), .. } => 4 * (d.values.len() + d.locked.iter().map(|(_, f)| 1 + f.len()).sum::<usize>()),
+        Body::Decision { data: Some(d), .. } => {
+            4 * (d.values.len() + d.locked.iter().map(|(_, f)| 1 + f.len()).sum::<usize>())
+        }
         Body::End { data: Some(d) } => 4 * d.values.len(),
         _ => 0,
     }
@@ -156,7 +164,9 @@ impl Save {
                             kind: d.store_kind(),
                             buckets: d.buckets(),
                             locked: (0..d.children.len())
-                                .filter_map(|a| Some((a, d.locked(a)?.iter().map(|&f| f as f32).collect())))
+                                .filter_map(|a| {
+                                    Some((a, d.locked(a)?.iter().map(|&f| f as f32).collect()))
+                                })
                                 .collect(),
                             values: d.values().into_iter().map(|v| v as f32).collect(),
                         }),
@@ -164,11 +174,18 @@ impl Save {
                     NodeKind::End(end) => Body::End {
                         data: Some(EndData {
                             rows: end.outcome_count(),
-                            values: (0..end.outcome_count()).flat_map(|o| end.equity(o)).map(|&v| v as f32).collect(),
+                            values: (0..end.outcome_count())
+                                .flat_map(|o| end.equity(o))
+                                .map(|&v| v as f32)
+                                .collect(),
                         }),
                     },
                 };
-                SavedNode { parent, actions: node.edge.clone(), body }
+                SavedNode {
+                    parent,
+                    actions: node.edge.clone(),
+                    body,
+                }
             })
             .collect();
         let sampled: Vec<Value> = if solver.iterations > 0 {
@@ -177,7 +194,11 @@ impl Save {
             vec![Value::Null; solver.setup.players()]
         };
         let state = json!({"eqpre": solver.start_equity()?, "eqpost": sampled});
-        Ok(Save { settings, state, nodes })
+        Ok(Save {
+            settings,
+            state,
+            nodes,
+        })
     }
 
     /// The tree alone, in the form [`McSolver::from_tree`] takes.
@@ -192,7 +213,10 @@ impl Save {
                         .collect::<Result<Vec<usize>, _>>()?,
                     Body::End { .. } => Vec::new(),
                 };
-                Ok(TreeNode { actions: node.actions.clone(), children })
+                Ok(TreeNode {
+                    actions: node.actions.clone(),
+                    children,
+                })
             })
             .collect()
     }
@@ -201,14 +225,18 @@ impl Save {
     /// hand, or as sampled by the last run (not a number before any run).
     pub fn equities(&self, key: &str) -> Vec<f64> {
         let list = self.state.get(key).and_then(Value::as_array);
-        list.map_or_else(Vec::new, |l| l.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect())
+        list.map_or_else(Vec::new, |l| {
+            l.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect()
+        })
     }
 
     /// Whether the file has its whole tree and data for every node; a
     /// viewer save does not.
     pub fn is_complete(&self) -> bool {
         self.nodes.iter().all(|node| match &node.body {
-            Body::Decision { children, data, .. } => data.is_some() && children.iter().all(Option::is_some),
+            Body::Decision { children, data, .. } => {
+                data.is_some() && children.iter().all(Option::is_some)
+            }
             Body::End { data } => data.is_some(),
         })
     }
@@ -229,10 +257,34 @@ mod tests {
     #[test]
     fn actions_round_trip() {
         for action in [
-            Action { street: 0, player: 3, kind: ActionKind::Raise, amount: 250_000, all_in: false },
-            Action { street: 3, player: 9, kind: ActionKind::Call, amount: 1 << 40, all_in: true },
-            Action { street: 1, player: 0, kind: ActionKind::Check, amount: 0, all_in: false },
-            Action { street: 2, player: 1, kind: ActionKind::Fold, amount: 0, all_in: false },
+            Action {
+                street: 0,
+                player: 3,
+                kind: ActionKind::Raise,
+                amount: 250_000,
+                all_in: false,
+            },
+            Action {
+                street: 3,
+                player: 9,
+                kind: ActionKind::Call,
+                amount: 1 << 40,
+                all_in: true,
+            },
+            Action {
+                street: 1,
+                player: 0,
+                kind: ActionKind::Check,
+                amount: 0,
+                all_in: false,
+            },
+            Action {
+                street: 2,
+                player: 1,
+                kind: ActionKind::Fold,
+                amount: 0,
+                all_in: false,
+            },
         ] {
             assert_eq!(decode_action(encode_action(&action)).unwrap(), action);
         }

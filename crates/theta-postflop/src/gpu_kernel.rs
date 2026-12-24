@@ -84,7 +84,14 @@ impl Family {
 /// The platform's default family: native Metal on macOS (feature `gpu`), else CubeCL (also when neither is built:
 /// [`GpuRun::unavailable_reason`] then says this theta has no GPU kernel).
 pub fn default_family() -> Family {
-    if Family::Metal.built() {
+    default_family_with(Family::Metal.built())
+}
+
+/// [`default_family`] for a build that has (or lacks) the native Metal kernels: native Metal whenever it is built,
+/// whether or not CubeCL is too (the owner's rule: a Mac never defaults to CubeCL). A function of the build alone so
+/// a test can simulate the Apple case on any machine.
+pub(crate) fn default_family_with(metal_built: bool) -> Family {
+    if metal_built {
         Family::Metal
     } else {
         Family::Cubecl
@@ -100,16 +107,25 @@ pub fn family() -> Result<Family, String> {
 
 /// [`family`] for a given value of `THETA_GPU_KERNEL`.
 pub fn family_named(asked: &str) -> Result<Family, String> {
+    family_in(asked, Family::Metal.built(), Family::Cubecl.built())
+}
+
+/// [`family_named`] for a build with the given kernels (what a test simulates: an Apple build, a Linux one).
+pub(crate) fn family_in(asked: &str, metal_built: bool, cubecl_built: bool) -> Result<Family, String> {
     let asked = asked.trim().to_ascii_lowercase();
+    let built = |f: Family| match f {
+        Family::Metal => metal_built,
+        Family::Cubecl => cubecl_built,
+    };
     let f = match asked.as_str() {
-        "" | "auto" => return Ok(default_family()),
+        "" | "auto" => return Ok(default_family_with(metal_built)),
         // metal-bf / metal-subtree: the Metal family with one of its kernels forced ([`forced_kernel`]).
         "metal" | "metal-bf" | "metal-subtree" => Family::Metal,
         "cubecl" => Family::Cubecl,
         "wgsl" | "wgpu" => return Err(format!("THETA_GPU_KERNEL={asked}: {WGSL_RETIRED}")),
         other => return Err(format!("THETA_GPU_KERNEL={other}: not a GPU kernel (metal or cubecl; metal-bf or metal-subtree forces one Metal kernel)")),
     };
-    if f.built() {
+    if built(f) {
         Ok(f)
     } else {
         Err(format!("THETA_GPU_KERNEL={asked}: this theta was built without that kernel (cargo feature {})", f.feature()))
@@ -311,7 +327,13 @@ fn default_budget() -> Option<u64> {
 /// The kernel is part of the text, so `theta tune`'s fingerprint changes with it and a measurement of another kernel
 /// is redone.
 pub fn portable_identity() -> Option<(String, bool)> {
-    match family().ok()? {
+    portable_identity_of(family().ok()?)
+}
+
+/// [`portable_identity`] once the family is known: only CubeCL has a portable device; the Metal family never reads
+/// (nor probes) CubeCL's, so `theta tune`'s fingerprint on a Mac names the Metal GPU, never a CubeCL adapter.
+pub(crate) fn portable_identity_of(f: Family) -> Option<(String, bool)> {
+    match f {
         Family::Metal => None,
         #[cfg(feature = "gpu-cubecl")]
         Family::Cubecl => crate::gpu_cubecl::device().ok().map(|(_, i)| (i.text(), i.software)),
@@ -873,5 +895,41 @@ mod cubecl_tests {
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap()).unwrap();
         let e = GpuRun::start_with(&mut g, Family::Cubecl).err().unwrap();
         assert!(e.contains("16-bit storage with bunching"), "{e}");
+    }
+}
+
+/// Device selection on Apple hardware (any platform: the build is simulated).
+#[cfg(test)]
+mod selection_tests {
+    use super::*;
+
+    /// The owner's rule (2026-12-23): a Mac always uses native Metal over CubeCL. Simulated on any machine: an Apple
+    /// build (Metal built, CubeCL built or not) defaults to Metal for an unset, empty or `auto` `THETA_GPU_KERNEL`
+    /// (the choice `device: "gpu"`, `auto` and `theta tune`'s "gpu" candidate all go through: `family()`), CubeCL only
+    /// by the explicit `THETA_GPU_KERNEL=cubecl`; and `theta tune`'s fingerprint (`portable_identity_of`) never reads
+    /// CubeCL's adapter for the Metal family.
+    #[test]
+    fn apple_never_defaults_to_cubecl() {
+        for cubecl_built in [false, true] {
+            assert_eq!(default_family_with(true), Family::Metal);
+            for asked in ["", "auto", " AUTO ", "metal", "metal-bf", "metal-subtree"] {
+                assert_eq!(family_in(asked, true, cubecl_built), Ok(Family::Metal), "asked {asked:?}, cubecl built {cubecl_built}");
+            }
+        }
+        // The one way onto CubeCL on a Mac is naming it (a comparison run).
+        assert_eq!(family_in("cubecl", true, true), Ok(Family::Cubecl));
+        assert!(family_in("cubecl", true, false).is_err());
+        // Elsewhere (no Metal): CubeCL by default; `metal` is an error, never a silent CubeCL run.
+        assert_eq!(default_family_with(false), Family::Cubecl);
+        assert_eq!(family_in("auto", false, true), Ok(Family::Cubecl));
+        let e = family_in("metal", false, true).unwrap_err();
+        assert!(e.contains("without that kernel"), "{e}");
+        // The tune fingerprint: the Metal family has no portable (CubeCL) device identity.
+        assert_eq!(portable_identity_of(Family::Metal), None);
+        // The live build agrees with the simulation.
+        assert_eq!(family_named("auto"), family_in("auto", Family::Metal.built(), Family::Cubecl.built()));
+        if cfg!(all(feature = "gpu", target_os = "macos")) {
+            assert_eq!(family_named(""), Ok(Family::Metal));
+        }
     }
 }

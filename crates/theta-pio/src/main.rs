@@ -18,7 +18,8 @@ fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     for line in stdin.lock().lines() {
         let Ok(line) = line else { break };
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| session.execute(&line)));
+        let result =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| session.execute(&line)));
         let outcome = match result {
             Ok(outcome) => outcome,
             Err(panic) => {
@@ -29,7 +30,11 @@ fn main() {
                     .unwrap_or_else(|| "no message".into());
                 let first = line.split_whitespace().next().unwrap_or("");
                 // The internal detail (Pio's address) only with THETA_DEBUG; users get a plain message.
-                let detail = if std::env::var_os("THETA_DEBUG").is_some() { format!(" [{why}]") } else { String::new() };
+                let detail = if std::env::var_os("THETA_DEBUG").is_some() {
+                    format!(" [{why}]")
+                } else {
+                    String::new()
+                };
                 // Nothing the failed command may have half changed survives: start from a fresh session, so a
                 // later command can never read a corrupt tree (it answers "no tree" until one is built again).
                 session = Session::new();

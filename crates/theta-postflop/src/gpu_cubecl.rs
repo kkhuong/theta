@@ -358,6 +358,7 @@ fn round_away(u: f32) -> f32 {
 /// `floor(x f + dither)` (`stoch`), clamped to [lo, hi] as Rust's saturating cast; as the u16 bits.
 #[cube]
 #[allow(clippy::too_many_arguments)]
+#[allow(unused_assignments)] // #[cube] locals are declared before the branch that sets them
 fn code16(x: f32, f: f32, lo: u32, hi: u32, e: u32, stoch: bool, exact: bool, min_c: f32, max_c: f32) -> u32 {
     let u = x * f;
     let mut c = 0.0f32;
@@ -498,6 +499,7 @@ fn copy_row(src: &Array<f32>, dst: &mut Array<f32>, #[comptime] s: Shape) {
 
 /// Field f of node v of this workgroup's table: from the workgroup's cache when its range fits, else device memory.
 #[cube]
+#[allow(unused_assignments)] // #[cube] locals are declared before the branch that sets them
 fn nd(tab: &[u32], c: &mut Ctx, wg: &mut Wg, v: u32, #[comptime] f: usize) -> u32 {
     let mut x = 0u32;
     if c.cached {
@@ -590,6 +592,7 @@ fn holds(hc: u32, card: u32) -> bool {
 /// Word k of this thread's hand q's `oh` entry: from the registers (`which` 0: the fold layout, 1: the unit's showdown
 /// layout), else device memory.
 #[cube]
+#[allow(unused_assignments)] // #[cube] locals are declared before the branch that sets them
 fn ow(tab: &[u32], lays: &Lays, which: u32, ohb: usize, j: usize, q: usize, #[comptime] k: usize) -> u32 {
     let mut x = 0u32;
     if which == 0 {
@@ -604,6 +607,7 @@ fn ow(tab: &[u32], lays: &Lays, which: u32, ohb: usize, j: usize, q: usize, #[co
 
 /// Word k of this thread's hand q's `th` entry (as `ow`).
 #[cube]
+#[allow(unused_assignments)] // #[cube] locals are declared before the branch that sets them
 fn tw(tab: &[u32], lays: &Lays, which: u32, thb: usize, h: usize, q: usize, #[comptime] k: usize) -> u32 {
     let mut x = 0u32;
     if which == 0 {
@@ -618,6 +622,7 @@ fn tw(tab: &[u32], lays: &Lays, which: u32, thb: usize, h: usize, q: usize, #[co
 
 /// The bounds of this plane's k-th card segment (start, end + 1), as `ow`.
 #[cube]
+#[allow(unused_assignments)] // #[cube] locals are declared before the branch that sets them
 fn segb(tab: &[u32], lays: &Lays, which: u32, sgb: usize, seg: usize, #[comptime] k: usize) -> (usize, usize) {
     let mut a = 0u32;
     let mut b = 0u32;
@@ -780,6 +785,7 @@ fn strat_of(regrets: &mut [f32], kk: &Keep, c: &mut Ctx, roff: usize, na: usize,
 /// Regret `k` of this thread's hand `q` (`h`) of the decision's row, f32 or 8-bit (as `den_of`).
 #[cube]
 #[allow(clippy::too_many_arguments)]
+#[allow(unused_assignments)] // #[cube] locals are declared before the branch that sets them
 fn reg_of(regrets: &mut [f32], kk: &Keep, roff: usize, k: usize, np: usize, h: usize, q: usize, #[comptime] s: Shape) -> f32 {
     let mut x = 0.0f32;
     if comptime!(s.r8 || s.r16) {
@@ -944,6 +950,7 @@ fn encode8(fp8: &mut [Atomic<u32>], sc8: &mut [f32], c: &mut Ctx, wg: &mut Wg, k
 /// through workgroup memory.
 #[cube]
 #[allow(clippy::too_many_arguments)]
+#[allow(unused_assignments)] // #[cube] locals are declared before the branch that sets them
 fn sweep_bx(tab: &[u32], bmat: &[f32], c: &mut Ctx, wg: &mut Wg, v: u32, lc: u32, aux: u32, mat: u32, kind: u32, ro: &Array<f32>, out: &mut Array<f32>, #[comptime] s: Shape) {
     let rb = c.tb * s.sweep;
     let l = (lc & 0xFFFFFF) as usize;

@@ -88,6 +88,12 @@ jobs:
       - name: 3-way on the CubeCL kernel against the CPU
         timeout-minutes: 30
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl --lib -- gpu_df gpu3_router gpu3_cubecl_failed gpu3_cubecl_terminals_match_the_cpu_river gpu3_cubecl_terminals_match_the_cpu_stress gpu3_cubecl_matches_the_cpu_river gpu3_cubecl_matches_the_cpu_stress gpu3_cubecl_low_memory_steps gpu3_cubecl_suit_twins --nocapture --test-threads 1
+      # The independent reference solver judges the CubeCL kernels' strategies (results/reference_solver_2026-12-23): its best
+      # response of what the GPU solved must equal the engine's own exploitability and reach the target (3-way: skipped on a
+      # runtime whose double-float the probe refuses, as above).
+      - name: The CubeCL kernels against the reference solver
+        timeout-minutes: 20
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-cubecl,reference --lib -- reference::gpu_tests --nocapture --test-threads 1
       - name: theta postflop_solve with device gpu runs the CubeCL kernel and agrees with the CPU (Linux)
         if: runner.os == 'Linux'
         shell: bash

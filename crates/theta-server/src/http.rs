@@ -69,6 +69,11 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/about.js", "text/javascript; charset=utf-8"),
     asset!("app/js/actions.js", "text/javascript; charset=utf-8"),
     asset!("app/js/api.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/autosizing.js", "text/javascript; charset=utf-8"),
+    asset!(
+        "app/js/autosizingmodel.js",
+        "text/javascript; charset=utf-8"
+    ),
     asset!("app/js/apiconsole.js", "text/javascript; charset=utf-8"),
     asset!("app/js/ask.js", "text/javascript; charset=utf-8"),
     asset!("app/js/boardtext.js", "text/javascript; charset=utf-8"),
@@ -128,6 +133,8 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/sidebyside.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simscreen.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simsmodel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/blockersmodel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/foldmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simspost.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simspre.js", "text/javascript; charset=utf-8"),
     asset!("app/js/simspremodel.js", "text/javascript; charset=utf-8"),

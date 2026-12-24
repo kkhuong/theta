@@ -25,14 +25,16 @@
 //! by kind, with the bucket counts HRC found (see
 //! [`theta_preflop::abstraction::build`]).
 
-use theta_preflop::abstraction::{AbstractionConfig, AbstractionSet, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig};
+use serde_json::{json, Map, Value};
+use theta_preflop::abstraction::{
+    AbstractionConfig, AbstractionSet, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig,
+};
 use theta_preflop::betting::{Action, ActionKind, AnteType, HandSetup, Rake, RakeType, Straddle};
 use theta_preflop::cards::Board;
-use theta_preflop::mc::{mask_range, Subtree};
-use theta_preflop::range::parse_combo_range_checked;
 use theta_preflop::fgs::NextLevel;
+use theta_preflop::mc::{mask_range, Subtree};
 use theta_preflop::nash::{Bounty, EquityModel};
-use serde_json::{json, Map, Value};
+use theta_preflop::range::parse_combo_range_checked;
 
 const ANTE_TYPES: [(&str, AnteType); 3] = [
     ("REGULAR", AnteType::Regular),
@@ -40,21 +42,42 @@ const ANTE_TYPES: [(&str, AnteType); 3] = [
     ("BB_ANTE_BLIND_FIRST", AnteType::BigBlindBlindFirst),
 ];
 
-const STRADDLES: [(&str, Straddle); 4] =
-    [("OFF", Straddle::Off), ("SINGLE", Straddle::Single), ("DOUBLE", Straddle::Double), ("BUTTON", Straddle::Button)];
+const STRADDLES: [(&str, Straddle); 4] = [
+    ("OFF", Straddle::Off),
+    ("SINGLE", Straddle::Single),
+    ("DOUBLE", Straddle::Double),
+    ("BUTTON", Straddle::Button),
+];
 
 fn field<'a>(object: &'a Value, key: &str, of: &str) -> Result<&'a Value, String> {
-    object.get(key).filter(|v| !v.is_null()).ok_or_else(|| format!("{of} has no \"{key}\""))
+    object
+        .get(key)
+        .filter(|v| !v.is_null())
+        .ok_or_else(|| format!("{of} has no \"{key}\""))
 }
 
 fn integers(value: &Value, what: &str) -> Result<Vec<i64>, String> {
-    let list = value.as_array().ok_or_else(|| format!("{what} is not a list"))?;
-    list.iter().map(|v| v.as_i64().ok_or_else(|| format!("{what} has a value that is not a whole number"))).collect()
+    let list = value
+        .as_array()
+        .ok_or_else(|| format!("{what} is not a list"))?;
+    list.iter()
+        .map(|v| {
+            v.as_i64()
+                .ok_or_else(|| format!("{what} has a value that is not a whole number"))
+        })
+        .collect()
 }
 
 fn numbers(value: &Value, what: &str) -> Result<Vec<f64>, String> {
-    let list = value.as_array().ok_or_else(|| format!("{what} is not a list"))?;
-    list.iter().map(|v| v.as_f64().ok_or_else(|| format!("{what} has a value that is not a number"))).collect()
+    let list = value
+        .as_array()
+        .ok_or_else(|| format!("{what} is not a list"))?;
+    list.iter()
+        .map(|v| {
+            v.as_f64()
+                .ok_or_else(|| format!("{what} has a value that is not a number"))
+        })
+        .collect()
 }
 
 fn named<T: Copy>(table: &[(&str, T)], value: Option<&Value>, what: &str) -> Result<T, String> {
@@ -74,8 +97,16 @@ fn named<T: Copy>(table: &[(&str, T)], value: Option<&Value>, what: &str) -> Res
 pub fn payouts_of(prizes: &Map<String, Value>) -> Result<Vec<f64>, String> {
     let mut steps = std::collections::BTreeMap::new();
     for (place, prize) in prizes {
-        let place: i64 = place.trim().parse().map_err(|_| format!("\"{place}\" is not a place"))?;
-        steps.insert(place, prize.as_f64().ok_or(format!("the prize for place {place} is not a number"))?);
+        let place: i64 = place
+            .trim()
+            .parse()
+            .map_err(|_| format!("\"{place}\" is not a place"))?;
+        steps.insert(
+            place,
+            prize
+                .as_f64()
+                .ok_or(format!("the prize for place {place} is not a number"))?,
+        );
     }
     let paid = match steps.iter().next_back() {
         None => 0,
@@ -83,7 +114,13 @@ pub fn payouts_of(prizes: &Map<String, Value>) -> Result<Vec<f64>, String> {
         Some((&place, _)) => place,
     };
     (1..=paid)
-        .map(|place| steps.range(..=place).next_back().map(|(_, &prize)| prize).ok_or(format!("no prize for place {place}")))
+        .map(|place| {
+            steps
+                .range(..=place)
+                .next_back()
+                .map(|(_, &prize)| prize)
+                .ok_or(format!("no prize for place {place}"))
+        })
         .collect()
 }
 
@@ -108,7 +145,11 @@ fn caps_of(settings: &Value) -> Result<theta_preflop::tree::caps::BetCaps, Strin
         let key = format!("{prefix}MAX_RAISES_PER_STREET");
         let max_raises = match &given[&key] {
             Value::Null => None,
-            v => Some(v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| format!("{key} must be a count"))?),
+            v => Some(
+                v.as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .ok_or_else(|| format!("{key} must be a count"))?,
+            ),
         };
         Ok(StreetCaps {
             max_bet: amount("MAX_BET")?,
@@ -118,7 +159,10 @@ fn caps_of(settings: &Value) -> Result<theta_preflop::tree::caps::BetCaps, Strin
             min_bet: amount("MIN_BET")?,
         })
     };
-    Ok(BetCaps { preflop: street("preflop", "")?, postflop: street("postflop", "POSTFLOP_")? })
+    Ok(BetCaps {
+        preflop: street("preflop", "")?,
+        postflop: street("postflop", "POSTFLOP_")?,
+    })
 }
 
 /// The hand and the equity model of a settings object.
@@ -128,7 +172,13 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
     let [big_blind, small_blind, ante] = blinds[..] else {
         return Err("blinds must be [big blind, small blind, ante]".into());
     };
-    let mut setup = HandSetup::new(integers(field(hand, "stacks", "handdata")?, "stacks")?, big_blind, small_blind, ante).with_compat(theta_preflop::compat::mode());
+    let mut setup = HandSetup::new(
+        integers(field(hand, "stacks", "handdata")?, "stacks")?,
+        big_blind,
+        small_blind,
+        ante,
+    )
+    .with_compat(theta_preflop::compat::mode());
     setup.skip_sb = hand["skipSb"].as_bool().unwrap_or(false);
     setup.moving_button = hand["movingBu"].as_bool().unwrap_or(false);
     setup.ante_type = named(&ANTE_TYPES, hand.get("anteType"), "ante type")?;
@@ -138,7 +188,11 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
         Value::Null => 0,
         v => match v.as_i64() {
             Some(x) if x >= 0 => x,
-            _ => return Err("splash must be a whole number of hundredths of a chip, 0 or more".into()),
+            _ => {
+                return Err(
+                    "splash must be a whole number of hundredths of a chip, 0 or more".into(),
+                )
+            }
         },
     };
     setup.caps = caps_of(settings)?;
@@ -152,15 +206,23 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
             EquityModel::Milestone {
                 seats: num("seats")? as usize,
                 seat_value: num("seatValue")?,
-                extra: eq["extra"].as_array().map(|a| a.iter().filter_map(|v| v.as_f64()).collect()).unwrap_or_default(),
+                extra: eq["extra"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|v| v.as_f64()).collect())
+                    .unwrap_or_default(),
                 target: num("target")?,
             }
         }
         "chipev" => EquityModel::ChipEv {
             rake: if flag("raked") {
                 Some(Rake {
-                    fraction: field(eq, "rakepct", "eqmodel")?.as_f64().ok_or("rakepct is not a number")?,
-                    cap: field(eq, "rakecap", "eqmodel")?.as_f64().ok_or("rakecap is not a number")?.round() as i64,
+                    fraction: field(eq, "rakepct", "eqmodel")?
+                        .as_f64()
+                        .ok_or("rakepct is not a number")?,
+                    cap: field(eq, "rakecap", "eqmodel")?
+                        .as_f64()
+                        .ok_or("rakecap is not a number")?
+                        .round() as i64,
                     kind: if flag("nfnd") {
                         RakeType::NoFlopNoDrop
                     } else if flag("raketype_ggnetwork") {
@@ -175,7 +237,9 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
         },
         "icm" | "mtticm" | "fgs" | "thetacontinuation" => {
             let structure = field(eq, "structure", "eqmodel")?;
-            let prizes = field(structure, "prizes", "the structure")?.as_object().ok_or("prizes is not an object")?;
+            let prizes = field(structure, "prizes", "the structure")?
+                .as_object()
+                .ok_or("prizes is not an object")?;
             let payouts = payouts_of(prizes)?;
             let bounty = match structure["bountyType"].as_str() {
                 Some("PKO") => Some(Bounty::Progressive {
@@ -183,7 +247,10 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
                     factor: structure["progressiveFactor"].as_f64().unwrap_or(0.5),
                 }),
                 Some("NONE") => None,
-                _ => structure["bounty"].as_f64().filter(|&b| b > 0.0).map(Bounty::Knockout),
+                _ => structure["bounty"]
+                    .as_f64()
+                    .filter(|&b| b > 0.0)
+                    .map(Bounty::Knockout),
             };
             match id {
                 "icm" => EquityModel::Icm { payouts, bounty },
@@ -191,7 +258,11 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
                     let n = |k: &str| eq[k].as_u64().unwrap_or(0) as usize;
                     EquityModel::Continuation {
                         payouts,
-                        options: theta_preflop::continuation::Options { players: n("players"), steps: n("steps"), max_active: n("maxActive") },
+                        options: theta_preflop::continuation::Options {
+                            players: n("players"),
+                            steps: n("steps"),
+                            max_active: n("maxActive"),
+                        },
                         table: Default::default(),
                     }
                 }
@@ -210,14 +281,24 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
                             let [big_blind, small_blind, ante] = to[..] else {
                                 return Err("tolevel must be [big blind, small blind, ante]".into());
                             };
-                            let at_depth = field(level, "atdepth", "nextlevel")?.as_u64().ok_or("atdepth is not a number")?;
-                            Some(NextLevel { at_depth: at_depth as usize, big_blind, small_blind, ante })
+                            let at_depth = field(level, "atdepth", "nextlevel")?
+                                .as_u64()
+                                .ok_or("atdepth is not a number")?;
+                            Some(NextLevel {
+                                at_depth: at_depth as usize,
+                                big_blind,
+                                small_blind,
+                                ante,
+                            })
                         }
                     };
                     EquityModel::Fgs {
                         payouts,
                         bounty,
-                        depth: field(eq, "depth", "eqmodel")?.as_u64().ok_or("depth is not a number")? as usize,
+                        depth: field(eq, "depth", "eqmodel")?
+                            .as_u64()
+                            .ok_or("depth is not a number")?
+                            as usize,
                         depth_3way: eq["depth3way"].as_u64().unwrap_or(1) as usize,
                         next_level,
                     }
@@ -240,22 +321,33 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
     let street = |a: &Value| StreetConfig {
         buckets: a["buckets"].as_i64().map(|b| b as i32),
         id: a["id"].as_str().map(str::to_string),
-        effective: a["effective"].as_array().map(|e| e.iter().map(|x| x.as_i64().unwrap_or(-1) as i32).collect()),
+        effective: a["effective"]
+            .as_array()
+            .map(|e| e.iter().map(|x| x.as_i64().unwrap_or(-1) as i32).collect()),
     };
     let subtree = match settings.get("subtree").filter(|s| !s.is_null()) {
         None => None,
         Some(s) => {
-            let players = s["players"].as_object().ok_or("the subtree has no players")?;
+            let players = s["players"]
+                .as_object()
+                .ok_or("the subtree has no players")?;
             let player = |i: usize| -> Result<PlayerConfig, String> {
-                let p = players.get(&i.to_string()).ok_or(format!("the subtree has no player {i}"))?;
+                let p = players
+                    .get(&i.to_string())
+                    .ok_or(format!("the subtree has no player {i}"))?;
                 Ok(PlayerConfig {
-                    active: p["active"].as_bool().ok_or(format!("player {i} of the subtree has no \"active\""))?,
+                    active: p["active"]
+                        .as_bool()
+                        .ok_or(format!("player {i} of the subtree has no \"active\""))?,
                     range: p["range"].as_str().unwrap_or_default().to_string(),
                 })
             };
             Some(SubtreeConfig {
                 street: s["street"].as_u64().ok_or("the subtree has no street")? as usize,
-                board: s["board"].as_str().ok_or("the subtree has no board")?.to_string(),
+                board: s["board"]
+                    .as_str()
+                    .ok_or("the subtree has no board")?
+                    .to_string(),
                 players: (0..players.len()).map(player).collect::<Result<_, _>>()?,
                 river_suits: match s[RIVER_SUITS_KEY].as_str() {
                     Some("canonical") => RiverSuits::Canonical,
@@ -265,7 +357,10 @@ pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>,
             })
         }
     };
-    Ok(Some(AbstractionConfig { streets: list.iter().map(street).collect(), subtree }))
+    Ok(Some(AbstractionConfig {
+        streets: list.iter().map(street).collect(),
+        subtree,
+    }))
 }
 
 /// The board and the ranges of a postflop calculation (`qa.a(JsonObject,
@@ -277,19 +372,27 @@ pub fn subtree_of(settings: &Value, players: usize) -> Result<Option<Subtree>, S
     let Some(subtree) = settings.get("subtree").filter(|s| !s.is_null()) else {
         return Ok(None);
     };
-    let text = subtree["board"].as_str().ok_or("the subtree has no board")?;
-    let board = Board::parse(text).filter(|b| b.streets.len() > 1).ok_or_else(|| format!("cannot read the board {text:?}"))?;
+    let text = subtree["board"]
+        .as_str()
+        .ok_or("the subtree has no board")?;
+    let board = Board::parse(text)
+        .filter(|b| b.streets.len() > 1)
+        .ok_or_else(|| format!("cannot read the board {text:?}"))?;
     let dead = board.cards();
     let mut ranges = Vec::with_capacity(players);
     for p in 0..players {
         // A weight that is not a number: HRC's parser throws and the hand does not load.
         let range = match subtree["players"][p.to_string()]["range"].as_str() {
-            Some(text) => parse_combo_range_checked(text).map_err(|e| format!("the range of player {p}: {e}"))?,
+            Some(text) => parse_combo_range_checked(text)
+                .map_err(|e| format!("the range of player {p}: {e}"))?,
             None => None,
         };
         ranges.push(range.map(|r| mask_range(&r, dead)));
     }
-    Ok(Some(Subtree { boards: board.streets, ranges }))
+    Ok(Some(Subtree {
+        boards: board.streets,
+        ranges,
+    }))
 }
 
 /// The `subtree` entry of a postflop calculation, as HRC's wizard writes it
@@ -312,7 +415,9 @@ pub fn subtree_settings(board: &Board, start: &[Action], players: &[(bool, Strin
     let players: Map<String, Value> = players
         .iter()
         .enumerate()
-        .map(|(seat, (active, range))| (seat.to_string(), json!({"active": active, "range": range})))
+        .map(|(seat, (active, range))| {
+            (seat.to_string(), json!({"active": active, "range": range}))
+        })
         .collect();
     let mut subtree = json!({
         "street": board.streets.len() - 1,
@@ -360,13 +465,18 @@ pub fn write_bucket_counts(settings: &mut Value, set: &AbstractionSet, players: 
         let entry = &mut settings["engine"]["configuration"]["abstractions"][street];
         entry["buckets"] = json!(set.num_buckets(street));
         if set.street(street).is_some_and(|a| !a.is_shared()) {
-            entry["effective"] = json!((0..players).map(|p| set.player_buckets(street, p)).collect::<Vec<_>>());
+            entry["effective"] = json!((0..players)
+                .map(|p| set.player_buckets(street, p))
+                .collect::<Vec<_>>());
         }
     }
 }
 
 fn name_of<T: PartialEq>(table: &[(&'static str, T)], value: &T) -> &'static str {
-    table.iter().find(|(_, v)| v == value).map_or(table[0].0, |(name, _)| name)
+    table
+        .iter()
+        .find(|(_, v)| v == value)
+        .map_or(table[0].0, |(name, _)| name)
 }
 
 fn structure(payouts: &[f64], bounty: &Option<Bounty>) -> Value {
@@ -382,7 +492,11 @@ fn structure(payouts: &[f64], bounty: &Option<Bounty>) -> Value {
             out.insert("progressiveFactor".into(), json!(factor));
         }
     }
-    let prizes: Map<String, Value> = payouts.iter().enumerate().map(|(i, p)| ((i + 1).to_string(), json!(p))).collect();
+    let prizes: Map<String, Value> = payouts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| ((i + 1).to_string(), json!(p)))
+        .collect();
     out.insert("prizes".into(), Value::Object(prizes));
     Value::Object(out)
 }
@@ -391,18 +505,31 @@ fn structure(payouts: &[f64], bounty: &Option<Bounty>) -> Value {
 pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
     let mut hand = Map::new();
     hand.insert("stacks".into(), json!(setup.stacks));
-    hand.insert("blinds".into(), json!([setup.big_blind, setup.small_blind, setup.ante]));
+    hand.insert(
+        "blinds".into(),
+        json!([setup.big_blind, setup.small_blind, setup.ante]),
+    );
     hand.insert("skipSb".into(), json!(setup.skip_sb));
     hand.insert("movingBu".into(), json!(setup.moving_button));
     let bounty = match model {
-        EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } | EquityModel::Continuation { .. } => &None,
-        EquityModel::Icm { bounty, .. } | EquityModel::MttIcm { bounty, .. } | EquityModel::Fgs { bounty, .. } => bounty,
+        EquityModel::ChipEv { .. }
+        | EquityModel::Milestone { .. }
+        | EquityModel::Continuation { .. } => &None,
+        EquityModel::Icm { bounty, .. }
+        | EquityModel::MttIcm { bounty, .. }
+        | EquityModel::Fgs { bounty, .. } => bounty,
     };
     if let Some(Bounty::Progressive { bounties, .. }) = bounty {
         hand.insert("bounties".into(), json!(bounties));
     }
-    hand.insert("anteType".into(), json!(name_of(&ANTE_TYPES, &setup.ante_type)));
-    hand.insert("straddleType".into(), json!(name_of(&STRADDLES, &setup.straddle)));
+    hand.insert(
+        "anteType".into(),
+        json!(name_of(&ANTE_TYPES, &setup.ante_type)),
+    );
+    hand.insert(
+        "straddleType".into(),
+        json!(name_of(&STRADDLES, &setup.straddle)),
+    );
     if setup.splash != 0 {
         // theta only (a splash pot): HRC does not know it; written only when there is one.
         hand.insert("splash".into(), json!(setup.splash));
@@ -418,23 +545,44 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
             "nfnd": rake.kind == RakeType::NoFlopNoDrop,
             "raketype_ggnetwork": rake.kind == RakeType::GgNetwork,
         }),
-        EquityModel::Icm { payouts, bounty } => json!({"id": "icm", "structure": structure(payouts, bounty)}),
+        EquityModel::Icm { payouts, bounty } => {
+            json!({"id": "icm", "structure": structure(payouts, bounty)})
+        }
         // theta only: HRC does not know this model and will not open the file.
-        EquityModel::Milestone { seats, seat_value, extra, target } => json!({
+        EquityModel::Milestone {
+            seats,
+            seat_value,
+            extra,
+            target,
+        } => json!({
             "id": "thetamilestone", "seats": seats, "seatValue": seat_value, "extra": extra, "target": target,
         }),
-        EquityModel::MttIcm { payouts, other_stacks, bounty, other_bounty, .. } => json!({
+        EquityModel::MttIcm {
+            payouts,
+            other_stacks,
+            bounty,
+            other_bounty,
+            ..
+        } => json!({
             "id": "mtticm",
             "structure": structure(payouts, bounty),
             "otherstacks": other_stacks,
             "otheravgbounty": other_bounty,
         }),
         // theta only (experiment E1): HRC does not know this model and will not open the file.
-        EquityModel::Continuation { payouts, options, .. } => json!({
+        EquityModel::Continuation {
+            payouts, options, ..
+        } => json!({
             "id": "thetacontinuation", "structure": structure(payouts, &None),
             "players": options.players, "steps": options.steps, "maxActive": options.max_active,
         }),
-        EquityModel::Fgs { payouts, bounty, depth, depth_3way, next_level } => {
+        EquityModel::Fgs {
+            payouts,
+            bounty,
+            depth,
+            depth_3way,
+            next_level,
+        } => {
             let mut eq = json!({
                 "id": "fgs",
                 "structure": structure(payouts, bounty),
@@ -442,8 +590,7 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
                 "depth3way": depth_3way,
             });
             if let Some(level) = next_level {
-                eq["nextlevel"] =
-                    json!({"atdepth": level.at_depth, "tolevel": [level.big_blind, level.small_blind, level.ante]});
+                eq["nextlevel"] = json!({"atdepth": level.at_depth, "tolevel": [level.big_blind, level.small_blind, level.ante]});
             }
             eq
         }
@@ -457,18 +604,31 @@ mod tests {
 
     #[test]
     fn hands_round_trip() {
-        let mut setup = HandSetup::new(vec![150_000, 90_000, 20_000], 10_000, 5_000, 1_000).with_compat(theta_preflop::compat::mode());
+        let mut setup = HandSetup::new(vec![150_000, 90_000, 20_000], 10_000, 5_000, 1_000)
+            .with_compat(theta_preflop::compat::mode());
         setup.ante_type = AnteType::BigBlindBlindFirst;
         setup.straddle = Straddle::Button;
         setup.moving_button = true;
         let models = [
             EquityModel::ChipEv { rake: None },
-            EquityModel::ChipEv { rake: Some(Rake { fraction: 0.05, cap: 30_000, kind: RakeType::GgNetwork }) },
-            EquityModel::Icm { payouts: vec![50.0, 30.0, 20.0], bounty: Some(Bounty::Knockout(12.5)) },
+            EquityModel::ChipEv {
+                rake: Some(Rake {
+                    fraction: 0.05,
+                    cap: 30_000,
+                    kind: RakeType::GgNetwork,
+                }),
+            },
+            EquityModel::Icm {
+                payouts: vec![50.0, 30.0, 20.0],
+                bounty: Some(Bounty::Knockout(12.5)),
+            },
             EquityModel::MttIcm {
                 payouts: vec![50.0, 30.0, 20.0],
                 other_stacks: vec![1500.0, 900.0],
-                bounty: Some(Bounty::Progressive { bounties: vec![10.0, 20.0, 30.0], factor: 0.5 }),
+                bounty: Some(Bounty::Progressive {
+                    bounties: vec![10.0, 20.0, 30.0],
+                    factor: 0.5,
+                }),
                 other_bounty: 15.0,
                 method: Default::default(),
             },
@@ -477,12 +637,18 @@ mod tests {
                 bounty: None,
                 depth: 3,
                 depth_3way: 1,
-                next_level: Some(NextLevel { at_depth: 2, big_blind: 20_000, small_blind: 10_000, ante: 2_000 }),
+                next_level: Some(NextLevel {
+                    at_depth: 2,
+                    big_blind: 20_000,
+                    small_blind: 10_000,
+                    ante: 2_000,
+                }),
             },
         ];
         for model in models {
             let (handdata, eqmodel) = hand_settings(&setup, &model);
-            let (setup_back, model_back) = hand_of(&json!({"handdata": handdata, "eqmodel": eqmodel})).unwrap();
+            let (setup_back, model_back) =
+                hand_of(&json!({"handdata": handdata, "eqmodel": eqmodel})).unwrap();
             assert_eq!(setup_back, setup);
             assert_eq!(model_back, model);
         }
@@ -496,6 +662,12 @@ mod tests {
             "eqmodel": {"id": "icm", "structure": {"name": "Unnamed", "prizes": {"1": 60.0, "2": 10.0, "5": 0.0}}},
         });
         let (_, model) = hand_of(&settings).unwrap();
-        assert_eq!(model, EquityModel::Icm { payouts: vec![60.0, 10.0, 10.0, 10.0], bounty: None });
+        assert_eq!(
+            model,
+            EquityModel::Icm {
+                payouts: vec![60.0, 10.0, 10.0, 10.0],
+                bounty: None
+            }
+        );
     }
 }

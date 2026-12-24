@@ -904,15 +904,15 @@
                 "frequency": 0.9733,
                 "flops": 1,
                 "bet_parts": {
+                  "value": 0.0409,
+                  "denial": 0.0208,
                   "bluff": 0.0,
                   "draw": 0.0,
-                  "pays": 0.0,
-                  "split": 0.0006,
-                  "value": 0.0409,
                   "lost": -0.0437,
+                  "pays": 0.0,
+                  "bloat": -0.0078,
                   "raised": -0.0006,
-                  "denial": 0.0208,
-                  "bloat": -0.0078
+                  "split": 0.0006
                 }
               },
               {
@@ -922,14 +922,14 @@
                 "flops": 1,
                 "bet_parts": {
                   "value": 0.0565,
+                  "denial": 0.052,
+                  "bluff": 0.0,
+                  "draw": 0.0012,
                   "lost": -0.0067,
                   "pays": -0.0103,
                   "bloat": 0.0,
-                  "denial": 0.052,
-                  "draw": 0.0012,
                   "raised": -0.0907,
-                  "split": 0.0,
-                  "bluff": 0.0
+                  "split": 0.0
                 }
               },
               {
@@ -939,14 +939,14 @@
                 "flops": 1,
                 "bet_parts": {
                   "value": 0.0172,
-                  "pays": -0.0357,
-                  "bloat": 0.0,
-                  "split": 0.0,
+                  "denial": 0.0326,
+                  "bluff": 0.243,
                   "draw": 0.0,
                   "lost": 0.0,
-                  "bluff": 0.243,
+                  "pays": -0.0357,
+                  "bloat": 0.0,
                   "raised": -0.164,
-                  "denial": 0.0326
+                  "split": 0.0
                 }
               },
               {
@@ -955,15 +955,15 @@
                 "frequency": 0.9657,
                 "flops": 1,
                 "bet_parts": {
+                  "value": 0.0867,
+                  "denial": 0.0017,
                   "bluff": 0.0,
-                  "split": 0.0,
+                  "draw": 0.0,
+                  "lost": -0.0725,
                   "pays": 0.0,
                   "bloat": -0.0062,
-                  "denial": 0.0017,
-                  "lost": -0.0725,
-                  "draw": 0.0,
-                  "value": 0.0867,
-                  "raised": 0.0
+                  "raised": 0.0,
+                  "split": 0.0
                 }
               },
               {
@@ -972,15 +972,15 @@
                 "frequency": 0.7717,
                 "flops": 1,
                 "bet_parts": {
-                  "raised": -0.2145,
-                  "denial": 0.0913,
-                  "pays": -0.0619,
-                  "split": 0.0,
-                  "lost": 0.0,
-                  "bloat": 0.0,
-                  "draw": 0.0002,
                   "value": 0.0,
-                  "bluff": 0.2019
+                  "denial": 0.0913,
+                  "bluff": 0.2019,
+                  "draw": 0.0002,
+                  "lost": 0.0,
+                  "pays": -0.0619,
+                  "bloat": 0.0,
+                  "raised": -0.2145,
+                  "split": 0.0
                 }
               },
               {
@@ -989,15 +989,15 @@
                 "frequency": 0.9999,
                 "flops": 1,
                 "bet_parts": {
-                  "bloat": 0.0,
-                  "bluff": 0.0642,
-                  "lost": 0.0,
-                  "draw": 0.03,
+                  "value": 0.0351,
                   "denial": 0.0905,
+                  "bluff": 0.0642,
+                  "draw": 0.03,
+                  "lost": 0.0,
                   "pays": 0.0,
+                  "bloat": 0.0,
                   "raised": 0.0,
-                  "split": 0.0,
-                  "value": 0.0351
+                  "split": 0.0
                 }
               }
             ]
@@ -1012,14 +1012,14 @@
                 "flops": 1,
                 "bet_parts": {
                   "value": 0.1742,
-                  "split": 0.0013,
-                  "bluff": 0.0,
-                  "pays": -0.0283,
                   "denial": 0.0282,
-                  "lost": 0.0,
+                  "bluff": 0.0,
                   "draw": 0.0,
+                  "lost": 0.0,
+                  "pays": -0.0283,
+                  "bloat": -0.0021,
                   "raised": 0.0,
-                  "bloat": -0.0021
+                  "split": 0.0013
                 }
               },
               {
@@ -1028,15 +1028,15 @@
                 "frequency": 0.3337,
                 "flops": 1,
                 "bet_parts": {
-                  "bloat": 0.0,
-                  "split": 0.0,
+                  "value": 0.0,
+                  "denial": 0.0,
                   "bluff": 0.4636,
                   "draw": 0.0,
                   "lost": 0.0,
-                  "denial": 0.0,
                   "pays": -0.3695,
+                  "bloat": 0.0,
                   "raised": 0.0,
-                  "value": 0.0
+                  "split": 0.0
                 }
               },
               {
@@ -1048,12 +1048,12 @@
                   "value": 0.2128,
                   "denial": 0.0406,
                   "bluff": 0.0002,
-                  "split": 0.0,
-                  "lost": 0.0,
-                  "raised": 0.0,
-                  "bloat": 0.0,
                   "draw": 0.0,
-                  "pays": -0.1127
+                  "lost": 0.0,
+                  "pays": -0.1127,
+                  "bloat": 0.0,
+                  "raised": 0.0,
+                  "split": 0.0
                 }
               },
               {
@@ -1062,14 +1062,14 @@
                 "frequency": 0.9365,
                 "flops": 1,
                 "bet_parts": {
-                  "bloat": 0.0,
-                  "denial": 0.1492,
                   "value": 0.0,
-                  "raised": 0.0,
+                  "denial": 0.1492,
                   "bluff": 0.1491,
                   "draw": 0.0,
-                  "pays": -0.1252,
                   "lost": 0.0,
+                  "pays": -0.1252,
+                  "bloat": 0.0,
+                  "raised": 0.0,
                   "split": 0.0
                 }
               },
@@ -1079,14 +1079,14 @@
                 "frequency": 0.0663,
                 "flops": 1,
                 "bet_parts": {
-                  "pays": -0.368,
-                  "bloat": 0.0,
-                  "raised": 0.0,
+                  "value": 0.0001,
+                  "denial": 0.0756,
                   "bluff": 0.2139,
                   "draw": 0.0,
                   "lost": 0.0,
-                  "value": 0.0001,
-                  "denial": 0.0756,
+                  "pays": -0.368,
+                  "bloat": 0.0,
+                  "raised": 0.0,
                   "split": 0.0
                 }
               }
@@ -1460,11 +1460,11 @@
                         },
                         {
                           "kind": "Top pair, top kicker",
-                          "amount": -0.00009
+                          "amount": -9e-05
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": -0.00002
+                          "amount": -2e-05
                         }
                       ],
                       "pays": [],
@@ -1533,7 +1533,7 @@
                         },
                         {
                           "kind": "Nothing",
-                          "amount": 0.00004
+                          "amount": 4e-05
                         }
                       ],
                       "denial": [
@@ -1543,7 +1543,7 @@
                         },
                         {
                           "kind": "the same hand",
-                          "amount": 0.00008
+                          "amount": 8e-05
                         },
                         {
                           "kind": "Flush draw",
@@ -1563,7 +1563,7 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": -0.00002
+                          "amount": -2e-05
                         }
                       ],
                       "pays": [],
@@ -1578,7 +1578,7 @@
                         },
                         {
                           "kind": "the same hand",
-                          "amount": -0.00001
+                          "amount": -1e-05
                         },
                         {
                           "kind": "Nothing",
@@ -1607,7 +1607,7 @@
                     "parts": {
                       "value": 0.05676,
                       "denial": 0.05101,
-                      "bluff": 0.00003,
+                      "bluff": 3e-05,
                       "draw": 0.00129,
                       "lost": -0.00691,
                       "pays": -0.00992,
@@ -1618,7 +1618,7 @@
                     "bet_parts": {
                       "value": 0.05646,
                       "denial": 0.05198,
-                      "bluff": 0.00003,
+                      "bluff": 3e-05,
                       "draw": 0.00124,
                       "lost": -0.00665,
                       "pays": -0.01027,
@@ -1638,7 +1638,7 @@
                         },
                         {
                           "kind": "Nothing",
-                          "amount": 0.00009
+                          "amount": 9e-05
                         }
                       ],
                       "denial": [
@@ -1652,7 +1652,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 0.00001
+                          "amount": 1e-05
                         }
                       ],
                       "bluff": [
@@ -1662,7 +1662,7 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": 0.00009
+                          "amount": 9e-05
                         }
                       ],
                       "draw": [
@@ -1748,7 +1748,7 @@
                         },
                         {
                           "kind": "Nothing",
-                          "amount": 0.00009
+                          "amount": 9e-05
                         }
                       ],
                       "denial": [
@@ -1758,7 +1758,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 0.00002
+                          "amount": 2e-05
                         }
                       ],
                       "bluff": [
@@ -1772,7 +1772,7 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": 0.00006
+                          "amount": 6e-05
                         }
                       ],
                       "draw": [],
@@ -1862,7 +1862,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 0.00001
+                          "amount": 1e-05
                         }
                       ],
                       "bluff": [
@@ -1876,7 +1876,7 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": 0.00006
+                          "amount": 6e-05
                         }
                       ],
                       "draw": [
@@ -1893,14 +1893,14 @@
                       "pays": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": -0.00004
+                          "amount": -4e-05
                         }
                       ],
                       "bloat": [],
                       "raised": [
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": -0.00001
+                          "amount": -1e-05
                         },
                         {
                           "kind": "Pocket pair below top pair",
@@ -1916,7 +1916,7 @@
                     "combos": 3.0,
                     "frequency": 0.7717,
                     "parts": {
-                      "value": 0.00001,
+                      "value": 1e-05,
                       "denial": 0.09129,
                       "bluff": 0.20206,
                       "draw": 0.00017,
@@ -1927,7 +1927,7 @@
                       "split": 0.0
                     },
                     "bet_parts": {
-                      "value": 0.00001,
+                      "value": 1e-05,
                       "denial": 0.09126,
                       "bluff": 0.20187,
                       "draw": 0.00017,
@@ -1961,11 +1961,11 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": 0.00005
+                          "amount": 5e-05
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 0.00003
+                          "amount": 3e-05
                         }
                       ],
                       "draw": [
@@ -2123,7 +2123,7 @@
                     "parts": {
                       "value": 0.16703,
                       "denial": 0.02812,
-                      "bluff": 0.00004,
+                      "bluff": 4e-05,
                       "draw": 0.0,
                       "lost": 0.0,
                       "pays": -0.02801,
@@ -2134,7 +2134,7 @@
                     "bet_parts": {
                       "value": 0.17417,
                       "denial": 0.02821,
-                      "bluff": 0.00004,
+                      "bluff": 4e-05,
                       "draw": 0.0,
                       "lost": 0.0,
                       "pays": -0.02827,
@@ -2158,7 +2158,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 0.00008
+                          "amount": 8e-05
                         }
                       ],
                       "denial": [
@@ -2251,7 +2251,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 0.00007
+                          "amount": 7e-05
                         }
                       ],
                       "denial": [
@@ -2305,7 +2305,7 @@
                     "combos": 12.0,
                     "frequency": 0.06625,
                     "parts": {
-                      "value": 0.00008,
+                      "value": 8e-05,
                       "denial": 0.05769,
                       "bluff": 0.22889,
                       "draw": 0.0,
@@ -2316,7 +2316,7 @@
                       "split": 0.0
                     },
                     "bet_parts": {
-                      "value": 0.00007,
+                      "value": 7e-05,
                       "denial": 0.07558,
                       "bluff": 0.21389,
                       "draw": 0.0,
@@ -2352,7 +2352,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 0.00001
+                          "amount": 1e-05
                         }
                       ],
                       "bluff": [
@@ -2390,7 +2390,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": -0.00001
+                          "amount": -1e-05
                         }
                       ],
                       "bloat": [],
@@ -2404,7 +2404,7 @@
                     "combos": 1.0,
                     "frequency": 0.93654,
                     "parts": {
-                      "value": 0.00001,
+                      "value": 1e-05,
                       "denial": 0.14924,
                       "bluff": 0.14905,
                       "draw": 0.0,
@@ -2415,7 +2415,7 @@
                       "split": 0.0
                     },
                     "bet_parts": {
-                      "value": 0.00001,
+                      "value": 1e-05,
                       "denial": 0.14924,
                       "bluff": 0.14905,
                       "draw": 0.0,
@@ -2429,7 +2429,7 @@
                       "value": [
                         {
                           "kind": "King high",
-                          "amount": 0.00006
+                          "amount": 6e-05
                         }
                       ],
                       "denial": [

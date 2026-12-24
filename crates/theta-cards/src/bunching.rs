@@ -464,8 +464,14 @@ impl Bunching {
 
     /// `rho` of a set of dead cards (52-card mask; flop cards are ignored): the folded players'
     /// weight of avoiding them relative to random folded hands. 1 without folded players.
+    ///
+    /// Suit twins get the same bits: folded ranges are suit-symmetric, so a dead set and its image under a suit swap
+    /// that keeps the flop (or takes the flop into the dead board) are worth the same, but sampled counts differ by
+    /// their noise, and even exact ones by rounding. Both read one table entry (`twin`), so a suit-isomorphic tree,
+    /// which reads a left-out card through its twin, is exactly the full tree with bunching too (2026-12-24).
     pub fn rho_mask(&self, dead: u64) -> f64 {
-        let d = Compress { flop: self.flop }.mask(dead & !flop_mask(self.flop));
+        let flop = flop_mask(self.flop);
+        let d = Compress { flop: self.flop }.mask(twin(dead | flop, flop) & !flop);
         let n = d.count_ones() as usize;
         if !self.exact.is_empty() && (4..=6).contains(&n) {
             return self.exact[n - 4][rank_of(d)] as f64;
@@ -638,6 +644,34 @@ impl Bunching {
 /// The cards of a flop as a mask.
 pub fn flop_mask(flop: [Card; 3]) -> u64 {
     flop.iter().fold(0u64, |m, &c| m | 1 << c)
+}
+
+/// The 24 ways to rename the suits (`p[s]`: suit `s`'s new name).
+const SUIT_NAMES: [[u8; 4]; 24] = {
+    let mut t = [[0u8; 4]; 24];
+    let (mut n, mut i) = (0, 0);
+    while i < 256 {
+        let p = [(i >> 6) as u8 & 3, (i >> 4) as u8 & 3, (i >> 2) as u8 & 3, i as u8 & 3];
+        if 1u8 << p[0] | 1 << p[1] | 1 << p[2] | 1 << p[3] == 15 {
+            t[n] = p;
+            n += 1;
+        }
+        i += 1;
+    }
+    t
+};
+
+/// The one of `cards`' suit renamings holding the flop that stands for them all (the smallest mask). `cards` holds the
+/// flop.
+fn twin(cards: u64, flop: u64) -> u64 {
+    const RANKS: u64 = 0x1111_1111_1111_1111;
+    let suit = [0, 1, 2, 3].map(|s| cards >> s & RANKS);
+    SUIT_NAMES
+        .iter()
+        .map(|p| (0..4).fold(0, |m, s| m | suit[s] << p[s]))
+        .filter(|m| m & flop == flop)
+        .min()
+        .unwrap_or(cards)
 }
 
 /// Whether a range gives every combo of a hand class the same weight (needed so the weights
@@ -846,6 +880,28 @@ mod tests {
             let (a, b) = (exact.rho(&d), s1.rho(&d));
             assert!((a - b).abs() < 0.004, "{dead}: exact {a} sampled {b}");
             assert_eq!(b, s2.rho(&d), "sampling is deterministic");
+        }
+    }
+
+    /// A dead set and its suit twins weigh the same to the bit, sampled or counted: the swaps the flop keeps (a paired
+    /// and a monotone flop), and one only the whole board keeps (the turn completes Kh 5d 5h to a board hearts and
+    /// diamonds swap on). A set that is no twin does not.
+    #[test]
+    fn suit_twins_weigh_the_same() {
+        let (f, _) = default_folded("8max", &["BTN", "BB"], 20.0).unwrap();
+        let f: Vec<Range> = f.iter().map(|x| x.1.clone()).collect();
+        for (k, counting) in [(6, Counting::Sampled(200_000)), (2, Counting::Groups(3))] {
+            for (flop, a, b, other) in [
+                ("KsKd5h", "AsQd", "AdQs", "AsQs"),
+                ("KsKd5h", "KcTsAsQd", "KcTdAdQs", "KcTdAsQd"),
+                ("Qh7h5h", "AsKdTc", "AcKsTd", "AsKsTc"),
+                ("Kh5d5h", "KdAhQd", "KdAdQh", "KdAhQh"),
+            ] {
+                let t = Bunching::build(&f[..k], &parse_board(flop).unwrap(), BunchingMethod::Marginal, counting).unwrap();
+                let rho = |s: &str| t.rho(&parse_board(s).unwrap());
+                assert_eq!(rho(a).to_bits(), rho(b).to_bits(), "{k} folded, {flop}: {a} {b}");
+                assert_ne!(rho(a), rho(other), "{k} folded, {flop}: {a} {other}");
+            }
         }
     }
 
