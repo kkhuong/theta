@@ -2522,39 +2522,45 @@ impl<'a> Builder<'a> {
         if let Some(t) = self.showdowns.get(&key) {
             return t.clone();
         }
-        let mut strength: [Vec<u32>; 2] = [vec![], vec![]];
-        let mut order: [Vec<u32>; 2] = [vec![], vec![]];
-        let mut seven = [0u8; 7];
-        seven[..5].copy_from_slice(board);
-        for p in 0..2 {
-            for (i, &(a, b)) in self.hands[p].iter().enumerate() {
-                if key & (1u64 << a | 1u64 << b) != 0 {
-                    strength[p].push(0);
-                    continue;
-                }
-                seven[5] = a;
-                seven[6] = b;
-                strength[p].push(eval(&seven));
-                order[p].push(i as u32);
-            }
-            let st = &strength[p];
-            order[p].sort_by_key(|&i| st[i as usize]);
-        }
-        let items = [0, 1].map(|p| {
-            let mut v = Vec::with_capacity(order[p].len() + 2);
-            let item = |strength: u32, index: u16, cards: [u8; 2]| ShowItem { strength, index, cards };
-            v.push(item(0, 0, [0, 0]));
-            v.extend(order[p].iter().map(|&i| {
-                let (a, b) = self.hands[p][i as usize];
-                item(strength[p][i as usize] + 1, i as u16, [a, b])
-            }));
-            v.push(item(u32::MAX, 0, [0, 0]));
-            v
-        });
-        let t = Arc::new(Showdown { strength, order, items });
+        let t = Arc::new(showdown_of(self.hands, board));
         self.showdowns.insert(key, t.clone());
         t
     }
+}
+
+/// The showdown table of a full board for two hand lists (hands touching the board: strength 0, in no order).
+pub(crate) fn showdown_of(hands: &[Vec<(Card, Card)>; 2], board: &[Card]) -> Showdown {
+    let key = mask_of(board);
+    let mut strength: [Vec<u32>; 2] = [vec![], vec![]];
+    let mut order: [Vec<u32>; 2] = [vec![], vec![]];
+    let mut seven = [0u8; 7];
+    seven[..5].copy_from_slice(board);
+    for p in 0..2 {
+        for (i, &(a, b)) in hands[p].iter().enumerate() {
+            if key & (1u64 << a | 1u64 << b) != 0 {
+                strength[p].push(0);
+                continue;
+            }
+            seven[5] = a;
+            seven[6] = b;
+            strength[p].push(eval(&seven));
+            order[p].push(i as u32);
+        }
+        let st = &strength[p];
+        order[p].sort_by_key(|&i| st[i as usize]);
+    }
+    let items = [0, 1].map(|p| {
+        let mut v = Vec::with_capacity(order[p].len() + 2);
+        let item = |strength: u32, index: u16, cards: [u8; 2]| ShowItem { strength, index, cards };
+        v.push(item(0, 0, [0, 0]));
+        v.extend(order[p].iter().map(|&i| {
+            let (a, b) = hands[p][i as usize];
+            item(strength[p][i as usize] + 1, i as u16, [a, b])
+        }));
+        v.push(item(u32::MAX, 0, [0, 0]));
+        v
+    });
+    Showdown { strength, order, items }
 }
 
 /// Number the decisions depth-first from 0 at the root (`ActionNode::id`, as `Builder::build` does), after a change

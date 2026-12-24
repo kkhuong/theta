@@ -722,17 +722,16 @@ impl Game {
 
     /// `pay` at a node whose board (in the tree's frame) is `board`.
     fn pay_at(&self, board: &[Card]) -> fast::Pay<'_> {
-        let kind = match self.payoff.as_deref() {
-            Some(t) => fast::PayKind::Table(t),
-            None => fast::PayKind::Chips(
-                Rake {
-                    fraction: self.rake_fraction,
-                    cap: self.rake_cap,
-                },
-                self.rake_folds,
-            ),
-        };
-        fast::Pay::new(kind, board)
+        match self.payoff.as_deref() {
+            Some(t) => fast::Pay::new(fast::PayKind::Table(t), board),
+            None => self.pay_chips(board),
+        }
+    }
+
+    /// `pay_at` in chips, whatever the game pays.
+    fn pay_chips(&self, board: &[Card]) -> fast::Pay<'_> {
+        let rake = Rake { fraction: self.rake_fraction, cap: self.rake_cap };
+        fast::Pay::new(fast::PayKind::Chips(rake, self.rake_folds), board)
     }
 
     /// Compatible opponent reach per hand of `p` (`fold_values` with `u = 1`), weighted by the
@@ -1468,13 +1467,67 @@ impl Game {
     /// average strategy below the node (same units and weights): a subgame's own exploitability is the
     /// weight-weighted gain of the best responses (the leaf-net generator's subgame samples, `realize`).
     pub fn node_hand_values(&self, path: &str, player: usize, best_response: bool) -> Result<(Vec<f64>, Vec<f64>), String> {
+        self.node_values_paid(path, player, best_response, false)
+    }
+
+    /// [`Self::node_hand_evs`] in chips whatever the game pays (ICM, bounties): what [`Self::node_ev_weight_at`] is without
+    /// bunching, which its walk does not know.
+    pub fn node_chip_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
+        self.node_values_paid(path, player, false, true)
+    }
+
+    /// Each hand's equity at `path` (its share of the pot if the rest of the board is dealt with no more betting, against the
+    /// opponent's reach there) with the solve's bunching weights on every runout, and its weight (as `node_hand_evs`), in
+    /// this game's hand order. NaN for a hand that meets no opponent hand. The two players' equities add up to one.
+    pub fn node_equity(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
+        let v = self.walk_path(path)?;
+        let opp = &v.reach[1 - player];
+        let n = self.t.hands[player].len();
+        let free: Vec<Card> = (0..crate::cards::NUM_CARDS as Card).filter(|c| !v.board.contains(c)).collect();
+        let mut runouts = vec![v.board.clone()];
+        while runouts[0].len() < 5 {
+            // Each set of cards once: a street's cards in rising order.
+            let from = v.board.len();
+            runouts = runouts
+                .iter()
+                .flat_map(|b| free.iter().filter(move |&&c| b[from..].iter().all(|&x| x < c)).map(move |&c| b.iter().copied().chain([c]).collect()))
+                .collect();
+        }
+        let sums = |boards: &[Vec<Card>]| {
+            let mut s = [vec![0.0f64; n], vec![0.0f64; n]];
+            for b in boards {
+                let mask = b.iter().fold(0u64, |m, &c| m | 1 << c);
+                let hit = |&(x, y): &(Card, Card)| mask & (1 << x | 1 << y) != 0;
+                let ro: Vec<f32> = opp.iter().zip(&self.t.hands[1 - player]).map(|(&r, h)| if hit(h) { 0.0 } else { r }).collect();
+                let (mut won, mut met) = (vec![0.0f32; n], vec![0.0f32; n]);
+                let table = crate::tree::showdown_of(&self.t.hands, b);
+                fast::showdown_terminal(&self.t, &table, player, &ro, (0.5, -0.5, 0.5), mask, &mut won);
+                fast::fold_terminal(&self.t, player, &ro, 1.0, mask, &mut met);
+                for (h, cards) in self.t.hands[player].iter().enumerate() {
+                    if !hit(cards) {
+                        s[0][h] += won[h] as f64;
+                        s[1][h] += met[h] as f64;
+                    }
+                }
+            }
+            s
+        };
+        // In fixed chunks added in order: the same bits on every thread count.
+        let parts: Vec<[Vec<f64>; 2]> = runouts.par_chunks(32).map(sums).collect();
+        let total = |k: usize, h: usize| parts.iter().map(|p| p[k][h]).sum::<f64>();
+        let eq = (0..n).map(|h| if total(1, h) > 0.0 { (total(0, h) / total(1, h)).clamp(0.0, 1.0) } else { f64::NAN }).collect();
+        let w = self.match_weights(player, opp, &v.board).iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
+        Ok((eq, w))
+    }
+
+    fn node_values_paid(&self, path: &str, player: usize, best_response: bool, chips: bool) -> Result<(Vec<f64>, Vec<f64>), String> {
         let avg = !best_response;
         let v = self.walk_path(path)?;
         let opp = &v.reach[1 - player];
         let mut out = vec![0.0f32; self.t.hands[player].len()];
         // The node's board in the tree's frame (bunching weights are keyed by it).
         let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
-        let pay = self.pay_at(&tree_board);
+        let pay = if chips { self.pay_chips(&tree_board) } else { self.pay_at(&tree_board) };
         match &v.perm {
             None => fast::br_walk(&self.t, v.node, player, opp, pay, avg, &mut out),
             Some(q) => {
@@ -1681,7 +1734,8 @@ impl Game {
         [e0, e1, m0, m1, ((m0 + m1) - (e0 + e1)) * 0.5]
     }
 
-    /// Per-hand counterfactual EV and matchup weight at `node`.
+    /// Per-hand counterfactual EV and matchup weight at `node`. Pio's walk: it knows no bunching weights
+    /// (`node_chip_evs` does).
     ///
     /// Reaches are indexed by this tree's hand lists. EV is the payoff divided
     /// by the opponent matchup, so a zero matchup is NaN. The caller multiplies

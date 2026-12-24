@@ -128,6 +128,40 @@ fn seats_behind_a_3_bettor_are_left_out() {
     }
 }
 
+/// The EVs a node shows are the solve's: the range EV at the root is the game value and a hand mixing two actions is as
+/// well off with either. (Until 2026-12-24 they left the weights out: OOP 2.102 shown for 2.082 here, hands 0.11 apart.)
+/// Pio's EV commands, which know no weights, refuse.
+#[test]
+fn a_node_shows_the_solves_own_evs() {
+    for method in ["exact", "marginal"] {
+        let mut a = river(Some(json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": method})));
+        (a["accuracy"], a["handle"], a["max_iterations"]) = (json!(0.02), json!("node-evs"), json!(20_000));
+        let pot = f(&a["pot"]);
+        let r = call("postflop_solve", a);
+        let node = call("postflop_node", json!({"handle": "node-evs", "line": "", "hands": true}));
+        for p in ["oop", "ip"] {
+            let (shown, value) = (f(&node["players"][p]["values"]["ev"]), f(&r["game_value"][p]));
+            assert!((shown - value).abs() < 1e-4 * pot, "{method} {p}: the node shows {shown}, the solve {value}");
+        }
+        let share = f(&node["players"]["oop"]["values"]["eq"]) + f(&node["players"]["ip"]["values"]["eq"]);
+        assert!((share - 1.0).abs() < 1e-3, "equities add up to {share}");
+        let (mut mixing, mut worst) = (0, 0f64);
+        for h in node["hands"].as_array().unwrap() {
+            let (s, e) = (h["strategy"].as_array().unwrap(), h["action_ev"].as_array().unwrap());
+            let played: Vec<f64> = s.iter().zip(e).filter(|(s, _)| f(s) > 0.2).map(|(_, e)| f(e)).collect();
+            if played.len() > 1 {
+                mixing += 1;
+                worst = played.iter().fold(worst, |m, x| m.max((x - played[0]).abs()));
+            }
+        }
+        assert!(mixing > 5 && worst < 4e-3 * pot, "{method}: {mixing} hands mix, their actions' EVs up to {worst} chips apart");
+        let upi = theta_api::call("postflop_upi", &json!({"handle": "node-evs", "commands": ["calc_ev OOP r:0"]}));
+        let said = upi.map(|o| o.json.to_string()).unwrap_or_else(|e| e);
+        assert!(said.contains("bunching"), "{}", &said[..said.len().min(300)]);
+        call("postflop_close", json!({"handle": "node-evs"}));
+    }
+}
+
 /// Off, both ways to say it: the solve without bunching, bit for bit, and the report says it was asked for.
 #[test]
 fn none_is_off() {

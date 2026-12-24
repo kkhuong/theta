@@ -290,6 +290,90 @@ fn marginal_bunching_is_its_definition() {
     check("nodelock", &mut g, &plain, 100.0, Some(100.0), locked);
 }
 
+/// What a node shows with bunching is the solve's own game: the range EV at the root is the game value, the EV before a
+/// decision is its actions' EVs mixed, a card left out of a reduced tree reads as on the full one, and the two players'
+/// equities share the pot, each the hand-by-hand count over the runouts. Every method, chips under ICM too.
+#[test]
+fn node_evs_and_equities_use_the_weights() {
+    let folds: Vec<Range> = FOLDS.iter().map(|f| Range::parse(f).unwrap()).collect();
+    let r = [Range::parse(OOP).unwrap(), Range::parse(IP).unwrap()];
+    for (board, card) in [("Kh7d2c5s9h", ""), ("Kh9h5d2d", ":3s"), ("Kh9h5d2d", ":3c")] {
+        for method in [BunchingMethod::Marginal, BunchingMethod::Separable, BunchingMethod::Exact] {
+            let make = |isomorphic: bool, on: bool| {
+                let mut g = Game::with_options(config(board, &[60.0]), [&r[0], &r[1]], BuildOptions { compressed: false, isomorphic }).unwrap();
+                if on {
+                    g.set_bunching(&Bunching::new(&folds, &g.cfg.board, method).unwrap()).unwrap();
+                }
+                g
+            };
+            let mut g = make(true, true);
+            let mut full = make(false, true);
+            for _ in 0..60 {
+                g.iterate();
+                full.iterate();
+            }
+            let mean = |x: &(Vec<f64>, Vec<f64>)| {
+                let (s, w) = x.0.iter().zip(&x.1).filter(|(v, &w)| w > 0.0 && v.is_finite()).fold((0.0, 0.0), |(s, t), (v, w)| (s + v * w, t + w));
+                s / w
+            };
+            let ev = g.ev_fast();
+            let mut share = 0.0;
+            for p in 0..2 {
+                let at = g.node_chip_evs("r:0", p).unwrap();
+                assert!((mean(&at) - ev[p]).abs() < 1e-4, "{board} {method:?}: the root shows {}, the game is worth {}", mean(&at), ev[p]);
+                share += mean(&g.node_equity("r:0", p).unwrap());
+            }
+            assert!((share - 1.0).abs() < 1e-3, "{board} {method:?}: equities add up to {share}");
+            // The first player's EV is his actions' mixed.
+            let (_, st) = g.strategy_at("r:0").unwrap();
+            let n = g.t.hands[0].len();
+            let whole = g.node_chip_evs("r:0", 0).unwrap().0;
+            let parts: Vec<Vec<f64>> = g.children_at("r:0").unwrap().iter().map(|t| g.node_chip_evs(&format!("r:0:{t}"), 0).unwrap().0).collect();
+            for h in (0..n).filter(|&h| whole[h].is_finite()) {
+                let mixed: f64 = parts.iter().enumerate().filter(|(k, _)| st[k * n + h] > 0.0).map(|(k, v)| v[h] * st[k * n + h] as f64).sum();
+                assert!((mixed - whole[h]).abs() < 1e-3, "{board} {method:?} hand {h}: {mixed} by action, {}", whole[h]);
+            }
+            // Below a dealt card, built or left out.
+            let path = format!("r:0{}", if card.is_empty() { String::new() } else { format!(":c:c{card}") });
+            for p in 0..2 {
+                for (x, y) in [(g.node_chip_evs(&path, p), full.node_chip_evs(&path, p)), (g.node_equity(&path, p), full.node_equity(&path, p))] {
+                    for (u, v) in x.unwrap().0.iter().zip(&y.unwrap().0) {
+                        assert!((u - v).abs() < 0.02 || (u.is_nan() && v.is_nan()), "{board} {method:?} {path}: {u} reduced, {v} full");
+                    }
+                }
+            }
+            // ICM: the chips of the same strategies.
+            let chips = g.node_chip_evs("r:0", 1).unwrap().0;
+            g.set_icm([150.0, 220.0], &[300.0, 80.0], &[50.0, 30.0, 20.0]).unwrap();
+            assert_eq!(g.node_chip_evs("r:0", 1).unwrap().0.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), chips.iter().map(|x| x.to_bits()).collect::<Vec<_>>());
+        }
+    }
+    // The equity hand by hand: marginal weights on each river below a turn.
+    let mut g = Game::with_options(config("Kh9h5d2d", &[]), [&r[0], &r[1]], BuildOptions { compressed: false, isomorphic: true }).unwrap();
+    g.set_bunching(&Bunching::new(&folds, &g.cfg.board, BunchingMethod::Marginal).unwrap()).unwrap();
+    let root = g.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
+    let eq = g.node_equity("r:0", 0).unwrap().0;
+    let pays = chips(0.0, 0.0);
+    let mut j = Judge { g: &g, deals: Deals::new(&folds, g.cfg.board[..3].iter().fold(0, |m, &c| m | 1 << c)), pays: &pays, locked: vec![] };
+    let rivers: Vec<Card> = (0..52).filter(|c| root & 1 << c == 0).collect();
+    for (h, &x) in g.t.hands[0].iter().enumerate() {
+        let (mut won, mut met) = (0.0, 0.0);
+        for (o, &y) in g.t.hands[1].iter().enumerate().filter(|(_, &y)| mask(x) & mask(y) == 0) {
+            for &c in rivers.iter().filter(|&&c| (mask(x) | mask(y)) & 1 << c == 0) {
+                let w = g.t.weights[1][o] as f64 * j.weight(root | 1 << c, x, y);
+                let seven = |z: (Card, Card)| theta_postflop::eval::eval(&g.cfg.board.iter().copied().chain([c, z.0, z.1]).collect::<Vec<_>>());
+                won += w * match seven(x).cmp(&seven(y)) {
+                    std::cmp::Ordering::Greater => 1.0,
+                    std::cmp::Ordering::Equal => 0.5,
+                    std::cmp::Ordering::Less => 0.0,
+                };
+                met += w;
+            }
+        }
+        assert!((won / met - eq[h]).abs() < 1e-6, "hand {h}: equity {} by hand {}", eq[h], won / met);
+    }
+}
+
 /// Suit-reduced answers with the charts' folds (counted by sampling), written out on the full tree: the gain reported on the
 /// reduced tree is the true one, on two-tone, monotone, paired, trips and rainbow boards in every storage, and as small as
 /// the full tree's own. (3-way tournament solves failed this on 2026-12-24: rounding set suit twins apart.) `BUNCHING_LONG=1`: every kind

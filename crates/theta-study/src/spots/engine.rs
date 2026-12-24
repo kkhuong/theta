@@ -508,7 +508,13 @@ impl Engine {
     /// `calc_ev <player> <path>`: chip EV per hand and its matchup weight (1326 each).
     pub fn game_ev(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
         self.game_at(path, |g| {
-            let (ev, w, reach) = g.node_ev_weight_at(path, player)?;
+            // With bunching the solver's own walk, the one that knows the weights (Pio's knows none).
+            let (ev, w, reach) = if g.bunching().is_some() {
+                let (ev, w) = g.node_chip_evs(path, player)?;
+                (ev, w, g.walk_path(path)?.reach)
+            } else {
+                g.node_ev_weight_at(path, player)?
+            };
             let mut rows = vec![vec![f64::NAN; NUM_COMBOS], vec![0.0; NUM_COMBOS]];
             for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
                 let i = tp::cards::combo_index(c1, c2);
@@ -665,10 +671,19 @@ impl Engine {
         })?
     }
 
-    /// `calc_eq_node <player> <path>`: equity per hand and its weight (1326 each).
+    /// `calc_eq_node <player> <path>`: equity per hand and its weight (1326 each); with bunching, by the solve's weights.
     pub fn game_equity(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
         let mask = self.session.ranges()[player].0.clone();
         self.game_at(path, |g| {
+            if g.bunching().is_some() {
+                let (eq, w) = g.node_equity(path, player)?;
+                let mut rows = vec![vec![f64::NAN; NUM_COMBOS], vec![0.0; NUM_COMBOS]];
+                for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
+                    let i = tp::cards::combo_index(c1, c2);
+                    (rows[0][i], rows[1][i]) = (eq[h], w[h]);
+                }
+                return Ok(rows);
+            }
             let (planes, board) = Self::planes(g, path)?;
             let (eq, w) = theta_pio::eq_node_rows(&planes[player], &planes[1 - player], &board, &mask);
             Ok(vec![eq.iter().map(|&x| x as f64).collect(), w.iter().map(|&x| x as f64).collect()])

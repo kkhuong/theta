@@ -2757,7 +2757,8 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
         e.restore_bunching(w)?;
     }
     let classes = hands.iter().map(|h| class_of(h)).collect();
-    let results = e.results()?;
+    // (Pio's `calc_results` knows no bunching weights: the fast walk's results, below.)
+    let results = if weights.is_some() { Results::default() } else { e.results()? };
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
     let ladders = meta.as_ref().and_then(|m| serde_json::from_value(m["ladders"].clone()).ok()).unwrap_or_default();
@@ -2767,7 +2768,6 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     bunching::of_a_save(&mut spec);
     let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None, payoffs };
     if weights.is_some() {
-        // Pio's `calc_results` knows no weights: the fast walk does.
         spot.results = spot_results(&mut spot)?;
     }
     Ok(spot)
