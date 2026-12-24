@@ -630,9 +630,11 @@ fn gpu_matches_the_cpu_kernel_with_exact_bunching() {
     }
 }
 
-/// The same in the last-iterate mode (low_memory): the native half of the case CubeCL's WGSL route missed on Metal
-/// (turn Ks 7d 2c 5h, 10 iterations), with `gpu_cubecl::tests::solves::bunching_suite`'s bars. The turn is compared early:
-/// from about iteration 20 rounding decides where the last iterate is (results/zero_reach_landing_2026-12-23.md).
+/// The same in the last-iterate mode (low_memory), as `gpu_cubecl::tests::solves::bunching_suite` does it since
+/// theta-cuda-bunching-low-memory: single iterations from the CPU's own states, every regret within 1e-5 of the largest
+/// (`gpu_step_check`), then whole solves, the turn where it has converged. Not the turn's last iterate at 10 iterations (0.01 on the
+/// exploitability, as this test first had it): some actions there are worth exactly the same, and how the tie rounds decides the path. Native
+/// Metal ended at 9.209 against the CPU's 9.260 with 144 of 77,600 rows on the other side of a tie and every other row equal (Mac checks 2026-12-24).
 #[test]
 #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
 fn gpu_low_memory_matches_the_cpu_kernel_with_exact_bunching() {
@@ -648,7 +650,7 @@ fn gpu_low_memory_matches_the_cpu_kernel_with_exact_bunching() {
     .iter()
     .map(|r| Range::parse(r).unwrap())
     .collect();
-    for (board, early) in [("Ks 7d 2c 5h 9s", false), ("Ks 7d 2c 5h", true)] {
+    for (board, late) in [("Ks 7d 2c 5h 9s", false), ("Ks 7d 2c 5h", true)] {
         let game = || {
             let mut cfg = TreeConfig {
                 board: parse_board(board).unwrap(),
@@ -675,7 +677,23 @@ fn gpu_low_memory_matches_the_cpu_kernel_with_exact_bunching() {
             .unwrap();
             g
         };
-        let iters = if early { 10 } else { 80 };
+        let step = |g: &mut Game| {
+            let mut gpu = GpuSolver::new(g).unwrap();
+            assert!(gpu.is_last_iterate(), "{board}");
+            gpu.iterate(1).unwrap();
+            gpu.finish(g).unwrap();
+        };
+        let at = [0, 1, 2, 4, 9, 39];
+        let name = format!("native Metal bunching low_memory {board}");
+        let n = crate::gpu_step_check::steps_agree(&name, game, step, &at, 1e-5);
+        assert!(
+            n * 2 > at.len(),
+            "{board}: the second player compared at {n} of {} states only",
+            at.len()
+        );
+        // At 320 iterations the CPU alone ends anywhere from 0.04 to 0.07 when its input moves by f32 steps, at 80 from 0.24 to 0.88
+        // (results/cuda_bunching_2026-12-24).
+        let iters = if late { 320 } else { 80 };
         let (mut cpu, mut g) = (game(), game());
         for _ in 0..iters {
             cpu.iterate();
@@ -690,11 +708,11 @@ fn gpu_low_memory_matches_the_cpu_kernel_with_exact_bunching() {
             "bunching low_memory {board}: exploitability {ec:.5} vs {eg:.5}, OOP EV {:.5} vs {:.5}",
             vc[0], vg[0]
         );
-        let tol = if early {
-            0.01
-        } else {
-            2e-3 * cpu.cfg.pot + 0.1 * ec
-        };
+        let tol = 2e-3 * cpu.cfg.pot + 0.1 * ec;
+        assert!(
+            !late || (ec < 0.12 && eg < 0.12),
+            "{board}: not converged: {ec} and {eg}"
+        );
         assert!(
             (ec - eg).abs() < tol,
             "{board}: exploitability {ec} vs {eg}"
@@ -706,7 +724,7 @@ fn gpu_low_memory_matches_the_cpu_kernel_with_exact_bunching() {
             );
             let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
             let (hg, _) = g.node_hand_evs("r:0", p).unwrap();
-            let hand_tol = if early { 0.05 } else { 0.5 + ec };
+            let hand_tol = 0.5 + ec;
             for h in 0..hc.len() {
                 if wc[h] > 0.0 && hc[h].is_finite() {
                     assert!(
