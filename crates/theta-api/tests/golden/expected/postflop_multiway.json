@@ -3942,7 +3942,7 @@
           "format": "theta",
           "kind": "multiway",
           "precision": "f32",
-          "bytes": 26646,
+          "bytes": 26651,
           "ms": "<masked>"
         },
         "bunching": {
@@ -5529,7 +5529,7 @@
             "format": "theta",
             "kind": "multiway",
             "precision": "f32",
-            "bytes": 26646,
+            "bytes": 26651,
             "ms": "<masked>"
           },
           "bunching": {
@@ -7173,6 +7173,7 @@
             ],
             "depth_bb": 40,
             "method": "marginal",
+            "by_default": true,
             "counting": "auto"
           }
         }
@@ -8796,6 +8797,7 @@
               ],
               "depth_bb": 40,
               "method": "marginal",
+              "by_default": true,
               "counting": "auto"
             }
           }
@@ -10430,6 +10432,7 @@
             ],
             "depth_bb": 40,
             "method": "marginal",
+            "by_default": true,
             "counting": "auto"
           }
         }
@@ -12061,6 +12064,7 @@
               ],
               "depth_bb": 40,
               "method": "marginal",
+              "by_default": true,
               "counting": "auto"
             }
           }
