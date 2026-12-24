@@ -1102,7 +1102,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let a: ReportArgs = crate::parse(&crate::inputs::resolve("postflop_report", args)?)?;
     let spot = report_spot(&a)?;
     let flops = flop_list(&a)?;
-    let key = serde_json::to_string(&json!({"spot": spot, "flops": flops, "why": a.why, "villain_model": a.villain_model})).unwrap_or_default();
+    // The device asked for too: the report says where its flops were solved.
+    let device = a.device.as_deref().filter(|d| *d != "auto");
+    let key = serde_json::to_string(&json!({"spot": spot, "flops": flops, "why": a.why, "villain_model": a.villain_model, "device": device})).unwrap_or_default();
     let threads = a.threads.unwrap_or(0);
     let solve_args = |flop: &str, handle: &str| -> Value {
         let mut s = spot.clone();

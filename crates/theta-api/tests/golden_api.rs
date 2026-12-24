@@ -467,17 +467,61 @@ fn run_case(name: &str, case: &Value) -> Value {
     json!({"case": name, "about": case.get("about").cloned().unwrap_or(Value::Null), "steps": out})
 }
 
-/// The first place where two values differ, as a JSON pointer, with both sides.
-fn first_diff(a: &Value, b: &Value, p: &str) -> Option<String> {
+/// What a solve notes in `run.device_note` when this build has a GPU path and finds no device for it. The goldens are
+/// recorded without a GPU path, where there is nothing to note (null). None: the build has no GPU path, or has a device.
+fn no_device_note() -> Option<String> {
+    let built = cfg!(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"));
+    if built { theta_study::spots::gpu_unready_reason().map(|why| format!("auto chose the CPU: {why}")) } else { None }
+}
+
+/// The `run` blocks a preflop answer has only in a build with a preflop GPU kernel, where `auto` says why it chose the CPU.
+/// Without a kernel, as the goldens were recorded, there is nothing to say and no block. Each is the whole block: the CPU
+/// and one of the notes the cases bring up, word for word (a kernel that says it otherwise, or says something else, fails).
+fn preflop_cpu_runs() -> Vec<Value> {
+    let metal = cfg!(all(feature = "gpu", target_os = "macos"));
+    let mut whys = vec![];
+    if metal {
+        // The enumerated engine's kernel (`nash_gpu`): no Metal device. (Not its note on bunching: no case brings it up since
+        // bunching alone is no refusal, so a refusal that comes back shows here.)
+        whys.extend(theta_preflop::nash_gpu::ready().err());
+    }
+    if metal || cfg!(feature = "gpu-cubecl") {
+        // The Monte Carlo engine's (`mc_gpu`): a run repeated from a saved generator, a hand with realization (the leaf
+        // net), a saved flop calculation. Whether there is a device is not asked before one of these.
+        whys.extend(MC_ON_CPU.map(String::from));
+    }
+    whys.iter().map(|why| json!({"device": "cpu", "device_note": format!("auto chose the CPU: {why}")})).collect()
+}
+
+/// What the Monte Carlo engine's GPU kernel says of the cases' hands that it does not run.
+const MC_ON_CPU: [&str; 3] = [
+    "rng_state is a state of the CPU's generator, to repeat a run of the CPU",
+    "this hand is outside the kernel: equity realization at the flop",
+    "this hand is outside the kernel: a calculation that starts after the flop (ranges and a given board)",
+];
+
+/// What this build says about its GPU that a build without one does not.
+#[derive(Default)]
+struct GpuNotes {
+    /// [`no_device_note`]: in a `run.device_note` recorded as null.
+    no_device: Option<String>,
+    /// [`preflop_cpu_runs`]: a `run` where none was recorded.
+    preflop_runs: Vec<Value>,
+}
+
+/// The first place where two values differ, as a JSON pointer, with both sides. The build's own `notes`, whole and in
+/// their places, are no difference; any other note, device or value is.
+fn first_diff(a: &Value, b: &Value, p: &str, notes: &GpuNotes) -> Option<String> {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
             for k in x.keys().chain(y.keys()) {
                 match (x.get(k), y.get(k)) {
                     (Some(u), Some(v)) => {
-                        if let Some(d) = first_diff(u, v, &format!("{p}/{k}")) {
+                        if let Some(d) = first_diff(u, v, &format!("{p}/{k}"), notes) {
                             return Some(d);
                         }
                     }
+                    (Some(u), None) if k == "run" && notes.preflop_runs.contains(u) => {}
                     (u, v) => return Some(format!("{p}/{k}: got {u:?}, want {v:?}")),
                 }
             }
@@ -485,12 +529,13 @@ fn first_diff(a: &Value, b: &Value, p: &str) -> Option<String> {
         }
         (Value::Array(x), Value::Array(y)) => {
             for (i, (u, v)) in x.iter().zip(y).enumerate() {
-                if let Some(d) = first_diff(u, v, &format!("{p}/{i}")) {
+                if let Some(d) = first_diff(u, v, &format!("{p}/{i}"), notes) {
                     return Some(d);
                 }
             }
             (x.len() != y.len()).then(|| format!("{p}: got {} items, want {}", x.len(), y.len()))
         }
+        (Value::String(note), Value::Null) if p.ends_with("/run/device_note") && notes.no_device.as_ref() == Some(note) => None,
         _ => (a != b).then(|| {
             let s = |v: &Value| v.to_string().chars().take(300).collect::<String>();
             format!("{p}: got {}, want {}", s(a), s(b))
@@ -566,6 +611,7 @@ fn api_golden(shard: usize) {
     let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
     let filter = std::env::var("GOLDEN_FILTER").ok();
     let expected_dir = golden_dir().join("expected");
+    let notes = GpuNotes { no_device: no_device_note(), preflop_runs: preflop_cpu_runs() };
     std::fs::create_dir_all(&expected_dir).unwrap();
     let mut bad = vec![];
     let mut times = vec![];
@@ -591,7 +637,7 @@ fn api_golden(shard: usize) {
             Err(_) => bad.push(format!("{name}: no expected output (record with GOLDEN_UPDATE=1)")),
             Ok(want) => {
                 let want: Value = remask(&serde_json::from_str(&want).unwrap());
-                if let Some(d) = first_diff(&got, &want, "") {
+                if let Some(d) = first_diff(&got, &want, "", &notes) {
                     let dump = std::env::temp_dir().join(format!("theta_golden_api_{name}.got.json"));
                     let _ = std::fs::write(&dump, &text);
                     bad.push(format!("{name}: {d}\n    (whole output: {})", dump.display()));
@@ -606,6 +652,45 @@ fn api_golden(shard: usize) {
         eprintln!("  {s:7.2} s  {n}");
     }
     assert!(bad.is_empty(), "{} golden case(s) differ:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// Only the whole note, only at `run.device_note`, only against null, only where the build finds no device.
+#[test]
+fn only_the_note_of_a_missing_device_is_let_through() {
+    let none = || GpuNotes { no_device: Some("auto chose the CPU: no adapter".into()), ..GpuNotes::default() };
+    let run = |note: Value, ev: f64| json!({"json": {"run": {"device_note": note}, "ev": ev}});
+    let diff = |got: Value, want: Value, notes: GpuNotes| first_diff(&got, &want, "", &notes).is_some();
+    let note = || json!("auto chose the CPU: no adapter");
+    assert!(!diff(run(note(), 1.5), run(Value::Null, 1.5), none()));
+    assert!(diff(run(note(), 1.5), run(Value::Null, 1.5), GpuNotes::default()), "a build without a GPU path, or with a device");
+    assert!(diff(run(note(), 1.6), run(Value::Null, 1.5), none()), "a number beside it");
+    assert!(diff(run(json!("auto chose the CPU: no adapter, and more"), 1.5), run(Value::Null, 1.5), none()), "another note");
+    assert!(diff(run(note(), 1.5), run(json!("another note"), 1.5), none()), "a note was recorded");
+    assert!(diff(run(Value::Null, 1.5), run(note(), 1.5), none()), "the recorded note is gone");
+    assert!(diff(json!({"note": note()}), json!({"note": null}), none()), "another key");
+}
+
+/// Only the whole `run` block of a preflop solve that `auto` kept on the CPU, only where none was recorded, only in a build
+/// with that kernel.
+#[test]
+fn only_a_preflop_run_on_the_cpu_is_let_through() {
+    let run = || json!({"device": "cpu", "device_note": "auto chose the CPU: bunching"});
+    let notes = || GpuNotes { preflop_runs: vec![run()], ..GpuNotes::default() };
+    let got = |run: Value| json!({"json": {"run": run, "ev": 1.5}});
+    let want = json!({"json": {"ev": 1.5}});
+    let diff = |got: Value, want: &Value, notes: GpuNotes| first_diff(&got, want, "", &notes).is_some();
+    assert!(!diff(got(run()), &want, notes()));
+    assert!(diff(got(run()), &want, GpuNotes::default()), "a build without the kernel");
+    assert!(diff(got(run()), &json!({"json": {"ev": 1.6}}), notes()), "a number beside it");
+    assert!(diff(got(json!({"device": "gpu", "device_note": "auto chose the CPU: bunching"})), &want, notes()), "another device");
+    assert!(diff(got(json!({"device": "cpu", "device_note": "auto chose the CPU: bunchin"})), &want, notes()), "another note");
+    assert!(diff(got(json!({"device": "cpu"})), &want, notes()), "no note");
+    let mut more = run();
+    more["gpu_failure"] = json!("x");
+    assert!(diff(got(more), &want, notes()), "a field more");
+    assert!(diff(want.clone(), &got(run()), notes()), "a recorded run is gone");
+    assert!(diff(got(run()), &got(json!({"device": "cpu", "device_note": null})), notes()), "a run was recorded");
+    assert!(diff(json!({"ran": run()}), &json!({}), notes()), "another key");
 }
 
 #[test]

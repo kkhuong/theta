@@ -1,0 +1,8 @@
+spot	players	iterations	gpu_cold_s	cpu_s	gpu_s	speedup	max_ev_gap	tasks_per_iteration	density	cpu_runs	gpu_runs
+nash6_cfr	6	60	4.213	9.194	4.325	2.13	3.4e-13	174.8	0.126	11.375,8.730,9.194	4.399,4.325,4.014
+nash6	6	60	1.311	1.232	1.323	0.93	9.0e-5	173.8	0.023	1.168,1.232,1.335	1.300,1.350,1.323
+
+| spot | players | iterations | CPU s (median) | GPU s (median) | GPU / CPU speed-up | GPU cold s | max EV gap | tasks / iteration | density |
+|---|---|---|---|---|---|---|---|---|---|
+| nash6_cfr | 6 | 60 | 9.194 | 4.325 | 2.13x | 4.213 | 3.4e-13 | 174.8 | 0.126 |
+| nash6 | 6 | 60 | 1.232 | 1.323 | 0.93x | 1.311 | 9.0e-5 | 173.8 | 0.023 |

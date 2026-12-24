@@ -15,7 +15,8 @@
 //! - for a preflop solve with `postflop: leafnet`, the contents of the nets in use (`THETA_LEAFNET*` can switch them
 //!   without another build);
 //! - theta's version, the build (size and time of the running program, so that a rebuilt
-//!   program never answers from an older one's results) and the compat mode (`THETA_COMPAT`).
+//!   program never answers from an older one's results) and the compat mode (`THETA_COMPAT`);
+//! - `THETA_DEVICE`, where it names a device other than `auto` and the answer depends on it (`device_from_env`).
 //!
 //! An entry is `<key>.json` (the result as JSON and text, when and how fast it was solved) and,
 //! where the operation keeps a solved tree, the tree as a file beside it:
@@ -151,13 +152,14 @@ impl Cache {
         // The answers the leaf nets make: `leafnet`, and `three_way` (the three-player net, also under `realization`).
         let leafnet = name == "nash" && (post["type"] == "leafnet" || post == "leafnet" || post["three_way"] == true);
         let text = format!(
-            "theta solve cache {FORMAT}\n{}\n{}\n{}\n{}\n{name}\n{}{}",
+            "theta solve cache {FORMAT}\n{}\n{}\n{}\n{}\n{name}\n{}{}{}",
             self.version,
             self.build,
             theta_preflop::compat::name(),
             rounding_identity(),
             serde_json::to_string(&canon).unwrap_or_default(),
-            if leafnet { format!("\n{}", theta_preflop::realize::leafnet::identity()) } else { String::new() }
+            if leafnet { format!("\n{}", theta_preflop::realize::leafnet::identity()) } else { String::new() },
+            device_from_env(name, &canon)
         );
         let digest = Sha256::digest(text.as_bytes());
         digest.iter().map(|b| format!("{b:02x}")).collect()
@@ -746,6 +748,24 @@ pub fn fingerprint_schema() -> Value {
             "result": {"type": "string", "description": "The fingerprint of the spot the result on screen was solved for (this operation on the solve's own arguments): the answer then says whether the spot still matches it (stale)."},
         }
     })
+}
+
+/// The key's line for a device that only `THETA_DEVICE` asks for: `gpu_only` must refuse what the GPU does not run, not
+/// answer from a CPU's solve, and an answer says where it was solved. Empty without the variable, so those keys stay as
+/// they were, and where the answer does not depend on it: a `device` argument decides before it, and
+/// `postflop_solve_multiway` reads only its argument. The flops of a hand with realization ask the variable alone, so
+/// there it counts beside the argument.
+fn device_from_env(name: &str, canon: &Value) -> String {
+    let post = &canon["postflop"];
+    let flops = name == "nash" && (post["type"] == "realization" || post == "realization");
+    let named = canon["device"].as_str().is_some_and(|d| d != "auto");
+    if name == "postflop_solve_multiway" || (named && !flops) {
+        return String::new();
+    }
+    match theta_runtime::device::requested(None) {
+        d if d == "auto" => String::new(),
+        d => format!("\nTHETA_DEVICE {d}"),
+    }
 }
 
 /// The arguments as the key sees them (see the module documentation).

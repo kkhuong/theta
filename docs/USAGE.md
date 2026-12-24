@@ -189,17 +189,42 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
 - **On the GPU** (enumerated engine, 2026-12-22): `device` (`auto` default, `cpu`, `gpu`, `gpu_only`; else
   `THETA_DEVICE`) runs each iteration's three-way updates (the showdown tables and card-removal weights of three-player
   pots, about 90 % of a 6-max push/fold solve's time) on the Apple GPU (Metal; build feature `gpu`), the tree walks
-  and the algorithm on the CPU. Class `preflop.nash/<players>/preflop/<size>/<chipev|icm>/none/f32`; `auto` stays on
-  the CPU for now: the GPU is opt-in (`theta tune` measures 6-max chip EV and 6-handed ICM, 3- and 9-handed in
-  `--thorough`, and records `gpu_faster`, but keeps the CPU). The kernel works in double-float (about 48 bits): with
-  CFR+, and with fictitious play on push/fold trees, answers match the CPU's to rounding (EVs within 1e-13 of the
-  largest EV); fictitious play on raise trees can split a near tie the other way once the last bits differ and then
-  follows its own path (EVs about 1e-4 apart after 100 iterations; `results/preflop_gpu_2026-12-22`). Refused: HRC's mode (exact
-  bits), the Monte Carlo engine (the CPU only; a `device` other than `auto` / `cpu` is an error there), a machine
-  without Metal. `gpu_only` makes a refusal or a GPU failure an error; under `gpu` / `auto` a GPU failure mid-solve
+  and the algorithm on the CPU. Class `preflop.nash/<players>/preflop/<size>/<chipev|icm>/<none|folded>/f32+alg=<fp|cfrplus>+tree=<pushfold|raise>`;
+  `auto` follows the tuning file: `theta tune` measures the exact classes (6-max chip EV and
+  6-handed ICM push/fold and a 6-max raise tree by CFR+, more in `--thorough`) and writes the faster device for each;
+  without a tuning file, or for a class not measured, `auto` stays on the CPU (`results/preflop_gpu_2026-12-23`). The kernel works in
+  double-float (about 48 bits): with CFR+, and with fictitious play on push/fold trees, answers match the CPU's to
+  rounding (EVs within 1e-13 of the largest EV), with the bunching effect on or off; fictitious play on raise trees can
+  split a near tie the other way once the last bits differ and then follows its own path (EVs about 1e-4 apart after
+  100 iterations; `results/preflop_gpu_2026-12-22`), so `auto` never takes the GPU there, whatever a tuning file says.
+  Flushes with little work (fewer than `nash_gpu::GPU_MIN_WORK` changed × present class pairs) stay on the CPU, where
+  a launch would cost more than the work. Refused: HRC's mode (exact
+  bits), a machine without Metal, and with the bunching effect a hand with a two-way showdown after a third player put
+  chips in and folded (such ends come with a flat allowed on a raise tree; until the kernel's agreement with the CPU is
+  checked there). `gpu_only` makes a refusal or a GPU failure an error; under `gpu` / `auto` a GPU failure mid-solve
   goes on on the CPU from that iteration (nothing of the failed step is used) and `run.gpu_failure` says so. The
   answer has a `run` block (`device`, `device_note`, `device_warning`, `gpu_kernel`, `gpu_failure`) when the device was
   asked for, the GPU took part, or the decision has a note.
+- **On the GPU** (Monte Carlo engine, 2026-12-23): the same `device` argument. Class
+  `preflop.mc/<players>/preflop/<size>/<chipev|icm>/none/f32+tree=<pushfold|raise>`. A batch of sampled deals (up to
+  16,384, growing with the deals done, `THETA_MC_GPU_BATCH`) is dealt, evaluated and walked on the GPU against a snapshot of the
+  regrets, one thread per deal (Metal with build feature `gpu` on a Mac, CubeCL with `gpu-cubecl`: CUDA, Vulkan,
+  DX12); the CPU then applies the regret updates in a fixed order with the engine's own f64 store, so a seed gives the same hand
+  on every device and run. It is a different sample from the CPU engine's (its own random stream, batches of deals that
+  do not see each other's updates), so the bar is the CPU's own seed-to-seed spread (results/preflop_mc_gpu_2026-12-23).
+  `auto` follows the tuning file (`theta tune` measures `preflop.mc` classes: 6-max chip EV and 6-handed ICM push/fold,
+  more in `--thorough`); no file or an unmeasured class: the CPU. Refused (the CPU, with the reason in `run.device_note`):
+  HRC's mode, node locks and frequency locks, betting after the flop, a subtree calculation, equity realization, an
+  abstraction other than the hand classes, more than 16 runouts, a call with `rng_state` (it repeats a CPU run), no device.
+  The hand is checked again before every sampling: deals after a step that locks (`lock`, `set_strategy`,
+  `frequency_lock`, `best_response`) and the deals of a `solve_branch` run on the CPU, and `run` says `cpu` with the number
+  of deals the GPU ran before; `add_branch`, pruning, `target_ci` and watched jobs stay on the GPU. `gpu_only` makes a
+  refusal or a GPU failure an error, never a CPU run in silence. A launch counts only after its result proved that it
+  ran (every EV written, every deal's update of the first decision there, no broken entry); a failure mid-run under `gpu` /
+  `auto` goes on on the CPU from that batch (`run.gpu_failure`). `load` and live sessions have no `device` argument:
+  `THETA_DEVICE` or the tuning file decides each run, the same for a session as for the file way. With equity
+  realization, `THETA_DEVICE=gpu_only` is about the flops: the preflop deals run on the CPU and `run` says so; the
+  argument `"device": "gpu_only"`, and either with the leaf net, is refused before the first round.
 - **Memory before a build:** `preflop_memory` (`{"nash": {...}}`) gives the RAM the game needs (`ram.needed_bytes`, the
   tree, the tables and the program; `fits` against the memory limit), the GPU and its memory, and `solve_on`. theta's
   preflop engines solve on the CPU (the Metal path is the postflop kernel only; `why_cpu` says so), so there is no
@@ -1657,7 +1682,7 @@ The server's confinement applies: the reference folders must be inside its root 
 
 | Task | Operation (CLI) |
 |---|---|
-| Open a saved hand, sample more | `load` (`theta load`). A leafnet or realization save is shown, not sampled on (section 5). |
+| Open a saved hand, sample more | `load` (`theta load`). The same `seed` deals new hands: the deals the hand has had are part of it (a repeated call on the same file repeats itself with `threads: 1`; `rng_state` is taken as given). A leafnet or realization save is shown, not sampled on (section 5). |
 | Convert between `.hrcz` and `.theta` | `convert` (`theta convert`) |
 | Solve from a postflop decision of a saved hand | `subtree_from` (`theta subtree-from`) |
 | Hands filtered by EV edge, EV graph | `filter_by_edge`, `ev_graph` |
@@ -2252,7 +2277,7 @@ file, accessor), `crates/theta-api/src/tune.rs` (calibration).
 | `deicm.lanes` | `THETA_DEICM_LANES` | 4 | DE-ICM tables and field nodes side by side (2, 4, 8) |
 | `postflop.split` | `THETA_POSTFLOP_SPLIT` | 5 | the kernel splits action nodes across threads while the board has fewer cards (4 flop only, 5 flop+turn, 6 all) |
 | `batch.device` | `THETA_BATCH_DEVICE` (`cpu`/`both`) | CPU workers only | `postflop_report` `device: auto`: `{"flop": "both"}` runs a GPU worker beside the CPU worker (measured on a 4-flop report, `theta tune` and `--thorough`; not by `--quick`) |
-| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.nash` (the enumerated engine's three-way updates, §5 "On the GPU"; measured by `theta tune`, the CPU kept: the GPU is opt-in), `preflop.mc` / `preflop.fgs` (the CPU, `preflop.mc/*`, until they have a GPU kernel); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` or `exact`; storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
+| `device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | the CPU (GPU only with exact bunching without a tuning file) | every path's `device: auto` (format 3), per class `path/players/street/size/payoff/bunching/storage`: path `solve` (postflop_solve), `report` (postflop_report's flops, `report/2/flop/*`), `realize` (equity realization's flop solves), `label` (leaf-net labels), `preflop.nash` (the enumerated engine's three-way updates, §5 "On the GPU"; extras `+alg=fp|cfrplus+tree=pushfold|raise`; `theta tune` measures the exact classes and writes the faster device; the CPU without a measurement, for a class the kernel refuses and always for fictitious play on raise trees), `preflop.mc` (the Monte Carlo engine's deals, §5 "On the GPU"; extra `+tree=pushfold|raise`; measured by `theta tune`, the CPU kept without a measurement) / `preflop.fgs` (the CPU, `preflop.fgs/*`, until it has a GPU kernel); size small < 64 MB, medium < 1 GB, large; payoff `chipev` or `icm` (ICM, bounties, FGS); bunching `none` or `exact` (`preflop.nash`: `none` or `folded`); storage `f32`, `lowmem`, `compact`, `16bit`; e.g. `solve/2/turn/small/chipev/exact/compact`. Values: `cpu`, `gpu`, `{"gpu": "metal-bf"}` (one kernel), `{"both": share}`, `{"workers": {"gpu": 1, "cpu_threads": 0}}` (a GPU worker beside the CPU workers of a batch). An unmeasured class takes the nearest smaller measured size of the same class, else its path's wildcard (`report/2/flop/*`), else the CPU, named in `run.device_note` |
 
 Why each is answer-neutral: thread counts, chunks and splits only change who computes which independent piece (each
 written to its own slot, combined in a fixed order: the same bits; multi-thread Monte Carlo was never repeatable,
@@ -2481,7 +2506,10 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   left out = its default written out), `20` = `20.0`, spaces in ranges. Arguments that cannot change the result are
   not part of it: `threads`, `progress`, `memory_mb` / `memory_limit_mb`, `estimate_limit`, `refresh`, `handle`,
   the `save` path. theta's version, the program build (a rebuilt `theta` starts a fresh cache) and the compat mode
-  (`THETA_COMPAT`) are.
+  (`THETA_COMPAT`) are, and so is `THETA_DEVICE` where the answer depends on it: the call names no `device`, or it is a `nash` hand with
+  realization, whose flops follow the variable alone (`postflop_solve_multiway` reads only its argument). Until 2026-12-24
+  `THETA_DEVICE=gpu_only` could be answered by an earlier CPU solve; the files of the realization rounds are kept apart
+  for it too.
 - **Files named in the arguments** (`runout_bets: {"file"}`, `{"gtow": {"file"}}` ranges, `bunching`'s `from_gtow` and
   `from_preflop`, and a report's `spot` with any of these) count by what they hold: the file is read once, its content
   is part of the question, and that same read is what is solved and saved. So an edited file is a new question, and a

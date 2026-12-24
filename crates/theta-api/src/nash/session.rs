@@ -420,7 +420,7 @@ pub(crate) fn reset_below(solver: &mut McSolver, node: usize, reset: ResetArg) {
 /// Runs the steps on a hand of the Monte Carlo engine. `sample` samples
 /// deals over the whole tree; `sampled` says whether the call has sampled
 /// any before the steps.
-pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut McSolver, u64), mut sampled: bool) -> Result<(), String> {
+pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut McSolver, u64) -> Result<(), String>, mut sampled: bool) -> Result<(), String> {
     for step in steps {
         match step {
             Step::Iterate(s) => {
@@ -432,7 +432,7 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                     ResetValue::Kind(kind) => reset_all(solver, kind),
                     ResetValue::Flag(true) => return Err("iterate.reset is \"sums\" or \"all\" for the monte_carlo engine".into()),
                 }
-                sample(solver, s.iterations);
+                sample(solver, s.iterations)?;
                 sampled |= s.iterations > 0;
             }
             Step::Lock(s) => {
