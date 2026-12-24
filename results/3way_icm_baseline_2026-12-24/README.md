@@ -148,6 +148,7 @@ Conflicts at 2026-12-24 07:00 UTC (no others with the train's branches):
 - `theta-3way-nodelocks`: `multiway/solver.rs`, a doc comment, and `docs/design/gpu_multiway_2026-12-21.md`. Keep this branch's functions and add its sentence on locked rows to `best_response`.
 - `theta-3way-icm-gpu`: both sides stay in every hunk (the design note's bullets too). `gpu_multiway.rs`: `pipes` holds seven pipelines with `&self.tie` last, next to `pairs` and `pair_slots`.
   `gpu_multiway_plan.rs`: the `tie` ranges, then the `pair` ranges. Then:
+  - `examples/gpu3_common/mod.rs` (a conflict since the review): keep `symmetric_range`, the class `turn_iso` and the line that picks its ranges; everything else from that branch;
   - `impl Dispatch for Calls` (its test) needs `fn tie(&mut self, _: &Params) {}`;
   - `gpu_multiway_brute.rs` compares whole equities: use `x[trav] - g.ctx.add_back[trav]`, a floor of `1e-9 * mass * worth` under `top`, and hold
     the gap to the pot's worth (1e-6, f32 5e-6) instead of the now smaller net value;
