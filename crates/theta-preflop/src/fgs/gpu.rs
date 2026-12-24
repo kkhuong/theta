@@ -512,6 +512,15 @@ impl Run {
         self.lock().clone()
     }
 
+    /// The most bytes its device takes in one buffer.
+    fn largest_buffer(&self) -> Result<usize, String> {
+        #[cfg(test)]
+        if let Some(d) = self.test_device.0.lock().unwrap().as_ref() {
+            return Ok(d.largest());
+        }
+        largest()
+    }
+
     /// The error of a calculation that may not leave its device.
     pub(super) fn strict_failure(&self) -> Option<String> {
         let why = self.strict.then(|| self.lock().failed.clone()).flatten()?;
@@ -703,11 +712,7 @@ impl Calculator {
             Ok(t) => t,
             Err(e) => return fail(e),
         };
-        #[cfg(test)]
-        let own = run.test_device.0.lock().unwrap().as_ref().map(|d| Ok(d.largest()));
-        #[cfg(not(test))]
-        let own = None;
-        let batch_bytes = match own.unwrap_or_else(largest) {
+        let batch_bytes = match run.largest_buffer() {
             Ok(most) => run.batch_bytes.min(most),
             Err(e) => return fail(e),
         };

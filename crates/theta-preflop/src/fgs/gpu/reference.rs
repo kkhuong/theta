@@ -195,9 +195,9 @@ fn defined(s: &ThresholdSolver, count: usize) -> Vec<f64> {
         let step = 1.0 / damping;
         let width = |least: i32| (169 / (1 + round)).max(least);
         let mut push_new = h.push.clone();
-        for i in 0..n - 1 {
+        for (i, new) in push_new.iter_mut().enumerate().take(n - 1) {
             let now = h.push[i];
-            push_new[i] = best(now, width(14), true, &mut |t| {
+            *new = best(now, width(14), true, &mut |t| {
                 h.push[i] = t;
                 h.first_in(i, i)
             })
