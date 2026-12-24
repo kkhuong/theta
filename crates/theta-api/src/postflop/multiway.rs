@@ -634,16 +634,22 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
 /// The arguments a save keeps (what rebuilds the game): `save_settings` when the caller gives
 /// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys and the
 /// `device` (another machine may open the file).
+///
+/// The FGS depth is kept as the number it was solved with.
 pub fn settings_of(args: &Value) -> Value {
-    if let Some(s) = args.get("save_settings").filter(|s| s.is_object()) {
-        return s.clone();
-    }
-    let mut s = args.clone();
-    if let Some(m) = s.as_object_mut() {
-        for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
-            m.remove(k);
+    let mut s = match args.get("save_settings").filter(|s| s.is_object()) {
+        Some(s) => s.clone(),
+        None => {
+            let mut s = args.clone();
+            if let Some(m) = s.as_object_mut() {
+                for k in ["save", "save_precision", "save_settings", "load", "estimate_only", "device"] {
+                    m.remove(k);
+                }
+            }
+            s
         }
-    }
+    };
+    theta_study::equity::name_fgs_depth(&mut s);
     s
 }
 

@@ -259,9 +259,9 @@ CLI: `--icm 50,30,20`, `--satellite SEATS,SEAT_VALUE[,EXTRA...]` (e.g. `theta na
 **FGS depth** (how many hands ahead) is automatic everywhere unless you give one, by HRC's rules: 2 to 4 players at the
 table look 3 hands ahead, 5 to 7 players 2, more players 1. To change it: `"depth": 2` (CLI `--fgs 2`) fixes it for a
 solve; `"depth_rules": "2,4,3;5,7,2;2,10,1"` (CLI `--fgs "2,4,3;5,7,2;2,10,1"`) takes your own rules, each "min players,
-max players, depth", first match wins; in the app, the spot's Depth field, or Settings for your default rules. Deeper is
+max players, depth", first match wins (no match: 1); in the app, the spot's Depth field, or Settings for your default rules. Deeper is
 slower: each hand ahead multiplies the work. Before 2026-12-24 a request without a depth used depth 1: give `"depth": 1`
-for those numbers. Three-way all-ins are followed up only while the depth is below `depth_3way` (default 1, as in HRC).
+for those numbers. Files keep the depth they were solved with, older ones too. Three-way all-ins are followed up only while the depth is below `depth_3way` (default 1, as in HRC).
 The depth for a number of players: `fgs_depth`. FGS's order of work and speed: §15 ("FGS and ICM, batched"). Satellite assumptions: `crates/theta-payout/src/satellite.rs`.
 
 ## 7. Cash games

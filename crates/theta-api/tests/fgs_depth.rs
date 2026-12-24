@@ -93,3 +93,122 @@ fn a_deep_simulation_can_be_stopped() {
 fn call(op: &str, args: Value) -> Value {
     theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
 }
+
+/// A file as theta wrote it before 2026-12-24: its FGS depth, 1, left out of the arguments it keeps, and with `rules`
+/// a `depth_rules`, which postflop solves did not follow then. (`.theta`: the compressed directory at the end.)
+fn made_old(path: &str, rules: bool) {
+    let edit = |settings: &mut Value| {
+        let args = if settings["spot"].is_object() { &mut settings["spot"] } else { settings };
+        let equity = args["equity"].as_object_mut().unwrap();
+        assert_eq!(equity.remove("depth"), Some(json!(1)));
+        if rules {
+            equity.insert("depth_rules".into(), json!("auto"));
+        }
+    };
+    if path.ends_with(".cfr") {
+        let sidecar = format!("{path}.theta.json");
+        let mut settings: Value = serde_json::from_slice(&std::fs::read(&sidecar).unwrap()).unwrap();
+        edit(&mut settings);
+        return std::fs::write(sidecar, settings.to_string()).unwrap();
+    }
+    let mut bytes = std::fs::read(path).unwrap();
+    let at = u64::from_le_bytes(bytes[16..24].try_into().unwrap()) as usize;
+    let dir = zstd::stream::decode_all(&bytes[at..]).unwrap();
+    let end = 4 + u32::from_le_bytes(dir[..4].try_into().unwrap()) as usize;
+    let mut meta: Value = serde_json::from_slice(&dir[4..end]).unwrap();
+    edit(&mut meta["settings"]);
+    let meta = serde_json::to_vec(&meta).unwrap();
+    let dir = [&(meta.len() as u32).to_le_bytes()[..], &meta, &dir[end..]].concat();
+    let dir = zstd::bulk::compress(&dir, 3).unwrap();
+    bytes.truncate(at);
+    bytes.extend(&dir);
+    bytes[24..32].copy_from_slice(&(dir.len() as u64).to_le_bytes());
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// A postflop file opens with the FGS depth it was solved with: a new one names it (whatever the default becomes), an
+/// older one without a depth was solved at depth 1.
+#[test]
+fn postflop_files_keep_the_depth_they_were_solved_with() {
+    let dir = theta_runtime::tempdir::TempDir::new("fgs-depth-files");
+    let ev = |handle: &str| call("postflop_node", json!({"handle": handle, "line": ""}))["players"]["oop"]["ev"].as_f64().unwrap();
+    let solve = |equity: Value| {
+        call("postflop_solve", json!({
+            "board": "Ks8d4c2h7s", "pot": 200, "stack": 400, "oop_range": "AA,KQs,76s", "ip_range": "KK,AKo,65s", "bets": {"river": {"bet": "50,a"}},
+            "max_iterations": 30, "accuracy": 0, "handle": "fgs-solved", "equity": equity,
+            "table": {"stacks": [400, 900], "other_stacks": [300], "big_blind": 100, "small_blind": 50},
+        }));
+        ev("fgs-solved")
+    };
+    let check = |file: &str, depth: usize, want: f64| {
+        let back = call("postflop_load", json!({"file": file, "handle": "fgs-back"}));
+        assert!((ev("fgs-back") - want).abs() < 1e-3, "{file}: EV {} for {want}", ev("fgs-back"));
+        assert_eq!(back["spot"]["equity"]["depth"], depth, "{file}: {}", back["spot"]["equity"]);
+    };
+    let one = solve(json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}));
+    for ext in ["theta", "cfr"] {
+        let file = dir.file(&format!("old.{ext}"));
+        call("postflop_save", json!({"handle": "fgs-solved", "save": file}));
+        made_old(&file, ext == "cfr");
+        check(&file, 1, one);
+    }
+    let auto = solve(json!({"model": "fgs", "payouts": [50, 30, 20]}));
+    assert!((one - auto).abs() > 1e-2, "the depth makes no difference here: {one} {auto}");
+    for ext in ["theta", "cfr"] {
+        let file = dir.file(&format!("new.{ext}"));
+        call("postflop_save", json!({"handle": "fgs-solved", "save": file}));
+        check(&file, 3, auto);
+    }
+}
+
+fn three_way(equity: Value) -> Value {
+    json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 30, "bets": {"bet": [50], "allin": true}, "cap": 2, "iterations": 20, "threads": 2,
+        "players": [{"stack": 100, "range": "KK,AK,JTs", "seat": 0}, {"stack": 80, "range": "AA,KQ,98s", "seat": 1},
+                    {"stack": 60, "range": "QQ,AQ,76s", "seat": 2}],
+        "table_stacks": [100, 80, 60, 90], "blinds": {"big_blind": 10, "small_blind": 5}, "equity": equity,
+    })
+}
+
+/// The same for 3-way files, opened by themselves or gone on from with `load`.
+#[test]
+fn three_way_files_keep_the_depth_they_were_solved_with() {
+    let dir = theta_runtime::tempdir::TempDir::new("fgs-depth-3way");
+    let evs = |out: &Value| out["players"].as_array().unwrap().iter().map(|p| p["ev"].as_f64().unwrap()).collect::<Vec<_>>();
+    let near = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3);
+    let solve = |equity: Value, file: &str| {
+        let mut args = three_way(equity);
+        args["save"] = json!(file);
+        evs(&call("postflop_solve_multiway", args))
+    };
+    let (old, new) = (dir.file("old.theta"), dir.file("new.theta"));
+    let one = solve(json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}), &old);
+    made_old(&old, true);
+    let auto = solve(json!({"model": "fgs", "payouts": [50, 30, 20]}), &new);
+    assert!(!near(&one, &auto), "the depth makes no difference here: {one:?} {auto:?}");
+    for (file, depth, want) in [(&old, 1, &one), (&new, 3, &auto)] {
+        let back = call("postflop_load_multiway", json!({"file": file}));
+        assert!(near(&evs(&back), want), "{file}: {:?} for {want:?}", evs(&back));
+        assert_eq!(back["spot"]["equity"]["depth"], depth, "{file}");
+        let mut on = three_way(json!({"model": "fgs", "payouts": [50, 30, 20]}));
+        on["load"] = json!(file);
+        let on = evs(&call("postflop_solve_multiway", on));
+        assert!(near(&on, want), "{file} with load: {on:?} for {want:?}");
+    }
+}
+
+/// A report file's request can be run again: at the depth the report was made with.
+#[test]
+fn report_files_keep_the_depth_they_were_made_with() {
+    let dir = theta_runtime::tempdir::TempDir::new("fgs-depth-report");
+    let file = dir.file("report.theta");
+    let request = |equity: Value| json!({"spot": {"pot": 200, "stack": 400, "equity": equity, "table": {"other_stacks": [300]}}, "flops": "quick"});
+    let save = |equity: Value| {
+        call("postflop_report_save", json!({"path": file, "flop": {"flops": []}, "request": request(equity), "overwrite": true}));
+    };
+    let depth = || call("postflop_report_load", json!({"path": file}))["request"]["spot"]["equity"]["depth"].clone();
+    save(json!({"model": "fgs", "payouts": [50, 30, 20]}));
+    assert_eq!(depth(), 3);
+    save(json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 2}));
+    assert_eq!(depth(), 2);
+}

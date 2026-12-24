@@ -97,6 +97,56 @@ pub fn fgs_depth(depth: Option<usize>, rules: Option<&str>, players: usize) -> R
     usize::try_from(depth).map_err(|_| format!("the depth rules give a depth of {depth}"))
 }
 
+/// The players at the table of a solving call: `nash`'s `stacks`, the 3-way solver's `table_stacks`, else a spot's two
+/// players and `table.other_stacks` (as `spots::icm::Payoffs::new` counts them).
+fn table_players(args: &Value) -> usize {
+    let len = |v: &Value| v.as_array().map(Vec::len);
+    let given = len(&args["stacks"]).or_else(|| len(&args["table_stacks"]).filter(|n| *n > 0));
+    given.unwrap_or_else(|| 2 + len(&args["table"]["other_stacks"]).unwrap_or(0))
+}
+
+/// The FGS `equity` of a call's arguments or, in a report's, of its `spot`, with the players at that table.
+fn fgs_equity(args: &mut Value) -> Option<(&mut serde_json::Map<String, Value>, usize)> {
+    let args = if args["equity"].is_null() && args["spot"].is_object() { &mut args["spot"] } else { args };
+    let players = table_players(args);
+    let equity = args.get_mut("equity")?.as_object_mut()?;
+    (equity.get("model").and_then(Value::as_str) == Some("fgs")).then_some((equity, players))
+}
+
+/// Writes the FGS depth these arguments mean as `depth` (and drops `depth_rules`): for files, which must open with the
+/// depth they were solved with whatever the default becomes, and for the cache's key, where the same depth said in
+/// different ways is one question. Arguments the solver refuses stay as they are.
+pub fn name_fgs_depth(args: &mut Value) {
+    let Some((equity, players)) = fgs_equity(args) else { return };
+    let get = |k: &str| equity.get(k).filter(|v| !v.is_null());
+    let depth = match get("depth") {
+        None => None,
+        Some(d) => match d.as_u64().or_else(|| d.as_f64().filter(|d| *d >= 0.0 && d.fract() == 0.0).map(|d| d as u64)) {
+            Some(d) => Some(d as usize),
+            None => return,
+        },
+    };
+    let rules = match get("depth_rules") {
+        None => None,
+        Some(Value::String(rules)) => Some(rules.as_str()),
+        Some(_) => return,
+    };
+    if let Ok(depth) = fgs_depth(depth, rules, players) {
+        equity.insert("depth".into(), json!(depth));
+        equity.remove("depth_rules");
+    }
+}
+
+/// The arguments kept in a postflop or report file, with the FGS depth it was solved with. Files name the depth since
+/// 2026-12-24 ([`name_fgs_depth`]); in an older one a missing depth is 1, and `depth_rules` was not followed postflop.
+pub fn saved_fgs_depth(args: &mut Value) {
+    let Some((equity, _)) = fgs_equity(args) else { return };
+    if equity.get("depth").is_none_or(Value::is_null) {
+        equity.insert("depth".into(), json!(1));
+    }
+    equity.remove("depth_rules");
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NextLevelArgs {
