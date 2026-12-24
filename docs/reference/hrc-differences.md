@@ -444,6 +444,9 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   the bet was offered. With `check_nodes` `plain`, where the check is the first action, a checked pot was valued against
   every hand of the checker instead of the hands that check, and hands with equal blinds failed as below. A nodelock
   on a closing check set before the first iteration counted its hands twice.
+- **Short all-ins** (both preflop engines, since 2026-12-24): by the TDA rules a player who has acted may raise again only when facing at
+  least the last full raise, and the next raise is by at least that much over the largest bet. HRC mode keeps HRC's rule: an all-in is measured against the last
+  full raise, so a player who called a first short all-in may raise over a second one that completes it. `results/tda_raises_2026-12-24` says how to undo it.
 - **Range sampler and percent field.** Commons RNG's guide-table sampler returns index 0
   (`2d2c`) when the generator gives exactly 0.0, whatever its weight; the port's sampler then
   gives the first index with a weight, using no other number, so every other draw is HRC's.

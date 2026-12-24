@@ -155,7 +155,7 @@ scans clean. One golden recorded again (`nash_pushfold_bunching`): only the new 
    Should such tables go to the Monte Carlo engine, or get a warning?
 3. **Several short all-ins that together make a full raise.** The engine measures an all-in against the last full raise, so a player who had
    already called the first short all-in may re-raise when the second one completes it. The TDA rule looks at what that player faces.
-   By that rule the engine is wrong here: see the review.
+   By that rule the engine is wrong here: see the review. **Decided 2026-12-24: the TDA rule**, `results/tda_raises_2026-12-24`.
 4. **Tournament ICM below 100 players elsewhere** uses HRC's integral. DE-ICM is more accurate; make it the default there too?
 
 ## Not covered

@@ -309,7 +309,10 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
 - Rake: each pot (main, side) is raked at `fraction`, with the per-hand cap shared, i.e. about
   `fraction x` the whole contested pot up to the cap (as theta-preflop). A postflop pot is always raked,
   uncontested too (no-flop-no-drop is moot after a flop). Uncalled chips are returned before raking.
-- Any raise reopens the betting, including an all-in for less than a full raise.
+- All-ins for less than a full raise follow TDA rule 49A: a player who has already acted on the street may raise again only
+  when facing at least the last full raise, whether one all-in or several short ones together put it there; else they call or fold.
+  The big blind is not known here: a checker facing a bet all-in for less than it may raise, unless `min_bet` gives the smallest bet.
+  (Until 2026-12-24 any raise reopened the betting.)
 - A bet or raise is capped at what the deepest opponent still in can put in (larger is the same game).
 - Bet totals are rounded to `round_to` chips (default 1, like the HU engine): give stacks in chips, or
   set `round_to` (e.g. 0.1 for stacks in big blinds).

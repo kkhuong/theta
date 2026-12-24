@@ -149,6 +149,15 @@ pub fn postflop_place(n: usize, skip_sb: bool, seat: usize) -> usize {
     (seat + n - first_after_flop(n, skip_sb)) % n
 }
 
+/// The largest bet of a street and the size of its last full raise, from the bets and raises made (totals): TDA rules 45
+/// and 49A (decided by the owner 2026-12-24). `first`: the bet the street opens with (the blind or straddle; 0 after the
+/// flop); `least`: the smallest full bet. An all-in for less than a full raise lifts the bet and not the size. The next raise
+/// is by at least that size over the largest bet, and a player who has acted may raise again only when facing that much,
+/// whether one all-in or several short ones together put it there.
+fn last_full_raise(first: i64, least: i64, raises: &[i64]) -> (i64, i64) {
+    raises.iter().fold((first, least), |(level, full), &to| (level.max(to), full.max(to - level)))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ActionKind {
     Fold,
@@ -433,22 +442,26 @@ impl<'a> Position<'a> {
             // bet, and offers a "raise" below it into opponents who are all shorter (behind a straddle).
             let callable = if state.compat.is_hrc() { max_bet != cap } else { cap > max_bet };
             if total > max_bet && callable && state.live_players() != 1 {
-                // Walk the raises to find the last full one and the next legal size.
+                let raises: Vec<i64> = here.iter().filter(|x| x.kind == ActionKind::Raise).map(|x| x.amount).collect();
                 let blind = setup.top_blind();
-                let (mut next, mut level) = if state.street == 0 { (2 * blind, blind) } else { (blind, 0) };
-                let mut last_full = None;
-                for (i, act) in here.iter().enumerate() {
-                    if act.kind == ActionKind::Raise && act.amount >= next {
-                        next = 2 * act.amount - level;
-                        level = act.amount;
-                        last_full = Some(i);
+                let first = if state.street == 0 { blind } else { 0 };
+                let (least, may) = if state.compat.is_hrc() || !theta_runtime::rules::TDA_RAISES {
+                    // HRC measures an all-in against the last full raise, and by when a player acted, not by what they face.
+                    let (mut next, mut level, mut last_full) = (first + blind, first, 0);
+                    for (i, act) in here.iter().enumerate() {
+                        if act.kind == ActionKind::Raise && act.amount >= next {
+                            (next, level, last_full) = (2 * act.amount - level, act.amount, i);
+                        }
                     }
-                }
-                let has_raise = here.iter().any(|x| x.kind == ActionKind::Raise);
-                // A player who already acted since the last full raise may not re-raise.
-                let acted_since = here[last_full.unwrap_or(0)..].iter().any(|x| x.player as usize == a);
-                if !has_raise || !acted_since {
-                    min_raise = next;
+                    (next, !here[last_full..].iter().any(|x| x.player as usize == a))
+                } else {
+                    let (level, full) = last_full_raise(first, blind, &raises);
+                    let acted = here.iter().any(|x| x.player as usize == a);
+                    (level + full, !acted || max_bet - state.bets[a] >= full)
+                };
+                // Without a raise so far, whoever acts again does so because a short big blind was completed.
+                if raises.is_empty() || may {
+                    min_raise = least;
                 }
             }
         }
@@ -863,6 +876,89 @@ mod tests {
         for e in &ends {
             assert_eq!(e.stacks.iter().sum::<i64>(), 190_000);
         }
+    }
+
+    /// TDA rule 49A (2026): several short all-ins that together make a full raise reopen the betting only for those who face
+    /// one. HJ to 2bb, CO all-in 2.5bb, BTN calls, SB all-in 3.2bb, HJ calls: the BTN owes 0.7bb, less than the 1bb
+    /// of the last full raise. HRC measures the second all-in against the 2bb and lets the BTN raise.
+    #[test]
+    fn short_all_ins_reopen_only_for_who_faces_a_full_raise() {
+        for (compat, button_may, least) in [(Compat::Fixed, false, 42_000), (Compat::Hrc, true, 44_000)] {
+            let setup = HandSetup::new(vec![500_000, 25_000, 500_000, 32_000, 500_000], 10_000, 5_000, 0).with_compat(compat);
+            let raised = Position::new(&setup).raise_to(20_000).raise_to(25_000);
+            assert_eq!(raised.min_raise, if button_may { 30_000 } else { 35_000 }, "the least is the bet and the last full raise");
+            let jam = raised.call().raise_to(32_000);
+            assert_eq!((jam.actor, jam.min_raise), (Some(4), least), "the big blind has not acted");
+            let hj = jam.fold();
+            assert_eq!((hj.actor, hj.min_raise), (Some(0), least), "HJ faces 1.2bb");
+            let btn = hj.call();
+            assert_eq!((btn.actor, btn.can_raise()), (Some(2), button_may), "BTN faces 0.7bb");
+            // HJ raises in full instead: that opens it for the BTN again.
+            let raised = hj.raise_to(60_000);
+            assert_eq!((raised.actor, raised.can_raise()), (Some(2), true));
+        }
+    }
+
+    /// One all-in for less than a full raise: who has acted may call or fold; two that add up to one open it again.
+    #[test]
+    fn one_short_all_in_does_not_reopen() {
+        let setup = HandSetup::new(vec![500_000, 500_000, 25_000, 500_000], 10_000, 5_000, 0).with_compat(Compat::Fixed);
+        let pos = Position::new(&setup).raise_to(20_000).call().raise_to(25_000);
+        assert_eq!((pos.actor, pos.min_raise), (Some(3), 35_000));
+        for actor in [0, 1] {
+            let now = if actor == 0 { pos.fold() } else { pos.fold().call() };
+            assert_eq!((now.actor, now.can_raise()), (Some(actor), false));
+        }
+    }
+
+    /// The examples of the TDA's Illustration Addendum (2026 rules, version 1.1), blinds 50/100 unless said.
+    #[test]
+    fn the_tda_examples() {
+        let hand = |stacks: &[i64], bb: i64| HandSetup::new(stacks.iter().map(|s| s * 100).collect(), bb * 100, bb * 50, 0).with_compat(Compat::Fixed);
+        // Everyone limps in to the flop (seats in preflop order, the small blind first after it).
+        fn flop(setup: &HandSetup) -> Position<'_> {
+            let mut pos = Position::new(setup);
+            while pos.actor.is_some() {
+                pos = if pos.can_check() { pos.check() } else { pos.call() };
+            }
+            pos.next_street()
+        }
+        // The raise the player to act may make at least, in chips; None: only call or fold.
+        let least = |pos: &Position| pos.can_raise().then_some(pos.min_raise / 100);
+
+        // Rule 49, example 1: A bets 100, B all-in 125, C calls, D all-in 200, E calls. Stacks after the 100 limped.
+        let setup = hand(&[5_000, 300, 5_000, 5_000, 225], 100);
+        let a = flop(&setup).raise_to(10_000).raise_to(12_500).call().raise_to(20_000).call();
+        assert_eq!((a.actor, least(&a)), (Some(3), Some(300)), "A faces 100");
+        let c = a.call();
+        assert_eq!((c.actor, least(&c)), (Some(0), None), "1-A: C faces 75");
+        let c = a.raise_to(30_000);
+        assert_eq!((c.actor, least(&c)), (Some(0), Some(400)), "1-B: C faces 175");
+
+        // Example 2: A bets 300, all-ins to 500, 650 and 800, E calls: F raises to 1,100 or more.
+        let setup = hand(&[750, 900, 5_000, 5_000, 5_000, 600], 100);
+        let f = flop(&setup).raise_to(30_000).raise_to(50_000).raise_to(65_000).raise_to(80_000).call();
+        assert_eq!((f.actor, least(&f)), (Some(3), Some(1_100)), "F");
+
+        // Example 3: blinds 2,000/4,000, A limps, B folds, C all-in 7,500.
+        let setup = hand(&[50_000, 50_000, 7_500, 50_000, 50_000], 4_000);
+        let bb = Position::new(&setup).call().fold().raise_to(750_000).fold();
+        assert_eq!((bb.actor, least(&bb)), (Some(4), Some(11_500)));
+        assert_eq!((bb.call().actor, least(&bb.call())), (Some(0), None), "3-A");
+        assert_eq!(least(&bb.raise_to(1_150_000)), Some(15_500), "3-B");
+
+        // Rule 45, example 2: under the gun all-in for 150: a raise to 250 or more.
+        let setup = hand(&[150, 5_000, 5_000, 5_000], 100);
+        assert_eq!(least(&Position::new(&setup).raise_to(15_000)), Some(250));
+
+        // Not in the TDA rules (Robert's Rules, no-limit rule 2): a bet of 20 all-in, the least raise is to 120; who checked
+        // before may only call it.
+        let setup = hand(&[5_000, 120, 5_000], 100);
+        let bet = flop(&setup).raise_to(2_000);
+        assert_eq!((bet.actor, least(&bet)), (Some(2), Some(120)));
+        let setup = hand(&[120, 5_000, 5_000], 100);
+        let bet = flop(&setup).check().check().raise_to(2_000);
+        assert_eq!((bet.actor, least(&bet)), (Some(1), None));
     }
 
     #[test]
