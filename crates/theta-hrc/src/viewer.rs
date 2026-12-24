@@ -34,9 +34,9 @@
 //! them is asked for.
 
 use crate::format::{bare_nan_to_null, node_from_records};
-use theta_save::{Body, Save, SavedNode};
 use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
+use theta_save::{Body, Save, SavedNode};
 
 /// What HRC writes as a viewer save of this hand (see the module
 /// documentation). Ids are given anew, in the order a walk from the
@@ -57,7 +57,10 @@ pub(crate) fn viewer(save: &Save) -> Save {
         }
         new_id[id] = Some(order.len());
         order.push(id);
-        if let Body::Decision { street, children, .. } = &save.nodes[id].body {
+        if let Body::Decision {
+            street, children, ..
+        } = &save.nodes[id].body
+        {
             if *street <= first + 1 {
                 stack.extend(children.iter().rev().flatten());
             }
@@ -68,7 +71,12 @@ pub(crate) fn viewer(save: &Save) -> Save {
         .map(|&id| {
             let node = &save.nodes[id];
             let body = match &node.body {
-                Body::Decision { street, player, children, data } => Body::Decision {
+                Body::Decision {
+                    street,
+                    player,
+                    children,
+                    data,
+                } => Body::Decision {
                     street: *street,
                     player: *player,
                     children: children.iter().map(|c| c.and_then(|c| new_id[c])).collect(),
@@ -76,10 +84,18 @@ pub(crate) fn viewer(save: &Save) -> Save {
                 },
                 Body::End { .. } => Body::End { data: None },
             };
-            SavedNode { parent: node.parent.and_then(|p| new_id[p]), actions: node.actions.clone(), body }
+            SavedNode {
+                parent: node.parent.and_then(|p| new_id[p]),
+                actions: node.actions.clone(),
+                body,
+            }
         })
         .collect();
-    Save { settings: save.settings.clone(), state: save.state.clone(), nodes }
+    Save {
+        settings: save.settings.clone(),
+        state: save.state.clone(),
+        nodes,
+    }
 }
 
 /// A save file opened for looking at single nodes (`qf`).
@@ -118,10 +134,22 @@ impl<R: Read + Seek> Viewer<R> {
         reader.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
         if theta {
             let mut index = theta_save::native::Index::read(&mut reader)?;
-            let (settings, state) = (std::mem::take(&mut index.settings), std::mem::take(&mut index.state));
+            let (settings, state) = (
+                std::mem::take(&mut index.settings),
+                std::mem::take(&mut index.state),
+            );
             let count = index.len();
             return Ok(Viewer {
-                reader, index: 0, tree: 0, data: 0, tree_size: 0, data_size: 0, legacy: false, count, settings, state,
+                reader,
+                index: 0,
+                tree: 0,
+                data: 0,
+                tree_size: 0,
+                data_size: 0,
+                legacy: false,
+                count,
+                settings,
+                state,
                 native: Some(index),
             });
         }
@@ -129,7 +157,8 @@ impl<R: Read + Seek> Viewer<R> {
         let mut json = |name: &str| -> Result<Value, String> {
             let mut text = String::new();
             let mut file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
-            file.read_to_string(&mut text).map_err(|e| format!("{name}: {e}"))?;
+            file.read_to_string(&mut text)
+                .map_err(|e| format!("{name}: {e}"))?;
             serde_json::from_str(&bare_nan_to_null(&text)).map_err(|e| format!("{name}: {e}"))
         };
         let settings = json("settings.json")?;
@@ -139,7 +168,9 @@ impl<R: Read + Seek> Viewer<R> {
             if file.compression() != zip::CompressionMethod::Stored {
                 return Err(format!("{name} is compressed; HRC stores it as it is, and so it must be to read single nodes"));
             }
-            let start = file.data_start().ok_or_else(|| format!("{name}: no data"))?;
+            let start = file
+                .data_start()
+                .ok_or_else(|| format!("{name}: no data"))?;
             Ok((start, file.size()))
         };
         // `ViewHandCommand`: `idx.dat`, else the older `index.dat`, else "Invalid save format".
@@ -149,14 +180,30 @@ impl<R: Read + Seek> Viewer<R> {
             Err(_) => match place("index.dat") {
                 Ok((start, size)) => (start, size, true),
                 Err(error) if error.contains("compressed") => return Err(error),
-                Err(_) => return Err("Invalid save format: the file has neither idx.dat nor index.dat".into()),
+                Err(_) => {
+                    return Err(
+                        "Invalid save format: the file has neither idx.dat nor index.dat".into(),
+                    )
+                }
             },
         };
         let (tree, tree_size) = place("gametree.dat")?;
         let (data, data_size) = place("nodedata.dat")?;
         let reader = zip.into_inner();
         let count = (index_size / if legacy { 16 } else { 24 }) as usize;
-        Ok(Viewer { reader, index, tree, data, tree_size, data_size, legacy, count, settings, state, native: None })
+        Ok(Viewer {
+            reader,
+            index,
+            tree,
+            data,
+            tree_size,
+            data_size,
+            legacy,
+            count,
+            settings,
+            state,
+            native: None,
+        })
     }
 
     /// Whether the file has the older `index.dat` layout.
@@ -171,30 +218,47 @@ impl<R: Read + Seek> Viewer<R> {
         let tree_at = u64::from_le_bytes(entry[..8].try_into().unwrap());
         let data_at = u64::from_le_bytes(entry[8..].try_into().unwrap());
         // id, parent, type, number of actions, then for a decision children (2 bytes), street, player.
-        if tree_at.checked_add(12).is_none_or(|end| end > self.tree_size) {
+        if tree_at
+            .checked_add(12)
+            .is_none_or(|end| end > self.tree_size)
+        {
             return Err(format!("the index points node {id} outside gametree.dat"));
         }
         let head = self.read_at(self.tree + tree_at, 12)?;
         let actions = usize::from(head[9]);
         let children = usize::from(u16::from_le_bytes([head[10], head[11]]));
-        let tree_len = if head[8] == 1 { 14 + 8 * actions + 4 * children } else { 12 + 8 * actions };
+        let tree_len = if head[8] == 1 {
+            14 + 8 * actions + 4 * children
+        } else {
+            12 + 8 * actions
+        };
         if tree_at + tree_len as u64 > self.tree_size {
-            return Err(format!("the record of node {id} runs past the end of gametree.dat"));
+            return Err(format!(
+                "the record of node {id} runs past the end of gametree.dat"
+            ));
         }
         let tree = self.read_at(self.tree + tree_at, tree_len)?;
         // The data record starts with the node's id and the length of what follows its 32-byte header.
         let mut data = Vec::new();
-        if data_at.checked_add(32).is_some_and(|end| end <= self.data_size) {
+        if data_at
+            .checked_add(32)
+            .is_some_and(|end| end <= self.data_size)
+        {
             let header = self.read_at(self.data + data_at, 32)?;
             let named = i32::from_le_bytes(header[..4].try_into().unwrap());
             let length = i32::from_le_bytes(header[4..8].try_into().unwrap());
-            if named as i64 == id as i64 && length >= 0 && data_at + 32 + length as u64 <= self.data_size {
+            if named as i64 == id as i64
+                && length >= 0
+                && data_at + 32 + length as u64 <= self.data_size
+            {
                 data = self.read_at(self.data + data_at, 32 + length as usize)?;
             }
         }
         let (found, node) = node_from_records(&tree, &data)?;
         if found != id {
-            return Err(format!("the index points node {id} to the record of node {found}"));
+            return Err(format!(
+                "the index points node {id} to the record of node {found}"
+            ));
         }
         Ok(node)
     }
@@ -210,8 +274,12 @@ impl<R: Read + Seek> Viewer<R> {
 
     fn read_at(&mut self, offset: u64, length: usize) -> Result<Vec<u8>, String> {
         let mut bytes = vec![0; length];
-        self.reader.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
-        self.reader.read_exact(&mut bytes).map_err(|e| format!("the file ends early: {e}"))?;
+        self.reader
+            .seek(SeekFrom::Start(offset))
+            .map_err(|e| e.to_string())?;
+        self.reader
+            .read_exact(&mut bytes)
+            .map_err(|e| format!("the file ends early: {e}"))?;
         Ok(bytes)
     }
 
@@ -244,10 +312,16 @@ impl<R: Read + Seek> Viewer<R> {
         let int = |at: usize| u32::from_le_bytes(entry[at..at + 4].try_into().unwrap()) as usize;
         let (tree_at, tree_len, data_at, data_len) = (long(0), int(8), long(12), int(20));
         let tree = self.read_at(self.tree + tree_at, tree_len)?;
-        let data = if data_len == 0 || !with_data { Vec::new() } else { self.read_at(self.data + data_at, data_len)? };
+        let data = if data_len == 0 || !with_data {
+            Vec::new()
+        } else {
+            self.read_at(self.data + data_at, data_len)?
+        };
         let (found, node) = node_from_records(&tree, &data)?;
         if found != id {
-            return Err(format!("the index points node {id} to the record of node {found}"));
+            return Err(format!(
+                "the index points node {id} to the record of node {found}"
+            ));
         }
         Ok(node)
     }

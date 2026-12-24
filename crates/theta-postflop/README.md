@@ -60,6 +60,15 @@ use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every 
   until the final value (rounding the win / tie sums to f32 first lost the difference of nearly equal masses: GTOpen
   PR #219's cases, tests `fold_keeps_a_tiny_compatible_mass`, `showdown_keeps_tiny_and_balanced_masses`).
   Terminals were 67 % of the K72r solve's CPU time; these changes took it 15 % lower (`results/pf_perf_2026-12-15`).
+- River subtrees are walked in phases (`src/river.rs`, 2026-12-23): every decision's strategy and reaches on the way down,
+  then the subtree's terminals, then values and updates on the way up. A river has one showdown table, so its showdowns
+  (and its folds) are swept four at a time, one per SIMD lane (`src/lanes.rs`), each lane with the single sweep's sums in
+  its order: the same bits (`river::tests`). DCFR, the variants without predictions or pruning and the best responses
+  take it; bunching weights and `set_split_below(6)` go node by node, and so does a subtree of more than 256 action rows
+  until its children are smaller (the scratch stays at a few MB per thread). **Switch:** `kernel::phases`, on by default
+  except on arm64, where the walk stays node by node until it has been timed on a Mac; `THETA_RIVER_PHASES=1` / `0` (or
+  `kernel::set_phases`) turns the phases, heads-up and 3-way, on or off for the process. The answers do not depend on it
+  (`tests/river_phases.rs`). Measured in `results/cpu_speed_2026-12-23`.
 - Checks against an exact answer: `tests/oracle.rs` solves a polar river game as a matrix game by linear
   programming and checks every CFR variant's frequencies, per-hand EVs, value and exploitability against it;
   `tests/iso_paired.rs` pins the suit symmetries of paired and trips boards (GTOpen PR #213's question: theta already
@@ -664,3 +673,19 @@ tests are `crates/theta-api/tests/multiway_*.rs`. Before / after numbers of the 
 - `Game` is the heads-up mode; 3 players (2 to 4): `multiway::Game` (section "3-player mode" below). Node locks: a locked node keeps playing its regret-matched strategy (as in `iterate_reference`).
 - Verification: `cargo test --release -p theta-postflop` and `cargo run --release -p theta-check` (same spots in
   postflop-solver: values and per-hand EVs agree within both exploitabilities).
+
+## The independent reference solver (`reference`)
+
+A deliberately slow second solver that shares only the game definition with the engine (board, ranges, the betting tree as built,
+rake, node locks) and is otherwise written from scratch: explicit-node f64 CFR that visits every node for every deal whatever the
+reach, a 21-subset 7-card evaluator, its own best response and exploitability, and a 3-player version with its own side-pot payoff.
+Compiled for tests and with `--features reference`, never in a release binary. Every fast walk and GPU twin is judged by it
+(`reference::tests`, `reference::gpu_tests`): the reference's exploitability of the strategy a path produced must equal the engine's own
+reading and reach the solve's target. Design, bars, mutation checks, results and findings: `results/reference_solver_2026-12-23/README.md`.
+
+- CI-sized checks (about 30 s): `cargo test -p theta-postflop --profile fast-test --lib reference::`.
+- Heavy sweeps: `cargo run -p theta-postflop --profile fast-test --features reference --example reference_check -- --family all --from 1 --to 12`.
+- GPU: `THETA_GPU_TEST=1 cargo test -p theta-postflop --profile fast-test --features gpu,reference --lib reference::gpu_tests -- --nocapture --test-threads 1`
+  (Metal; `gpu-cubecl,reference` for CubeCL).
+- Mutation checks (reintroduce the zero-reach shortcut and other bugs locally, the checks must fail):
+  `results/reference_solver_2026-12-23/mutations/run.sh`.

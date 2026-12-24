@@ -51,13 +51,18 @@ pub struct PioNodes {
 impl PioNodes {
     /// `n` empty slots (decision ids `0..n`).
     pub fn new(n: usize) -> PioNodes {
-        PioNodes { slots: (0..n).map(|_| RwLock::new(None)).collect() }
+        PioNodes {
+            slots: (0..n).map(|_| RwLock::new(None)).collect(),
+        }
     }
 
     /// The slot of decision `id`. Every decision of the stamped tree has one.
     #[inline]
     pub fn slot(&self, id: u32) -> RwLockWriteGuard<'_, PioSlot> {
-        let m = self.slots.get(id as usize).expect("a decision of this tree");
+        let m = self
+            .slots
+            .get(id as usize)
+            .expect("a decision of this tree");
         m.write().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -72,7 +77,12 @@ impl PioNodes {
 
     /// Whether decision `id` holds `f` of its state (false for a slot that does not exist).
     pub fn has(&self, id: u32, f: impl FnOnce(&PioNode) -> bool) -> bool {
-        self.slots.get(id as usize).is_some_and(|m| m.write().unwrap_or_else(|e| e.into_inner()).as_deref().is_some_and(f))
+        self.slots.get(id as usize).is_some_and(|m| {
+            m.write()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_deref()
+                .is_some_and(f)
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -143,9 +153,20 @@ impl From<Game> for PioGame {
 /// One more than the largest decision id of the tree.
 fn decision_slots(n: &Node) -> usize {
     match n {
-        Node::Action(a) => a.children.iter().map(decision_slots).max().unwrap_or(0).max(a.id as usize + 1),
+        Node::Action(a) => a
+            .children
+            .iter()
+            .map(decision_slots)
+            .max()
+            .unwrap_or(0)
+            .max(a.id as usize + 1),
         // Shared river subtrees (compact storage) number their decisions from 0: below the tree's.
-        Node::Chance(c) => c.built_children().iter().map(decision_slots).max().unwrap_or(0),
+        Node::Chance(c) => c
+            .built_children()
+            .iter()
+            .map(decision_slots)
+            .max()
+            .unwrap_or(0),
         _ => 0,
     }
 }
@@ -155,7 +176,13 @@ static EMPTY: PioNodes = PioNodes { slots: Vec::new() };
 impl PioGame {
     pub fn new(game: Game) -> PioGame {
         let stamp = game.tree_stamp();
-        PioGame { stamp, game, suit_iso: false, nodes: PioNodes::default(), flags: HashMap::new() }
+        PioGame {
+            stamp,
+            game,
+            suit_iso: false,
+            nodes: PioNodes::default(),
+            flags: HashMap::new(),
+        }
     }
 
     /// Drop the state of a tree that is gone.

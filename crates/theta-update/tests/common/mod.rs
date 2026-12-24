@@ -12,7 +12,11 @@ pub struct Temp(pub PathBuf);
 impl Temp {
     pub fn new(name: &str) -> Temp {
         static COUNT: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!("theta-test-update-{}-{}-{name}", std::process::id(), COUNT.fetch_add(1, Ordering::SeqCst)));
+        let dir = std::env::temp_dir().join(format!(
+            "theta-test-update-{}-{}-{name}",
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::SeqCst)
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Symbolic links resolved (/tmp on macOS), as git prints paths.
@@ -32,8 +36,18 @@ impl Drop for Temp {
 
 /// `git ARGS` in `dir`; panics with what git said if it fails.
 pub fn sh(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git").args(args).current_dir(dir).env("GIT_TERMINAL_PROMPT", "0").output().expect("git");
-    assert!(output.status.success(), "git {args:?} in {}: {}", dir.display(), String::from_utf8_lossy(&output.stderr));
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .output()
+        .expect("git");
+    assert!(
+        output.status.success(),
+        "git {args:?} in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
     String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
@@ -43,12 +57,24 @@ pub fn text(path: &Path) -> &str {
 
 /// A bare repository: a stand-in for one on GitHub.
 pub fn bare(dir: &Path) {
-    sh(dir.parent().unwrap(), &["init", "--quiet", "--bare", "--initial-branch=main", text(dir)]);
+    sh(
+        dir.parent().unwrap(),
+        &[
+            "init",
+            "--quiet",
+            "--bare",
+            "--initial-branch=main",
+            text(dir),
+        ],
+    );
 }
 
 /// A clone of `from` at `to` that can commit.
 pub fn clone(from: &Path, to: &Path) {
-    sh(to.parent().unwrap(), &["clone", "--quiet", text(from), text(to)]);
+    sh(
+        to.parent().unwrap(),
+        &["clone", "--quiet", text(from), text(to)],
+    );
     who(to);
 }
 
@@ -68,8 +94,11 @@ pub fn read(path: &Path) -> String {
 
 /// The files of a directory, without `.git`, sorted.
 pub fn files(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> =
-        std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).filter(|n| n != ".git").collect();
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n != ".git")
+        .collect();
     names.sort();
     names
 }

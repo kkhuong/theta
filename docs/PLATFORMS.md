@@ -377,7 +377,15 @@ and the `x86-nightly-<os>` artifact (90 days). Shared runners are noisy: read ra
 - **Profile** (callgrind, one thread, turn: `perf` is not allowed in the pods): the showdown sweep is 55-68 % of the
   instructions with v3, `fold_into` 9-12 %, `walk` 3-5 %, `regret_match_into` 2.5-4 %; with compact storage the 8-bit
   encode 22-26 %. The sweep's serial f64 prefix sums fix the answer's bits, so it stays as it is (a branch-free
-  zero-reach add, the same bits, measured no faster).
+  zero-reach add, the same bits, measured no faster). Since 2026-12-23 the terminals of a river subtree are swept four at
+  a time, one per SIMD lane, each lane with its own serial sums and so the same bits (`river.rs`, `lanes.rs`;
+  results/cpu_speed_2026-12-23: with the encoder below, heads-up turn iterations take 0.75-0.8x the time in f32 and 0.6x
+  in 16 bits, 3-way turns 0.6x on x86-64-v3; the portable SSE2 build gains less). Off by default on arm64, where it has not
+  been timed; `THETA_RIVER_PHASES=1` / `0` turns it on or off anywhere, with the same answers.
+- **16-bit rows** (2026-12-23): Rust's saturating float-to-integer casts compile to one conversion per entry; the
+  encoder now clamps, adds 1.5 x 2^23 and reads the code from the float's low bits, and takes the dither's hash as a
+  running sum (`tree::whole`, `tree::dithers`): 3-5x faster per entry with v3, the same codes. arm64 has the running sum
+  and keeps the casts, which NEON does on vectors.
 - **Compact storage, 8-bit guard** (`fp8::guard_words`): rows with an odd number of hands were ORed one byte at a
   time; now word by word (a row that starts mid-word: `(w[j] >> 8) | (w[j + 1] << 8)`). Encode 2.5-4.6x faster on
   odd rows, equal on even ones; the compact turn solve 9.5-14 % faster and the compact river 14-16 % (Zen 2, Zen 3, Zen 5,

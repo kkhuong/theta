@@ -73,6 +73,32 @@ impl Ctx {
         self.routes_kind = kind;
     }
 
+    /// Terminal `t` for `trav` with these reaches.
+    fn terminal<'a>(&'a self, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &'a [&'a [f32]], board: u64) -> Terminal<'a> {
+        let (strength, n_strength, order) = if t.river == u32::MAX {
+            (&self.zero_strength[..], 1, Some(&self.natural[..]))
+        } else {
+            let r = &self.rivers[t.river as usize];
+            (&r.strength[..], r.n_strength, Some(&r.order[..]))
+        };
+        Terminal {
+            trav,
+            hands: &self.hands,
+            strength,
+            n_strength,
+            reach,
+            table: &self.payoffs[t.pay as usize],
+            folded: &self.folded[t.pay as usize],
+            board,
+            order,
+        }
+    }
+
+    /// `t`'s kernel for `trav`.
+    pub(super) fn terminal_route(&self, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], board: u64) -> Route {
+        self.route(t.pay as usize, trav, &self.terminal(t, trav, reach, board))
+    }
+
     /// The kernel of a terminal with payoff table `pay` for `trav` (planned, else worked out now).
     fn route(&self, pay: usize, trav: usize, term: &Terminal) -> Route {
         if self.routes_kind == self.kind && self.routes.len() == self.payoffs.len() * self.n {
@@ -277,22 +303,22 @@ pub struct Game {
 }
 
 #[derive(Clone, Copy)]
-struct Disc {
-    pos: f32,
-    neg: f32,
-    strat: f32,
+pub(super) struct Disc {
+    pub(super) pos: f32,
+    pub(super) neg: f32,
+    pub(super) strat: f32,
     /// CFR+: regrets floored at 0 after the update.
-    plus: bool,
+    pub(super) plus: bool,
     /// Predictive: keep the instantaneous regrets for the next strategy.
-    pred: bool,
+    pub(super) pred: bool,
     /// Multiplier of R in the predicted regrets, the prediction's fixed step, the adaptive
     /// step's cap (APCFR+), the weight of this iteration's regret in the update.
-    hat: f32,
-    pred_step: f32,
-    adaptive: Option<f32>,
-    inst: f32,
+    pub(super) hat: f32,
+    pub(super) pred_step: f32,
+    pub(super) adaptive: Option<f32>,
+    pub(super) inst: f32,
     /// Keep strategy sums (false in low-memory mode).
-    sums: bool,
+    pub(super) sums: bool,
 }
 
 /// Regret / averaging schedule.
@@ -964,7 +990,7 @@ fn alloc(node: &mut Node, hands: &[Vec<u16>], packed: bool, st: &mut Store) -> u
 
 
 /// Below this much work a subtree runs on one thread (rayon task overhead dominates).
-const PAR_WORK: u64 = 200_000;
+pub(super) const PAR_WORK: u64 = 200_000;
 
 /// Regret matching: `[action * n + hand]`.
 pub fn regret_match(regrets: &[f32], acts: usize, n: usize, out: &mut [f32]) {
@@ -997,45 +1023,11 @@ pub fn average(sum: &[f32], acts: usize, n: usize) -> Vec<f32> {
 
 fn terminal(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
     let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
-    let (strength, ns, order) = if t.river == u32::MAX {
-        (&ctx.zero_strength[..], 1, Some(&ctx.natural[..]))
-    } else {
-        let r = &ctx.rivers[t.river as usize];
-        (&r.strength[..], r.n_strength, Some(&r.order[..]))
-    };
-    let term = Terminal {
-        trav,
-        hands: &ctx.hands,
-        strength,
-        n_strength: ns,
-        reach: &refs,
-        table: &ctx.payoffs[t.pay as usize],
-        folded: &ctx.folded[t.pay as usize],
-        board,
-        order,
-    };
-    let route = ctx.route(t.pay as usize, trav, &term);
-    crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
+    terminal_refs(ctx, t, trav, &refs, out, board);
 }
 
-fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
-    let (strength, ns, order) = if t.river == u32::MAX {
-        (&ctx.zero_strength[..], 1, Some(&ctx.natural[..]))
-    } else {
-        let r = &ctx.rivers[t.river as usize];
-        (&r.strength[..], r.n_strength, Some(&r.order[..]))
-    };
-    let term = Terminal {
-        trav,
-        hands: &ctx.hands,
-        strength,
-        n_strength: ns,
-        reach,
-        table: &ctx.payoffs[t.pay as usize],
-        folded: &ctx.folded[t.pay as usize],
-        board,
-        order,
-    };
+pub(super) fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
+    let term = ctx.terminal(t, trav, reach, board);
     let route = ctx.route(t.pay as usize, trav, &term);
     crate::multiway::bunching::eval_routed(ctx.bunching.as_deref(), &term, &route, out);
 }
@@ -1055,11 +1047,21 @@ fn deal(ctx: &Ctx, reach: &[Vec<f32>], card: Card) -> Vec<Vec<f32>> {
     r
 }
 
-fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
+pub(super) fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
     1.0 / (52 - board.count_ones() as usize - 2 * ctx.n) as f32
 }
 
+/// Values of `trav` at `node` into `out`, updating its regrets and strategy sums. River subtrees go through
+/// `river::cfr` (the same bits).
 fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
+    if super::river::in_phases(ctx, node, board) && !reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) && super::river::fits(node) {
+        return super::river::cfr(ctx, node, trav, reach, out, d, board);
+    }
+    cfr_node(ctx, node, trav, reach, out, d, board)
+}
+
+/// `cfr` at one node, its children through `cfr`.
+pub(super) fn cfr_node(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
     let n = ctx.n;
     // Worth 0 to the traverser where some opponent has no reach (every terminal value is a sum over the opponents'
     // hands together). The traverser's decisions below still learn while it reaches them itself: DCFR discounts
@@ -1142,7 +1144,7 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
             let p = a.player;
             let nh = ctx.hands[p].len();
             let na = a.actions.len();
-            let (strat, decoded) = if d.pred { (a.played_strategy(nh, d.hat, d.pred_step, d.adaptive), None) } else { a.current_strategy_decoded(nh) };
+            let (strat, decoded) = play(a, nh, &d);
             let nt = out.len();
             let mut rows = Buf::zeroed(na * nt);
             // Only the acting player's reach changes below an action.
@@ -1162,88 +1164,107 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
                 rows.chunks_mut(nt).zip(a.children.iter_mut().zip(strat.chunks(nh))).for_each(run);
             }
             if p == trav {
-                out.fill(0.0);
-                for (v, srow) in rows.chunks_exact(nt).zip(strat.chunks_exact(nh)) {
-                    for ((o, &x), &s) in out.iter_mut().zip(v).zip(srow) {
-                        *o += s * x;
-                    }
-                }
-                let outv: &[f32] = out;
-                // APCFR+: the old prediction for |r_t - r_t-1|^2.
-                let mut acc = std::mem::take(&mut a.acc);
-                let old_pred = if d.adaptive.is_some() && a.pred.len() == na * nh { Some(a.pred.clone()) } else { None };
-                if d.adaptive.is_some() && acc.len() != 2 * nh {
-                    acc = vec![0.0; 2 * nh];
-                }
-                if d.pred {
-                    if a.pred.len() != na * nh {
-                        a.pred = vec![0.0; na * nh];
-                    }
-                    for (prow, v) in a.pred.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)) {
-                        for ((q, &x), &o) in prow.iter_mut().zip(v).zip(outv) {
-                            *q = x - o;
-                        }
-                    }
-                }
-                let own = reach[p];
-                let plain = d.inst == 1.0 && d.adaptive.is_none() && d.sums;
-                a.update_decoded(decoded, |regrets, strat_sum| {
-                    if plain {
-                        for (((rrow, srow), v), st) in regrets
-                            .chunks_exact_mut(nh)
-                            .zip(strat_sum.chunks_exact_mut(nh))
-                            .zip(rows.chunks_exact(nt))
-                            .zip(strat.chunks_exact(nh))
-                        {
-                            for h in 0..nh {
-                                let r = &mut rrow[h];
-                                let disc = if *r > 0.0 { d.pos } else { d.neg };
-                                *r = *r * disc + (v[h] - outv[h]);
-                                if d.plus && *r < 0.0 {
-                                    *r = 0.0;
-                                }
-                                srow[h] = srow[h] * d.strat + own[h] * st[h];
-                            }
-                        }
-                        return;
-                    }
-                    for (i, (rrow, v)) in regrets.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)).enumerate() {
-                        for h in 0..nh {
-                            let r = &mut rrow[h];
-                            let old = *r;
-                            let disc = if *r > 0.0 { d.pos } else { d.neg };
-                            let inst = v[h] - outv[h];
-                            *r = *r * disc + d.inst * inst;
-                            if d.plus && *r < 0.0 {
-                                *r = 0.0;
-                            }
-                            if let Some(op) = old_pred.as_deref() {
-                                let dr = inst - op[i * nh + h];
-                                let dq = *r - old;
-                                acc[h] += dr * dr;
-                                acc[nh + h] += dq * dq;
-                            }
-                        }
-                    }
-                    if d.sums && !strat_sum.is_empty() {
-                        for (srow, st) in strat_sum.chunks_exact_mut(nh).zip(strat.chunks_exact(nh)) {
-                            for h in 0..nh {
-                                srow[h] = srow[h] * d.strat + own[h] * st[h];
-                            }
-                        }
-                    }
-                });
-                a.acc = acc;
+                learn(a, &strat, decoded, &rows, reach[p], out, d);
             } else {
-                out.copy_from_slice(&rows[..nt]);
-                for v in rows[nt..].chunks_exact(nt) {
-                    for (o, &x) in out.iter_mut().zip(v) {
-                        *o += x;
-                    }
-                }
+                sum_rows(&rows, out);
             }
         }
     }
+}
+
+/// The sum of the action rows (the values below an opponent's decision) into `out`.
+pub(super) fn sum_rows(rows: &[f32], out: &mut [f32]) {
+    let nt = out.len();
+    out.copy_from_slice(&rows[..nt]);
+    for v in rows[nt..].chunks_exact(nt) {
+        for (o, &x) in out.iter_mut().zip(v) {
+            *o += x;
+        }
+    }
+}
+
+/// The current strategy of a decision in an iteration (and the regrets it decoded, for `learn`).
+pub(super) fn play(a: &ActionNode, nh: usize, d: &Disc) -> (Buf, Option<Buf>) {
+    if d.pred { (a.played_strategy(nh, d.hat, d.pred_step, d.adaptive), None) } else { a.current_strategy_decoded(nh) }
+}
+
+/// The traverser's decision after its children: the node's value from the action rows `rows` and the strategy it
+/// played (`play`), then the regret and strategy-sum updates (`own`: its reach).
+pub(super) fn learn(a: &mut ActionNode, strat: &[f32], decoded: Option<Buf>, rows: &[f32], own: &[f32], out: &mut [f32], d: Disc) {
+    let nt = out.len();
+    let nh = nt;
+    let na = a.actions.len();
+    out.fill(0.0);
+    for (v, srow) in rows.chunks_exact(nt).zip(strat.chunks_exact(nh)) {
+        for ((o, &x), &s) in out.iter_mut().zip(v).zip(srow) {
+            *o += s * x;
+        }
+    }
+    let outv: &[f32] = out;
+    // APCFR+: the old prediction for |r_t - r_t-1|^2.
+    let mut acc = std::mem::take(&mut a.acc);
+    let old_pred = if d.adaptive.is_some() && a.pred.len() == na * nh { Some(a.pred.clone()) } else { None };
+    if d.adaptive.is_some() && acc.len() != 2 * nh {
+        acc = vec![0.0; 2 * nh];
+    }
+    if d.pred {
+        if a.pred.len() != na * nh {
+            a.pred = vec![0.0; na * nh];
+        }
+        for (prow, v) in a.pred.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)) {
+            for ((q, &x), &o) in prow.iter_mut().zip(v).zip(outv) {
+                *q = x - o;
+            }
+        }
+    }
+    let plain = d.inst == 1.0 && d.adaptive.is_none() && d.sums;
+    a.update_decoded(decoded, |regrets, strat_sum| {
+        if plain {
+            for (((rrow, srow), v), st) in regrets
+                .chunks_exact_mut(nh)
+                .zip(strat_sum.chunks_exact_mut(nh))
+                .zip(rows.chunks_exact(nt))
+                .zip(strat.chunks_exact(nh))
+            {
+                for h in 0..nh {
+                    let r = &mut rrow[h];
+                    let disc = if *r > 0.0 { d.pos } else { d.neg };
+                    *r = *r * disc + (v[h] - outv[h]);
+                    if d.plus && *r < 0.0 {
+                        *r = 0.0;
+                    }
+                    srow[h] = srow[h] * d.strat + own[h] * st[h];
+                }
+            }
+            return;
+        }
+        for (i, (rrow, v)) in regrets.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)).enumerate() {
+            for h in 0..nh {
+                let r = &mut rrow[h];
+                let old = *r;
+                let disc = if *r > 0.0 { d.pos } else { d.neg };
+                let inst = v[h] - outv[h];
+                *r = *r * disc + d.inst * inst;
+                if d.plus && *r < 0.0 {
+                    *r = 0.0;
+                }
+                if let Some(op) = old_pred.as_deref() {
+                    let dr = inst - op[i * nh + h];
+                    let dq = *r - old;
+                    acc[h] += dr * dr;
+                    acc[nh + h] += dq * dq;
+                }
+            }
+        }
+        if d.sums && !strat_sum.is_empty() {
+            for (srow, st) in strat_sum.chunks_exact_mut(nh).zip(strat.chunks_exact(nh)) {
+                for h in 0..nh {
+                    srow[h] = srow[h] * d.strat + own[h] * st[h];
+                }
+            }
+        }
+    });
+    a.acc = acc;
 }
 
 fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], mode: Mode, board: u64) {
@@ -1312,11 +1333,14 @@ fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f3
 /// `values` in both modes at once: `avg` = `values(.., Mode::Avg, ..)`, `best` = `values(.., Mode::Best, ..)`, with
 /// the same operations in the same order on each (the opponents' reaches, so every terminal's value, do not depend
 /// on the mode: each terminal is evaluated once and its values serve both).
-fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], avg: &mut [f32], best: &mut [f32], board: u64) {
+pub(super) fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], avg: &mut [f32], best: &mut [f32], board: u64) {
     if opponents_empty(reach, trav) {
         avg.fill(0.0);
         best.fill(0.0);
         return;
+    }
+    if super::river::in_phases(ctx, node, board) && super::river::fits(node) {
+        return super::river::values_both(ctx, node, trav, reach, avg, best, board);
     }
     match node {
         Node::Terminal(t) => {
@@ -1362,22 +1386,41 @@ fn values_both(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], avg: &mu
                 }
                 (va, vb)
             });
+            let (ra, rb): (Vec<Vec<f32>>, Vec<Vec<f32>>) = results.into_iter().unzip();
+            let (ra, rb) = (ra.concat(), rb.concat());
             if p == trav {
-                for h in 0..nh {
-                    avg[h] = (0..na).map(|i| strat[i * nh + h] * results[i].0[h]).sum();
-                    best[h] = (0..na).map(|i| results[i].1[h]).fold(f32::NEG_INFINITY, f32::max);
-                }
+                both_own(a, &strat, (&ra, &rb), avg, best);
             } else {
-                avg.fill(0.0);
-                best.fill(0.0);
-                for (va, vb) in results {
-                    for (o, x) in avg.iter_mut().zip(va) {
-                        *o += x;
-                    }
-                    for (o, x) in best.iter_mut().zip(vb) {
-                        *o += x;
-                    }
-                }
+                both_theirs((&ra, &rb), avg, best);
+            }
+        }
+    }
+}
+
+/// `values_both` at the traverser's decision `_a`, from its action rows (average values, best-response values): the
+/// average strategy `strat`, and the best action. The one place a decision's best response is taken for
+/// `exploitability`, on every street (`river::values_both` calls it too).
+pub(super) fn both_own(_a: &ActionNode, strat: &[f32], rows: (&[f32], &[f32]), avg: &mut [f32], best: &mut [f32]) {
+    let nh = avg.len();
+    avg.fill(-0.0); // where `Iterator::sum` of f32 starts
+    best.fill(f32::NEG_INFINITY);
+    for ((va, vb), st) in rows.0.chunks_exact(nh).zip(rows.1.chunks_exact(nh)).zip(strat.chunks_exact(nh)) {
+        for ((o, &x), &p) in avg.iter_mut().zip(va).zip(st) {
+            *o += p * x;
+        }
+        for (o, &x) in best.iter_mut().zip(vb) {
+            *o = o.max(x);
+        }
+    }
+}
+
+/// `values_both` at an opponent's decision: the sums of the action rows.
+pub(super) fn both_theirs(rows: (&[f32], &[f32]), avg: &mut [f32], best: &mut [f32]) {
+    for (rows, out) in [(rows.0, avg), (rows.1, best)] {
+        out.fill(0.0);
+        for row in rows.chunks_exact(out.len()) {
+            for (o, &x) in out.iter_mut().zip(row) {
+                *o += x;
             }
         }
     }
@@ -1555,7 +1598,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach:
 }
 
 /// `chance_sum` of rows in one buffer (row i = child i).
-fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
+pub(super) fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
     let nt = out.len();
     out.copy_from_slice(&rows[..nt]);
     for v in rows[nt..].chunks_exact(nt) {
@@ -1664,23 +1707,32 @@ pub(crate) mod zero_reach_tests {
     /// A 3-way river (Ks 7d 2c 9h 4s, pot 10, 40 behind each, chip EV): one bet of 75 % or all-in, cap 1, so after
     /// player 0 bets, players 1 and 2 each fold or call. Ranges of a few dozen combos each.
     pub(crate) fn river() -> Game {
+        spot("Ks7d2c9h4s", 40.0, [false; 6])
+    }
+
+    /// `river`'s turn, 25 behind, reduced by the swaps the ranges allow (its lines' all-ins run out).
+    pub(crate) fn turn() -> Game {
+        spot("Ks7d2c9h", 25.0, [true; 6])
+    }
+
+    fn spot(board: &str, behind: f64, iso_swaps: [bool; 6]) -> Game {
         let u = |x: f64| (x * UNIT as f64).round() as i64;
         let m = StreetMenu { bet: vec![75.0], raise: vec![], allin: true };
         let cfg = TreeConfig {
-            board: crate::cards::parse_board("Ks7d2c9h4s").unwrap(),
+            board: crate::cards::parse_board(board).unwrap(),
             pot: u(10.0),
-            stacks: vec![u(40.0); 3],
+            stacks: vec![u(behind); 3],
             menus: vec![[m.clone(), m.clone(), m]; 3],
             cap: 1,
             allin_threshold: 0.0,
             caps: Caps::default(),
             round_to: UNIT,
             sit_out: vec![false; 3],
-            iso_swaps: [false; 6],
+            iso_swaps,
         };
         let texts = ["KQs,KJs,K9s,A7s,77,99,QJs,JTs,T8s,65s,A5s,QTo", "AK,KT,98s,97s,88,TT,JJ,Q9s,A2s,76s", "AA,K8s,KJo,A9s,T9s,22,44,QQ,J9s,53s"];
         let ranges: Vec<Vec<f32>> = texts.iter().map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0).collect();
-        let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(40.0); 3], pot: u(10.0), rake: None, baseline: vec![40.0; 3] };
+        let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(behind); 3], pot: u(10.0), rake: None, baseline: vec![behind; 3] };
         Game::new_with(cfg, &ranges, &pay, Kind::Fast, 1 << 30, Some(false)).unwrap()
     }
 

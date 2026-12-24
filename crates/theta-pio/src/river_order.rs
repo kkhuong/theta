@@ -193,7 +193,10 @@ fn river_cached(board: &[Card]) -> std::sync::Arc<RiverEntry> {
 /// (`vcmpneqps` / `vorps` / `vandps`) and 0 otherwise. A blocked combo stays
 /// key 0. `0x1400053e0` writes `eval` only on a nonzero key, then
 /// `0x1400057a0` sorts. `live[combo]` is that stored 1.
-pub fn river_published_order(board: &[Card], live: &[bool; theta_postflop::cards::NUM_COMBOS]) -> Vec<u16> {
+pub fn river_published_order(
+    board: &[Card],
+    live: &[bool; theta_postflop::cards::NUM_COMBOS],
+) -> Vec<u16> {
     river_keyed_order(board, live)
 }
 
@@ -209,7 +212,10 @@ pub fn river_strength_pos(board: &[Card]) -> [u16; theta_postflop::cards::NUM_CO
 /// `flushed_count - card0 - card1`. A set bit adds one to both cards and to
 /// the pending count. Ties do not count each other. A combo that is not
 /// live stays 0.
-pub fn river_removal_counters(board: &[Card], positive: &[bool; theta_postflop::cards::NUM_COMBOS]) -> [i32; theta_postflop::cards::NUM_COMBOS] {
+pub fn river_removal_counters(
+    board: &[Card],
+    positive: &[bool; theta_postflop::cards::NUM_COMBOS],
+) -> [i32; theta_postflop::cards::NUM_COMBOS] {
     river_removal_on(&river_cached(board).order, board, positive)
 }
 
@@ -362,8 +368,8 @@ mod tests {
     fn river_partition_orders_equal_keys() {
         use theta_postflop::cards::NUM_COMBOS;
         let mut recs = [(1u32, 0u16); NUM_COMBOS];
-        for i in 0..NUM_COMBOS {
-            recs[i].1 = i as u16;
+        for (i, rec) in recs.iter_mut().enumerate() {
+            rec.1 = i as u16;
         }
         partition_1326(&mut recs);
         assert!(recs.iter().all(|rec| rec.0 == 1));
@@ -393,7 +399,9 @@ mod tests {
             eval(&cards)
         };
         assert!(order.windows(2).all(|w| key_of(w[0]) <= key_of(w[1])));
-        assert!(order.windows(2).any(|w| key_of(w[0]) == key_of(w[1]) && w[0] > w[1]));
+        assert!(order
+            .windows(2)
+            .any(|w| key_of(w[0]) == key_of(w[1]) && w[0] > w[1]));
     }
 
     /// Either plane unequal to 0 stays in the published order. A zero on

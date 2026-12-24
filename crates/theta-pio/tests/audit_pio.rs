@@ -12,7 +12,11 @@ fn run(s: &mut Session, line: &str) -> String {
 fn nums(t: &str) -> Vec<Vec<f64>> {
     t.lines()
         .filter(|l| !l.trim().is_empty())
-        .map(|l| l.split_whitespace().map(|x| x.parse::<f64>().unwrap_or(f64::NAN)).collect())
+        .map(|l| {
+            l.split_whitespace()
+                .map(|x| x.parse::<f64>().unwrap_or(f64::NAN))
+                .collect()
+        })
         .collect()
 }
 
@@ -71,14 +75,20 @@ fn dump_tree_writes_the_ranges_the_tree_was_built_with() {
     let d = tmp("dump_ranges");
     let f = d.join("a.cfr");
     let mut s = solved_river();
-    let built = [nums(&run(&mut s, "show_range OOP"))[0].clone(), nums(&run(&mut s, "show_range IP"))[0].clone()];
+    let built = [
+        nums(&run(&mut s, "show_range OOP"))[0].clone(),
+        nums(&run(&mut s, "show_range IP"))[0].clone(),
+    ];
     assert_eq!(run(&mut s, "set_range OOP KK"), "set_range ok!\n");
     assert!(run(&mut s, &format!("dump_tree {}", f.display())).starts_with("dump_tree ok!"));
     let planes = file_planes(&std::fs::read(&f).unwrap());
     for p in 0..2 {
         let got: Vec<f64> = planes[p].iter().map(|&x| f64::from(x)).collect();
         let differ = got.iter().zip(&built[p]).filter(|(a, b)| a != b).count();
-        assert_eq!(differ, 0, "player {p}: {differ} combos of the file's range are not the tree's");
+        assert_eq!(
+            differ, 0,
+            "player {p}: {differ} combos of the file's range are not the tree's"
+        );
     }
 }
 
@@ -100,12 +110,18 @@ fn load_tree_uses_the_files_ranges() {
     assert!(run(&mut other, &format!("load_tree {}", f.display())).starts_with("load_tree ok!"));
     assert_eq!(run(&mut other, "calc_results"), want);
     assert_eq!(run(&mut other, "calc_ev OOP r:0"), want_ev);
-    assert_eq!(run(&mut other, "show_range OOP r:0"), run(&mut same, "show_range OOP r:0"));
+    assert_eq!(
+        run(&mut other, "show_range OOP r:0"),
+        run(&mut same, "show_range OOP r:0")
+    );
 }
 
 /// The 1326 combo names in Pio's order (`show_hand_order`).
 fn hand_order(s: &mut Session) -> Vec<String> {
-    run(s, "show_hand_order").split_whitespace().map(String::from).collect()
+    run(s, "show_hand_order")
+        .split_whitespace()
+        .map(String::from)
+        .collect()
 }
 
 /// A river solved by hand: OOP holds one bluff catcher (AcQh), IP one nut hand (KhKs, a set) and one air hand
@@ -120,26 +136,67 @@ fn polar_river_matches_the_hand_solution() {
         let mut s = polar(alg);
         let res = run(&mut s, "calc_results");
         let val = |key: &str| -> f64 {
-            res.lines().find(|l| l.starts_with(key)).unwrap().rsplit(':').next().unwrap().trim().parse().unwrap()
+            res.lines()
+                .find(|l| l.starts_with(key))
+                .unwrap()
+                .rsplit(':')
+                .next()
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap()
         };
         assert!((val("EV OOP") - 25.0).abs() < 1.0, "{alg}: {res}");
         assert!((val("EV IP") - 75.0).abs() < 1.0, "{alg}: {res}");
         let names = hand_order(&mut s);
-        let at = |n: &str| names.iter().position(|x| x == n).unwrap_or_else(|| panic!("{n} not in hand order"));
-        assert_eq!(run(&mut s, "show_children r:0:c").trim(), "r:0:c:c\nr:0:c:b100", "{alg}");
+        let at = |n: &str| {
+            names
+                .iter()
+                .position(|x| x == n)
+                .unwrap_or_else(|| panic!("{n} not in hand order"))
+        };
+        assert_eq!(
+            run(&mut s, "show_children r:0:c").trim(),
+            "r:0:c:c\nr:0:c:b100",
+            "{alg}"
+        );
         let strat = nums(&run(&mut s, "show_strategy r:0:c"));
         assert_eq!(strat.len(), 2, "{alg}");
         let (kk, air, aq) = (at("KsKh"), at("6c5d"), at("AcQh"));
         assert!(strat[1][kk] > 0.97, "{alg}: the set bets {}", strat[1][kk]);
-        assert!((strat[1][air] - 0.5).abs() < 0.05, "{alg}: the air bluffs {}", strat[1][air]);
+        assert!(
+            (strat[1][air] - 0.5).abs() < 0.05,
+            "{alg}: the air bluffs {}",
+            strat[1][air]
+        );
         let call = nums(&run(&mut s, "show_strategy r:0:c:b100"));
-        assert_eq!(run(&mut s, "show_children r:0:c:b100").trim(), "r:0:c:b100:f\nr:0:c:b100:c", "{alg}");
-        assert!((call[1][aq] - 0.5).abs() < 0.05, "{alg}: OOP calls {}; {res}", call[1][aq]);
+        assert_eq!(
+            run(&mut s, "show_children r:0:c:b100").trim(),
+            "r:0:c:b100:f\nr:0:c:b100:c",
+            "{alg}"
+        );
+        assert!(
+            (call[1][aq] - 0.5).abs() < 0.05,
+            "{alg}: OOP calls {}; {res}",
+            call[1][aq]
+        );
         let ev_ip = nums(&run(&mut s, "calc_ev IP r:0:c"));
-        assert!((ev_ip[0][kk] - 150.0).abs() < 3.0, "{alg}: the set's EV {}", ev_ip[0][kk]);
-        assert!(ev_ip[0][air].abs() < 3.0, "{alg}: the air's EV {}", ev_ip[0][air]);
+        assert!(
+            (ev_ip[0][kk] - 150.0).abs() < 3.0,
+            "{alg}: the set's EV {}",
+            ev_ip[0][kk]
+        );
+        assert!(
+            ev_ip[0][air].abs() < 3.0,
+            "{alg}: the air's EV {}",
+            ev_ip[0][air]
+        );
         let ev_oop = nums(&run(&mut s, "calc_ev OOP r:0"));
-        assert!((ev_oop[0][aq] - 25.0).abs() < 1.5, "{alg}: AcQh's EV {}", ev_oop[0][aq]);
+        assert!(
+            (ev_oop[0][aq] - 25.0).abs() < 1.5,
+            "{alg}: AcQh's EV {}",
+            ev_oop[0][aq]
+        );
     }
 }
 
@@ -169,7 +226,15 @@ fn polar(alg: &str) -> Session {
 
 fn exploitable(s: &mut Session) -> f64 {
     let res = run(s, "calc_results");
-    res.lines().find(|l| l.starts_with("Exploitable for")).unwrap().rsplit(':').next().unwrap().trim().parse().unwrap()
+    res.lines()
+        .find(|l| l.starts_with("Exploitable for"))
+        .unwrap()
+        .rsplit(':')
+        .next()
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
 }
 
 /// Every Pio walk drives a 2-combo river to equilibrium (3000 iterations; pot 100). Before the v4 walks showed their
@@ -211,12 +276,18 @@ fn fraction_accuracy_scales_by_the_trees_pot() {
     assert_eq!(run(&mut s, "set_pot 100"), "set_pot ok!\n");
     assert_eq!(run(&mut s, "set_algorithm pio_cfr"), "set_algorithm ok!\n");
     assert!(run(&mut s, "build_tree").starts_with("build_tree ok"));
-    assert_eq!(run(&mut s, "set_accuracy 0.002 fraction"), "set_accuracy ok!\n");
+    assert_eq!(
+        run(&mut s, "set_accuracy 0.002 fraction"),
+        "set_accuracy ok!\n"
+    );
     run(&mut s, "set_info_freq 10");
     run(&mut s, "go 2000 steps");
     run(&mut s, "wait_for_solver");
     let e = exploitable(&mut s);
-    assert!(e <= 0.2 + 1e-6, "stopped at {e} chips, asked 0.2 (0.2 % of the 100-chip pot)");
+    assert!(
+        e <= 0.2 + 1e-6,
+        "stopped at {e} chips, asked 0.2 (0.2 % of the 100-chip pot)"
+    );
 }
 
 /// `show_strategy` prints the tree's strategy: a `set_range` for the next spot (or a `load_tree` in a session
@@ -234,7 +305,12 @@ fn show_strategy_masks_by_the_trees_ranges() {
     let path = tmp("show_strategy").join("t.cfr");
     assert!(run(&mut s, &format!("dump_tree {}", path.display())).starts_with("dump_tree ok!"));
     assert!(run(&mut s, &format!("load_tree {}", path.display())).starts_with("load_tree ok!"));
-    let live = |t: &str| nums(t).iter().map(|r| r.iter().filter(|x| **x != 0.0).count()).collect::<Vec<_>>();
+    let live = |t: &str| {
+        nums(t)
+            .iter()
+            .map(|r| r.iter().filter(|x| **x != 0.0).count())
+            .collect::<Vec<_>>()
+    };
     assert_eq!(live(&before), live(&run(&mut s, "show_strategy r:0")));
 }
 
@@ -249,7 +325,9 @@ fn global_freq_on_a_solved_river() {
     let mut bad = vec![];
     for alg in ["auto", "v4_large", "pio_cfr", "original_pio"] {
         let mut s = polar(alg);
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&mut s, "calc_global_freq r:0:c:b100")));
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run(&mut s, "calc_global_freq r:0:c:b100")
+        }));
         match r {
             Ok(t) => match t.trim().parse::<f64>() {
                 Ok(x) if (x - 0.75).abs() < 0.03 => {}
@@ -269,9 +347,17 @@ fn kill_branch_takes_the_action_out_of_the_solve() {
     for alg in ["auto", "v4_large", "pio_cfr", "original_pio"] {
         let mut s = Session::new();
         for l in [
-            "set_threads 2", "set_range OOP AcQh", "set_range IP KhKs,6c5d", "set_board KcQd7h4s2c",
-            "set_pot 0 0 100", "set_eff_stack 100", "set_bet_sizes oop,river,bet,", "set_bet_sizes ip,river,bet,100",
-            "set_bet_sizes oop,river,raise,", "set_bet_sizes ip,river,raise,", &format!("set_algorithm {alg}"),
+            "set_threads 2",
+            "set_range OOP AcQh",
+            "set_range IP KhKs,6c5d",
+            "set_board KcQd7h4s2c",
+            "set_pot 0 0 100",
+            "set_eff_stack 100",
+            "set_bet_sizes oop,river,bet,",
+            "set_bet_sizes ip,river,bet,100",
+            "set_bet_sizes oop,river,raise,",
+            "set_bet_sizes ip,river,raise,",
+            &format!("set_algorithm {alg}"),
         ] {
             run(&mut s, l);
         }
@@ -295,19 +381,34 @@ fn kill_branch_takes_the_action_out_of_the_solve() {
 fn kill_branch_refuses_the_root_and_a_runout_card() {
     let mut s = Session::new();
     for l in [
-        "set_threads 2", "set_range OOP AA", "set_range IP KK", "set_board AcKd2h4s", "set_pot 0 0 100",
-        "set_eff_stack 100", "set_bet_sizes oop,turn,bet,100", "set_bet_sizes oop,river,bet,100",
+        "set_threads 2",
+        "set_range OOP AA",
+        "set_range IP KK",
+        "set_board AcKd2h4s",
+        "set_pot 0 0 100",
+        "set_eff_stack 100",
+        "set_bet_sizes oop,turn,bet,100",
+        "set_bet_sizes oop,river,bet,100",
     ] {
         run(&mut s, l);
     }
     assert!(run(&mut s, "build_tree").starts_with("build_tree ok"));
     for path in ["r:0", "r:0:c:c:5h"] {
         let r = run(&mut s, &format!("kill_branch {path}"));
-        assert!(!r.starts_with("kill_branch ok!") && r.contains("not one"), "kill_branch {path}: {r}");
+        assert!(
+            !r.starts_with("kill_branch ok!") && r.contains("not one"),
+            "kill_branch {path}: {r}"
+        );
     }
-    assert_eq!(run(&mut s, "list_nodes_with_flag_on DEAD_BRANCH 5"), "\nTotal: 0\n");
+    assert_eq!(
+        run(&mut s, "list_nodes_with_flag_on DEAD_BRANCH 5"),
+        "\nTotal: 0\n"
+    );
     // A decision's action still is taken out.
-    assert_eq!(run(&mut s, "kill_branch r:0:c:c:5h:b100"), "kill_branch ok!\n");
+    assert_eq!(
+        run(&mut s, "kill_branch r:0:c:c:5h:b100"),
+        "kill_branch ok!\n"
+    );
 }
 
 /// A nodelock holds: IP's r:0:c locked to bet every combo (also the air), then OOP's best answer is to call
@@ -318,9 +419,17 @@ fn locked_bet_all_makes_oop_call() {
     for alg in ["auto", "v4_large", "pio_cfr", "original_pio"] {
         let mut s = Session::new();
         for l in [
-            "set_threads 2", "set_range OOP AcQh", "set_range IP KhKs,6c5d", "set_board KcQd7h4s2c",
-            "set_pot 0 0 100", "set_eff_stack 100", "set_bet_sizes oop,river,bet,", "set_bet_sizes ip,river,bet,100",
-            "set_bet_sizes oop,river,raise,", "set_bet_sizes ip,river,raise,", &format!("set_algorithm {alg}"),
+            "set_threads 2",
+            "set_range OOP AcQh",
+            "set_range IP KhKs,6c5d",
+            "set_board KcQd7h4s2c",
+            "set_pot 0 0 100",
+            "set_eff_stack 100",
+            "set_bet_sizes oop,river,bet,",
+            "set_bet_sizes ip,river,bet,100",
+            "set_bet_sizes oop,river,raise,",
+            "set_bet_sizes ip,river,raise,",
+            &format!("set_algorithm {alg}"),
         ] {
             run(&mut s, l);
         }
@@ -332,7 +441,10 @@ fn locked_bet_all_makes_oop_call() {
             }
         }
         assert!(run(&mut s, &line).starts_with("set_strategy ok"), "{alg}");
-        assert!(run(&mut s, "lock_node r:0:c").starts_with("lock_node ok"), "{alg}");
+        assert!(
+            run(&mut s, "lock_node r:0:c").starts_with("lock_node ok"),
+            "{alg}"
+        );
         run(&mut s, "go 500 steps");
         run(&mut s, "wait_for_solver");
         let names = hand_order(&mut s);
@@ -340,7 +452,11 @@ fn locked_bet_all_makes_oop_call() {
         let ip = nums(&run(&mut s, "show_strategy r:0:c"));
         let oop = nums(&run(&mut s, "show_strategy r:0:c:b100"));
         if ip[1][at("KsKh")] < 0.999 || ip[1][at("6c5d")] < 0.999 {
-            bad.push(format!("{alg}: the lock moved: kk {} air {}", ip[1][at("KsKh")], ip[1][at("6c5d")]));
+            bad.push(format!(
+                "{alg}: the lock moved: kk {} air {}",
+                ip[1][at("KsKh")],
+                ip[1][at("6c5d")]
+            ));
         }
         if oop[1][at("AcQh")] < 0.98 {
             bad.push(format!("{alg}: OOP calls only {}", oop[1][at("AcQh")]));
@@ -372,7 +488,10 @@ fn walks_converge_on_the_golden_river() {
         ] {
             assert!(run(&mut s, l).contains("ok"), "{alg} {l}");
         }
-        assert!(run(&mut s, "build_tree").starts_with("build_tree ok"), "{alg}");
+        assert!(
+            run(&mut s, "build_tree").starts_with("build_tree ok"),
+            "{alg}"
+        );
         run(&mut s, "go 5000 steps");
         run(&mut s, "wait_for_solver");
         let e = exploitable(&mut s);

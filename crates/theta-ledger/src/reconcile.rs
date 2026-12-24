@@ -71,12 +71,19 @@ struct Pick {
 pub fn spot_number(line: &str, key: &str) -> Option<u64> {
     let pre = format!("{{\"{key}\":");
     if let Some(rest) = line.strip_prefix(&pre) {
-        let digits: String = rest.trim_start().chars().take_while(|c| c.is_ascii_digit()).collect();
+        let digits: String = rest
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
         if !digits.is_empty() {
             return digits.parse().ok();
         }
     }
-    serde_json::from_str::<serde_json::Value>(line).ok()?.get(key)?.as_u64()
+    serde_json::from_str::<serde_json::Value>(line)
+        .ok()?
+        .get(key)?
+        .as_u64()
 }
 
 fn exploitability(line: &str) -> f64 {
@@ -84,14 +91,17 @@ fn exploitability(line: &str) -> f64 {
     line.find(k)
         .and_then(|i| {
             let rest = line[i + k.len()..].trim_start();
-            let end = rest.find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E'))).unwrap_or(rest.len());
+            let end = rest
+                .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e' | 'E')))
+                .unwrap_or(rest.len());
             rest[..end].parse().ok()
         })
         .unwrap_or(f64::INFINITY)
 }
 
 fn lines_of(path: &Path) -> Result<impl Iterator<Item = (u64, String, bool)>> {
-    let f = std::fs::File::open(path).map_err(|e| std::io::Error::other(format!("{}: {e}", path.display())))?;
+    let f = std::fs::File::open(path)
+        .map_err(|e| std::io::Error::other(format!("{}: {e}", path.display())))?;
     let mut r = BufReader::new(f);
     let mut i = 0u64;
     Ok(std::iter::from_fn(move || {
@@ -110,8 +120,18 @@ fn lines_of(path: &Path) -> Result<impl Iterator<Item = (u64, String, bool)>> {
 /// Reads `files`, marks their spots done in `ledger` for dataset `ds`, optionally writes the merged, de-duplicated lines
 /// to `merge_out` (file order, one line per (number, label version)), and reports. `key`: the JSON field holding the number; `ver_key`: the field holding
 /// the label version (an opaque string; lines without it are "unknown").
-pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, ver_key: &str, merge_out: Option<&Path>) -> Result<Report> {
-    let mut rep = Report { files: files.len(), ..Default::default() };
+pub fn reconcile(
+    ledger: &mut Ledger,
+    ds: &str,
+    files: &[PathBuf],
+    key: &str,
+    ver_key: &str,
+    merge_out: Option<&Path>,
+) -> Result<Report> {
+    let mut rep = Report {
+        files: files.len(),
+        ..Default::default()
+    };
     let mut best: HashMap<Key, Pick> = HashMap::new();
     let mut copies: HashMap<Key, u32> = HashMap::new();
     for (fi, path) in files.iter().enumerate() {
@@ -136,11 +156,23 @@ pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, ve
             *copies.entry(k.clone()).or_insert(0) += 1;
             // A line that says `"skipped":` (leafnet3_data) is no solve: any real line for the number beats it.
             let skipped = line.contains("\"skipped\":");
-            let score = if skipped { f64::INFINITY } else { exploitability(&line) };
+            let score = if skipped {
+                f64::INFINITY
+            } else {
+                exploitability(&line)
+            };
             match best.get(&k) {
                 Some(p) if (p.skipped, p.score) <= (skipped, score) => {}
                 _ => {
-                    best.insert(k, Pick { file: fi, line: li, score, skipped });
+                    best.insert(
+                        k,
+                        Pick {
+                            file: fi,
+                            line: li,
+                            score,
+                            skipped,
+                        },
+                    );
                 }
             }
         }
@@ -149,25 +181,45 @@ pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, ve
     let mut per: BTreeMap<u64, Vec<(Option<String>, bool)>> = BTreeMap::new();
     for ((n, v), p) in &best {
         per.entry(*n).or_default().push((v.clone(), p.skipped));
-        *rep.by_version.entry(v.clone().unwrap_or_else(|| "unknown".into())).or_insert(0) += 1;
+        *rep.by_version
+            .entry(v.clone().unwrap_or_else(|| "unknown".into()))
+            .or_insert(0) += 1;
     }
     rep.unique = per.len() as u64;
-    let mut dups: Vec<(u64, u32)> = copies.iter().filter(|(_, &c)| c > 1).map(|((n, _), &c)| (*n, c)).collect();
+    let mut dups: Vec<(u64, u32)> = copies
+        .iter()
+        .filter(|(_, &c)| c > 1)
+        .map(|((n, _), &c)| (*n, c))
+        .collect();
     dups.sort_unstable();
     rep.duplicates = dups;
     for (n, vs) in &per {
         if vs.len() > 1 {
-            let mut names: Vec<String> = vs.iter().map(|(v, _)| v.clone().unwrap_or_else(|| "unknown".into())).collect();
+            let mut names: Vec<String> = vs
+                .iter()
+                .map(|(v, _)| v.clone().unwrap_or_else(|| "unknown".into()))
+                .collect();
             names.sort();
             rep.version_conflicts.push((*n, names));
         }
     }
 
-    let label = files.iter().map(|p| p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()).collect::<Vec<_>>().join(",");
+    let label = files
+        .iter()
+        .map(|p| {
+            p.file_name()
+                .map(|f| f.to_string_lossy().to_string())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(",");
     ledger.transact(true, |s| {
-        let Some(d) = s.datasets.get(ds) else { return err(format!("unknown dataset {ds} (define it first: init)")) };
+        let Some(d) = s.datasets.get(ds) else {
+            return err(format!("unknown dataset {ds} (define it first: init)"));
+        };
         let end = d.limit.unwrap_or(u64::MAX);
-        let (mut events, mut new_set, mut skip_set) = (Vec::new(), IntervalSet::default(), IntervalSet::default());
+        let (mut events, mut new_set, mut skip_set) =
+            (Vec::new(), IntervalSet::default(), IntervalSet::default());
         for (&n, vs) in &per {
             // A line counts for the dataset when its version is the dataset's, or unknown (readable, counted as unknown),
             // or when the dataset declares no version. Lines of another version are stale: not marked.
@@ -193,10 +245,22 @@ pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, ve
             }
         }
         for (a, b) in new_set.iter() {
-            events.push(Event::Done { ds: ds.into(), a, b, id: None, until: None, src: Some(label.clone()) });
+            events.push(Event::Done {
+                ds: ds.into(),
+                a,
+                b,
+                id: None,
+                until: None,
+                src: Some(label.clone()),
+            });
         }
         for (a, b) in skip_set.iter() {
-            events.push(Event::Skip { ds: ds.into(), a, b, why: format!("skipped line in {label}") });
+            events.push(Event::Skip {
+                ds: ds.into(),
+                a,
+                b,
+                why: format!("skipped line in {label}"),
+            });
         }
         Ok(((), events))
     })?;
@@ -211,8 +275,13 @@ pub fn reconcile(ledger: &mut Ledger, ds: &str, files: &[PathBuf], key: &str, ve
                 if !complete || line.is_empty() {
                     continue;
                 }
-                let Some(n) = spot_number(&line, key) else { continue };
-                if best.get(&(n, line_version(&line, ver_key))).is_some_and(|p| p.file == fi && p.line == li) {
+                let Some(n) = spot_number(&line, key) else {
+                    continue;
+                };
+                if best
+                    .get(&(n, line_version(&line, ver_key)))
+                    .is_some_and(|p| p.file == fi && p.line == li)
+                {
                     writeln!(w, "{line}")?;
                     written += 1;
                 }
@@ -240,7 +309,9 @@ pub fn canonical_version(v: &serde_json::Value, heads_up: bool) -> (String, Opti
             let field = |k: &str| match o.get(k) {
                 None | Some(Value::Null) => "?".to_string(),
                 Some(Value::String(s)) => s.clone(),
-                Some(Value::Number(n)) => n.as_f64().map_or_else(|| n.to_string(), |f| f.to_string()),
+                Some(Value::Number(n)) => {
+                    n.as_f64().map_or_else(|| n.to_string(), |f| f.to_string())
+                }
                 Some(other) => other.to_string(),
             };
             // A missing tree is the heads-up default for heads-up lines only; for 3-way lines (and dataset versions) it stays "?".
@@ -248,8 +319,18 @@ pub fn canonical_version(v: &serde_json::Value, heads_up: bool) -> (String, Opti
                 None | Some(Value::Null) if heads_up => HEADS_UP_TREE.to_string(),
                 _ => field("tree"),
             };
-            let key = format!("rounding={} target_pct={} max_iterations={} tree={tree}", field("rounding"), field("target_pct"), field("max_iterations"));
-            (key, o.get("engine_commit").and_then(|c| c.as_str()).map(String::from))
+            let key = format!(
+                "rounding={} target_pct={} max_iterations={} tree={tree}",
+                field("rounding"),
+                field("target_pct"),
+                field("max_iterations")
+            );
+            (
+                key,
+                o.get("engine_commit")
+                    .and_then(|c| c.as_str())
+                    .map(String::from),
+            )
         }
         Value::String(s) => (s.clone(), None),
         other => (other.to_string(), None),
@@ -278,7 +359,10 @@ pub fn line_version_commit(line: &str, ver_key: &str) -> Option<(String, Option<
     let v = serde_json::from_str::<serde_json::Value>(line).ok()?;
     match v.get(ver_key)? {
         serde_json::Value::Null => None,
-        other => Some(canonical_version(other, line.contains("\"oop\":") && line.contains("\"ip\":"))),
+        other => Some(canonical_version(
+            other,
+            line.contains("\"oop\":") && line.contains("\"ip\":"),
+        )),
     }
 }
 

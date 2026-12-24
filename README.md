@@ -154,6 +154,7 @@ a paper's, **[Vendor]** a solver maker's claim; "% of the pot" is how much a per
 - [Theta] **Flops narrowly miss** (213 spots): 8-9 % less time, but 6.1 % of spots over 10 % slower at 0.3 %. All of those have half a pot behind.
 - [Theta] **Rivers** can go the other way: of 2,000 with polarised ranges, 102 needed more iterations (to 0.1 %), up to 1.8 times as many.
 - [Theta] A solve checks its accuracy only every 10 to 50 iterations, so about half of the turns stop at the same check as before; the rest are faster.
+- [Theta] Without a target it is the other way round: the average can get worse again late in a solve, and with t^4 that happened on 13 of 96 turns against 6 with t^2, by more. A solve with a target is not affected: it stops at a measured answer.
 
 **Verdict:** Default on turns: a 2-way solve that starts on the turn averages with t^4. Flops, rivers and 3-way solves keep t^2. `cfr_variant` (`dcfr`, `dcfr-g3`, `dcfr-g4`) sets it, on the CPU and the GPU.
 

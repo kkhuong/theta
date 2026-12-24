@@ -48,7 +48,12 @@ pub fn size_pct(t: &Table, to: i64) -> (bool, f64) {
 impl ExactGame {
     /// `root`: the table at the start of the turn or river; `ranges` per seat (1326);
     /// `extras`: (seat, is_raise, %) sizes to add for that seat on this street.
-    pub fn build(root: &Table, ranges: [&[f32]; 2], extras: &[(usize, bool, f64)], coarse: bool) -> Result<ExactGame, String> {
+    pub fn build(
+        root: &Table,
+        ranges: [&[f32]; 2],
+        extras: &[(usize, bool, f64)],
+        coarse: bool,
+    ) -> Result<ExactGame, String> {
         let oop_seat = other(root.button);
         let street = root.street; // 2 turn, 3 river
         let (bets, raises) = menu(street, coarse);
@@ -59,11 +64,21 @@ impl ExactGame {
                 // Later streets of this tree get the coarse menu: they are solved again, with the full
                 // menu, when they come; a smaller tree converges within the time budget.
                 let (b, r) = menu(st, coarse || st > street);
-                let mut s = StreetSizes { bet: b, raise: r, reraise: vec![], donk: None, allin: true };
+                let mut s = StreetSizes {
+                    bet: b,
+                    raise: r,
+                    reraise: vec![],
+                    donk: None,
+                    allin: true,
+                };
                 if st == street {
                     for &(xs, raise, pct) in extras {
                         if xs == seat {
-                            if raise { s.raise.push(pct) } else { s.bet.push(pct) }
+                            if raise {
+                                s.raise.push(pct)
+                            } else {
+                                s.bet.push(pct)
+                            }
                         }
                     }
                 }
@@ -83,13 +98,20 @@ impl ExactGame {
             allin_commit: [0.0; 3],
             runout: Default::default(),
         };
-        let r = [Range(ranges[oop_seat].to_vec()), Range(ranges[other(oop_seat)].to_vec())];
+        let r = [
+            Range(ranges[oop_seat].to_vec()),
+            Range(ranges[other(oop_seat)].to_vec()),
+        ];
         let game = Game::with_options(cfg, [&r[0], &r[1]], Default::default())?;
         Ok(ExactGame { game, oop_seat })
     }
 
     pub fn player(&self, seat: usize) -> usize {
-        if seat == self.oop_seat { 0 } else { 1 }
+        if seat == self.oop_seat {
+            0
+        } else {
+            1
+        }
     }
 
     /// The Pio path of a line of this street (None when a step is not in the tree).
@@ -109,7 +131,9 @@ impl ExactGame {
         let v = self.game.walk_path(path).ok()?;
         let Node::Action(a) = v.node else { return None };
         let i = a.actions.iter().position(|x| match (x, mv) {
-            (Action::Fold, Move::Fold) | (Action::Check, Move::Check) | (Action::Call, Move::Call) => true,
+            (Action::Fold, Move::Fold)
+            | (Action::Check, Move::Check)
+            | (Action::Call, Move::Call) => true,
             (Action::Bet(t), Move::RaiseTo(to)) => (t - to as f64).abs() < 0.5,
             _ => false,
         })?;
@@ -126,7 +150,9 @@ impl ExactGame {
 
     pub fn hand_index(&self, seat: usize, combo: usize) -> Option<usize> {
         let (a, b) = theta_postflop::cards::combo_cards(combo);
-        self.game.t.hands[self.player(seat)].iter().position(|&(x, y)| (x, y) == (a, b) || (x, y) == (b, a))
+        self.game.t.hands[self.player(seat)]
+            .iter()
+            .position(|&(x, y)| (x, y) == (a, b) || (x, y) == (b, a))
     }
 
     /// A seat's strategy at a decision (actions x its hands).
@@ -139,7 +165,11 @@ impl ExactGame {
         let tokens = self.game.children_at(path)?;
         tokens
             .iter()
-            .map(|t| self.game.node_hand_evs(&format!("{path}:{t}"), self.player(seat)).map(|x| x.0))
+            .map(|t| {
+                self.game
+                    .node_hand_evs(&format!("{path}:{t}"), self.player(seat))
+                    .map(|x| x.0)
+            })
             .collect()
     }
 
@@ -148,10 +178,17 @@ impl ExactGame {
         let v = self.game.walk_path(path)?;
         let p = self.player(seat);
         let mut out = vec![0.0f32; 1326];
-        let index: std::collections::HashMap<(Card, Card), usize> =
-            all_combos().into_iter().enumerate().map(|(i, c)| (c, i)).collect();
+        let index: std::collections::HashMap<(Card, Card), usize> = all_combos()
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| (c, i))
+            .collect();
         for (k, &(a, b)) in self.game.t.hands[p].iter().enumerate() {
-            let i = index.get(&(a, b)).or_else(|| index.get(&(b, a))).copied().unwrap();
+            let i = index
+                .get(&(a, b))
+                .or_else(|| index.get(&(b, a)))
+                .copied()
+                .unwrap();
             out[i] = v.reach[p][k];
         }
         Ok(out)
@@ -160,15 +197,22 @@ impl ExactGame {
     /// A seat's EV per combo (1326, NaN where absent) of each action at `path`.
     pub fn action_evs_combos(&self, path: &str, seat: usize) -> Result<Vec<Vec<f64>>, String> {
         let p = self.player(seat);
-        let index: std::collections::HashMap<(Card, Card), usize> =
-            all_combos().into_iter().enumerate().map(|(i, c)| (c, i)).collect();
+        let index: std::collections::HashMap<(Card, Card), usize> = all_combos()
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| (c, i))
+            .collect();
         Ok(self
             .action_evs(path, seat)?
             .into_iter()
             .map(|e| {
                 let mut out = vec![f64::NAN; 1326];
                 for (k, &(a, b)) in self.game.t.hands[p].iter().enumerate() {
-                    let i = index.get(&(a, b)).or_else(|| index.get(&(b, a))).copied().unwrap();
+                    let i = index
+                        .get(&(a, b))
+                        .or_else(|| index.get(&(b, a)))
+                        .copied()
+                        .unwrap();
                     out[i] = e[k];
                 }
                 out
@@ -182,24 +226,44 @@ impl ExactGame {
 
     /// Iterate to `target_pct` of the pot, `max_iter` or the deadline; returns the
     /// exploitability as % of the pot.
-    pub fn solve(&mut self, target_pct: f64, max_iter: u32, deadline: Option<std::time::Instant>) -> f64 {
-        self.solve_settled(target_pct, max_iter, deadline, &mut Settle::new(SettleConfig::OFF))
+    pub fn solve(
+        &mut self,
+        target_pct: f64,
+        max_iter: u32,
+        deadline: Option<std::time::Instant>,
+    ) -> f64 {
+        self.solve_settled(
+            target_pct,
+            max_iter,
+            deadline,
+            &mut Settle::new(SettleConfig::OFF),
+        )
     }
 
     /// [`ExactGame::solve`] with the settled-root check (theta_postflop::settle): the target stops the solve only
     /// once `settle` says the first decisions have settled (it records their frequencies on the default check
     /// spacing, [`Settle::due`]). Off, the same solve as `solve`.
-    pub fn solve_settled(&mut self, target_pct: f64, max_iter: u32, deadline: Option<std::time::Instant>, settle: &mut Settle) -> f64 {
+    pub fn solve_settled(
+        &mut self,
+        target_pct: f64,
+        max_iter: u32,
+        deadline: Option<std::time::Instant>,
+        settle: &mut Settle,
+    ) -> f64 {
         let pot = self.game.cfg.pot;
         let mut ex = f64::NAN;
         let tracked = if settle.on() { self.tracked() } else { vec![] };
         while self.game.iteration < max_iter {
             self.game.iterate();
-            if self.game.iteration % 10 == 0 || self.game.iteration == max_iter {
+            if self.game.iteration.is_multiple_of(10) || self.game.iteration == max_iter {
                 ex = self.game.exploitability_fast().0 / pot * 100.0;
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {
-                    settle.record(it, tracked.iter().map(|p| self.frequencies(p)).collect(), false);
+                    settle.record(
+                        it,
+                        tracked.iter().map(|p| self.frequencies(p)).collect(),
+                        false,
+                    );
                 }
                 if ex <= target_pct && settle.settled() {
                     break;
@@ -218,12 +282,19 @@ impl ExactGame {
     /// The settled-root check's decisions: the street's first decision and, where it is one, the other
     /// player's decision after its check.
     pub fn tracked(&self) -> Vec<String> {
-        ["r:0", "r:0:c"].iter().filter(|p| matches!(self.game.walk_path(p).map(|v| v.node), Ok(Node::Action(_)))).map(|p| p.to_string()).collect()
+        ["r:0", "r:0:c"]
+            .iter()
+            .filter(|p| matches!(self.game.walk_path(p).map(|v| v.node), Ok(Node::Action(_))))
+            .map(|p| p.to_string())
+            .collect()
     }
 
     /// The range-weighted action frequencies of the decision at `path` (empty if it cannot be read).
     pub fn frequencies(&self, path: &str) -> Vec<f64> {
-        let (Ok((player, st)), Ok(v)) = (self.game.strategy_at(path), self.game.walk_path(path)) else { return vec![] };
+        let (Ok((player, st)), Ok(v)) = (self.game.strategy_at(path), self.game.walk_path(path))
+        else {
+            return vec![];
+        };
         theta_postflop::settle::range_frequencies(&st, &v.reach[player])
     }
 }

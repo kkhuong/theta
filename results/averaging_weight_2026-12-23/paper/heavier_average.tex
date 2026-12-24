@@ -29,7 +29,7 @@ common choice, from discounted CFR, weights the strategy of iteration $t$ by $t^
 poker with two players in the pot when this is raised to $t^3$ or $t^4$ and nothing else changes. In \Runs{} comparisons on 31 flops at two stack depths, 12 turns and 8 rivers, some in two storage formats,
 $t^4$ reached an exploitability of 0.1\,\% of the pot in a median of \SavFourB\,\% fewer iterations, and in these runs never needed more iterations than $t^2$. That does not hold in general: on rivers with polarised ranges a minority of solves needed more. An iteration costs the same
 under every exponent, so time falls with the iterations. We then fixed a rule for changing a solver's default and tested it on wider sets. Solves that start on the turn passed (551 spots, \WideTurnTimeA\,\% less time at 0.3\,\% of the pot) and now use $t^4$; flops narrowly missed
-the rule and rivers have a slow tail, so both keep $t^2$. The exponent is a known parameter and larger values have been used before; our contribution is the measurement on many real poker boards.
+the rule and rivers have a slow tail, so both keep $t^2$. Run for a fixed number of iterations instead of to a target, $t^4$ more often ends in a late rise of the exploitability. The exponent is a known parameter and larger values have been used before; our contribution is the measurement on many real poker boards.
 \end{abstract}
 
 \section{The average is the answer}
@@ -226,6 +226,14 @@ heavier average covers less of the circle.
 
 \paragraph{What a user sees.} A solver does not test its accuracy on every iteration. Ours does so at most every 10 iterations, later every 50. Placing the turns on that grid leaves the total saving almost unchanged (\GridTimeA\,\% at 0.3\,\%, \GridTimeB\,\% at 0.1\,\%), but \GridSame\,\% of them stop at the same check as with $t^2$ at 0.3\,\%, \GridFaster\,\% stop earlier and the rest later.
 
+\paragraph{Past the target.} The exploitability of an average does not fall steadily. Late in a solve it can rise again for a while. A separate study solved 128 turns (32 boards of eight types, 12 to 97 big blinds behind) to 1,200 iterations and recorded it throughout. We call a rise a late jump if the average had been below 0.5\,\% of the pot
+and got worse than its best so far by a quarter and by at least 0.02\,\% of the pot.
+\begin{itemize}
+\item \emph{With a target, $t^4$ is still faster.} With every jump counted and the solver's real checks, it stopped after 0.88 times the iterations at 0.3\,\% and 0.93 times at 0.1\,\% (geometric means), and was over 10\,\% slower on at most one spot. The answer is as accurate as stated, because the solver stops at a strategy it has just measured.
+\item \emph{Without a target, $t^4$ is the worse choice.} Of the 96 turns drawn for this question, 13 had a late jump with $t^4$ and 6 with $t^2$; all 6 are among the 13 (exact McNemar test, $p=0.016$). The jumps also go further: in the largest, the average rose from 0.10 to 0.96\,\% of the pot with $t^4$ and from 0.11 to 0.63\,\% with $t^2$.
+\end{itemize}
+This fits the shorter effective average of Section~2: a heavier weight smooths less. Who runs a fixed number of iterations should prefer $t^2$, or stop at a target.
+
 \paragraph{The answers.} At equal exploitability two solutions can still mix differently. On 36 river, turn and small flop cases we compared the solutions with much tighter ones. At 0.3\,\% the strategies of $t^4$ were as close to the reference as those of $t^2$ (0.96 times the distance at the median), and so were the values of single hands (0.96 times the error). There are exceptions on polarised and narrow rivers.
 
 \paragraph{Three players.} Twelve turns with three players and one set of ranges saved 7 to 20\,\% of the iterations at 0.3 and 0.1\,\%. That is too narrow a test for a default, and three-player solves keep $t^2$.
@@ -245,7 +253,7 @@ heavier average covers less of the circle.
 \section{Conclusion}
 
 Counting iteration $t$ in proportion to $t^4$ instead of $t^2$ is a one-number change with no memory cost. It saved about a tenth of the iterations of postflop solves with two players in the pot, and the same share of the time once it ran in the solver's main loop. It is not always better: rivers with polarised ranges and very shallow flops contain
-cases that need more iterations. Under a rule fixed beforehand, turns passed and use $t^4$ by default; flops narrowly missed and rivers were left alone, so both keep $t^2$. A fresh set of flops with the larger trees included is the next step.
+cases that need more iterations. Under a rule fixed beforehand, turns passed and use $t^4$ by default; flops narrowly missed and rivers were left alone, so both keep $t^2$. The default suits solves that stop at a target; run for a fixed number of iterations, $t^4$ is more often caught by a late rise of the exploitability. A fresh set of flops with the larger trees included is the next step.
 
 \begin{thebibliography}{9}\small
 \bibitem{dcfr} N.~Brown and T.~Sandholm. Solving Imperfect-Information Games via Discounted Regret Minimization. \emph{AAAI}, 2019. \href{https://arxiv.org/abs/1809.04040}{arXiv:1809.04040}.
@@ -291,5 +299,5 @@ Board & $t^2$ & $t^3$ & $t^4$ & $t^2$ & $t^3$ & $t^4$\\
 \raggedright
 The measuring program is \path{crates/theta-postflop/examples/kernel_bench.rs}; the variants are \texttt{dcfr}, \texttt{dcfr-g3} and \texttt{dcfr-g4}. Raw results: \path{results/gpu_cloud_averaging_boards} (the \Runs{} runs) and
 \path{results/gpu_cloud_averaging_weight} (the earlier list, whose column names say 0.5 and 0.3 for the targets 0.3\,\% and 0.1\,\%). \path{tables.mjs}, next to this paper's source, writes the tables, Figure~\ref{fig:scatter} and the summary numbers from the raw files.
-The wider sets, the polarised rivers, the timings and the comparison of answers are in \path{results/averaging_weight_fast_2026-12-24}, measured by \path{crates/theta-postflop/examples/averaging_bench.rs}.
+The wider sets, the polarised rivers, the timings and the comparison of answers are in \path{results/averaging_weight_fast_2026-12-24}, measured by \path{crates/theta-postflop/examples/averaging_bench.rs}. The study of late jumps is in \path{results/late_jumps_2026-12-24}.
 \end{document}
