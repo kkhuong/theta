@@ -241,9 +241,18 @@ The noise is as large as most of these differences; the instructions (callgrind,
 
 ## Owed on the Mac (M3 Pro)
 
-The default there waits for this. **A first answer in under 20 minutes: `MAC_CHECKS.md` at the root of the private repository, item "CPU speed on Apple silicon"** (short runs, four flop textures, 0.5 to 8 pots
-behind). The long form is below, for a result near the limit. On a quiet Mac, from `theta/` of this branch (or of main once merged); `node` only, no Python. Each of the first two runs takes at most about
-20 minutes (18 on the 3-core M1 runner), the third about as long.
+**Done on 2026-12-24** (901ad62bf against 2359bb3fa; raw files `30_cpu_speed_*` in `results/mac_checks_2026-12-23` on `theta-mac-checks-1224`, recomputed for `REVIEW.md`): it meets the rule below. Time with the phases on / time of the base,
+lowest and highest median over the spots, 7 rounds, every fingerprint the same, faster in all 546 comparisons:
+
+| spots | iterations, 11 threads | 5 threads | 1 thread | checks, 11 threads | 5 threads | 1 thread |
+|---|---|---|---|---|---|---|
+| 2-way turns (6) | 0.68-0.78 | 0.67-0.74 | 0.65-0.73 | 0.70-0.76 | 0.65-0.73 | 0.62-0.70 |
+| 2-way flops (3) | 0.72-0.83 | 0.74-0.82 | 0.76-0.87 | 0.75-0.76 | 0.72-0.73 | 0.73 |
+| 3-way turns, chip EV (2) | 0.54 | 0.51 | 0.48-0.49 | 0.40 | 0.39-0.40 | 0.39 |
+| 3-way turn, ICM (1) | 0.60 | 0.58 | 0.53 | 0.45 | 0.45 | 0.45 |
+| 3-way flop (1) | 0.79 | 0.79 | 0.73 | 0.53 | 0.53 | 0.58 |
+
+Phases off against the base: iterations 0.84-1.00, checks 0.97-1.03. One stack depth per kind of spot, but for the ICM spot's uneven stacks. The commands, `node` only, from `theta/` (each of the first two runs took at most about 20 minutes on the 3-core M1 runner):
 
     git worktree add --detach ../../code-wt-cpu-base 2359bb3fa
     cp crates/theta-postflop/examples/cpu_speed.rs ../../code-wt-cpu-base/theta/crates/theta-postflop/examples/

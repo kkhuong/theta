@@ -4,9 +4,17 @@ Reviewed: 0d76faa5 (engine code dc77882f) on the reviewed 67bbcbfaa, by an agent
 
 **Verdict: pending.** Nothing wrong found so far. Still to run: GitHub's arm64 Linux, macOS and Windows arm64 runners (after the merge train), and the merge of main.
 
+## Found and fixed
+
+| finding | fix | test |
+|---|---|---|
+| **The tuning file kept the old walk's CPU / GPU crossovers.** Its fingerprint had the machine, theta's version and the GPU build, not the CPU walk. A machine tuned on the same version would go on choosing the GPU where the faster CPU now wins, on any platform whose default changes. | `cpu_walk` in the fingerprint: this build's default, not `THETA_RIVER_PHASES`, so a single run with the variable does not discard the file | `a_file_measured_with_another_cpu_walk_is_not_used` (theta-cli) |
+
+It notices a changed default, not a faster kernel under the same default: on x86-64, tuned since the first stage, run `theta tune` once.
+
 ## The code
 
-No wrong answer found; no engine code changed by the review. Read: every changed kernel and its caller against `multiway/showdown.rs`, `sweep.rs` and `fast.rs`.
+No wrong answer found; no solver code changed by the review. Read: every changed kernel and its caller against `multiway/showdown.rs`, `sweep.rs` and `fast.rs`.
 
 - **No `unsafe`, no intrinsics, no fused multiply-add** in this branch or in the stage it is built on.
 - **Products kept per class** (`two_way`, `sweep_u`): the same factors as before at every read; each is updated where the combo changes class and zeroed after the sweep. `both` stays stale between calls, but only entries
@@ -15,7 +23,7 @@ No wrong answer found; no engine code changed by the review. Read: every changed
 - **Order of additions:** unchanged in every kernel. `folded_showdown` and `semi` work a term out once instead of for every row entry, with the same operations.
 - **Batches:** more than four jobs always means six to eight, so the lane count and the buffer agree. `lanes_to` checks that its rows are apart. Spare lanes repeat the last job and are not copied out.
 - **x86-64** keeps four lanes and the old batches.
-- **Memory:** a second set of 3-way buffers (eight lanes) per thread on arm64, about 2 MB, not in any estimate.
+- **Memory:** a second set of 3-way buffers (eight lanes) per thread on arm64, about 2 MB, not in any estimate. On x86 (four lanes, 4 threads) the phases raise a 3-way turn's peak from 30 to 37 MB, with ICM from 33 to 42 MB.
 
 ## Bit identity
 
@@ -50,6 +58,10 @@ bunching weights; full and reduced suit trees. No ante is modelled: the pot is d
 - **Noise of the M1, not said before:** checks of the base against its own copy (t1) gave medians of 0.96-1.02 on one thread and 0.90-1.28 on three. The gains are larger than that.
 - **One stack depth per kind of spot.** `cpu_speed` now takes `BOARD@X` (X pots behind). A first look on x86 (shared 4-vCPU VM, portable build, 4 threads, 3 rounds, `raw/review_x86_quick.jsonl`): 2-way turns at 0.5, 1.5, 4 and 8 pots
   0.68-0.79, checks 0.67-0.80; 3-way turns at 1 and 4 pots 0.66-0.71, checks 0.46-0.49.
+
+- **M3 Pro** (the Mac session's run at 901ad62bf): recomputed from the 819 raw rows; its figures are right (README, "Owed on the Mac"). It meets the rule for turning the phases on.
+- **The CPU speed paper** (`apple.tex` on `theta-cpu-speed-paper`, f7187c859): every cell of its table stands. Two additions: its noise figures are of iterations only (checks on the M1: 96-102 % on one thread, 90-128 % on three), and
+  the M3 Pro run is now there.
 
 ## Default and wording
 
