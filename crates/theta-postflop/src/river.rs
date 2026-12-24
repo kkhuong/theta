@@ -23,6 +23,35 @@ use crate::tree::{Node, Showdown};
 /// Terminals valued at once: one AVX2 register of f64 (two of SSE2 or NEON).
 const LANES: usize = 4;
 
+/// Most action rows (a decision has one per action) of a subtree walked in phases. A walk's scratch holds 2 to 4 f32 per
+/// row and hand of the player (reach and value; the traverser's strategy and, in 16 bits, its decoded regrets): at 1,000
+/// hands at most about 4 MB per thread. Without a bound a large river menu took several times its tree's memory
+/// (1,220 decisions in 16 bits: 35 MB against 9), and left the processor's caches.
+const MAX_ROWS: usize = 256;
+
+#[cfg(test)]
+thread_local! {
+    /// This thread walks node by node (the tests' reference; a river subtree stays on its thread).
+    static OFF: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether the subtree of `node` has at most `MAX_ROWS` action rows.
+pub(super) fn fits(node: &Node) -> bool {
+    #[cfg(test)]
+    if OFF.get() {
+        return false;
+    }
+    fn count(node: &Node, left: &mut usize) -> bool {
+        let Node::Action(a) = node else { return true };
+        let n = a.actions.len();
+        *left >= n && {
+            *left -= n;
+            a.children.iter().all(|c| count(c, left))
+        }
+    }
+    count(node, &mut { MAX_ROWS })
+}
+
 /// A terminal to value: the opponent's reach at `reach` in `Scratch::rows`, the values to `out` in `Scratch::vals`.
 struct Show {
     reach: usize,
@@ -83,7 +112,7 @@ fn take(v: &mut Vec<f32>, at: &mut usize, len: usize) -> usize {
     let s = *at;
     *at += len;
     if v.len() < *at {
-        v.resize((*at).max(2 * v.len()), 0.0);
+        v.resize(*at, 0.0);
     }
     s
 }
@@ -417,6 +446,14 @@ mod tests {
         v.iter().map(|x| x.to_bits()).collect()
     }
 
+    /// `f` with every walk of this thread node by node.
+    fn node_by_node<R>(f: impl FnOnce() -> R) -> R {
+        OFF.set(true);
+        let r = f();
+        OFF.set(false);
+        r
+    }
+
     /// Every decision's stored numbers.
     fn rows(n: &Node, out: &mut Vec<u32>) {
         if let Node::Action(a) = n {
@@ -488,15 +525,16 @@ mod tests {
                             let k = variants::Ctx::unpruned(&kernel, t);
                             match (variant.is_some(), phases) {
                                 (false, true) => walk(&g.t, &mut g.root, trav, rt, ro, d, pay, out),
-                                (false, false) => walk_nodes(&g.t, &mut g.root, trav, rt, ro, d, pay, out),
+                                (false, false) => node_by_node(|| walk_nodes(&g.t, &mut g.root, trav, rt, ro, d, pay, out)),
                                 (true, true) => walk_k(&g.t, &mut g.root, trav, rt, ro, k, pay, out),
-                                (true, false) => walk_k_nodes(&g.t, &mut g.root, None, trav, rt, ro, k, pay, out),
+                                (true, false) => node_by_node(|| walk_k_nodes(&g.t, &mut g.root, None, trav, rt, ro, k, pay, out)),
                             }
                             let br = if phases { br_walk } else { br_nodes };
                             let mut more = vec![];
                             for avg in [false, true] {
                                 let mut v = vec![3.0f32; n];
-                                br(&g.t, &g.root, trav, &g.t.weights[1 - trav], pay, avg, &mut v);
+                                let mut one = || br(&g.t, &g.root, trav, &g.t.weights[1 - trav], pay, avg, &mut v);
+                                if phases { one() } else { node_by_node(one) }
                                 more.extend(bits(&v));
                             }
                             more
@@ -513,6 +551,53 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// A river too large for the scratch (`MAX_ROWS`) goes node by node until its subtrees fit: the same bits, and a
+    /// scratch within the bound.
+    #[test]
+    fn large_rivers_are_walked_in_parts() {
+        let make = || {
+            let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s 9h").unwrap(), pot: 1000.0, eff_stack: 100_000.0, cap: 4, ..Default::default() };
+            for p in 0..2 {
+                cfg.sizes[p][2].bet = vec![33.0, 75.0, 130.0];
+                cfg.sizes[p][2].raise = vec![33.0, 75.0, 130.0];
+                cfg.sizes[p][2].allin = true;
+            }
+            let r = Range::parse("AA,77,KQs,KJo,QJs,T8s,65s,A5s").unwrap();
+            let mut g = Game::new(cfg, [&r, &r]).unwrap();
+            g.set_compression(true);
+            g
+        };
+        let (mut a, mut b) = (make(), make());
+        let Node::Action(root) = &a.root else { unreachable!() };
+        assert!(!fits(&a.root) && root.children.iter().any(|c| matches!(c, Node::Action(_)) && fits(c)));
+        let n = a.t.hands[0].len();
+        let d = Discount::at(1);
+        for trav in [0, 1, 0, 1] {
+            let (mut va, mut vb) = (vec![1.0f32; n], vec![2.0f32; n]);
+            let run = |g: &mut Game, out: &mut [f32]| {
+                let pay = Pay::new(super::super::PayKind::Chips(super::super::Rake { fraction: 0.0, cap: 0.0 }, false), &g.cfg.board);
+                let (rt, ro) = (&g.t.weights[trav], &g.t.weights[1 - trav]);
+                super::super::walk_nodes(&g.t, &mut g.root, trav, rt, ro, d, pay, out);
+                let mut br = vec![3.0f32; n];
+                super::super::br_nodes(&g.t, &g.root, trav, ro, pay, false, &mut br);
+                bits(&br)
+            };
+            SCRATCH.set(None);
+            // `walk_nodes` at the root is what `walk` does there: its children through `walk`.
+            let ba = run(&mut a, &mut va);
+            if crate::kernel::phases() {
+                let s = SCRATCH.take().expect("a subtree in phases");
+                assert!(s.rows.len() <= (2 * MAX_ROWS + 2) * n && s.vals.len() <= (MAX_ROWS + 1) * n && s.dec.len() <= MAX_ROWS * n);
+            }
+            let bb = node_by_node(|| run(&mut b, &mut vb));
+            assert_eq!((bits(&va), ba), (bits(&vb), bb), "player {trav}");
+            let (mut ra, mut rb) = (vec![], vec![]);
+            rows(&a.root, &mut ra);
+            rows(&b.root, &mut rb);
+            assert!(ra == rb && ra.iter().any(|&x| x != 0), "stored rows, player {trav}");
         }
     }
 

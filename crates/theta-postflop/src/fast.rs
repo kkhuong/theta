@@ -291,15 +291,17 @@ pub(super) fn walk(
     walk_nodes(g, node, trav, reach_t, reach_o, d, pay, out)
 }
 
-/// Whether a walk takes `node` as a whole river subtree (`river.rs`): a river decision, no bunching weights (they
+/// Whether a walk takes `node` as a whole river subtree (`river.rs`): a river decision whose subtree is not too large for
+/// its scratch (`river::fits`; else the walk goes node by node and asks again at each child), no bunching weights (they
 /// weigh pairs per board), no split of river nodes across threads (`kernel::set_split_below(6)`), and the phases on
 /// (`kernel::phases`: off by default on arm64).
 #[inline]
 fn river_in_phases(g: &Tables, node: &Node) -> bool {
-    matches!(node, Node::Action(a) if a.board.len() == 5) && g.bunching.is_none() && crate::kernel::split_below() <= 5 && crate::kernel::phases()
+    matches!(node, Node::Action(a) if a.board.len() == 5) && g.bunching.is_none() && crate::kernel::split_below() <= 5 && crate::kernel::phases() && river::fits(node)
 }
 
-/// `walk` node by node: every street but the river, and river nodes `river_in_phases` does not take.
+/// `walk` at one node, its children through `walk`: every street but the river, and river nodes `river_in_phases` does
+/// not take.
 #[allow(clippy::too_many_arguments)]
 fn walk_nodes(
     g: &Tables,
@@ -381,9 +383,9 @@ fn walk_nodes(
                     return;
                 }
                 if p == trav {
-                    walk_nodes(g, child, trav, r, reach_o, d, pay, row)
+                    walk(g, child, trav, r, reach_o, d, pay, row)
                 } else {
-                    walk_nodes(g, child, trav, reach_t, r, d, pay, row)
+                    walk(g, child, trav, reach_t, r, d, pay, row)
                 }
             };
             if par && n_act > 1 {
@@ -587,7 +589,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
     br_nodes(g, node, trav, reach_o, pay, avg, out)
 }
 
-/// `br_walk` node by node (as `walk_nodes`).
+/// `br_walk` at one node (as `walk_nodes`).
 fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, avg: bool, out: &mut [f32]) {
     // Anything but our own decision is worth 0 without opponent reach (our decisions still
     // discount their regrets).
@@ -651,7 +653,7 @@ fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>,
                 let pair = fold_call(g, &a.children, trav);
                 let run = |(i, (row, child)): (usize, (&mut [f32], &Node))| {
                     if !pair.is_some_and(|(f, s)| i == f || i == s) {
-                        br_nodes(g, child, trav, reach_o, pay, avg, row)
+                        br_walk(g, child, trav, reach_o, pay, avg, row)
                     }
                 };
                 if par {
@@ -666,7 +668,7 @@ fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>,
             } else {
                 let mut reach = Buf::new(a.actions.len() * n);
                 br_reach(a, n, reach_o, &mut reach);
-                let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| br_nodes(g, child, trav, r, pay, avg, row);
+                let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| br_walk(g, child, trav, r, pay, avg, row);
                 if par {
                     cfv.par_chunks_mut(nt).zip(a.children.par_iter().zip(reach.par_chunks(n))).for_each(run);
                 } else {

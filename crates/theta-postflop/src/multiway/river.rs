@@ -25,6 +25,23 @@ const LANES: usize = 4;
 /// Players of the lane kernels.
 const N: usize = 3;
 
+/// Most action rows of a subtree walked in phases (as the heads-up `river::MAX_ROWS`; a turn's count stops at its river
+/// deals, which are walks of their own): the scratch stays at a few MB per thread. A larger subtree goes node by node
+/// until its children fit.
+const MAX_ROWS: usize = 256;
+
+fn fits(node: &Node) -> bool {
+    fn count(node: &Node, left: &mut usize) -> bool {
+        let Node::Action(a) = node else { return true };
+        let n = a.actions.len();
+        *left >= n && {
+            *left -= n;
+            a.children.iter().all(|c| count(c, left))
+        }
+    }
+    count(node, &mut { MAX_ROWS })
+}
+
 /// Whether `cfr` takes `node` as a whole subtree: a turn or river decision of a 3-player game without bunching weights
 /// (they scale reaches per terminal), with the phases on (`kernel::phases`: off by default on arm64).
 #[inline]
@@ -33,7 +50,7 @@ pub(super) fn in_phases(ctx: &Ctx, node: &Node, board: u64) -> bool {
     if OFF.get() {
         return false;
     }
-    matches!(node, Node::Action(_)) && ctx.n == N && matches!(board.count_ones(), 4 | 5) && ctx.bunching.is_none() && crate::kernel::phases()
+    matches!(node, Node::Action(_)) && ctx.n == N && matches!(board.count_ones(), 4 | 5) && ctx.bunching.is_none() && crate::kernel::phases() && fits(node)
 }
 
 /// A terminal to value: its table, each player's reach (offsets into `Scratch::reach`), where its values go
@@ -93,7 +110,7 @@ fn take(v: &mut Vec<f32>, at: &mut usize, len: usize) -> usize {
     let s = *at;
     *at += len;
     if v.len() < *at {
-        v.resize((*at).max(2 * v.len()), 0.0);
+        v.resize(*at, 0.0);
     }
     s
 }

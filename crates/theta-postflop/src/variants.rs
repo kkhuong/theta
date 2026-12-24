@@ -314,7 +314,7 @@ fn walk_k(
     walk_k_nodes(g, node, aux, trav, reach_t, reach_o, ctx, pay, out)
 }
 
-/// `walk_k` node by node (as `fast::walk_nodes`).
+/// `walk_k` at one node (as `fast::walk_nodes`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn walk_k_nodes(
     g: &Tables,
@@ -504,9 +504,9 @@ pub(super) fn walk_k_nodes(
                     return;
                 }
                 if p == trav {
-                    walk_k_nodes(g, child, x.as_deref_mut(), trav, r, reach_o, ctx, pay, row)
+                    walk_k(g, child, x.as_deref_mut(), trav, r, reach_o, ctx, pay, row)
                 } else {
-                    walk_k_nodes(g, child, x.as_deref_mut(), trav, reach_t, r, ctx, pay, row)
+                    walk_k(g, child, x.as_deref_mut(), trav, reach_t, r, ctx, pay, row)
                 }
             };
             if par && n_act > 1 {
