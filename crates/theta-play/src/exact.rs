@@ -192,11 +192,13 @@ impl ExactGame {
     pub fn solve_settled(&mut self, target_pct: f64, max_iter: u32, deadline: Option<std::time::Instant>, settle: &mut Settle) -> f64 {
         let pot = self.game.cfg.pot;
         let mut ex = f64::NAN;
+        let mut checked = None;
         let tracked = if settle.on() { self.tracked() } else { vec![] };
         while self.game.iteration < max_iter {
             self.game.iterate();
             if self.game.iteration % 10 == 0 || self.game.iteration == max_iter {
                 ex = self.game.exploitability_fast().0 / pot * 100.0;
+                checked = Some(self.game.iteration);
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {
                     settle.record(it, tracked.iter().map(|p| self.frequencies(p)).collect(), false);
@@ -209,7 +211,8 @@ impl ExactGame {
                 break;
             }
         }
-        if !ex.is_finite() {
+        // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
+        if checked != Some(self.game.iteration) {
             ex = self.game.exploitability_fast().0 / pot * 100.0;
         }
         ex

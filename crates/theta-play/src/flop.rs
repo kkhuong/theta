@@ -229,10 +229,12 @@ impl FlopGame {
     pub fn solve_settled(&mut self, target: f64, max_iter: u32, deadline: Option<std::time::Instant>, every: u32, settle: &mut Settle) -> f64 {
         let tracked = if settle.on() { self.tracked() } else { vec![] };
         let mut ex = f64::INFINITY;
+        let mut checked = None;
         while self.game.iteration < max_iter {
             self.game.iterate();
             if self.game.iteration % every == 0 || self.game.iteration == max_iter {
                 ex = self.game.exploitability();
+                checked = Some(self.game.iteration);
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {
                     settle.record(it, tracked.iter().map(|p| self.frequencies(p)).collect(), false);
@@ -245,7 +247,8 @@ impl FlopGame {
                 break;
             }
         }
-        if !ex.is_finite() {
+        // The deadline can fall between two checks: the answer's number is its own strategy's, not the last check's.
+        if checked != Some(self.game.iteration) {
             ex = self.game.exploitability();
         }
         ex
