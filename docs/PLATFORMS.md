@@ -380,8 +380,8 @@ and the `x86-nightly-<os>` artifact (90 days). Shared runners are noisy: read ra
   zero-reach add, the same bits, measured no faster). Since 2026-12-23 the terminals of a river subtree are swept four at
   a time, one per SIMD lane, each lane with its own serial sums and so the same bits (`river.rs`, `lanes.rs`;
   results/cpu_speed_2026-12-23: with the encoder below, heads-up turn iterations take 0.75-0.8x the time in f32 and 0.6x
-  in 16 bits, 3-way turns 0.6x on x86-64-v3; the portable SSE2 build gains less). Off by default on arm64, where it has not
-  been timed; `THETA_RIVER_PHASES=1` / `0` turns it on or off anywhere, with the same answers.
+  in 16 bits, 3-way turns 0.6x on x86-64-v3; the portable SSE2 build gains less). arm64 (results/cpu_speed_arm64_2026-12-24): on by default except on Apple silicon,
+  which waits for a timing on an M3 Pro; `THETA_RIVER_PHASES=1` / `0` turns it on or off anywhere, with the same answers.
 - **16-bit rows** (2026-12-23): Rust's saturating float-to-integer casts compile to one conversion per entry; the
   encoder now clamps, adds 1.5 x 2^23 and reads the code from the float's low bits, and takes the dither's hash as a
   running sum (`tree::whole`, `tree::dithers`): 3-5x faster per entry with v3, the same codes. arm64 has the running sum

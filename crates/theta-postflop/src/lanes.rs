@@ -2,7 +2,7 @@
 //! ([`showdowns`]) or `K` folds ([`folds`]) that share the board, the traverser and so the strength lists, and
 //! differ in the opponent's reach and the payoff. Each lane does the f64 operations of `sweep::showdown_into` /
 //! `fast::fold_into` in the same order, so each lane has the same bits as its own call; the lanes run side by side
-//! in one vector register (four f64 in AVX2, two in SSE2 and NEON), which a single sweep cannot use: its sums
+//! in vector registers (four f64 in one of AVX2, two in one of SSE2 or NEON), which a single sweep cannot use: its sums
 //! depend on each other. A zero reach is added instead of skipped (`x + 0.0` is `x` for the sums here, which are
 //! never -0.0).
 //!
@@ -19,23 +19,20 @@ pub(super) struct Sums<const K: usize> {
     pub card: [V<K>; 64],
 }
 
-impl<const K: usize> Sums<K> {
-    #[inline(always)]
-    fn add(&mut self, reach: &[[f32; K]], it: &ShowItem) {
-        let r = wide(&reach[it.index as usize]);
-        self.cum = add(self.cum, r);
-        let (a, b) = (it.cards[0] as usize & 63, it.cards[1] as usize & 63);
-        self.card[a] = add(self.card[a], r);
-        self.card[b] = add(self.card[b], r);
-    }
+/// Item `it`'s reach into the sums. `cum` is a local of the sweep, not a field of [`Sums`]: behind the result's address
+/// the compiler stores and reloads it for every item (seen in the arm64 code), in a register it does not.
+#[inline(always)]
+fn enter<const K: usize>(cum: &mut V<K>, card: &mut [V<K>; 64], reach: &[[f32; K]], it: &ShowItem) {
+    let r = wide(&reach[it.index as usize]);
+    *cum = add(*cum, r);
+    let (a, b) = (it.cards[0] as usize & 63, it.cards[1] as usize & 63);
+    card[a] = add(card[a], r);
+    card[b] = add(card[b], r);
+}
 
-    #[inline(always)]
-    fn minus_cards(&self, a: u8, b: u8) -> V<K> {
-        sub(
-            sub(self.cum, self.card[a as usize & 63]),
-            self.card[b as usize & 63],
-        )
-    }
+#[inline(always)]
+fn minus_cards<const K: usize>(cum: V<K>, card: &[V<K>; 64], [a, b]: [u8; 2]) -> V<K> {
+    sub(sub(cum, card[a as usize & 63]), card[b as usize & 63])
 }
 
 /// `sweep::showdown_into` for `K` reaches at once: `out[h][k]` is hand `h`'s value against `reach[..][k]` with the
@@ -67,6 +64,8 @@ pub(super) fn showdowns<const K: usize>(
         cum: [0.0; K],
         card: [[0.0; K]; 64],
     };
+    let mut cum = [0.0; K];
+    let card = &mut s.card;
     let mut rest = theirs.iter();
     let mut i = 0;
     while i < valid.len() {
@@ -75,23 +74,23 @@ pub(super) fn showdowns<const K: usize>(
         let group = &valid[i..i + len];
         // `rest` stays at the first item not yet added.
         while let Some(it) = rest.as_slice().first().filter(|it| it.strength < st) {
-            s.add(reach, it);
+            enter(&mut cum, card, reach, it);
             rest.next();
         }
         for (w, it) in w[i..i + len].iter_mut().zip(group) {
-            *w = s.minus_cards(it.cards[0], it.cards[1]);
+            *w = minus_cards(cum, card, it.cards);
         }
         while let Some(it) = rest.as_slice().first().filter(|it| it.strength == st) {
-            s.add(reach, it);
+            enter(&mut cum, card, reach, it);
             rest.next();
         }
         for (u, it) in upto[i..i + len].iter_mut().zip(group) {
-            *u = s.minus_cards(it.cards[0], it.cards[1]);
+            *u = minus_cards(cum, card, it.cards);
         }
         i += len;
     }
     for it in rest {
-        s.add(reach, it);
+        enter(&mut cum, card, reach, it);
     }
     let cw: V<K> = std::array::from_fn(|k| coef[k].0);
     let cl: V<K> = std::array::from_fn(|k| coef[k].1);
@@ -103,7 +102,7 @@ pub(super) fn showdowns<const K: usize>(
             Some(r) => wide(r),
             None => [0.0; K],
         };
-        let matched = add(s.minus_cards(it.cards[0], it.cards[1]), back);
+        let matched = add(minus_cards(cum, card, it.cards), back);
         let upto = add(*upto, back);
         out[h] = std::array::from_fn(|k| {
             (cw[k] * w[k] + cl[k] * (matched[k] - upto[k]) + cm[k] * matched[k]) as f32
@@ -111,10 +110,11 @@ pub(super) fn showdowns<const K: usize>(
     }
     // A lane without any reach is 0, never -0.0, as in `showdown_into`.
     for k in 0..K {
-        if s.cum[k] == 0.0 {
+        if cum[k] == 0.0 {
             out.iter_mut().for_each(|o| o[k] = 0.0);
         }
     }
+    s.cum = cum;
     s
 }
 

@@ -1,6 +1,6 @@
 //! `solver::cfr` over a 3-player river or turn subtree in three phases, so its terminals are valued several at a time
 //! (`lanes.rs`), as `solver/fast`'s `river.rs` does heads-up: every decision's strategy and reaches on the way down,
-//! then the terminals (grouped by kernel, `LANES` at a time), then values and updates on the way up. The operations
+//! then the terminals (grouped by kernel, several at a time), then values and updates on the way up. The operations
 //! at each decision and terminal, and their numbers, are `cfr_node`'s, so the bits are too
 //! (`river_phases_give_the_recursive_bits`).
 //!
@@ -23,7 +23,6 @@ use super::tree::{ChanceNode, Node, TerminalNode};
 use crate::cards::Card;
 use crate::simd::v;
 
-const LANES: usize = 4;
 /// Players of the lane kernels.
 const N: usize = 3;
 
@@ -42,7 +41,7 @@ pub(super) fn fits(node: &Node) -> bool {
 }
 
 /// Whether `cfr` takes `node` as a whole subtree if it `fits`: a turn or river decision of a 3-player game without bunching weights
-/// (they scale reaches per terminal), with the phases on (`kernel::phases`: off by default on arm64).
+/// (they scale reaches per terminal), with the phases on (`kernel::phases`: off by default on Apple silicon).
 #[inline]
 pub(super) fn in_phases(ctx: &Ctx, node: &Node, board: u64) -> bool {
     #[cfg(test)]
@@ -99,17 +98,19 @@ thread_local! {
 }
 
 /// One batch's buffers: the kernels', the interleaved reaches of the two opponents, the values.
-struct Wide {
-    lanes: lanes::Scratch<LANES>,
-    reach: [Vec<[f32; LANES]>; 2],
-    out: Vec<[f32; LANES]>,
+struct Wide<const K: usize> {
+    lanes: lanes::Scratch<K>,
+    reach: [Vec<[f32; K]>; 2],
+    out: Vec<[f32; K]>,
 }
+type Slot<const K: usize> = Cell<Option<Box<Wide<K>>>>;
 
 thread_local! {
     // A stack: a thread that waits for its batches or its river deals may start another walk, which takes the next one.
     #[allow(clippy::vec_box)] // moved in and out at every walk
     static SCRATCH: RefCell<Vec<Box<Scratch>>> = const { RefCell::new(Vec::new()) };
-    static WIDE: Cell<Option<Box<Wide>>> = const { Cell::new(None) };
+    static WIDE4: Slot<4> = const { Cell::new(None) };
+    static WIDE8: Slot<8> = const { Cell::new(None) };
 }
 
 /// The next `len` entries after `*at` of `v`, grown if needed; returns their start.
@@ -447,7 +448,7 @@ impl Walk<'_> {
         }
     }
 
-    /// The jobs' values: those of one kernel and opponents `LANES` at a time (`batch`). `par`: the batches across threads (a
+    /// The jobs' values: those of one kernel and opponents several at a time (`v::batches`). `par`: the batches across threads (a
     /// river solved on its own; terminals are nearly all of a river walk).
     fn terminals(&self, s: &mut Scratch, par: bool) {
         // (kernel, opponents, river); kernels without a lane form (0) are valued one by one.
@@ -462,18 +463,27 @@ impl Walk<'_> {
             reach, vals, jobs, ..
         } = s;
         jobs.sort_by_key(key);
-        let batches = jobs
-            .chunk_by(|a, b| key(a) == key(b))
-            .flat_map(|g| g.chunks(if key(&g[0]).0 == 0 { 1 } else { LANES }));
+        let batches = jobs.chunk_by(|a, b| key(a) == key(b)).flat_map(|g| {
+            let most = match key(&g[0]).0 {
+                0 => 1,
+                1..=3 => v::widest(),
+                _ => 4,
+            };
+            v::batches(g, most)
+        });
         let nt = self.hands(self.trav);
-        let mut put = |batch: &[Job], v: &[[f32; LANES]]| {
-            for (k, j) in batch.iter().enumerate() {
-                v::lane(v, k, &mut vals[j.out..j.out + nt]);
+        let mut put = |batch: &[Job], v: &[f32]| {
+            let at = batch.iter().map(|j| j.out);
+            debug_assert_eq!(v.len(), nt * if batch.len() > 4 { 8 } else { 4 });
+            if batch.len() > 4 {
+                v::lanes_to(v.as_chunks::<8>().0, at, vals);
+            } else {
+                v::lanes_to(v.as_chunks::<4>().0, at, vals);
             }
         };
         if par {
             let batches: Vec<&[Job]> = batches.collect();
-            let done: Vec<Vec<[f32; LANES]>> = batches
+            let done: Vec<Vec<f32>> = batches
                 .par_iter()
                 .map(|b| self.batch(b, reach, |v| v.to_vec()))
                 .collect();
@@ -483,11 +493,25 @@ impl Walk<'_> {
         }
     }
 
-    /// `f` of the values of `batch` (1 to `LANES` jobs of one key), from one sweep: job `k` in lane `k`. Spare lanes
-    /// repeat the last job.
-    fn batch<R>(&self, batch: &[Job], reach: &[f32], f: impl FnOnce(&[[f32; LANES]]) -> R) -> R {
+    /// `f` of the values of `batch` (1 to 8 jobs of one key): per hand 4 lanes, or 8 for more than 4 jobs.
+    fn batch<R>(&self, batch: &[Job], reach: &[f32], f: impl FnOnce(&[f32]) -> R) -> R {
+        if batch.len() > 4 {
+            self.sweep(&WIDE8, batch, reach, f)
+        } else {
+            self.sweep(&WIDE4, batch, reach, f)
+        }
+    }
+
+    /// `batch` in one sweep of `K` lanes: job `k` in lane `k`. Spare lanes repeat the last job.
+    fn sweep<const K: usize, R>(
+        &self,
+        slot: &'static std::thread::LocalKey<Slot<K>>,
+        batch: &[Job],
+        reach: &[f32],
+        f: impl FnOnce(&[f32]) -> R,
+    ) -> R {
         let ctx = self.ctx;
-        let mut wide = WIDE.take().unwrap_or_else(|| {
+        let mut wide = slot.take().unwrap_or_else(|| {
             Box::new(Wide {
                 lanes: lanes::Scratch::new(),
                 reach: Default::default(),
@@ -499,7 +523,7 @@ impl Walk<'_> {
             reach: [x, y],
             out,
         } = &mut *wide;
-        out.resize(self.hands(self.trav), [0.0; LANES]);
+        out.resize(self.hands(self.trav), [0.0; K]);
         if let [j] = batch {
             // Alone: the single kernel is cheaper than a sweep of one lane.
             let mut one = Buf::zeroed(out.len());
@@ -531,9 +555,9 @@ impl Walk<'_> {
                 order,
                 trav: self.trav,
             };
-            let fill = |p: u8, to: &mut Vec<[f32; LANES]>| {
+            let fill = |p: u8, to: &mut Vec<[f32; K]>| {
                 let n = self.hands(p as usize);
-                to.resize(n, [0.0; LANES]);
+                to.resize(n, [0.0; K]);
                 v::interleave(
                     std::array::from_fn(|k| {
                         &reach[job(k).reach[p as usize]..job(k).reach[p as usize] + n]
@@ -599,8 +623,8 @@ impl Walk<'_> {
                 _ => unreachable!("not a lane kernel"),
             }
         }
-        let r = f(out);
-        WIDE.set(Some(wide));
+        let r = f(out.as_flattened());
+        slot.set(Some(wide));
         r
     }
 
@@ -814,6 +838,8 @@ mod tests {
             set_work(&mut b.root, 0);
             for t in 1..=its {
                 for trav in 0..3 {
+                    // Both widths on every target, whatever its default.
+                    v::WIDEST_NOW.set([4, 8][(t as usize + trav) % 2]);
                     let d = Disc {
                         pos: 0.9,
                         neg: 0.5,
@@ -878,7 +904,7 @@ mod tests {
     }
 
     /// Each lane against its own `Terminal` call, bit for bit: random rivers, ranges and reaches (zeros, repeated values,
-    /// a lane without reach), payoffs constant and by class, all of other sizes in each lane, 2 and 4 lanes.
+    /// a lane without reach), payoffs constant and by class, all of other sizes in each lane, 2, 4 and 8 lanes.
     #[test]
     fn lanes_give_the_single_bits() {
         fn check<const K: usize>(next: &mut impl FnMut() -> u64, sc: &mut lanes::Scratch<K>) {
@@ -1047,10 +1073,15 @@ mod tests {
             seed >> 33
         };
         // The scratch is reused across boards: a sweep must leave it clean.
-        let (mut s2, mut s4) = (lanes::Scratch::new(), lanes::Scratch::new());
+        let (mut s2, mut s4, mut s8) = (
+            lanes::Scratch::new(),
+            lanes::Scratch::new(),
+            lanes::Scratch::new(),
+        );
         for _ in 0..if cfg!(miri) { 1 } else { 40 } {
             check::<2>(&mut next, &mut s2);
             check::<4>(&mut next, &mut s4);
+            check::<8>(&mut next, &mut s8);
         }
     }
 }
