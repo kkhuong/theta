@@ -22,7 +22,7 @@
 //! live Monte Carlo hand, which are theta-api's sessions: it goes through the host ([`crate::host::preflop_line`]).
 
 use serde_json::{json, Value};
-use theta_postflop::bunching::{chart_fold, range_from_classes, Bunching, BunchingMethod, Counting, SEATS_9MAX};
+use theta_postflop::bunching::{misdealt_share, chart_fold, range_from_classes, Bunching, BunchingMethod, Counting, SEATS_9MAX};
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 
@@ -63,8 +63,8 @@ pub fn schema() -> Value {
             "by_default": {"type": "boolean", "description": "The calling program's default, not the user's choice: off in HRC mode (which promises HRC's numbers)."},
             "read_from": {"type": "object", "description": "In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept)."},
             "method": {"type": "string", "enum": ["marginal", "separable", "exact", "none"], "description": "marginal (default): each hand's own weight, \
-                       ~1.13x the time per iteration, CPU and GPU, all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between \
-                       the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, O(hands^2), river and turn roots, CPU and GPU; \
+                       ~1.1x the time per iteration on GPUs and on Apple silicon; on other CPUs 1.35x on flops, 1.8x on turns and 2.2x on rivers (solves without have a faster river walk there), all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between \
+                       the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, right whatever the folds, 10-100x the time (more with wider ranges), CPU and GPU; \
                        none: off. Multiway is always marginal."},
             "counting": {"description": "\"auto\" (default: exact up to 3 folded players, sampled deals beyond: 500,000 for marginal, 4 M for separable and multiway), \"exact\" (exact groups of 3, \
                          independent of each other), {\"groups\": 1..3} or {\"samples\": n}."}
@@ -571,6 +571,86 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
     Ok((out, json!({"source": "from_gtow", "file": file, "line": line})))
 }
 
+// ---------------------------------------------------------------- narrow folds
+
+/// Where the marginal method can no longer be trusted: the share of the deals it gives to the wrong hands
+/// (theta-cards' `misdealt_share`), per pair of players in the pot. Set on 15,285 random spots, chips and payouts, 2-way and 3-way, and 495 lines
+/// of real charts (results/bunching_everywhere_2026-12-24): Theta's charts never pass 0.4 %; under 0.5 % the EVs were within 0.31 % of the
+/// pot in 99 spots of 100, above it the error is about as large as the share.
+const NARROW_SHARE: f64 = 0.005;
+
+/// What a solve does whose folds are too narrow for the marginal method. **The one place to change** when they should be solved
+/// another way: `Exact` solves a 2-way turn or river with `exact` instead, and warns on a flop (too slow) and in 3-way pots (none there).
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[allow(dead_code)]
+enum OnNarrow {
+    Warn,
+    Exact,
+}
+const ON_NARROW: OnNarrow = OnNarrow::Warn;
+
+/// How far a solve with the marginal method can be trusted ([`narrow`]).
+pub struct Narrow {
+    share: f64,
+    players: usize,
+    /// Cards on the board.
+    cards: usize,
+}
+
+/// The measure for a resolved `bunching` and the live ranges (1326 weights each); None: another method, or none. The tables it counts
+/// are the solve's own ([`build`] keeps them).
+pub fn narrow(v: &Value, board: &str, live: &[Vec<f32>]) -> Result<Option<Narrow>, String> {
+    if live.len() == 2 && !is(Some(v), BunchingMethod::Marginal) {
+        return Ok(None);
+    }
+    let (tables, _) = build(v, board, live.len() > 2)?;
+    let hands: Vec<Vec<((u8, u8), f32)>> =
+        live.iter().map(|w| w.iter().enumerate().filter(|x| *x.1 > 0.0).map(|(i, &x)| (theta_postflop::cards::combo_cards(i), x)).collect()).collect();
+    let cards = parse_board(board)?;
+    let lists: Vec<&[((u8, u8), f32)]> = hands.iter().map(Vec::as_slice).collect();
+    Ok(Some(Narrow { share: misdealt_share(&tables, &cards, &lists), players: live.len(), cards: cards.len() }))
+}
+
+impl Narrow {
+    fn over(&self) -> bool {
+        self.share > NARROW_SHARE * (self.players * (self.players - 1) / 2) as f64
+    }
+
+    /// The `bunching` to solve with in place of `v` ([`ON_NARROW`]); None: `v` as it is.
+    pub fn instead(&self, v: &Value) -> Option<Value> {
+        self.instead_by(v, ON_NARROW)
+    }
+
+    fn instead_by(&self, v: &Value, on: OnNarrow) -> Option<Value> {
+        (on == OnNarrow::Exact && self.over() && self.players == 2 && self.cards > 3).then(|| {
+            let mut v = v.clone();
+            v["method"] = json!("exact");
+            v["counting"] = json!("auto");
+            v
+        })
+    }
+
+    /// Writes the measure into the run report's `bunching`, and the warning where the method is unsure.
+    pub fn report(&self, used: &mut Value) {
+        used["misdealt_share"] = json!((self.share * 1e5).round() / 1e5);
+        if self.over() {
+            used["warning"] = json!(self.text());
+            used["exploitability"] = json!("against the approximate model, not the true deals");
+        }
+    }
+
+    fn text(&self) -> String {
+        let pct = self.share * 100.0;
+        let about = if pct >= 10.0 { format!("{pct:.0}") } else { format!("{pct:.1}") };
+        let then = match (self.players, self.cards) {
+            (2, 3) => "; method \"exact\" is right, but slow from a flop",
+            (2, _) => "; use method \"exact\"",
+            _ => " (3 and more players have no exact method)",
+        };
+        format!("the folded players hold cards that the players in the pot need: the cheap bunching method can be off here by about {about} % of the pot, and the exploitability shown is against that method{then}")
+    }
+}
+
 /// The run report's `bunching`: what was used (`info` = the estimate's, which [`build`] filled), or none and why.
 pub fn used(info: &Value, on: bool, why: &str) -> Value {
     if !on {
@@ -691,4 +771,47 @@ pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<B
     o.insert("tables_bytes".into(), json!(b.memory_bytes()));
     o.insert("build_seconds".into(), json!((t0.elapsed().as_secs_f64() * 1000.0).round() / 1000.0));
     Ok((b, info))
+}
+
+#[cfg(test)]
+mod narrow_tests {
+    use super::*;
+
+    fn measure(folded: &str, board: &str, live: &[&str]) -> Narrow {
+        let v = json!({"folded": [{"seat": "HJ", "range": folded}], "method": "marginal"});
+        narrow(&v, board, &live.iter().map(|t| Range::parse(t).unwrap().0).collect::<Vec<_>>()).unwrap().unwrap()
+    }
+
+    /// The reviewer's spot (theta-clear-errors: EV 78.3 shown for 67.8), and folds that are wide.
+    #[test]
+    fn narrow_folds_are_told_from_wide_ones() {
+        let (river, turn, flop) = ("Kh7d2c5s9h", "Kh7d2c5s", "Kh7d2c");
+        for (board, says) in [(river, "use method \"exact\""), (turn, "use method \"exact\""), (flop, "slow from a flop")] {
+            let n = measure("KK", board, &["AK,88", "KQ,66"]);
+            assert!(n.over() && n.text().contains(says) && n.text().contains("11 %"), "{board}: {} {}", n.share, n.text());
+            let mut used = json!({"method": "marginal"});
+            n.report(&mut used);
+            assert!(used["warning"].is_string() && used["exploitability"].is_string());
+        }
+        let wide = measure("22-66,A2o-A9o,K2o-KJo,Q2o-QTo,J2o-J9o,T2o-T8o,92o-97o,82o-86o,72o-76o,62o-65o", river, &["22+,A2s+,KTs+,ATo+", "22-JJ,A2s-AJs,K5s+,Q8s+,KTo+"]);
+        let mut used = json!({"method": "marginal"});
+        wide.report(&mut used);
+        assert!(!wide.over() && used.get("warning").is_none() && used["misdealt_share"].as_f64().unwrap() > 0.0, "{}", wide.share);
+        let three = measure("KK", river, &["AK,88", "KQ,66", "JJ,TT"]);
+        assert!(three.over() && three.text().contains("no exact method"), "{}", three.text());
+    }
+
+    /// The switch to exact, when it is thrown: 2-way turns and rivers only, only where the folds are narrow.
+    #[test]
+    fn the_switch_is_one_place() {
+        let v = json!({"folded": [{"seat": "HJ", "range": "KK"}], "method": "marginal", "counting": "auto"});
+        let by = |board: &str, live: &[&str], on| measure("KK", board, live).instead_by(&v, on).map(|v| v["method"].clone());
+        let two = ["AK,88", "KQ,66"];
+        assert_eq!(by("Kh7d2c5s9h", &two, OnNarrow::Exact), Some(json!("exact")));
+        assert_eq!(by("Kh7d2c5s", &two, OnNarrow::Exact), Some(json!("exact")));
+        assert_eq!(by("Kh7d2c", &two, OnNarrow::Exact), None);
+        assert_eq!(by("Kh7d2c5s9h", &["AK,88", "KQ,66", "JJ"], OnNarrow::Exact), None);
+        assert_eq!(by("Kh7d2c5s9h", &["88", "66"], OnNarrow::Exact), None);
+        assert_eq!(by("Kh7d2c5s9h", &two, OnNarrow::Warn), None);
+    }
 }

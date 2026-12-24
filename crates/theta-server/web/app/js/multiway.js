@@ -221,7 +221,8 @@ export function multiwayPage() {
     solved = { result: r, args, file: r.saved?.file || file, work: !!question, question, ctx: { board: args.board, pot: args.pot, players: args.players.map((p) => ({ pos: p.name, stack: p.stack })), locks: args.locks || [] } };
     store.set('multiway.last', { file: solved.file, args, question });
     sims = null;
-    clear(accEl, h('span', null, `Solved: ${M.gainsText(r)}`), usedBox());
+    const rough = bunchingLabel({ run: { bunching: r.bunching } })?.warning;
+    clear(accEl, h('span', null, `Solved: ${M.gainsText(r)}`), usedBox(), rough ? h('p', { class: 'small warn-text', role: 'status' }, `${rough[0].toUpperCase()}${rough.slice(1)}.`) : null);
     accEl.hidden = false;
     stale();
     drawMiddle();

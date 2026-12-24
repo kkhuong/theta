@@ -1292,6 +1292,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
             "device": r["run"]["device"],
         });
         let mut row = row;
+        if let Some(w) = r["run"]["bunching"].get("warning") {
+            row["bunching_warning"] = w.clone();
+        }
         // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of
         // a flop the cap stopped unsettled (with a villain model, its solve again must have settled too).
         if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
@@ -1362,6 +1365,11 @@ pub fn report(args: &Value) -> Result<Output, String> {
         out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
     }
     out["bunching"] = crate::spots::bunching::used_by(&a.spot);
+    // Flops on which the folds are too narrow for the cheap bunching method (spots::bunching::narrow).
+    let narrow: Vec<&Value> = rows.iter().filter(|r| r.get("bunching_warning").is_some()).map(|r| &r["flop"]).collect();
+    if !narrow.is_empty() {
+        out["narrow_fold_flops"] = json!(narrow);
+    }
     out["flops_asked"] = json!(n);
     out["run_device"] = run_device;
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
@@ -1641,6 +1649,10 @@ fn report_text(v: &Value) -> String {
     s.push_str(&format!("{} flops{}{}\n", v["flops"].as_array().map_or(0, |f| f.len()), if v["cached"] == true { " (cached)" } else { "" }, if v["cancelled"] == true { " (stopped)" } else { "" }));
     if let Some(b) = crate::spots::bunching::used_text(&v["bunching"]) {
         s.push_str(&format!("  {b}\n"));
+    }
+    if let Some(u) = v["narrow_fold_flops"].as_array() {
+        let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
+        s.push_str(&format!("  bunching unsure (the folded players hold cards both players need; each flop's bunching_warning says how much): {}\n", names.join(", ")));
     }
     if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();

@@ -47,7 +47,7 @@ const round = (x) => Math.round(x * 1e4) / 1e4;
 
 /** The bunching settings: value, label, tooltip. */
 export const BUNCHING = [
-  ['auto', 'On (fast)', 'Marginal: each hand is weighted by how likely the folded players hold none of its cards. About 1.1x the time, CPU and GPU'],
+  ['auto', 'On (fast)', 'Marginal: each hand is weighted by how likely the folded players hold none of its cards. 1.1 to 2 times the time, CPU and GPU'],
   ['none', 'Off', 'The folded players\' cards are random'],
   ['separable', 'More exact', 'Separable: also the card pairs between the two hands. About 5x the time, CPU only'],
   ['exact', 'Exact', 'A weight for every pair of hands. Much slower the earlier the street'],
@@ -241,7 +241,9 @@ export function bunchingLabel(r) {
   if (b.method === 'none') return { label: 'No bunching', tip: b.reason ? `Folded cards random: ${b.reason.replace(/: give seats.*$/, ': choose the positions')}` : 'Folded cards random' };
   const seats = (b.folded || []).map((x) => (typeof x === 'string' ? x : x.seat)).filter(Boolean);
   const name = { marginal: 'Bunching', separable: 'Bunching, more exact', exact: 'Bunching, exact' }[b.method] || 'Bunching';
-  return { label: name, tip: [seats.length ? `Folded ${seats.join(' ')}` : null, b.left_out?.length ? `Random cards ${b.left_out.join(' ')}` : null, b.default || b.source === 'default' ? `8-max charts, ${b.depth_bb}bb` : b.line || b.read_from?.line || null].filter(Boolean).join('\n') };
+  // Folds too narrow for the cheap method (the server's measure): its own words, shown and not only in the tooltip.
+  const warning = b.warning || null;
+  return { label: warning ? `${name}, unsure` : name, ...(warning ? { warning } : {}), tip: [warning, seats.length ? `Folded ${seats.join(' ')}` : null, b.left_out?.length ? `Random cards ${b.left_out.join(' ')}` : null, b.default || b.source === 'default' ? `8-max charts, ${b.depth_bb}bb` : b.line || b.read_from?.line || null].filter(Boolean).join('\n') };
 }
 
 /** The form after a spot came in: `spot` holds form fields (null: not given); `form` is the form before it. */

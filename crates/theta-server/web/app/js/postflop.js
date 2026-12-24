@@ -369,7 +369,7 @@ export function postflopPage() {
   /** The bunching the solve used, or none and why (run.bunching; postflopform.js bunchingLabel). */
   function bunchingBadge(r) {
     const b = bunchingLabel(r);
-    return b ? h('span', { class: 'pill', title: b.tip }, b.label) : null;
+    return b ? [h('span', { class: `pill${b.warning ? ' warn' : ''}`, title: b.tip }, b.label), b.warning ? h('p', { class: 'small warn-text pf-narrow', role: 'status' }, `${b.warning[0].toUpperCase()}${b.warning.slice(1)}.`) : null] : null;
   }
 
   /** "Unstable" on a solve the spike guard flagged (accuracy_warning: the last iterate still spiking when its grace

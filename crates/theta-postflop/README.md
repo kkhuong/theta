@@ -579,7 +579,7 @@ game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() re
     (`3 x 52` multiply-adds per opponent hand): about 5x the time per iteration of no bunching (river 5-7x, turn 5x), 2 tables of
     hands + a 52 x 52 table per board (25 MB on a flop).
   - `Marginal` (default since 2026-12-24): the same without the cross terms (`K = 0`): the ordinary sweep on reweighted
-    reaches, about 1.1x the time. Within 0.002bb of `Separable` in every BTN vs BB solve measured. What the 3-player
+    reaches, about 1.1x the time with the same walk; where solves without weights take the faster river walk (x86, `kernel::phases`), 1.35x on flops, 1.8x on turns, 2.2x on rivers. Within 0.002bb of `Separable` in every BTN vs BB solve measured. What the 3-player
     mode (`multiway`) uses, and the one approximate model on the GPU: `subtree_plan::Plan::mq` holds the per-hand
     weights by board, the board's weight is folded into the terminal coefficients; reduced trees stay reduced (a dead-card
     set and its suit twin weigh the same to the bit, `Bunching::rho_mask`).

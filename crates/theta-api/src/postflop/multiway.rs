@@ -199,6 +199,23 @@ pub struct Parsed {
     pub chip_ev: bool,
 }
 
+/// Every player's range of a spot's arguments (1326 weights each).
+pub fn ranges(args: &Value) -> Result<Vec<Vec<f32>>, String> {
+    args["players"].as_array().into_iter().flatten().map(range_of).collect()
+}
+
+/// A player's range: text, or a GTO Wizard range as postflop_solve takes it.
+fn range_of(p: &Value) -> Result<Vec<f32>, String> {
+    match p.get("range") {
+        Some(Value::String(t)) => Ok(Range::parse(t)?.0),
+        Some(v) if v.get("gtow").is_some() => {
+            let src: theta_study::gtow::Source = serde_json::from_value(v["gtow"].clone()).map_err(|e| format!("range: gtow: {e}"))?;
+            Ok(theta_study::gtow::weights(&src)?.into_iter().map(|w| w as f32).collect())
+        }
+        _ => Err("each player needs 'range' (text, or {\"gtow\": {..}})".into()),
+    }
+}
+
 pub fn parse(args: &Value) -> Result<Parsed, String> {
     let board = parse_board(args.get("board").and_then(Value::as_str).ok_or("'board' is required")?)?;
     let pot = num(args, "pot")?.ok_or("'pot' is required (chips)")?;
@@ -225,15 +242,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
             return Err("stacks can't be negative".into());
         }
         stacks.push(units(st));
-        // Text, or a GTO Wizard range as postflop_solve takes it.
-        ranges.push(match p.get("range") {
-            Some(Value::String(t)) => Range::parse(t)?.0,
-            Some(v) if v.get("gtow").is_some() => {
-                let src: theta_study::gtow::Source = serde_json::from_value(v["gtow"].clone()).map_err(|e| format!("range: gtow: {e}"))?;
-                theta_study::gtow::weights(&src)?.into_iter().map(|w| w as f32).collect()
-            }
-            _ => return Err("each player needs 'range' (text, or {\"gtow\": {..}})".into()),
-        });
+        ranges.push(range_of(p)?);
         player_menus.push(menus(p.get("bets"), &default_menus)?);
         sit_out.push(p.get("sit_out").and_then(Value::as_bool).unwrap_or(false));
         let put_in = num(p, "invested")?.unwrap_or(0.0);

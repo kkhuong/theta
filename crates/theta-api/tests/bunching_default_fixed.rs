@@ -384,3 +384,41 @@ fn seats_beside_the_folds_are_the_same_cached_solve() {
     assert_ne!(print(json!("none"), seats), pack);
     assert_ne!(print(Value::Null, json!({"oop": "BB", "ip": "CO", "depth_bb": 20})), pack);
 }
+
+/// Folds that hold cards both players need (theta-clear-errors' review: OOP's EV 78.3 shown for 67.8): the answer warns, 2-way and 3-way, chips
+/// and payouts, and exact is right. Folds from the charts are quiet.
+#[test]
+fn narrow_folds_are_warned_of() {
+    let warned = |r: &Value, b: &Value| {
+        let w = b["warning"].as_str().unwrap_or_else(|| panic!("no warning: {b}"));
+        assert!(w.contains("can be off here by about 11 % of the pot") && b["exploitability"].is_string(), "{w}");
+        assert!(r.get("warnings").is_none_or(|l| l.as_array().unwrap().iter().any(|x| x == w)), "{r}");
+    };
+    let spot = |method: &str| json!({"board": "Kh7d2c5s9h", "pot": 100, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "bets": {"river": {"bet": "75", "raise": "a"}},
+        "bunching": {"folded": [{"seat": "HJ", "range": "KK"}], "method": method}, "accuracy": 0.05, "threads": 2});
+    let cheap = theta_api::call("postflop_solve", &{ compat::set(Compat::Fixed); spot("marginal") }).unwrap();
+    warned(&cheap.json, &cheap.json["run"]["bunching"]);
+    assert!(cheap.text.contains("cheap bunching method can be off"), "{}", cheap.text);
+    let exact = call("postflop_solve", spot("exact"));
+    assert!(exact["run"]["bunching"].get("warning").is_none() && exact.get("warnings").is_none());
+    let ev = |r: &Value| r["game_value"]["oop"].as_f64().unwrap();
+    assert!((ev(&cheap.json) - ev(&exact)).abs() > 5.0, "{} {}", ev(&cheap.json), ev(&exact));
+    let mut icm = spot("marginal");
+    (icm["equity"], icm["table"]) = (json!({"model": "icm", "payouts": [50, 30, 20]}), json!({"other_stacks": [200, 90]}));
+    let icm = call("postflop_solve", icm);
+    warned(&icm, &icm["run"]["bunching"]);
+    // The charts, at every depth: quiet.
+    for depth in [10, 20, 40, 100] {
+        let b = call("postflop_solve", seated(550.0, depth as f64 * 100.0 - 275.0, json!({"oop": "BB", "ip": "BTN", "depth_bb": depth})))["run"]["bunching"].clone();
+        assert!(b["misdealt_share"].as_f64().unwrap() > 0.0 && b.get("warning").is_none(), "{depth}bb: {b}");
+    }
+    let three = |ranges: [&str; 3], b: Value| {
+        call("postflop_solve_multiway", json!({"board": "Kh7d2c5s9h", "pot": 750, "bets": {"bet": [75], "allin": true}, "iterations": 5, "threads": 2, "bunching": b,
+            "players": (["SB", "BB", "BTN"].iter().zip(ranges).map(|(s, r)| json!({"name": s, "stack": 1800, "range": r})).collect::<Vec<_>>())}))["bunching"].clone()
+    };
+    let b = three(["AK,88", "KQ,66", "JJ,TT"], json!({"folded": [{"seat": "CO", "range": "KK"}]}));
+    assert!(b["warning"].as_str().unwrap().contains("no exact method"), "{b}");
+    let wide = "22-JJ,A2s-AJs,K5s+,Q7s+,J8s+,T8s+,97s+,87s,76s,65s,A8o-AQo,KTo+,QTo+,JTo";
+    let b = three([wide, wide, "22+,A2s+,K9s+,Q9s+,J9s+,T9s,98s,87s,ATo+,KJo+,QJo"], json!({"default": "8max", "in_pot": ["SB", "BB", "BTN"], "depth_bb": 20}));
+    assert!(b["misdealt_share"].as_f64().unwrap() > 0.0 && b.get("warning").is_none(), "{b}");
+}
