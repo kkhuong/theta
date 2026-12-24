@@ -125,6 +125,20 @@ impl Spec3 {
         if r.chance(0.1) {
             ranges[1] = ranges[0].clone();
         }
+        // Some combos every player can hold: the kernels add a combo back that all of them share (a planted bug there
+        // went unseen without this). Its own stream, so the other spots stay the seed's; rivers
+        // only, the reference is too slow for more.
+        let mut shared = gen::rng(seed, 33);
+        if len == 5 && n < 4 && shared.chance(0.3) {
+            let common = gen::range(&mut shared, &board, 3, symmetric, false);
+            for range in &mut ranges {
+                for &(a, b, w) in &common {
+                    if !range.iter().any(|h| (h.0, h.1) == (a, b)) {
+                        range.push((a, b, w));
+                    }
+                }
+            }
+        }
         let pot = *r.pick(&[10.0, 20.0, 33.33, 7.5, 100.0]);
         let stacks: Vec<i64> = (0..n)
             .map(|_| units(pot * *r.pick(&[0.0, 0.1, 0.5, 1.0, 1.0, 2.0, 3.0, 7.0])))

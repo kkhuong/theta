@@ -5,6 +5,7 @@
 
 WORKTREE: a git worktree of this branch made for this (its files are changed and restored; it has its own build folder).
 Each mutation is (name, what, file, old text, new text); m1-m7 are the patches of results/reference_solver_2026-12-23.
+g1-g3 (GPU kernels) only when named.
 """
 import re
 import subprocess
@@ -28,11 +29,20 @@ MUTATIONS = [
     ("n12", "the odd chip of a split 3-way pot vanishes", P + "multiway/payoff.rs", "stacks[order[i].player] += pot % ties as i64;", ""),
 ]
 
+# The GPU kernels (CubeCL), judged by the GPU search: THETA_GPU_TEST=1 and THETA_CUBECL_RUNTIME set by the caller.
+GPU = [
+    ("g1", "heads-up kernel: ties pay 1 % less", P + "gpu_cubecl/sweep.rs", "df_two_sum(matched.hi, matched.lo), m)", "df_two_sum(matched.hi, matched.lo), m * 0.99f32)"),
+    ("g2", "3-way kernel, two hands live: the hand's own combo not added back", P + "gpu_multiway_cubecl.rs", "let nb = radd(Df { hi: bh.hi, lo: bh.lo }, rv(reach[(rk + kh) as usize]), df);", "let nb = radd(Df { hi: bh.hi, lo: bh.lo }, rv(0.0f32 * reach[(rk + kh) as usize]), df);"),
+    ("g3", "3-way kernel, three hands live: a combo all three share not added back", P + "gpu_multiway_cubecl.rs", "rmul(rv(rjh), rv(rkh), df), df);\n            set(&mut meh", "rmul(rv(0.0f32 * rjh), rv(rkh), df), df);\n            set(&mut meh"),
+]
+CPU_TEST = "cargo test -p theta-postflop --profile fast-test --lib reference::tests::fuzzed::random_"
+GPU_TEST = "cargo test -p theta-postflop --profile fast-test --features gpu-cubecl,reference --lib reference::fuzz::gpu -- --test-threads 1"
+
 
 def main():
     tree, names = sys.argv[1], sys.argv[2:]
     theta = tree + "/theta"
-    jobs = [(f"m{i}", None) for i in range(1, 8)] + [(m[0], m) for m in MUTATIONS]
+    jobs = [(f"m{i}", None) for i in range(1, 8)] + [(m[0], m) for m in MUTATIONS + (GPU if names else [])]
     for name, m in jobs:
         if names and name not in names:
             continue
@@ -50,9 +60,10 @@ def main():
                 continue
             open(f"{theta}/{path}", "w").write(text.replace(old, new))
         t0 = time.time()
-        r = subprocess.run("cargo test -p theta-postflop --profile fast-test --lib reference::tests::fuzzed::random_", shell=True, cwd=theta, capture_output=True, text=True)
+        r = subprocess.run(GPU_TEST if name[0] == "g" else CPU_TEST, shell=True, cwd=theta, capture_output=True, text=True)
         out = r.stdout + r.stderr
         hits = re.findall(r"(heads-up|multiway): (\d+) of (\d+) spots with mismatches", out)
+        hits += [(w, n, "the GPU") for w, n in re.findall(r"((?:3-way )?GPU fuzz): (\d+) mismatches", out)]
         checks = sorted(set(re.findall(r"^\[([^\]]+)\]", out, re.M)))[:6]
         if "could not compile" in out:
             verdict = "DID NOT COMPILE"
