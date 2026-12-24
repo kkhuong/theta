@@ -55,10 +55,6 @@ pub fn bubble_schema() -> Value {
     })
 }
 
-fn units(chips: f64) -> i64 {
-    (chips * 100.0).round() as i64
-}
-
 fn number(x: f64) -> Value {
     if x.is_finite() {
         json!(x)
@@ -85,6 +81,8 @@ fn bubble_text(names: &[String], factors: &[Vec<f64>]) -> String {
 }
 
 pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
+    use theta_study::equity::{amount, check_table, grain_of, rounding_warnings, table_amounts};
+    let mut warnings = Vec::new();
     let (setup, model) = match &a.path {
         Some(path) => {
             if !a.stacks.is_empty() || a.equity.is_some() {
@@ -99,15 +97,23 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
             if !(2..=10).contains(&a.stacks.len()) {
                 return Err("stacks: two to ten positive numbers (or give path)".into());
             }
+            let equity = a.equity.ok_or("missing field `equity`: bubble factors need ICM, MTT ICM or FGS")?;
+            let mut amounts = table_amounts(&a.stacks, a.big_blind, a.small_blind, a.ante, 0.0);
+            amounts.extend(equity.amounts());
+            let grain = grain_of(&amounts, theta_preflop::compat::mode());
             // The blinds are optional here: only the stacks count.
-            theta_study::equity::check_table(&a.stacks, 1.0, 0.0, a.ante, 0.0)?;
-            theta_study::equity::amount("big_blind", a.big_blind)?;
-            theta_study::equity::amount("small_blind", a.small_blind)?;
-            let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante)).with_compat(theta_preflop::compat::mode());
+            check_table(&a.stacks, 1.0, 0.0, a.ante, 0.0, grain)?;
+            amount("big_blind", a.big_blind, grain)?;
+            amount("small_blind", a.small_blind, grain)?;
+            warnings = rounding_warnings(&amounts, grain);
+            let units = |chips: f64| grain.units(chips);
+            let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante))
+                .with_compat(theta_preflop::compat::mode())
+                .with_grain(grain);
             setup.skip_sb = a.skip_sb;
             setup.moving_button = a.moving_button;
             let players = setup.players();
-            (setup, a.equity.ok_or("missing field `equity`: bubble factors need ICM, MTT ICM or FGS")?.into_model(players)?)
+            (setup, equity.into_model(players, grain)?)
         }
     };
     let factors = theta_preflop::bubble::bubble_factors(&setup, &model)?;
@@ -118,7 +124,11 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
     };
     let rows: Vec<Value> = factors.iter().map(|row| Value::Array(row.iter().map(|&x| number(x)).collect())).collect();
     let text = bubble_text(&names, &factors);
-    Ok(Output { json: json!({"seats": names, "bubble_factors": rows}), text })
+    let mut out = json!({"seats": names, "bubble_factors": rows});
+    if !warnings.is_empty() {
+        out["warnings"] = Value::Array(warnings);
+    }
+    Ok(Output { json: out, text })
 }
 
 /// The export's settings, HRC's dialog's.

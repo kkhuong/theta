@@ -79,15 +79,19 @@ What the models play (SB's decisions, share of the range reaching them; `nodes` 
 ## E2. Six-handed push/fold, 12bb, a maniac on the button
 
 Stacks 12bb each, blinds 0.5 / 1, **ante 0.125bb from every player (regular), from the stack**, chip EV, push/fold,
-300 iterations, max 3 in a pot. BU = maniac preset (pushes 40 % first in vs 37.6 % at equilibrium; calls a shove
+300 iterations, max 3 in a pot. BU = maniac preset (pushes 40 % first in vs 37.1 % at equilibrium; calls a shove
 35.7 % in every vs-open spot: the preset's 25 % call and 30 % raise, the raise impossible facing an all-in, renormalised
 with the fold). 8 of the BU's 8 decisions are modelled. EVs in bb (start 12):
 
 | seat | LJ | HJ | CO | BU | SB | BB |
 |---|---|---|---|---|---|---|
-| equilibrium | 12.065 | 12.113 | 12.169 | 12.228 | 11.853 | 11.573 |
-| BU maniac, locked | 12.141 | 12.180 | 12.223 | 12.002 | 11.870 | 11.583 |
-| BU maniac, trust 50 %, hero BB | 12.102 | 12.146 | 12.195 | 12.122 | 11.860 | 11.576 |
+| equilibrium | 12.065 | 12.112 | 12.168 | 12.228 | 11.852 | 11.574 |
+| BU maniac, locked | 12.142 | 12.181 | 12.223 | 12.000 | 11.870 | 11.585 |
+| BU maniac, trust 50 %, hero BB | 12.103 | 12.146 | 12.196 | 12.121 | 11.859 | 11.576 |
+
+*Corrected 2026-12-24: until then an ante of 0.125 with a big blind of 1 was played as 0.13. The numbers here are the exact hand's (the same
+settings, bunching effect off as in 2026-12-15); none moved by more than 0.002bb, and the button's first-in jam went from 37.6 % to 37.1 % of the time. The
+`e2_*.json` files are the runs of 2026-12-15 (`results/fine_amounts_2026-12-24`).*
 
 The maniac's button loses 0.23 bb a hand; the earlier seats gain most (they push into a button that calls too
 wide). Time 3.0 s locked, 4.2 s with trust (pre-solve included). Trust readout for BB at 50 % (`e2_6max12_bu_maniac_t50.json`):

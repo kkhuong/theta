@@ -14,6 +14,7 @@ pub mod report;
 
 use serde_json::{json, Value};
 use theta_preflop::betting::{Action, ActionKind};
+use theta_preflop::grain::Grain;
 use theta_preflop::mc::{McSolver, NodeKind, TreeNode};
 
 /// Write `path` through a temporary file of its own (named for the process and the call, so two writers of one
@@ -126,7 +127,29 @@ pub fn decode_action(code: u64) -> Result<Action, String> {
         kind,
         amount: (code >> 16) as i64,
         all_in: who & 16 != 0,
+        // Set for the whole file once its settings are read (`set_grain`).
+        grain: Grain::ONE,
     })
+}
+
+/// The key of `handdata` that says how finely the file's hand is counted ([`theta_preflop::grain`]): every amount in
+/// hundredths is of a hand whose chips are this many times the caller's. Written only when it is not 1; HRC ignores it and
+/// opens the same hand in larger numbers.
+pub const GRAIN_KEY: &str = "chipScale";
+
+/// How finely the hand of a file's settings is counted.
+pub fn grain_of(settings: &Value) -> Result<Grain, String> {
+    match &settings["handdata"][GRAIN_KEY] {
+        Value::Null => Ok(Grain::ONE),
+        v => v.as_i64().and_then(Grain::of_times).ok_or_else(|| format!("{GRAIN_KEY} is {v}; this program knows 1, 100 and 10000")),
+    }
+}
+
+/// Puts the hand's grain on the actions of its nodes, whose stored amounts do not name it.
+pub fn set_grain(nodes: &mut [SavedNode], grain: Grain) {
+    if grain != Grain::ONE {
+        nodes.iter_mut().flat_map(|n| &mut n.actions).for_each(|a| a.grain = grain);
+    }
 }
 
 /// Bytes of a node's numbers as `.hrcz` and `.theta` store them (4 per value, plus an index per locked action).
@@ -144,6 +167,10 @@ impl Save {
     /// Everything `solver` knows. `settings` is the file's `settings.json`;
     /// theta-hrc's `settings::hand_settings` makes the part HRC needs to load it.
     pub fn of_solver(solver: &McSolver, settings: Value) -> Result<Save, String> {
+        // An action's amount has 48 bits in the file.
+        if solver.setup.stacks.iter().any(|&s| s >= 1 << 47) {
+            return Err("a stack this large cannot be saved: a file holds amounts below 1.4e12 chips".into());
+        }
         let mut parents = vec![None; solver.nodes.len()];
         for (index, node) in solver.nodes.iter().enumerate() {
             for &child in node.decision().map_or(&[][..], |d| &d.children) {
@@ -257,34 +284,10 @@ mod tests {
     #[test]
     fn actions_round_trip() {
         for action in [
-            Action {
-                street: 0,
-                player: 3,
-                kind: ActionKind::Raise,
-                amount: 250_000,
-                all_in: false,
-            },
-            Action {
-                street: 3,
-                player: 9,
-                kind: ActionKind::Call,
-                amount: 1 << 40,
-                all_in: true,
-            },
-            Action {
-                street: 1,
-                player: 0,
-                kind: ActionKind::Check,
-                amount: 0,
-                all_in: false,
-            },
-            Action {
-                street: 2,
-                player: 1,
-                kind: ActionKind::Fold,
-                amount: 0,
-                all_in: false,
-            },
+            Action { street: 0, player: 3, kind: ActionKind::Raise, amount: 250_000, all_in: false, grain: Grain::ONE },
+            Action { street: 3, player: 9, kind: ActionKind::Call, amount: 1 << 40, all_in: true, grain: Grain::ONE },
+            Action { street: 1, player: 0, kind: ActionKind::Check, amount: 0, all_in: false, grain: Grain::ONE },
+            Action { street: 2, player: 1, kind: ActionKind::Fold, amount: 0, all_in: false, grain: Grain::ONE },
         ] {
             assert_eq!(decode_action(encode_action(&action)).unwrap(), action);
         }

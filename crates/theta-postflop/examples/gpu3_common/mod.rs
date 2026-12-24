@@ -78,6 +78,7 @@ pub fn game(class: &str) -> Game {
         allin_threshold: 0.0,
         caps: Default::default(),
         round_to: UNIT,
+        chip: theta_postflop::multiway::tree::UNIT,
         sit_out: vec![false; 3],
         iso_swaps: [true; 6],
     };

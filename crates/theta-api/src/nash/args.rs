@@ -127,7 +127,7 @@ pub(super) fn start_actions(setup: &HandSetup, text: &str) -> Result<Vec<theta_p
             "C" => pos.call(),
             "R" if pos.can_raise() => {
                 let chips: f64 = amount.parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or_else(|| format!("\"{token}\" needs the amount raised to"))?;
-                pos.raise_to(units(chips))
+                pos.raise_to(setup.grain.units(chips))
             }
             _ => return Err(format!("\"{token}\" is not possible after [{}]", format_path(&pos.actions).trim_matches(['[', ']']))),
         };
@@ -715,6 +715,44 @@ pub(super) fn rules_error(script: Option<&theta_script::ScriptRules>) -> Result<
 }
 
 impl TreeArgs {
+    /// The size texts of the tree's own rules.
+    pub(super) fn size_texts(&self) -> Vec<&str> {
+        match self {
+            TreeArgs::PushFold | TreeArgs::Script { .. } => Vec::new(),
+            TreeArgs::Simple { preflop_sizes, .. } => preflop_sizes.iter().flatten().map(String::as_str).collect(),
+            TreeArgs::General {
+                sizes_open_others, sizes_open_bu, sizes_open_sb, sizes_open_bb, sizes_open_bb_vs_sb, sizes_3bet_ip, sizes_3bet_oop,
+                sizes_3bet_bb_vs_sb, sizes_3bet_bb_vs_other, sizes_3bet_sb_vs_bb, sizes_3bet_sb_vs_other, sizes_4bet_ip, sizes_4bet_oop,
+                sizes_5bet_ip, sizes_5bet_oop, seat_sizes, ..
+            } => [
+                sizes_open_others, sizes_open_bu, sizes_open_sb, sizes_open_bb, sizes_open_bb_vs_sb, sizes_3bet_ip, sizes_3bet_oop,
+                sizes_3bet_bb_vs_sb, sizes_3bet_bb_vs_other, sizes_3bet_sb_vs_bb, sizes_3bet_sb_vs_other, sizes_4bet_ip, sizes_4bet_oop,
+                sizes_5bet_ip, sizes_5bet_oop,
+            ]
+            .into_iter()
+            .chain(seat_sizes.iter().flat_map(|s| [&s.open, &s.threebet, &s.fourbet]))
+            .flatten()
+            .map(String::as_str)
+            .collect(),
+        }
+    }
+
+    /// The texts among a script's settings, which may be sizes ("2.125bb"); sizes in the script's own text are not read.
+    pub(super) fn script_texts(&self) -> Vec<&str> {
+        fn texts<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
+            match v {
+                Value::String(s) if s.contains("bb") => out.push(s),
+                Value::Array(list) => list.iter().for_each(|v| texts(v, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        if let TreeArgs::Script { settings, .. } = self {
+            settings.values().for_each(|v| texts(v, &mut out));
+        }
+        out
+    }
+
     /// Loads the script of a `"type": "script"` tree, with its settings appended as HRC does.
     pub(super) fn script_rules(&self) -> Result<Option<std::rc::Rc<theta_script::ScriptRules>>, String> {
         let TreeArgs::Script { source, settings, .. } = self else { return Ok(None) };
@@ -942,6 +980,27 @@ pub(super) fn sizing_pair(given: Option<[Option<String>; 2]>, default: [Option<P
 }
 
 impl PostflopArgs {
+    /// The size texts of the rules after the flop.
+    pub(super) fn size_texts(&self) -> Vec<&str> {
+        let PostflopArgs::General {
+            postflop_flop_bet, postflop_flop_raise, postflop_flop_donk, postflop_turn_bet, postflop_turn_raise, postflop_turn_donk,
+            postflop_river_bet, postflop_river_raise, postflop_river_donk, postflop_low_spr_bet, postflop_low_spr_raise, ..
+        } = self
+        else {
+            return Vec::new();
+        };
+        [
+            postflop_flop_bet, postflop_flop_raise, postflop_flop_donk, postflop_turn_bet, postflop_turn_raise, postflop_turn_donk,
+            postflop_river_bet, postflop_river_raise, postflop_river_donk, postflop_low_spr_bet, postflop_low_spr_raise,
+        ]
+        .into_iter()
+        .flatten()
+        .flatten()
+        .flatten()
+        .map(String::as_str)
+        .collect()
+    }
+
     /// The settings of `postflop: realization`.
     pub(super) fn realization(&self) -> Option<realize::RealizeOptions> {
         match self {

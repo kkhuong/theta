@@ -198,8 +198,22 @@ pub fn default_factor() -> f64 {
 }
 
 impl EquityArgs {
-    /// The engine's equity model for these arguments (amounts in chips become hundredths).
-    pub fn into_model(self, players: usize) -> Result<EquityModel, String> {
+    /// The amounts of chips the engine keeps in whole units (stacks elsewhere and a milestone's target are numbers, and
+    /// rounded nowhere).
+    pub fn amounts(&self) -> Vec<(String, f64)> {
+        match self {
+            EquityArgs::ChipEv { rake: Some(rake) } => vec![("rake.cap".into(), rake.cap)],
+            EquityArgs::Fgs { next_level: Some(l), .. } => vec![
+                ("next_level.big_blind".into(), l.big_blind),
+                ("next_level.small_blind".into(), l.small_blind),
+                ("next_level.ante".into(), l.ante),
+            ],
+            _ => Vec::new(),
+        }
+    }
+
+    /// The engine's equity model for these arguments, for a hand of `players` counted in `grain`.
+    pub fn into_model(self, players: usize, grain: Grain) -> Result<EquityModel, String> {
         Ok(match self {
             EquityArgs::Icm { payouts, bounty } => {
                 check_payouts(&payouts)?;
@@ -217,7 +231,13 @@ impl EquityArgs {
                     MttMethodArg::Hrc => theta_preflop::mtt_de::MttMethod::Hrc,
                     MttMethodArg::De => theta_preflop::mtt_de::MttMethod::De,
                 };
-                EquityModel::MttIcm { payouts, other_stacks, bounty: bounty.map(Into::into), other_bounty, method }
+                EquityModel::MttIcm {
+                    payouts,
+                    other_stacks: other_stacks.into_iter().map(|s| grain.inner(s)).collect(),
+                    bounty: bounty.map(Into::into),
+                    other_bounty,
+                    method,
+                }
             }
             EquityArgs::Satellite { seats, seat_value, extra, other_stacks, bounty, other_bounty, milestone } => {
                 if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
@@ -237,7 +257,7 @@ impl EquityArgs {
                     if other_stacks.is_some() || bounty.is_some() {
                         return Err("a milestone satellite takes seats, seat_value, extra and milestone only (no other_stacks or bounty yet)".into());
                     }
-                    return Ok(EquityModel::Milestone { seats, seat_value, extra, target });
+                    return Ok(EquityModel::Milestone { seats, seat_value, extra, target: grain.inner(target) });
                 }
                 let payouts = theta_preflop::satellite::payouts(seats, seat_value, &extra);
                 check_payouts(&payouts)?;
@@ -248,7 +268,7 @@ impl EquityArgs {
                         }
                         EquityModel::MttIcm {
                             payouts,
-                            other_stacks,
+                            other_stacks: other_stacks.into_iter().map(|s| grain.inner(s)).collect(),
                             bounty: bounty.map(Into::into),
                             other_bounty,
                             method: theta_preflop::mtt_de::MttMethod::Auto,
@@ -263,12 +283,12 @@ impl EquityArgs {
                 check_bounty(&bounty, 0.0)?;
                 let next_level = next_level
                     .map(|l| {
-                        check_table(&[], l.big_blind, l.small_blind, l.ante, 0.0).map_err(|e| format!("next_level: {e}"))?;
+                        check_table(&[], l.big_blind, l.small_blind, l.ante, 0.0, grain).map_err(|e| format!("next_level: {e}"))?;
                         Ok::<_, String>(theta_preflop::fgs::NextLevel {
                             at_depth: l.at_depth,
-                            big_blind: units(l.big_blind),
-                            small_blind: units(l.small_blind),
-                            ante: units(l.ante),
+                            big_blind: grain.units(l.big_blind),
+                            small_blind: grain.units(l.small_blind),
+                            ante: grain.units(l.ante),
                         })
                     })
                     .transpose()?;
@@ -288,12 +308,15 @@ impl EquityArgs {
                         if !(0.0..=1.0).contains(&r.fraction) || !r.cap.is_finite() || r.cap < 0.0 {
                             return Err("rake needs a fraction between 0 and 1 and a cap of at least 0".to_string());
                         }
+                        if r.cap > 0.0 && grain.units(r.cap) == 0 {
+                            return Err(format!("rake.cap: {} is less than {} of a chip, the smallest amount this hand can hold", r.cap, grain.smallest()));
+                        }
                         Ok(r)
                     })
                     .transpose()?
                     .map(|r| Rake {
                     fraction: r.fraction,
-                    cap: units(r.cap),
+                    cap: grain.units(r.cap),
                     kind: match r.kind {
                         RakeKind::NoFlopNoDrop => RakeType::NoFlopNoDrop,
                         RakeKind::GgNetwork => RakeType::GgNetwork,
@@ -348,56 +371,75 @@ impl From<BountyArgs> for Bounty {
     }
 }
 
-/// Chips to the engine's integer hundredths.
-pub fn units(chips: f64) -> i64 {
-    (chips * 100.0).round() as i64
-}
+/// The largest amount of chips taken ([`theta_preflop::grain`]).
+pub use theta_preflop::grain::{Grain, MOST_CHIPS};
 
-/// The largest amount of chips taken: ten stacks of it, in hundredths, stay whole numbers both as integers and as doubles.
-pub const MOST_CHIPS: f64 = 1e13;
-
-/// `chips` as an amount of a hand (0 or more): a number the engine can count, which hundredths of a chip can hold.
-pub fn amount(name: &str, chips: f64) -> Result<i64, String> {
+/// `chips` as an amount of a hand (0 or more) counted in `grain`: a number the engine can count.
+pub fn amount(name: &str, chips: f64, grain: Grain) -> Result<i64, String> {
     if !chips.is_finite() || chips < 0.0 {
         return Err(format!("{name} must be a finite number of chips, 0 or more"));
     }
     if chips >= MOST_CHIPS {
         return Err(format!("{name}: {chips} chips are too many (below 1e13)"));
     }
-    if chips > 0.0 && units(chips) == 0 {
-        return Err(format!("{name}: {chips} is less than a hundredth of a chip, the smallest amount; give amounts in chips"));
+    if chips > 0.0 && grain.units(chips) == 0 {
+        return Err(format!("{name}: {chips} is less than {} of a chip, the smallest amount this hand can hold; give amounts in chips", grain.smallest()));
     }
-    Ok(units(chips))
+    Ok(grain.units(chips))
+}
+
+/// The grain of a hand with these amounts of chips: hundredths where they hold every one, else the finer count that does
+/// ([`Grain::for_amounts`]). HRC mode counts hundredths, as HRC does.
+pub fn grain_of(amounts: &[(String, f64)], compat: theta_preflop::betting::Compat) -> Grain {
+    if compat.is_hrc() {
+        return Grain::ONE;
+    }
+    Grain::for_amounts(&amounts.iter().map(|a| a.1).filter(|x| x.is_finite()).collect::<Vec<_>>())
+}
+
+/// The amounts of a table by name, as the checks and the warnings call them.
+pub fn table_amounts(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, splash: f64) -> Vec<(String, f64)> {
+    let table = [("big_blind", big_blind), ("small_blind", small_blind), ("ante", ante), ("splash", splash)];
+    table.into_iter().map(|(name, x)| (name.to_string(), x)).chain(stacks.iter().enumerate().map(|(i, &s)| (format!("stacks[{i}]"), s))).collect()
 }
 
 /// The amounts of a table before a hand is set up from them ([`amount`] of each): positive stacks and big blind, a small
 /// blind no larger than the big blind, at most ten players.
-pub fn check_table(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, splash: f64) -> Result<(), String> {
+pub fn check_table(stacks: &[f64], big_blind: f64, small_blind: f64, ante: f64, splash: f64, grain: Grain) -> Result<(), String> {
     if stacks.len() > 10 {
         return Err(format!("stacks: {} players are too many (2 to 10)", stacks.len()));
     }
     for (i, &s) in stacks.iter().enumerate() {
-        if amount(&format!("stacks[{i}]"), s)? == 0 {
+        if amount(&format!("stacks[{i}]"), s, grain)? == 0 {
             return Err(format!("stacks[{i}] must be a positive number of chips"));
         }
     }
-    let (bb, sb) = (amount("big_blind", big_blind)?, amount("small_blind", small_blind)?);
+    let (bb, sb) = (amount("big_blind", big_blind, grain)?, amount("small_blind", small_blind, grain)?);
     if bb == 0 {
         return Err("big_blind must be a positive number of chips".into());
     }
     if sb > bb {
         return Err(format!("small_blind ({small_blind}) is larger than big_blind ({big_blind})"));
     }
-    amount("ante", ante)?;
-    amount("splash", splash)?;
+    amount("ante", ante, grain)?;
+    amount("splash", splash, grain)?;
     Ok(())
 }
 
-/// What an amount becomes when hundredths of a chip cannot hold it (0.125 big blinds given as 0.125 chips is played as
-/// 0.13); `None` when it is exact.
-pub fn rounded(chips: f64) -> Option<f64> {
-    let kept = units(chips) as f64 / 100.0;
-    ((kept - chips).abs() > 1e-9 * chips.abs().max(1.0)).then_some(kept)
+/// A warning for each amount that `grain` cannot hold: the hand is played with the nearest one.
+pub fn rounding_warnings(amounts: &[(String, f64)], grain: Grain) -> Vec<Value> {
+    amounts
+        .iter()
+        .filter_map(|(name, x)| {
+            let kept = grain.rounded(*x)?;
+            let why = if theta_preflop::compat::hrc() {
+                "HRC mode keeps hundredths of a chip: give the hand in chips (for example big_blind 100) for exact ones."
+            } else {
+                "The finest amount is a millionth of a chip, less with very large stacks."
+            };
+            Some(json!({"code": "amount_rounded", "message": format!("{name}: {x} was played as {kept}. {why}")}))
+        })
+        .collect()
 }
 
 fn check_bounty(bounty: &Option<BountyArgs>, other: f64) -> Result<(), String> {

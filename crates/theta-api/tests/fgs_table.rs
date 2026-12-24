@@ -154,6 +154,7 @@ fn postflop_ends_are_worth_the_next_hand_from_the_chairs() {
                             &table,
                             POT,
                             stack,
+                            None,
                         )
                         .unwrap();
                         // OOP wins the pot, IP does, and all-in with the shorter of the two losing.
@@ -301,7 +302,7 @@ fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
                     ..blinds.clone()
                 };
                 let stack = behind[oop].min(behind[ip]);
-                let payoffs = Payoffs::new(&equity, &seated, POT, stack).unwrap();
+                let payoffs = Payoffs::new(&equity, &seated, POT, stack, None).unwrap();
                 let others: Vec<f64> = (0..n)
                     .filter(|c| *c != oop && *c != ip)
                     .map(|c| behind[c])
@@ -315,6 +316,7 @@ fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
                     },
                     POT,
                     stack,
+                    None,
                 );
                 assert_eq!(
                     loose.is_ok(),
@@ -382,7 +384,7 @@ fn the_continuation_model_plays_a_dead_small_blind() {
             ante: Some(12.0),
             ..Default::default()
         };
-        let payoffs = Payoffs::new(&equity, &table, POT, 500.0).unwrap();
+        let payoffs = Payoffs::new(&equity, &table, POT, 500.0, None).unwrap();
         let mut chips = behind.to_vec();
         (chips[ip], chips[3]) = (behind[ip] + 500.0 + POT, 0.0);
         let got = payoffs.final_stacks([0.0, chips[ip]], false, true).unwrap();

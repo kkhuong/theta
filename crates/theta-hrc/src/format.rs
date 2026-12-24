@@ -261,11 +261,8 @@ pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
     let state = json("state.json", entry("state.json")?)?;
     let mut nodes = parse_tree(&entry("gametree.dat")?)?;
     parse_data(&entry("nodedata.dat")?, &mut nodes)?;
-    Ok(Save {
-        settings,
-        state,
-        nodes,
-    })
+    theta_save::set_grain(&mut nodes, theta_save::grain_of(&settings)?);
+    Ok(Save { settings, state, nodes })
 }
 
 /// A file's three binary entries: tree, data and index.
@@ -440,20 +437,8 @@ mod tests {
 
     #[test]
     fn files_round_trip() {
-        let fold = Action {
-            street: 0,
-            player: 0,
-            kind: ActionKind::Fold,
-            amount: 0,
-            all_in: false,
-        };
-        let shove = Action {
-            street: 0,
-            player: 0,
-            kind: ActionKind::Raise,
-            amount: 100_000,
-            all_in: true,
-        };
+        let fold = Action { street: 0, player: 0, kind: ActionKind::Fold, amount: 0, all_in: false, grain: Default::default() };
+        let shove = Action { street: 0, player: 0, kind: ActionKind::Raise, amount: 100_000, all_in: true, grain: Default::default() };
         let save = Save {
             settings: serde_json::json!({"handdata": {"stacks": [100000, 100000]}}),
             state: serde_json::json!({"eqpre": [1.0, 2.0], "eqpost": [null, null]}),

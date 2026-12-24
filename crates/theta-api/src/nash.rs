@@ -29,7 +29,6 @@ pub use realize::solve_flop as realize_solve_flop;
 pub mod live;
 mod session;
 pub use detail::{load_schema, schema};
-use theta_study::equity::units;
 pub(crate) mod saved_line;
 mod lazy;
 pub use branch::{subtree_from, subtree_from_schema};
@@ -37,6 +36,7 @@ pub(crate) use branch::{bucket_source, decision_named};
 use serde_json::{json, Value};
 
 // The operation itself, split in refactor phase 6: arguments, schemas, the Monte Carlo engine's run, `load`.
+pub(crate) mod amounts;
 mod args;
 mod load;
 mod montecarlo;
@@ -62,7 +62,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
             *decisions
                 .iter()
                 .find(|&&i| strip(&solver.nodes[i].path_string()).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("no decision is reached by \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("no decision is reached by", label, decisions.iter().map(|&i| solver.nodes[i].path_string())))?
         }
     };
     let children = &solver.nodes[node].decision().unwrap().children;
@@ -73,7 +73,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
             children
                 .iter()
                 .position(|&c| strip(&format_path(&solver.nodes[c].edge)).replace(' ', "") == wanted)
-                .ok_or_else(|| format!("the decision has no action \"{label}\""))?
+                .ok_or_else(|| amounts::not_found("the decision has no action", label, children.iter().map(|&c| format_path(&solver.nodes[c].edge))))?
         }
     };
     let range = theta_preflop::range::parse_range(&lock.range, theta_preflop::compat::mode()).ok_or("a locked range is not a valid range")?;
@@ -187,24 +187,9 @@ pub(crate) fn iterate_watched(solver: &mut Solver, count: usize, total: usize, w
     Ok(false)
 }
 
-/// A warning for each amount that hundredths of a chip cannot hold: the hand is played with the nearest one.
+/// The warnings of a call's amounts that no grain holds: the hand is played with the nearest ones.
 pub(crate) fn rounding_warnings(a: &NashArgs) -> Vec<Value> {
-    let mut table = vec![("big_blind", a.big_blind), ("small_blind", a.small_blind), ("ante", a.ante), ("splash", a.splash)];
-    if let EquityArgs::Fgs { next_level: Some(l), .. } = &a.equity {
-        table.extend([("next_level.big_blind", l.big_blind), ("next_level.small_blind", l.small_blind), ("next_level.ante", l.ante)]);
-    }
-    let stacks = a.stacks.iter().enumerate().map(|(i, &s)| (format!("stacks[{i}]"), s));
-    table
-        .iter()
-        .map(|&(name, x)| (name.to_string(), x))
-        .chain(stacks)
-        .filter_map(|(name, x)| {
-            let kept = theta_study::equity::rounded(x)?;
-            Some(json!({"code": "amount_rounded", "message": format!(
-                "{name}: {x} was played as {kept}. Amounts are kept in hundredths of a chip: give the hand in chips (for example big_blind 100) for exact ones."
-            )}))
-        })
-        .collect()
+    amounts::grain(a).map(|grain| theta_study::equity::rounding_warnings(&amounts::of_call(a), grain)).unwrap_or_default()
 }
 
 /// Adds [`rounding_warnings`] to an answer and its text.
@@ -348,22 +333,9 @@ fn run_block(solver: &Solver) -> Option<Value> {
 /// `nash` up to the first iteration of the enumerated engine.
 pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let _building = crate::control::building();
-    theta_study::equity::check_table(&a.stacks, a.big_blind, a.small_blind, a.ante, a.splash)?;
-    let mut setup =
-        HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante)).with_compat(theta_preflop::compat::mode());
-    setup.skip_sb = a.skip_sb;
-    setup.moving_button = a.moving_button;
-    setup.ante_type = a.ante_type.into();
-    setup.straddle = match a.straddle {
-        StraddleKind::Off => Straddle::Off,
-        StraddleKind::Single => Straddle::Single,
-        StraddleKind::Double => Straddle::Double,
-        StraddleKind::Button => Straddle::Button,
-    };
-    check_straddle(&setup)?;
-    setup.splash = units(a.splash);
-    setup.caps = caps::of_arguments(&a.tree, &a.postflop)?;
-    let model = a.equity.into_model(a.stacks.len())?;
+    let setup = handconfig::hand_of_arguments(&a)?;
+    let grain = setup.grain;
+    let model = a.equity.into_model(a.stacks.len(), grain)?;
     let algorithm = match a.algorithm {
         AlgorithmArg::FictitiousPlay => AlgorithmKind::FictitiousPlay,
         AlgorithmArg::CfrPlus => AlgorithmKind::CfrPlus { seed: a.seed },
@@ -520,7 +492,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         json_export: a.json_export,
     };
     // The unit "Max. Exploit" is reported in while the iterations run.
-    let factor = view.options().detail_of(&solver.valuation.model, solver.setup.big_blind, &solver.start_equity()?)?.factor();
+    let factor = view.options().detail_of(&solver.valuation.model, &solver.setup, &solver.start_equity()?)?.factor();
     Ok(Prepared::Enumerated(Box::new(EnumeratedHand {
         solver,
         first: iterations - traced,
@@ -550,7 +522,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
     let mut exploit = (0..n).map(|p| solver.exploitability(p)).collect::<Result<Vec<f64>, String>>()?;
     theta_runtime::gains::worst_gain(&exploit)?;
     let mut start = solver.start_equity()?;
-    let detail = view.detail_of(&solver.valuation.model, solver.setup.big_blind, &start)?;
+    let detail = view.detail_of(&solver.valuation.model, &solver.setup, &start)?;
     for values in [&mut ev, &mut exploit, &mut start] {
         detail.convert(values);
     }
@@ -593,8 +565,8 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
                     EndKind::Showdown3 => "showdown3",
                 };
                 let stacks: Vec<Vec<f64>> =
-                    e.states.iter().map(|s| s.stacks.iter().map(|&x| x as f64 / 100.0).collect()).collect();
-                nodes.push(json!({"path": path, "type": kind, "players": node.players, "stacks": stacks, "equity": e.equity}));
+                    e.states.iter().map(|s| s.stacks.iter().map(|&x| solver.setup.grain.chips(x)).collect()).collect();
+                nodes.push(json!({"path": path, "type": kind, "players": node.players, "stacks": stacks, "equity": e.equity.iter().map(|v| detail.in_chips(v)).collect::<Vec<_>>()}));
             }
             NodeKind::End(_) => {}
         }

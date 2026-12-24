@@ -36,6 +36,7 @@ use theta_preflop::betting::{
 };
 use theta_preflop::cards::cards_to_string;
 use theta_preflop::eval::evaluate;
+use theta_preflop::grain::Grain;
 use theta_preflop::hands::combos;
 use theta_preflop::nash::Bounty;
 use theta_runtime::compat;
@@ -67,6 +68,8 @@ pub struct Writer {
     pub bounty: Option<Bounty>,
     /// Rake of a raked chip-EV model.
     pub rake: Option<Rake>,
+    /// How finely the hands' amounts are counted: [`HandSetup::grain`] of all of them.
+    pub grain: Grain,
 }
 
 /// One hand to write (`C_mk`).
@@ -303,9 +306,13 @@ fn pots(
 }
 
 impl Writer {
-    /// An amount in hundredths of a chip (`nX.a(long)`, `nY.a(long)`).
+    /// An amount in hundredths of a chip (`nX.a(long)`, `nY.a(long)`); of a hand counted finer, the caller's chips with
+    /// the decimals they need.
     fn amount(&self, hundredths: i64) -> String {
         let dollar = if self.format == Format::Cash { "$" } else { "" };
+        if self.grain != Grain::ONE {
+            return format!("{dollar}{}", self.grain.chips(hundredths));
+        }
         if hundredths % 100 == 0 {
             format!("{dollar}{}", hundredths / 100)
         } else {

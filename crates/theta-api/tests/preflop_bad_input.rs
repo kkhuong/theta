@@ -219,13 +219,13 @@ fn refused_with_a_reason() {
         ("nash", hand(json!({"big_blind": 1e17})), "too many"),
         ("nash", hand(json!({"small_blind": 2})), "larger than big_blind"),
         // Played without an ante.
-        ("nash", hand(json!({"ante": 0.004})), "hundredth"),
+        ("nash", hand(json!({"ante": 4e-7})), "the smallest amount"),
         ("nash", icm(json!({"type": "knockout", "amount": -5})), "non-negative"),
         ("nash", icm(json!({"type": "progressive", "bounties": [5, -1, 5]})), "non-negative"),
         ("nash", hand(json!({"equity": {"model": "satellite", "seats": 1, "seat_value": 10, "extra": [-4], "milestone": {"target": 20}}})), "non-negative"),
         ("nash", hand(json!({"equity": {"model": "fgs", "payouts": [50, 30], "next_level": {"at_depth": 1, "big_blind": 1, "small_blind": 5}}})), "next_level"),
         // Panics.
-        ("bubble_factors", json!({"stacks": [0.004, 10], "equity": {"model": "icm", "payouts": [1]}}), "hundredth"),
+        ("bubble_factors", json!({"stacks": [4e-7, 10], "equity": {"model": "icm", "payouts": [1]}}), "the smallest amount"),
         ("bubble_factors", json!({"stacks": vec![10; 24], "equity": {"model": "icm", "payouts": [1]}}), "two to ten"),
         (
             "nash",
@@ -246,17 +246,18 @@ fn refused_with_a_reason() {
     }
 }
 
-/// Amounts are kept in hundredths of a chip: an ante of 0.125 with a big blind of 1 is played as 0.13. The answer says so.
+/// An ante that no count of the chips holds is played as the nearest, and the answer says so; one of 0.125 with a big blind of 1
+/// is exact (`fine_amounts.rs`; it was played as 0.13 until 2026-12-24).
 #[test]
 fn a_rounded_ante_is_said() {
     std::env::set_var("THETA_COMPAT", "fixed");
     let solve = |bb: f64, ante: f64| {
         theta_api::call("nash", &json!({"stacks": [10.0 * bb, 10.0 * bb], "big_blind": bb, "small_blind": bb / 2.0, "ante": ante, "iterations": 1, "cache": false})).unwrap().json
     };
-    let warning = solve(1.0, 0.125)["warnings"][0].clone();
+    let warning = solve(1.0, 1.0 / 7.0)["warnings"][0].clone();
     assert_eq!(warning["code"], "amount_rounded");
-    assert!(warning["message"].as_str().unwrap().contains("0.13"), "{warning}");
-    assert!(solve(100.0, 12.5)["warnings"].is_null());
+    assert!(warning["message"].as_str().unwrap().contains("played as 0.142857."), "{warning}");
+    assert!(solve(1.0, 0.125)["warnings"].is_null() && solve(100.0, 12.5)["warnings"].is_null());
 }
 
 #[test]

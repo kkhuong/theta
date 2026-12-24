@@ -4,7 +4,7 @@
 //! the legal raise range), `ly` (actions), `lK` + `lH` (final stacks for a
 //! showdown outcome, with rake) and `ky` (blind level).
 //!
-//! Amounts are integers in hundredths of a chip. Seats are in action order
+//! Amounts are integers in hundredths of a chip (of the hand's chips: [`crate::grain`]). Seats are in action order
 //! and end with the blinds: `.., BU, SB, BB`, or `.., BU, BB` with a dead
 //! small blind. Heads-up is `[SB, BB]`.
 //!
@@ -12,6 +12,7 @@
 
 use std::fmt;
 
+pub use crate::grain::Grain;
 pub use theta_runtime::compat::Compat;
 
 /// How antes are posted (`kz`).
@@ -40,7 +41,7 @@ pub enum Straddle {
 }
 
 /// Blinds and seating for one hand (`ky` plus the stacks of `kG`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct HandSetup {
     /// Stacks before blinds and antes are posted.
     pub stacks: Vec<i64>,
@@ -62,6 +63,33 @@ pub struct HandSetup {
     /// HRC mode for everything solved on this hand (fixed by default): the caller's explicit choice,
     /// never the process-wide mode (`theta_runtime::compat`, refactor phase 6).
     pub compat: Compat,
+    /// How finely this hand's chips are counted ([`crate::grain`]). The play and the strategies do not depend on it; it says
+    /// what one of the caller's chips is in the amounts above.
+    pub grain: Grain,
+}
+
+/// As derived, with the grain only where it is not hundredths: keys made of this text (`realize`'s flop tables) stay as
+/// they were for every hand that hundredths hold.
+impl fmt::Debug for HandSetup {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let HandSetup { stacks, big_blind, small_blind, ante, ante_type, straddle, splash, skip_sb, moving_button, caps, compat, grain } = self;
+        let mut out = f.debug_struct("HandSetup");
+        out.field("stacks", stacks)
+            .field("big_blind", big_blind)
+            .field("small_blind", small_blind)
+            .field("ante", ante)
+            .field("ante_type", ante_type)
+            .field("straddle", straddle)
+            .field("splash", splash)
+            .field("skip_sb", skip_sb)
+            .field("moving_button", moving_button)
+            .field("caps", caps)
+            .field("compat", compat);
+        if *grain != Grain::ONE {
+            out.field("grain", grain);
+        }
+        out.finish()
+    }
 }
 
 impl HandSetup {
@@ -78,7 +106,14 @@ impl HandSetup {
             moving_button: false,
             caps: Default::default(),
             compat: Compat::Fixed,
+            grain: Grain::ONE,
         }
+    }
+
+    /// The same amounts counted in `grain`.
+    pub fn with_grain(mut self, grain: Grain) -> Self {
+        self.grain = grain;
+        self
     }
 
     /// The same hand in mode `compat`.
@@ -167,13 +202,16 @@ pub struct Action {
     pub kind: ActionKind,
     pub amount: i64,
     pub all_in: bool,
+    /// The hand's ([`HandSetup::grain`]), for the amount as text.
+    pub grain: Grain,
 }
 
 impl fmt::Display for Action {
-    /// HRC's notation: `F`, `X`, `C900`, `R1000` (amounts in chips).
+    /// HRC's notation: `F`, `X`, `C900`, `R1000` (amounts in the caller's chips).
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let amount = || {
-            let s = format!("{}.{:02}", self.amount / 100, self.amount % 100);
+            let (one, places) = (self.grain.per_chip(), self.grain.per_chip().ilog10() as usize);
+            let s = format!("{}.{:0places$}", self.amount / one, self.amount % one);
             s.trim_end_matches('0').trim_end_matches('.').to_string()
         };
         match self.kind {
@@ -542,7 +580,7 @@ impl<'a> Position<'a> {
     }
 
     fn action(&self, kind: ActionKind, amount: i64, all_in: bool) -> Action {
-        Action { street: self.state.street, player: self.actor.expect("no player to act") as u8, kind, amount, all_in }
+        Action { street: self.state.street, player: self.actor.expect("no player to act") as u8, kind, amount, all_in, grain: self.setup.grain }
     }
 
     pub fn fold(&self) -> Position<'a> {
@@ -794,9 +832,9 @@ pub fn all_in_state(setup: &HandSetup, players: &[usize]) -> BettingState {
     let mut state = BettingState::new(setup);
     for seat in 0..setup.players() {
         let action = if players.contains(&seat) {
-            Action { street: 0, player: seat as u8, kind: ActionKind::Raise, amount: state.bets[seat] + state.stacks[seat], all_in: true }
+            Action { street: 0, player: seat as u8, kind: ActionKind::Raise, amount: state.bets[seat] + state.stacks[seat], all_in: true, grain: setup.grain }
         } else {
-            Action { street: 0, player: seat as u8, kind: ActionKind::Fold, amount: 0, all_in: false }
+            Action { street: 0, player: seat as u8, kind: ActionKind::Fold, amount: 0, all_in: false, grain: setup.grain }
         };
         state = state.apply(action);
     }

@@ -33,13 +33,7 @@ fn boards(cards: &str) -> [u64; 4] {
 }
 
 fn act(street: u8, player: u8, kind: ActionKind, amount: i64, all_in: bool) -> Action {
-    Action {
-        street,
-        player,
-        kind,
-        amount,
-        all_in,
-    }
+    Action { street, player, kind, amount, all_in, grain: Default::default() }
 }
 
 fn writer(bounty: Option<Bounty>) -> Writer {
@@ -52,6 +46,7 @@ fn writer(bounty: Option<Bounty>) -> Writer {
         date: "2026/01/02 03:04:05 UTC".into(),
         bounty,
         rake: None,
+        grain: Default::default(),
     }
 }
 

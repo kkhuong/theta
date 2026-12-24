@@ -99,6 +99,10 @@ pub struct Cache {
     pub build: String,
 }
 
+/// In the key of a call whose amounts hundredths of a chip cannot hold (an ante of 0.125 with a big blind of 1): its answer is
+/// the exact hand's, not the one with rounded amounts that theta gave until 2026-12-24. The key of every other call is as it was.
+const FINER: &str = "\namounts counted finer than hundredths of a chip";
+
 /// The directory the cache uses on this system (see the module documentation): theta's cache
 /// directory, shared with the preflop table cache (`tables/` in it, theta-preflop's
 /// `native::mapped`), whose files this cache neither counts nor removes.
@@ -160,9 +164,22 @@ impl Cache {
             serde_json::to_string(&canon).unwrap_or_default(),
             if leafnet { format!("\n{}", theta_preflop::realize::leafnet::identity()) } else { String::new() },
             device_from_env(name, &canon)
-        );
+        ) + if self.is_counted_finer(name, args) { FINER } else { "" };
         let digest = Sha256::digest(text.as_bytes());
         digest.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Whether the call's amounts need more than hundredths of a chip ([`theta_preflop::grain`]).
+    pub fn is_counted_finer(&self, name: &str, args: &Value) -> bool {
+        if theta_preflop::compat::hrc() {
+            return false;
+        }
+        match name {
+            "nash" => crate::nash::amounts::finer_than_hundredths(args),
+            "postflop_solve_multiway" => crate::postflop::multiway::finer_than_hundredths(args),
+            // A report's or a pattern's spot is an argument of its own.
+            _ => [args, &args["spot"]].into_iter().any(theta_study::spots::icm::finer_than_hundredths),
+        }
     }
 
     /// Runs `solve` (the operation without the cache) for `name`, or answers from the cache.

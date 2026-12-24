@@ -107,6 +107,7 @@ impl Spot3 {
             allin_threshold: 0.0,
             caps: Caps::default(),
             round_to: 1,
+            chip: UNIT,
             sit_out: vec![false; 3],
             iso_swaps: [false; 6],
         };
@@ -139,6 +140,7 @@ impl Spot3 {
             allin_threshold: 0.0,
             caps: Caps::default(),
             round_to: UNIT,
+            chip: UNIT,
             sit_out: vec![false; 3],
             iso_swaps: [false; 6],
         };
@@ -396,7 +398,7 @@ pub fn step_agreement3(spot: &Spot3, n: u32, variant: Variant) -> Result<(f64, f
     let read = |g: &Game| -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
         let mut r = vec![];
         let mut s = vec![];
-        crate::multiway::tree::walk(&g.root, &mut vec![], &mut |_, a| {
+        crate::multiway::tree::walk(&g.root, UNIT, &mut vec![], &mut |_, a| {
             let (rr, ss) = a.state();
             r.push(rr.iter().map(|&x| x as f64).collect::<Vec<f64>>());
             s.push(ss.iter().map(|&x| x as f64).collect::<Vec<f64>>());

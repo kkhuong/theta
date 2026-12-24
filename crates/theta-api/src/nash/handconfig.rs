@@ -15,6 +15,7 @@ use super::treeschema::{postflop_schema, variant};
 use super::{tree_schema, NashArgs};
 use crate::Output;
 use theta_preflop::betting::{ActionKind, AnteType, HandSetup, Position, RakeType, Straddle};
+use theta_preflop::grain::Grain;
 use theta_preflop::jmath;
 use theta_preflop::nash::{Bounty, EquityModel};
 use theta_preflop::tree::notation::Unit;
@@ -368,10 +369,6 @@ fn tree_arguments(settings: &Value, monte_carlo: bool, out: &mut Map<String, Val
     Ok(true)
 }
 
-fn chips(units: i64) -> Value {
-    json!(units as f64 / 100.0)
-}
-
 fn bounty_arguments(bounty: &Option<Bounty>, out: &mut Map<String, Value>) {
     match bounty {
         None => {}
@@ -384,7 +381,8 @@ fn bounty_arguments(bounty: &Option<Bounty>, out: &mut Map<String, Value>) {
     }
 }
 
-fn equity_arguments(model: &EquityModel) -> Value {
+fn equity_arguments(model: &EquityModel, grain: Grain) -> Value {
+    let chips = |units: i64| json!(grain.chips(units));
     let mut out = Map::new();
     match model {
         EquityModel::ChipEv { rake } => {
@@ -403,7 +401,7 @@ fn equity_arguments(model: &EquityModel) -> Value {
             out.insert("seats".into(), json!(seats));
             out.insert("seat_value".into(), json!(seat_value));
             out.insert("extra".into(), json!(extra));
-            out.insert("milestone".into(), json!({"target": target}));
+            out.insert("milestone".into(), json!({"target": grain.outer(*target)}));
         }
         EquityModel::Continuation { payouts, options, .. } => {
             out.insert("model".into(), json!("continuation"));
@@ -431,7 +429,7 @@ fn equity_arguments(model: &EquityModel) -> Value {
                 }
             }
             out.insert("payouts".into(), json!(payouts));
-            out.insert("other_stacks".into(), json!(other_stacks));
+            out.insert("other_stacks".into(), json!(other_stacks.iter().map(|&s| grain.outer(s)).collect::<Vec<_>>()));
             bounty_arguments(bounty, &mut out);
             out.insert("other_bounty".into(), json!(other_bounty));
         }
@@ -534,6 +532,7 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
         return Err("The selected file is not a valid hand configuration.".into());
     }
     let (setup, model) = theta_hrc::settings::hand_of(settings)?;
+    let chips = |units: i64| json!(setup.grain.chips(units));
     let mut out = Map::new();
     let mut notes = Vec::new();
     out.insert("stacks".into(), Value::Array(setup.stacks.iter().map(|&s| chips(s)).collect()));
@@ -558,7 +557,7 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
     }
     out.insert("skip_sb".into(), json!(setup.skip_sb));
     out.insert("moving_button".into(), json!(setup.moving_button));
-    out.insert("equity".into(), equity_arguments(&model));
+    out.insert("equity".into(), equity_arguments(&model, setup.grain));
     // `TreeMode.a(JsonObject)`: anything but "montecarlo" is the enumerated engine, three to a pot.
     let engine = &settings["engine"];
     let monte_carlo = engine["type"] == "montecarlo";
@@ -596,14 +595,16 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
 // Arguments to settings
 // ---------------------------------------------------------------------------
 
-/// The hand of `nash` arguments (amounts in chips become hundredths).
+/// The hand of `nash` arguments, counted as finely as its amounts need ([`super::amounts`]).
 pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
-    theta_study::equity::check_table(&a.stacks, a.big_blind, a.small_blind, a.ante, a.splash)?;
+    let grain = super::amounts::grain(a)?;
     if a.stacks.len() < 2 {
         return Err("Enter two or more stacks".into());
     }
-    let mut setup =
-        HandSetup::new(a.stacks.iter().map(|&s| super::units(s)).collect(), super::units(a.big_blind), super::units(a.small_blind), super::units(a.ante)).with_compat(theta_preflop::compat::mode());
+    let units = |chips: f64| grain.units(chips);
+    let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante))
+        .with_compat(theta_preflop::compat::mode())
+        .with_grain(grain);
     setup.skip_sb = a.skip_sb;
     setup.moving_button = a.moving_button;
     setup.ante_type = a.ante_type.into();
@@ -614,8 +615,8 @@ pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
         super::StraddleKind::Button => Straddle::Button,
     };
     super::check_straddle(&setup)?;
-    setup.splash = super::units(a.splash);
-    setup.caps = super::caps::of_arguments(&a.tree, &a.postflop)?;
+    setup.splash = units(a.splash);
+    setup.caps = super::caps::of_arguments(&a.tree, &a.postflop, grain)?;
     Ok(setup)
 }
 
@@ -627,7 +628,7 @@ pub(crate) fn settings_of(arguments: &Value) -> Result<Value, String> {
     let a: NashArgs = NashArgs::deserialize(arguments).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let setup = hand_of_arguments(&a)?;
     let players = setup.players();
-    let model = a.equity.into_model(players)?;
+    let model = a.equity.into_model(players, setup.grain)?;
     let monte_carlo = a.engine == super::EngineArg::MonteCarlo;
     let (rules, postflop) = if matches!(a.tree, super::TreeArgs::Script { .. }) {
         // Only that a script built the tree is kept (HRC keeps the script's path in memory, not in the file).
@@ -642,7 +643,7 @@ pub(crate) fn settings_of(arguments: &Value) -> Result<Value, String> {
     let mut settings = json!({
         "handdata": handdata,
         "eqmodel": eqmodel,
-        "treeconfig": super::caps::with_caps(treeconfig(&rules, &postflop), &setup.caps),
+        "treeconfig": super::caps::with_caps(treeconfig(&rules, &postflop), &setup.caps, setup.grain),
     });
     settings["engine"] = if monte_carlo {
         let mut engine = json!({"type": "montecarlo", "maxactive": a.max_active.unwrap_or(players)});
@@ -746,6 +747,10 @@ pub fn run(a: HandConfigArgs) -> Result<Output, String> {
     if let Some(arguments) = &a.nash {
         let settings = settings_of(arguments)?;
         let mut value = json!({"settings": settings});
+        let rounded = NashArgs::deserialize(arguments).map(|a| super::rounding_warnings(&a)).unwrap_or_default();
+        if !rounded.is_empty() {
+            value["warnings"] = Value::Array(rounded);
+        }
         let mut text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
         if let Some(file) = &a.save {
             write_settings(file, &settings)?;

@@ -120,6 +120,7 @@ impl Spot {
             allin_threshold: 0.0,
             caps: Default::default(),
             round_to: UNIT,
+            chip: crate::multiway::tree::UNIT,
             sit_out: vec![false; 3],
             iso_swaps: [iso; 6],
         };

@@ -7,6 +7,7 @@ refactor phase 2 ([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md)). D
 
 | Module | What |
 |---|---|
+| `grain` | How finely a hand's chips are counted: hundredths, or 100 / 10,000 times finer where an amount needs it (an ante of 0.125 with a big blind of 1); who converts what |
 | `betting`, `tree`, `preflop`, `preflop3` | Preflop trees and betting rules, HRC's two- and three-way equity tables |
 | `nash` | The enumerated Nash solver (CFR+, HRC-exact in `THETA_COMPAT=hrc`) |
 | `mc` | The Monte Carlo solver (abstractions after the flop, branches, line stats, saved hands); `mc::live`: what a live session does to its hand between runs and around a look in the middle of one |

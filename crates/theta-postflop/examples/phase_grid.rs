@@ -287,6 +287,7 @@ fn three(case: usize) -> (String, u64) {
         allin_threshold: 0.0,
         caps: mt::Caps::default(),
         round_to: u(0.1),
+        chip: mt::UNIT,
         sit_out: vec![false; 3],
         iso_swaps: [false; 6],
     };
