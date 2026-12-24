@@ -169,12 +169,6 @@ fn permute_in(x: &[f32], q: &[u32]) -> Vec<f32> {
     out
 }
 
-/// Whether an isomorphic build merges dead-card rivers when nothing forces it: on, unless `THETA_DEAD_RIVERS=0`
-/// (default since 2026-12-23). The memory estimate (`estimate::estimate`) reads the same switch.
-pub fn dead_rivers_default() -> bool {
-    !std::env::var("THETA_DEAD_RIVERS").is_ok_and(|v| v == "0")
-}
-
 impl Game {
     /// The full tree (every turn and river card), f32 storage: what theta-pio (UPI, the Pio walks)
     /// use. `with_options(cfg, ranges, BuildOptions::default())` is the smaller isomorphic build.
@@ -263,7 +257,7 @@ impl Game {
         // Dead-card rivers: on by default since 2026-12-23, `THETA_DEAD_RIVERS=0` turns them off (`Builder::dead_rivers`,
         // results/speed_exp_2026-12-22, results/dead_rivers_default_2026-12-23). Only with an isomorphic build, whose
         // readers know mirrors.
-        let dead = isomorphic && cfg.board.len() < 5 && dead.unwrap_or_else(dead_rivers_default);
+        let dead = isomorphic && cfg.board.len() < 5 && dead.unwrap_or_else(crate::dead_rivers::on_cpu);
         let root = Builder::new(&cfg, &hands).compressed(compressed).isomorphic(iso).dead_rivers(dead).build();
         let reduced = has_mirrors(&root);
         Ok(Game {

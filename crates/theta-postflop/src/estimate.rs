@@ -224,13 +224,13 @@ pub struct Estimate {
 /// `target_pct` exploitability (% of the pot).
 ///
 /// The suit-isomorphic figures count the tree `Game::with_options` builds: with the dead-card rivers merged
-/// (`Builder::dead_rivers`, on unless `THETA_DEAD_RIVERS=0`: [`crate::solver::dead_rivers_default`]), counted exactly
+/// (`Builder::dead_rivers`, on unless `THETA_DEAD_RIVERS=0`: [`crate::dead_rivers::on_cpu`]), counted exactly
 /// as the build walks it (a test checks the count against the built tree). Compact figures stay on the unmerged
 /// tree (the compact storage does not merge). Never an underestimate of what a build holds; a feature that unmerges
 /// afterwards (the bunching effect, a nodelock on a river, a player model) grows the tree back: use
 /// [`estimate_with`] with `dead = false` for those.
 pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pct: f64) -> Result<Estimate, String> {
-    estimate_with(cfg, ranges, threads, target_pct, crate::solver::dead_rivers_default())
+    estimate_with(cfg, ranges, threads, target_pct, crate::dead_rivers::on_cpu())
 }
 
 /// [`estimate`] for an isomorphic build with the dead-card rivers merged (`dead`) or not.

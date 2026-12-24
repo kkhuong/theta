@@ -544,7 +544,7 @@ impl Session {
     /// (on unless `THETA_DEAD_RIVERS=0`).
     pub fn dead_rivers_on(&self) -> bool {
         self.dead_rivers
-            .unwrap_or_else(theta_postflop::solver::dead_rivers_default)
+            .unwrap_or_else(theta_postflop::dead_rivers::on_cpu)
     }
 
     /// Whether `build_tree` leaves out the v4 walks' build payload (an even strategy row per

@@ -344,6 +344,17 @@ pub(super) fn requested_device(argument: Option<&str>) -> String {
     theta_runtime::device::requested(argument)
 }
 
+/// Whether a solve that asks for `requested` ([`requested_device`]) may use merged dead-card rivers: always on the CPU,
+/// and wherever it may end up on the GPU only if the kernel there does (theta_postflop::dead_rivers names the one
+/// constant). "auto" counts as the GPU where there is one: its choice needs the tree's size first.
+pub(super) fn merges_dead_rivers(requested: &str) -> bool {
+    if requested != "cpu" && gpu_ready() {
+        theta_postflop::dead_rivers::on_gpu()
+    } else {
+        theta_postflop::dead_rivers::on_cpu()
+    }
+}
+
 /// Whether a GPU run solves a suit-isomorphic tree reduced, as built: not with bunching, on device both, in the 16-bit
 /// storage or on a kernel that expands it (`kernel_keeps`: [`keeps_reduced_trees`]).
 pub(super) fn gpu_solves_reduced(bunching: bool, requested: &str, sixteen: bool, kernel_keeps: bool) -> bool {
@@ -534,6 +545,23 @@ mod tests {
         assert_eq!(size(false, "both", false, true), full, "device both");
         assert_eq!(size(true, "gpu", false, true), full, "bunching");
         assert_eq!(size(false, "gpu", true, true), full, "16-bit");
+    }
+
+    /// Dead-card rivers are merged for every device but native Metal, where they wait for their check on a Mac
+    /// (`theta_postflop::dead_rivers::METAL_SOLVES_DEAD_RIVERS`); a CPU solve on a Mac merges.
+    #[test]
+    fn dead_rivers_are_merged_where_the_device_may_solve_them() {
+        if std::env::var_os("THETA_DEAD_RIVERS").is_some() {
+            return;
+        }
+        #[cfg(all(feature = "gpu", target_os = "macos"))]
+        let metal = gpu_ready() && theta_postflop::gpu_kernel::family() == Ok(theta_postflop::gpu_kernel::Family::Metal);
+        #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+        let metal = false;
+        assert!(merges_dead_rivers("cpu"));
+        for d in ["auto", "gpu", "gpu_only", "both"] {
+            assert_eq!(merges_dead_rivers(d), !metal || theta_postflop::dead_rivers::METAL_SOLVES_DEAD_RIVERS, "{d}");
+        }
     }
 
     /// The overlap tracker: alone when nothing else ran; both of two overlapping solves are not alone, also the

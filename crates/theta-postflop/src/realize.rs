@@ -475,7 +475,11 @@ fn solve_flop_evs_raked_with(
         FlopDevice::Cpu => SMALL,
         FlopDevice::Gpu => BuildOptions { compressed: false, isomorphic: true },
     };
-    let mut game = Game::with_options(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], opts)?;
+    let dead_rivers = match device {
+        FlopDevice::Cpu => crate::dead_rivers::on_cpu(),
+        FlopDevice::Gpu => crate::dead_rivers::on_gpu(),
+    };
+    let mut game = Game::with_dead_rivers(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], opts, dead_rivers)?;
     game.set_fast_isomorphism(true);
     set_rake(&mut game);
     // Under ICM: $ per chip of the pot, from the mean swing.

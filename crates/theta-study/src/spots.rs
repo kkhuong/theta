@@ -917,7 +917,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // theta's kernel builds the suit-isomorphic tree (the Pio algorithms need the full one).
     let isomorphic = fast && a.isomorphic.unwrap_or(true);
     e.set_isomorphic_build(isomorphic);
-    e.set_dead_rivers(a.dead_rivers);
+    // Dead-card rivers: as the device asked for allows, or as the save being opened has them (its rows only fit that
+    // tree; a kernel that does not take them builds them out when it starts, so the estimate below counts that tree).
+    let requested = device::requested_device(a.device.as_deref());
+    let merges = device::merges_dead_rivers(&requested);
+    e.set_dead_rivers(Some(a.dead_rivers.unwrap_or(merges)));
     e.set_defer_v4_payload(fast);
     // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
     let exact_sizes = !rounding_warnings(a)?.is_empty();
@@ -927,7 +931,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     apply_caps(&mut e, a);
     runout::apply(&mut e, a)?;
     // Estimate first, from the settings alone: nothing is allocated yet.
-    e.set_unmerged_estimate(bunching.is_some());
+    e.set_unmerged_estimate(bunching.is_some() || !merges);
     let est = e.estimate(threads, accuracy.max(0.01))?;
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
@@ -1073,7 +1077,6 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
     // with bunching, on device both (the CPU+GPU split) and in the 16-bit storage, which expand it (CubeCL too since
     // 2026-12-22).
-    let requested = device::requested_device(a.device.as_deref());
     let gpu_reduced = isomorphic && device::gpu_solves_reduced(bunching.is_some(), &requested, sixteen, device::keeps_reduced_trees());
     let last_iterate_on = |reduced: bool| {
         // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
@@ -1413,7 +1416,8 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     }
     apply_caps(&mut e, a);
     runout::apply(&mut e, a)?;
-    e.set_unmerged_estimate(a.bunching.as_ref().is_some_and(|b| !b.is_null()));
+    let merges = device::merges_dead_rivers(&device::requested_device(a.device.as_deref()));
+    e.set_unmerged_estimate(!merges || a.bunching.as_ref().is_some_and(|b| !b.is_null()));
     let est = e.estimate(a.threads.unwrap_or(0) as usize, accuracy.max(0.01))?;
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));

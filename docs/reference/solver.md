@@ -1432,8 +1432,12 @@ wizard's ranges, the tracker filter) and as a toast after a lock or a paste.
 `tree::Builder::dead_rivers`, in the suit-isomorphic build: at a river deal, cards of one rank in suits that cannot
 make a flush on that board and that no hand of either range holds are built once; the others are mirrors with the
 identity permutation (`tree::IDENTITY_PAIR`; the kernels' permutation tables have a 7th row for it,
-`subtree_plan::PERM_ROWS`). Lossless on the CPU bit for bit, within f32 on Metal and CubeCL. `THETA_DEAD_RIVERS=0`
-turns it off (`solver::dead_rivers_default`); `Game::with_dead_rivers` forces it either way. Features that make the
+`subtree_plan::PERM_ROWS`). Lossless on the CPU bit for bit, within f32 on CubeCL. The default depends on the device
+(`dead_rivers.rs`): on for the CPU and CubeCL, off for a solve that may run on native Metal until the check there has
+passed (one constant, `dead_rivers::METAL_SOLVES_DEAD_RIVERS`). `postflop_solve` knows the device asked for before it
+estimates and builds; a merged game that reaches Metal another way (a save from another machine) is unmerged by
+`GpuRun::start`, keeping its numbers. `THETA_DEAD_RIVERS=0` / `1` turns it off / on for every device;
+`Game::with_dead_rivers` forces it for one build. Features that make the
 merged rivers differ build them one by one first (`Game::unmerge_dead_rivers`): the bunching effect, a nodelock on a
 river, player models. The memory estimate (`estimate::estimate`) counts the merged tree exactly as the build walks
 it (`count_isomorphic`; `count_isomorphic_unmerged` is the tree without the merge, used for the compact storage and
