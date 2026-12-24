@@ -101,6 +101,20 @@ fn too_few_cards_for_everybody() {
     );
 }
 
+/// The folded players hold all four aces but for a weight too small to count: a deal exists by the cards, none to weigh a
+/// solve with.
+#[test]
+fn almost_never_is_refused() {
+    let nearly = "AA,72o:0.00000000000001";
+    let folded = json!({"folded": [{"seat": "CO", "range": nearly}, {"seat": "HJ", "range": nearly}]});
+    let e = refused("postflop_solve_multiway", &three("Kh7d2c5s9h", ["AK", "88", "QQ"], Some(folded.clone())));
+    assert!(e.contains("almost always hold a card SB needs"), "{e}");
+    let mut a = two("Kh7d2c5s9h", "AK", "88");
+    a["bunching"] = folded;
+    let e = refused("postflop_solve", &a);
+    assert!(e.contains("almost always hold a card OOP needs"), "{e}");
+}
+
 /// Folded players who cannot all hold a hand of their ranges: said so, not blamed on a player in the pot.
 #[test]
 fn the_folded_ranges_alone() {
