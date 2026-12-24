@@ -7,7 +7,7 @@
 //!        cargo run --release --example fgs_bench -- tables                     (load time of the equity tables)
 //!
 //! Spots: `ft9` (9 handed, 10-25bb, BB ante 1bb from the stack posted first), `ft6` (6 handed,
-//! 12-25bb, BB ante), `ft6ko` (ft6 with knockout bounties), `ft8nl` (8 handed, next blind level
+//! 12-25bb, BB ante), `ft3` / `ft4` / `ft7` (3, 4 and 7 handed, the same way), `ft6ko` (ft6 with knockout bounties), `ft8nl` (8 handed, next blind level
 //! from depth 2). Each run builds a push/fold Nash solver under FGS (valuing every end of the
 //! tree, which is where FGS spends its time) and prints the median wall time and a checksum of
 //! the end equities, so `THETA_FGS=classic` and the default can be compared. With
@@ -28,6 +28,9 @@ fn spot(name: &str, depth: usize) -> (HandSetup, EquityModel) {
     let (stacks, payouts, bounty, next_level) = match name {
         "ft9" => (bbs(&[18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5, 12.0, 23.0]), ft9.to_vec(), None, None),
         "ft6" => (bbs(&[18.0, 12.5, 25.0, 14.0, 21.0, 16.5]), ft9[..6].to_vec(), None, None),
+        "ft3" => (bbs(&[18.0, 12.5, 25.0]), ft9[..3].to_vec(), None, None),
+        "ft4" => (bbs(&[18.0, 12.5, 25.0, 14.0]), ft9[..4].to_vec(), None, None),
+        "ft7" => (bbs(&[18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5]), ft9[..7].to_vec(), None, None),
         "ft6ko" => (bbs(&[18.0, 12.5, 25.0, 14.0, 21.0, 16.5]), ft9[..6].to_vec(), Some(Bounty::Knockout(4.0)), None),
         "ft8nl" => (
             bbs(&[18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5, 12.0]),
