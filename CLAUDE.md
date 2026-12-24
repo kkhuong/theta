@@ -26,6 +26,20 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   Tests write only under the system's temporary folder (`theta_runtime::tempdir::TempDir`), never the working folder
   or the source tree: theta-pio's `output.txt` (Pio's `show_regrets` file) goes to the session's
   `Session::set_output_dir` (2026-12-18; it was a tracked file every run changed).
+- **Before changing the solver, write down what the change touches** (decided by the owner 2026-12-24). Two days of silent wrong answers had one
+  pattern: a change right in its own place and missing in another. Before the first edit, go through this list and note, for each line that
+  applies, the place, what could go wrong without an error, and the test that would notice:
+  - players: 2-way, 3-way; streets: preflop, flop, turn, river start;
+  - payoffs: chip EV, rake, ICM, tournament ICM, satellite, bounties, FGS, utility tables; amounts under a hundredth of a chip;
+  - storage: f32, 16-bit, low memory and the last iterate, compact, compact_avg; averaging weights;
+  - devices: CPU (each fast path), Metal, CubeCL (Metal, Vulkan, DirectX 12), CUDA, the CPU+GPU split. The CPU and GPU answers must
+    still agree: compare them in a test, or refuse the feature on the device with a reason;
+  - reduced trees: suit twins must play alike, or the answer AND its reported accuracy are wrong together; dead-card rivers;
+  - bunching (each method), nodelocks, frozen hands, trust the read, warm starts, spike guard;
+  - readers: node EVs, WHY, reports, exports, Play, My Hands, the app's forms; saves old and new, cache keys;
+  - copies of the same logic (kernels and their second walks, engine and app, schemas, docs, a number typed by hand).
+  Then test the new feature together with at least two others it meets, not only alone: features each right alone have been wrong together.
+  Measure accuracy at least once on the tree with every suit written out, or by brute force on a small spot.
 - **Safety layer first, then speed** (decided by the owner 2026-12-17; ARCHITECTURE principle 9): new engine code and speed changes
   start with a safe reference, differential tests and checked invariants; only then the fastest version (`unsafe`
   allowed where an A/B shows ~2 %+, in named modules with `SAFETY:` notes, debug assertions, Miri and sanitizers).
