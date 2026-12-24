@@ -2156,6 +2156,28 @@ mod tests {
         }
     }
 
+    /// Every schedule the kernel takes (`plan::unsupported`) against the CPU's solve, on a river with rake-free chips.
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU driver")]
+    fn gpu3_cubecl_every_schedule_matches_the_cpu() {
+        use crate::gpu_multiway_check as check;
+        use crate::multiway::solver::Algorithm::*;
+        for (name, client) in test_clients() {
+            if let Some(why) = crate::gpu_df_cube::df_refusal(&client) {
+                eprintln!("{name}: {why}: skipped");
+                continue;
+            }
+            for alg in [Dcfr, DcfrPf, CfrPlus, Linear, Vanilla, DcfrPlus] {
+                let make = || {
+                    let mut g = check::river_growing().game(false);
+                    g.algorithm = alg;
+                    g
+                };
+                check::check_solve(&format!("cubecl-{name}-{alg:?}"), &make, 100, false, &|g, n| solve_to(client.clone(), g, n), 0.05);
+            }
+        }
+    }
+
     /// A failed step (the runtime's error, work that never ran with no report, a failed copy back) is an error from
     /// `iterate`, `exploitability` and `write_back`, never values that pass for a solve (`gpu_fault`).
     #[test]
