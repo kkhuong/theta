@@ -416,7 +416,8 @@ code, its test holds the new limits):
 run-to-run spread play no part: 393,216 deals of the CPU engine's own walk and as many of the twin on the same regrets, and the
 means of every seat's EV and, per decision, hand group and action, of the updates, strategies and regret gains. All of them must agree within 5
 standard errors. Nine spots (section 7's, and `chip3_raise_100bb_bba1`: 3-handed, 100 bb, BB ante 1 bb posted first, from the stacks), the raise trees also on a
-fresh hand. A bias of a seat's EV of 0.09 % (3-handed ICM) to 0.5 % (9-handed chip EV) of the largest EV would show with 90 % power. Nothing smaller is claimed.
+fresh hand. A bias of a seat's EV of 0.08 % (3-handed ICM) to 0.5 % (9-handed chip EV) of the largest EV would show with 90 % power
+(0.7 % on the fresh 12 bb raise tree). The farthest of 23,900 means was 4.0 standard errors away. Nothing smaller is claimed.
 
 **Planted errors**: 15 in `mc.metal` (run as C++), 9 in the twin (`raw/planted_errors_2026-12-24.txt`). One of the 24 changes nothing. Four lived at first and
 showed gaps in the tests, now closed: a write past the log (guard words behind it), the fold beside a free check, the 1 % walk and the count of
