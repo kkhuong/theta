@@ -3,7 +3,9 @@
 **This branch must not reach main before `theta-2way-bunching-baseline` and `theta-3way-icm-baseline` are both there.** It turns
 bunching on for spots with tournament payouts too, and those solves are wrong without the two fixes: 2-way by up to 0.3 % of the pot's worth
 with `marginal` (up to 40 % with `separable`), 3-way as described in `../3way_icm_baseline_2026-12-24`. The branch it builds on,
-`theta-bunching-default`, has the same condition. Merged here so far: `theta-3way-icm-baseline` c3a4134f7. Not yet: the 2-way fix.
+`theta-bunching-default`, has the same condition. Merged here: main c97798de7 with the 3-way fix, and `theta-2way-bunching-twins` c7849c455, which holds
+the 2-way fix and still owes its own review. `theta-3way-icm-gpu` is not in here: never merge it next to this branch without `theta-3way-icm-bunching` (its kernels
+read the reaches without the weights).
 
 Bunching: the folded players' likely cards change how likely each hand and runout is. The default method is `marginal`, about 1.1x the time
 (`../bunching_default_2026-12-24`).
@@ -28,7 +30,7 @@ covered by the tests named below.
 | My Hands, Practice (nine lines run) | off for limped pots, a fold after putting chips in, a dead small blind, U9 opening | on for all of them. Off when nobody folded, when everyone who folded had chips in or faced a 3-bet, or when a player sat before U9 |
 | A My Hands spot that is off, opened in the form | a bare "none": read as the user's choice | `{"method": "none", "reason": ...}`: the form shows the reason |
 | `postflop_solve_multiway` (run) | off; `{"gtow"}` ranges refused | on from three `{"gtow"}` ranges at one closed line, or `seats.in_pot` |
-| App, 3-way | there is no 3-way page | the same; `foldArgs` and `bunchingLabel` (`postflopform.js`) are ready for one |
+| App, 3-way page (came with `theta-app-parity`; run) | no bunching unless asked | on: the charts by the three positions, as the 2-way form |
 | Nodelock re-solves, ladders, saved spots, fast packs | the solve's weights | the same (tests: re-solve, save and load, the pack's cache entry) |
 | Play | no bunching | right: always two players, nobody folded (docs/reference/play.md) |
 | Pio's algorithms, `theta-upi`, HRC mode | off, said | the same |
@@ -41,8 +43,9 @@ Off by the user's choice stays off everywhere: asked, saved, opened again, re-so
 One rule for the API, the reports, the app and My Hands. The charts (GTO Wizard, 8-max, chip EV, equal stacks, BB ante 1bb) know two things: what a seat folds
 when folded to, and what it folds facing one open. So a folded seat gets
 
-- before the first raiser, or in a limped pot: its folds when folded to;
+- before the first raiser or limper: its folds when folded to;
 - behind the first raiser: its folds facing that open;
+- behind a limper: its folds facing an open of the limper's seat (the charts have no limped pots; why: "Limped pots" below);
 - behind a 3-bettor, or after putting chips in: nothing. Its cards stay random and the answer names it (`left_out`).
 
 2 to 9 players, counted back from the BB; U9 uses U8's charts. The depth is the stack behind plus an even share of the pot. A pot of up to 2bb a player
@@ -50,7 +53,55 @@ counts as limped, from 5bb a player as 3-bet, unless `pot_type` says otherwise.
 
 ## How good are the folds?
 
-RESULTS
+`crates/theta-api/examples/bunching_folds_check.rs`. Theta solves the preflop game itself (Monte Carlo, BB ante 1bb in every spot), which gives the ranges in the pot and what
+every other seat really folded: the right folds. The flop is solved without bunching, with the charts by the seats, and with the right folds, each with `marginal` to about 0.3 %. Each
+answer is then read in the game with the right folds (`separable`, 4 million deals): what perfect opponents gain there, the mean of the two players, % of the pot (tournaments: of what
+the pot is worth to each). The last column is the solve's own gap, so the charts cost what they lose beyond it. A few hundredths mean nothing. Sizes: 33 % on the flop, 75 % on turn and river, and all-in;
+hands under 3 % in the ranges in the pot are left out. Raw: `raw/folds_priced.csv`.
+
+| Spot | Flop | None | Charts | Right folds | Gap of the right one |
+|---|---|---|---|---|---|
+| Chip EV: 8 players, 10bb, BTN vs BB | 9d9c5s | 0.30 | 0.15 | 0.17 | 0.17 |
+| Chip EV: 8 players, 20bb, BTN vs BB | Kh7d2c | 0.77 | 0.32 | 0.26 | 0.26 |
+| Chip EV: 8 players, 40bb, CO vs BB | 8h7h4c | 1.57 | 0.37 | 0.30 | 0.29 |
+| Chip EV: 8 players, 40bb, U8 vs BB | QhJh7c | 0.43 | 0.25 | 0.24 | 0.23 |
+| Chip EV: 6 players, 25bb, BTN vs BB | 7h6d4c | 1.17 | 0.30 | 0.26 | 0.26 |
+| Chip EV: 6 players, 25bb, LJ vs BB | QhJh7c | 0.39 | 0.23 | 0.27 | 0.27 |
+| Chip EV: 9 players, 30bb, BTN vs BB | KhKd5c | 1.12 | 0.33 | 0.27 | 0.27 |
+| Chip EV: 9 players, 30bb, U9 vs BB | Kh8h4h | 0.61 | 0.33 | 0.29 | 0.29 |
+| Chip EV: 8 players, 12-60bb, CO vs BB | 7h6d4c | 2.41 | 0.39 | 0.28 | 0.27 |
+| Chip EV: 8 players, 12-60bb, LJ vs BB | AsJd6s | 0.79 | 0.33 | 0.27 | 0.27 |
+| Chip EV: 3-bet pot, 8 players, 40bb, CO vs BTN | Ts6d2c | 0.72 | 0.35 | 0.27 | 0.27 |
+| Chip EV: 3-bet pot, 8 players, 40bb, HJ vs CO | Ah8d3c | 0.69 | 0.37 | 0.28 | 0.27 |
+| Tournament: bubble, 25 left, 24 paid, 25bb each, CO vs BB | Ah8d3c | 1.35 | 0.57 | 0.28 | 0.28 |
+| Tournament: the same bubble, U8 vs BB | 9h9d4c | 0.86 | 0.32 | 0.27 | 0.27 |
+| Tournament: final table, 9 players, 9-52bb, CO vs BB | 7h6h3h | 1.06 | 0.44 | 0.29 | 0.28 |
+| Tournament: the same final table, LJ vs BB | Td9d4s | 0.77 | 0.34 | 0.28 | 0.28 |
+| Tournament: final table, 6 players, 12-55bb, BTN vs BB | Kh7d2c | 0.60 | 0.27 | 0.28 | 0.28 |
+| Tournament: the same final table, HJ vs BB | 8h4h2c | 0.41 | 0.32 | 0.30 | 0.30 |
+| Tournament: satellite, 8 players, 5 seats, 14-32bb, HJ vs BB | Qs7d3d | 0.57 | 0.33 | 0.29 | 0.28 |
+
+**The charts were never worse than no bunching in a raised or 3-bet pot**, and always better, tournament or not: they lose at most 0.29 % more than the right folds (the bubble, CO vs BB, where
+everyone folds more than the chip EV charts say), usually under 0.1 %; without bunching it is 0.1 to 2.1 %. So they stay on by default for every payout model. A solved preflop hand's
+own folds come first wherever the spot was opened from one.
+
+Two smaller questions: a 6-handed table is about as well served by 6-handed as by 8-handed charts (0.30 against 0.29, 0.23 against 0.31); U9 modelled with U8's folds
+beats leaving it random (0.33 against 0.38). A 3-bet pot treated as a raised one, with chart folds behind the 3-bettor, is much worse (0.60 and 0.68 against 0.35 and 0.37).
+
+### Limped pots
+
+Here the charts were worse than nothing. The charts have no limped pots, and the first rule gave every folded seat its folds from an unopened pot. 6 players, 25bb, BB ante 1bb, the limper
+against the BB, % of the pot lost:
+
+| Limper | Flop | None | First rule | Seats behind the limper random | Now: as facing an open | Right folds |
+|---|---|---|---|---|---|---|
+| LJ | Kh7d2c | 0.61 | **0.76** | 0.61 | 0.33 | 0.28 |
+| CO | 9s8d3c | 0.93 | 0.57 | 0.60 | 0.39 | 0.29 |
+| BTN | Qs7s3s | 0.95 | | | 0.42 | 0.29 |
+| HJ | 8h8d3c | 1.00 | | | 0.38 | 0.29 |
+
+The rule came from the first two; the other two were run after it. (With LJ limping everyone who folded sat behind, so "random" is no bunching.) In `raw/folds_priced.csv` the LJ and CO rows
+"charts" are the first rule and "vs an open" the present one; the BTN and HJ rows "charts" are the present one. Only 25bb with 6 players was measured.
 
 ## Where the cheap method itself goes wrong: narrow folds
 
@@ -87,8 +138,8 @@ The EV error is about the share itself in 95 spots of 100, whatever the payouts.
 
 **What Theta does**: over 0.5 % for each pair of players in the pot (1.5 % 3-way) the answer, the text, reports, My Hands and the app say that the cheap method can be off by about that much,
 and that the exploitability is against the approximate model. With the folds Theta gives by itself this never happened; it takes folds typed by hand or read from a file. One
-place decides (`ON_NARROW` in `spots/bunching.rs`): set to `Exact`, 2-way turns and rivers over the limit are solved with `exact` and flops and 3-way pots still warn.
-Tested, off: a default for the owner.
+place decides (`ON_NARROW` in `spots/bunching.rs`). The owner's choice (2026-12-24) is `Exact`: a 2-way turn or river over the limit is solved with `exact` by itself, and
+`run.bunching.why_exact` says so. Flops and 3-way pots keep the warning. A method the user named stays, with the warning; so does `marginal` where `exact` cannot run.
 
 **What `exact` costs** (`bunching_exact_time.rs`, 4-core x86, six folded seats, time per iteration against no bunching; counting first takes about 2 s):
 
@@ -120,4 +171,12 @@ Not built; from reading the code.
 
 ## Not done
 
-NOTDONE
+- **Limped pots** at other depths and table sizes, and limped pots that were raised. The limit from which a pot counts as 3-bet (5bb a player) is a guess, not measured; `pot_type` overrides it.
+- **3-way pots**: the charts' folds were not priced there, only the method's own error.
+- **The CPU river walk** does not know the marginal weights (above): a decision for the owner of that walk.
+- **Metal and CUDA**: no kernel of the merged tree has run on a real card. Both sides changed the subtree kernels (`gpu_subtree.rs`, `gpu_cubecl.rs`, `gpu/bounds.rs`): marginal bunching on trees with
+  nodelocks and the seven-row permutation table is what to run first. The cost of `marginal` on Apple silicon has to be measured again if its river walk is turned on.
+- Bunching inside preflop solves: only written down, above.
+- `theta-2way-bunching-twins` still owes its own review.
+
+In HRC mode, bunching without a named method keeps `marginal` with the warning on narrow folds; it never switches to `exact` by itself.
