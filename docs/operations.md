@@ -1332,7 +1332,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `handle` | string |  |  | Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced. |
 | `hands` | boolean |  | `false` | Include every hand's strategy and EV at the root. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty knockout or progressive), with the stacks in table. Every terminal's end state is valued by the preflop engine's equity models and the postflop engine solves the general-sum game (algorithm theta); values are then in payout units. |
-| `table` | object |  |  | The table, for equity models other than chip_ev. Seat order [OOP, IP, others...] (also for a progressive bounty's bounties). Each of OOP and IP starts the hand with its chips behind plus half the pot. |
+| `table` | object |  |  | The table, for equity models other than chip_ev: either stacks and other_stacks (a progressive bounty's bounties are then in the order OOP, IP, others), or table_stacks and seats (bounties in the order of table_stacks). fgs plays the next hands from the seating, so with three or more players at the table it needs table_stacks and seats; with two, IP is the button and small blind and OOP the big blind. Each of OOP and IP starts the hand with its chips behind plus half the pot. |
 | `mode` | "default" \| "fast" |  | `"default"` | Study mode (docs/USAGE.md, "Fast mode and Default mode"). default: the exact solve, as without a mode. fast: a fast answer for a tournament break: postflop stops at 1.5 % of the pot or after 60 s (a simpler tree when the full one would not make it), preflop runs 150 iterations (Monte Carlo: 250000 deals); the result says the accuracy reached (accuracy). A fast question solved before in default mode (a fast pack) is answered by that exact answer from the solve cache. Explicit accuracy / time_limit / iterations win. |
 | `time_limit` | number |  |  | Stop after this many seconds even if accuracy is not reached (checked between chunks of iterations; 0 or absent: no limit; fast mode: 60). A solve stopped by the clock depends on the machine's speed: run.stopped_by says why it stopped. |
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | With save to a .theta file: f32 (every regret and strategy sum, exact) or strategy16 (average strategies in 16 bits, about 4x smaller; reopened, EVs within about 1e-4 of the pot; the solve cache keeps fast packs this way). |
@@ -1474,11 +1474,15 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `stacks` | array of number |  |  | Chips behind of OOP and IP at the start of the spot (default: stack each). |
-| `other_stacks` | array of number |  |  | Stacks of the players not in the hand; they keep them. |
+| `stacks` | array of number |  |  | Chips behind of OOP and IP at the start of the spot (default: theirs in table_stacks, else stack each). |
+| `other_stacks` | array of number |  |  | Stacks of the players not in the hand; they keep them. Not with table_stacks. |
+| `table_stacks` | array of number |  |  | Every player's chips behind at the start of the spot, in preflop order, the big blind last: [.., BU, SB, BB], after a dead small blind [.., BU, BB], heads-up [SB, BB]. Leave empty seats out. |
+| `seats` | array of integer |  |  | Where OOP and IP sit in table_stacks, from 0: [OOP, IP]. BTN against BB at a 6-handed table: [5, 3]. |
 | `big_blind` | number |  |  | Blinds of the next hands (FGS; default a tenth of the pot). |
 | `small_blind` | number |  |  |  |
 | `ante` | number |  |  |  |
+| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante in the next hands (FGS), as in nash; left out: every player. |
+| `moving_button` | boolean |  |  | How the blinds move after a bust-out (FGS), as in nash; left out: the dead button rule. |
 
 #### `settle`: fields
 
@@ -1627,6 +1631,9 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `bunching` | object |  |  | The bunching effect, as postflop_solve's bunching (folded \| default with in_pot and depth_bb \| from_gtow; counting). Always the marginal model (each hand's weight; no cross terms between the live hands). |
 | `equity` | object |  |  | As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty. |
 | `others` | array of number |  |  | Stacks of the other seats (ICM). |
+| `table_stacks` | array of number |  |  | Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it. |
+| `blinds` | object |  |  | Of the next hands (fgs): {big_blind, small_blind, ante, ante_type}, as nash's. |
+| `moving_button` | boolean |  |  | How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule. |
 | `iterations` | integer |  | `1000` |  |
 | `target_exploitability` | number |  | `0.3` |  |
 | `locks` | array of object |  |  | [{line, player, strategy: {action: range}, combos?, until_iteration?}] |

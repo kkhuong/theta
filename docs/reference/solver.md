@@ -81,6 +81,15 @@ sums the stacks outside a subset by a recursion over subsets that adds them in s
 them. `THETA_FGS=classic`, `THETA_ICM=classic` and `THETA_ENDS=classic` select the previous order of work;
 `crates/theta-preflop/tests/fgs_batch.rs` checks both give the same bits (3 to 9 players, depths 1 to 3, knockout and
 progressive bounties, next level, dead small blind, moving button), and the HRC fixtures pass in HRC mode.
+
+**FGS seating** (`theta_payout::equity::next_hand`, `next_hand_played`). A hand's seats are in preflop order, the big blind
+last. In the next hand the survivors move on by one: the first to act now is the big blind then. With the dead button rule a
+busted big blind leaves a dead small blind (three or more left); with a moving button each busted blind moves the button one
+player further instead. So the next hand follows from the order, from who busted and from the button rule; whether this hand's
+small blind was dead does not enter. With a moving button and only the two blinds left, HRC gives the same player the big blind
+again; the default swaps them (hrc-differences.md). Postflop spots give the order as `table.table_stacks` + `table.seats`.
+Tests: `crates/theta-preflop/tests/fgs_seating.rs` (each kind of bust-out against the seats written out by hand).
+
 DE-ICM works out its field (the other tables) with 4 quadrature nodes side by side, and values the ends of a tree 4
 tables at a time (`mtt_de::equities_many`), again with each lane's operations in the original order.
 
@@ -1346,7 +1355,9 @@ played out, solved, instead of the Malmuth-Harville formula:
   and a call; about 10x faster) or 3. The hand being solved always allows 3.
 - **Cost:** a 3-player table at 60 steps takes about 15 s on 4 threads with `max_active` 2; tables are kept per
   spec (payouts, chips in play, blinds, ante, options) for the process.
-- **Postflop:** `postflop_solve` takes the same `equity`; its seat order is [OOP, IP, others], like FGS.
+- **Postflop:** `postflop_solve` takes the same `equity`. The model depends on the seats as FGS does: it uses
+  `table.table_stacks` and `table.seats` when given. Without them it takes [OOP, IP, others] as the seats, which is
+  wrong for most tables (heads-up it makes OOP the small blind); FGS refuses or corrects that, this experimental model does not yet.
 - **Measured** (E1): reproduces the paper's 3-player experiment (ICM's mean value error $8,924 vs their $9,036 on a
   $1M pool; jam/call frequencies change 15.9 % vs 14.1 %). On 3-handed final-table spots, evaluated in the full
   model, the continuation policy loses less than ICM's and FGS's (tables in the results).

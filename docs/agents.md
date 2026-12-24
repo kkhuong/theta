@@ -261,6 +261,8 @@ All of these were run. They are shown as arguments for `theta --json call <opera
 
 Other models: `{"model": "chip_ev"}` (the default; `rake` optional), `{"model": "fgs", "payouts": [..]}` (depth automatic by players; `"depth": 2` fixes it),
 `{"model": "mtt_icm", "payouts": [..], "other_stacks": [..]}`; each takes `bounty`.
+In a postflop solve with three or more players at the table, `fgs` needs the seating: `"table": {"table_stacks": [CO, BU, SB, BB], "seats": [OOP's place, IP's place]}`
+(chips behind, preflop order, places from 0) instead of `other_stacks`.
 `structure` turns a payout list or a built-in structure into the `equity` object.
 
 **Equity of two ranges** (`equity`):

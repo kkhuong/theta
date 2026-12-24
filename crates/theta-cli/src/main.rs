@@ -668,7 +668,9 @@ enum PostflopAction {
         /// satellite, with bounty (knockout, progressive). Values are then in payout units.
         #[arg(long)]
         equity: Option<String>,
-        /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'.
+        /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'. fgs with three or more players
+        /// needs the seating: '{"table_stacks":[1500,2000,500,1000],"seats":[3,1],"big_blind":100,"small_blind":50}' (preflop
+        /// order, the big blind last; the places of OOP and IP, from 0).
         #[arg(long)]
         table: Option<String>,
         /// Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5).

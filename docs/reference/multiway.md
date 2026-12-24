@@ -57,7 +57,9 @@ terminal of one walk per traverser after some iterations, by kind, against the r
   //  {"model": "fgs", "payouts": [...]}   (depth automatic by the seats at the table; "depth": 1 fixes it)
   "others": [40, 25],                     // stacks of the other seats (ICM): table = players, then others
   "table_stacks": null,                   // or: every seat's stack, with "seat" on each player
-  "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 0},   // FGS only (next hands)
+  "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 0,    // FGS only (next hands)
+             "ante_type": "regular"},     // or "bb_ante_first", "bb_blind_first", as nash
+  "moving_button": false,                 // FGS only: the button rule after a bust-out, as nash
   "iterations": 1000, "target_exploitability": 0.3, "check_every": 25,
   "algorithm": "dcfr",                    // dcfr (default), dcfr-pf, cfr+, dcfr+, pcfr+, sapcfr+, apcfr+, apdcfr+, linear, vanilla, mccfr
   "low_memory": false,                    // true: no strategy sums, the last iterate is the answer (E3)
@@ -81,7 +83,8 @@ terminal of one walk per traverser after some iterations, by kind, against the r
 Amounts are chips; internally hundredths of a chip (as theta-preflop). Bounty lists and `others` are in
 table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
 `table_stacks` is in preflop order, the big blind last (the button third from last). The `fgs` model plays the next
-hands from that seating, so it needs `table_stacks` + `seat`.
+hands from that seating, so it needs `table_stacks` + `seat`. After a dead small blind the button is the last but one; the
+next hands do not depend on it otherwise.
 
 ## Node locking
 
