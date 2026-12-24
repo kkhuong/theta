@@ -129,7 +129,8 @@ Software Vulkan in f32 unless said. `theta-bunching-default`'s later commits (ca
 ### Whole equities with bunching are a little wrong, on both engines
 
 The marginal weights of the cards to come do not add up exactly to the weight before them (they leave out how the live hands block each other). A payoff net of a baseline hardly notices.
-A whole equity carries the missing share of everything the player owns: about $15 here, with a pot worth about $1. ICM, spots of `gpu_multiway_check`, the CPU's EVs with whole equities against net ones, % of the pot's worth, largest of three players:
+A whole equity carries the missing share of everything the player owns: about $15 here, with a pot worth about $1. ICM, spots of `gpu_multiway_check`, the CPU's EVs with whole equities against net ones, % of the pot's worth, largest of three players
+(before the first iteration, every strategy uniform; `river_growing`, `turn_small`, `turn_iso` with its own stacks of 50 / 50 / 50, `flop_label_small`):
 
 | | no bunching | 2 folded | 6 folded |
 |---|---|---|---|
