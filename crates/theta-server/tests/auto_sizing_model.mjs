@@ -94,14 +94,15 @@ let msg = null;
 try { M.requestOf({ ...form, model: 'icm' }, st); } catch (e) { msg = e.message; }
 eq('request: icm refused', /chip EV/.test(msg), true);
 eq('state: streets before the board are dropped', M.cleanState({ streets: ['flop', 'turn'] }, 'Ks7d2cJh').streets, ['turn']);
-const onOf = (c) => [c.bets, c.raises].map((l) => l.filter((x) => x.on).map((x) => x.v));
-const gt = M.cleanState({ preset: 'gtow_mtt8_20_srp' }, form.board);
-const ran = { preset: 'gtow_mtt8_20_srp', menu: { bets: ['b33', 'b55', 'b83'], raises: ['r33', 'r55'] } };
-eq('menu: Theta before a run', onOf(M.menuChips(st)), [M.THETA_BETS, M.THETA_RAISES]);
-eq('menu: another preset before a run has none on', onOf(M.menuChips(gt)), [[], []]);
-eq('menu: a preset after its run, sizes the chips do not have too', onOf(M.menuChips(gt, ran)), [[33, 55, 83], [33, 55]]);
-eq('menu: not another preset\'s run', onOf(M.menuChips(st, ran)), [M.THETA_BETS, M.THETA_RAISES]);
-eq('state: a custom menu keeps b55, not junk', M.cleanState({ preset: 'custom', bets: [83, 55, -1, 'x', 55] }).bets, [55, 83]);
+const run = { preset: 'gtow_hu_60_3bp', menu: { bets: ['b33', 'b66'], raises: ['r50'] } };
+const preset = { ...M.defaultState('Ks9s4d2c7h'), preset: 'gtow_hu_60_3bp' };
+eq('menu: a preset shows every size of its own run', M.menuOf(preset, run), { bets: [33, 66], raises: [50] });
+eq('menu: unknown before its run', M.menuOf({ ...preset, preset: 'gtow_simple' }, run), null);
+eq('menu: Theta shows its own list', M.menuOf({ ...preset, preset: 'theta' }, run), { bets: M.THETA_BETS, raises: M.THETA_RAISES });
+eq('menu: a size without a fixed chip gets one', M.chipsOf(M.RAISE_MENU, [50]), [33, 50, 55, 75, 83, 100, 120, 150]);
+eq('state: a custom menu keeps such a size', M.cleanState({ custom: true, preset: 'custom', bets: [66, 33], raises: [50, 'x'] }).raises, [50]);
+const neg = M.buildResult({ chosen: [], ev_lost: { oop_bb: -0.0004, ip_bb: -0.098, oop_pct_pot: -0.02, ip_pct_pot: -0.49 } }, {}).players;
+eq('a gain reads with the minus sign, and no minus zero', neg.map((x) => [x.lost, x.lostPot]), [['0bb', '0.0%'], ['−0.098bb', '−0.5%']]);
 eq('state: max sizes clamped', [M.cleanState({ maxBets: 9, maxRaises: 0 }).maxBets, M.cleanState({ maxBets: 9, maxRaises: 0 }).maxRaises], [3, 1]);
 
 process.stdout.write(JSON.stringify({ checks }));

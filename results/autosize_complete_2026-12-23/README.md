@@ -1,6 +1,16 @@
 # Auto sizes completed: EV, EQ, EQR and the split of actions, 2026-12-23
 
-Branch `theta-autosize-complete`, from `theta-cloud-autosize-ui-1223` (f8b40f157).
+Branch `theta-autosize-complete`, from `theta-cloud-autosize-ui-1223` (f8b40f157); that branch's review fixes (5f90c60b9, `results/auto_sizes_screen_2026-12-23`) are merged in.
+
+## Merged with the review's fixes
+
+The review had found the first two points of the next section too. How each overlap was resolved:
+
+- `http.rs`: the review's version as it is, one entry per file (the automatic merge listed both files twice).
+- Size menu: the review's `menuOf`, `chipsOf`, tooltips and kept extra chips replace this branch's `menuChips`, which did the same without keeping a switched-off extra size.
+- Percentages and bb: the review's formatting (it also covers "−0bb"); this branch's time format stays.
+- CSS: the block, with this branch's additions, sits before the Sims section.
+- Model tests: the review's menu checks replace this branch's; the rest of both are kept. The smoke page now covers a size without a fixed chip.
 
 ## What changed
 
@@ -49,7 +59,7 @@ Suites (`fast-test` profile, Linux, 4 cores, CPU only): theta-study, theta-api, 
 - `cli_golden`: the operation's description changed; `ops_list` and `ops_json` re-recorded (212 characters each, nothing else).
 - `api_golden_0` (case `models_vault`): the machine had no `sqlite3` program; passes with it installed, same code.
 
-The golden `postflop_auto_sizing` was re-recorded: `decisions` (6 places) and `split` (8 places) added, no recorded value changed or removed. The web model test has 49 checks; the smoke page `autosizing` (new) 15 of 15. `check-docs.sh`: nothing
+The golden `postflop_auto_sizing` was re-recorded: `decisions` (6 places) and `split` (8 places) added, no recorded value changed or removed. The web model test has 50 checks; the smoke page `autosizing` (new) 16 of 16. `check-docs.sh`: nothing
 missing. `check-arch.sh --strict`: 0 violations. Clippy: no warning on the files changed.
 
 Cost: reading the two decisions took 2.2 s per solve on a flop tree with wide ranges (1.3 s the root, 0.9 s after a check; EQ runs every turn and river); not timed on its own on turn and river spots, whose whole runs are below. The operation reads every

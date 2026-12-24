@@ -39,13 +39,15 @@ export default async function (t) {
   const strip = text('.sm-strip .sm-cur');
   check('the same shares there', root.length > 1 && root.every((x) => strip.includes(x)), `${root.join(', ')} in ${strip}`);
 
-  await open(FORM, { preset: 'gtow_mtt8_20_srp', streets: ['river'] });
+  await open(FORM, { preset: 'gtow_hu_60_3bp', streets: ['river'] });
   check('a preset\'s menu is not known before its run', on() === '', on());
   press(run());
   await done();
-  check('after it, its own', on() === 'b20 b75', on());
+  check('after it, its own, r50 without a fixed chip too', on() === 'b20 b75 r50', on());
   press($$('.as-chip').find((c) => text(c) === 'b33'));
-  check('a click makes it custom', $('.as-bar select').value === 'custom' && on() === 'b20 b33 b75', on());
+  check('a click makes it custom', $('.as-bar select').value === 'custom' && on() === 'b20 b33 b75 r50', on());
+  press($$('.as-chip').find((c) => text(c) === 'r50'));
+  check('an extra size switched off keeps its chip', on() === 'b20 b33 b75' && $$('.as-chip').some((c) => text(c) === 'r50'), on());
 
   await open({ ...FORM, model: 'icm', payouts: '50 30' });
   press(run());

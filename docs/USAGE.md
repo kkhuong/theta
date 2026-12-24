@@ -975,8 +975,8 @@ one call:
   A one-line settings bar holds the preset (Theta, the GTOW libraries per pot type, Custom), the streets (default the
   board's street) and Run / Stop, with the progress of the whole run (stage and round, exploitability, time). Blank
   accuracy, iterations and threads on the form leave the operation's defaults. The left column has the size menu chips
-  (a preset shows the menu of its last run; a click turns it into a Custom menu sent as `bets` / `raises`, all-in always
-  added), the max-sizes grid (`max_bets`, `max_raises`: one value each for every street, the operation has no per-street
+  (Theta shows its own list, another preset the menu of its last run and none before one; a click turns it into a
+  Custom menu sent as `bets` / `raises`, all-in always added), the max-sizes grid (`max_bets`, `max_raises`: one value each for every street, the operation has no per-street
   value and no re-raise count, re-raises are all-in only; the Single switch per street is `single`) and the dropped sizes
   (from the last round's `dropped`, by EV lost). The right column shows the spot before a run, then a stat strip
   (exploitability of the full menu and the chosen sizes, tree nodes, time, Open solve for `handle`) and three tables:

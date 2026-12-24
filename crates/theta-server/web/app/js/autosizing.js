@@ -9,7 +9,7 @@ import { setCrumbs, setStatus } from './main.js';
 import { limitArgs } from './postflopform.js';
 import { pct } from './simsmodel.js';
 import {
-  PRESETS, STREETS, menuChips, streetLabel, boardStreet, cleanState, requestOf, buildResult, progressOf, spotFacts,
+  PRESETS, BET_MENU, RAISE_MENU, menuOf, chipsOf, STREETS, streetLabel, boardStreet, cleanState, requestOf, buildResult, progressOf, spotFacts,
 } from './autosizingmodel.js';
 
 const STATE_KEY = 'autosizing.state';
@@ -56,8 +56,8 @@ export function autoSizingPage() {
   const maxBody = h('div', { class: 'as-body' });
   const dropBody = h('div', { class: 'as-body as-drop' });
 
-  const chip = (label, on, dim, onclick) => {
-    const b = h('button', { type: 'button', class: `as-chip${on ? ' on' : ''}${dim ? ' dim' : ''}`, 'aria-pressed': String(on), title: dim ? 'The preset\'s menu. Click to edit as a custom menu.' : null }, label);
+  const chip = (label, on, tip, onclick) => {
+    const b = h('button', { type: 'button', class: `as-chip${on ? ' on' : ''}${tip ? ' dim' : ''}`, 'aria-pressed': String(on), title: tip }, label);
     b.addEventListener('click', onclick);
     return b;
   };
@@ -67,20 +67,22 @@ export function autoSizingPage() {
     state.preset = 'custom';
     preset.value = 'custom';
   }
+  const extra = { bets: [], raises: [] }; // sizes without a fixed chip seen on this page: switched off, they stay on offer
   function drawMenu() {
     const dim = !state.custom;
-    const chips = menuChips(state, result);
-    const row = (title, key, letter) => [
+    const now = menuOf(state, result);
+    const tip = !dim ? null : now ? 'The preset\'s menu. Click to edit as a custom menu.' : 'The preset\'s sizes show after a run. Click to start a custom menu.';
+    const row = (title, key, menu, letter) => [
       h('div', { class: 'small muted' }, title),
-      h('div', { class: 'as-chips' }, chips[key].map(({ v, on }) => chip(`${letter}${v}`, on, dim, () => {
-        // A click on a preset's menu makes it a custom one, from the sizes shown.
-        if (dim) { for (const k of ['bets', 'raises']) state[k] = chips[k].filter((c) => c.on).map((c) => c.v); toCustom(); }
-        state[key] = on ? state[key].filter((x) => x !== v) : [...state[key], v].sort((a, b) => a - b);
+      h('div', { class: 'as-chips' }, (extra[key] = chipsOf(extra[key], now?.[key]), chipsOf(menu, extra[key])).map((v) => chip(`${letter}${v}`, !!now?.[key].includes(v), tip, () => {
+        if (dim) { state.bets = [...(now?.bets || [])]; state.raises = [...(now?.raises || [])]; toCustom(); }
+        const i = state[key].indexOf(v);
+        if (i >= 0) state[key].splice(i, 1); else { state[key].push(v); state[key].sort((a, b) => a - b); }
         save();
         drawMenu();
       }))),
     ];
-    clear(menuBody, row('Bets', 'bets', 'b'), row('Raises', 'raises', 'r'));
+    clear(menuBody, row('Bets', 'bets', BET_MENU, 'b'), row('Raises', 'raises', RAISE_MENU, 'r'));
   }
   function drawMax() {
     const cell = (street, key) => {
@@ -194,7 +196,7 @@ export function autoSizingPage() {
     let req;
     try { req = requestOf(form, state, limitArgs(form)); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
     const started = Date.now();
-    const ranPreset = state.preset;
+    const askedPreset = req.preset ? state.preset : null; // the settings can change while it runs
     runBtn.textContent = 'Stop';
     pb.el.hidden = false;
     pb.set(null, 'Starting');
@@ -206,7 +208,7 @@ export function autoSizingPage() {
     try {
       const r = await job.promise;
       ran = { board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack };
-      result = { raw: r, built: buildResult(r, { pos, board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack }), preset: ranPreset };
+      result = { raw: r, built: buildResult(r, { pos, board: req.spot.board, pot: req.spot.pot, stack: req.spot.stack }), preset: askedPreset };
       result.menu = result.built.menu;
       empty.hidden = true;
       right.hidden = false;
