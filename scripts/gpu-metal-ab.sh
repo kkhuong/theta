@@ -18,10 +18,12 @@ CORES=${CORES:-14}
 mkdir -p "$OUT"
 { sysctl -n machdep.cpu.brand_string; sw_vers; echo "GPU cores: $CORES"; git rev-parse HEAD; date -u; } > "$OUT/machine.txt"
 
+# No WGSL route on Macs (owner, 2026-12-24): native Metal and CubeCL on Metal only.
+NO_WGSL=(--skip wgsl --skip gpu_cubecl_auto_matches_the_cpu_kernel)
 T=(cargo test --profile fast-test --locked -p theta-postflop --features "gpu,gpu-cubecl,gpu-cubecl-metal" --lib)
-"${T[@]}" -- gpu subtree tiers --nocapture --test-threads 1 2>&1 | tee "$OUT/tests.txt"
-THETA_METAL_TIERS=$CORES "${T[@]}" -- gpu subtree --nocapture --test-threads 1 2>&1 | tee "$OUT/tests_tiers_on.txt"
-THETA_GPU3_FUSE=1 "${T[@]}" -- gpu3_ --nocapture --test-threads 1 2>&1 | tee "$OUT/tests_fuse_on.txt"
+"${T[@]}" -- gpu subtree tiers --nocapture --test-threads 1 "${NO_WGSL[@]}" 2>&1 | tee "$OUT/tests.txt"
+THETA_METAL_TIERS=$CORES "${T[@]}" -- gpu subtree --nocapture --test-threads 1 "${NO_WGSL[@]}" 2>&1 | tee "$OUT/tests_tiers_on.txt"
+THETA_GPU3_FUSE=1 "${T[@]}" -- gpu3_ --nocapture --test-threads 1 "${NO_WGSL[@]}" 2>&1 | tee "$OUT/tests_fuse_on.txt"
 
 cargo build --release --locked -p theta-postflop --features gpu --example gpu_bench --example gpu3_bench
 BIN=${CARGO_TARGET_DIR:-target}/release/examples
