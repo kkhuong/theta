@@ -49,13 +49,13 @@ pub(super) fn check(p: &Plan3, own: &Own) -> Result<(), String> {
     if p.cc.iter().any(|&c| c & 0xFF >= 52 || c >> 8 >= 52 || c & 0xFF >= c >> 8) {
         return fail("a combo with a card of 52 or more, or out of order".into());
     }
-    for q in 0..3 {
-        if p.cidx[q * 1326..(q + 1) * 1326].iter().any(|&h| h != NO16 && h as usize >= n[q]) {
-            return fail(format!("player {q}: a combo's hand of {} or more", n[q]));
+    for (q, &nq) in n.iter().enumerate() {
+        if p.cidx[q * 1326..(q + 1) * 1326].iter().any(|&h| h != NO16 && h as usize >= nq) {
+            return fail(format!("player {q}: a combo's hand of {} or more", nq));
         }
         let perm = p.perm.get(q * 6 * maxn..(q + 1) * 6 * maxn);
-        if perm.is_none_or(|t| t.iter().any(|&h| h != NONE && h as usize >= n[q])) {
-            return fail(format!("player {q}: a suit swap's hand of {} or more, or {} entries", n[q], p.perm.len()));
+        if perm.is_none_or(|t| t.iter().any(|&h| h != NONE && h as usize >= nq)) {
+            return fail(format!("player {q}: a suit swap's hand of {} or more, or {} entries", nq, p.perm.len()));
         }
     }
     // The nodes. `up` reads the traverser's row of any node's children, every player in turn: rows of `maxn`.
