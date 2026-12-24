@@ -479,8 +479,12 @@ Pods: $0.265, $0.023 (stopped to add measurements) and $0.322 (`results/gpu_clou
 ## 9. Third review (2026-12-24, of 9d05dc454: the commits after c0a206048)
 
 By a separate session that wrote none of the work (session_01NocKKMhQE4YpMa8DuawhYj coordinates; the author of section 8 is
-session_01NocKKMAZbRQMLyJVLE3QXm). No fault found in the kernels, the bounds or the Mac test harness. One comment was wrong and is
-corrected in a commit of the review's own (a test's comment only, not read by anyone else).
+session_01NocKKMAZbRQMLyJVLE3QXm). No fault found in the kernels, the bounds or the Mac test harness; one in the host's seed after a reset (below), missed at
+first and found while reviewing `theta-mc-seed-count`. The review's own commits (a test's comment, that fix and its test) have not been read by anyone else.
+
+**Deals repeated after a reset, fixed.** `run_gpu_partial` took the larger of the first decision's count and the solver's own. A reset within a call (deals, nodelocks,
+`reset: all`, as many deals again) clears the first only, and a file has the first only, so after `save` and `load` the next run got the seed of the run after the reset: 3 of 9 launches had an old key. The seed
+now counts the first decision, and right after a reset the solver's count apart from it. Only runs after such a reset deal other hands than before. Test: `path_tests::a_reset_and_a_file_do_not_bring_a_launchs_key_back`.
 
 **The deal streams.** A count written from the kernels' formulas in C++, sharing no code with the branch:
 
@@ -505,8 +509,8 @@ at most one in seventy. The seeds are fixed, so the test does not flicker.
 **Noted, not changed**: `THETA_MC_GPU_BATCH` changes which regrets a deal sees, so a seed's result, and is not in the solve cache's key. An answer from the cache
 then differs by sampling noise from a run with the variable set.
 
-**Checks**: merged with `theta-cache-key-device` onto main 5b176dfe8 (no conflicts), the whole CPU workspace suite passes (220 test programs, 1,817 tests, `golden_api`
-included, from the foreground). On lavapipe the five device tests, theta-api's `preflop_mc_gpu`, `preflop_gpu` and `device_env_strict` pass. All targets type-check without
+**Checks**: merged with `theta-cache-key-device` onto main 5b176dfe8 (no conflicts), the whole CPU workspace suite passes (220 test programs, `golden_api`
+included, from the foreground); again with the reset fix and `theta-mc-seed-count` in the merge: 221 programs, 1,797 tests passed, none failed. On lavapipe the five device tests, theta-api's `preflop_mc_gpu`, `preflop_gpu` and `device_env_strict` pass. All targets type-check without
 warnings for Windows and macOS (default features); with `gpu,gpu-cubecl` on macOS and `gpu-cubecl` on Windows and Linux (theta-preflop, theta-api, theta-study)
 the only warnings are main's, in theta-postflop's `gpu_cubecl.rs`. The bundle script packs with and without `--api` (not built on a pod). Clippy has nothing on the changed
 lines, in the CPU and the CubeCL build; rustfmt, check-docs and both scans are clean. **Not run**: `check-arch.sh`, public CI, NVIDIA, Metal.
