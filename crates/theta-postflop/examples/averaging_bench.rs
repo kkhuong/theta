@@ -5,9 +5,10 @@
 //! - `cases [FILTER]`: named spots the first study left out (full menus, narrow and polar ranges, nodelocks, re-solves,
 //!   ICM, rake, bunching, suit twins, deep and shallow); for each weight and target the iterations, the exploitability reached, and
 //!   the error against a much tighter reference: game value, hand EVs, strategies (`Err`).
-//! - `fuzz FROM TO`: random river and turn spots by seed, iterations only.
+//! - `fuzz FROM TO`: random river and turn spots by seed, iterations only. `polar FROM TO`: random rivers of the nuts and air
+//!   against bluff catchers.
 //! - `three [FILTER]`: the 3-way CPU engine (the largest best-response gain, % of the pot).
-//! - `time SPOTS REPEATS TARGET`: seconds to the target in rotated order (iterating only, checks apart), f32 and 16-bit;
+//! - `time SPOTS REPEATS TARGET`: seconds to the target (SPOTS: KIND:BOARD, `timed`) in rotated order (iterating only, checks apart), f32 and 16-bit;
 //!   `dcfr-general` / `dcfr-g4-general` are the same weights through the general kernel.
 //!
 //! Tab-separated on stdout. Chips; no ante anywhere (dead money is in the pot); chip EV unless the case says ICM.
@@ -340,7 +341,36 @@ fn random(seed: u64) -> (String, Game) {
     (format!("{seed}:{cards} spr {spr} menu {menu}/{raise} cap {cap} density {d0}/{d1} rake {rake} 16bit {sixteen}"), g)
 }
 
-fn fuzz(from: u64, to: u64) {
+/// A random polar river: one player holds the best and the worst hands of the board, the other the ones between.
+fn polar(seed: u64) -> (String, Game) {
+    let mut r = Rng(seed.wrapping_mul(0xA24B_AED4_963E_E407));
+    let mut deck: Vec<u8> = (0..52).collect();
+    let board: Vec<u8> = (0..5).map(|_| deck.swap_remove(r.below(deck.len()))).collect();
+    let (rank, _) = theta_postflop::multiway::solver::river_strengths(&board);
+    let mut order: Vec<usize> = (0..1326).filter(|&c| rank[c] > 0).collect();
+    order.sort_by_key(|&c| rank[c]);
+    let n = order.len() as f64;
+    let (nuts, air) = ([0.02, 0.05, 0.1, 0.2][r.below(4)], [0.05, 0.1, 0.2, 0.4][r.below(4)]);
+    let keep = [0.1, 0.3, 1.0][r.below(3)];
+    let (mut a, mut b) = (Range(vec![0.0; 1326]), Range(vec![0.0; 1326]));
+    for (i, &c) in order.iter().enumerate() {
+        let at = i as f64 / n;
+        if r.unit() < keep {
+            if at < air || at >= 1.0 - nuts { a.0[c] = 1.0 } else if (0.5..0.85).contains(&at) { b.0[c] = 1.0 }
+        }
+    }
+    let spr = [0.5, 1.0, 2.0, 5.0][r.below(4)];
+    let menus: [&[f64]; 4] = [&[50.0], &[100.0], &[33.0, 75.0], &[50.0, 100.0, 200.0]];
+    let menu = r.below(4);
+    let cfg = TreeConfig { board: board.clone(), ..config("2c3c4c", 100.0, 100.0 * spr, menus[menu], &[], 2) };
+    let oop_polar = r.unit() < 0.5;
+    let ranges = if oop_polar { [&a, &b] } else { [&b, &a] };
+    let g = Game::with_options(cfg, ranges, BuildOptions::default()).unwrap();
+    let cards: String = board.iter().map(|&c| theta_postflop::cards::card_str(c)).collect();
+    (format!("{seed}:{cards} polar oop {oop_polar} nuts {nuts} air {air} kept {keep} spr {spr} menu {menu}"), g)
+}
+
+fn fuzz(from: u64, to: u64, random: fn(u64) -> (String, Game)) {
     for seed in from..to {
         for v in VARIANTS {
             let (text, mut g) = random(seed);
@@ -395,6 +425,8 @@ fn timed(name: &str) -> TreeConfig {
         Some(("short", b)) => config(b, 1000.0, 1000.0, &[75.0], &[], 2),
         Some(("turn" | "river", b)) => config(b, 1000.0, 2000.0, &[33.0, 75.0], &[], 2),
         Some(("menu", b)) => config(b, 1000.0, 2000.0, &[20.0, 50.0, 80.0, 125.0], &[50.0, 100.0], 3),
+        // Several sizes and a raise on every street of a flop.
+        Some(("wide", b)) => config(b, 1000.0, 1500.0, &[33.0, 75.0, 125.0], &[60.0], 2),
         _ => panic!("spot KIND:BOARD, not {name}"),
     }
 }
@@ -452,7 +484,11 @@ fn main() {
         }
         Some("fuzz") => {
             header("spot");
-            fuzz(arg(1).unwrap().parse().unwrap(), arg(2).unwrap().parse().unwrap());
+            fuzz(arg(1).unwrap().parse().unwrap(), arg(2).unwrap().parse().unwrap(), random);
+        }
+        Some("polar") => {
+            header("spot");
+            fuzz(arg(1).unwrap().parse().unwrap(), arg(2).unwrap().parse().unwrap(), polar);
         }
         Some("three") => {
             header("class");
@@ -462,6 +498,6 @@ fn main() {
             println!("spot\tstorage\tweight\trepeat\tplace\ttarget\titerations\tseconds\tcheck_seconds");
             time(arg(1).unwrap(), arg(2).unwrap().parse().unwrap(), arg(3).unwrap().parse().unwrap());
         }
-        _ => panic!("cases | fuzz | three | time (see the file's header)"),
+        _ => panic!("cases | fuzz | polar | three | time (see the file's header)"),
     }
 }
