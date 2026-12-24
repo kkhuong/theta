@@ -38,7 +38,7 @@ run() { # spot, flags: one at a time (the timings need the whole machine)
 D="$OUT/spots"
 # Third list: board types the first two (9434346f0; e.g. K72, A83, QJ7, T98, K84 monotone, 542, 654, 883) leave out: broadway,
 # nine-high dry and two-tone, connected, low rainbow, ace- and king-high two-tone, monotone, paired high, middle and low,
-# trips. 0.3 % of the pot: the losses compared are 0.6 % and up. What does not fit the time is in skipped.txt.
+# trips. 0.3 % of the pot: the losses compared are mostly 0.6 % and up (smallest seen: 0.37 %). What does not fit the time is in skipped.txt.
 for b in 9h6d2c 9s7s4s KhKd7c Ks7s2h AhKdQc 9h8d7c 4h4d2c As8s3s 9s5s2d AhAd6c 7h5d3c Kh4d4c As9s4h JsJd6s 7h7d7c 6s5s4s; do run "srp_$b" "$D" --accuracy 0.3; done
 for b in 9h6d2c 9s7s4s KhKd7c; do run "3bp_$b" "$D" --accuracy 0.3; done
 pack
