@@ -853,6 +853,10 @@
           "Kh7d2c",
           "As8s3d"
         ],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+        },
         "flops_asked": 2,
         "run_device": {
           "requested": "auto",
@@ -881,6 +885,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (78%), Air (8%), Middle and weak pairs (7%).",
         "  IP's checks come mostly from Middle and weak pairs (63%), Overpair / top pair (13%), Air (13%).",
         "2 flops",
+        "  bunching: none, who folded before the flop is not known (only the ranges in the pot are)",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
         "  all            OOP: Check 4%, Bet 50% 96% | IP after check: Check 56%, Bet 50% 21%, All-in 22%",
         "  high A         OOP: Check 7%, Bet 50% 93% | IP after check: Check 40%, Bet 50% 22%, All-in 38%",
@@ -1460,11 +1465,11 @@
                         },
                         {
                           "kind": "Top pair, top kicker",
-                          "amount": -9e-05
+                          "amount": -0.00009
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": -2e-05
+                          "amount": -0.00002
                         }
                       ],
                       "pays": [],
@@ -1533,7 +1538,7 @@
                         },
                         {
                           "kind": "Nothing",
-                          "amount": 4e-05
+                          "amount": 0.00004
                         }
                       ],
                       "denial": [
@@ -1543,7 +1548,7 @@
                         },
                         {
                           "kind": "the same hand",
-                          "amount": 8e-05
+                          "amount": 0.00008
                         },
                         {
                           "kind": "Flush draw",
@@ -1563,7 +1568,7 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": -2e-05
+                          "amount": -0.00002
                         }
                       ],
                       "pays": [],
@@ -1578,7 +1583,7 @@
                         },
                         {
                           "kind": "the same hand",
-                          "amount": -1e-05
+                          "amount": -0.00001
                         },
                         {
                           "kind": "Nothing",
@@ -1607,7 +1612,7 @@
                     "parts": {
                       "value": 0.05676,
                       "denial": 0.05101,
-                      "bluff": 3e-05,
+                      "bluff": 0.00003,
                       "draw": 0.00129,
                       "lost": -0.00691,
                       "pays": -0.00992,
@@ -1618,7 +1623,7 @@
                     "bet_parts": {
                       "value": 0.05646,
                       "denial": 0.05198,
-                      "bluff": 3e-05,
+                      "bluff": 0.00003,
                       "draw": 0.00124,
                       "lost": -0.00665,
                       "pays": -0.01027,
@@ -1638,7 +1643,7 @@
                         },
                         {
                           "kind": "Nothing",
-                          "amount": 9e-05
+                          "amount": 0.00009
                         }
                       ],
                       "denial": [
@@ -1652,7 +1657,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 1e-05
+                          "amount": 0.00001
                         }
                       ],
                       "bluff": [
@@ -1662,7 +1667,7 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": 9e-05
+                          "amount": 0.00009
                         }
                       ],
                       "draw": [
@@ -1748,7 +1753,7 @@
                         },
                         {
                           "kind": "Nothing",
-                          "amount": 9e-05
+                          "amount": 0.00009
                         }
                       ],
                       "denial": [
@@ -1758,7 +1763,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 2e-05
+                          "amount": 0.00002
                         }
                       ],
                       "bluff": [
@@ -1772,7 +1777,7 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": 6e-05
+                          "amount": 0.00006
                         }
                       ],
                       "draw": [],
@@ -1862,7 +1867,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 1e-05
+                          "amount": 0.00001
                         }
                       ],
                       "bluff": [
@@ -1876,7 +1881,7 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": 6e-05
+                          "amount": 0.00006
                         }
                       ],
                       "draw": [
@@ -1893,14 +1898,14 @@
                       "pays": [
                         {
                           "kind": "Pocket pair below top pair",
-                          "amount": -4e-05
+                          "amount": -0.00004
                         }
                       ],
                       "bloat": [],
                       "raised": [
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": -1e-05
+                          "amount": -0.00001
                         },
                         {
                           "kind": "Pocket pair below top pair",
@@ -1916,7 +1921,7 @@
                     "combos": 3.0,
                     "frequency": 0.7717,
                     "parts": {
-                      "value": 1e-05,
+                      "value": 0.00001,
                       "denial": 0.09129,
                       "bluff": 0.20206,
                       "draw": 0.00017,
@@ -1927,7 +1932,7 @@
                       "split": 0.0
                     },
                     "bet_parts": {
-                      "value": 1e-05,
+                      "value": 0.00001,
                       "denial": 0.09126,
                       "bluff": 0.20187,
                       "draw": 0.00017,
@@ -1961,11 +1966,11 @@
                         },
                         {
                           "kind": "Top pair, good kicker",
-                          "amount": 5e-05
+                          "amount": 0.00005
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 3e-05
+                          "amount": 0.00003
                         }
                       ],
                       "draw": [
@@ -2123,7 +2128,7 @@
                     "parts": {
                       "value": 0.16703,
                       "denial": 0.02812,
-                      "bluff": 4e-05,
+                      "bluff": 0.00004,
                       "draw": 0.0,
                       "lost": 0.0,
                       "pays": -0.02801,
@@ -2134,7 +2139,7 @@
                     "bet_parts": {
                       "value": 0.17417,
                       "denial": 0.02821,
-                      "bluff": 4e-05,
+                      "bluff": 0.00004,
                       "draw": 0.0,
                       "lost": 0.0,
                       "pays": -0.02827,
@@ -2158,7 +2163,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 8e-05
+                          "amount": 0.00008
                         }
                       ],
                       "denial": [
@@ -2251,7 +2256,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 7e-05
+                          "amount": 0.00007
                         }
                       ],
                       "denial": [
@@ -2305,7 +2310,7 @@
                     "combos": 12.0,
                     "frequency": 0.06625,
                     "parts": {
-                      "value": 8e-05,
+                      "value": 0.00008,
                       "denial": 0.05769,
                       "bluff": 0.22889,
                       "draw": 0.0,
@@ -2316,7 +2321,7 @@
                       "split": 0.0
                     },
                     "bet_parts": {
-                      "value": 7e-05,
+                      "value": 0.00007,
                       "denial": 0.07558,
                       "bluff": 0.21389,
                       "draw": 0.0,
@@ -2352,7 +2357,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": 1e-05
+                          "amount": 0.00001
                         }
                       ],
                       "bluff": [
@@ -2390,7 +2395,7 @@
                         },
                         {
                           "kind": "Flush draw",
-                          "amount": -1e-05
+                          "amount": -0.00001
                         }
                       ],
                       "bloat": [],
@@ -2404,7 +2409,7 @@
                     "combos": 1.0,
                     "frequency": 0.93654,
                     "parts": {
-                      "value": 1e-05,
+                      "value": 0.00001,
                       "denial": 0.14924,
                       "bluff": 0.14905,
                       "draw": 0.0,
@@ -2415,7 +2420,7 @@
                       "split": 0.0
                     },
                     "bet_parts": {
-                      "value": 1e-05,
+                      "value": 0.00001,
                       "denial": 0.14924,
                       "bluff": 0.14905,
                       "draw": 0.0,
@@ -2429,7 +2434,7 @@
                       "value": [
                         {
                           "kind": "King high",
-                          "amount": 6e-05
+                          "amount": 0.00006
                         }
                       ],
                       "denial": [
@@ -2747,6 +2752,10 @@
         "unsettled_flops": [
           "As8s3d"
         ],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+        },
         "flops_asked": 1,
         "run_device": {
           "requested": "auto",
@@ -2775,6 +2784,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (77%), Air (8%), Draws (8%).",
         "  IP's checks come mostly from Middle and weak pairs (90%), Air (9%), Overpair / top pair (1%).",
         "1 flops",
+        "  bunching: none, who folded before the flop is not known (only the ranges in the pot are)",
         "  unsettled (the first decisions still moving at the cap): As8s3d",
         "  all            OOP: Check 7%, Bet 50% 93% | IP after check: Check 40%, Bet 50% 22%, All-in 38%",
         "  high A         OOP: Check 7%, Bet 50% 93% | IP after check: Check 40%, Bet 50% 22%, All-in 38%",
@@ -3780,6 +3790,10 @@
           "Kh7d2c",
           "As8s3d"
         ],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+        },
         "flops_asked": 2,
         "run_device": {
           "requested": "auto",
@@ -3808,6 +3822,7 @@
         "  IP's all-ins come mostly from Overpair / top pair (81%), Middle and weak pairs (11%), Draws (4%).",
         "  IP's checks come mostly from Middle and weak pairs (40%), Overpair / top pair (38%), Air (12%).",
         "2 flops",
+        "  bunching: none, who folded before the flop is not known (only the ranges in the pot are)",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
         "  all            OOP: Check 19%, Bet 33% 62%, Bet 75% 18% | IP after check: Check 92%, Bet 33% 5%, Bet 75% 2%, All-in 1%",
         "  high A         OOP: Check 28%, Bet 33% 61%, Bet 75% 10% | IP after check: Check 85%, Bet 33% 10%, Bet 75% 3%, All-in 2%",
@@ -4372,6 +4387,10 @@
         "unsettled_flops": [
           "Kh7d2c"
         ],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+        },
         "flops_asked": 1,
         "run_device": {
           "requested": "auto",
@@ -4398,6 +4417,7 @@
         "  IP (after a check) bets b50 35% of the time (35% in all); checks 65% of the time.",
         "  IP's checks come mostly from Middle and weak pairs (49%), Overpair / top pair (20%), Overcards / high card (16%).",
         "1 flops",
+        "  bunching: none, who folded before the flop is not known (only the ranges in the pot are)",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c",
         "  all            OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
         "  high K         OOP: Check 0%, Bet 50% 100% | IP after check: Check 65%, Bet 50% 35%, All-in 0%",
