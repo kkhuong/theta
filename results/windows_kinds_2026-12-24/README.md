@@ -33,8 +33,10 @@ All 725 Rust files, the scripts Windows runs, and the workflows, by kind. "User"
 | 6 | medium | yes, every system | **Two ladders of one handle in the same second** wrote their steps into one folder | a folder of its own |
 | 7 | medium | no | **Python's cp1252**: `perf_ci.py`, `bench_util.py`, `same-bits.sh`, the memory check: a processor's name with a `®` or a character that cannot be read stops the job | `encoding="utf-8"` everywhere; output with `\n` |
 | 8 | medium | from source | **`python3` on Windows opens the Store**: `bench.sh` and `same-bits.sh` took it when it was on the PATH | the first Python that runs |
-| 9 | low | no | Test folders made by hand (6) stay behind after a failure | `TempDir` |
-| 10 | low | known | Free disk space unknown (`df`): only `THETA_CACHE_MB` limits the cache | open, `docs/PLATFORMS.md` item 8 |
+| 9 | high outside CI | tests only | **Git's line-end setting**: Git for Windows checks files out with `\r\n` by default; 7 update tests compare bytes and fail with it. Every CI job turns it off, so CI could not show it. Found by the Wine run; six of them fail the same way on Linux with `core.autocrlf=true` | the tests' clones set it themselves; a rule in the guard; CI's `windows-first` runs with Git's default |
+| 10 | medium | from source | **The commit hook** took the first `python3` on the PATH: with the Store's, it refuses every commit. `check-arch.sh` and `unsafe-checks.sh` the same | the first Python that runs; the guard reads the hook too |
+| 11 | low | no | Test folders made by hand (6) stay behind after a failure | `TempDir` |
+| 12 | low | known | Free disk space unknown (`df`): only `THETA_CACHE_MB` limits the cache | open, `docs/PLATFORMS.md` item 8 |
 
 Looked at and left, each with its reason in the source (`scripts/check-windows.sh --allowed`): bars of 10 s and more that only end a test that hangs;
 sleeps after which nothing may have happened; `canonicalize` where two paths are only compared; error texts for a missing file, which Windows' C library
@@ -42,7 +44,7 @@ writes the same way.
 
 ## The guard: `scripts/check-windows.sh`
 
-Group 10 of `check-arch.sh --strict`, so `pre-ci.sh`, `test-affected.sh`, `integrate.sh` and CI run it. 20 rules (`--rules`), 1.8 s over the whole tree, a
+Group 10 of `check-arch.sh --strict`, so `pre-ci.sh`, `test-affected.sh`, `integrate.sh` and CI run it. 21 rules (`--rules`), 1.9 s over the whole tree, a
 self-test with a wrong and a right example of each rule (`--self-test`, run by the same group). A line that is right as it is says why in a comment,
 `windows: REASON` (at least three words), and a reason that allows nothing any more is a finding too; there are 42 allowed lines.
 
@@ -61,13 +63,14 @@ On the day's tree it first found 62 lines, part of the sweep above; about two th
 
 ## Windows without CI: `scripts/wine-tests.sh`
 
-It works. The Windows (GNU) test programs build on Linux in about 4 minutes on 4 cores and run under Ubuntu's Wine 9, with the real Git for Windows and
-sqlite3. The script runs the nextest profile `windows-first`; `--all` the whole suite.
+It works. The Windows (GNU) test programs run on Linux under Ubuntu's Wine 9, with the real Git for Windows and sqlite3. The script runs the nextest profile
+`windows-first`; `--all` the whole suite. Measured on 4 cores from an empty build folder: **6 min 54 s** (build 3 min 21 s, 321 tests 3 min 19 s), 23 GB of disk.
 
 - **Does it show the old failures?** 25 of them, run on two old trees (79edfa6f, 3a8ea2b9): 22 fail with the messages of CI (`fatal: cannot mkdir \\?\C:\...`,
   error 1224, error 5, "No such process", "47 CLI golden case(s) differ"). The ledger's (2 tests) and the clock's (`a_fast_gpu_takes_the_tail`) do not. The test runs took 9.5 s and 6.2 s.
 - **Does it fail where Windows does not?** Of the first 1,104 tests of the whole suite (stopped there: the rest is mostly solver arithmetic), 2 of
-  theta-pio's goldens (MinGW's maths library), plus one that needed sqlite3, now supplied. `scripts/wine-tests.known` lists those and two more.
+  theta-pio's goldens (MinGW's maths library), plus one that needed sqlite3, now supplied. `scripts/wine-tests.known` lists
+  every test that fails only there, 10 with their reasons.
 - **What it cannot show**, measured with a probe of the system calls:
 
 | | Windows | Wine 9 |
@@ -82,8 +85,13 @@ sqlite3. The script runs the nextest profile `windows-first`; `--all` the whole 
 | write `10:30.txt` | a hidden stream of `10` | **a file of that name** |
 | rename over a file open with sharing | works | **error 5** |
 
-  Nor short names (`RUNNER~1`), Git Bash, line-end settings, WARP and a runner's speed. The Windows column is from the CI logs where they show it (123, 5, 1224,
+  Nor short names (`RUNNER~1`), Git's hooks and Git Bash (Git's `sh` hangs in every pipe and `$(...)`: probed), WARP and a runner's speed. The Windows column is from the CI logs where they show it (123, 5, 1224,
   3) and else from Microsoft's documentation.
+- **Its place: once per merge session, on the merged commit before the public push; not in `pre-ci.sh`.** pre-ci is read-and-check and runs on every branch and on the
+  Mac; this needs Linux with Wine and MinGW, 23 GB and 7 minutes. What it adds to the guard on the old failures is small: of the 51, the guard finds 46, Wine showed 22 of
+  the 25 tried and by kind should show about 37, and the two together about 49 (the last two figures are reasoned, not run): the gain is the three `cli_golden` ones.
+  What it adds on new kinds is the reason to run it: the guard finds only kinds somebody wrote down, and on its first full run Wine found one that neither the guard nor CI knew
+  (line ends, 7 tests).
 - MSVC builds (cargo-xwin) were not tried: they need Microsoft's SDK and its licence accepted, and the GNU build already shows what Wine can show.
 
 ## CI: Windows trouble earlier
@@ -100,3 +108,41 @@ known 17 to 44 minutes into the run, median 35.
 
 Nearly every test that ever failed only on Windows takes under 5 seconds there; the exceptions are `api_golden` and `repeat_runs` (1.5 to 7 minutes).
 They wait behind the long solves of their shard.
+
+**Proposal, in the order a failure should meet it:**
+
+1. `check-windows.sh`, two seconds, in every pre-ci (done).
+2. `wine-tests.sh`, seven minutes, once per merge session before the public push (to be put into the merge session's list).
+3. CI job `windows-first` (in this branch, commits of its own): the profile's tests in one job that builds only their crates and runs beside the shards. Expected 10 to 20 minutes, from the shards'
+   build times above and the Wine run's test time, against a median of 35 until now. **It has never run**: its first public run gives the real figure. It adds one Windows runner per
+   run; the shards run the same tests again, so nothing depends on it alone.
+4. Open, for the owner: trains (`ci/train-*`) run Linux x86-64 and macOS arm64 only (decided 2026-12-20), so there a Windows failure first shows on main after the merge.
+   `windows-first` could be the one Windows job of a train; the change is one condition. Left out here.
+
+## Tests that a real Windows job runs
+
+One for each of the sweep's points that a user or a build meets. All are in the profile `windows-first` and in the shards.
+
+| Point | Test |
+|---|---|
+| 1 saving over a held file | `files::tests::a_save_waits_for_a_program_that_holds_the_file` (theta-runtime) |
+| 2 the GPU's name | `sysinfo::tests::powershell_names_the_display_adapters` (theta-runtime) |
+| 3 the ledger read under a lock | `a_look_during_another_writers_step_waits_for_it` (theta-ledger) |
+| 5 names from people | `files::tests::a_colon_hides_the_file` (theta-runtime) |
+
+The last three cannot be shown by Wine (its list says why), so **no machine has run them yet**; they are type-checked for MSVC.
+
+## Checks
+
+| Check | Commit | Result |
+|---|---|---|
+| Whole CPU suite, doctests, check-docs, pre-ci without clippy | 1dd3c2ef | 1808 of 1808 passed (34 skipped); all ok |
+| The same again, with clippy | 49ecd358 | running |
+| Type checks, all targets: macOS arm64, Windows MSVC | 49ecd358 | ok, 0 warnings |
+| `wine-tests.sh` | 49ecd358 | 320 of 321; the one failure (a test that reused a folder Wine could not delete) is fixed in c7027283, to be run again |
+| theta-update with `core.autocrlf=true`, Linux | before 2849bb6f / with it | 28 / 34 of 34 |
+| theta-desktop tests, theta-tracker check | the tree of 49ecd358 | 10 of 10; ok |
+
+## Independent review
+
+Owed.
