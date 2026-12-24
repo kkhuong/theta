@@ -4,7 +4,7 @@
 // Backspace, a past card, a branch; Change to the setup, "Sims screen" back, Lock in the full browser; a turn spot's
 // chance node (the card picker) and Runout hotness.
 export function before() {
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 150, threads: 2, accuracy: 1, oopPos: 'BB', ipPos: 'BTN' }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 150, threads: 2, accuracy: 1, oopPos: 'BB', ipPos: 'BTN' }));
   localStorage.setItem('theta.postflop.handle', 'null');
   localStorage.setItem('theta.postflop.simView', 'true');
 }
@@ -80,7 +80,7 @@ export default async function (t) {
   await sleep(300);
 
   // A turn spot: Runout hotness (every river card) and the card picker at the chance node.
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s', pot: 10, stack: 20, preset: null, bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['a', 'a'] }, cap: 2, oop: 'AA-99,AKs-ATs', ip: 'QQ-88,AQs-ATs', maxIterations: 100, threads: 2, accuracy: 1, oopPos: 'SB', ipPos: 'BB' }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c5s', pot: 10, stack: 20, preset: null, bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['a', 'a'] }, cap: 2, oop: 'AA-99,AKs-ATs', ip: 'QQ-88,AQs-ATs', maxIterations: 100, threads: 2, accuracy: 1, oopPos: 'SB', ipPos: 'BB' }));
   localStorage.setItem('theta.postflop.handle', 'null');
   await go('#/');
   await go('#/postflop');

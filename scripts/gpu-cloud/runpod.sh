@@ -287,9 +287,8 @@ LAUNCHED=""
 # needs code, not results text; with THETA_CODE_MIRROR_PAIR a cloud session passes the pair it matched by hand).
 resolve_code() {
   local base_ref=${THETA_CODE_BASE:-origin/main} mb c tree map
-  # THETA_CODE_MIRROR_PAIR=<checkout commit>:<mirror commit>: the pair is known already (a cloud session cannot read
-  # api.github.com through its proxy, but `git fetch https://github.com/kkhuong/theta main` works and its tree can be
-  # matched to a checkout commit by hand); the patch is then from that commit to HEAD, as below.
+  # THETA_CODE_MIRROR_PAIR=<checkout commit>:<mirror commit>: the pair is known already (its tree matched to a checkout
+  # commit by hand); the patch is then from that commit to HEAD, as below.
   if [ -n "${THETA_CODE_MIRROR_PAIR:-}" ]; then
     c=${THETA_CODE_MIRROR_PAIR%%:*}; COMMIT=${THETA_CODE_MIRROR_PAIR##*:}
     git -C "$THETA" rev-parse --verify -q "$c^{commit}" >/dev/null || die "--code: THETA_CODE_MIRROR_PAIR: no commit $c here"

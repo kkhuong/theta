@@ -370,7 +370,7 @@ pub fn seats_schema() -> Value {
             "oop": seat("The out-of-position player's seat."),
             "ip": seat("The in-position player's seat."),
             "in_pot": {"type": "array", "items": {"type": "string", "enum": SEATS_9MAX}, "description": "In place of oop and ip: every seat that saw the flop (3-way pots)."},
-            "players": {"type": "integer", "minimum": 2, "maximum": 9, "description": "Players dealt in. Left out: the two in the pot and table.other_stacks when those are given, else 8 (9 with U9 in the pot)."},
+            "players": {"type": "integer", "minimum": 2, "maximum": 9, "description": "Players dealt in. Left out: the table's (table_stacks, or other_stacks and the pot's) when the spot has one, else 8 (9 with U9 in the pot)."},
             "big_blind": {"type": "number", "exclusiveMinimum": 0, "description": "The big blind in the spot's chips: the stacks before the flop in big blinds pick the chart."},
             "depth_bb": {"type": "number", "exclusiveMinimum": 0, "description": "In place of big_blind: the effective stack before the flop, in big blinds."},
             "pot_type": {"type": "string", "enum": ["auto", "limped", "raised", "3bet"], "default": "auto",
@@ -386,7 +386,8 @@ pub fn seats_schema() -> Value {
 /// The `bunching` that a spot's `seats` say; None without them (or in a mode without bunching). An error: seats that no
 /// table has, or no way to tell the stacks' depth.
 pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
-    let Some(s) = spot.get("seats").filter(|s| !s.is_null()) else { return Ok(None) };
+    let given = spot.get("seats").filter(|s| !s.is_null()).cloned();
+    let Some(s) = given.or_else(|| seats_of_table(spot)) else { return Ok(None) };
     let s = s.as_object().ok_or("seats: an object (oop, ip, big_blind)")?;
     let known = seats_schema();
     if let Some(k) = s.keys().find(|k| known["properties"].get(k.as_str()).is_none()) {
@@ -422,9 +423,12 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
     let first = pot[0];
     let last = pot[pot.len() - 1];
     let players = s.get("players").and_then(Value::as_u64).or_else(|| {
-        let others = spot["table"]["other_stacks"].as_array().or(spot["others"].as_array()).filter(|o| !o.is_empty())?.len();
+        // The tournament's table, where the spot has it: every seat, or the others beside the pot's.
+        let list = |v: &Value| v.as_array().filter(|l| !l.is_empty()).map(Vec::len);
+        let table = list(&spot["table"]["table_stacks"]).or(list(&spot["table_stacks"]));
+        let n = table.or_else(|| Some(list(&spot["table"]["other_stacks"]).or(list(&spot["others"]))? + pot.len()))?;
         // Never fewer seats than the first one in the pot needs.
-        Some(((others + pot.len()).min(9) as u64).max(9 - at(first).ok()? as u64))
+        Some((n.min(9) as u64).max(9 - at(first).ok()? as u64))
     });
     if players == Some(2) {
         return Ok(may_default(spot).then(|| json!(NOBODY)));
@@ -458,6 +462,23 @@ pub(crate) fn from_seats(spot: &Value) -> Result<Option<Value>, String> {
     // An error of the line (a seat the table does not have) is given even where the mode leaves bunching off.
     folded(&out).map_err(|e| e.replacen("bunching", "seats", 1))?;
     Ok(may_default(spot).then_some(out))
+}
+
+/// The `seats` of a spot whose tournament table says where the players sit (`table.table_stacks` with `table.seats`, or 3-way
+/// `table_stacks` with every player's `seat`) and gives the big blind.
+fn seats_of_table(spot: &Value) -> Option<Value> {
+    let (stacks, places, bb) = match spot["players"].as_array() {
+        Some(p) => (spot["table_stacks"].as_array()?, p.iter().map(|p| p["seat"].as_u64()).collect::<Option<Vec<_>>>()?, spot["blinds"]["big_blind"].as_f64()?),
+        None => (spot["table"]["table_stacks"].as_array()?, serde_json::from_value(spot["table"]["seats"].clone()).ok()?, spot["table"]["big_blind"].as_f64()?),
+    };
+    let n = stacks.len();
+    // The last to act after the flop sits right before the big blind only when nobody is in the small blind.
+    let dead = n > 2 && places.last() == Some(&(n as u64 - 2));
+    if n + usize::from(dead) > 9 || places.iter().any(|&p| p as usize >= n) {
+        return None;
+    }
+    let names: Vec<&str> = places.iter().map(|&p| SEATS_9MAX[8 - (n - 1 - p as usize) - usize::from(dead && p as usize + 1 < n)]).collect();
+    Some(json!({"in_pot": names, "players": n, "big_blind": bb, "dead_sb": dead}))
 }
 
 /// The pot per player in it, in big blinds, that `seats.pot_type` auto reads as limped (up to) and as 3-bet (from). A limped pot

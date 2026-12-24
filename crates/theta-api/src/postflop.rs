@@ -67,6 +67,9 @@ pub(crate) fn multiway_schema() -> Value {
             "seats": theta_study::spots::bunching::seats_schema(),
             "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
             "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
+            "table_stacks": {"type": "array", "items": {"type": "number"}, "description": "Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it."},
+            "blinds": {"type": "object", "description": "Of the next hands (fgs): {big_blind, small_blind, ante, ante_type}, as nash's."},
+            "moving_button": {"type": "boolean", "description": "How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule."},
             "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
             "locks": {"type": "array", "items": {"type": "object"}, "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]"},
             "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
@@ -128,6 +131,8 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     if !spot.is_object() {
         return Err(format!("{}: the file has no settings", a.file));
     }
+    theta_study::equity::saved_fgs_depth(&mut spot);
+    let settings = spot.clone();
     let m = spot.as_object_mut().unwrap();
     m.insert("load".into(), json!(a.file));
     m.insert("iterations".into(), json!(index.iteration() as u64 + a.iterations.unwrap_or(0)));
@@ -149,9 +154,26 @@ pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     put("save_precision", json!(a.save_precision));
     let mut out = multiway(&spot)?;
     out.json["file"] = json!(a.file);
-    out.json["spot"] = index.settings().clone();
+    out.json["spot"] = settings;
     out.text = serde_json::to_string_pretty(&out.json).unwrap_or_default();
     Ok(out)
+}
+
+/// Solving on from a saved game (`load`): FGS without a `depth` of its own keeps the file's, which its numbers belong to
+/// (the automatic depth was 1 before 2026-12-24).
+fn keep_loaded_fgs_depth(args: &mut Value) -> Result<(), String> {
+    let equity = &args["equity"];
+    let Some(path) = args.get("load").and_then(Value::as_str) else { return Ok(()) };
+    if equity["model"] != "fgs" || (!equity["depth"].is_null() && equity["depth_rules"].is_null()) {
+        return Ok(());
+    }
+    let mut saved = theta_postflop::multiway::save::Index::read_file(path)?.settings().clone();
+    theta_study::equity::saved_fgs_depth(&mut saved);
+    if saved["equity"]["model"] == "fgs" {
+        args["equity"]["depth"] = saved["equity"]["depth"].clone();
+        args["equity"].as_object_mut().unwrap().remove("depth_rules");
+    }
+    Ok(())
 }
 
 pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
@@ -164,7 +186,9 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
         }
     }
     // Files the arguments name, read once: the solve and the save's settings see the same content.
-    let args = &theta_study::inputs::resolve("postflop_solve_multiway", args)?;
+    let mut args = theta_study::inputs::resolve("postflop_solve_multiway", args)?;
+    keep_loaded_fgs_depth(&mut args)?;
+    let args = &args;
     let mut a = with_cash(args)?;
     if a.get("save").is_some_and(|s| !s.is_null()) {
         // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway

@@ -22,6 +22,11 @@ fn the_form_sends_and_reads_back_the_bunching_setting() {
     assert!(sent.len() >= 10);
     for (name, folded, mut args) in sent {
         let spot = serde_json::json!({"board": "Kh7d2c5s9h", "oop_range": "22+,A2s+,K9s+,QJs", "ip_range": "22+,A2s+,KTs+", "bets": {"river": {"bet": "75", "raise": "a"}}, "threads": 1, "max_iterations": 2});
+        // The form's own line says the same seats before the solve.
+        let said = args.as_object_mut().unwrap().remove("said").unwrap();
+        if !folded.is_empty() {
+            assert!(said.as_str().unwrap().starts_with(&format!("Folded: {folded}.")), "{name}: {said}");
+        }
         args.as_object_mut().unwrap().extend(spot.as_object().unwrap().clone());
         let r = theta_api::call("postflop_solve", &args).unwrap_or_else(|e| panic!("{name}: {e}")).json;
         let used = &r["run"]["bunching"];

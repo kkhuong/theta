@@ -611,11 +611,7 @@ pub(crate) fn hand_of_arguments(a: &NashArgs) -> Result<HandSetup, String> {
         HandSetup::new(a.stacks.iter().map(|&s| super::units(s)).collect(), super::units(a.big_blind), super::units(a.small_blind), super::units(a.ante)).with_compat(theta_preflop::compat::mode());
     setup.skip_sb = a.skip_sb;
     setup.moving_button = a.moving_button;
-    setup.ante_type = match a.ante_type {
-        super::AnteKind::Regular => AnteType::Regular,
-        super::AnteKind::BbAnteFirst => AnteType::BigBlindAnteFirst,
-        super::AnteKind::BbBlindFirst => AnteType::BigBlindBlindFirst,
-    };
+    setup.ante_type = a.ante_type.into();
     setup.straddle = match a.straddle {
         super::StraddleKind::Off => Straddle::Off,
         super::StraddleKind::Single => Straddle::Single,
@@ -636,9 +632,7 @@ pub(crate) fn settings_of(arguments: &Value) -> Result<Value, String> {
     let a: NashArgs = NashArgs::deserialize(arguments).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let setup = hand_of_arguments(&a)?;
     let players = setup.players();
-    let auto_depth = super::fgsdepth::of_arguments(&a.equity, players)?;
-    let mut model = a.equity.into_model()?;
-    super::fgsdepth::apply(&mut model, auto_depth);
+    let model = a.equity.into_model(players)?;
     let monte_carlo = a.engine == super::EngineArg::MonteCarlo;
     let (rules, postflop) = if matches!(a.tree, super::TreeArgs::Script { .. }) {
         // Only that a script built the tree is kept (HRC keeps the script's path in memory, not in the file).

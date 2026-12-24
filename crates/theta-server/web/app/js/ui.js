@@ -131,8 +131,8 @@ export function field(label, control, hint) {
   return h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, label), control, hint ? h('small', { class: 'fld-h' }, hint) : null);
 }
 
-export function num(value, { min, max, step = 'any', width, onInput, label, placeholder, title } = {}) {
-  const el = h('input', { type: 'number', value: value ?? '', min, max, step, inputmode: 'decimal', 'aria-label': label || null, placeholder: placeholder ?? null, title: title || null, style: width ? { width } : null });
+export function num(value, { min, max, step = 'any', width, onInput, label, placeholder, title, disabled } = {}) {
+  const el = h('input', { type: 'number', value: value ?? '', min, max, step, inputmode: 'decimal', 'aria-label': label || null, placeholder: placeholder ?? null, title: title || null, disabled: !!disabled, style: width ? { width } : null });
   if (onInput) el.addEventListener('input', () => onInput(el.value === '' ? null : Number(el.value)));
   return el;
 }
@@ -329,7 +329,7 @@ export const bus = {
 };
 
 /** Hand-offs between pages: a range sent to the editor, ranges sent to the postflop builder. */
-export const handoff = { editor: null, postflop: null, ranges: [], review: null };
+export const handoff = { editor: null, postflop: null, multiway: null, ranges: [], review: null };
 
 /**
  * kv(['Pot', '5.9bb'], ['Eff', '96.8bb'], 'Chip EV'): a row of label–value facts (.kv-row), spaced apart with no glyph between them.

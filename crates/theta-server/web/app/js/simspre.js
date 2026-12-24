@@ -14,6 +14,7 @@ import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
 import { seatLabels } from './spot.js';
 import { rangeText } from './range.js';
 import { flopSpotFields, lineFolds } from './postflopform.js';
+import { flopSpot, livePlayers } from './multiwaymodel.js';
 import { h, clear, toast, store, kv } from './ui.js';
 import { settings } from './settings.js';
 import { createSimScreen, seg, handPanel } from './simscreen.js';
@@ -112,7 +113,7 @@ export function preflopSims({ edit, classic, flop }) {
   // ---------- the flop after a call: Postflop with the ranges of this line ----------
   async function studyFlop(card) {
     const end = card && screen.line[card.index]?.node;
-    if (!end || end.end !== 'flop' || end.live.length !== 2) { toast('A flop study needs two players with chips behind.'); return; }
+    if (!end || end.end !== 'flop' || !(end.live.length >= 2 && end.live.length <= 4)) { toast('A flop study needs two to four players with chips behind.'); return; }
     const edge = lastEdge((await at(end.path, 'main')).view.nodes, solver.prefixes(end.path), end.path);
     const up = edge ? await at(edge.parent, 'main') : {};
     const i = up.node ? up.node.actions.findIndex((a) => a.action === edge.action) : -1;
@@ -125,11 +126,17 @@ export function preflopSims({ edit, classic, flop }) {
     const st = end.state;
     const live = up.seats.map((p, k) => k).filter((k) => !st.folded[k]);
     const [oop, ip] = live.sort((x, y) => postflopPlace(n, args.skip_sb, x) - postflopPlace(n, args.skip_sb, y));
+    const lineFolded = lineFolds(up.seats.map((seat, i) => ({ seat, range: folded[i] ? rangeText(weights[i], 'pio') : null })), where);
+    if (live.length > 2 && live.some((i) => !(st.stacks[i] > 0))) { toast('A player is all-in: a 3-way flop study needs chips behind every one.'); return; }
+    if (live.length > 2) {
+      flop({ multiway: true, ...flopSpot({ args, pot: st.pot, table: st.stacks, folded: lineFolded, players: livePlayers({ args, st, live, seats: up.seats, range: (i) => rangeText(weights[i], 'pio') }) }), where });
+      return;
+    }
     flop({
       ...flopSpotFields({
-        args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip),
+        args, pot: st.pot, behind: [st.stacks[oop], st.stacks[ip]], others: st.stacks.filter((_, i) => i !== oop && i !== ip), table: st.stacks, seats: [oop, ip],
         oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'), oopSeat: up.seats[oop], ipSeat: up.seats[ip],
-        folded: lineFolds(up.seats.map((seat, i) => ({ seat, range: folded[i] ? rangeText(weights[i], 'pio') : null })), where),
+        folded: lineFolded,
       }),
       oopSeat: up.seats[oop], ipSeat: up.seats[ip], where,
     });
@@ -150,7 +157,7 @@ export function preflopSims({ edit, classic, flop }) {
       { label: 'Tree', title: 'The whole decision tree', run: () => classic(nd.path, 'tree') },
       { label: 'Edit', title: 'Change the spot and solve again', run: () => edit() },
     ] : []),
-    streetTools: (c) => (c.street === 'FLOP' && c.live?.length === 2 ? [{ label: 'Study the flop', title: 'Postflop with these two ranges, the pot and the stacks', run: () => studyFlop(c) }] : []),
+    streetTools: (c) => (c.street === 'FLOP' && c.live?.length >= 2 && c.live.length <= 4 ? [{ label: 'Study the flop', title: c.live.length === 2 ? 'Postflop with these two ranges, the pot and the stacks' : `${c.live.length}-way with these ranges, the pot and the stacks`, run: () => studyFlop(c) }] : []),
     panels: [
       { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { evLabel: evLabel() }) },
       { id: 'table', title: 'Table', column: 'mid', draw: (c) => tablePanel(c) },

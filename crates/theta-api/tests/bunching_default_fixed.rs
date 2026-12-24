@@ -235,6 +235,14 @@ fn seats_of_every_table_and_pot() {
     let mut icm = seated(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "big_blind": 100}));
     icm["table"] = json!({"other_stacks": [2000, 900]});
     assert_eq!(resolved(icm).unwrap()["folded"], json!(["CO", "SB"]));
+    // A seated table with its big blind says who sits where: no `seats` needed. A dead small blind is seen from the button's place.
+    let mut seated_table = river();
+    seated_table["table"] = json!({"table_stacks": [1500, 2000, 1800, 900, 1200, 1800], "seats": [5, 3], "big_blind": 100});
+    assert_eq!(resolved(seated_table.clone()).unwrap()["folded"], json!(["LJ", "HJ", "CO", "SB"]));
+    seated_table["table"] = json!({"table_stacks": [1500, 2000, 1800, 900, 1800], "seats": [4, 3], "big_blind": 100});
+    assert_eq!(resolved(seated_table.clone()).unwrap()["folded"], json!(["LJ", "HJ", "CO"]));
+    seated_table["table"]["big_blind"] = Value::Null;
+    assert!(resolved(seated_table).unwrap()["reason"].as_str().unwrap().contains("give seats"));
     // Everyone who folded faced a 3-bet: off, with that reason, and still so when the spot comes back.
     let none = theta_study::inputs::resolve("postflop_solve", &seated(1900.0, 3000.0, json!({"oop": "SB", "ip": "BTN", "players": 3, "big_blind": 100}))).unwrap();
     assert!(none["bunching"]["reason"].as_str().unwrap().contains("faced a 3-bet"), "{}", none["bunching"]);

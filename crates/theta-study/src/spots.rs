@@ -1355,7 +1355,16 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "spike_grace", json!(a.spike_grace));
     opt(m, "settle", json!(a.settle));
     opt(m, "check_timing", json!(a.check_timing));
+    crate::equity::name_fgs_depth(&mut v);
     v
+}
+
+/// The settings of a saved spot, its arguments (`spot`) with the FGS depth it was solved with.
+fn saved_meta(mut meta: Value) -> Value {
+    if let Some(spot) = meta.get_mut("spot") {
+        crate::equity::saved_fgs_depth(spot);
+    }
+    meta
 }
 
 /// Iterates until exploitability is at most `accuracy`% of the pot, `max` more iterations are
@@ -2671,7 +2680,7 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
 fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
     let index = theta_pio::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
-    let meta = index.settings().clone();
+    let meta = saved_meta(index.settings().clone());
     let mut spec = meta["spot"].clone();
     bunching::of_a_save(&mut spec);
     if resolve_again {
@@ -2701,7 +2710,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     if theta_save::native::is_theta_file(path) {
         return load_native(path, resolve_again);
     }
-    let meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok());
+    let meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok()).map(saved_meta);
     if resolve_again {
         let meta = meta.ok_or_else(|| format!("{} is missing: only a tree saved by theta can be solved again", sidecar(path)))?;
         let mut spec = meta["spot"].clone();

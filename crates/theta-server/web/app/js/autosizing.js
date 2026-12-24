@@ -7,6 +7,7 @@
 import { h, clear, store, kv, runJob, progressBar, toast } from './ui.js';
 import { setCrumbs, setStatus } from './main.js';
 import { limitArgs, foldArgs, bunchingLabel } from './postflopform.js';
+import { askFolds } from './bunchingform.js';
 import { pct } from './simsmodel.js';
 import {
   PRESETS, BET_MENU, RAISE_MENU, menuOf, chipsOf, STREETS, streetLabel, boardStreet, cleanState, requestOf, buildResult, progressOf, spotFacts,
@@ -195,6 +196,10 @@ export function autoSizingPage() {
   function stop() { job?.cancel(); }
   async function run() {
     err.hidden = true;
+    // Who folded, asked where the form's positions cannot say it.
+    const before = JSON.stringify([form.oopPos, form.ipPos, form.bunching]);
+    if (form.board && !await askFolds(form)) return;
+    if (JSON.stringify([form.oopPos, form.ipPos, form.bunching]) !== before) store.set('postflop.form', form);
     let req;
     try { req = requestOf(form, state, { ...limitArgs(form), ...foldArgs(form) }); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
     const started = Date.now();

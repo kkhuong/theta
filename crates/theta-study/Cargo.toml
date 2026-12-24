@@ -9,6 +9,8 @@ description = "Study services: flop reports, My Hands, line stats, quizzes, play
 theta-preflop = { path = "../theta-preflop" }
 theta-postflop = { path = "../theta-postflop" }
 theta-history = { path = "../theta-history" }
+# HRC's FGS depth rules (`fgsdepth`), the default depth of the `equity` argument.
+theta-hrc = { path = "../theta-hrc" }
 theta-pio = { path = "../theta-pio" }
 theta-save = { path = "../theta-save" }
 # HRC's library files, units and number formats (line stats' text and units).

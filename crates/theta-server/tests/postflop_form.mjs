@@ -1,0 +1,62 @@
+// Run by tests/postflop_form.rs: FGS in the Postflop form (web/app/js/postflopform.js): the seats a position has, a
+// preflop spot's table handed over, a saved spot opened, and the request the form sends. Exits 1 and prints the failures.
+//
+//   node tests/postflop_form.mjs WEB_APP_JS_DIR
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+
+const [jsDir] = process.argv.slice(2);
+const { seatOf, positionOf, flopSpotFields, solveSpotFields, spotForm, limitArgs } = await import(pathToFileURL(path.join(jsDir, 'postflopform.js')).href);
+const bad = [];
+const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
+const refuses = (name, form, says) => { try { limitArgs(form); bad.push(`${name}: not refused`); } catch (e) { if (!e.message.includes(says)) bad.push(`${name}: ${e.message}`); } };
+
+eq('seats of six', ['LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB', 'U7'].map((p) => seatOf(p, 6)), [0, 1, 2, 3, 4, 5, -1]);
+eq('dead small blind', ['HJ', 'CO', 'BTN', 'SB', 'BB'].map((p) => seatOf(p, 4, true)), [0, 1, 2, -1, 3]);
+eq('heads-up', ['SB', 'BTN', 'BB', 'CO'].map((p) => seatOf(p, 2)), [0, 0, 1, -1]);
+for (const dead of [false, true]) for (let n = 2; n <= 8; n++) for (let s = 0; s < n; s++) eq(`place ${s} of ${n}`, seatOf(positionOf(s, n, dead), n, dead), s);
+
+// A 4-handed preflop spot (100-chip big blind, big blind ante) after BTN raises and BB calls, chips after the line.
+const equity = { model: 'fgs', payouts: [50, 30, 20], depth_rules: 'auto', depth_3way: 1, next_level: { at_depth: 2, big_blind: 200, small_blind: 100, ante: 200 } };
+const args = { big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_blind_first', moving_button: true, equity };
+const line = { args, pot: 550, behind: [700, 1300], others: [900, 450], table: [900, 1300, 450, 700], seats: [3, 1], oop: 'AA', ip: 'KK', oopSeat: 'BB', ipSeat: 'BU' };
+const { note, fields } = flopSpotFields(line);
+eq('no note', note, null);
+const form = spotForm({}, fields);
+const sent = limitArgs(form);
+eq('the table sent', sent.table, { table_stacks: [9, 13, 4.5, 7], seats: [3, 1], big_blind: 1, small_blind: 0.5, ante: 1, ante_type: 'bb_blind_first', moving_button: true });
+eq('the model sent', sent.equity, { model: 'fgs', payouts: [50, 30, 20], depth_3way: 1, next_level: { at_depth: 2, big_blind: 2, small_blind: 1, ante: 2 } });
+eq('a fixed depth', limitArgs({ ...form, fgsDepth: '2' }).equity.depth, 2);
+eq('depth rules', limitArgs({ ...form, fgsDepth: '2,4,3;5,10,1' }).equity.depth_rules, '2,4,3;5,10,1');
+eq('after a dead small blind', (() => { const f = spotForm({}, flopSpotFields({ ...line, args: { ...args, skip_sb: true }, table: [900, 1300, 700], seats: [2, 1] }).fields); return [f.oopPos, f.ipPos, f.deadSb, limitArgs(f).table.seats]; })(), ['BB', 'BTN', true, [2, 1]]);
+
+// A saved request in chips comes back as it was, in big blinds; and what this form sends opens as the same form.
+const chips = { pot: 550, stack: 700, equity: { model: 'fgs', payouts: [50, 30, 20], depth: 2 }, table: { table_stacks: [900, 1300, 450, 700], seats: [3, 1], big_blind: 100, small_blind: 50, ante: 12.5 } };
+const opened = spotForm({}, solveSpotFields(chips).fields);
+eq('opened: pot, stack, positions', [opened.pot, opened.stack, opened.oopPos, opened.ipPos], [5.5, 7, 'BB', 'BTN']);
+eq('opened: the table', limitArgs(opened).table, { table_stacks: [9, 13, 4.5, 7], seats: [3, 1], big_blind: 1, small_blind: 0.5, ante: 0.125 });
+const again = spotForm({}, solveSpotFields({ pot: form.pot, stack: form.stack, ...sent }).fields);
+eq('sent and opened again', limitArgs(again), sent);
+const two = spotForm({}, solveSpotFields({ pot: 400, stack: 500, equity: { model: 'fgs', payouts: [60, 40] }, table: { stacks: [500, 800], other_stacks: [], big_blind: 100 } }).fields);
+eq('heads-up: the button is the small blind', [two.table, two.oopPos, two.ipPos, limitArgs(two).table.seats], ['8, 5', 'BB', 'SB', [1, 0]]);
+
+refuses('no such seat', { ...form, ipPos: 'HJ' }, 'no HJ');
+refuses('one seat', { ...form, ipPos: 'BB' }, 'same seat');
+refuses('no table', { ...form, table: '' }, 'every player');
+refuses('short', { ...form, stack: 8 }, 'smaller than the effective stack');
+
+// ICM keeps the seats too (the same values), and bounties come along; what the form cannot hold is chip EV with a note.
+const icm = flopSpotFields({ ...line, args: { ...args, equity: { model: 'icm', payouts: [50, 30, 20] } } }).fields;
+eq('ICM', limitArgs(spotForm({}, icm)), { equity: { model: 'icm', payouts: [50, 30, 20] }, table: { table_stacks: [9, 13, 4.5, 7], seats: [3, 1] } });
+eq('chip EV', limitArgs(spotForm({}, {})), {});
+const pko = flopSpotFields({ ...line, args: { ...args, equity: { ...equity, bounty: { type: 'knockout', amount: 5 } } } });
+for (const [straddle, model] of [['off', 'fgs'], ['single', undefined], ['button', undefined]]) {
+  const s = flopSpotFields({ ...line, args: { ...args, straddle } });
+  eq(`straddle ${straddle}`, [s.fields.model, !!s.note?.includes('straddle')], [model, model === undefined]);
+}
+const dead = spotForm({}, solveSpotFields({ ...chips, table: { ...chips.table, table_stacks: [900, 1300, 700], seats: [2, 1] } }).fields);
+eq('opened after a dead small blind', [dead.oopPos, dead.ipPos, dead.deadSb, limitArgs(dead).table.seats], ['BB', 'BTN', true, [2, 1]]);
+eq('bounties', [pko.note, pko.fields.model, limitArgs(spotForm({}, pko.fields)).equity.bounty], [null, 'fgs', { type: 'knockout', amount: 5 }]);
+if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
+console.log('ok');

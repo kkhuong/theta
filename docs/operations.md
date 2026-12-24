@@ -268,9 +268,9 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `payouts` | array of number | yes |  | Prizes from first place down. |
-| `depth` | integer |  | `1` | Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
+| `depth` | integer |  |  | Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
 | `depth_3way` | integer |  | `1` | Three-way pots are followed up only while the depth is below this. |
-| `depth_rules` | string |  |  | HRC's "Auto Depth": take the depth from depth rules and the number of players instead of depth. "auto" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
+| `depth_rules` | string |  |  | Your own rules for the automatic depth, used instead of depth. "auto" (the same as giving neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
 | `next_level` | object |  |  | Blinds go up for the simulated hands from this depth on. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 
@@ -1226,9 +1226,9 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `payouts` | array of number | yes |  | Prizes from first place down. |
-| `depth` | integer |  | `1` | Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
+| `depth` | integer |  |  | Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
 | `depth_3way` | integer |  | `1` | Three-way pots are followed up only while the depth is below this. |
-| `depth_rules` | string |  |  | HRC's "Auto Depth": take the depth from depth rules and the number of players instead of depth. "auto" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
+| `depth_rules` | string |  |  | Your own rules for the automatic depth, used instead of depth. "auto" (the same as giving neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
 | `next_level` | object |  |  | Blinds go up for the simulated hands from this depth on. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 
@@ -1333,7 +1333,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `handle` | string |  |  | Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced. |
 | `hands` | boolean |  | `false` | Include every hand's strategy and EV at the root. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty knockout or progressive), with the stacks in table. Every terminal's end state is valued by the preflop engine's equity models and the postflop engine solves the general-sum game (algorithm theta); values are then in payout units. |
-| `table` | object |  |  | The table, for equity models other than chip_ev. Seat order [OOP, IP, others...] (also for a progressive bounty's bounties). Each of OOP and IP starts the hand with its chips behind plus half the pot. |
+| `table` | object |  |  | The table, for equity models other than chip_ev: either stacks and other_stacks (a progressive bounty's bounties are then in the order OOP, IP, others), or table_stacks and seats (bounties in the order of table_stacks). fgs and continuation play the next hands from the seating, so with three or more players at the table they need table_stacks and seats; with two, IP is the button and small blind and OOP the big blind. Each of OOP and IP starts the hand with its chips behind plus half the pot. |
 | `mode` | "default" \| "fast" |  | `"default"` | Study mode (docs/USAGE.md, "Fast mode and Default mode"). default: the exact solve, as without a mode. fast: a fast answer for a tournament break: postflop stops at 1.5 % of the pot or after 60 s (a simpler tree when the full one would not make it), preflop runs 150 iterations (Monte Carlo: 250000 deals); the result says the accuracy reached (accuracy). A fast question solved before in default mode (a fast pack) is answered by that exact answer from the solve cache. Explicit accuracy / time_limit / iterations win. |
 | `time_limit` | number |  |  | Stop after this many seconds even if accuracy is not reached (checked between chunks of iterations; 0 or absent: no limit; fast mode: 60). A solve stopped by the clock depends on the machine's speed: run.stopped_by says why it stopped. |
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | With save to a .theta file: f32 (every regret and strategy sum, exact) or strategy16 (average strategies in 16 bits, about 4x smaller; reopened, EVs within about 1e-4 of the pot; the solve cache keeps fast packs this way). |
@@ -1421,7 +1421,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `oop` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The out-of-position player's seat. |
 | `ip` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The in-position player's seat. |
 | `in_pot` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | In place of oop and ip: every seat that saw the flop (3-way pots). |
-| `players` | integer |  |  | Players dealt in. Left out: the two in the pot and table.other_stacks when those are given, else 8 (9 with U9 in the pot). |
+| `players` | integer |  |  | Players dealt in. Left out: the table's (table_stacks, or other_stacks and the pot's) when the spot has one, else 8 (9 with U9 in the pot). |
 | `big_blind` | number |  |  | The big blind in the spot's chips: the stacks before the flop in big blinds pick the chart. |
 | `depth_bb` | number |  |  | In place of big_blind: the effective stack before the flop, in big blinds. |
 | `pot_type` | "auto" \| "limped" \| "raised" \| "3bet" |  | `"auto"` | auto: from the pot in big blinds per player in it (up to 2 limped, from 5 a 3-bet pot). In a 3-bet pot the later seat 3-bet unless three_bettor says otherwise. |
@@ -1482,9 +1482,9 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `payouts` | array of number | yes |  | Prizes from first place down. |
-| `depth` | integer |  | `1` | Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
+| `depth` | integer |  |  | Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
 | `depth_3way` | integer |  | `1` | Three-way pots are followed up only while the depth is below this. |
-| `depth_rules` | string |  |  | HRC's "Auto Depth": take the depth from depth rules and the number of players instead of depth. "auto" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
+| `depth_rules` | string |  |  | Your own rules for the automatic depth, used instead of depth. "auto" (the same as giving neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
 | `next_level` | object |  |  | Blinds go up for the simulated hands from this depth on. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 
@@ -1499,11 +1499,15 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `stacks` | array of number |  |  | Chips behind of OOP and IP at the start of the spot (default: stack each). |
-| `other_stacks` | array of number |  |  | Stacks of the players not in the hand; they keep them. |
+| `stacks` | array of number |  |  | Chips behind of OOP and IP at the start of the spot (default: theirs in table_stacks, else stack each). |
+| `other_stacks` | array of number |  |  | Stacks of the players not in the hand; they keep them. Not with table_stacks. |
+| `table_stacks` | array of number |  |  | Every player's chips behind at the start of the spot, in preflop order, the big blind last: [.., BU, SB, BB], after a dead small blind [.., BU, BB], heads-up [SB, BB]. Leave empty seats out. |
+| `seats` | array of integer |  |  | Where OOP and IP sit in table_stacks, from 0: [OOP, IP]. BTN against BB at a 6-handed table: [5, 3]. |
 | `big_blind` | number |  |  | Blinds of the next hands (FGS; default a tenth of the pot). |
 | `small_blind` | number |  |  |  |
 | `ante` | number |  |  |  |
+| `ante_type` | "regular" \| "bb_ante_first" \| "bb_blind_first" |  |  | Who posts the ante in the next hands (FGS), as in nash; left out: every player. |
+| `moving_button` | boolean |  |  | How the blinds move after a bust-out (FGS), as in nash; left out: the dead button rule. |
 
 #### `settle`: fields
 
@@ -1653,6 +1657,9 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `seats` | object |  |  | Who sat where before the flop. With typed ranges this is how the bunching effect knows the folded players: their ranges come from Theta's 8-max charts (bunching's default). Not needed when bunching, or two {"gtow"} ranges at one line, name them. |
 | `equity` | object |  |  | As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty. |
 | `others` | array of number |  |  | Stacks of the other seats (ICM). |
+| `table_stacks` | array of number |  |  | Instead of others: every seat's chips behind in preflop order, the big blind last, with seat (from 0) on each player. fgs needs it. |
+| `blinds` | object |  |  | Of the next hands (fgs): {big_blind, small_blind, ante, ante_type}, as nash's. |
+| `moving_button` | boolean |  |  | How the blinds move after a bust-out (fgs), as in nash; left out: the dead button rule. |
 | `iterations` | integer |  | `1000` |  |
 | `target_exploitability` | number |  | `0.3` |  |
 | `locks` | array of object |  |  | [{line, player, strategy: {action: range}, combos?, until_iteration?}] |
@@ -1671,7 +1678,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player pos
 | `oop` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The out-of-position player's seat. |
 | `ip` | "U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB" |  |  | The in-position player's seat. |
 | `in_pot` | array of ("U9" \| "U8" \| "U7" \| "LJ" \| "HJ" \| "CO" \| "BTN" \| "SB" \| "BB") |  |  | In place of oop and ip: every seat that saw the flop (3-way pots). |
-| `players` | integer |  |  | Players dealt in. Left out: the two in the pot and table.other_stacks when those are given, else 8 (9 with U9 in the pot). |
+| `players` | integer |  |  | Players dealt in. Left out: the table's (table_stacks, or other_stacks and the pot's) when the spot has one, else 8 (9 with U9 in the pot). |
 | `big_blind` | number |  |  | The big blind in the spot's chips: the stacks before the flop in big blinds pick the chart. |
 | `depth_bb` | number |  |  | In place of big_blind: the effective stack before the flop, in big blinds. |
 | `pot_type` | "auto" \| "limped" \| "raised" \| "3bet" |  | `"auto"` | auto: from the pot in big blinds per player in it (up to 2 limped, from 5 a 3-bet pot). In a 3-bet pot the later seat 3-bet unless three_bettor says otherwise. |
@@ -1889,9 +1896,9 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `payouts` | array of number | yes |  | Prizes from first place down. |
-| `depth` | integer |  | `1` | Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
+| `depth` | integer |  |  | Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
 | `depth_3way` | integer |  | `1` | Three-way pots are followed up only while the depth is below this. |
-| `depth_rules` | string |  |  | HRC's "Auto Depth": take the depth from depth rules and the number of players instead of depth. "auto" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
+| `depth_rules` | string |  |  | Your own rules for the automatic depth, used instead of depth. "auto" (the same as giving neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
 | `next_level` | object |  |  | Blinds go up for the simulated hands from this depth on. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 

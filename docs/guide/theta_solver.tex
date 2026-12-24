@@ -2345,7 +2345,8 @@ assign each player a value per outcome. Utilities can be any function of the fin
 values are computed by theta-preflop's valuation code, each distinct end state once. The showdown sweep then weights
 the win/lose/split reach masses by $(w-t)W + (l-t)L + tM$ instead of chips. Each player runs CFR on its own values; the
 solver reports $g_{\mathrm{OOP}}$ and $g_{\mathrm{IP}}$ in payout units. Multiway terminals are handled the same way with
-weak orders of the hands still in. Seat order for valuation is [OOP, IP, others].
+weak orders of the hands still in. Models that value stacks alone take the players as [OOP, IP, others]; FGS plays the
+next hands, so it takes the seats in preflop order (heads-up: IP is the small blind, OOP the big blind).
 
 \paragraph{Models.} \emph{ICM}: exact Malmuth--Harville by subset recursion (Theta visits each subset once in increasing
 order, and values ICM end states eight at a time, one per SIMD lane, with each lane's operations in the original order,

@@ -50,7 +50,8 @@ Two HRC behaviours the port reproduces on purpose, and one it fixes:
 - A caller always pays up to a full big blind even when the big blind is all-in for less.
 - FGS reports as "start equity" the value of the stacks one hand later.
 
-**FGS depth** is 0 to 20, as HRC's depth rules allow (its wizard's field takes 1 to 19). At
+**FGS depth** is 0 to 20, as HRC's depth rules allow (its wizard's field takes 1 to 19); without one, HRC's
+rules choose it by the players at the table (2 to 4: 3, 5 to 7: 2, more: 1). At
 depth 0 nothing is simulated: the end states are valued by ICM, as in HRC (`FgsCalculator`
 applies ICM below its depth), so the result is that of the ICM model. Compared with HRC through
 `re/harness/compare.py` (the `fgs` equity model), identical to the last bit: three players at
@@ -80,6 +81,15 @@ sums the stacks outside a subset by a recursion over subsets that adds them in s
 them. `THETA_FGS=classic`, `THETA_ICM=classic` and `THETA_ENDS=classic` select the previous order of work;
 `crates/theta-preflop/tests/fgs_batch.rs` checks both give the same bits (3 to 9 players, depths 1 to 3, knockout and
 progressive bounties, next level, dead small blind, moving button), and the HRC fixtures pass in HRC mode.
+
+**FGS seating** (`theta_payout::equity::next_hand`, `next_hand_played`). A hand's seats are in preflop order, the big blind
+last. In the next hand the survivors move on by one: the first to act now is the big blind then. With the dead button rule a
+busted big blind leaves a dead small blind (three or more left); with a moving button each busted blind moves the button one
+player further instead. So the next hand follows from the order, from who busted and from the button rule; whether this hand's
+small blind was dead does not enter. With a moving button and only the two blinds left, HRC gives the same player the big blind
+again; the default swaps them (hrc-differences.md). Postflop spots give the order as `table.table_stacks` + `table.seats`.
+Tests: `crates/theta-preflop/tests/fgs_seating.rs` (each kind of bust-out against the seats written out by hand).
+
 DE-ICM works out its field (the other tables) with 4 quadrature nodes side by side, and values the ends of a tree 4
 tables at a time (`mtt_de::equities_many`), again with each lane's operations in the original order.
 
@@ -1345,7 +1355,10 @@ played out, solved, instead of the Malmuth-Harville formula:
   and a call; about 10x faster) or 3. The hand being solved always allows 3.
 - **Cost:** a 3-player table at 60 steps takes about 15 s on 4 threads with `max_active` 2; tables are kept per
   spec (payouts, chips in play, blinds, ante, options) for the process.
-- **Postflop:** `postflop_solve` takes the same `equity`; its seat order is [OOP, IP, others], like FGS.
+- **Postflop:** `postflop_solve` takes the same `equity`. The model depends on the seats as FGS does: with three or more
+  players at the table it needs `table.table_stacks` and `table.seats`, with two IP is the small blind and OOP the big blind.
+- **Seats in later hands:** the solved table always uses the dead button rule (`moving_button` counts for the hand being solved only), and a dead small
+  blind after the big blind busts is played as a posted one. In one three-handed hand that was 0.1 of a 100 prize pool.
 - **Measured** (E1): reproduces the paper's 3-player experiment (ICM's mean value error $8,924 vs their $9,036 on a
   $1M pool; jam/call frequencies change 15.9 % vs 14.1 %). On 3-handed final-table spots, evaluated in the full
   model, the continuation policy loses less than ICM's and FGS's (tables in the results).
