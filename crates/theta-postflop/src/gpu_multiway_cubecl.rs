@@ -1606,7 +1606,7 @@ impl GpuMultiwayCubecl {
             marks: up_f32(c, &vec![crate::gpu_fault::UNWRITTEN; maxn]),
         };
         // As the 2-way solver: a buffer without room is an error of the set-up, with what the game needs.
-        sync(&client).map_err(|e| format!("{e}; this game needs {} MB there", p.bytes(slots as usize) >> 20))?;
+        sync(&client).map_err(|e| format!("{e}; this game needs about {} MB there", p.bytes(slots as usize) >> 20))?;
         Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [256, 128, 64], wide, split: true, profile: None })
     }
 

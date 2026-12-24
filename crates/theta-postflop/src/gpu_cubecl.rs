@@ -2196,16 +2196,17 @@ fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
 }
 
 /// A runtime's error in one line. CubeCL lists every launch skipped after the first failure (thousands of lines on a flop);
-/// the cause is what a reader needs: too little device memory is said as such.
+/// the cause is what a reader needs: a buffer the device had no room for (CUDA's and wgpu's words for it) is said as such,
+/// else the last of the causes it names.
 pub(crate) fn device_error(e: &dyn std::fmt::Debug) -> String {
     let all = format!("{e:?}");
-    let line = all.lines().flat_map(|l| l.split("\\n")).map(str::trim).find(|l| l.contains("out of device memory")).or_else(|| all.lines().next()).unwrap_or("");
-    let cut: String = line.chars().take(300).collect();
-    if line.contains("out of device memory") {
-        format!("CubeCL: not enough memory on the GPU ({cut})")
-    } else {
-        format!("CubeCL: {cut}")
+    let lines: Vec<&str> = all.lines().map(str::trim).collect();
+    let cut = |l: &str| l.chars().take(300).collect::<String>();
+    if let Some(l) = lines.iter().find(|l| l.contains("out of device memory") || l.contains("can't allocate buffer")) {
+        return format!("CubeCL: not enough memory on the GPU ({})", cut(l));
     }
+    let cause = lines.iter().rposition(|l| *l == "Caused by:").and_then(|i| lines.get(i + 1));
+    format!("CubeCL: {}", cut(cause.or(lines.first()).unwrap_or(&"")))
 }
 
 /// Polls a future that the runtimes resolve without an executor.
@@ -2388,15 +2389,17 @@ impl CubeclSolver {
         // The f32 rows chunk by chunk (`CHUNK`); the last-iterate mode's sums are a 4-float stub.
         let regrets = client.empty(4 * entries);
         let ssum = if li { client.create_from_slice(&bytes_f32(&[0.0; 4])) } else { client.empty(4 * entries) };
-        upload_rows(&client, &plan, game, [&regrets, &ssum], entries, variant.chunk.unwrap_or(CHUNK))?;
+        // A buffer the device has no room for shows at the first wait after it: here, or at the end of the set-up.
+        let need = (4 * (tab.len() + 2 * entries + vrow_len + fp8.len() + sc8.len() + mats.len())) >> 20;
+        let why = |e: String| if e.contains("not enough memory") { format!("{e}; this game needs about {need} MB there") } else { e };
+        upload_rows(&client, &plan, game, [&regrets, &ssum], entries, variant.chunk.unwrap_or(CHUNK)).map_err(why)?;
         let vrow = client.create_from_slice(&bytes_f32(&vec![0f32; vrow_len]));
         let (fp8_len, sc8_len, bmat_len) = (fp8.len(), sc8.len(), mats.len());
         let fp8 = client.create_from_slice(&bytes_u32(&fp8));
         let sc8 = client.create_from_slice(&bytes_f32(&sc8));
         let bmat = client.create_from_slice(&bytes_f32(&mats));
         drop(mats);
-        // A buffer the device had no room for shows here, before any iteration (the runtime reports it at the next wait).
-        block_on(client.sync()).map_err(|e| format!("{}; this game needs {} MB there", device_error(&e), (4 * (tab.len() + entries + ssum_len + vrow_len + fp8_len + sc8_len + bmat_len)) >> 20))?;
+        block_on(client.sync()).map_err(|e| why(device_error(&e)))?;
         Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
     }
 
