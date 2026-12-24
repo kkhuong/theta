@@ -49,6 +49,15 @@ fn main() {
         prune(from..to);
         return;
     }
+    if get("--family", "") == "wide" {
+        wide();
+        return;
+    }
+    if get("--family", "") == "twins" {
+        // What a reduced tree reports against the same strategies on the full tree.
+        twins(from..to, &get("--variant", "dcfr,dcfr+"));
+        return;
+    }
     if get("--family", "") == "variants" {
         // How far every CFR variant gets on small turns and rivers.
         variants(from..to, &get("--variant", ""));
@@ -185,5 +194,90 @@ fn variants(seeds: std::ops::Range<u64>, only: &str) {
             let worst = runs.iter().max_by(|a, b| a.1[2].total_cmp(&b.1[2]));
             println!("{cards} cards, {}: {} spots, over 0.3 % of the pot after 1000 / 4000 / 16000 iterations: {} / {} / {}, worst at the end {worst:?}", variant.name(), runs.len(), over(0), over(1), over(2));
         }
+    }
+}
+
+/// Reduced turns and flops, no nodelocks: the exploitability a reduced tree reports against the same strategies' on the
+/// full tree (which takes nothing for granted about suit twins), in % of the money at stake, after 40, 200 and 1000
+/// iterations.
+fn twins(seeds: std::ops::Range<u64>, only: &str) {
+    use rayon::prelude::*;
+    use theta_postflop::kernel::{CfrVariant, KernelOptions};
+    use theta_postflop::reference::fuzz::spot2::{Extra, Spec2, Storage};
+    let storages = std::env::var("THETA_FUZZ_STORAGE").unwrap_or_default();
+    for storage in [Storage::F32, Storage::Bits16, Storage::LowMemory, Storage::Compact(true), Storage::CompactAvg] {
+        if !format!("{storage:?}").starts_with(&storages) {
+            continue;
+        }
+        for variant in CfrVariant::ALL {
+            if !only.split(',').any(|v| v == variant.name()) {
+                continue;
+            }
+            for iterations in [40, 200, 1000] {
+                let runs: Vec<(u64, f64, f64)> = seeds
+                    .clone()
+                    .into_par_iter()
+                    .filter_map(|seed| {
+                        let mut s = Spec2::random(seed);
+                        if s.cfg.board.len() == 5 {
+                            return None;
+                        }
+                        (s.folded, s.locks, s.iso) = (None, vec![], true);
+                        (s.storage, s.variant, s.prune, s.fast_iso, s.extra) = (storage, variant, false, false, Extra::None);
+                        let mut g = s.game(true).ok()?;
+                        if !g.is_isomorphic() {
+                            return None;
+                        }
+                        let last = matches!(storage, Storage::LowMemory | Storage::Compact(_));
+                        g.set_kernel_options(KernelOptions { variant, prune: None, last_iterate: last });
+                        for _ in 0..iterations {
+                            g.iterate();
+                        }
+                        let ev = g.ev_fast();
+                        let stake = (ev[0] + ev[1]).abs().max(1e-9);
+                        let said = 100.0 * g.exploitability_fast().0 / stake;
+                        g.expand_isomorphic();
+                        Some((seed, said, 100.0 * g.exploitability_fast().0 / stake))
+                    })
+                    .collect();
+                let off = |x: f64| runs.iter().filter(|r| (r.1 - r.2).abs() > x).count();
+                let worst = runs.iter().max_by(|a, b| (a.1 - a.2).abs().total_cmp(&(b.1 - b.2).abs()));
+                println!("{storage:?} {} {iterations} iterations: {} reduced spots, off by over 0.01 % / 0.1 %: {} / {}, worst (seed, said, true) {worst:?}", variant.name(), runs.len(), off(0.01), off(0.1));
+            }
+        }
+    }
+}
+
+/// The compact storage on wide ranges: the exploitability (true: on the full tree) as the iterations go.
+fn wide() {
+    use theta_postflop::kernel::{CfrVariant, KernelOptions};
+    use theta_postflop::range::Range;
+    use theta_postflop::solver::BuildOptions;
+    use theta_postflop::tree::{build_compact_with, CompactLevers, TreeConfig};
+    let r = [Range::parse("22+,A2s+,K9s+,QTs+,J9s+,T9s,98s,87s,76s,ATo+,KJo+,QJo").unwrap(), Range::parse("22-JJ,A2s-AQs,K8s+,Q9s+,J8s+,T8s+,97s+,86s+,75s+,A9o-AJo,KTo+,QTo+").unwrap()];
+    for board in ["Ks7d2c5s", "QhJhTc2s", "QsQd5c8h", "6h5h4cKd", "Qs8s3s7d"] {
+        let mut cfg = TreeConfig { board: theta_postflop::cards::parse_board(board).unwrap(), pot: 610.0, eff_stack: 3770.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 1..3 {
+                cfg.sizes[p][st].bet = vec![33.0, 75.0];
+                cfg.sizes[p][st].raise = vec![60.0];
+            }
+        }
+        let mut g = build_compact_with(CompactLevers::default(), || theta_postflop::Game::with_options(cfg.clone(), [&r[0], &r[1]], BuildOptions::default())).unwrap();
+        g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+        let t = std::time::Instant::now();
+        let mut line = String::new();
+        let mut secs = 0.0;
+        for n in 1..=400 {
+            let t1 = std::time::Instant::now();
+            g.iterate();
+            secs += t1.elapsed().as_secs_f64();
+            if [50, 100, 150, 200, 250, 300, 350, 400].contains(&n) {
+                line += &format!(" {:.4}", 100.0 * g.exploitability_fast().0 / 610.0);
+            }
+        }
+        let said = 100.0 * g.exploitability_fast().0 / 610.0;
+        g.expand_isomorphic();
+        println!("{board} % of the pot after 50, 100 .. 400:{line}; at the end said {said:.4} true {:.4}; {secs:.1} s of iterations ({:.0?})", 100.0 * g.exploitability_fast().0 / 610.0, t.elapsed());
     }
 }

@@ -11,7 +11,11 @@
 //! Rounding is stochastic and unbiased (the expected decoded value is the exact one, as in GTOpen's 16-bit arenas and
 //! theta's `THETA_STOCHASTIC_ROUNDING`): round-to-nearest would drop the small late regret updates (measured for
 //! 16-bit storage in results/stochastic_rounding_2026-12-14). The random bits are a hash of the row's own numbers and
-//! the entry's index, so a solve gives the same bits on any thread count. Encoding works on the f32's bits: adding a
+//! the entry's value (`KEY`), so a solve gives the same bits on any thread count and equal regrets of a row round
+//! alike. Until 2026-12-24 they came from the entry's index: two suit twins with the same regrets could round apart, the
+//! last iterate then played them differently for good, and a reduced tree, which takes twins to be played alike,
+//! reported 0.06 % of the pot where its strategies were 2.8 % exploitable (results/reference_fuzz_2026-12-23, finding 12:
+//! ranges of a few combos; on wide ranges the two agree to 0.0002 %). Encoding works on the f32's bits: adding a
 //! uniform 19-bit number below the 4 kept mantissa bits and truncating rounds up with probability equal to the
 //! dropped fraction, and a carry moves into the next binade, which is the next code.
 //!
@@ -61,11 +65,15 @@ fn seed_of(scale: f32, src: &[f32]) -> u64 {
     z ^ (z >> 27)
 }
 
-/// 32 uniform random bits for entry `i` of a row: a 32-bit multiply-xorshift hash of the row's seed and the index
-/// (32-bit multiplies, so the encoding loop vectorises).
+/// Low bits of a value that its random number does not depend on: suit twins' regrets are sums of the same numbers in
+/// another order, a few of the last bits apart.
+const KEY: u32 = 10;
+
+/// 32 uniform random bits for a value (in scale units) of a row: a 32-bit multiply-xorshift hash of the row's seed and
+/// the value's upper bits (32-bit multiplies, so the encoding loop vectorises).
 #[inline(always)]
-fn bits(seed: u64, i: usize) -> u32 {
-    let mut z = (seed as u32) ^ (i as u32).wrapping_mul(0x9E37_79B9);
+fn bits(seed: u64, x: f32) -> u32 {
+    let mut z = (seed as u32) ^ (x.to_bits() >> KEY).wrapping_mul(0x9E37_79B9);
     z = (z ^ (z >> 16)).wrapping_mul(0x85EB_CA6B);
     z = (z ^ (z >> 13)).wrapping_mul(0xC2B2_AE35);
     z ^ (z >> 16)
@@ -84,6 +92,12 @@ pub fn encode_one(x: f32, r: u32) -> u8 {
     // Below it: 0 or the smallest code, with the right mean.
     let sub = u32::from(((r >> 8) as f32) * (1.0 / (1u32 << 24) as f32) < x * (1.0 / MIN));
     (if x >= MIN { normal } else { sub }) as u8
+}
+
+/// `encode_one` with the row's random bits for the value itself.
+#[inline(always)]
+fn encode_at(x: f32, seed: u64) -> u8 {
+    encode_one(x, bits(seed, x))
 }
 
 /// Encode `src` (regrets, at least 0; anything below 0 is stored as 0; action-major rows of `n` hands) into `dst` and
@@ -137,8 +151,8 @@ pub fn encode_unguarded(src: &[f32], dst: &mut [u8]) -> f32 {
     let scale = max / TOP;
     let inv = 1.0 / scale;
     let seed = seed_of(scale, src);
-    for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
-        *d = encode_one(x * inv, bits(seed, i));
+    for (d, &x) in dst.iter_mut().zip(src) {
+        *d = encode_at(x * inv, seed);
     }
     scale
 }
@@ -202,10 +216,9 @@ pub fn encode_words(src: &[f32], n: usize, dst: &mut [i16]) -> f32 {
                 heap.resize(n, 0u8);
                 &mut heap
             };
-            for (k, (crow, srow)) in codes.chunks_exact_mut(n).zip(src.chunks_exact(n)).enumerate() {
-                let base = k * n;
-                for (h, ((d, &x), a)) in crow.iter_mut().zip(srow).zip(any.iter_mut()).enumerate() {
-                    let v = encode_one(x * inv, bits(seed, base + h));
+            for (crow, srow) in codes.chunks_exact_mut(n).zip(src.chunks_exact(n)) {
+                for ((d, &x), a) in crow.iter_mut().zip(srow).zip(any.iter_mut()) {
+                    let v = encode_at(x * inv, seed);
                     *d = v;
                     *a |= v;
                 }
@@ -228,8 +241,8 @@ pub fn encode_words(src: &[f32], n: usize, dst: &mut [i16]) -> f32 {
                 }
             }
         } else {
-            for (i, (d, &x)) in codes.iter_mut().zip(src).enumerate() {
-                *d = encode_one(x * inv, bits(seed, i));
+            for (d, &x) in codes.iter_mut().zip(src) {
+                *d = encode_at(x * inv, seed);
             }
         }
         pack(codes, dst);
@@ -268,15 +281,15 @@ pub fn encode_words_ref(src: &[f32], n: usize, dst: &mut [i16]) -> f32 {
     let scale = max / TOP;
     let inv = 1.0 / scale;
     let seed = seed_of(scale, src);
-    // Two codes per word, written directly (the same codes as `encode`: the same random bits per index).
+    // Two codes per word, written directly (the same codes as `encode`: the same random bits per value).
     let (pairs, tail) = src.split_at(src.len() & !1);
-    for (j, (d, x)) in dst.iter_mut().zip(pairs.chunks_exact(2)).enumerate() {
-        let lo = encode_one(x[0] * inv, bits(seed, 2 * j)) as u16;
-        let hi = encode_one(x[1] * inv, bits(seed, 2 * j + 1)) as u16;
+    for (d, x) in dst.iter_mut().zip(pairs.chunks_exact(2)) {
+        let lo = encode_at(x[0] * inv, seed) as u16;
+        let hi = encode_at(x[1] * inv, seed) as u16;
         *d = (lo | hi << 8) as i16;
     }
     if let (Some(&x), Some(d)) = (tail.first(), dst.last_mut()) {
-        *d = encode_one(x * inv, bits(seed, src.len() - 1)) as i16;
+        *d = encode_at(x * inv, seed) as i16;
     }
     if n > 0 && src.len() % n == 0 {
         guard_words(src, n, dst);
@@ -419,6 +432,21 @@ pub fn pack(codes: &[u8], dst: &mut [i16]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Equal regrets of a row get the same code wherever they stand (suit twins: results/reference_fuzz_2026-12-23).
+    #[test]
+    fn equal_values_round_alike() {
+        for row in 0..200u32 {
+            let mut src: Vec<f32> = (0..64u32).map(|i| ((i * 37 + row * 101) % 997) as f32 * 0.731 + 0.013).collect();
+            for i in 0..32 {
+                src[63 - i] = src[i];
+            }
+            let mut w = vec![0i16; words(64)];
+            encode_words(&src, 32, &mut w);
+            let c = unpack(&w, 64);
+            assert!((0..32).all(|i| c[i] == c[63 - i]), "row {row}: {c:?}");
+        }
+    }
 
     #[test]
     fn decoded_rows_are_recovered_exactly() {
@@ -584,7 +612,7 @@ mod tests {
             let mut sum = 0f64;
             let mut sq = 0f64;
             for i in 0..n {
-                let v = TABLE[encode_one(x, bits(0xDEAD_BEEF, i as usize)) as usize] as f64;
+                let v = TABLE[encode_one(x, bits((i as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 16, x)) as usize] as f64;
                 sum += v;
                 sq += v * v;
             }

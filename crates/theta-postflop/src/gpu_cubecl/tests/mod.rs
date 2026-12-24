@@ -147,7 +147,7 @@ fn enc_rows(src: &[f32], desc: &[u32], out: &mut [Atomic<u32>], scale: &mut [f32
         for a in 0..na {
             let y = src[st + a * n + h];
             if ok {
-                any |= enc8(y * inv, bits8(seed, (a * n + h) as u32));
+                any |= enc8(y * inv, bits8(seed, y * inv));
             }
             if y > best {
                 best = y;
@@ -158,7 +158,7 @@ fn enc_rows(src: &[f32], desc: &[u32], out: &mut [Atomic<u32>], scale: &mut [f32
             let y = src[st + a * n + h];
             let mut x = 0u32;
             if ok {
-                x = enc8(y * inv, bits8(seed, (a * n + h) as u32));
+                x = enc8(y * inv, bits8(seed, y * inv));
                 if any == 0 && arg == a as u32 {
                     x |= 1u32;
                 }

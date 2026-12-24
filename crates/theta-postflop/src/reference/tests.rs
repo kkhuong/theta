@@ -417,6 +417,31 @@ mod fuzzed {
         done("multiway", 1, sweep(from..to, spot3::check, f64::MAX), small3);
     }
 
+    /// The 8-bit rows of the compact storage rounded suit twins apart, the last iterate then played them differently for
+    /// good, and a reduced tree reported an exploitability its strategies did not have (seed 101597: said 0.09 % of the pot
+    /// after 200 iterations, 2.8 % on the full tree; seed 60457: 0 and 0.37 %).
+    #[test]
+    fn a_reduced_compact_solve_reports_its_true_exploitability() {
+        use super::super::fuzz::spot2::{Extra, Spec2, Storage};
+        use crate::kernel::{CfrVariant, KernelOptions};
+        for seed in [60457u64, 101597] {
+            let mut s = Spec2::random(seed);
+            (s.folded, s.locks, s.iso) = (None, vec![], true);
+            (s.storage, s.variant, s.prune, s.fast_iso, s.extra) = (Storage::Compact(true), CfrVariant::DcfrPlus, false, false, Extra::None);
+            let mut g = s.game(true).unwrap();
+            assert!(g.is_isomorphic());
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            for _ in 0..200 {
+                g.iterate();
+            }
+            let stake = g.ev_fast().iter().sum::<f64>();
+            let said = 100.0 * g.exploitability_fast().0 / stake;
+            g.expand_isomorphic();
+            let is = 100.0 * g.exploitability_fast().0 / stake;
+            assert!((said - is).abs() < 0.01, "seed {seed}: said {said:.4} %, is {is:.4} %");
+        }
+    }
+
     /// Regret-based pruning (off by default) fed the decision above a made-up value for the hands that would play a skipped
     /// action, and DCFR stood still: 0.77 % of the pot on seed 167 after 3000 iterations, without pruning under 0.01 %.
     #[test]
