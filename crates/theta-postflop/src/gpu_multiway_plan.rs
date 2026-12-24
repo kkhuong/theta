@@ -911,7 +911,7 @@ pub(crate) fn stakes(game: &Game) -> (f64, f64) {
 /// The backend's largest gain against the CPU's of the same strategies: f32 sums and 16-bit write-back move it a
 /// little, a failed GPU command by any amount. More than twice the backend's plus 0.5 % of the pot (`stakes`: its worth
 /// in the payoff's unit, chips or $; at least the f32 noise of the largest payoff) is an error.
-fn agree(gpu: f64, cpu: f64, (pot, top): (f64, f64), iteration: u32) -> Result<(), String> {
+pub(crate) fn agree(gpu: f64, cpu: f64, (pot, top): (f64, f64), iteration: u32) -> Result<(), String> {
     if cpu <= 2.0 * gpu + (0.005 * pot).max(1e-6 * top) {
         return Ok(());
     }

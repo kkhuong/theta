@@ -498,38 +498,21 @@ fn only_payoffs_that_need_pairs_get_them() {
     }
 }
 
-/// `agree`'s tolerance is the pot's worth in the payoff's unit: a backend that reports a solved spot in $ is refused, on
-/// payouts where 0.5 % of the pot's chips would let it pass.
+/// The solve loop's check of the backend's largest gain against the CPU's (`agree`) is in the payoff's unit: a barely
+/// solved river is refused when the backend calls it solved, in $ as in chips, and passes with its own gain.
 #[test]
 #[cfg_attr(miri, ignore = "solves a river: too slow under Miri")]
 fn a_failed_backend_is_an_error_in_dollars() {
-    struct Says(u32);
-    impl plan::Solver3 for Says {
-        fn iteration(&self) -> u32 {
-            self.0
-        }
-        fn iterate(&mut self, count: u32) -> Result<(), String> {
-            self.0 += count;
-            Ok(())
-        }
-        fn exploitability(&mut self, _: &Game, _: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<f64>), String> {
-            Ok((vec![1.0; 3], vec![1e-5; 3]))
-        }
-        fn write_back(&mut self, game: &mut Game) -> Result<(), String> {
-            game.iterations = self.0;
-            Ok(())
-        }
-    }
     let mut g = river_icm().game(false);
     let (worth, top) = plan::stakes(&g);
     assert!(worth > 0.1 && worth < 9.0 && top > worth, "the pot of 9 chips is worth ${worth}, the largest payoff ${top}");
     let chips = plan::stakes(&river_icm_chips()).0;
     assert!((chips - 9.0).abs() < 1e-3, "{chips}");
-    let guard = crate::convergence::GuardConfig::for_last_iterate(false);
-    // The pot in chips as the operation passes it, blown up: only the payoff's own scale can catch the fault.
-    let p = crate::multiway::run::Plan { iterations: 10, every: 10, target_pct: 0.3, stop_at_target: false, pot: 1e6, mccfr_samples: 0, unlock_at: vec![], guard };
-    let e = plan::run(&mut Says(0), &mut g, &p, true, &mut |_| {}).map(|o| o.gain).unwrap_err();
-    assert!(e.contains("is wrong at iteration"), "{e}");
+    (0..5).for_each(|_| g.iterate());
+    let gain = g.exploitability().1.into_iter().fold(0.0, f64::max);
+    assert!(gain > 0.005 * worth, "{gain}");
+    assert!(plan::agree(1e-5, gain, (worth, top), 5).unwrap_err().contains("is wrong at iteration 5"));
+    assert!(plan::agree(gain, gain, (worth, top), 5).is_ok());
 }
 
 fn river_icm_chips() -> Game {

@@ -64,6 +64,13 @@ pub struct Routed {
     pub gpu_failure: Option<String>,
 }
 
+/// `auto` keeps payoffs that are not chip EV (ICM, bounties, FGS) on the CPU: `auto_min_decisions` was measured on chip
+/// EV, and taking the GPU for them is a default the owner sets (results/3way_icm_gpu_2026-12-24).
+fn auto_declines_payoffs(game: &Game) -> Option<String> {
+    crate::gpu_multiway_plan::any_pairs(game)
+        .then(|| "auto: 3-way solves under ICM, bounties or FGS are not taken to the GPU by auto (device gpu runs them there)".into())
+}
+
 /// Why `auto` keeps a tree of `decisions` on the CPU rather than on `backend` (`None`: it measured faster there).
 fn auto_declines(decisions: usize, backend: &str, min: Option<usize>) -> Option<String> {
     match min {
@@ -71,13 +78,6 @@ fn auto_declines(decisions: usize, backend: &str, min: Option<usize>) -> Option<
         Some(m) if decisions < m => Some(format!("auto: {decisions} decisions, under the {m} from which {backend} measured faster")),
         Some(_) => None,
     }
-}
-
-/// `auto` keeps payoffs that are not chip EV (ICM, bounties, FGS) on the CPU: `auto_min_decisions` was measured on chip
-/// EV, and taking the GPU for them is a default the owner sets (results/3way_icm_gpu_2026-12-24).
-fn auto_declines_payoffs(game: &Game) -> Option<String> {
-    crate::gpu_multiway_plan::any_pairs(game)
-        .then(|| "auto: 3-way solves under ICM, bounties or FGS are not taken to the GPU by auto (device gpu runs them there)".into())
 }
 
 /// The 3-way backend `gpu_kernel::family` picks ("" without one), by the name [`start`] returns: CubeCL by its runtime,
@@ -214,14 +214,6 @@ pub fn solve(
 mod tests {
     use super::*;
 
-    #[test]
-    fn auto_needs_a_measured_minimum() {
-        assert!(auto_declines(1 << 30, "metal", None).unwrap().contains("not measured"));
-        assert!(auto_declines(65, "metal", Some(66)).unwrap().contains("under the 66"));
-        assert!(auto_declines(66, "metal", Some(66)).is_none());
-        assert_eq!(auto_min_decisions("a backend nobody measured"), None);
-    }
-
     #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     #[test]
     #[cfg_attr(miri, ignore = "builds a river: too slow under Miri")]
@@ -231,6 +223,14 @@ mod tests {
         let g = river_icm().game(false);
         assert!(auto_declines_payoffs(&g).unwrap().contains("ICM"));
         assert_eq!(crate::gpu_multiway_plan::unsupported(&g), None);
+    }
+
+    #[test]
+    fn auto_needs_a_measured_minimum() {
+        assert!(auto_declines(1 << 30, "metal", None).unwrap().contains("not measured"));
+        assert!(auto_declines(65, "metal", Some(66)).unwrap().contains("under the 66"));
+        assert!(auto_declines(66, "metal", Some(66)).is_none());
+        assert_eq!(auto_min_decisions("a backend nobody measured"), None);
     }
 
     /// `gpu` runs on this build's backend, `auto` there from its measured minimum; a game it refuses, or no device,
