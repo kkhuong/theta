@@ -93,7 +93,7 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
 - `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
   - `dcfr` (default): alpha 1.5, negative regrets x 0.5, gamma 2.
   - `dcfr-g3`, `dcfr-g4`: `dcfr` with gamma 3 / 4, i.e. averaging weights t^3 / t^4 (CPU only, in the general walk). Over
-    108 runs `dcfr-g4` needed a median 11 % fewer iterations to 0.1 % pot and never more; time saved less so far
+    108 runs `dcfr-g4` needed a median 11 % fewer iterations to 0.1 % pot and never more (polarised rivers can need more); time saved less so far
     (`results/averaging_weight_2026-12-23`).
   - `dcfr-pf`: postflop-solver's schedule (gamma 3, the strategy sum restarted at its iterations 1, 4, 16, 64, ...):
     8-12 % fewer iterations to 0.3 % pot on the river, turn and rainbow flop, but slower below ~0.1 % (turn to
