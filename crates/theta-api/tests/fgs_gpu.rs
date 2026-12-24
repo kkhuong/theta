@@ -21,8 +21,9 @@ fn hand(depth: usize, device: &str) -> Value {
 
 fn has_device() -> bool {
     let ready = theta_preflop::fgs::gpu::ready();
-    if let (Err(e), Ok("1")) = (&ready, std::env::var("THETA_GPU_TEST").as_deref()) {
-        assert!(!cfg!(feature = "gpu-cubecl"), "THETA_GPU_TEST=1: {e}");
+    let wanted = std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1");
+    if let Err(e) = &ready {
+        assert!(!wanted || !cfg!(feature = "gpu-cubecl"), "THETA_GPU_TEST=1: {e}");
     }
     ready.is_ok()
 }

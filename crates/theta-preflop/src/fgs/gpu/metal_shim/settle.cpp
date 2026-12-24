@@ -1,8 +1,9 @@
 // Runs `fgs_settle` of fgs.metal, compiled with every product fused into the sum after it where the compiler may, on many
 // averages: how many differ from products and a sum rounded one by one (the CPU's), printed.
-#include "fgs.metal"
+// The standard headers first (see harness.cpp).
 #include <cstdio>
 #include <vector>
+#include "fgs.metal"
 
 int main() {
     const uint n = 1u << 20;
