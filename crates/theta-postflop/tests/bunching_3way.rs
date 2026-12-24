@@ -34,6 +34,7 @@ fn game(board: &str, menus: [StreetMenu; 3], ranges: [&str; 3], iso: bool, sixte
         allin_threshold: 0.0,
         caps: Default::default(),
         round_to: UNIT,
+        chip: UNIT,
         sit_out: vec![false; 3],
         iso_swaps: [iso; 6],
     };

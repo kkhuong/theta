@@ -104,6 +104,7 @@ fn a_match_takes_every_setting() {
 
 #[test]
 fn a_vault_model_takes_every_setting() {
+    // windows: not there on any system
     let base = json!({"db": "/no/such/vault.db"});
     for (k, more) in page("vault") {
         let e = theta_api::call("model_from_vault", &with(&base, &more)).err().unwrap();
