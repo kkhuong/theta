@@ -102,6 +102,9 @@ pub enum Storage {
     /// f32 regrets before the river, 8-bit ones on it, no sums (`tree::build_compact`), with these memory levers
     /// (`tree::CompactLevers`: river rows without blocked hands, shared river subtrees).
     Compact(CompactLevers),
+    /// `Compact` without the levers, plus strategy sums (`Game::enable_compact_sums`, storage `compact_avg`): f32 before the
+    /// river, u16 and a two-word scale per decision on it.
+    CompactSums,
 }
 
 /// A solve's peak resident memory by part ([`memory`]), bytes.
@@ -146,6 +149,7 @@ pub fn memory_on(platform: Platform, c: &TreeCount, hands: [usize; 2], board_len
         // Two 8-bit codes per 16-bit word, a row's odd last code alone, without the hands each river board blocks
         // (`TreeCount::river_words`: `tree::Builder::build`'s fp8 arena).
         Storage::Compact(l) => (4 * (c.entries - river) + 2 * c.compact_parts(hands, l).0, 0),
+        Storage::CompactSums => (8 * (c.entries - river) + 2 * c.compact_parts(hands, CompactLevers::OFF).0 + 2 * river + 4 * c.action[2], 0),
     };
     let maxh = hands[0].max(hands[1]) as u64;
     let deals = board_len < 5;
@@ -155,6 +159,7 @@ pub fn memory_on(platform: Platform, c: &TreeCount, hands: [usize; 2], board_len
         // A compact build shares each river deal's subtrees (`crate::rivers`): its own layout's count.
         metadata: match storage {
             Storage::Compact(l) => c.compact_parts(hands, l).1,
+            Storage::CompactSums => c.compact_parts(hands, CompactLevers::OFF).1,
             _ => c.meta_bytes + bodies,
         },
         tables: if c.showdown > 0 { river_boards(board_len) * showdown_bytes(hands) } else { 0 },
@@ -373,9 +378,18 @@ pub struct ModelLockBytes {
 pub fn model_lock_bytes(c: &TreeCount, hands: [usize; 2], player: usize) -> ModelLockBytes {
     let entries = c.street_entries[0] + c.street_entries[1] + c.river_acts[player] * hands[player] as u64;
     let decisions: u64 = c.action.iter().sum();
-    // The node's extra (`tree::NodeExtra`) and three heap blocks (it, the rows, the mask), 32 bytes of slack each.
-    let around = (std::mem::size_of::<crate::tree::NodeExtra>() + 3 * 32) as u64;
+    // The node's extra (`tree::NodeExtra`) and three heap blocks (it, the rows, the mask), 32 bytes of slack each; while the
+    // walk runs, the decision's path and the caller's note in lists that grow by doubling: about 320 bytes for each of the
+    // player's decisions, half of them all. On narrow ranges this is a tenth of a compact report's memory.
+    let around = (std::mem::size_of::<crate::tree::NodeExtra>() + 3 * 32 + 160) as u64;
     ModelLockBytes { game: 4 * entries + entries.div_ceil(2) + around * decisions, gpu_list: 4 * (entries + entries.div_ceil(2)) }
+}
+
+/// Bytes a partly trusted read of `villain` adds (`Game::set_trust`): the free villain's own f32 regrets and sums beside the
+/// game's (8 per entry of his) and a node of his tree per node of the game's. An upper bound, as [`model_lock_bytes`].
+pub fn trusted_read_bytes(c: &TreeCount, hands: [usize; 2], villain: usize) -> u64 {
+    let entries = c.street_entries[0] + c.street_entries[1] + c.river_acts[villain] * hands[villain] as u64;
+    8 * entries + crate::solver::rnr::NODE_BYTES * c.nodes()
 }
 
 /// Physical memory in bytes, or `None` where the OS does not say: `theta_runtime::sysinfo::total_memory` (Linux
@@ -628,7 +642,7 @@ mod tests {
                 _ => {}
             }
         }
-        let mut builds: Vec<Storage> = vec![Storage::F32, Storage::F32NoSums, Storage::Sixteen];
+        let mut builds: Vec<Storage> = vec![Storage::F32, Storage::F32NoSums, Storage::Sixteen, Storage::CompactSums];
         builds.extend(CompactLevers::ALL.map(Storage::Compact));
         for storage in builds {
             let g = match storage {
@@ -636,6 +650,11 @@ mod tests {
                 Storage::F32NoSums => crate::tree::build_without_sums(|| crate::Game::new(cfg.clone(), [&r, &r]).unwrap()),
                 Storage::Sixteen => crate::Game::new_compressed(cfg.clone(), [&r, &r]).unwrap(),
                 Storage::Compact(l) => crate::tree::build_compact_with(l, || crate::Game::new(cfg.clone(), [&r, &r]).unwrap()),
+                Storage::CompactSums => {
+                    let mut g = crate::tree::build_compact_with(CompactLevers::OFF, || crate::Game::new(cfg.clone(), [&r, &r]).unwrap());
+                    g.enable_compact_sums().unwrap();
+                    g
+                }
             };
             if let Storage::Compact(l) = storage {
                 assert_eq!(g.compact_levers(), l, "the built tree's levers");

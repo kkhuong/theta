@@ -828,7 +828,7 @@ pub fn solve_schema() -> Value {
             "low_memory": {"type": "boolean", "default": false,
                            "description": "With algorithm theta (f32 storage; the GPU too, device): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise."},
             "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact", "compact_avg"], "default": "auto",
-                        "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; the sums rounded stochastically, reproducibly, THETA_STOCHASTIC_ROUNDING=0 for round-to-nearest; not with low_memory; node locks need f32). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17). compact_avg (a prototype, never chosen by auto; CPU only): compact without the levers plus strategy sums (u16 beside each 8-bit river row, f32 before the river) and dcfr+'s average instead of the last iterate (results/storage_compare_2026-12-20)."},
+                        "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; the sums rounded stochastically, reproducibly, THETA_STOCHASTIC_ROUNDING=0 for round-to-nearest; not with low_memory; takes no nodelocks: f32, low_memory or, for a player model, compact_avg). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17). compact_avg (CPU only; auto chooses it only in a postflop_report with a villain_model, where f32 does not fit): compact without the levers plus strategy sums (u16 beside each 8-bit river row, f32 before the river) and dcfr+'s average instead of the last iterate (results/storage_compare_2026-12-20)."},
             "cfr_variant": {"type": "string", "enum": ["auto", "dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "auto",
                             "description": "With algorithm theta (CPU): the CFR variant. auto: dcfr-g4 for a solve that starts on the turn, dcfr for one that starts on the flop or the river (dcfr+ with low_memory or storage compact). run.cfr_variant names what ran when you set this or when it is dcfr-g4. dcfr: alpha 1.5, beta 0, gamma 2 (averages weighted by t^2); dcfr-g3 / dcfr-g4 weight the averages by t^3 / t^4, in the same loop, on the GPU too (results/averaging_weight_fast_2026-12-24); dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
@@ -920,7 +920,6 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let hands = e.hand_order()?;
     let classes = hands.iter().map(|h| class_of(h)).collect();
     let TreeSetup { board, isomorphic } = set_up_tree(&mut e, a, fast)?;
-    let requested = device::requested_device(a.device.as_deref());
     // Estimate first, from the settings alone: nothing is allocated yet.
     let est = e.estimate(threads, accuracy.max(0.01))?;
     let available_mb = available_memory_mb(&mut e);
@@ -928,57 +927,41 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let limit_mb = a.memory_mb.unwrap_or_else(|| {
         theta_preflop::resources::default_memory_limit().map_or(available_mb.unwrap_or(f64::INFINITY), |b| b as f64 / 1e6)
     });
-    let (mut need_bytes, nodes, seconds_per_iteration) = if isomorphic {
-        (est.bytes_isomorphic, est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
+    let (nodes, seconds_per_iteration) = if isomorphic {
+        (est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
     } else {
-        (est.bytes_uncompressed, est.count.nodes(), est.seconds_per_iteration)
+        (est.count.nodes(), est.seconds_per_iteration)
     };
     // The storage (spots::storage): asked, or auto, the first that fits. Low memory: regrets only, 4 bytes per entry
     // in f32, as much as 16-bit regrets and sums.
-    // storage compact_avg (a prototype, opt-in; results/storage_compare_2026-12-20): compact without the levers, plus
-    // strategy sums (u16 beside the 8-bit river rows, f32 before the river) and DCFR+'s average; CPU only.
-    let compact_avg = fast && a.storage.as_deref() == Some("compact_avg");
+    // storage compact_avg (results/storage_compare_2026-12-20): compact without the levers, plus strategy sums (u16 beside
+    // the 8-bit river rows, f32 before the river) and DCFR+'s average; CPU only. Asked for, or automatic for a report
+    // against a player model (storage::After::Nodelocks; results/report_model_fit_2026-12-24).
     if a.storage.as_deref() == Some("compact_avg") && (!fast || a.low_memory.unwrap_or(false)) {
         return Err("storage compact_avg needs algorithm \"theta\" and keeps strategy sums (not with low_memory)".into());
     }
-    let asked = if compact_avg { Some(Storage::Compact) } else { Storage::parse(a.storage.as_deref())? };
-    if matches!(asked, Some(Storage::Compact | Storage::Sixteen)) && !fast {
+    let asked = Storage::parse(a.storage.as_deref())?;
+    if matches!(asked, Some(Storage::Compact | Storage::CompactAvg | Storage::Sixteen)) && !fast {
         return Err(format!("storage {} needs algorithm \"theta\" (the default)", asked.unwrap().name()));
     }
     let low_asked = a.low_memory.unwrap_or(false) && fast;
+    let requested = device::requested_device(a.device.as_deref());
+    let strict = REQUIRED.with(|r| r.get()) || requested == "gpu_only";
     if low_asked && asked == Some(Storage::Sixteen) {
         return Err("storage 16bit keeps strategy sums: not with low_memory (f32 regrets only, or storage compact)".into());
     }
-    let sixteen_bytes = if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed };
-    // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
-    let mut levers_bytes = if isomorphic { est.bytes_isomorphic_compact_levers } else { est.bytes_compact_levers };
-    if let storage::After::Nodelocks(player) = storage::after() {
-        let count = if isomorphic { &est.count_isomorphic_unmerged } else { &est.count };
-        levers_bytes = storage::with_locks(levers_bytes, theta_postflop::estimate::model_lock_bytes(count, est.hands, player).game);
-    }
-    let (levers, mut compact_bytes, levers_reason) =
-        storage::choose_levers(if compact_avg { Some(CompactLevers::OFF) } else { storage::forced_levers()? }, levers_bytes, limit_mb);
-    if compact_avg {
-        let f32_bytes = if isomorphic { est.bytes_isomorphic } else { est.bytes_uncompressed };
-        let low = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
-        compact_bytes = storage::compact_avg_bytes(f32_bytes, low, compact_bytes);
-    }
-    let low_memory_bytes = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
-    let variant_ok = match a.cfr_variant.as_deref().filter(|v| *v != "auto") {
-        Some(v) => theta_postflop::kernel::CfrVariant::parse(v)?.clips_regrets(),
-        None => true,
+    // The compact storage does not merge dead-card rivers.
+    let count_of = |compact: bool| match (isomorphic, compact) {
+        (true, true) => &est.count_isomorphic_unmerged,
+        (true, false) => &est.count_isomorphic,
+        _ => &est.count,
     };
-    let options = storage::Options {
-        bytes: [if low_asked { low_memory_bytes } else { need_bytes }, sixteen_bytes, compact_bytes],
-        sixteen_ok: fast && !low_asked && storage::after() == storage::After::Any,
-        compact_ok: fast && variant_ok && storage::after() != storage::After::TrustedRead,
-    };
-    let (storage, chosen_bytes, mut storage_reason) = storage::choose(asked, options, limit_mb);
-    if compact_avg {
-        storage_reason = format!("compact_avg (prototype): {storage_reason}");
-    }
-    need_bytes = chosen_bytes;
-    let compact = storage == Storage::Compact;
+    let board_len = board.split_whitespace().collect::<String>().len() / 2;
+    let ask = storage::Ask { asked, fast, low_memory: low_asked, gpu_required: strict, variant: a.cfr_variant.as_deref().filter(|v| *v != "auto") };
+    let storage::Plan { storage, bytes: need_bytes, reason: storage_reason, levers, levers_reason, lock_bytes } = storage::plan(&est, isomorphic, board_len, ask, limit_mb)?;
+    let compact_avg = storage == Storage::CompactAvg;
+    // The compact tree, with sums (compact_avg) or without.
+    let compact = matches!(storage, Storage::Compact | Storage::CompactAvg);
     let sixteen = storage == Storage::Sixteen;
     let low_memory = (low_asked || compact) && fast;
     // This machine's measured speed against the model's (theta tune): measured / predicted
@@ -1006,26 +989,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
                    +-50% on time, more on a loaded machine",
     });
-    estimate["storage"] = json!(if compact_avg { "compact_avg" } else { storage.name() });
+    estimate["storage"] = json!(storage.name());
     estimate["storage_reason"] = json!(storage_reason);
-    {
-        // The chosen storage's figure by part (theta_postflop::estimate::memory).
-        use theta_postflop::estimate::Storage as S;
-        let kind = match storage {
-            Storage::Compact => S::Compact(levers),
-            Storage::Sixteen => S::Sixteen,
-            _ if low_memory => S::F32NoSums,
-            _ => S::F32,
-        };
-        let count = match (isomorphic, kind) {
-            (true, S::Compact(_)) => &est.count_isomorphic_unmerged,
-            (true, _) => &est.count_isomorphic,
-            _ => &est.count,
-        };
-        let board_len = board.split_whitespace().collect::<String>().len() / 2;
-        let m = theta_postflop::estimate::memory(count, est.hands, board_len, est.threads, kind);
-        estimate["memory_parts"] = json!({"rows": m.rows, "metadata": m.metadata, "tables": m.tables, "scratch": m.scratch, "base": m.base});
-    }
+    estimate["memory_parts"] = storage::parts(count_of(compact), est.hands, board_len, est.threads, storage, levers, low_memory, lock_bytes);
     if compact {
         estimate["memory_bytes_compact"] = json!(need_bytes);
         estimate["compact_levers"] = json!(levers.name());
@@ -1092,7 +1058,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let sixteen_why = sixteen.then(|| device::sixteen_refusal(bunching.is_some(), requested == "both")).flatten();
     let sixteen_gpu = sixteen.then(|| ("16bit", est.bytes_compressed as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards)));
     // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
-    let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only".to_string()));
+    let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only (no GPU kernel keeps its sums)".to_string()));
+    let cpu_why = cpu_why.or_else(|| {
+        let run = last_iterate.or(sixteen_gpu).map_or(gpu_tree_bytes as f64 * 1.5, |(_, bytes)| bytes as f64);
+        device::gpu_locks_why(run, if gpu_reduced { &est.count_isomorphic } else { &est.count }, est.hands, &requested, limit_mb)
+    });
     let mut device = choose_device(
         if cpu_why.is_some() { Some("cpu") } else { a.device.as_deref() },
         fast,
@@ -1105,7 +1075,6 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         a.gpu_share,
     )?;
     let asked = Some(requested.as_str()).filter(|d| ["gpu", "gpu_only", "both"].contains(d));
-    let strict = REQUIRED.with(|r| r.get()) || requested == "gpu_only";
     if let Some(why) = cpu_why {
         if let Some(d) = asked {
             if strict {
@@ -1724,7 +1693,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "target_exploitability_pct": accuracy,
         "converged": results.exploitability <= target,
         "cancelled": cancelled,
-        "estimate": est,
+        // Also where no iteration ran (max_iterations 0): the storage the tree is in.
+        "estimate": est.or(memory),
         "device": if both_info.is_some() { "both" } else if on_gpu { "gpu" } else { "cpu" },
         "device_note": spot.device.solve_note.as_ref().or(spot.device.note.as_ref()),
         "checks": crate::spike_guard::checks_json(&gr.checks),

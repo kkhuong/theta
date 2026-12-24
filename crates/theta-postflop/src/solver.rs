@@ -18,7 +18,7 @@ pub(crate) use fast::{twin_child, Frame};
 #[cfg(test)]
 pub(crate) use fast::no_reach as fast_no_reach;
 #[path = "rnr.rs"]
-mod rnr;
+pub(crate) mod rnr;
 pub use rnr::TrustReadout;
 #[path = "why.rs"]
 pub mod why;
@@ -1212,7 +1212,7 @@ impl Game {
     /// hands keep learning. Solving continues from the current state (`iterate`), no restart.
     pub fn lock_strategy(&mut self, path: &str, strategy: &[f32], mask: Option<&[bool]>) -> Result<(), String> {
         if self.is_compressed() {
-            return Err("turn compression off before locking".into());
+            return Err("storage 16bit cannot be nodelocked: solve the spot again with storage \"f32\" (raise memory_mb if it does not fit), or with low_memory, which takes as much memory as 16bit".into());
         }
         let (player, n_act, packed8) = match self.walk_path(path)?.node {
             Node::Action(a) => (a.player, a.actions.len(), a.packed.as_deref().is_some_and(|p| p.is_fp8())),

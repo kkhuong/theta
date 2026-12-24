@@ -1,0 +1,62 @@
+diff --git a/theta/crates/theta-postflop/src/solver.rs b/theta/crates/theta-postflop/src/solver.rs
+index b9c0c717..72558124 100644
+--- a/theta/crates/theta-postflop/src/solver.rs
++++ b/theta/crates/theta-postflop/src/solver.rs
+@@ -1099,11 +1099,13 @@ impl Game {
+             return Err("compact sums need a compact tree built without the levers".into());
+         }
+         self.unpark_last_iterate();
++        fn skip(p: usize) -> bool { std::env::var("SKIP").is_ok_and(|v| v == p.to_string()) }
+         // Sizes first: f32 sums for f32 rows, u16 sums (+ 2 scale words) for 8-bit rows; one arena each.
+         fn need(n: &Node, f: &mut usize, h: &mut usize) {
+             match n {
+                 Node::Action(a) => {
+                     match a.packed.as_deref() {
++                        _ if skip(a.player) => {}
+                         Some(pk) if pk.is_fp8() && !pk.has_sums8() => *h += pk.entries() + 2,
+                         Some(_) => {}
+                         None if a.strat_sum.len() != a.regrets.len() => *f += a.regrets.len(),
+@@ -1118,7 +1120,8 @@ impl Game {
+         fn give(n: &mut Node, f: &mut crate::arena::Arena<f32>, h: &mut crate::arena::Arena<u16>) {
+             match n {
+                 Node::Action(a) => {
+-                    if let Some(pk) = a.packed.as_deref_mut() {
++                    if skip(a.player) {
++                    } else if let Some(pk) = a.packed.as_deref_mut() {
+                         if pk.is_fp8() && !pk.has_sums8() {
+                             let row = h.row(pk.entries() + 2);
+                             pk.alloc_sums8(row);
+diff --git a/theta/crates/theta-study/examples/one_player_sums.rs b/theta/crates/theta-study/examples/one_player_sums.rs
+new file mode 100644
+index 00000000..0bb8a02d
+--- /dev/null
++++ b/theta/crates/theta-study/examples/one_player_sums.rs
+@@ -0,0 +1,28 @@
++use serde_json::{json, Value};
++use theta_postflop::{cards::parse_board, kernel::{CfrVariant, KernelOptions}, range::Range, solver::BuildOptions, tree::*, Game};
++fn main() {
++    let a: Vec<String> = std::env::args().collect();
++    let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&a[1]).unwrap()).unwrap();
++    for c in cases.iter().filter(|c| a[2..].iter().any(|x| c["id"] == x.as_str())) {
++        for skip in ["none", "0"] {
++            std::env::set_var("SKIP", skip);
++            let s = &c["spot"];
++            let mut cfg = TreeConfig { board: parse_board(c["flop"].as_str().unwrap()).unwrap(), pot: s["pot"].as_f64().unwrap(), eff_stack: s["stack"].as_f64().unwrap(), cap: s["cap"].as_u64().unwrap() as _, ..Default::default() };
++            cfg.sizes.iter_mut().flatten().for_each(|x| *x = StreetSizes { bet: vec![75.0], raise: vec![], reraise: vec![], donk: None, allin: true });
++            let r = |k: &str| Range::parse(s[k].as_str().unwrap()).unwrap();
++            let mut g = build_compact_with(CompactLevers::OFF, || Game::with_options(cfg, [&r("oop_range"), &r("ip_range")], BuildOptions { compressed: false, isomorphic: true }).unwrap());
++            g.enable_compact_sums().unwrap();
++            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: false });
++            let pot = g.cfg.pot;
++            let run = |g: &mut Game| { for i in 1..=1000 { g.iterate(); if i % 10 == 0 && g.exploitability_fast().0 / pot < 0.003 { return i; } } 1000 };
++            let t = std::time::Instant::now();
++            let n = run(&mut g);
++            let bytes = g.storage_bytes() as f64 / 1e6;
++            let m = json!({"name": "bettor", "postflop": {"any": {"stab": {"value": 0.6}, "cbet": {"value": 0.6}, "lead": {"value": 0.6}}}});
++            theta_study::models::postflop::lock_model(&mut g, 1, &m, None, None, 3, &|_| false).unwrap();
++            g.restart_cold_hero(0).unwrap();
++            let again = run(&mut g);
++            println!("{} sums {}: {n} + {again} iterations, {:.1} s, rows {bytes:.1} MB, OOP EV {:.2} % of the pot, left {:.3} %", c["id"], if skip == "0" { "of the model's player" } else { "of both" }, t.elapsed().as_secs_f64(), g.ev_fast()[0] / pot * 100.0, g.exploitability_fast().0 / pot * 100.0);
++        }
++    }
++}

@@ -220,7 +220,52 @@ fn a_solve_that_a_model_builds_out_is_counted_built_out() {
     };
     let model = storage::After::Nodelocks(1);
     assert!(bytes(storage::After::Any, "f32", None) < bytes(storage::After::Any, "f32", Some(false)), "nothing merges here");
-    for s in ["f32", "compact"] {
+    for s in ["f32", "compact", "compact_avg"] {
         assert_eq!(bytes(model, s, None), bytes(model, s, Some(false)), "{s}");
     }
+    // The compact storages never merge, for a plain solve either.
+    for s in ["compact", "compact_avg"] {
+        assert_eq!(bytes(storage::After::Any, s, None), bytes(storage::After::Any, s, Some(false)), "{s}");
+    }
+}
+
+/// `cfr_variant` "auto" is no variant's name: on a turn it is t^4 with sums, and dcfr+ in the compact storages, asked for or
+/// chosen for a model. A named variant that lets regrets go below 0 keeps them out.
+#[test]
+fn the_automatic_variant_goes_with_every_storage() {
+    let plan = |after: storage::After, storage: &str, variant: &str, mb: f64| {
+        let mut a: SolveArgs = crate::parse(&json!({
+            "board": "Ks7d2c4h", "pot": 100, "stack": 200, "oop_range": "QQ+,AKs,AKo,A5s,JTs", "ip_range": "QQ+,AKs,AKo,T9s",
+            "bets": {"turn": {"bet": "33,66", "raise": "a"}, "river": {"bet": "33,66", "raise": "a"}},
+            "storage": storage, "cfr_variant": variant, "device": "cpu", "threads": 1, "memory_mb": mb,
+        }))
+        .unwrap();
+        a.estimate_only = true;
+        storage::with_storage_for(after, || build_and_solve(&a, None)).map(|(_, v)| v["estimate"].clone())
+    };
+    let model = storage::After::Nodelocks(1);
+    for after in [storage::After::Any, model] {
+        for s in ["f32", "compact", "compact_avg"] {
+            assert_eq!(plan(after, s, "auto", 4000.0).unwrap()["storage"], s, "{after:?}");
+        }
+    }
+    // Too small for f32: the average's storage for a model.
+    let f32_mb = plan(model, "f32", "auto", 4000.0).unwrap()["memory_bytes"].as_f64().unwrap() / 1e6;
+    let avg_mb = plan(model, "compact_avg", "auto", 4000.0).unwrap()["memory_bytes"].as_f64().unwrap() / 1e6;
+    assert!(avg_mb < f32_mb);
+    let between = (avg_mb + f32_mb) / 2.0;
+    assert_eq!(plan(model, "auto", "auto", between).unwrap()["storage"], "compact_avg");
+    for v in ["dcfr", "dcfr-g3", "dcfr-g4"] {
+        assert!(plan(model, "auto", v, between).map_or(true, |e| e["storage"] == "f32"), "{v} in a storage that floors regrets");
+    }
+}
+
+/// A GPU run is refused for the model's nodelocks only where they are what does not fit.
+#[test]
+fn gpu_runs_count_a_models_nodelocks() {
+    let locks = theta_postflop::estimate::ModelLockBytes { game: 100_000_000, gpu_list: 50_000_000 };
+    let with = 1000.0 + 100.0 + 50.0 * crate::postflop::GPU_LOCK_LISTS as f64;
+    assert_eq!(device::gpu_locks_refusal(1e9, &locks, with), None);
+    assert!(device::gpu_locks_refusal(1e9, &locks, with - 1.0).unwrap().contains(&format!("about {with:.0} MB")));
+    assert_eq!(device::gpu_locks_refusal(1e9, &locks, 999.0), None, "too big without them: the device choice's reason");
 }
