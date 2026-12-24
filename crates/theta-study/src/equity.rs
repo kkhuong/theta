@@ -98,11 +98,12 @@ pub fn fgs_depth(depth: Option<usize>, rules: Option<&str>, players: usize) -> R
 }
 
 /// The players at the table of a solving call: `nash`'s `stacks`, the 3-way solver's `table_stacks`, else a spot's two
-/// players and `table.other_stacks` (as `spots::icm::Payoffs::new` counts them).
+/// players and `table.other_stacks` (as `spots::icm::Payoffs::new` counts them: a seat without chips is no player).
 fn table_players(args: &Value) -> usize {
     let len = |v: &Value| v.as_array().map(Vec::len);
     let given = len(&args["stacks"]).or_else(|| len(&args["table_stacks"]).filter(|n| *n > 0));
-    given.unwrap_or_else(|| 2 + len(&args["table"]["other_stacks"]).unwrap_or(0))
+    let others = || args["table"]["other_stacks"].as_array().map_or(0, |s| s.iter().filter(|s| s.as_f64() > Some(0.0)).count());
+    given.unwrap_or_else(|| 2 + others())
 }
 
 /// The FGS `equity` of a call's arguments or, in a report's, of its `spot`, with the players at that table.

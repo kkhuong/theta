@@ -227,3 +227,18 @@ fn report_files_keep_the_depth_they_were_made_with() {
     save(json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 2}));
     assert_eq!(depth(), 2);
 }
+
+/// Empty seats are no players: with them the table of three would be one of five, and the depth 2.
+#[test]
+fn seats_without_chips_do_not_count() {
+    let solve = |equity: Value| {
+        call("postflop_solve", json!({
+            "board": "Ks8d4c2h7s", "pot": 200, "stack": 400, "oop_range": "AA,KQs,76s", "ip_range": "KK,AKo,65s",
+            "bets": {"river": {"bet": "50,a"}}, "max_iterations": 5, "accuracy": 0, "equity": equity,
+            "table": {"stacks": [400, 900], "other_stacks": [300, 0, 0], "big_blind": 100, "small_blind": 50},
+        }))["game_value"].clone()
+    };
+    let depth = |d: usize| solve(json!({"model": "fgs", "payouts": [50, 30, 20], "depth": d}));
+    assert_ne!(depth(2), depth(3), "the depth makes no difference here");
+    assert_eq!(solve(json!({"model": "fgs", "payouts": [50, 30, 20]})), depth(3));
+}
