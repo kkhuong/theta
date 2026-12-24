@@ -8,10 +8,10 @@ medians of paired runs:
 
 | spots (no checks were timed on the 3-way flop) | Apple M1 runner: iterations | checks | arm64 Linux: iterations | checks |
 |---|---|---|---|---|
-| heads-up turns, f32 (1 texture) | 0.71-0.80 | 0.70 | 0.81-0.83 | 0.74-0.76 |
-| heads-up turns, 16-bit (4 textures) | 0.66-0.70 | 0.65-0.72 | 0.67-0.70 | 0.72-0.74 |
-| heads-up turn, compact | 0.75-0.76 | 0.73-0.76 | 0.80-0.81 | 0.78-0.79 |
-| heads-up flops, f32 (1) / 16-bit (2) | 0.85 / 0.69-0.83 | 0.68-0.75 | 0.92-0.93 / 0.77-0.80 | 0.82-0.83 |
+| 2-way turns, f32 (1 texture) | 0.71-0.80 | 0.70 | 0.81-0.83 | 0.74-0.76 |
+| 2-way turns, 16-bit (4 textures) | 0.66-0.70 | 0.65-0.72 | 0.67-0.70 | 0.72-0.74 |
+| 2-way turn, compact | 0.75-0.76 | 0.73-0.76 | 0.80-0.81 | 0.78-0.79 |
+| 2-way flops, f32 (1) / 16-bit (2) | 0.85 / 0.69-0.83 | 0.68-0.75 | 0.92-0.93 / 0.77-0.80 | 0.82-0.83 |
 | 3-way turns, chip EV (2) | 0.45-0.53 | 0.38-0.40 | 0.49-0.52 | 0.43-0.44 |
 | 3-way turn, ICM (1) | 0.48 | 0.44 | 0.52-0.53 | 0.48 |
 | 3-way flop (1) | 0.70-0.73 | - | 0.74 | - |
@@ -22,7 +22,7 @@ Each range is the lowest and highest median over the spots and over one thread a
 (`kernel::PHASES_DEFAULT`). The runner is faster with them on every spot, but it is a noisy virtual machine without efficiency cores, so an M3 Pro run
 decides ("Owed on the Mac"). `THETA_RIVER_PHASES=1` turns them on today, with the same answers.
 
-**x86-64** keeps its bits, its default and its four lanes. Heads-up is level; the 3-way kernels got faster too (table below).
+**x86-64** keeps its bits, its default and its four lanes. 2-way is level; the 3-way kernels got faster too (table below).
 
 ## What the runners can and cannot show
 
@@ -38,8 +38,8 @@ decides ("Owed on the Mac"). `THETA_RIVER_PHASES=1` turns them on today, with th
    kept by combo and updated at the change. The same products, added in the same order.
 2. **ICM kernel `folded_showdown`:** two payoff mixtures per row entry depend only on the opponent's combo, or on the strength group and one card. Each is
    now worked out once (the kernel: 0.54 of the instructions, callgrind on x86). `semi` keeps one difference per group the same way.
-3. **Eight lanes on arm64 when at least six terminals wait** (`simd::v::batches`), for the heads-up and the 3-way chip-EV kernels; otherwise four.
-4. **The running total in a register** (heads-up `showdowns`): the compiler stored and reloaded it for every hand.
+3. **Eight lanes on arm64 when at least six terminals wait** (`simd::v::batches`), for the 2-way and the 3-way chip-EV kernels; otherwise four.
+4. **The running total in a register** (2-way `showdowns`): the compiler stored and reloaded it for every hand.
 5. **Lanes unpacked four at a time** (`simd::v::lanes_to`): one `ld4` for 16 values, where the compiler made a scalar load and store per value.
 
 No intrinsics and no new `unsafe`: the generated arm64 code of these kernels, of regret matching, of the updates and of the 16-bit rows was already NEON vector code.
@@ -50,7 +50,7 @@ It has no fused multiply-add but the `mul_add` the exact dither asks for.
 | idea | measured | verdict |
 |---|---|---|
 | Eight lanes for every kernel and every batch of five or more (run t5) | 3-way flop 0.92 against 0.73 with four (Neoverse N2, one thread), 0.93 against 0.70 (M1). ICM turn 0.55 against 0.53 (N2, one thread), 0.47-0.50 against 0.48-0.55 (M1) | small batches waste lanes: hence the rule of six, and four for the ICM kernels |
-| Heads-up all-in runouts in lanes | not tried here | the single sweep is still 24 % of a flop's time on the M1, but lanes gain more on x86 and batching the runouts gained nothing there (`../cpu_speed_2026-12-23`) |
+| 2-way all-in runouts in lanes | not tried here | the single sweep is still 24 % of a flop's time on the M1, but lanes gain more on x86 and batching the runouts gained nothing there (`../cpu_speed_2026-12-23`) |
 | Prefetch, unchecked reads, profile-guided build | not tried here | no gain on x86 (branch `theta-cpu-micro`) |
 
 ## Where the time goes on Apple silicon
@@ -59,8 +59,8 @@ It has no fused multiply-add but the `mul_add` the exact dither asks for.
 
 | solve | largest shares |
 |---|---|
-| heads-up turn Kh7d2c5s, 16-bit | showdown lanes 27 %, regret matching 8 %, single showdown sweep 7 %, sums encoded 6 %, updates 6 %, packing and unpacking lanes 6 %, fold from a showdown's sums 5 % |
-| heads-up flop Kh7d2c, 16-bit | single showdown sweep 24 % (all-in runouts), showdown lanes 18 %, regret matching 7 %, sums encoded 6 %, updates 5 % |
+| 2-way turn Kh7d2c5s, 16-bit | showdown lanes 27 %, regret matching 8 %, single showdown sweep 7 %, sums encoded 6 %, updates 6 %, packing and unpacking lanes 6 %, fold from a showdown's sums 5 % |
+| 2-way flop Kh7d2c, 16-bit | single showdown sweep 24 % (all-in runouts), showdown lanes 18 %, regret matching 7 %, sums encoded 6 %, updates 5 % |
 | 3-way turn Ks8d4c7h, chip EV | `two_way` 47 %, `sweep_u` about 23 %, single kernels 8 % |
 | 3-way turn Ks8d4c7h, ICM | `two_way` 27 %, `semi` 24 %, `folded_showdown` 9 %, the tables of those two 9 %, single kernels 5 % |
 
@@ -236,7 +236,7 @@ A shared 4-vCPU cloud VM (Xeon). `base` here is 67bbcbfaa, `again` a copy of it 
 | hu Kh7d2c5s | 16bit | 4 | 0.06 | **1.09** (0.99-1.11; 0.87-1.12) 4/11 | **0.98** (0.97-1.01; 0.84-1.06) 7/11 | same |
 | hu Th9h6c2s | compact | 4 | 0.07 | **0.91** (0.88-1.06; 0.81-1.36) 6/11 | **0.99** (0.87-1.10; 0.80-1.35) 6/11 | same |
 
-The noise is as large as most of these differences; the instructions (callgrind, one thread) are clearer: heads-up Kh7d2c5s 16-bit 1.621 -> 1.616 G, 3-way Th9h6c2s 3.297 -> 2.911 G (0.88),
+The noise is as large as most of these differences; the instructions (callgrind, one thread) are clearer: 2-way Kh7d2c5s 16-bit 1.621 -> 1.616 G, 3-way Th9h6c2s 3.297 -> 2.911 G (0.88),
 3-way ICM Ks8d4c7h 5.416 -> 4.346 G (0.80).
 
 ## Owed on the Mac (M3 Pro)
@@ -262,7 +262,7 @@ The default there waits for this. On a quiet Mac, from `theta/` of this branch (
 (zsh; in bash write `"${BUILDS[@]}"`, `"${LONG[@]}"` and `"${SHORT[@]}"`.)
 
 **Rule.** Every row must say `same`. If no `on` median, iterations or checks, is above 1.00: set `kernel::PHASES_DEFAULT` to `true`, drop the `apple` exception in `tests/river_phases.rs`, and
-change the sentence on Apple silicon in `crates/theta-postflop/README.md`, `docs/PLATFORMS.md` and `docs/reference/multiway.md`. If only heads-up or only 3-way loses, keep that one off:
+change the sentence on Apple silicon in `crates/theta-postflop/README.md`, `docs/PLATFORMS.md` and `docs/reference/multiway.md`. If only 2-way or only 3-way loses, keep that one off:
 the conditions are `fast::river_in_phases` and `multiway::river::in_phases`. `off` against the base answers what is owed from the first stage: the small changes that stay on without
 the phases (on the M1 runner 0.84-1.04).
 

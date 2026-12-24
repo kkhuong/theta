@@ -101,7 +101,7 @@ pub(crate) mod v {
         }
     }
 
-    /// The most terminals the heads-up and the 3-way chip-EV kernels value in one sweep. Eight on arm64: NEON holds two f64
+    /// The most terminals the 2-way and the 3-way chip-EV kernels value in one sweep. Eight on arm64: NEON holds two f64
     /// per register, but its cores run four such operations at once, and a hand's bookkeeping (its cards, its place in the
     /// strength order) is shared by more lanes. On x86-64 eight gained nothing over one AVX2 register
     /// (results/cpu_speed_2026-12-23). The ICM kernels stay at four: with every kernel at eight, ICM turns were slower on x86-64
