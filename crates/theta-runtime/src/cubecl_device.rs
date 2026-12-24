@@ -150,9 +150,11 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     );
     let adapter = all.swap_remove(pick);
     let backend = adapter.get_info().backend;
+    // Doubles in shaders where the adapter has them (FGS's kernel); no other optional feature.
+    let f64_feature = adapter.features() & wgpu::Features::SHADER_F64;
     let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("theta cubecl"),
-        required_features: wgpu::Features::empty(),
+        required_features: f64_feature,
         required_limits: adapter.limits(),
         ..Default::default()
     }))
@@ -274,6 +276,12 @@ impl CubeBuf {
         // SAFETY: `from_words` made the handle from exactly `len` four-byte elements, nothing resizes it, and the
         // fields are private.
         unsafe { BufferArg::from_raw_parts(self.h.clone(), self.len) }
+    }
+
+    /// The buffer as a launch argument of eight-byte elements (f64: low word first), two words each.
+    pub fn arg_wide(&self) -> BufferArg {
+        // SAFETY: as `arg`: the buffer holds `len` words, so at least `len / 2` eight-byte elements.
+        unsafe { BufferArg::from_raw_parts(self.h.clone(), self.len / 2) }
     }
 }
 

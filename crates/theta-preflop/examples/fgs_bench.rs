@@ -154,7 +154,17 @@ fn main() {
                     let rules = TreeRules::Simple(SimpleRules { sizes, flats: vec![0, 1, 0, 0, 0], ..SimpleRules::default() });
                     Solver::with_rules(setup, model, 3, AlgorithmKind::FictitiousPlay, &rules, CheckRules::default()).unwrap()
                 } else {
-                    Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay).unwrap()
+                    // THETA_FGS_DEVICE=gpu (a build with a kernel): the batches of at least FGS_BENCH_MIN_HANDS hands on the device.
+                    let min = std::env::var("FGS_BENCH_MIN_HANDS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+                    let run = std::sync::Arc::new(theta_preflop::fgs::gpu::Run::new(min));
+                    let build = || Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay).unwrap();
+                    if std::env::var("THETA_FGS_DEVICE").as_deref() == Ok("gpu") {
+                        let s = theta_preflop::fgs::gpu::with(&run, build);
+                        println!("  device: {:?}", run.stats());
+                        s
+                    } else {
+                        build()
+                    }
                 };
                 checksum = 0.0;
                 let mut ends = 0;
