@@ -747,7 +747,7 @@ at the node, before and after):
   cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
   parts add up to `gain` = EV(target) - EV(base) of the node's own action EVs (`check.max_parts_minus_gain`). Per hand
   (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
-  denial (river: folds out worse) / draw, where better hands stay in and the hand has a draw / gains against better
+  denial (river: folds out worse, or the same hand) / draw, where better hands stay in and the hand has a draw / gains against better
   hands, the same without one / block bet, the same on the river / splits the pot, by its largest gain), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
   betting combo, `from`). The play after each action is the solved (average) strategy; where the range takes an
   action under 5 % of the time its line was hardly solved, so by default (`aside`) the split is made on a private

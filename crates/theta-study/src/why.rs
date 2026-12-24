@@ -25,11 +25,13 @@ pub fn kind_label(k: usize) -> &'static str {
 }
 
 /// The name of a kind of bet. On the river nobody has a card to come, so a bet that gains most by worse hands folding
-/// (they no longer bluff, or give up their share of a split pot) denies no equity.
-pub fn bet_label(kind: BetKind, river: bool) -> &'static str {
+/// (they no longer bluff, or give up their share of a split pot) denies no equity. `same`: most of that gain comes from the
+/// same hand, which is no worse one (44 on a board straight folds out other hands that play the board).
+pub fn bet_label(kind: BetKind, river: bool, same: bool) -> &'static str {
     match kind {
         BetKind::None => "none",
         BetKind::Value => "value bet",
+        BetKind::EquityDenial if river && same => "folds out the same hand",
         BetKind::EquityDenial if river => "folds out worse",
         BetKind::EquityDenial => "equity denial",
         BetKind::SemiBluff => "semi-bluff",
@@ -61,9 +63,12 @@ mod tests {
 
     #[test]
     fn no_equity_to_deny_on_the_river() {
-        assert_eq!(bet_label(BetKind::EquityDenial, false), "equity denial");
-        assert_eq!(bet_label(BetKind::EquityDenial, true), "folds out worse");
-        assert_eq!(bet_label(BetKind::Value, true), "value bet");
+        assert_eq!(bet_label(BetKind::EquityDenial, false, false), "equity denial");
+        assert_eq!(bet_label(BetKind::EquityDenial, true, false), "folds out worse");
+        assert_eq!(bet_label(BetKind::EquityDenial, true, true), "folds out the same hand");
+        // Before the river the same hand has equity to deny: half the pot.
+        assert_eq!(bet_label(BetKind::EquityDenial, false, true), "equity denial");
+        assert_eq!(bet_label(BetKind::Value, true, true), "value bet");
     }
 
     /// 22 on 9s8s6d calls mostly on its gain against open-enders it is ahead of now: it need not improve.

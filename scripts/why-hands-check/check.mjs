@@ -244,10 +244,12 @@ async function runSpot(spec) {
       const betWord = (word, i, dh, parts, amounts) => {
         const says = [];
         // The largest gain names the bet.
-        const want = { value: /^value bet$/, bluff: /bluff/, denial: /equity denial|folds out worse/, draw: /^draw$|block bet|gains against better/, split: /splits the pot/ };
+        const want = { value: /^value bet$/, bluff: /bluff/, denial: /equity denial|folds out (worse|the same hand)/, draw: /^draw$|block bet|gains against better/, split: /splits the pot/ };
         const best = Math.max(...Object.keys(want).map((k) => parts[k]));
         const named2 = Object.keys(want).find((k) => want[k].test(word));
         if (!closes && best > 0.005 && !(named2 && parts[named2] >= best - 1e-6)) says.push(['bet not named by its largest gain', `"${word}" for ${dh.name.toLowerCase()}, gains ${Object.keys(want).map((k) => `${k} ${parts[k].toFixed(2)}`).join(', ')}`]);
+        const same = (amounts.denial || []).filter((o) => o.kind === 'the same hand').reduce((s, o) => s + o.amount, 0);
+        if (/folds out/.test(word) && /same/.test(word) !== same > parts.denial / 2) says.push(['folds out the wrong hands', `"${word}" for ${dh.name.toLowerCase()}: ${same.toFixed(3)} of ${parts.denial.toFixed(3)} from the same hand`]);
         if (closes && word === 'value call' && parts.split > parts.value) says.push(['bet not named by its largest gain', `"${word}" for ${dh.name.toLowerCase()} that gains ${parts.split.toFixed(2)} by splits and ${parts.value.toFixed(2)} from worse hands`]);
         if (/^(draw|semi-bluff|drawing call)$/.test(word) && !dh.draw) says.push(['hand called a draw, has none', `"${word}" for ${dh.name.toLowerCase()} without a flush or straight draw`]);
         if (/block/.test(word) && numbers && !numbers.cheaper(i)) says.push(['block bet that costs more', `"${word}", but against the better hands that call it puts in more chips than the check`]);

@@ -44,7 +44,7 @@ export function partWords(part, { river = false, closes = false, base = 'check' 
     case 'value': return { label: 'Value', tip: 'Worse hands call or raise' };
     case 'bluff': return { label: 'Bluff', tip: river ? 'Better hands fold, at once or to a raise back' : 'Better hands fold' };
     case 'denial': return river
-      ? { label: 'Folds out worse', tip: `Worse hands or the same hand fold, and that beats the ${than}` }
+      ? { label: 'Folds out worse or same', tip: `Worse hands or the same hand fold, and that beats the ${than}` }
       : { label: 'Equity denial', tip: 'Worse hands or the same hand fold instead of seeing another card' };
     case 'draw': return river
       ? { label: 'Block', tip: `Better hands call or raise, and you lose less than after the ${than}` }
