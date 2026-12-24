@@ -20,7 +20,11 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
     // bunching and a player model put on afterwards (`storage::After`), which build them out too).
     let merges = device::merges_dead_rivers(&device::requested_device(a.device.as_deref()));
     e.set_dead_rivers(Some(a.dead_rivers.unwrap_or(merges)));
-    e.set_unmerged_estimate(!merges || a.bunching.as_ref().is_some_and(|b| !b.is_null()) || storage::after() != storage::After::Any);
+    e.set_unmerged_estimate(
+        !merges
+            || a.bunching.as_ref().is_some_and(|b| !b.is_null())
+            || storage::after() != storage::After::Any,
+    );
     e.set_defer_v4_payload(fast);
     // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
     if !rounding_warnings(a)?.is_empty() {
@@ -33,10 +37,15 @@ pub(super) fn set_up_tree(e: &mut Engine, a: &SolveArgs, fast: bool) -> Result<T
 
 /// What a player model on every decision of `player` (0 OOP, 1 IP) adds to the full tree of the solve `args`, counted
 /// without building it (theta-postflop `estimate::model_lock_bytes`).
-pub fn model_lock_bytes(args: &Value, player: usize) -> Result<theta_postflop::estimate::ModelLockBytes, String> {
+pub fn model_lock_bytes(
+    args: &Value,
+    player: usize,
+) -> Result<theta_postflop::estimate::ModelLockBytes, String> {
     let a: SolveArgs = crate::parse(args)?;
     let mut e = Engine::new();
     set_up_tree(&mut e, &a, true)?;
     let est = e.estimate(1, 1.0)?;
-    Ok(theta_postflop::estimate::model_lock_bytes(&est.count, est.hands, player))
+    Ok(theta_postflop::estimate::model_lock_bytes(
+        &est.count, est.hands, player,
+    ))
 }

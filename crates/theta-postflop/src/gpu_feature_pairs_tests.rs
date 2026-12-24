@@ -38,25 +38,53 @@ enum Storage {
 
 /// A 4-bet pot (QQ+, AK, A5s against QQ+, AK) with dead-card rivers; the compact storage builds them one by one.
 fn game(board: &str, pay: Pay, storage: Storage, locked: bool) -> Game {
-    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 44.0, eff_stack: 30.0, cap: 2, ..Default::default() };
+    let mut cfg = TreeConfig {
+        board: parse_board(board).unwrap(),
+        pot: 44.0,
+        eff_stack: 30.0,
+        cap: 2,
+        ..Default::default()
+    };
     for p in 0..2 {
         for st in 0..3 {
             cfg.sizes[p][st].bet = vec![66.0];
             cfg.sizes[p][st].allin = true;
         }
     }
-    let r = [Range::parse("QQ+,AKs,AKo,A5s").unwrap(), Range::parse("QQ+,AKs,AKo").unwrap()];
-    let opts = BuildOptions { compressed: storage == Storage::Sixteen, isomorphic: true };
-    let build = || Game::with_dead_rivers(cfg.clone(), [&r[0], &r[1]], opts, storage != Storage::Compact).unwrap();
+    let r = [
+        Range::parse("QQ+,AKs,AKo,A5s").unwrap(),
+        Range::parse("QQ+,AKs,AKo").unwrap(),
+    ];
+    let opts = BuildOptions {
+        compressed: storage == Storage::Sixteen,
+        isomorphic: true,
+    };
+    let build = || {
+        Game::with_dead_rivers(
+            cfg.clone(),
+            [&r[0], &r[1]],
+            opts,
+            storage != Storage::Compact,
+        )
+        .unwrap()
+    };
     let mut g = match storage {
         Storage::F32 | Storage::Sixteen => build(),
         Storage::LowMemory => crate::tree::build_without_sums(build),
         Storage::Compact => crate::tree::build_compact_with(CompactLevers::OFF, build),
     };
     if matches!(storage, Storage::LowMemory | Storage::Compact) {
-        g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+        g.set_kernel_options(crate::kernel::KernelOptions {
+            variant: crate::kernel::CfrVariant::DcfrPlus,
+            prune: None,
+            last_iterate: true,
+        });
     }
-    assert_eq!(g.has_dead_rivers(), storage != Storage::Compact, "{board} {storage:?}: dead-card rivers");
+    assert_eq!(
+        g.has_dead_rivers(),
+        storage != Storage::Compact,
+        "{board} {storage:?}: dead-card rivers"
+    );
     match pay {
         Pay::Chips => {}
         Pay::Tournament => {
@@ -68,14 +96,19 @@ fn game(board: &str, pay: Pay, storage: Storage, locked: bool) -> Game {
             let field: Vec<f64> = (0..148).map(|k| 8.0 + (k * 53 % 60) as f64).collect();
             g.set_icm([560.0, 640.0], &field, &[1.0; 100]).unwrap();
             let t = g.payoff.as_ref().unwrap();
-            assert!((0..2).all(|p| t.zero(p) != 0.0), "the table counts from losing the pot");
+            assert!(
+                (0..2).all(|p| t.zero(p) != 0.0),
+                "the table counts from losing the pot"
+            );
         }
     }
     if locked {
         // OOP's first decision, mixed, the same for suit twins (a lock that parts them builds the full tree).
         let (p, st) = g.strategy_at("r:0").unwrap();
         let n = g.t.hands[p].len();
-        let row: Vec<f32> = (0..st.len()).map(|k| 1.0 + ((k / n) * 2 + (g.t.hands[p][k % n].0 / 4) as usize) as f32 % 3.0).collect();
+        let row: Vec<f32> = (0..st.len())
+            .map(|k| 1.0 + ((k / n) * 2 + (g.t.hands[p][k % n].0 / 4) as usize) as f32 % 3.0)
+            .collect();
         g.lock_strategy("r:0", &row, None).unwrap();
     }
     g
@@ -86,12 +119,17 @@ fn measure(g: &Game) -> [[f64; 2]; 2] {
     let worth = [0, 1].map(|p| g.payoff.as_deref().map_or(g.cfg.pot, |t| t.swing(p).abs()));
     let zero = [0, 1].map(|p| g.payoff_zero(p));
     let (ev, gain) = (g.ev_fast(), g.exploitability_per_player());
-    [[0, 1].map(|p| (ev[p] - zero[p]) / worth[p]), [0, 1].map(|p| gain[p] / worth[p])]
+    [
+        [0, 1].map(|p| (ev[p] - zero[p]) / worth[p]),
+        [0, 1].map(|p| gain[p] / worth[p]),
+    ]
 }
 
 fn worst(a: [f64; 2], b: [f64; 2]) -> f64 {
     // A NaN stays one and fails every bar.
-    (0..2).map(|p| (a[p] - b[p]).abs()).fold(0.0, |m: f64, x| if x.is_nan() || x > m { x } else { m })
+    (0..2)
+        .map(|p| (a[p] - b[p]).abs())
+        .fold(0.0, |m: f64, x| if x.is_nan() || x > m { x } else { m })
 }
 
 fn solve(mut g: Game, iters: u32, run: Option<gpu_check::Kernel>) -> Result<Game, String> {
@@ -120,24 +158,35 @@ fn early_bar(storage: Storage, f32_sums: bool) -> f64 {
 }
 
 fn cell(board: &str, pay: Pay, storage: Storage, locked: bool) {
-    let what = format!("{board} {pay:?} {storage:?}{}", if locked { " locked" } else { "" });
+    let what = format!(
+        "{board} {pay:?} {storage:?}{}",
+        if locked { " locked" } else { "" }
+    );
     let make = || game(board, pay, storage, locked);
     let last = matches!(storage, Storage::LowMemory | Storage::Compact);
     let cpu_early = measure(&solve(make(), EARLY, None).unwrap());
     // The CPU's answer, and with IP's weights 1, 2 and 4 bits larger.
     let cpu_late = [0, 1, 2, 4].map(|bits| {
         let mut g = make();
-        g.t.weights[1].iter_mut().for_each(|w| *w *= 1.0 + bits as f32 * f32::EPSILON);
+        g.t.weights[1]
+            .iter_mut()
+            .for_each(|w| *w *= 1.0 + bits as f32 * f32::EPSILON);
         measure(&solve(g, LATE, None).unwrap())
     });
     let top = |x: [f64; 2]| x[0].max(x[1]);
     let cpu_gain = cpu_late.iter().map(|m| top(m[1])).fold(0.0, f64::max);
-    let cpu_spread = cpu_late.iter().map(|m| worst(m[0], cpu_late[0][0])).fold(0.0, f64::max);
+    let cpu_spread = cpu_late
+        .iter()
+        .map(|m| worst(m[0], cpu_late[0][0]))
+        .fold(0.0, f64::max);
     for k in gpu_check::kernels() {
         let g = match solve(make(), EARLY, Some(k)) {
             Ok(g) => g,
             // The one kernel of these with f32 rows only (the fallback on a Mac).
-            Err(e) if k.0 == "metal breadth-first" && matches!(storage, Storage::Sixteen | Storage::Compact) => {
+            Err(e)
+                if k.0 == "metal breadth-first"
+                    && matches!(storage, Storage::Sixteen | Storage::Compact) =>
+            {
                 eprintln!("{what} on {}: refused as expected ({e})", k.0);
                 continue;
             }
@@ -145,14 +194,26 @@ fn cell(board: &str, pay: Pay, storage: Storage, locked: bool) {
         };
         let early = measure(&g);
         let (ev, gain) = (worst(early[0], cpu_early[0]), worst(early[1], cpu_early[1]));
-        eprintln!("{what} on {}, {EARLY} iterations: EV {ev:.1e}, gain {gain:.1e} of the pot's worth", k.0);
+        eprintln!(
+            "{what} on {}, {EARLY} iterations: EV {ev:.1e}, gain {gain:.1e} of the pot's worth",
+            k.0
+        );
         // The last iterate's best response jumps with one bit of rounding this early (`gpu_dead_rivers_tests`: weights nudged by
         // 2^-23 move it by 2.8e-4 of the pot on the CPU alone), so there the EVs decide.
         let bar = early_bar(storage, gpu_check::f32_sums(k.0, &mut make()).is_some());
-        assert!(ev < bar && (last || gain < bar), "{what} on {}, {EARLY} iterations: EV {ev:.1e}, gain {gain:.1e}", k.0);
+        assert!(
+            ev < bar && (last || gain < bar),
+            "{what} on {}, {EARLY} iterations: EV {ev:.1e}, gain {gain:.1e}",
+            k.0
+        );
 
         let mut g = solve(make(), LATE, Some(k)).unwrap();
-        assert_eq!(frozen_rows(&solve(make(), 0, None).unwrap()), frozen_rows(&g), "{what} on {}: a locked row changed", k.0);
+        assert_eq!(
+            frozen_rows(&solve(make(), 0, None).unwrap()),
+            frozen_rows(&g),
+            "{what} on {}: a locked row changed",
+            k.0
+        );
         let said = measure(&g);
         g.expand_isomorphic();
         let truly = measure(&g);
@@ -163,8 +224,16 @@ fn cell(board: &str, pay: Pay, storage: Storage, locked: bool) {
             top(said[1]),
             top(truly[1])
         );
-        assert!(worst(said[1], truly[1]) < 1e-4 && worst(said[0], truly[0]) < 1e-4, "{what} on {}: reported {said:?}, on the full tree {truly:?}", k.0);
-        assert!(top(said[1]) <= 1.5 * cpu_gain + 2e-3 && ev <= 2.0 * cpu_spread + 3e-3, "{what} on {}: {said:?} against the CPU's {cpu_late:?}", k.0);
+        assert!(
+            worst(said[1], truly[1]) < 1e-4 && worst(said[0], truly[0]) < 1e-4,
+            "{what} on {}: reported {said:?}, on the full tree {truly:?}",
+            k.0
+        );
+        assert!(
+            top(said[1]) <= 1.5 * cpu_gain + 2e-3 && ev <= 2.0 * cpu_spread + 3e-3,
+            "{what} on {}: {said:?} against the CPU's {cpu_late:?}",
+            k.0
+        );
     }
 }
 
@@ -219,7 +288,11 @@ fn the_early_bar_sees_a_wrong_payoff_or_mirror() {
             crate::tree::Node::Chance(c) => {
                 let built = c.cards.len();
                 let mut moved = 0;
-                for m in c.mirrors.iter_mut().filter(|m| m.pair == crate::tree::IDENTITY_PAIR) {
+                for m in c
+                    .mirrors
+                    .iter_mut()
+                    .filter(|m| m.pair == crate::tree::IDENTITY_PAIR)
+                {
                     m.rep = (m.rep + 1) % built;
                     moved += 1;
                 }
@@ -247,7 +320,11 @@ fn the_early_bar_sees_a_wrong_payoff_or_mirror() {
             let m = measure(&judge);
             let gap = worst(m[0], right[0]).max(worst(m[1], right[1]));
             eprintln!("{what} wrong on {}: {gap:.1e} of the pot's worth", k.0);
-            assert!(gap > 3.0 * early_bar(Storage::F32, false), "{what} wrong on {} not seen: {gap:.1e}", k.0);
+            assert!(
+                gap > 3.0 * early_bar(Storage::F32, false),
+                "{what} wrong on {} not seen: {gap:.1e}",
+                k.0
+            );
         }
     }
 }
@@ -258,9 +335,16 @@ fn copy_rows(to: &mut crate::tree::Node, from: &crate::tree::Node) {
         (Node::Action(t), Node::Action(f)) => {
             t.regrets.copy_from_slice(&f.regrets);
             t.strat_sum.copy_from_slice(&f.strat_sum);
-            t.children.iter_mut().zip(&f.children).for_each(|(t, f)| copy_rows(t, f));
+            t.children
+                .iter_mut()
+                .zip(&f.children)
+                .for_each(|(t, f)| copy_rows(t, f));
         }
-        (Node::Chance(t), Node::Chance(f)) => t.children_mut().iter_mut().zip(f.children()).for_each(|(t, f)| copy_rows(t, f)),
+        (Node::Chance(t), Node::Chance(f)) => t
+            .children_mut()
+            .iter_mut()
+            .zip(f.children())
+            .for_each(|(t, f)| copy_rows(t, f)),
         _ => {}
     }
 }

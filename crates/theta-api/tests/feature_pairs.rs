@@ -15,7 +15,9 @@ fn f(v: &Value) -> f64 {
 }
 
 fn call(op: &str, args: &Value) -> Value {
-    theta_api::call(op, args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+    theta_api::call(op, args)
+        .unwrap_or_else(|e| panic!("{op}: {e}"))
+        .json
 }
 
 /// Pot 44, BB (30 behind, out of position) against BTN (44), five-handed: the automatic depth is 2.
@@ -40,7 +42,12 @@ fn fgs_report(depth: Option<u32>, device: &str, model: bool) -> Value {
 }
 
 fn evs(report: &Value) -> Vec<[f64; 2]> {
-    report["flops"].as_array().unwrap().iter().map(|r| ["oop", "ip"].map(|p| f(&r[p]["ev"]))).collect()
+    report["flops"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| ["oop", "ip"].map(|p| f(&r[p]["ev"])))
+        .collect()
 }
 
 /// A report solves every flop, and the solve against the model, with the seats it was given and the depth the table's size
@@ -49,8 +56,16 @@ fn evs(report: &Value) -> Vec<[f64; 2]> {
 fn reports_under_fgs_take_the_seats_and_the_automatic_depth() {
     for model in [false, true] {
         let auto = evs(&fgs_report(None, "cpu", model));
-        assert_eq!(auto, evs(&fgs_report(Some(2), "cpu", model)), "model {model}");
-        assert_ne!(auto, evs(&fgs_report(Some(0), "cpu", model)), "model {model}: the depth makes no difference");
+        assert_eq!(
+            auto,
+            evs(&fgs_report(Some(2), "cpu", model)),
+            "model {model}"
+        );
+        assert_ne!(
+            auto,
+            evs(&fgs_report(Some(0), "cpu", model)),
+            "model {model}: the depth makes no difference"
+        );
     }
 }
 
@@ -60,7 +75,10 @@ fn reports_under_fgs_take_the_seats_and_the_automatic_depth() {
 #[test]
 fn reports_under_fgs_agree_on_every_device() {
     let ready = theta_study::spots::gpu_ready();
-    assert!(ready || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no GPU");
+    assert!(
+        ready || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+        "THETA_GPU_TEST=1 and no GPU"
+    );
     if !ready {
         eprintln!("no GPU: skipped");
         return;
@@ -72,16 +90,38 @@ fn reports_under_fgs_agree_on_every_device() {
         let cpu = fgs_report(None, "cpu", model);
         for device in ["gpu", "both"] {
             let other = fgs_report(None, device, model);
-            let on_gpu = other["flops"].as_array().unwrap().iter().filter(|r| r["device"] == "gpu").count();
+            let on_gpu = other["flops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| r["device"] == "gpu")
+                .count();
             assert!(on_gpu >= 1, "{device}: {}", other["run_device"]);
-            for (x, y) in cpu["flops"].as_array().unwrap().iter().zip(other["flops"].as_array().unwrap()) {
+            for (x, y) in cpu["flops"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .zip(other["flops"].as_array().unwrap())
+            {
                 assert_eq!(x["flop"], y["flop"]);
-                let err = |r: &Value| f(&r["exploitability_pct"]) + r["villain_model"]["solved_again"]["exploitability_pct"].as_f64().unwrap_or(0.0);
+                let err = |r: &Value| {
+                    f(&r["exploitability_pct"])
+                        + r["villain_model"]["solved_again"]["exploitability_pct"]
+                            .as_f64()
+                            .unwrap_or(0.0)
+                };
                 let bound = err(x) + err(y) + 0.2;
-                assert!(bound < 1.2, "{}: solved to the accuracy, {bound}", x["flop"]);
+                assert!(
+                    bound < 1.2,
+                    "{}: solved to the accuracy, {bound}",
+                    x["flop"]
+                );
                 for p in ["oop", "ip"] {
                     let gap = (f(&x[p]["ev"]) - f(&y[p]["ev"])).abs() / worth;
-                    println!("model {model} {} {p} on {}: gap {gap:.4} % bound {bound:.3} %", x["flop"], y["device"]);
+                    println!(
+                        "model {model} {} {p} on {}: gap {gap:.4} % bound {bound:.3} %",
+                        x["flop"], y["device"]
+                    );
                     assert!(gap <= bound, "model {model} {} {p}: {x} and {y}", x["flop"]);
                 }
             }
@@ -99,7 +139,14 @@ fn fgs_auto() -> Value {
 /// tournament model. The payoffs are net of the baseline in both; what is reported has it back.
 #[test]
 fn a_three_way_nodelock_equals_a_menu_without_the_bet_under_every_payoff() {
-    for (name, model) in [("chip EV", json!({"model": "chip_ev"})), ("ICM", icm()), ("satellite", satellite()), ("bounties", bounty()), ("MTT ICM", mtt()), ("FGS", fgs_auto())] {
+    for (name, model) in [
+        ("chip EV", json!({"model": "chip_ev"})),
+        ("ICM", icm()),
+        ("satellite", satellite()),
+        ("bounties", bounty()),
+        ("MTT ICM", mtt()),
+        ("FGS", fgs_auto()),
+    ] {
         let solve = |locked: bool| {
             let mut a = small_spot("Ks8s4d7d", [20, 30, 25], model.clone());
             let none = json!({"bet": [], "raise": [], "allin": false});
@@ -118,8 +165,17 @@ fn a_three_way_nodelock_equals_a_menu_without_the_bet_under_every_payoff() {
         for p in 0..3 {
             let of = |v: &Value| f(&v["players"][p]["ev"]);
             let gap = (of(&locked) - of(&menu)).abs() / w;
-            println!("{name}, player {p}: locked {} without the bet {}, {gap:.1e} of the pot's worth", of(&locked), of(&menu));
-            assert!(gap < 1e-3, "{name}, player {p}: locked {} without the bet {}", of(&locked), of(&menu));
+            println!(
+                "{name}, player {p}: locked {} without the bet {}, {gap:.1e} of the pot's worth",
+                of(&locked),
+                of(&menu)
+            );
+            assert!(
+                gap < 1e-3,
+                "{name}, player {p}: locked {} without the bet {}",
+                of(&locked),
+                of(&menu)
+            );
         }
     }
 }
@@ -144,5 +200,8 @@ fn a_three_way_solve_at_the_automatic_depth_reports_its_true_gain() {
     let w = worth(&a);
     let (said, truly) = (100.0 * worst(&auto) / w, 100.0 * truth(&a, &auto).0 / w);
     println!("reported {said:.4} %, true {truly:.4} % of the pot's worth");
-    assert!((said - truly).abs() < 2e-3 && truly < 1.5, "reported {said:.4} %, true {truly:.4} %");
+    assert!(
+        (said - truly).abs() < 2e-3 && truly < 1.5,
+        "reported {said:.4} %, true {truly:.4} %"
+    );
 }
