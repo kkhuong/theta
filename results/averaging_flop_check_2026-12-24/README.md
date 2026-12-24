@@ -36,6 +36,9 @@ t^3 is reported by the same rule on the same spots, and over **all** depths (the
 | GTO Wizard-size menus | 6 | 1 to 4 | five sizes for IP on the flop, two raises, donk bets | plain |
 | Half a pot behind | 36 | 0.5 | as General | as General |
 
+**Added 2026-12-24 04:50 UTC, while the list ran and with no result seen:** 24 monotone flops at 1, 2, 4, 8 and 15 pots behind, since the list has only 8 (rainbow 52, two-tone 70, paired 26 of 156). They are shown apart and count in no verdict.
+Results are also shown by flop type and by depth, as description.
+
 Eight pairs of ranges in turn, three of them wide. **Nothing is left out for its size** (`raw/sizes.tsv`: seconds an iteration and memory, measured before the list was final).
 
 ## How it runs

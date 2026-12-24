@@ -40,13 +40,20 @@ function table(title, groups) {
   }
 }
 
-const deep = (s) => s.spr >= 1, by = (v, key) => [...new Set(v.map((s) => s[key]))].sort((a, b) => (a > b ? 1 : -1)).map((x) => [String(x), v.filter((s) => s[key] === x)]);
+const extra = (s) => s.i >= 192;
+const deep = (s) => s.spr >= 1 && !extra(s), by = (v, key) => [...new Set(v.map((s) => s[key]))].sort((a, b) => (a > b ? 1 : -1)).map((x) => [String(x), v.filter((s) => s[key] === x)]);
 judge("t^4, one pot or more behind", "dcfr-g4", deep, 7);
 judge("t^3, one pot or more behind", "dcfr-g3", deep, 7);
-judge("t^3, all depths", "dcfr-g3", () => true, 9);
+judge("t^3, all depths", "dcfr-g3", (s) => !extra(s), 9);
 const v = spots.filter(deep);
-table("Group", [["one pot or more behind", v], ["bunching", v.filter((s) => s.game === "bunching")], ["GTO Wizard-size menus", v.filter((s) => s.group === "wizard menu")], ["half a pot behind", spots.filter((s) => !deep(s))], ["all depths", spots]]);
-for (const [title, key] of [["Pots behind", "spr"], ["Ranges", "ranges"], ["Menu", "menu"], ["Game", "game"]]) table(`${title} (one pot or more)`, by(v, key));
+table("Group", [["one pot or more behind", v], ["bunching", v.filter((s) => s.game === "bunching")], ["GTO Wizard-size menus", v.filter((s) => s.group === "wizard menu")], ["half a pot behind", spots.filter((s) => s.spr < 1)], ["all depths", spots.filter((s) => !extra(s))], ["24 extra monotone flops", spots.filter(extra)]]);
+for (const s of spots) {
+  const c = s.board.match(/../g), r = c.map((x) => "23456789TJQKA".indexOf(x[0])).sort((a, b) => b - a), ranks = new Set(r).size;
+  s.suits = ranks === 1 ? "trips" : ranks === 2 ? "paired" : ["", "monotone", "two-tone", "rainbow"][new Set(c.map((x) => x[1])).size];
+  s.high = r[0] >= 10 ? "high card Q to A" : r[0] >= 7 ? "high card 9 to J" : "high card 8 or lower";
+  s.shape = ranks < 3 ? "paired or trips" : r[0] - r[2] <= 4 ? "connected (within 5 ranks)" : "not connected";
+}
+for (const [title, key] of [["Flop", "suits"], ["High card", "high"], ["Shape", "shape"], ["Pots behind", "spr"], ["Ranges", "ranges"], ["Menu", "menu"], ["Game", "game"]]) table(`${title} (one pot or more)`, by(v, key));
 console.log("\nOver 10 % slower than t^2 with t^3 or t^4 (iterations t^2 / t^3 / t^4):\n");
 for (const s of spots) for (const k of [1, 2]) if (s.dcfr[k] && W.slice(1).some((w) => ratio(s, w, k) > 1.1)) console.log(`- ${s.i}: ${s.board}, ${s.ranges}, ${s.spr} behind, ${s.menu}, ${s.game}, ${T[k]} %: ${W.map((w) => s[w][k] || "not reached").join(" / ")}`);
 for (const s of spots) for (const k of [1, 2]) if (!s.dcfr[k]) console.log(`- not solved to ${T[k]} % by t^2: ${s.i} (${s.board}, ${s.ranges}, ${s.spr} behind, ${s.game}); t^3 ${s["dcfr-g3"][k]}, t^4 ${s["dcfr-g4"][k]}`);

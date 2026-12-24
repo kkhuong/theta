@@ -35,7 +35,9 @@ const GENERAL: usize = 126;
 const BUNCHING: usize = 24;
 const WIZARD: usize = 6;
 const SHALLOW: usize = 36;
-const COUNT: usize = GENERAL + BUNCHING + WIZARD + SHALLOW;
+/// Added while the list above ran, no result seen: monotone flops, of which it has 8. Shown apart, not part of the rule.
+const MONOTONE: usize = 24;
+const COUNT: usize = GENERAL + BUNCHING + WIZARD + SHALLOW + MONOTONE;
 
 struct Rng(u64);
 impl Rng {
@@ -80,8 +82,8 @@ fn spot(index: usize) -> Spot {
     let mut r = Rng((index as u64 + 1).wrapping_mul(0xD6E8_FEB8_6659_FD93) ^ 0x2026_1224_0F10_9C4E);
     let mut deck: Vec<u8> = (0..52).collect();
     // Any of the 22,100 flops, each as likely: textures come up as often as they are dealt.
-    let board: Vec<u8> = (0..3).map(|_| deck.swap_remove(r.below(deck.len()))).collect();
-    let group = [("general", GENERAL), ("bunching", BUNCHING), ("wizard menu", WIZARD), ("half pot behind", SHALLOW)]
+    let mut board: Vec<u8> = (0..3).map(|_| deck.swap_remove(r.below(deck.len()))).collect();
+    let group = [("general", GENERAL), ("bunching", BUNCHING), ("wizard menu", WIZARD), ("half pot behind", SHALLOW), ("monotone extra", MONOTONE)]
         .into_iter()
         .scan(0, |at, (g, n)| {
             *at += n;
@@ -90,10 +92,17 @@ fn spot(index: usize) -> Spot {
         .find(|&(_, end)| index < end)
         .expect("an index of the list")
         .0;
+    if group == "monotone extra" {
+        // Three ranks of one suit (a card is rank x 4 + suit).
+        let mut ranks: Vec<u8> = (0..13).collect();
+        let suit = r.below(4) as u8;
+        board = (0..3).map(|_| 4 * ranks.swap_remove(r.below(ranks.len())) + suit).collect();
+    }
     let (style, oop, ip) = RANGES[if group == "wizard menu" { [4, 0, 5, 4, 2, 7][index % 6] } else { index % 8 }];
     let depth = [1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 10.0, 15.0];
     let spr = match group {
         "half pot behind" => 0.5,
+        "monotone extra" => [1.0, 2.0, 4.0, 8.0, 15.0][index % 5],
         "wizard menu" => [2.0, 1.5, 3.0, 4.0, 1.0, 1.5][index % 6],
         _ => depth[r.below(8)],
     };
