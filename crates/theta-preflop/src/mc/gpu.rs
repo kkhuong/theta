@@ -575,3 +575,6 @@ impl McSolver {
         (run, result)
     }
 }
+
+#[cfg(test)]
+mod estimator_tests;
