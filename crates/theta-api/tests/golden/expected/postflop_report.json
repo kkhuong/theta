@@ -464,7 +464,7 @@
             },
             "oop": {
               "equity": 0.620443535,
-              "ev": 6.60708623,
+              "ev": 6.60708622,
               "eqr": 1.06489726,
               "actions": [
                 {
@@ -905,14 +905,14 @@
                 "flops": 1,
                 "bet_parts": {
                   "bluff": 0.0,
-                  "lost": -0.0437,
-                  "denial": 0.0208,
-                  "raised": -0.0006,
-                  "bloat": -0.0078,
-                  "pays": 0.0,
                   "draw": 0.0,
+                  "pays": 0.0,
+                  "split": 0.0006,
                   "value": 0.0409,
-                  "split": 0.0006
+                  "lost": -0.0437,
+                  "raised": -0.0006,
+                  "denial": 0.0208,
+                  "bloat": -0.0078
                 }
               },
               {
@@ -921,15 +921,15 @@
                 "frequency": 0.8436,
                 "flops": 1,
                 "bet_parts": {
-                  "split": 0.0,
                   "value": 0.0565,
                   "lost": -0.0067,
+                  "pays": -0.0103,
+                  "bloat": 0.0,
+                  "denial": 0.052,
                   "draw": 0.0012,
                   "raised": -0.0907,
-                  "denial": 0.052,
-                  "bluff": 0.0,
-                  "pays": -0.0103,
-                  "bloat": 0.0
+                  "split": 0.0,
+                  "bluff": 0.0
                 }
               },
               {
@@ -938,15 +938,15 @@
                 "frequency": 0.9938,
                 "flops": 1,
                 "bet_parts": {
-                  "denial": 0.0326,
-                  "bluff": 0.243,
-                  "split": 0.0,
-                  "bloat": 0.0,
-                  "raised": -0.164,
-                  "lost": 0.0,
-                  "pays": -0.0357,
                   "value": 0.0172,
-                  "draw": 0.0
+                  "pays": -0.0357,
+                  "bloat": 0.0,
+                  "split": 0.0,
+                  "draw": 0.0,
+                  "lost": 0.0,
+                  "bluff": 0.243,
+                  "raised": -0.164,
+                  "denial": 0.0326
                 }
               },
               {
@@ -955,15 +955,15 @@
                 "frequency": 0.9657,
                 "flops": 1,
                 "bet_parts": {
-                  "denial": 0.0017,
-                  "raised": 0.0,
-                  "value": 0.0867,
-                  "bloat": -0.0062,
                   "bluff": 0.0,
                   "split": 0.0,
                   "pays": 0.0,
+                  "bloat": -0.0062,
+                  "denial": 0.0017,
                   "lost": -0.0725,
-                  "draw": 0.0
+                  "draw": 0.0,
+                  "value": 0.0867,
+                  "raised": 0.0
                 }
               },
               {
@@ -972,15 +972,15 @@
                 "frequency": 0.7717,
                 "flops": 1,
                 "bet_parts": {
+                  "raised": -0.2145,
                   "denial": 0.0913,
-                  "value": 0.0,
-                  "bluff": 0.2019,
+                  "pays": -0.0619,
+                  "split": 0.0,
                   "lost": 0.0,
                   "bloat": 0.0,
-                  "raised": -0.2145,
                   "draw": 0.0002,
-                  "split": 0.0,
-                  "pays": -0.0619
+                  "value": 0.0,
+                  "bluff": 0.2019
                 }
               },
               {
@@ -989,15 +989,15 @@
                 "frequency": 0.9999,
                 "flops": 1,
                 "bet_parts": {
+                  "bloat": 0.0,
+                  "bluff": 0.0642,
+                  "lost": 0.0,
+                  "draw": 0.03,
+                  "denial": 0.0905,
+                  "pays": 0.0,
                   "raised": 0.0,
                   "split": 0.0,
-                  "value": 0.0351,
-                  "pays": 0.0,
-                  "bluff": 0.0642,
-                  "bloat": 0.0,
-                  "draw": 0.03,
-                  "lost": 0.0,
-                  "denial": 0.0905
+                  "value": 0.0351
                 }
               }
             ]
@@ -1011,14 +1011,14 @@
                 "frequency": 0.6856,
                 "flops": 1,
                 "bet_parts": {
-                  "lost": 0.0,
-                  "denial": 0.0282,
-                  "bluff": 0.0,
-                  "draw": 0.0,
-                  "split": 0.0013,
-                  "pays": -0.0283,
-                  "raised": 0.0,
                   "value": 0.1742,
+                  "split": 0.0013,
+                  "bluff": 0.0,
+                  "pays": -0.0283,
+                  "denial": 0.0282,
+                  "lost": 0.0,
+                  "draw": 0.0,
+                  "raised": 0.0,
                   "bloat": -0.0021
                 }
               },
@@ -1028,15 +1028,15 @@
                 "frequency": 0.3337,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.0,
-                  "bluff": 0.4636,
-                  "pays": -0.3695,
-                  "lost": 0.0,
                   "bloat": 0.0,
+                  "split": 0.0,
+                  "bluff": 0.4636,
                   "draw": 0.0,
+                  "lost": 0.0,
                   "denial": 0.0,
+                  "pays": -0.3695,
                   "raised": 0.0,
-                  "split": 0.0
+                  "value": 0.0
                 }
               },
               {
@@ -1045,14 +1045,14 @@
                 "frequency": 0.3248,
                 "flops": 1,
                 "bet_parts": {
-                  "draw": 0.0,
+                  "value": 0.2128,
                   "denial": 0.0406,
                   "bluff": 0.0002,
                   "split": 0.0,
-                  "raised": 0.0,
                   "lost": 0.0,
-                  "value": 0.2128,
+                  "raised": 0.0,
                   "bloat": 0.0,
+                  "draw": 0.0,
                   "pays": -0.1127
                 }
               },
@@ -1062,15 +1062,15 @@
                 "frequency": 0.9365,
                 "flops": 1,
                 "bet_parts": {
-                  "denial": 0.1492,
-                  "draw": 0.0,
-                  "split": 0.0,
-                  "bluff": 0.1491,
-                  "raised": 0.0,
-                  "lost": 0.0,
-                  "pays": -0.1252,
                   "bloat": 0.0,
-                  "value": 0.0
+                  "denial": 0.1492,
+                  "value": 0.0,
+                  "raised": 0.0,
+                  "bluff": 0.1491,
+                  "draw": 0.0,
+                  "pays": -0.1252,
+                  "lost": 0.0,
+                  "split": 0.0
                 }
               },
               {
@@ -1079,14 +1079,14 @@
                 "frequency": 0.0663,
                 "flops": 1,
                 "bet_parts": {
-                  "bluff": 0.2139,
-                  "lost": 0.0,
-                  "draw": 0.0,
+                  "pays": -0.368,
                   "bloat": 0.0,
                   "raised": 0.0,
+                  "bluff": 0.2139,
+                  "draw": 0.0,
+                  "lost": 0.0,
                   "value": 0.0001,
                   "denial": 0.0756,
-                  "pays": -0.368,
                   "split": 0.0
                 }
               }
@@ -1304,7 +1304,7 @@
             },
             "oop": {
               "equity": 0.620443535,
-              "ev": 6.60708623,
+              "ev": 6.60708622,
               "eqr": 1.06489726,
               "actions": [
                 {
@@ -2796,44 +2796,44 @@
               "group": "Two pair or better",
               "share": 0.1071,
               "actions": [
-                0.7082,
-                0.2718,
-                0.0201
+                0.693,
+                0.2822,
+                0.0248
               ]
             },
             {
               "group": "Overpair / top pair",
               "share": 0.6429,
               "actions": [
-                0.0872,
-                0.6715,
-                0.2413
+                0.089,
+                0.6602,
+                0.2508
               ]
             },
             {
               "group": "Middle and weak pairs",
               "share": 0.1071,
               "actions": [
-                0.4438,
-                0.4196,
-                0.1366
+                0.4283,
+                0.4511,
+                0.1206
               ]
             },
             {
               "group": "Draws",
               "share": 0.0119,
               "actions": [
-                0.415,
-                0.2629,
-                0.3221
+                0.3848,
+                0.2188,
+                0.3965
               ]
             },
             {
               "group": "Overcards / high card",
               "share": 0.0357,
               "actions": [
-                0.1273,
-                0.8724,
+                0.0995,
+                0.9002,
                 0.0003
               ]
             },
@@ -2841,9 +2841,9 @@
               "group": "Air",
               "share": 0.0953,
               "actions": [
-                0.073,
-                0.9214,
-                0.0057
+                0.0808,
+                0.9142,
+                0.005
               ]
             }
           ],
@@ -2852,50 +2852,50 @@
               "group": "Overpair / top pair",
               "share": 0.4113,
               "actions": [
-                0.8446,
-                0.0854,
-                0.0465,
-                0.0235
+                0.8501,
+                0.0862,
+                0.035,
+                0.0286
               ]
             },
             {
               "group": "Middle and weak pairs",
               "share": 0.379,
               "actions": [
-                0.9677,
-                0.025,
-                0.0046,
-                0.0027
+                0.9702,
+                0.021,
+                0.0045,
+                0.0043
               ]
             },
             {
               "group": "Draws",
               "share": 0.0108,
               "actions": [
-                0.8118,
-                0.1403,
-                0.0025,
-                0.0455
+                0.7426,
+                0.2081,
+                0.0009,
+                0.0484
               ]
             },
             {
               "group": "Overcards / high card",
               "share": 0.0833,
               "actions": [
-                0.979,
-                0.0121,
-                0.0046,
-                0.0043
+                0.9755,
+                0.0138,
+                0.0058,
+                0.0049
               ]
             },
             {
               "group": "Air",
               "share": 0.1156,
               "actions": [
-                0.9849,
-                0.0096,
+                0.9873,
+                0.0061,
                 0.0045,
-                0.001
+                0.0021
               ]
             }
           ]
@@ -2938,15 +2938,15 @@
           "oop_equity": 0.6841,
           "ip_equity": 0.3159,
           "oop": [
-            0.1959,
-            0.6278,
-            0.1763
+            0.1932,
+            0.6248,
+            0.182
           ],
           "ip_after_check": [
-            0.9184,
-            0.0482,
-            0.0218,
-            0.0116
+            0.9208,
+            0.0475,
+            0.0171,
+            0.0146
           ]
         },
         "groups": [
@@ -2959,15 +2959,15 @@
               "oop_equity": 0.6204,
               "ip_equity": 0.3796,
               "oop": [
-                0.2997,
-                0.5919,
-                0.1084
+                0.2845,
+                0.6115,
+                0.1041
               ],
               "ip_after_check": [
-                0.8483,
-                0.1027,
-                0.0337,
-                0.0153
+                0.85,
+                0.1037,
+                0.0256,
+                0.0206
               ]
             }
           },
@@ -2980,15 +2980,15 @@
               "oop_equity": 0.716,
               "ip_equity": 0.284,
               "oop": [
-                0.144,
-                0.6457,
-                0.2102
+                0.1475,
+                0.6315,
+                0.221
               ],
               "ip_after_check": [
-                0.9534,
-                0.0209,
-                0.0159,
-                0.0098
+                0.9562,
+                0.0194,
+                0.0128,
+                0.0116
               ]
             }
           },
@@ -3001,15 +3001,15 @@
               "oop_equity": 0.6841,
               "ip_equity": 0.3159,
               "oop": [
-                0.1959,
-                0.6278,
-                0.1763
+                0.1932,
+                0.6248,
+                0.182
               ],
               "ip_after_check": [
-                0.9184,
-                0.0482,
-                0.0218,
-                0.0116
+                0.9208,
+                0.0475,
+                0.0171,
+                0.0146
               ]
             }
           },
@@ -3022,15 +3022,15 @@
               "oop_equity": 0.716,
               "ip_equity": 0.284,
               "oop": [
-                0.144,
-                0.6457,
-                0.2102
+                0.1475,
+                0.6315,
+                0.221
               ],
               "ip_after_check": [
-                0.9534,
-                0.0209,
-                0.0159,
-                0.0098
+                0.9562,
+                0.0194,
+                0.0128,
+                0.0116
               ]
             }
           },
@@ -3043,15 +3043,15 @@
               "oop_equity": 0.6204,
               "ip_equity": 0.3796,
               "oop": [
-                0.2997,
-                0.5919,
-                0.1084
+                0.2845,
+                0.6115,
+                0.1041
               ],
               "ip_after_check": [
-                0.8483,
-                0.1027,
-                0.0337,
-                0.0153
+                0.85,
+                0.1037,
+                0.0256,
+                0.0206
               ]
             }
           },
@@ -3064,15 +3064,15 @@
               "oop_equity": 0.6841,
               "ip_equity": 0.3159,
               "oop": [
-                0.1959,
-                0.6278,
-                0.1763
+                0.1932,
+                0.6248,
+                0.182
               ],
               "ip_after_check": [
-                0.9184,
-                0.0482,
-                0.0218,
-                0.0116
+                0.9208,
+                0.0475,
+                0.0171,
+                0.0146
               ]
             }
           }
@@ -3089,26 +3089,26 @@
             },
             "oop": {
               "equity": 0.71596016,
-              "ev": 8.66585832,
-              "eqr": 1.21038276,
+              "ev": 8.6612827,
+              "eqr": 1.20974367,
               "actions": [
                 {
                   "key": "check",
                   "label": "Check",
-                  "frequency": 0.144,
-                  "ev": 9.072
+                  "frequency": 0.1475,
+                  "ev": 9.031
                 },
                 {
                   "key": "bet 33",
                   "label": "Bet 33%",
-                  "frequency": 0.6457,
-                  "ev": 8.477
+                  "frequency": 0.6315,
+                  "ev": 8.48
                 },
                 {
                   "key": "bet 75",
                   "label": "Bet 75%",
-                  "frequency": 0.2102,
-                  "ev": 9.767
+                  "frequency": 0.221,
+                  "ev": 9.697
                 }
               ],
               "by_class": [
@@ -3118,15 +3118,15 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.6543
+                      "frequency": 0.6467
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.3251
+                      "frequency": 0.3233
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.0206
+                      "frequency": 0.0299
                     }
                   ]
                 },
@@ -3136,15 +3136,15 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.0847
+                      "frequency": 0.0889
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.639
+                      "frequency": 0.6217
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.2763
+                      "frequency": 0.2894
                     }
                   ]
                 },
@@ -3154,15 +3154,15 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.073
+                      "frequency": 0.0808
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.9214
+                      "frequency": 0.9142
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.0057
+                      "frequency": 0.005
                     }
                   ]
                 }
@@ -3171,32 +3171,32 @@
             },
             "ip": {
               "equity": 0.28403984,
-              "ev": 1.33414188,
-              "eqr": 0.469702377,
+              "ev": 1.33871737,
+              "eqr": 0.471313239,
               "actions_after_check": [
                 {
                   "key": "check",
                   "label": "Check",
-                  "frequency": 0.9534,
-                  "ev": 1.501
+                  "frequency": 0.9562,
+                  "ev": 1.567
                 },
                 {
                   "key": "bet 33",
                   "label": "Bet 33%",
-                  "frequency": 0.0209,
-                  "ev": 2.477
+                  "frequency": 0.0194,
+                  "ev": 2.549
                 },
                 {
                   "key": "bet 75",
                   "label": "Bet 75%",
-                  "frequency": 0.0159,
-                  "ev": 2.233
+                  "frequency": 0.0128,
+                  "ev": 2.123
                 },
                 {
                   "key": "allin",
                   "label": "All-in",
-                  "frequency": 0.0098,
-                  "ev": 1.819
+                  "frequency": 0.0116,
+                  "ev": 2.007
                 }
               ],
               "by_class_after_check": [
@@ -3206,19 +3206,19 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.8946
+                      "frequency": 0.9041
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.0455
+                      "frequency": 0.0416
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.0371
+                      "frequency": 0.0282
                     },
                     {
                       "key": "allin",
-                      "frequency": 0.0228
+                      "frequency": 0.0261
                     }
                   ]
                 },
@@ -3228,19 +3228,19 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.9914
+                      "frequency": 0.9911
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.0046
+                      "frequency": 0.004
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.0024
+                      "frequency": 0.0027
                     },
                     {
                       "key": "allin",
-                      "frequency": 0.0015
+                      "frequency": 0.0022
                     }
                   ]
                 },
@@ -3250,19 +3250,19 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.979
+                      "frequency": 0.9755
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.0121
+                      "frequency": 0.0138
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.0046
+                      "frequency": 0.0058
                     },
                     {
                       "key": "allin",
-                      "frequency": 0.0043
+                      "frequency": 0.0049
                     }
                   ]
                 },
@@ -3272,35 +3272,35 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.9898
+                      "frequency": 0.9885
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.0052
+                      "frequency": 0.0046
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.0039
+                      "frequency": 0.0043
                     },
                     {
                       "key": "allin",
-                      "frequency": 0.0011
+                      "frequency": 0.0026
                     }
                   ]
                 }
               ],
               "why_after_check": null
             },
-            "exploitability_pct": 0.981715503,
+            "exploitability_pct": 0.73124304,
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
             "settled": false,
-            "root_movement_pp": 32.31,
+            "root_movement_pp": 31.05,
             "settle_warning": {
               "kind": "unsettled",
-              "movement_pp": 32.31284,
+              "movement_pp": 31.05251,
               "band_pp": 5.0,
               "span": 0.5,
               "iterations": 25,
@@ -3318,26 +3318,26 @@
             },
             "oop": {
               "equity": 0.620443535,
-              "ev": 6.8555456,
-              "eqr": 1.10494271,
+              "ev": 6.86489624,
+              "eqr": 1.1064498,
               "actions": [
                 {
                   "key": "check",
                   "label": "Check",
-                  "frequency": 0.2997,
-                  "ev": 7.203
+                  "frequency": 0.2845,
+                  "ev": 7.224
                 },
                 {
                   "key": "bet 33",
                   "label": "Bet 33%",
-                  "frequency": 0.5919,
-                  "ev": 7.093
+                  "frequency": 0.6115,
+                  "ev": 7.095
                 },
                 {
                   "key": "bet 75",
                   "label": "Bet 75%",
-                  "frequency": 0.1084,
-                  "ev": 6.573
+                  "frequency": 0.1041,
+                  "ev": 6.612
                 }
               ],
               "by_class": [
@@ -3347,15 +3347,15 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.8159
+                      "frequency": 0.7856
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.1651
+                      "frequency": 0.1999
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.019
+                      "frequency": 0.0145
                     }
                   ]
                 },
@@ -3365,15 +3365,15 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.096
+                      "frequency": 0.0892
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.7852
+                      "frequency": 0.7951
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.1188
+                      "frequency": 0.1157
                     }
                   ]
                 },
@@ -3383,15 +3383,15 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.4438
+                      "frequency": 0.4283
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.4196
+                      "frequency": 0.4511
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.1366
+                      "frequency": 0.1206
                     }
                   ]
                 },
@@ -3401,15 +3401,15 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.415
+                      "frequency": 0.3848
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.2629
+                      "frequency": 0.2188
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.3221
+                      "frequency": 0.3965
                     }
                   ]
                 },
@@ -3419,11 +3419,11 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.1273
+                      "frequency": 0.0995
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.8724
+                      "frequency": 0.9002
                     },
                     {
                       "key": "bet 75",
@@ -3436,32 +3436,32 @@
             },
             "ip": {
               "equity": 0.379556468,
-              "ev": 3.14445459,
-              "eqr": 0.828455015,
+              "ev": 3.13510406,
+              "eqr": 0.825991472,
               "actions_after_check": [
                 {
                   "key": "check",
                   "label": "Check",
-                  "frequency": 0.8483,
-                  "ev": 3.788
+                  "frequency": 0.85,
+                  "ev": 3.76
                 },
                 {
                   "key": "bet 33",
                   "label": "Bet 33%",
-                  "frequency": 0.1027,
-                  "ev": 5.368
+                  "frequency": 0.1037,
+                  "ev": 5.621
                 },
                 {
                   "key": "bet 75",
                   "label": "Bet 75%",
-                  "frequency": 0.0337,
-                  "ev": 6.2
+                  "frequency": 0.0256,
+                  "ev": 5.992
                 },
                 {
                   "key": "allin",
                   "label": "All-in",
-                  "frequency": 0.0153,
-                  "ev": 5.547
+                  "frequency": 0.0206,
+                  "ev": 5.363
                 }
               ],
               "by_class_after_check": [
@@ -3471,19 +3471,19 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.7672
+                      "frequency": 0.7665
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.1473
+                      "frequency": 0.1553
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.0611
+                      "frequency": 0.0456
                     },
                     {
                       "key": "allin",
-                      "frequency": 0.0245
+                      "frequency": 0.0326
                     }
                   ]
                 },
@@ -3493,19 +3493,19 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.9218
+                      "frequency": 0.9298
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.0644
+                      "frequency": 0.054
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.0089
+                      "frequency": 0.0079
                     },
                     {
                       "key": "allin",
-                      "frequency": 0.0049
+                      "frequency": 0.0083
                     }
                   ]
                 },
@@ -3515,19 +3515,19 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.8118
+                      "frequency": 0.7426
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.1403
+                      "frequency": 0.2081
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.0025
+                      "frequency": 0.0009
                     },
                     {
                       "key": "allin",
-                      "frequency": 0.0455
+                      "frequency": 0.0484
                     }
                   ]
                 },
@@ -3537,15 +3537,15 @@
                   "actions": [
                     {
                       "key": "check",
-                      "frequency": 0.9722
+                      "frequency": 0.9841
                     },
                     {
                       "key": "bet 33",
-                      "frequency": 0.0209
+                      "frequency": 0.0099
                     },
                     {
                       "key": "bet 75",
-                      "frequency": 0.006
+                      "frequency": 0.0051
                     },
                     {
                       "key": "allin",
@@ -3556,16 +3556,16 @@
               ],
               "why_after_check": null
             },
-            "exploitability_pct": 1.57742916,
+            "exploitability_pct": 1.56421196,
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
             "settled": false,
-            "root_movement_pp": 32.74,
+            "root_movement_pp": 34.56,
             "settle_warning": {
               "kind": "unsettled",
-              "movement_pp": 32.74191,
+              "movement_pp": 34.55506,
               "band_pp": 5.0,
               "span": 0.5,
               "iterations": 25,
@@ -3613,17 +3613,17 @@
               {
                 "key": "check",
                 "name": "check",
-                "frequency": 0.1959
+                "frequency": 0.193166667
               },
               {
                 "key": "bet 33",
                 "name": "b33",
-                "frequency": 0.627766667
+                "frequency": 0.624833333
               },
               {
                 "key": "bet 75",
                 "name": "b75",
-                "frequency": 0.176266667
+                "frequency": 0.182033333
               }
             ],
             "kinds": [],
@@ -3633,15 +3633,15 @@
                 "from": [
                   {
                     "group": "Overpair / top pair",
-                    "share": 0.879924391
+                    "share": 0.885846515
                   },
                   {
                     "group": "Middle and weak pairs",
-                    "share": 0.0829821683
+                    "share": 0.0709617475
                   },
                   {
                     "group": "Draws",
-                    "share": 0.0217411391
+                    "share": 0.0259225473
                   }
                 ]
               },
@@ -3650,15 +3650,15 @@
                 "from": [
                   {
                     "group": "Two pair or better",
-                    "share": 0.387217608
+                    "share": 0.384280715
                   },
                   {
                     "group": "Overpair / top pair",
-                    "share": 0.286199991
+                    "share": 0.296250653
                   },
                   {
                     "group": "Middle and weak pairs",
-                    "share": 0.242653452
+                    "share": 0.237499899
                   }
                 ]
               }
@@ -3667,17 +3667,17 @@
             "furthest": [
               {
                 "flop": "As8s3d",
-                "distance": 0.103766667
+                "distance": 0.0913
               },
               {
                 "flop": "Kh7d2c",
-                "distance": 0.0518833333
+                "distance": 0.04565
               }
             ],
             "lines": [
-              "OOP (first to act) bets b33 63% of the time, bets b75 18% of the time (80% in all); checks 20% of the time.",
-              "OOP's b75 bets come mostly from Overpair / top pair (88%), Middle and weak pairs (8%), Draws (2%).",
-              "OOP's checks come mostly from Two pair or better (39%), Overpair / top pair (29%), Middle and weak pairs (24%)."
+              "OOP (first to act) bets b33 62% of the time, bets b75 18% of the time (81% in all); checks 19% of the time.",
+              "OOP's b75 bets come mostly from Overpair / top pair (89%), Middle and weak pairs (7%), Draws (3%).",
+              "OOP's checks come mostly from Two pair or better (38%), Overpair / top pair (30%), Middle and weak pairs (24%)."
             ]
           },
           "ip_after_check": {
@@ -3688,22 +3688,22 @@
               {
                 "key": "check",
                 "name": "check",
-                "frequency": 0.918366667
+                "frequency": 0.9208
               },
               {
                 "key": "bet 33",
                 "name": "b33",
-                "frequency": 0.0481666667
+                "frequency": 0.0475
               },
               {
                 "key": "bet 75",
                 "name": "b75",
-                "frequency": 0.0218333333
+                "frequency": 0.0170666667
               },
               {
                 "key": "allin",
                 "name": "all-in",
-                "frequency": 0.0116333333
+                "frequency": 0.0146
               }
             ],
             "kinds": [],
@@ -3713,15 +3713,15 @@
                 "from": [
                   {
                     "group": "Overpair / top pair",
-                    "share": 0.829373333
+                    "share": 0.807548538
                   },
                   {
                     "group": "Middle and weak pairs",
-                    "share": 0.0878064602
+                    "share": 0.111879768
                   },
                   {
                     "group": "Draws",
-                    "share": 0.0421656353
+                    "share": 0.0358850049
                   }
                 ]
               },
@@ -3730,15 +3730,15 @@
                 "from": [
                   {
                     "group": "Middle and weak pairs",
-                    "share": 0.399381863
+                    "share": 0.399349001
                   },
                   {
                     "group": "Overpair / top pair",
-                    "share": 0.378284176
+                    "share": 0.379735192
                   },
                   {
                     "group": "Air",
-                    "share": 0.123981921
+                    "share": 0.123953585
                   }
                 ]
               }
@@ -3747,16 +3747,16 @@
             "furthest": [
               {
                 "flop": "As8s3d",
-                "distance": 0.0700666667
+                "distance": 0.0707666667
               },
               {
                 "flop": "Kh7d2c",
-                "distance": 0.0350333333
+                "distance": 0.0353833333
               }
             ],
             "lines": [
               "IP (after a check) bets b33 5% of the time, bets b75 2% of the time, goes all-in 1% of the time (8% in all); checks 92% of the time.",
-              "IP's all-ins come mostly from Overpair / top pair (83%), Middle and weak pairs (9%), Draws (4%).",
+              "IP's all-ins come mostly from Overpair / top pair (81%), Middle and weak pairs (11%), Draws (4%).",
               "IP's checks come mostly from Middle and weak pairs (40%), Overpair / top pair (38%), Air (12%)."
             ]
           },
@@ -3801,21 +3801,21 @@
       },
       "text": [
         "In short:",
-        "  OOP (first to act) bets b33 63% of the time, bets b75 18% of the time (80% in all); checks 20% of the time.",
-        "  OOP's b75 bets come mostly from Overpair / top pair (88%), Middle and weak pairs (8%), Draws (2%).",
-        "  OOP's checks come mostly from Two pair or better (39%), Overpair / top pair (29%), Middle and weak pairs (24%).",
+        "  OOP (first to act) bets b33 62% of the time, bets b75 18% of the time (81% in all); checks 19% of the time.",
+        "  OOP's b75 bets come mostly from Overpair / top pair (89%), Middle and weak pairs (7%), Draws (3%).",
+        "  OOP's checks come mostly from Two pair or better (38%), Overpair / top pair (30%), Middle and weak pairs (24%).",
         "  IP (after a check) bets b33 5% of the time, bets b75 2% of the time, goes all-in 1% of the time (8% in all); checks 92% of the time.",
-        "  IP's all-ins come mostly from Overpair / top pair (83%), Middle and weak pairs (9%), Draws (4%).",
+        "  IP's all-ins come mostly from Overpair / top pair (81%), Middle and weak pairs (11%), Draws (4%).",
         "  IP's checks come mostly from Middle and weak pairs (40%), Overpair / top pair (38%), Air (12%).",
         "2 flops",
         "  unsettled (the first decisions still moving at the cap): Kh7d2c, As8s3d",
-        "  all            OOP: Check 20%, Bet 33% 63%, Bet 75% 18% | IP after check: Check 92%, Bet 33% 5%, Bet 75% 2%, All-in 1%",
-        "  high A         OOP: Check 30%, Bet 33% 59%, Bet 75% 11% | IP after check: Check 85%, Bet 33% 10%, Bet 75% 3%, All-in 2%",
-        "  high K         OOP: Check 14%, Bet 33% 65%, Bet 75% 21% | IP after check: Check 95%, Bet 33% 2%, Bet 75% 2%, All-in 1%",
-        "  pairing unpaired OOP: Check 20%, Bet 33% 63%, Bet 75% 18% | IP after check: Check 92%, Bet 33% 5%, Bet 75% 2%, All-in 1%",
-        "  suits rainbow  OOP: Check 14%, Bet 33% 65%, Bet 75% 21% | IP after check: Check 95%, Bet 33% 2%, Bet 75% 2%, All-in 1%",
-        "  suits two-tone OOP: Check 30%, Bet 33% 59%, Bet 75% 11% | IP after check: Check 85%, Bet 33% 10%, Bet 75% 3%, All-in 2%",
-        "  connected disconnected OOP: Check 20%, Bet 33% 63%, Bet 75% 18% | IP after check: Check 92%, Bet 33% 5%, Bet 75% 2%, All-in 1%"
+        "  all            OOP: Check 19%, Bet 33% 62%, Bet 75% 18% | IP after check: Check 92%, Bet 33% 5%, Bet 75% 2%, All-in 1%",
+        "  high A         OOP: Check 28%, Bet 33% 61%, Bet 75% 10% | IP after check: Check 85%, Bet 33% 10%, Bet 75% 3%, All-in 2%",
+        "  high K         OOP: Check 15%, Bet 33% 63%, Bet 75% 22% | IP after check: Check 96%, Bet 33% 2%, Bet 75% 1%, All-in 1%",
+        "  pairing unpaired OOP: Check 19%, Bet 33% 62%, Bet 75% 18% | IP after check: Check 92%, Bet 33% 5%, Bet 75% 2%, All-in 1%",
+        "  suits rainbow  OOP: Check 15%, Bet 33% 63%, Bet 75% 22% | IP after check: Check 96%, Bet 33% 2%, Bet 75% 1%, All-in 1%",
+        "  suits two-tone OOP: Check 28%, Bet 33% 61%, Bet 75% 10% | IP after check: Check 85%, Bet 33% 10%, Bet 75% 3%, All-in 2%",
+        "  connected disconnected OOP: Check 19%, Bet 33% 62%, Bet 75% 18% | IP after check: Check 92%, Bet 33% 5%, Bet 75% 2%, All-in 1%"
       ]
     },
     {

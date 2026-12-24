@@ -565,7 +565,7 @@ section 9):
   `storage: "compact"` (DCFR+, no strategy sums; the compact river's 8-bit rows decoded and encoded on the GPU, the
   same encoder as the CPU's bit for bit, in a library compiled with fast math off). The f32 and 8-bit regret arenas
   are wrapped in place; each 8-bit row's scale (in its node) is copied back after each chunk. The GPU also follows the
-  CPU's rule of not updating decisions below a node no opponent hand reaches (a per-pass stamp from `down`). Exact
+  CPU's rule of skipping what lies below a node neither player reaches (a per-pass stamp from `down`). Exact
   bunching 7.4-7.6x per iteration on a river, 4.7-5.0x on a turn; chip EV and ICM 0.5-0.97x (the CPU is faster), so
   `auto` takes the GPU only for exact bunching, as with f32. The GPU's working rows (about 1 GB for the small flop,
   vs 150 MB for its compact CPU solve) mean the compact storage saves no memory there. Where the time goes (flop:

@@ -1944,8 +1944,23 @@ fn cfr(
     rake: Rake,
     par: bool,
 ) -> Vec<f64> {
+    // Worth 0 without opponent reach; the traverser's decisions below still learn (regret discount, own reach into
+    // the strategy sums) while it reaches them itself: `fast::zero_opponent`, results/b200_stall_2026-12-23.
     if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
-        return vec![0.0; g.hands[trav].len()];
+        let zero = vec![0.0; g.hands[trav].len()];
+        if reach_t.iter().all(|&r| r == 0.0) {
+            return zero;
+        }
+        match node {
+            Node::Fold { .. } | Node::Showdown { .. } => return zero,
+            Node::Action(a) => {
+                for child in a.children.iter_mut() {
+                    cfr(g, child, trav, reach_t, reach_o, d, rake, par);
+                }
+                return zero;
+            }
+            Node::Chance(_) => {}
+        }
     }
     match node {
         Node::Fold {

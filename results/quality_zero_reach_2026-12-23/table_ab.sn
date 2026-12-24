@@ -1,0 +1,41 @@
+"""Per-spot table: the committed baseline, base (dd592fa, no fix) and fix (bf07f2b), from raw/{base,fix}/summary.json.
+
+  snake table_ab.sn raw ../quality_suite/baseline-macos-aarch64.json > raw/table_ab.md
+
+answer moved (fix vs base): the largest fingerprint change (game values in chips, frequencies 0..1) and whether it
+passes the suite's ANSWER rule (0.005 absolute + 0.2 % relative).
+"""
+import json, sys
+
+raw, basefile = sys.argv[1], sys.argv[2]
+B = json.load(open(basefile))["spots"]
+load = lambda l: json.load(open(f"{raw}/{l}/summary.json"))["spots"]
+base, fix = load("base"), load("fix")
+
+
+def moved(a, b):
+    worst, flag, n = 0.0, False, 0
+    fa, fb = a.get("fingerprint", {}), b.get("fingerprint", {})
+    for k, x in fa.items():
+        y = fb.get(k)
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+            d = abs(y - x)
+            if d > 0.005 + 0.002 * abs(x):
+                flag, n = True, n + 1
+            worst = max(worst, d)
+    return worst, flag, n
+
+
+f = lambda x, p=4: "-" if x is None else f"{x:.{p}f}"
+print("| spot | group | target | expl baseline | expl base | expl fix | it baseline | it base | it fix | answer fix vs base | s base | s fix |")
+print("|---|---|---|---|---|---|---|---|---|---|---|---|")
+for name in sorted(fix, key=lambda n: (fix[n].get("group", ""), n)):
+    x, b, c = fix[name], base.get(name, {}), B.get(name, {})
+    if b:
+        w, fl, n = moved(b, x)
+        ans = f"moved ({n} numbers, max {w:.4g})" if fl else f"same (max {w:.2g})"
+    else:
+        ans = "no base run"
+    print(f"| {name} | {x.get('group')} | {x.get('target')} | {f(c.get('exploitability'))} | {f(b.get('exploitability'))} | "
+          f"{f(x.get('exploitability'))} | {c.get('iterations', '-')} | {b.get('iterations', '-')} | {x.get('iterations', '-')} | {ans} | "
+          f"{f(b.get('solve_s'), 1)} | {f(x.get('solve_s'), 1)} |")

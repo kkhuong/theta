@@ -76,6 +76,9 @@ pub mod gpu_multiway_cubecl;
 /// Node locks on the GPU kernels against the CPU (Metal, CubeCL; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 mod gpu_lock_tests;
+/// Strategy sums below pruned subtrees on the GPU kernels against the CPU (2026-12-23).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
+mod gpu_unreached_tests;
 /// Tests: the shared GPU-vs-CPU comparison (every kernel against a CPU solve, gaps per class; 2026-12-21).
 #[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl")))]
 pub(crate) mod gpu_check;

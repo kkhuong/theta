@@ -597,6 +597,50 @@
    ]
   },
   {
+   "name": "3bp_co_btn_Ts8c4d_b80_b200",
+   "group": "3bp",
+   "about": "3-bet pot BTN 8bb vs CO call, 100bb (CO OOP), IP's flop bets b80 + b200 (the b200 stall); 1bb = 10 chips; ante: none",
+   "target": 0.3,
+   "steps": [
+    {
+     "op": "postflop_solve",
+     "args": {
+      "board": "Ts8c4d",
+      "pot": 175,
+      "stack": 920,
+      "oop_range": "77-QQ,ATs-AQs,KJs+,QJs,JTs,T9s,AJo-AQo,KQo",
+      "ip_range": "TT+,AJs+,KQs,AKo,A5s-A3s,KTs-KJs,QTs+,JTs,T9s,98s,87s",
+      "bets": {
+       "oop": {
+        "flop": {
+         "bet": "",
+         "raise": "60"
+        }
+       },
+       "ip": {
+        "flop": {
+         "bet": "80,200,a",
+         "raise": "60 | a"
+        }
+       },
+       "turn": {
+        "bet": "75,a",
+        "raise": "a"
+       },
+       "river": {
+        "bet": "75,a",
+        "raise": "a"
+       }
+      },
+      "accuracy": 0.3,
+      "max_iterations": 1000,
+      "handle": "q",
+      "cap": 3
+     }
+    }
+   ]
+  },
+  {
    "name": "srp40_Kh7d2c",
    "group": "srp40",
    "about": "SRP BTN 2.2bb vs BB, 40bb; 1bb = 10 chips; ante: none",
