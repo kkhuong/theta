@@ -272,3 +272,44 @@ iteration, from iteration 100 on.
 - Outside the jumps the option is about even or slightly worse: with it the figure is lower at 53.6 % (`+h100`), 36.8 % (`+h200`), 43.6 % (`+p1`)
   and 38.1 % (t^4 `+h100`) of the common checks (`+h200` is identical up to iteration 200, and ties count as not lower). For t^4 the four spots still running at 600 iterations are all worse with
   it (median 1.06x), the two at 800 as well (1.12x). The same price as on turns.
+
+## Where the fix starts, on the 96 turns (14:30 UTC)
+
+The 96 turns of the second round, t^2, to 1,200 iterations: the two other start rules (`raw/options.jsonl`) beside `+h100` (`raw/new.jsonl`), each
+against plain t^2. "Iterations" is the geometric mean at 0.5 / 0.3 / 0.1 / 0.05 %; the last two columns are paired (same spot, same iteration, from 100 on).
+
+| option | late jumps, without / with (p) | iterations with it | over 10 % slower, spots per target | at 400 / 600 / 1000 iterations: median ratio | clearly worse with it | clearly worse without it |
+|---|---|---|---|---|---|---|
+| `+h100` | 6 / 0 (0.031) | 0.99 / 0.98 / 0.99 / 1.00x | 0 / 1 / 10 / 9 | 1.04 / 1.07 / 1.09 | 0 | 1,142 checks, 13 spots |
+| `+h200` | 6 / 2 (0.125) | 1.00 / 0.99 / 0.99 / 0.99x | 0 / 0 / 2 / 2 | 1.01 / 1.03 / 1.05 | 221 checks, 1 spot | 894 checks, 8 spots |
+| `+p1` | 6 / 1 (0.063) | 1.00 / 0.99 / 1.00 / 1.00x | 0 / 1 / 13 / 10 | 1.03 / 1.04 / 1.05 | 57 checks, 1 spot | 1,234 checks, 12 spots |
+
+What the later starts leave:
+- 5c5h4dTs 25bb with `+h200`: the jump comes at iteration 140-160, before the option starts. A fixed late start cannot help there.
+- Jc8c3cAd 12bb with `+h200`: the jump comes later than without the option (after 300 instead of after 260) and is larger: 0.035 to 0.325 % against 0.041 to 0.196 %.
+- KsJs4d2c 50bb with `+p1`: a small jump (0.155 to 0.205 %) at about 250 to 280, long after the option had started, where plain t^2 has none yet (its own, larger one
+  comes later: 0.080 to 0.256 %). At 0.1 % this solve stops at 533 instead of 333. **So no start rule here is a guarantee**; `+h100` having none on 96 turns and 16 flops is a
+  count, not a proof, and with t^4 it leaves 3 on the turns.
+
+Reading: an earlier start buys more protection and costs more. `+h200` is the cheapest and leaves the most; `+p1` is no better than `+h100` on either side. The rules are not
+separated from each other statistically (0, 1 and 2 jumps left). If the option is kept, `+h100` is the start these data favour. It was also the first candidate, chosen on the first
+32 turns, so these 96 turns are a test of it and not a pick of the best of three.
+
+`+h100` by board type (12 spots each) and stack (24 each), iterations at 0.1 and 0.05 %:
+
+| cell | late jumps without / with | 0.1 % | 0.05 % |
+|---|---|---|---|
+| rainbow high | 1 / 0 | 1.01x | 1.01x |
+| two-tone high | 2 / 0 | 0.94x | 0.97x |
+| monotone high | 1 / 0 | 0.98x | 0.96x |
+| paired high | 0 / 0 | 1.02x | 1.02x |
+| rainbow low | 0 / 0 | 1.05x | 1.03x |
+| two-tone middle | 1 / 0 | 0.99x | 1.02x |
+| monotone middle | 0 / 0 | 1.00x | 0.99x |
+| paired low | 1 / 0 | 0.97x | 1.00x |
+| 12bb | 2 / 0 | 1.01x | 0.97x |
+| 25bb | 1 / 0 | 0.99x | 0.99x |
+| 50bb | 1 / 0 | 1.01x | 1.03x |
+| 97bb | 2 / 0 | 0.96x | 1.02x |
+
+The gain sits where solves jump; the board types without a jump pay up to 5 %.
