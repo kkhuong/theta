@@ -244,6 +244,9 @@ pub fn unsupported(game: &Game) -> Option<String> {
         Algorithm::Dcfr | Algorithm::DcfrPf | Algorithm::CfrPlus | Algorithm::Linear | Algorithm::Vanilla | Algorithm::DcfrPlus => {}
         a => return Some(format!("algorithm {a:?} runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)")),
     }
+    if game.hold_from.is_some() {
+        return Some("regrets kept whole from an iteration on (hold_from) run on the CPU".into());
+    }
     if ctx.hands.iter().any(|h| h.is_empty() || h.len() > 1326) {
         return Some("a player without hands".into());
     }

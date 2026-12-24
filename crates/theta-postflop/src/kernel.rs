@@ -394,6 +394,8 @@ pub struct KernelStats {
 #[derive(Default)]
 pub struct Kernel {
     pub opts: KernelOptions,
+    /// `Game::set_regret_hold`: from this iteration on, positive regrets are not discounted (None: DCFR as published).
+    pub(crate) hold_from: Option<u32>,
     pub(crate) aux: Option<Aux>,
     pub(crate) decisions: std::sync::atomic::AtomicU64,
     pub(crate) pruned: std::sync::atomic::AtomicU64,

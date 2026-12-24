@@ -390,7 +390,11 @@ impl Game {
     /// Advance `iteration` and return its DCFR discounts.
     fn next_discount(&mut self) -> Discount {
         self.iteration += 1;
-        Discount::at(self.iteration)
+        let mut d = Discount::at(self.iteration);
+        if self.kernel.hold_from.is_some_and(|h| self.iteration >= h) {
+            d.pos = 1.0;
+        }
+        d
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless

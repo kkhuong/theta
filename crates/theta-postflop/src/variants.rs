@@ -45,7 +45,10 @@ impl Game {
         }
         self.iteration += 1;
         let t = self.iteration;
-        let step = opts.variant.step(t);
+        let mut step = opts.variant.step(t);
+        if kernel.hold_from.is_some_and(|h| t >= h) {
+            (step.pos, step.hat) = (step.pos.max(1.0), step.hat.max(1.0));
+        }
         // Pruning is for the regret-matching variants only (the scale-invariant ones play a
         // shifted strategy).
         let prune = opts.prune.filter(|p| opts.variant.si().is_none() && t >= p.warmup && (p.revisit == 0 || t % p.revisit != 0));
@@ -83,6 +86,19 @@ impl Game {
     /// Changing it mid-solve keeps the regrets and sums; the iteration count continues.
     pub fn set_cfr_variant(&mut self, v: crate::kernel::CfrVariant) {
         self.kernel.opts.variant = v;
+    }
+
+    /// From iteration `from` on, keep positive regrets whole instead of discounting them (`None`, the default: DCFR's
+    /// discount x / (x + 1), x = (t-1)^1.5, for the whole solve). A hand's step is about its instantaneous regret over the
+    /// sum of its positive regrets; the late discount lets that sum shrink until the alternating updates overshoot and the
+    /// current strategy jumps (results/late_jumps_2026-12-24). CPU only: the GPU refuses it.
+    pub fn set_regret_hold(&mut self, from: Option<u32>) {
+        self.kernel.hold_from = from;
+    }
+
+    /// `set_regret_hold`'s iteration.
+    pub fn regret_hold(&self) -> Option<u32> {
+        self.kernel.hold_from
     }
 
     /// Regret-based pruning in `iterate` (`None`: off, the default). Exploitability and every

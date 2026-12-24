@@ -300,6 +300,8 @@ pub struct Game {
     pub packed: bool,
     /// Low-memory mode (`set_last_iterate`): no strategy sums; the answer is the last iterate.
     pub last_iterate: bool,
+    /// From this iteration on, positive regrets are not discounted (None: DCFR as published; `crate::Game::set_regret_hold`).
+    pub hold_from: Option<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -574,6 +576,7 @@ impl Game {
             memory_bytes: mem,
             packed,
             last_iterate: false,
+            hold_from: None,
         };
         game.ctx.plan_routes(kind);
         Ok(game)
@@ -687,6 +690,8 @@ impl Game {
                 Disc { neg: 0.0, strat: lin * lin * lin.sqrt(), plus: true, pred: true, hat: dt, inst: dt, adaptive: Some(9.0), ..base }
             }
         };
+        let hold = self.hold_from.is_some_and(|h| self.iterations >= h);
+        let d = if hold { Disc { pos: d.pos.max(1.0), hat: d.hat.max(1.0), ..d } } else { d };
         let init = self.ctx.init.clone();
         let reach: Vec<&[f32]> = init.iter().map(|v| v.as_slice()).collect();
         for trav in 0..self.ctx.n {
