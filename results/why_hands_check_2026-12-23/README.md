@@ -1,0 +1,121 @@
+# Do the WHY explanations name the right hands? 2026-12-23/24
+
+`postflop_why` ("Insights" in the app, and the WHY block of My Hands) says why a hand bets, raises or calls, and names the
+opponent's hands behind each reason. GTOpen (idea only, no code taken) reported in its 1.68.0 that 43 of 100 of its
+explanations named hands that did not belong. This is the same question asked of theta, with a checker that shares no
+code with the explanations: `scripts/why-hands-check/` (what it checks and how: its README).
+
+## Answer
+
+Explanations with at least one wrong statement, on 29 heads-up spots (12 flops, 7 turns, 10 rivers):
+
+| what is printed | before | after |
+|---|---|---|
+| one hand (My Hands) | 29,356 of 87,060 (33.7 %) | 131 (0.15 %) |
+| one kind of hand (Insights line and tooltip) | 530 of 2,888 (18.4 %) | 5 (0.17 %) |
+| one grid cell (Sims page Insights) | 3,553 of 11,775 (30.2 %) | 0 |
+| the operation's text | 183 of 482 (38.0 %) | 0 |
+
+Most of the first row was wording that cannot be true (equity denied on a river). **Hands named or described wrongly**, the
+figure to set beside GTOpen's: 4,596 of 87,060 (5.3 %) before, 131 (0.15 %) after. By street:
+
+| | flop spots (with a turn below) | turns | rivers |
+|---|---|---|---|
+| one hand, any error, before | 4,344 of 29,586 | 1,562 of 10,930 | 23,450 of 46,544 |
+| of these, a hand named or described wrongly | 2,593 | 804 | 1,199 |
+| one hand, after | 93 | 4 | 34 |
+| kind of hand, before | 42 of 1,215 | 7 of 385 | 481 of 1,288 |
+| kind of hand, after | 4 | 0 | 1 |
+| grid cell, before (after: 0) | 1,384 of 3,720 | 417 of 1,314 | 1,752 of 6,741 |
+| text, before (after: 0) | 81 of 208 | 24 of 58 | 78 of 216 |
+
+Part of the fall comes from naming nobody behind a part under 1 % of what the split moves (bug 5), and part from words that
+claim less (bugs 2 to 4). The numbers were right on every river and on the turn spots where the split was worked out again,
+and wrong below some flops (bug 1).
+
+The flop report words ("In short" and the shares of its Insights lines), `check_report.mjs`: 0 wrong of 90 statements on 12 flops,
+each solved again beside the report (pot 5.9, 16.8 behind, `srp20` above; b33 and b100, turn b75, cap 1, accuracy 1 %, at most
+100 iterations; ranges in the script). The parts in those Insights lines are not checked there. The report ran without its
+defaults `settle` and `lead_raise`, so that both solve the same game.
+
+## The bugs
+
+1. **Wrong hands and wrong amounts on a turn or river below a flop with interchangeable suits** (`theta-postflop/src/why.rs`,
+   `why_with`). The opponent's hands were grouped by the flop's suit swaps even after a turn card had broken them. On
+   JsJd4c 3s, AsTs (a flush draw, never folds) and AdTd (nothing, always folds) were one piece with the first one's name and
+   reply: 7c6c's bet was "a bluff that folds out flush draws", 1.32 chips in a pot of 11.9 where the true figure is 0.72.
+   The parts still added up to the gain, so no earlier test saw it. On the three such flops where the split was worked out
+   again on the turn (JhTh9h, JsJd4c, 8h8d3h), 229 of 5,551 hands had a wrong number before and none after. Now
+   `tree::live_pairs`, the tree's own rule. The strategies and EVs themselves were never affected.
+2. **River bets called "equity denial" or "draw"** (`theta-postflop/src/exploit.rs` `bet_kind`, `theta-study/src/why.rs`
+   `bet_label`): 10,365 and 104 of the river hands. Now "folds out worse" and "block bet". Before the river, "draw" went to
+   hands without one and "block bet" to bets that put more chips in than the check; both are now "gains against better hands".
+3. **"Call to improve" for a hand that is ahead now** (`call_label`): "underdog call".
+4. **Words of another comparison or street** (`web/app/js/exploit.js`, `myhands.js`): "beats the check" for a raise over a
+   call or fold, "instead of seeing a card" on rivers, "hands you beat now" where the split goes by all-in equity. The text
+   counted a call or raise as "% bet" (`theta-study/src/spots/exploit.rs`).
+5. **Hands named that bring nothing** (same files): the first two of the list, however small. Now at least 5 % of the part,
+   and nobody for a part under 1 % of everything the split moves.
+6. **Grid cells headed by their first combo** (`web/app/js/simspost.js`): on JhTh9h, 76s was "gutshot", though 7h6h is a flush.
+   All kinds are listed now. Its table also left out the split part, so the rows did not add up to the gain.
+
+The words now live in one module, `web/app/js/whymodel.js`. No default and no scope changed.
+
+## What is still wrong
+
+All 136 are one kind of error: a hand that takes the named reply under 0.5 % of the time (or, on 7s7h7d, better ace highs
+that fold that rarely beside worse ones that fold often). The parts looked at (8h8d3h, 7s7h7d and two rivers) are 0.01 to 0.19
+chips in pots of 5.9 to 39, the hand named bringing 5 to 43 % of that: how far the solve is from converged, not a wrong attribution. No threshold was tuned to
+remove them.
+
+## Settings
+
+Chip EV, chips are big blinds, no rake. Ante: one big-blind ante of 1bb, paid by the BB on top of the blinds (dead money in the
+pot); the SB has folded 0.5bb.
+
+| pot | how | pot | behind |
+|---|---|---|---|
+| `srp100` | BTN opens to 2.2, BB calls, 100bb | 5.9 | 96.8 |
+| `srp20` | the same, 20bb | 5.9 | 16.8 |
+| `3bp100` | BTN opens to 2.2, BB 3-bets to 9, BTN calls, 100bb | 19.5 | 90 |
+
+- Ranges: made up, `wide` and `narrow` in `spots.mjs`, no outside data.
+- Flops: b50 (b33 in the 3-bet pot), raise 100, turn and river b75, cap 2, accuracy 1 %, at most 150 iterations (reached
+  0.63 to 0.97 %). Turns: b66, raise 100, river b75, cap 2, 0.5 %, at most 400 (0.32 to 0.46 %). Rivers: b33 and b100, raise
+  100, cap 3, 0.2 %, at most 800 (0.14 to 0.19 %).
+- CPU, 2 threads, `fast-test` build. Before: commit 2359bb3fa.
+- Boards: dry rainbow, ace-high, nine-high, low connected, two-tone, monotone, paired, trips; rivers with four to a flush
+  or straight, and with two pair, trips, a straight or a flush on the board. The list is `spots.mjs`.
+- Decisions: every one on the spot's own street reached by actions taken at least 5 % of the time; on flops also one turn card
+  after check-check and after bet-call.
+- `Ks7h2d`, `As8d3c`, `9h5c2d` and `8s7d6c` were not run again after bugs 1 and 3 were fixed: they have no interchangeable suits and
+  no "call to improve". Their "after" is the build with the other fixes.
+
+`after_flop_first_build.json` is that build on all twelve flops. `before_*.json` and `after_*.json` hold the counts, reasons, one example a spot and the settings reached; `before_flop_sym` is the
+three flops with the split worked out again on the turn (`after_flop_a` includes them).
+
+## Checks of the checker and tests
+
+- 235 false statements planted in one river's answers (six kinds): 235 caught.
+- `a_turn_that_breaks_a_swap_parts_the_twins` (theta-postflop) compares the isomorphic tree with the full one: fails before
+  (value 0.80 against 1.34 chips), passes after.
+- `bet_kinds`, `no_equity_to_deny_on_the_river`, `a_made_hand_that_calls_as_the_underdog_need_not_improve`,
+  `why_on_the_river_claims_no_card_to_come`; `why_model` (25 checks of the pages' words; 16 fail with the old words).
+- Goldens re-recorded: `postflop_exploit_trust_why` (40 hands' "equity denial" to "folds out worse", "% bet" to "% raise";
+  compared field by field, no number moved), `ops_list`, `ops_json` (descriptions).
+
+The suites ran on the final code of the engine and the pages: theta-study lib (91), theta-server `why_model` and `http` (25),
+theta-api `exploit`, `golden_api`, `my_hands` (16), theta-cli `golden_cli`, theta-postflop `why` and `exploit` (14). A later
+one-line tidy of the text (no change of behaviour) was followed by the three `why` tests of theta-api. The workspace suite and
+the GPU builds were not run.
+
+## Not covered
+
+- 3-way pots and preflop: `postflop_why` is heads-up postflop only, so there is nothing to check.
+- River cards below a solved flop or turn, and more than one turn card per line.
+- The numbers of flop decisions, and of turns not marked `recompute`: there the hands, ranges, replies, frequencies, gains
+  and sums are checked, but the parts are not worked out again.
+- On a flop with interchangeable suits a piece is still a hand and its suit twins together, and "worse" or "better" is judged
+  on their joint equity.
+- Reduced (GPU) solves, the private-copy split of a rare line (`aside`), nodelocks, bunching, ICM.
+- The pages were not looked at in a browser; their words are tested in node.

@@ -1,0 +1,477 @@
+{
+ "total": {
+  "hand": 29586,
+  "line": 1215,
+  "class": 3720,
+  "text": 208
+ },
+ "wrong": {
+  "hand": 288,
+  "line": 7,
+  "class": 0,
+  "text": 0
+ },
+ "groups": {
+  "hand": {
+   "hands": 288,
+   "numbers": 0,
+   "words": 0
+  },
+  "line": {
+   "hands": 7,
+   "numbers": 0,
+   "words": 0
+  },
+  "class": {
+   "hands": 0,
+   "numbers": 0,
+   "words": 0
+  },
+  "text": {
+   "hands": 0,
+   "numbers": 0,
+   "words": 0
+  }
+ },
+ "reasons": {
+  "hand": {
+   "names a hand that does not belong": 261,
+   "call to improve while ahead": 27
+  },
+  "line": {
+   "names a hand that does not belong": 7
+  },
+  "class": {},
+  "text": {}
+ },
+ "notes": {
+  "parts of 0.005 bb or more with a hand named": 103384,
+  "hands named": 187492,
+  "parts of 0.005 bb or more with nobody named": 16649,
+  "flop (not recomputed): \"gains against better hands\"": 213,
+  "flop (not recomputed): \"bluff\"": 4198,
+  "flop (not recomputed): \"equity denial\"": 5222,
+  "flop (not recomputed): \"value bet\"": 6249,
+  "flop (not recomputed): \"bluff-catcher\"": 6134,
+  "flop (not recomputed): \"float\"": 1424,
+  "flop (not recomputed): \"value call\"": 3062,
+  "flop (not recomputed): \"semi-bluff\"": 1834,
+  "flop (not recomputed): \"drawing call\"": 869,
+  "flop (not recomputed): \"draw\"": 301,
+  "flop (not recomputed): \"call to improve\"": 63,
+  "flop (not recomputed): \"none\"": 17
+ },
+ "byStreet": {
+  "hand flop": {
+   "total": 29586,
+   "wrong": 288
+  },
+  "line flop": {
+   "total": 1215,
+   "wrong": 7
+  },
+  "class flop": {
+   "total": 3720,
+   "wrong": 0
+  },
+  "text flop": {
+   "total": 208,
+   "wrong": 0
+  }
+ },
+ "spots": [
+  {
+   "board": "Ks7h2d",
+   "texture": "dry rainbow, K-high",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "srp100",
+   "count": {
+    "hand": {
+     "total": 1587,
+     "wrong": 3
+    },
+    "line": {
+     "total": 84,
+     "wrong": 0
+    },
+    "class": {
+     "total": 212,
+     "wrong": 0
+    },
+    "text": {
+     "total": 18,
+     "wrong": 0
+    }
+   },
+   "nodes": 17,
+   "pairs": 18,
+   "numbers": 0,
+   "exploitability_pct": 0.7417304256289574,
+   "iterations": 77,
+   "seconds": 509
+  },
+  {
+   "board": "As8d3c",
+   "texture": "dry rainbow, ace-high",
+   "street": "flop",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 3726,
+     "wrong": 18
+    },
+    "line": {
+     "total": 96,
+     "wrong": 0
+    },
+    "class": {
+     "total": 471,
+     "wrong": 0
+    },
+    "text": {
+     "total": 13,
+     "wrong": 0
+    }
+   },
+   "nodes": 13,
+   "pairs": 13,
+   "numbers": 0,
+   "exploitability_pct": 0.9678049918377349,
+   "iterations": 50,
+   "seconds": 842
+  },
+  {
+   "board": "9h5c2d",
+   "texture": "nine-high rainbow",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 2250,
+     "wrong": 12
+    },
+    "line": {
+     "total": 119,
+     "wrong": 2
+    },
+    "class": {
+     "total": 267,
+     "wrong": 0
+    },
+    "text": {
+     "total": 23,
+     "wrong": 0
+    }
+   },
+   "nodes": 21,
+   "pairs": 23,
+   "numbers": 0,
+   "exploitability_pct": 0.6510567920342565,
+   "iterations": 62,
+   "seconds": 384
+  },
+  {
+   "board": "8s7d6c",
+   "texture": "low connected rainbow",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "srp100",
+   "count": {
+    "hand": {
+     "total": 755,
+     "wrong": 0
+    },
+    "line": {
+     "total": 47,
+     "wrong": 0
+    },
+    "class": {
+     "total": 96,
+     "wrong": 0
+    },
+    "text": {
+     "total": 8,
+     "wrong": 0
+    }
+   },
+   "nodes": 9,
+   "pairs": 8,
+   "numbers": 0,
+   "exploitability_pct": 0.8139493306473036,
+   "iterations": 62,
+   "seconds": 332
+  },
+  {
+   "board": "9s8s6d",
+   "texture": "connected two-tone",
+   "street": "flop",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 5789,
+     "wrong": 9
+    },
+    "line": {
+     "total": 184,
+     "wrong": 0
+    },
+    "class": {
+     "total": 746,
+     "wrong": 0
+    },
+    "text": {
+     "total": 22,
+     "wrong": 0
+    }
+   },
+   "nodes": 21,
+   "pairs": 22,
+   "numbers": 0,
+   "exploitability_pct": 0.6787313375801806,
+   "iterations": 50,
+   "seconds": 922
+  },
+  {
+   "board": "AhKh5c",
+   "texture": "two-tone, ace-high",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "3bp100",
+   "count": {
+    "hand": {
+     "total": 324,
+     "wrong": 0
+    },
+    "line": {
+     "total": 16,
+     "wrong": 0
+    },
+    "class": {
+     "total": 40,
+     "wrong": 0
+    },
+    "text": {
+     "total": 4,
+     "wrong": 0
+    }
+   },
+   "nodes": 5,
+   "pairs": 4,
+   "numbers": 0,
+   "exploitability_pct": 0.631649244006665,
+   "iterations": 40,
+   "seconds": 103
+  },
+  {
+   "board": "Qs7s2s",
+   "texture": "monotone",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "3bp100",
+   "count": {
+    "hand": {
+     "total": 1216,
+     "wrong": 0
+    },
+    "line": {
+     "total": 80,
+     "wrong": 0
+    },
+    "class": {
+     "total": 164,
+     "wrong": 0
+    },
+    "text": {
+     "total": 13,
+     "wrong": 0
+    }
+   },
+   "nodes": 13,
+   "pairs": 13,
+   "numbers": 0,
+   "exploitability_pct": 0.7772084954590096,
+   "iterations": 62,
+   "seconds": 118
+  },
+  {
+   "board": "JhTh9h",
+   "texture": "monotone, connected",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 2019,
+     "wrong": 21
+    },
+    "line": {
+     "total": 167,
+     "wrong": 0
+    },
+    "class": {
+     "total": 285,
+     "wrong": 0
+    },
+    "text": {
+     "total": 24,
+     "wrong": 0
+    }
+   },
+   "nodes": 21,
+   "pairs": 24,
+   "numbers": 0,
+   "exploitability_pct": 0.7403793551772229,
+   "iterations": 50,
+   "seconds": 160
+  },
+  {
+   "board": "JsJd4c",
+   "texture": "paired rainbow",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "srp100",
+   "count": {
+    "hand": {
+     "total": 1665,
+     "wrong": 96
+    },
+    "line": {
+     "total": 90,
+     "wrong": 3
+    },
+    "class": {
+     "total": 221,
+     "wrong": 0
+    },
+    "text": {
+     "total": 19,
+     "wrong": 0
+    }
+   },
+   "nodes": 17,
+   "pairs": 19,
+   "numbers": 0,
+   "exploitability_pct": 0.958058322348513,
+   "iterations": 77,
+   "seconds": 328
+  },
+  {
+   "board": "Tc5d5s",
+   "texture": "paired, low pair",
+   "street": "flop",
+   "ranges": "wide",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 6226,
+     "wrong": 64
+    },
+    "line": {
+     "total": 178,
+     "wrong": 2
+    },
+    "class": {
+     "total": 732,
+     "wrong": 0
+    },
+    "text": {
+     "total": 22,
+     "wrong": 0
+    }
+   },
+   "nodes": 21,
+   "pairs": 22,
+   "numbers": 0,
+   "exploitability_pct": 0.8579571675478262,
+   "iterations": 50,
+   "seconds": 758
+  },
+  {
+   "board": "8h8d3h",
+   "texture": "paired two-tone",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "3bp100",
+   "count": {
+    "hand": {
+     "total": 1867,
+     "wrong": 29
+    },
+    "line": {
+     "total": 88,
+     "wrong": 0
+    },
+    "class": {
+     "total": 238,
+     "wrong": 0
+    },
+    "text": {
+     "total": 19,
+     "wrong": 0
+    }
+   },
+   "nodes": 17,
+   "pairs": 19,
+   "numbers": 0,
+   "exploitability_pct": 0.9043927883216186,
+   "iterations": 50,
+   "seconds": 130
+  },
+  {
+   "board": "7s7h7d",
+   "texture": "trips",
+   "street": "flop",
+   "ranges": "narrow",
+   "pot": "srp20",
+   "count": {
+    "hand": {
+     "total": 2162,
+     "wrong": 36
+    },
+    "line": {
+     "total": 66,
+     "wrong": 0
+    },
+    "class": {
+     "total": 248,
+     "wrong": 0
+    },
+    "text": {
+     "total": 23,
+     "wrong": 0
+    }
+   },
+   "nodes": 21,
+   "pairs": 23,
+   "numbers": 0,
+   "exploitability_pct": 0.8375147248330868,
+   "iterations": 62,
+   "seconds": 85
+  }
+ ],
+ "examples": {
+  "hand: names a hand that does not belong": [
+   "Ks7h2d IP at r:0:c, Bet 3 (51%) over Check: JsJc (Pocket pair below top pair): \"Raised\" from Pocket pair below top pair (\"The bet gets raised\"): never raises",
+   "As8d3c OOP at r:0, Bet 3 (51%) over Check: 2d2c (Weak pair): \"Bluff\" from Pocket pair below top pair (\"Better hands fold\"): never folds",
+   "9h5c2d OOP at r:0:c:c:2c, Bet 4 (68%) over Check: AcQs (Ace high): \"Bluff\" from Pocket pair below top pair (\"Better hands fold\"): never folds",
+   "JhTh9h IP at r:0:b3:c:3s:c, Bet 9 (76%) over Check: AhQc (Combo draw): \"Bloat\" from Open-ended (8+ outs) (\"Worse hands or the same hand call a bigger pot, and the check does better against them\"): never calls",
+   "JsJd4c OOP at r:0:b3:c:3s, Bet 9 (76%) over Check: 7c6c (Gutshot): \"Bluff\" from Flush draw (\"Better hands fold\"): never folds",
+   "Tc5d5s OOP at r:0:c:c:2c, Bet 4 (68%) over Check: Ac4c (Combo draw): \"Bluff\" from Pocket pair below top pair (\"Better hands fold\"): never folds",
+   "8h8d3h OOP at r:0, Bet 6.44 (33%) over Check: KcQc (King high): \"Bluff\" from Pocket pair below top pair (\"Better hands fold\"): never folds",
+   "7s7h7d IP at r:0:c:b3:b15:c:2c:c, All-in 1.80 over Check: AcQc (Ace high): \"Bluff\" from Ace high (\"Better hands fold\"): not a better hand"
+  ],
+  "line: names a hand that does not belong": [
+   "9h5c2d OOP at r:0:c:b3:b15:c:2c, All-in 1.80 over Check: Combo draw: \"Bluff\" from Overpair: never folds",
+   "JsJd4c OOP at r:0:b3:c:3s, Bet 9 (76%) over Check: Middle pair: \"Equity denial\" from Flush draw: never folds",
+   "Tc5d5s OOP at r:0:c:b3:b15:c:2c, All-in 1.80 over Check: Flush draw: \"Bluff\" from Pocket pair below top pair: never folds"
+  ],
+  "hand: call to improve while ahead": [
+   "9s8s6d IP at r:0:c:b3:b15, Call 12 over Fold: 2s2c: \"call to improve\" with weak pair, ahead now of open-ended (8+ outs)",
+   "JhTh9h IP at r:0:b3, Call 3 over Fold: 6d6c: \"call to improve\" with weak pair, ahead now of open-ended (8+ outs)"
+  ]
+ }
+}
