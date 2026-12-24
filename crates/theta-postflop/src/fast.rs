@@ -285,19 +285,19 @@ pub(super) fn walk(
     pay: Pay<'_>,
     out: &mut [f32],
 ) {
-    if river_in_phases(g, node) && !no_reach(reach_o) {
+    if river_in_phases(g, node) && !no_reach(reach_o) && river::fits(node) {
         return river::walk(g, node, trav, reach_t, reach_o, d, pay, out);
     }
     walk_nodes(g, node, trav, reach_t, reach_o, d, pay, out)
 }
 
-/// Whether a walk takes `node` as a whole river subtree (`river.rs`): a river decision whose subtree is not too large for
-/// its scratch (`river::fits`; else the walk goes node by node and asks again at each child), no bunching weights (they
+/// Whether a walk takes `node` as a whole river subtree (`river.rs`) if the opponent reaches it and it is not too large
+/// (`river::fits`; else the walk goes node by node and asks again at each child): a river decision, no bunching weights (they
 /// weigh pairs per board), no split of river nodes across threads (`kernel::set_split_below(6)`), and the phases on
 /// (`kernel::phases`: off by default on arm64).
 #[inline]
 fn river_in_phases(g: &Tables, node: &Node) -> bool {
-    matches!(node, Node::Action(a) if a.board.len() == 5) && g.bunching.is_none() && crate::kernel::split_below() <= 5 && crate::kernel::phases() && river::fits(node)
+    matches!(node, Node::Action(a) if a.board.len() == 5) && g.bunching.is_none() && crate::kernel::split_below() <= 5 && crate::kernel::phases()
 }
 
 /// `walk` at one node, its children through `walk`: every street but the river, and river nodes `river_in_phases` does
@@ -583,7 +583,7 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
 /// of `values`, in f32 with this file's terminals and parallel split).
 /// River subtrees go through `river::br_walk` (the same bits).
 pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, avg: bool, out: &mut [f32]) {
-    if river_in_phases(g, node) && !no_reach(reach_o) {
+    if river_in_phases(g, node) && !no_reach(reach_o) && river::fits(node) {
         return river::br_walk(g, node, trav, reach_o, pay, avg, out);
     }
     br_nodes(g, node, trav, reach_o, pay, avg, out)

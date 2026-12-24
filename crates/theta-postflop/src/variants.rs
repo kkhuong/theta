@@ -308,7 +308,7 @@ fn walk_k(
     out: &mut [f32],
 ) {
     let plain = aux.is_none() && ctx.k.opts.prune.is_none() && !ctx.step.predictive && ctx.step.adaptive.is_none();
-    if plain && river_in_phases(g, node) && !no_reach(reach_o) {
+    if plain && river_in_phases(g, node) && !no_reach(reach_o) && river::fits(node) {
         return river::walk_k(g, node, trav, reach_t, reach_o, ctx, pay, out);
     }
     walk_k_nodes(g, node, aux, trav, reach_t, reach_o, ctx, pay, out)

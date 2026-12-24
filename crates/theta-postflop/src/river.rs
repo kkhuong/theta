@@ -26,19 +26,13 @@ use crate::tree::{Node, Showdown};
 /// Terminals valued at once: one AVX2 register of f64 (two of SSE2 or NEON).
 const LANES: usize = 4;
 
-/// Most action rows (a decision has one per action) of a subtree walked in phases. A walk's scratch holds 2 to 4 f32 per
-/// row and hand of the player (reach and value; the traverser's strategy and, in 16 bits, its decoded regrets): at 1,000
-/// hands at most about 4 MB per thread. Without a bound a large river menu took several times its tree's memory
-/// (1,220 decisions in 16 bits: 35 MB against 9), and left the processor's caches.
-const MAX_ROWS: usize = 256;
-
 #[cfg(test)]
 thread_local! {
     /// This thread walks node by node (the tests' reference; a river subtree stays on its thread).
     static OFF: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Whether the subtree of `node` has at most `MAX_ROWS` action rows.
+/// Whether the subtree of `node` has at most `kernel::PHASE_ROWS` action rows.
 pub(super) fn fits(node: &Node) -> bool {
     #[cfg(test)]
     if OFF.get() {
@@ -52,7 +46,7 @@ pub(super) fn fits(node: &Node) -> bool {
             a.children.iter().all(|c| count(c, left))
         }
     }
-    count(node, &mut { MAX_ROWS })
+    count(node, &mut crate::kernel::phase_rows())
 }
 
 /// A terminal to value: the opponent's reach at `reach` in `Scratch::rows`, the values to `out` in `Scratch::vals`.
@@ -737,7 +731,7 @@ mod tests {
     use super::super::{br_nodes, walk_nodes};
     use super::*;
     use crate::cards::parse_board;
-    use crate::kernel::{CfrVariant, Kernel, KernelOptions};
+    use crate::kernel::{set_phases, CfrVariant, Kernel, KernelOptions, PHASE_ROWS};
     use crate::range::Range;
     use crate::tree::TreeConfig;
 
@@ -908,10 +902,12 @@ mod tests {
         }
     }
 
-    /// A river too large for the scratch (`MAX_ROWS`) goes node by node until its subtrees fit: the same bits, and a
+    /// A river too large for the scratch (`PHASE_ROWS`) goes node by node until its subtrees fit: the same bits, and a
     /// scratch within the bound.
     #[test]
     fn large_rivers_are_walked_in_parts() {
+        // Whatever the target's default or the environment: else both sides go node by node.
+        set_phases(true);
         let make = || {
             let mut cfg = TreeConfig {
                 board: parse_board("Kh 7d 2c 5s 9h").unwrap(),
@@ -965,14 +961,12 @@ mod tests {
             SCRATCH.set(None);
             // `walk_nodes` at the root is what `walk` does there: its children through `walk`.
             let ba = run(&mut a, &mut va);
-            if crate::kernel::phases() {
-                let s = SCRATCH.take().expect("a subtree in phases");
-                assert!(
-                    s.rows.len() <= (2 * MAX_ROWS + 2) * n
-                        && s.vals.len() <= (MAX_ROWS + 1) * n
-                        && s.dec.len() <= MAX_ROWS * n
-                );
-            }
+            let s = SCRATCH.take().expect("a subtree in phases");
+            assert!(
+                s.rows.len() <= (2 * PHASE_ROWS + 2) * n
+                    && s.vals.len() <= (PHASE_ROWS + 1) * n
+                    && s.dec.len() <= PHASE_ROWS * n
+            );
             let bb = node_by_node(|| run(&mut b, &mut vb));
             assert_eq!((bits(&va), ba), (bits(&vb), bb), "player {trav}");
             let (mut ra, mut rb) = (vec![], vec![]);

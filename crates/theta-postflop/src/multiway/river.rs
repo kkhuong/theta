@@ -27,12 +27,9 @@ const LANES: usize = 4;
 /// Players of the lane kernels.
 const N: usize = 3;
 
-/// Most action rows of a subtree walked in phases (as the heads-up `river::MAX_ROWS`; a turn's count stops at its river
-/// deals, which are walks of their own): the scratch stays at a few MB per thread. A larger subtree goes node by node
-/// until its children fit.
-const MAX_ROWS: usize = 256;
-
-fn fits(node: &Node) -> bool {
+/// Whether the subtree of `node` has at most `kernel::PHASE_ROWS` action rows (a turn's count stops at its river deals,
+/// which are walks of their own).
+pub(super) fn fits(node: &Node) -> bool {
     fn count(node: &Node, left: &mut usize) -> bool {
         let Node::Action(a) = node else { return true };
         let n = a.actions.len();
@@ -41,10 +38,10 @@ fn fits(node: &Node) -> bool {
             a.children.iter().all(|c| count(c, left))
         }
     }
-    count(node, &mut { MAX_ROWS })
+    count(node, &mut crate::kernel::phase_rows())
 }
 
-/// Whether `cfr` takes `node` as a whole subtree: a turn or river decision of a 3-player game without bunching weights
+/// Whether `cfr` takes `node` as a whole subtree if it `fits`: a turn or river decision of a 3-player game without bunching weights
 /// (they scale reaches per terminal), with the phases on (`kernel::phases`: off by default on arm64).
 #[inline]
 pub(super) fn in_phases(ctx: &Ctx, node: &Node, board: u64) -> bool {
@@ -57,7 +54,6 @@ pub(super) fn in_phases(ctx: &Ctx, node: &Node, board: u64) -> bool {
         && matches!(board.count_ones(), 4 | 5)
         && ctx.bunching.is_none()
         && crate::kernel::phases()
-        && fits(node)
 }
 
 /// A terminal to value: its table, each player's reach (offsets into `Scratch::reach`), where its values go
@@ -767,6 +763,8 @@ mod tests {
     /// a line an opponent never takes (unreached subtrees).
     #[test]
     fn river_phases_give_the_recursive_bits() {
+        // Whatever the target's default or the environment: else both exploitability walks go node by node.
+        crate::kernel::set_phases(true);
         fn rows(n: &Node, out: &mut Vec<u32>) {
             if let Node::Action(a) = n {
                 out.extend(bits(&a.regrets).into_iter().chain(bits(&a.strat_sum)));

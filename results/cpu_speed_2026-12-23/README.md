@@ -193,7 +193,7 @@ bet 50 % and all-in, cap 2; flops bet 50 %, cap 1, narrow ranges, no all-in. `3i
 | 3way Ks8d4c 16-bit | 492 | 494 |
 
 The memory estimates were not changed: about 2 MB more per thread in 3-way solves. For a large river menu the scratch grew with
-the tree until the review bounded it (256 action rows per subtree, `MAX_ROWS`; REVIEW.md).
+the tree until the review bounded it (256 action rows per subtree, `kernel::PHASE_ROWS`; REVIEW.md).
 
 ## Commands
 
