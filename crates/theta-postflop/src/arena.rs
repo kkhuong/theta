@@ -104,7 +104,7 @@ fn os_map(bytes: usize) -> *mut u8 {
 
 /// Asks Linux to back a new mapping of [`os_map`] with 2 MiB pages (`madvise(MADV_HUGEPAGE)`): most distributions give
 /// them only to programs that ask. A tree's arena is written whole in the first iteration, so it takes the same
-/// memory either way, in 512 times fewer page faults: that iteration runs 1.4-6x faster and a flop solve about 7 % faster in all
+/// memory either way, in 512 times fewer page faults: that iteration runs 1.4-6x faster, a whole flop solve 2-3 %
 /// (results/cpu_micro_2026-12-23). Only advice: a kernel without them (or set to `never`) says no and nothing changes.
 #[cfg(all(target_os = "linux", not(miri)))] // Miri has no `madvise`
 fn ask_huge_pages(p: *mut u8, bytes: usize) {

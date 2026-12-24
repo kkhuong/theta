@@ -5,7 +5,7 @@ table. No setting, default or answer changes. A change stays only with about 2 %
 
 | idea | result | verdict |
 |---|---|---|
-| Huge pages for the solver arenas (Linux) | first iteration 0.16-0.71 of the time, later ones unchanged; whole flop solve to 0.3 %: 0.93 | **kept** |
+| Huge pages for the solver arenas (Linux) | first iteration 0.16-0.71 of the time, later ones unchanged; whole flop solve to 0.3 %: 0.98 (repeated by the review) | **kept** |
 | Lane arithmetic in one AVX register (x86-64-v3, native) | ICM iterations 0.91-0.95, checks 0.88-0.93; chip EV 3-way 0.96-1.01, checks 0.92-0.98; heads-up unchanged | **kept** |
 | Profile-guided build | before the AVX change: ICM 0.88, 3-way 0.94, heads-up 0.99-1.06. After it: nothing left | dropped |
 | Software prefetch of regret and sum rows | 0.98-1.06, both forms | dropped |
@@ -49,6 +49,9 @@ Later iterations alone, more rounds:
 | hu Th9h6c2s 16bit | first iteration | 27.80 | 13.01 | 0.45 (0.42-0.48) | 13.30 | 0.47 (0.44-0.50) |
 | hu Th9h6c2s 16bit | a later iteration | 5.97 | 5.69 | 0.96 (0.94-1.01) | 5.61 | 0.94 (0.88-1.01) |
 | hu Th9h6c2s 16bit | a check | 4.21 | 3.79 | 0.99 (0.84-1.05) | 3.87 | 0.96 (0.86-1.09) |
+
+The first row's 0.930 is noise in part: the saving is one first iteration, 0.5-1 s, about 2 % of that solve. Three quiet pairs of the
+review gave 0.97-0.99 ([REVIEW.md](REVIEW.md)).
 
 The cost of a page fault depends on the machine: this one is a virtual machine, where faults are dear. On bare metal expect
 less. The nightly x86 job's own huge-page trial (`scripts/ci-x86-nightly.sh`) runs in the public mirror's CI, outside

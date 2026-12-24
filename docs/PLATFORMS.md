@@ -970,7 +970,7 @@ M3 Pro:
 3. **Linux transparent huge pages for the solver arenas. Done 2026-12-24**
    ([results/cpu_micro_2026-12-23](../results/cpu_micro_2026-12-23/README.md)): `madvise(MADV_HUGEPAGE)` on arena blocks of 2 MiB
    and more. The first iteration, which touches the whole arena, takes 0.16-0.71 of the time (page faults); later ones do not
-   change; a flop solve to 0.3 % took 0.93 of the time on a virtual machine. Same peak memory.
+   change; a flop solve to 0.3 % took 0.98 of the time on a virtual machine. Same peak memory.
 4. **Intel hybrid P/E cores**: `performance_cores()` for Linux (`/sys/devices/cpu_core/cpus`, else `cpu_capacity`)
    and Windows (`GetSystemCpuSetInformation`, `EfficiencyClass`), so `theta tune` tries P-cores-only as on Apple
    silicon. sysinfo.rs, after item 3 (hardware: Alder Lake or later).

@@ -3,7 +3,7 @@
 Reviewed: `4a2f780d...fac16a4b` (3 commits), by an agent that did not write it. Fixes are separate commits on the same branch, and the reviewed
 tip of `theta-cpu-speed-1223` (67bbcbfa) is merged in, so every check marked "merged tip" covers both stages.
 
-**Verdict: pending: the test suites are still running.**
+**Verdict: ready to merge.** Engine code reviewed at 2436c02d (stage 1 merged in); only comments, tests, scripts and documents changed since.
 
 No wrong answer and no unsound `unsafe` site was found. What was wrong is in the checks around the code.
 
@@ -15,7 +15,8 @@ No wrong answer and no unsound `unsafe` site was found. What was wrong is in the
 | 2 | **The AVX test did not cover what it said.** The f32 it widened were never subnormal, and there was no -infinity and no NaN input. A planted `wide` that flushes subnormals to zero passed. | whole random bit patterns, f32 subnormals, both infinities, NaN, the ends of the range, 1 to 8 lanes | `vector_lanes_match_the_arrays` fails with that bug now |
 | 3 | **The unsafe gate never ran the AVX code.** `unsafe-checks.sh` builds for the plain target, where the module is compiled out, under Miri and under AddressSanitizer; the site list said Miri could not run it. It can. | on x86-64 a second run with `-C target-feature=+avx` for `simd.rs` | both runs pass |
 | 4 | Two files conflicted with stage 1's reviewed tip (`examples/cpu_speed.rs`, `docs/PLATFORMS.md`). | merged, both sides kept | - |
-| 5 | The README said arm64 runs stage 1's code unchanged. Linux on arm64 does ask for huge pages. | README | - |
+| 5 | **"A flop solve about 7 % faster" does not repeat.** Huge pages save one slow first iteration per solve; for the solve to 0.3 % quoted that is about 2 % (three quiet pairs: 0.97, 0.98, 0.99). | README, `PLATFORMS.md` and the comment in `arena.rs` say 2-3 % | Timings, below |
+| 6 | The README said arm64 runs stage 1's code unchanged. Linux on arm64 does ask for huge pages. | README | - |
 
 ## The unsafe sites
 
@@ -69,6 +70,8 @@ Stage 1 against this branch at fac16a4b, 4 threads, this machine (Linux 6.18, `e
 | 60 turns one after another | 0.73-0.77 s, 9-10 MB | 0.73-0.74 s, 10 MB |
 | 200 narrow turns one after another | 0.42-0.47 s, 6 MB | 0.39-0.46 s, 6-7 MB |
 | 24 turns kept, then every other dropped | 144 MB, then 82 MB | 144 MB, then 82 MB |
+| 40 larger turns (9.8 MB arenas) one after another, 1 iteration each, 5 runs | 1.38-1.50 s, 26-27 MB | 0.29-0.32 s, 27 MB |
+| 12 of them, 30 iterations each, 5 runs | 1.56-1.59 s, 27 MB | 1.22-1.26 s, 27 MB |
 | 20 turns built, not solved | 27 MB | 27 MB |
 | a turn with the root nodelocked to one action | 23-24 MB | 24 MB |
 
@@ -103,17 +106,22 @@ median of the paired ratios:
 
 They support the README: ICM 5-12 % (here 9 % on iterations, 11-15 % on checks), the first iteration 0.22-0.66, heads-up unchanged. **Chip EV 3-way is
 within noise on iterations** (0.98). Every table of the README that has a raw file was rebuilt from it with `tables.py`: all rows match, no
-fingerprint differs. 
+fingerprint differs.
+
+`pf_perf flop_small`, 16-bit, 130 iterations to 0.298 % of the pot, order swapped in the second pair: 33.17 / 34.56 / 33.23 s before, 32.47 / 33.53 / 32.76 s after.
 
 ## Suites
 
-- Pending: the full workspace suite on the trial merge; the v3 suites on the merged tip.
+- **Trial merge** of main 78287e6b, the nine READY branches in their order and the merged tip: no conflicts. Full workspace suite (portable, fast-test
+  profile, no doctests): **1,801 passed, 34 skipped**. `path-scan`, `secret-scan`, `check-docs` and `pre-ci.sh --no-clippy` pass on it.
+- **Merged tip, v3 build:** the six crates of CI's v3 job 980 passed, 13 skipped; the whole of theta-api 386 passed, 14 skipped.
 - Miri: the arena, simd and sweep tests, and the AVX lanes with `+avx`. AddressSanitizer: the same, and both engines' river tests with `+avx`. Kani 0.68.0: the eight arena proofs, `reach` 0 problems.
 - Clippy on theta-postflop, all targets, portable and v3, with and without `checked-kernels`: the same 117 warnings as stage 1's tip, none new.
 - `cross-check.sh --all-targets`: Windows (msvc, gnu), Linux arm64, macOS (arm64, x86-64): no errors, no warnings.
-- Pending: check-docs.
+- `check-arch.sh --strict`: 0 violations. No attribution lines in the commits.
 
 ## Unchecked
 
 - Speed on Linux arm64 (64 KiB pages included), on bare metal and on AMD; public CI; Metal and CUDA (the branch touches no GPU code).
+- Doctests, and clippy on the crates this branch does not touch.
 - Large flops in the random solves (skipped for time).
