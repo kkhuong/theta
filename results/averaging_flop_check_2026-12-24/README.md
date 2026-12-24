@@ -49,4 +49,63 @@ an average was over 1.5 times its next target at the last one.
 
 ---
 
-*(No result yet, and none looked at: the pod had time for only 5 of its 58 heavy spots; 190 of 192 are done (14:25 UTC) and in `raw/spots.tsv`, unscored. The others, all with one pot or more behind, run one at a time on the cloud session's own machine, at no cost. The rule above stands.)*
+## Result (2026-12-24 15:06 UTC): t^4 is confirmed on flops with one pot or more behind
+
+All 192 counted spots ran and t^2 solved every one to both targets, so nothing is missing or left out. No default is changed here; that is the owner's decision.
+
+| By the rule above, against t^2 | Verdict | Time saved at 0.3 % / 0.1 % | Over 10 % slower at 0.3 % / 0.1 % | Allowed |
+|---|---|---|---|---|
+| **t^4, one pot or more behind (156)** | **confirmed** | 9.1 % / 9.6 % | 0 / 2 | 7 |
+| t^3, one pot or more behind (156) | confirmed | 6.9 % / 7.3 % | 0 / 1 | 7 |
+| t^3, all depths (192) | confirmed | 6.9 % / 7.3 % | 3 / 2 | 9 |
+
+- From one pot behind, t^4 saves about 2 points more than t^3 and has one more slow spot. Resampling the 156 spots gives a 95 % range of 7.3 to 10.9 % saved at 0.3 % and 7.0 to 12.5 % at 0.1 %.
+- t^4 needed fewer iterations on 142 of the 156 spots at 0.3 % and on 141 at 0.1 %, and more on 4 and 11.
+- The two slow spots (iterations t^2 / t^3 / t^4, both at 0.1 %): 2d7sTh, condensed against polar, 10 pots behind, rake: 675 / 780 / 810; 8s5s7h, polar against condensed, 15 behind, 16-bit storage: 660 / 705 / 735.
+- **Half a pot behind stays the weak place**: 4 of 36 spots are over 10 % slower with t^4 at 0.3 % (worst 1.50x) and 2 at 0.1 %; with t^3, 3 and 1. These solves are short (25 to 60 iterations with t^2 on the slow ones at 0.3 %).
+
+## By kind of spot (description only)
+
+One pot or more behind; time saved, and spots over 10 % slower, at 0.3 % / 0.1 %. `node verdict.mjs` prints everything, by ranges, menu and high card too.
+
+| Spots | n | t^3 saved | slower | t^4 saved | slower |
+|---|---|---|---|---|---|
+| Bunching | 24 | 5.1 / 9.2 % | 0 / 0 | 5.2 / 9.2 % | 0 / 0 |
+| GTO Wizard-size menus | 6 | 7.2 / 5.6 % | 0 / 0 | 9.9 / 6.7 % | 0 / 0 |
+| ICM | 18 | 8.6 / 6.1 % | 0 / 0 | 10.0 / 7.5 % | 0 / 0 |
+| Nodelock | 18 | 6.3 / 6.1 % | 0 / 0 | 8.2 / 9.7 % | 0 / 0 |
+| Rake | 18 | 6.6 / 6.9 % | 0 / 1 | 8.0 / 8.3 % | 0 / 1 |
+| 16-bit storage | 18 | 11.0 / 3.9 % | 0 / 0 | 9.8 / 14.8 % | 0 / 1 |
+| Rainbow | 52 | 6.8 / 7.8 % | 0 / 1 | 11.0 / 11.1 % | 0 / 1 |
+| Two-tone | 70 | 5.9 / 6.1 % | 0 / 0 | 5.7 / 7.2 % | 0 / 1 |
+| Monotone | 8 | 6.0 / 5.0 % | 0 / 0 | 8.7 / 7.0 % | 0 / 0 |
+| Paired or trips | 26 | 9.4 / 9.3 % | 0 / 0 | 11.5 / 11.0 % | 0 / 0 |
+| Connected (within 5 ranks) | 22 | 6.1 / 8.0 % | 0 / 0 | 14.5 / 9.1 % | 0 / 1 |
+
+| Pots behind | n | t^3 saved | slower | t^4 saved | slower |
+|---|---|---|---|---|---|
+| 0.5 (not in the t^4 verdict) | 36 | 4.2 / 4.8 % | 3 / 1 | 4.1 / 5.6 % | 4 / 2 |
+| 1 | 24 | 8.6 / 9.1 % | 0 / 0 | 11.5 / 12.6 % | 0 / 0 |
+| 1.5 | 20 | 8.7 / 7.7 % | 0 / 0 | 11.7 / 9.9 % | 0 / 0 |
+| 2 | 18 | 7.3 / 5.7 % | 0 / 0 | 8.9 / 8.0 % | 0 / 0 |
+| 3 | 21 | 10.7 / 9.3 % | 0 / 0 | 12.2 / 10.9 % | 0 / 0 |
+| 4 | 20 | 6.7 / 6.9 % | 0 / 0 | 13.3 / 16.9 % | 0 / 0 |
+| 6 | 14 | 7.5 / 7.4 % | 0 / 0 | 8.4 / 8.3 % | 0 / 0 |
+| 10 | 22 | 6.1 / 6.1 % | 0 / 1 | 9.4 / 6.7 % | 0 / 1 |
+| 15 | 17 | 5.4 / 8.2 % | 0 / 0 | 4.5 / 8.9 % | 0 / 1 |
+
+The 24 extra monotone flops: 8 had finished at 15:06 UTC, the quicker ones, 1 to 8 pots behind: t^4 saves 8.7 / 12.1 % and none is slower. The other 16 are still running and change no verdict.
+
+**On the solver's own checks** (`node grid.mjs`; a check every 10 to 50 iterations, so a small gain can vanish): from one pot behind t^4 saves 9.9 / 8.1 %, with 1 / 3 spots over 10 % slower. About half the spots (78 / 71 of 156) stop at the same check as with t^2. This rounds each stop up to the next check; it is not a run of the solver's loop.
+
+## What this does not cover
+
+- Exploitability after the stop is not followed, so a later rise is not seen here; `../averaging_weight_fast_2026-12-24` covers late rises, on turns.
+- CPU solves only, targets 0.3 % and 0.1 %, pot 1,000 with no ante, up to 15 pots behind. ICM is one of the games, the rest is chip EV.
+- Only 8 of the 156 flops are monotone and 1 is trips. Groups of 6 to 26 spots are small: read them for a warning, not for a ranking.
+
+## How it was run
+
+- 5 of the 58 heavy spots ran on one cloud CPU pod (`../gpu_cloud_averaging_check`; its other 53 did not fit in the time, my estimate was far too low); all other spots ran on the cloud session's own machine. Iteration counts do not depend on the machine, and seconds only weigh the spots against each other.
+- Cost: about $1.19 for the pod (rate times minutes) of the $1.50 allowed.
+- The verdict was counted twice, by `verdict.mjs` (pushed before the first result) and by a separate script written afterwards, with the same numbers. `grid.mjs` was written after the result.
