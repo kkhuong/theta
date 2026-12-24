@@ -1454,7 +1454,7 @@ pub(crate) fn unpack_half(w: u16) -> f32 {
     f32::from_bits(u32::from(w) << 16)
 }
 
-// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+// Pio's compare as read, in the same form as `pack_prob`.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn encode_pair(p0: f32, p1: f32) -> (u16, u8) {
     let byte = u8::from(p1 > p0);
@@ -1524,7 +1524,7 @@ pub(crate) fn encode_wide(p: &[f32], words: &mut [u16]) -> u8 {
 
 /// Byte `0..n_act-1` names the large action. Any other byte is action 0.
 /// `comp = max(1 - sum(stored), 0)` fills that action. The words fill the rest.
-// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+// Indexed on purpose: two counters walk `words` and `out` side by side, one of them skipping an action.
 #[allow(clippy::needless_range_loop)]
 pub(crate) fn decode_wide(words: &[u16], byte: u8, out: &mut [f32]) {
     let n_act = out.len();

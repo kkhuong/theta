@@ -83,7 +83,7 @@ pub fn fold_class_mean(src: &[f32]) -> [f32; CLASSES] {
 }
 
 /// `second[i] = total + first[i] - (stack[a] + stack[b])`.
-// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+// Indexed on purpose: the index is the combo, which also gives its two cards.
 #[allow(clippy::needless_range_loop)]
 pub fn card_removal(first: &[f32]) -> [f32; NUM_COMBOS] {
     let mut total = 0f32;

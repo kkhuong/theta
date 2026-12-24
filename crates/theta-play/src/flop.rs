@@ -283,6 +283,8 @@ impl FlopGame {
     /// Iterates to `target` (chips) as `MGame::solve` does (a check every `every` iterations, `max_iter`, the
     /// deadline), with the settled-root check (theta_postflop::settle): the target stops the solve only once
     /// `settle` says the first decisions have settled. Returns the exploitability in chips.
+    // A zero `every` is a caller's mistake: `%` stops on it, `is_multiple_of` would skip every check.
+    #[allow(clippy::manual_is_multiple_of)]
     pub fn solve_settled(
         &mut self,
         target: f64,
@@ -295,7 +297,7 @@ impl FlopGame {
         let mut ex = f64::INFINITY;
         while self.game.iteration < max_iter {
             self.game.iterate();
-            if self.game.iteration.is_multiple_of(every) || self.game.iteration == max_iter {
+            if self.game.iteration % every == 0 || self.game.iteration == max_iter {
                 ex = self.game.exploitability();
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {
