@@ -1,7 +1,7 @@
 //! CPU fast DCFR vs the Metal paths (`--features gpu`, macOS) on the theta-check river and turn spots: time per
 //! iteration and agreement (exploitability, EV) after the same iterations.
 //!
-//! `cargo run --release -p theta-postflop --features gpu --example gpu_bench -- [SPOT|both] [iterations] [plain|icm|exact] [f32|li|compact]`
+//! `cargo run --release -p theta-postflop --features gpu --example gpu_bench -- [SPOT|both] [iterations] [plain|icm|exact] [f32|li|compact|16]`
 //! Spots: river (theta-check's river_srp: Kh7d2c5s9h, BB defend vs BTN open, stack 2000, bets 33 / 75 % + all-in, cap
 //! 2), river_polar (theta-check's: KcQd7h4s2c, KK,65s vs QQ, pot 100, stack 100, bet 100 % + all-in), river_big
 //! (river_srp's board and ranges, bets 25 / 33 / 50 / 75 / 100 / 150 % + all-in, raises 50 / 100 % + all-in, cap 3),
@@ -9,7 +9,7 @@
 //! (Kh7d2c, one 75 % bet per street, no raises, cap 1); both = river and turn. icm: 50/30/20 with a third stack of
 //! 2000 chips; exact: exact bunching of two folded players (U8 and U7 opens of an 8-max 20bb table, roughly). Storage:
 //! f32 (DCFR with strategy sums, the default), li (low_memory: f32 regrets, no sums, DCFR+ last iterate), compact (li
-//! with 8-bit river regrets). `ONLY=cpu` or `ONLY=gpu` runs one side (for /usr/bin/time -l's peak memory).
+//! with 8-bit river regrets), 16 (16-bit, subtree kernel only). `ONLY=cpu` or `ONLY=gpu` runs one side (for /usr/bin/time -l's peak memory).
 //! `GPU_COPY=1`: the GPU gets copies of the regrets and sums instead of the game's own arenas. `GPU_SUBTREE=1`: the
 //! subtree-major kernel (`gpu_subtree`) instead of the breadth-first one (`GPU_SUBTREE_UNITS` its unit target, else the best cut).
 //! `GPU_SPLIT=SHARE` (0-1) or `GPU_SPLIT=auto`: the CPU and the GPU together (`gpu_split`, device "both"): the GPU's
@@ -73,7 +73,7 @@ fn game(spot: &str, board: &str, payoff: &str, storage: &str) -> Game {
         "compact" => theta_postflop::tree::build_compact(build),
         _ => build(),
     };
-    if storage != "f32" {
+    if storage != "f32" && storage != "16" {
         use theta_postflop::kernel::{CfrVariant, KernelOptions};
         g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
     }
@@ -91,6 +91,9 @@ fn game(spot: &str, board: &str, payoff: &str, storage: &str) -> Game {
         _ => {}
     }
     apply_locks(&mut g);
+    if storage == "16" {
+        g.set_compression(true);
+    }
     g
 }
 
@@ -122,7 +125,7 @@ fn main() {
     let iters: u32 = a.get(1).and_then(|x| x.parse().ok()).unwrap_or(100);
     let payoff = a.get(2).map(String::as_str).unwrap_or("plain");
     let storage = a.get(3).map(String::as_str).unwrap_or("f32");
-    assert!(["f32", "li", "compact"].contains(&storage), "storage: f32, li or compact");
+    assert!(["f32", "li", "compact", "16"].contains(&storage), "storage: f32, li, compact or 16");
     let only = std::env::var("ONLY").unwrap_or_default();
     let subtree = std::env::var("GPU_SUBTREE").is_ok_and(|v| v == "1");
     let spots = [
