@@ -616,6 +616,24 @@ input[type="range"] { accent-color: var(--accent); }
 .st-blk-c { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 30px; background: var(--rv-empty); border-radius: 2px; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .st-blk-c small { color: var(--text-2); font-size: 10px; }
 .st-blk-c.board { color: var(--text-3); background: var(--surface-2); }
+.st-blk-c[tabindex] { cursor: pointer; }
+.st-blk-c.sel { outline: 2px solid var(--accent, #1F3A93); outline-offset: -2px; }
+.st-bk-ctl { align-items: center; gap: 8px; margin-bottom: 6px; }
+.st-bk-key { display: flex; align-items: center; gap: 8px; max-width: 320px; margin: 4px 0 8px; }
+.st-bk-bar { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(165, 201, 162, .75), #f4f1ea, rgba(176, 87, 74, .67)); }
+.st-bk-panel { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, #E4E4E4); }
+.st-bk-t { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.st-bk-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+.st-bk-tile { display: flex; flex-direction: column; padding: 4px 6px; border: 1px solid var(--line, #E4E4E4); border-radius: 4px; }
+.st-bk-tbl { width: 100%; }
+.st-bk-tbl tr.on { background: rgba(31, 58, 147, .08); }
+.st-bk-tbl tbody tr[tabindex] { cursor: pointer; }
+.st-bk-sub { margin: 8px 0 2px; }
+.st-bk-tot { align-items: baseline; gap: 8px; margin-top: 6px; }
+.st-bk-g { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; background: #B8B8B8; }
+.st-bk-g.value { background: #B0574A; }
+.st-bk-g.bluff { background: #6DA2C0; }
+.st-bk-rank { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line, #E4E4E4); }
 .ln-branch { width: 18px; height: 26px; padding: 0; border: 0; background: transparent; color: var(--text-3); cursor: pointer; appearance: none; -webkit-appearance: none; text-align: center; font-size: 11px; margin-left: -4px; }
 .ln-branch:hover, .ln-branch:focus-visible { color: var(--text); background: var(--surface-2); border-radius: var(--r); }
 .rp-best { font-weight: 600; color: var(--accent); }
@@ -2480,3 +2498,27 @@ dd.im-v-mistake { color: var(--danger); }
 .nl-item.here { background: var(--accent-weak); }
 .nl-item-t { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
 .nl-apply { width: 100%; height: 42px; font-size: 15px; margin-bottom: 8px; justify-content: center; }
+.sm-fold-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0; }
+.sm-fold-tile { display: flex; flex-direction: column; padding: 4px 6px; border: 1px solid #E4E4E4; border-radius: 4px; }
+.sm-fold-tile b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.sm-fold-tile span { font-size: 11px; color: #595959; }
+.sm-fold-facts { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: 12.5px; margin-bottom: 8px; }
+.sm-fold-kv { display: contents; }
+.sm-fold-kv b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+.sm-fold-parts td:first-child { width: 28%; }
+.sm-fold-bar { width: 50%; }
+.sm-fold-track { position: relative; display: block; height: 8px; background: #F0F0F0; border-radius: 2px; }
+.sm-fold-track span { position: absolute; top: 0; bottom: 0; }
+.sm-fold-track .pos { background: #2F8F6B; }
+.sm-fold-track .neg { background: #C8553D; }
+.sm-fold-kinds { margin-top: 4px; table-layout: fixed; }
+.sm-fold-kinds th, .sm-fold-kinds td { font-size: 11px; padding-left: 3px; overflow-wrap: anywhere; }
+.sm-fold-kinds th { font-size: 10px; line-height: 1.15; white-space: normal; vertical-align: bottom; overflow-wrap: normal; }
+.sm-fold-kinds td:first-child { white-space: normal; line-height: 1.2; }
+.sm-fold-kinds th:first-child { width: 25%; }
+.sm-fold-kinds small { color: #767676; font-size: 10px; }
+.st-bk-tbl th.num { text-align: right; }
+.sm-fold-grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 1px; margin-top: 8px; }
+.sm-fold-cell { padding: 0; height: 20px; border: 0; font-size: 8px; line-height: 1; cursor: pointer; color: #1F1F1F; background: #F4F4F4; border-radius: 2px; overflow: hidden; }
+.sm-fold-cell:disabled { cursor: default; color: #9A9A9A; }
+.sm-fold-cell.sm-sel { outline: 2px solid #1F3A93; outline-offset: -1px; }

@@ -2003,8 +2003,28 @@ on to see how the other player adapted.
 - **Grid filters** (Hand categories tab): click rows to show only those combos (several rows: any of them),
   shift-click to leave a row out, hover to preview; suit buttons (♠ ♥ ♦ ♣: combos holding that suit). The pills above
   the tabs list the filters (× removes one, Clear all).
-- **Blockers** tab: for each card the player to act could hold, how much more or less often his combos with it bet or
-  raise than the whole range (red more, green less, in points) and the share of the other range it removes.
+- **Blockers** tab (Study this node; `web/app/js/blockersmodel.js`, all client side from `postflop_node` with `hands: true`
+  and the tab's `postflop_study` data, no new operation): the card grid is the main view. The **Action** selector (most
+  aggressive first) sets the grid's colours and the ranking; **Show** picks what a cell says: Frequency Δ (how many points
+  more or less often the combos holding the card take that action than the whole range; red more, green less), EV Δ (the
+  action's EV for those combos minus the range's, bb) or Blocks value (the share of the other range's value hands the card
+  removes). The small number in a cell is the share of the other range the card removes. Click a card (or a ranking row)
+  for its panel: EV / EQ / EQR of the combos holding it; every action's range share, share with the card, Δ points and
+  EV Δ in bb; and the other range by hand class (share of the range, share of the class removed) with the value and
+  bluffs removed. The classes are a fixed map: flush or better, straight, sets, two pair, overpair, top pair = value;
+  weaker pair = showdown; combo draw, flush draw, straight draw (flop and turn, hands with no pair) and air = bluffs.
+  The ranking lists the 8 best blockers (the card raises the action's frequency most) and the 8 best unblockers (lowers
+  it most) with Δ points, EV Δ, value and bluffs removed. Tests: `crates/theta-server/tests/study_views_model.mjs`.
+- **Fold** view (Sims, Insights panel: segments Bets and Fold, shown where the player faces a bet; `web/app/js/foldmodel.js`):
+  `postflop_why` with the fold as `base` and the call as `target` (default `aside`, flagged when the call is under 5 % of
+  the time), shown as what the call gains over the fold: **Ahead** (`value`), **Catches up** (`draw`), **Chops**
+  (`split`, shown only when nonzero somewhere), **Loses** (`pays`) and **Loses later** (`bloat`), which add to
+  Call − Fold = EV(call) − EV(fold) (the Parts check tile is the largest gap). Tiles: Call − Fold, pot odds, EQR needed
+  (pot odds over EQ), best action, parts check. EQR (call) is the call's own EQR, what it brings back over EQ times the pot
+  with the call in it, so it compares with EQR needed; under ICM both and the pot odds are left blank. Below: the selected class's parts with bars, the table by hand class
+  (its combos in small type, how often it calls, the five parts, Call − Fold, to one decimal; two and the fold share in the tooltips) and the 13 x 13 grid coloured by Call − Fold
+  (green: the call gains); click a cell to select the class. Chops needed no engine change: `postflop_why` already
+  splits the same-hand ties out as the `split` part (GTOpen 1.56.1's idea).
 - **Cell height** (`H`, toolbar): Weight (the hand's weight), Normalized (relative to the heaviest hand, for thin
   ranges) or Full.
 - **Combo columns** display (grid menu): each cell split into one vertical bar per combo (suits left to right), its
