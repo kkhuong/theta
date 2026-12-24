@@ -72,3 +72,23 @@ fn row_fills_give_the_plain_codes() {
         }
     }
 }
+
+/// `no_reach`: a lone reach at any place of a row counts, however small; NaN, zeros of both signs and an empty row do not.
+#[test]
+fn a_lone_reach_is_seen_anywhere_in_a_row() {
+    let empty = crate::solver::fast_no_reach;
+    for n in 0..100 {
+        let mut row = vec![0.0f32; n];
+        assert!(empty(&row));
+        for i in 0..n {
+            for x in [1.0, f32::from_bits(1)] {
+                row[i] = x;
+                assert!(!empty(&row), "{x} at {i} of {n}");
+            }
+            for x in [f32::NAN, -0.0] {
+                row[i] = x;
+                assert!(empty(&row), "{x} at {i} of {n}");
+            }
+        }
+    }
+}

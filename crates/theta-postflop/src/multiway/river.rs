@@ -880,7 +880,7 @@ mod tests {
     }
 
     /// Each lane against its own `Terminal` call, bit for bit: random rivers, ranges and reaches (zeros, repeated values,
-    /// a lane without reach), payoffs constant and by class and of other sizes in each lane, 2 and 4 lanes.
+    /// a lane without reach), payoffs constant and by class, all of other sizes in each lane, 2 and 4 lanes.
     #[test]
     fn lanes_give_the_single_bits() {
         fn check<const K: usize>(next: &mut impl FnMut() -> u64, sc: &mut lanes::Scratch<K>) {
@@ -916,8 +916,11 @@ mod tests {
             let trav = (next() % 3) as usize;
             let (j, k) = [(1, 2), (0, 2), (0, 1)][trav];
             let empty = (next() % (2 * K as u64)) as usize;
+            // Reaches and payoffs of very different sizes side by side: a lane's noise bound (`SNAP`) is its own.
+            let turn = next() as usize;
             let reach: [Vec<Vec<f32>>; K] = std::array::from_fn(|q| {
                 let sparse = next() % 5;
+                let size = [1.0f32, 1e-9, 1.0, 1e-5][(q + turn) % 4];
                 hands
                     .iter()
                     .enumerate()
@@ -926,17 +929,15 @@ mod tests {
                             .map(|_| match next() % 6 {
                                 _ if q == empty && p == j => 0.0,
                                 x if x < sparse => 0.0,
-                                4 => 0.5,
-                                _ => (next() >> 8) as f32 / (1u64 << 23) as f32,
+                                4 => 0.5 * size,
+                                _ => (next() >> 8) as f32 / (1u64 << 23) as f32 * size,
                             })
                             .collect()
                     })
                     .collect()
             });
-            // Payoffs of very different sizes side by side: a lane's noise bound (`SNAP`) is its own.
-            let turn = next() as usize;
             let mut pay = |q: usize| {
-                let size = [1.0, 1e-13, 1e13, 1e-3][(q + turn) % 4];
+                let size = [1.0, 1.0, 1e13, 1e-13][(q + turn) % 4];
                 ((next() % 20000) as f32 as f64 / 100.0 - 100.0) * size
             };
             let (us, oms): ([[[f64; 3]; 3]; K], [[f64; 3]; K]) = (
