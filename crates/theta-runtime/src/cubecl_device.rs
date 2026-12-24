@@ -118,16 +118,20 @@ pub fn pick_adapter(
 /// Whether the adapter [`wgpu_client_minimal`] last chose is a CPU (software) adapter by its own kind.
 static WGPU_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Whether the device [`wgpu_client_minimal`] last made has f64 in its shaders. CubeCL says what the *adapter* lists, which a device
+/// that was refused the feature does not have.
+static WGPU_F64: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The device with the optional features `wanted`, else the one without any: a driver that lists a feature and then refuses it
-/// (Runpod's partly mounted NVIDIA one) must not take the kernels that do not need it off the GPU.
+/// (Runpod's partly mounted NVIDIA one) must not take the kernels that do not need it off the GPU. With the features it has.
 fn plain_if_refused<T, E>(
     wanted: cubecl::wgpu::wgpu::Features,
     mut request: impl FnMut(cubecl::wgpu::wgpu::Features) -> Result<T, E>,
-) -> Result<T, E> {
+) -> Result<(T, cubecl::wgpu::wgpu::Features), E> {
     let none = cubecl::wgpu::wgpu::Features::empty();
     match request(wanted) {
-        Err(_) if wanted != none => request(none),
-        answer => answer,
+        Err(_) if wanted != none => request(none).map(|d| (d, none)),
+        answer => answer.map(|d| (d, wanted)),
     }
 }
 
@@ -164,7 +168,7 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     let adapter = all.swap_remove(pick);
     let backend = adapter.get_info().backend;
     // Doubles in shaders where the adapter has them (FGS's kernel); no other optional feature.
-    let (device, queue) = plain_if_refused(
+    let ((device, queue), granted) = plain_if_refused(
         adapter.features() & wgpu::Features::SHADER_F64,
         |features| {
             block_on(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -176,6 +180,10 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
         },
     )
     .map_err(|e| format!("CubeCL wgpu: no device ({e})"))?;
+    WGPU_F64.store(
+        granted.contains(wgpu::Features::SHADER_F64),
+        std::sync::atomic::Ordering::Relaxed,
+    );
     let name = format!("{backend:?}").to_ascii_lowercase();
     let setup = cubecl::wgpu::WgpuSetup {
         instance,
@@ -198,6 +206,8 @@ pub struct DeviceInfo {
     pub name: String,
     /// A software GPU (Mesa lavapipe / llvmpipe, Microsoft WARP): never faster than the CPU it runs on.
     pub software: bool,
+    /// Its kernels can use f64.
+    pub f64: bool,
     /// Why the preferred runtime was not used (CUDA built but its driver did not start): a loud note, never silent.
     pub fallback: Option<String>,
 }
@@ -399,7 +409,12 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                     if let Some(f) = &fallback {
                         eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");
                     }
+                    let f64_listed = c
+                        .properties()
+                        .supports_type(cubecl::ir::ElemType::Float(cubecl::ir::FloatKind::F64));
                     let info = DeviceInfo {
+                        f64: f64_listed
+                            && (r != "wgpu" || WGPU_F64.load(std::sync::atomic::Ordering::Relaxed)),
                         runtime: label,
                         name,
                         software,
@@ -458,9 +473,13 @@ mod tests {
         };
         assert_eq!(
             plain_if_refused(Features::SHADER_F64, &mut request),
-            Ok("plain")
+            Ok(("plain", Features::empty()))
         );
         assert_eq!(asked, [Features::SHADER_F64, Features::empty()]);
+        assert_eq!(
+            plain_if_refused(Features::SHADER_F64, |_| Ok::<_, ()>("whole")),
+            Ok(("whole", Features::SHADER_F64))
+        );
         let mut tries = 0;
         let lost = plain_if_refused(Features::empty(), |_| {
             tries += 1;

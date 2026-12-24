@@ -293,12 +293,21 @@ impl CppShim {
         CppShim::with(&["-O2", "-ffp-contract=off"])
     }
 
-    fn with(options: &[&str]) -> Option<CppShim> {
+    pub(super) fn with(options: &[&str]) -> Option<CppShim> {
+        CppShim::edited(options, |source| source.to_string())
+    }
+
+    /// The shader changed by `edit`, compiled with `options`: a device that computes otherwise.
+    pub(super) fn edited(options: &[&str], edit: impl Fn(&str) -> String) -> Option<CppShim> {
         let dir = theta_runtime::tempdir::TempDir::new("fgs-metal-cpp");
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/fgs/gpu");
+        let shader = std::fs::read_to_string(src.join("fgs.metal")).unwrap();
+        std::fs::write(dir.path().join("fgs.metal"), edit(&shader)).unwrap();
         let out = std::process::Command::new("c++")
             .args(["-std=c++17", "-w"])
             .args(options)
+            .arg("-I")
+            .arg(dir.path())
             .arg("-I")
             .arg(src.join("metal_shim"))
             .arg("-I")
@@ -425,11 +434,23 @@ fn a_device_with_other_arithmetic_is_refused() {
         eprintln!("no C++ compiler; skipping");
         return;
     };
-    self_check(&mut shim).unwrap();
-    let e = self_check(&mut CppShim::with(&["-O2", "-ffast-math"]).unwrap()).unwrap_err();
-    eprintln!("{e}");
-    assert!(e.contains("arithmetic"), "{e}");
-    for fault in [Fault::Rounded, Fault::Unwritten, Fault::Short] {
+    assert_eq!(self_check(&mut shim), Ok(None));
+    let refused = |d: &mut dyn Backend| {
+        let why = self_check(d).unwrap().expect("refused");
+        eprintln!("{why}");
+        why
+    };
+    let why = refused(&mut CppShim::with(&["-O2", "-ffast-math"]).unwrap());
+    assert!(why.contains("arithmetic") && why.contains("50 rounds"));
+    // The fault a real driver had: the hands alone do not show it.
+    for which in 0..2 {
+        assert!(refused(&mut fused(which).unwrap()).contains("averages"));
+    }
+    for (fault, says) in [
+        (Fault::Rounded, "off by up to"),
+        (Fault::Unwritten, "132 of 132 values are no numbers"),
+        (Fault::Short, "1 values for 132"),
+    ] {
         let inner = CppShim::new().unwrap();
         let mut broken = Broken {
             inner,
@@ -437,13 +458,13 @@ fn a_device_with_other_arithmetic_is_refused() {
             fault,
             most: usize::MAX,
         };
-        assert!(self_check(&mut broken).is_err(), "{fault:?}");
+        assert!(refused(&mut broken).contains(says), "{fault:?}");
     }
     #[cfg(feature = "gpu-cubecl")]
     for precision in [Precision::F64, Precision::DoubleFloat] {
         if let Ok(mut b) = cubecl_backend::CubeclBackend::new(precision) {
             let t = std::time::Instant::now();
-            self_check(&mut b).unwrap();
+            assert_eq!(self_check(&mut b), Ok(None));
             eprintln!("{}: {:.3} s", b.name(), t.elapsed().as_secs_f64());
         }
     }
@@ -497,7 +518,7 @@ fn the_check_has_room_for_other_roundings() {
             eprintln!("no C++ compiler; skipping");
             return;
         };
-        self_check(&mut Shaken(shim, seed)).unwrap();
+        assert_eq!(self_check(&mut Shaken(shim, seed)), Ok(None));
     }
 }
 
@@ -796,4 +817,66 @@ fn small_batches_and_refusals() {
     let before = set_mode(Some(FgsMode::Classic));
     assert!(refusal(Compat::Fixed).unwrap().contains("classic"));
     set_mode(before);
+}
+
+/// The shader with one product of the threshold averages fused into the sum, as NVIDIA's Vulkan driver did it (which of the two is
+/// the compiler's choice).
+pub(super) fn fused(which: usize) -> Option<CppShim> {
+    const RIGHT: &str = "float a = fresh + old;";
+    let wrong = [
+        "float a = fma(float(answer[pos]), r.step, old);",
+        "float a = fma(avg[pos], r.keep, fresh);",
+    ][which];
+    CppShim::edited(&["-O2", "-ffp-contract=off"], |s| {
+        assert_eq!(s.matches(RIGHT).count(), 1);
+        s.replace(RIGHT, wrong)
+    })
+}
+
+/// A device that computes something else is refused for good; one that failed to run the check (memory another program holds) is
+/// tried again.
+#[test]
+fn a_passing_failure_does_not_refuse_a_device_for_good() {
+    let broken = |fault| -> Box<dyn Backend> {
+        Box::new(Broken {
+            inner: CppShim::new().unwrap(),
+            good: 0,
+            fault,
+            most: usize::MAX,
+        })
+    };
+    if CppShim::new().is_none() {
+        eprintln!("no C++ compiler; skipping");
+        return;
+    }
+    let (mut device, refused) = (None, OnceLock::new());
+    for fault in [Fault::Start, Fault::Finish] {
+        let e = checked_device(&mut device, &refused, || Ok(broken(fault))).unwrap_err();
+        assert!(e.contains("lost the device") && device.is_none(), "{e}");
+    }
+    let good = || -> Result<Box<dyn Backend>, String> { Ok(Box::new(CppShim::new().unwrap())) };
+    checked_device(&mut device, &refused, good).unwrap();
+    assert!(device.is_some());
+    device = None;
+    let e = checked_device(&mut device, &refused, || Ok(broken(Fault::Rounded))).unwrap_err();
+    assert_eq!(checked_device(&mut device, &refused, good), Err(e));
+}
+
+/// A device without f64 (also one whose driver lists it and refused it) gets double-float.
+#[cfg(feature = "gpu-cubecl")]
+#[test]
+fn no_f64_means_double_float() {
+    let info = |f64| theta_runtime::cubecl_device::DeviceInfo {
+        runtime: "wgpu (vulkan)".into(),
+        name: "a card".into(),
+        software: false,
+        f64,
+        fallback: None,
+    };
+    let refusal = cubecl_backend::refusal;
+    assert_eq!(refusal(&info(true), Precision::F64), None);
+    assert!(refusal(&info(false), Precision::F64)
+        .unwrap()
+        .contains("no f64"));
+    assert_eq!(refusal(&info(false), Precision::DoubleFloat), None);
 }

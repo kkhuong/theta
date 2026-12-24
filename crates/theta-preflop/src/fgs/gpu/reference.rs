@@ -597,3 +597,39 @@ fn busts_and_short_blinds_match_the_cpu() {
         }
     }
 }
+
+/// The ends of [`PRIZES`] on a device that flushes f32's subnormal numbers to zero, as GPUs do: double-float still has the digits.
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn the_prize_range_holds_where_subnormal_numbers_are_zero() {
+    let Some(mut d) = CppShim::with(&["-O2", "-ffp-contract=off", "-mdaz-ftz"]) else {
+        eprintln!("no C++ compiler; skipping");
+        return;
+    };
+    let mut gap = |pool: f64| {
+        let mut worst = 0.0f64;
+        for n in [3, 5] {
+            // `Times` counts in hundredths of the prizes.
+            let (want, groups, shape) = packed(n, Style::Times(pool / 100.0), 33, 50);
+            let batch = Batch {
+                shape: &shape,
+                groups: &groups,
+            };
+            let got = d
+                .run(tables(Compat::Fixed).unwrap(), &batch, &rounds(50))
+                .unwrap();
+            for (a, b) in want.iter().zip(&got) {
+                assert!(b.is_finite());
+                worst = worst.max((a - b).abs() / pool);
+            }
+        }
+        eprintln!("prizes of {pool:e}: gap {worst:.1e}");
+        worst
+    };
+    assert!(gap(*PRIZES.start()) < CHECK_GAP);
+    assert!(gap(*PRIZES.end()) < CHECK_GAP);
+    assert!(
+        gap(PRIZES.start() / 100.0) > CHECK_GAP,
+        "the range is not too narrow by much"
+    );
+}

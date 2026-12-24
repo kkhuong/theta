@@ -860,20 +860,14 @@ pub struct CubeclBackend {
 }
 
 /// Why the device cannot run a precision (None: it can).
-fn refusal(client: &Client, precision: Precision) -> Option<String> {
-    match precision {
-        Precision::F64 => (!client
-            .properties()
-            .supports_type(cubecl::ir::ElemType::Float(cubecl::ir::FloatKind::F64)))
-        .then(|| "the device has no f64".to_string()),
-        Precision::DoubleFloat => None,
-    }
+pub(super) fn refusal(info: &DeviceInfo, precision: Precision) -> Option<String> {
+    (precision == Precision::F64 && !info.f64).then(|| "the device has no f64".to_string())
 }
 
 impl CubeclBackend {
     pub fn new(precision: Precision) -> Result<Self, String> {
         let (client, info) = device()?;
-        if let Some(why) = refusal(&client, precision) {
+        if let Some(why) = refusal(&info, precision) {
             return Err(why);
         }
         Ok(CubeclBackend {

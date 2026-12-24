@@ -269,38 +269,60 @@ pub(super) trait Backend: Send {
 }
 
 /// The process's device for FGS: kept, so that its tables and compiled kernels serve every later solve. A new one first has to
-/// pass [`self_check`]; one that does not is refused for good, with the reason.
+/// pass [`self_check`]. One that computes something else is refused for good; one that could not run the check (out of memory while
+/// another program uses the card) is an error now and tried again by the next solve.
 fn backend() -> Result<std::sync::MutexGuard<'static, Option<Box<dyn Backend>>>, String> {
     static DEVICE: Mutex<Option<Box<dyn Backend>>> = Mutex::new(None);
     static REFUSED: OnceLock<String> = OnceLock::new();
     let mut d = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(why) = REFUSED.get() {
+    checked_device(&mut d, &REFUSED, new_backend)?;
+    Ok(d)
+}
+
+/// Puts a device made by `make` that passed [`self_check`] into `device`, unless one is there or `refused` says why not.
+fn checked_device(
+    device: &mut Option<Box<dyn Backend>>,
+    refused: &OnceLock<String>,
+    make: impl FnOnce() -> Result<Box<dyn Backend>, String>,
+) -> Result<(), String> {
+    if let Some(why) = refused.get() {
         return Err(why.clone());
     }
-    if d.is_none() {
-        let mut new = new_backend()?;
-        if let Err(why) = self_check(&mut *new) {
-            return Err(REFUSED.get_or_init(|| why).clone());
+    if device.is_none() {
+        let mut new = make()?;
+        if let Some(why) = self_check(&mut *new)? {
+            return Err(refused.get_or_init(|| why).clone());
         }
-        *d = Some(new);
+        *device = Some(new);
     }
-    Ok(d)
+    Ok(())
 }
 
 /// The largest gap to the CPU, as a share of the prize pool, a device may have in [`self_check`] (the kernels: under 1e-14).
 const CHECK_GAP: f64 = 1e-11;
 
-/// Whether the device's arithmetic is what the kernels need, tried once per process: 33 hands of 4 players, 50 rounds, against
-/// the CPU. No standard promises it: WGSL and Vulkan let a compiler reorder sums (the kernels hide them from it, `fixed`) and leave
-/// open how one is rounded, and double-float falls back to f32's seven digits, in silence, where either goes wrong.
-fn self_check(device: &mut dyn Backend) -> Result<(), String> {
-    const N: usize = 4;
+/// A round for [`self_check`]: with windows of 0 every search answers its own threshold, and the weights put the average of a push
+/// at 50 on a half. Its two products and their sum, each rounded, make 36; with either product fused into the sum it is 35.
+const HALF: Round = Round {
+    windows: 0,
+    step: f32::from_bits(0x3e4e_70ae),
+    keep: f32::from_bits(0x3f02_2663),
+};
+
+/// Why the device's arithmetic is not what the kernels need (`None`: it is), tried before its first solve: 33 hands of 4 players
+/// against the CPU, solved with 50 rounds, and with the one round [`HALF`]. No standard promises it: WGSL and Vulkan let a compiler
+/// reorder sums (the kernels hide them from it, `fixed`) and leave open how one is rounded, and double-float falls back to f32's
+/// seven digits, in silence, where either goes wrong. A fused average (NVIDIA's Vulkan driver did it) shows in one hand of many
+/// thousands, so the hands alone would let it pass: hence [`HALF`]. An error: the check could not run.
+fn self_check(device: &mut dyn Backend) -> Result<Option<String>, String> {
+    const PLAYERS: usize = 4;
     const BB: i64 = 200_000;
     let table = tables(Compat::Fixed)?;
-    let shape = Shape::new(N);
-    let (mut groups, mut want): (Vec<Group>, Vec<f64>) = Default::default();
+    let shape = Shape::new(PLAYERS);
+    let mut groups: Vec<Group> = Vec::new();
+    let (mut solved, mut settled) = (Vec::new(), Vec::new());
     for h in 0..LANES as i64 + 1 {
-        let stacks = (0..N as i64)
+        let stacks = (0..PLAYERS as i64)
             .map(|i| BB * (2 + (h * 7 + i * 5) % 20) + h * 1_310 + i * 70)
             .collect();
         let mut setup = HandSetup::new(stacks, BB, BB / 2, BB).with_compat(Compat::Fixed);
@@ -318,28 +340,49 @@ fn self_check(device: &mut dyn Backend) -> Result<(), String> {
         for _ in 0..50 {
             s.iterate();
         }
-        want.extend((0..N).map(|p| s.value(p, 0)));
+        solved.extend((0..PLAYERS).map(|p| s.value(p, 0)));
+        let mut s = solver()?;
+        let settle = |t: &mut i32| {
+            let (new, old) = (*t as f32 * HALF.step, *t as f32 * HALF.keep);
+            *t = round_half_up(new + old);
+        };
+        s.push.iter_mut().for_each(settle);
+        s.call.iter_mut().flatten().for_each(settle);
+        s.over.iter_mut().flatten().flatten().for_each(settle);
+        settled.extend((0..PLAYERS).map(|p| s.value(p, 0)));
     }
     let batch = Batch {
         shape: &shape,
         groups: &groups,
     };
-    device.start(table, &batch, &rounds(50))?;
-    let got = device.finish()?;
-    // Not `f64::max`, which passes over a NaN.
-    let right = |(a, b): (&f64, &f64)| (a - b).abs() <= CHECK_GAP;
-    if got.len() == want.len() && want.iter().zip(&got).all(right) {
-        return Ok(());
+    for (what, rounds, want) in [
+        ("50 rounds", rounds(50), solved),
+        ("the threshold averages", vec![HALF], settled),
+    ] {
+        device.start(table, &batch, &rounds)?;
+        let got = device.finish()?;
+        if got.len() != want.len() {
+            return Ok(Some(format!(
+                "{}: failed FGS's check against the CPU ({what}: {} values for {})",
+                device.name(),
+                got.len(),
+                want.len()
+            )));
+        }
+        // A NaN is no gap: counted by itself.
+        let broken = got.iter().filter(|x| !x.is_finite()).count();
+        let gap = (want.iter().zip(&got))
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f64::max);
+        if broken > 0 || gap > CHECK_GAP {
+            return Ok(Some(format!(
+                "{}: its arithmetic failed FGS's check against the CPU ({what}: off by up to {gap:.1e} of the prizes, {CHECK_GAP:.0e} is allowed; {broken} of {} values are no numbers)",
+                device.name(),
+                got.len()
+            )));
+        }
     }
-    let gap = want
-        .iter()
-        .zip(&got)
-        .map(|(a, b)| (a - b).abs())
-        .fold(0.0, f64::max);
-    Err(format!(
-        "{}: its arithmetic failed FGS's check against the CPU (off by {gap:.1e} of the prizes; {CHECK_GAP:.0e} is allowed)",
-        device.name()
-    ))
+    Ok(None)
 }
 
 /// The most bytes the process's device takes in one buffer.
@@ -663,7 +706,8 @@ impl Calculator {
             Some(Bounty::Knockout(amount)) => amount * item.stacks.len() as f64,
             Some(Bounty::Progressive { bounties, .. }) => bounties.iter().sum(),
         };
-        let pool = self.payouts.iter().sum::<f64>() + items.iter().map(bounties).fold(0.0, f64::max);
+        let pool =
+            self.payouts.iter().sum::<f64>() + items.iter().map(bounties).fold(0.0, f64::max);
         if pool == 0.0 || PRIZES.contains(&pool) {
             return Ok(());
         }
@@ -836,6 +880,6 @@ impl Calculator {
 }
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod reference;
+#[cfg(test)]
+mod tests;
