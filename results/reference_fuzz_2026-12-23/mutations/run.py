@@ -15,6 +15,7 @@ import time
 P = "crates/theta-postflop/src/"
 OLD = "results/reference_solver_2026-12-23/mutations/"
 MUTATIONS = [
+    ("m6", "3-way chance weight (m6's patch no longer applies)", P + "multiway/solver.rs", "board.count_ones() as usize - 2 * ctx.n) as f32", "board.count_ones() as usize - 2 * ctx.n + 1) as f32"),
     ("n1", "donk menu offered after the OOP player's own aggression", P + "tree.rs", "s.last_aggressor_prev == Some(IP)", "s.last_aggressor_prev == Some(OOP)"),
     ("n2", "rake cap ignored", P + "solver.rs", "(base * self.fraction).min(self.cap)", "base * self.fraction"),
     ("n3", "16-bit regrets decoded 0.1 % short", P + "tree.rs", "let dec = self.regret_scale / i16::MAX as f32;", "let dec = self.regret_scale * 0.999 / i16::MAX as f32;"),
@@ -43,7 +44,7 @@ GPU_TEST = "cargo test -p theta-postflop --profile fast-test --features gpu-cube
 def main():
     tree, names = sys.argv[1], sys.argv[2:]
     theta = tree + "/theta"
-    jobs = [(f"m{i}", None) for i in range(1, 8)] + [(m[0], m) for m in MUTATIONS + (GPU if names else [])]
+    jobs = [(f"m{i}", None) for i in range(1, 8) if i != 6] + [(m[0], m) for m in MUTATIONS + (GPU if names else [])]
     for name, m in jobs:
         if names and name not in names:
             continue

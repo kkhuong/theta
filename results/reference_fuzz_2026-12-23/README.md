@@ -89,6 +89,9 @@ The sums come near 1 because 16-bit sums round by up to one whole step and the b
 | 2-way edge cases, `dcfr-g3` and `dcfr-g4` among them | 364 | **0** |
 | multiway edge cases | 346 | **0** |
 | 2-way, river phases off (`THETA_RIVER_PHASES=0`) | 574 | **0** |
+| CubeCL, software Vulkan, plain f32: 2-way / 3-way (seeds 0 to 59) | 54 / 44 | **0** |
+
+The suites of the nine crates that use this code pass on it (theta-postflop, -cards, -pio, -payout, -play, -api, -study, -server, -cli).
 
 The sweeps below ran a few hours earlier, before main's merge train came in.
 
@@ -103,7 +106,7 @@ The sweep before it, 2026-12-24, on seeds not used before, 4 cores:
 | multiway edge cases | 758 (the table below) | **0** | 424 s |
 
 CubeCL on software Vulkan, before the merge of 2026-12-24 (GPU sources of the branch at 202dd0b8 and before it): 186 2-way and 350 3-way
-spots, 0 mismatches. Not run again after the merge.
+spots, 0 mismatches.
 
 What the two main sweeps held:
 
@@ -229,29 +232,29 @@ Found by the same mismatches and corrected; no engine change:
 `mutations/run.py` plants one bug at a time in a worktree and runs the two quick tests (400 + 400 spots). m1 to m7 are the patches of the
 first reference; g1 to g3 are in the CubeCL kernels, run by the GPU search.
 
-All 22 are caught.
+All 22 are caught (run on the merge of 2026-12-24; m6's patch no longer applied and is planted by the script instead).
 
 | | planted bug | spots that notice | first check |
 |---|---|---|---|
-| m1 | zero-reach fix undone, fast walk | 25 of 400 2-way | step sum |
-| m2 | the same, `walk_k` | 13 of 400 2-way | step sum |
+| m1 | zero-reach fix undone, fast walk | 22 of 400 2-way | step sum |
+| m2 | the same, `walk_k` | 19 of 400 2-way | step sum |
 | m3 | the same, f64 walk | 6 of 400 2-way | step sum |
-| m4 | card removal at folds | 21 of 400 2-way | step regret |
-| m5 | zero-reach fix undone, 3-way | 131 of 400 multiway | 3-way step sum |
-| m6 | 3-way chance weight | 60 of 400 multiway | 3-way EV, 3-way hand EV |
-| m7 | 3-way uncalled bet | 239 of 400 multiway | 3-way step regret |
+| m4 | card removal at folds | 18 of 400 2-way | EV (f32 reader), best response (f32 reader) |
+| m5 | zero-reach fix undone, 3-way | 129 of 400 multiway | 3-way step sum |
+| m6 | 3-way chance weight | 55 of 400 multiway | 3-way EV, 3-way hand EV |
+| m7 | 3-way uncalled bet | 235 of 400 multiway | 3-way step regret |
 | n1 | donk menu offered after the OOP player's own aggression | 3 of 400 2-way | tree |
-| n2 | rake cap ignored | 79 of 400 2-way | step regret |
-| n3 | 16-bit regrets decoded 0.1 % short | 37 of 400 2-way | step regret |
-| n4 | a split bounty goes to one of the winners | 7 of 400 multiway | 3-way step regret |
-| n5 | suit isomorphism kept after a card of the suit was dealt (the bug of 2026-12-21) | 2 of 400 multiway, 4 of 400 2-way | 3-way EV, 3-way hand EV |
+| n2 | rake cap ignored | 77 of 400 2-way | EV (f32 reader), EV (f64 reader) |
+| n3 | 16-bit regrets decoded 0.1 % short | 32 of 400 2-way | step regret |
+| n4 | a split bounty goes to one of the winners | 7 of 400 multiway | 3-way EV, 3-way gain |
+| n5 | suit isomorphism kept after a card of the suit was dealt (the bug of 2026-12-21) | 3 of 400 2-way | 3-way EV, 3-way hand EV |
 | n6 | separable bunching: the hand's own combo not added back in the cross terms | 1 of 400 2-way | EV (f32 reader), EV (f64 reader) |
-| n7 | ICM: a busted player gets the last prize instead of the busted players' share | 7 of 400 multiway | 3-way step regret |
-| n8 | a nodelock that tells suits apart kept on the reduced tree | 5 of 400 2-way | EV (f32 reader), EV (f64 reader) |
+| n7 | ICM: a busted player gets the last prize instead of the busted players' share | 7 of 400 multiway | 3-way EV, 3-way gain |
+| n8 | a nodelock that tells suits apart kept on the reduced tree | 5 of 400 2-way | lock kept |
 | n9 | a multiway save loses its nodelocks | 7 of 400 multiway | 3-way save |
 | n10 | all-in threshold taken of the pot before the bet | 14 of 400 2-way | tree |
-| n11 | 3-way rake cap applied per side pot | 10 of 400 multiway | 3-way EV, 3-way gain |
-| n12 | the odd chip of a split 3-way pot vanishes | 67 of 400 multiway | 3-way EV, 3-way hand EV |
+| n11 | 3-way rake cap applied per side pot | 9 of 400 multiway | 3-way EV, 3-way gain |
+| n12 | the odd chip of a split 3-way pot vanishes | 64 of 400 multiway | 3-way EV, 3-way hand EV |
 | g1 | 2-way kernel: ties pay 1 % less (the plain f32 path, which software Vulkan runs) | 28 GPU spots (40 seeds) | step regret |
 | g2 | 3-way kernel, two hands live: the hand's own combo not added back | 6 GPU spots (40 seeds) | 3-way step regret |
 | g3 | 3-way kernel, three hands live: a combo all three share not added back | 3 GPU spots (40 seeds) | 3-way step regret |
