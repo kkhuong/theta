@@ -1885,13 +1885,13 @@
           900.0
         ],
         "ev": [
-          1550.41283,
-          1233.50647,
-          816.080696
+          1551.22079,
+          1233.8079,
+          814.971311
         ],
         "exploitability": [
-          0.000977490567,
-          0.000266382216,
+          0.0,
+          0.0,
           0.0
         ],
         "iterations": 150,
@@ -1905,13 +1905,13 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.588796287,
-                "range": "K6o:0.648, K5o-K2o, Q5s:0.243, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J8o-J2o, T6s-T2s, T8o-T2o, 95s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                "frequency": 0.582202112,
+                "range": "K5o-K2o, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J8o-J2o, T6s-T2s, T8o-T2o, 95s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               },
               {
                 "action": "R1200",
-                "frequency": 0.411203713,
-                "range": "22+, A2s+, A2o+, K2s+, K7o+, K6o:0.352, Q6s+, Q5s:0.757, Q9o+, J7s+, J9o+, T7s+, T9o, 96s+, 86s+, 76s, 65s"
+                "frequency": 0.417797888,
+                "range": "22+, A2s+, A2o+, K2s+, K6o+, Q5s+, Q9o+, J7s+, J9o+, T7s+, T9o, 96s+, 86s+, 76s, 65s"
               }
             ],
             "reached": 1.0,
@@ -1934,8 +1934,8 @@
                 "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J3o+, T2s+, T6o+, 92s+, 96o+, 84s+, 86o+, 73s+, 76o, 63s+, 65o, 53s+, 43s"
               }
             ],
-            "reached": 0.588796287,
-            "reached_text": "58.9%"
+            "reached": 0.582202112,
+            "reached_text": "58.2%"
           },
           {
             "path": "[F, F]",
@@ -1949,8 +1949,8 @@
                 "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               }
             ],
-            "reached": 0.150973407,
-            "reached_text": "15.1%"
+            "reached": 0.149282593,
+            "reached_text": "14.9%"
           },
           {
             "path": "[F, R800]",
@@ -1969,8 +1969,8 @@
                 "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J6o+, T5s+, T7o+, 96s+, 98o, 86s+"
               }
             ],
-            "reached": 0.43782288,
-            "reached_text": "43.8%"
+            "reached": 0.432919519,
+            "reached_text": "43.3%"
           },
           {
             "path": "[R1200]",
@@ -1980,17 +1980,17 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.725728229,
-                "range": "A2o:0.500, K7s:0.079, K6s-K2s, K8o-K2o, Q8s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                "frequency": 0.720965309,
+                "range": "K6s-K2s, K8o-K2o, Q8s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               },
               {
                 "action": "C1150",
-                "frequency": 0.274271771,
-                "range": "22+, A2s+, A3o+, A2o:0.500, K8s+, K7s:0.921, K9o+, Q9s+, QJo, JTs"
+                "frequency": 0.279034691,
+                "range": "22+, A2s+, A2o+, K7s+, K9o+, Q9s+, QJo, JTs"
               }
             ],
-            "reached": 0.411203713,
-            "reached_text": "41.1%"
+            "reached": 0.417797888,
+            "reached_text": "41.8%"
           },
           {
             "path": "[R1200, F]",
@@ -2009,8 +2009,8 @@
                 "range": "22+, A2s+, A2o+, K2s+, K5o+, Q5s+, Q9o+, J8s+, JTo, T8s+, 98s"
               }
             ],
-            "reached": 0.298422142,
-            "reached_text": "29.8%"
+            "reached": 0.301217784,
+            "reached_text": "30.1%"
           },
           {
             "path": "[R1200, C1150]",
@@ -2029,17 +2029,17 @@
                 "range": "22+, A2s+, A7o+, K7s+, KTo+, Q8s+, QTo+, J8s+, JTo, T7s+, 97s+, 86s+, 76s, 65s"
               }
             ],
-            "reached": 0.112781571,
-            "reached_text": "11.3%"
+            "reached": 0.116580105,
+            "reached_text": "11.7%"
           }
         ],
         "mode": "fast",
         "accuracy": {
           "iterations": 150,
           "pot_value": 250.0,
-          "max_exploitability": 0.000977490567,
-          "exploitability_pct": 0.000390996227,
-          "text": "accurate to 0.000 % of the pot (a player gains at most 0.00098 by deviating; 150 iterations)",
+          "max_exploitability": 0.0,
+          "exploitability_pct": 0.0,
+          "text": "accurate to 0.000 % of the pot (a player gains at most 0.00000 by deviating; 150 iterations)",
           "target_pct": null,
           "reached": null,
           "stopped_by": "iterations",
@@ -2048,14 +2048,14 @@
         }
       },
       "text": [
-        "Fast mode: accurate to 0.000 % of the pot (a player gains at most 0.00098 by deviating; 150 iterations)",
-        "BU    start  1500.0000  ev  1550.4128  (+50.4128)  exploitable by 0.000977",
-        "SB    start  1200.0000  ev  1233.5065  (+33.5065)  exploitable by 0.000266",
-        "BB    start   900.0000  ev   816.0807  (-83.9193)  exploitable by 0.000000",
+        "Fast mode: accurate to 0.000 % of the pot (a player gains at most 0.00000 by deviating; 150 iterations)",
+        "BU    start  1500.0000  ev  1551.2208  (+51.2208)  exploitable by 0.000000",
+        "SB    start  1200.0000  ev  1233.8079  (+33.8079)  exploitable by 0.000000",
+        "BB    start   900.0000  ev   814.9713  (-85.0287)  exploitable by 0.000000",
         "",
         "[] BU to act",
-        "  F         58.9%  K6o:0.648, K5o-K2o, Q5s:0.243, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J8o-J2o, T6s-T2s, T8o-T2o, 95s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  R1200     41.1%  22+, A2s+, A2o+, K2s+, K7o+, K6o:0.352, Q6s+, Q5s:0.757, Q9o+, J7s+, J9o+, T7s+, T9o, 96s+, 86s+, 76s, 65s",
+        "  F         58.2%  K5o-K2o, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J8o-J2o, T6s-T2s, T8o-T2o, 95s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  R1200     41.8%  22+, A2s+, A2o+, K2s+, K6o+, Q5s+, Q9o+, J7s+, J9o+, T7s+, T9o, 96s+, 86s+, 76s, 65s",
         "",
         "[F] SB to act",
         "  F         25.6%  J2o, T5o-T2o, 95o-92o, 83s-82s, 85o-82o, 72s, 75o-72o, 62s, 64o-62o, 52s, 52o+, 42s, 42o+, 32s, 32o",
@@ -2069,8 +2069,8 @@
         "  C700      59.6%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J6o+, T5s+, T7o+, 96s+, 98o, 86s+",
         "",
         "[R1200] SB to act",
-        "  F         72.6%  A2o:0.500, K7s:0.079, K6s-K2s, K8o-K2o, Q8s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C1150     27.4%  22+, A2s+, A3o+, A2o:0.500, K8s+, K7s:0.921, K9o+, Q9s+, QJo, JTs",
+        "  F         72.1%  K6s-K2s, K8o-K2o, Q8s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C1150     27.9%  22+, A2s+, A2o+, K7s+, K9o+, Q9s+, QJo, JTs",
         "",
         "[R1200, F] BB to act",
         "  F         61.5%  K4o-K2o, Q4s-Q2s, Q8o-Q2o, J7s-J2s, J9o-J2o, T7s-T2s, T2o+, 97s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
@@ -2095,13 +2095,13 @@
           900.0
         ],
         "ev": [
-          1550.41371,
-          1233.5048,
-          816.081489
+          1551.22079,
+          1233.8079,
+          814.971311
         ],
         "exploitability": [
-          0.000478109846,
-          0.000254098518,
+          0.0,
+          0.0,
           0.0
         ],
         "iterations": 300,
@@ -2115,13 +2115,13 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.588749013,
-                "range": "K6o:0.686, K5o-K2o, Q5s:0.112, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J8o-J2o, T6s-T2s, T8o-T2o, 95s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                "frequency": 0.582202112,
+                "range": "K5o-K2o, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J8o-J2o, T6s-T2s, T8o-T2o, 95s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               },
               {
                 "action": "R1200",
-                "frequency": 0.411250987,
-                "range": "22+, A2s+, A2o+, K2s+, K7o+, K6o:0.314, Q6s+, Q5s:0.888, Q9o+, J7s+, J9o+, T7s+, T9o, 96s+, 86s+, 76s, 65s"
+                "frequency": 0.417797888,
+                "range": "22+, A2s+, A2o+, K2s+, K6o+, Q5s+, Q9o+, J7s+, J9o+, T7s+, T9o, 96s+, 86s+, 76s, 65s"
               }
             ],
             "reached": 1.0,
@@ -2144,8 +2144,8 @@
                 "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J3o+, T2s+, T6o+, 92s+, 96o+, 84s+, 86o+, 73s+, 76o, 63s+, 65o, 53s+, 43s"
               }
             ],
-            "reached": 0.588749013,
-            "reached_text": "58.9%"
+            "reached": 0.582202112,
+            "reached_text": "58.2%"
           },
           {
             "path": "[F, F]",
@@ -2159,8 +2159,8 @@
                 "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               }
             ],
-            "reached": 0.150961285,
-            "reached_text": "15.1%"
+            "reached": 0.149282593,
+            "reached_text": "14.9%"
           },
           {
             "path": "[F, R800]",
@@ -2179,8 +2179,8 @@
                 "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J6o+, T5s+, T7o+, 96s+, 98o, 86s+"
               }
             ],
-            "reached": 0.437787728,
-            "reached_text": "43.8%"
+            "reached": 0.432919519,
+            "reached_text": "43.3%"
           },
           {
             "path": "[R1200]",
@@ -2190,17 +2190,17 @@
             "actions": [
               {
                 "action": "F",
-                "frequency": 0.725548424,
-                "range": "A2o:0.505, K7s:0.003, K6s-K2s, K8o-K2o, Q8s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+                "frequency": 0.720965309,
+                "range": "K6s-K2s, K8o-K2o, Q8s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
               },
               {
                 "action": "C1150",
-                "frequency": 0.274451576,
-                "range": "22+, A2s+, A3o+, A2o:0.495, K8s+, K7s:0.997, K9o+, Q9s+, QJo, JTs"
+                "frequency": 0.279034691,
+                "range": "22+, A2s+, A2o+, K7s+, K9o+, Q9s+, QJo, JTs"
               }
             ],
-            "reached": 0.411250987,
-            "reached_text": "41.1%"
+            "reached": 0.417797888,
+            "reached_text": "41.8%"
           },
           {
             "path": "[R1200, F]",
@@ -2219,8 +2219,8 @@
                 "range": "22+, A2s+, A2o+, K2s+, K5o+, Q5s+, Q9o+, J8s+, JTo, T8s+, 98s"
               }
             ],
-            "reached": 0.298382505,
-            "reached_text": "29.8%"
+            "reached": 0.301217784,
+            "reached_text": "30.1%"
           },
           {
             "path": "[R1200, C1150]",
@@ -2239,17 +2239,17 @@
                 "range": "22+, A2s+, A7o+, K7s+, KTo+, Q8s+, QTo+, J8s+, JTo, T7s+, 97s+, 86s+, 76s, 65s"
               }
             ],
-            "reached": 0.112868481,
-            "reached_text": "11.3%"
+            "reached": 0.116580105,
+            "reached_text": "11.7%"
           }
         ],
         "mode": "default",
         "accuracy": {
           "iterations": 300,
           "pot_value": 250.0,
-          "max_exploitability": 0.000478109846,
-          "exploitability_pct": 0.000191243938,
-          "text": "accurate to 0.000 % of the pot (a player gains at most 0.00048 by deviating; 300 iterations)",
+          "max_exploitability": 0.0,
+          "exploitability_pct": 0.0,
+          "text": "accurate to 0.000 % of the pot (a player gains at most 0.00000 by deviating; 300 iterations)",
           "target_pct": null,
           "reached": null,
           "stopped_by": "iterations",
@@ -2258,14 +2258,14 @@
         }
       },
       "text": [
-        "Default mode: accurate to 0.000 % of the pot (a player gains at most 0.00048 by deviating; 300 iterations)",
-        "BU    start  1500.0000  ev  1550.4137  (+50.4137)  exploitable by 0.000478",
-        "SB    start  1200.0000  ev  1233.5048  (+33.5048)  exploitable by 0.000254",
-        "BB    start   900.0000  ev   816.0815  (-83.9185)  exploitable by 0.000000",
+        "Default mode: accurate to 0.000 % of the pot (a player gains at most 0.00000 by deviating; 300 iterations)",
+        "BU    start  1500.0000  ev  1551.2208  (+51.2208)  exploitable by 0.000000",
+        "SB    start  1200.0000  ev  1233.8079  (+33.8079)  exploitable by 0.000000",
+        "BB    start   900.0000  ev   814.9713  (-85.0287)  exploitable by 0.000000",
         "",
         "[] BU to act",
-        "  F         58.9%  K6o:0.686, K5o-K2o, Q5s:0.112, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J8o-J2o, T6s-T2s, T8o-T2o, 95s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  R1200     41.1%  22+, A2s+, A2o+, K2s+, K7o+, K6o:0.314, Q6s+, Q5s:0.888, Q9o+, J7s+, J9o+, T7s+, T9o, 96s+, 86s+, 76s, 65s",
+        "  F         58.2%  K5o-K2o, Q4s-Q2s, Q8o-Q2o, J6s-J2s, J8o-J2o, T6s-T2s, T8o-T2o, 95s-92s, 92o+, 85s-82s, 82o+, 75s-72s, 72o+, 64s-62s, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  R1200     41.8%  22+, A2s+, A2o+, K2s+, K6o+, Q5s+, Q9o+, J7s+, J9o+, T7s+, T9o, 96s+, 86s+, 76s, 65s",
         "",
         "[F] SB to act",
         "  F         25.6%  J2o, T5o-T2o, 95o-92o, 83s-82s, 85o-82o, 72s, 75o-72o, 62s, 64o-62o, 52s, 52o+, 42s, 42o+, 32s, 32o",
@@ -2279,8 +2279,8 @@
         "  C700      59.6%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J6o+, T5s+, T7o+, 96s+, 98o, 86s+",
         "",
         "[R1200] SB to act",
-        "  F         72.6%  A2o:0.505, K7s:0.003, K6s-K2s, K8o-K2o, Q8s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
-        "  C1150     27.4%  22+, A2s+, A3o+, A2o:0.495, K8s+, K7s:0.997, K9o+, Q9s+, QJo, JTs",
+        "  F         72.1%  K6s-K2s, K8o-K2o, Q8s-Q2s, QTo-Q2o, J9s-J2s, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C1150     27.9%  22+, A2s+, A2o+, K7s+, K9o+, Q9s+, QJo, JTs",
         "",
         "[R1200, F] BB to act",
         "  F         61.5%  K4o-K2o, Q4s-Q2s, Q8o-Q2o, J7s-J2s, J9o-J2o, T7s-T2s, T2o+, 97s-92s, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
