@@ -478,13 +478,12 @@ fn no_device_note() -> Option<String> {
 /// Without a kernel, as the goldens were recorded, there is nothing to say and no block. Each is the whole block: the CPU
 /// and one of the notes the cases bring up, word for word (a kernel that says it otherwise, or says something else, fails).
 fn preflop_cpu_runs() -> Vec<Value> {
-    use theta_preflop::nash_gpu::{ready, BUNCHED_FLUSH_REFUSAL};
     let metal = cfg!(all(feature = "gpu", target_os = "macos"));
     let mut whys = vec![];
     if metal {
-        // The enumerated engine's kernel (`nash_gpu`): bunched ends with three-way updates, no Metal device.
-        whys.push(BUNCHED_FLUSH_REFUSAL.to_string());
-        whys.extend(ready().err());
+        // The enumerated engine's kernel (`nash_gpu`): no Metal device. (Not its note on bunching: no case brings it up since
+        // bunching alone is no refusal, so a refusal that comes back shows here.)
+        whys.extend(theta_preflop::nash_gpu::ready().err());
     }
     if metal || cfg!(feature = "gpu-cubecl") {
         // The Monte Carlo engine's (`mc_gpu`): a run repeated from a saved generator, a hand with realization (the leaf

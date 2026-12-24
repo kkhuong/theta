@@ -56,8 +56,8 @@ device last.
 Planted in the CubeCL build on `nash_leafnet_icm`, each caught: a recorded frequency's last digit, the device "gpu", one character more in the note,
 a `gpu_share` more in the block.
 
-**The Nash kernel's bunching note is not needed any more:** since that merge bunching alone is no refusal, and the simulated Mac passes without the note
-too. It is still on the list (as `BUNCHED_FLUSH_REFUSAL`, its new name); taking it off would be stricter.
+**The Nash kernel's bunching note is off the list:** since that merge bunching alone is no refusal, and the simulated Mac passes without the note. If
+bunching were refused again, the goldens would now show it in a Mac's GPU build.
 
 **Public CI runs `golden_api` in default CPU builds only.** No job builds theta-api's tests with a GPU feature: `gpu.yml` tests theta-postflop and theta-preflop
 with `gpu-cubecl` (and theta-preflop with `gpu`) and only runs the `theta` program beside them. A fault like these shows only where somebody runs the test in a GPU build.
