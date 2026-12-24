@@ -237,6 +237,16 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
         }
         let base = spot(sp)?;
         let class = base.gpu_class().key();
+        // What the kernel does not take is the CPU's under every device, so it is no failure and nothing to time.
+        if let Some(why) = base.gpu_refusal() {
+            note(s, &format!("{class}: not measured, the CPU: {why}"));
+            detail.insert(
+                class.clone(),
+                json!({"choice": "cpu", "note": format!("not measured: {why}")}),
+            );
+            table.insert(class, json!("cpu"));
+            continue;
+        }
         // Warm-up: the GPU's shader and table on this thread, the CPU's three-way table.
         let warm = solve(&base, false, iterations).and_then(|_| solve(&base, true, iterations));
         if let Err(e) = warm {
@@ -319,6 +329,8 @@ mod tests {
             assert_eq!(s.setup.ante_type, AnteType::BigBlindAnteFirst);
             assert_eq!(s.bunching(), Bunching::default_for(Compat::Fixed));
             assert!(s.gpu_exact(), "{sp:?}: only exact classes are measured");
+            // With the default bunching the raise tree has ends the kernel refuses: tune writes the CPU and the reason.
+            assert_eq!(s.gpu_refusal().is_some(), sp.tree == TreeKind::Raise, "{sp:?}");
             let class = s.gpu_class();
             assert_eq!(class.path, "preflop.nash");
             assert!(

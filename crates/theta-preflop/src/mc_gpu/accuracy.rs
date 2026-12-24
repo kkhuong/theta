@@ -66,6 +66,39 @@ fn setup(stacks: &[f64], ante_bb: f64, kind: AnteType, on_top: bool) -> HandSetu
     s
 }
 
+/// The spot of the tests of the kernels' branches (not one of [`spots`]): 3-handed at 8 bb, ICM 50 / 30 / 20 with a
+/// bounty of 20 on every player, a small blind as big as the big blind, BB ante 1 bb posted first, from the stacks, raise
+/// tree with a flat call of the blind. The small blind can check with the big blind still to act: the only preflop check
+/// that does not end the betting (`FLAG_CHECK_CONTINUES`), with a fold offered beside it. Play goes on after that fold
+/// only in a bounty game (`CheckRules::app`), so only there the one walk in a hundred after it is seen in the log. Those
+/// decisions have three actions (the tie of the two that are not the fold).
+#[cfg(test)]
+pub(crate) fn even_blinds_spot() -> Spot {
+    let mut even = setup(&[8.0; 3], 1.0, AnteType::BigBlindAnteFirst, false);
+    even.small_blind = even.big_blind;
+    let mut limp = crate::tree::GeneralRules::default();
+    limp.flats[0] = 1;
+    Spot {
+        name: "bounty3_raise_even_blinds_bba1".into(),
+        setup: even,
+        model: EquityModel::Icm {
+            payouts: vec![50.0, 30.0, 20.0],
+            bounty: Some(crate::nash::Bounty::Knockout(20.0)),
+        },
+        max_active: 3,
+        rules: TreeRules::General(limp),
+        deals: 400_000,
+    }
+}
+
+/// The spots on which every form of the kernel must be the twin: the small [`spots`] and [`even_blinds_spot`].
+#[cfg(test)]
+pub(crate) fn kernel_spots() -> Vec<Spot> {
+    let mut v = spots(true);
+    v.push(even_blinds_spot());
+    v
+}
+
 /// The spots: `small` for the unit tests (a few seconds each on the safe twin), else all.
 pub fn spots(small: bool) -> Vec<Spot> {
     let push = TreeRules::PushFold;

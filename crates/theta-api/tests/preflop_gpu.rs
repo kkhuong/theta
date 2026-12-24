@@ -47,7 +47,8 @@ fn cpu_and_auto() {
 
 /// The Monte Carlo engine has a GPU path since 2026-12-23 (class `preflop.mc`, theta-preflop `mc_gpu`; until then a GPU device
 /// was an error). Without a kernel or a device (this default build, a machine without Metal) `gpu` runs on the CPU and
-/// says why, `gpu_only` is an error, `cpu` and `auto` are the CPU as before.
+/// says why, `gpu_only` is an error, `cpu` and `auto` are the CPU as before. With both, `gpu` and `gpu_only` deal on the
+/// device and the EVs are the CPU's within the sampling's spread.
 #[test]
 fn monte_carlo_device() {
     std::env::set_var("THETA_TUNE", "off");
@@ -57,7 +58,26 @@ fn monte_carlo_device() {
     a["iterations"] = json!(2000);
     a["threads"] = json!(1);
     let on_gpu = theta_preflop::mc_gpu::ready().is_ok();
-    if !on_gpu {
+    if on_gpu {
+        a["iterations"] = json!(100_000);
+        a["device"] = json!("cpu");
+        let ev = |out: &Value| out["ev"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>();
+        let runs: Vec<Vec<f64>> = (1..5).map(|seed| {
+            a["seed"] = json!(seed);
+            ev(&solve(&a).unwrap())
+        }).collect();
+        let gap = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(p, q)| (p - q).abs()).fold(0.0, f64::max);
+        let spread = runs.iter().flat_map(|x| runs.iter().map(move |y| gap(x, y))).fold(0.0, f64::max);
+        for asked in ["gpu", "gpu_only"] {
+            a["device"] = json!(asked);
+            let out = solve(&a).unwrap();
+            assert_eq!(out["run"]["device"], "gpu", "{}", out["run"]);
+            assert!(out["run"]["gpu_kernel"].as_str().is_some_and(|k| k.ends_with("-mc")), "{}", out["run"]);
+            assert!(out["run"].get("gpu_failure").is_none(), "{}", out["run"]);
+            let mean = runs.iter().map(|r| gap(r, &ev(&out))).sum::<f64>() / runs.len() as f64;
+            assert!(mean <= 1.5 * spread, "{asked}: EV gap {mean} to the CPU, whose own spread is {spread}");
+        }
+    } else {
         let out = solve(&a).unwrap();
         assert_eq!(out["run"]["device"], "cpu", "{}", out["run"]);
         assert!(out["run"]["device_note"].is_string() || out["run"]["device_warning"].is_string(), "{}", out["run"]);
@@ -105,7 +125,7 @@ fn gpu_matches_the_cpu() {
         "skip_sb": true, "equity": {"model": "icm", "payouts": [50, 30, 20]}, "iterations": 150});
     for base in [spot(None), icm.take()] {
         let mut a = base.clone();
-        // The kernel reads the plain three-way tables: the bunching effect (on by default) keeps a solve on the CPU.
+        // Without the bunching effect: with it a spot can have ends the kernel refuses (`nash::Solver::gpu_refusal`).
         a["bunching"] = json!("none");
         a["device"] = json!("cpu");
         let cpu = solve(&a).unwrap();

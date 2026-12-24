@@ -1,0 +1,386 @@
+//! The path around the kernel, on any machine: the device decision, the recheck before every sampling, the check of what
+//! a launch returned and the way back to the CPU. The safe twin stands in for the device ([`inject_backend`]), wrapped in
+//! [`Faulty`] where a launch must fail. Antes: each spot's own (`accuracy::spots`: a BB ante of 1 bb posted first, from the
+//! stacks, unless the test says otherwise).
+
+use super::accuracy;
+use super::reference::Reference;
+use super::*;
+use crate::mc::{McSolver, NodeKind};
+use std::cell::RefCell;
+use std::rc::Rc;
+use theta_runtime::device::DEVICE_REFUSED;
+use theta_runtime::gpu_fault::UNWRITTEN;
+
+/// How a launch goes wrong.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Break {
+    /// The device reports an error.
+    Error,
+    /// Nothing ran and the device reports nothing: the EVs keep the mark, the log is empty.
+    Silent,
+    /// As `Silent` on a device whose buffers start as zeros.
+    Zeros,
+    /// The last deal did not run.
+    LastDeal,
+    /// The last deal wrote its log and not its EVs.
+    LastEvs,
+    /// One EV is not a number.
+    NanEv,
+    /// The log lost its last entry, whose slot holds an earlier one.
+    Stale,
+    /// An entry of a node that is no decision, a deal or a hand class that does not exist.
+    Node,
+    Deal,
+    Class,
+    /// An entry whose weights are all zero, or whose value is not a number.
+    Weights,
+    Value,
+    /// The log is shorter than its count says.
+    Short,
+}
+
+const BREAKS: [Break; 13] = [
+    Break::Error,
+    Break::Silent,
+    Break::Zeros,
+    Break::LastDeal,
+    Break::LastEvs,
+    Break::NanEv,
+    Break::Stale,
+    Break::Node,
+    Break::Deal,
+    Break::Class,
+    Break::Weights,
+    Break::Value,
+    Break::Short,
+];
+
+/// The deals of every launch so far, and how the launch after `good` ones breaks.
+#[derive(Default)]
+struct Script {
+    launches: Vec<u32>,
+    broken: Option<(usize, Break)>,
+}
+
+/// The twin, counted, with one broken launch.
+struct Faulty(Rc<RefCell<Script>>);
+
+impl Backend for Faulty {
+    fn name(&self) -> String {
+        "the twin in a test".into()
+    }
+
+    fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
+        plan.check()
+    }
+
+    fn run(&mut self, plan: &Plan, snap: &Snapshot, launch: &Launch) -> Result<BatchOut, String> {
+        let mut out = Reference.run(plan, snap, launch)?;
+        let mut script = self.0.borrow_mut();
+        script.launches.push(launch.deals);
+        let at = script.launches.len() - 1;
+        let Some((_, how)) = script.broken.filter(|&(good, _)| good == at) else {
+            return Ok(out);
+        };
+        let stride = plan.stride();
+        let last = out.entries.len() - stride;
+        let end = (0..plan.node_count())
+            .find(|&i| plan.nodes[i * NODE_STRIDE] & 0xFF == END)
+            .unwrap() as u32;
+        match how {
+            Break::Error => return Err("the device was lost (a test)".into()),
+            Break::Silent => {
+                out.ev.fill(UNWRITTEN);
+                (out.count, out.entries) = (0, Vec::new());
+            }
+            Break::Zeros => {
+                out.ev.fill(0.0);
+                (out.count, out.entries) = (0, Vec::new());
+            }
+            Break::LastDeal => {
+                let kept: Vec<u32> = out
+                    .entries
+                    .chunks(stride)
+                    .filter(|e| e[1] + 1 != launch.deals)
+                    .flatten()
+                    .copied()
+                    .collect();
+                out.count = (kept.len() / stride) as u32;
+                out.entries = kept;
+                let from = out.ev.len() - plan.seats;
+                out.ev[from..].fill(0.0);
+            }
+            Break::LastEvs => {
+                let from = out.ev.len() - plan.seats;
+                out.ev[from..].fill(UNWRITTEN);
+            }
+            Break::NanEv => out.ev[3] = f32::NAN,
+            Break::Stale => out.entries.copy_within(..stride, last),
+            Break::Node => out.entries[last] = end,
+            Break::Deal => out.entries[last + 1] = launch.deals,
+            Break::Class => out.entries[last + 2] = CLASSES as u32,
+            Break::Weights => out.entries[last + 3..last + 3 + plan.amax].fill(0),
+            Break::Value => out.entries[last + 3 + plan.amax] = f32::NAN.to_bits(),
+            Break::Short => out.entries.truncate(last),
+        }
+        Ok(out)
+    }
+}
+
+/// The twin as this thread's device while the guard lives.
+struct Device(Rc<RefCell<Script>>);
+
+impl Device {
+    fn new(broken: Option<(usize, Break)>) -> Device {
+        let script = Rc::new(RefCell::new(Script {
+            launches: Vec::new(),
+            broken,
+        }));
+        let own = script.clone();
+        inject_backend(Some(Rc::new(
+            move || Ok(Box::new(Faulty(own.clone())) as _),
+        )));
+        Device(script)
+    }
+
+    /// A machine without a device.
+    fn missing() -> Device {
+        inject_backend(Some(Rc::new(|| {
+            Err("no device on this machine (a test)".into())
+        })));
+        Device(Rc::default())
+    }
+
+    fn deals(&self) -> u64 {
+        self.0.borrow().launches.iter().map(|&d| d as u64).sum()
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        inject_backend(None);
+    }
+}
+
+/// theta's own mode (`cargo test` sets HRC's).
+fn hand(spot: usize) -> McSolver {
+    let mut s = accuracy::spots(true)[spot].solver(1, 8);
+    s.setup.compat = theta_runtime::compat::Compat::Fixed;
+    s
+}
+
+/// One thread's sampling.
+fn sample(s: &mut McSolver, deals: u64) -> Result<(), String> {
+    s.sample_deals(deals, None, 7)
+}
+
+fn lock(s: &mut McSolver, node: usize, lock: bool) {
+    let NodeKind::Decision(d) = &mut s.nodes[node].kind else {
+        panic!("a decision")
+    };
+    if lock {
+        d.lock(0, &[0.25; CLASSES]).unwrap();
+    } else {
+        d.unlock(0);
+    }
+}
+
+/// Finding 1: a lock put on after the GPU was chosen (a nodelock of the call, a session's step). The deals after it run on
+/// the CPU with the reason, or are an error under gpu_only; once it is off again the GPU goes on.
+#[test]
+fn a_lock_after_the_choice_ends_the_gpu_part() {
+    let device = Device::new(None);
+    let mut s = hand(0);
+    s.choose_device("gpu", None).unwrap();
+    sample(&mut s, 2000).unwrap();
+    assert_eq!(device.deals(), 2000);
+    assert_eq!(s.run_block().unwrap()["device"], "gpu");
+    lock(&mut s, 0, true);
+    sample(&mut s, 3000).unwrap();
+    assert_eq!(
+        (device.deals(), s.iterations),
+        (2000, 5000),
+        "the locked deals ran on the CPU"
+    );
+    let run = s.run_block().unwrap();
+    assert_eq!(run["device"], "cpu", "{run}");
+    let note = run["device_note"].as_str().unwrap();
+    assert!(
+        note.contains("node locks") && note.contains("2000"),
+        "{note}"
+    );
+    lock(&mut s, 0, false);
+    sample(&mut s, 1000).unwrap();
+    assert_eq!((device.deals(), s.iterations), (3000, 6000));
+
+    let mut s = hand(0);
+    s.choose_device("gpu_only", None).unwrap();
+    sample(&mut s, 2000).unwrap();
+    lock(&mut s, 0, true);
+    let e = sample(&mut s, 3000).unwrap_err();
+    assert!(
+        e.starts_with(DEVICE_REFUSED) && e.contains("node locks"),
+        "{e}"
+    );
+    assert_eq!(s.iterations, 2000, "nothing ran on the CPU");
+}
+
+/// Finding 2: the tree changes between two samplings (an added branch, a pruned action): the next deals walk the new tree.
+#[test]
+fn a_changed_tree_gets_a_new_plan() {
+    use crate::betting::ActionKind;
+    use crate::tree::{CheckRules, PostflopRules, TreeRules};
+    let device = Device::new(None);
+    let mut s = hand(2);
+    s.choose_device("gpu_only", None).unwrap();
+    sample(&mut s, 2000).unwrap();
+    let before = s.nodes.len();
+    let rules = TreeRules::General(Default::default());
+    let added = s
+        .replace_branch(
+            0,
+            ActionKind::Raise,
+            45_000,
+            3,
+            &rules,
+            &PostflopRules::Off,
+            CheckRules::app(false),
+        )
+        .unwrap();
+    assert!(s.nodes.len() > before);
+    sample(&mut s, 4000).unwrap();
+    assert_eq!(device.deals(), 6000);
+    assert!(
+        s.nodes[added].decision().unwrap().visits() > 0,
+        "the new branch was sampled"
+    );
+
+    let actions = s.nodes[0].decision().unwrap().children.len();
+    s.prune_action(0, actions - 1, true).unwrap();
+    assert!(s.nodes.len() < before + 200);
+    let visits = |s: &McSolver| s.nodes[0].decision().unwrap().visits();
+    let was = visits(&s);
+    sample(&mut s, 2000).unwrap();
+    assert_eq!((device.deals(), visits(&s) - was), (8000, 2000));
+    // The run after the change is the run of a plan made for the changed tree.
+    assert_eq!(
+        s.gpu_plan().unwrap().nodes.len(),
+        s.nodes.len() * NODE_STRIDE
+    );
+}
+
+/// The plan is kept (and its upload with it) while the tree is the same.
+#[test]
+fn an_unchanged_tree_keeps_its_plan() {
+    let _device = Device::new(None);
+    let mut s = hand(0);
+    s.choose_device("gpu", None).unwrap();
+    let serial = |s: &McSolver| s.gpu().unwrap().plan_serial();
+    sample(&mut s, 500).unwrap();
+    let first = serial(&s);
+    sample(&mut s, 500).unwrap();
+    assert_eq!(serial(&s), first);
+    s.set_runouts(1);
+    sample(&mut s, 500).unwrap();
+    assert_ne!(serial(&s), first, "other runouts are another plan");
+}
+
+/// Finding 3: a build with a kernel on a machine without a device: `gpu`, `both` and a tuned `auto` run on the CPU and say
+/// why; only gpu_only is an error.
+#[test]
+fn a_missing_device_is_a_refusal_not_a_failure() {
+    let _device = Device::missing();
+    // `both` has no split form here: refused with that reason, then as auto.
+    for (asked, why) in [
+        ("gpu", "no device on this machine"),
+        ("both", "both refused"),
+    ] {
+        let mut s = hand(0);
+        s.choose_device(asked, None).unwrap();
+        sample(&mut s, 500).unwrap();
+        let run = s.run_block().unwrap();
+        assert_eq!(
+            (&run["device"], s.iterations),
+            (&serde_json::json!("cpu"), 500),
+            "{run}"
+        );
+        assert!(run["device_note"].as_str().unwrap().contains(why), "{run}");
+        assert!(run.get("gpu_kernel").is_none(), "{run}");
+    }
+    let e = hand(0).choose_device("gpu_only", None).unwrap_err();
+    assert!(
+        e.starts_with(DEVICE_REFUSED) && e.contains("no device on this machine"),
+        "{e}"
+    );
+    let mut s = hand(0);
+    let table = serde_json::json!({ s.gpu_class().key(): "gpu" });
+    theta_runtime::tuning::with_override("device", table, || {
+        s.choose_device("auto", None).unwrap();
+    });
+    let run = s.run_block().unwrap();
+    assert_eq!(run["device"], "cpu", "{run}");
+    assert!(
+        run["device_note"]
+            .as_str()
+            .unwrap()
+            .contains("no device on this machine"),
+        "{run}"
+    );
+}
+
+/// Finding 5: a launch that failed, did nothing or returned a damaged result is never applied: under `gpu` the CPU deals
+/// the rest from the batches that were good, under gpu_only it is an error.
+#[test]
+fn a_broken_launch_is_never_a_result() {
+    for how in BREAKS {
+        for good in [0usize, 2] {
+            let device = Device::new(Some((good, how)));
+            let mut s = hand(0);
+            s.choose_device("gpu", None).unwrap();
+            sample(&mut s, 5000).unwrap();
+            let run = s.run_block().unwrap();
+            let gpu = s.gpu().unwrap();
+            assert!(
+                gpu.failure().is_some(),
+                "{how:?} after {good}: taken as a result"
+            );
+            assert_eq!(gpu.deals(), good as u64 * 1024, "{how:?} after {good}");
+            assert_eq!(s.iterations, 5000, "{how:?}: the CPU dealt the rest");
+            assert_eq!(run["device"], "cpu", "{run}");
+            assert_eq!(run["gpu_failure"]["device"], "gpu", "{run}");
+            assert!(s.ev().iter().all(|v| v.is_finite()), "{how:?}");
+            let launches = device.0.borrow().launches.len();
+            sample(&mut s, 1000).unwrap();
+            assert_eq!(
+                device.0.borrow().launches.len(),
+                launches,
+                "a failed GPU is not tried again"
+            );
+            drop(device);
+
+            let _device = Device::new(Some((good, how)));
+            let mut s = hand(0);
+            s.choose_device("gpu_only", None).unwrap();
+            let e = sample(&mut s, 5000).unwrap_err();
+            assert!(!e.is_empty());
+            assert_eq!(
+                s.iterations,
+                good as u64 * 1024,
+                "{how:?}: no CPU deal under gpu_only"
+            );
+        }
+    }
+}
+
+/// Finding 11: the batches grow with the hand's deals, counted once (a 32nd of them), in one call or several.
+#[test]
+fn batches_grow_with_the_deals_counted_once() {
+    let device = Device::new(None);
+    let mut s = hand(0);
+    s.choose_device("gpu", None).unwrap();
+    sample(&mut s, 64_000).unwrap();
+    let before = device.0.borrow().launches.len();
+    sample(&mut s, 10_000).unwrap();
+    assert_eq!(device.0.borrow().launches[before], 2000);
+}

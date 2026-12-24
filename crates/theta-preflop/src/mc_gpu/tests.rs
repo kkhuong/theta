@@ -3,7 +3,7 @@
 //! (`cubecl_backend::tests`, `metal::tests`) compare their logs with the twin's.
 
 use super::accuracy::{self, gap, spread};
-use super::reference::{strength7, run, Reference, Stream};
+use super::reference::{run, strength7, Reference, Stream};
 use super::*;
 use crate::mc::McSolver;
 
@@ -140,11 +140,63 @@ fn the_plan_of_every_spot_checks_and_a_damaged_one_does_not() {
     assert!(snap.check(&plan).is_err());
 }
 
+/// The spots reach every branch of the walk: a fold offered beside a free check, a check after which play goes on, beside a fold that leaves players to act (the 1 %
+/// extra walks), and three actions with a tie of the two that are not the fold while no regret is positive.
+#[test]
+fn the_spots_cover_the_check_flags_and_the_tie() {
+    let flagged = |plan: &Plan, flag: u32| {
+        (0..plan.node_count())
+            .filter(|&i| {
+                plan.nodes[i * NODE_STRIDE] & 0xFF == DECISION
+                    && plan.nodes[i * NODE_STRIDE] & flag != 0
+            })
+            .collect::<Vec<_>>()
+    };
+    let (mut folds, mut checks, mut ties) = (0, 0, 0);
+    for spot in accuracy::kernel_spots() {
+        let (mut s, plan) = plan_of(&spot, 1);
+        folds += flagged(&plan, FLAG_FOLD_DESPITE_CHECK).len();
+        // Those whose fold (the first action, the one of the extra walks) leads to a decision.
+        checks += flagged(&plan, FLAG_CHECK_CONTINUES)
+            .iter()
+            .filter(|&&i| {
+                let fold = plan.kids[plan.nodes[i * NODE_STRIDE + 2] as usize] as usize;
+                plan.nodes[fold * NODE_STRIDE] & 0xFF == DECISION
+            })
+            .count();
+        // As the suites do: some deals first, then the snapshot of the launch compared.
+        s.run_gpu(&mut Reference, &plan, 3000, 5).unwrap();
+        let snap = s.gpu_snapshot_for_tests(&plan);
+        let out = Reference
+            .run(
+                &plan,
+                &snap,
+                &Launch {
+                    key: [9, 21],
+                    deals: 800,
+                    capacity: 100_000,
+                },
+            )
+            .unwrap();
+        for e in out.entries.chunks(plan.stride()) {
+            let w = &plan.nodes[e[0] as usize * NODE_STRIDE..][..NODE_STRIDE];
+            let one = 1f32.to_bits();
+            ties += u32::from(
+                w[0] & FLAG_FOLD_DESPITE_CHECK != 0 && w[1] & 0xFF == 3 && e[3..6] == [0, one, one],
+            );
+        }
+    }
+    eprintln!(
+        "{folds} folds beside a check, {checks} checks that go on, {ties} ties of three actions"
+    );
+    assert!(folds > 0 && checks > 0 && ties > 0);
+}
+
 /// Every entry of a launch is one update of one decision and a node is updated once per deal: `(node, deal)` is unique,
 /// weights are positive somewhere, values are finite, and the EVs are shares of the pot.
 #[test]
 fn a_launch_of_the_twin_is_well_formed() {
-    for spot in accuracy::spots(true) {
+    for spot in accuracy::kernel_spots() {
         let (mut s, plan) = plan_of(&spot, 8);
         let snap = s.gpu_snapshot_for_tests(&plan);
         let launch = Launch {
@@ -246,6 +298,48 @@ fn the_twin_is_within_the_cpu_run_to_run_spread() {
             "{}: strategy gap {gst} past the CPU spread {}",
             spot.name,
             worst.strategy
+        );
+    }
+}
+
+/// [`accuracy::even_blinds_spot`] against the CPU engine, without the luck of one seed: each seat's mean EV over 12 twin
+/// runs is the mean over 12 CPU runs within four standard errors of the difference.
+#[test]
+fn the_even_blinds_spot_has_no_bias() {
+    use rayon::prelude::*;
+    const RUNS: u64 = 12;
+    let stat = |evs: &[Vec<f64>], seat: usize| {
+        let n = evs.len() as f64;
+        let mean = evs.iter().map(|e| e[seat]).sum::<f64>() / n;
+        let var = evs.iter().map(|e| (e[seat] - mean).powi(2)).sum::<f64>() / (n - 1.0);
+        (mean, var / n)
+    };
+    let cpu: Vec<Vec<f64>> = (0..RUNS)
+        .into_par_iter()
+        .map(|i| {
+            let spot = accuracy::even_blinds_spot();
+            let mut s = spot.solver(100 + i, 8);
+            s.run_parallel(spot.deals, 1, 1000 + i);
+            s.ev()
+        })
+        .collect();
+    let twin: Vec<Vec<f64>> = (0..RUNS)
+        .into_par_iter()
+        .map(|i| {
+            let spot = accuracy::even_blinds_spot();
+            let (mut s, plan) = plan_of(&spot, 8);
+            s.run_gpu(&mut Reference, &plan, spot.deals, 500 + i)
+                .unwrap();
+            s.ev()
+        })
+        .collect();
+    for seat in 0..3 {
+        let ((c, vc), (t, vt)) = (stat(&cpu, seat), stat(&twin, seat));
+        let se = (vc + vt).sqrt();
+        eprintln!("seat {seat}: cpu {c:.3}, twin {t:.3}, standard error of the difference {se:.3}");
+        assert!(
+            (c - t).abs() <= 4.0 * se,
+            "seat {seat}: {c} vs {t}, standard error {se}"
         );
     }
 }
@@ -495,7 +589,7 @@ fn the_metal_source_run_as_cpp_is_the_twin() {
         eprintln!("no C++ compiler; skipping");
         return;
     };
-    for spot in accuracy::spots(true) {
+    for spot in accuracy::kernel_spots() {
         for runouts in [1, 8] {
             let (mut s, plan) = plan_of(&spot, runouts);
             s.run_gpu(&mut Reference, &plan, 3000, 5).unwrap();
@@ -513,16 +607,21 @@ fn the_metal_source_run_as_cpp_is_the_twin() {
             );
         }
     }
-    // Whole runs through the checked backend: every batch of a run, with the regrets moving.
-    let spot = &accuracy::spots(true)[1];
-    let (mut a, plan) = plan_of(spot, 8);
-    let mut checked = Checked {
-        device: &mut shim,
-        what: spot.name.clone(),
-        launches: 0,
-    };
-    a.run_gpu(&mut checked, &plan, 12_000, 3).unwrap();
-    assert!(checked.launches >= 3);
+    // Whole runs through the checked backend: every batch of a run, with the regrets moving. The even-blinds spot's are
+    // long enough for the walks one deal in a hundred takes after its check.
+    for (spot, deals) in [
+        (&accuracy::spots(true)[1], 12_000),
+        (&accuracy::even_blinds_spot(), 40_000),
+    ] {
+        let (mut a, plan) = plan_of(spot, 8);
+        let mut checked = Checked {
+            device: &mut shim,
+            what: spot.name.clone(),
+            launches: 0,
+        };
+        a.run_gpu(&mut checked, &plan, deals, 3).unwrap();
+        assert!(checked.launches >= 3);
+    }
 }
 
 // ---- the suite every device backend runs (CubeCL, Metal): `device_*(&mut backend)` ----
@@ -531,7 +630,7 @@ fn the_metal_source_run_as_cpp_is_the_twin() {
 /// the bit: after some deals have made the regrets and the exploration probabilities real.
 #[allow(dead_code)]
 pub(crate) fn device_log_is_the_twins(dev: &mut dyn Backend) {
-    for spot in accuracy::spots(true) {
+    for spot in accuracy::kernel_spots() {
         for runouts in [1, 8] {
             let (mut s, plan) = plan_of(&spot, runouts);
             s.run_gpu(&mut Reference, &plan, 3000, 5).unwrap();
@@ -606,7 +705,7 @@ pub(crate) fn device_full_log_is_a_fault(dev: &mut dyn Backend) {
 /// twin is held to the spread proper with the full deals, `the_twin_is_within_the_cpu_run_to_run_spread`).
 #[allow(dead_code)]
 pub(crate) fn device_runs_are_the_twins(dev: &mut dyn Backend) {
-    for spot in accuracy::spots(true) {
+    for spot in accuracy::kernel_spots() {
         let (mut a, plan) = plan_of(&spot, 8);
         let (mut b, _) = plan_of(&spot, 8);
         let mut checked = Checked {
@@ -651,6 +750,33 @@ pub(crate) fn device_runs_are_the_twins(dev: &mut dyn Backend) {
     }
 }
 
+/// A launch that the device dropped without a word, or reported as failed, is an error and nothing of it is applied; the
+/// next run is good again.
+#[allow(dead_code)]
+pub(crate) fn device_dropped_launch_is_no_result(dev: &mut dyn Backend) {
+    use gpu_fault::{inject, Fault};
+    let (mut want, plan) = plan_of(&accuracy::spots(true)[0], 8);
+    want.run_gpu(&mut Reference, &plan, 3000, 5).unwrap();
+    for (fault, says) in [
+        (Fault::Silent, "never written"),
+        (Fault::Error, gpu_fault::INJECTED),
+        (Fault::LateError, gpu_fault::INJECTED),
+    ] {
+        let (mut s, _) = plan_of(&accuracy::spots(true)[0], 8);
+        dev.prepare(&plan).unwrap();
+        // The second launch fails: the first one's deals stay.
+        inject(Some((1, fault)));
+        let (run, result) = s.run_gpu_partial(dev, &plan, 3000, 5);
+        assert_eq!(inject(None), None, "{fault:?}: the fault was used");
+        let e = result.expect_err(&format!("{fault:?}: taken as a result"));
+        assert!(e.contains(says), "{fault:?}: {e}");
+        assert_eq!((run.deals, s.iterations), (1024, 1024), "{fault:?}");
+        let (mut again, _) = plan_of(&accuracy::spots(true)[0], 8);
+        again.run_gpu(dev, &plan, 3000, 5).unwrap();
+        assert_eq!(again.ev(), want.ev(), "{fault:?}: the run after it");
+    }
+}
+
 /// Exploration (not run by default): many CPU single-thread runs and several twin runs per spot, the gap distributions.
 #[test]
 #[ignore]
@@ -669,7 +795,8 @@ fn explore_spread_statistics() {
         let mut gpus = Vec::new();
         for seed in 0..3u64 {
             let (mut g, plan) = plan_of(&spot, 8);
-            g.run_gpu(&mut Reference, &plan, spot.deals, 500 + seed).unwrap();
+            g.run_gpu(&mut Reference, &plan, spot.deals, 500 + seed)
+                .unwrap();
             gpus.push(g);
         }
         let mut cross = Vec::new();
@@ -678,8 +805,11 @@ fn explore_spread_statistics() {
                 cross.push(gap(g, c));
             }
         }
-        let mean = |v: &[accuracy::Gap], f: fn(&accuracy::Gap) -> f64| v.iter().map(f).sum::<f64>() / v.len() as f64;
-        let max = |v: &[accuracy::Gap], f: fn(&accuracy::Gap) -> f64| v.iter().map(f).fold(0.0, f64::max);
+        let mean = |v: &[accuracy::Gap], f: fn(&accuracy::Gap) -> f64| {
+            v.iter().map(f).sum::<f64>() / v.len() as f64
+        };
+        let max =
+            |v: &[accuracy::Gap], f: fn(&accuracy::Gap) -> f64| v.iter().map(f).fold(0.0, f64::max);
         eprintln!(
             "{}: EV cpu-cpu mean {:.2e} max {:.2e}; gpu-cpu mean {:.2e} max {:.2e} | strat cpu-cpu mean {:.3} max {:.3}; gpu-cpu mean {:.3} max {:.3}",
             spot.name,

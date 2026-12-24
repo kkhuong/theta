@@ -4,8 +4,8 @@
 
 use super::*;
 use crate::mc_gpu::tests::{
-    device_every_sampling_mode, device_full_log_is_a_fault, device_log_is_the_twins,
-    device_runs_are_the_twins,
+    device_dropped_launch_is_no_result, device_every_sampling_mode, device_full_log_is_a_fault,
+    device_log_is_the_twins, device_runs_are_the_twins,
 };
 
 fn backend() -> Option<MetalBackend> {
@@ -49,5 +49,12 @@ fn metal_a_full_log_is_a_fault() {
 fn metal_runs_are_the_twins_and_the_cpus_spread() {
     if let Some(mut m) = backend() {
         device_runs_are_the_twins(&mut m);
+    }
+}
+
+#[test]
+fn metal_a_dropped_launch_is_no_result() {
+    if let Some(mut m) = backend() {
+        device_dropped_launch_is_no_result(&mut m);
     }
 }

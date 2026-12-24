@@ -758,20 +758,24 @@ impl Backend for CubeclBackend {
     fn prepare(&mut self, plan: &Plan) -> Result<(), String> {
         plan.check()?;
         let c = &self.client;
-        self.tables = Some(Tables {
-            nodes: words(c, &plan.nodes),
-            kids: words(c, &plan.kids),
-            ends: words(c, &plan.ends),
-            eq: CubeBuf::from_words(c, plan.eq.len(), |i| plan.eq[i].to_bits()),
-            combos: words(c, &plan.combos),
-            evtab: words(c, &plan.evtab),
-            hashoff: words(c, &plan.hashoff),
-            shape: Shape {
-                dmax: plan.dmax,
-                amax: plan.amax,
-            },
-            serial: plan.serial,
-        });
+        // An upload can panic too (out of memory, a lost device); the tables of the plan before are dropped first.
+        self.tables = None;
+        self.tables = Some(no_panic(|| {
+            Ok(Tables {
+                nodes: words(c, &plan.nodes),
+                kids: words(c, &plan.kids),
+                ends: words(c, &plan.ends),
+                eq: CubeBuf::from_words(c, plan.eq.len(), |i| plan.eq[i].to_bits()),
+                combos: words(c, &plan.combos),
+                evtab: words(c, &plan.evtab),
+                hashoff: words(c, &plan.hashoff),
+                shape: Shape {
+                    dmax: plan.dmax,
+                    amax: plan.amax,
+                },
+                serial: plan.serial,
+            })
+        })?);
         Ok(())
     }
 
@@ -790,12 +794,21 @@ impl Backend for CubeclBackend {
                 launch.deals
             ));
         }
+        let fault = gpu_fault::next();
         no_panic(|| {
             let regrets = CubeBuf::from_words(c, snap.regrets.len(), |i| snap.regrets[i].to_bits());
             let pexp = CubeBuf::from_words(c, snap.pexp.len(), |i| snap.pexp[i].to_bits());
-            let ev = CubeBuf::empty(c, launch.deals as usize * plan.seats);
+            // The mark shows a deal that never ran (`check_out`).
+            let ev = CubeBuf::from_words(c, launch.deals as usize * plan.seats, |_| {
+                gpu_fault::UNWRITTEN.to_bits()
+            });
             let log = CubeBuf::empty(c, launch.capacity as usize * stride);
             let ctl = CubeBuf::from_words(c, 2, |_| 0);
+            if fault == Some(gpu_fault::Fault::Error) {
+                return Err(gpu_fault::INJECTED.into());
+            }
+            // Silent: a launch the runtime dropped without a word.
+            let run = fault != Some(gpu_fault::Fault::Silent);
             walk::launch(
                 c,
                 CubeCount::Static(blocks, 1, 1),
@@ -814,7 +827,7 @@ impl Backend for CubeclBackend {
                 ctl.arg(),
                 launch.key[0],
                 launch.key[1],
-                launch.deals,
+                if run { launch.deals } else { 0 },
                 launch.capacity,
                 plan.seats as u32,
                 plan.runouts,
@@ -823,6 +836,9 @@ impl Backend for CubeclBackend {
                 plan.inv_runouts,
                 t.shape,
             );
+            if fault == Some(gpu_fault::Fault::LateError) {
+                return Err(gpu_fault::INJECTED.into());
+            }
             let head = ctl.read_u32(c, 2)?;
             let (count, fault) = (
                 head[0],

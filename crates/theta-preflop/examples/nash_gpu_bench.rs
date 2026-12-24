@@ -165,6 +165,10 @@ fn main() {
     let mut md = vec!["| spot | players | iterations | CPU s (median) | GPU s (median) | GPU / CPU speed-up | GPU cold s | max EV gap | tasks / iteration | density |".to_string(), "|---|---|---|---|---|---|---|---|---|---|".to_string()];
     for name in &names {
         let (base, iterations) = spot(name);
+        if let Some(why) = base.gpu_refusal() {
+            eprintln!("{name}: skipped, the GPU refuses it: {why}");
+            continue;
+        }
         let iterations = std::env::var("NASH_GPU_BENCH_ITERATIONS")
             .ok()
             .and_then(|s| s.parse().ok())
@@ -211,6 +215,10 @@ fn sweep(names: &[String], reps: usize, thresholds: &[u64]) {
     println!("spot\tplayers\titerations\tmin_work\tmedian_s\tspeedup_vs_cpu\tgpu_flushes\tcpu_flushes\tpairs_per_gpu_flush\tmax_ev_gap\truns");
     for name in names {
         let (base, iterations) = spot(name);
+        if let Some(why) = base.gpu_refusal() {
+            eprintln!("{name}: skipped, the GPU refuses it: {why}");
+            continue;
+        }
         let iterations = std::env::var("NASH_GPU_BENCH_ITERATIONS")
             .ok()
             .and_then(|s| s.parse().ok())

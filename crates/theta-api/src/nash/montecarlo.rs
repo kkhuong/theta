@@ -274,6 +274,7 @@ pub(super) fn run_monte_carlo(
         McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng);
     // A tree built with an error is some other tree: the error comes first.
     rules_error(script)?;
+    refuse_strict_realization(a)?;
     let Some(r) = &a.realize else { return finish_monte_carlo(a, solver?, settings, None, None) };
     let mut solver = solver?;
     crate::control::building_done();
@@ -770,14 +771,58 @@ pub(crate) const DEFAULT_RUNOUTS: u32 = 8;
 /// Deals `deals` hands as the call's sampling does (its threads and seed): on the GPU when the call's device decision
 /// chose it ([`choose_device`]), else on the CPU.
 fn mc_sample(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, deals: u64) -> Result<(), String> {
-    if deals == 0 {
+    solver.sample_deals(deals, mc_threads(a), a.seed)
+}
+
+/// The call's CPU threads as the sampling takes them: `None` for `threads: 1` (the hand's own generator, which
+/// `rng_state` sets), else the threads that share the regrets (a machine may resolve them to one).
+pub(super) fn mc_threads(a: &McOptions) -> Option<usize> {
+    match a.threads {
+        1 => None,
+        t => Some(theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t)),
+    }
+}
+
+/// What a realization hand under gpu_only means. The deals that value the flop with the realization run on the CPU only.
+/// `THETA_DEVICE=gpu_only` is about the flops (all of them on the GPU, `realize::solve_flop`), so those deals run on the
+/// CPU and the answer says it; the `device` argument is about this engine's deals, and the leaf net solves no flop: both
+/// are refused, before the first round.
+fn refuse_strict_realization(a: &McOptions) -> Result<(), String> {
+    let Some(r) = &a.realize else { return Ok(()) };
+    let strict = theta_runtime::device::requested(a.device.as_deref()) == "gpu_only";
+    if strict && (a.device.as_deref() == Some("gpu_only") || r.settings.leafnet) {
+        return Err(format!("{}gpu_only: the deals of a hand with equity realization at the flop run on the CPU", theta_runtime::device::DEVICE_REFUSED));
+    }
+    Ok(())
+}
+
+/// The device of the call's deals, decided before the first one (every sampling checks the hand again,
+/// `McSolver::sample_deals`). A call that deals nothing and names no device decides nothing: a look at a hand works
+/// under `THETA_DEVICE=gpu_only` too.
+fn choose_device(a: &McOptions, solver: &mut theta_preflop::mc::McSolver) -> Result<(), String> {
+    let nodelocks = !a.locks.is_empty() || !a.frequency_locks.is_empty();
+    let steps = a.view.steps.iter().any(|s| matches!(s, session::Step::Iterate(s) if s.iterations > 0));
+    let deals = a.iterations > 0 || a.more.deals() > 0 || steps || (nodelocks && a.lock_after > 0);
+    let asked = a.device.as_deref().is_some_and(|d| d != "auto");
+    if !deals && !asked {
+        solver.forget_device();
         return Ok(());
     }
-    let threads = match a.threads {
-        1 => 1,
-        t => theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t),
+    let mut requested = theta_runtime::device::requested(a.device.as_deref());
+    if a.realize.is_some() && requested == "gpu_only" {
+        // The flops' (`refuse_strict_realization` let it through): the deals are on the CPU, said in the answer.
+        requested = "gpu".into();
+    }
+    let why = if a.rng_state.is_some() {
+        Some("rng_state is a state of the CPU's generator, to repeat a run of the CPU")
+    } else if nodelocks {
+        Some("the call's node locks or frequency targets")
+    } else if requested == "gpu_only" && a.more.solves_branch() {
+        Some(branch::BRANCH_ON_CPU)
+    } else {
+        None
     };
-    solver.sample_deals(deals, threads, a.seed)
+    solver.choose_device(&requested, why.map(String::from))
 }
 
 /// The call's nodelocks: `lock_after` deals, then the frequency locks and the locks, then `reset`. Nothing without a
@@ -820,29 +865,14 @@ pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::
 /// [`sample_monte_carlo`]; `nodelocks_on`: the nodelocks are already on, [`apply_nodelocks`] is not run again.
 fn sample_after_locks(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value, nodelocks_on: bool) -> Result<Sampled, String> {
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
-    // The device is decided once, before the first deal; a loaded or already sampled hand stays as it is.
-    if solver.iterations == 0 && solver.gpu().is_none() && solver.run_device.is_none() {
-        solver.choose_device(&theta_runtime::device::requested(a.device.as_deref()))?;
-    }
-    // The closures the branch and step code take cannot fail: the first failure (a strict GPU run's) is kept and ends the
-    // call after them.
-    let failed = std::cell::RefCell::new(None::<String>);
-    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| {
-        if failed.borrow().is_none() {
-            if let Err(e) = mc_sample(a, solver, deals) {
-                *failed.borrow_mut() = Some(e);
-            }
-        }
-    };
+    choose_device(a, solver)?;
+    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| mc_sample(a, solver, deals);
     if !nodelocks_on {
         apply_nodelocks(a, &mut *solver)?;
     }
     let (ci, cancelled, warnings) = branch::sample_more(a, &mut *solver, &sample)?;
     let sampled = solver.iterations > 0;
     session::run_mc(&a.view.steps, &mut *solver, &sample, sampled)?;
-    if let Some(e) = failed.take() {
-        return Err(e);
-    }
     if let Some(path) = &a.more.save_viewer {
         theta_save::Save::of_solver(&*solver, settings.clone())?.viewer().write_file(path)?;
     }

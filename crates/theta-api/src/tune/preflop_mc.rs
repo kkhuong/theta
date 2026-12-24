@@ -10,9 +10,12 @@
 //! of other seeds (and, for the EVs, at least [`EV_FLOOR`]). Ties go to the CPU. No device, a refusal or the quick
 //! profile: the class stays on the CPU with the reason.
 //!
-//! **Spots** (classes `preflop.mc/<players>/preflop/<size>/<payoff>/none/f32+tree=<pushfold|raise>`): 6-max chip EV and 6-handed
-//! ICM (50/30/20) push/fold at 10 bb, BB ante 1 bb posted first, from the stack; `--thorough` adds 3-handed chip EV on a raise tree
-//! (3 players, 12 bb), and 9-handed ICM push/fold. A class with other players runs on the CPU until measured.
+//! **Spots** (classes `preflop.mc/<players>/preflop/<size>/<payoff>/none/f32+tree=<pushfold|raise>`; `mc_gpu::accuracy::spots`):
+//! 6-max chip EV push/fold at 10 bb, BB ante 1 bb posted first, from the stacks (`chip6_push_bba1`), and 6-handed ICM
+//! (50/30/20) push/fold at 6 to 15 bb, a regular ante of 0.125 bb from every seat, from the stacks (`icm6_push_reg0125`);
+//! `--thorough` adds 3-handed chip EV on a raise tree at 12 bb, BB ante 1 bb posted first, on top of the stacks
+//! (`chip3_raise_bba1_top`), and 9-handed ICM (50/30/20/10/5) push/fold at 6 to 15 bb, BB ante 1 bb posted first, from the
+//! stacks (`icm9_push_bba1`). A class with other players runs on the CPU until measured.
 
 use super::flops::note;
 use super::{median, Profile, Session};
@@ -88,7 +91,7 @@ pub(super) fn mc_classes(
                 m.use_gpu(true)?;
             }
             let t = std::time::Instant::now();
-            m.sample_deals(DEALS, threads, seed)?;
+            m.sample_deals(DEALS, Some(threads), seed)?;
             Ok((t.elapsed().as_secs_f64(), m))
         };
         if let Err(e) = base.use_gpu(true).and_then(|()| run(true, 1).map(|_| ())) {

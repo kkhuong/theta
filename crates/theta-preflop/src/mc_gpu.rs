@@ -21,15 +21,23 @@
 //!
 //! **Refusals**: HRC's compatibility mode (it promises HRC's own bits), node locks and frequency targets, trees with
 //! decisions after the flop, postflop (subtree) calculations, equity realization, abstractions other than the 169 hand
-//! classes, more than [`MAX_RUNOUTS`] runouts, a tree past the kernel's limits, no device, a build without a kernel.
+//! classes, more than [`MAX_RUNOUTS`] runouts, a tree past the kernel's limits, no device, a build without a kernel; of a
+//! call: a CPU generator's state (`rng_state`), the deals of a `solve_branch`. The hand is checked before every sampling,
+//! not once ([`crate::mc::McSolver::sample_deals`]).
+//!
+//! **A launch is a result only after it proved that it ran** ([`check_out`]); otherwise the CPU deals the rest (an error
+//! under gpu_only).
 
 use theta_runtime::device::{Class, Context, Decision, Refusals};
+use theta_runtime::gpu_fault;
 
 pub mod accuracy;
 #[cfg(feature = "gpu-cubecl")]
 pub mod cubecl_backend;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod metal;
+#[cfg(test)]
+mod path_tests;
 pub mod reference;
 #[cfg(test)]
 mod tests;
@@ -114,6 +122,36 @@ impl Plan {
 
     pub fn node_count(&self) -> usize {
         self.nodes.len() / NODE_STRIDE
+    }
+
+    /// Whether `other` has the same tables and shape (everything but the serial): the tables on a device serve both.
+    pub fn same_tables(&self, other: &Plan) -> bool {
+        let bits = |v: &[f32], w: &[f32]| {
+            v.len() == w.len() && v.iter().zip(w).all(|(a, b)| a.to_bits() == b.to_bits())
+        };
+        (
+            self.seats,
+            self.amax,
+            self.dmax,
+            self.runouts,
+            self.inv_runouts.to_bits(),
+            self.sampling,
+            self.reg_len,
+        ) == (
+            other.seats,
+            other.amax,
+            other.dmax,
+            other.runouts,
+            other.inv_runouts.to_bits(),
+            other.sampling,
+            other.reg_len,
+        ) && self.nodes == other.nodes
+            && self.kids == other.kids
+            && self.ends == other.ends
+            && self.combos == other.combos
+            && self.evtab == other.evtab
+            && self.hashoff == other.hashoff
+            && bits(&self.eq, &other.eq)
     }
 
     /// Words of one log entry: `node, deal, class | kind << 16`, then `amax` weights and `amax` action values.
@@ -333,11 +371,92 @@ pub fn canonical(plan: &Plan, out: &BatchOut) -> Vec<usize> {
         .into_par_iter()
         .map(|e| {
             let at = e * stride;
-            ((u64::from(out.entries[at]) << 32) | u64::from(out.entries[at + 1]), at)
+            (
+                (u64::from(out.entries[at]) << 32) | u64::from(out.entries[at + 1]),
+                at,
+            )
         })
         .collect();
     keyed.par_sort_unstable();
     keyed.into_iter().map(|(_, at)| at).collect()
+}
+
+/// What a launch of `deals` returned, checked before anything of it is applied, as proof that it ran: every EV written
+/// (the backends mark them with [`gpu_fault::UNWRITTEN`] first) and finite, the log as long as its count says, every entry
+/// of a decision, a deal and a hand class that exist with weights and values that are numbers, no update twice, and an
+/// update of the first decision by every deal (each deal walks through it, so a deal that did not run is missed). Returns
+/// the [`canonical`] order.
+pub fn check_out(plan: &Plan, deals: u32, out: &BatchOut) -> Result<Vec<usize>, String> {
+    use rayon::prelude::*;
+    let bad = |what: String| {
+        Err(format!(
+            "the preflop Monte Carlo kernel's result is broken: {what}"
+        ))
+    };
+    if out.ev.len() != deals as usize * plan.seats {
+        return bad(format!(
+            "{} EVs of {}",
+            out.ev.len(),
+            deals as usize * plan.seats
+        ));
+    }
+    gpu_fault::written(&out.ev, "the preflop Monte Carlo deals' EVs")?;
+    let stride = plan.stride();
+    if out.count < deals {
+        return bad(format!("{} updates by {deals} deals", out.count));
+    }
+    if out.entries.len() != out.count as usize * stride {
+        return bad(format!(
+            "{} log words for {} entries",
+            out.entries.len(),
+            out.count
+        ));
+    }
+    let wrong = out.entries.par_chunks(stride).position_any(|e| {
+        let (node, class, kind) = (e[0] as usize, (e[2] & 0xFFFF) as usize, e[2] >> 16);
+        if node >= plan.node_count() || e[1] >= deals || class >= CLASSES || kind > 1 {
+            return true;
+        }
+        let w = &plan.nodes[node * NODE_STRIDE..(node + 1) * NODE_STRIDE];
+        if w[0] & 0xFF != DECISION {
+            return true;
+        }
+        let n = (w[1] & 0xFF) as usize;
+        let mut total = 0f64;
+        for a in 0..n {
+            let (weight, value) = (
+                f32::from_bits(e[3 + a]),
+                f32::from_bits(e[3 + plan.amax + a]),
+            );
+            if !(weight.is_finite() && weight >= 0.0 && value.is_finite()) {
+                return true;
+            }
+            total += weight as f64;
+        }
+        total <= 0.0
+    });
+    if let Some(at) = wrong {
+        return bad(format!("log entry {at} is not an update of this tree"));
+    }
+    let order = canonical(plan, out);
+    let key = |at: usize| (out.entries[at], out.entries[at + 1]);
+    if order.par_windows(2).any(|p| key(p[0]) == key(p[1])) {
+        return bad("a decision updated twice by one deal".into());
+    }
+    // In canonical order the first decision's updates come first, one per deal.
+    if (0..deals).any(|deal| key(order[deal as usize]) != (0, deal)) {
+        return bad("a deal without an update of the first decision".into());
+    }
+    Ok(order)
+}
+
+/// The kernel's name in the answer's `run` block, from what the device called itself ([`Backend::name`]).
+pub fn kernel_name(device: &str) -> &'static str {
+    if device.starts_with("Metal") {
+        "metal-mc"
+    } else {
+        "cubecl-mc"
+    }
 }
 
 /// Why a solver of this build cannot run its deals on the GPU, apart from what the solver itself refuses.
@@ -345,18 +464,38 @@ pub fn refusal(compat: theta_runtime::compat::Compat) -> Option<String> {
     if compat.is_hrc() {
         return Some("HRC's compatibility mode promises HRC's own bits (its sampler, its order); the GPU path is not that".into());
     }
-    if !cfg!(any(
-        feature = "gpu-cubecl",
-        all(feature = "gpu", target_os = "macos")
-    )) {
+    if !gpu_built() {
         return Some("this build has no preflop Monte Carlo GPU kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into());
     }
     None
 }
 
+/// Whether this build has a kernel (or a test put a backend in its place, [`inject_backend`]).
+fn gpu_built() -> bool {
+    cfg!(any(
+        feature = "gpu-cubecl",
+        all(feature = "gpu", target_os = "macos")
+    )) || INJECTED.with(|i| i.borrow().is_some())
+}
+
+/// Makes a backend for [`inject_backend`].
+pub type MakeBackend = std::rc::Rc<dyn Fn() -> Result<Box<dyn Backend>, String>>;
+
+/// Tests: on this thread `make` stands in for the build's own device from now on (an error: a machine without one), so the
+/// whole path from the device decision to the answer can be run, and made to fail, on any machine (the safe twin is a
+/// backend). `None`: the build's own device again.
+#[doc(hidden)]
+pub fn inject_backend(make: Option<MakeBackend>) {
+    INJECTED.with(|i| *i.borrow_mut() = make);
+    BACKEND.with(|b| *b.borrow_mut() = None);
+}
+
 /// The device to run on: native Metal on a Mac (feature `gpu`; `THETA_GPU_KERNEL=cubecl` takes CubeCL there), else
 /// CubeCL (CUDA, Vulkan, DX12). Errors: no device.
 pub fn backend() -> Result<Box<dyn Backend>, String> {
+    if let Some(make) = INJECTED.with(|i| i.borrow().clone()) {
+        return make();
+    }
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     {
         if std::env::var("THETA_GPU_KERNEL").map_or(true, |k| !k.eq_ignore_ascii_case("cubecl")) {
@@ -372,6 +511,8 @@ pub fn backend() -> Result<Box<dyn Backend>, String> {
 }
 
 thread_local! {
+    /// The backend a test put in place of the device's ([`inject_backend`]).
+    static INJECTED: std::cell::RefCell<Option<MakeBackend>> = const { std::cell::RefCell::new(None) };
     /// The calling thread's device, made on its first launch and kept (Metal's objects are not `Send`; CubeCL's client is
     /// the process's one). A failed launch drops it: a fresh one next time.
     static BACKEND: std::cell::RefCell<Option<Box<dyn Backend>>> = const { std::cell::RefCell::new(None) };
@@ -415,23 +556,19 @@ pub fn class(players: usize, tree_bytes: u64, tournament: bool) -> Class {
 
 /// The device of a Monte Carlo run of `class` in mode `compat`: the shared decision (`requested` as
 /// `theta_runtime::device::requested` gives it: auto takes the tuned file's measured pick for the exact class, an
-/// unmeasured class or no file stays on the CPU) with this kernel's refusals; `solver_refusal` is what
-/// [`crate::mc::McSolver::gpu_refusal`] said (`None`: the solver can). No split form: device both is refused with the
-/// reason and auto decides.
+/// unmeasured class or no file stays on the CPU) with this kernel's refusals; `why_not` is why these deals cannot run
+/// there, as the answer says it (`None`: they can): what [`crate::mc::McSolver::gpu_refusal`] found, what the call asks
+/// for, a missing device. No split form: device both is refused with the reason and auto decides.
 pub fn decide(
     requested: &str,
     class: &Class,
     compat: theta_runtime::compat::Compat,
-    solver_refusal: Option<String>,
+    why_not: Option<String>,
 ) -> Result<Decision, String> {
-    let why = refusal(compat)
-        .or_else(|| solver_refusal.map(|s| format!("this hand is outside the kernel: {s}")));
+    let why = refusal(compat).or(why_not);
     let cx = Context {
-        gpu_worth_telling: ready().is_ok() && warnings_on(),
-        gpu_built: cfg!(any(
-            feature = "gpu-cubecl",
-            all(feature = "gpu", target_os = "macos")
-        )),
+        gpu_worth_telling: warnings_on() && ready().is_ok(),
+        gpu_built: gpu_built(),
         warn_on_refusal: !compat.is_hrc(),
         ..Context::default()
     };

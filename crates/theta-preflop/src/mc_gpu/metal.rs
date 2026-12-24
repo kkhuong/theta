@@ -211,6 +211,9 @@ impl Backend for MetalBackend {
             &snap.pexp.iter().map(|x| x.to_bits()).collect::<Vec<u32>>(),
         )?;
         let mut ev = new_buffer(d, deals * seats * 4)?;
+        // SAFETY: the new buffer `ev` is ours and no command uses it yet; its length is checked by `view`. The mark shows
+        // a deal that never ran (`check_out`).
+        unsafe { view::<f32>(&mut ev, deals * seats) }.fill(theta_runtime::gpu_fault::UNWRITTEN);
         let mut log = new_buffer(d, launch.capacity as usize * stride * 4)?;
         let mut ctl = new_buffer(d, 8)?;
         // SAFETY: the new buffer `ctl` is ours and no command uses it yet; two words fit (checked by `view`).

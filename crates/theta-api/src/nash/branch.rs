@@ -55,6 +55,9 @@ struct AddBranch {
     iterations: u64,
 }
 
+/// Why the deals of a `solve_branch` never run on the GPU.
+pub(super) const BRANCH_ON_CPU: &str = "the deals of a solve_branch run on the CPU only";
+
 /// See the fields of the same names in the operations' arguments.
 pub(super) struct MoreOptions {
     add_branch: Option<AddBranch>,
@@ -72,6 +75,16 @@ impl MoreOptions {
     /// the hand has changed.
     pub(super) fn has_branch(&self) -> bool {
         self.add_branch.is_some() || self.solve_branch.is_some()
+    }
+
+    /// Deals of the call's branches.
+    pub(super) fn deals(&self) -> u64 {
+        self.add_branch.as_ref().map_or(0, |b| b.iterations).saturating_add(self.solve_branch.as_ref().map_or(0, |b| b.iterations))
+    }
+
+    /// Whether the call deals below one decision only (the CPU's walk, [`BRANCH_ON_CPU`]).
+    pub(super) fn solves_branch(&self) -> bool {
+        self.solve_branch.as_ref().is_some_and(|b| b.iterations > 0)
     }
 
     pub(super) fn new(
@@ -208,7 +221,7 @@ fn apply_add_branch(solver: &mut McSolver, add: &AddBranch) -> Result<(), String
 
 /// Samples up to `total` deals below `root` ([`McSolver::sample_until`]),
 /// watched by the caller's [`crate::control::Control`] if there is one.
-/// Returns the convergence indicator and whether the run was stopped.
+/// Returns the convergence indicator and whether the run was stopped; a failed step (a gpu_only run's) ends it.
 fn sample_until(
     solver: &mut McSolver,
     root: usize,
@@ -216,8 +229,8 @@ fn sample_until(
     target: Option<f64>,
     interval: u64,
     phase: &str,
-    step: &dyn Fn(&mut McSolver, u64, u64),
-) -> (f64, bool) {
+    step: &dyn Fn(&mut McSolver, u64, u64) -> Result<(), String>,
+) -> Result<(f64, bool), String> {
     let control = crate::control::current();
     let mut tell = |p: &theta_preflop::mc::Progress| {
         if let Some(progress) = control.as_ref().and_then(|c| c.progress.as_ref()) {
@@ -231,8 +244,8 @@ fn sample_until(
             run.progress = Some(&mut tell);
         }
     }
-    let report = solver.sample_until(root, total, target, interval, step, &mut run);
-    (report.ci, report.cancelled)
+    let report = solver.sample_until(root, total, target, interval, step, &mut run)?;
+    Ok((report.ci, report.cancelled))
 }
 
 /// Everything after the locks: the sampling of the whole tree, then
@@ -243,34 +256,31 @@ fn sample_until(
 pub(super) fn sample_more(
     a: &McOptions,
     solver: &mut McSolver,
-    sample: &dyn Fn(&mut McSolver, u64),
+    sample: &dyn Fn(&mut McSolver, u64) -> Result<(), String>,
 ) -> Result<(Option<f64>, bool, Vec<Value>), String> {
     let mut warnings = Vec::new();
     let more = &a.more;
-    let threads = |t| theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t);
     // Each chunk of a run on several threads needs random numbers of its own.
     let chunk_seed = |chunk: u64| a.seed.wrapping_add(chunk.wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let watched = crate::control::current().is_some();
     let mut ci = None;
     if more.target_ci.is_some() || (watched && a.iterations > 0) {
         let step = |solver: &mut McSolver, deals: u64, chunk: u64| {
-            match a.threads {
-                1 => solver.run(deals),
-                t => solver.run_parallel(deals, threads(t), chunk_seed(chunk)),
-            }
+            solver.sample_deals(deals, mc_threads(a), chunk_seed(chunk))?;
             crate::control::chunk_done(solver);
+            Ok(())
         };
-        let (found, cancelled) = sample_until(solver, 0, a.iterations, more.target_ci, more.ci_interval, "tree", &step);
+        let (found, cancelled) = sample_until(solver, 0, a.iterations, more.target_ci, more.ci_interval, "tree", &step)?;
         ci = more.target_ci.map(|_| found);
         if cancelled {
             return Ok((ci, true, warnings));
         }
     } else {
-        sample(solver, a.iterations);
+        sample(solver, a.iterations)?;
     }
     if let Some(add) = &more.add_branch {
         apply_add_branch(solver, add)?;
-        sample(solver, add.iterations);
+        sample(solver, add.iterations)?;
     }
     if let Some(branch) = &more.solve_branch {
         let node = find_decision(solver, &branch.node)?;
@@ -278,13 +288,17 @@ pub(super) fn sample_more(
             warnings.push(warning);
         }
         session::reset_below(solver, node, branch.reset);
+        if more.solves_branch() {
+            solver.leave_gpu(BRANCH_ON_CPU.into())?;
+        }
         let prepared = solver.branch(node)?;
         let step = |solver: &mut McSolver, deals: u64, chunk: u64| {
-            match a.threads {
-                1 => solver.run_branch(&prepared, deals),
-                t => solver.run_branch_parallel(&prepared, deals, threads(t), chunk_seed(chunk)),
+            match mc_threads(a) {
+                None => solver.run_branch(&prepared, deals),
+                Some(t) => solver.run_branch_parallel(&prepared, deals, t, chunk_seed(chunk)),
             }
             crate::control::chunk_done(solver);
+            Ok(())
         };
         if more.target_ci.is_none() {
             // HRC's runner on a branch takes its first snapshot when it is set up, target or
@@ -292,7 +306,7 @@ pub(super) fn sample_more(
             theta_preflop::mc::Convergence::new(solver, node);
         }
         let (found, cancelled) =
-            sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &step);
+            sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &step)?;
         if more.target_ci.is_some() {
             ci = Some(found);
         }

@@ -17,6 +17,9 @@ pub struct GpuPath {
     strict: bool,
     /// A GPU launch failed during the run and the rest ran on the CPU: why.
     failure: Option<String>,
+    /// Some deals ran on the CPU because the hand was outside the kernel by then (a lock put on, a branch solve): the first
+    /// reason. Not a failure: the next deals are checked again.
+    refused: Option<String>,
     /// What ran, as the device named itself on the last launch.
     device: String,
     /// Deals the GPU ran.
@@ -28,6 +31,11 @@ impl GpuPath {
         self.failure.as_deref()
     }
 
+    /// Why some of the deals ran on the CPU although nothing failed.
+    pub fn refused(&self) -> Option<&str> {
+        self.refused.as_deref()
+    }
+
     pub fn device(&self) -> &str {
         &self.device
     }
@@ -35,6 +43,16 @@ impl GpuPath {
     pub fn deals(&self) -> u64 {
         self.deals
     }
+
+    /// The serial of the plan the last deals ran on ([`Plan::serial`]).
+    pub fn plan_serial(&self) -> u64 {
+        self.plan.serial
+    }
+}
+
+/// A refusal of [`McSolver::gpu_refusal`] or [`Plan::check`], as the answers say it.
+fn outside(why: String) -> String {
+    format!("this hand is outside the kernel: {why}")
 }
 
 /// What a GPU run did.
@@ -126,26 +144,22 @@ impl McSolver {
     }
 
     /// The device of this hand's sampling (class [`Self::gpu_class`]): the shared decision with this engine's refusals
-    /// (`requested` as `theta_runtime::device::requested` gives it), [`Self::use_gpu`] when it chose the GPU. Kept on
-    /// [`Self::run_device`] for the answer's `run` block, which is written when the device was asked for, the GPU takes
-    /// part, or the decision has a note or a warning.
-    pub fn choose_device(&mut self, requested: &str) -> Result<(), String> {
+    /// (`requested` as `theta_runtime::device::requested` gives it), [`Self::use_gpu`] when it chose the GPU. `call`: what
+    /// the caller knows of the coming deals that keeps them on the CPU (nodelocks to come, a CPU generator's state). A
+    /// chosen GPU that cannot start (no device, a plan past the kernel's limits) is one more refusal and is decided
+    /// again: the CPU with the reason, an error only under gpu_only. Kept on [`Self::run_device`] for the answer's `run`
+    /// block, which is written when the device was asked for, the GPU takes part, or the decision has a note or a warning.
+    pub fn choose_device(&mut self, requested: &str, call: Option<String>) -> Result<(), String> {
+        self.forget_device();
         let class = self.gpu_class();
-        let d = g::decide(requested, &class, self.setup.compat, self.gpu_refusal())?;
+        let why = self.gpu_refusal().map(outside).or(call);
+        let mut d = g::decide(requested, &class, self.setup.compat, why)?;
         if d.choice.uses_gpu() {
-            self.use_gpu(d.strict)?;
+            if let Err(why) = self.start_gpu(d.strict) {
+                d = g::decide(requested, &class, self.setup.compat, Some(why))?;
+            }
         }
-        let mut run = theta_runtime::device::RunDevice::of(&d);
-        if d.choice.uses_gpu() {
-            run.gpu_kernel = Some(
-                if cfg!(all(feature = "gpu", target_os = "macos")) {
-                    "metal-mc"
-                } else {
-                    "cubecl-mc"
-                }
-                .into(),
-            );
-        }
+        let run = theta_runtime::device::RunDevice::of(&d);
         if let Some(w) = &run.device_warning {
             static ONCE: std::sync::Once = std::sync::Once::new();
             ONCE.call_once(|| eprintln!("theta: {w}"));
@@ -158,12 +172,35 @@ impl McSolver {
         Ok(())
     }
 
-    /// The answer's `run` block: the decision, and a GPU failure mid-run (the rest ran on the CPU).
+    /// No device chosen: the deals run on the CPU and the answer has no `run` block.
+    pub fn forget_device(&mut self) {
+        self.gpu = None;
+        self.run_device = None;
+    }
+
+    /// The answer's `run` block: the decision and what became of it. The device is the GPU only when it ran every deal of
+    /// the hand's samplings; a failure mid-run and deals the kernel refused say why the CPU ran the rest.
     pub fn run_block(&self) -> Option<serde_json::Value> {
         let mut run = self.run_device.clone()?;
-        if let Some(why) = self.gpu().and_then(|g| g.failure()) {
-            run.gpu_failure = Some(serde_json::json!({"device": "gpu", "error": why}));
-            run.device = "cpu".into();
+        if let Some(gpu) = self.gpu() {
+            if gpu.deals > 0 {
+                run.gpu_kernel = Some(g::kernel_name(&gpu.device).into());
+            }
+            if let Some(why) = gpu.failure() {
+                run.gpu_failure = Some(serde_json::json!({"device": "gpu", "error": why}));
+                run.device = "cpu".into();
+            }
+            if let Some(why) = gpu.refused() {
+                let note = match gpu.deals {
+                    0 => format!("solved on the CPU: {why}"),
+                    n => format!("the GPU ran {n} deals, the CPU the others: {why}"),
+                };
+                run.device = "cpu".into();
+                run.device_note = Some(match run.device_note.take() {
+                    Some(first) => format!("{first}; {note}"),
+                    None => note,
+                });
+            }
         }
         Some(run.to_json())
     }
@@ -173,19 +210,22 @@ impl McSolver {
     /// ([`GpuPath::failure`] says why). Errors: the GPU refuses this hand (HRC's mode, what [`Self::gpu_refusal`] says), no
     /// device, no kernel in this build.
     pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
-        let refuse = |why: String| format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED);
+        self.start_gpu(strict)
+            .map_err(|why| format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED))
+    }
+
+    /// [`Self::use_gpu`] with the bare reason as the error.
+    fn start_gpu(&mut self, strict: bool) -> Result<(), String> {
         if let Some(why) = g::refusal(self.setup.compat) {
-            return Err(refuse(why));
+            return Err(why);
         }
-        if let Some(why) = self.gpu_refusal() {
-            return Err(refuse(format!("this hand is outside the kernel: {why}")));
-        }
-        g::ready().map_err(refuse)?;
-        let plan = std::sync::Arc::new(self.gpu_plan()?);
+        let plan = std::sync::Arc::new(self.gpu_plan().map_err(outside)?);
+        g::ready()?;
         self.gpu = Some(Box::new(GpuPath {
             plan,
             strict,
             failure: None,
+            refused: None,
             device: String::new(),
             deals: 0,
         }));
@@ -197,13 +237,62 @@ impl McSolver {
         self.gpu.as_deref()
     }
 
+    /// The next deals run on the CPU although the GPU was chosen, because of `why` (the caller runs them, or
+    /// [`Self::sample_deals`] does): an error under gpu_only, else kept for the answer ([`GpuPath::refused`]). Nothing
+    /// without a GPU in use.
+    pub fn leave_gpu(&mut self, why: String) -> Result<(), String> {
+        let Some(path) = self.gpu.as_mut().filter(|g| g.failure.is_none()) else {
+            return Ok(());
+        };
+        if path.strict {
+            return Err(format!(
+                "{}gpu_only: {why}",
+                theta_runtime::device::DEVICE_REFUSED
+            ));
+        }
+        path.refused.get_or_insert(why);
+        Ok(())
+    }
+
+    /// The plan of the next deals, `None`: they run on the CPU. Between two samplings anything may have changed the hand
+    /// (a nodelock, a frequency target, an added branch, a pruned action, other runouts), so the refusals and the plan are
+    /// worked out again every time; the plan in use stays (with its upload) while its tables are the same.
+    fn plan_of_next_deals(&mut self) -> Result<Option<std::sync::Arc<Plan>>, String> {
+        let Some(old) = self
+            .gpu
+            .as_ref()
+            .filter(|g| g.failure.is_none())
+            .map(|g| g.plan.clone())
+        else {
+            return Ok(None);
+        };
+        match self.gpu_plan() {
+            Ok(new) if new.same_tables(&old) => Ok(Some(old)),
+            Ok(new) => {
+                let new = std::sync::Arc::new(new);
+                self.gpu.as_mut().expect("in use").plan = new.clone();
+                Ok(Some(new))
+            }
+            Err(why) => self.leave_gpu(outside(why)).map(|()| None),
+        }
+    }
+
     /// Samples `deals` as the call's device says: on the GPU after [`Self::use_gpu`] (the thread's device), else as
-    /// [`Self::run`] (one thread) or [`Self::run_parallel`]. A GPU failure: an error when strict; otherwise the deals the
-    /// GPU did stay, the rest and every later call run on the CPU, and [`GpuPath::failure`] says why.
-    pub fn sample_deals(&mut self, deals: u64, threads: usize, seed: u64) -> Result<(), String> {
+    /// [`Self::run`] (`threads` `None`: the hand's own generator, one thread) or [`Self::run_parallel`]. The hand is checked
+    /// against the kernel before every call ([`Self::leave_gpu`] when it is outside by now). A GPU failure: an error when
+    /// strict; otherwise the deals the GPU did stay, the rest and every later call run on the CPU, and
+    /// [`GpuPath::failure`] says why.
+    pub fn sample_deals(
+        &mut self,
+        deals: u64,
+        threads: Option<usize>,
+        seed: u64,
+    ) -> Result<(), String> {
+        if deals == 0 {
+            return Ok(());
+        }
         let mut left = deals;
-        if let Some(path) = self.gpu.as_ref().filter(|g| g.failure.is_none()) {
-            let (plan, strict) = (path.plan.clone(), path.strict);
+        if let Some(plan) = self.plan_of_next_deals()? {
             let mut ran = GpuRun::default();
             let mut name = String::new();
             let result = g::with_backend(|b| {
@@ -217,7 +306,7 @@ impl McSolver {
             path.deals += ran.deals;
             path.device = name;
             if let Err(e) = result {
-                if strict {
+                if path.strict {
                     return Err(e);
                 }
                 path.failure = Some(e);
@@ -225,8 +314,8 @@ impl McSolver {
         }
         match (left, threads) {
             (0, _) => {}
-            (n, 1) => self.run(n),
-            (n, t) => self.run_parallel(n, t, seed),
+            (n, None) => self.run(n),
+            (n, Some(t)) => self.run_parallel(n, t, seed),
         }
         Ok(())
     }
@@ -405,12 +494,14 @@ impl McSolver {
         deals: u64,
         seed: u64,
     ) -> (GpuRun, Result<(), String>) {
+        // The deals this hand has seen: the first decision counts every one, those of a hand read from its file too; the
+        // solver's own count stays when a reset cleared the decisions'. The larger, not the sum: a deal counts in both.
         let first = self
             .nodes
             .iter()
             .find_map(Node::decision)
             .map_or(0, |d| d.store.visits.load(Ordering::Relaxed));
-        let done = self.warm_up + self.iterations + first;
+        let done = first.max(self.warm_up + self.iterations);
         let seed = if done == 0 {
             seed
         } else {
@@ -462,7 +553,14 @@ impl McSolver {
             };
             let Some(out) = out else { break };
             let t2 = std::time::Instant::now();
-            let order = g::canonical(plan, &out);
+            // Nothing of a launch is applied before all of it is checked.
+            let order = match g::check_out(plan, batch as u32, &out) {
+                Ok(order) => order,
+                Err(e) => {
+                    result = Err(e);
+                    break;
+                }
+            };
             run.entries += self.gpu_apply(plan, &out, &order, key ^ 0x0061_7070_6c79);
             for deal in 0..batch as usize {
                 for (seat, sum) in self.ev_sum.iter_mut().enumerate() {

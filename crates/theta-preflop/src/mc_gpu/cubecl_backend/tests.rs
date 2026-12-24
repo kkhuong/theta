@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::mc_gpu::tests::{
-    device_every_sampling_mode, device_full_log_is_a_fault, device_log_is_the_twins,
-    device_runs_are_the_twins,
+    device_dropped_launch_is_no_result, device_every_sampling_mode, device_full_log_is_a_fault,
+    device_log_is_the_twins, device_runs_are_the_twins,
 };
 
 fn backend() -> Option<CubeclBackend> {
@@ -48,5 +48,12 @@ fn a_full_log_is_a_fault() {
 fn a_run_on_the_kernel_is_the_twins_and_the_cpus_spread() {
     if let Some(mut cube) = backend() {
         device_runs_are_the_twins(&mut cube);
+    }
+}
+
+#[test]
+fn a_dropped_launch_is_no_result() {
+    if let Some(mut cube) = backend() {
+        device_dropped_launch_is_no_result(&mut cube);
     }
 }

@@ -235,6 +235,8 @@ struct Walk<'a> {
     extra_drawn: bool,
     extra: [u32; 5 * (MAX_RUNOUTS as usize - 1)],
     extra_str: [u32; MAX_SEATS * (MAX_RUNOUTS as usize - 1)],
+    /// Fault bits of the extra boards' draws.
+    fault: u32,
 }
 
 impl Walk<'_> {
@@ -308,18 +310,17 @@ impl Walk<'_> {
             used.add(self.plan.combos[3 * c]);
             used.add(self.plan.combos[3 * c + 1]);
         }
+        let mut fault = 0;
         for k in 0..self.plan.runouts as usize - 1 {
-            let mut taken = used;
-            for j in 0..5 {
-                let card = draw_card(&mut self.rng2, &taken).0;
-                taken.add(card);
-                self.extra[5 * k + j] = card;
-            }
+            let (board, bad) = draw_board(&mut self.rng2, used);
+            fault |= bad;
+            self.extra[5 * k..5 * k + 5].copy_from_slice(&board);
             for seat in 0..self.plan.seats {
                 self.extra_str[k * self.plan.seats + seat] = NONE;
             }
         }
         self.extra_drawn = true;
+        self.fault |= fault;
     }
 
     /// `player`'s share at end `node` whose dealt-board outcome is `out`: the mean over the dealt board and the extra
@@ -362,6 +363,20 @@ fn draw_card(rng: &mut Stream, taken: &Cards) -> (u32, bool) {
     }
     let first = (0..52).find(|&c| !taken.has(c)).unwrap_or(0);
     (first, true)
+}
+
+/// Five free cards for an extra board beside `used`, and the fault bits ([`FAULT_DEAL`]).
+fn draw_board(rng: &mut Stream, mut used: Cards) -> ([u32; 5], u32) {
+    let mut fault = 0;
+    let board = std::array::from_fn(|_| {
+        let (card, bad) = draw_card(rng, &used);
+        used.add(card);
+        if bad {
+            fault |= FAULT_DEAL;
+        }
+        card
+    });
+    (board, fault)
 }
 
 /// The weights of the current strategy of a decision (regret matching, `match_regrets`) and their total:
@@ -483,6 +498,7 @@ fn walk_deal(
         extra_drawn: false,
         extra: [0; 5 * (MAX_RUNOUTS as usize - 1)],
         extra_str: [NONE; MAX_SEATS * (MAX_RUNOUTS as usize - 1)],
+        fault: 0,
     };
     // Deal: hole cards (a combo free of the cards taken so far), then the board.
     let mut taken = Cards::default();
@@ -666,5 +682,29 @@ fn walk_deal(
             0.0
         };
     }
-    fault
+    fault | walk.fault
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The kernels raise the dealing flag from the extra boards' draws too (`draw_extra` in mc.metal and the CubeCL
+    /// kernel); until 2026-12-23 the twin dropped it there. A real deal never gets there, so the draw is tried on a deck
+    /// with no card left, and with five.
+    #[test]
+    fn an_extra_board_that_cannot_be_dealt_raises_the_flag() {
+        let mut rng = Stream { key: 1, ctr: 0 };
+        let deck = |left: u32| {
+            let mut used = Cards::default();
+            (left..52).for_each(|c| used.add(c));
+            used
+        };
+        assert_eq!(draw_board(&mut rng, deck(0)).1, FAULT_DEAL);
+        assert_eq!(draw_board(&mut rng, deck(4)).1, FAULT_DEAL);
+        let (mut board, fault) = draw_board(&mut rng, deck(30));
+        board.sort_unstable();
+        assert_eq!(fault, 0);
+        assert!(board.windows(2).all(|w| w[0] < w[1]) && board[4] < 30);
+    }
 }
