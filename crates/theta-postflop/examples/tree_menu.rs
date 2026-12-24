@@ -7,6 +7,7 @@
 //!   tree_menu flop SPOT OUT_DIR [--trees RICH,A,B,C,A0] [--accuracy PCT] [--max-iters N] [--every N] [--low-memory] [--compressed]
 //!       [--loss]        after RICH (f32, first in --trees): each later tree's strategy nodelocked into RICH (SELF = RICH's own: loses 0)
 //!       [--loss-flop N] the same with only the flop decisions nodelocked and RICH solved on for N iterations
+//!       [--flop-only-loss] only that one, with one copy of RICH in memory; [--rich-from FILE] a saved RICH solve
 //!   tree_menu sub SPOT OUT_DIR [--accuracy PCT] [--max-iters N]       # turn / river roots, RICH vs one-size vs all-in
 //!
 //! Trees (sizes are % of the pot, the same menu for both players, all-in always offered, raises as tree_study's config:
@@ -306,7 +307,9 @@ fn flop(args: &[String]) {
     for name in &trees {
         let own = name == "SELF"; // the method's check: RICH's own strategy
         assert!(!own || rich.is_some(), "SELF needs --loss and RICH before it");
-        let mn = legal_menu(if own { "RICH" } else { name }, spot.pot_bb);
+        // With --flop-only-loss, SELF nodelocks RICH's own averages (no second copy of RICH in memory; its row is a dummy tree).
+        let light = own && args.iter().any(|a| a == "--flop-only-loss");
+        let mn = legal_menu(if light { "S_AI" } else if own { "RICH" } else { name }, spot.pot_bb);
         let t0 = Instant::now();
         let mut cfg = config(spot, spot.board, spot.pot_bb, spot.stack_bb, &mn, 0);
         if ip_only {
@@ -314,7 +317,13 @@ fn flop(args: &[String]) {
         }
         let mut g = build_as(spot, cfg, low, c16);
         let build_s = t0.elapsed().as_secs_f64();
-        let (it, e, secs, log) = if own {
+        let from = opt(args, "--rich-from").filter(|_| name == "RICH"); // a saved RICH solve instead of solving it
+        let (it, e, secs, log) = if light {
+            (0, 0.0, 0.0, vec![])
+        } else if let Some(p) = &from {
+            theta_postflop::save::install(&mut g, &mut std::fs::File::open(p).unwrap()).unwrap();
+            (0, g.exploitability_fast().0 / pot * 100.0, 0.0, vec![])
+        } else if own {
             theta_postflop::save::install(&mut g, &mut std::fs::File::open(&snap).unwrap()).unwrap();
             (rich_run.0, rich_run.1, 0.0, vec![])
         } else {
@@ -332,13 +341,16 @@ fn flop(args: &[String]) {
         let mut keep_rich: Option<[f64; 2]> = None;
         if loss_on && name == "RICH" {
             let (_, br) = g.exploitability_fast();
-            theta_postflop::save::save(&g, "{}", std::fs::File::create(&snap).unwrap(), Default::default()).unwrap();
+            if from.as_deref() != snap.to_str() {
+                theta_postflop::save::save(&g, "{}", std::fs::File::create(&snap).unwrap(), Default::default()).unwrap();
+            }
             keep_rich = Some(br);
         } else if let Some((f, rcfg, f_br)) = rich.as_mut().filter(|_| loss_on) {
             let t1 = Instant::now();
-            let (l, info) = nodelock_loss(f, &g, spot, rcfg, &snap, low, *f_br, None);
+            let every_street = !args.iter().any(|a| a == "--flop-only-loss");
+            let (l, info) = if every_street { nodelock_loss(f, &g, spot, rcfg, &snap, low, *f_br, None, light) } else { ([f64::NAN; 2], vec![]) };
             let flop_only = (loss_flop > 0).then(|| {
-                let (l, info) = nodelock_loss(f, &g, spot, rcfg, &snap, low, *f_br, Some(loss_flop));
+                let (l, info) = nodelock_loss(f, &g, spot, rcfg, &snap, low, *f_br, Some(loss_flop), light);
                 json!({"ev_loss_pct_pot": [l[0] / pot * 100.0, l[1] / pot * 100.0], "locks": info})
             });
             loss_json = json!({"flop_only": flop_only, "ev_loss_bb": [l[0] / BB, l[1] / BB], "ev_loss_pct_pot": [l[0] / pot * 100.0, l[1] / pot * 100.0], "locks": info, "lock_s": t1.elapsed().as_secs_f64()});
@@ -669,7 +681,7 @@ impl Translator<'_> {
 /// `flop_only` = Some(n): only the flop decisions are nodelocked, F is solved on for n iterations with them, and the loss is
 /// the opponent's best response afterwards minus F's own: what S's flop strategy costs with good turn and river play.
 #[allow(clippy::too_many_arguments)]
-fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, snap: &std::path::Path, low: bool, f_br: [f64; 2], flop_only: Option<u32>) -> ([f64; 2], Vec<Value>) {
+fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, snap: &std::path::Path, low: bool, f_br: [f64; 2], flop_only: Option<u32>, own: bool) -> ([f64; 2], Vec<Value>) {
     let mut loss = [0.0f64; 2];
     let mut info = vec![];
     for p in 0..2 {
@@ -677,9 +689,12 @@ fn nodelock_loss(f: &mut Game, s: &Game, spot: &Spot, rich_cfg: &TreeConfig, sna
         let nh = f.t.hands[p].len();
         let shared = Mutex::new(tr);
         let locked = f
-            .lock_player_with(p, &|_| false, &|n, _avg, _reach| {
+            .lock_player_with(p, &|_| false, &|n, avg, _reach| {
                 if flop_only.is_some() && n.board_len > 3 {
                     return (None, ());
+                }
+                if own {
+                    return (Some(avg.to_vec()), ());
                 }
                 let mut tr = shared.lock().unwrap();
                 match tr.rows(n.path, p, n.tokens, nh) {
