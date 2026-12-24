@@ -1166,7 +1166,7 @@ ranges leave whole ranks out (a narrow 4-bet pot about 38 % fewer entries, a tig
 single-raised pot none), and `run.estimate` (`memory_bytes`, `nodes`, the time) counts the merged tree. The bunching
 effect, a nodelock on a river and a player model build those rivers one by one first (the estimate then counts the
 tree without the merge for bunching), and the compact storage does not merge. **On a Mac, a solve that may use the GPU
-(`device` `auto`, `gpu`, `gpu_only` or `both`) does not merge yet**: the merge has not been checked on Apple's GPU. The
+(`device` `auto`, `gpu`, `gpu_only` or `both`) does not merge yet**: the last check on Apple's GPU is still open. The
 answers are the same, the tree is larger; `"device": "cpu"` merges there too. `THETA_DEAD_RIVERS=0` turns the merge
 off for the process (to compare, or to read a node count as before), `THETA_DEAD_RIVERS=1` turns it on for every device; a
 `.theta` save records whether its tree was merged and opens into a game built the same way, whatever the setting or the

@@ -227,6 +227,14 @@ the turn and river, or 18bb behind, f32 fits.
 | readers, node EVs, saves | they read the stored rows: right once the rows are. A compact save from before keeps its too low number |
 | 3-way | its own case, on `theta-3way-icm-baseline` |
 
+**Two fixes for this bug; keep this one.** `theta-reference-fuzz` 202dd0b8 found the same bug and makes equal regrets round alike (random bits from the value,
+not the hand's index). On the same 400 cases it cures compact as well as the tie does: no gap, no more worse answers than the tie beyond noise. The tie is
+kept because it makes twins equal instead of likely equal (values that straddle the key's 10 dropped bits still part), covers the 16-bit case, where 202dd0b8 leaves the
+gap of 0.27, and changes no GPU shader, so no Metal or CUDA run is owed for it. The tie alone passes that branch's own test
+(`a_reduced_compact_solve_reports_its_true_exploitability`, which fails with neither). When `theta-reference-fuzz` merges: leave out the `src` part of
+202dd0b8 and keep its test; take this branch's side in `set_bunching`; and give `Game::with_dead_rivers` the same `check_deal` as `with_options`: the
+program builds through it now, and the refusal of ranges without a deal would be skipped.
+
 **The related branches: one amplifier, three sources, and the fixes fit together.** A reduced tree turns any difference between twins into a wrong game.
 Compact's rounding is one source (here); bunching weights that differ between twins with more than three folded players are another
 (`theta-bunching-suit-twins`); 3-way whole equities in f32 the third (`theta-3way-icm-baseline`). None replaces another. With 5 folded players, 300
@@ -252,7 +260,11 @@ They do what they say. `acf3c9082` moves two functions unchanged. The launcher p
 where main goes on to 0.001 %. Merging main cured it, bit for bit main's numbers. The third review's checks and the A40 run judged the merge without that
 fix, so they were repeated on the merged code (below); the A40 run was not.
 
-### 3. Off on native Metal until it has run there
+### 3. Off on native Metal until it has passed there on the merged code
+
+The Mac ran the kernels on 2026-12-24 (M3 Pro, `theta-mac-checks-1224`, `raw/04_dead_rivers.log`): 3 of 3 pass at 0de6855f1 on both Metal kernels and CubeCL on
+Metal, with sums at most 0.081 points from the CPU (bar 1), merged and unmerged regrets above the rivers within 2.9e-7, each planted wrong mirror
+seen. That commit lacked main's zero-reach change to the same kernels, so the default stays off until the one-minute test is repeated on the merged code.
 
 `src/dead_rivers.rs` holds the rule and one constant, `METAL_SOLVES_DEAD_RIVERS` (false). `postflop_solve` knows the device asked for before it estimates or
 builds: `auto`, `gpu`, `gpu_only` and `both` on native Metal build and count the unmerged tree; `cpu`, and every device elsewhere, the merged one. The
@@ -279,5 +291,5 @@ On this branch with main 5b176dfe8 merged in (the zero-reach fix among it):
   (record it again). `suit_twins_2way`, `compact_twins`, `dead_rivers`, `dead_rivers_true_gain`, `dead_rivers_default`, `warm_start`, `warm_resolve`,
   `symmetry`, `iso_paired`, `runout_menus` and `nodelock_best_response` pass there, with the new river walk on.
 
-Not checked: Metal (never run), CUDA and NVIDIA Vulkan on the merged code (the A40 run had neither the zero-reach fix nor main's later kernel changes), WARP,
+Not checked: Metal on the merged code, CUDA and NVIDIA Vulkan on the merged code (the A40 run had neither the zero-reach fix nor main's later kernel changes), WARP,
 public CI.

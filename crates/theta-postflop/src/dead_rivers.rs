@@ -9,8 +9,9 @@
 
 use crate::Game;
 
-/// Whether native Metal solves merged dead-card rivers by default. The merge has never run on a Mac: item 4 of the
-/// monorepo's MAC_CHECKS.md is the check; when it passes, set this to `true` (nothing else to change).
+/// Whether native Metal solves merged dead-card rivers by default. The kernels passed on an M3 Pro on 2026-12-24 (commit
+/// 0de6855f1), before the zero-reach change to the same kernels came in from main: item 4 of the monorepo's
+/// MAC_CHECKS.md repeats the check on the code as it is now; when it passes, set this to `true` (nothing else to change).
 pub const METAL_SOLVES_DEAD_RIVERS: bool = false;
 
 /// `THETA_DEAD_RIVERS`: `0` never merges, `1` always does (native Metal included); anything else, or unset: by device.
