@@ -1,7 +1,8 @@
 //! The host-side proof that every index the 3-way kernels compute from a plan is in range (2026-12-24, the review of
 //! results/gpu_speed_2026-12-24), as `subtree_plan::bounds` is for the 2-way kernel. CubeCL 0.11.4 inserts no bounds checks
-//! on its CUDA runtime, so an index out of range there is an illegal address or silent damage: on CUDA a plan that fails is
-//! refused with the reason and the CPU solves the game. Linear in the tables, once a solve.
+//! on its CUDA runtime, nor in the SPIR-V it makes for Vulkan, so an index out of range there is an illegal address or
+//! silent damage. On every runtime a plan that fails is refused with the reason and the CPU solves the game. Linear in the
+//! tables, once a solve.
 //!
 //! What holds by the constants alone: workgroup arrays (`ab`: 159 totals of at most 2 floats in 320; `cs`: 3 x 32 or 2 x 32
 //! chunks), local arrays (classes 0 to 2, cards of 3), the lanes (156 + 96), a terminal table's slot (a launch has at most
@@ -245,5 +246,30 @@ mod tests {
         let mut bad = rank.clone();
         bad[0] = p.tabg + 53;
         assert!(run(&bad, &rank_base, &gstr, tab, row, len).is_err());
+    }
+
+    /// Diagnostic: what the check costs beside the set-up it is part of (`--release -- --ignored --nocapture`).
+    #[test]
+    #[ignore = "a timing"]
+    fn bounds_cost() {
+        let ms = |t: std::time::Instant| 1e3 * t.elapsed().as_secs_f64();
+        for (what, spot) in [("river", check3::river_growing as fn() -> check3::Spot), ("wide river", check3::river_wide), ("turn", check3::turn_small), ("flop", check3::flop_label_small)] {
+            let g = spot().game(false);
+            let t = std::time::Instant::now();
+            let p = plan::build(&g).unwrap();
+            let plan_ms = ms(t);
+            let (rank, rank_base, gstr) = rank_table(&p).unwrap();
+            let (tab, len) = (7 * (p.tabg + 53) as usize * 3 * p.words(), p.state_len as usize);
+            let own = Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots: 7, tab, row: p.maxn as usize, regrets: len, ssum: len };
+            let mut v: Vec<f64> = (0..21)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    check(&p, &own).unwrap();
+                    ms(t)
+                })
+                .collect();
+            v.sort_by(f64::total_cmp);
+            eprintln!("{what}: {} nodes, hands {:?}: check {:.3} ms (median of 21), plan {plan_ms:.2} ms", p.nodes, p.n, v[10]);
+        }
     }
 }

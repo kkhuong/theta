@@ -1308,7 +1308,7 @@ use crate::gpu_cubecl::CubeBuf as Buf;
 use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3};
 use crate::multiway::solver::Game;
 
-/// Every index of the kernels in range, before the first launch (CUDA).
+/// Every index of the kernels in range, before the first launch.
 mod bounds;
 
 /// Terminal tables in flight are capped at this many bytes (`slots`), as on Metal.
@@ -1547,11 +1547,10 @@ impl GpuMultiwayCubecl {
         let maxn = p.n.iter().map(|&x| x as usize).max().unwrap_or(1).max(1);
         let mut regrets = vec![0f32; len];
         let mut sums = vec![0f32; if p.sums { len } else { 0 }];
-        // CubeCL's CUDA runtime checks no index (0.11.4): a plan with one out of range is refused before any launch.
-        if client.name().starts_with("cuda") || cfg!(debug_assertions) {
-            let own = bounds::Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots: slots as usize, tab: slots as usize * table_floats, row: maxn, regrets: len, ssum: sums.len() };
-            bounds::check(&p, &own)?;
-        }
+        // Every runtime, release builds too: CubeCL's checked launch (0.11.4) checks no index on CUDA, nor in the SPIR-V it makes for
+        // Vulkan (measured by `theta-no-wgsl`, 2026-12-24). A plan with one out of range is refused before any launch.
+        let own = bounds::Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots: slots as usize, tab: slots as usize * table_floats, row: maxn, regrets: len, ssum: sums.len() };
+        bounds::check(&p, &own)?;
         plan::gather_state(game, &p, &mut regrets, &mut sums);
         let mut reach = vec![0f32; p.reach_len as usize];
         for q in 0..3 {
@@ -2155,6 +2154,23 @@ mod tests {
                     eprintln!("{name} {what} df {df}: {} words the same", want.len());
                 }
             }
+        }
+    }
+
+    /// A plan with an index out of range never reaches the device, in any build (`cargo test --release` too).
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU driver")]
+    fn gpu3_cubecl_a_broken_plan_is_refused_before_a_launch() {
+        use crate::gpu_multiway_check as check;
+        for (name, client) in test_clients() {
+            let g = check::river_growing().game(false);
+            let plan = || plan::build(&g).unwrap();
+            assert!(GpuMultiwayCubecl::on(client.clone(), &g, false, plan()).is_ok(), "{name}");
+            let mut p = plan();
+            *p.vs.last_mut().unwrap() = p.value_len as u32;
+            let e = GpuMultiwayCubecl::on(client.clone(), &g, false, p).err().expect("a broken plan was taken");
+            assert!(e.contains("the 3-way kernel's bounds"), "{name}: {e}");
+            eprintln!("{name}, debug assertions {}: {e}", cfg!(debug_assertions));
         }
     }
 

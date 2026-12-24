@@ -740,7 +740,7 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   launch of fewer terminals than the card has multiprocessors runs 512 units a cube. The bits are the same.
   `THETA_GPU3_FUSE=0|1` forces it; off on native Metal until a Mac has timed it. The solve loop also waits for the device only
   at a check, not after every iteration (Metal: still every iteration, a command buffer each).
-- **No bounds checks on CUDA, so the plan is checked** (2026-12-24, `gpu_multiway_cubecl::bounds`): every index the 3-way
+- **The plan is checked on every runtime** (2026-12-24, `gpu_multiway_cubecl::bounds`; CubeCL checks nothing on CUDA): every index the 3-way
   kernels compute (rows, lists, children, payoffs, card segments, rank table, terminal tables) is proven in range on the
   host before the first launch; a plan that fails is refused with the reason and the CPU solves.
 - **Untested on CUDA** (2026-12-21): the router's current CubeCL arms, and spots where the second opponent has the
