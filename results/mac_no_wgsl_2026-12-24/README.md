@@ -68,10 +68,11 @@ On the M3 Pro 118 of 119 GPU tests passed at 996335c26. The miss was the new nat
 9.209 against the CPU's 9.260 % of the pot (bar 0.01). The Mac session traced it to **exact ties, not wrong values**: after iteration 2, 144 of 77,600 rows play otherwise, all at one
 river decision whose two regrets are exactly 0 on the CPU (50/50) and about 8e-6 apart on native Metal (100/0). Every other row agrees, and putting only
 those rows into the CPU's solve gives Metal's gap. CUDA misses the same comparison for the same reason
-(`theta-cuda-bunching-low-memory` 43027ea93, whose form this test now has):
+(`theta-cuda-bunching-low-memory`, reviewed at 45dd4f7bb, whose form this test now has):
 
 - **One iteration from the CPU's own state**, after 0, 1, 2, 4, 9 and 39 iterations: every regret within 1e-5 of the largest (`gpu_step_check`, for every kernel). The second player's rows are
   compared where the first player's strategies agree, and more than half of the states must allow that. This is the strict part.
+- **One solver's five iterations are five solvers of one iteration each**, bit for bit.
 - **Whole solves**: the river at 80 iterations as before; the turn at 320, where it has converged: both under 0.12 % of the pot, and the bars every other
   bunching solve has (exploitability and EVs 0.2 + a tenth of the exploitability, hand EVs 0.5 + it). Those are wider than the removed 0.01 and 0.05 at iteration 10.
 

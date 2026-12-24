@@ -677,20 +677,21 @@ fn gpu_low_memory_matches_the_cpu_kernel_with_exact_bunching() {
             .unwrap();
             g
         };
-        let step = |g: &mut Game| {
+        let run = |g: &mut Game, n: u32| {
             let mut gpu = GpuSolver::new(g).unwrap();
             assert!(gpu.is_last_iterate(), "{board}");
-            gpu.iterate(1).unwrap();
+            gpu.iterate(n).unwrap();
             gpu.finish(g).unwrap();
         };
         let at = [0, 1, 2, 4, 9, 39];
         let name = format!("native Metal bunching low_memory {board}");
-        let n = crate::gpu_step_check::steps_agree(&name, game, step, &at, 1e-5);
+        let n = crate::gpu_step_check::steps_agree(&name, game, |g| run(g, 1), &at, 1e-5);
         assert!(
             n * 2 > at.len(),
             "{board}: the second player compared at {n} of {} states only",
             at.len()
         );
+        crate::gpu_step_check::one_solver_is_single_steps(&name, game, run);
         // At 320 iterations the CPU alone ends anywhere from 0.04 to 0.07 when its input moves by f32 steps, at 80 from 0.24 to 0.88
         // (results/cuda_bunching_2026-12-24).
         let iters = if late { 320 } else { 80 };
