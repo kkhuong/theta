@@ -209,6 +209,7 @@ pub(super) fn mc_sampling(sampling: SamplingArg) -> theta_preflop::mc::Sampling 
     }
 }
 
+/// The generator of a new hand's call.
 pub(super) fn mc_rng(a: &McOptions) -> Result<theta_preflop::mc::Rng, String> {
     use theta_preflop::mc::Rng;
     match a.rng_state {
