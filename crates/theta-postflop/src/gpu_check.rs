@@ -342,6 +342,11 @@ mod tests {
     /// raise and all-in, cap 2; a flop with all-in runouts (no flop or turn bets) and a river bet. Ranges as the WGSL
     /// kernel's reduced-tree test.
     fn spot(board: &str, li: bool, isomorphic: bool) -> Game {
+        spot_with(board, li, isomorphic, None)
+    }
+
+    /// [`spot`] with dead-card rivers merged or not (`None`: as every isomorphic build).
+    fn spot_with(board: &str, li: bool, isomorphic: bool, dead: Option<bool>) -> Game {
         let flop = board.split_whitespace().count() == 3;
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: if flop { 80.0 } else { 150.0 }, cap: 2, ..Default::default() };
         for p in 0..2 {
@@ -352,7 +357,12 @@ mod tests {
             }
         }
         let r = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
-        let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic }).unwrap();
+        let opts = crate::solver::BuildOptions { compressed: false, isomorphic };
+        let build = || match dead {
+            None => Game::with_options(cfg.clone(), [&r, &r], opts),
+            Some(on) => Game::with_dead_rivers(cfg.clone(), [&r, &r], opts, on),
+        }
+        .unwrap();
         if li {
             let mut g = crate::tree::build_without_sums(build);
             g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
@@ -412,6 +422,37 @@ mod tests {
             let eg = median(egs);
             eprintln!("{class} on {name}: median exploitability CPU {ec:.5} GPU {eg:.5}");
             assert!(eg <= 1.5 * ec + 2e-4 * pot, "{class} on {name}: median exploitability CPU {ec} GPU {eg}");
+        }
+    }
+
+    /// KsKd5h (paired, two suits alike) with its dead-card rivers merged and unmerged, the first iterations on each
+    /// kernel: the same EVs (M3 Pro: at most 1e-8 of the pot apart after 5). Later one bit of rounding moves the last iterate's jumps (`last_iterate_median`).
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU")]
+    fn a_paired_flop_with_dead_rivers_starts_as_the_unmerged_one() {
+        if spots() != "all" {
+            eprintln!("skipped: THETA_GPU_TEST_SPOTS (a flop with two river deals)");
+            return;
+        }
+        for (name, run) in kernels() {
+            for li in [false, true] {
+                for n in [1u32, 2, 5] {
+                    let [x, y] = [true, false].map(|dead| {
+                        let mut g = spot_with("Ks Kd 5h", li, true, Some(dead));
+                        assert_eq!(g.has_dead_rivers(), dead);
+                        g.unpark_last_iterate();
+                        g.settle();
+                        run(&mut g, n).unwrap_or_else(|e| panic!("{name}: {e}"));
+                        assert_eq!(g.has_dead_rivers(), dead && name != "cubecl", "{name}: the merged tree is solved as it is");
+                        g.unpark_last_iterate();
+                        g
+                    });
+                    let (vx, vy) = (x.ev_fast(), y.ev_fast());
+                    let gap = (0..2).map(|p| (vx[p] - vy[p]).abs()).fold(0.0, f64::max) / x.cfg.pot;
+                    eprintln!("{name}, last iterate {li}, {n} iterations: EVs {gap:.1e} of the pot apart, exploitability merged {:.6} unmerged {:.6}", x.exploitability_fast().0, y.exploitability_fast().0);
+                    assert!(gap < 1e-6, "{name}, last iterate {li}, {n} iterations: EV {vx:?} merged, {vy:?} unmerged");
+                }
+            }
         }
     }
 
