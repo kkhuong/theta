@@ -75,7 +75,8 @@ fn broken_plans_are_refused() {
             p.evtab.truncate(EVTAB - 1)
         }),
         ("hash offset 0", true, |p| {
-            p.hashoff.iter_mut().for_each(|w| *w |= 1 << 31)
+            // Just past the table (17 bits of index): 4 GB away, macOS's sanitizer finds other mapped memory and says nothing.
+            p.hashoff.iter_mut().for_each(|w| *w |= 1 << 18)
         }),
         ("seats", true, |p| p.seats = 40),
         ("runouts", true, |p| p.runouts = 200),
