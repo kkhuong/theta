@@ -11,8 +11,8 @@
 //! **One host plan.** [`Plan`] (the tree and the tables, flat `u32` / `f32` words, built once), [`Snapshot`] (per batch),
 //! [`Launch`] and [`BatchOut`] are shared; a [`Backend`] only moves them and runs the kernel. [`reference`] is the kernel
 //! written again in safe Rust, operation for operation: it runs on any machine and in CI, and every device backend's log
-//! must equal it exactly (`canonical` order; the tests). [`Plan::check`] validates every index the kernel reads before any
-//! launch.
+//! must equal it exactly (`canonical` order; the tests). `bounds` proves on the host, before every launch on every runtime, that
+//! no index leaves its buffer ([`Plan::check`] is its part about the tables): no device checks one.
 //!
 //! **Arithmetic.** The kernel decides with integer operations, f32 additions, comparisons, `max` and multiplications by a
 //! power of two or by one f32 only (no division, square root or fused multiply-add on any path that picks a card or an
@@ -32,6 +32,7 @@ use theta_runtime::device::{Class, Context, Decision, Refusals};
 use theta_runtime::gpu_fault;
 
 pub mod accuracy;
+mod bounds;
 #[cfg(feature = "gpu-cubecl")]
 pub mod cubecl_backend;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -40,7 +41,7 @@ pub mod metal;
 mod path_tests;
 pub mod reference;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// Words per node in [`Plan::nodes`].
 pub const NODE_STRIDE: usize = 4;
@@ -193,6 +194,10 @@ impl Plan {
             || self.hashoff.len() != 64
         {
             return bad("the combo or evaluator tables have the wrong size".into());
+        }
+        // `sig ^ hashoff[sig >> 18]` then has 18 bits, so half of it is inside the evaluator's table for any hand.
+        if let Some(k) = (0..64).find(|&k| self.hashoff[k] >> 18 != k as u32) {
+            return bad(format!("hash offset {k} leaves the evaluator's table"));
         }
         // The offsets in the nodes are 32-bit words.
         let longest = self.kids.len().max(self.ends.len()).max(self.eq.len());

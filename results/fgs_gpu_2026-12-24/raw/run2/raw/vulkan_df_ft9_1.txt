@@ -1,0 +1,4 @@
+  device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.144981844, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+  device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.035713367, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+  device: Stats { hands: 0, batches: 0, small: 0, seconds: 0.0, wall: 0.026340891, device: None, failed: Some("CubeCL wgpu: no adapter (no Vulkan, Metal or DX12 driver found)") }
+ft9 1 mode=default threads=10 median 0.447s min 0.438s max 0.637s (n=3) checksum 1.967543808026e5 ends 129

@@ -798,8 +798,8 @@ plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, 
 Since 2026-12-24 a plan that fails `bounds::check` is refused on every CubeCL runtime, whatever the runtime's own checks do
 (`tests::which_checked_launches_check`, run by name, says which runtimes check). The check also refuses a buffer whose indices pass 2^32
 (the kernel multiplies in 32 bits; an 8-bit row's index is in bytes, so compact storage's river rows may take 4 GB at most). A kernel without a proof is refused on Vulkan
-(`theta_runtime::device::unproven_refusal`): the 3-way kernel now, the preflop kernels when they merge; what their proofs must cover is
-in results/no_wgsl_2026-12-24.
+(`theta_runtime::device::unproven_refusal`): the 3-way kernel now. The preflop kernels have their proofs
+(results/preflop_kernel_bounds_2026-12-24).
 
 The unchecked launch is `unsafe` (`CubeclSolver::iterate`, listed in safety/unsafe_sites.toml). Its SAFETY argument is
 the host-side plan's bounds: the plan must pass `shader_bounds` (every index the kernel computes from the tables is in
@@ -812,6 +812,12 @@ Metal's buffer layout) on every plan before it makes a buffer and refuses a plan
 trees are checked too since 2026-12-22 (their orbit, permutation and mirror tables; before, such plans launched
 unchecked); tests `gpu_subtree::tests::reduced_plans_with_bad_mirror_tables_are_refused_before_launch` and
 `checked_reduced_runs_give_the_same_bits`.
+
+**The preflop kernels** (Monte Carlo and FGS, 2026-12-24; [results](../results/preflop_kernel_bounds_2026-12-24/README.md)). CubeCL's "checked" launch turned
+out to check nothing on CUDA and on SPIR-V, so every launch of either kernel, on every runtime and on native Metal, first needs a proof
+on the host that no index leaves its buffer: `mc_gpu::bounds` and `fgs::gpu::bounds`, on the tables that are uploaded, the numbers of the launch and the
+buffers as they were made. A plan or batch that fails is not launched; the CPU solves and the answer says why (`gpu_only`: an error). Behind it, 64 guard words
+after each buffer a kernel writes are compared after the launch. Cost: under 0.2 ms per batch.
 
 **Feature parity: what the WGSL kernel lacked and native Metal has, in order** (estimates are working days of one
 agent; each item lands as its own small branch with the CPU bars, the differential tests and a Mac A/B):

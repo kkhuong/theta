@@ -306,6 +306,11 @@ impl Valuation {
         Ok(Valuation { model, fgs, compat: setup.compat })
     }
 
+    /// Where FGS's future hands were solved, for the answer's `run.fgs` ([`fgs::gpu::Run::block`]).
+    pub fn fgs_device(&self) -> Option<serde_json::Value> {
+        self.fgs.as_ref()?.device_block()
+    }
+
     /// Equity of each player before the hand.
     pub fn start(&self, setup: &HandSetup) -> Result<Vec<f64>, String> {
         match &self.fgs {

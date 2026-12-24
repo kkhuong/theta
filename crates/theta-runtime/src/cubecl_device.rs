@@ -4,6 +4,7 @@
 //! its driver starts, CubeCL's native Metal runtime where built, else its wgpu runtime on a device Theta requests itself, with
 //! the adapter rule [`pick_adapter`]), and [`CubeBuf`], a device buffer of four-byte words with its length.
 
+use crate::gpu_fault::{guard_holds, GUARD, GUARD_WORD};
 /// CubeCL 0.11 keeps its `Runtime` trait out of the prelude (launches take a type-erased `Client`); the runtimes'
 /// `client` constructor is that trait's.
 pub use cubecl::__private::Runtime;
@@ -143,6 +144,25 @@ static WGPU_SOFTWARE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// Whether that adapter is integrated: its buffers are in the host's memory, as a software adapter's are.
 static WGPU_INTEGRATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Whether the device [`wgpu_client_minimal`] last made has f64 in its shaders. CubeCL says what the *adapter* lists, which a device
+/// that was refused the feature does not have.
+#[cfg(not(target_os = "macos"))]
+static WGPU_F64: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The device with the optional features `wanted`, else the one without any: a driver that lists a feature and then refuses it
+/// (Runpod's partly mounted NVIDIA one) must not take the kernels that do not need it off the GPU. With the features it has.
+#[cfg(not(target_os = "macos"))]
+fn plain_if_refused<T, E>(
+    wanted: cubecl::wgpu::wgpu::Features,
+    mut request: impl FnMut(cubecl::wgpu::wgpu::Features) -> Result<T, E>,
+) -> Result<(T, cubecl::wgpu::wgpu::Features), E> {
+    let none = cubecl::wgpu::wgpu::Features::empty();
+    match request(wanted) {
+        Err(_) if wanted != none => request(none).map(|d| (d, none)),
+        answer => answer.map(|d| (d, wanted)),
+    }
+}
+
 /// [`wgpu_client_minimal`] and the backend with its compiler ("vulkan-spirv", "dx12").
 #[cfg(not(target_os = "macos"))]
 fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
@@ -181,15 +201,20 @@ fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
         wgpu::Backend::Vulkan => block_on(cubecl::wgpu::vulkan::try_request_vulkan_device(&adapter))
             .map_err(|e| format!("CubeCL wgpu: no device on {what} ({e})"))?
             .ok_or_else(|| format!("CubeCL wgpu: {what}: {NO_SPIRV}"))?,
-        wgpu::Backend::Dx12 => block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("theta cubecl"),
-            required_features: wgpu::Features::empty(),
-            required_limits: adapter.limits(),
-            ..Default::default()
-        }))
+        // Doubles in shaders where the adapter has them (FGS's kernel); no other optional feature.
+        wgpu::Backend::Dx12 => plain_if_refused(adapter.features() & wgpu::Features::SHADER_F64, |features| {
+            block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("theta cubecl"),
+                required_features: features,
+                required_limits: adapter.limits(),
+                ..Default::default()
+            }))
+        })
+        .map(|(d, _)| d)
         .map_err(|e| format!("CubeCL wgpu: no device on {what} ({e})"))?,
         _ => return Err(format!("CubeCL wgpu: {what}: Theta runs on Vulkan or DX12 only")),
     };
+    WGPU_F64.store(device.features().contains(wgpu::Features::SHADER_F64), std::sync::atomic::Ordering::Relaxed);
     let setup = cubecl::wgpu::WgpuSetup { instance, adapter, device, queue, backend };
     let dev = cubecl::wgpu::init_device(setup, Default::default());
     let client = <cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev);
@@ -210,6 +235,8 @@ pub struct DeviceInfo {
     pub software: bool,
     /// Its buffers take the host's memory (a software or an integrated GPU), so the copies a run makes count there.
     pub host_memory: bool,
+    /// Its kernels can use f64.
+    pub f64: bool,
     /// Why the preferred runtime was not used (CUDA built but its driver did not start): a loud note, never silent.
     pub fallback: Option<String>,
 }
@@ -229,14 +256,25 @@ impl DeviceInfo {
 pub struct CubeBuf {
     h: cubecl::server::Handle,
     len: usize,
+    /// Guard words behind the `len` elements: 0 or [`GUARD`].
+    guard: usize,
 }
 
 impl CubeBuf {
     /// Uploads the words `f(0) .. f(n - 1)` (one zero word for `n` = 0), written straight into the upload's bytes.
     pub fn from_words(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
+        Self::upload(client, n, 0, f)
+    }
+
+    /// [`Self::from_words`] with [`GUARD`] marked words behind them: for buffers a kernel writes.
+    pub fn guarded(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
+        Self::upload(client, n, GUARD, f)
+    }
+
+    fn upload(client: &Client, n: usize, guard: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
         use rayon::prelude::*;
         let len = n.max(1);
-        let mut bytes = vec![0u8; len * 4];
+        let mut bytes = vec![0u8; (len + guard) * 4];
         bytes[..n * 4]
             .par_chunks_mut(1 << 20)
             .enumerate()
@@ -245,9 +283,13 @@ impl CubeBuf {
                     *w = f((c << 18) + i).to_le_bytes();
                 }
             });
+        for w in bytes[len * 4..].as_chunks_mut::<4>().0 {
+            *w = GUARD_WORD.to_le_bytes();
+        }
         CubeBuf {
             h: client.create(cubecl::bytes::Bytes::from_bytes_vec(bytes)),
             len,
+            guard,
         }
     }
 
@@ -257,7 +299,76 @@ impl CubeBuf {
         CubeBuf {
             h: client.empty(4 * len),
             len,
+            guard: 0,
         }
+    }
+
+    /// [`Self::empty`] with [`GUARD`] marked words behind it (only they are uploaded).
+    pub fn empty_guarded(client: &Client, n: usize) -> CubeBuf {
+        let len = n.max(1);
+        let h = client.empty(4 * (len + GUARD));
+        let marks = GUARD_WORD.to_le_bytes().repeat(GUARD);
+        client.write(
+            &h.clone().offset_start(4 * len as u64),
+            cubecl::bytes::Bytes::from_bytes_vec(marks),
+        );
+        CubeBuf {
+            h,
+            len,
+            guard: GUARD,
+        }
+    }
+
+    /// Tests: changes the last guard word, as a kernel that wrote past the buffer would.
+    #[doc(hidden)]
+    pub fn spoil_guard(&self, client: &Client) {
+        assert!(self.guard > 0, "no guard");
+        client.write(
+            &self
+                .h
+                .clone()
+                .offset_start(4 * (self.len + self.guard - 1) as u64),
+            cubecl::bytes::Bytes::from_bytes_vec(vec![0; 4]),
+        );
+    }
+
+    /// The first `n` words of each buffer (0: none of them), in one read, and every guard: an error names the buffer a kernel
+    /// wrote past. A buffer without a guard is only read.
+    pub fn read_guarded(
+        client: &Client,
+        buffers: &[(&str, &CubeBuf, usize)],
+    ) -> Result<Vec<Vec<u32>>, String> {
+        let mut handles = Vec::new();
+        for (_, b, n) in buffers {
+            let (n, all) = ((*n).min(b.len), b.len + b.guard);
+            if n > 0 {
+                handles.push(b.h.clone().offset_end(4 * (all - n) as u64));
+            }
+            if b.guard > 0 {
+                handles.push(b.h.clone().offset_start(4 * b.len as u64));
+            }
+        }
+        let mut read = client
+            .read(handles)
+            .map_err(|e| format!("CubeCL: {e:?}"))?
+            .into_iter();
+        let mut words = |wanted: usize| -> Result<Vec<u32>, String> {
+            let bytes = read.next().ok_or("CubeCL: a buffer was not read back")?;
+            let w = bytes.as_chunks::<4>().0;
+            if w.len() != wanted {
+                return Err(format!("CubeCL: {} words read of {wanted}", w.len()));
+            }
+            Ok(w.iter().map(|&c| u32::from_le_bytes(c)).collect())
+        };
+        let mut out = Vec::with_capacity(buffers.len());
+        for (what, b, n) in buffers {
+            let n = (*n).min(b.len);
+            out.push(if n > 0 { words(n)? } else { Vec::new() });
+            if b.guard > 0 {
+                guard_holds(&words(b.guard)?, what)?;
+            }
+        }
+        Ok(out)
     }
 
     /// Elements (at least 1).
@@ -273,7 +384,7 @@ impl CubeBuf {
     /// The whole buffer, as f32.
     pub fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
         let bytes = client
-            .read_one(self.h.clone())
+            .read_one(self.h.clone().offset_end(4 * self.guard as u64))
             .map_err(|e| device_error(&e))?;
         Ok(bytes
             .as_chunks::<4>()
@@ -289,7 +400,7 @@ impl CubeBuf {
             .read_one(
                 self.h
                     .clone()
-                    .offset_end(((self.len - n.min(self.len)) * 4) as u64),
+                    .offset_end(((self.len + self.guard - n.min(self.len)) * 4) as u64),
             )
             .map_err(|e| device_error(&e))?;
         Ok(bytes
@@ -302,9 +413,15 @@ impl CubeBuf {
 
     /// The buffer as a launch argument.
     pub fn arg(&self) -> BufferArg {
-        // SAFETY: `from_words` made the handle from exactly `len` four-byte elements, nothing resizes it, and the
-        // fields are private.
+        // SAFETY: every constructor made the handle from `len` four-byte elements (and `guard` more behind them), nothing
+        // resizes it, and the fields are private.
         unsafe { BufferArg::from_raw_parts(self.h.clone(), self.len) }
+    }
+
+    /// The buffer as a launch argument of eight-byte elements (f64: low word first), two words each.
+    pub fn arg_wide(&self) -> BufferArg {
+        // SAFETY: as `arg`: the buffer holds `len` words, so at least `len / 2` eight-byte elements.
+        unsafe { BufferArg::from_raw_parts(self.h.clone(), self.len / 2) }
     }
 }
 
@@ -424,7 +541,15 @@ pub fn device() -> Result<(Client, DeviceInfo), String> {
                     if let Some(f) = &fallback {
                         eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");
                     }
+                    let f64_listed = c
+                        .properties()
+                        .supports_type(cubecl::ir::ElemType::Float(cubecl::ir::FloatKind::F64));
+                    // (The device wgpu made may lack what its adapter lists.)
+                    #[cfg(not(target_os = "macos"))]
+                    let f64_listed = f64_listed
+                        && (r != "wgpu" || WGPU_F64.load(std::sync::atomic::Ordering::Relaxed));
                     let info = DeviceInfo {
+                        f64: f64_listed,
                         runtime: label,
                         name,
                         software,
@@ -471,6 +596,71 @@ mod tests {
         assert_eq!(e.len(), 1);
         let z = CubeBuf::from_words(&c, 0, |_| 7);
         assert_eq!(z.len(), 1);
+    }
+
+    #[cube(launch)]
+    fn write_at(out: &mut [u32], at: u32, n: u32) {
+        let pos = ABSOLUTE_POS as u32;
+        if pos < n {
+            out[(at + pos) as usize] = 7u32;
+        }
+    }
+
+    /// The second barrier: a kernel that writes to the end of a guarded buffer passes, one that writes a word further is told apart, by
+    /// name; the guard is no part of what is read.
+    #[test]
+    fn a_write_past_a_guarded_buffer_is_seen() {
+        let Some(c) = dev() else { return };
+        let go = |b: &CubeBuf, at: usize, n: u32| {
+            let (one, dim) = (CubeCount::Static(1, 1, 1), CubeDim::new_1d(64));
+            write_at::launch(&c, one, dim, b.arg(), at as u32, n);
+        };
+        for n in [1, 100, 5000] {
+            let filled = CubeBuf::guarded(&c, n, |i| i as u32);
+            let empty = CubeBuf::empty_guarded(&c, n);
+            for (what, b) in [("filled", &filled), ("empty", &empty)] {
+                assert_eq!(b.len(), n);
+                go(b, n - 1, 1);
+                let got = CubeBuf::read_guarded(&c, &[(what, b, n), ("again", b, 0)]).unwrap();
+                assert_eq!((got[0].len(), got[0][n - 1], got[1].len()), (n, 7, 0));
+                assert_eq!(b.read_u32(&c, n).unwrap(), got[0]);
+                assert_eq!(b.read_f32(&c).unwrap().len(), n);
+                go(b, n + GUARD - 1, 1);
+                let e = CubeBuf::read_guarded(&c, &[(what, b, n)]).unwrap_err();
+                assert!(e.contains(&format!("`{what}`")), "{e}");
+            }
+            assert_eq!(
+                filled.read_u32(&c, n).unwrap()[..n - 1],
+                *(0..n as u32 - 1).collect::<Vec<_>>()
+            );
+        }
+    }
+
+    /// A driver that lists f64 and refuses it: the plain device postflop's kernels had before f64 was asked for.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_refused_feature_leaves_the_plain_device() {
+        use cubecl::wgpu::wgpu::Features;
+        let mut asked = vec![];
+        let mut request = |f: Features| {
+            asked.push(f);
+            f.is_empty().then_some("plain").ok_or("refused")
+        };
+        assert_eq!(
+            plain_if_refused(Features::SHADER_F64, &mut request),
+            Ok(("plain", Features::empty()))
+        );
+        assert_eq!(asked, [Features::SHADER_F64, Features::empty()]);
+        assert_eq!(
+            plain_if_refused(Features::SHADER_F64, |_| Ok::<_, ()>("whole")),
+            Ok(("whole", Features::SHADER_F64))
+        );
+        let mut tries = 0;
+        let lost = plain_if_refused(Features::empty(), |_| {
+            tries += 1;
+            Err::<(), _>("lost")
+        });
+        assert_eq!((lost, tries), (Err("lost"), 1));
     }
 
     /// The adapter rule: a named adapter wins, else the best kind (discrete, integrated, virtual, software), Vulkan first.

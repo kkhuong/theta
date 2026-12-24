@@ -141,6 +141,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
       - name: The Monte Carlo kernel against the twin and the CPU (CubeCL on lavapipe)
         run: cargo test --profile fast-test --locked -p theta-preflop --features gpu-cubecl --lib -- mc_gpu --nocapture --test-threads 1
+      # FGS's threshold rounds (`fgs::gpu`, class `preflop.fgs`, 2026-12-24): f64 on lavapipe gives the CPU's bits, double-float
+      # and the Metal source run as C++ are within 1e-10 of it, a device that fails leaves the rest to the CPU.
+      - name: The FGS kernel against the CPU (CubeCL on lavapipe)
+        # Two programs: one alone can run out of memory maps on lavapipe (results/preflop_kernel_bounds_2026-12-24).
+        run: |
+          cargo test --profile fast-test --locked -p theta-preflop --features gpu-cubecl --lib -- fgs::gpu --skip fgs::gpu::reference --nocapture --test-threads 1
+          cargo test --profile fast-test --locked -p theta-preflop --features gpu-cubecl --lib -- fgs::gpu::reference --nocapture --test-threads 1
 
   # The same kernel in native Metal on GitHub's macOS arm64 runner (2026-12-23). Whether that runner has a Metal device (Apple's
   # paravirtual one) was not known when this job was written, and a cloud session without a Mac could not find out: the
@@ -166,6 +173,12 @@ jobs:
           cargo test --profile fast-test --locked -p theta-preflop --features gpu --lib -- mc_gpu --nocapture --test-threads 1 2>&1 | tee metal.log
           # Which device ran it; no such line is a failure too (grep's status).
           grep "preflop mc kernel on" metal.log | sort | uniq -c
+      - name: The Metal FGS kernel against the CPU
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --profile fast-test --locked -p theta-preflop --features gpu --lib -- fgs::gpu --nocapture --test-threads 1 2>&1 | tee fgs.log
+          grep "FGS kernel on Metal" fgs.log | sort | uniq -c
 
   # scripts/gpu-cloud/bench_gpu.sh end to end, exactly as a rented GPU pod runs it (the pod's start command: clone the
   # public mirror at this commit, build, the kernel's tests, the timings, the results tarball printed between markers),

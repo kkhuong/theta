@@ -17,6 +17,8 @@ use theta_runtime::gpu_fault::UNWRITTEN;
 enum Break {
     /// The device reports an error.
     Error,
+    /// The plan was changed after the check of the hand: refused by the launch's own proof (`bounds`).
+    Plan,
     /// Nothing ran and the device reports nothing: the EVs keep the mark, the log is empty.
     Silent,
     /// As `Silent` on a device whose buffers start as zeros.
@@ -40,8 +42,9 @@ enum Break {
     Short,
 }
 
-const BREAKS: [Break; 13] = [
+const BREAKS: [Break; 14] = [
     Break::Error,
+    Break::Plan,
     Break::Silent,
     Break::Zeros,
     Break::LastDeal,
@@ -92,6 +95,11 @@ impl Backend for Faulty {
             .unwrap() as u32;
         match how {
             Break::Error => return Err("the device was lost (a test)".into()),
+            Break::Plan => {
+                let mut other = plan.clone();
+                other.kids[0] = plan.node_count() as u32;
+                return Reference.run(&other, snap, launch);
+            }
             Break::Silent => {
                 out.ev.fill(UNWRITTEN);
                 (out.count, out.entries) = (0, Vec::new());

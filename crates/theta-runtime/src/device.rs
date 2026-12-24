@@ -44,7 +44,7 @@ pub fn street(cards: usize) -> &'static str {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Class {
     /// `solve` (postflop_solve), `report` (a batch of flops), `label` (leaf-net data), `realize` (the realization
-    /// rounds' flop solves), `play` (theta-play); later `preflop.mc`, `preflop.nash`, `preflop.fgs`.
+    /// rounds' flop solves), `play` (theta-play), `preflop.mc`, `preflop.nash`, `preflop.fgs`.
     pub path: String,
     /// 2 or 3 (4 stays on the CPU).
     pub players: u8,
@@ -78,8 +78,7 @@ impl Class {
     }
 
     /// A preflop class (`path` one of [`PREFLOP_PATHS`]): street `preflop`, the size from the work's bytes (sample
-    /// tables, ICM / FGS states), no bunching, f32. Every preflop class runs on the CPU until a GPU kernel exists
-    /// ([`decide_preflop`]); the class is here so tune, the tuning file and the run fields already carry it.
+    /// tables, ICM / FGS states), no bunching, f32.
     pub fn preflop(path: &str, players: u8, work_bytes: u64, payoff: &str) -> Class {
         Class {
             path: path.into(),
@@ -150,25 +149,9 @@ impl Class {
 
 /// The preflop paths (GPU everywhere plan item 9: preflop Monte Carlo, the Nash solver, FGS). `preflop.nash` has a GPU
 /// kernel since 2026-12-22 (theta-preflop `nash_gpu`: the enumerated engine's three-way updates on Metal; its caller
-/// decides with its own refusals); `preflop.mc` has one since 2026-12-23 (theta-preflop `mc_gpu`, its own decision there); `preflop.fgs` runs on the CPU ([`decide_preflop`]).
+/// decides with its own refusals); `preflop.mc` has one since 2026-12-23 (theta-preflop `mc_gpu`, its own decision there); `preflop.fgs` since
+/// 2026-12-24 (theta-preflop `fgs::gpu`, the same).
 pub const PREFLOP_PATHS: [&str; 3] = ["preflop.mc", "preflop.nash", "preflop.fgs"];
-
-/// Why a preflop class without a kernel (`preflop.mc`, `preflop.fgs`) cannot run on the GPU yet.
-pub const PREFLOP_NO_KERNEL: &str = "no preflop GPU kernel yet (GPU everywhere plan item 9)";
-
-/// The decision for a preflop class: [`decide`] with the GPU refused ([`PREFLOP_NO_KERNEL`]) and no split, so `auto`
-/// and `cpu` give the CPU (auto saying why when the build has a GPU), `gpu` the CPU with a warning, `gpu_only` an
-/// error. A path with a kernel passes its own refusals to [`decide`] instead (`preflop.nash`: theta-preflop
-/// `nash_gpu::decide`).
-///
-/// Roadmap (docs/ROADMAP.md, "GPU everywhere"; handoff GPU_EVERYWHERE_PLAN.md section 9, and handoff
-/// theta-2026-12-22/preflop-gpu.md): `preflop.nash` first (2026-12-22); Monte Carlo after GTOpen's design (1.61-1.64:
-/// packed sample tables, equal ranges built once, big games in parts); FGS last.
-pub fn decide_preflop(requested: &str, class: &Class, gpu_built: bool) -> Result<Decision, String> {
-    let refusals = Refusals { gpu: Some(PREFLOP_NO_KERNEL.into()), split: Some(PREFLOP_NO_KERNEL.into()) };
-    let cx = Context { gpu_built, ..Context::default() };
-    decide(requested, class, &refusals, &cx)
-}
 
 /// The format-3 classes a format-2 `postflop.device` key (`street/size/feature[-storage]`, feature chipev | payoffs |
 /// exact) stands for: heads-up `postflop_solve` (`solve/2/...`). `chipev` → chipev/none, `payoffs` → icm/none,
@@ -628,19 +611,14 @@ mod tests {
         Class::postflop("solve", 2, street_cards, bytes, payoff, bunching, storage)
     }
 
-    /// Preflop classes exist; those without a kernel always decide the CPU, and gpu_only says why.
+    /// The preflop paths' keys: each kernel decides with its own refusals (theta-preflop `nash_gpu`, `mc_gpu`, `fgs::gpu`).
     #[test]
-    fn preflop_classes_run_on_the_cpu_for_now() {
-        // preflop.nash has its kernel (theta-preflop `nash_gpu::decide`, tested there); the others have none.
-        for path in ["preflop.mc", "preflop.fgs"] {
+    fn preflop_classes_have_keys() {
+        for path in PREFLOP_PATHS {
             let c = Class::preflop(path, 6, 1 << 20, "icm");
             assert_eq!(c.key(), format!("{path}/6/preflop/small/icm/none/f32"));
             assert_eq!(Class::parse(&c.key()).unwrap(), c);
             assert_eq!(c.path_wildcard(), format!("{path}/*"));
-            for asked in ["auto", "cpu", "gpu", "both"] {
-                assert_eq!(decide_preflop(asked, &c, true).unwrap().choice, Choice::Cpu, "{path} {asked}");
-            }
-            assert!(decide_preflop("gpu_only", &c, true).unwrap_err().contains(PREFLOP_NO_KERNEL));
         }
     }
 

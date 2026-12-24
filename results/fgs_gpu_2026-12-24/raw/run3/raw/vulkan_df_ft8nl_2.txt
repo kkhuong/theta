@@ -1,0 +1,3 @@
+  device: Stats { hands: 13638, batches: 7, small: 0, seconds: 4.549996281, wall: 4.902909244, device: Some("CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (DoubleFloat)"), failed: None }
+  device: Stats { hands: 13638, batches: 7, small: 0, seconds: 3.7430124119999997, wall: 4.189879551, device: Some("CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (DoubleFloat)"), failed: None }
+ft8nl 2 mode=default threads=10 median 5.014s min 4.227s max 5.014s (n=2) checksum 1.292525810176e5 ends 92

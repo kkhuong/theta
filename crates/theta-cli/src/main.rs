@@ -1038,6 +1038,10 @@ struct NashArgs {
     /// valuation, FGS, DE-ICM); 0 = THETA_THREADS, else all cores; 1 = repeatable Monte Carlo.
     #[arg(long, default_value_t = 0)]
     threads: usize,
+    /// auto (default: the CPU unless `theta tune` measured the GPU faster), cpu, gpu (the CPU, with the reason, where it cannot
+    /// run) or gpu_only (the GPU or an error): the engine's updates and, with --fgs, the simulated hands. docs/USAGE.md, "On the GPU".
+    #[arg(long, value_parser = ["auto", "cpu", "gpu", "gpu_only"])]
+    device: Option<String>,
     /// With --engine mc: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB,
     /// else the memory available).
     #[arg(long)]
@@ -1378,6 +1382,9 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     }
     if let Some(mode) = &a.mode {
         extra.insert("mode".into(), json!(mode));
+    }
+    if let Some(device) = &a.device {
+        extra.insert("device".into(), json!(device));
     }
     if let Some(max_active) = a.max_active {
         extra.insert("max_active".into(), json!(max_active));
@@ -2216,6 +2223,17 @@ mod tests {
         ] {
             assert!(nash(args).unwrap_err().contains(error), "{args:?}");
         }
+    }
+
+    /// `theta nash` had no way to name the device but THETA_DEVICE.
+    #[test]
+    fn nash_takes_a_device() {
+        let fgs = ["--icm", "50,30,20", "--fgs", "2", "--device"];
+        for device in ["auto", "cpu", "gpu", "gpu_only"] {
+            assert_eq!(nash(&[&fgs[..], &[device]].concat()).unwrap()["device"], device);
+        }
+        assert!(nash(&[&fgs[..], &["fast"]].concat()).is_err());
+        assert!(nash(&[]).unwrap().get("device").is_none());
     }
 
     /// Flags that were silently ignored: --rake-cap without --rake, --pko with --bounty (the pko won), the stacks and
