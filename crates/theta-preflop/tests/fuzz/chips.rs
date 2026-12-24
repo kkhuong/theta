@@ -19,6 +19,8 @@ pub struct Hand {
     step: i64,
     /// Who has acted since the last full raise.
     since: Vec<bool>,
+    /// Somebody has raised, all-in for less too.
+    raised: bool,
 }
 
 fn pay(from: &mut i64, amount: i64) -> i64 {
@@ -40,6 +42,7 @@ impl Hand {
             full: 0,
             step: 0,
             since: vec![false; n],
+            raised: false,
         };
         if s.ante_type == AnteType::Regular {
             for p in 0..n {
@@ -96,7 +99,8 @@ impl Hand {
 
     pub fn may_raise(&self, p: usize) -> bool {
         let others = (0..self.front.len()).filter(|&q| q != p && !self.folded[q] && self.behind[q] > 0).count();
-        !self.since[p] && self.front[p] + self.behind[p] > self.top() && self.reach(p) > self.top() && others > 0
+        // Without a raise so far, whoever acts again does so because a short big blind was completed to a full one.
+        (!self.since[p] || !self.raised) && self.front[p] + self.behind[p] > self.top() && self.reach(p) > self.top() && others > 0
     }
 
     pub fn play(&mut self, a: &Action, big_blind: i64) -> Result<(), String> {
@@ -142,6 +146,7 @@ impl Hand {
                 if a.amount > self.reach(p) && a.amount != total {
                     return Err(format!("seat {p} raises to {}, nobody can put in more than {}", a.amount, self.reach(p)));
                 }
+                self.raised = true;
                 self.behind[p] -= a.amount - self.front[p];
                 self.front[p] = a.amount;
                 self.acted[p] = true;
