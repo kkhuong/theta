@@ -1,0 +1,13 @@
+date_utc: 2026-12-24T04:31:52Z
+theta_commit: unknown
+gpu: NVIDIA L4
+runpod_pod_id: ubv9i9sthb7gce
+cpus: 48
+cpu_model: AMD EPYC 9254 24-Core Processor
+rustc 1.100.1 (20ddd0171 2026-11-25)
+build_seconds_bench: 227
+build_seconds_tests: 168
+tests_cuda_exit: 0
+bench_cuda_exit: 0
+long_exit: 0
+tests_api_exit: 0

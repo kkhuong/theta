@@ -11,7 +11,7 @@
 //!   node deals from.
 
 use super::ranges::GuideTable;
-use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, Store, StoreKind, Tree, Worker, WHOLE_HAND};
+use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, SeedOf, Store, StoreKind, Tree, Worker, WHOLE_HAND};
 use crate::betting::{Action, ActionKind, Compat, Position};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_CLASSES, NUM_COMBOS};
@@ -349,6 +349,15 @@ impl McSolver {
         self.rng = worker.rng;
     }
 
+    /// The seed [`Self::run_branch_parallel`] starts from at `node`: `seed` itself where nothing was learnt, else mixed with the
+    /// node's updates, apart from the counts of the runs over the whole tree ([`Self::run_seed`]).
+    pub fn branch_seed(&self, node: usize, seed: u64) -> u64 {
+        match self.nodes[node].decision().map_or(0, |d| d.store.visits.load(std::sync::atomic::Ordering::Relaxed)) {
+            0 => seed,
+            visits => Self::seed_after(seed, visits, SeedOf::Branch),
+        }
+    }
+
     /// As [`Self::run_branch`], on `threads` threads sharing the regrets. A later call on the same node (another
     /// chunk, another `solve_branch` with the same seed) draws new numbers: the node's update count is mixed into the
     /// seed. Until 2026-12-22 every call started the threads' generators from `(seed, thread)` only, so a second
@@ -357,8 +366,7 @@ impl McSolver {
     pub fn run_branch_parallel(&mut self, branch: &Branch, iterations: u64, threads: usize, seed: u64) {
         let n = self.setup.players();
         let threads = threads.max(1) as u64;
-        let visits = self.nodes[branch.node].decision().map_or(0, |d| d.store.visits.load(std::sync::atomic::Ordering::Relaxed));
-        let seed = if visits == 0 { seed } else { seed ^ Rng::for_worker(visits, u64::MAX).next_long() };
+        let seed = self.branch_seed(branch.node, seed);
         let this = &*self;
         std::thread::scope(|scope| {
             for t in 0..threads {

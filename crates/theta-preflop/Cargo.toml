@@ -16,6 +16,11 @@ checked-kernels = []
 # The enumerated engine's three-way updates on the Apple GPU (`nash_gpu`, Metal, macOS only; class `preflop.nash`).
 # Off by default: other platforms never see these dependencies.
 gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal", "theta-runtime/metal"]
+# The preflop Monte Carlo kernel in CubeCL (`mc_gpu::cubecl_backend`; class `preflop.mc`): CUDA on NVIDIA, wgpu (Vulkan, DX12) elsewhere,
+# through theta-runtime's `cubecl_device` (the device choice theta-postflop shares). Off by default. Macs use the native Metal kernel (feature `gpu`).
+gpu-cubecl = ["dep:cubecl", "cubecl/wgpu", "theta-runtime/cubecl"]
+gpu-cubecl-cuda = ["gpu-cubecl", "cubecl/cuda", "theta-runtime/cubecl-cuda"]
+gpu-cubecl-metal = ["gpu-cubecl", "cubecl/metal-native", "theta-runtime/cubecl-metal"]
 
 [dependencies]
 theta-runtime = { path = "../theta-runtime" }
@@ -39,6 +44,9 @@ crc32fast = "1"
 rayon = "1"
 # Realization's settings and cache files (src/realize.rs), Play's gadget kinds (src/play_matrix.rs).
 serde = { version = "1", features = ["derive"] }
+
+# The CubeCL kernel's runtime and device choice (feature `gpu-cubecl`); pinned as in theta-postflop (alpha: breaking changes between minors).
+cubecl = { version = "=0.11.4", optional = true, default-features = false, features = ["std"] }
 
 [dev-dependencies]
 # float_roundtrip: fixtures hold HRC's doubles, which must be read back exactly.

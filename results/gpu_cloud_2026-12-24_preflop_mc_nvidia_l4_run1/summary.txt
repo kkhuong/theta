@@ -1,0 +1,2 @@
+theta preflop Monte Carlo on the GPU: NVIDIA L4, 48 vCPU, commit 
+tests cuda: exit 0; bench cuda: exit 0

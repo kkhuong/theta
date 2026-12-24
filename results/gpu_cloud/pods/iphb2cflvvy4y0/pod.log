@@ -1,0 +1,230 @@
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+GPU 0: NVIDIA L4 (UUID: GPU-2d0f4d06-b3ac-183d-8cbd-c48cb6ec8cca)
+gpu probe: ok (context and 1 MiB on device 0)
+THETA-GPU-OK
+THETA-MACHINE:date_utc: 2026-12-23T17:13:50Z
+THETA-MACHINE:pod: iphb2cflvvy4y0
+THETA-MACHINE:commit: none given at launch
+THETA-MACHINE:patch_sha256: none in the environment
+THETA-MACHINE:launched_from: b130b98a82c314aecfe2600cf94ff09516d854dc (uncommitted changes)
+THETA-MACHINE:cpu_model: AMD EPYC 7702 64-Core Processor
+THETA-MACHINE:cpu_threads: 128
+THETA-MACHINE:cpu_quota: 1537500 100000
+THETA-MACHINE:memory_kb: 527985636
+THETA-MACHINE:gpu: NVIDIA L4, 595.112.13, 23034 MiB;
+THETA-MACHINE:os: Ubuntu 24.04.1 LTS, kernel 6.8.0-149-generic
+THETA-MACHINE:cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+THETA-BUNDLE-WAIT
+THETA-POD-READY
+[bench 17:15:08] theta CubeCL benchmark: hard limit 60 min for the work, then 10 min idle
+[bench 17:15:08] packages
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+[bench 17:15:23] GPU: NVIDIA L4 -> /opt/theta/results/gpu_cloud_2026-12-23_preflop_mc_nvidia_l4
+[bench 17:15:23] NVIDIA Vulkan (nvidia_vulkan.sh)
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+[vulkan diag] NVIDIA_DRIVER_CAPABILITIES=all
+[vulkan diag] NVIDIA_VISIBLE_DEVICES=void
+[vulkan diag] --- /proc/driver/nvidia/version
+[vulkan diag] NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  595.112.13  Release Build  (dvs-builder@U22-I3-B07-03-5)  Sat Nov 14 02:06:24 UTC 2026
+[vulkan diag] GCC version:  gcc version 12.3.0 (Ubuntu 12.3.0-1ubuntu1~22.04.3)
+[vulkan diag] --- /dev
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 254 Dec  9 16:50 /dev/nvidia-modeset
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 511,   0 Dec  9 16:50 /dev/nvidia-uvm
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 511,   1 Dec  9 16:50 /dev/nvidia-uvm-tools
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195,   2 Dec  9 16:50 /dev/nvidia2
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 255 Dec  9 16:50 /dev/nvidiactl
+[vulkan diag]
+[vulkan diag] /dev/dri:
+[vulkan diag] total 0
+[vulkan diag] drwxr-xr-x 2 root   root          80 Dec 23 17:13 by-path
+[vulkan diag] crw-rw---- 1 nobody nogroup 226,   3 Dec  9 16:48 card3
+[vulkan diag] crw-rw---- 1 nobody nogroup 226, 130 Dec  9 16:48 renderD130
+[vulkan diag]
+[vulkan diag] /dev/nvidia-caps:
+[vulkan diag] total 0
+[vulkan diag] --- /usr/lib/x86_64-linux-gnu/*nvidia*
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0 -> libEGL_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  1288448 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.1 -> libGLESv1_CM_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    80336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.2 -> libGLESv2_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   129488 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.0 -> libGLX_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  1211968 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.1 -> libnvidia-allocator.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   169064 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.1 -> libnvidia-cfg.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   391288 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1 -> libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    27064 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] lrwxrwxrwx 1 root   root          31 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland2.so.1 -> libnvidia-egl-wayland2.so.1.0.2
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    89592 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland2.so.1.0.2
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1 -> libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    80952 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1 -> libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    85080 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 37889264 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-eglcore.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          21 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so -> libnvidia-encode.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.1 -> libnvidia-encode.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   289560 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 39850376 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glcore.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   603016 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glsi.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 10362800 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 94079960 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-gpucomp.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1 -> libnvidia-ml.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  2621336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1 -> libnvidia-ngx.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  5427488 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          28 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.4 -> libnvidia-nvvm.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 78298472 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 24829456 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm70.so.4
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.1 -> libnvidia-opencl.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 87291536 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so -> libnvidia-opticalflow.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root          35 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.1 -> libnvidia-opticalflow.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    67720 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    14336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  6777704 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-present.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          38 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1 -> libnvidia-ptxjitcompiler.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 32826968 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 42109888 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-rtcore.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          36 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1 -> libnvidia-sandboxutils.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    79528 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 97276648 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-tileiras.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    18632 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-tls.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 23 17:13 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1 -> libnvidia-vksc-core.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 11144408 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.595.112.13
+[vulkan diag] --- ldconfig -p | grep -i nvidia
+[vulkan diag] 	libvdpau_nvidia.so.1 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so.1
+[vulkan diag] 	libvdpau_nvidia.so (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so
+[vulkan diag] 	libnvidia-vksc-core.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1
+[vulkan diag] 	libnvidia-tls.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tls.so.595.112.13
+[vulkan diag] 	libnvidia-tileiras.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tileiras.so.595.112.13
+[vulkan diag] 	libnvidia-sandboxutils.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1
+[vulkan diag] 	libnvidia-rtcore.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-rtcore.so.595.112.13
+[vulkan] host driver 595.112.13
+[vulkan] libGLX_nvidia.so.595.112.13 and libnvidia-glvkspirv.so.595.112.13 are mounted already
+[vulkan] ICD: { "file_format_version" : "1.0.1", "ICD": { "library_path": "libGLX_nvidia.so.0", "api_version" : "1.4.329" }}
+[vulkan] 	apiVersion         = 1.4.329
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+[vulkan] 	deviceName         = NVIDIA L4
+[vulkan] 	driverName         = NVIDIA
+[vulkan] 	driverInfo         = 595.112.13
+[vulkan] 	apiVersion         = 1.4.318
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_CPU
+[vulkan] 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+[vulkan] 	driverName         = llvmpipe
+[vulkan] 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[vulkan] OK: Vulkan sees the NVIDIA GPU
+  vulkan: 	deviceName         = NVIDIA L4
+  vulkan: 	driverInfo         = 595.112.13
+  vulkan: 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+  vulkan: 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[bench 17:15:31] Rust
+rustc 1.100.1 (20ddd0171 2026-11-25)
+[bench 17:19:04] build: tests and mc_gpu_bench (--features gpu-cubecl,gpu-cubecl-cuda, slim)
+963 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+warning: `theta-postflop` (lib) generated 11 warnings
+    Finished `release` profile [optimized] target(s) in 5m 46s
+warning: `theta-postflop` (lib) generated 11 warnings
+    Finished `release` profile [optimized] target(s) in 3m 53s
+  Executable unittests src/lib.rs (/root/theta-target/release/build/theta-preflop/fb459b49d5fe551e/out/theta_preflop-fb459b49d5fe551e)
+[bench 17:28:44] tests on CubeCL wgpu: the kernel against the safe twin and the CPU
+test mc_gpu::cubecl_backend::tests::a_full_log_is_a_fault ... preflop mc kernel on CubeCL wgpu-vulkan: NVIDIA L4
+test mc_gpu::cubecl_backend::tests::a_run_on_the_kernel_is_the_twins_and_the_cpus_spread ... preflop mc kernel on CubeCL wgpu-vulkan: NVIDIA L4
+chip3_push_bba1: device vs cpu EV gap 2.11e-3 (cpu spread 3.93e-3), strategy gap 0.158 (cpu spread 0.189)
+icm3_push_reg0125: device vs cpu EV gap 3.84e-4 (cpu spread 7.96e-4), strategy gap 0.151 (cpu spread 0.163)
+chip3_raise_bba1_top: device vs cpu EV gap 8.21e-4 (cpu spread 1.83e-3), strategy gap 0.285 (cpu spread 0.281)
+chip6_push_bba1: device vs cpu EV gap 2.13e-3 (cpu spread 5.87e-3), strategy gap 0.189 (cpu spread 0.188)
+icm6_push_reg0125: device vs cpu EV gap 1.18e-3 (cpu spread 1.56e-3), strategy gap 0.217 (cpu spread 0.226)
+chip9_push_reg0125: device vs cpu EV gap 2.68e-3 (cpu spread 3.64e-3), strategy gap 0.182 (cpu spread 0.179)
+icm9_push_bba1: device vs cpu EV gap 1.18e-3 (cpu spread 1.69e-3), strategy gap 0.199 (cpu spread 0.203)
+test mc_gpu::cubecl_backend::tests::debug_one_deal ... ignored
+test mc_gpu::cubecl_backend::tests::every_sampling_mode_matches_the_twin ... preflop mc kernel on CubeCL wgpu-vulkan: NVIDIA L4
+test mc_gpu::cubecl_backend::tests::the_log_is_the_twins ... preflop mc kernel on CubeCL wgpu-vulkan: NVIDIA L4
+test mc_gpu::tests::a_launch_of_the_twin_is_well_formed ... ok
+test mc_gpu::tests::a_seed_gives_the_same_hand_whatever_the_batches_do ... ok
+test mc_gpu::tests::applying_a_log_counts_every_update ... ok
+test mc_gpu::tests::eval7_is_the_cpu_evaluator ... ok
+test mc_gpu::tests::explore_batch_caps ... ignored
+test mc_gpu::tests::the_metal_source_run_as_cpp_is_the_twin ... ok
+test mc_gpu::tests::the_plan_of_every_spot_checks_and_a_damaged_one_does_not ... chip3_push_bba1: 13 nodes, 6 decisions, amax 2, dmax 4, 2028 regrets, 63 equities
+test mc_gpu::tests::the_stream_is_uniform_and_distinct_per_deal ... ok
+test mc_gpu::tests::the_twin_is_within_the_cpu_run_to_run_spread ... chip3_push_bba1: EV gap gpu-cpu mean 1.18e-3 (cpu pairs: mean 6.09e-4, max 9.61e-4); strategy gap gpu-cpu mean 0.098 (cpu pairs: mean 0.099, max 0.115)
+chip3_push_bba1: EV gap 0.0011797978880807242 past the CPU spread 0.0009605506889149387
+test result: FAILED. 11 passed; 1 failed; 2 ignored; 0 measured; 120 filtered out; finished in 52.52s
+[bench 17:32:47] tests on CubeCL cuda: the kernel against the safe twin and the CPU
+test mc_gpu::cubecl_backend::tests::a_full_log_is_a_fault ... preflop mc kernel on CubeCL cuda: NVIDIA L4
+test mc_gpu::cubecl_backend::tests::a_run_on_the_kernel_is_the_twins_and_the_cpus_spread ... preflop mc kernel on CubeCL cuda: NVIDIA L4
+chip3_push_bba1: device vs cpu EV gap 2.30e-3 (cpu spread 2.64e-3), strategy gap 0.149 (cpu spread 0.192)
+icm3_push_reg0125: device vs cpu EV gap 3.07e-4 (cpu spread 6.28e-4), strategy gap 0.155 (cpu spread 0.181)
+chip3_raise_bba1_top: device vs cpu EV gap 1.15e-3 (cpu spread 1.89e-3), strategy gap 0.282 (cpu spread 0.293)
+chip6_push_bba1: device vs cpu EV gap 1.87e-3 (cpu spread 3.92e-3), strategy gap 0.191 (cpu spread 0.215)
+icm6_push_reg0125: device vs cpu EV gap 1.25e-3 (cpu spread 1.70e-3), strategy gap 0.211 (cpu spread 0.216)
+chip9_push_reg0125: device vs cpu EV gap 4.02e-3 (cpu spread 6.51e-3), strategy gap 0.180 (cpu spread 0.183)
+icm9_push_bba1: device vs cpu EV gap 1.24e-3 (cpu spread 1.84e-3), strategy gap 0.202 (cpu spread 0.206)
+test mc_gpu::cubecl_backend::tests::debug_one_deal ... ignored
+test mc_gpu::cubecl_backend::tests::every_sampling_mode_matches_the_twin ... preflop mc kernel on CubeCL cuda: NVIDIA L4
+test mc_gpu::cubecl_backend::tests::the_log_is_the_twins ... preflop mc kernel on CubeCL cuda: NVIDIA L4
+test mc_gpu::tests::a_launch_of_the_twin_is_well_formed ... ok
+test mc_gpu::tests::a_seed_gives_the_same_hand_whatever_the_batches_do ... ok
+test mc_gpu::tests::applying_a_log_counts_every_update ... ok
+test mc_gpu::tests::eval7_is_the_cpu_evaluator ... ok
+test mc_gpu::tests::explore_batch_caps ... ignored
+test mc_gpu::tests::the_metal_source_run_as_cpp_is_the_twin ... ok
+test mc_gpu::tests::the_plan_of_every_spot_checks_and_a_damaged_one_does_not ... chip3_push_bba1: 13 nodes, 6 decisions, amax 2, dmax 4, 2028 regrets, 63 equities
+test mc_gpu::tests::the_stream_is_uniform_and_distinct_per_deal ... ok
+test mc_gpu::tests::the_twin_is_within_the_cpu_run_to_run_spread ... chip3_push_bba1: EV gap gpu-cpu mean 9.96e-4 (cpu pairs: mean 1.09e-3, max 1.55e-3); strategy gap gpu-cpu mean 0.099 (cpu pairs: mean 0.101, max 0.117)
+icm3_push_reg0125: EV gap gpu-cpu mean 2.64e-4 (cpu pairs: mean 1.54e-4, max 2.66e-4); strategy gap gpu-cpu mean 0.105 (cpu pairs: mean 0.107, max 0.123)
+chip3_raise_bba1_top: EV gap gpu-cpu mean 5.44e-4 (cpu pairs: mean 8.33e-4, max 1.51e-3); strategy gap gpu-cpu mean 0.220 (cpu pairs: mean 0.214, max 0.232)
+chip6_push_bba1: EV gap gpu-cpu mean 9.15e-4 (cpu pairs: mean 1.17e-3, max 1.42e-3); strategy gap gpu-cpu mean 0.105 (cpu pairs: mean 0.116, max 0.128)
+icm6_push_reg0125: EV gap gpu-cpu mean 3.30e-4 (cpu pairs: mean 3.42e-4, max 5.09e-4); strategy gap gpu-cpu mean 0.153 (cpu pairs: mean 0.153, max 0.170)
+chip9_push_reg0125: EV gap gpu-cpu mean 1.19e-3 (cpu pairs: mean 1.35e-3, max 2.14e-3); strategy gap gpu-cpu mean 0.131 (cpu pairs: mean 0.129, max 0.139)
+icm9_push_bba1: EV gap gpu-cpu mean 4.48e-4 (cpu pairs: mean 5.04e-4, max 7.85e-4); strategy gap gpu-cpu mean 0.158 (cpu pairs: mean 0.145, max 0.167)
+test result: ok. 12 passed; 0 failed; 2 ignored; 0 measured; 120 filtered out; finished in 88.06s
+[bench 17:37:26] mc_gpu_bench on CubeCL cuda (spots: all)
+device: CubeCL cuda: NVIDIA L4; CPU threads: 15; runouts 8; spots: all
+
+### Accuracy: the device's gap to 6 CPU runs against the CPU's run-to-run spread
+
+EV gap: largest seat difference relative to the largest EV; strategy gap: busiest decisions, class-weighted total variation (max over decisions).
+
+| spot | ante | deals | EV gap device-CPU (mean of runs) | EV gap CPU pairs (mean / max) | strategy gap device-CPU | strategy gap CPU pairs (mean / max) | within |
+|---|---|---|---|---|---|---|---|
+| chip3_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 200000 | 9.74e-4 | 8.70e-4 / 1.54e-3 | 0.101 | 0.099 / 0.115 | yes |
+| icm3_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 200000 | 3.21e-4 | 1.39e-4 / 3.05e-4 | 0.109 | 0.115 / 0.137 | NO |
+| chip3_raise_bba1_top | ante 1 bb BB ante posted first, on top of the stacks | 400000 | 6.38e-4 | 4.83e-4 / 9.26e-4 | 0.228 | 0.230 / 0.256 | yes |
+| chip3_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 200000 | 1.07e-3 | 1.11e-3 / 1.97e-3 | 0.102 | 0.103 / 0.122 | yes |
+| icm3_raise_bba1 | ante 1 bb BB ante posted first, from the stacks | 400000 | 2.87e-4 | 1.17e-4 / 1.67e-4 | 0.068 | 0.070 / 0.087 | NO |
+| chip6_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 300000 | 9.38e-4 | 9.32e-4 / 1.57e-3 | 0.105 | 0.104 / 0.124 | yes |
+| icm6_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 300000 | 4.99e-4 | 4.29e-4 / 7.58e-4 | 0.147 | 0.149 / 0.165 | yes |
+| chip6_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 300000 | 1.30e-3 | 1.15e-3 / 1.94e-3 | 0.112 | 0.131 / 0.147 | yes |
+| chip6_raise_bba1 | ante 1 bb BB ante posted first, from the stacks | 600000 | 7.79e-4 | 7.09e-4 / 1.19e-3 | 0.232 | 0.247 / 0.265 | yes |
+| icm6_raise_reg0125 | ante 0.125 bb from every seat, from the stacks | 600000 | 5.74e-4 | 4.36e-4 / 8.00e-4 | 0.332 | 0.333 / 0.355 | yes |
+| chip9_push_reg0125 | ante 0.125 bb from every seat, from the stacks | 400000 | 1.03e-3 | 1.36e-3 / 2.03e-3 | 0.129 | 0.133 / 0.145 | yes |
+| icm9_push_bba1 | ante 1 bb BB ante posted first, from the stacks | 400000 | 4.57e-4 | 5.38e-4 / 8.69e-4 | 0.144 | 0.153 / 0.181 | yes |
+| chip9_push_bba1_top | ante 1 bb BB ante posted first, on top of the stacks | 400000 | 1.45e-3 | 1.57e-3 / 2.44e-3 | 0.131 | 0.138 / 0.154 | yes |
+| icm9_push_reg0125_top | ante 0.125 bb from every seat, on top of the stacks | 400000 | 4.26e-4 | 3.98e-4 / 5.57e-4 | 0.165 | 0.154 / 0.168 | yes |
+
+### Speed: 2000000 deals per run (first run of the device compiles the kernel and is not timed)
+
+| spot | nodes | decisions | CPU 1 thread | CPU 15 threads | device | device vs 1 thread | device vs 15 threads | batches (entries) | seconds: snapshot / device / apply |
+|---|---|---|---|---|---|---|---|---|---|
+| chip3_push_bba1 | 13 | 6 | 0.906 Mdeals/s | 4.527 Mdeals/s | 2.248 Mdeals/s | 2.48x | 0.50x | 213 (5702553) | 0.02 / 0.23 / 0.64 |
+| icm3_push_reg0125 | 13 | 6 | 0.955 Mdeals/s | 4.455 Mdeals/s | 2.585 Mdeals/s | 2.71x | 0.58x | 213 (5742496) | 0.02 / 0.22 / 0.54 |
+| chip3_raise_bba1_top | 61 | 24 | 0.628 Mdeals/s | 3.485 Mdeals/s | 1.309 Mdeals/s | 2.09x | 0.38x | 213 (7041886) | 0.02 / 0.40 / 1.10 |
+| chip3_push_reg0125_top | 13 | 6 | 0.992 Mdeals/s | 4.549 Mdeals/s | 2.248 Mdeals/s | 2.27x | 0.49x | 213 (5523884) | 0.02 / 0.22 / 0.65 |
+| icm3_raise_bba1 | 49 | 20 | 0.698 Mdeals/s | 3.904 Mdeals/s | 1.688 Mdeals/s | 2.42x | 0.43x | 213 (6330188) | 0.02 / 0.31 / 0.85 |
+| chip6_push_bba1 | 125 | 62 | 0.375 Mdeals/s | 2.096 Mdeals/s | 1.452 Mdeals/s | 3.88x | 0.69x | 213 (11881555) | 0.03 / 0.51 / 0.84 |
+| icm6_push_reg0125 | 125 | 62 | 0.417 Mdeals/s | 2.241 Mdeals/s | 1.548 Mdeals/s | 3.71x | 0.69x | 213 (11889661) | 0.02 / 0.48 / 0.79 |
+| chip6_push_reg0125_top | 125 | 62 | 0.390 Mdeals/s | 2.193 Mdeals/s | 1.504 Mdeals/s | 3.86x | 0.69x | 213 (11840000) | 0.02 / 0.51 / 0.80 |
+| chip6_raise_bba1 | 483 | 214 | 0.268 Mdeals/s | 1.745 Mdeals/s | 0.700 Mdeals/s | 2.61x | 0.40x | 213 (13431983) | 0.04 / 0.91 / 1.91 |
+| icm6_raise_reg0125 | 471 | 211 | 0.278 Mdeals/s | 1.783 Mdeals/s | 0.716 Mdeals/s | 2.58x | 0.40x | 213 (12859277) | 0.04 / 0.85 / 1.90 |
+| chip9_push_reg0125 | 1021 | 510 | 0.206 Mdeals/s | 1.318 Mdeals/s | 0.690 Mdeals/s | 3.35x | 0.52x | 213 (17932417) | 0.05 / 0.94 / 1.90 |
+| icm9_push_bba1 | 1021 | 510 | 0.232 Mdeals/s | 1.368 Mdeals/s | 0.859 Mdeals/s | 3.70x | 0.63x | 213 (17944916) | 0.05 / 0.85 / 1.43 |
+| chip9_push_bba1_top | 1021 | 510 | 0.211 Mdeals/s | 1.300 Mdeals/s | 0.694 Mdeals/s | 3.28x | 0.53x | 213 (17915162) | 0.05 / 0.93 / 1.90 |
+[bench 17:40:04] mc_gpu_bench on CubeCL wgpu (spots: all)

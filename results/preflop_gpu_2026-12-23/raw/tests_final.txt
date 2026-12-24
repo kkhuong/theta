@@ -1,0 +1,32 @@
+   Compiling theta-preflop v0.1.0 (~/code-wt-theta-preflop-gpu-2/theta/crates/theta-preflop)
+    Finished `fast-test` profile [optimized] target(s) in 10.57s
+     Running unittests src/lib.rs (~/Code/.theta-target-theta-preflop-gpu-2/fast-test/deps/theta_preflop-117b13f3fcc72205)
+
+running 24 tests
+test bunching::tests::pair_weights_match_brute_force ... ok
+test bunching::tests::random_folders_change_nothing ... ok
+test bunching::tests::single_weight_matches_brute_force ... ok
+test bunching::tests::board_moments_match_the_two_way_table ... ok
+test nash::outweigh_tests::loose_check_is_bounded ... ok
+test nash_gpu::tests::a_gpu_failure_falls_back_or_fails_loudly ... ok
+test nash_gpu::tests::auto_keeps_inexact_classes_on_the_cpu ... ok
+test nash_gpu::tests::bounds_checks_catch_bad_batches ... ok
+test nash_gpu::tests::bunched_flushes_match_the_twin_bit_for_bit ... ok
+test nash::outweigh_tests::bunched_totals_allow_the_loose_excess ... ok
+test nash_gpu::tests::bunching_is_no_refusal ... ok
+test nash_gpu::tests::classes_split_by_tree_and_algorithm ... ok
+test nash_gpu::tests::bunched_whole_solves_match_the_cpu ... ok
+test nash_gpu::tests::metal_contexts_are_capped ... ok
+test nash_gpu::tests::metal_matches_the_twin_bit_for_bit ... ok
+test nash_gpu::tests::refusals_and_gpu_only ... ok
+test nash_gpu::tests::rows_follow_the_table_layout ... ok
+test nash_gpu::tests::raise_trees_match_the_cpu ... ok
+test nash_gpu::tests::split_keeps_48_bits ... ok
+test nash_gpu::tests::sparse_flushes_stay_on_the_cpu ... ok
+test nash_gpu::tests::unwritten_or_broken_results_are_refused ... ok
+test nash_gpu::tests::the_twin_matches_the_engine_in_f64 ... ok
+test nash_gpu::tests::zero_changes_give_zero ... ok
+test nash_gpu::tests::whole_solves_match_the_cpu ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 105 filtered out; finished in 56.05s
+

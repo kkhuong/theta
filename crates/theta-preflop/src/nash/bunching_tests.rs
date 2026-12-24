@@ -26,6 +26,12 @@ fn loose_check_is_bounded() {
     assert!(combine_for_other_player(&[&negative, &small], loose, "t").is_err());
     assert!(combine_for_other_player(&[&node, &large], Outweigh::Off, "t").is_ok());
     assert_eq!(Outweigh::of(Bunching::None), Outweigh::Strict);
+    // The totals: the same bounds.
+    let w = |weight: f64| WeightedEv { ev: 1.0, weight };
+    assert!(combine_totals(&[w(1.0), w(1.1)], Outweigh::Strict).is_err());
+    assert!(combine_totals(&[w(1.0), w(1.1)], loose).is_ok());
+    assert!(combine_totals(&[w(1.0), w(1.6)], loose).is_err());
+    assert!(combine_totals(&[w(-0.1), w(0.05)], loose).is_err());
 }
 
 /// A three-handed tree with raises (General rules), 15bb each, no ante, chip EV.
@@ -125,5 +131,32 @@ fn raise_tree_totals_with_bunching() {
         let ev = s.ev(p).unwrap();
         let x = s.exploitability(p).unwrap();
         assert!(ev.is_finite() && x.is_finite(), "player {p}: ev {ev}, exploitability {x}");
+    }
+}
+
+/// With the bunching effect, a hand's totals (EV, exploitability) add the ends' joint weights, which need not
+/// add up to the node's, as per class. Until 2026-12-23 the totals kept HRC's strict 1e-5 check: this solve (6-max
+/// 25bb, 2.2bb / all-in, CFR+, BB ante 1bb posted first, from the stack, chip EV; the preflop GPU bench's nash6_cfr)
+/// failed `ev` after 40 iterations with "children outweigh the node: 0.026295 > 0.025973" (1.2 % over), on the CPU.
+#[test]
+fn bunched_totals_allow_the_loose_excess() {
+    use crate::tree::{SimpleRules, Sizings};
+    let mut setup =
+        HandSetup::new(vec![250_000; 6], 10_000, 5_000, 10_000).with_compat(Compat::Fixed);
+    setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
+    let rules = TreeRules::Simple(SimpleRules {
+        sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
+        ..SimpleRules::default()
+    });
+    let model = EquityModel::ChipEv { rake: None };
+    let algorithm = AlgorithmKind::CfrPlus { seed: 1 };
+    let mut s =
+        Solver::with_rules(setup, model, 3, algorithm, &rules, CheckRules::app(false)).unwrap();
+    s.set_bunching(Bunching::Folded).unwrap();
+    s.iterate(40).unwrap();
+    for p in 0..6 {
+        let ev = s.ev(p).unwrap();
+        assert!(ev.is_finite(), "player {p}: {ev}");
+        assert!(s.exploitability(p).unwrap().is_finite());
     }
 }

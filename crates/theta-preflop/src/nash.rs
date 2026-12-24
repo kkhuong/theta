@@ -35,6 +35,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 const N: usize = NUM_CLASSES;
 
 mod view;
+/// The three-way updates on the GPU: the solver's device state, the density threshold, the flush ([`crate::nash_gpu`]).
+pub(crate) mod gpu;
 const EPS: f64 = 1e-12;
 
 /// HRC throws a `RuntimeException` when its bookkeeping stops adding up
@@ -1645,6 +1647,10 @@ pub struct Solver {
     pub run_device: Option<theta_runtime::device::RunDevice>,
     /// The bunching effect ([`crate::bunching`]); [`Solver::set_bunching`].
     bunching: Bunching,
+    /// The algorithm and the tree as the solve was built: the device class's `alg=` and `tree=`
+    /// ([`Solver::gpu_class`]).
+    algorithm_kind: AlgorithmKind,
+    tree_kind: crate::nash_gpu::TreeKind,
 }
 
 /// The device state of a solve whose three-way updates run on the GPU ([`Solver::use_gpu`]).
@@ -1660,6 +1666,11 @@ pub struct GpuFlush {
     /// Tasks sent to the GPU, and their (changed x present) class pairs: how dense the work was.
     pub tasks: u64,
     pub pairs: u64,
+    /// Flushes sparser than the density threshold ([`crate::nash_gpu::GPU_MIN_WORK`]) run on the CPU: how many did,
+    /// and the threshold (`min_work` + `work_per_task` per task, in [`crate::nash_gpu::flush_ops`]).
+    pub cpu_flushes: u64,
+    pub min_work: u64,
+    pub work_per_task: u64,
 }
 
 /// How far the children of a node may outweigh it, for one hand class, before [`combine_for_other_player`]
@@ -1772,7 +1783,14 @@ fn combine_totals(children: &[WeightedEv], check: Outweigh) -> Result<WeightedEv
         sum += first.ev * (first.weight - weight);
         weight = first.weight;
     }
-    Ok(if weight > EPS { WeightedEv { ev: sum / weight, weight } } else { WeightedEv::NONE })
+    Ok(if weight > EPS {
+        WeightedEv {
+            ev: sum / weight,
+            weight,
+        }
+    } else {
+        WeightedEv::NONE
+    })
 }
 
 impl EquityModel {
@@ -1851,6 +1869,12 @@ impl Solver {
                 gpu: None,
                 run_device: None,
                 bunching: Bunching::None,
+                algorithm_kind: algorithm,
+                tree_kind: if matches!(rules, TreeRules::PushFold) {
+                    crate::nash_gpu::TreeKind::PushFold
+                } else {
+                    crate::nash_gpu::TreeKind::Raise
+                },
             };
         let ones: Vec<Hands> = vec![vec![1.0; N]; n];
         solver.initialise(0, &ones)?;
@@ -2182,68 +2206,6 @@ impl Solver {
             }
         }
         Ok(())
-    }
-
-    /// The three-way updates of this solve from now on on the GPU (`nash_gpu`; the decision is the caller's:
-    /// `nash_gpu::decide`). `strict` (`gpu_only`): a GPU failure is then an error; otherwise the solve goes on on the
-    /// CPU from that flush (nothing was applied from the failed batch) and [`Solver::gpu`] says why. Errors: the GPU
-    /// refuses this solve (HRC's mode, no device, no kernel in this build).
-    pub fn use_gpu(&mut self, strict: bool) -> Result<(), String> {
-        if let Some(why) = crate::nash_gpu::refusal(self.setup.compat) {
-            return Err(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED));
-        }
-        if self.bunching != Bunching::None {
-            return Err(format!("{}gpu: {}", theta_runtime::device::DEVICE_REFUSED, crate::nash_gpu::BUNCHING_REFUSAL));
-        }
-        self.gpu = Some(GpuFlush { strict, on: true, failure: None, batches: 0, tasks: 0, pairs: 0 });
-        Ok(())
-    }
-
-    /// The GPU state of the solve (None: the CPU only).
-    pub fn gpu(&self) -> Option<&GpuFlush> {
-        self.gpu.as_ref()
-    }
-
-    /// The tasks of one flush on the GPU: Ok(true) when their results are in, Ok(false) when the CPU is to compute them
-    /// (no GPU, or it failed under auto / gpu: recorded, the CPU from then on). A failure under `gpu_only` is an error.
-    fn flush_on_gpu(&mut self, tasks: &mut [Task]) -> Result<bool, String> {
-        use crate::nash_gpu::{Batch, Job, JobOut};
-        let Some(g) = self.gpu.as_mut().filter(|g| g.on) else { return Ok(false) };
-        let batch = Batch::pack(
-            &tasks
-                .iter()
-                .map(|t| match t {
-                    Task::Table(t) => Job::Table { delta: &t.delta, other: &t.other },
-                    Task::Triple(t) => Job::Triple { delta: &t.delta, reach_c: &t.reach_c, reach_d: &t.reach_d },
-                })
-                .collect::<Vec<_>>(),
-        );
-        let outs = crate::nash_gpu::backend().and_then(|mut b| b.run(&batch)).and_then(|raw| batch.unpack(&raw));
-        match outs {
-            Ok(outs) => {
-                for (task, out) in tasks.iter_mut().zip(outs) {
-                    match (task, out) {
-                        (Task::Table(t), JobOut::Table(rows)) => t.out = rows,
-                        (Task::Triple(t), JobOut::Triple { weight_c, weight_d, total }) => {
-                            t.weight_c = weight_c;
-                            t.weight_d = weight_d;
-                            t.total = total;
-                        }
-                        _ => return Err("preflop GPU batch: results in another order than the tasks".into()),
-                    }
-                }
-                g.batches += 1;
-                g.tasks += batch.heads.len() as u64;
-                g.pairs += batch.heads.iter().map(|h| h.n_changed as u64 * if h.kind == crate::nash_gpu::TABLE { h.n_present as u64 } else { crate::nash_gpu::N as u64 }).sum::<u64>();
-                Ok(true)
-            }
-            Err(e) if g.strict => Err(format!("{}gpu: the GPU failed at iteration {}: {e}", theta_runtime::device::DEVICE_REFUSED, self.iterations + 1)),
-            Err(e) => {
-                g.on = false;
-                g.failure = Some(format!("at iteration {} (after {} batches on the GPU): {e}", self.iterations + 1, g.batches));
-                Ok(false)
-            }
-        }
     }
 
     /// Computes and applies the deferred three-way updates (`rd.a()`).
@@ -2592,7 +2554,17 @@ impl Solver {
                 _ => {}
             }
         }
-        self.refresh_bunching()
+        self.refresh_bunching()?;
+        // The GPU was chosen before the bunching effect came on: `gpu_only` is an error, else the CPU with the reason.
+        let refused = self.gpu_refusal();
+        if let (Some(g), Some(why)) = (self.gpu.as_mut().filter(|g| g.on), refused) {
+            g.on = false;
+            g.failure = Some(why.clone());
+            if g.strict {
+                return Err(format!("{}gpu: {why}", theta_runtime::device::DEVICE_REFUSED));
+            }
+        }
+        Ok(())
     }
 
     /// The folders on the way to a two-way showdown that the bunching effect applies to ([`Folders`]): every

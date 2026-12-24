@@ -27,6 +27,7 @@ pub mod nash;
 pub mod nash_gpu;
 pub mod bunching;
 pub mod mc;
+pub mod mc_gpu;
 pub mod abstraction;
 pub mod rangetools;
 pub mod spot;

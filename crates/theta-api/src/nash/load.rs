@@ -75,6 +75,7 @@ impl LoadArgs {
     /// Takes what it needs: the sampling, the reset and the runout stay.
     pub(super) fn options(&mut self, pre_hand: Vec<f64>) -> Result<McOptions, String> {
         Ok(McOptions {
+            device: None,
             iterations: self.iterations,
             threads: self.threads,
             memory_mb: None,
@@ -166,6 +167,7 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     }
     // `SampleDealsJob`: the resets come before any sampling.
     session::reset_all(&mut solver, a.reset);
+    solver.set_rng(mc_rng_again(&options, &solver)?);
     let view = match (set, solver.subtree()) {
         (Some(set), Some(subtree)) => Some(SubtreeView::new(set, subtree, a.runout.as_deref())?),
         _ => None,
@@ -174,4 +176,13 @@ pub fn load(a: LoadArgs) -> Result<Output, String> {
     let mut out = finish_monte_carlo(&options, solver, save.settings.clone(), Some(save.equities("eqpost")), view.as_ref())?;
     out.json["settings"] = save.settings.clone();
     Ok(out)
+}
+
+/// The generator of a call on a hand that was sampled before (`load`, a run of a live session), once its resets are done:
+/// `rng_state` as given, else from the seed and what the hand has learnt, so the same seed deals new hands.
+pub(super) fn mc_rng_again(a: &McOptions, solver: &theta_preflop::mc::McSolver) -> Result<theta_preflop::mc::Rng, String> {
+    match a.rng_state {
+        Some(_) => mc_rng(a),
+        None => Ok(solver.call_rng(a.seed)),
+    }
 }
