@@ -164,3 +164,102 @@ Mac, with no test skipped and the strict 1-point bar (split sums) in use:
 `THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu,gpu-cubecl,gpu-cubecl-metal --lib -- gpu_dead_rivers_tests --nocapture`.
 It covers the breadth-first, subtree and last-iterate shaders, each with one planted wrong mirror. The merge is one switch for all devices: merged before that run,
 Metal solves narrow ranges with it too.
+
+## Fourth review: independent, of the third review's own changes, and Metal off by default (2026-12-24)
+
+Read: 037129e1e, 4b06b18b0, b7dbafeab, acf3c9082 and the `runpod.sh` part, by a session that wrote none of them. No ante in any spot (postflop: the
+pot is the dead money). No rented machine.
+
+### 1. The compact storage's suit twins (037129e1e)
+
+**Reproduced on main 41ec93013 without this branch, and the cause is as described.** On a board where two suits are interchangeable the tree holds one of
+two twin cards and reads the other through it with the hands' suits swapped. That is right only while a hand and its suit twin play alike before the
+card. Compact rounds its 8-bit river regrets at random by hand index, so twins get different noise, and the solve feeds on the difference.
+
+**The strategy was worse too, not only the number.** `tests/suit_twins_2way.rs` solves random spots on the reduced tree, writes the answer out on the full
+tree decision by decision and measures it there; the same solve on the full tree is the yardstick. 400 cases, 300 iterations: 8 turns (two-tone,
+monotone, paired, two suit pairs), 0.5 to 9 pots behind, chip EV, rake, ICM, bunching (2 folded players), a nodelock at the root; raw files
+`raw/review4_twins_main.tsv` and `raw/review4_twins_fixed.tsv`. Shares of the pot in %, of the prize pool under ICM. "Too low": reported at least 0.01
+under the true figure. "Worse": true figure over 1.5 times the full tree's (+ 0.01).
+
+| storage (CPU) | cases | main: largest gap | main: too low | main: worse | fixed: largest gap | fixed: worse |
+|---|---|---|---|---|---|---|
+| f32 | 40 | 4e-6 | 0 | 0 | 3e-6 | 0 |
+| low_memory | 40 | 2e-6 | 0 | 0 | 2e-6 | 0 |
+| 16-bit, regrets rounded at random (not the default) | 39 | 0.27 | 10 | 10 | 2e-6 | 0 |
+| compact, dcfr+, all four lever sets | 160 | 0.88 | 34 | 38 | 3e-6 | 18 (the full tree worse in 10) |
+| compact, pcfr+ | 40 | 0.47 | 7 | 7 | 2e-6 | 0 |
+| compact, iro-prm+ | 40 | 0.60 | 7 | 7 | 2e-6 | 2 |
+| compact_avg | 40 | 0.41 | 9 | 10 | 2e-6 | 1 |
+
+- **Tournament payoffs were hit hardest**: 51 of the 56 compact ICM cases were too low by 0.01 or more, against 6 of the 224 others. Worst: Ks7s2s4s, 4 pots
+  behind, ICM: 0.017 reported, 0.901 true, 0.014 after the fix and on the full tree. Every board and every stack depth has bad cases.
+- What is left under "worse" after the fix is the last iterate's own noise (it goes both ways).
+- Two realistic flops, chip EV (wide big blind against button ranges, one bet size a street, 3.3 pots behind; true figure in % of the pot). The reported
+  number was right on main (within 0.0004); the solve was worse on one flop and not on the other, inside the last iterate's noise:
+
+  | flop | iterations | main | fixed | full tree |
+  |---|---|---|---|---|
+  | Ks7s2c | 150 | 13.903 | 0.464 | 0.443 |
+  | Ks7s2c | 500 | 0.070 | 0.054 | 0.053 |
+  | Ts8s5s | 400 | 0.104 | 0.121 | 0.097 |
+
+**Does `auto` pick compact in real solves? Yes.** From the estimate, wide big blind against button ranges, 5.5bb pot, 97.5bb behind, 2 sizes on the flop and 3 on
+the turn and river, one raise size, memory limit 70 % of the RAM: compact on 8 and 16 GB for Ks7s2c and QsQd4c, on 8 GB for Ts8s5s. With one size on
+the turn and river, or 18bb behind, f32 fits.
+
+**What 037129e1e missed, fixed here**
+
+1. It tied twins in `Game::iterate` only. `iterate_with`, and so `solve_with` / `solve_guarded`, still ran untied: 6s5s2d2c, ICM, 0.012 reported, 0.241 true.
+   (theta-api solves through `iterate`; the library calls, examples and theta-check use the others.) The tie now sits at the end of both kernels' step.
+2. "16-bit regrets of twins stay equal by themselves" holds for the default rounding only. With `THETA_STOCHASTIC_ROUNDING=1` they part (0.003 reported,
+   0.066 true). Tied now, on the codes.
+3. A full tree walked with `set_fast_isomorphism` skips the same cards. Tied too.
+
+**Elsewhere**
+
+| path | finding |
+|---|---|
+| CPU f32, low_memory, default 16-bit | not affected: at most 3e-5 of a percent after 1,000 iterations |
+| CubeCL (lavapipe), every storage | not affected: it gives twins one value before each update; now tested the same way (`gpu_turns_report_what_their_answer_gives_up`) |
+| Metal breadth-first and subtree (read) | the same orbit table at every decision; the CPU+GPU split solves the full tree |
+| trust the read | refuses compact and 16-bit |
+| readers, node EVs, saves | they read the stored rows: right once the rows are. A compact save from before keeps its too low number |
+| 3-way | its own case, on `theta-3way-icm-baseline` |
+
+**The related branches: one amplifier, three sources, and the fixes fit together.** A reduced tree turns any difference between twins into a wrong game.
+Compact's rounding is one source (here); bunching weights that differ between twins with more than three folded players are another
+(`theta-bunching-suit-twins`); 3-way whole equities in f32 the third (`theta-3way-icm-baseline`). None replaces another. With 5 folded players, 300
+iterations: this branch alone f32 0.0483 reported, 0.0715 true and compact up to 0.0013 apart; merged with `theta-bunching-suit-twins` every storage is
+within 2e-6. Each merges onto this one without a conflict; the two of them meet in the golden `postflop_multiway.json` (record it again).
+
+### 2. The other commits
+
+They do what they say. `acf3c9082` moves two functions unchanged. The launcher part keeps the key off the command line and is the text of
+`theta-gpu-twins-1223`. Twelve defects planted here, one at a time:
+
+| planted | caught by |
+|---|---|
+| no tie in `iterate_with`; one swap of an orbit only; turns skipped | `suit_twins_2way` |
+| hands tied that the dealt card tells apart; 16-bit not tied | at first by nothing (a worse answer, honestly reported): the flop test now also holds the answer to 2 times the full tree's figure |
+| flush suits merged; one player's cards looked at | `dead_rivers_true_gain` |
+| a warm start reading a mirror unswapped | `dead_rivers` |
+| nodelocks copied from a reduced tree without swapping the suits | at first by nothing: new test in `dead_rivers` |
+| Metal given a merged tree | `dead_rivers::tests` |
+| predictions of `pcfr+` not tied; sums not tied | nothing: no effect to see. The predictions' tie was dropped; the sums' line stays |
+
+**This branch did not have main's zero-reach fix.** On Ks7d2c4h (31 against 27 hands) its CPU solves stopped improving at 0.05 to 0.15 % of the pot, merged or not,
+where main goes on to 0.001 %. Merging main cured it, bit for bit main's numbers. The third review's checks and the A40 run judged the merge without that
+fix, so they were repeated on the merged code (below); the A40 run was not.
+
+### 3. Off on native Metal until it has run there
+
+`src/dead_rivers.rs` holds the rule and one constant, `METAL_SOLVES_DEAD_RIVERS` (false). `postflop_solve` knows the device asked for before it estimates or
+builds: `auto`, `gpu`, `gpu_only` and `both` on native Metal build and count the unmerged tree; `cpu`, and every device elsewhere, the merged one. The
+flop solves of realization and labels do the same. Whatever reaches Metal another way (a save from another machine, a spot moved to the GPU) is unmerged
+by `GpuRun::start` with its numbers kept. The split always solves the full tree, 3-way trees have no such merge. `THETA_DEAD_RIVERS=0` / `1` decides by
+hand. The Mac's check and what to flip: item 4 of the monorepo's `MAC_CHECKS.md`.
+
+Tried with a temporary build in which lavapipe counted as Metal, through the API (cache off; Ks7d2c4h, 200 iterations): 2,085 nodes for `gpu`, `auto` and
+`both`, 1,053 for `cpu` and for `THETA_DEAD_RIVERS=1`, the same exploitability and EVs to every digit. A merged save opened there after 100
+iterations started unmerged and ended on the digits of the solve that never left; the other way round too.
