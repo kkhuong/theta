@@ -500,6 +500,8 @@ template [[host_name("term3")]] kernel term_fn term_t<true>;
 //
 //   v(h) += w0 [c < b < h] + w1 [c = b < h] + w2 [c < b] + w3 [c = b]      (masses of rj(b) rk(c))
 //
+// With bunching (MARG) a reach is weighted as `term` reads it (`RowP`), and what is added by h's weight and the board's.
+//
 // A slot of `tab` (values of DF_W floats): prefix sums by card of rj, rk, rj K<, rj K= (`tabg` each), their totals
 // (card * 4 + kind), then per hand b of j rj K< and rj K= and per hand c of k J> and J= (`maxn` each).
 #define PTOT 212u
@@ -545,7 +547,7 @@ inline void pavoid(device const uint *seg, device const uint *sego, device const
     for (uint i = 0; i < 3; i++) c[i] = c[i] - x[i] - y[i];
 }
 
-inline float reach_of(device const float *r, uint i) { return i == NO16 ? 0.0f : r[i]; }
+inline float reach_of(RowP r, uint i) { return i == NO16 ? 0.0f : r[i]; }
 
 kernel void pairs(constant P &p [[buffer(0)]], device const uint *tlist [[buffer(1)]], device const uint *tpay [[buffer(2)]],
                   device const uint *tctx [[buffer(3)]], device const uint *rr [[buffer(4)]], device const uint *nz [[buffer(5)]],
@@ -556,6 +558,7 @@ kernel void pairs(constant P &p [[buffer(0)]], device const uint *tlist [[buffer
                   device const ushort *hcombo [[buffer(15)]], device const ushort *cidx [[buffer(16)]],
                   device const ushort *cc [[buffer(17)]], device float *tab [[buffer(18)]], device const uint *nzi [[buffer(19)]],
                   device const ushort *rank [[buffer(20)]], device const uint *rofs [[buffer(21)]],
+                  device const uint *tbd [[buffer(22)]], device const float *mq [[buffer(23)]],
                   uint tg [[threadgroup_position_in_grid]], uint t [[thread_index_in_threadgroup]],
                   uint tn [[threads_per_threadgroup]]) {
     uint ti = p.lo + tg;
@@ -571,9 +574,13 @@ kernel void pairs(constant P &p [[buffer(0)]], device const uint *tlist [[buffer
     Ctx ci = ctxs[cx * 3 + trav];
     Ctx cj = ctxs[cx * 3 + j];
     Ctx ck = ctxs[cx * 3 + k];
-    device const float *rj = reach + rr[v * 3 + j];
-    device const float *rk = reach + rr[v * 3 + k];
     uint hoi = hoff(p, trav), hoj = hoff(p, j), hok = hoff(p, k);
+#if MARG
+    uint nall = p.n0 + p.n1 + p.n2;
+    device const float *mw = mq + tbd[ti] * (nall + 1);
+#endif
+    RowP rj = ROWP(reach + rr[v * 3 + j], mw + hoj);
+    RowP rk = ROWP(reach + rr[v * 3 + k], mw + hok);
     device const ushort *cidj = cidx + j * 1326;
     device const ushort *cidk = cidx + k * 1326;
     device const ushort *str = cstr + cx * 1326;
@@ -591,7 +598,7 @@ kernel void pairs(constant P &p [[buffer(0)]], device const uint *tlist [[buffer
     for (uint lane = t; lane < 106; lane += tn) {
         uint y = lane % 53, kd = lane / 53;
         Ctx co = kd == 1 ? ck : cj;
-        device const float *rw = kd == 1 ? rk : rj;
+        RowP rw = kd == 1 ? rk : rj;
         uint base = sego[co.segoff];
         device float *pre = tb + kd * p.tabg * DF_W;
         Acc run = acc0();
@@ -700,8 +707,15 @@ kernel void pairs(constant P &p [[buffer(0)]], device const uint *tlist [[buffer
         }
         R all = mulf(gt, ag) + mulf(tie, ae);
         R ll = mulf(lt[0], lg) + mulf(eq[0], le);
-        float val0 = fv(all + ll - sum(x2) + rv(out[h]));
-        out[h] = fabs(val0) <= tol ? 0.0f : val0;
+        R more = all + ll - sum(x2);
+        float tolh = tol;
+#if MARG
+        // `term` has put h's own weight and the board's on the values this adds to.
+        more = mulf(mulf(more, mw[hoi + h]), mw[nall]);
+        tolh = tol * mw[hoi + h] * mw[nall];
+#endif
+        float val0 = fv(more + rv(out[h]));
+        out[h] = fabs(val0) <= tolh ? 0.0f : val0;
     }
 }
 

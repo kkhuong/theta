@@ -16,6 +16,10 @@
 //! and h. The first sum comes from prefix sums by card of rj K< and rj K= (as `term`'s of rj); the second runs over k's
 //! hands holding a card of h, at most two per other card y, each O(1): J(c) avoiding c is stored per c, then the hands
 //! holding h's other card go, and h itself and {y, that card}, taken out twice, come back.
+//!
+//! With bunching (`marg`; the marginal weights, `Plan3::mq`) every reach of an opponent above is its hand's reach times the
+//! hand's weight on the terminal's board (`rd`, as in `term`), and what this kernel adds is multiplied by h's own weight and
+//! the board's, which `term` has already put on the values it adds to: the CPU's `multiway::bunching::eval`.
 
 use super::*;
 
@@ -24,7 +28,7 @@ const PLANES: u32 = 104 + 2 * CHUNKS;
 
 /// Exclusive prefix sums by card of two kinds of weights over the context's card segments, each segment followed by its
 /// total (`term`'s phase A), into `tab[tb + (kind + 2 * second) * stride ..]`, the totals also into `ab[y * 4 + kind]`.
-/// First pass: the reaches of j (kind 0) and k (kind 1). Second: the per-hand values at `w0` and `w1` of the table, both
+/// First pass: the reaches of j (kind 0) and k (kind 1), weights at `m0` and `m1` of `ptab`. Second: the per-hand values at `w0` and `w1` of the table, both
 /// over j's segments (kinds 2 and 3).
 #[cube]
 #[allow(clippy::too_many_arguments)]
@@ -39,10 +43,14 @@ fn prefixes(
     seg1: u32,
     w0: u32,
     w1: u32,
+    ptab: &[f32],
+    m0: u32,
+    m1: u32,
     tb: u32,
     stride: u32,
     #[comptime] second: bool,
     #[comptime] df: bool,
+    #[comptime] marg: bool,
 ) {
     let t = UNIT_POS_X;
     let tn = CUBE_DIM_X;
@@ -59,9 +67,11 @@ fn prefixes(
         }
         let mut segoff = seg0;
         let mut w = w0;
+        let mut m = m0;
         if kd == 1 {
             segoff = seg1;
             w = w1;
+            m = m1;
         }
         let first = sego[segoff as usize];
         let s0 = sego[(segoff + y) as usize];
@@ -81,7 +91,7 @@ fn prefixes(
                 let x = ld(tab, w + b, df);
                 acc_add(&mut run, x, df);
             } else {
-                acc_add(&mut run, rv(reach[(w + b) as usize]), df);
+                acc_add(&mut run, rv(rd(reach, ptab, w, m, b, marg)), df);
             }
         }
         let all = acc_sum(Df { hi: run.hi, lo: run.lo }, df);
@@ -164,12 +174,12 @@ fn combo(a: u32, b: u32) -> u32 {
     hi * (hi - 1) / 2 + lo
 }
 
-/// Reach of the hand with index `i` in the row at `at` (0 for NO16).
+/// `rd` of the hand with index `i` (0 for NO16).
 #[cube]
-fn reach_of(reach: &[f32], at: u32, i: u32) -> f32 {
+fn reach_of(reach: &[f32], ptab: &[f32], at: u32, m: u32, i: u32, #[comptime] marg: bool) -> f32 {
     let mut r = 0.0f32;
     if i != NO16 {
-        r = reach[(at + i) as usize];
+        r = rd(reach, ptab, at, m, i, marg);
     }
     r
 }
@@ -180,7 +190,7 @@ pub fn slot_values(tabg: u32, maxn: u32) -> usize {
 }
 
 /// One cube per terminal of `tlist[lo .. lo + count)` (a range of `Plan3::pair[trav]`). `tabg`: entries per kind with
-/// the totals (`Plan3::tabg` + 53), `maxn` the hands per player at most; tables and `rank` as for `term`.
+/// the totals (`Plan3::tabg` + 53), `mq0` where the bunching blocks start in `ptab` (after the pair weights), `maxn` the hands per player at most; tables and `rank` as for `term`.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn pairs(
@@ -213,7 +223,9 @@ pub fn pairs(
     tabg: u32,
     maxn: u32,
     snap: f32,
+    mq0: u32,
     #[comptime] df: bool,
+    #[comptime] marg: bool,
 ) {
     let mut ab = Shared::<[f32]>::new_slice(comptime!(if df { 424usize } else { 212usize }));
     let mut cs = Shared::<[f32]>::new_slice(comptime!(if df { 128usize } else { 64usize }));
@@ -236,7 +248,9 @@ pub fn pairs(
         let nj = np(j, n0, n1, n2);
         let nk = np(k, n0, n1, n2);
         let out = vs[v as usize];
-        let cx = tctx[ti as usize];
+        // The river context, and with bunching the board's block in the high half (as `term` reads it).
+        let cxw = tctx[ti as usize];
+        let cx = cxw & 0xFFFF;
         let ci = (cx * 3 + trav) * 4;
         let cj = (cx * 3 + j) * 4;
         let ck = (cx * 3 + k) * 4;
@@ -245,6 +259,10 @@ pub fn pairs(
         let hoi = hoff(trav, n0, n1);
         let hoj = hoff(j, n0, n1);
         let hok = hoff(k, n0, n1);
+        let nall = n0 + n1 + n2;
+        let mw = mq0 + (cxw >> 16) * (nall + 1);
+        let wj = mw + hoj;
+        let wk = mw + hok;
         let cidj = j * 1326;
         let cidk = k * 1326;
         let str0 = cx * 1326;
@@ -264,10 +282,10 @@ pub fn pairs(
         let heq = hlt + maxn;
         let hgt = heq + maxn;
         let hje = hgt + maxn;
-        prefixes(tab, &mut ab, &mut cs, reach, seg, sego, segj, segk, rj, rk, tb, tabg, false, df);
+        prefixes(tab, &mut ab, &mut cs, reach, seg, sego, segj, segk, rj, rk, ptab, wj, wk, tb, tabg, false, df, marg);
         let mut b = t;
         while b < nj {
-            let w = reach[(rj + b) as usize];
+            let w = rd(reach, ptab, rj, wj, b, marg);
             let mut lt = rv(0.0f32);
             let mut eq = rv(0.0f32);
             if w != 0.0f32 {
@@ -279,7 +297,7 @@ pub fn pairs(
                 let r2 = rank[(at + (bc >> 8)) as usize];
                 let below = off(tab, tb + tabg, r52 & 0xFFFF, r1 & 0xFFFF, r2 & 0xFFFF, df);
                 let upto = off(tab, tb + tabg, r52 >> 16, r1 >> 16, r2 >> 16, df);
-                let own = reach_of(reach, rk, cidx[(cidk + cb) as usize]);
+                let own = reach_of(reach, ptab, rk, wk, cidx[(cidk + cb) as usize], marg);
                 let tied = radd(rsub(upto, Df { hi: below.hi, lo: below.lo }, df), rv(own), df);
                 put(&mut lt, rmulf(below, w, df));
                 put(&mut eq, rmulf(tied, w, df));
@@ -301,7 +319,7 @@ pub fn pairs(
                 let r2 = rank[(at + c2) as usize];
                 let below = off(tab, tb, r52 & 0xFFFF, r1 & 0xFFFF, r2 & 0xFFFF, df);
                 let upto = off(tab, tb, r52 >> 16, r1 >> 16, r2 >> 16, df);
-                let own = reach_of(reach, rj, cidx[(cidj + ch) as usize]);
+                let own = reach_of(reach, ptab, rj, wj, cidx[(cidj + ch) as usize], marg);
                 let above = rsub(off_tot(&ab, 0u32, c1, c2, df), Df { hi: upto.hi, lo: upto.lo }, df);
                 let tied = radd(rsub(upto, below, df), rv(own), df);
                 st(tab, hgt + c, above, df);
@@ -310,7 +328,7 @@ pub fn pairs(
             c += tn;
         }
         sync_storage();
-        prefixes(tab, &mut ab, &mut cs, reach, seg, sego, segj, segj, hlt, heq, tb, tabg, true, df);
+        prefixes(tab, &mut ab, &mut cs, reach, seg, sego, segj, segj, hlt, heq, ptab, wj, wk, tb, tabg, true, df, marg);
         let p0 = (tpay[ti as usize] * 3 + trav) * 5;
         let lg = ptab[p0 as usize];
         let le = ptab[(p0 + 1) as usize];
@@ -330,8 +348,8 @@ pub fn pairs(
             let r1 = rank[(rj0 + h1) as usize];
             let r2 = rank[(rj0 + h2) as usize];
             let jh = cidx[(cidj + ch) as usize];
-            let rjh = reach_of(reach, rj, jh);
-            let rkh = reach_of(reach, rk, cidx[(cidk + ch) as usize]);
+            let rjh = reach_of(reach, ptab, rj, wj, jh, marg);
+            let rkh = reach_of(reach, ptab, rk, wk, cidx[(cidk + ch) as usize], marg);
             // The sums over b with K(b) that do not see h's cards: every b avoiding h, and those below h.
             let q2 = tb + tabg * 2;
             let q3 = tb + tabg * 3;
@@ -369,8 +387,8 @@ pub fn pairs(
                     let c2 = combo(y, h2);
                     let k1 = cidx[(cidk + c1) as usize];
                     let k2 = cidx[(cidk + c2) as usize];
-                    let w1 = reach_of(reach, rk, k1);
-                    let w2 = reach_of(reach, rk, k2);
+                    let w1 = reach_of(reach, ptab, rk, wk, k1, marg);
+                    let w2 = reach_of(reach, ptab, rk, wk, k2, marg);
                     if w1 != 0.0f32 || w2 != 0.0f32 {
                         let atl = tb + (rank[(rj0 + y) as usize] & 0xFFFF);
                         let gey = rsub(lds(&ab, y * 4, df), ld(tab, atl, df), df);
@@ -391,7 +409,7 @@ pub fn pairs(
                             if w != 0.0f32 {
                                 let sc = cstr[(str0 + cq) as usize];
                                 let sq = cstr[(str0 + q) as usize];
-                                let rjq = reach_of(reach, rj, cidx[(cidj + q) as usize]);
+                                let rjq = reach_of(reach, ptab, rj, wj, cidx[(cidj + q) as usize], marg);
                                 let r = rank[(rkj + (gstr[(gk + hg[(hgk + kq) as usize]) as usize] >> 16) * 53 + ho) as usize];
                                 let lo2 = ld(tab, tb + (r & 0xFFFF), df);
                                 let up2 = ld(tab, tb + (r >> 16), df);
@@ -434,7 +452,15 @@ pub fn pairs(
             }
             let all = radd(rmulf(gt, ag, df), rmulf(eq, ae, df), df);
             let ll = radd(rmulf(lgt, lg, df), rmulf(leq, le, df), df);
-            let add = rsub(radd(all, ll, df), acc_sum(sum, df), df);
+            let mut add = rsub(radd(all, ll, df), acc_sum(sum, df), df);
+            let mut tol = tol;
+            if comptime!(marg) {
+                let own = ptab[(mw + hoi + h) as usize];
+                let board = ptab[(mw + nall) as usize];
+                let x = rmulf(rmulf(Df { hi: add.hi, lo: add.lo }, own, df), board, df);
+                put(&mut add, x);
+                tol *= own * board;
+            }
             let val0 = fv(radd(add, rv(val[(out + h) as usize]), df), df);
             let mut o = val0;
             if f32::abs(val0) <= tol {
@@ -522,6 +548,33 @@ mod tests {
             for slots in [1, 7] {
                 assert!(solve(Some(slots)) == whole, "{rt}: {slots} tables in flight change the answer");
             }
+        }
+    }
+
+    #[test]
+    fn gpu3_cubecl_pairs_bunching_matches_the_cpu() {
+        for (rt, c) in clients() {
+            let c2 = c.clone();
+            check_pair_bunching(
+                &format!("cubecl-{rt}"),
+                bar(),
+                &|g| -> Box<dyn TermEval> { Box::new(GpuMultiwayCubecl::new(c.clone(), g).unwrap()) },
+                &move |g, it| solve_to(c2.clone(), g, it),
+            );
+        }
+    }
+
+    #[test]
+    fn gpu3_cubecl_pairs_planted_weights_are_caught() {
+        for (rt, c) in clients() {
+            check_planted_weights(&format!("cubecl-{rt}"), bar(), &|g, p| -> Box<dyn TermEval> { Box::new(GpuMultiwayCubecl::from_plan(c.clone(), g, p).unwrap()) });
+        }
+    }
+
+    #[test]
+    fn gpu3_cubecl_pairs_bunching_solves_match_the_cpu() {
+        for (rt, c) in clients() {
+            check_pair_bunching_solves(&format!("cubecl-{rt}"), &move |g, it| solve_to(c.clone(), g, it));
         }
     }
 

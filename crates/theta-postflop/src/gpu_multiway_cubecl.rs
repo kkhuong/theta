@@ -1634,7 +1634,7 @@ impl GpuMultiwayCubecl {
             // binding more: the terminal kernels already have 21).
             tctx: up_u32(c, &tctx),
             utab: up_f32(c, &[&p.utab[..], &p.mq[..]].concat()),
-            ptab: up_f32(c, &p.ptab),
+            ptab: up_f32(c, &[&p.ptab[..], &p.mq[..]].concat()),
             ctxs: up_u32(c, &ctx_words),
             gstr: up_u32(c, &gstr),
             hg: up_u16(c, &p.hg),
@@ -1738,6 +1738,7 @@ impl GpuMultiwayCubecl {
                     df: self.plan.df,
                     split: self.split,
                     mq0: if self.plan.mq.is_empty() { 0 } else { self.plan.utab.len() as u32 },
+                    pmq0: self.plan.ptab.len() as u32,
                     profile: self.profile.as_mut(),
                     failed: None,
                 };
@@ -1851,6 +1852,8 @@ struct Enc<'a> {
     split: bool,
     /// Where the bunching weights start in `Bufs::utab` (0: none).
     mq0: u32,
+    /// And in `Bufs::ptab`, where `pairs` reads them.
+    pmq0: u32,
     profile: Option<&'a mut Profile>,
     /// A profiling wait's error: `run` returns it.
     failed: Option<String>,
@@ -2068,7 +2071,9 @@ impl Dispatch for Enc<'_> {
             p.tabg + 53,
             p.maxn,
             p.snap,
+            self.pmq0,
             self.df,
+            self.mq0 != 0,
         );
         self.cut(4, t0);
     }

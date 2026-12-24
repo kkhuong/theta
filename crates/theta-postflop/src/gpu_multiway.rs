@@ -505,7 +505,7 @@ impl Dispatch for Enc<'_> {
             &p.words(),
             &[
                 &b.list, &b.tpay, &b.tctx, &b.rr, &b.nz, &b.reach, &b.val, &b.vs, &b.ptab, &b.ctxs, &b.hg, &b.seg, &b.sego, &b.cstr,
-                &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.nzi, &b.rank, &b.rofs,
+                &b.hcombo, &b.cidx, &b.cc, &b.tab, &b.nzi, &b.rank, &b.rofs, &b.tbd, &b.mq,
             ],
         );
         self.groups(p.count, self.tg[0]);
