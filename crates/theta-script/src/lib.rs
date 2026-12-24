@@ -54,6 +54,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use theta_preflop::betting::{ActionKind, HandSetup, Position};
+use theta_preflop::grain::Grain;
 use theta_preflop::jmath;
 use theta_preflop::tree::custom::{self, Custom, CustomRules};
 use theta_preflop::tree::{PostflopRules, TreeRules};
@@ -213,7 +214,7 @@ impl Script {
         let sizes = self.call(name, pos, false, |helpers, value| {
             let normalise: Function = helpers.get("sizes").map_err(js_error)?;
             let list: Array = normalise.call((value,)).map_err(|e| format!("cannot read the result: {e}"))?;
-            list.iter::<Value>().map(|item| to_long(&item.map_err(js_error)?)).collect::<Result<Vec<i64>, String>>()
+            list.iter::<Value>().map(|item| units_of(&item.map_err(js_error)?, pos.setup.grain)).collect::<Result<Vec<i64>, String>>()
         })?;
         Ok(sizes.unwrap_or_default())
     }
@@ -307,6 +308,18 @@ fn show(value: &Value) -> String {
     value.type_name().to_string()
 }
 
+/// A size a script returned, in the hand's units: a whole number of hundredths, as HRC has it; in a hand counted finer, the
+/// nearest unit to any number of them.
+fn units_of(value: &Value, grain: Grain) -> Result<i64, String> {
+    if grain == Grain::ONE {
+        return to_long(value);
+    }
+    match value.as_number() {
+        Some(x) if x.is_finite() && x.abs() < 1e15 => Ok((x * grain.times() as f64).round() as i64),
+        _ => Err(format!("a size must be a number, not {}", show(value))),
+    }
+}
+
 /// `Value.asLong()`: a number without a fraction that fits (so not -0, NaN
 /// or 1e19), or a BigInt.
 fn to_long(value: &Value) -> Result<i64, String> {
@@ -369,8 +382,14 @@ fn number<'js>(ctx: &Ctx<'js>, value: i64) -> rquickjs::Result<Value<'js>> {
     Ok(Value::new_number(ctx.clone(), value as f64))
 }
 
+/// An amount as a script sees it: hundredths of the caller's chips, whatever the hand's grain (then not always whole:
+/// 12.5 for an ante of 0.125). [`units_of`] is the way back.
+fn hundredths(amount: i64, grain: Grain) -> f64 {
+    grain.value(amount as f64)
+}
+
 /// `[player, street, amount, type, ..]` for a list of actions.
-fn flat_actions<'a>(actions: impl Iterator<Item = &'a theta_preflop::betting::Action>) -> Vec<f64> {
+fn flat_actions<'a>(grain: Grain, actions: impl Iterator<Item = &'a theta_preflop::betting::Action>) -> Vec<f64> {
     let mut flat = Vec::new();
     for action in actions {
         let kind = match action.kind {
@@ -379,7 +398,7 @@ fn flat_actions<'a>(actions: impl Iterator<Item = &'a theta_preflop::betting::Ac
             ActionKind::Call => 2.0,
             ActionKind::Raise => 3.0,
         };
-        flat.extend([action.player as f64, action.street as f64, action.amount as f64, kind]);
+        flat.extend([action.player as f64, action.street as f64, hundredths(action.amount, grain), kind]);
     }
     flat
 }
@@ -392,6 +411,8 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
     let arg = |i: usize| args.get::<Value>(i);
     let boolean = |b: bool| Ok(Value::new_bool(ctx.clone(), b));
     let (setup, state) = (pos.setup, &pos.state);
+    let grain = setup.grain;
+    let amount = |units: i64| Ok(Value::new_number(ctx.clone(), hundredths(units, grain)));
     let players = setup.players() as i32;
     let small_blind = custom::small_blind_seat(setup);
     // A seat index into the chip arrays; Java throws when it is out of range.
@@ -403,9 +424,9 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
         Ok(i as usize)
     };
     match method {
-        0 => number(ctx, setup.big_blind),
-        1 => number(ctx, setup.small_blind),
-        2 => number(ctx, setup.ante),
+        0 => amount(setup.big_blind),
+        1 => amount(setup.small_blind),
+        2 => amount(setup.ante),
         3 | 40 => number(ctx, state.street as i64),
         4 => number(ctx, state.calls as i64),
         5 => number(ctx, state.raises as i64),
@@ -414,8 +435,8 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
         8 => number(ctx, small_blind as i64),
         9 => number(ctx, players as i64 - 1),
         10 => number(ctx, setup.button() as i64),
-        11 => number(ctx, pos.min_raise),
-        12 => number(ctx, pos.max_raise),
+        11 => amount(pos.min_raise),
+        12 => amount(pos.max_raise),
         13 => Ok(Value::new_number(ctx.clone(), custom::stack_pot_ratio(pos).ok_or_else(no_actor)?)),
         14 => boolean(custom::is_donk_bet(pos)),
         15 => boolean(custom::is_closing_action(pos)),
@@ -423,19 +444,19 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
             let i = int_arg(ctx, "isPlayerInBlinds", &arg(0)?)?;
             boolean(i == small_blind || i == players - 1)
         }
-        21 => number(ctx, custom::sizing_big_blinds(pos, double_arg(ctx, "sizingBigBlinds", &arg(0)?)?)),
-        22 => number(ctx, custom::sizing_pot(pos, double_arg(ctx, "sizingPot", &arg(0)?)?).ok_or_else(no_actor)?),
-        23 => number(ctx, custom::sizing_geometric(pos, int_arg(ctx, "sizingGeometric", &arg(0)?)?).ok_or_else(no_actor)?),
+        21 => amount(custom::sizing_big_blinds(pos, double_arg(ctx, "sizingBigBlinds", &arg(0)?)?)),
+        22 => amount(custom::sizing_pot(pos, double_arg(ctx, "sizingPot", &arg(0)?)?).ok_or_else(no_actor)?),
+        23 => amount(custom::sizing_geometric(pos, int_arg(ctx, "sizingGeometric", &arg(0)?)?).ok_or_else(no_actor)?),
         24 => {
             let hint = double_arg(ctx, "sizingGeometricHint", &arg(0)?)?;
-            number(ctx, custom::sizing_geometric_hint(pos, hint).ok_or_else(no_actor)?)
+            amount(custom::sizing_geometric_hint(pos, hint).ok_or_else(no_actor)?)
         }
         25 => {
             let Some(text) = string_arg(ctx, "sizingsPreflop", &arg(0)?)? else {
                 return Err(throw("Sizing format issue for: null"));
             };
             let sizes = custom::sizings_preflop(pos, &text).map_err(|e| throw(&e))?;
-            sizes.into_iter().map(|s| s as f64).collect::<Vec<f64>>().into_js(ctx)
+            sizes.into_iter().map(|s| hundredths(s, grain)).collect::<Vec<f64>>().into_js(ctx)
         }
         26 => {
             // HRC answers null for null.
@@ -443,7 +464,7 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
                 return Ok(Value::new_null(ctx.clone()));
             };
             let sizes = custom::sizings_postflop(pos, &text).map_err(|e| throw(&e))?;
-            sizes.into_iter().map(|s| s as f64).collect::<Vec<f64>>().into_js(ctx)
+            sizes.into_iter().map(|s| hundredths(s, grain)).collect::<Vec<f64>>().into_js(ctx)
         }
         30 => {
             let a = int_arg(ctx, "isPlayerInPosition", &arg(0)?)?;
@@ -451,25 +472,25 @@ fn dispatch<'js>(ctx: &Ctx<'js>, pos: &Position, method: i32, args: &Array<'js>)
             boolean(custom::is_in_position(setup, a, b))
         }
         31 => match pos.last_raise() {
-            Some(raise) => flat_actions(std::iter::once(raise)).into_js(ctx),
+            Some(raise) => flat_actions(grain, std::iter::once(raise)).into_js(ctx),
             None => Ok(Value::new_null(ctx.clone())),
         },
-        32 => flat_actions(pos.actions.iter()).into_js(ctx),
+        32 => flat_actions(grain, pos.actions.iter()).into_js(ctx),
         33 => {
             let street = if args.is_empty() { -1 } else { int_arg(ctx, "getActionSequence", &arg(0)?)? };
             if street >= 0 && street != state.street as i32 {
-                flat_actions(pos.actions.iter().filter(|a| a.street as i32 == street)).into_js(ctx)
+                flat_actions(grain, pos.actions.iter().filter(|a| a.street as i32 == street)).into_js(ctx)
             } else {
-                flat_actions(pos.street_actions().iter()).into_js(ctx)
+                flat_actions(grain, pos.street_actions().iter()).into_js(ctx)
             }
         }
-        41 => number(ctx, state.pot()),
+        41 => amount(state.pot()),
         42 => number(ctx, state.folded.count_ones() as i64),
         43 => number(ctx, state.live_players() as i64),
         44 => number(ctx, (0..state.players()).filter(|&p| state.is_all_in(p)).count() as i64),
-        50 => number(ctx, state.bets[seat("getChipsActive")?]),
-        51 => number(ctx, state.stacks[seat("getChipsRemaining")?]),
-        52 => number(ctx, state.committed[seat("getChipsDead")?]),
+        50 => amount(state.bets[seat("getChipsActive")?]),
+        51 => amount(state.stacks[seat("getChipsRemaining")?]),
+        52 => amount(state.committed[seat("getChipsDead")?]),
         53 => {
             // Java masks the shift count: seat 32 is seat 0.
             let i = int_arg(ctx, "hasPlayerFolded", &arg(0)?)?;

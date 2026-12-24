@@ -28,6 +28,7 @@
 use theta_preflop::abstraction::{AbstractionConfig, AbstractionSet, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig};
 use theta_preflop::betting::{Action, ActionKind, AnteType, HandSetup, Rake, RakeType, Straddle};
 use theta_preflop::cards::Board;
+use theta_preflop::grain::Grain;
 use theta_preflop::mc::{mask_range, Subtree};
 use theta_preflop::range::parse_combo_range_checked;
 use theta_preflop::fgs::NextLevel;
@@ -89,9 +90,9 @@ pub fn payouts_of(prizes: &Map<String, Value>) -> Result<Vec<f64>, String> {
 
 /// The bet caps of a live cash game (port only, not in HRC), kept among the
 /// settings of the betting setup pages: `MAX_BET`, `MAX_BET_TOTAL`,
-/// `MAX_RAISES_PER_STREET`, `BET_INCREMENT`, `MIN_BET` in chips and counts, the same with `POSTFLOP_`
+/// `MAX_RAISES_PER_STREET`, `BET_INCREMENT`, `MIN_BET` in chips (the caller's, whatever the hand's grain) and counts, the same with `POSTFLOP_`
 /// in the postflop settings.
-fn caps_of(settings: &Value) -> Result<theta_preflop::tree::caps::BetCaps, String> {
+fn caps_of(settings: &Value, grain: Grain) -> Result<theta_preflop::tree::caps::BetCaps, String> {
     use theta_preflop::tree::caps::{BetCaps, StreetCaps};
     let street = |part: &str, prefix: &str| -> Result<StreetCaps, String> {
         let given = &settings["treeconfig"][part]["settings"];
@@ -100,7 +101,7 @@ fn caps_of(settings: &Value) -> Result<theta_preflop::tree::caps::BetCaps, Strin
             match &given[&key] {
                 Value::Null => Ok(None),
                 v => match v.as_f64() {
-                    Some(x) if x.is_finite() && x > 0.0 => Ok(Some((x * 100.0).round() as i64)),
+                    Some(x) if x.is_finite() && x > 0.0 => Ok(Some(grain.units(x))),
                     _ => Err(format!("{key} must be a positive number of chips")),
                 },
             }
@@ -141,7 +142,8 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
             _ => return Err("splash must be a whole number of hundredths of a chip, 0 or more".into()),
         },
     };
-    setup.caps = caps_of(settings)?;
+    setup.grain = theta_save::grain_of(settings)?;
+    setup.caps = caps_of(settings, setup.grain)?;
 
     let eq = field(settings, "eqmodel", "the settings")?;
     let flag = |key: &str| eq[key].as_bool().unwrap_or(false);
@@ -406,6 +408,10 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
     if setup.splash != 0 {
         // theta only (a splash pot): HRC does not know it; written only when there is one.
         hand.insert("splash".into(), json!(setup.splash));
+    }
+    if setup.grain != Grain::ONE {
+        // theta only: these amounts are of a hand whose chips are `times` the caller's (theta_preflop::grain).
+        hand.insert(theta_save::GRAIN_KEY.into(), json!(setup.grain.times()));
     }
 
     let eq = match model {

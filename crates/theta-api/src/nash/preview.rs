@@ -125,7 +125,7 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
     let setup = super::handconfig::hand_of_arguments(&args)?;
     let players = setup.players();
     let auto_depth = super::fgsdepth::of_arguments(&args.equity, players)?;
-    let mut model = args.equity.into_model()?;
+    let mut model = args.equity.into_model(setup.grain)?;
     super::fgsdepth::apply(&mut model, auto_depth);
     let monte_carlo = args.engine == EngineArg::MonteCarlo;
     let script = args.tree.script_rules()?;
@@ -143,7 +143,10 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
     }
     let check = args.check_nodes.rules(model.has_bounty());
     // Each player's equity before the hand (the wizard's "Calculating Equity Model" step).
-    let start_equity = theta_preflop::nash::Valuation::new(model.clone(), &setup)?.start(&setup)?;
+    let mut start_equity = theta_preflop::nash::Valuation::new(model.clone(), &setup)?.start(&setup)?;
+    if matches!(model, theta_preflop::nash::EquityModel::ChipEv { .. }) {
+        start_equity.iter_mut().for_each(|v| *v = setup.grain.value(*v));
+    }
     let max_active = args.max_active.unwrap_or(if monte_carlo { players } else { 3 });
     let built = preview(&setup, max_active, &rules, &postflop, &check, a.limit);
     rules_error(script.as_deref())?;
@@ -178,7 +181,7 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
                     "action": format_path(&edge.actions).trim_matches(['[', ']']),
                     "kind": kind,
                     "label": label(&decisions, index, i),
-                    "amount": first.amount as f64 / 100.0,
+                    "amount": setup.grain.chips(first.amount),
                     "amount_bb": big_blinds,
                     "amount_text": format!("{} ", amount_text(big_blinds)),
                     "all_in": first.all_in,
@@ -207,7 +210,7 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
     let mut value = json!({
         "seats": seats,
         "positions": positions,
-        "big_blind": setup.big_blind as f64 / 100.0,
+        "big_blind": setup.grain.chips(setup.big_blind),
         "start_equity": start_equity,
         "columns": ["Action", "Amt [BB]", "Player", "Street"],
         "counts": {

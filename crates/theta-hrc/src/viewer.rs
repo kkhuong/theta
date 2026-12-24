@@ -230,6 +230,13 @@ impl<R: Read + Seek> Viewer<R> {
     }
 
     fn read_node(&mut self, id: usize, with_data: bool) -> Result<SavedNode, String> {
+        let mut node = self.stored_node(id, with_data)?;
+        theta_save::set_grain(std::slice::from_mut(&mut node), theta_save::grain_of(&self.settings)?);
+        Ok(node)
+    }
+
+    /// The node as the file has it: its actions do not know the hand's grain.
+    fn stored_node(&mut self, id: usize, with_data: bool) -> Result<SavedNode, String> {
         if id >= self.count {
             return Err(format!("the file has {} nodes, no node {id}", self.count));
         }

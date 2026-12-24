@@ -891,7 +891,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
     let payoffs = match &a.equity {
-        Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack)?),
+        Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
         None => None,
     }
     .filter(|p| !p.is_chip_ev())
@@ -2735,7 +2735,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
         let a: SolveArgs = crate::parse(&spec)?;
         configure(&mut e, &a)?;
         payoffs = match &a.equity {
-            Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack)?),
+            Some(eq) => Some(icm::Payoffs::new(eq, &a.table.clone().unwrap_or_default(), a.pot, a.stack, a.chip_unit)?),
             None => None,
         }
         .filter(|p| !p.is_chip_ev())

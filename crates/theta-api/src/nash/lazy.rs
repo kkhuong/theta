@@ -184,7 +184,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     let n = setup.players();
     let seats = seat_names(n, setup.skip_sb);
     let (mut start, mut ev) = (save.equities("eqpre"), save.equities("eqpost"));
-    let detail = a.view.detail_of(&model, setup.big_blind, &start)?;
+    let detail = a.view.detail_of(&model, &setup, &start)?;
     detail.convert(&mut start);
     detail.convert(&mut ev);
     let tree = crate::viewed::ViewerTree::new(&save)?;

@@ -6,16 +6,19 @@
 //! hand class) and the utilities (final stacks `s` and their values `u`).
 //! Chips are written in chips, not hundredths.
 
+use theta_preflop::betting::HandSetup;
 use theta_preflop::hands::class_name;
 use theta_preflop::spot::Spot;
 
 use crate::jfmt::Gson;
 use crate::units::position_names;
 
-/// The text HRC writes to the export file.
-pub fn to_json(spot: &Spot, players: usize, skip_sb: bool) -> Result<String, String> {
-    let names = position_names(players, skip_sb).ok_or("HRC has no seat names for this number of players")?;
-    let chips = |x: i64| Gson::Double(x as f64 / 100.0);
+/// The text HRC writes to the export file, for a spot of `setup`'s hand; `chip_ev`: the hand is valued in chips.
+pub fn to_json(spot: &Spot, setup: &HandSetup, chip_ev: bool) -> Result<String, String> {
+    let names = position_names(setup.players(), setup.skip_sb).ok_or("HRC has no seat names for this number of players")?;
+    let chips = |x: i64| Gson::Double(setup.grain.chips(x));
+    // Under chip EV the values are chips too.
+    let value = |x: f64| Gson::Double(if chip_ev { setup.grain.value(x) } else { x });
     let pair = |a: Gson, b: Gson| Gson::Arr(vec![a, b]);
     let seats = spot
         .players
@@ -38,7 +41,7 @@ pub fn to_json(spot: &Spot, players: usize, skip_sb: bool) -> Result<String, Str
         .map(|u| {
             Gson::Obj(vec![
                 ("s".into(), pair(chips(u.stacks[0]), chips(u.stacks[1]))),
-                ("u".into(), pair(Gson::Double(u.equity[0]), Gson::Double(u.equity[1]))),
+                ("u".into(), pair(value(u.equity[0]), value(u.equity[1]))),
             ])
         })
         .collect();

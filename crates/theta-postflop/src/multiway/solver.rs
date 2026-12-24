@@ -1619,6 +1619,7 @@ mod nan_tests {
             allin_threshold: 0.0,
             caps: Caps::default(),
             round_to: 1,
+            chip: crate::multiway::tree::UNIT,
             sit_out: vec![false; 3],
             iso_swaps: [false; 6],
         };
@@ -1667,6 +1668,7 @@ pub(crate) mod zero_reach_tests {
             allin_threshold: 0.0,
             caps: Caps::default(),
             round_to: UNIT,
+            chip: crate::multiway::tree::UNIT,
             sit_out: vec![false; 3],
             iso_swaps: [false; 6],
         };
@@ -1780,7 +1782,7 @@ pub(crate) mod zero_reach_tests {
     impl Game {
         fn root_bet_token(&self) -> String {
             match &self.root {
-                Node::Action(a) => a.actions.iter().map(|x| x.token()).find(|t| t.starts_with('b')).unwrap(),
+                Node::Action(a) => a.tokens().into_iter().find(|t| t.starts_with('b')).unwrap(),
                 _ => unreachable!(),
             }
         }

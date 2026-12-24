@@ -28,11 +28,11 @@ pub(super) struct SolveBranchArgs {
 pub(super) struct AddBranchArgs {
     node: Selector,
     /// `F`, `X`, `C`, or `R` with the total raised to in chips.
-    action: String,
+    pub(super) action: String,
     #[serde(default)]
-    tree: Option<TreeArgs>,
+    pub(super) tree: Option<TreeArgs>,
     #[serde(default)]
-    postflop: Option<PostflopArgs>,
+    pub(super) postflop: Option<PostflopArgs>,
     #[serde(default)]
     max_active: Option<usize>,
     #[serde(default)]
@@ -91,6 +91,7 @@ impl MoreOptions {
                 let given = super::caps::of_arguments(
                     add.tree.as_ref().unwrap_or(&TreeArgs::PushFold),
                     add.postflop.as_ref().unwrap_or(&PostflopArgs::Off),
+                    Default::default(),
                 )?;
                 if !given.is_off() {
                     return Err("bet caps belong to the hand: give them in the calculation's tree and postflop, not in add_branch".into());
@@ -159,8 +160,20 @@ pub(crate) fn decision_named(solver: &McSolver, text: &str) -> Result<usize, Str
     find_decision(solver, &selector)
 }
 
+/// An amount given to a hand that is already set up, whose chips are counted as they are: one between two steps is refused
+/// (HRC mode rounds it, as HRC does).
+fn on_grain(name: &str, chips: f64, setup: &theta_preflop::betting::HandSetup) -> Result<(), String> {
+    match setup.grain.rounded(chips) {
+        Some(kept) if !setup.compat.is_hrc() => Err(format!(
+            "{name} of {chips}: this hand is counted in steps of {} chips; the nearest is {kept}. Solve the hand with that size in its call to count it finer",
+            setup.grain.smallest()
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// `"F"`, `"X"`, `"C"` or `"R500"` (the total raised to, in chips).
-fn parse_action(text: &str) -> Result<(ActionKind, i64), String> {
+fn parse_action(text: &str, setup: &theta_preflop::betting::HandSetup) -> Result<(ActionKind, i64), String> {
     let text = strip(text).trim();
     let bad = || format!("cannot read the action \"{text}\": F, X, C, or R with the amount raised to, like R500");
     let mut chars = text.chars();
@@ -175,7 +188,8 @@ fn parse_action(text: &str) -> Result<(ActionKind, i64), String> {
             if !chips.is_finite() || chips <= 0.0 {
                 return Err(bad());
             }
-            Ok((ActionKind::Raise, units(chips)))
+            on_grain("the raise", chips, setup)?;
+            Ok((ActionKind::Raise, setup.grain.units(chips)))
         }
         _ => Err(bad()),
     }
@@ -191,7 +205,7 @@ fn check_rules(solver: &McSolver, first: CheckNode) -> CheckRules {
 
 fn apply_add_branch(solver: &mut McSolver, add: &AddBranch) -> Result<(), String> {
     let node = find_decision(solver, &add.node)?;
-    let (kind, amount) = parse_action(&add.action)?;
+    let (kind, amount) = parse_action(&add.action, &solver.setup)?;
     let bounty = solver.valuation.model.has_bounty();
     let first = match (add.check, add.check_arg) {
         (Some(first), _) => first,
@@ -519,7 +533,10 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     let set = bucket_source(&save.settings)?;
     let (mut setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     // Bet caps given here replace the file's.
-    let caps = super::caps::of_arguments(&a.tree, &a.postflop)?;
+    for (name, chips) in super::caps::amounts(&a.tree, &a.postflop) {
+        on_grain(&name, chips, &setup)?;
+    }
+    let caps = super::caps::of_arguments(&a.tree, &a.postflop, setup.grain)?;
     if !caps.is_off() {
         setup.caps = caps;
     }
@@ -658,7 +675,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     let seats = seat_names(n, setup.skip_sb);
     let (mut start, mut ev) = (save.equities("eqpre"), save.equities("eqpost"));
     // The unit is made from the equities the file has (`CalculationInput.m247_c`).
-    let detail = a.view.detail_of(&model, setup.big_blind, &start)?;
+    let detail = a.view.detail_of(&model, &setup, &start)?;
     detail.convert(&mut start);
     detail.convert(&mut ev);
     // The decisions as the viewer's range views read them, and for a postflop calculation its
@@ -795,9 +812,10 @@ mod tests {
 
     #[test]
     fn actions() {
-        assert_eq!(parse_action("R 250").unwrap(), (ActionKind::Raise, 25000));
-        assert_eq!(parse_action("x").unwrap(), (ActionKind::Check, 0));
-        assert!(parse_action("R").is_err());
-        assert!(parse_action("C100").is_err());
+        let setup = theta_preflop::betting::HandSetup::new(vec![100_000; 2], 10_000, 5_000, 0);
+        assert_eq!(parse_action("R 250", &setup).unwrap(), (ActionKind::Raise, 25000));
+        assert_eq!(parse_action("x", &setup).unwrap(), (ActionKind::Check, 0));
+        assert!(parse_action("R", &setup).is_err());
+        assert!(parse_action("C100", &setup).is_err());
     }
 }

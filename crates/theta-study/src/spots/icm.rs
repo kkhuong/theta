@@ -64,8 +64,37 @@ pub fn schema() -> Value {
     s
 }
 
-fn units(chips: f64) -> i64 {
-    (chips * 100.0).round() as i64
+/// The amounts of chips that the table is counted in, by name.
+fn amounts_of(equity: &crate::equity::EquityArgs, table: &TableArgs, behind: [f64; 2], pot: f64, chip_unit: Option<f64>) -> Vec<(String, f64)> {
+    let mut out = equity.amounts();
+    let given = [
+        ("pot", Some(pot)),
+        ("stacks", Some(behind[0])),
+        ("stacks", Some(behind[1])),
+        ("chip_unit", chip_unit),
+        ("big_blind", table.big_blind),
+        ("small_blind", table.small_blind),
+        ("ante", table.ante),
+    ];
+    out.extend(given.into_iter().filter_map(|(name, x)| Some((name.to_string(), x?))));
+    out.extend(table.other_stacks.iter().map(|&s| ("other_stacks".to_string(), s)));
+    out
+}
+
+/// Whether hundredths of a chip cannot hold the table of a 2-way postflop call with an equity model: until 2026-12-24 its
+/// ends were valued with the nearest ones. The solve cache's key says so. Chip EV counts in doubles and has no such table.
+pub fn finer_than_hundredths(args: &Value) -> bool {
+    let number = |k: &str| args[k].as_f64();
+    let Ok(equity) = crate::parse::<crate::equity::EquityArgs>(&args["equity"]) else { return false };
+    if matches!(equity, crate::equity::EquityArgs::ChipEv { .. }) {
+        return false;
+    }
+    let table = crate::parse::<TableArgs>(&args["table"]).unwrap_or_default();
+    let (Some(pot), Some(stack)) = (number("pot"), number("stack")) else { return false };
+    let behind = table.stacks.unwrap_or([stack, stack]);
+    amounts_of(&equity, &table, behind, pot, number("chip_unit"))
+        .iter()
+        .any(|(_, x)| x.is_finite() && theta_preflop::grain::Grain::ONE.rounded(*x).is_some())
 }
 
 pub struct Payoffs {
@@ -77,10 +106,10 @@ pub struct Payoffs {
 }
 
 impl Payoffs {
-    /// `equity` as nash takes it, the table, the pot and the effective stack of the spot.
-    pub fn new(equity: &Value, table: &TableArgs, pot: f64, stack: f64) -> Result<Payoffs, String> {
+    /// `equity` as nash takes it, the table, the pot, the effective stack and the chip unit of the bets of the spot. The
+    /// table is counted as finely as these amounts need ([`theta_preflop::grain`]).
+    pub fn new(equity: &Value, table: &TableArgs, pot: f64, stack: f64, chip_unit: Option<f64>) -> Result<Payoffs, String> {
         let args: crate::equity::EquityArgs = crate::parse(equity).map_err(|e| format!("equity: {e}"))?;
-        let model: EquityModel = args.into_model()?;
         let behind = table.stacks.unwrap_or([stack, stack]);
         if behind.iter().chain(&table.other_stacks).any(|s| !(s.is_finite() && *s >= 0.0)) {
             return Err("table: stacks must be at least 0".into());
@@ -88,10 +117,17 @@ impl Payoffs {
         if behind[0].min(behind[1]) + 1e-9 < stack {
             return Err(format!("table.stacks {behind:?} are smaller than the effective stack {stack}"));
         }
+        let amounts = amounts_of(&args, table, behind, pot, chip_unit);
+        let grain = crate::equity::grain_of(&amounts, theta_preflop::compat::mode());
+        if let Some((name, x)) = amounts.iter().find(|a| a.1 > 0.0 && grain.units(a.1) == 0) {
+            return Err(format!("{name}: {x} is less than {} of a chip, the smallest amount this table can hold", grain.smallest()));
+        }
+        let model: EquityModel = args.into_model(grain)?;
+        let units = |chips: f64| grain.units(chips);
         let mut start = vec![units(behind[0] + pot / 2.0), units(behind[1] + pot / 2.0)];
         start.extend(table.other_stacks.iter().map(|&s| units(s)));
         let bb = table.big_blind.unwrap_or(pot / 10.0).max(0.01);
-        let setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb / 2.0)), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode());
+        let setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb / 2.0)), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode()).with_grain(grain);
         let valuation = Valuation::new(model, &setup)?;
         Ok(Payoffs {
             valuation,
@@ -121,6 +157,7 @@ impl Payoffs {
 
     /// The two players' values for final stacks (chips) of OOP and IP.
     pub fn final_stacks(&self, fin: [f64; 2], split: bool, showdown: bool) -> Result<[f64; 2], String> {
+        let units = |chips: f64| self.setup.grain.units(chips);
         let fin = [units(fin[0]).max(0), units(fin[1]).max(0)];
         let mut stacks = vec![fin[0], fin[1]];
         stacks.extend(&self.others);
@@ -175,20 +212,22 @@ impl Payoffs {
             EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => return None,
         };
         let table: i64 = self.behind.iter().chain(&self.others).sum();
-        let chips = table as f64 / 100.0 + elsewhere.iter().sum::<f64>() + pot;
+        let grain = self.setup.grain;
+        let chips = grain.chips(table) + elsewhere.iter().map(|&s| grain.outer(s)).sum::<f64>() + pot;
         let players = 2 + self.others.len() + elsewhere.len();
         Some(theta_preflop::evunits::prizes_left(payouts, players).map(|prizes| (chips, prizes)))
     }
 
     /// The stacks behind of OOP and IP at the start of the spot (chips).
     pub fn start(&self) -> [f64; 2] {
-        [self.behind[0] as f64 / 100.0, self.behind[1] as f64 / 100.0]
+        [self.setup.grain.chips(self.behind[0]), self.setup.grain.chips(self.behind[1])]
     }
 
     /// The two players' values when they put in `put_in` chips after the start of the spot and
     /// take `won` of the final pot (`split`: a tie at showdown; `showdown`: nobody folded).
     #[cfg(test)]
     pub fn terminal(&self, put_in: [f64; 2], won: [f64; 2], split: bool, showdown: bool) -> Result<[f64; 2], String> {
+        let units = |chips: f64| self.setup.grain.units(chips);
         let fin = [self.behind[0] - units(put_in[0]) + units(won[0]), self.behind[1] - units(put_in[1]) + units(won[1])];
         let mut stacks = vec![fin[0], fin[1]];
         stacks.extend(&self.others);
@@ -215,7 +254,7 @@ mod tests {
 
     fn payoffs(equity: Value, other: Vec<f64>) -> Payoffs {
         let table = TableArgs { stacks: Some([1000.0, 2000.0]), other_stacks: other, ..Default::default() };
-        Payoffs::new(&equity, &table, 100.0, 1000.0).unwrap()
+        Payoffs::new(&equity, &table, 100.0, 1000.0, None).unwrap()
     }
 
     #[test]
@@ -249,6 +288,6 @@ mod tests {
         assert_eq!(ip_wins(&pko), ip_wins(&pko));
         // A progressive bounty needs one bounty per player.
         let table = TableArgs { stacks: Some([1000.0, 1000.0]), ..Default::default() };
-        assert!(Payoffs::new(&json!({"model": "icm", "payouts": [1], "bounty": {"type": "progressive", "bounties": [1]}}), &table, 100.0, 1000.0).is_err());
+        assert!(Payoffs::new(&json!({"model": "icm", "payouts": [1], "bounty": {"type": "progressive", "bounties": [1]}}), &table, 100.0, 1000.0, None).is_err());
     }
 }

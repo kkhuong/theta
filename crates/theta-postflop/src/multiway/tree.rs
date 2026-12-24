@@ -69,6 +69,9 @@ pub struct TreeConfig {
     pub round_to: i64,
     /// Players whose only action at their first decision is to fold (tests, "sit out").
     pub sit_out: Vec<bool>,
+    /// Units of one of the caller's chips: [`UNIT`], or more for a hand whose amounts hundredths of a chip cannot hold.
+    /// The smallest bet and raise is one chip, and tokens name amounts in chips.
+    pub chip: i64,
     /// Suit swaps (see `SWAPS`) under which every range is invariant: with `isomorphism`, a dealt card whose
     /// mirror under such a swap (that also fixes the board) was already dealt is not solved separately.
     pub iso_swaps: [bool; 6],
@@ -102,21 +105,23 @@ pub enum Act {
 }
 
 impl Act {
-    pub fn token(&self) -> String {
+    /// `f`, `x`, `c` or `b` with the street total in chips of `chip` units.
+    pub fn token(&self, chip: i64) -> String {
         match self {
             Act::Fold => "f".into(),
             Act::Check => "x".into(),
             Act::Call => "c".into(),
-            Act::Bet(t) => format!("b{}", fmt_units(*t)),
+            Act::Bet(t) => format!("b{}", fmt_units(*t, chip)),
         }
     }
 }
 
-pub fn fmt_units(u: i64) -> String {
-    if u % UNIT == 0 {
-        format!("{}", u / UNIT)
+/// `u` units in chips of `chip` units (a power of ten), without trailing zeros.
+pub fn fmt_units(u: i64, chip: i64) -> String {
+    if u % chip == 0 {
+        format!("{}", u / chip)
     } else {
-        let s = format!("{:.2}", u as f64 / UNIT as f64);
+        let s = format!("{:.*}", chip.ilog10() as usize, u as f64 / chip as f64);
         s.trim_end_matches('0').trim_end_matches('.').to_string()
     }
 }
@@ -130,6 +135,8 @@ pub struct ActionNode {
     pub strat_sum: Row<f32>,
     /// Pot (units) when the decision is made, for display.
     pub pot: i64,
+    /// The tree's [`TreeConfig::chip`], for the actions as text.
+    pub chip: i64,
     /// Work below this node (terminal evaluations x hands), set by the solver: decides parallelism.
     pub work: u64,
     /// Node lock: these hands play this fixed strategy (current and average); the others learn.
@@ -278,6 +285,11 @@ impl Deref for Decoded<'_> {
 }
 
 impl ActionNode {
+    /// The actions as text ([`Act::token`]).
+    pub fn tokens(&self) -> Vec<String> {
+        self.actions.iter().map(|a| a.token(self.chip)).collect()
+    }
+
     /// Regrets and strategy sums as f32 (decoded when packed).
     pub fn state(&self) -> (std::borrow::Cow<'_, [f32]>, std::borrow::Cow<'_, [f32]>) {
         match &self.packed {
@@ -401,8 +413,8 @@ pub fn find_mut<'n>(node: &'n mut Node, line: &str) -> Result<&'n mut ActionNode
     for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
         cur = match cur {
             Node::Action(a) => {
-                let i = a.actions.iter().position(|x| x.token() == tok).ok_or_else(|| {
-                    format!("no action '{tok}' in line '{line}' (actions: {})", a.actions.iter().map(|x| x.token()).collect::<Vec<_>>().join(" "))
+                let i = a.actions.iter().position(|x| x.token(a.chip) == tok).ok_or_else(|| {
+                    format!("no action '{tok}' in line '{line}' (actions: {})", a.tokens().join(" "))
                 })?;
                 &mut a.children[i]
             }
@@ -697,7 +709,7 @@ impl<'a> Builder<'a> {
             }
             if can_raise {
                 let top = all_in.min(opp_top);
-                let min_inc = s.last_inc.max(UNIT).max(if max_bet == 0 { UNIT } else { 0 });
+                let min_inc = s.last_inc.max(cfg.chip);
                 let min_to = (max_bet + min_inc).min(all_in);
                 let mut totals: Vec<i64> = Vec::new();
                 for w in wanted {
@@ -734,6 +746,7 @@ impl<'a> Builder<'a> {
             regrets: Row::new(),
             strat_sum: Row::new(),
             pot: pot_now,
+            chip: cfg.chip,
             work: 0,
             lock: None,
             packed: None,
@@ -827,7 +840,7 @@ pub fn walk<'n>(node: &'n Node, path: &mut Vec<String>, f: &mut dyn FnMut(&[Stri
         Node::Action(a) => {
             f(path, a);
             for (act, c) in a.actions.iter().zip(&a.children) {
-                path.push(act.token());
+                path.push(act.token(a.chip));
                 walk(c, path, f);
                 path.pop();
             }

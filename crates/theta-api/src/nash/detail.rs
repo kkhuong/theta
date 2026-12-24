@@ -113,13 +113,13 @@ pub(crate) struct ViewOptions {
 
 impl ViewOptions {
     /// `start` are the equities before the hand as the solver computes them.
-    pub fn detail_of(&self, model: &EquityModel, big_blind: i64, start: &[f64]) -> Result<Detail, String> {
+    pub fn detail_of(&self, model: &EquityModel, setup: &HandSetup, start: &[f64]) -> Result<Detail, String> {
         let mut detail = Detail::new(&self.detail);
         let start = match &self.pre_hand {
             Some(saved) if saved.len() == start.len() => saved,
             _ => start,
         };
-        detail.set_unit(self.display.as_deref(), model, big_blind, start)?;
+        detail.set_unit(self.display.as_deref(), model, setup, start)?;
         Ok(detail)
     }
 }
@@ -132,6 +132,8 @@ pub(crate) struct Detail {
     pub locks: bool,
     pub eq: bool,
     pub unit: Option<Unit>,
+    /// Chip EV: how many of the hand's chips one of the caller's is ([`theta_preflop::grain`]); 1 under every other model.
+    grain: theta_preflop::grain::Grain,
 }
 
 impl Detail {
@@ -142,6 +144,7 @@ impl Detail {
             locks: list.contains(&DetailArg::Locks),
             eq: list.contains(&DetailArg::Eq),
             unit: None,
+            grain: Default::default(),
         }
     }
 
@@ -149,20 +152,36 @@ impl Detail {
         self.evs || self.reach || self.locks || self.eq
     }
 
+    /// What the shown unit's factor leaves to divide by: a value shown in chips (or in dollars that are chips).
+    fn over(&self) -> f64 {
+        match self.unit.as_ref().map(|u| u.kind) {
+            None | Some(UnitKind::Chips | UnitKind::Dollars) => self.grain.times() as f64,
+            _ => 1.0,
+        }
+    }
+
     /// Engine value times this is the value shown.
     pub fn factor(&self) -> f64 {
-        self.unit.as_ref().map_or(1.0, |u| u.factor)
+        self.unit.as_ref().map_or(1.0, |u| u.factor) / self.over()
+    }
+
+    /// Engine values in the caller's chips under chip EV; unchanged under every other model.
+    pub fn in_chips(&self, values: &[f64]) -> Vec<f64> {
+        values.iter().map(|&v| self.grain.value(v)).collect()
     }
 
     /// Sets the display unit (`CalculationInput.m247_c`); `start` are the
     /// players' equities before the hand.
-    pub fn set_unit(&mut self, display: Option<&str>, model: &EquityModel, big_blind: i64, start: &[f64]) -> Result<(), String> {
+    pub fn set_unit(&mut self, display: Option<&str>, model: &EquityModel, setup: &HandSetup, start: &[f64]) -> Result<(), String> {
+        if matches!(model, EquityModel::ChipEv { .. }) {
+            self.grain = setup.grain;
+        }
         let Some(display) = display else { return Ok(()) };
         if !["table_equity", "regular_prizes", "base"].contains(&display) {
             return Err("display must be table_equity, regular_prizes or base".into());
         }
         let unit = match model {
-            EquityModel::ChipEv { rake } => Unit::for_chip_ev(big_blind, rake.is_some()),
+            EquityModel::ChipEv { rake } => Unit::for_chip_ev(setup.big_blind, rake.is_some()),
             EquityModel::Icm { payouts, .. }
             | EquityModel::MttIcm { payouts, .. }
             | EquityModel::Fgs { payouts, .. }
@@ -187,22 +206,24 @@ impl Detail {
 
     /// Converts engine values in place.
     pub fn convert(&self, values: &mut [f64]) {
-        let factor = self.factor();
-        if self.unit.is_some() {
-            values.iter_mut().for_each(|v| *v *= factor);
+        // A division, not a product with 1/100: the nearest double to the value in the caller's chips.
+        let (times, over) = (self.unit.as_ref().map_or(1.0, |u| u.factor), self.over());
+        if self.unit.is_some() || over != 1.0 {
+            values.iter_mut().for_each(|v| *v = *v * times / over);
         }
     }
 
     /// `unit` and `stack_info` of the result.
     pub fn describe(&self, setup: &HandSetup, value: &mut Value) {
         if let Some(unit) = &self.unit {
-            value["unit"] = unit_json(unit);
+            value["unit"] = unit_json(unit, self.grain);
             value["stack_info"] = stack_info(setup);
         }
     }
 }
 
-fn unit_json(unit: &Unit) -> Value {
+/// `factor`: the caller's chips (or $) times it is the value shown.
+fn unit_json(unit: &Unit, grain: theta_preflop::grain::Grain) -> Value {
     let kind = match unit.kind {
         UnitKind::Chips => "chips",
         UnitKind::BigBlinds => "big_blinds",
@@ -210,10 +231,11 @@ fn unit_json(unit: &Unit) -> Value {
         UnitKind::RegularPrizes => "regular_prizes",
         UnitKind::TableEquity => "table_equity",
     };
+    let factor = if unit.kind == UnitKind::BigBlinds { unit.factor * grain.times() as f64 } else { unit.factor };
     json!({
-        "kind": kind, "symbol": unit.symbol, "title": unit.title, "factor": unit.factor, "diff": unit.diff,
+        "kind": kind, "symbol": unit.symbol, "title": unit.title, "factor": factor, "diff": unit.diff,
         "columns": {"pre": unit.pre, "post": unit.post, "diff": unit.diff_column, "exploit": unit.exploit},
-        "base": unit.base.as_deref().map(unit_json),
+        "base": unit.base.as_deref().map(|base| unit_json(base, grain)),
     })
 }
 
@@ -231,7 +253,7 @@ fn stack_info(setup: &HandSetup) -> Value {
         .iter()
         .map(|&stack| {
             json!({
-                "chips": stack as f64 / 100.0,
+                "chips": setup.grain.chips(stack),
                 "blinds": stack as f64 / setup.big_blind as f64,
                 "adj_blinds": 1.5 * stack as f64 / round as f64,
                 "m_factor": stack as f64 / round as f64,
@@ -349,7 +371,7 @@ fn eq_json(tree: &dyn theta_preflop::spot::SpotTree, index: usize, strategy: &[V
     let opt = |x: Option<f64>| x.filter(|v| v.is_finite()).map_or(Value::Null, |v| json!(v));
     let row = |r: &[Option<f64>]| Value::Array(r.iter().map(|&x| opt(x)).collect());
     Ok(json!({
-        "opponents": e.opponents, "pot": e.pot,
+        "opponents": e.opponents, "pot": tree.setup().grain.value(e.pot),
         "eq": row(&e.eq),
         "eqr": e.eqr.as_deref().map_or(Value::Null, row),
         "range": {"eq": opt(e.range_eq), "ev": opt(e.range_ev_share.map(|v| v * detail.factor())), "eqr": opt(e.range_eqr)},

@@ -106,10 +106,6 @@ impl Gaussian {
     }
 }
 
-fn units(chips: f64) -> i64 {
-    (chips * 100.0).round() as i64
-}
-
 pub fn run(a: MttStacksArgs) -> Result<Output, String> {
     if a.stacks.len() < 2 {
         return Err("Enter two or more stacks".into());
@@ -118,8 +114,8 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
     if all.clone().any(|x| !x.is_finite() || *x <= 0.0) {
         return Err("stacks and bounties must be positive numbers".into());
     }
-    if all.clone().any(|&x| x >= theta_study::equity::MOST_CHIPS) || a.stacks.iter().any(|&s| units(s) == 0) {
-        return Err("stacks must be at least a hundredth of a chip and below 1e13 chips".into());
+    if all.clone().any(|&x| x >= theta_study::equity::MOST_CHIPS) {
+        return Err("stacks and bounties must be below 1e13".into());
     }
     let given = [("big_blind", a.big_blind), ("structure_chips", a.structure_chips), ("total_chips", a.total_chips), ("average", a.average), ("other_bounty", a.other_bounty)];
     for (name, value) in given {
@@ -128,17 +124,25 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
             return Err(format!("{name} must be a positive number below 1e13"));
         }
     }
+    // The generator (HRC's) counts whole hundredths; a table that needs finer amounts is given to it in larger chips.
+    let mut amounts: Vec<(String, f64)> = a.stacks.iter().enumerate().map(|(i, &s)| (format!("stacks[{i}]"), s)).collect();
+    amounts.extend([("structure_chips", a.structure_chips), ("total_chips", a.total_chips)].into_iter().filter_map(|(name, x)| Some((name.to_string(), x?))));
+    let grain = theta_study::equity::grain_of(&amounts, theta_preflop::compat::mode());
+    let units = |chips: f64| grain.units(chips);
+    if let Some((name, x)) = amounts.iter().find(|a| units(a.1) == 0) {
+        return Err(format!("{name}: {x} is less than {} of a chip, the smallest amount this table can hold", grain.smallest()));
+    }
     let active: Vec<i64> = a.stacks.iter().map(|&s| units(s)).collect();
     let mut value = json!({});
     let others = match &a.other_stacks {
-        Some(given) => given.clone(),
+        Some(given) => given.iter().map(|&s| grain.inner(s)).collect(),
         None => {
             let generator = Generator::new(
                 &active,
                 &GeneratorSettings {
                     structure_chips: a.structure_chips.map(units),
                     total_chips: a.total_chips.map(units),
-                    average: a.average,
+                    average: a.average.map(|x| grain.inner(x)),
                     players: a.players,
                     shape: a.shape,
                     randomize: a.randomize,
@@ -149,8 +153,8 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
             let stacks = generator.stacks(&active, &mut || gaussian.next())?;
             value["settings"] = json!({
                 "players": generator.players,
-                "total_chips": generator.total() as f64 / 100.0,
-                "average": generator.average(),
+                "total_chips": grain.chips(generator.total()),
+                "average": grain.value(generator.average()),
                 "shape": generator.shape,
                 "auto_shape": generator.auto_shape,
                 "randomize": generator.randomize,
@@ -159,7 +163,10 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
         }
     };
     let (n, m) = (active.len(), others.len());
-    let s = summary(&active, &others);
+    let mut s = summary(&active, &others);
+    for x in [&mut s.active_average, &mut s.other_average, &mut s.total_average] {
+        *x = grain.value(*x);
+    }
     let blinds = |chips: f64| a.big_blind.map(|bb| chips / bb);
     let row = |players: usize, average: f64| json!({"players": players, "chips": players as f64 * average, "avg_chips": average, "avg_blinds": blinds(average)});
     let mut table = json!({"other": row(m, s.other_average), "active": row(n, s.active_average), "total": row(n + m, s.total_average)});
@@ -179,8 +186,16 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
         table["total"]["avg_bounty"] = json!((m as f64 * other + n as f64 * own) / (n + m) as f64);
     }
     let warning = discrepancy(&active, &others, a.bounties.as_deref().map(|b| (b, a.other_bounty)));
+    let others: Vec<f64> = match a.other_stacks {
+        Some(given) => given,
+        None => others.into_iter().map(|x| grain.value(x)).collect(),
+    };
     value["other_stacks"] = json!(others);
     value["summary"] = table;
+    let rounded = theta_study::equity::rounding_warnings(&amounts, grain);
+    if !rounded.is_empty() {
+        value["warnings"] = json!(rounded);
+    }
     value["warning"] = json!(warning.map(|w| w.message()));
     let mut text = format!(
         "{m} stacks at other tables, average {:.2} (active table {:.2}, all {:.2})",
