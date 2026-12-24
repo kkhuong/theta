@@ -2,9 +2,10 @@
 //! `shaderFloat64`) and for double-float (a pair of f32: devices without f64). `f64`: one component, the CPU's operations
 //! in the CPU's order, so the same bits; double-float: two components.
 //!
-//! One launch of [`round`] is one round of [`super::super::ThresholdSolver::iterate`] for a whole batch: an element is
-//! one search of one hand (`search * hands + hand`, so neighbours run the same search of different hands), which reads the
-//! round's thresholds and writes the next ones to the other pair of buffers. [`values`] is the hands' final values.
+//! One round of [`super::super::ThresholdSolver::iterate`] for a whole batch is three launches over its elements (one search
+//! of one hand, `search * hands + hand`): [`choose`] lists the searches whose inputs moved, [`search`] does them (neighbours
+//! run the same search of different hands), [`settle`] averages the answers into the thresholds. [`values`] is the hands'
+//! final values.
 
 #![allow(clippy::assign_op_pattern, clippy::neg_cmp_op_on_partial_ord, clippy::too_many_arguments, unused_assignments)]
 
@@ -328,104 +329,161 @@ fn candidate<F: Float>(
     V::<F> { hi: hi, lo: lo }
 }
 
-/// One round: every search of every hand.
-#[cube(launch)]
-fn round<F: Float>(
-    ix: &[u32],
-    tab: &[F],
-    eq: &[F],
-    thr: &[u32],
-    avg: &[f32],
-    thr_out: &mut [u32],
-    avg_out: &mut [f32],
-    n: u32,
-    pairs: u32,
-    size: u32,
-    hands: u32,
-    searches: u32,
-    windows: u32,
-    step: f32,
-    keep: f32,
-    z: u32, #[comptime] mode: u32,
-) {
-    let pos = ABSOLUTE_POS as u32;
-    if pos < hands * searches {
-        let s = pos / hands;
-        let at = At { hand: pos % hands, hands: hands, n: n, pairs: pairs, size: size };
-        let was = thr[pos as usize];
-        let original = was & 255u32;
-        let mut best = original;
-        if was < 256u32 {
-            let def = ix[(2u32 * n * n + 78u32 + s) as usize];
-            let kind = def & 3u32;
-            let i = (def >> 2u32) & 15u32;
-            let jj = (def >> 6u32) & 15u32;
-            let kk = (def >> 10u32) & 15u32;
-            let window = (windows >> (8u32 * kind)) & 255u32;
-            let follow = kind < 2u32;
-            let mut fh = F::new(0.0f32);
-            let mut fl = F::new(0.0f32);
-            if kind == 0u32 {
-                let f = value::<F>(ix, tab, eq, thr, at, i, i + 1u32, z, mode);
-                fh = f.hi;
-                fl = f.lo;
-            } else {
-                let push = thr[(i * hands + at.hand) as usize] & 255u32;
-                if kind == 1u32 {
-                    let f = after_push::<F>(ix, tab, eq, thr, at, i + jj + 1u32, i, jj + 1u32, push, z, mode);
-                    fh = f.hi;
-                    fl = f.lo;
-                } else {
-                    let call = thr[(ix[(i * n + jj) as usize] * hands + at.hand) as usize] & 255u32;
-                    let f = after_call::<F>(ix, tab, eq, thr, at, i + jj + kk + 2u32, i, jj, kk + 1u32, push, call, z, mode);
-                    fh = f.hi;
-                    fl = f.lo;
-                }
+/// Whether a threshold the search `(kind, i, jj, kk)` reads moved in the last round: for a push those of every row from
+/// `i` on, for a call the push and what follows from it on, for an overcall the push, the call and the overcalls from it on.
+#[cube]
+fn moved(ix: &[u32], thr: &[u32], at: At, kind: u32, i: u32, jj: u32, kk: u32) -> bool {
+    let n = at.n;
+    let mut any = thr[(i * at.hands + at.hand) as usize];
+    if kind == 2u32 {
+        any = any | thr[(ix[(i * n + jj) as usize] * at.hands + at.hand) as usize];
+        let first = ix[(n * n + i * n + jj) as usize];
+        for k in kk..(n - i - jj - 2u32) {
+            any = any | thr[((first + k) * at.hands + at.hand) as usize];
+        }
+    } else {
+        let mut last = i + 1u32;
+        if kind == 0u32 {
+            last = n - 1u32;
+        }
+        for r in i..last {
+            any = any | thr[(r * at.hands + at.hand) as usize];
+            let mut c = 0u32;
+            if kind == 1u32 {
+                c = jj;
             }
-            // The CPU starts from Float.MIN_VALUE, the least positive f32: 0 here (no value lies between).
-            let mut bh = F::new(0.0f32);
-            let mut bl = F::new(0.0f32);
-            // Down from the current threshold, then up; the window follows the best one found (`follow`).
-            let mut t = original;
-            let mut down = true;
-            let mut going = true;
-            while going {
-                let v = candidate::<F>(ix, tab, eq, thr, at, kind, i, jj, kk, t, V::<F> { hi: fh, lo: fl }, z, mode);
-                if greater::<F>(v, V::<F> { hi: bh, lo: bl }, mode) {
-                    bh = v.hi;
-                    bl = v.lo;
-                    best = t;
+            while c < n - r - 1u32 && (any & 512u32) == 0u32 {
+                any = any | thr[(ix[(r * n + c) as usize] * at.hands + at.hand) as usize];
+                let first = ix[(n * n + r * n + c) as usize];
+                for k in 0..(n - r - c - 2u32) {
+                    any = any | thr[((first + k) * at.hands + at.hand) as usize];
                 }
-                let mut anchor = original;
-                if follow {
-                    anchor = best;
-                }
-                if down {
-                    if t == 0u32 || t + window <= anchor {
-                        down = false;
-                        t = original + 1u32;
-                    } else {
-                        t -= 1u32;
-                    }
-                } else {
-                    t += 1u32;
-                }
-                if !down && (t >= anchor + window || t >= 169u32) {
-                    going = false;
-                }
-            }
-            if kind == 0u32 && best == 0u32 {
-                best = 1u32;
+                c += 1u32;
             }
         }
-        let a = fma(f32::cast_from(best), step, 0.0f32) + fma(avg[pos as usize], keep, 0.0f32);
-        avg_out[pos as usize] = a;
+    }
+    (any & 512u32) != 0u32
+}
+
+/// First pass of a round: the last round's answers go into the running averages and the thresholds.
+#[cube(launch)]
+fn settle(thr: &mut [u32], avg: &mut [f32], answer: &[u32], elements: u32, step: f32, keep: f32) {
+    let pos = ABSOLUTE_POS;
+    if (pos as u32) < elements {
+        let was = thr[pos];
+        let a = fma(f32::cast_from(answer[pos]), step, 0.0f32) + fma(avg[pos], keep, 0.0f32);
+        avg[pos] = a;
         let floor = f32::floor(a);
         let mut next = u32::cast_from(floor);
         if a - floor >= 0.5f32 {
             next += 1u32;
         }
-        thr_out[pos as usize] = next | (was & 256u32);
+        let mut word = next | (was & 256u32);
+        if next != (was & 255u32) {
+            word = word | 512u32;
+        }
+        thr[pos] = word;
+    }
+}
+
+/// Second pass: the hands each search has to be done for, `list[search * hands ..]`, counted in `count[first + search]`. A
+/// search whose window and thresholds are the last round's gives the last round's answer, so it is left out.
+#[cube(launch)]
+fn choose(
+    ix: &[u32], thr: &[u32], list: &mut [u32], count: &mut [Atomic<u32>], n: u32, hands: u32, searches: u32, windows: u32, first: u32,
+) {
+    let pos = ABSOLUTE_POS as u32;
+    if pos < hands * searches && (thr[pos as usize] & 256u32) == 0u32 {
+        let s = pos / hands;
+        let at = At { hand: pos % hands, hands: hands, n: n, pairs: 0u32, size: 0u32 };
+        let def = ix[(2u32 * n * n + 78u32 + s) as usize];
+        let kind = def & 3u32;
+        let mut need = ((windows >> (24u32 + kind)) & 1u32) == 0u32;
+        if !need {
+            need = moved(ix, thr, at, kind, (def >> 2u32) & 15u32, (def >> 6u32) & 15u32, (def >> 10u32) & 15u32);
+        }
+        if need {
+            let k = count[(first + s) as usize].fetch_add(1u32);
+            list[(s * hands + k) as usize] = at.hand;
+        }
+    }
+}
+
+/// Third pass: the searches listed. Neighbours run the same search of different hands.
+#[cube(launch)]
+fn search<F: Float>(
+    ix: &[u32], tab: &[F], eq: &[F], thr: &[u32], list: &[u32], count: &[u32], answer: &mut [u32], n: u32, pairs: u32, size: u32,
+    hands: u32, searches: u32, windows: u32, first: u32, z: u32, #[comptime] mode: u32,
+) {
+    let pos = ABSOLUTE_POS as u32;
+    let s = pos / hands;
+    if s < searches && pos % hands < count[(first + s) as usize] {
+        let at = At { hand: list[pos as usize], hands: hands, n: n, pairs: pairs, size: size };
+        let element = (s * hands + at.hand) as usize;
+        let original = thr[element] & 255u32;
+        let mut best = original;
+        let def = ix[(2u32 * n * n + 78u32 + s) as usize];
+        let kind = def & 3u32;
+        let i = (def >> 2u32) & 15u32;
+        let jj = (def >> 6u32) & 15u32;
+        let kk = (def >> 10u32) & 15u32;
+        let window = (windows >> (8u32 * kind)) & 255u32;
+        let follow = kind < 2u32;
+        let mut fh = F::new(0.0f32);
+        let mut fl = F::new(0.0f32);
+        if kind == 0u32 {
+            let f = value::<F>(ix, tab, eq, thr, at, i, i + 1u32, z, mode);
+            fh = f.hi;
+            fl = f.lo;
+        } else {
+            let push = thr[(i * hands + at.hand) as usize] & 255u32;
+            if kind == 1u32 {
+                let f = after_push::<F>(ix, tab, eq, thr, at, i + jj + 1u32, i, jj + 1u32, push, z, mode);
+                fh = f.hi;
+                fl = f.lo;
+            } else {
+                let call = thr[(ix[(i * n + jj) as usize] * hands + at.hand) as usize] & 255u32;
+                let f = after_call::<F>(ix, tab, eq, thr, at, i + jj + kk + 2u32, i, jj, kk + 1u32, push, call, z, mode);
+                fh = f.hi;
+                fl = f.lo;
+            }
+        }
+        // The CPU starts from Float.MIN_VALUE, the least positive f32: 0 here (no value lies between).
+        let mut bh = F::new(0.0f32);
+        let mut bl = F::new(0.0f32);
+        // Down from the current threshold, then up; the window follows the best one found (`follow`).
+        let mut t = original;
+        let mut down = true;
+        let mut going = true;
+        while going {
+            let v = candidate::<F>(ix, tab, eq, thr, at, kind, i, jj, kk, t, V::<F> { hi: fh, lo: fl }, z, mode);
+            if greater::<F>(v, V::<F> { hi: bh, lo: bl }, mode) {
+                bh = v.hi;
+                bl = v.lo;
+                best = t;
+            }
+            let mut anchor = original;
+            if follow {
+                anchor = best;
+            }
+            if down {
+                if t == 0u32 || t + window <= anchor {
+                    down = false;
+                    t = original + 1u32;
+                } else {
+                    t -= 1u32;
+                }
+            } else {
+                t += 1u32;
+            }
+            if !down && (t >= anchor + window || t >= 169u32) {
+                going = false;
+            }
+        }
+        if kind == 0u32 && best == 0u32 {
+            best = 1u32;
+        }
+        answer[element] = best;
     }
 }
 
@@ -535,27 +593,33 @@ impl CubeclBackend {
         let group = shape.size * LANES as usize;
         let eq = self.numbers(batch.groups.len() * group, |i| batch.groups[i / group].eq[i % group]);
         let elements = shape.searches * hands;
-        let mut thr = CubeBuf::from_words(c, elements, |i| batch.threshold(i / hands, i % hands));
-        let mut avg = CubeBuf::from_words(c, elements, |i| ((batch.threshold(i / hands, i % hands) & 255) as f32).to_bits());
-        let (mut thr2, mut avg2) = (CubeBuf::empty(c, elements), CubeBuf::empty(c, elements));
-        let count = |elements: usize| {
+        let thr = CubeBuf::from_words(c, elements, |i| batch.threshold(i / hands, i % hands));
+        let avg = CubeBuf::from_words(c, elements, |i| ((batch.threshold(i / hands, i % hands) & 255) as f32).to_bits());
+        // A forced threshold is its own answer in every round.
+        let answer = CubeBuf::from_words(c, elements, |i| batch.threshold(i / hands, i % hands) & 255);
+        let list = CubeBuf::empty(c, elements);
+        let counts = CubeBuf::from_words(c, shape.searches * rounds.len(), |_| 0);
+        let grid = |elements: usize| {
             let groups = elements.div_ceil(64) as u32;
             let y = groups.div_ceil(65_535);
             CubeCount::Static(groups.div_ceil(y), y, 1)
         };
-        for r in rounds {
-            round::launch::<F>(
-                c, count(elements), CubeDim::new_1d(64),
-                ix.arg(), num(tab), num(&eq), thr.arg(), avg.arg(), thr2.arg(), avg2.arg(),
-                shape.n as u32, shape.pairs as u32, shape.size as u32, hands as u32, shape.searches as u32,
-                r.windows, r.step, r.keep, 0u32, mode,
+        let (n, pairs, size, searches) = (shape.n as u32, shape.pairs as u32, shape.size as u32, shape.searches as u32);
+        let cube = CubeDim::new_1d(64);
+        for (k, r) in rounds.iter().enumerate() {
+            let first = (k * shape.searches) as u32;
+            choose::launch(
+                c, grid(elements), cube, ix.arg(), thr.arg(), list.arg(), counts.arg(), n, hands as u32, searches, r.windows, first,
             );
-            std::mem::swap(&mut thr, &mut thr2);
-            std::mem::swap(&mut avg, &mut avg2);
+            search::launch::<F>(
+                c, grid(elements), cube, ix.arg(), num(tab), num(&eq), thr.arg(), list.arg(), counts.arg(), answer.arg(), n, pairs,
+                size, hands as u32, searches, r.windows, first, 0u32, mode,
+            );
+            settle::launch(c, grid(elements), cube, thr.arg(), avg.arg(), answer.arg(), elements as u32, r.step, r.keep);
         }
         let out = CubeBuf::from_words(c, hands * shape.n * 2, |_| f32::NAN.to_bits());
         values::launch::<F>(
-            c, count(hands * shape.n), CubeDim::new_1d(64),
+            c, grid(hands * shape.n), CubeDim::new_1d(64),
             ix.arg(), num(tab), num(&eq), thr.arg(), num(&out),
             shape.n as u32, shape.pairs as u32, shape.size as u32, hands as u32, 0u32, mode,
         );

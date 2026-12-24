@@ -166,6 +166,7 @@ impl Batch<'_> {
 /// and the old threshold in the running averages ([`ThresholdSolver::iterate`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Round {
+    /// Bits 24 to 26: the kinds whose window is the last round's.
     pub windows: u32,
     pub step: f32,
     pub keep: f32,
@@ -173,15 +174,17 @@ pub struct Round {
 
 /// The rounds of a hand solved with `count` of them.
 pub fn rounds(count: usize) -> Vec<Round> {
+    let width = |it: i32, minimum: i32| (169 / (1 + it)).max(minimum) as u32;
     let mut damping = 1.0f32;
     (0..count as i32)
         .map(|it| {
             damping = (damping as f64 + 0.11f32 as f64 * jmath::ln((it + 10) as f64)) as f32;
             let step = 1.0f32 / damping;
-            let width = |minimum: i32| (169 / (1 + it)).max(minimum) as u32;
-            let windows = width(ThresholdSolver::PUSH_WINDOW)
-                | width(ThresholdSolver::CALL_WINDOW) << 8
-                | width(ThresholdSolver::OVER_WINDOW) << 16;
+            let mut windows = 0;
+            for (kind, minimum) in [ThresholdSolver::PUSH_WINDOW, ThresholdSolver::CALL_WINDOW, ThresholdSolver::OVER_WINDOW].into_iter().enumerate() {
+                let same = it > 0 && width(it, minimum) == width(it - 1, minimum);
+                windows |= width(it, minimum) << (8 * kind) | u32::from(same) << (24 + kind);
+            }
             Round { windows, step, keep: 1.0 - step }
         })
         .collect()

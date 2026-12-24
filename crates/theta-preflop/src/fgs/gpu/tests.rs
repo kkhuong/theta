@@ -50,39 +50,39 @@ fn cpu(n: usize, count: usize, iterations: usize) -> (Vec<Vec<f64>>, Vec<Group>,
     (values, groups, shape)
 }
 
+/// The largest gap to the CPU a double-float device may have on a value (prizes of 200 in all).
+const DF_GAP: f64 = 1e-10;
+
+/// Hands of 2 to 9 players on the device: with f64 the CPU's bits, with double-float within [`DF_GAP`].
+#[allow(dead_code)]
+fn device_matches_the_cpu(b: &mut dyn Backend, precision: Precision) {
+    eprintln!("FGS kernel on {}", b.name());
+    for (n, count, iterations) in [(2, 40, 50), (3, 40, 200), (4, 33, 50), (6, 20, 50), (9, 5, 50)] {
+        let (values, groups, shape) = cpu(n, count, iterations);
+        let got = b.run(tables(Compat::Fixed).unwrap(), &Batch { shape: &shape, groups: &groups }, &rounds(iterations)).unwrap();
+        assert_eq!(got.len(), n * count);
+        let (mut worst, mut same) = (0.0f64, 0);
+        for (g, v) in got.iter().zip(values.iter().flatten()) {
+            assert!(!g.is_nan());
+            worst = worst.max((g - v).abs());
+            same += usize::from(g.to_bits() == v.to_bits());
+        }
+        eprintln!("{precision:?} {n} players: {same} of {} the same bits, largest gap {worst:.3e}", n * count);
+        match precision {
+            Precision::F64 => assert_eq!(same, n * count),
+            Precision::DoubleFloat => assert!(worst < DF_GAP),
+        }
+    }
+}
+
 #[cfg(feature = "gpu-cubecl")]
 #[test]
 fn cubecl_matches_the_cpu() {
-    use super::Backend;
-    use cubecl_backend::CubeclBackend;
     for precision in [Precision::F64, Precision::DoubleFloat] {
-        let mut b = match CubeclBackend::new(precision) {
-            Ok(b) => b,
+        match cubecl_backend::CubeclBackend::new(precision) {
+            Ok(mut b) => device_matches_the_cpu(&mut b, precision),
             Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => panic!("THETA_GPU_TEST=1: {e}"),
-            Err(e) => {
-                eprintln!("no CubeCL device for {precision:?} ({e}); skipping");
-                continue;
-            }
-        };
-        eprintln!("FGS kernel on {}", b.name());
-        for (n, count) in [(2, 40), (3, 40), (4, 33), (6, 20), (9, 5)] {
-            let (values, groups, shape) = cpu(n, count, 50);
-            let got = b.run(tables(Compat::Fixed).unwrap(), &Batch { shape: &shape, groups: &groups }, &rounds(50)).unwrap();
-            let (mut worst, mut same) = (0.0f64, 0);
-            for (h, v) in values.iter().enumerate() {
-                for p in 0..n {
-                    let g = got[h * n + p];
-                    worst = worst.max((g - v[p]).abs());
-                    same += usize::from(g.to_bits() == v[p].to_bits());
-                    assert!(!g.is_nan());
-                }
-            }
-            eprintln!("{precision:?} {n} players: {same} of {} the same bits, largest gap {worst:.3e}", n * count);
-            if precision == Precision::F64 {
-                assert_eq!(same, n * count);
-            } else {
-                assert!(worst < 5e-5);
-            }
+            Err(e) => eprintln!("no CubeCL device for {precision:?} ({e}); skipping"),
         }
     }
 }
@@ -115,4 +115,72 @@ fn whole_trees_match_the_cpu() {
         eprintln!("{} players depth {depth}: {stats:?}, largest gap {gap:.1e}", stacks.len());
         assert!(cpu.len() == gpu.len() && gap <= 1e-9, "{gap}");
     }
+}
+
+/// `fgs.metal` compiled as C++ (`metal_shim`) as a backend: the Metal kernel's logic and double-float arithmetic on a
+/// machine without Metal.
+struct CppShim {
+    dir: theta_runtime::tempdir::TempDir,
+}
+
+impl CppShim {
+    /// None: no C++ compiler here.
+    fn new() -> Option<CppShim> {
+        let dir = theta_runtime::tempdir::TempDir::new("fgs-metal-cpp");
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/fgs/gpu");
+        let out = std::process::Command::new("c++")
+            .args(["-std=c++17", "-O2", "-ffp-contract=off", "-w"])
+            .arg("-I")
+            .arg(src.join("metal_shim"))
+            .arg("-I")
+            .arg(&src)
+            .arg(src.join("metal_shim/harness.cpp"))
+            .arg("-o")
+            .arg(dir.path().join("harness"))
+            .output()
+            .ok()?;
+        assert!(out.status.success(), "fgs.metal as C++:\n{}", String::from_utf8_lossy(&out.stderr));
+        Some(CppShim { dir })
+    }
+}
+
+impl Backend for CppShim {
+    fn name(&self) -> String {
+        "fgs.metal as C++".into()
+    }
+
+    fn run(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<Vec<f64>, String> {
+        let (shape, hands) = (batch.shape, batch.hands());
+        let mut w: Vec<u32> = [shape.n, shape.pairs, shape.size, hands, shape.searches, rounds.len()].map(|x| x as u32).to_vec();
+        for (k, r) in rounds.iter().enumerate() {
+            w.extend([r.windows, (k * shape.searches) as u32, r.step.to_bits(), r.keep.to_bits()]);
+        }
+        let mut array = |v: Vec<u32>| {
+            w.push(v.len() as u32);
+            w.extend(v);
+        };
+        array(shape.ix.clone());
+        array((0..TABLE_LEN).flat_map(|i| words(table_number(tables, i), Precision::DoubleFloat)).collect());
+        array(batch.groups.iter().flat_map(|g| &g.eq).flat_map(|&x| words(x, Precision::DoubleFloat)).collect());
+        array((0..shape.searches * hands).map(|i| batch.threshold(i / hands, i % hands)).collect());
+        let (input, output) = (self.dir.path().join("in.bin"), self.dir.path().join("out.bin"));
+        std::fs::write(&input, w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).map_err(|e| e.to_string())?;
+        let status = std::process::Command::new(self.dir.path().join("harness")).arg(&input).arg(&output).status().map_err(|e| e.to_string())?;
+        if !status.success() {
+            return Err(format!("the harness ended with {status}"));
+        }
+        let out = std::fs::read(&output).map_err(|e| e.to_string())?;
+        let out: Vec<u32> = out.as_chunks::<4>().0.iter().map(|&b| u32::from_le_bytes(b)).collect();
+        Ok(out.as_chunks::<2>().0.iter().map(|&v| unwords(v, Precision::DoubleFloat)).collect())
+    }
+}
+
+#[test]
+fn the_metal_source_run_as_cpp_matches_the_cpu() {
+    let Some(mut shim) = CppShim::new() else {
+        assert!(!std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1"), "THETA_GPU_TEST=1 and no C++ compiler");
+        eprintln!("no C++ compiler; skipping");
+        return;
+    };
+    device_matches_the_cpu(&mut shim, Precision::DoubleFloat);
 }
