@@ -6894,15 +6894,15 @@ impl Session {
         }
     }
 
-    /// Commands whose numbers weigh hands or runouts: Pio's walks know no bunching weights, so on a game solved with them
-    /// they answer nothing rather than another game's numbers.
+    /// Commands whose numbers weigh hands or runouts, and those that solve on: Pio's walks know no bunching weights, so on a
+    /// game solved with them they answer nothing, and change nothing, rather than another game's.
     fn refuse_with_bunching(&self, command: &str) -> Result<(), String> {
-        const WEIGHED: [&str; 11] = [
+        const WEIGHED: [&str; 14] = [
             "calc_results", "calc_results_bench", "calc_ev", "calc_ev_pp", "calc_mes", "calc_eq_node", "calc_global_freq", "calc_line_freq", "calc_matchups_line",
-            "calc_card_probs", "show_all_freqs",
+            "calc_card_probs", "show_all_freqs", "explo_partial", "solve_partial", "go",
         ];
         if WEIGHED.contains(&command) && self.gate.state() != 1 && self.game_lock().as_ref().is_some_and(|g| g.bunching().is_some()) {
-            return Err(format!("{command} knows no bunching weights, and this tree was solved with them: read it with theta's own commands (postflop_node)"));
+            return Err(format!("Pio's {command} knows no bunching weights, and this tree was solved with them: read it and solve it with theta's own commands (postflop_node, postflop_solve)"));
         }
         Ok(())
     }

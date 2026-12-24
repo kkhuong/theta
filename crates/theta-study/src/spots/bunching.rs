@@ -428,6 +428,9 @@ pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<B
             b
         }
     };
+    if b.rho_mask(cards.iter().fold(0u64, |m, &c| m | 1 << c)) == 0.0 {
+        return Err(format!("bunching: the folded players hold a card of the board {board} on every deal: this board cannot come with these folded ranges"));
+    }
     let o = info.as_object_mut().unwrap();
     o.insert("folded".into(), json!(f.iter().map(|x| x.0.clone()).collect::<Vec<_>>()));
     o.insert("method".into(), json!(method_name(method)));

@@ -97,11 +97,6 @@ impl Spot {
         }
         g
     }
-
-    /// Whether the regrets are plain f32 rows ([`rows_agree`] compares them).
-    pub fn f32_rows(&self) -> bool {
-        matches!(self.storage, "f32" | "low_memory")
-    }
 }
 
 const RIVER: &str = "Ks 7d 2c 5h 9s";
@@ -130,41 +125,56 @@ pub(crate) fn spots(flops: bool) -> Vec<Spot> {
     v
 }
 
-/// Every f32 regret row, in tree order.
-fn rows(n: &Node, out: &mut Vec<Vec<f32>>) {
+/// Every decision's regrets in tree order, 16-bit and 8-bit ones decoded.
+fn rows(g: &Game, n: &Node, out: &mut Vec<Vec<f32>>) {
     match n {
         Node::Action(a) => {
-            out.push(if a.regrets.is_empty() { a.strat_sum.to_vec() } else { a.regrets.to_vec() });
-            a.children.iter().for_each(|c| rows(c, out));
+            out.push(match a.packed.as_deref() {
+                Some(p) => {
+                    let mut v = vec![0.0; a.actions.len() * g.t.hands[a.player].len()];
+                    p.load_regrets(&mut v);
+                    v
+                }
+                None if a.regrets.is_empty() => a.strat_sum.to_vec(),
+                None => a.regrets.to_vec(),
+            });
+            a.children.iter().for_each(|c| rows(g, c, out));
         }
-        Node::Chance(c) => c.children().iter().for_each(|c| rows(c, out)),
+        Node::Chance(c) => c.children().iter().for_each(|c| rows(g, c, out)),
         _ => {}
     }
 }
 
-/// The largest difference of two games' regrets, relative to each row's largest entry, or to `floor` in a row smaller
-/// than that (a line hardly reached: a paired flop's rows of 0.005 chips differ by 0.0003, a real 6 % of nothing).
-fn row_gap(a: &Game, b: &Game, floor: f64) -> f64 {
+/// How far two games' regrets are apart, relative to each row's largest entry, or to `floor` in a row smaller
+/// than that (a line hardly reached: a paired flop's rows of 0.005 chips differ by 0.0003, a real 6 % of nothing): the
+/// largest difference, and the share of the entries more than one 8-bit code apart (a step is at most a 16th of the value).
+fn row_gap(a: &Game, b: &Game, floor: f64) -> (f64, f64) {
     let (mut x, mut y) = (vec![], vec![]);
-    rows(&a.root, &mut x);
-    rows(&b.root, &mut y);
+    rows(a, &a.root, &mut x);
+    rows(b, &b.root, &mut y);
     assert_eq!(x.len(), y.len(), "two shapes of tree");
-    let mut worst = 0f64;
+    let (mut worst, mut apart, mut all) = (0f64, 0u64, 0u64);
     for (p, q) in x.iter().zip(&y) {
         assert_eq!(p.len(), q.len());
         let top = p.iter().fold(0f32, |m, v| m.max(v.abs()));
         let scale = floor.max(top as f64);
-        worst = p.iter().zip(q).fold(worst, |m, (u, v)| m.max((u - v).abs() as f64 / scale));
+        for (u, v) in p.iter().zip(q) {
+            let d = (u - v).abs() as f64 / scale;
+            let step = u.abs().max(v.abs()) as f64 / 15.0 + 1e-3 * scale;
+            (worst, apart, all) = (worst.max(d), apart + ((u - v).abs() as f64 > step) as u64, all + 1);
+        }
     }
-    worst
+    (worst, apart as f64 / all as f64)
 }
 
 /// The games a last iterate off the river is compared on: IP's weights moved by so many 2^-23 ([`Spot::make_moved`]).
 const TIE_MOVES: [u32; 5] = [0, 1, 2, 4, 8];
 
 /// Runs `solve` (a GPU kernel: the game and the iterations) on every spot and holds it to the CPU's answer:
-/// - f32 rows: after one and after two iterations every regret within 1e-3 of its row's largest (or of 1 % of the pot), and the same rows
-///   without bunching at least ten times as far away (so a kernel that ignored the weights would fail). From iteration
+/// - after one and after two iterations every regret within 1e-3 of its row's largest (or of 1 % of the pot), and the same rows
+///   without bunching at least ten times as far away (so a kernel that ignored the weights would fail). In
+///   compact, where a last bit can round a regret to the next of its 8-bit codes (13 % of them on CubeCL, with or without
+///   bunching), after one iteration at most one in a thousand more than a code apart. From iteration
 ///   3 an exact tie in one kernel's sums is broken by an ulp in the other's, with or without bunching (the turn: one
 ///   entry 0.26 apart in both cases, 2026-12-24);
 /// - every storage: after 100 iterations the exploitability and both EVs within 0.2 % of the pot plus a tenth of the
@@ -178,7 +188,7 @@ const TIE_MOVES: [u32; 5] = [0, 1, 2, 4, 8];
 ///   once, at iteration 90 or at one stop only, pass a median of five stops and fail here (planted, 2026-12-24).
 pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game, u32) -> Result<(), String>) {
     for s in list {
-        for iters in if s.f32_rows() { 1..3 } else { 0..0 } {
+        for iters in if s.storage == "compact" { 1..2 } else { 1..3 } {
             let (mut cpu, mut gpu, mut plain) = (s.make(true), s.make(true), s.make(false));
             for _ in 0..iters {
                 cpu.iterate();
@@ -186,11 +196,18 @@ pub(crate) fn agrees_with_the_cpu(list: &[Spot], solve: &mut dyn FnMut(&mut Game
             }
             solve(&mut gpu, iters).unwrap_or_else(|e| panic!("{}: {e}", s.name));
             // One tree shape for all three (a nodelocked or a copied game may be expanded).
-            [&mut cpu, &mut gpu, &mut plain].into_iter().for_each(|g| g.expand_isomorphic());
+            [&mut cpu, &mut gpu, &mut plain].into_iter().for_each(|g| {
+                g.unshare_rivers();
+                g.expand_isomorphic();
+            });
             // 1 % of the pot (ICM: of a payout unit's scale, the prizes sum to 100 as the pot does).
-            let (gap, far) = (row_gap(&cpu, &gpu, 1.0), row_gap(&cpu, &plain, 1.0));
-            eprintln!("{}: {iters} iterations, regrets {gap:.1e} apart (no bunching: {far:.1e})", s.name);
-            assert!(gap < 1e-3 && far > 10.0 * gap && far > 5e-3, "{}: regrets {gap} apart, {far} without bunching", s.name);
+            let ((gap, share), (far, far_share)) = (row_gap(&cpu, &gpu, 1.0), row_gap(&cpu, &plain, 1.0));
+            eprintln!("{}: {iters} iterations, regrets {gap:.1e} apart, {share:.1e} of them (no bunching: {far:.1e}, {far_share:.1e})", s.name);
+            if s.storage == "compact" {
+                assert!(share < 1e-3 && far_share > 0.02, "{}: {share} of the regrets more than a code apart, {far_share} without bunching", s.name);
+            } else {
+                assert!(gap < 1e-3 && far > 10.0 * gap && far > 5e-3, "{}: regrets {gap} apart, {far} without bunching", s.name);
+            }
         }
         let ties = matches!(s.storage, "low_memory" | "compact") && s.board != RIVER;
         let moves: &[u32] = if ties { &TIE_MOVES } else { &[0] };
@@ -288,4 +305,29 @@ fn rows_lost_once_are_caught() {
     assert!(passes(0), "the CPU against itself");
     assert!(!passes(90), "rows lost at iteration 90 went unnoticed");
     assert!(!passes(100), "rows lost at the end went unnoticed");
+}
+
+/// Wrong weights are caught in the compact storage too: off the river its bars after 100 iterations are wider than all that
+/// bunching does, and until its regrets were compared after one and two a kernel without any weights passed (2026-12-24).
+#[test]
+fn compact_without_the_weights_is_caught() {
+    let caught = |name: &str, weighted: bool| {
+        let spot = || spots(false).into_iter().find(|s| s.name == name).unwrap();
+        std::panic::catch_unwind(|| {
+            agrees_with_the_cpu(&[spot()], &mut |g, n| {
+                let weights = g.t.bunching.clone();
+                if !weighted {
+                    g.t.bunching = None;
+                }
+                (0..n).for_each(|_| g.iterate());
+                g.t.bunching = weights;
+                Ok(())
+            })
+        })
+        .is_err()
+    };
+    for name in ["river compact", "turn compact", "two-tone turn compact"] {
+        assert!(!caught(name, true), "{name}: the CPU against itself");
+        assert!(caught(name, false), "{name}: a kernel without the weights went unnoticed");
+    }
 }

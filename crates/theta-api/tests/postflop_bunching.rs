@@ -155,10 +155,64 @@ fn a_node_shows_the_solves_own_evs() {
             }
         }
         assert!(mixing > 5 && worst < 4e-3 * pot, "{method}: {mixing} hands mix, their actions' EVs up to {worst} chips apart");
-        let upi = theta_api::call("postflop_upi", &json!({"handle": "node-evs", "commands": ["calc_ev OOP r:0"]}));
-        let said = upi.map(|o| o.json.to_string()).unwrap_or_else(|e| e);
-        assert!(said.contains("bunching"), "{}", &said[..said.len().min(300)]);
+        // Asked and solved on through Pio's commands: each refuses, and the solve stays as it was.
+        let asked = ["calc_ev OOP r:0", "calc_results", "calc_eq_node IP r:0", "explo_partial r:0", "solve_partial r:0", "go 5 steps"];
+        let said = call("upi", json!({"handle": "node-evs", "commands": asked}));
+        for (k, r) in said["replies"].as_array().unwrap().iter().enumerate() {
+            let reply = r["reply"].as_str().unwrap();
+            assert!(reply.contains("knows no bunching weights"), "{}: {}", asked[k], &reply[..reply.len().min(200)]);
+        }
+        let after = call("postflop_node", json!({"handle": "node-evs", "line": "", "hands": true}));
+        assert_eq!(after["hands"], node["hands"], "the refused commands changed the solve");
         call("postflop_close", json!({"handle": "node-evs"}));
+    }
+}
+
+/// WHY's gain of a hand is the difference of the two actions' EVs as the node shows them, and its parts add up to it: every
+/// method, before a bet and facing one, on a turn (rivers still to come).
+#[test]
+fn whys_gains_are_the_nodes_ev_differences() {
+    for method in ["marginal", "separable", "exact"] {
+        call("postflop_solve", json!({"board": "Kh7d2c5s", "pot": 550, "stack": 1200, "oop_range": "AK,KQs,77,T9s,65s,A5s,QJs", "ip_range": "KK,KJs,98s,55,AQs,A6s,JTs",
+            "bets": {"turn": {"bet": "66"}, "river": {"bet": "75"}}, "cap": 2, "max_iterations": 60, "accuracy": 0.0001, "handle": "why-evs", "device": "cpu", "threads": 2,
+            "bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": method}}));
+        for (line, base, target) in [("r:0", "c", "b363"), ("r:0:b363", "f", "c")] {
+            let node = call("postflop_node", json!({"handle": "why-evs", "line": line, "hands": true}));
+            let why = call("postflop_why", json!({"handle": "why-evs", "line": line, "hands": true, "base": base, "target": target}));
+            // (A hardly played action is split on a private copy, whose EVs are its own.)
+            assert!(why["base"]["solved"] == true && why["target"]["solved"] == true, "{} {}", why["base"], why["target"]);
+            let (base, target) = (why["base"]["index"].as_u64().unwrap() as usize, why["target"]["index"].as_u64().unwrap() as usize);
+            let shown: std::collections::HashMap<&str, &Value> = node["hands"].as_array().unwrap().iter().map(|h| (h["hand"].as_str().unwrap(), &h["action_ev"])).collect();
+            let hands = why["hands"].as_array().unwrap();
+            assert!(hands.len() > 20, "{method} {line}: {} hands", hands.len());
+            for h in hands {
+                let ev = shown[h["hand"].as_str().unwrap()];
+                let (gain, parts) = (f(&h["gain"]), h["parts"].as_object().unwrap().values().map(f).sum::<f64>());
+                assert!((gain - (f(&ev[target]) - f(&ev[base]))).abs() < 5e-3, "{method} {line} {}: gain {gain}, the node's EVs {ev}", h["hand"]);
+                assert!((gain - parts).abs() < 5e-3, "{method} {line} {}: gain {gain}, parts {parts}", h["hand"]);
+            }
+        }
+        call("postflop_close", json!({"handle": "why-evs"}));
+    }
+}
+
+/// Folded ranges that hold every ace: live aces cannot be dealt, the other hands still have an answer (every hand read NaN
+/// until 2026-12-24); on a board with an ace it is an error.
+#[test]
+fn folded_ranges_that_hold_a_whole_rank() {
+    let aces = json!({"folded": [{"seat": "CO", "range": "AA"}, {"seat": "SB", "range": "AA"}]});
+    for method in ["marginal", "separable", "exact"] {
+        let mut b = aces.clone();
+        b["method"] = json!(method);
+        let mut a = river(Some(b));
+        a["handle"] = json!("aces");
+        let r = call("postflop_solve", a.clone());
+        let (oop, ip) = (f(&r["game_value"]["oop"]), f(&r["game_value"]["ip"]));
+        assert!((oop + ip - 550.0).abs() < 1.0 && oop > 50.0, "{method}: {oop} {ip}");
+        a["board"] = json!("Kh7d2c5sAs");
+        let e = theta_api::call("postflop_solve", &a).map(|o| o.json.to_string()).unwrap_err();
+        assert!(e.contains("cannot come"), "{e}");
+        call("postflop_close", json!({"handle": "aces"}));
     }
 }
 
