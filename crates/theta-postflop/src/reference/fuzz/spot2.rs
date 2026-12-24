@@ -1151,9 +1151,11 @@ pub(super) fn judge(
         apart,
         spec.seed,
     );
-    // Nearly indifferent hands of 8- and 16-bit rows can be up to 16 % apart after a few iterations and move the values by
-    // 1e-5 of the largest payoff at most (3377 spots, seed 73024 the worst): never allow more than 5e-5 for it.
-    let apart = if g.t.fast_iso { apart.min(5e-5) } else { 0.0 };
+    // Compact rows are tied (`Game::tie_suit_twins`). f32 and 16-bit ones are not, and stay equal but for the last bits of
+    // sums taken in another order: 5 of 669 edge spots had a hand's EV off by up to 1.8e-6 of the largest payoff for it
+    // (edge seed 40569). Never allow more than 1e-5. Fast isomorphism skips runouts in every storage.
+    let tied = matches!(spec.storage, Storage::Compact(_) | Storage::CompactAvg);
+    let apart = if tied { 0.0 } else { apart.min(1e-5) };
     let bar = unit * (5e-7 + 1e-7 * all / rg.pair_weight() + apart);
     let (x, br) = exploitability(rg, &prof);
     let e = ev(rg, &prof);

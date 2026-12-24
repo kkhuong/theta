@@ -1589,9 +1589,6 @@ mod tests {
         let mut g = crate::tree::build_compact_with(crate::tree::CompactLevers::OFF, turn_game);
         g.enable_compact_sums().unwrap();
         g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: false });
-        for _ in 0..3 {
-            g.iterate();
-        }
         fn rows(n: &mut Node, seen: &mut usize) {
             match n {
                 Node::Action(a) => {
@@ -1614,9 +1611,13 @@ mod tests {
                 _ => {}
             }
         }
-        let mut seen = 0;
-        rows(&mut g.root, &mut seen);
-        assert!(seen > 100, "{seen}");
+        // Some iterations: now and then a row's largest sum rounds to the code below the top one.
+        for _ in 0..12 {
+            g.iterate();
+            let mut seen = 0;
+            rows(&mut g.root, &mut seen);
+            assert!(seen > 100, "{seen}");
+        }
     }
 
     /// Storage compact_avg (`Game::enable_compact_sums`, results/storage_compare_2026-12-20): the compact tree with

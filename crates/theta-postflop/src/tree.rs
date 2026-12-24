@@ -982,12 +982,13 @@ impl Packed {
         if !(max > 0.0 && max.is_finite()) {
             return false;
         }
+        // The largest sum has the top code, or the one below when its rounding fell short of it (seed 400836).
         let top = u16::MAX as f32;
-        for d in [0i32, -1, 1, -2, 2] {
-            let scale = f32::from_bits((max.to_bits() as i32 + d) as u32);
+        for (code, d) in [top, top - 1.0].into_iter().flat_map(|c| [0i32, -1, 1, -2, 2, -3, 3].map(|d| (c, d))) {
+            let scale = f32::from_bits((((max as f64 * top as f64 / code as f64) as f32).to_bits() as i32 + d) as u32);
             let dec = scale / top;
-            // As `load_strat` decodes: the largest is the top code.
-            if top * dec != max || src.iter().any(|&x| (x / dec).round() * dec != x) {
+            // As `load_strat` decodes.
+            if code * dec != max || src.iter().any(|&x| (x / dec).round() * dec != x) {
                 continue;
             }
             let n = src.len();
