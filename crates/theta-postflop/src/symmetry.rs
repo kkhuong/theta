@@ -11,8 +11,8 @@
 //! `NodeExtra` is taken apart field by field in the two functions below, without `..`: a new kind of attachment does
 //! not compile until it says how it behaves under a swap.
 
-use super::Game;
-use crate::tree::{live_pairs, Node, NodeExtra, NodeLock};
+use super::{fast, first_f32_row, has_mirrors, next_stamp, Game};
+use crate::tree::{live_pairs, Builder, Node, NodeExtra, NodeLock};
 
 /// Whether suit twins (`perm`) are treated alike.
 fn same_under(e: &NodeExtra, perm: &[u32]) -> bool {
@@ -46,6 +46,51 @@ pub(super) fn in_frame(e: &NodeExtra, perm: &[u32]) -> NodeExtra {
 }
 
 impl Game {
+    /// The reduced tree without its dead-card rivers (`Builder::dead_rivers`): each merged river built again with its
+    /// twin's rows (the identity: the same numbers), the suit-isomorphic mirrors kept. For what tells such rivers apart
+    /// (the bunching effect: the folded players' card removal differs between them). A no-op without dead rivers.
+    pub fn unmerge_dead_rivers(&mut self) {
+        if self.has_dead_rivers() {
+            self.rebuild_from_reduced(Some(self.t.sym));
+        }
+    }
+
+    /// The tree built again from the settings (`iso`: suit isomorphism on these pairs, never dead-card rivers; `None`:
+    /// the full tree), every row copied from the reduced tree (`fast::expand`).
+    pub(super) fn rebuild_from_reduced(&mut self, iso: Option<[bool; 6]>) {
+        let compressed = self.is_compressed();
+        let compact = self.is_compact();
+        // The game's own river rows (with or without the blocked hands) on the full tree too.
+        let trim = self.compact_levers().trim;
+        // Expansion copies subtrees node by node: the compact storage's shared river subtrees are built for good on
+        // both sides (`crate::rivers`).
+        self.unshare_rivers();
+        // A last-iterate game parked between chunks keeps its regrets in `strat_sum` (`park_last_iterate`): the rows
+        // are copied unparked, each where the full tree keeps it, and parked again after.
+        let parked = self.parked;
+        self.unpark_last_iterate();
+        // A game built without strategy sums (low_memory) gets a full tree without them too: sums rows of zeros would
+        // double the memory and read as the answer while the game is unparked.
+        let no_sums = !compressed && !compact && first_f32_row(&self.root).is_some_and(|a| a.strat_sum.is_empty());
+        let build = || {
+            Builder::new(&self.cfg, &self.t.hands)
+                .compressed(compressed)
+                .compact(compact)
+                .levers(crate::tree::CompactLevers { trim, share: false })
+                .isomorphic(iso)
+                .build()
+        };
+        let mut full = if no_sums { crate::tree::build_without_sums(build) } else { build() };
+        fast::expand(&self.t, &mut self.root, &mut full);
+        self.root = full;
+        self.stamp = next_stamp();
+        self.reduced = has_mirrors(&self.root);
+        if parked {
+            self.park_last_iterate();
+        }
+        self.rebuild_trust();
+    }
+
     /// Makes room for `extra` on the decision at `path` alone: the full tree is built first when the reduced one
     /// could not hold it (the module's comment).
     pub(super) fn attach_at(&mut self, path: &str, extra: &NodeExtra) -> Result<(), String> {

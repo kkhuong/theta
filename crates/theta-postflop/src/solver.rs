@@ -321,51 +321,6 @@ impl Game {
         }
     }
 
-    /// The reduced tree without its dead-card rivers (`Builder::dead_rivers`): each merged river built again with its
-    /// twin's rows (the identity: the same numbers), the suit-isomorphic mirrors kept. For what tells such rivers apart
-    /// (the bunching effect: the folded players' card removal differs between them). A no-op without dead rivers.
-    pub fn unmerge_dead_rivers(&mut self) {
-        if self.has_dead_rivers() {
-            self.rebuild_from_reduced(Some(self.t.sym));
-        }
-    }
-
-    /// The tree built again from the settings (`iso`: suit isomorphism on these pairs, never dead-card rivers; `None`:
-    /// the full tree), every row copied from the reduced tree (`fast::expand`).
-    fn rebuild_from_reduced(&mut self, iso: Option<[bool; 6]>) {
-        let compressed = self.is_compressed();
-        let compact = self.is_compact();
-        // The game's own river rows (with or without the blocked hands) on the full tree too.
-        let trim = self.compact_levers().trim;
-        // Expansion copies subtrees node by node: the compact storage's shared river subtrees are built for good on
-        // both sides (`crate::rivers`).
-        self.unshare_rivers();
-        // A last-iterate game parked between chunks keeps its regrets in `strat_sum` (`park_last_iterate`): the rows
-        // are copied unparked, each where the full tree keeps it, and parked again after.
-        let parked = self.parked;
-        self.unpark_last_iterate();
-        // A game built without strategy sums (low_memory) gets a full tree without them too: sums rows of zeros would
-        // double the memory and read as the answer while the game is unparked.
-        let no_sums = !compressed && !compact && first_f32_row(&self.root).is_some_and(|a| a.strat_sum.is_empty());
-        let build = || {
-            Builder::new(&self.cfg, &self.t.hands)
-                .compressed(compressed)
-                .compact(compact)
-                .levers(crate::tree::CompactLevers { trim, share: false })
-                .isomorphic(iso)
-                .build()
-        };
-        let mut full = if no_sums { crate::tree::build_without_sums(build) } else { build() };
-        fast::expand(&self.t, &mut self.root, &mut full);
-        self.root = full;
-        self.stamp = next_stamp();
-        self.reduced = has_mirrors(&self.root);
-        if parked {
-            self.park_last_iterate();
-        }
-        self.rebuild_trust();
-    }
-
     /// Build every shared river subtree for good (the compact storage's `crate::rivers`: each card's subtree with its
     /// own nodes and rows, as an unshared compact build has them; the river's node metadata again, about 1.45 GB on
     /// the GTO Wizard-exact Ks7d2c flop) and number the decisions again (depth-first). For what needs the nodes
