@@ -1634,7 +1634,8 @@ impl GpuMultiwayCubecl {
             // binding more: the terminal kernels already have 21).
             tctx: up_u32(c, &tctx),
             utab: up_f32(c, &[&p.utab[..], &p.mq[..]].concat()),
-            ptab: up_f32(c, &[&p.ptab[..], &p.mq[..]].concat()),
+            // (`pairs` reads its own copy; chip EV never runs it.)
+            ptab: up_f32(c, &[&p.ptab[..], if p.pair_terminals() > 0 { &p.mq[..] } else { &[] }].concat()),
             ctxs: up_u32(c, &ctx_words),
             gstr: up_u32(c, &gstr),
             hg: up_u16(c, &p.hg),
@@ -1667,7 +1668,8 @@ impl GpuMultiwayCubecl {
         // The rank table and one more table entry per card segment are this backend's own.
         let table = self.slots as usize * (self.plan.tabg + 53) as usize * 3 * self.plan.words();
         // `pairs` shares the terminals' tables; what it needs past them is its own too (0 for chip EV).
-        let own = self.b.rank.len() + self.slots as usize * 53 * 3 * self.plan.words() + (self.b.tab.len() - table);
+        let weights = if self.plan.pair_terminals() > 0 { self.plan.mq.len() } else { 0 };
+        let own = self.b.rank.len() + self.slots as usize * 53 * 3 * self.plan.words() + (self.b.tab.len() - table) + weights;
         self.plan.bytes(self.slots as usize) + own as u64 * 4
     }
 
