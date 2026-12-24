@@ -261,10 +261,11 @@ impl Game {
     /// Whether left-out cards are read through suit twins. Every such tree is tied, whatever its storage and weights: any of
     /// them can give twins values a rounding error apart, and the solve amplifies it. Often: a storage that rounds regrets by
     /// hand index (compact's 8-bit river rows; 16 bits with `THETA_STOCHASTIC_ROUNDING=1`) and separable bunching (its sweep
-    /// adds products of f64 weights in the order of the hands and cards). A little: 16 bits rounded to nearest (Ks7s2h, 40
-    /// iterations: weights up to 1.6e-4 apart). Rarely: f32 without bunching and with marginal
-    /// weights (2 of 175 and 1 of 80 random turns, no gap in their gain; but AsTs6d3d with AA,AKs on both sides, 10 pots deep,
-    /// the last iterate after 2,000 iterations: 2.3 % of the pot reported, 26.7 % true). Where twins are equal their mean is
+    /// adds products of f64 weights in the order of the hands and cards). A little: 16-bit storage, whose strategy sums are rounded at random (Ks7s2h, 40
+    /// iterations: weights up to 1.6e-4 apart; the regrets stay equal, so nothing amplifies it). Rarely: f32 without bunching and with marginal
+    /// weights (2 of 175 and 1 of 80 random turns), but with very narrow ranges more often (10 of 70 turns with AA,AKs and
+    /// AA,AKs,AQs) and then badly: AsTs6d3d, AA,AKs,AQs on both sides, 5 pots deep, plain DCFR, 2,000 iterations: 0.12 % of the
+    /// pot reported, 3.1 % true; with AA,AKs, 10 pots deep, the last iterate: 2.3 % and 26.7 %. Where twins are equal their mean is
     /// the same number, so the tie changes no bit there.
     fn reads_through_twins(&self) -> bool {
         (self.reduced || self.t.fast_iso) && self.t.sym.contains(&true)

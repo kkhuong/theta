@@ -620,7 +620,8 @@ back, with the same numbers, the next time their handle is used.
   by about +0.04bb on a K-high river (`results/bunching_2026-12-14.md`). **Solve again** flops and turns solved
   with `bunching` under ICM, satellite or bounty payoffs before 2026-12-24: some were far from equilibrium and did not say so. Under
   chip EV separable solves run far past the default accuracy need it (measured: 0.005 % reported, 0.025 % true), and, bunching
-  or not, long `low_memory` solves with very narrow ranges (one spot: 2.3 % reported, 26.7 % true;
+  or not, long solves with very narrow ranges on boards with matching suits (plain storage: 0.12 % reported, 3.1 % true after 2,000 iterations;
+  `low_memory`: 2.3 % and 26.7 %;
   `results/2way_bunching_baseline_2026-12-24`). `postflop_solve_multiway` takes the same
   `bunching` (always the marginal model). Details: [theta-postflop's README](../crates/theta-postflop/README.md#bunching).
 
