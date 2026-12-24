@@ -95,7 +95,7 @@ Cost of the NVIDIA sessions: about $0.23.
 
 2026-12-24, by a session that did not write the work. Reviewed: 9b824003e against the merge base 41ec93013, from the code and with new tests.
 **The marginal method itself is right. Seven bugs around it, all fixed on this branch.** The fix of the node EVs (1) is the
-reviewer's own work and needs another reader.
+reviewer's own work; the branch's author read it ("Second reading" below).
 
 ### Found and fixed, each with a test that failed before
 
@@ -195,7 +195,7 @@ half times as frequent on these turns; why is open.
 - Settings kept for older saves (`bunching::of_a_save`, 4 million deals): Theta is unreleased, so they can go.
 - 9 and 10 players: the seats before U8 are left out, not modelled.
 - Merging: see "Merging" below.
-- Metal checks owed: item 10 of `MAC_CHECKS.md`: run at 0a1edcb7, all pass but the test above and a WGSL case that Macs no longer use; `marginal_bunching` once more with the new
+- Metal checks owed: item 10 of `MAC_CHECKS.md` (once more with the comparison of the second reading): run at 0a1edcb7, all pass but the test above and a WGSL case that Macs no longer use; `marginal_bunching` once more with the new
   comparison.
 - Noted, not studied: why bunching makes the last iterate's spikes likelier.
 
@@ -215,3 +215,31 @@ half times as frequent on these turns; why is open.
 on the GPU, but that branch's new `pairs` kernels (tournament payoffs) read the reaches without the weights. A 3-way ICM solve with bunching
 would run and be wrong. Whoever merges second adds the weights to `pairs` (Metal and CubeCL) or refuses bunching where
 `any_pairs` holds, with a test.
+
+## Second reading of the review's own work (2026-12-24, by the branch's author)
+
+| Commits | Read |
+|---|---|
+| 88a66162 (node EVs, equities, weights), a8ddc958 and 3f80c7c0 (the kernel tests' median) | closely, with new tests |
+| bdd57f5b, f0b91dfe, 84201417, efcfa859, bf13710a, 5afba772 (twin pairs, definition tests, closed lines, folds after a changed position, 3-bet pots, Study the flop) | code read: nothing to change |
+| 63d45522, 711bf7b6, 0a1edcb7, 043e1c1f, fd1f3815, ed0105c9 (goldens, a file moved, a label, an example, this note) | looked over |
+
+**The node EVs are right.** `tests/bunching_node_evs.rs` counts the deals itself (every way to deal the folded hands around the board and both live hands; each pair of live
+hands played out below the node): 3 rivers and turns, `marginal`, `separable` and `exact`, both players, nodes after a check, a bet, a bet and a call, and a dealt card. EVs within 0.00004
+of 100 chips, equities within 0.0000001, weights within 0.00002. WHY's gains equal the difference of the node's two action EVs within 0.005 of 550 chips, with every method, before a
+bet and facing one.
+
+**Found and fixed**
+
+1. **Folded ranges that hold a whole rank** (AA twice: no live ace can be dealt) turned every hand's weight, EV and equity into NaN, with every method; older than the
+   review. Such hands now have weight 0 and no EV, the others their answer; a board with such a card is an error.
+2. **The test that Pio's commands refuse could not fail**: it called `postflop_upi`, which does not exist, and looked for "bunching" in the error, which lists every operation. It now runs
+   `upi`. The refusals it was meant for work; three were missing: `explo_partial` gave another game's number (9.05 chips where the solve's was 4.24), and `go` and `solve_partial` solved on
+   without the weights (OOP's EV 308 -> 424 after five steps).
+3. **In `compact` off the river a kernel without any bunching weights passed** the comparison with the CPU (this note said "on part of the rivers"): the bars after 100 iterations are
+   wider than all that bunching does. The regrets are now compared after the first iteration there too, up to one 8-bit code (that storage rounds at random: on CubeCL 13 % of
+   the river's codes are the next one, with or without bunching), and 16-bit ones after one and two, as f32.
+
+**The median over five games does its job.** `raw/planted_faults.txt`: eleven faults in four games, `low_memory` and `compact`. All six wrong weights and rivers never updated are caught in every game, but for
+one: every board weighed as the root's, in `compact` (under one code; `low_memory` catches it). Not caught, in either: half the rivers' rows lost at iteration 50 (the solve recovers by 100), a stop at 90
+instead of 100, and on the two-tone turn one river's rows lost at the very end.
