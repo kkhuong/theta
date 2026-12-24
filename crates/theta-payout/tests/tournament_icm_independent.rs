@@ -97,7 +97,7 @@ fn small_fields_with_busts_and_ties() {
         let tables = vec![vec![a, b + pot], vec![a + pot, b], vec![a + pot / 2.0, b + pot / 2.0], vec![a + b + pot, 0.0], vec![0.0, a + b + pot]];
         let prizes: Vec<f64> = match case % 5 {
             0 => vec![1.0],
-            1 => vec![1.0; (n + 1) / 2],
+            1 => vec![1.0; n.div_ceil(2)],
             2 => vec![1.0; n - 1],
             3 => (0..n).map(|k| 0.5f64.powi(k as i32)).collect(),
             _ => (0..n + 3).map(|k| 10.0 - k as f64 / 4.0).collect(),
@@ -127,14 +127,19 @@ fn big_fields_against_a_dense_integral() {
             ("flat", vec![7.0; paid]),
             ("satellite, one off", vec![1.0; n - 1]),
         ] {
+            // Every place but the last at 2,000 left costs the plain sum minutes: up to 600 covers it.
+            if n > 1000 && prizes.len() > 1000 {
+                continue;
+            }
+            let nodes = if n > 500 { 6000 } else { 1200 };
             for uneven in [false, true] {
                 // Uneven: from 0.001 to 10,000 times the smallest ordinary stack.
                 let others: Vec<f64> = (2..n).map(|_| if uneven { 10f64.powf(-3.0 + 7.0 * r.next()) } else { 5.0 + 60.0 * r.next() }).collect();
                 let tables = [vec![26.0, 32.0], vec![20.0, 38.0], vec![0.05, 57.95]];
                 let got = equities_with_busted(&prizes, &tables, &others).unwrap();
                 for (t, e) in tables.iter().zip(&got) {
-                    let want = dense(&[&t[..], &others[..]].concat(), &prizes, 1200);
-                    let coarse = dense(&[&t[..], &others[..]].concat(), &prizes, 800);
+                    let want = dense(&[&t[..], &others[..]].concat(), &prizes, nodes);
+                    let coarse = dense(&[&t[..], &others[..]].concat(), &prizes, nodes * 2 / 3);
                     let error = (want - coarse).abs();
                     assert!((e[0] - want).abs() < 1e-9 * prizes[0] + 2.0 * error, "{n} left, {name}, uneven {uneven}, {t:?}: {} vs {want} (its own error {error:e})", e[0]);
                     assert!(error < 1e-7 * prizes[0], "the reference is not accurate: {error:e}");

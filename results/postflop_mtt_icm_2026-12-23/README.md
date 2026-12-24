@@ -95,8 +95,9 @@ By a session that did not write the work. No fault in the ICM values, the payoff
   million bb the solve stopped as converged after 10 iterations. The floor is now a trillionth of what the players hold, so the answer
   no longer depends on the prizes' unit (`crates/theta-api/tests/postflop_payout_units.rs`).
 - **ICM values** (`crates/theta-payout/tests/tournament_icm_independent.rs`): 400 fields of 2 to 14 players with ties, busts, satellites and stacks
-  over seven orders of magnitude, within 1.2e-13 of first prize of a separately written recursion; 180 and 420 left with flat, top-heavy and
-  one-off-the-bubble prizes, even and very uneven stacks, against a dense Simpson integral, within 1e-9 of first prize; 300 left
+  over seven orders of magnitude, within 1.2e-13 of first prize of a separately written recursion; 180, 420, 600 and 2,000 left (the last two
+  with `ICM_2000=1`) with flat, top-heavy and, up to 600, one-off-the-bubble prizes, even and very uneven stacks, against a dense Simpson
+  integral, within 1e-9 of first prize; 300 left
   within 1.3 and 1.8 standard errors of 60,000 drawn finishing orders; the pot's worth to a safe stack in a field of 150 within 1e-5 of itself.
 - **Whole equities and reduced suits.** 3-way tournament solves with suits reduced are wrong because f32 sets suit twins apart
   (`results/3way_icm_gpu_2026-12-24`). 2-way postflop is not affected. The same ICM game was paid with a constant added, so that
@@ -112,6 +113,9 @@ By a session that did not write the work. No fault in the ICM values, the payoff
   payoffs all scaled alike or a constant added, which change no strategy: EVs are always read on the CPU.
 - **Goldens**: `golden_api` passes as a whole (6 of 6). `models_postflop` and `postflop_exploit_trust_why` fail when run alone because their recorded answers name
   models and a handle that earlier cases of the shard leave behind; theta-api is the same on main.
+- **Suites** (Linux, `fast-test`): the whole workspace 1,763 of 1,763 before the `postflop_solve` fix; after it theta-study, theta-payout, `golden_cli`,
+  `golden_api` and the postflop, ICM and report tests of theta-api. Merged with `theta-cpu-speed-1223`, `theta-gpu-speed-1224`,
+  `theta-autosize-complete`, `theta-reference-solver` and `theta-gpu-twins-1223`, the payoff and GPU tests above pass (CPU, lavapipe).
 - **Metal checks owed**, from `theta/` (the last one covers answers solved reduced, which only Metal keeps reduced on the GPU):
 
       THETA_GPU_TEST=1 cargo test --profile fast-test -p theta-postflop --features gpu,gpu-cubecl,gpu-cubecl-metal --lib -- utility_tables_against_the_cpu gpu_flop_solve_matches_the_cpu a_reduced_tournament_answer --nocapture --test-threads 1
