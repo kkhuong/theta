@@ -1,0 +1,33 @@
+diff --git a/theta/crates/theta-postflop/src/node_values.rs b/theta/crates/theta-postflop/src/node_values.rs
+index cd6fc27a2..af8a857e4 100644
+--- a/theta/crates/theta-postflop/src/node_values.rs
++++ b/theta/crates/theta-postflop/src/node_values.rs
+@@ -97,7 +97,7 @@ impl Game {
+         }
+         // Weights in the path's frame: bunching weights are suit-symmetric.
+         let m = self.match_weights(player, opp, &v.board);
+-        let ev = out.iter().zip(&m).map(|(&x, &d)| x as f64 / d).collect();
++        let ev = out.iter().zip(&m).map(|(&x, &d)| x as f64 / d).map(|v| if chips { v } else { self.in_payoff_units(player, v) }).collect();
+         let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
+         Ok((ev, w))
+     }
+diff --git a/theta/crates/theta-postflop/tests/bunching_marginal.rs b/theta/crates/theta-postflop/tests/bunching_marginal.rs
+index 89f58bb06..c8f06731f 100644
+--- a/theta/crates/theta-postflop/tests/bunching_marginal.rs
++++ b/theta/crates/theta-postflop/tests/bunching_marginal.rs
+@@ -236,8 +236,14 @@ fn check(name: &str, g: &mut Game, pays: Pays, unit: f64, sums_to: Option<f64>,
+     let ((mean, br), ev) = (g.exploitability_fast(), g.ev_fast());
+     g.expand_isomorphic();
+     let hand = [0, 1].map(|p| g.hand_evs_fast(p));
+-    let mut j = Judge { g, deals: Deals::new(&folds, flop), pays, locked };
++    // A tournament's values count from losing the pot (chips from the stack behind): the weights differ from board to board,
++    // so the equity a player holds anyway must not be weighed (results/2way_bunching_baseline_2026-12-24).
++    let base = [0, 1].map(|p| if g.payoff.is_some() { pays(p, [0.0; 2], 0.0, false) } else { 0.0 });
++    let net = |p: usize, inv: [f64; 2], won: f64, fold: bool| pays(p, inv, won, fold) - base[p];
++    let mut j = Judge { g, deals: Deals::new(&folds, flop), pays: &net, locked };
+     let (e, b, h) = j.answer();
++    let (e, b) = ([0, 1].map(|p| e[p] + base[p]), [0, 1].map(|p| b[p] + base[p]));
++    let h = [0, 1].map(|p| h[p].iter().map(|x| if *x == 0.0 { 0.0 } else { x + base[p] }).collect::<Vec<f64>>());
+     eprintln!("{name}: EV {ev:?}, by hand {e:?}; best responses {br:?}, {b:?}; EV sum {:.5}", e[0] + e[1]);
+     let tol = 2e-5 * unit;
+     for p in 0..2 {

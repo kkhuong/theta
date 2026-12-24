@@ -1,0 +1,53 @@
+Suit twins, 2-way bunching, 6 folded players, fast-test build on x86-64. % of the pot's worth. "true": the gain on the full tree.
+Test program bunching_baseline_2way, ignored test measure_twins (its comment lists the settings):
+| board OOP deep xIP | payoffs | method | storage | iterations | gain reported | true | how far apart twins' rows are (of a row's largest) | time |
+
+Twins untied (before):
+| Ks8s4s7s 50 x0.5 | ICM | separable | 32 last | 3000 | 0.0469 | 0.9128 | 7.9e-1 | 105.5 s |
+| Ks8s4s7s 50 x0.5 | ICM | separable | 32 | 3000 | 0.0108 | 0.4331 | 9.9e-1 | 105.5 s |
+| As9s4s 100 x0.5 | ICM | separable | 32 | 1000 | 0.0064 | 0.0737 | 1.1e0 | 292.3 s |
+| As9s4s 100 x0.5 | chips | separable | 32 | 1000 | 0.0051 | 0.0253 | 7.7e-1 | 298.7 s |
+
+Twins tied (after):
+| Ks8s4s7s 50 x0.5 | ICM | separable | 32 | 3000 | 0.0039 | 0.0039 | 0.0e0 | 113.6 s |
+| Ks8s4s7s 50 x0.5 | ICM | separable | 32 last | 3000 | 0.0233 | 0.0233 | 0.0e0 | 87.4 s |
+| As9s4s 100 x0.5 | ICM | separable | 32 | 1000 | 0.0040 | 0.0040 | 0.0e0 | 316.6 s |
+| As9s4s 100 x0.5 | chips | separable | 32 | 1000 | 0.0053 | 0.0053 | 0.0e0 | 311.1 s |
+
+Other methods, never tied:
+| Ks8s4s7s 50 x0.5 | ICM | marginal | 32 | 8000 | 0.0006 | 0.0006 | 0.0e0 | 74.9 s |
+| Ks8s4s7s 50 x0.5 | ICM | none | 32 | 8000 | 0.0005 | 0.0005 | 0.0e0 | 38.0 s |
+| Ks8s4s7s 50 x0.5 | ICM | exact | 32 | 3000 | 0.0032 | 0.0032 | 0.0e0 | 153.1 s |
+| 9s7s5d 12 x1.2 | ICM | marginal | 32 | 1000 | 0.0010 | 0.0010 | 0.0e0 | 117.4 s |
+| 8s6s5s2s 12 x3 | ICM | exact | 32 | 6000 | 0.0002 | 0.0002 | 0.0e0 | 20.1 s |
+| AsTs6d3d 25 x1.2 | chips | exact | 32 | 6000 | 0.0012 | 0.0012 | 0.0e0 | 43.6 s |
+| 9s7s5d 12 x1.2 | ICM | exact | 32 | 1000 | 0.0011 | 0.0011 | 0.0e0 | 203.8 s |
+(The last four on smaller trees: 9s7s5d with 75 % bets on the flop and river, the turns on the tree of `small`.)
+
+Whole equities, i.e. the payoff fix off, 600 iterations (flops 200), ignored test measure:
+| board | OOP deep xIP | payoffs | method, folded | storage | gain reported | true | EVs off by |
+
+Twins untied (the same digits as raw/before.txt):
+| AsTs6d3d | 100 x1.2 | ICM | separable 6 | 32 | 1.4685 | 20.8982 | 45.7722 |
+| Ks8s4s7s | 100 x0.5 | ICM | separable 6 | 32 | 2.4673 | 33.4454 | 119.1503 |
+| 8s6s5s2s | 12 x3 | ICM | separable 6 | 32 | 0.4435 | 5.8499 | 13.6290 |
+
+Twins tied:
+| AsTs6d3d | 100 x1.2 | ICM | separable 6 | 32 | 0.0478 | 0.0569 | 0.0908 |
+| Ks8s4s7s | 100 x0.5 | ICM | separable 6 | 32 | 0.0846 | 0.1381 | 0.0747 |
+| 8s6s5s2s | 12 x3 | ICM | separable 6 | 32 | 0.0094 | 0.0117 | 0.0220 |
+| Js8s4s7d | 25 x0.4 | ICM | separable 6 | 32 | 0.0177 | 0.0455 | 0.1507 |
+| 7s7h7d2c | 25 x3 | ICM | separable 6 | 32 | 0.0126 | 0.0599 | 0.1543 |
+| Ks8s4d7d | 50 x1.2 | ICM | separable 6 | 32 | 0.0444 | 0.0499 | 0.0043 |
+| KsKh4d7c | 50 x1.2 | ICM | separable 6 | 32 | 0.0451 | 0.0436 | 0.0185 |
+| 9s7s5d | 12 x1.2 | ICM | separable 6 | 32 | 0.0156 | 0.0139 | 0.0044 |
+| As9s4s | 100 x0.5 | ICM | separable 6 | 32 | 0.0447 | 0.1839 | 0.0495 |
+| QsQh3d | 25 x3 | ICM | separable 6 | 32 | 0.0740 | 0.0754 | 0.0004 |
+| 8s8h8d | 25 x1.2 | ICM | separable 6 | 32 | 0.0179 | 0.0319 | 0.0090 |
+
+Every payoff 1, whole equities, separable, 60 iterations: the lowest and highest EV of a hand (either player), should be 1:
+| board | twins untied | tied |
+| Ks8s4d7d | 1.0043 to 1.0471 | 1.0000 to 1.0001 |
+| AsTs6d3d | 1.0032 to 1.0436 | 1.0000 to 1.0004 |
+| 8s6s5s2s | 1.0114 to 1.1011 | 1.0000 to 1.0001 |
+| Ks8s4s7s | 1.0000 to 1.0003 | 1.0000 to 1.0003 |

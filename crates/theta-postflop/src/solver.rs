@@ -780,6 +780,7 @@ impl Game {
         self.unmerge_dead_rivers();
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
         self.t.bunching = Some(std::sync::Arc::new(gb));
+        self.count_payoffs_from_losing();
         if self.iteration > 0 {
             self.restart_averaging(10);
         }
@@ -920,6 +921,7 @@ impl Game {
         let rake = self.terminal_rake();
         let table = crate::payoff::TerminalTable::build(&self.root, start, &rake, &utility);
         self.payoff = Some(std::sync::Arc::new(table));
+        self.count_payoffs_from_losing();
         Ok(())
     }
 
@@ -966,6 +968,7 @@ impl Game {
         let rake = self.terminal_rake();
         let table = crate::payoff::TerminalTable::build_less(&self.root, start, &rake, base, &mut value);
         self.payoff = Some(std::sync::Arc::new(table));
+        self.count_payoffs_from_losing();
         Ok(())
     }
 
@@ -1086,11 +1089,8 @@ impl Game {
                         l.trim = true;
                     }
                 }
-                Node::Chance(c) => {
-                    if let Some(first) = c.built_children().first() {
-                        walk(first, l);
-                    }
-                }
+                // Every card: a river card that blocks no hand (a deuce in ranges without one) has whole rows.
+                Node::Chance(c) => c.built_children().iter().for_each(|c| walk(c, l)),
                 _ => {}
             }
         }
