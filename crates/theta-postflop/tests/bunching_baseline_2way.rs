@@ -2,13 +2,16 @@
 //! street (each board has weights of its own), so a constant in the payoffs does not cancel: a player's whole equity moves
 //! the comparison between ending the hand now and seeing another card. The right payoffs are counted from losing the pot, as
 //! chip EV counts chips from the stack behind.
+use rayon::prelude::*;
 use theta_postflop::bunching::{Bunching, BunchingMethod};
 use theta_postflop::cards::parse_board;
 use theta_postflop::kernel::KernelOptions;
 use theta_postflop::payoff::{icm_equity, TerminalKind};
 use theta_postflop::range::Range;
 use theta_postflop::solver::{BuildOptions, Game};
-use theta_postflop::tree::{build_compact_with, build_without_sums, CompactLevers, TreeConfig};
+use theta_postflop::tree::{
+    build_compact_with, build_without_sums, live_pairs, CompactLevers, Node, TreeConfig,
+};
 
 const OOP: &str = "AA,AK,AQ,KQ,QJ,JT,99,T9s,65s,A5s,77";
 const IP: &str = "KQ,QJ,JT,T9,77,AJ,AK,88,66,QT,A8s,54s,KJ";
@@ -441,4 +444,284 @@ fn the_gpu_counts_from_losing_too() {
             );
         }
     }
+}
+
+/// A turn tree of about a third of `tree`'s hands: 1,000 iterations in seconds.
+fn small(board: &str, stack: f64, bits: u32) -> Game {
+    let mut cfg = TreeConfig {
+        board: parse_board(board).unwrap(),
+        pot: 10.0,
+        eff_stack: stack,
+        cap: 2,
+        ..Default::default()
+    };
+    for p in 0..2 {
+        cfg.sizes[p][1].bet = vec![75.0];
+        cfg.sizes[p][1].raise = vec![100.0];
+        cfg.sizes[p][2].bet = vec![50.0, 150.0];
+        cfg.sizes[p][2].allin = true;
+    }
+    let ranges =
+        ["AA,AK,KQ,QJ,T9s,77", "KQ,QJ,T9s,AJs,88,66,A8s"].map(|r| Range::parse(r).unwrap());
+    let opts = BuildOptions {
+        compressed: bits == 16,
+        isomorphic: true,
+    };
+    Game::with_options(cfg, [&ranges[0], &ranges[1]], opts).unwrap()
+}
+
+/// One solve on a suit-reduced tree, 6 players folded.
+#[derive(Clone, Copy, Debug)]
+struct Twins {
+    board: &'static str,
+    /// The tree of `small` (else `tree`).
+    small: bool,
+    /// OOP's stack (the pot is 10), IP's over it, and the payoffs (`pay`'s, or "chips").
+    stack: f64,
+    cover: f64,
+    model: &'static str,
+    /// `None`: no bunching.
+    method: Option<BunchingMethod>,
+    bits: u32,
+    last: bool,
+    /// IP's decision after a check locked, by rank: twins alike, so the tree stays reduced.
+    lock: bool,
+    /// Suit twins set a rounding error apart after 50 iterations (`nudge`).
+    nudged: bool,
+    iters: u32,
+}
+
+impl Twins {
+    fn game(&self) -> Game {
+        let mut g = if self.small {
+            small(self.board, self.stack, self.bits)
+        } else {
+            tree(self.board, self.stack, self.bits)
+        };
+        if self.model != "chips" {
+            pay(&mut g, self.model, self.cover, [0.0; 2]);
+        }
+        if let Some(m) = self.method {
+            g.set_bunching(
+                &Bunching::new(&folds(6), &parse_board(self.board).unwrap(), m).unwrap(),
+            )
+            .unwrap();
+        }
+        if self.last {
+            g.set_kernel_options(KernelOptions {
+                last_iterate: true,
+                ..Default::default()
+            });
+        }
+        if self.lock {
+            let (p, row) = g.strategy_at("r:0:c").unwrap();
+            let hands = &g.t.hands[p];
+            let row: Vec<f32> = (0..row.len())
+                .map(|k| {
+                    let (rank, action) = (hands[k % hands.len()].0 >> 2, k / hands.len());
+                    (1 + (rank as usize + action) % 4) as f32
+                })
+                .collect();
+            g.lock_strategy("r:0:c", &row, None).unwrap();
+        }
+        assert!(g.is_isomorphic(), "{}: the full tree", self.board);
+        g
+    }
+
+    /// The pot's worth, in the payoffs' units.
+    fn worth(&self) -> f64 {
+        if self.model == "chips" {
+            10.0
+        } else {
+            losing(self.board, self.stack, self.model, self.cover).1
+        }
+    }
+
+    /// Solves with `step`: the gain reported and the gain on the full tree (% of the pot's worth), and `apart`.
+    fn run(&self, step: fn(&mut Game)) -> (f64, f64, f64) {
+        let mut g = self.game();
+        for i in 0..self.iters {
+            step(&mut g);
+            if i == 50 && self.nudged {
+                nudge(&mut g);
+            }
+        }
+        assert!(g.is_isomorphic(), "{}: solved on the full tree", self.board);
+        let (said, apart) = (gain(&g), apart(&g));
+        g.expand_isomorphic();
+        let pct = 100.0 / self.worth();
+        (said * pct, gain(&g) * pct, apart)
+    }
+
+    fn check(&self, step: fn(&mut Game)) {
+        let (said, truly, apart) = self.run(step);
+        eprintln!("{self:?}: {said:.6} reported, {truly:.6} true, twins {apart:.1e} apart");
+        assert!(
+            (said - truly).abs() < 2e-4,
+            "{self:?}: {said:.5} % reported, {truly:.5} % on the full tree"
+        );
+        assert_eq!(apart, 0.0, "{self:?}: suit twins apart");
+    }
+}
+
+/// How far apart suit twins' rows are (regrets and strategy sums; 0: equal to the bit, 1: a row's largest number), over the flop
+/// and turn decisions whose cards keep the swap.
+fn apart(g: &Game) -> f64 {
+    fn go(g: &Game, n: &Node, worst: &mut f64) {
+        match n {
+            Node::Action(a) if a.board.len() < 5 => {
+                let live = live_pairs(&a.board[g.t.root_cards..], &g.t.sym);
+                for row in [&a.regrets, &a.strat_sum] {
+                    let top = row.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+                    for (k, _) in live.iter().enumerate().filter(|(_, &on)| on && top > 0.0) {
+                        let twin = g.t.suit_perm[a.player][k].as_ref().unwrap();
+                        for r in row.chunks_exact(twin.len()) {
+                            for (x, &q) in r.iter().zip(twin) {
+                                *worst = worst.max(((x - r[q as usize]) / top).abs() as f64);
+                            }
+                        }
+                    }
+                }
+                a.children.iter().for_each(|c| go(g, c, worst));
+            }
+            Node::Chance(c) => c.children().iter().for_each(|c| go(g, c, worst)),
+            _ => {}
+        }
+    }
+    let mut worst = 0.0;
+    go(g, &g.root, &mut worst);
+    worst
+}
+
+/// One of each pair of suit twins gets regrets a rounding error higher, on every flop and turn decision that keeps the swap: what
+/// the separable sweep does now and then, at iterations that differ from machine to machine.
+fn nudge(g: &mut Game) {
+    fn go(t: &theta_postflop::solver::Tables, n: &mut Node) {
+        match n {
+            Node::Action(a) if a.board.len() < 5 => {
+                let live = live_pairs(&a.board[t.root_cards..], &t.sym);
+                if let Some(k) = live.iter().position(|&on| on) {
+                    let twin = t.suit_perm[a.player][k].as_ref().unwrap();
+                    for r in a.regrets.chunks_exact_mut(twin.len()) {
+                        for h in (0..r.len()).filter(|&h| h < twin[h] as usize) {
+                            r[h] *= 1.0 + 2.0 * f32::EPSILON;
+                        }
+                    }
+                }
+                a.children.iter_mut().for_each(|c| go(t, c));
+            }
+            Node::Chance(c) => c.children_mut().iter_mut().for_each(|c| go(t, c)),
+            _ => {}
+        }
+    }
+    go(&g.t, &mut g.root);
+}
+
+/// With separable bunching a solve on a suit-reduced tree reports the gain its answer has on the full tree. The separable sweep
+/// gives suit twins values a rounding error apart now and then, and the solve amplifies it: before 2026-12-24 nothing tied f32
+/// twins, and the first spot reported 0.008 % of the pot's worth where it gave up 0.13 %.
+#[test]
+fn separable_twins_stay_tied() {
+    let ordinary = Twins {
+        board: "8s6s5s2s",
+        small: true,
+        stack: 12.0,
+        cover: 3.0,
+        model: "ICM",
+        method: Some(BunchingMethod::Separable),
+        bits: 32,
+        last: false,
+        lock: false,
+        nudged: false,
+        iters: 1000,
+    };
+    let two_tone = Twins {
+        board: "AsTs6d3d",
+        nudged: true,
+        ..ordinary
+    };
+    // Without the tie (reported / true): what the sweep's own rounding did on x86-64, then twins set apart by hand.
+    let spots = [
+        // 0.0083 / 0.1315
+        ordinary,
+        // 0.0191 / 0.4258
+        Twins {
+            last: true,
+            ..ordinary
+        },
+        // 0.0121 / 0.0189
+        Twins {
+            stack: 60.0,
+            model: "chips",
+            ..ordinary
+        },
+        // 0.0078 / 0.2607
+        two_tone,
+        // Here only the rows are apart.
+        Twins {
+            board: "KsKh4d7c",
+            stack: 25.0,
+            cover: 0.5,
+            model: "satellite",
+            ..two_tone
+        },
+        Twins {
+            stack: 40.0,
+            cover: 1.2,
+            model: "chips",
+            lock: true,
+            ..two_tone
+        },
+    ];
+    spots.into_par_iter().for_each(|t| t.check(Game::iterate));
+    let simultaneous = Twins {
+        iters: 100,
+        ..two_tone
+    };
+    simultaneous.check(|g| g.iterate_simultaneous().unwrap());
+}
+
+/// Measuring run: BOARD, SMALL=1, STACK, COVER, MODEL (or chips), METHOD=separable|exact|marginal|none, BITS, LAST=1, LOCK=1,
+/// NUDGED=1, SIM=1 (`iterate_simultaneous`), AT.
+#[test]
+#[ignore = "a measuring run"]
+fn measure_twins() {
+    let env = |k: &str, d: &str| -> &'static str { std::env::var(k).unwrap_or(d.into()).leak() };
+    let t = Twins {
+        board: env("BOARD", "Ks8s4s7s"),
+        small: env("SMALL", "0") == "1",
+        stack: env("STACK", "50").parse().unwrap(),
+        cover: env("COVER", "1.2").parse().unwrap(),
+        model: env("MODEL", "ICM"),
+        method: (env("METHOD", "separable") != "none")
+            .then(|| BunchingMethod::parse(env("METHOD", "separable")).unwrap()),
+        bits: env("BITS", "32").parse().unwrap(),
+        last: env("LAST", "0") == "1",
+        lock: env("LOCK", "0") == "1",
+        nudged: env("NUDGED", "0") == "1",
+        iters: env("AT", "1000").parse().unwrap(),
+    };
+    let step: fn(&mut Game) = if env("SIM", "0") == "1" {
+        |g| g.iterate_simultaneous().unwrap()
+    } else {
+        Game::iterate
+    };
+    let start = std::time::Instant::now();
+    let (said, truly, apart) = t.run(step);
+    println!(
+        "| {}{} {} x{} | {} | {} | {}{}{}{}{} | {} | {said:.4} | {truly:.4} | {apart:.1e} | {:.1} s |",
+        t.board,
+        if t.small { " small" } else { "" },
+        t.stack,
+        t.cover,
+        t.model,
+        env("METHOD", "separable"),
+        t.bits,
+        if t.last { " last" } else { "" },
+        if t.lock { " lock" } else { "" },
+        if t.nudged { " nudged" } else { "" },
+        if env("SIM", "0") == "1" { " simultaneous" } else { "" },
+        t.iters,
+        start.elapsed().as_secs_f64()
+    );
 }

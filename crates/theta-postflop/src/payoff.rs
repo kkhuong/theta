@@ -14,7 +14,8 @@
 //!
 //! **Bunching.** The bunching weights are each board's own, and do not keep a deal's weight from street to street: a
 //! constant in the payoffs is worth more on a hand that ends now or later, and whole equities would move the strategies and
-//! EVs (results/2way_bunching_baseline_2026-12-24). With bunching a table always counts from losing the pot
+//! EVs, by up to about 1 % of the pot's worth (results/2way_bunching_baseline_2026-12-24; the far larger errors there needed
+//! suit twins drifting apart as well, `Game::tie_suit_twins`). With bunching a table always counts from losing the pot
 //! (`Game::count_payoffs_from_losing`), as chip EV counts from the stack behind.
 
 use std::collections::HashMap;
