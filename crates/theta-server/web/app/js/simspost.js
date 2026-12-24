@@ -290,7 +290,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
 
   // ---------- Fold ----------
 
-  /** The fold side of a call: Call - Fold split into ahead, catches up, chops, loses, loses later (foldmodel.js). */
+  /** The fold side of a call: Call - Fold split into the call's five parts (foldmodel.js). */
   function foldPanel(c) {
     const n = c.node;
     const call = n.actions.find((a) => a.kind === 'call');
