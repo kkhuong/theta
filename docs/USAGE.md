@@ -1447,7 +1447,8 @@ solves it; `gpu_only` errors): use it for training labels. `THETA_GPU_SUMS=f32` 
 
 **GPU kernel off the Mac: CubeCL** (decided 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
 `gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:
-"cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (bounds-checked)"),
+"cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (plan-checked)"; plan-checked:
+the plan was proven to stay inside its buffers before the first launch; bounds-checked, on Vulkan and DX12: the kernel checks),
 with chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`, flops and suit-isomorphic trees kept reduced
 (2026-12-22) plus, since 2026-12-21 (results/gpu_cubecl_storage_2026-12-21), `storage:
 "compact"`, `storage: "16bit"` and exact bunching (16-bit with bunching solves on the CPU). `THETA_GPU_KERNEL` = `metal` | `cubecl` picks the
@@ -2385,7 +2386,7 @@ Metal device) is never measured and never chosen.
 - **Classes not measured**: the choice of the nearest *smaller* measured class of the same street and feature (a
   smaller tree is harder for the GPU and both: a win there carries up), else the CPU; never a guess. With no tuning
   file at all (`THETA_TUNE=off`) Metal keeps its built-in rule (the GPU for exact bunching).
-- **Fingerprint**: also the build's GPU features and the GPU with its driver (`gpu_adapter`: the Metal device and macOS
+- **Fingerprint**: also the build's GPU features, the date its GPU kernels last changed speed (`gpu_kernels`), the GPU with its driver (`gpu_adapter`: the Metal device and macOS
   version; wgpu's adapter, backend and driver), and the CPU's river walk this build runs by default (`cpu_walk`). Any change measures again; a solve that found the file stale says so
   in `run.device_note`.
 - **Quiet machine**: the load and (macOS) the thermal state are read before each class; measured busy or throttled,

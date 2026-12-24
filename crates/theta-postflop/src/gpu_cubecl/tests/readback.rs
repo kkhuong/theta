@@ -117,3 +117,24 @@ fn gpu_cubecl_metal_readbacks_agree() {
 fn gpu_cubecl_metal_unchecked_is_the_checked_bits() {
     unchecked::<cubecl::metal::MetalRuntime>();
 }
+
+/// The one-line error names the cause, in CUDA's and wgpu's words (both seen, results/gpu_speed_2026-12-24, the review), not
+/// the list of launches skipped after it.
+#[test]
+fn a_device_error_is_its_cause_in_one_line() {
+    struct Shown(&'static str);
+    impl std::fmt::Debug for Shown {
+        fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str(self.0)
+        }
+    }
+    let of = |x| device_error(&Shown(x));
+    let skipped = "Several failures at once\nCaused by:\n  The bytes were never written (failure #347)\n  skipped `Walk`: it needed memory\nCaused by:\n  An IO error happened\nCaused by:\n  ";
+    for cause in ["out of device memory allocating 181403648 bytes", "can't allocate buffer of size: 314719776"] {
+        let all: &'static str = Box::leak(format!("{skipped}{cause}\nNo backtrace available").into_boxed_str());
+        let e = of(all);
+        assert!(e.contains("not enough memory on the GPU") && e.contains(cause) && e.lines().count() == 1, "{e}");
+    }
+    assert_eq!(of("Several failures at once\nCaused by:\n  the device was lost\nNo backtrace available"), "CubeCL: the device was lost");
+    assert_eq!(of("the device was lost"), "CubeCL: the device was lost");
+}

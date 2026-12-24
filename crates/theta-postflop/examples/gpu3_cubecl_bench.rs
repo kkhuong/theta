@@ -52,12 +52,53 @@ fn whole_solves(class: &str, n: u32) {
     println!("solve: gpu {:.2}x", cpu / solve);
 }
 
+/// `RACE=N`: N iterations from a new game, REPS times on each device in turn, as JSON: the first GPU solve of the process
+/// (kernels compiled), then the medians with everything warm. Set-up and write-back are in the GPU's time.
+fn race(class: &str, n: u32) {
+    let client = || theta_postflop::gpu_cubecl::device().unwrap().0;
+    let reps: usize = std::env::var("REPS").ok().and_then(|s| s.parse().ok()).unwrap_or(5);
+    let gpu = || {
+        let mut g = game(class);
+        let t = Instant::now();
+        let mut s = GpuMultiwayCubecl::new(client(), &g).unwrap();
+        s.iterate(n).unwrap();
+        s.write_back(&mut g).unwrap();
+        (t.elapsed().as_secs_f64() * 1e3, g)
+    };
+    let first = gpu().0;
+    let (mut a, mut b) = (vec![], vec![]);
+    let mut last = None;
+    for _ in 0..reps {
+        let (ms, g) = gpu();
+        a.push(ms);
+        let mut c = game(class);
+        let t = Instant::now();
+        for _ in 0..n {
+            c.iterate();
+        }
+        b.push(t.elapsed().as_secs_f64() * 1e3);
+        last = Some((g, c));
+    }
+    let (g, c) = last.unwrap();
+    let gain = |g: &theta_postflop::multiway::solver::Game| g.exploitability().1.iter().cloned().fold(0.0, f64::max);
+    a.sort_by(f64::total_cmp);
+    b.sort_by(f64::total_cmp);
+    let hands: Vec<usize> = g.ctx.hands.iter().map(|h| h.len()).collect();
+    println!(
+        "RACE {{\"class\":\"{class}\",\"hands\":{hands:?},\"decisions\":{},\"terminals\":{},\"iterations\":{n},\"threads\":{},\"gpu_first_ms\":{first:.2},\"gpu_ms\":[{:.3},{:.3},{:.3}],\"cpu_ms\":[{:.3},{:.3},{:.3}],\"speedup\":{:.3},\"gain_gpu\":{:.4},\"gain_cpu\":{:.4}}}",
+        g.action_nodes, g.terminals, rayon::current_num_threads(), a[0], a[reps / 2], a[reps - 1], b[0], b[reps / 2], b[reps - 1], b[reps / 2] / a[reps / 2], gain(&g), gain(&c)
+    );
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let class = args.get(1).map(String::as_str).unwrap_or("turn");
     let gpu_iters: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(10);
     let cpu_iters: u32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(3);
     let env = |k: &str| std::env::var(k).ok();
+    if let Some(n) = env("RACE").and_then(|s| s.parse::<u32>().ok()) {
+        return race(class, n);
+    }
     let g = game(class);
     let hands: Vec<usize> = g.ctx.hands.iter().map(|h| h.len()).collect();
     println!(
@@ -76,6 +117,9 @@ fn main() {
     let mut s = GpuMultiwayCubecl::new(client, &g).unwrap();
     let setup = t0.elapsed().as_secs_f64();
     s.set_split(env("SPLIT").as_deref() != Some("0"));
+    if env("WIDE").as_deref() == Some("0") {
+        s.set_threadgroups(256, 128, 64);
+    }
     if let Some(tg) = env("TG") {
         let v: Vec<usize> = tg.split(',').map(|x| x.parse().unwrap()).collect();
         s.set_threadgroups(v[0], v[1], v[2]);
@@ -92,7 +136,13 @@ fn main() {
     let t = Instant::now();
     s.iterate(gpu_iters).unwrap();
     let gpu_s = t.elapsed().as_secs_f64() / gpu_iters as f64;
-    println!("gpu: {:.4} s per iteration ({gpu_iters} iterations, double-float {})", gpu_s, s.is_df());
+    println!("gpu: {:.6} s per iteration ({gpu_iters} iterations, double-float {})", gpu_s, s.is_df());
+    // One iteration a call, as the solve loop steps (`gpu_multiway_plan::run`): what each call's wait and read add.
+    let t = Instant::now();
+    for _ in 0..gpu_iters {
+        s.iterate(1).unwrap();
+    }
+    println!("gpu: {:.6} s per iteration, one iteration a call", t.elapsed().as_secs_f64() / gpu_iters as f64);
     if env("PROFILE").as_deref() == Some("1") {
         let t = Instant::now();
         theta_postflop::gpu_multiway_plan::build(&g).unwrap();
@@ -102,7 +152,7 @@ fn main() {
         let pr = s.profile().unwrap();
         let tot = pr.rm + pr.down + pr.term + pr.up;
         println!(
-            "gpu profile (1 iteration): rm {:.4} s, down {:.4} s, term {:.4} s, up {:.4} s; total {:.4} s in {} launches",
+            "gpu profile (1 iteration): rm {:.6} s, down {:.6} s, term {:.6} s, up {:.6} s; total {:.6} s in {} launches",
             pr.rm, pr.down, pr.term, pr.up, tot, pr.dispatches
         );
         s.set_profile(false);

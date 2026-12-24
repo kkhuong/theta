@@ -251,7 +251,7 @@ impl CubeBuf {
     pub fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
         let bytes = client
             .read_one(self.h.clone())
-            .map_err(|e| format!("CubeCL: {e:?}"))?;
+            .map_err(|e| device_error(&e))?;
         Ok(bytes
             .as_chunks::<4>()
             .0
@@ -268,7 +268,7 @@ impl CubeBuf {
                     .clone()
                     .offset_end(((self.len - n.min(self.len)) * 4) as u64),
             )
-            .map_err(|e| format!("CubeCL: {e:?}"))?;
+            .map_err(|e| device_error(&e))?;
         Ok(bytes
             .as_chunks::<4>()
             .0
@@ -283,6 +283,20 @@ impl CubeBuf {
         // fields are private.
         unsafe { BufferArg::from_raw_parts(self.h.clone(), self.len) }
     }
+}
+
+/// A runtime's error in one line. CubeCL lists every launch skipped after the first failure (thousands of lines on a flop);
+/// the cause is what a reader needs: a buffer the device had no room for (CUDA's and wgpu's words for it) is said as such,
+/// else the last of the causes it names.
+pub fn device_error(e: &dyn std::fmt::Debug) -> String {
+    let all = format!("{e:?}");
+    let lines: Vec<&str> = all.lines().map(str::trim).collect();
+    let cut = |l: &str| l.chars().take(300).collect::<String>();
+    if let Some(l) = lines.iter().find(|l| l.contains("out of device memory") || l.contains("can't allocate buffer")) {
+        return format!("CubeCL: not enough memory on the GPU ({})", cut(l));
+    }
+    let cause = lines.iter().rposition(|l| *l == "Caused by:").and_then(|i| lines.get(i + 1));
+    format!("CubeCL: {}", cut(cause.or(lines.first()).unwrap_or(&"")))
 }
 
 /// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime

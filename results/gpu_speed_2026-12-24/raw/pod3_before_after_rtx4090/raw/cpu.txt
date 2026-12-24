@@ -1,0 +1,10 @@
+{"spot":"river","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":13,"hands":[391,313],"game_mb":0,"build_ms":0.9}
+{"spot":"river","mode":"cpu","threads":13,"iters":3000,"ms":0.08891}
+{"spot":"river_big","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":13,"hands":[391,313],"game_mb":0,"build_ms":0.8}
+{"spot":"river_big","mode":"cpu","threads":13,"iters":3000,"ms":0.34830}
+{"spot":"turn","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":13,"hands":[419,325],"game_mb":18,"build_ms":5.0}
+{"spot":"turn","mode":"cpu","threads":13,"iters":580,"ms":2.58645}
+{"spot":"turn_big","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":13,"hands":[419,325],"game_mb":110,"build_ms":12.9}
+{"spot":"turn_big","mode":"cpu","threads":13,"iters":115,"ms":13.08915}
+{"spot":"flop","mode":"info","device":"CubeCL cuda: NVIDIA GeForce RTX 4090","threads":13,"hands":[432,333],"game_mb":497,"build_ms":102.5}
+{"spot":"flop","mode":"cpu","threads":13,"iters":28,"ms":54.86396}

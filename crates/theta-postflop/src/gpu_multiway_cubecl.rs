@@ -1345,6 +1345,9 @@ use crate::gpu_cubecl::CubeBuf as Buf;
 use crate::gpu_multiway_plan::{self as plan, Dispatch, Params, PassState, Plan3};
 use crate::multiway::solver::Game;
 
+/// Every index of the kernels in range, before the first launch.
+mod bounds;
+
 /// Terminal tables in flight are capped at this many bytes (`slots`), as on Metal.
 const SCRATCH_BYTES: usize = 256 << 20;
 /// The largest grid dimension every runtime takes (CUDA's y and z, WebGPU's every dimension).
@@ -1502,7 +1505,7 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
 }
 
 fn sync(client: &Client) -> Result<(), String> {
-    block_on(client.sync()).map_err(|e| format!("CubeCL: {e:?}"))
+    block_on(client.sync()).map_err(|e| crate::gpu_cubecl::device_error(&e))
 }
 
 /// `f`, with a panic of the runtime (a launch or compile failure: CubeCL's `launch` returns nothing) as an error.
@@ -1532,6 +1535,8 @@ pub struct GpuMultiwayCubecl {
     slots: u32,
     /// Units per cube: terminals, reach rows, the per-hand passes.
     tg: [u32; 3],
+    /// Terminal launches of at most this many terminals run 512 units each (0: never).
+    wide: u32,
     /// Terminals with at most two hands live go to their own kernel (`term2`).
     split: bool,
     profile: Option<Profile>,
@@ -1562,18 +1567,27 @@ impl GpuMultiwayCubecl {
     }
 
     fn build(client: Client, game: &Game, df: bool) -> Result<GpuMultiwayCubecl, String> {
-        let mut p = plan::build(game)?;
+        Self::on(client, game, df, plan::build(game)?)
+    }
+
+    /// The solver of `game` on its plan `p`.
+    fn on(client: Client, game: &Game, df: bool, mut p: Plan3) -> Result<GpuMultiwayCubecl, String> {
         p.df = df;
         one_class_payoffs(&p)?;
         let table_floats = (p.tabg + 53) as usize * 3 * p.words();
         let per_slot = table_floats * 4;
         let (rank, rank_base, gstr) = rank_table(&p)?;
-        let terms = p.term.iter().map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
+        // The largest launch: a depth's terminals, or the tree's.
+        let terms = p.term.iter().chain(p.fused.iter().flatten()).map(|&(a, b)| b - a).max().unwrap_or(1).max(1) as usize;
         let slots = (SCRATCH_BYTES / per_slot.max(4)).clamp(1, terms).min(GRID_MAX as usize) as u32;
         let len = p.state_len as usize;
         let maxn = p.n.iter().map(|&x| x as usize).max().unwrap_or(1).max(1);
         let mut regrets = vec![0f32; len];
         let mut sums = vec![0f32; if p.sums { len } else { 0 }];
+        // Every runtime, release builds too: CubeCL's checked launch (0.11.4) checks no index on CUDA, nor in the SPIR-V it makes for
+        // Vulkan (measured by `theta-no-wgsl`, 2026-12-24). A plan with one out of range is refused before any launch.
+        let own = bounds::Own { rank: &rank, rank_base: &rank_base, gstr: &gstr, slots: slots as usize, tab: slots as usize * table_floats, row: maxn, regrets: len, ssum: sums.len() };
+        bounds::check(&p, &own)?;
         plan::gather_state(game, &p, &mut regrets, &mut sums);
         let mut reach = vec![0f32; p.reach_len as usize];
         for q in 0..3 {
@@ -1583,6 +1597,10 @@ impl GpuMultiwayCubecl {
         let mut nz = vec![0u32; p.nodes as usize * 3];
         nz[..3].copy_from_slice(&p.root_nz());
         let ctx_words: Vec<u32> = p.ctxs.iter().zip(&rank_base).flat_map(|(c, &r)| [c.goff, r, c.hgoff, c.segoff]).collect();
+        // A launch of fewer terminals than the device has multiprocessors waits for one terminal's hands, not for room: 512
+        // units then, a hand each (a river 1.4x as fast; a flop's launches 1.5x slower, results/gpu_3way_cubecl_2026-12-21).
+        let hw = &client.properties().hardware;
+        let wide = if maxn > 256 && hw.max_units_per_cube >= 512 { hw.num_streaming_multiprocessors.unwrap_or(0) } else { 0 };
         let c = &client;
         let b = Bufs {
             kind: up_u32(c, &p.kind),
@@ -1623,7 +1641,9 @@ impl GpuMultiwayCubecl {
             row: zeros(c, maxn),
             marks: up_f32(c, &vec![crate::gpu_fault::UNWRITTEN; maxn]),
         };
-        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [256, 128, 64], split: true, profile: None })
+        // As the 2-way solver: a buffer without room is an error of the set-up, with what the game needs.
+        sync(&client).map_err(|e| format!("{e}; this game needs about {} MB there", p.bytes(slots as usize) >> 20))?;
+        Ok(GpuMultiwayCubecl { client, b, state: PassState::new(game.iterations), plan: p, slots, tg: [256, 128, 64], wide, split: true, profile: None })
     }
 
     /// The host plan (tables and lists).
@@ -1656,6 +1676,7 @@ impl GpuMultiwayCubecl {
     /// device takes (wgpu: 256; a larger cube would fail every launch).
     pub fn set_threadgroups(&mut self, term: usize, down: usize, hand: usize) {
         let max = (self.client.properties().hardware.max_units_per_cube as usize).clamp(32, 1024);
+        self.wide = 0;
         self.tg = [term.clamp(32, max) as u32, down.clamp(32, max) as u32, hand.clamp(1, max) as u32];
     }
 
@@ -1701,6 +1722,7 @@ impl GpuMultiwayCubecl {
                     client: &self.client,
                     slots: self.slots,
                     tg: self.tg,
+                    wide: self.wide,
                     df: self.plan.df,
                     split: self.split,
                     profile: self.profile.as_mut(),
@@ -1805,6 +1827,7 @@ struct Enc<'a> {
     client: &'a Client,
     slots: u32,
     tg: [u32; 3],
+    wide: u32,
     df: bool,
     split: bool,
     profile: Option<&'a mut Profile>,
@@ -1821,13 +1844,14 @@ impl Enc<'_> {
     fn terminals(&mut self, p: &Params, full: bool) {
         let t0 = self.start();
         let b = self.b;
+        let units = if p.count <= self.wide { 512 } else { self.tg[0] };
         // The two kernels take the same arguments.
         macro_rules! launch {
             ($kernel:ident) => {
                 $kernel::launch(
                     self.client,
                     CubeCount::Static(p.count.max(1), 1, 1),
-                    CubeDim::new_1d(self.tg[0]),
+                    CubeDim::new_1d(units),
                     arg(&b.list),
                     arg(&b.tpay),
                     arg(&b.tctx),
@@ -2042,6 +2066,10 @@ impl plan::Solver3 for GpuMultiwayCubecl {
     fn iteration(&self) -> u32 {
         self.state.iteration
     }
+    /// Every launch is a command of its own.
+    fn most_per_call(&self) -> u32 {
+        u32::MAX
+    }
     fn iterate(&mut self, count: u32) -> Result<(), String> {
         GpuMultiwayCubecl::iterate(self, count)
     }
@@ -2134,6 +2162,83 @@ mod tests {
         for (rt, c) in solver_clients() {
             let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
             check_solve(&format!("{name} cubecl-{rt}"), &|| spot().game(false), iters, low, &f, bar);
+        }
+    }
+
+    /// Terminals valued at once or depth by depth, 256 or 512 units each: the same bits, in f32 so that a device whose
+    /// double-float is refused (lavapipe) runs it, and in double-float where it is not.
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU driver")]
+    fn gpu3_cubecl_fused_terminals_keep_the_bits() {
+        use crate::gpu_multiway_check as check;
+        for (name, client) in test_clients() {
+            for df in [false, true] {
+                if df && crate::gpu_df_cube::df_refusal(&client).is_some() {
+                    continue;
+                }
+                for (what, spot) in [("river", check::river_growing as fn() -> Spot), ("turn", check::turn_small)] {
+                    let run = |fuse: bool, wide: bool| {
+                        let g = spot().game(false);
+                        let mut s = GpuMultiwayCubecl::on(client.clone(), &g, df, plan::build_with(&g, fuse).unwrap()).unwrap();
+                        assert_eq!(s.plan.fused.is_some(), fuse, "{what}");
+                        s.wide = if wide { u32::MAX } else { 0 };
+                        s.iterate(3).unwrap();
+                        s.iterate(2).unwrap();
+                        let n = s.plan.state_len as usize;
+                        let state = [&s.b.regrets, &s.b.ssum].map(|b| read_f32(&client, b, n).unwrap());
+                        state.concat().iter().map(|x| x.to_bits()).collect::<Vec<u32>>()
+                    };
+                    let want = run(false, false);
+                    assert!(want.iter().any(|&x| x != 0));
+                    let most = client.properties().hardware.max_units_per_cube;
+                    for (fuse, wide) in [(true, false), (false, true), (true, true)] {
+                        if wide && most < 512 {
+                            continue;
+                        }
+                        assert!(want == run(fuse, wide), "{name} {what} df {df} fused {fuse} wide {wide}");
+                    }
+                    eprintln!("{name} {what} df {df}: {} words the same", want.len());
+                }
+            }
+        }
+    }
+
+    /// A plan with an index out of range never reaches the device, in any build (`cargo test --release` too).
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU driver")]
+    fn gpu3_cubecl_a_broken_plan_is_refused_before_a_launch() {
+        use crate::gpu_multiway_check as check;
+        for (name, client) in test_clients() {
+            let g = check::river_growing().game(false);
+            let plan = || plan::build(&g).unwrap();
+            assert!(GpuMultiwayCubecl::on(client.clone(), &g, false, plan()).is_ok(), "{name}");
+            let mut p = plan();
+            *p.vs.last_mut().unwrap() = p.value_len as u32;
+            let e = GpuMultiwayCubecl::on(client.clone(), &g, false, p).err().expect("a broken plan was taken");
+            assert!(e.contains("the 3-way kernel's bounds"), "{name}: {e}");
+            eprintln!("{name}, debug assertions {}: {e}", cfg!(debug_assertions));
+        }
+    }
+
+    /// Every schedule the kernel takes (`plan::unsupported`) against the CPU's solve, on a river with rake-free chips.
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU driver")]
+    fn gpu3_cubecl_every_schedule_matches_the_cpu() {
+        use crate::gpu_multiway_check as check;
+        use crate::multiway::solver::Algorithm::*;
+        for (name, client) in test_clients() {
+            if let Some(why) = crate::gpu_df_cube::df_refusal(&client) {
+                eprintln!("{name}: {why}: skipped");
+                continue;
+            }
+            for alg in [Dcfr, DcfrPf, CfrPlus, Linear, Vanilla, DcfrPlus] {
+                let make = || {
+                    let mut g = check::river_growing().game(false);
+                    g.algorithm = alg;
+                    g
+                };
+                check::check_solve(&format!("cubecl-{name}-{alg:?}"), &make, 100, false, &|g, n| solve_to(client.clone(), g, n), 0.05);
+            }
         }
     }
 

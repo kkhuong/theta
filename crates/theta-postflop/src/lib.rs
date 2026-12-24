@@ -51,6 +51,10 @@ mod df_accept_tests;
 /// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
+/// When the GPU kernels last changed speed enough to move `auto`'s choices. In the tuning file's fingerprint: a CPU / GPU
+/// measurement made with older kernels is taken again (2026-12-24: results/gpu_speed_2026-12-24).
+pub const GPU_SPEED_SINCE: &str = "2026-12-24";
+
 pub mod dead_rivers;
 /// Which kernel runs a `device: "gpu"` solve: on macOS the Metal subtree kernel, else the breadth-first fallback, and
 /// why; elsewhere the CubeCL kernel (feature `gpu-cubecl`).

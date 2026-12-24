@@ -432,7 +432,7 @@ impl GpuRun {
             Family::Cubecl => {
                 let (client, info) = crate::gpu_cubecl::device()?;
                 let s = CubeclSolver::new(client, game)?;
-                let checks = if s.is_unchecked() { "unchecked" } else { "bounds-checked" };
+                let checks = s.checks();
                 Ok(GpuRun { inner: Inner::Cubecl(Box::new(s)), note: Some(format!("{} ({checks})", info.text())), failed: None })
             }
             #[allow(unreachable_patterns)]

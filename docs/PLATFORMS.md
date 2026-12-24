@@ -592,8 +592,8 @@ section 9):
     on the subtree kernel, faster there), as well as flop trees (the subtree kernel's top tree is walked by one threadgroup) and ranges
     under 64 hands; and for what the subtree kernel does not take yet (exact bunching);
   - the **subtree-major** kernel (`gpu_subtree::SubtreeSolver`): the tree cut into units of about equal work, one
-    threadgroup walking each unit depth-first with the terminal sweep fused in, then one threadgroup over the nodes
-    above the cut. f32 storage with sums (DCFR) or without (low_memory, DCFR+), the compact storage's 8-bit rows, the
+    threadgroup walking each unit depth-first with the terminal sweep fused in, then the nodes above the cut in tiers of walks
+    side by side (2026-12-24, `THETA_METAL_TIERS=0`: one threadgroup as before; M3 Pro: flops 1.6-1.8x, turns 1.1-1.2x). f32 storage with sums (DCFR) or without (low_memory, DCFR+), the compact storage's 8-bit rows, the
     16-bit storage (2026-12-21, results/gpu_cubecl_storage_2026-12-21: the CPU's rounding bit for bit per row), chip
     EV, rake, ICM and bounty payoff tables, chance nodes. About 16x less GPU working memory than the breadth-first
     kernel (1.8 vs 29.6 MB on a turn), so it runs where the breadth-first kernel's working rows
@@ -709,8 +709,23 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
   refused with the reason (every GPU kernel ignored them silently before 2026-12-21). Differential tests:
   `theta-postflop` `gpu_lock_tests` (every kernel against the CPU's locked solve; locked and frozen rows unchanged
   bit for bit).
+- **How the tree is cut** (2026-12-24, `subtree_plan::tiers`, results/gpu_speed_2026-12-24): many small units (one river
+  board each, so its showdown layout stays in registers), then the nodes above them in tiers of walks that run side by
+  side, one launch a tier, up to the root. The sizes are the pair with the least estimated time for the device's
+  multiprocessors (`num_streaming_multiprocessors`, 64 where the runtime does not say). Before, the cut stopped at 256 units
+  and one workgroup walked everything above them. `THETA_GPU_TIERS=T,F` forces the sizes (most terminals of a unit, most
+  cost of an upper walk), `THETA_GPU_SUBTREE_UNITS=N` the old cut. The cut never changes the bits.
+- **Two forms of the walk** (2026-12-24): from 5 terminals per multiprocessor (640 on an RTX 4090: every real turn and
+  flop) `gpu_cubecl::flat`, a loop with two hands a thread; below that `visit`, inlined once per level, a hand a thread. The
+  two give the same bits at the same workgroup size; two hands a thread groups the prefix sums differently, so the last
+  bits of the terminal sums can differ. `THETA_CUBECL_FLAT=0|1` and `THETA_CUBECL_TG=THREADS` force them (A/B).
+  What they compute is written once: regret matching, locks, terminals and the update (`flat::close`: discounts, averaging,
+  the last iterate, the packed rows) are functions both walks call. Each has its own order of the walk and its own sums over
+  cards; the test `cut_and_flat_keep_the_bits` compares them (storages, locks, rake, payouts, bunching, reduced trees).
+- **Kernels are shared between boards** (2026-12-24): a row of hands is as long as the workgroup is wide, so the same tree on
+  another board, with a few more or fewer hands, does not compile again.
 - **Shared memory**: none. CubeCL has no API to import host memory, so the rows are copied to the device and back at
-  `sync_strategy_sums` / `finish`, in chunks of at most 32 MB (2026-12-22; Theta's sharing rule is reachable only
+  `sync_strategy_sums` / `finish`, in chunks of at most 32 MB (2026-12-22; since 2026-12-24 copied on every core, a new game's zeros written by the device; Theta's sharing rule is reachable only
   through native Metal).
 - **Tested**: the Mac (M3 Pro) through CubeCL's Metal and wgpu-Metal runtimes, every CPU bar and the router; CI's
   `gpu cubecl` job on Mesa lavapipe (Vulkan) and WARP (DX12, smallest river), plus a `postflop_solve` with
@@ -731,7 +746,17 @@ picks the GPU) run the kernel family `THETA_GPU_KERNEL` names, else the platform
 - **Products**: CUDA fuses `*` with a later `-`, so a double-float product must form its rounded part with
   `fma(a, b, 0)`, never `a * b`.
 - **`auto`** takes CUDA from 10,000 decisions (`auto_min_decisions`): a river ran slower than on the CPU, a turn of
-  10,410 decisions 3.6x faster (RTX 3090 against 6 threads of a Ryzen 7 5800X).
+  10,410 decisions 3.6x faster (RTX 3090 against 6 threads of a Ryzen 7 5800X). Rivers have become faster since (next
+  item); the minimum was not changed.
+- **Terminals of a pass at once** (2026-12-24, `Plan3::fused`, results/gpu_speed_2026-12-24): where every terminal's value
+  row fits in 128 MB (rivers, small turns) they are launched together before the walk up instead of depth by depth, and a
+  launch of fewer terminals than the card has multiprocessors runs 512 units a cube. The bits are the same.
+  `THETA_GPU3_FUSE=0` turns it off. On native Metal too (M3 Pro: a river 3.6x, a turn 1.13x; the turn's buffers grow from 209 to
+  396 MB, so a tree that would pass half the GPU's working set runs depth by depth instead). The solve loop also waits for the device only
+  at a check, not after every iteration (Metal: still every iteration, a command buffer each).
+- **The plan is checked on every runtime** (2026-12-24, `gpu_multiway_cubecl::bounds`; CubeCL checks nothing on CUDA): every index the 3-way
+  kernels compute (rows, lists, children, payoffs, card segments, rank table, terminal tables) is proven in range on the
+  host before the first launch; a plan that fails is refused with the reason and the CPU solves.
 - **Untested on CUDA** (2026-12-21): the router's current CubeCL arms, and spots where the second opponent has the
   larger range.
 - **Tables that differ from Metal's on purpose**: a rank table per river context (where each strength starts and ends
@@ -744,7 +769,7 @@ plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, 
 
 | Runtime | CubeCL's checked launch costs | Default | Why |
 |---|---|---|---|
-| CUDA | about 6-8 %, not yet a same-host A/B (RTX 4090, driver 595: checked on pod 3 0.0659 / 0.886 ms on river / turn, unchecked on pod 4 0.0621 / 0.820) | **checked**, until the NVIDIA session's same-host A/B (Theta's rule: unchecked where an A/B shows ~2 %+) | the measured CUDA wins (0.50-1.02x the WGSL kernel) used it |
+| CUDA | nothing: **CubeCL 0.11.4 inserts no bounds checks on its CUDA runtime** (LLVM), in either launch (read in its source, and timed the same on one host, 2026-12-24; the 6-8 % first given here was the difference between two hosts) | every plan must pass `bounds::check` before its first launch, else the solve is refused with the reason (as on native Metal) | the kernel has no other protection there: an index out of range is an illegal address or silent damage |
 | native Metal (MSL) | nothing measurable (M3 Pro, every spot) | **checked** | free safety |
 | wgpu: Vulkan, DX12, Metal (WGSL through naga) | 1.04-7.9x (RTX 4090 Vulkan: turn 9.04 vs 1.14 ms) | **unchecked**, behind the unsafe gate | the only way to beat the WGSL kernel (unchecked CubeCL 0.60-0.98x its time) |
 
@@ -765,7 +790,7 @@ agent; each item lands as its own small branch with the CPU bars, the differenti
 
 | # | Item | What it takes | Estimate | Depends on |
 |---|---|---|---|---|
-| 1 | Node and layout caching (the native kernel's last speed gap) | node records and terminal coefficients in workgroup memory for a unit that fits (NCAP), the fold layout and the unit's showdown layout in registers, the top walk's unit rows prefetched | 1 | **done, opt-in** (`THETA_CUBECL_CACHE=1`, branch theta-cubecl-cache): bit-identical to native Metal with the plane sweep; on by default after the quiet Mac A/B (`results/gpu_cubecl_2026-12-20/run_cache.sh`); refused on WARP (wrong turn values there only; D3D12 hardware unverified) |
+| 1 | Node and layout caching (the native kernel's last speed gap) | node records and terminal coefficients in workgroup memory for a unit that fits (NCAP), the fold layout and the unit's showdown layout in registers, the top walk's unit rows prefetched | 1 | **done, opt-in** (`THETA_CUBECL_CACHE=1`, branch theta-cubecl-cache): bit-identical to native Metal with the plane sweep; on an RTX 4090 it is 1 to 17 % slower on every spot but the smallest river (results/gpu_speed_2026-12-24), so it stays opt-in; refused on WARP (wrong turn values there only; D3D12 hardware unverified) |
 | 2 | Bounds checks per backend | the table above; `shader_bounds` moved to `subtree_plan` | 0.5 | theta-wgpu-unchecked merged |
 | 3 | Suit-isomorphic trees | the kernel side of theta-gpu-iso (its `subtree_plan` changes and the WGSL kernel's iso reads, ported to `#[cube]`) | 0.5-1 | theta-gpu-iso merged |
 | 4 | Compact storage (8-bit rows) | `rows8` plans: the 8-bit decode in regret matching, the per-row scale, the left-out hands (`lt8`), the DCFR+ encoder with its seed and per-hand guard (`encode8`), byte writes through u32 words | 1.5-2 | **done** 2026-12-21 (branch theta-gpu-cubecl-storage): bit-identical to native Metal on every lever |

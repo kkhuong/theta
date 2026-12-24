@@ -59,6 +59,16 @@ pub fn game(class: &str) -> Game {
         "river_big" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[33.0, 75.0, 150.0], &[60.0, 100.0], true)], 3, [0.35, 0.25, 0.2], false),
         "turn_mid" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], false), menu(&[75.0], &[], false)], 1, [0.3, 0.2, 0.15], false),
         "turn" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], true), menu(&[75.0], &[], true)], 2, [0.3, 0.2, 0.15], false),
+        // Sizes between the river and the turn (results/gpu_crossover_2026-12-24), the turn's board and pot, by menu.
+        "river_jam" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[], &[], true)], 1, [0.35, 0.25, 0.2], false),
+        "river_mid" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[33.0, 75.0], &[100.0], true)], 2, [0.35, 0.25, 0.2], false),
+        "turn_check" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[], &[], true)], 1, [0.3, 0.2, 0.15], false),
+        "turn_river" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[75.0], &[], true)], 1, [0.3, 0.2, 0.15], false),
+        "turn_jam" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[], &[], true), menu(&[], &[], true)], 1, [0.3, 0.2, 0.15], false),
+        // The narrow and wide ends of the ranges.
+        "river_narrow" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.08, 0.06, 0.05], false),
+        "turn_narrow" => ("Qh 9c 5d 2s", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], false), menu(&[75.0], &[], false)], 1, [0.08, 0.06, 0.05], false),
+        "river_wide" => ("Ks 8d 4c 7h 2s", 9.0, [97.5, 60.0, 80.0], [menu(&[], &[], false), menu(&[], &[], false), menu(&[50.0], &[100.0], true)], 2, [0.8, 0.6, 0.5], false),
         "flop" => ("Jc 7c 6d", 10.0, [50.0, 50.0, 50.0], [menu(&[50.0], &[], true), menu(&[75.0], &[], true), menu(&[], &[], true)], 1, [0.12, 0.1, 0.08], false),
         // Clubs and spades are interchangeable: the only class with suit twins (`tie`; the others' ranges are random by combo).
         "turn_iso" => ("Qh 9h 5d 2d", 12.0, [60.0, 60.0, 60.0], [menu(&[], &[], false), menu(&[66.0], &[], true), menu(&[75.0], &[], true)], 2, [0.3, 0.2, 0.15], true),

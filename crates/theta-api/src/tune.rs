@@ -113,9 +113,10 @@ const SOLVES: &[&str] = &[
 ];
 
 /// The fingerprint fields theta-api adds (theta_runtime::tuning::set_fingerprint_extra): the GPU features this program
-/// was built with, the GPU it would use with its driver, and the postflop CPU walk this build runs by default (a measurement
-/// on another GPU, driver or build is redone: a faster CPU walk moves the CPU / GPU crossovers). The build's default, not
-/// `THETA_RIVER_PHASES`: a run with the variable set must not discard the machine's file.
+/// was built with, the date of its GPU kernels' speed, the GPU it would use with its driver, and the postflop CPU walk this
+/// build runs by default (a measurement on another GPU, driver, build or older kernels is redone, and a faster CPU walk moves
+/// the CPU / GPU crossovers). The build's default, not `THETA_RIVER_PHASES`: a run with the variable set must not discard the
+/// machine's file.
 pub fn fingerprint_extra() -> Map<String, Value> {
     let mut m = Map::new();
     let mut features = Vec::new();
@@ -127,6 +128,9 @@ pub fn fingerprint_extra() -> Map<String, Value> {
     }
     if cfg!(feature = "gpu-cubecl-cuda") {
         features.push("gpu-cubecl-cuda");
+    }
+    if !features.is_empty() {
+        m.insert("gpu_kernels".into(), json!(theta_postflop::GPU_SPEED_SINCE));
     }
     m.insert("features".into(), json!(features));
     m.insert("cpu_walk".into(), json!(if theta_postflop::kernel::PHASES_DEFAULT { "phases" } else { "node by node" }));

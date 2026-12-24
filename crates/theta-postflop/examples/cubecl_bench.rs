@@ -4,7 +4,7 @@
 //!
 //! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-msl,gpu-cubecl-metal,gpu-cubecl-cuda,gpu]
 //!  --example cubecl_bench -- SPOT ITERS PAYOFF STORAGE PATH`
-//! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn, flop (Kh7d2c, the small flop of gpu_bench). PAYOFF: plain | icm | exact (exact bunching, gpu_bench's). STORAGE: f32 |
+//! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn, turn_big, flop (Kh7d2c, the small flop of gpu_bench), flop_real. PAYOFF: plain | icm | exact (exact bunching, gpu_bench's). STORAGE: f32 |
 //! li | compact (the compact storage, DCFR+ last iterate) | 16 (the 16-bit storage, DCFR with sums; 2026-12-21). PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) |
 //! cc_wgsl (CubeCL, wgpu runtime, WGSL) | cc_min (CubeCL's wgpu runtime on a device Theta requests with no optional
 //! features) | cc_auto (CubeCL, wgpu runtime, its native compiler: MSL on Metal with
@@ -12,6 +12,7 @@
 //! Prints one RESULT line of JSON: build times, first iteration, ms per iteration, the answers, and `bits`: an FNV hash
 //! of every regret and strategy sum after the run (equal hashes: bit-identical runs).
 //! `LOCKS=1` / `LOCKS=combo`: node locks on the game first (`apply_locks`).
+//! `BOARD=9h8h5d`: another board for the spot; `STACK=500`: other chips behind.
 //! No ante: the spots start postflop with the dead money in the pot (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -27,8 +28,8 @@ const ALL: &str = "22+,A2s+,K2s+,Q2s+,J2s+,T2s+,92s+,82s+,72s+,62s+,52s+,42s+,32
 fn game(spot: &str, payoff: &str, storage: &str) -> Game {
     let board = match spot {
         "river_polar" => "KcQd7h4s2c",
-        "turn" => "Kh7d2c5s",
-        "flop" => "Kh7d2c",
+        "turn" | "turn_big" => "Kh7d2c5s",
+        "flop" | "flop_real" => "Kh7d2c",
         _ => "Kh7d2c5s9h",
     };
     let st = |bet: &[f64], raise: &[f64], allin: bool| StreetSizes { bet: bet.to_vec(), raise: raise.to_vec(), reraise: vec![], donk: None, allin };
@@ -37,9 +38,16 @@ fn game(spot: &str, payoff: &str, storage: &str) -> Game {
         "river_big" => (st(&[25.0, 33.0, 50.0, 75.0, 100.0, 150.0], &[50.0, 100.0], true), 2000.0, 3, 1000.0, [BB_DEF, BTN_OPEN]),
         "river_wide" => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [ALL, ALL]),
         // gpu_bench's small flop (pf_perf, gpu_bench): one 75 % bet per street, no raises, cap 1, stack 3500.
+        // gpu_profile's real menus: four bets and a raise on a turn, 33 / 75 % and a raise on a flop.
+        "turn_big" => (st(&[33.0, 50.0, 75.0, 125.0], &[60.0], true), 4000.0, 3, 1000.0, [BB_DEF, BTN_OPEN]),
+        "flop_real" => (st(&[33.0, 75.0], &[60.0], false), 3500.0, 2, 1000.0, [BB_DEF, BTN_OPEN]),
         "flop" => (st(&[75.0], &[], false), 3500.0, 1, 1000.0, [BB_DEF, BTN_OPEN]),
         _ => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [BB_DEF, BTN_OPEN]),
     };
+    // BOARD / STACK: the spot's tree and ranges on another board, with other chips behind.
+    let board_env = std::env::var("BOARD").ok();
+    let board = board_env.as_deref().unwrap_or(board);
+    let stack = std::env::var("STACK").ok().map_or(stack, |v| v.parse().expect("STACK: chips"));
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot, eff_stack: stack, cap, ..Default::default() };
     for p in 0..2 {
         for s in 0..3 {

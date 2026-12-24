@@ -89,6 +89,84 @@ fn bit_diff(x: &[u32], y: &[u32]) -> String {
     format!("{n} of {} words differ, relative {rel:.2e}", x.len())
 }
 
+/// The cut (one walk over 256 units at most, or tiers of any size) and the walk without recursion change no bit: every
+/// storage, reduced trees, locks, rake, tournament payouts and exact bunching, on a river and a turn.
+fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
+    use crate::tree::CompactLevers;
+    if !gpu_or_skip::<R>() {
+        return;
+    }
+    let locked = |board: &str| {
+        let mut g = game(board, &[50.0], 2, false);
+        let (p, mut st) = g.strategy_at("r:0").unwrap();
+        let n = g.t.hands[p].len();
+        st.iter_mut().enumerate().for_each(|(i, x)| *x = 1.0 + ((i / n + i % n) % 3) as f32);
+        let mask: Vec<bool> = (0..n).map(|h| h % 4 != 0).collect();
+        g.lock_strategy("r:0", &st, Some(&mask)).unwrap();
+        g
+    };
+    let mut makes: Vec<(String, Box<dyn Fn() -> Game>)> = vec![];
+    for board in ["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] {
+        makes.push((format!("{board} f32"), Box::new(move || game(board, &[33.0, 75.0], 2, false))));
+        makes.push((format!("{board} low_memory"), Box::new(move || li_game_with(board, false, CompactLevers::OFF, 1.0))));
+        makes.push((format!("{board} compact"), Box::new(move || li_game_with(board, true, CompactLevers { trim: true, share: false }, 1.0))));
+        makes.push((format!("{board} 16-bit"), Box::new(move || game16(board, 1.0))));
+        makes.push((format!("{board} locked"), Box::new(move || locked(board))));
+    }
+    makes.push(("raked turn".into(), Box::new(|| {
+        let mut g = game("Ks 7d 2c 5h", &[50.0], 2, false);
+        (g.rake_fraction, g.rake_cap) = (0.05, 4.0);
+        g
+    })));
+    makes.push(("tournament payouts, turn".into(), Box::new(|| {
+        let mut g = game("Ks 7d 2c 5h", &[50.0], 2, false);
+        g.set_icm([250.0, 250.0], &[180.0], &[50.0, 30.0, 20.0]).unwrap();
+        g
+    })));
+    makes.push(("reduced turn".into(), Box::new(|| plan_bounds::iso("Kh 9h 5d 2d", false))));
+    makes.push(("bunched river".into(), Box::new(|| plan_bounds::bunched("Ks 7d 2c 5h 9s", false))));
+    if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
+        makes.truncate(2);
+    }
+    for (what, make) in &makes {
+        let run = |units: Option<usize>, tier: Option<(usize, usize)>, flat: bool| {
+            let mut g = make();
+            let v = Variant { tier, flat: Some(flat), ..Default::default() };
+            let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, units, v).unwrap();
+            // Two steps: the value rows and marks are used again.
+            s.iterate(4).unwrap();
+            s.iterate(3).unwrap();
+            let cut = s.cut().clone();
+            s.finish(&mut g).unwrap();
+            let mut b = vec![];
+            bits_c(&g.root, &mut b);
+            (b, cut)
+        };
+        let (want, one) = run(Some(8), None, false);
+        assert!(one.walks.len() <= 1 && want.iter().any(|&x| x != 0), "{what}");
+        for (units, tier, flat) in [(Some(8), None, true), (None, None, false), (None, None, true), (None, Some((1, 2)), true), (None, Some((3, 4)), false), (None, Some((usize::MAX, 1)), true)] {
+            let (got, cut) = run(units, tier, flat);
+            if tier == Some((1, 2)) {
+                assert!(cut.walks.len() > 1, "{what}: {cut:?} has no tiers, the case tests nothing");
+            }
+            assert!(want == got, "{what}, units {units:?} tier {tier:?} flat {flat} ({cut:?}): {}", bit_diff(&want, &got));
+        }
+        eprintln!("{what}: {} words the same", want.len());
+    }
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "GPU driver")]
+fn gpu_cubecl_wgsl_cut_and_flat_keep_the_bits() {
+    cut_and_flat_keep_the_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>();
+}
+
+#[cfg(feature = "gpu-cubecl-cuda")]
+#[test]
+fn gpu_cubecl_cuda_cut_and_flat_keep_the_bits() {
+    cut_and_flat_keep_the_bits::<cubecl::cuda::CudaRuntime>();
+}
+
 /// The caching (node records, coefficients, layouts) changes no bit, with and without the plane sweep, at the
 /// device's workgroup memory and at smaller devices' (mixed cached and uncached units, one set of sweep rows), and
 /// garbage in workgroup memory changes nothing either; WARP refuses the cache. On a Mac with the native kernel

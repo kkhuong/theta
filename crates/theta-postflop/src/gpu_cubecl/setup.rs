@@ -4,8 +4,9 @@ use super::*;
 
 /// The plan of `game` (after `subtree_plan::prepare_full`; `order` its pre-order) and exact bunching's tables, a
 /// terminal's board matrix in its record's `roff` (unused by terminals otherwise).
-pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool) -> Result<(Plan, Option<subtree_plan::BunchingTables>), String> {
-    let mut plan = Plan::build(game, order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true })?;
+#[allow(clippy::too_many_arguments)]
+pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<usize>, cap: usize, li: bool, parallel: Option<usize>, tier: Option<(usize, usize)>, row: usize) -> Result<(Plan, Option<subtree_plan::BunchingTables>), String> {
+    let mut plan = Plan::build(game, order, PlanOptions { units, cap, arena_offsets: false, li, rows8: true, fp8_arena_offsets: false, rows16: true, parallel, tier, row })?;
     let bun = subtree_plan::bunching_tables(game, order, &plan)?;
     if let Some(b) = &bun {
         for (g, &m) in plan.nodes.iter_mut().zip(&b.term_mat) {
@@ -20,8 +21,10 @@ pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<u
 /// The kernel's shape for `plan` with `tg` threads of `hpt` hands, `nb` sets of sweep rows, `ncap` cached records, the
 /// split terminal sums or f32 (`split`).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, plane: bool, ncap: usize, poison: bool, split: bool) -> Shape {
+pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, plane: bool, ncap: usize, poison: bool, split: bool, probe: u32, flat: bool) -> Shape {
     let maxh = plan.maxh;
+    // The levels and the actions exact, not rounded up to share kernels between trees: larger arrays cost `flat` 8 to 41 %
+    // on an RTX 4090 (results/gpu_speed_2026-12-24).
     let sweep = sweep_floats(maxh, split);
     let parts = (tg / 52).max(1);
     Shape {
@@ -51,6 +54,9 @@ pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, 
         stoch: crate::tree::stochastic_mode() as u32 | (crate::tree::exact_dither() as u32) << 2,
         mr: mirrored(plan),
         split,
+        probe,
+        flat,
+        cards: plan.topt.iter().any(|g| g.kp & LEAVES != 0),
     }
 }
 

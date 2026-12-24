@@ -228,7 +228,7 @@ asan = ["gpu_encoder_matches_the_cpu_bit_for_bit"]
 
 [[site]]
 file = "crates/theta-postflop/src/gpu_subtree.rs"
-item = ["SubtreeSolver::build", "SubtreeSolver::encoder", "SubtreeSolver::encode_pass", "SubtreeSolver::write_back_keeping", "SubtreeSolver::value_slots", "SubtreeSolver::load_from_game", "SubtreeSolver::mark_unwritten"]
+item = ["SubtreeSolver::build_on", "SubtreeSolver::encoder", "SubtreeSolver::encode_pass", "SubtreeSolver::write_back_keeping", "SubtreeSolver::value_slots", "SubtreeSolver::load_from_game", "SubtreeSolver::mark_unwritten"]
 sites = 24
 safety = "As gpu.rs (whose `buffer`, `zeros`, `wrap` and `slice` this module calls): the copied regret and sum buffers are new buffers of ours, filled through `slice` (length asserted, `&mut Buffer`) before any command uses them; `write_back` reads rows only after `iterate` waited for its command buffer, each row asserted within the buffer's length in floats, skipping rows a shared buffer already holds; encoder calls bind live buffers and copy the `repr(C)` Params the shader declares. The compact storage's 8-bit rows (2026-12-19): the copied word buffer is a new buffer of ours filled through `slice` (length asserted) before any command uses it; `write_back` reads each row's words asserted within the buffer, skipping rows the shared word arena already holds, and the row scales from our own scale buffer (one f32 per 8-bit row), after `iterate` waited. `load_from_game` (the CPU+GPU split) writes the game's rows into our own copies, the scale buffer and the copied word buffer, through `slice` views of their whole lengths, only between passes (each waited for), skipping rows whose placement is the buffer's own (a wrapped arena), so the game's rows read are never the floats written. `value_slots` (the CPU+GPU split, gpu_split.rs) lends our own value buffer (never an arena) as a slice of its whole length, read only after the pass that wrote it was waited for and before the next pass starts; `mark_unwritten` (2026-12-21) views the same buffer mutably, before a pass is committed. The 16-bit storage (2026-12-21): its rows and scales live in four buffers of ours (never arenas): `build` fills the row copies through `slice` views of exactly `fp16_len` i16 / u16 before any command uses them; `write_back_keeping` and `load_from_game` view them at their whole lengths (`fp16_len`, `rows16`) only after `iterate` waited or between passes. The kernel's own reads stay in range by construction of the tables (node indices < nodes, row offsets + rows <= entries, value slots < slots, sweep positions < the layout's length), which the differential tests exercise on rivers, turns, 1081-hand ranges, every cut and copies; since 2026-12-22 subtree_plan::bounds::check proves them on the host before any buffer is made (Metal layout; reduced trees once the mirror bounds are in)."
 safe_variant = "none: a GPU buffer's contents have no safe view; the CPU kernel (fast.rs `Game::iterate`, variants.rs `Game::iterate_with` for the last-iterate mode) is the reference the agreement tests compare with, and the breadth-first GPU path (gpu.rs) a second one"
@@ -261,9 +261,20 @@ asan = "none: the site only states a length to CubeCL; the device memory it desc
 
 [[site]]
 file = "crates/theta-postflop/src/gpu_cubecl.rs"
+item = "put_tiles"
+sites = 1
+safety = "`BufferArg::from_raw_parts` states each handle's element count: the callers pass the solver's own buffers with the lengths they were made with (one row of marks, four zeros; the value rows, the regret or sum rows). `put_tiles` asserts that the written range `at + n` lies inside `len`, that `len` fits u32 and that `m > 0`; the kernel writes `at + i` for `i < n` and reads `i % m`. That holds without the kernel's own bounds checks, which CubeCL's CUDA runtime does not insert."
+safe_variant = "none: a GPU buffer's contents have no safe view; the zeros and marks it writes are read back in the differential tests"
+diff_test = ["gpu_cubecl_wgsl_chunked_copies_keep_every_bit", "a_failed_step_is_an_error_and_the_restart_is_a_fresh_solve", "gpu_cubecl_wgsl_cut_and_flat_keep_the_bits"]
+miri = "none: CubeCL calls into the GPU driver, which Miri cannot run"
+kani = "none: Kani cannot model the GPU driver or the device side of a buffer"
+asan = "none: the site only states lengths to CubeCL; the device memory it describes is outside the sanitizer"
+
+[[site]]
+file = "crates/theta-postflop/src/gpu_cubecl.rs"
 item = "CubeclSolver::launch"
 sites = 1
-safety = "`BufferArg::from_raw_parts` only states the element count of a CubeCL handle; every handle passed is the solver's own, created in `with_options` from a vector of exactly that length (the table, the regret rows padded to `entries.max(1)`, the sums or a 4-float stub in the last-iterate mode, the value rows), and never resized. The kernel is launched through CubeCL's checked `launch` (bounds-checked indexing in the generated kernel)."
+safety = "`BufferArg::from_raw_parts` only states the element count of a CubeCL handle; every handle passed is the solver's own, created in `with_options` from a vector of exactly that length (the table, the regret rows padded to `entries.max(1)`, the sums or a 4-float stub in the last-iterate mode, the value rows), and never resized. On the WGSL, SPIR-V and Metal runtimes the kernel is launched through CubeCL's checked `launch` (bounds-checked indexing in the generated kernel). CubeCL's CUDA runtime (LLVM, 0.11.4) inserts no bounds checks in either launch, so there `with_variant` refuses a plan that fails `subtree_plan::bounds::check` (every index the kernel computes from the plan is in range) before any launch (2026-12-24)."
 safe_variant = "none: a GPU buffer's contents have no safe view; the CPU kernel (fast.rs) is the reference the agreement tests compare with (the hand-written WGSL kernel, a second one, was retired 2026-12-22)"
 diff_test = ["gpu_cubecl_wgsl_matches_the_cpu_kernel", "gpu_cubecl_auto_matches_the_cpu_kernel"]
 miri = "none: CubeCL calls into the GPU driver, which Miri cannot run; the tests are marked ignore with that reason"
