@@ -1,0 +1,72 @@
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 0.03 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0025 s per iteration (400 iterations, double-float true)
+state hash after 401 iterations: 954f32e98870160d
+gpu: exploitability check 0.031 s (largest gain 0.0052 chips)
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 0.03 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0025 s per iteration (400 iterations, double-float true)
+state hash after 401 iterations: 954f32e98870160d
+gpu: exploitability check 0.033 s (largest gain 0.0052 chips)
+class river: hands [377, 285, 215], 65 decisions, 89 terminals, CPU state 0 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 0.03 s, 1 MB of buffers (154 nodes, 8 depths, 30 terminal tables in flight)
+gpu: 0.0026 s per iteration (400 iterations, double-float true)
+state hash after 401 iterations: 954f32e98870160d
+gpu: exploitability check 0.036 s (largest gain 0.0052 chips)
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 0.18 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0062 s per iteration (60 iterations, double-float true)
+state hash after 61 iterations: e845fd615e0cb51b
+gpu: exploitability check 0.044 s (largest gain 0.0261 chips)
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 0.17 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0064 s per iteration (60 iterations, double-float true)
+state hash after 61 iterations: e845fd615e0cb51b
+gpu: exploitability check 0.044 s (largest gain 0.0261 chips)
+class turn_mid: hands [348, 244, 164], 3468 decisions, 3939 terminals, CPU state 14 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 0.16 s, 67 MB of buffers (7417 nodes, 12 depths, 1104 terminal tables in flight)
+gpu: 0.0064 s per iteration (60 iterations, double-float true)
+state hash after 61 iterations: e845fd615e0cb51b
+gpu: exploitability check 0.044 s (largest gain 0.0261 chips)
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 0.39 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0179 s per iteration (30 iterations, double-float true)
+state hash after 31 iterations: 1ae485f67ea00e53
+gpu: exploitability check 0.124 s (largest gain 0.5125 chips)
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 0.42 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0178 s per iteration (30 iterations, double-float true)
+state hash after 31 iterations: 1ae485f67ea00e53
+gpu: exploitability check 0.078 s (largest gain 0.5125 chips)
+class turn: hands [348, 244, 164], 10410 decisions, 15759 terminals, CPU state 49 MB (f32)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 0.34 s, 216 MB of buffers (26209 nodes, 14 depths, 3600 terminal tables in flight)
+gpu: 0.0180 s per iteration (30 iterations, double-float true)
+state hash after 31 iterations: 1ae485f67ea00e53
+gpu: exploitability check 0.125 s (largest gain 0.5125 chips)
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 3.53 s, 3074 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.4864 s per iteration (6 iterations, double-float true)
+state hash after 7 iterations: 748ff7fb5816f68e
+gpu: exploitability check 1.616 s (largest gain 2.9733 chips)
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 3.79 s, 3074 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.4874 s per iteration (6 iterations, double-float true)
+state hash after 7 iterations: 748ff7fb5816f68e
+gpu: exploitability check 1.617 s (largest gain 2.9733 chips)
+class label: hands [464, 298, 133], 172914 decisions, 377511 terminals, CPU state 445 MB (16-bit)
+device: CubeCL cuda: NVIDIA RTX A5000
+gpu: set-up 3.43 s, 3074 MB of buffers (554777 nodes, 16 depths, 7740 terminal tables in flight)
+gpu: 0.4876 s per iteration (6 iterations, double-float true)
+state hash after 7 iterations: 748ff7fb5816f68e
+gpu: exploitability check 1.615 s (largest gain 2.9733 chips)

@@ -1,6 +1,7 @@
 //! 3-player postflop DCFR on Metal (feature `gpu`, macOS): the host plan of `gpu_multiway_plan` uploaded into shared
 //! buffers and the kernels of `gpu_multiway.metal` dispatched in the plan's pass order (`gpu_multiway_plan::iterate`,
-//! `values`). Any payoff: chip EV (side pots, rake), ICM, bounties, FGS (`pairs`; results/3way_icm_gpu_2026-12-24), any menu, suit isomorphism, f32 and 16-bit games (16-bit rows are decoded in
+//! `values`). Any payoff: chip EV (side pots, rake), ICM, bounties, FGS (`pairs`; results/3way_icm_gpu_2026-12-24). Any
+//! menu, suit isomorphism, f32 and 16-bit games (16-bit rows are decoded in
 //! and re-encoded on `write_back`; the GPU keeps f32), DCFR with sums or the low-memory last iterate. The rest
 //! (locks, bunching, predictive CFR, 2 or 4 players) solves on the CPU, with the reason
 //! (`gpu_multiway_plan::unsupported`). Design: docs/design/gpu_multiway_2026-12-21.md; measurements:
