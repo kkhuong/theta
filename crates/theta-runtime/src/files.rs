@@ -8,7 +8,7 @@
 //!   the search indexer, a cloud drive, a spreadsheet) has either file open without sharing it; most let go within
 //!   moments, so it is tried again for [`PATIENCE`] there.
 //! - [`name_problem`]: why a name from a person cannot be a file name on Windows. `a:b.txt` is the worst: Windows
-//!   writes a hidden stream of the file `a` and reports success.
+//!   writes a hidden stream of the file `a` and reports success. [`portable_name`] makes one it accepts.
 //!
 //! `scripts/check-windows.sh` finds `fs::rename` elsewhere (theta-update and theta-ledger use no theta crate).
 
@@ -102,6 +102,14 @@ pub fn name_problem(name: &str) -> Option<&'static str> {
     }
 }
 
+/// `name` changed as little as it takes to be a file on Windows: `_` for each character it refuses, and before a device's
+/// name. A file from another system keeps a name a person recognises.
+pub fn portable_name(name: &str) -> String {
+    let refused = |c: char| name_problem(&format!("a{c}a")).is_some();
+    let name: String = name.trim_end_matches(['.', ' ']).chars().map(|c| if refused(c) { '_' } else { c }).collect();
+    if name.is_empty() || name_problem(&name).is_some() { format!("_{name}") } else { name }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,6 +185,10 @@ mod tests {
         }
         for bad in ["10:30.hrcz", "a/b", "a\\b", "what?", "a*b", "a|b", "tab\t", "CON", "nul.json", "Com1.theta", "end.", "end "] {
             assert!(name_problem(bad).is_some(), "{bad}");
+            assert_eq!(name_problem(&portable_name(bad)), None, "{bad}");
+        }
+        for (name, safe) in [("10:30.hrcz", "10_30.hrcz"), ("nul.json", "_nul.json"), ("end. ", "end"), ("K♠.hrcz", "K♠.hrcz"), ("...", "_")] {
+            assert_eq!(portable_name(name), safe);
         }
     }
 }
