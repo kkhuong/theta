@@ -31,6 +31,23 @@ fn ask(addr: SocketAddr, method: &str, path: &str, body: &Value) -> (u16, Value)
     (status, serde_json::from_str(body).unwrap())
 }
 
+/// An error's text without the memory free at that moment ("13667 MB available"), which moves between two calls.
+fn steady(text: &str) -> String {
+    let words: Vec<&str> = text.split(' ').collect();
+    let free = |i: usize| {
+        words[i + 1..]
+            .iter()
+            .take(2)
+            .eq(["MB", "available;"].iter())
+    };
+    let kept = (0..words.len()).filter(|&i| !free(i)).map(|i| words[i]);
+    let text = kept.collect::<Vec<_>>().join(" ");
+    match text.split_once("\"available_memory\":") {
+        Some((a, b)) => format!("{a}{}", b.trim_start_matches(|c: char| c.is_ascii_digit())),
+        None => text,
+    }
+}
+
 /// Whole sentences without a trace of code.
 fn readable(e: &Value) {
     for k in ["plain", "fix"] {
@@ -314,7 +331,9 @@ fn answers_say_what_is_wrong_beside_the_text() {
         ),
         (
             "nash",
-            nash(json!({"engine": "monte_carlo", "tree": {"type": "general"}, "postflop": {"type": "basic"}, "iterations": 100, "memory_mb": 1})),
+            nash(
+                json!({"engine": "monte_carlo", "tree": {"type": "general"}, "postflop": {"type": "basic"}, "iterations": 100, "memory_mb": 1}),
+            ),
             "memory",
             "tree",
             "above the memory limit",
@@ -342,7 +361,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
         readable(&e);
         // The text is the operation's own: whoever reads only it (the command line, MCP) sees no difference.
         let own = theta_api::call(op, &args).unwrap_err();
-        assert_eq!(e["error"], json!(own));
+        assert_eq!(steady(e["error"].as_str().unwrap()), steady(&own));
     }
     // An error without a fault is answered as before.
     let (_, e) = ask(addr, "POST", "/api/no_such_operation", &json!({}));
@@ -396,7 +415,11 @@ fn every_code_is_documented() {
     let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/reference/server-and-gui.md");
     let docs = std::fs::read_to_string(docs).unwrap();
     for c in theta_runtime::fault::Code::ALL {
-        assert!(docs.contains(&format!("| `{}` |", c.as_str())), "{} is not documented", c.as_str());
+        assert!(
+            docs.contains(&format!("| `{}` |", c.as_str())),
+            "{} is not documented",
+            c.as_str()
+        );
     }
 }
 
@@ -446,4 +469,33 @@ fn no_screen_matches_error_texts() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A failed job read again later keeps its own explanation: after another job failed with the same text for another reason,
+/// and after more errors than are kept.
+#[test]
+fn a_failed_job_keeps_what_was_said() {
+    let server = HttpServer::bind("127.0.0.1:0", false).unwrap();
+    let addr = server.addr();
+    let failed = |args: Value| {
+        let (_, v) = ask(addr, "POST", "/api/jobs/postflop_solve", &args);
+        let path = format!("/api/jobs/{}", v["job"]);
+        (wait(addr, &path, &["running"]), path)
+    };
+    let (first, path) = failed(with("pot", json!(0)));
+    let (second, _) = failed(with("stack", json!(-5)));
+    assert_eq!(first["error"], second["error"]);
+    assert_eq!(
+        (first["field"].as_str(), second["field"].as_str()),
+        (Some("pot"), Some("stack"))
+    );
+    for i in 0..300 {
+        ask(
+            addr,
+            "POST",
+            "/api/postflop_solve",
+            &with("oop_range", json!(format!("zz{i}"))),
+        );
+    }
+    assert_eq!(ask(addr, "GET", &path, &Value::Null).1, first);
 }

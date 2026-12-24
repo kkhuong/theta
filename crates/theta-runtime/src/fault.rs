@@ -157,13 +157,21 @@ static KEEP: Mutex<VecDeque<(String, Fault)>> = Mutex::new(VecDeque::new());
 pub const BAD_ARGUMENTS: &str = "invalid arguments: ";
 pub const INTERNAL: &str = "internal error";
 
+/// Whether `text` stands in `error` as a sentence of its own: at its start, or behind a context ("Kh7d2c: "). A short text
+/// can be a piece of another error ("stacks must be positive" in "other_stacks must be positive numbers").
+fn says(error: &str, text: &str) -> bool {
+    error
+        .match_indices(text)
+        .any(|(at, _)| at == 0 || error[..at].ends_with(": "))
+}
+
 /// The fault of an error text: the kept one whose text is in it, the longest first (the most said), then the latest;
 /// else what the fixed texts of this crate say.
 pub fn of(error: &str) -> Option<Fault> {
     let kept = KEEP.lock().unwrap_or_else(PoisonError::into_inner);
     let made = kept
         .iter()
-        .filter(|(t, _)| !t.is_empty() && error.contains(t.as_str()))
+        .filter(|(t, _)| !t.is_empty() && says(error, t))
         .max_by_key(|(t, _)| t.len())
         .map(|(_, f)| f.clone());
     drop(kept);
@@ -313,6 +321,14 @@ mod tests {
         let mut v = json!({"error": "test 2, an error nobody described"});
         annotate(&mut v);
         assert_eq!(v, json!({"error": "test 2, an error nobody described"}));
+    }
+
+    /// A fault made earlier for another error, whose text is a piece of this one, is not this error's.
+    #[test]
+    fn a_piece_of_another_error_is_not_its_fault() {
+        let e = Fault::new(Code::Stacks, "Every seat.").text("test 3 stacks must be positive");
+        assert!(of(&format!("Kh7d2c: {e}")).is_some());
+        assert_eq!(of(&format!("other_{e} numbers")), None);
     }
 
     #[test]

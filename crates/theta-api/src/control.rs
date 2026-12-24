@@ -74,7 +74,19 @@ struct Job {
     cancel: Arc<AtomicBool>,
     progress: Arc<Mutex<Option<Value>>>,
     /// What the operation returned, once it has.
-    outcome: Arc<Mutex<Option<Result<Output, String>>>>,
+    outcome: Arc<Mutex<Option<Result<Output, Failure>>>>,
+}
+
+/// Why a job failed: the error's text with what it means to a person (theta-runtime `fault`), joined when it fails. A job is
+/// read again much later, when other errors with the same text may have been made and the faults kept then are gone.
+struct Failure(Value);
+
+impl From<String> for Failure {
+    fn from(message: String) -> Failure {
+        let mut said = json!({"error": message});
+        theta_runtime::fault::annotate(&mut said);
+        Failure(said)
+    }
 }
 
 type Jobs = Registry<u64, Job>;
@@ -116,7 +128,7 @@ pub fn start(name: &str, args: Value) -> Result<u64, String> {
                 .unwrap_or("no message");
             Err(format!("internal error in \"{name}\": {detail}"))
         });
-        *outcome.lock().unwrap() = Some(result);
+        *outcome.lock().unwrap() = Some(result.map_err(Failure::from));
     });
     if let Err(e) = spawned {
         jobs().remove(&id);
@@ -127,7 +139,7 @@ pub fn start(name: &str, args: Value) -> Result<u64, String> {
 
 /// Where a job stands: `{"job", "operation", "state": "running" | "done" |
 /// "failed", "progress": the latest progress or null}`, and once it is
-/// over `"result"` and `"text"`, or `"error"`. `None` for an unknown number.
+/// over `"result"` and `"text"`, or `"error"` with what is known beside it (`"code"`, `"plain"`, `"fix"`, `"field"`). `None` for an unknown number.
 /// A job that was cancelled ends as `"done"`, with `"cancelled": true` in
 /// its result.
 pub fn status(id: u64) -> Option<Value> {
@@ -145,9 +157,11 @@ pub fn status(id: u64) -> Option<Value> {
             value["result"] = output.json.clone();
             value["text"] = json!(output.text);
         }
-        Some(Err(message)) => {
+        Some(Err(Failure(said))) => {
             value["state"] = json!("failed");
-            value["error"] = json!(message);
+            for (k, v) in said.as_object().into_iter().flatten() {
+                value[k] = v.clone();
+            }
         }
     }
     Some(value)

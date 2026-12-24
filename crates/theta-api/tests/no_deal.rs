@@ -268,6 +268,27 @@ fn one_deal_is_enough() {
     .unwrap();
 }
 
+/// A part of a range that never comes (AK with every ace folded) leaves an ordinary spot: solved, with the same EV by every
+/// method. It ended in "the solve broke down: ... is NaN" with separable and marginal bunching (0 / 0 in the card weights).
+#[test]
+fn a_hand_that_never_comes_is_no_refusal() {
+    for board in ["Kh7d2c5s9h", "Kh7d2c5s"] {
+        let evs = ["exact", "separable", "marginal"].map(|method| {
+            let mut a = two(board, "AK,88", "KQ,QQ");
+            a["max_iterations"] = json!(200);
+            a["bunching"] = aces();
+            a["bunching"]["method"] = json!(method);
+            let o = theta_api::call("postflop_solve", &a)
+                .unwrap_or_else(|e| panic!("{method} {board}: {e}"));
+            o.json["root"]["players"]["oop"]["ev"].as_f64().unwrap()
+        });
+        assert!(
+            evs.iter().all(|e| (e - evs[0]).abs() < 0.05),
+            "{board}: {evs:?}"
+        );
+    }
+}
+
 /// A saved solve whose settings are changed to such a spot is refused too, not read with values that are not numbers.
 #[test]
 fn a_saved_spot_and_a_nodelock() {
