@@ -1,7 +1,7 @@
 //! Where a heads-up CubeCL solve spends its time (results/gpu_speed_2026-12-24): one spot per process.
 //!
 //! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-cuda] --example gpu_profile -- SPOT MODE...`
-//! SPOT: river_polar | river | river_big | river_wide | turn | turn_big | flop | flop_real. MODE, any of:
+//! SPOT: river_polar | river | river_big | river_wide | river_huge | turn_tiny | turn_small | turn | turn_big | flop | flop_real. MODE, any of:
 //! - `cut`: the host plan alone, for devices of 16 to 256 multiprocessors (no GPU work);
 //! - `setup`: the game's build, the host plan, the solver's set-up, the kernel compile (the first launch), the copy back;
 //! - `parts`: ablated kernels (`gpu_cubecl::probe`), all from one warmed state, so each part of an iteration is a
@@ -29,9 +29,9 @@ const ALL: &str = "22+,A2s+,K2s+,Q2s+,J2s+,T2s+,92s+,82s+,72s+,62s+,52s+,42s+,32
 fn game(spot: &str) -> Game {
     let board = match spot {
         "river_polar" => "KcQd7h4s2c",
-        "turn" | "turn_big" => "Kh7d2c5s",
+        "turn" | "turn_big" | "turn_small" | "turn_tiny" => "Kh7d2c5s",
         "flop" | "flop_real" => "Kh7d2c",
-        "river" | "river_big" | "river_wide" => "Kh7d2c5s9h",
+        "river" | "river_big" | "river_wide" | "river_huge" => "Kh7d2c5s9h",
         _ => panic!("spot {spot}"),
     };
     let st = |bet: &[f64], raise: &[f64], allin: bool| StreetSizes { bet: bet.to_vec(), raise: raise.to_vec(), reraise: vec![], donk: None, allin };
@@ -39,6 +39,9 @@ fn game(spot: &str) -> Game {
         "river_polar" => (st(&[100.0], &[], true), 100.0, 2, 100.0, ["KK,65s", "QQ"]),
         "river_big" => (st(&[25.0, 33.0, 50.0, 75.0, 100.0, 150.0], &[50.0, 100.0], true), 2000.0, 3, 1000.0, [BB_DEF, BTN_OPEN]),
         "river_wide" => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [ALL, ALL]),
+        "river_huge" => (st(&[25.0, 33.0, 50.0, 75.0, 100.0, 150.0], &[50.0, 75.0, 100.0], true), 6000.0, 4, 1000.0, [BB_DEF, BTN_OPEN]),
+        "turn_small" => (st(&[75.0], &[], true), 3500.0, 1, 1000.0, [BB_DEF, BTN_OPEN]),
+        "turn_tiny" => (st(&[75.0], &[], false), 3500.0, 1, 1000.0, [BB_DEF, BTN_OPEN]),
         "turn_big" => (st(&[33.0, 50.0, 75.0, 125.0], &[60.0], true), 4000.0, 3, 1000.0, [BB_DEF, BTN_OPEN]),
         "flop" => (st(&[75.0], &[], false), 3500.0, 1, 1000.0, [BB_DEF, BTN_OPEN]),
         "flop_real" => (st(&[33.0, 75.0], &[60.0], false), 3500.0, 2, 1000.0, [BB_DEF, BTN_OPEN]),
@@ -264,6 +267,8 @@ fn main() {
     if has("variants") {
         let mut ks: Vec<(String, Option<usize>, Variant)> = vec![("default".into(), None, base)];
         let mut add = |n: &str, v: Variant| ks.push((n.into(), None, v));
+        add("visit_full", Variant { flat: Some(false), threads: Some(1024), ..base });
+        add("flat_full", Variant { flat: Some(true), threads: Some(1024), ..base });
         add("plane", Variant { plane: Some(true), ..base });
         add("cache", Variant { cache: Some(true), ..base });
         add("plane_cache", Variant { plane: Some(true), cache: Some(true), ..base });

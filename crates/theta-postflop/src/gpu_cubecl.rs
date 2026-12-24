@@ -1726,13 +1726,13 @@ fn walk(
     }
 }
 
-/// `dst`'s first `n` floats from `src`, repeated (the marks of a step's proof of work, `CubeclSolver::iterate`).
+/// The `n` floats of `dst` from `at`: `src`'s `m`, repeated (the marks of a step's proof of work, a new game's zeros).
 #[cube(launch)]
-fn tile(src: &[f32], dst: &mut [f32], n: u32, m: u32) {
+fn tile(src: &[f32], dst: &mut [f32], at: u32, n: u32, m: u32) {
     let mut i = ABSOLUTE_POS;
     let step = CUBE_COUNT * CUBE_DIM as usize;
     while i < n as usize {
-        dst[i] = src[i % m as usize];
+        dst[at as usize + i] = src[i % m as usize];
         i += step;
     }
 }
@@ -1853,9 +1853,9 @@ pub struct Variant {
     pub probe: u32,
     /// `PlanOptions::tier` (tuning).
     pub tier: Option<(usize, usize)>,
-    /// Most threads of a workgroup (tuning; None: `THETA_CUBECL_TG`, else the device's): fewer threads take more hands each.
+    /// Most threads of a workgroup (tuning; None: `THETA_CUBECL_TG`, else by the tree's size, `BUSY`): fewer threads take more hands each.
     pub threads: Option<usize>,
-    /// The walk without recursion (`Shape::flat`; None: `THETA_CUBECL_FLAT=1`).
+    /// The walk without recursion (`Shape::flat`; None: `THETA_CUBECL_FLAT` 0 or 1, else by the tree's size, `BUSY`).
     pub flat: Option<bool>,
 }
 
@@ -1866,6 +1866,19 @@ const MAX_CUBES: u32 = 65_535;
 /// say), else 64.
 fn parallel(client: &Client) -> usize {
     client.properties().hardware.num_streaming_multiprocessors.map_or(64, |n| n as usize)
+}
+
+/// Terminals per multiprocessor from which a tree keeps the device busy (`with_variant`; measured on an RTX 4090,
+/// results/gpu_speed_2026-12-24).
+const BUSY: usize = 16;
+
+/// The terminals below `n`.
+fn terminals_of(n: &crate::tree::Node) -> usize {
+    match n {
+        crate::tree::Node::Action(a) => a.children.iter().map(terminals_of).sum(),
+        crate::tree::Node::Chance(c) => c.built_children().iter().map(terminals_of).sum(),
+        _ => 1,
+    }
 }
 
 /// Most bytes of one upload or readback chunk of the f32 rows (2026-12-22, the retired WGSL kernel's rule): the rows go
@@ -1956,29 +1969,55 @@ pub struct CubeclSolver {
     unchecked: bool,
     /// Bytes of one readback chunk of the f32 rows (`CHUNK`; `Variant::chunk` in tests).
     chunk: usize,
-    /// The device's most threads in a workgroup.
-    max_threads: u32,
+}
+
+/// Puts `src` (`m` floats), repeated, on the `n` floats of `dst` (`len` in all) from `at`.
+fn put_tiles(client: &Client, src: &Handle, m: usize, dst: &Handle, len: usize, at: usize, n: usize) {
+    assert!(at + n <= len && len <= u32::MAX as usize && m > 0, "tiles {at} + {n} of {len}, {m} floats each");
+    let cubes = n.div_ceil(256).clamp(1, 1024) as u32;
+    let units = client.properties().hardware.max_units_per_cube.min(256);
+    // SAFETY: the callers' handles have `m` and `len` floats; `tile` writes `at + i` for `i < n` and reads below `m`.
+    unsafe {
+        tile::launch(client, CubeCount::Static(cubes, 1, 1), CubeDim::new_1d(units), BufferArg::from_raw_parts(src.clone(), m), BufferArg::from_raw_parts(dst.clone(), len), at as u32, n as u32, m as u32);
+    }
 }
 
 /// The game's f32 rows into `bufs` (regrets, sums; `entries` floats each, the sums only with sums), one chunk of at
-/// most `chunk` bytes at a time, each written and waited for before the next is built.
+/// most `chunk` bytes at a time, each written and waited for before the next is built. A chunk of zeros (a new game's
+/// every one: gigabytes on a real flop) is written by the device itself. The rows are read and copied on every core.
 fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2], entries: usize, chunk: usize) -> Result<(), String> {
+    use rayon::prelude::*;
     let per = (chunk / 4).max(1);
     let rows = rows_of(plan, game);
+    let zero = client.create_from_slice(bytes_f32(&[0.0; 4]));
     let sets: &[(bool, &Handle)] = if plan.li { &[(false, bufs[0])] } else { &[(false, bufs[0]), (true, bufs[1])] };
     for &(sums, h) in sets {
         let mut lo = 0usize;
         while lo < entries {
             let n = per.min(entries - lo);
-            let mut v = vec![0f32; n];
-            for (off, r, s) in &rows[rows_in(&rows, lo, n)] {
-                let row: &[f32] = if sums { s } else { r };
-                if let Some((a, b, m)) = overlap(*off, row.len(), lo, n) {
-                    v[b..b + m].copy_from_slice(&row[a..a + m]);
+            // The chunk's parts: (place in it, floats), in order and apart (the rows are).
+            let parts: Vec<(usize, &[f32])> = rows[rows_in(&rows, lo, n)]
+                .iter()
+                .filter_map(|(off, r, s)| {
+                    let row: &[f32] = if sums { s } else { r };
+                    overlap(*off, row.len(), lo, n).map(|(a, b, m)| (b, &row[a..a + m]))
+                })
+                .collect();
+            if parts.par_iter().all(|(_, x)| x.iter().all(|x| x.to_bits() == 0)) {
+                put_tiles(client, &zero, 4, h, entries, lo, n);
+            } else {
+                let mut v = vec![0f32; n];
+                let (mut rest, mut at) = (&mut v[..], 0usize);
+                let mut to: Vec<(&mut [f32], &[f32])> = Vec::with_capacity(parts.len());
+                for (b, x) in parts {
+                    let (dst, tail) = std::mem::take(&mut rest).split_at_mut(b - at).1.split_at_mut(x.len());
+                    to.push((dst, x));
+                    (rest, at) = (tail, b + x.len());
                 }
+                to.into_par_iter().for_each(|(dst, x)| dst.copy_from_slice(x));
+                client.write(&span(h, lo, n, entries), cubecl::bytes::Bytes::from_elems(v));
+                block_on(client.sync()).map_err(|e| format!("CubeCL: {e:?}"))?;
             }
-            client.write(&span(h, lo, n, entries), cubecl::bytes::Bytes::from_elems(v));
-            block_on(client.sync()).map_err(|e| format!("CubeCL: {e:?}"))?;
             lo += n;
         }
     }
@@ -2300,13 +2339,20 @@ impl CubeclSolver {
         }
         let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();
-        let max_units = props.hardware.max_units_per_cube;
-        let max_tg = (max_units as usize).min(1024) / 32 * 32;
+        let max_tg = (props.hardware.max_units_per_cube as usize).min(1024) / 32 * 32;
         if max_tg < 32 {
             return Err(format!("CubeCL: {max_tg} threads per cube, the kernel needs 32 or more"));
         }
         let asked = variant.threads.or_else(|| std::env::var("THETA_CUBECL_TG").ok().and_then(|v| v.parse().ok()));
-        let max_tg = asked.map_or(max_tg, |t| max_tg.min(t / 32 * 32).max(32));
+        // Few units wait on one another's memory reads: a thread a hand and `visit`. Many keep every multiprocessor busy:
+        // `flat` with two hands a thread, half the threads and so twice the workgroups side by side ([`BUSY`]).
+        let par = parallel(&client);
+        let busy = terminals_of(&game.root) >= BUSY * par;
+        let max_tg = match asked {
+            Some(t) => max_tg.min(t / 32 * 32).max(32),
+            None if busy && maxh > 64 => max_tg.min(maxh.div_ceil(2).div_ceil(32) * 32),
+            None => max_tg,
+        };
         let hpt = maxh.div_ceil(max_tg);
         if hpt > 4 {
             return Err(format!("CubeCL: {max_tg} threads per cube is too few for {maxh} hands"));
@@ -2351,9 +2397,9 @@ impl CubeclSolver {
         let ncap = if cache { wg_limit.saturating_sub(need + 32) / 48 } else { 0 };
         let order = subtree_plan::preorder(game);
         let cap = if ncap > 0 { ncap } else { usize::MAX };
-        let (plan, bun) = plan_of(game, &order, units, cap, li, Some(parallel(&client)), variant.tier)?;
+        let (plan, bun) = plan_of(game, &order, units, cap, li, Some(par), variant.tier)?;
         debug_assert_eq!(plan.maxh, maxh);
-        let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").is_ok_and(|v| v == "1"));
+        let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").map_or(busy, |v| v == "1"));
         let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe, flat);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).
@@ -2412,7 +2458,7 @@ impl CubeclSolver {
         let sc8 = client.create_from_slice(&bytes_f32(&sc8));
         let bmat = client.create_from_slice(&bytes_f32(&mats));
         drop(mats);
-        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK), max_threads: max_units })
+        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
     }
 
     pub fn cut(&self) -> &Cut {
@@ -2461,12 +2507,7 @@ impl CubeclSolver {
         let fault = next();
         no_panic(|| {
             // The value rows are rewritten by every pass: marked before the step, checked after it.
-            let (n, m) = (self.vrow_len, self.shape.maxh.max(1));
-            let cubes = n.div_ceil(256).min(1024) as u32;
-            // SAFETY: the handles are this solver's own, made with exactly these lengths; `tile` stays below `n` and `m`.
-            unsafe {
-                tile::launch(&self.client, CubeCount::Static(cubes, 1, 1), CubeDim::new_1d(256.min(self.max_threads)), BufferArg::from_raw_parts(self.marks.clone(), m), BufferArg::from_raw_parts(self.vrow.clone(), n), n as u32, m as u32);
-            }
+            put_tiles(&self.client, &self.marks, self.shape.maxh.max(1), &self.vrow, self.vrow_len, 0, self.vrow_len);
             if !matches!(fault, Some(Fault::Error | Fault::Silent)) {
                 self.launch(count);
             }
@@ -2586,6 +2627,7 @@ impl CubeclSolver {
     /// The f32 rows (the regrets and / or the sums) chunk by chunk (`CHUNK`), straight from the device into the game's
     /// rows: no whole-tree host copy.
     fn read_rows(&self, game: &mut Game, regrets: bool, sums: bool) -> Result<(), String> {
+        use rayon::prelude::*;
         game.unpark_last_iterate();
         let total = self.plan.entries.max(1);
         let per = (self.chunk / 4).max(1);
@@ -2604,12 +2646,12 @@ impl CubeclSolver {
                     return Err(format!("CubeCL: read {} floats of a chunk of {n}", got.len()));
                 }
                 let range = rows_in(&rows, lo, n);
-                for (off, r, s) in &mut rows[range] {
+                rows[range].par_iter_mut().for_each(|(off, r, s)| {
                     let row: &mut [f32] = if is_sums { s } else { r };
                     if let Some((a, b, m)) = overlap(*off, row.len(), lo, n) {
                         row[a..a + m].copy_from_slice(&got[b..b + m]);
                     }
-                }
+                });
                 lo += n;
             }
         }
