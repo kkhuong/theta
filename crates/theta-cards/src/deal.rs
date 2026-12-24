@@ -2,6 +2,8 @@
 //! Decided by the cards themselves (a search), never by a sum of weights, whose rounding can leave a little where
 //! nothing can come and whose approximations (bunching's marginal model) do not see two players needing one card.
 
+use std::collections::HashSet;
+
 /// Players a search takes: four in the pot and `bunching::Bunching::MAX_FOLDED` who folded, with room.
 const MAX_PLAYERS: usize = 16;
 
@@ -14,47 +16,69 @@ const RANK: u64 = 15;
 /// Whether one hand (a two-card mask) can be taken from every list, all apart and off `dead`.
 pub fn possible(players: &[&[u64]], dead: u64) -> bool {
     debug_assert!(players.len() <= MAX_PLAYERS);
-    let lists: Vec<Vec<u64>> = players
+    let lists: Vec<(usize, Vec<u64>)> = players
         .iter()
         .map(|l| l.iter().copied().filter(|h| h & dead == 0).collect())
+        .enumerate()
         .collect();
-    search(&lists, dead, &mut 0)
+    search(&lists, dead, &mut Tried::default())
+}
+
+/// What a search has gone through.
+#[derive(Default)]
+struct Tried {
+    steps: u32,
+    /// The players still without a hand (bits) and the cards taken: known to have no deal.
+    failed: HashSet<(u16, u64)>,
 }
 
 /// The player with the fewest hands left takes one, the others keep what it leaves them, and so on.
-fn search(lists: &[Vec<u64>], dead: u64, steps: &mut u32) -> bool {
+fn search(lists: &[(usize, Vec<u64>)], dead: u64, tried: &mut Tried) -> bool {
     if lists.is_empty() {
         return true;
     }
-    if lists.iter().any(Vec::is_empty) || short_of_a_rank(lists, dead) {
+    if lists.iter().any(|(_, l)| l.is_empty()) || short_of_cards(lists, dead) {
         return false;
     }
     let first = (0..lists.len())
-        .min_by_key(|&i| lists[i].len())
+        .min_by_key(|&i| lists[i].1.len())
         .unwrap_or(0);
-    lists[first].iter().any(|&h| {
-        *steps += 1;
-        if *steps > MAX_STEPS {
+    lists[first].1.iter().any(|&h| {
+        tried.steps += 1;
+        if tried.steps > MAX_STEPS {
             return true;
         }
-        let rest: Vec<Vec<u64>> = lists
+        let rest: Vec<(usize, Vec<u64>)> = lists
             .iter()
             .enumerate()
             .filter(|(i, _)| *i != first)
-            .map(|(_, l)| l.iter().copied().filter(|x| x & h == 0).collect())
+            .map(|(_, (p, l))| (*p, l.iter().copied().filter(|x| x & h == 0).collect()))
             .collect();
-        search(&rest, dead | h, steps)
+        // The same cards taken by the same players in another order leave the same question.
+        let key = (rest.iter().fold(0, |m, (p, _)| m | 1u16 << p), dead | h);
+        if tried.failed.contains(&key) {
+            return false;
+        }
+        let ok = search(&rest, dead | h, tried);
+        if !ok {
+            tried.failed.insert(key);
+        }
+        ok
     })
 }
 
-/// Whether the players need more cards of a rank than are left (three players who all hold an ace, two aces left): seen
-/// at once, where the search would try every kicker.
-fn short_of_a_rank(lists: &[Vec<u64>], dead: u64) -> bool {
+/// Whether the players need more cards than are left, in all (nine players who only play tens and better) or of a rank
+/// (three players who all hold an ace, two aces left): seen at once, where the search would try every kicker.
+fn short_of_cards(lists: &[(usize, Vec<u64>)], dead: u64) -> bool {
+    let left = lists.iter().flat_map(|(_, l)| l).fold(0u64, |m, h| m | h);
+    if (left.count_ones() as usize) < 2 * lists.len() {
+        return true;
+    }
     (0..13).any(|r| {
         let of = RANK << (4 * r);
         let need: u32 = lists
             .iter()
-            .map(|l| l.iter().map(|h| (h & of).count_ones()).min().unwrap_or(0))
+            .map(|(_, l)| l.iter().map(|h| (h & of).count_ones()).min().unwrap_or(0))
             .sum();
         need > (of & !dead).count_ones()
     })
@@ -101,6 +125,13 @@ mod tests {
             ("Ah7d2c5s9h", vec!["A2+", "A2+", "A2+", ANY], true),
             ("Kh7d2c5s9h", vec![ANY; 11], true),
             ("KsKhKd7c2c", vec!["AK,K2+", ANY, "K2+"], false),
+            // Six players on ten cards, eight on fifteen: no rank is short, there are too few cards in all.
+            ("AhKd2c5s9h", vec!["QQ+,AQ+,KQ"; 6], false),
+            ("AhKd2c5s9h", vec!["QQ+,AQ+,KQ"; 5], true),
+            ("AhKd2c5s9h", vec!["JJ+,AJ+,KJ+,QJ"; 8], false),
+            // Seventeen cards for eight pairs, but only seven pairs in them: the same cards come up in many orders.
+            ("AhKdQc", vec!["TT+"; 8], false),
+            ("AhKdQc", vec!["TT+"; 7], true),
         ] {
             assert_eq!(can(board, &ranges), want, "{board} {ranges:?}");
         }

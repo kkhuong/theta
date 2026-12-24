@@ -61,8 +61,11 @@ pub fn check(
             .flat_map(|&p| all[p + 1..].iter().map(move |&q| (p, q)))
             .find(|&(p, q)| !possible(&lists(&[p, q]), dead));
         let why = match pair {
-            Some((p, q)) => format!("{} and {} always need the same card", names[p], names[q]),
-            None => "the ranges always need more of the same cards than are left".into(),
+            Some((p, q)) => format!(
+                "every hand of {} shares a card with every hand of {}",
+                names[p], names[q]
+            ),
+            None => "the players' ranges always need more of the same cards than are left".into(),
         };
         return Err(said::no_deal(n, &why).text(format!("{nothing}: {why}")));
     }
@@ -75,7 +78,9 @@ pub fn check(
         l.extend(&folded);
         possible(&l, dead)
     };
-    let why = if !with_folded(&all) {
+    let why = if !possible(&folded, dead) {
+        "the folded players' ranges cannot all be dealt on it".into()
+    } else if !with_folded(&all) {
         match all.iter().find(|&&p| !with_folded(&[p])) {
             Some(&p) => format!(
                 "the folded players always hold a card that every hand of {} needs",

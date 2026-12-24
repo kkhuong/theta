@@ -60,7 +60,7 @@ pub fn range_off_board(who: &str, field: &str) -> Fault {
     .field(field)
 }
 
-/// `why`: the reason as a clause ("OOP and IP always need the same card").
+/// `why`: the reason as a clause ("every hand of OOP shares a card with every hand of IP").
 pub fn no_deal(players: usize, why: &str) -> Fault {
     let who = match players {
         2 => "The two players can never both have a hand here",
@@ -464,7 +464,7 @@ mod tests {
             range_text("IP", "ip_range", "8zz"),
             range_part("top"),
             range_off_board("OOP", "oop_range"),
-            no_deal(3, "BB and BTN always need the same card"),
+            no_deal(3, "every hand of BB shares a card with every hand of BTN"),
             no_deal_folded(2, "the folded players always hold an ace"),
             board("A card is on the board twice."),
             pot(),

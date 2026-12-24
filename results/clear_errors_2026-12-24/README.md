@@ -11,7 +11,7 @@ of 3) is NaN". Every such spot is refused now before its tree is solved, 2-way a
 | Spot | Before | Now |
 |---|---|---|
 | 3-way, CO and HJ fold AA, a player has only hands with an ace | "NaN" | no three hands can be dealt together on this board: the folded players always hold a card that every hand of SB needs |
-| 2-way, no bunching, KK against KK on Kh7d2c5s9h | "NaN" too | no pair of live hands can be dealt on this board: OOP and IP always need the same card |
+| 2-way, no bunching, KK against KK on Kh7d2c5s9h | "NaN" too | no pair of live hands can be dealt on this board: every hand of OOP shares a card with every hand of IP |
 | 2-way or 3-way, marginal bunching, CO folds KK, AK against KQ on Kh7d2c5s9h (one king is left) | **solved, with EVs** of a pot that cannot come: the model weighs each hand alone | refused |
 | 3-way on KsKhKd7c2c, two players have only kings, the third plays everything | "NaN": the search gave up after a million deals | refused |
 | A range of only 77 on 7h7d7c5s9h | "player 0's range is empty on this board" | SB's range has no hands left on this board: every hand in it uses a card of the board |
@@ -50,7 +50,7 @@ Provoked in the running app (Chromium), not only read. "Before" is what the app 
 | 2 | A piece of a range is skipped ("8zz" beside good hands) | **nothing**: solved without it | Part of a range was not read, so this solve left it out. Check that range in the editor and solve again. |
 | 3 | An empty range | the OOP range is empty | OOP's range is empty. Add hands to it, or paste a range. (range) |
 | 4 | No hand left on the board | OOP's range is empty | OOP has no hands left: every hand in the range uses a card of the board. ... (range) |
-| 5 | No two or three hands can be dealt | "... is NaN, not a finite number" | The two players can never both have a hand here: OOP and IP always need the same card. ... (both ranges, or bunching) |
+| 5 | No two or three hands can be dealt | "... is NaN, not a finite number" | The two players can never both have a hand here: every hand of OOP shares a card with every hand of IP. ... (both ranges, or bunching) |
 | 6 | A card twice, too few cards | board "Kh7dKh": set_board duplicate card Kh | A card is on the board twice. Pick 3 cards for a flop, ... (board) |
 | 7 | Pot or stack 0, blank or negative | Enter the pot and the effective stack. | The pot has to be above 0. Enter the pot in big blinds. (pot, or stack) |
 | 8 | A bet size that is none | bets oop river bet: "abc" is not a size (a % of the pot, or "a" for all-in) | "abc" is not a size (OOP's bet on the river). Write sizes as % of the pot, like 33 or 75, ... (that size) |
