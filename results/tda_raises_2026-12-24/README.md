@@ -77,6 +77,15 @@ opened it. It does not take a re-raise: after an all-in of 1.5bb HRC's least rai
 (`subtree.start` "R1.5, R2, F, C") was solved without a word as after R2.5, in another pot. Both stand as they were made now, with the EVs of before to the last bit. Tests: `theta-api/tests/tda_files.rs`,
 `raises_made_by_hrcs_rule_are_replayed_as_they_are`; the first fails without the fix.
 
+**Files made with the old rule** (saved by the build of 61a627ac, opened by this one), none opens as something else:
+
+- Monte Carlo (`.hrcz`, `.theta`): with their own tree and EVs, as HRC's files (above).
+- 3-way postflop: refused when the tree has a raise the TDA forbids ("the file has 95 decisions, the tree built from its settings 86: not the same game"), exact and 16-bit saves, opening and going on. Such a raise always has decisions below
+  it, so the count always differs. Without one (300 / 300 / 300): the same EVs. Theta is unreleased, so these files are not converted.
+- The enumerated engine saves no hands.
+
+**A played hand** (PokerStars text written by the reviewer: the example under "The rule", the BTN re-raising to 14bb): `import_hands`, `my_hands` and `review_hands` open it, with the same answer from both builds.
+
 **Every place that decides:** all of theta-preflop, the previews, the memory estimate, live sessions, the hand writer and the training data go through `Position`; 3-way through `multiway/tree.rs`, its GPU plan included. 2-way postflop and Play have two players.
 "Add action" on a saved tree offers by the TDA. No place was forgotten.
 
