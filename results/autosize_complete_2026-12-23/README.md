@@ -59,7 +59,7 @@ Suites (`fast-test` profile, Linux, 4 cores, CPU only): theta-study, theta-api, 
 - `cli_golden`: the operation's description changed; `ops_list` and `ops_json` re-recorded (212 characters each, nothing else).
 - `api_golden_0` (case `models_vault`): the machine had no `sqlite3` program; passes with it installed, same code.
 
-The golden `postflop_auto_sizing` was re-recorded: `decisions` (6 places) and `split` (8 places) added, no recorded value changed or removed. The web model test has 50 checks; the smoke page `autosizing` (new) 16 of 16. `check-docs.sh`: nothing
+The golden `postflop_auto_sizing` was re-recorded: `decisions` (6 places) and `split` (8 places) added, no recorded value changed or removed. The web model test had 50 checks (54 after the review below); the smoke page `autosizing` (new) 16 of 16 (17 after it). `check-docs.sh`: nothing
 missing. `check-arch.sh --strict`: 0 violations. Clippy: no warning on the files changed.
 
 Cost: reading the two decisions took 2.2 s per solve on a flop tree with wide ranges (1.3 s the root, 0.9 s after a check; EQ runs every turn and river); not timed on its own on turn and river spots, whose whole runs are below. The operation reads every
@@ -84,10 +84,52 @@ Also: no spot saved (Run off, a link to the Postflop page); a bad range (the ser
 - Runs of many minutes and wide-range flops with the full Theta menu (memory and time); the longest here was 39 s.
 - Real phones, Safari and Firefox; the desktop app.
 - GPU devices: the solves here ran on the CPU. The reading is the same code for any device, after the solve.
-- An independent review of this branch, due before any merge.
 
 ## Known limits
 
 - Decisions are the root and IP's after a check. Others (facing a bet, later streets) have their split per slot; their EV, EQ and EQR are in `postflop_node` on the open solve, for the chosen sizes only.
 - Dropped sizes lists the last round's menu, so sizes dropped in an earlier round are not in it (as before).
 - The ante is not shown: the operation takes the pot as given.
+
+## Independent review (2026-12-24)
+
+Reviewed at e6b175777 (what is new since 5f90c60b9) by a session that did not write it. Found and fixed on this branch (1 to 3 with tests):
+
+1. **With a live game's caps (cash games) two bets could have one name.** Pot 10, largest bet 4: the 3.3-chip b33 and the 4-chip capped
+   bet were both `b33`; the screen dropped one of them, and the sizing could never keep the capped bet. The same with a smallest bet and with
+   raises lifted to a full raise. A bet now has the name of the menu size that plays it, each size put through the tree's own limits; the
+   menu's all-in, cut to a largest bet under the stack, reads Max bet on the screen. The naming is older than this branch, `decisions` made it
+   visible. Without caps nothing changes (three tests in `crates/theta-api/tests/auto_sizing.rs`).
+2. **A menu without the all-in, with a size over the stack, could end with nothing chosen** and a last solve on the spot's own sizes. It keeps
+   the all-in that size plays. Also older than this branch, with a test.
+3. **Stop pressed right after Run did nothing**: the job had no number yet, so the cancel was lost and the run went on to its end. The fault was in
+   `runJob` (`ui.js`), which every screen's jobs use (model test and smoke page).
+4. A cancel while the last solve's figures were read gave a result all the same. It ends the run now; no test hits that moment (by reading).
+5. Leaving mid-run could say "Stopped" and clear the status line on the next page (by reading; not seen in Chromium).
+
+Checked:
+
+- **Figures** against ordinary `postflop_solve` runs with menus written separately from the author's test: two rivers (one with rake), two turns, a flop
+  and a river with a largest bet, full menu and chosen sizes, both players at the root and after a check. Largest differences: EV 0.0005bb, EQ 0.00004,
+  EQR 0.00005, frequency 0.00005, which is rounding.
+- **Cancel** at 2, 30, 60, 80, 90 and 96 % of a flop run: always the stop message, within 1.8 s, no solve left open. In Chromium: Stop at once,
+  Stop then a second run, leaving mid-run (job cancelled).
+- **Bad input** in Chromium: bad, empty and blocked ranges, a doubled board card, no pot, no stack, two board cards: a message, no crash. Desktop
+  and 390 wide: nothing scrolls sideways.
+- **Golden:** `decisions` (6) and `split` (8) added, every other value and the key order the same.
+- **The merge:** the five fixes of the earlier review still work.
+- **The two earlier failures:** `cli_golden` failed because the operation's description changed and its recorded text had not been re-recorded
+  yet; `api_golden_0` needs the `sqlite3` program (reproduced here without it: "the sqlite3 program: No such file or directory").
+
+**Suites** (`fast-test`, Linux, CPU) on the final code: theta-api, theta-study, theta-server and theta-cli, 568 passed, 15 ignored, 1 failed because of how it was
+started: `sigint_writes_the_hands_with_changes` ran in a shell's background job, where SIGINT is ignored and child processes inherit that. With
+SIGINT ignored on purpose it fails the same way every time; started normally it passes. `check-docs.sh`, `check-arch.sh --strict`, `pre-ci.sh`, secret and path scans pass (pre-ci warns that
+`http.rs` is not rustfmt-clean; neither is main's).
+
+**Merge:** after the seven branches ready before it (order in the merge plan), onto main b719fb80f: no conflicts, and the merged golden keeps every value main has. On that merged tree the
+Auto sizes tests (14), the whole API golden, the CLI golden and all of theta-study and theta-server (161) pass.
+
+The fixes were checked by a separate agent, which found faults in the first three versions of the caps fix (all fixed) and none in the last, over
+917 random spots.
+
+Not checked: GPU devices, Safari and Firefox, a real phone, runs of many minutes. No GPU code changed, so no Mac check is owed.
