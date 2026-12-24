@@ -356,7 +356,7 @@ in the printed figures). They are left out below; for 3-way the cells are 12, 25
   small changes of precision did, rather than causing it; two spots of one board do not show more.
 - **The last iterate jumps on nearly every turn**, on all eight board types, as in 2-way.
 
-## Compact storage on turns, and what its stops return (14:50 UTC)
+## Compact storage on turns, and what its stops return (14:45 UTC)
 
 Matters most, because `storage: auto` picks compact when a tree is too big for the others. DCFR+ last iterate, full tree (isomorphism off, so compact's separate suit bug
 plays no part), the first 32 turns, 600 iterations. **All 32 have a late jump, 31 a large one; 31.1 % of all checks lie inside a jump.** Largest: Td8d4d2c 25bb, 0.062 to 45.1 %
@@ -383,14 +383,14 @@ What a stop returns, replayed as in section 2 (caps every 10 iterations from 60 
   more iterations, so more chances to be stopped inside a jump.
 - The guard limits how far off a capped solve is. It does nothing for a cancel, which can return 45 % of the pot where 0.23 % had been reached.
 
-## Cheap (marginal) bunching (14:50 UTC)
+## Cheap (marginal) bunching (14:45 UTC)
 
 Six folded players' ranges, marginal method, nine turns (the first eight and Kh9h5d2d) at four stacks, 600 iterations.
 
 | mode | with a late jump, marginal | the same without bunching (eight turns) | checks inside a jump | largest factor, marginal |
 |---|---|---|---|---|
-| average t^2 | 3 of 36 (25bb twice, 50bb once) | 7 of 32 | 1.6 / 6.3 % | 3.1x (0.088 to 0.269 %, As7s3s9d 25bb) |
-| last iterate (`low_memory`) | 31 of 36 (all 36 jump) | 26 of 32 (all 32 jump) | 24.9 / 21.6 % | 483x (0.069 to 33.3 %, Ks7d2c5h 25bb) |
+| average t^2 | 3 of 36 (25bb twice, 50bb once) | 7 of 32 | 1.6 / 6.8 % | 3.1x (0.088 to 0.269 %, As7s3s9d 25bb) |
+| last iterate (`low_memory`) | 31 of 36 (all 36 jump) | 26 of 32 (all 32 jump) | 25.7 / 21.3 % | 483x (0.069 to 33.3 %, Ks7d2c5h 25bb) |
 
 - Bunching neither causes nor removes the jumps. Which spot jumps changes with it (9s6s5h9d 50bb jumps only with it, five others only without), as with any small change of the game.
 - The known case Kh9h5d2d does not jump in the average at any of the four stacks; its last iterate does.
