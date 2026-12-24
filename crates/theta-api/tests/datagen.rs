@@ -469,19 +469,19 @@ fn the_validate_command_counts_refusals_and_duplicates() {
     let p = dir.path().join("x.jsonl");
     let lines = [serde_json::to_string(&good_record(1, 3)).unwrap(), serde_json::to_string(&good_record(1, 3)).unwrap(), serde_json::to_string(&good_record(1, 9_000_000)).unwrap(), legacy_line(5, json!(0.0))];
     std::fs::write(&p, lines.join("\n") + "\n").unwrap();
-    let e = theta_api::datagen::cli::validate_cmd(&[p.clone()], &Expect::default()).unwrap_err();
+    let e = theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&p), &Expect::default()).unwrap_err();
     assert!(e.contains("2 accepted") && e.contains("duplicate: 1") && e.contains("reserved: 1"), "{e}");
     std::fs::write(&p, lines[0].clone() + "\n").unwrap();
     let z = dir.path().join("x.jsonl.zst");
     let name = ShardName { kind: mix(1).tags.path(), mix: 1, block: 0, slot: 0, of: 1, first: 3, last: 3, count: 1 };
     shard::compress(&p, &z, &record::shard_header(mix(1), &name)).unwrap();
-    assert!(theta_api::datagen::cli::validate_cmd(&[z.clone()], &Expect::default()).unwrap().text.starts_with("1 accepted"));
+    assert!(theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&z), &Expect::default()).unwrap().text.starts_with("1 accepted"));
     shard::compress(&p, &z, &json!(null)).unwrap();
-    assert!(theta_api::datagen::cli::validate_cmd(&[z.clone()], &Expect::default()).is_err());
+    assert!(theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&z), &Expect::default()).is_err());
     let mut h = record::shard_header(mix(1), &name);
     h["tags"]["payoff"] = json!("icm");
     shard::compress(&p, &z, &h).unwrap();
-    let e = theta_api::datagen::cli::validate_cmd(&[z.clone()], &Expect::default()).unwrap_err();
+    let e = theta_api::datagen::cli::validate_cmd(std::slice::from_ref(&z), &Expect::default()).unwrap_err();
     assert!(e.contains("wrong_tags"), "{e}");
     // Every header explains its arrays; an import's header carries the source's licence attribution.
     let h = record::shard_header(mix(1), &name);
@@ -970,7 +970,7 @@ fn the_resolve_check_validates_resolves_flags_and_skips_checked_shards() {
     let solve = |i: &Inputs, made_on: &str| -> Result<Solved, String> {
         assert_eq!(made_on, "cpu");
         let s = spr_centi(i);
-        Ok(if s % 2 == 0 { fake_solved(i, s as f64 / 1e4, true) } else { fake_solved(i, 0.3 * i.pot_bb, true) })
+        Ok(if s.is_multiple_of(2) { fake_solved(i, s as f64 / 1e4, true) } else { fake_solved(i, 0.3 * i.pot_bb, true) })
     };
     let co = CheckOptions { per_10000: 10_000, max_shards: 4, tolerance: 0.02, git: "abc".into() };
     let first = check::run(&store, mixes(), blocks(), None, &co, &solve, &scratch.path().join("s")).unwrap();
@@ -1137,7 +1137,7 @@ fn records_carry_their_complete_spot() {
         assert_eq!((i.board.as_str(), i.canonical_board.as_str(), i.suit_perm.as_str()), (spot.board.as_str(), spot.canonical.as_str(), spot.suit_perm.as_str()));
         assert_eq!(i.pot_bb, spot.pot_bb as f64);
         assert_eq!(i.tree.flop, mx.solve.as_ref().unwrap().bets.flop);
-        assert_eq!(i.floor, mx.solve.as_ref().unwrap().floor as f64);
+        assert_eq!(i.floor, mx.solve.as_ref().unwrap().floor);
         assert_eq!(i.draw.as_ref().unwrap().provenance, spot.provenance);
         assert!(i.blinds.is_none(), "these mixes draw the flop pot directly");
         if mx.kind == mixes::Kind::HuIcm {

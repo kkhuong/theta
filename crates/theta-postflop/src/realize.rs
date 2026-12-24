@@ -440,8 +440,11 @@ pub struct FlopRoot {
     pub action_ev: Vec<f64>,
     /// (out of position's action, in position's actions there, strategy, action EVs); empty where the action ends
     /// the hand or deals a card.
-    pub replies: Vec<(String, Vec<String>, Vec<f32>, Vec<f64>)>,
+    pub replies: Vec<FlopReply>,
 }
+
+/// One entry of [`FlopRoot::replies`].
+pub type FlopReply = (String, Vec<String>, Vec<f32>, Vec<f64>);
 
 /// [`solve_flop_evs_on`] keeping everything per hand ([`FlopFull`]); a spot the GPU refuses is solved on the CPU
 /// and says so.

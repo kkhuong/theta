@@ -176,7 +176,7 @@ pub fn tree_of(s: &theta_preflop::realize::Settings) -> Tree {
         raise: b.raise.clone(),
         donk: b.donk.clone(),
         allin: b.allin,
-        cap: b.cap as u32,
+        cap: b.cap,
         allin_threshold_pct: 0.0,
         chip_unit: 0.01,
         per_player: None,

@@ -174,6 +174,7 @@ pub fn check_secret_cmd(scratch: PathBuf, write: bool) -> Result<Output, String>
 
 /// `theta datagen resolve-check`: validates the shards not checked before and re-solves `percent` % of their
 /// records on the CPU; writes the cumulative result (counts only) to `out`.
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_check_cmd(target: Target, previous: Option<PathBuf>, out: PathBuf, percent: f64, max_shards: usize, tolerance: f64, git: String, device: &str) -> Result<Output, String> {
     let pick = resolve_device(device)?;
     if !(0.0..=100.0).contains(&percent) {

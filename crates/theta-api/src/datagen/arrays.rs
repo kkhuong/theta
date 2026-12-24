@@ -21,7 +21,7 @@ pub fn b64_encode(bytes: &[u8]) -> String {
 pub fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
     let val = |c: u8| -> Result<u32, String> { B64.iter().position(|&x| x == c).map(|i| i as u32).ok_or_else(|| format!("base64: byte {c}")) };
     let b = s.as_bytes();
-    if b.len() % 4 != 0 {
+    if !b.len().is_multiple_of(4) {
         return Err("base64: length not a multiple of 4".into());
     }
     let mut out = Vec::with_capacity(b.len() / 4 * 3);
@@ -56,7 +56,7 @@ pub fn f32s_of(v: &[f64]) -> String {
 
 pub fn to_f32s(s: &str) -> Result<Vec<f32>, String> {
     let b = b64_decode(s)?;
-    if b.len() % 4 != 0 {
+    if !b.len().is_multiple_of(4) {
         return Err("f32 array: length not a multiple of 4".into());
     }
     Ok(b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
@@ -81,7 +81,7 @@ pub fn card_number(name: &str) -> Option<u8> {
 
 /// The cards of a board text ("AsKd7c").
 pub fn board_cards(board: &str) -> Result<Vec<u8>, String> {
-    if board.len() % 2 != 0 || !board.is_ascii() {
+    if !board.len().is_multiple_of(2) || !board.is_ascii() {
         return Err(format!("board {board:?}"));
     }
     let cards: Vec<u8> = (0..board.len()).step_by(2).map(|i| card_number(&board[i..i + 2]).ok_or_else(|| format!("board {board:?}"))).collect::<Result<_, _>>()?;

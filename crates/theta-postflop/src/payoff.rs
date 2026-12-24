@@ -238,6 +238,32 @@ impl crate::Game {
         if zero == 0.0 { v } else { zero + v }
     }
 
+    /// Per-hand best-response value of `p` at the root against the opponent's average strategy, less the payoff table's zero
+    /// (as [`Self::hand_evs_from_zero`]). Each hand's EV under the average strategies is at most this: the gap is that
+    /// hand's share of the exploitability.
+    pub(crate) fn hand_br_values_from_zero(&self, p: usize) -> Vec<f64> {
+        self.stored_hand_evs(p, &self.fast_values(p, true))
+    }
+
+    /// [`Self::ev_fast`] less the payoff table's zero.
+    pub(crate) fn ev_from_zero(&self, p: usize) -> f64 {
+        self.per_pair(p, &self.fast_values(p, false))
+    }
+
+    /// [`Self::node_hand_evs`]'s EVs less the payoff table's zero, as [`Self::hand_evs_from_zero`] gives the root's.
+    pub(crate) fn node_hand_evs_from_zero(&self, path: &str, player: usize) -> Result<Vec<f64>, String> {
+        Ok(self.node_values_through(path, player, false, |x| x)?.0)
+    }
+
+    /// [`Self::hand_evs_fast`] in chips whatever the payoffs (`set_icm` / `set_utility` set aside for the walk):
+    /// the chip EV of the strategies solved under a utility.
+    pub fn hand_chip_evs_fast(&mut self, p: usize) -> Vec<f64> {
+        let kept = self.payoff.take();
+        let evs = self.hand_evs_fast(p);
+        self.payoff = kept;
+        evs
+    }
+
     /// What the payoff table counts `p`'s values from (0 for chips).
     pub(crate) fn payoff_zero(&self, p: usize) -> f64 {
         self.payoff.as_deref().map_or(0.0, |t| t.zero(p))

@@ -505,41 +505,6 @@ impl Store for HubStore {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn base64_matches_known_values() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
-    }
-
-    #[test]
-    fn the_token_is_redacted_and_never_shown_by_debug() {
-        let t = HfToken::new("hf_abcdefghijklmnop".into()).unwrap();
-        assert_eq!(format!("{t:?}"), "HfToken([redacted])");
-        assert_eq!(t.redact("x hf_abcdefghijklmnop y"), "x [redacted] y");
-        assert!(HfToken::new("bad\"token\nwith newline".into()).is_err());
-    }
-
-    #[test]
-    fn the_token_goes_only_to_the_endpoint_and_never_into_arguments() {
-        let dir = theta_runtime::tempdir::TempDir::new("datagen-hub");
-        let s = HubStore::new("https://huggingface.co".into(), "o/d".into(), HfToken::new("hf_secret123456".into()).unwrap(), dir.path().to_path_buf()).unwrap();
-        let (o, h) = (dir.path().join("o"), dir.path().join("h"));
-        let ours = s.config("GET", "https://huggingface.co/api/datasets/o/d/tree/main/x", &[], &Body::None, &o, &h).unwrap();
-        assert!(ours.contains("Bearer hf_secret123456"));
-        for other in ["https://s3.amazonaws.com/bucket/x?sig=1", "https://huggingface.co.evil.example/x", "http://huggingface.co/x"] {
-            let c = s.config("PUT", other, &[], &Body::None, &o, &h).unwrap();
-            assert!(!c.contains("hf_secret123456"), "{other}");
-        }
-    }
-}
-
 /// What `theta datagen check-secret` asks the hub (each answer redacted; the token never appears).
 impl HubStore {
     pub fn token_shape(&self) -> Result<(), String> {
@@ -580,5 +545,40 @@ impl HubStore {
         let pre = serde_json::json!({"files": [{"path": "control/write-probe.txt", "size": 5, "sample": base64(b"probe")}]});
         let r = self.request("POST", &self.api("preupload/main"), &[("Content-Type", "application/json".into())], Body::Bytes(pre.to_string().as_bytes()))?;
         self.json_ok(r, "write probe (preupload)").map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base64_matches_known_values() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn the_token_is_redacted_and_never_shown_by_debug() {
+        let t = HfToken::new("hf_abcdefghijklmnop".into()).unwrap();
+        assert_eq!(format!("{t:?}"), "HfToken([redacted])");
+        assert_eq!(t.redact("x hf_abcdefghijklmnop y"), "x [redacted] y");
+        assert!(HfToken::new("bad\"token\nwith newline".into()).is_err());
+    }
+
+    #[test]
+    fn the_token_goes_only_to_the_endpoint_and_never_into_arguments() {
+        let dir = theta_runtime::tempdir::TempDir::new("datagen-hub");
+        let s = HubStore::new("https://huggingface.co".into(), "o/d".into(), HfToken::new("hf_secret123456".into()).unwrap(), dir.path().to_path_buf()).unwrap();
+        let (o, h) = (dir.path().join("o"), dir.path().join("h"));
+        let ours = s.config("GET", "https://huggingface.co/api/datasets/o/d/tree/main/x", &[], &Body::None, &o, &h).unwrap();
+        assert!(ours.contains("Bearer hf_secret123456"));
+        for other in ["https://s3.amazonaws.com/bucket/x?sig=1", "https://huggingface.co.evil.example/x", "http://huggingface.co/x"] {
+            let c = s.config("PUT", other, &[], &Body::None, &o, &h).unwrap();
+            assert!(!c.contains("hf_secret123456"), "{other}");
+        }
     }
 }

@@ -242,7 +242,7 @@ impl DrawV1 {
             if t.players[0] < 3 || t.players[1] > t.top_weights.len() as u64 || t.players[0] > t.players[1] {
                 return Err("tournament players must be 3.. and at most the number of top_weights".into());
             }
-            if t.top_weights.iter().any(|&w| w == 0) || !(t.kind_permille[0] <= t.kind_permille[1] && t.kind_permille[1] <= t.kind_permille[2] && t.kind_permille[2] <= 1000) {
+            if t.top_weights.contains(&0) || !(t.kind_permille[0] <= t.kind_permille[1] && t.kind_permille[1] <= t.kind_permille[2] && t.kind_permille[2] <= 1000) {
                 return Err("tournament top_weights must be positive and kind_permille ordered".into());
             }
             if t.average_centi[0] == 0 || t.average_centi[0] > t.average_centi[1] || t.spread_permille > 3000 {

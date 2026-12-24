@@ -797,13 +797,13 @@ impl Game {
 
     /// Per-hand values of `p` at the root on the fast walk, summed over the opponent's
     /// reach-weighted compatible hands: best response (`br`) or the average strategy.
-    fn fast_values(&self, p: usize, br: bool) -> Vec<f32> {
+    pub(crate) fn fast_values(&self, p: usize, br: bool) -> Vec<f32> {
         let mut v = vec![0.0f32; self.t.hands[p].len()];
         fast::br_walk(&self.t, &self.root, p, &self.t.weights[1 - p], self.pay(), !br, &mut v);
         v
     }
 
-    fn per_pair(&self, p: usize, v: &[f32]) -> f64 {
+    pub(crate) fn per_pair(&self, p: usize, v: &[f32]) -> f64 {
         v.iter()
             .zip(&self.t.weights[p])
             .map(|(&x, &w)| x as f64 * w as f64)
@@ -860,16 +860,6 @@ impl Game {
         self.stored_hand_evs(p, &self.fast_values(p, false))
     }
 
-    /// [`Self::hand_br_values_fast`] less the payoff table's zero.
-    pub(crate) fn hand_br_values_from_zero(&self, p: usize) -> Vec<f64> {
-        self.stored_hand_evs(p, &self.fast_values(p, true))
-    }
-
-    /// [`Self::ev_fast`] less the payoff table's zero.
-    pub(crate) fn ev_from_zero(&self, p: usize) -> f64 {
-        self.per_pair(p, &self.fast_values(p, false))
-    }
-
     /// Each player's best-response gain over the average strategies (own units: chips, or the
     /// utility of `set_utility` / `set_icm`). Zero for both at a Nash equilibrium.
     pub fn exploitability_per_player(&self) -> [f64; 2] {
@@ -891,29 +881,13 @@ impl Game {
         self.hand_evs_of(p, &self.fast_values(p, false))
     }
 
-    /// Per-hand best-response value of `p` at the root against the opponent's average strategy (the same walk as
-    /// `exploitability_fast`, per hand; own units). Each hand's EV under the average strategies is at most this: the
-    /// gap is that hand's share of the exploitability.
-    pub fn hand_br_values_fast(&self, p: usize) -> Vec<f64> {
-        self.hand_evs_of(p, &self.fast_values(p, true))
-    }
-
-    /// [`Self::hand_evs_fast`] in chips whatever the payoffs (`set_icm` / `set_utility` set aside for the walk):
-    /// the chip EV of the strategies solved under a utility.
-    pub fn hand_chip_evs_fast(&mut self, p: usize) -> Vec<f64> {
-        let kept = self.payoff.take();
-        let evs = self.hand_evs_fast(p);
-        self.payoff = kept;
-        evs
-    }
-
     /// Per-hand EVs of `p` from its values `v` under the average strategies (`fast_values(p, false)`).
     fn hand_evs_of(&self, p: usize, v: &[f32]) -> Vec<f64> {
         self.evs_of(p, v, |x| self.in_payoff_units(p, x))
     }
 
     /// The same less the payoff table's zero.
-    fn stored_hand_evs(&self, p: usize, v: &[f32]) -> Vec<f64> {
+    pub(crate) fn stored_hand_evs(&self, p: usize, v: &[f32]) -> Vec<f64> {
         self.evs_of(p, v, |x| x)
     }
 
@@ -1501,12 +1475,8 @@ impl Game {
         self.node_values_through(path, player, best_response, |x| self.in_payoff_units(player, x))
     }
 
-    /// [`Self::node_hand_evs`]'s EVs less the payoff table's zero, as [`Self::hand_evs_from_zero`] gives the root's.
-    pub(crate) fn node_hand_evs_from_zero(&self, path: &str, player: usize) -> Result<Vec<f64>, String> {
-        Ok(self.node_values_through(path, player, false, |x| x)?.0)
-    }
-
-    fn node_values_through(&self, path: &str, player: usize, best_response: bool, units: impl Fn(f64) -> f64) -> Result<(Vec<f64>, Vec<f64>), String> {
+    /// [`Self::node_hand_values`] with each value through `units`.
+    pub(crate) fn node_values_through(&self, path: &str, player: usize, best_response: bool, units: impl Fn(f64) -> f64) -> Result<(Vec<f64>, Vec<f64>), String> {
         let avg = !best_response;
         let v = self.walk_path(path)?;
         let opp = &v.reach[1 - player];

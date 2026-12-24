@@ -40,7 +40,7 @@ pub fn compare(inputs: &Inputs, old: &Outputs, new: &Outputs, tolerance_pct: f64
     let pot = inputs.pot_bb;
     let (mut diff, mut bar) = (0.0f64, 0.0f64);
     let mut agree = true;
-    for p in 0..old.players.len() {
+    for (p, weights) in w.iter().enumerate().take(old.players.len()) {
         let get = |o: &Outputs, br: bool| -> Result<Vec<f32>, String> {
             let pl = &o.players[p];
             arrays::to_f32s(if br { pl.br.as_deref().ok_or("br missing")? } else { &pl.ev })
@@ -48,13 +48,14 @@ pub fn compare(inputs: &Inputs, old: &Outputs, new: &Outputs, tolerance_pct: f64
         let (e0, e1, b0, b1) = (get(old, false)?, get(new, false)?, get(old, true)?, get(new, true)?);
         let (mut num, mut gap, mut den) = (0.0, 0.0, 0.0);
         for (k, &c) in order.iter().enumerate() {
-            let wk = w[p][c] as f64;
+            let wk = weights[c] as f64;
             num += wk * (e0[k] as f64 - e1[k] as f64).abs();
             gap += wk * ((b0[k] - e0[k]).max(0.0) as f64 + (b1[k] - e1[k]).max(0.0) as f64);
             den += wk;
         }
         let (d, b) = if den > 0.0 { (100.0 * num / den / pot, 100.0 * gap / den / pot + tolerance_pct) } else { (0.0, tolerance_pct) };
-        if !(d <= b) {
+        // NaN never agrees.
+        if d.partial_cmp(&b).is_none_or(|o| o.is_gt()) {
             agree = false;
         }
         diff = diff.max(d);
@@ -68,6 +69,7 @@ pub type ResolveFn<'a> = &'a dyn Fn(&Inputs, &str) -> Result<Solved, String>;
 
 /// Re-solves one record of the dataset outside block `not_block` (datagen-ci): the `pick`-th shard (mod their
 /// count) of an open or proposed mix, its first record with combo outputs. None when there is none yet.
+#[allow(clippy::too_many_arguments)]
 pub fn resolve_one(store: &dyn Store, mixes: &[Mix], blocks: &Blocks, not_block: u64, pick: u64, tolerance_pct: f64, solve: ResolveFn, scratch: &std::path::Path) -> Result<Option<Value>, String> {
     let mut shards: Vec<ShardName> = store.list("data")?.iter().filter_map(|f| ShardName::parse(&f.path)).filter(|s| s.block != not_block).collect();
     if shards.is_empty() {
