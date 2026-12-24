@@ -320,7 +320,18 @@ fn ladder_dir(a: &LadderArgs) -> Result<PathBuf, String> {
         None => {
             let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             let safe: String = a.handle.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
-            theta_runtime::cache::cache_dir().unwrap_or_else(std::env::temp_dir).join("ladders").join(format!("{safe}-{secs}"))
+            let ladders = theta_runtime::cache::cache_dir().unwrap_or_else(std::env::temp_dir).join("ladders");
+            std::fs::create_dir_all(&ladders).map_err(|e| format!("{}: {e}", ladders.display()))?;
+            // A folder of its own: two ladders of one handle started within a second wrote into one another's steps.
+            let mut n = 1;
+            loop {
+                let dir = ladders.join(if n == 1 { format!("{safe}-{secs}") } else { format!("{safe}-{secs}-{n}") });
+                match std::fs::create_dir(&dir) {
+                    Ok(()) => return Ok(dir),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => n += 1,
+                    Err(e) => return Err(format!("{}: {e}", dir.display())),
+                }
+            }
         }
     };
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;

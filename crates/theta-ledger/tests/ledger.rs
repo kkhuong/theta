@@ -103,6 +103,32 @@ fn lease_expiry_returns_numbers_and_renew_keeps_them() {
     assert_eq!(s.datasets["hu"].done.len(), 1);
 }
 
+/// A look at the ledger while another process is inside its locked step: on Windows the lock is mandatory, and the read
+/// failed (error 33) until 2026-12-24. The step ends only after the look has begun.
+#[test]
+fn a_look_during_another_writers_step_waits_for_it() {
+    let t = Tmp::new("look");
+    let path = t.file("l.log");
+    let (mut writer, mut reader) = (Ledger::open(&path).unwrap(), Ledger::open(&path).unwrap());
+    let (locked, looks) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            writer
+                .transact(true, |_| {
+                    locked.wait();
+                    looks.wait();
+                    // windows: keeps the lock while the other thread looks; a look after it only makes the check weaker
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    Ok(((), vec![]))
+                })
+                .unwrap()
+        });
+        locked.wait();
+        looks.wait();
+        assert_eq!(reader.refresh().unwrap().gen, 1);
+    });
+}
+
 #[test]
 fn reclaim_mixes_gaps_and_fresh_numbers() {
     let t = Tmp::new("reclaim");
@@ -336,9 +362,9 @@ fn feed_renews_while_working_and_releases_on_drop() {
     let path = t.file("l.log");
     let mut obs = Ledger::open(&path).unwrap();
     obs.define_dataset("hu", 0, None).unwrap();
-    // Not set through env: build the same feed the env path builds (a 4 s lease, renewed by the heartbeat every 1.3 s).
+    // Not set through env: build the same feed the env path builds (a 1 s lease, renewed by the heartbeat every third of a second).
     std::env::set_var("LEDGER", &path);
-    std::env::set_var("LEDGER_TTL", "4");
+    std::env::set_var("LEDGER_TTL", "1");
     std::env::set_var("LEDGER_BLOCK", "3");
     std::env::set_var("LEDGER_WORKER", "feeder");
     let mut f = Feed::from_env("hu", 0, &t.file("out.jsonl"), "n")
@@ -350,10 +376,18 @@ fn feed_renews_while_working_and_releases_on_drop() {
     }
     let n0 = f.next_spot().unwrap();
     f.done(n0);
-    // "Work" for 8.5 s, twice the lease: the heartbeat keeps the block, so a claim gets only fresh numbers.
-    std::thread::sleep(std::time::Duration::from_millis(8500));
+    // "Work" until only the heartbeat can have renewed the lease past the end `done` gave it. A claim made just after
+    // that first end (the ledger's clock is an argument) still finds the block held and gets fresh numbers, however
+    // late this test's threads run.
+    let until = |l: &mut Ledger| l.refresh().unwrap().leases.values().map(|l| l.until).fold(0.0, f64::max);
+    let first_end = until(&mut obs);
+    let waiting = std::time::Instant::now();
+    while until(&mut obs) <= first_end + 0.1 {
+        assert!(waiting.elapsed().as_secs() < 60, "the heartbeat never renewed the lease");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     let other = obs
-        .claim("hu", 3, &w("other"), 60.0, now())
+        .claim("hu", 3, &w("other"), 60.0, first_end + 0.1)
         .unwrap()
         .unwrap();
     assert_eq!(

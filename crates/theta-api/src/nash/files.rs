@@ -24,6 +24,9 @@ pub fn name_problem(name: &str) -> Option<&'static str> {
         Some("Name is too long.")
     } else if name.contains(['\\', '/', '\'', '"', '<', '>']) {
         Some("Name contains invalid characters.")
+    } else if cfg!(windows) && theta_runtime::files::name_problem(name).is_some() {
+        // HRC's rule lets these through; Windows writes `a:b` into a hidden stream of the file `a`.
+        Some("Name contains invalid characters.")
     } else {
         None
     }
@@ -90,7 +93,7 @@ pub fn rename(a: RenameArgs) -> Result<Output, String> {
         if to.exists() && !a.overwrite {
             return Err(format!("{} exists already; give \"overwrite\": true to replace it", to.display()));
         }
-        std::fs::rename(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+        theta_runtime::files::replace(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
     }
     let value = json!({"path": to.to_string_lossy(), "name": hand_name(&to), "previous": a.path});
     Ok(Output { json: value, text: format!("renamed to {}", to.display()) })

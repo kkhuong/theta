@@ -58,6 +58,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use theta_runtime::files::{replace, write_whole};
 
 /// The operations the cache answers.
 pub const OPERATIONS: [&str; 5] = ["nash", "postflop_solve", "postflop_solve_multiway", "postflop_report", "postflop_patterns"];
@@ -392,10 +393,10 @@ impl Cache {
             let ext = if ext.is_empty() { "theta".to_string() } else { ext };
             let to = self.artifact(key, &ext);
             let ok = if moved {
-                std::fs::rename(&from, &to).is_ok()
+                replace(&from, &to).is_ok()
             } else {
                 let tmp = self.artifact(key, &format!("{ext}.{}.tmp", unique()));
-                std::fs::copy(&from, &tmp).is_ok() && std::fs::rename(&tmp, &to).is_ok()
+                std::fs::copy(&from, &tmp).is_ok() && replace(&tmp, &to).is_ok()
             };
             if !ok {
                 if moved {
@@ -413,9 +414,7 @@ impl Cache {
             "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
             "artifact": ext_stored, "artifact_sum": artifact_sum, "sum": sha256_hex(body.as_bytes()), "body": body,
         });
-        let tmp = self.dir.join(format!("{key}.json.{}.tmp", unique()));
-        std::fs::write(&tmp, serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, self.entry(key)).map_err(|e| e.to_string())?;
+        write_whole(&self.entry(key), serde_json::to_vec(&entry).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         self.evict();
         Ok(())
     }
@@ -610,6 +609,7 @@ fn free_disk_bytes(dir: &Path) -> Option<u64> {
     while !at.exists() {
         at = at.parent()?;
     }
+    // windows: no df there: only THETA_CACHE_MB limits the cache (docs/PLATFORMS.md, open item 8)
     let out = std::process::Command::new("df").arg("-Pk").arg(at).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     let kb: u64 = text.lines().nth(1)?.split_whitespace().nth(3)?.parse().ok()?;

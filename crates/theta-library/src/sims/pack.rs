@@ -666,8 +666,8 @@ mod tests {
             file_name(Path::new(r"C:\Users\x\Temp\pack_20.json")),
             "pack_20.json"
         );
-        assert_eq!(file_name(Path::new("/tmp/x/pack_20.json")), "pack_20.json");
-        let root = std::env::temp_dir().join("refs");
+        assert_eq!(file_name(Path::new("/refs/x/pack_20.json")), "pack_20.json");
+        let root = Path::new("folder").join("refs");
         assert_eq!(
             rel_name(&root, &root.join("mtt").join("8max").join("pack_20.json")),
             "mtt/8max/pack_20.json"

@@ -64,7 +64,23 @@ impl Ledger {
     }
 
     /// Replays what other processes appended since the last look (no lock: stops at the last complete line).
+    /// On Windows a file lock is mandatory: reading while another process holds it (one `transact`, moments) fails with
+    /// error 33, so the look waits for it there, at most a minute.
     pub fn refresh(&mut self) -> Result<&State> {
+        const ERROR_LOCK_VIOLATION: i32 = 33;
+        let start = std::time::Instant::now();
+        loop {
+            match self.replay() {
+                Err(e) if cfg!(windows) && e.raw_os_error() == Some(ERROR_LOCK_VIOLATION) && start.elapsed().as_secs() < 60 => {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                Err(e) => return Err(e),
+                Ok(()) => return Ok(&self.state),
+            }
+        }
+    }
+
+    fn replay(&mut self) -> Result<()> {
         let len = self.file.metadata()?.len();
         if self.offset > 0 {
             // Compaction rewrote the file (new generation) or truncated it: start over.
@@ -87,7 +103,7 @@ impl Ledger {
             }
             self.offset += upto as u64;
         }
-        Ok(&self.state)
+        Ok(())
     }
 
     fn header_gen(&mut self) -> Result<Option<u64>> {

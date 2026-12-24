@@ -749,28 +749,7 @@ impl Save {
         path: impl AsRef<std::path::Path>,
         options: Options,
     ) -> Result<(), String> {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let path = path.as_ref();
-        let mut temporary = path.as_os_str().to_owned();
-        temporary.push(format!(
-            ".{}-{}.tmp",
-            std::process::id(),
-            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        ));
-        let temporary = std::path::PathBuf::from(temporary);
-        let written = (|| -> Result<(), String> {
-            let file = std::fs::File::create(&temporary).map_err(|e| e.to_string())?;
-            let mut buffered = std::io::BufWriter::with_capacity(1 << 20, file);
-            self.write_theta(&mut buffered, options)?;
-            let file = buffered.into_inner().map_err(|e| e.error().to_string())?;
-            file.sync_all().map_err(|e| e.to_string())?;
-            std::fs::rename(&temporary, path).map_err(|e| e.to_string())
-        })();
-        if let Err(e) = written {
-            let _ = std::fs::remove_file(&temporary);
-            return Err(format!("{}: {e}", path.display()));
-        }
-        Ok(())
+        crate::write_file_atomically(path.as_ref(), |out| self.write_theta(out, options))
     }
 }
 
@@ -838,8 +817,7 @@ mod tests {
     /// Two writers of one path shared the temporary file `<path>.tmp`: their bytes mixed and the mix was renamed in.
     #[test]
     fn writers_of_one_path_do_not_share_a_temporary_file() {
-        let td = std::env::temp_dir().join(format!("theta-save-writers-{}", std::process::id()));
-        std::fs::create_dir_all(&td).unwrap();
+        let td = theta_runtime::tempdir::TempDir::new("save-writers");
         let path = td.join("hand.theta");
         let save = |n: usize| Save {
             settings: json!({"n": n, "pad": "x".repeat(200_000 * n)}),
@@ -863,7 +841,7 @@ mod tests {
         });
         let back = Save::read_theta(std::fs::File::open(&path).unwrap()).unwrap();
         assert!(back == a || back == b);
-        let left: Vec<_> = std::fs::read_dir(&td)
+        let left: Vec<_> = std::fs::read_dir(td.path())
             .unwrap()
             .map(|e| e.unwrap().file_name())
             .collect();
@@ -872,6 +850,5 @@ mod tests {
             [std::ffi::OsString::from("hand.theta")],
             "no temporary file is left"
         );
-        std::fs::remove_dir_all(&td).unwrap();
     }
 }

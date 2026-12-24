@@ -120,6 +120,7 @@ fn the_update_endpoints() {
             while !BUILDING_SEEN.swap(false, Ordering::SeqCst) && started.elapsed() < Duration::from_secs(30) {
                 std::thread::sleep(Duration::from_millis(2));
             }
+            // windows: the step lasts a little after the test has seen it; nothing waits for its end
             std::thread::sleep(Duration::from_millis(60));
             fails.lock().unwrap().clone().map_or(Ok(()), Err)
         }

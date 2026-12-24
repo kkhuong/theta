@@ -9,6 +9,7 @@
 //! - [`compat`]: HRC mode: the [`compat::Compat`] value engines take explicitly, and the process-wide mode (`THETA_COMPAT=hrc`) the edges turn into it;
 //! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
 //! - [`cache`]: theta's cache directory;
+//! - [`files`]: files written whole and renamed into place, and names every system accepts (what Windows does differently);
 //! - [`gains`]: the largest gain of a solve, an error when it is not a finite number;
 //! - [`os`]: every call into the OS (memory, CPU time, stop signals); [`scoped`]: a borrowed callback lent to
 //!   deeper calls on the same thread. The crate's only `unsafe` code is in these two (docs/ARCHITECTURE.md).
@@ -19,6 +20,7 @@
 pub mod cache;
 pub mod compat;
 pub mod control;
+pub mod files;
 /// A failed GPU step never passes for one that ran: proof-of-work marks and injected failures (every GPU kernel;
 /// moved from theta-postflop on 2026-12-22, shared with theta-preflop).
 pub mod gpu_fault;

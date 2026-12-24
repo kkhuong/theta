@@ -305,7 +305,7 @@ fn write(dir: &Path, path: &Path, name: &str, key: u64, values: &[f64]) -> std::
         w.flush()?;
         drop(w);
         drop(f);
-        std::fs::rename(&tmp, path)
+        theta_runtime::files::replace(&tmp, path)
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);

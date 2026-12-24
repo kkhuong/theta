@@ -210,7 +210,7 @@ pub fn parse_nvidia_version(text: &str) -> Option<String> {
 
 /// The GPUs in the machine, found without a GPU API (so also when no driver theta can use is installed): Linux from
 /// `nvidia-smi`, `/proc/driver/nvidia/version` and `/sys/class/drm` (vendor ids), names from `lspci` where present;
-/// macOS the Apple GPU (I/O registry); Windows the video controllers (`wmic`, where present). Spawns programs: call it
+/// macOS the Apple GPU (I/O registry); Windows the video controllers (`wmic`, else PowerShell). Spawns programs: call it
 /// when tuning or explaining, not per solve.
 pub fn gpu_hardware() -> Vec<GpuHardware> {
     #[allow(unused_mut)]
@@ -261,18 +261,38 @@ pub fn gpu_hardware() -> Vec<GpuHardware> {
         }
     }
     #[cfg(windows)]
-    if let Ok(o) = std::process::Command::new("wmic").args(["path", "win32_VideoController", "get", "name,driverversion", "/format:csv"]).output() {
-        for l in String::from_utf8_lossy(&o.stdout).lines().skip(1) {
-            let f: Vec<&str> = l.trim().split(',').collect();
-            if f.len() >= 3 && !f[2].is_empty() {
-                let n = f[2].to_string();
-                let low = n.to_ascii_lowercase();
-                let vendor = if low.contains("nvidia") { "NVIDIA" } else if low.contains("amd") || low.contains("radeon") { "AMD" } else if low.contains("intel") { "Intel" } else { "other" };
-                if !low.contains("basic render") && !low.contains("basic display") {
-                    out.push(GpuHardware { vendor, name: n, driver: Some(f[1].to_string()).filter(|d| !d.is_empty()) });
-                }
-            }
+    {
+        // `wmic` is gone from Windows 11 24H2 and Server 2025 on (an optional feature there): PowerShell answers the same
+        // question, in the same `node,driver,name` lines; it takes about a second to start, so only where wmic is missing.
+        let text = |program: &str, args: &[&str]| {
+            std::process::Command::new(program).args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        };
+        let list = text("wmic", &["path", "win32_VideoController", "get", "name,driverversion", "/format:csv"])
+            .map(|t| parse_video_controllers(&t))
+            .filter(|l| !l.is_empty());
+        out = list.unwrap_or_else(|| {
+            text("powershell", &["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_VideoController | ForEach-Object { 'pc,' + $_.DriverVersion + ',' + $_.Name }"])
+                .map(|t| parse_video_controllers(&t))
+                .unwrap_or_default()
+        });
+    }
+    out
+}
+
+/// Windows' display adapters from lines `node,driver version,name` (wmic's CSV, whose lines end in `\r\r\n` and whose
+/// first is a header; PowerShell's of [`gpu_hardware`]), without its own software ones.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn parse_video_controllers(text: &str) -> Vec<GpuHardware> {
+    let mut out = Vec::new();
+    for l in text.lines() {
+        let f: Vec<&str> = l.trim().splitn(3, ',').collect();
+        let [_, driver, name] = f[..] else { continue };
+        let low = name.to_ascii_lowercase();
+        if name.is_empty() || low == "name" || low.contains("basic render") || low.contains("basic display") {
+            continue;
         }
+        let vendor = if low.contains("nvidia") { "NVIDIA" } else if low.contains("amd") || low.contains("radeon") { "AMD" } else if low.contains("intel") { "Intel" } else { "other" };
+        out.push(GpuHardware { vendor, name: name.to_string(), driver: Some(driver.to_string()).filter(|d| !d.is_empty()) });
     }
     out
 }
@@ -414,6 +434,19 @@ use crate::os::platform as os;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn windows_display_adapters() {
+        let wmic = "\r\r\nNode,DriverVersion,Name\r\r\nPC,32.0.15.6614,NVIDIA GeForce RTX 4090\r\r\nPC,10.0.26100.1,Microsoft Basic Render Driver\r\r\n";
+        let shell = "pc,31.0.101.5186,Intel(R) UHD Graphics, 770\r\npc,,AMD Radeon RX 7900\r\n";
+        let seen = |t: &str| parse_video_controllers(t).into_iter().map(|g| (g.vendor, g.name, g.driver)).collect::<Vec<_>>();
+        assert_eq!(seen(wmic), [("NVIDIA", "NVIDIA GeForce RTX 4090".to_string(), Some("32.0.15.6614".to_string()))]);
+        assert_eq!(seen(shell), [
+            ("Intel", "Intel(R) UHD Graphics, 770".to_string(), Some("31.0.101.5186".to_string())),
+            ("AMD", "AMD Radeon RX 7900".to_string(), None),
+        ]);
+        assert!(seen("").is_empty());
+    }
+
     #[test]
     fn gpu_vendor_ids_and_nvidia_driver_versions() {
         assert_eq!(super::gpu_vendor(0x10de), Some("NVIDIA"));

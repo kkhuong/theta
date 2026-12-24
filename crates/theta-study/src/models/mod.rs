@@ -98,7 +98,8 @@ fn check_name(name: &str) -> Result<(), String> {
     let ok = !name.trim().is_empty()
         && name.len() <= 64
         && name.chars().all(|c| c.is_alphanumeric() || " _-.+()".contains(c))
-        && !name.starts_with('.');
+        && !name.starts_with('.')
+        && theta_runtime::files::name_problem(name.trim_end_matches(['.', ' '])).is_none();
     if ok {
         Ok(())
     } else {
@@ -569,7 +570,7 @@ pub fn save(name: &str, profile: &Value, overwrite: bool, dir_arg: Option<&str>)
     p["updated"] = json!(now());
     std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
     let text = serde_json::to_string_pretty(&p).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
+    theta_runtime::files::write_whole(&path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
     Ok((path, p))
 }
 

@@ -354,6 +354,7 @@ fn run_case(name: &str, case: &Value) -> Value {
         (root().join("tests/data").display().to_string(), "{DATA}".to_string()),
         (fixtures().display().to_string(), "{FIX}".to_string()),
         (env_dir().display().to_string(), "{ENV}".to_string()),
+        // windows: the folder itself, masked in the answers
         (std::env::temp_dir().display().to_string().trim_end_matches('/').to_string(), "{SYSTMP}".to_string()),
     ];
     if home.len() > 1 {
@@ -592,6 +593,7 @@ fn api_golden(shard: usize) {
             Ok(want) => {
                 let want: Value = remask(&serde_json::from_str(&want).unwrap());
                 if let Some(d) = first_diff(&got, &want, "") {
+                    // windows: the output of a case that failed, kept for a person to read
                     let dump = std::env::temp_dir().join(format!("theta_golden_api_{name}.got.json"));
                     let _ = std::fs::write(&dump, &text);
                     bad.push(format!("{name}: {d}\n    (whole output: {})", dump.display()));

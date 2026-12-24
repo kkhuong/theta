@@ -104,6 +104,7 @@ fn proc_kilobytes(text: &str, name: &str) -> Option<u64> {
 
 /// Resident memory of this process, in bytes.
 pub fn process_memory() -> Option<u64> {
+    // windows: not there, so the call below answers
     if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
         return proc_kilobytes(&status, "VmRSS:");
     }

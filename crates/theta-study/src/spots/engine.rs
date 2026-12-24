@@ -217,10 +217,12 @@ impl Engine {
             precision: if strategy16 { tp::save::Precision::Strategy16 } else { tp::save::Precision::F32 },
             ..Default::default()
         };
-        let temporary = format!("{path}.tmp");
-        let file = std::fs::File::create(&temporary).map_err(|e| format!("{temporary}: {e}"))?;
-        self.game(|g| tp::save::save(g, settings, std::io::BufWriter::new(file), options))??;
-        std::fs::rename(&temporary, path).map_err(|e| format!("{path}: {e}"))
+        theta_runtime::files::write_whole_with(
+            std::path::Path::new(path),
+            false,
+            |e| format!("{path}: {e}"),
+            |out| self.game(|g| tp::save::save(g, settings, out, options))?,
+        )
     }
 
     /// Puts a native save's numbers into the built game (built from the file's settings).

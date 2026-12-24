@@ -97,8 +97,7 @@ fn chip_ev_spots_have_no_icm_units() {
 
 #[test]
 fn saved_icm_spots_keep_their_units_when_loaded() {
-    let dir = std::env::temp_dir().join(format!("theta-ev-units-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = theta_runtime::tempdir::TempDir::new("ev-units");
     let file = dir.join("icm.cfr");
     let mut s = spot("ev-units-save", json!({"model": "icm", "payouts": [50, 30, 20]}));
     s["save"] = json!(file.to_string_lossy());
@@ -120,5 +119,4 @@ fn saved_icm_spots_keep_their_units_when_loaded() {
     }
     call("postflop_close", json!({"handle": "ev-units-save"}));
     call("postflop_close", json!({"handle": "ev-units-loaded"}));
-    let _ = std::fs::remove_dir_all(&dir);
 }

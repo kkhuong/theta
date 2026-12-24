@@ -359,7 +359,15 @@ fn body_path(body: &[u8]) -> Result<PathBuf, Answer> {
 /// A file name without anything that would leave the directory it is put in.
 fn plain_name(name: &str) -> Option<String> {
     let name = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
-    (!name.is_empty() && name != "." && name != "..").then(|| name.to_string())
+    if name.is_empty() || name == "." || name == ".." {
+        return None;
+    }
+    // A file of another system may have a name Windows cannot hold (`10:30.hrcz` would become a hidden stream of `10`).
+    if cfg!(windows) && theta_runtime::files::name_problem(name).is_some() {
+        let safe: String = name.chars().map(|c| if theta_runtime::files::name_problem(&format!("a{c}a")).is_some() { '_' } else { c }).collect();
+        return Some(if theta_runtime::files::name_problem(&safe).is_some() { format!("_{}", safe.trim_end_matches(['.', ' '])) } else { safe });
+    }
+    Some(name.to_string())
 }
 
 /// Serves `/api/fs/<what>`. `query` is the part after `?`.

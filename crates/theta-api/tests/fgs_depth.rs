@@ -56,6 +56,7 @@ fn a_deep_simulation_can_be_stopped() {
         "equity": {"model": "fgs", "payouts": [40, 25, 15, 10], "depth": 20, "depth_3way": 20},
     });
     let job = std::thread::spawn(move || call_with("nash", &args, control).map(|o| o.json));
+    // windows: a slow machine is only earlier in a simulation of minutes; the stop works at any point
     std::thread::sleep(Duration::from_millis(1500));
     assert!(!job.is_finished(), "the simulation was expected to take longer");
     let asked = Instant::now();
