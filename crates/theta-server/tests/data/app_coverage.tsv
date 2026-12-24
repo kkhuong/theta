@@ -10,7 +10,7 @@ equity.hero	app	postflop.js
 equity.villain	app	equitytool.js
 equity.third	app	equitytool.js
 equity.by_hand	app	equitytool.js
-icm	app	autosizingmodel.js#icm
+icm	app	simstourney.js#icm
 icm.stacks	app	postflopform.js
 icm.payouts	app	icm.js
 eval	out	hand strength as a number: the hand categories and the equity tool show it
