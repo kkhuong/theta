@@ -81,7 +81,11 @@
             }
           ],
           "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "iterate_ms": "<masked>",
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          }
         },
         "root": {
           "path": "r:0",
@@ -305,7 +309,8 @@
         "  Check                  14.0%   EV 7.583",
         "  Bet 5 (50%)            86.0%   EV 8.976",
         "OOP 31.0 combos, EV 8.902, equity 0.677   IP 42.0 combos, EV 1.098, equity 0.323",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 131.4% (P 10)   IP 34.0% (P 10)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 131.4% (P 10)   IP 34.0% (P 10)",
+        "bunching: none, who folded before the flop is not known (only the ranges in the pot are)"
       ]
     },
     {

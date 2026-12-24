@@ -11,5 +11,6 @@ OOP to act on Ks9d5c2h2d, pot 20, to call 0
   Bet 20 (100%)           3.5%   EV 13.388
 OOP 235.0 combos, EV 10.130, equity 0.528   IP 227.0 combos, EV 9.870, equity 0.472
 EQR (EV as a share of the pot / (equity x P)): OOP 96.0% (P 20)   IP 104.5% (P 20)
+bunching: none, who folded before the flop is not known (only the ranges in the pot are)
 --- stderr
 

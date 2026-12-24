@@ -276,6 +276,10 @@
           }
         ],
         "handle": "g-auto",
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+        },
         "seconds": "<masked>",
         "settings": {
           "preset": "theta",

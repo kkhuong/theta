@@ -105,7 +105,11 @@
             }
           ],
           "check_times": "<masked>",
-          "iterate_ms": "<masked>"
+          "iterate_ms": "<masked>",
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          }
         },
         "root": {
           "path": "r:0",
@@ -901,7 +905,8 @@
         "  Bet 10 (50%)           25.0%   EV 13.150",
         "  Bet 20 (100%)           6.4%   EV 13.319",
         "OOP 235.0 combos, EV 10.118, equity 0.528   IP 227.0 combos, EV 9.882, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x P)): OOP 95.9% (P 20)   IP 104.6% (P 20)"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 95.9% (P 20)   IP 104.6% (P 20)",
+        "bunching: none, who folded before the flop is not known (only the ranges in the pot are)"
       ]
     },
     {
