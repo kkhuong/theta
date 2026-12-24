@@ -152,6 +152,10 @@ sampled and so not suit-symmetric; the strategies differ as the parts do.
 
 **A bug outside this branch, not fixed here:** with bunching, `postflop_node` shows EVs worked out without the bunching weights
 (`Game::node_ev_weight`). Kh7d2c5s9h, pot 5.5, 18 behind, exact bunching: 2.102 for OOP where the solve's value is 2.082. WHY is right there.
+It is being fixed on `theta-bunching-default`. WHY numbers held against the node's EVs, to be checked again after that fix: each hand's `gain`
+against `action_ev` of the target less the base (`check.mjs`, and the test `why_parts_add_up_to_the_action_evs`). Both solve without
+bunching and agree now, so neither sees the bug. My one comparison with bunching (JsJd4c, its turn 3d and its river 3d 8c) was apart by up to 0.35 in a pot of 6;
+after the fix it should agree. `why_brute.rs` uses no node EV and no bunching.
 
 **The 0.5 % cases.** Naming nobody behind a part under 2 % of the split instead of 1 % leaves 28 of 34 on the rivers and 21 of 48 on the
 four flops with interchangeable suits, and drops 2.8 % and 6.1 % of all names, nearly all of them right; 5 % leaves the same 28
