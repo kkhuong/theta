@@ -305,6 +305,19 @@ Padded tables (`safe_idx`), and with AVX registers (`vec`):
   theta-api's `golden_api`, `multiway_*`, `postflop_*`, `study_postflop` and `audit_postflop` pass on the x86-64-v3 build, no golden
   re-recorded. The `checked-kernels` build passes the arena, simd and river tests. No new clippy warnings.
 
+## Merged with the reviewed first stage (2026-12-24)
+
+This branch now contains `theta-cpu-speed-1223` as reviewed (67bbcbfa: at most 256 rows per river phase, the phases off by default on arm64). The timings
+here were taken before that merge. Checked on a merge
+whose engine code is this branch's at ace5f297 (only a test's inputs and formatting differ), x86-64-v3 unless said otherwise:
+
+- `examples/phase_bits`, seeds 4001-4900 (random spots: 2-4 players, chip EV and ICM, dead pot, no ante modelled): the build of 2359bb3f, the merge, and the merge
+  with `THETA_RIVER_PHASES=0` give the same bits on 845; 55 skipped (over 6 s in the base build); none differ.
+- `examples/cpu_speed`: all 49 set-ups in the `raw/` folders of both stages give their stored fingerprints.
+- theta-postflop: 260 tests pass on the v3 and on the portable build. theta-api's golden, multiway, postflop, bunching, nodelock, lock, exploit, study_postflop and audit_postflop
+  suites: 132 pass, 9 ignored, no golden re-recorded.
+- `check-arch.sh --strict`: 0 violations.
+
 ## Measurements
 
 **Machine:** the shared cloud VM of stage1 (4 vCPU Intel Sapphire Rapids, 15 GB, Linux 6.18, huge pages set to `madvise`), 4 threads, x86-64-v3 unless
