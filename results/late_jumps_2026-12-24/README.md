@@ -148,3 +148,28 @@ Small: one function, no extra measurement, no change to any solve.
 - **Not covered by that one place:** a cancel or clock stop between two checks: `run_solver_loop` measures again after the loop (`stale`) without recording it; one `guard.record` more.
 - **Limits:** it knows only the checks the solve made; the check timing skips some, so a dip between two checks stays unseen. Under ICM in 3-way the 0.02 % rule needs the pot's worth, as the guard's own.
 - **Tests:** the warning's unit tests, one per stop path, and any golden that stops at a cap inside a jump.
+
+## The cause on ten more turns (09:00 UTC)
+
+The change is made once, 60 iterations before that spot's own jump begins; the strategies at that iteration are the same bits in every column.
+`node cause.mjs raw/cause.jsonl`:
+
+| spot | T | average at T | unchanged: peak | regrets x4 | regrets x0.25 | no discount from T | current strategy, peak: unchanged | x4 | x0.25 | no discount |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 5c5h4dTs 25bb, paired low | 90 | 0.474 | 0.344 (1.7x) | no jump | 4.153 (8.8x) | no jump | 21.01 | 0.75 | 24.73 | 1.86 |
+| Ks7d2c5h 25bb, rainbow high | 200 | 0.187 | 0.195 (1.6x) | no jump | 2.594 (13.9x) | 0.208 (1.9x) | 10.35 | 0.37 | 27.67 | 19.05 |
+| 9d7d3sKh 12bb, two-tone middle | 220 | 0.047 | 0.277 (8.7x) | no jump | 1.229 (26.2x) | 0.139 (4.4x) | 17.30 | 0.07 | 19.41 | 13.99 |
+| Jc8c3cAd 12bb, monotone high | 220 | 0.059 | 0.196 (4.7x) | no jump | 1.363 (23.1x) | 0.185 (4.4x) | 15.72 | 0.12 | 13.11 | 11.20 |
+| JsJh5d8s 25bb, paired high | 260 | 0.113 | 0.163 (1.9x) | no jump | 1.803 (15.9x) | no jump | 13.65 | 0.19 | 28.04 | 5.46 |
+| 7s7h2s4s 25bb, paired low | 270 | 0.089 | 0.172 (2.6x) | no jump | 2.051 (23.0x) | 0.263 (3.5x) | 17.93 | 0.12 | 28.57 | 19.18 |
+| 9s6s5h9d 12bb, two-tone middle | 270 | 0.047 | 0.099 (2.8x) | no jump | 0.803 (16.9x) | 0.102 (3.4x) | 12.53 | 0.07 | 16.88 | 8.53 |
+| 7s7h2s4s 50bb, paired low | 290 | 0.139 | 0.225 (2.0x) | no jump | 2.873 (20.7x) | 0.229 (2.1x) | 18.26 | 0.31 | 46.22 | 17.88 |
+| KsJs4d2c 50bb, two-tone high | 310 | 0.101 | 0.255 (3.1x) | no jump | 2.240 (22.2x) | no jump | 13.85 | 0.20 | 37.48 | 0.33 |
+| KsJs4d2c 97bb, two-tone high | 400 | 0.130 | 0.625 (5.6x) | no jump | 3.415 (26.2x) | 0.141 (1.9x) | 54.73 | 0.26 | 87.76 | 19.94 |
+4: 0 of 10 jump; base: 10 of 10 jump; 0.25: 10 of 10 jump; nodisc: 7 of 10 jump
+
+- **Step size decides whether a solve jumps**, on every one: regrets x4 (smaller steps) stop all ten; x0.25 (larger steps) make all ten jump, and harder. The current strategy runs away first
+  (to 10-55 % of the pot), the average follows it.
+- **Correction** to "No late discount ... no jump" in section 4: that was one spot. Dropping the discount only 60 iterations before the jump stops 3 of 10. From iteration 100 it stops nearly all (first
+  report), because the regrets stay larger from then on. The discount is what lets them shrink towards the edge; it is not the only thing that decides when a solve crosses it.
+- x4 is a test, not a fix: with it the average converges more slowly afterwards.
