@@ -220,6 +220,8 @@ the tree until the review bounded it (256 action rows per subtree, `kernel::PHAS
 
 ## Owed on the Mac
 
+**Done on 2026-12-24, and the phases are on by default on arm64 since then:** [`../cpu_speed_arm64_2026-12-24`](../cpu_speed_arm64_2026-12-24/README.md). What follows is as it was before.
+
 The Mac runs the old walk until this is done (`kernel::PHASES_DEFAULT`). One new build holds both walks; `ab.py` takes
 `VARIABLE=VALUE PATH` as a build. Plain release builds (no `RUSTFLAGS`); by day set `BENCH_ANYTIME=1` (scripts/bench.sh). The
 base checkout needs `examples/cpu_speed.rs` copied in. From `theta/`:

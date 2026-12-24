@@ -2,7 +2,9 @@
 
 Reviewed: 0d76faa5 (engine code dc77882f) on the reviewed 67bbcbfaa, by an agent that did not write it.
 
-**Verdict: pending.** Nothing wrong found so far. Still to run: GitHub's arm64 Linux, macOS and Windows arm64 runners (after the merge train), and the merge of main.
+Reviewed with it: `theta-cpu-speed-arm64-on` 33cfc0d3 (the phases on by default on Apple silicon), merged here.
+
+**Verdict: pending the affected suites on this merge (running); READY if they pass, both branches as one** (this branch holds both). No wrong answer found; one finding fixed (the tuning file). The owner's decision on the Mac default is recorded in the commit ad9784eb and the README.
 
 ## Found and fixed
 
@@ -58,7 +60,7 @@ bunching weights; full and reduced suit trees. No ante is modelled: the pot is d
 ## Tests
 
 - **On the merge with main (6b9cdc1f1): the full CPU workspace suite, 1,804 of 1,804 passed**, 34 skipped (x86-64). `check-docs` and `check-arch --strict` pass on it.
-- **Native arm64 on that merge** (GitHub run 51558282565, `review-arm.yml`): Linux, all of theta-postflop, with the phases on and off; Windows (`aarch64-pc-windows-msvc`), build, library tests and `river_phases`. All passed.
+- **Native arm64 on that merge** (GitHub run 51558282565, `review-arm.yml`): Linux and macOS (M1), all of theta-postflop, with the phases on and off (283 tests each time); Windows (`aarch64-pc-windows-msvc`), build, library tests and `river_phases`. All passed.
 
 - Before the merge, the full CPU workspace suite (fast-test): 1,757 of 1,758 passed, 33 ignored. The other, `api_golden_0`, needs the `sqlite3` program, which the machine lacked; it passes with it. Doctests pass.
 - Miri, x86-64 and arm64: `batches`, regret matching, the f16 rounding, the unchecked showdown sweep, the no-reach scan pass. The lane tests did not finish in 25 minutes and were not run to the end.
@@ -80,11 +82,21 @@ bunching weights; full and reduced suit trees. No ante is modelled: the pot is d
   | 8 | 0.67-0.71 | 0.72-0.75 | 0.52-0.58 | 0.42-0.45 | 0.51-0.57 | 0.43-0.47 |
 
   Short stacks gain less (small trees, small batches); the flop texture makes little difference. Not covered: depths on flops and rivers, and on Apple silicon. x86 (shared VM, 3 rounds, `raw/review_x86_quick.jsonl`) shows the same direction.
-- **M3 Pro** (the Mac session's run at 901ad62bf): recomputed from the 819 raw rows; its figures are right (README, "Owed on the Mac"). It meets the rule for turning the phases on.
+- **M3 Pro** (the Mac session's run at 901ad62bf): recomputed from the 819 raw rows; its figures are right (README, "M3 Pro"). It meets the rule for turning the phases on.
 - **The CPU speed paper** (`apple.tex` on `theta-cpu-speed-paper`, f7187c859): every cell of its table stands. Two additions: its noise figures are of iterations only (checks on the M1: 96-102 % on one thread, 90-128 % on three), and
   the M3 Pro run is now there.
 
 ## Default and wording
 
-- `kernel::PHASES_DEFAULT` is on everywhere but on Apple silicon, as intended; the crate README, `docs/PLATFORMS.md` and `docs/reference/multiway.md` say so, and `tests/river_phases.rs` checks it.
+- `kernel::PHASES_DEFAULT` is on everywhere. On Apple silicon by the owner's decision of 2026-12-24 after the M3 Pro run: one constant, its test, comments and docs. x86-64, Linux and Windows compile the same code as before that change.
+- What could keep the old choice on a Mac: a tuning file (stale by itself now, `cpu_walk`; the costs learned from solves beside it too) and `THETA_RIVER_PHASES=0`. The time estimate follows the tuning file.
 - "Heads-up" for a pot with two players is now "2-way" in this branch's write-up.
+
+## Unchecked
+
+- The memory estimate of 3-way solves does not count the phases' buffers (about 3 MB per thread, 35 MB on 11 cores).
+- Metal and the CPU / GPU crossovers of `auto` with the faster CPU: `theta tune` measures them again on arm64; on x86 only when asked.
+- Speed on Apple silicon at other stack depths than the spots' own; speed on Windows arm64; wide 3-way flops.
+- The lane tests under Miri (safe code; they did not finish in 25 minutes). Kani was not run: no `unsafe` changed.
+- On macOS the whole solves of the grid were not run; the M3 Pro's timed runs and `river_phases` give the same bits.
+- The time of the ICM kernels on x86 together with `theta-cpu-micro`.

@@ -18,9 +18,8 @@ medians of paired runs:
 
 Each range is the lowest and highest median over the spots and over one thread and all threads (3 on the M1, 4 on Linux).
 
-**Defaults.** arm64 other than Apple (Linux, Windows): phases **on**; every spot was faster, in quiet runs. **Apple silicon: still off**
-(`kernel::PHASES_DEFAULT`). The runner is faster with them on every spot, but it is a noisy virtual machine without efficiency cores, so an M3 Pro run
-decides ("Owed on the Mac"). `THETA_RIVER_PHASES=1` turns them on today, with the same answers.
+**Defaults.** The phases are **on** on every target (`kernel::PHASES_DEFAULT`), on Apple silicon since the M3 Pro run of 2026-12-24 (the owner's decision; section "M3 Pro"). The M1 runner
+was faster with them on every spot too, but it is a noisy virtual machine without efficiency cores, so it did not decide. `THETA_RIVER_PHASES=0` turns them off, with the same answers.
 
 **x86-64** keeps its bits, its default and its four lanes. 2-way is level; the 3-way kernels got faster too (table below).
 
@@ -83,7 +82,7 @@ What is left to gain there is mostly the single showdown sweep on flops and the 
 ## Measurements
 
 `ab.mjs`: every round runs every build once, a fresh process each, in rotating order. A cell is the median of new / base in the same round (quartiles; lowest-highest), then the rounds faster than the
-base. Plain release builds (fat LTO, no `RUSTFLAGS`, rustc stable of the runner). Builds: **off** = this branch, `THETA_RIVER_PHASES=0` (what Apple silicon runs by default);
+base. Plain release builds (fat LTO, no `RUSTFLAGS`, rustc stable of the runner). Builds: **off** = this branch, `THETA_RIVER_PHASES=0` (what Apple silicon ran by default until 2026-12-24);
 **four** = phases on, before change 3; **on** = phases on, the final engine. Spots, menus and stacks: `examples/cpu_speed.rs`.
 
 **Ante and model.** `hu`: chip EV, no ante (the pot is dead money at the root): BB against a BTN open, pot 1000, 2000 behind on turns, 3500 on flops. `3way`: chip EV; BB, CO, BTN, pot 9 bb
@@ -239,9 +238,9 @@ A shared 4-vCPU cloud VM (Xeon). `base` here is 67bbcbfaa, `again` a copy of it 
 The noise is as large as most of these differences; the instructions (callgrind, one thread) are clearer: 2-way Kh7d2c5s 16-bit 1.621 -> 1.616 G, 3-way Th9h6c2s 3.297 -> 2.911 G (0.88),
 3-way ICM Ks8d4c7h 5.416 -> 4.346 G (0.80).
 
-## Owed on the Mac (M3 Pro)
+## M3 Pro
 
-**Done on 2026-12-24** (901ad62bf against 2359bb3fa; raw files `30_cpu_speed_*` in `results/mac_checks_2026-12-23` on `theta-mac-checks-1224`, recomputed for `REVIEW.md`): it meets the rule below. Time with the phases on / time of the base,
+**Done on 2026-12-24** (901ad62bf against 2359bb3fa; raw files `30_cpu_speed_*` in `results/mac_checks_2026-12-23` on `theta-mac-checks-1224`, copied to `raw/m3pro_*`; recomputed for `REVIEW.md`): it meets the rule below. Time with the phases on / time of the base,
 lowest and highest median over the spots, 7 rounds, every fingerprint the same, faster in all 546 comparisons:
 
 | spots | iterations, 11 threads | 5 threads | 1 thread | checks, 11 threads | 5 threads | 1 thread |
@@ -251,6 +250,10 @@ lowest and highest median over the spots, 7 rounds, every fingerprint the same, 
 | 3-way turns, chip EV (2) | 0.54 | 0.51 | 0.48-0.49 | 0.40 | 0.39-0.40 | 0.39 |
 | 3-way turn, ICM (1) | 0.60 | 0.58 | 0.53 | 0.45 | 0.45 | 0.45 |
 | 3-way flop (1) | 0.79 | 0.79 | 0.73 | 0.53 | 0.53 | 0.58 |
+
+**Turned on for Apple silicon on 2026-12-24** (branch `theta-cpu-speed-arm64-on`), the owner's decision after this run: "make this default on". A tuning file measured with the old walk goes stale by itself
+(`cpu_walk` in its fingerprint). The memory estimate does not know the walk: 3-way solves hold about 3 MB more per thread with the phases (measured on arm64 Linux, `REVIEW.md`).
+Tests on that M3 Pro with the new default (`--profile fast-test`): theta-postflop 283 passed, 7 ignored; theta-api `golden_api` 6 of 6, no golden moved; theta-cli `tune` 4 of 4.
 
 Phases off against the base: iterations 0.84-1.00, checks 0.97-1.03. One stack depth per kind of spot, but for the ICM spot's uneven stacks. The commands, `node` only, from `theta/` (each of the first two runs took at most about 20 minutes on the 3-core M1 runner):
 
@@ -271,7 +274,7 @@ Phases off against the base: iterations 0.84-1.00, checks 0.97-1.03. One stack d
 
 (zsh; in bash write `"${BUILDS[@]}"`, `"${LONG[@]}"` and `"${SHORT[@]}"`.)
 
-**Rule.** Every row must say `same`. If no `on` median, iterations or checks, is above 1.00: set `kernel::PHASES_DEFAULT` to `true`, drop the `apple` exception in `tests/river_phases.rs`, and
+**Rule** (met). Every row must say `same`. If no `on` median, iterations or checks, is above 1.00: set `kernel::PHASES_DEFAULT` to `true`, drop the `apple` exception in `tests/river_phases.rs`, and
 change the sentence on Apple silicon in `crates/theta-postflop/README.md`, `docs/PLATFORMS.md` and `docs/reference/multiway.md`. If only 2-way or only 3-way loses, keep that one off:
 the conditions are `fast::river_in_phases` and `multiway::river::in_phases`. `off` against the base answers what is owed from the first stage: the small changes that stay on without
 the phases (on the M1 runner 0.84-1.04).
@@ -298,7 +301,7 @@ so on the M1 those rows come from one machine and 8 to 10 rounds. The bits run o
 ## Merge notes
 
 - Touches `multiway/lanes.rs`, `multiway/river.rs`, `lanes.rs`, `river.rs`, `simd.rs`; not `multiway/solver.rs`. It contains `theta-cpu-speed-1223` and merges after it.
-- **With `theta-cpu-micro`** (trial merge of 6cdb18891, after its last review commits): one conflict, `docs/PLATFORMS.md`. Keep this branch's sentence on arm64 ("on by default except on Apple silicon"), drop
+- **With `theta-cpu-micro`** (trial merge of 6cdb18891, after its last review commits): one conflict, `docs/PLATFORMS.md`. Keep this branch's sentence on arm64 ("on by default, Apple silicon included"), drop
   the other side's "Off by default on arm64", and keep its new item "Lanes in AVX registers" after it. `examples/cpu_speed.rs` merges by itself (its `first_s`, this branch's `BOARD@X`).
   `src/simd.rs` and `multiway/river.rs` merge by themselves, and rightly: its AVX form takes `K == 4` only, x86-64 never runs eight lanes, and arm64 has no AVX, so eight lanes always use
   the plain arrays. Its gains for the ICM kernels were measured on the old kernels: time 3-way and ICM on x86 again with both. Its huge pages also apply to arm64 Linux.

@@ -66,8 +66,7 @@ use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every 
   its order: the same bits (`river::tests`). DCFR, the variants without predictions or pruning and the best responses
   take it; bunching weights and `set_split_below(6)` go node by node, and so does a subtree of more than 256 action rows
   until its children are smaller (the scratch stays at a few MB per thread). **Switch:** `kernel::phases`, on by default
-  except on Apple silicon, where the walk stays node by node until an M3 Pro has been timed (a virtual M1 is faster with the
-  phases on every spot measured, `results/cpu_speed_arm64_2026-12-24`); `THETA_RIVER_PHASES=1` / `0` (or
+  (on Apple silicon since 2026-12-24: an M3 Pro is faster with the phases on every spot measured); `THETA_RIVER_PHASES=1` / `0` (or
   `kernel::set_phases`) turns the phases, heads-up and 3-way, on or off for the process. The answers do not depend on it
   (`tests/river_phases.rs`). Measured in `results/cpu_speed_2026-12-23` (x86) and `results/cpu_speed_arm64_2026-12-24`.
 - Checks against an exact answer: `tests/oracle.rs` solves a polar river game as a matrix game by linear

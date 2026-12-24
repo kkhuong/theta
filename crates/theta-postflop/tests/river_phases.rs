@@ -1,6 +1,6 @@
 //! The CPU walks in phases (`kernel::phases`, `src/river.rs`, `src/multiway/river.rs`) and node by node give the same bits
-//! over whole solves: the random spots of `examples/phase_bits.rs` with the switch on and off, whatever the target's
-//! default (Apple silicon keeps the node-by-node walk, `PHASES_DEFAULT`). `src/river.rs` and
+//! over whole solves: the random spots of `examples/phase_bits.rs` with the switch on and off, whatever the
+//! default (`PHASES_DEFAULT`: on, on every target). `src/river.rs` and
 //! `src/multiway/river.rs` test the walks themselves; these go through the public API. The pot is dead money (no ante is modelled).
 
 #[path = "../examples/phase_bits.rs"]
@@ -21,9 +21,8 @@ const SEEDS: [u64; 30] = [
 /// One test, so that nothing else in this process moves the switch.
 #[test]
 fn phases_on_and_off_give_the_same_bits() {
-    // The switch: the default by target, the variable over it.
-    let apple = cfg!(all(target_arch = "aarch64", target_vendor = "apple"));
-    assert_eq!(PHASES_DEFAULT, !apple);
+    // The switch: on by default on every target, the variable over it.
+    assert!(phases_from_env(None));
     for (v, on) in [
         (None, PHASES_DEFAULT),
         (Some("nonsense"), PHASES_DEFAULT),
