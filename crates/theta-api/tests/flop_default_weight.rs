@@ -67,6 +67,14 @@ fn one_pot_behind_is_the_line() {
         variant(&solve(stack, json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}, "table": {"stacks": [stack, 400], "other_stacks": [300]}}))).to_string()
     };
     assert_eq!([icm(99.0), icm(100.0)], ["dcfr", "dcfr-g4"]);
+    // Rake, bounties and FGS are payoffs of the same tree: the depth alone decides.
+    for more in [
+        json!({"rake": {"fraction": 0.05, "cap": 8}}),
+        json!({"rake": {"fraction": 0.05, "cap": 8}, "storage": "16bit"}),
+        json!({"equity": {"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}, "table": {"stacks": [300, 300], "other_stacks": [300]}}),
+    ] {
+        assert_eq!([99.0, 100.0].map(|stack| variant(&solve(stack, more.clone())).to_string()), ["dcfr", "dcfr-g4"], "{more}");
+    }
     // Big blinds, a fraction of a chip under and at the pot; bet sizes rounded to whole chips change nothing.
     let bb = |stack: f64, unit: f64| variant(&solve(stack, json!({"pot": 5.5, "chip_unit": unit}))).to_string();
     assert_eq!([bb(5.49, 1.0), bb(5.5, 1.0), bb(5.49, 0.01), bb(5.5, 0.01)], ["dcfr", "dcfr-g4", "dcfr", "dcfr-g4"]);
@@ -85,6 +93,12 @@ fn the_rest_is_as_it_was() {
         assert!(auto["run"].get("cfr_variant").is_none(), "{}", auto["run"]);
         assert_eq!(numbers(&auto), numbers(&solve(200.0, with(more, json!({"cfr_variant": "dcfr+"})))));
     }
+    // DCFR+'s average (compact_avg), and the compact storage where auto picks it because nothing else fits.
+    assert!(solve(200.0, json!({"storage": "compact_avg"}))["run"].get("cfr_variant").is_none());
+    let est = solve(200.0, json!({"estimate_only": true}))["estimate"].clone();
+    let small = solve(200.0, json!({"memory_mb": 0.95 * f(&est["memory_bytes_compressed"]) / 1e6}));
+    assert_eq!(small["run"]["estimate"]["storage"], "compact", "{}", small["run"]["estimate"]);
+    assert!(small["run"].get("cfr_variant").is_none(), "{}", small["run"]);
     // Pio's algorithms name nothing.
     let pio = solve(200.0, json!({"algorithm": "pio_cfr", "max_iterations": 5, "check_every": 5}));
     assert!(pio["run"].get("cfr_variant").is_none(), "{}", pio["run"]);
@@ -99,12 +113,12 @@ fn the_rest_is_as_it_was() {
     assert_ne!(auto["players"], three(json!({"algorithm": "dcfr-g4"}))["players"]);
 }
 
-/// One small flop to 0.3 % of the pot: the reported gain is the strategies' own, measured again by each player's exact best
-/// response against the other's nodelocked average.
+/// One small two-tone flop to 0.3 % of the pot: the reported gain is the strategies' own, measured again on the tree with
+/// every turn and river card written out.
 #[test]
 fn a_t4_flop_reaches_its_target_with_the_gain_true() {
-    let r = solve(150.0, json!({"accuracy": 0.3, "max_iterations": 2000, "check_every": null, "handle": "fw-true"}));
-    assert_eq!((variant(&r), &r["run"]["converged"]), ("dcfr-g4", &json!(true)), "{}", r["run"]);
+    let r = solve(150.0, json!({"board": "Kh7h2c", "accuracy": 0.3, "max_iterations": 2000, "check_every": null, "handle": "fw-true"}));
+    assert_eq!((variant(&r), &r["run"]["converged"], &r["isomorphic"]), ("dcfr-g4", &json!(true), &json!(true)), "{}", r["run"]);
     let e = f(&r["exploitability"]);
     assert!(e > 0.0 && e <= 0.3, "{e}");
     // Saved and read back, the file's strategies measured from the tree alone.
@@ -116,14 +130,44 @@ fn a_t4_flop_reaches_its_target_with_the_gain_true() {
     let street = |bet: f64| theta_postflop::tree::StreetSizes { bet: vec![bet], ..Default::default() };
     let sizes = [street(50.0), street(66.0), Default::default()];
     let cfg = theta_postflop::tree::TreeConfig {
-        board: theta_postflop::cards::parse_board("Ks7d2c").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 1, sizes: [sizes.clone(), sizes], ..Default::default()
+        board: theta_postflop::cards::parse_board("Kh7h2c").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 1, sizes: [sizes.clone(), sizes], ..Default::default()
     };
     let mut g = theta_postflop::Game::with_options(cfg, [&r2(OOP), &r2(IP)], theta_postflop::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap();
     theta_postflop::save::install(&mut g, &mut file).unwrap();
     assert_eq!(g.averaging(), 4);
-    // The plain walk (no fast kernel) over the whole tree.
+    g.unmerge_dead_rivers();
+    g.expand_isomorphic();
+    assert!(!g.is_isomorphic() && !g.has_dead_rivers(), "every card is its own subtree");
+    // The plain walk (no fast kernel).
     let gain = g.exploitability().0;
     assert!((gain - e).abs() < 1e-3, "reported {e}, measured {gain}");
+}
+
+/// Fast mode runs the rule too, and "Exact" after it goes on under the same weight to a Default solve's very numbers.
+#[test]
+fn fast_mode_and_exact_after_it() {
+    let exact = json!({"accuracy": 0.3, "max_iterations": 2000, "check_every": null});
+    for (stack, want) in [(90.0, "dcfr"), (110.0, "dcfr-g4")] {
+        let h = format!("fw-fast-{stack}");
+        let fast = solve(stack, json!({"accuracy": null, "max_iterations": 2000, "check_every": null, "mode": "fast", "handle": h}));
+        assert_eq!(variant(&fast), want, "{}", fast["run"]);
+        let on = solve(stack, with(exact.clone(), json!({"handle": h})));
+        assert!(on["run"]["continued_from"].is_number(), "{}", on["run"]);
+        let anew = solve(stack, exact.clone());
+        assert_eq!((variant(&on), &on["game_value"], &on["exploitability"]), (want, &anew["game_value"], &anew["exploitability"]));
+    }
+}
+
+/// Bet sizes chosen on a flop: every solve behind the choice runs the spot's own weight and says so.
+#[test]
+fn chosen_sizes_name_the_weight() {
+    for (stack, want) in [(99.0, "dcfr"), (100.0, "dcfr-g4")] {
+        fixed();
+        let s = json!({"board": "Ks7d2c", "pot": 100, "stack": stack, "oop_range": "KK,QJs", "ip_range": "AA,KQs", "device": "cpu", "threads": 2,
+            "bets": {"turn": {"bet": "66", "raise": ""}, "river": {"bet": "", "raise": ""}}, "cap": 1, "accuracy": 5, "max_iterations": 20});
+        let r = call("postflop_auto_sizing", json!({"spot": s, "bets": "33,75", "raises": "a", "allin": "choose", "max_bets": 1, "max_raises": 1, "rounds": 1, "choose_raises": false}));
+        assert_eq!(r["simplified"]["cfr_variant"], want, "{stack}: {}", r["simplified"]);
+    }
 }
 
 #[test]
@@ -231,7 +275,7 @@ fn a_head_start_across_the_line() {
     }
 }
 
-/// With a nodelock (the same strategy under both) and with bunching, t^4 ends where t^2 does.
+/// With a nodelock (the same strategy under both) and with bunching by each method, t^4 ends where t^2 does.
 #[test]
 fn nodelock_and_bunching_agree_with_t2() {
     let target = json!({"accuracy": 0.2, "max_iterations": 3000, "check_every": null});
@@ -249,11 +293,14 @@ fn nodelock_and_bunching_agree_with_t2() {
     let (a, b) = (locked("auto"), locked("dcfr"));
     assert_eq!((variant(&a), variant(&b)), ("dcfr-g4", "dcfr"));
     near(&a["after"], &b["after"], "nodelock");
-    let bunched = |v: &str| solve(150.0, with(target.clone(), json!({"cfr_variant": v, "bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20}})));
-    let (a, b) = (bunched("auto"), bunched("dcfr"));
-    assert_eq!((variant(&a), variant(&b)), ("dcfr-g4", "dcfr"));
-    near(&a, &b, "bunching");
-    assert!((f(&a["game_value"]["oop"]) - f(&solve(150.0, target)["game_value"]["oop"])).abs() > 0.01, "bunching is on");
+    let plain = solve(150.0, target.clone());
+    for method in ["separable", "marginal", "exact"] {
+        let bunched = |v: &str| solve(150.0, with(target.clone(), json!({"cfr_variant": v, "bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": method}})));
+        let (a, b) = (bunched("auto"), bunched("dcfr"));
+        assert_eq!((variant(&a), variant(&b)), ("dcfr-g4", "dcfr"), "{method}");
+        near(&a, &b, method);
+        assert_ne!(a["game_value"], plain["game_value"], "{method}: bunching is on");
+    }
 }
 
 /// Trust the read on a default flop: the re-solves run t^4 and end where t^2's do.

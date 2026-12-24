@@ -111,3 +111,44 @@ The 24 extra monotone flops, in no verdict (all done 16:29 UTC, after the result
 - 5 of the 58 heavy spots ran on one cloud CPU pod (`../gpu_cloud_averaging_check`; its other 53 did not fit in the time, my estimate was far too low); all other spots ran on the cloud session's own machine. Iteration counts do not depend on the machine, and seconds only weigh the spots against each other.
 - Cost: about $1.19 for the pod (rate times minutes) of the $1.50 allowed.
 - The verdict was counted twice, by `verdict.mjs` (pushed before the first result) and by a separate script written afterwards, with the same numbers. `grid.mjs` was written after the result.
+
+---
+
+## What the default touches (2026-12-24)
+
+Written while the change was made, after its first edits (the rule to write it first came later that day). For each place: what could go wrong without an error, and what notices.
+`F` is `crates/theta-api/tests/flop_default_weight.rs`, `H` its `_hrc` twin, `A` the tests in `crates/theta-postflop/src/averaging.rs`.
+
+| Place | Silent failure | What notices |
+|---|---|---|
+| The rule, `CfrVariant::automatic` (`kernel.rs`) | the wrong side of one pot; chips and big blinds disagree | `A automatic_by_street_and_pots_behind`; `F one_pot_behind_is_the_line` |
+| Its only caller in a solve, `spots/weight.rs` | a named variant, low memory, compact or Pio's algorithms get t^4 | `F the_rest_is_as_it_was` (also where auto storage falls to compact) |
+| HRC mode | flops move there too | `H` |
+| Rivers, 3-way, turns | any change | `F the_rest_is_as_it_was`, `turn_default_weight` |
+| 2 players through `postflop_solve_multiway` | nothing changes: that engine has its own `algorithm`, `dcfr`, on every street, and names it | not covered by the rule, on purpose |
+| Payoffs: rake, ICM, bounties; uneven stacks | the longer stack or a payout decides | `F one_pot_behind_is_the_line` |
+| Storage f32, 16-bit | 16 bits run another weight | `F`; bits in `A fast_loop_is_the_general_kernel` |
+| CPU walks: `fast`, `river`, the general kernel, trust the read (`rnr.rs`) | one keeps t^2: the answer is a mix, its reported gain still true | all take `Discount::weighted` or `wanted_averaging`: `A` (reference walk, general kernel, locks and trust); `simultaneous.rs` refuses t^4 |
+| GPU: Metal breadth-first and subtree, CubeCL (Metal, Vulkan, DX12), CUDA, the CPU+GPU split | a kernel keeps t^2: the averages are off by a factor | the weight is a number each host works out (`averaging::factor`): `A gpu_kernels_use_the_weight` (now with a flop on each side of one pot), `F the_gpu_follows_the_same_rule` |
+| A second GPU walk: `gpu_cubecl/flat.rs` on `theta-gpu-speed-metal-on` | see "Merging" below | the same two tests, with `THETA_CUBECL_FLAT=0` and `=1` |
+| Suit twins, dead-card rivers | answer and reported accuracy wrong together | `F a_t4_flop_reaches_its_target_with_the_gain_true`: a two-tone flop measured again with every card written out |
+| Bunching: separable, marginal, exact | t^4 ends elsewhere | `F nodelock_and_bunching_agree_with_t2` |
+| Nodelocks, trust the read | the re-solve falls back to t^2 or mixes weights | `F nodelock_...`, `F a_trusted_read_agrees_with_t2`, `A locks_and_trust_keep_the_weight` |
+| Head starts | sums of one weight go on under the other | only regrets are carried: `F a_head_start_across_the_line`, both ways |
+| Fast mode, then Exact | Exact goes on under another weight | `F fast_mode_and_exact_after_it` |
+| Saves, `.theta` and `.cfr`, old and new; spots put aside to disk | an old t^2 flop starts its averages again under t^4, or passes for the new default | **was wrong for turns too**; now `spots/weight.rs` `keep`: `F a_saved_flop_goes_on_with_its_weight`, `H`, `weight.rs` |
+| Cache | a t^2 answer from before is served | the key holds the build: `F a_cached_t2_answer_is_not_the_new_default` |
+| Reports, patterns, bet sizing, My Hands | a path solves with something else, or does not say | `F a_report_follows_the_spots_depth`, `F chosen_sizes_name_the_weight`, `golden_api` (my_hands, postflop_patterns, postflop_report) |
+| The settled-root check of reports | it watches how far the averages move, so another weight changes when a report's flop stops | measured, below |
+| Spike guard | none: it is for the storages without averages | |
+| Play | none: Play solves flops with a matrix solver (`theta-play/src/flop.rs`), turns and rivers with a `Game` of its own at t^2 | |
+| Realization, leaf-net data, theta-check | none: they build a `Game` themselves, t^2 unless told | |
+| Copies of the rule in words | the app, the schema or the docs say something else | `postflop.js` (Averaging tooltip), `spots.rs` (`cfr_variant`), USAGE, both READMEs, the paper; `golden_cli ops_json` for the schema only |
+
+**The settled-root check** (`node settle.mjs`): a report's flop stops only when its first decisions have stopped moving, so the study's iteration counts say nothing about reports. Measured after the change, on 24 flops and two pairs of ranges with one pot behind and a small menu:
+t^4 needs 10 % fewer iterations in total (8,940 against 9,951), over 10 % fewer on 19 of the 48 and never over 10 % more; all settle under both. On six flops with a raise in the menu it came out 8 % more in total (1,559 against 1,446), all from one flop (Ks7d2c, 283 against 120). Description only, on small trees.
+
+**The GPU.** The kernels run t^4 on flops as they do on turns: the weight enters as one number an iteration, worked out by the host from the game's exponent, and no kernel looks at the street. So the default is the same on Metal, CubeCL, CUDA and the split; nothing falls back. The study's times are CPU times; `averaging_bench flop-default gpu` times eight flops.
+
+**Merging `theta-gpu-speed-metal-on`** (5ad0b9ee7, which does not have t^3 and t^4 yet): it works out the averages' factor by hand as `r * r` in `gpu.rs`, `gpu_subtree.rs` and `gpu_cubecl.rs`. Its second walk `gpu_cubecl/flat.rs` takes that factor from the host, so it needs no change. A trial merge
+settles `gpu.rs` and the CubeCL line by itself and stops with a conflict in `gpu_subtree.rs` (`params`): taking that branch's side there would leave Metal's subtree kernel at t^2 with no error. Keep `averaging::factor` and `averaging: game.averaging()`; `gpu_kernels_use_the_weight` fails otherwise, on a machine with that GPU.
