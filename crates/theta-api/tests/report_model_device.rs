@@ -14,7 +14,10 @@ use theta_postflop::gpu_fault::{inject, Fault};
 
 fn gpu() -> bool {
     let ready = theta_study::spots::gpu_ready();
-    assert!(ready || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"), "THETA_GPU_TEST=1 and no GPU");
+    assert!(
+        ready || std::env::var("THETA_GPU_TEST").map_or(true, |v| v != "1"),
+        "THETA_GPU_TEST=1 and no GPU"
+    );
     if !ready {
         eprintln!("no GPU: skipped");
     }
@@ -56,7 +59,9 @@ fn small(device: &str, model: Value) -> Value {
 }
 
 fn report(args: &Value) -> Value {
-    theta_api::call("postflop_report", args).unwrap_or_else(|e| panic!("{e}")).json
+    theta_api::call("postflop_report", args)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .json
 }
 
 fn rows(r: &Value) -> &Vec<Value> {
@@ -64,7 +69,10 @@ fn rows(r: &Value) -> &Vec<Value> {
 }
 
 fn flops_of(r: &Value) -> Vec<&str> {
-    rows(r).iter().map(|x| x["flop"].as_str().unwrap()).collect()
+    rows(r)
+        .iter()
+        .map(|x| x["flop"].as_str().unwrap())
+        .collect()
 }
 
 /// What a row says of the play (everything but the seconds).
@@ -75,7 +83,13 @@ fn figures(row: &Value) -> Value {
 }
 
 fn bet_after_check(row: &Value) -> f64 {
-    row["ip"]["actions_after_check"].as_array().unwrap().iter().filter(|a| a["key"] != "check").map(|a| f(&a["frequency"])).sum()
+    row["ip"]["actions_after_check"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["key"] != "check")
+        .map(|a| f(&a["frequency"]))
+        .sum()
 }
 
 /// Two reports of the same question. Each row's EVs within every accuracy its two solves stopped at on both sides (the
@@ -84,25 +98,59 @@ fn agree(a: &Value, b: &Value, what: &str) {
     assert_eq!(flops_of(a), flops_of(b), "{what}: flop order");
     for (x, y) in rows(a).iter().zip(rows(b)) {
         assert_eq!(x["weight"], y["weight"]);
-        let err = |r: &Value| f(&r["exploitability_pct"]) + f(&r["villain_model"]["solved_again"]["exploitability_pct"]);
+        let err = |r: &Value| {
+            f(&r["exploitability_pct"])
+                + f(&r["villain_model"]["solved_again"]["exploitability_pct"])
+        };
         let bound = err(x) + err(y) + 0.2;
-        assert!(bound < 1.6, "{what} {}: solved to the accuracy, {bound}", x["flop"]);
+        assert!(
+            bound < 1.6,
+            "{what} {}: solved to the accuracy, {bound}",
+            x["flop"]
+        );
         for p in ["oop", "ip"] {
             let (e, g) = (f(&x[p]["ev"]), f(&y[p]["ev"]));
-            println!("{what} {} {p}: {e} {} / {g} {}, bound {bound:.3}", x["flop"], x["device"], y["device"]);
-            assert!((e - g).abs() <= bound, "{what} {} {p}: EV {e} and {g}, bound {bound}", x["flop"]);
-            assert!((f(&x[p]["equity"]) - f(&y[p]["equity"])).abs() < 1e-3, "{what} {} {p}: equity", x["flop"]);
+            println!(
+                "{what} {} {p}: {e} {} / {g} {}, bound {bound:.3}",
+                x["flop"], x["device"], y["device"]
+            );
+            assert!(
+                (e - g).abs() <= bound,
+                "{what} {} {p}: EV {e} and {g}, bound {bound}",
+                x["flop"]
+            );
+            assert!(
+                (f(&x[p]["equity"]) - f(&y[p]["equity"])).abs() < 1e-3,
+                "{what} {} {p}: equity",
+                x["flop"]
+            );
         }
         for r in [x, y] {
-            assert!((bet_after_check(r) - BETS).abs() < 2e-3, "{what} {}: the model bets {}", r["flop"], bet_after_check(r));
+            assert!(
+                (bet_after_check(r) - BETS).abs() < 2e-3,
+                "{what} {}: the model bets {}",
+                r["flop"],
+                bet_after_check(r)
+            );
         }
-        assert_eq!(x["villain_model"]["model"], y["villain_model"]["model"], "{what} {}: the same decisions locked", x["flop"]);
+        assert_eq!(
+            x["villain_model"]["model"], y["villain_model"]["model"],
+            "{what} {}: the same decisions locked",
+            x["flop"]
+        );
     }
     for k in ["flops", "weight"] {
         assert_eq!(a["overall"][k], b["overall"][k], "{what}: {k}");
     }
-    assert_eq!(a["groups"].as_array().unwrap().len(), b["groups"].as_array().unwrap().len(), "{what}");
-    assert!((f(&a["overall"]["oop_equity"]) - f(&b["overall"]["oop_equity"])).abs() < 1e-3, "{what}");
+    assert_eq!(
+        a["groups"].as_array().unwrap().len(),
+        b["groups"].as_array().unwrap().len(),
+        "{what}"
+    );
+    assert!(
+        (f(&a["overall"]["oop_equity"]) - f(&b["overall"]["oop_equity"])).abs() < 1e-3,
+        "{what}"
+    );
 }
 
 #[test]
@@ -114,22 +162,50 @@ fn a_shared_report_gives_the_cpus_and_the_gpus_figures() {
     let (cpu, gpu, both) = (of("cpu"), of("gpu"), of("both"));
     for (r, device) in [(&cpu, "cpu"), (&gpu, "gpu")] {
         for row in rows(r) {
-            assert_eq!((&row["device"], &row["villain_model"]["solved_again"]["device"]), (&json!(device), &json!(device)), "{row}");
-            assert_eq!(row["villain_model"]["solved_again"]["exact_best_response"], false);
+            assert_eq!(
+                (
+                    &row["device"],
+                    &row["villain_model"]["solved_again"]["device"]
+                ),
+                (&json!(device), &json!(device)),
+                "{row}"
+            );
+            assert_eq!(
+                row["villain_model"]["solved_again"]["exact_best_response"],
+                false
+            );
         }
     }
     let rd = &both["run_device"];
-    assert_eq!((&rd["used"], &rd["why"]), (&json!("both"), &Value::Null), "{rd}");
+    assert_eq!(
+        (&rd["used"], &rd["why"]),
+        (&json!("both"), &Value::Null),
+        "{rd}"
+    );
     assert!(rd.get("gpu_worker_stopped").is_none(), "{rd}");
-    assert!(f(&rd["memory"]["model_locks_mb"]["gpu"]) >= f(&rd["memory"]["model_locks_mb"]["cpu"]) && f(&rd["memory"]["model_locks_mb"]["cpu"]) >= 1.0, "{rd}");
+    assert!(
+        f(&rd["memory"]["model_locks_mb"]["gpu"]) >= f(&rd["memory"]["model_locks_mb"]["cpu"])
+            && f(&rd["memory"]["model_locks_mb"]["cpu"]) >= 1.0,
+        "{rd}"
+    );
     let by = &rd["flops_by_device"];
-    assert!(f(&by["gpu"]) >= 1.0 && f(&by["cpu"]) >= 1.0 && f(&by["cpu"]) + f(&by["gpu"]) == 4.0, "{rd}");
+    assert!(
+        f(&by["gpu"]) >= 1.0 && f(&by["cpu"]) >= 1.0 && f(&by["cpu"]) + f(&by["gpu"]) == 4.0,
+        "{rd}"
+    );
     agree(&cpu, &gpu, "cpu / gpu");
     agree(&cpu, &both, "cpu / shared");
     for (c, b) in rows(&cpu).iter().zip(rows(&both)) {
-        assert_eq!(b["villain_model"]["solved_again"]["device"], b["device"], "both solves of a flop on its worker's device");
+        assert_eq!(
+            b["villain_model"]["solved_again"]["device"], b["device"],
+            "both solves of a flop on its worker's device"
+        );
         if b["device"] == "cpu" {
-            assert_eq!(figures(c), figures(b), "the CPU worker's rows are the CPU report's, bit for bit");
+            assert_eq!(
+                figures(c),
+                figures(b),
+                "the CPU worker's rows are the CPU report's, bit for bit"
+            );
         }
     }
 }
@@ -141,13 +217,34 @@ fn a_model_that_fixes_every_decision_is_shared_and_answered_in_one_walk() {
     if !gpu() {
         return;
     }
-    let (cpu, both) = (report(&small("cpu", fixes_every_decision())), report(&small("both", fixes_every_decision())));
+    let (cpu, both) = (
+        report(&small("cpu", fixes_every_decision())),
+        report(&small("both", fixes_every_decision())),
+    );
     agree(&cpu, &both, "fixed model");
-    assert!(rows(&both).iter().any(|r| r["device"] == "gpu"), "{}", both["run_device"]);
+    assert!(
+        rows(&both).iter().any(|r| r["device"] == "gpu"),
+        "{}",
+        both["run_device"]
+    );
     for row in rows(&both) {
         let again = &row["villain_model"]["solved_again"];
-        assert_eq!((&again["device"], &again["iterations"], &again["exact_best_response"]), (&json!("cpu"), &json!(0), &json!(true)), "{again}");
-        assert!(again["note"].as_str().unwrap().contains("fixes every decision"), "{again}");
+        assert_eq!(
+            (
+                &again["device"],
+                &again["iterations"],
+                &again["exact_best_response"]
+            ),
+            (&json!("cpu"), &json!(0), &json!(true)),
+            "{again}"
+        );
+        assert!(
+            again["note"]
+                .as_str()
+                .unwrap()
+                .contains("fixes every decision"),
+            "{again}"
+        );
     }
 }
 
@@ -162,7 +259,13 @@ fn a_partly_trusted_model_is_not_shared() {
     a["flops"] = json!([FLOPS[0], FLOPS[1]]);
     let r = report(&a);
     let rd = &r["run_device"];
-    assert!(rd["why"].as_str().unwrap().starts_with("both refused the villain_model is trusted 50%"), "{rd}");
+    assert!(
+        rd["why"]
+            .as_str()
+            .unwrap()
+            .starts_with("both refused the villain_model is trusted 50%"),
+        "{rd}"
+    );
     assert!(rd["workers"].get("gpu").is_none(), "{rd}");
     assert_eq!(rows(&r).len(), 2);
 }
@@ -184,14 +287,34 @@ fn a_flop_the_gpu_refuses_goes_back_to_the_cpu_worker() {
     };
     // Alone on the GPU: Kh takes AhKh out of the range, the others leave it in.
     let gpu = of("gpu", json!(["Kh7d2c", "9s8s4d"]));
-    assert_eq!(rows(&gpu).iter().map(|r| r["device"].as_str().unwrap()).collect::<Vec<_>>(), ["gpu", "cpu"], "{}", gpu["run_device"]);
+    assert_eq!(
+        rows(&gpu)
+            .iter()
+            .map(|r| r["device"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["gpu", "cpu"],
+        "{}",
+        gpu["run_device"]
+    );
     let flops = json!(["Kh7d2c", "KhJd4s", "9s8s4d"]);
     let (cpu, both) = (of("cpu", flops.clone()), of("both", flops));
     let rd = &both["run_device"];
     assert_eq!(rd["used"], "both", "{rd}");
-    assert!(rd["gpu_worker_stopped"].as_str().unwrap_or_default().contains("compatible"), "{rd}");
-    assert_eq!(rd["flops_by_device"], json!({"cpu": 3, "gpu": 0, "both": 0}));
-    assert_eq!(rows(&cpu).iter().map(figures).collect::<Vec<_>>(), rows(&both).iter().map(figures).collect::<Vec<_>>());
+    assert!(
+        rd["gpu_worker_stopped"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("compatible"),
+        "{rd}"
+    );
+    assert_eq!(
+        rd["flops_by_device"],
+        json!({"cpu": 3, "gpu": 0, "both": 0})
+    );
+    assert_eq!(
+        rows(&cpu).iter().map(figures).collect::<Vec<_>>(),
+        rows(&both).iter().map(figures).collect::<Vec<_>>()
+    );
 }
 
 /// The GPU fails in the flop's own solve, or in the solve against the model: the flop goes back to the CPU worker, whose
@@ -204,20 +327,43 @@ fn a_gpu_that_fails_midway_hands_the_flop_back() {
     }
     let of = |device: &str| {
         let mut a = small(device, leaves_decisions_free());
-        (a["spot"]["accuracy"], a["spot"]["max_iterations"], a["spot"]["check_every"]) = (json!(0), json!(40), json!(20));
+        (
+            a["spot"]["accuracy"],
+            a["spot"]["max_iterations"],
+            a["spot"]["check_every"],
+        ) = (json!(0), json!(40), json!(20));
         a["flops"] = json!(FLOPS[..3]);
         a
     };
     let cpu = report(&of("cpu"));
-    for (skip, fault, stage) in [(1, Fault::Error, "own"), (2, Fault::Error, "model"), (3, Fault::Silent, "model"), (3, Fault::CopyBack, "model")] {
+    for (skip, fault, stage) in [
+        (1, Fault::Error, "own"),
+        (2, Fault::Error, "model"),
+        (3, Fault::Silent, "model"),
+        (3, Fault::CopyBack, "model"),
+    ] {
         let what = format!("{fault:?} after {skip} steps ({stage})");
         inject(Some((skip, fault)));
         let r = report(&of("both"));
         assert_eq!(inject(None), None, "{what}: the failure was never reached");
         let rd = &r["run_device"];
-        assert!(rd["gpu_worker_stopped"].as_str().unwrap_or_default().contains("the GPU failed during the solve"), "{what}: {rd}");
-        assert_eq!(rd["flops_by_device"], json!({"cpu": 3, "gpu": 0, "both": 0}), "{what}");
-        assert_eq!(rows(&cpu).iter().map(figures).collect::<Vec<_>>(), rows(&r).iter().map(figures).collect::<Vec<_>>(), "{what}");
+        assert!(
+            rd["gpu_worker_stopped"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("the GPU failed during the solve"),
+            "{what}: {rd}"
+        );
+        assert_eq!(
+            rd["flops_by_device"],
+            json!({"cpu": 3, "gpu": 0, "both": 0}),
+            "{what}"
+        );
+        assert_eq!(
+            rows(&cpu).iter().map(figures).collect::<Vec<_>>(),
+            rows(&r).iter().map(figures).collect::<Vec<_>>(),
+            "{what}"
+        );
     }
     // Device gpu has no CPU worker to hand it to: that solve starts again on the CPU and the row says so.
     inject(Some((2, Fault::Error)));
@@ -225,8 +371,18 @@ fn a_gpu_that_fails_midway_hands_the_flop_back() {
     assert_eq!(inject(None), None);
     let row = &rows(&r)[0];
     let again = &row["villain_model"]["solved_again"];
-    assert_eq!((&row["device"], &again["device"]), (&json!("gpu"), &json!("cpu")), "{again}");
-    assert!(again["note"].as_str().unwrap().contains("the GPU failed during the solve"), "{again}");
+    assert_eq!(
+        (&row["device"], &again["device"]),
+        (&json!("gpu"), &json!("cpu")),
+        "{again}"
+    );
+    assert!(
+        again["note"]
+            .as_str()
+            .unwrap()
+            .contains("the GPU failed during the solve"),
+        "{again}"
+    );
 }
 
 /// A cancel during the GPU worker's solve against the model stops it there: the flop is no row (its answer is half
@@ -253,13 +409,27 @@ fn a_cancel_reaches_the_solve_against_the_model_on_the_gpu_worker() {
         ..control
     };
     let r = call_with("postflop_report", &a, control).unwrap().json;
-    let stopped = seen.lock().unwrap().clone().expect("the GPU worker never reported its solve against the model");
+    let stopped = seen
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("the GPU worker never reported its solve against the model");
     assert_eq!(r["cancelled"], true);
-    assert!(!flops_of(&r).contains(&stopped.as_str()), "{stopped} was stopped halfway: {:?}", flops_of(&r));
-    let order: Vec<&str> = FLOPS.into_iter().filter(|x| flops_of(&r).contains(x)).collect();
+    assert!(
+        !flops_of(&r).contains(&stopped.as_str()),
+        "{stopped} was stopped halfway: {:?}",
+        flops_of(&r)
+    );
+    let order: Vec<&str> = FLOPS
+        .into_iter()
+        .filter(|x| flops_of(&r).contains(x))
+        .collect();
     assert_eq!(flops_of(&r), order);
     for row in rows(&r) {
-        assert!(row["villain_model"]["solved_again"]["device"].is_string(), "{row}");
+        assert!(
+            row["villain_model"]["solved_again"]["device"].is_string(),
+            "{row}"
+        );
     }
     // A stopped report is not kept: asked again, it is solved in full.
     a["refresh"] = json!(false);
