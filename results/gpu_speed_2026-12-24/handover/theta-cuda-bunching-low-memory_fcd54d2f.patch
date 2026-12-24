@@ -1,0 +1,79 @@
+From fcd54d2fb2e4417b96ed2e7889790270113030f2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 06:04:00 +0000
+Subject: [PATCH] theta: exact bunching on CUDA, review: one solver's
+ iterations are single steps, bit for bit; planted weight errors; the
+ write-up's review
+
+---
+ .../src/gpu_cubecl/tests/solves.rs            | 15 ++++++++++++
+ .../cuda_bunching_2026-12-24/README.md        | 23 ++++++++++++++++++-
+ 2 files changed, 37 insertions(+), 1 deletion(-)
+
+diff --git a/theta/crates/theta-postflop/src/gpu_cubecl/tests/solves.rs b/theta/crates/theta-postflop/src/gpu_cubecl/tests/solves.rs
+index 1048ef95..20b68ca2 100644
+--- a/theta/crates/theta-postflop/src/gpu_cubecl/tests/solves.rs
++++ b/theta/crates/theta-postflop/src/gpu_cubecl/tests/solves.rs
+@@ -393,6 +393,21 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
+             let at = [0, 1, 2, 4, 9, 39];
+             let n = steps_agree::<R>(&format!("bunching {board} li {li}"), game, &at, 1e-5);
+             assert!(n * 2 > at.len(), "{board} li {li}: the second player compared at {n} of {} states only", at.len());
++            // What a solver carries from one iteration to the next (the count, the discounts, its rows): five iterations of one
++            // solver are five solvers of one iteration each, bit for bit, so agreement step by step is agreement of the path.
++            let path = |steps: &[u32]| {
++                let mut g = game();
++                for &n in steps {
++                    let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
++                    s.iterate(n).unwrap();
++                    s.finish(&mut g).unwrap();
++                }
++                let mut b = vec![];
++                bits(&g.root, &mut b);
++                b
++            };
++            let (whole, steps) = (path(&[5]), path(&[1; 5]));
++            assert!(whole == steps, "{board} li {li}: five iterations at once are not five of one: {}", bit_diff(&whole, &steps));
+             // Then whole solves. The turn's last iterate has exact ties that rounding decides: which path it takes is no
+             // error (at 80 iterations the CPU alone ends anywhere from 0.24 to 0.88 when its input moves by f32 steps, at
+             // 320 from 0.04 to 0.07; results/cuda_bunching_2026-12-24), so it is compared where it has converged.
+diff --git a/theta/results/cuda_bunching_2026-12-24/README.md b/theta/results/cuda_bunching_2026-12-24/README.md
+index ed536f0d..c86c6bc9 100644
+--- a/theta/results/cuda_bunching_2026-12-24/README.md
++++ b/theta/results/cuda_bunching_2026-12-24/README.md
+@@ -13,7 +13,8 @@ structure**: none, postflop with the dead money in the pot. Machine: RTX 2000 Ad
+ 
+ 1. CubeCL's CUDA compiler fuses `a * b + c` into one rounding (`cubecl-llvm`, `fma_contraction`). The CPU and lavapipe round twice (Metal: not looked at).
+ 2. In this spot some actions are worth **exactly** the same. After a check and a 50 % bet some of OOP's hands have a Call regret of
+-   exactly 0 at iteration 2 on the CPU; on CUDA 0.0004 is left, beside 287 for the all-in (`raw/seeds_fma.txt`).
++   exactly 0 at iteration 2 on the CPU; on CUDA 0.0004 is left, beside 287 for the all-in. For other hands it is the other way
++   round, 0 on CUDA and 0.0001 left on the CPU (`raw/dump_fma.txt`).
+ 3. Regret matching makes that a call about once in a million. The nodes behind the call are then reached: on the CPU nobody arrives
+    there and the hands keep mixing evenly, on CUDA they learn an answer to that one hand in a million (285 rows at iteration 2).
+ 4. Two iterations later the hand really calls, against opponents that already play otherwise, and the paths part for good.
+@@ -61,3 +62,23 @@ form; the other tests that compare a turn's last iterate at a fixed iteration ma
+ 
+ `scripts/gpu-cloud/cuda_bunching_session.sh` in a pod (its second half builds with the fusing off); the ignored tests `bunching_trace_cuda` and
+ `bunching_trace_wgsl` (`BUN`, `STORAGES`, `AT`, `NUDGES`, `FROM`, `DUMP`). Cost: $0.064 of Runpod (16 minutes at $0.24/h, ledger estimate).
++
++## Review (2026-12-24, independent: the reviewer of `theta-gpu-speed-1224`; commit 43027ea9)
++
++- **Is the cause shown?** Yes. One change (no fused multiply-add, same card, same code) moves iteration 10 from 8.935 to 9.259 against the
++  CPU's 9.260 and the old test passes; from one state both devices agree to 1.3e-6 with the fusing on.
++- **Does the new test lose anything?** No, it catches more. Weight errors only the GPU sees, on the turn's tree (software Vulkan):
++
++  | planted error | old test | new test |
++  |---|---|---|
++  | none | passes | passes |
++  | every weight 0.01 % off | passes | **fails** |
++  | one river card's weights 1 %, 0.1 % off | fails, fails | **fails, fails** |
++  | one opponent hand on one river 10 %, 1 % off | fails, passes | **fails, fails** |
++  | one pair of hands on one river 50 %, 10 %, 1 % off | passes, passes, passes | **fails, fails, fails** |
++
++  The smallest of these are 6.5e-5 of the largest regret, six times the bar; the healthy kernels stay under 1.6e-6.
++- **Added**: `steps_agree` takes a new solver for every step, so what one solver carries between iterations was held only by the looser whole
++  solves. Five iterations of one solver must now be five solvers of one iteration each, bit for bit.
++- **Corrected**: the tie does not always favour CUDA ("What happens", 2).
++- **Together with `theta-gpu-speed-1224`** (70ddbf3a): merges without conflicts and builds; the runs with that kernel are below.
+-- 
+2.43.0
+
