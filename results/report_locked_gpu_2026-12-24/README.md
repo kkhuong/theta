@@ -154,6 +154,20 @@ scripts/bench.sh lock --quiet -- results/report_locked_gpu_2026-12-24/report.sh 
 Compare the medians per model in `raw/mac_timing/runs.txt` (total seconds, flops by device), and the peak memory in the `.time` files with
 `run_device.memory`. Letting `auto` share these reports needs that measurement and the owner's go.
 
+## Trial merge with the READY branches
+
+All nine of HANDOFF.md's list of 2026-12-24 (up to `theta-autosize-complete` 97d247de0), in its order, on this branch. Eight merge without a
+conflict. The ninth conflicts in one file, `crates/theta-cli/tests/golden/ops_json.txt`: every operation is on its one line, and each branch
+changes one operation's description (`postflop_report` here, `postflop_auto_sizing` there). Take either side and re-record it:
+
+```
+GOLDEN_UPDATE=1 cargo test --profile fast-test -p theta-cli --test golden_cli
+```
+
+Done in the trial: the recorded file has both changes and no other, and `docs/operations.md` merges by itself and is what the merged
+program prints. The merged workspace builds; theta-study, theta-cli, theta-api's golden, report, model, device and auto sizing
+tests pass, and `report_model_device` on CubeCL. The full workspace suite was not run on the merge.
+
 ## Review
 
 Owed: an independent review of the branch.
