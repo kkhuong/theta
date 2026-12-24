@@ -297,8 +297,8 @@ the same bits as before:
   lane does the single kernel's operations in its order, so the bits are the same. On x86-64-v3 a 3-way turn iteration
   takes about 0.6x the time and a check under half (`results/cpu_speed_2026-12-23`). With bunching weights or 4 players the walk is node
   by node, as before; so is a subtree of more than 256 action rows, until its children are smaller. On arm64 the chip-EV
-  kernels take eight terminals at a time when at least six wait. On Apple silicon the phases are off by default (an M3 Pro
-  has not been timed yet, `results/cpu_speed_arm64_2026-12-24`); `THETA_RIVER_PHASES=1` / `0` turns them on or off, with the same answers.
+  kernels take eight terminals at a time when at least six wait. On an M3 Pro (11 cores) a 3-way turn iteration takes
+  0.54-0.60x the time and a check 0.40-0.45x (`results/cpu_speed_arm64_2026-12-24`); `THETA_RIVER_PHASES=1` / `0` turns them on or off, with the same answers.
 - The payoff weights of the ICM kernels (`semi`, `folded_showdown`) are in `Route` too, worked out once per game.
 
 ## Bunching

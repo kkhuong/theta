@@ -294,7 +294,7 @@ pub(super) fn walk(
 /// Whether a walk takes `node` as a whole river subtree (`river.rs`) if the opponent reaches it and it is not too large
 /// (`river::fits`; else the walk goes node by node and asks again at each child): a river decision, no bunching weights (they
 /// weigh pairs per board), no split of river nodes across threads (`kernel::set_split_below(6)`), and the phases on
-/// (`kernel::phases`: off by default on Apple silicon).
+/// (`kernel::phases`, the default).
 #[inline]
 fn river_in_phases(g: &Tables, node: &Node) -> bool {
     matches!(node, Node::Action(a) if a.board.len() == 5) && g.bunching.is_none() && crate::kernel::split_below() <= 5 && crate::kernel::phases()

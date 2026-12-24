@@ -41,7 +41,7 @@ pub(super) fn fits(node: &Node) -> bool {
 }
 
 /// Whether `cfr` takes `node` as a whole subtree if it `fits`: a turn or river decision of a 3-player game without bunching weights
-/// (they scale reaches per terminal), with the phases on (`kernel::phases`: off by default on Apple silicon).
+/// (they scale reaches per terminal), with the phases on (`kernel::phases`, the default).
 #[inline]
 pub(super) fn in_phases(ctx: &Ctx, node: &Node, board: u64) -> bool {
     #[cfg(test)]

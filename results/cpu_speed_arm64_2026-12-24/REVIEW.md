@@ -59,7 +59,7 @@ bunching weights; full and reduced suit trees. No ante is modelled: the pot is d
 - **One stack depth per kind of spot.** `cpu_speed` now takes `BOARD@X` (X pots behind). A first look on x86 (shared 4-vCPU VM, portable build, 4 threads, 3 rounds, `raw/review_x86_quick.jsonl`): 2-way turns at 0.5, 1.5, 4 and 8 pots
   0.68-0.79, checks 0.67-0.80; 3-way turns at 1 and 4 pots 0.66-0.71, checks 0.46-0.49.
 
-- **M3 Pro** (the Mac session's run at 901ad62bf): recomputed from the 819 raw rows; its figures are right (README, "Owed on the Mac"). It meets the rule for turning the phases on.
+- **M3 Pro** (the Mac session's run at 901ad62bf): recomputed from the 819 raw rows; its figures are right (README, "M3 Pro"). It meets the rule for turning the phases on.
 - **The CPU speed paper** (`apple.tex` on `theta-cpu-speed-paper`, f7187c859): every cell of its table stands. Two additions: its noise figures are of iterations only (checks on the M1: 96-102 % on one thread, 90-128 % on three), and
   the M3 Pro run is now there.
 

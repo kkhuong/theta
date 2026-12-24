@@ -68,10 +68,10 @@ pub fn split_below() -> usize {
 }
 
 /// Whether the CPU walks take river subtrees (and 3-way turns) in phases, their terminals in SIMD lanes (`river.rs`,
-/// `multiway/river.rs`), when nothing says otherwise. Off on Apple silicon until an M3 Pro has been timed: a virtual M1 is faster with them on every spot
-/// measured, but its runs are noisy and it has no efficiency cores (results/cpu_speed_arm64_2026-12-24). The
-/// node-by-node walk gives the same bits.
-pub const PHASES_DEFAULT: bool = cfg!(not(all(target_arch = "aarch64", target_vendor = "apple")));
+/// `multiway/river.rs`), when nothing says otherwise. On everywhere, on Apple silicon since an M3 Pro was timed
+/// (2026-12-24: faster on every spot at 11, 5 and 1 threads, results/cpu_speed_arm64_2026-12-24). The node-by-node walk
+/// gives the same bits.
+pub const PHASES_DEFAULT: bool = true;
 
 /// 0 off, 1 on, 255 not set yet (read `THETA_RIVER_PHASES`: `phases_from_env`).
 static PHASES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
