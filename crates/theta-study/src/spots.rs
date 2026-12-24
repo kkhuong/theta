@@ -1735,6 +1735,10 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         run["device_warning"] = json!(w);
         device::warn_once(w);
     }
+    // The CFR variant (and so the averaging weight) the solve asked for.
+    if let Some(v) = spot.spec.get("cfr_variant") {
+        run["cfr_variant"] = v.clone();
+    }
     if let Some((share, note, units)) = both_info {
         run["gpu_share"] = json!((share as f64 * 1000.0).round() / 1000.0);
         run["gpu_units"] = json!({"gpu": units.0, "all": units.1});

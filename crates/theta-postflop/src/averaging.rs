@@ -13,6 +13,13 @@ use crate::kernel::CfrVariant;
 /// The weight's exponent of the default DCFR.
 pub(crate) const DEFAULT: u8 = 2;
 
+/// The factor on the strategy sums at iteration `t` (1-based), `((t - 1) / t)^g`: repeated products, as
+/// `CfrVariant::step` (no libm `pow`). The GPU kernels take it as a number, so any `g` runs in the same shader.
+pub(crate) fn factor(t: u32, g: u8) -> f32 {
+    let r = (t as f64 - 1.0) / t as f64;
+    (0..g).fold(1.0f64, |x, _| x * r) as f32
+}
+
 impl Discount {
     /// DCFR's discounts of iteration `t` (1-based) with averaging weights `t^g`.
     pub(super) fn weighted(t: u32, g: u8) -> Discount {
@@ -20,9 +27,7 @@ impl Discount {
         if g == DEFAULT {
             return d;
         }
-        // Repeated products, as `CfrVariant::step`: no libm `pow`.
-        let r = (t as f64 - 1.0) / t as f64;
-        Discount { strat: (0..g).fold(1.0f64, |x, _| x * r) as f32, ..d }
+        Discount { strat: factor(t, g), ..d }
     }
 }
 
@@ -282,6 +287,53 @@ mod tests {
         crate::warm::carry(&mut old, &mut new, 20).unwrap();
         new.iterate();
         assert_eq!((new.iteration, new.averaging()), (21, 4));
+    }
+
+    /// Every GPU kernel here (Metal, CubeCL, the CPU+GPU split) under t^3 and t^4: after two iterations the rows are the CPU's to
+    /// rounding (relative to a decision's largest number; later an exact tie falls either way), and after 60 the answer is as good.
+    /// A kernel that kept t^2 fails the first: its sums differ by a factor.
+    #[test]
+    #[cfg_attr(miri, ignore = "a GPU driver, which Miri cannot run")]
+    fn gpu_kernels_use_the_weight() {
+        fn rows(n: &Node, out: &mut Vec<Vec<f32>>) {
+            match n {
+                Node::Action(a) => {
+                    out.extend([a.regrets.to_vec(), a.strat_sum.to_vec()]);
+                    a.children.iter().for_each(|c| rows(c, out));
+                }
+                Node::Chance(c) => c.children().iter().for_each(|c| rows(c, out)),
+                _ => {}
+            }
+        }
+        for (board, v) in [("Kh7d2c5s9h", CfrVariant::DcfrG3), ("Kh7d2c5s9h", CfrVariant::DcfrG4), ("Kh7d2c5s", CfrVariant::DcfrG4)] {
+            let mut cpu: Option<(Vec<Vec<f32>>, f64)> = None;
+            crate::each_device::each_device(|d| {
+                let solved = |iterations| {
+                    let mut g = game(board, false);
+                    g.set_kernel_options(opts(v));
+                    crate::each_device::iterate_on(d, &mut g, iterations).unwrap();
+                    g.expand_isomorphic();
+                    assert_eq!((g.iteration, g.averaging()), (iterations, v.averaging().unwrap()));
+                    g
+                };
+                let mut now = vec![];
+                rows(&solved(2).root, &mut now);
+                let e = solved(60).exploitability_fast().0;
+                let Some((want, e_cpu)) = &cpu else {
+                    cpu = Some((now, e));
+                    return;
+                };
+                assert_eq!(want.len(), now.len());
+                let mut worst = 0.0f32;
+                for (x, y) in want.iter().zip(&now) {
+                    let top = x.iter().fold(1e-6f32, |m, v| m.max(v.abs()));
+                    worst = x.iter().zip(y).fold(worst, |m, (p, q)| m.max((p - q).abs() / top));
+                }
+                println!("{} {board} on {}: rows within {worst:.1e}, exploitability {e:.5} against {e_cpu:.5} chips", v.name(), d.name());
+                assert!(worst < 2e-3, "{} on {}: {worst}", v.name(), d.name());
+                assert!((e - e_cpu).abs() < 0.1 * e_cpu + 1e-3, "{} on {}: {e} against {e_cpu}", v.name(), d.name());
+            });
+        }
     }
 
     /// Thousands of iterations: the sums stay finite and no larger than the default's (`~ T/5` against `~ T/3`), and the

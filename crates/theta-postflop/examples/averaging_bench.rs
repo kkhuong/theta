@@ -7,6 +7,8 @@
 //!   the error against a much tighter reference: game value, hand EVs, strategies (`Err`).
 //! - `fuzz FROM TO`: random river and turn spots by seed, iterations only. `polar FROM TO`: random rivers of the nuts and air
 //!   against bluff catchers.
+//! - `flops FROM TO`: random flops with single-raised, 3-bet, 4-bet, polar and random narrow ranges, one to three bet sizes.
+//!   `starts`: head starts (`warm::carry`) after stack, pot and bet-size edits on rivers and turns.
 //! - `three [FILTER]`: the 3-way CPU engine (the largest best-response gain, % of the pot).
 //! - `time SPOTS REPEATS TARGET`: seconds to the target (SPOTS: KIND:BOARD, `timed`) in rotated order (iterating only, checks apart), f32 and 16-bit;
 //!   `dcfr-general` / `dcfr-g4-general` are the same weights through the general kernel.
@@ -377,13 +379,13 @@ fn fuzz(from: u64, to: u64, random: fn(u64) -> (String, Game)) {
             g.set_kernel_options(opts(v));
             let mut hit = [0u32; TARGETS.len()];
             let mut done = 0;
-            // Rivers to 0.01 % of the pot, turns to 0.05 %; at most 3,000 iterations (0: not reached).
+            // Rivers to 0.01 % of the pot, turns and flops to 0.05 %; at most 3,000 iterations, flops 1,000 (0: not reached).
             let last = if g.cfg.board.len() == 5 { TARGETS.len() - 1 } else { 4 };
-            while hit[last] == 0 && done < 3000 {
+            while hit[last] == 0 && done < if g.cfg.board.len() == 3 { 1000 } else { 3000 } {
                 let n = gap(done);
                 (0..n).for_each(|_| g.iterate());
                 done += n;
-                let e = pct(&g, 100.0);
+                let e = pct(&g, g.cfg.pot);
                 for (h, t) in hit.iter_mut().zip(TARGETS) {
                     if *h == 0 && e <= t {
                         *h = done;
@@ -391,6 +393,73 @@ fn fuzz(from: u64, to: u64, random: fn(u64) -> (String, Game)) {
                 }
             }
             println!("{text}\t{}\t{}", v.name(), hit.map(|h| h.to_string()).join("\t"));
+        }
+    }
+}
+
+/// A random flop: the pot's kind sets the ranges (OOP, IP) and the stack-to-pot ratio.
+fn flop(seed: u64) -> (String, Game) {
+    let mut r = Rng(seed.wrapping_mul(0xE703_7ED1_A0B4_28DB));
+    let mut deck: Vec<u8> = (0..52).collect();
+    let board: Vec<u8> = (0..3).map(|_| deck.swap_remove(r.below(deck.len()))).collect();
+    let kinds: [(&str, &str, &str, f64); 5] = [
+        ("3bet", "TT+,AQs+,AKo,A5s-A2s,K9s,K5s,76s,65s,T8s", "JJ-66,AJs-A9s,KQs-KTs,QJs,JTs,T9s,98s,AQo", 1.8),
+        ("4bet", "QQ+,AKs,AKo,A5s,A4s,KQs", "KK-TT,AKs,AQs,AKo,KQs", 0.6),
+        ("polar", "AA,KK,AKs,54s,43s,86s,J7s,Q6s", "JJ-88,AJs,ATs,KJs,QJs", 1.5),
+        ("condensed", "TT-66,AJs-ATs,KJs,QTs,T9s", "AA-QQ,AKs,AQs,A5s-A2s,87s", 3.0),
+        ("srp", BB_DEF, BTN_OPEN, 2.0),
+    ];
+    let (kind, oop, ip, spr) = kinds[r.below(5)];
+    let menus: [(&[f64], &[f64], u32); 4] = [(&[75.0], &[], 2), (&[33.0, 75.0], &[], 2), (&[33.0, 75.0, 125.0], &[60.0], 2), (&[50.0], &[75.0], 3)];
+    // The widest ranges with one size only: a spot stays in a minute or two.
+    let menu = if kind == "srp" { 0 } else { r.below(4) };
+    let (bets, raises, cap) = menus[menu];
+    let cfg = TreeConfig { board: board.clone(), ..config("2c3c4c", 1000.0, 1000.0 * spr, bets, raises, cap) };
+    let g = build(&cfg, [oop, ip], true, false);
+    let cards: String = board.iter().map(|&c| theta_postflop::cards::card_str(c)).collect();
+    (format!("{seed}:{cards} {kind} spr {spr} menu {menu}"), g)
+}
+
+/// Head starts: the old spot solved to 0.3 %, the edited one from its regrets, against the edited one from nothing. The regrets
+/// carried do not depend on the averaging weight (nothing reads the averages back), so one old solve serves all three.
+fn starts() {
+    let srp = [BB_DEF, BTN_OPEN];
+    println!("spot\tedit\tstart\tweight\t{}", TARGETS[..5].iter().map(|t| format!("it_{t}")).collect::<Vec<_>>().join("\t"));
+    for b in ["Kh7d2c5s9h", "QsJs7d8c2s", "9h9d4c4s2d", "As8s3sKd4c", "Th6d2c9h8d", "Kh7d2c5s", "QsJs7d8c", "9s7s4s2d", "AhKdQcJs", "9h6d2cTh"] {
+        let old_cfg = config(b, 1000.0, 2000.0, &[33.0, 75.0], &[], 2);
+        let mut old = build(&old_cfg, srp, true, false);
+        while pct(&old, 1000.0) > 0.3 {
+            (0..5).for_each(|_| old.iterate());
+        }
+        let edits: [(&str, TreeConfig); 5] = [
+            ("stack x 0.7", config(b, 1000.0, 1400.0, &[33.0, 75.0], &[], 2)),
+            ("stack x 1.2", config(b, 1000.0, 2400.0, &[33.0, 75.0], &[], 2)),
+            ("stack x 1.8", config(b, 1000.0, 3600.0, &[33.0, 75.0], &[], 2)),
+            ("sizes 50, 100", config(b, 1000.0, 2000.0, &[50.0, 100.0], &[], 2)),
+            ("sizes 33, 75, 150", config(b, 1000.0, 2000.0, &[33.0, 75.0, 150.0], &[], 2)),
+        ];
+        for (edit, cfg) in &edits {
+            for start in ["cold", "head"] {
+                for v in VARIANTS {
+                    let mut g = build(cfg, srp, true, false);
+                    g.set_kernel_options(opts(v));
+                    if start == "head" {
+                        theta_postflop::warm::carry(&mut old, &mut g, theta_postflop::warm::EDIT_CLOCK).unwrap();
+                    }
+                    let (mut hit, mut done) = ([0u32; 5], 0);
+                    while hit[4] == 0 && done < 3000 {
+                        (0..gap(done)).for_each(|_| g.iterate());
+                        done += gap(done);
+                        let e = pct(&g, 1000.0);
+                        for (h, t) in hit.iter_mut().zip(TARGETS) {
+                            if *h == 0 && e <= t {
+                                *h = done;
+                            }
+                        }
+                    }
+                    println!("{b}\t{edit}\t{start}\t{}\t{}", v.name(), hit.map(|h| h.to_string()).join("\t"));
+                }
+            }
         }
     }
 }
@@ -490,6 +559,11 @@ fn main() {
             header("spot");
             fuzz(arg(1).unwrap().parse().unwrap(), arg(2).unwrap().parse().unwrap(), polar);
         }
+        Some("flops") => {
+            header("spot");
+            fuzz(arg(1).unwrap().parse().unwrap(), arg(2).unwrap().parse().unwrap(), flop);
+        }
+        Some("starts") => starts(),
         Some("three") => {
             header("class");
             three(arg(1).unwrap_or(""));
@@ -498,6 +572,6 @@ fn main() {
             println!("spot\tstorage\tweight\trepeat\tplace\ttarget\titerations\tseconds\tcheck_seconds");
             time(arg(1).unwrap(), arg(2).unwrap().parse().unwrap(), arg(3).unwrap().parse().unwrap());
         }
-        _ => panic!("cases | fuzz | polar | three | time (see the file's header)"),
+        _ => panic!("cases | fuzz | polar | flops | starts | three | time (see the file's header)"),
     }
 }

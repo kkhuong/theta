@@ -1831,6 +1831,8 @@ pub struct CubeclSolver {
     plan: Plan,
     shape: Shape,
     iteration: u32,
+    /// The averaging weight's exponent (`solver::averaging`), the game's when the run started.
+    averaging: u8,
     /// Why the terminal sums are plain f32 on this device (`None`: they are split).
     sums_note: Option<String>,
     /// `THETA_CUBECL_UNCHECKED=1` (or `Variant::unchecked`) and a plan that passed `bounds::check`: CubeCL's unchecked
@@ -2293,7 +2295,7 @@ impl CubeclSolver {
         let sc8 = client.create_from_slice(&bytes_f32(&sc8));
         let bmat = client.create_from_slice(&bytes_f32(&mats));
         drop(mats);
-        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, proof, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
+        Ok(CubeclSolver { client, tab_len: tab.len(), tab: tab_h, regrets, ssum, ssum_len, vrow, vrow_len, proof, marks, fp8, fp8_len, sc8, sc8_len, bmat, bmat_len, plan, shape, iteration: game.iteration, averaging: game.averaging(), sums_note, unchecked, chunk: variant.chunk.unwrap_or(CHUNK) })
     }
 
     pub fn cut(&self) -> &Cut {
@@ -2371,10 +2373,7 @@ impl CubeclSolver {
                 0.0
             };
             let neg = if prev > 0.0 && !self.plan.li { 0.5f32 } else { 0.0 };
-            let gamma = {
-                let r = prev / t;
-                (r * r) as f32
-            };
+            let gamma = crate::solver::averaging::factor(self.iteration, self.averaging);
             for trav in 0..2u32 {
                 for top in 0..2u32 {
                     if top == 1 && self.plan.single {

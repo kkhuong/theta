@@ -1,0 +1,267 @@
+spot	edit	start	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05
+Kh7d2c5s9h	stack x 0.7	cold	dcfr	30	40	50	75	100
+Kh7d2c5s9h	stack x 0.7	cold	dcfr-g3	25	35	40	65	90
+Kh7d2c5s9h	stack x 0.7	cold	dcfr-g4	25	30	40	60	80
+Kh7d2c5s9h	stack x 0.7	head	dcfr	10	15	25	70	100
+Kh7d2c5s9h	stack x 0.7	head	dcfr-g3	10	15	20	65	90
+Kh7d2c5s9h	stack x 0.7	head	dcfr-g4	10	15	20	60	90
+Kh7d2c5s9h	stack x 1.2	cold	dcfr	35	55	70	135	235
+Kh7d2c5s9h	stack x 1.2	cold	dcfr-g3	35	50	60	130	220
+Kh7d2c5s9h	stack x 1.2	cold	dcfr-g4	35	45	60	130	215
+Kh7d2c5s9h	stack x 1.2	head	dcfr	5	25	35	100	165
+Kh7d2c5s9h	stack x 1.2	head	dcfr-g3	5	25	35	95	160
+Kh7d2c5s9h	stack x 1.2	head	dcfr-g4	5	30	35	90	155
+Kh7d2c5s9h	stack x 1.8	cold	dcfr	40	55	65	120	500
+Kh7d2c5s9h	stack x 1.8	cold	dcfr-g3	40	50	60	110	450
+Kh7d2c5s9h	stack x 1.8	cold	dcfr-g4	35	45	60	110	410
+Kh7d2c5s9h	stack x 1.8	head	dcfr	20	35	60	130	190
+Kh7d2c5s9h	stack x 1.8	head	dcfr-g3	20	35	50	120	175
+Kh7d2c5s9h	stack x 1.8	head	dcfr-g4	20	35	50	120	175
+Kh7d2c5s9h	sizes 50, 100	cold	dcfr	35	50	65	135	200
+Kh7d2c5s9h	sizes 50, 100	cold	dcfr-g3	30	45	60	125	190
+Kh7d2c5s9h	sizes 50, 100	cold	dcfr-g4	30	45	60	125	185
+Kh7d2c5s9h	sizes 50, 100	head	dcfr	10	20	25	80	150
+Kh7d2c5s9h	sizes 50, 100	head	dcfr-g3	10	15	25	80	140
+Kh7d2c5s9h	sizes 50, 100	head	dcfr-g4	10	20	25	80	140
+Kh7d2c5s9h	sizes 33, 75, 150	cold	dcfr	40	55	70	220	295
+Kh7d2c5s9h	sizes 33, 75, 150	cold	dcfr-g3	35	50	65	200	260
+Kh7d2c5s9h	sizes 33, 75, 150	cold	dcfr-g4	35	50	60	190	250
+Kh7d2c5s9h	sizes 33, 75, 150	head	dcfr	10	20	25	85	160
+Kh7d2c5s9h	sizes 33, 75, 150	head	dcfr-g3	10	20	25	80	150
+Kh7d2c5s9h	sizes 33, 75, 150	head	dcfr-g4	10	20	25	80	150
+QsJs7d8c2s	stack x 0.7	cold	dcfr	30	40	50	105	155
+QsJs7d8c2s	stack x 0.7	cold	dcfr-g3	30	35	50	100	150
+QsJs7d8c2s	stack x 0.7	cold	dcfr-g4	30	35	50	100	150
+QsJs7d8c2s	stack x 0.7	head	dcfr	10	15	25	75	145
+QsJs7d8c2s	stack x 0.7	head	dcfr-g3	10	15	25	75	140
+QsJs7d8c2s	stack x 0.7	head	dcfr-g4	10	15	20	70	140
+QsJs7d8c2s	stack x 1.2	cold	dcfr	35	50	75	155	245
+QsJs7d8c2s	stack x 1.2	cold	dcfr-g3	35	50	75	150	240
+QsJs7d8c2s	stack x 1.2	cold	dcfr-g4	35	50	75	150	240
+QsJs7d8c2s	stack x 1.2	head	dcfr	5	10	20	75	140
+QsJs7d8c2s	stack x 1.2	head	dcfr-g3	5	15	20	75	140
+QsJs7d8c2s	stack x 1.2	head	dcfr-g4	5	15	20	75	140
+QsJs7d8c2s	stack x 1.8	cold	dcfr	45	65	90	200	310
+QsJs7d8c2s	stack x 1.8	cold	dcfr-g3	45	65	85	195	300
+QsJs7d8c2s	stack x 1.8	cold	dcfr-g4	45	60	80	195	305
+QsJs7d8c2s	stack x 1.8	head	dcfr	40	55	80	195	330
+QsJs7d8c2s	stack x 1.8	head	dcfr-g3	40	55	75	185	330
+QsJs7d8c2s	stack x 1.8	head	dcfr-g4	40	50	70	185	335
+QsJs7d8c2s	sizes 50, 100	cold	dcfr	30	45	65	125	195
+QsJs7d8c2s	sizes 50, 100	cold	dcfr-g3	30	45	60	120	190
+QsJs7d8c2s	sizes 50, 100	cold	dcfr-g4	30	45	60	120	190
+QsJs7d8c2s	sizes 50, 100	head	dcfr	10	20	25	85	150
+QsJs7d8c2s	sizes 50, 100	head	dcfr-g3	10	15	30	80	155
+QsJs7d8c2s	sizes 50, 100	head	dcfr-g4	10	15	30	80	160
+QsJs7d8c2s	sizes 33, 75, 150	cold	dcfr	35	50	75	155	235
+QsJs7d8c2s	sizes 33, 75, 150	cold	dcfr-g3	35	50	70	150	225
+QsJs7d8c2s	sizes 33, 75, 150	cold	dcfr-g4	35	45	70	150	220
+QsJs7d8c2s	sizes 33, 75, 150	head	dcfr	15	25	40	110	185
+QsJs7d8c2s	sizes 33, 75, 150	head	dcfr-g3	15	25	35	110	180
+QsJs7d8c2s	sizes 33, 75, 150	head	dcfr-g4	15	25	35	110	185
+9h9d4c4s2d	stack x 0.7	cold	dcfr	30	40	50	100	160
+9h9d4c4s2d	stack x 0.7	cold	dcfr-g3	30	40	50	90	175
+9h9d4c4s2d	stack x 0.7	cold	dcfr-g4	30	40	45	85	185
+9h9d4c4s2d	stack x 0.7	head	dcfr	10	20	30	70	155
+9h9d4c4s2d	stack x 0.7	head	dcfr-g3	10	20	30	65	160
+9h9d4c4s2d	stack x 0.7	head	dcfr-g4	10	20	25	60	165
+9h9d4c4s2d	stack x 1.2	cold	dcfr	35	50	70	135	225
+9h9d4c4s2d	stack x 1.2	cold	dcfr-g3	35	50	70	135	215
+9h9d4c4s2d	stack x 1.2	cold	dcfr-g4	35	50	70	135	215
+9h9d4c4s2d	stack x 1.2	head	dcfr	10	20	35	95	180
+9h9d4c4s2d	stack x 1.2	head	dcfr-g3	10	20	35	95	180
+9h9d4c4s2d	stack x 1.2	head	dcfr-g4	10	25	35	95	185
+9h9d4c4s2d	stack x 1.8	cold	dcfr	50	70	95	190	315
+9h9d4c4s2d	stack x 1.8	cold	dcfr-g3	45	65	90	185	310
+9h9d4c4s2d	stack x 1.8	cold	dcfr-g4	45	65	90	185	315
+9h9d4c4s2d	stack x 1.8	head	dcfr	30	50	70	155	285
+9h9d4c4s2d	stack x 1.8	head	dcfr-g3	30	45	65	150	285
+9h9d4c4s2d	stack x 1.8	head	dcfr-g4	30	45	65	150	285
+9h9d4c4s2d	sizes 50, 100	cold	dcfr	30	45	60	125	185
+9h9d4c4s2d	sizes 50, 100	cold	dcfr-g3	30	45	60	120	175
+9h9d4c4s2d	sizes 50, 100	cold	dcfr-g4	30	45	60	120	180
+9h9d4c4s2d	sizes 50, 100	head	dcfr	10	20	25	90	145
+9h9d4c4s2d	sizes 50, 100	head	dcfr-g3	10	20	25	90	145
+9h9d4c4s2d	sizes 50, 100	head	dcfr-g4	10	20	25	90	155
+9h9d4c4s2d	sizes 33, 75, 150	cold	dcfr	40	60	85	155	230
+9h9d4c4s2d	sizes 33, 75, 150	cold	dcfr-g3	40	60	80	145	215
+9h9d4c4s2d	sizes 33, 75, 150	cold	dcfr-g4	40	60	80	145	210
+9h9d4c4s2d	sizes 33, 75, 150	head	dcfr	15	25	40	120	195
+9h9d4c4s2d	sizes 33, 75, 150	head	dcfr-g3	15	25	40	120	190
+9h9d4c4s2d	sizes 33, 75, 150	head	dcfr-g4	15	25	40	120	185
+As8s3sKd4c	stack x 0.7	cold	dcfr	25	45	60	125	195
+As8s3sKd4c	stack x 0.7	cold	dcfr-g3	25	45	55	120	190
+As8s3sKd4c	stack x 0.7	cold	dcfr-g4	25	45	55	120	190
+As8s3sKd4c	stack x 0.7	head	dcfr	10	20	30	95	165
+As8s3sKd4c	stack x 0.7	head	dcfr-g3	10	20	25	90	165
+As8s3sKd4c	stack x 0.7	head	dcfr-g4	10	15	25	90	165
+As8s3sKd4c	stack x 1.2	cold	dcfr	40	50	70	150	235
+As8s3sKd4c	stack x 1.2	cold	dcfr-g3	35	45	70	140	235
+As8s3sKd4c	stack x 1.2	cold	dcfr-g4	35	45	70	140	240
+As8s3sKd4c	stack x 1.2	head	dcfr	5	5	15	85	145
+As8s3sKd4c	stack x 1.2	head	dcfr-g3	5	5	15	85	145
+As8s3sKd4c	stack x 1.2	head	dcfr-g4	5	5	15	80	150
+As8s3sKd4c	stack x 1.8	cold	dcfr	40	55	75	175	265
+As8s3sKd4c	stack x 1.8	cold	dcfr-g3	40	50	70	175	260
+As8s3sKd4c	stack x 1.8	cold	dcfr-g4	40	50	70	175	260
+As8s3sKd4c	stack x 1.8	head	dcfr	20	30	60	140	260
+As8s3sKd4c	stack x 1.8	head	dcfr-g3	20	30	60	145	255
+As8s3sKd4c	stack x 1.8	head	dcfr-g4	20	30	55	145	260
+As8s3sKd4c	sizes 50, 100	cold	dcfr	30	40	55	120	185
+As8s3sKd4c	sizes 50, 100	cold	dcfr-g3	30	40	55	115	180
+As8s3sKd4c	sizes 50, 100	cold	dcfr-g4	30	35	50	115	180
+As8s3sKd4c	sizes 50, 100	head	dcfr	10	20	25	85	155
+As8s3sKd4c	sizes 50, 100	head	dcfr-g3	10	15	25	80	155
+As8s3sKd4c	sizes 50, 100	head	dcfr-g4	10	15	25	80	155
+As8s3sKd4c	sizes 33, 75, 150	cold	dcfr	35	55	70	145	210
+As8s3sKd4c	sizes 33, 75, 150	cold	dcfr-g3	35	50	65	140	205
+As8s3sKd4c	sizes 33, 75, 150	cold	dcfr-g4	40	50	65	135	205
+As8s3sKd4c	sizes 33, 75, 150	head	dcfr	10	20	30	90	170
+As8s3sKd4c	sizes 33, 75, 150	head	dcfr-g3	10	20	30	90	170
+As8s3sKd4c	sizes 33, 75, 150	head	dcfr-g4	10	20	30	85	175
+Th6d2c9h8d	stack x 0.7	cold	dcfr	30	40	55	100	175
+Th6d2c9h8d	stack x 0.7	cold	dcfr-g3	25	35	55	100	175
+Th6d2c9h8d	stack x 0.7	cold	dcfr-g4	25	35	55	100	195
+Th6d2c9h8d	stack x 0.7	head	dcfr	10	25	40	90	160
+Th6d2c9h8d	stack x 0.7	head	dcfr-g3	10	20	35	90	160
+Th6d2c9h8d	stack x 0.7	head	dcfr-g4	10	20	35	90	165
+Th6d2c9h8d	stack x 1.2	cold	dcfr	40	60	85	145	235
+Th6d2c9h8d	stack x 1.2	cold	dcfr-g3	40	55	75	135	220
+Th6d2c9h8d	stack x 1.2	cold	dcfr-g4	40	55	70	130	215
+Th6d2c9h8d	stack x 1.2	head	dcfr	5	10	40	95	170
+Th6d2c9h8d	stack x 1.2	head	dcfr-g3	5	10	40	90	170
+Th6d2c9h8d	stack x 1.2	head	dcfr-g4	5	30	40	85	180
+Th6d2c9h8d	stack x 1.8	cold	dcfr	45	65	85	145	220
+Th6d2c9h8d	stack x 1.8	cold	dcfr-g3	45	60	75	135	205
+Th6d2c9h8d	stack x 1.8	cold	dcfr-g4	40	60	75	135	205
+Th6d2c9h8d	stack x 1.8	head	dcfr	30	50	70	140	220
+Th6d2c9h8d	stack x 1.8	head	dcfr-g3	30	50	65	130	205
+Th6d2c9h8d	stack x 1.8	head	dcfr-g4	30	50	65	130	205
+Th6d2c9h8d	sizes 50, 100	cold	dcfr	30	45	60	130	230
+Th6d2c9h8d	sizes 50, 100	cold	dcfr-g3	30	45	60	125	225
+Th6d2c9h8d	sizes 50, 100	cold	dcfr-g4	30	45	60	125	230
+Th6d2c9h8d	sizes 50, 100	head	dcfr	10	20	35	110	195
+Th6d2c9h8d	sizes 50, 100	head	dcfr-g3	10	20	35	105	200
+Th6d2c9h8d	sizes 50, 100	head	dcfr-g4	10	20	35	105	200
+Th6d2c9h8d	sizes 33, 75, 150	cold	dcfr	35	50	75	170	275
+Th6d2c9h8d	sizes 33, 75, 150	cold	dcfr-g3	35	45	70	165	285
+Th6d2c9h8d	sizes 33, 75, 150	cold	dcfr-g4	35	45	65	165	290
+Th6d2c9h8d	sizes 33, 75, 150	head	dcfr	15	25	40	125	225
+Th6d2c9h8d	sizes 33, 75, 150	head	dcfr-g3	15	20	40	125	235
+Th6d2c9h8d	sizes 33, 75, 150	head	dcfr-g4	15	25	40	125	240
+Kh7d2c5s	stack x 0.7	cold	dcfr	40	55	75	145	220
+Kh7d2c5s	stack x 0.7	cold	dcfr-g3	40	50	70	135	215
+Kh7d2c5s	stack x 0.7	cold	dcfr-g4	40	50	65	135	215
+Kh7d2c5s	stack x 0.7	head	dcfr	20	30	45	100	175
+Kh7d2c5s	stack x 0.7	head	dcfr-g3	20	30	40	100	180
+Kh7d2c5s	stack x 0.7	head	dcfr-g4	20	30	40	100	180
+Kh7d2c5s	stack x 1.2	cold	dcfr	60	100	130	325	450
+Kh7d2c5s	stack x 1.2	cold	dcfr-g3	55	95	125	210	420
+Kh7d2c5s	stack x 1.2	cold	dcfr-g4	55	90	120	210	410
+Kh7d2c5s	stack x 1.2	head	dcfr	20	35	60	180	280
+Kh7d2c5s	stack x 1.2	head	dcfr-g3	20	35	60	175	265
+Kh7d2c5s	stack x 1.2	head	dcfr-g4	20	35	55	175	265
+Kh7d2c5s	stack x 1.8	cold	dcfr	70	120	155	365	510
+Kh7d2c5s	stack x 1.8	cold	dcfr-g3	70	115	150	360	480
+Kh7d2c5s	stack x 1.8	cold	dcfr-g4	70	110	145	355	470
+Kh7d2c5s	stack x 1.8	head	dcfr	45	75	100	280	410
+Kh7d2c5s	stack x 1.8	head	dcfr-g3	40	65	90	275	385
+Kh7d2c5s	stack x 1.8	head	dcfr-g4	40	60	90	270	380
+Kh7d2c5s	sizes 50, 100	cold	dcfr	50	70	90	165	240
+Kh7d2c5s	sizes 50, 100	cold	dcfr-g3	45	65	85	150	230
+Kh7d2c5s	sizes 50, 100	cold	dcfr-g4	45	60	80	150	230
+Kh7d2c5s	sizes 50, 100	head	dcfr	35	55	75	155	240
+Kh7d2c5s	sizes 50, 100	head	dcfr-g3	30	50	65	140	230
+Kh7d2c5s	sizes 50, 100	head	dcfr-g4	30	45	65	140	235
+Kh7d2c5s	sizes 33, 75, 150	cold	dcfr	60	100	130	240	370
+Kh7d2c5s	sizes 33, 75, 150	cold	dcfr-g3	55	95	125	225	345
+Kh7d2c5s	sizes 33, 75, 150	cold	dcfr-g4	55	95	120	225	350
+Kh7d2c5s	sizes 33, 75, 150	head	dcfr	15	20	35	115	255
+Kh7d2c5s	sizes 33, 75, 150	head	dcfr-g3	15	20	35	110	255
+Kh7d2c5s	sizes 33, 75, 150	head	dcfr-g4	15	20	35	115	265
+QsJs7d8c	stack x 0.7	cold	dcfr	40	55	70	125	190
+QsJs7d8c	stack x 0.7	cold	dcfr-g3	35	50	65	115	180
+QsJs7d8c	stack x 0.7	cold	dcfr-g4	35	50	65	115	180
+QsJs7d8c	stack x 0.7	head	dcfr	15	25	40	95	165
+QsJs7d8c	stack x 0.7	head	dcfr-g3	15	25	35	90	160
+QsJs7d8c	stack x 0.7	head	dcfr-g4	15	20	35	90	165
+QsJs7d8c	stack x 1.2	cold	dcfr	50	75	95	170	250
+QsJs7d8c	stack x 1.2	cold	dcfr-g3	45	70	90	160	235
+QsJs7d8c	stack x 1.2	cold	dcfr-g4	45	65	85	155	235
+QsJs7d8c	stack x 1.2	head	dcfr	15	30	45	105	170
+QsJs7d8c	stack x 1.2	head	dcfr-g3	15	30	45	100	170
+QsJs7d8c	stack x 1.2	head	dcfr-g4	15	30	45	100	170
+QsJs7d8c	stack x 1.8	cold	dcfr	60	85	115	205	305
+QsJs7d8c	stack x 1.8	cold	dcfr-g3	55	80	105	195	295
+QsJs7d8c	stack x 1.8	cold	dcfr-g4	55	75	105	190	295
+QsJs7d8c	stack x 1.8	head	dcfr	40	65	90	175	265
+QsJs7d8c	stack x 1.8	head	dcfr-g3	40	60	80	165	255
+QsJs7d8c	stack x 1.8	head	dcfr-g4	35	55	80	160	260
+QsJs7d8c	sizes 50, 100	cold	dcfr	45	65	85	155	230
+QsJs7d8c	sizes 50, 100	cold	dcfr-g3	45	60	80	145	215
+QsJs7d8c	sizes 50, 100	cold	dcfr-g4	40	60	75	140	215
+QsJs7d8c	sizes 50, 100	head	dcfr	30	45	65	130	205
+QsJs7d8c	sizes 50, 100	head	dcfr-g3	30	45	60	120	195
+QsJs7d8c	sizes 50, 100	head	dcfr-g4	25	40	60	120	195
+QsJs7d8c	sizes 33, 75, 150	cold	dcfr	55	75	100	175	260
+QsJs7d8c	sizes 33, 75, 150	cold	dcfr-g3	50	70	95	165	245
+QsJs7d8c	sizes 33, 75, 150	cold	dcfr-g4	50	70	90	160	245
+QsJs7d8c	sizes 33, 75, 150	head	dcfr	20	30	45	100	170
+QsJs7d8c	sizes 33, 75, 150	head	dcfr-g3	20	30	40	95	170
+QsJs7d8c	sizes 33, 75, 150	head	dcfr-g4	20	30	40	95	170
+9s7s4s2d	stack x 0.7	cold	dcfr	35	55	70	135	200
+9s7s4s2d	stack x 0.7	cold	dcfr-g3	35	50	65	125	185
+9s7s4s2d	stack x 0.7	cold	dcfr-g4	35	50	65	120	185
+9s7s4s2d	stack x 0.7	head	dcfr	15	30	45	105	165
+9s7s4s2d	stack x 0.7	head	dcfr-g3	15	25	40	100	160
+9s7s4s2d	stack x 0.7	head	dcfr-g4	15	25	40	100	165
+9s7s4s2d	stack x 1.2	cold	dcfr	50	75	100	190	275
+9s7s4s2d	stack x 1.2	cold	dcfr-g3	50	70	90	180	260
+9s7s4s2d	stack x 1.2	cold	dcfr-g4	45	65	90	180	260
+9s7s4s2d	stack x 1.2	head	dcfr	20	35	55	130	210
+9s7s4s2d	stack x 1.2	head	dcfr-g3	20	35	50	120	210
+9s7s4s2d	stack x 1.2	head	dcfr-g4	20	35	50	120	210
+9s7s4s2d	stack x 1.8	cold	dcfr	60	90	125	220	315
+9s7s4s2d	stack x 1.8	cold	dcfr-g3	55	85	115	210	300
+9s7s4s2d	stack x 1.8	cold	dcfr-g4	55	80	115	205	300
+9s7s4s2d	stack x 1.8	head	dcfr	50	80	110	210	310
+9s7s4s2d	stack x 1.8	head	dcfr-g3	45	70	100	195	290
+9s7s4s2d	stack x 1.8	head	dcfr-g4	45	65	95	190	290
+9s7s4s2d	sizes 50, 100	cold	dcfr	50	70	95	175	250
+9s7s4s2d	sizes 50, 100	cold	dcfr-g3	45	65	85	160	235
+9s7s4s2d	sizes 50, 100	cold	dcfr-g4	45	60	80	155	230
+9s7s4s2d	sizes 50, 100	head	dcfr	35	60	80	165	245
+9s7s4s2d	sizes 50, 100	head	dcfr-g3	35	55	70	150	230
+9s7s4s2d	sizes 50, 100	head	dcfr-g4	35	50	70	150	225
+9s7s4s2d	sizes 33, 75, 150	cold	dcfr	55	75	100	185	270
+9s7s4s2d	sizes 33, 75, 150	cold	dcfr-g3	50	70	90	170	255
+9s7s4s2d	sizes 33, 75, 150	cold	dcfr-g4	50	65	90	170	250
+9s7s4s2d	sizes 33, 75, 150	head	dcfr	15	25	40	100	180
+9s7s4s2d	sizes 33, 75, 150	head	dcfr-g3	15	25	35	95	175
+9s7s4s2d	sizes 33, 75, 150	head	dcfr-g4	15	25	35	95	175
+AhKdQcJs	stack x 0.7	cold	dcfr	35	50	65	125	195
+AhKdQcJs	stack x 0.7	cold	dcfr-g3	35	45	60	120	185
+AhKdQcJs	stack x 0.7	cold	dcfr-g4	35	45	60	120	190
+AhKdQcJs	stack x 0.7	head	dcfr	20	30	50	110	175
+AhKdQcJs	stack x 0.7	head	dcfr-g3	15	25	45	105	180
+AhKdQcJs	stack x 0.7	head	dcfr-g4	15	25	45	105	190
+AhKdQcJs	stack x 1.2	cold	dcfr	60	85	110	195	270
+AhKdQcJs	stack x 1.2	cold	dcfr-g3	55	80	105	185	265
+AhKdQcJs	stack x 1.2	cold	dcfr-g4	55	75	100	190	270
+AhKdQcJs	stack x 1.2	head	dcfr	35	55	70	135	220
+AhKdQcJs	stack x 1.2	head	dcfr-g3	40	50	65	130	220
+AhKdQcJs	stack x 1.2	head	dcfr-g4	40	50	65	135	230
+AhKdQcJs	stack x 1.8	cold	dcfr	95	145	180	305	460
+AhKdQcJs	stack x 1.8	cold	dcfr-g3	85	140	170	285	460
+AhKdQcJs	stack x 1.8	cold	dcfr-g4	85	135	165	285	480
+AhKdQcJs	stack x 1.8	head	dcfr	70	105	135	240	365
+AhKdQcJs	stack x 1.8	head	dcfr-g3	65	95	130	220	355
+AhKdQcJs	stack x 1.8	head	dcfr-g4	60	90	130	220	370
+AhKdQcJs	sizes 50, 100	cold	dcfr	45	60	80	145	205
+AhKdQcJs	sizes 50, 100	cold	dcfr-g3	40	55	70	140	200
+AhKdQcJs	sizes 50, 100	cold	dcfr-g4	40	55	70	140	205
+AhKdQcJs	sizes 50, 100	head	dcfr	25	45	65	125	190
+AhKdQcJs	sizes 50, 100	head	dcfr-g3	25	40	65	120	180
+AhKdQcJs	sizes 50, 100	head	dcfr-g4	25	40	65	115	185
+AhKdQcJs	sizes 33, 75, 150	cold	dcfr	50	75	100	175	280
+AhKdQcJs	sizes 33, 75, 150	cold	dcfr-g3	45	70	90	160	290

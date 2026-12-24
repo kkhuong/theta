@@ -21,12 +21,15 @@ export const DEFAULT_FORM = {
   oop: 'AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo',
   ip: 'QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo',
   bets: SRP_SIZES.bets, cap: SRP_SIZES.cap, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '', behind: '',
-  accuracy: '', maxIterations: '', threads: 0, maxBet: '', maxRaises: '', increment: '', minBet: '',
+  accuracy: '', maxIterations: '', averaging: '', threads: 0, maxBet: '', maxRaises: '', increment: '', minBet: '',
   oopPos: 'BB', ipPos: 'BTN',
 };
 
 /** What a new spot leaves as it was: how to solve, not what. */
-const KEPT = ['accuracy', 'accuracyV', 'maxIterations', 'threads'];
+const KEPT = ['accuracy', 'accuracyV', 'maxIterations', 'averaging', 'threads'];
+
+/** How much late iterations count in the average strategy: `cfr_variant` ('' leaves it to the solver). */
+export const AVERAGING = [['', 'Default'], ['dcfr', 't²'], ['dcfr-g3', 't³'], ['dcfr-g4', 't⁴']];
 const FIELDS = Object.keys(DEFAULT_FORM);
 
 const round = (x) => Math.round(x * 1e4) / 1e4;

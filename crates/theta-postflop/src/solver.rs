@@ -1832,6 +1832,7 @@ pub(crate) struct UnitWalker {
     rake_folds: bool,
     /// `Some`: the last-iterate mode's kernel (its options).
     li: Option<crate::kernel::Kernel>,
+    averaging: u8,
 }
 
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
@@ -1844,6 +1845,7 @@ impl UnitWalker {
             rake: Rake { fraction: game.rake_fraction, cap: game.rake_cap },
             rake_folds: game.rake_folds,
             li: li.then(|| crate::kernel::Kernel::new(game.kernel_options())),
+            averaging: game.wanted_averaging(),
         }
     }
 
@@ -1857,7 +1859,7 @@ impl UnitWalker {
         };
         let pay = fast::Pay::new(kind, board);
         match &self.li {
-            None => fast::walk(tables, node, trav, rt, ro, Discount::at(t), pay, out),
+            None => fast::walk(tables, node, trav, rt, ro, Discount::weighted(t, self.averaging), pay, out),
             Some(k) => fast::variants::walk_last_iterate(tables, node, k, t, trav, rt, ro, pay, out),
         }
     }
@@ -1874,8 +1876,8 @@ struct Discount {
 /// walk, `crate::gpu_split`, applies them as `fast::walk` does).
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
 #[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
-pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
-    let d = Discount::at(t);
+pub(crate) fn dcfr_discounts(t: u32, averaging: u8) -> (f32, f32, f32) {
+    let d = Discount::weighted(t, averaging);
     (d.pos, d.neg, d.strat)
 }
 

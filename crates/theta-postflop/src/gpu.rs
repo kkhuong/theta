@@ -1052,6 +1052,8 @@ pub struct GpuSolver {
     primed: bool,
     terms: u32,
     iteration: u32,
+    /// The averaging weight's exponent (`solver::averaging`), the game's when the run started.
+    averaging: u8,
     b: Bufs,
     dev: Retained<ProtocolObject<dyn MTLDevice>>,
     /// Reach rows.
@@ -2112,6 +2114,7 @@ impl GpuSolver {
             profile: None,
             terms: terms.len() as u32,
             iteration: game.iteration,
+            averaging: game.averaging(),
             b,
             dev,
             slots,
@@ -2279,7 +2282,7 @@ impl GpuSolver {
             // DCFR+ (`CfrVariant::step`): the same positive discount, negative regrets clipped (neg 0), no sums.
             let pos = if prev > 0.0 { let q = prev * prev.sqrt(); (q / (q + 1.0)) as f32 } else { 0.0 };
             let neg = if prev > 0.0 && self.li.is_none() { 0.5 } else { 0.0 };
-            let gamma = { let r = prev / t; (r * r) as f32 };
+            let gamma = crate::solver::averaging::factor(self.iteration, self.averaging);
             for trav in 0..2u32 {
                 let stamp = self.iteration.wrapping_mul(2).wrapping_add(trav + 1);
                 let base = Params { lo: 0, count: 0, trav, maxh: self.maxh, n0: self.n[0], n1: self.n[1], pos, neg, gamma, only: 2, stamp };

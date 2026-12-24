@@ -2050,6 +2050,7 @@ pub(crate) fn test_clients() -> Vec<(&'static str, Client)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::multiway::solver::Algorithm;
     use crate::gpu_multiway_check::*;
 
     impl TermEval for GpuMultiwayCubecl {
@@ -2162,6 +2163,22 @@ mod tests {
     #[test]
     fn gpu3_cubecl_matches_the_cpu_river() {
         solve("river_wide", river_wide, 60, false, 0.2);
+    }
+
+    /// The averages weighted by t^3 and t^4 (`Algorithm::DcfrG3`, `DcfrG4`).
+    #[test]
+    fn gpu3_cubecl_matches_the_cpu_river_under_other_averaging_weights() {
+        for a in [Algorithm::DcfrG3, Algorithm::DcfrG4] {
+            for (rt, c) in solver_clients() {
+                let f = move |g: &mut Game, it: u32| solve_to(c.clone(), g, it);
+                let make = || {
+                    let mut g = river_wide().game(false);
+                    g.algorithm = a;
+                    g
+                };
+                check_solve(&format!("river_wide {a:?} cubecl-{rt}"), &make, 60, false, &f, 0.2);
+            }
+        }
     }
 
     #[test]

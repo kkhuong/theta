@@ -241,7 +241,7 @@ pub fn unsupported(game: &Game) -> Option<String> {
         return Some(format!("evaluator {:?} runs on the CPU", ctx.kind));
     }
     match game.algorithm {
-        Algorithm::Dcfr | Algorithm::DcfrPf | Algorithm::CfrPlus | Algorithm::Linear | Algorithm::Vanilla | Algorithm::DcfrPlus => {}
+        Algorithm::Dcfr | Algorithm::DcfrG3 | Algorithm::DcfrG4 | Algorithm::DcfrPf | Algorithm::CfrPlus | Algorithm::Linear | Algorithm::Vanilla | Algorithm::DcfrPlus => {}
         a => return Some(format!("algorithm {a:?} runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)")),
     }
     if ctx.hands.iter().any(|h| h.is_empty() || h.len() > 1326) {
@@ -326,6 +326,8 @@ pub fn discounts(alg: Algorithm, t: u32) -> (f32, f32, f32, bool) {
     let lin = (tf - 1.0) / tf;
     match alg {
         Algorithm::Dcfr => (ta / (ta + 1.0), 0.5, lin * lin, false),
+        Algorithm::DcfrG3 => (ta / (ta + 1.0), 0.5, lin * lin * lin, false),
+        Algorithm::DcfrG4 => (ta / (ta + 1.0), 0.5, lin * lin * lin * lin, false),
         Algorithm::DcfrPf => {
             let c = t - 1;
             let base4 = if c == 0 { 0 } else { 1u32 << ((31 - c.leading_zeros()) & !1) };

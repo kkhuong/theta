@@ -653,6 +653,7 @@ fn kernel_options_solve_the_same_spot() {
     // The other averaging weights: the same value; a save opens with its own weight and storage without sums refuses them.
     for v in ["dcfr-g3", "dcfr-g4"] {
         let r = base(json!({"cfr_variant": v}));
+        assert_eq!(r["run"]["cfr_variant"], v);
         assert!(f(&r["exploitability_pct"]) <= 0.3 && (f(&r["game_value"]["oop"]) - f(&reference["game_value"]["oop"])).abs() < 0.6, "{v}: {r}");
         for low in [json!({"low_memory": true}), json!({"storage": "compact"})] {
             let mut a = json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ", "cfr_variant": v});
