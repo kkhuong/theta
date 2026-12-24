@@ -40,6 +40,7 @@ use settled::{decision_frequencies, tracked_decisions};
 
 mod device;
 use device::{choose_device, Device, REQUIRED};
+pub use storage::{with_storage_for, After};
 pub use device::{gpu_build_hint, gpu_copies_in_host_memory, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
 
 use crate::Output;
@@ -988,8 +989,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     };
     let options = storage::Options {
         bytes: [if low_asked { low_memory_bytes } else { need_bytes }, sixteen_bytes, compact_bytes],
-        sixteen_ok: fast && !low_asked,
-        compact_ok: fast && variant_ok,
+        sixteen_ok: fast && !low_asked && storage::after() == storage::After::Any,
+        compact_ok: fast && variant_ok && storage::after() != storage::After::TrustedRead,
     };
     let (storage, chosen_bytes, mut storage_reason) = storage::choose(asked, options, limit_mb);
     if compact_avg {

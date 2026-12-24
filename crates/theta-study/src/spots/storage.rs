@@ -11,6 +11,40 @@
 
 use theta_postflop::tree::CompactLevers;
 
+/// What the caller does with the solves of this thread afterwards, which the automatic storage must allow
+/// ([`with_storage_for`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum After {
+    /// Nothing that depends on the storage.
+    Any,
+    /// Nodelocks a player model (`Game::lock_player_with` refuses 16-bit): f32, else compact.
+    Nodelocks,
+    /// Nodelocks and a partly trusted read (`Game::set_trust` needs the average strategies too): f32.
+    TrustedRead,
+}
+
+thread_local! {
+    static AFTER: std::cell::Cell<After> = const { std::cell::Cell::new(After::Any) };
+}
+
+/// Runs `f` with its solves' automatic storage one that allows `after` (a report's `villain_model`: else the refusal comes
+/// after the solve). A storage asked for by name is kept.
+pub fn with_storage_for<R>(after: After, f: impl FnOnce() -> R) -> R {
+    struct Restore(After);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            AFTER.with(|a| a.set(self.0));
+        }
+    }
+    let _restore = Restore(AFTER.with(|a| a.replace(after)));
+    f()
+}
+
+/// What this thread's solves must allow afterwards.
+pub(super) fn after() -> After {
+    AFTER.with(|a| a.get())
+}
+
 /// A storage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Storage {

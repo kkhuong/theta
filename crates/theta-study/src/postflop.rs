@@ -1114,10 +1114,16 @@ pub fn report(args: &Value) -> Result<Output, String> {
         s
     };
 
+    let model = a.villain_model.as_ref().filter(|v| !v.is_null());
+    if let Some(why) = model.and_then(|vm| model_storage_refusal(vm, &spot)) {
+        return Err(why);
+    }
+    let solve_spot = |args: &Value| crate::spots::with_storage_for(after_solve(model), || crate::spots::solve(args));
+
     if a.estimate_only {
         let mut s = solve_args(&flops[0].0, "study-report-estimate");
         s["estimate_only"] = json!(true);
-        let e = crate::spots::solve(&s)?.json;
+        let e = solve_spot(&s)?.json;
         let est = &e["estimate"];
         let per = est["est_seconds"].as_f64().unwrap_or(f64::NAN);
         // Monotone and paired flops differ; flops44 is mostly two-tone and rainbow: the first flop stands for all.
@@ -1162,7 +1168,6 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let max_it = spot["max_iterations"].as_f64().unwrap_or(300.0).max(1.0);
         let acc = spot["accuracy"].as_f64().unwrap_or(1.5);
         let elapsed0 = started.elapsed().as_secs_f64();
-        let model = a.villain_model.as_ref().filter(|v| !v.is_null());
         let with_model = model.is_some();
         // The control of the flop's solve (`again` false) and of the solve against the model after it: on the GPU
         // worker's thread nothing else carries the report's cancel. With a model each counts as half of the flop.
@@ -1197,7 +1202,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let args = worker_args(solve_args(flop, &handle), on_gpu);
         // The GPU worker's solves are on the GPU or refused: a refusal, or a GPU that fails midway, hands the flop to the
         // CPU worker (which solves it from the start) rather than solving it here on the GPU worker's few threads.
-        let r = control::under(inner(false), || if on_gpu { crate::spots::with_required_device(|| crate::spots::solve(&args)) } else { crate::spots::solve(&args) });
+        let r = control::under(inner(false), || if on_gpu { crate::spots::with_required_device(|| solve_spot(&args)) } else { solve_spot(&args) });
         let r = match r {
             Ok(o) => o.json,
             Err(e) => {
@@ -1434,6 +1439,30 @@ fn model_refusal(vm: &Value, requested: &str) -> Option<String> {
     (requested == "auto-both").then(|| "not for reports with a villain_model, whose nodelocked solves are not measured (device both shares them)".into())
 }
 
+fn partly_trusted(vm: &Value) -> bool {
+    vm.get("trust").and_then(Value::as_f64).is_some_and(|t| t < 1.0)
+}
+
+/// What a report does with a flop's solve, for its automatic storage.
+fn after_solve(model: Option<&Value>) -> crate::spots::After {
+    match model {
+        None => crate::spots::After::Any,
+        Some(vm) if partly_trusted(vm) => crate::spots::After::TrustedRead,
+        Some(_) => crate::spots::After::Nodelocks,
+    }
+}
+
+/// Why the storage `spot` asks for cannot hold a report against the player model `vm` (None: it can): said before anything is
+/// solved, not after the first flop's solve. The automatic storage follows [`after_solve`].
+fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
+    let storage = spot["storage"].as_str().unwrap_or("auto");
+    if storage == "16bit" {
+        return Some("villain_model: storage 16bit cannot be nodelocked; leave storage out (f32, or compact where that does not fit) or raise memory_mb".into());
+    }
+    let sums = !(storage == "compact" || spot["low_memory"] == true);
+    (partly_trusted(vm) && !sums).then(|| "villain_model: trust below 1 needs the average strategies: storage f32 without low_memory".into())
+}
+
 /// The device of a report (`device`): cpu, gpu, both or auto (else `THETA_BATCH_DEVICE`, else the tuning file's
 /// `batch.device` for flops, else the CPU worker alone). Both runs a GPU worker beside the CPU worker, each taking
 /// whole flops (postflop_solve with device gpu, required: a flop the GPU cannot take goes back to the CPU worker):
@@ -1504,7 +1533,7 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     let mut e = solve_args(&flops[0].0, "study-report-plan");
     e["estimate_only"] = json!(true);
     e["device"] = json!("cpu");
-    let est = crate::spots::solve(&e)?.json;
+    let est = crate::spots::with_storage_for(after_solve(model), || crate::spots::solve(&e))?.json;
     let est = &est["estimate"];
     if est["storage"] != "f32" || est["low_memory"] == true {
         return refuse(format!("the flops need storage {} (the GPU worker runs f32 trees)", est["storage"].as_str().unwrap_or("?")));
