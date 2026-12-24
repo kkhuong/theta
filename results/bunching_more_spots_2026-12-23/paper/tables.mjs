@@ -14,6 +14,7 @@ const f = (x, d = 3) => { const s = x.toFixed(d); return s.startsWith('-') ? `$-
 const sortSpots = v => v.sort((a, b) => order.indexOf(kind(a)) - order.indexOf(kind(b)) || a.spot.localeCompare(b.spot))
 const rows = v => v.map(j => [kinds[kind(j)], board(j.board), ...loss(j, 'separable', 'none').map(x => f(x)), ...loss(j, 'separable', 'marginal').map(x => f(x)),
   f(ratio(j, 'marginal'), 2), f(ratio(j, 'separable'), 2)].join(' & ') + ' \\\\').join('\n') + '\n'
+const whole = j => m => { const T = s => s.iterate_s + s.check_s + s.prep_s; return T(j.solves[m]) / T(j.solves.none) }
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length
 const stats = (v, p) => {
   const all = m => v.flatMap(j => loss(j, 'separable', m))
@@ -23,6 +24,7 @@ const stats = (v, p) => {
     MargMean: f(mean(m)), MargMax: f(Math.max(...m)), MargMin: f(Math.min(...m)), Recovered: f(100 * (1 - mean(m) / mean(n)), 1),
     MargTime: f(med(rm), 2), MargTimeMin: f(Math.min(...rm), 2), MargTimeMax: f(Math.max(...rm), 2),
     SepTime: f(med(rs), 2), SepTimeMin: f(Math.min(...rs), 2), SepTimeMax: f(Math.max(...rs), 2),
+    MargSolve: f(med(v.map(j => whole(j)('marginal'))), 2), SepSolve: f(med(v.map(j => whole(j)('separable'))), 2),
   }
   return Object.entries(o).map(([k, x]) => `\\newcommand{\\${p}${k}}{${x}}`).join('\n') + '\n'
 }
