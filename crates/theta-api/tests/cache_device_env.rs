@@ -16,7 +16,8 @@ fn one_call() {
     };
     let call: Value = serde_json::from_str(&call).unwrap();
     let out = match theta_api::call(call["name"].as_str().unwrap(), &call["args"]) {
-        Ok(o) => json!({"cached": o.json["cached"] == json!(true), "run": o.json["run"]}),
+        Ok(o) => json!({"cached": o.json["cached"] == json!(true), "run": o.json["run"],
+            "rounds": o.json["realization"]["rounds"]}),
         Err(e) => json!({"error": e}),
     };
     println!("ANSWER{out}");
@@ -106,10 +107,16 @@ fn realized_flops_are_of_the_same_device_setting() {
         }
         a
     };
-    let refused = |v: &Value| {
-        v["error"]
-            .as_str()
-            .is_some_and(|e| e.contains(theta_runtime::device::DEVICE_REFUSED))
+    // An error where no GPU takes the flop, else a flop solved now, on the GPU.
+    let own = |v: &Value| match v["error"].as_str() {
+        Some(e) => e.contains(theta_runtime::device::DEVICE_REFUSED),
+        None => {
+            let round = &v["rounds"][0];
+            v["cached"] == json!(false)
+                && round["cached"] == json!(false)
+                && round["postflop_solves"] == json!(1)
+                && round["run"]["device"] == json!("gpu")
+        }
     };
     // The solve cache, with the preflop part's device named.
     let dir = TempDir::new("cache-device-flops");
@@ -118,7 +125,7 @@ fn realized_flops_are_of_the_same_device_setting() {
     assert_eq!(first["cached"], json!(false), "{first}");
     assert_eq!(answer(&dir, None, "nash", &named)["cached"], json!(true));
     let strict = answer(&dir, Some("gpu_only"), "nash", &named);
-    assert!(refused(&strict), "the solve cache: {strict}");
+    assert!(own(&strict), "the solve cache: {strict}");
     // The files of the rounds, without the solve cache.
     let dir = TempDir::new("round-files-device");
     let uncached = hand(&dir, json!({"cache": false}));
@@ -126,7 +133,7 @@ fn realized_flops_are_of_the_same_device_setting() {
     assert_eq!(first["cached"], json!(false), "{first}");
     assert_eq!(std::fs::read_dir(dir.join("rounds")).unwrap().count(), 1);
     let strict = answer(&dir, Some("gpu_only"), "nash", &uncached);
-    assert!(refused(&strict), "the rounds' files: {strict}");
+    assert!(own(&strict), "the rounds' files: {strict}");
 }
 
 /// `postflop_solve_multiway` reads its `device` argument only (absent: the CPU), so the variable neither refuses its CPU
@@ -164,7 +171,10 @@ fn a_report_in_memory_is_of_the_same_device() {
             a["device"] = json!(d);
         }
         let r = theta_api::call("postflop_report", &a).unwrap().json;
-        (r["cached"] == json!(true), r["run_device"]["requested"].clone())
+        (
+            r["cached"] == json!(true),
+            r["run_device"]["requested"].clone(),
+        )
     };
     assert_eq!(ask(None), (false, json!("auto")));
     assert_eq!(ask(Some("auto")), (true, json!("auto")));
