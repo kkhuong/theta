@@ -23,7 +23,8 @@ for t in aarch64-apple-darwin x86_64-apple-darwin; do
   else echo "ok    $t: no wgpu"; fi
 done
 for t in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
-  case " $(linked "$t")" in
+  got=$(linked "$t") # (on a line of its own: a cargo that fails stops the script here, with cargo's own words)
+  case " $got" in
     *" cubecl-wgpu "*) echo "ok    $t: CubeCL's wgpu runtime" ;;
     *) echo "FAIL  $t: CubeCL's wgpu runtime is missing"; fail=1 ;;
   esac
