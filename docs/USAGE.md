@@ -2681,7 +2681,8 @@ size the solve takes 0.05 % of the time is solver noise, and scaled up it can de
 `size_warning` in the report, in the row's `villain_model` and in `postflop_play_as_model`'s `model` says where: the decision, how often
 the solve and the model take the size, and the number to give (`bet_size_pct`, or `raise_size_pct` for raises); the figures are in
 `model.sizes_from_noise`. It is given where sizes taken under 3 % of the time put 5 % of the pot in at a decision of the spot's first
-street, or 50 % on the later streets together. The fit is not changed by it.
+street, or 50 % on the later streets together. The fit is not changed by it. Deep, a size
+is not a full cure: which hands bet is scaled up from the solve too (60bb behind, two solves still 8.6 % of the pot apart with a size, 16 % without).
 
     theta --json call postflop_report '{"spot": {...}, "flops": "quick", "villain_model": {"model": "station", "player": "ip", "aggressor": "ip"}}'
 

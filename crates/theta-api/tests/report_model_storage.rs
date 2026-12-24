@@ -225,37 +225,39 @@ fn the_memory_of_a_compact_report_counts_the_locks() {
     assert_eq!(solves, 0, "{e}");
 }
 
-/// The model's nodelocks hold on the river's 8-bit rows as on the f32 rows before it.
+/// The model's nodelocks hold on the river's 8-bit rows as on the f32 rows before it, with strategy sums (compact_avg) and
+/// without, and through a save: the opened spot has the same strategies and EVs.
 #[test]
-fn the_models_river_locks_hold_in_compact() {
-    let mut s = args(json!({"storage": "compact"}))["spot"].clone();
-    (s["board"], s["handle"]) = (json!("Kh7d2c5s"), json!("river-locks"));
-    theta_api::call("postflop_solve", &s).unwrap();
-    let model = args(json!({}))["villain_model"]["model"].clone();
-    let m = theta_api::call(
-        "postflop_play_as_model",
-        &json!({"handle": "river-locks", "model": model, "player": "ip", "accuracy": 1}),
-    )
-    .unwrap()
-    .json;
-    assert!(f(&m["run"]["iterations"]) > 0.0, "{m}");
-    for line in ["check", "check, check, 9h, check"] {
-        let n = theta_api::call(
-            "postflop_node",
-            &json!({"handle": "river-locks", "line": line}),
-        )
-        .unwrap()
-        .json;
-        let bets: f64 = n["actions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|a| a["label"] != "Check")
-            .map(|a| f(&a["frequency"]))
-            .sum();
-        assert!((bets - 0.6).abs() < 2e-3, "{line}: the model bets {bets}");
+fn the_models_river_locks_hold_in_the_compact_storages() {
+    let dir = theta_runtime::tempdir::TempDir::new("river-locks");
+    for storage in ["compact", "compact_avg"] {
+        let mut s = args(json!({"storage": storage}))["spot"].clone();
+        (s["board"], s["handle"]) = (json!("Kh7d2c5s"), json!(storage));
+        theta_api::call("postflop_solve", &s).unwrap();
+        let model = args(json!({}))["villain_model"]["model"].clone();
+        let m = theta_api::call("postflop_play_as_model", &json!({"handle": storage, "model": model, "player": "ip", "accuracy": 1})).unwrap().json;
+        assert!(f(&m["run"]["iterations"]) > 0.0, "{m}");
+        let bets = |handle: &str, line: &str| -> f64 {
+            let n = theta_api::call("postflop_node", &json!({"handle": handle, "line": line})).unwrap().json;
+            n["actions"].as_array().unwrap().iter().filter(|a| a["label"] != "Check").map(|a| f(&a["frequency"])).sum()
+        };
+        let file = dir.path().join(format!("{storage}.theta"));
+        theta_api::call("postflop_save", &json!({"handle": storage, "save": file})).unwrap();
+        let opened = format!("{storage}-opened");
+        theta_api::call("postflop_load", &json!({"handle": opened, "file": file})).unwrap();
+        for line in ["check", "check, check, 9h, check"] {
+            for handle in [storage, opened.as_str()] {
+                let b = bets(handle, line);
+                assert!((b - 0.6).abs() < 2e-3, "{handle} {line}: the model bets {b}");
+            }
+        }
+        let ev = |handle: &str| f(&theta_api::call("postflop_node", &json!({"handle": handle, "line": ""})).unwrap().json["players"]["oop"]["ev"]);
+        let (was, is) = (ev(storage), ev(&opened));
+        assert!((was - is).abs() < 0.01, "{storage}: OOP EV {was}, opened {is}");
+        for handle in [storage, opened.as_str()] {
+            theta_api::call("postflop_close", &json!({"handle": handle})).unwrap();
+        }
     }
-    theta_api::call("postflop_close", &json!({"handle": "river-locks"})).unwrap();
 }
 
 /// Every row names its storage, also where nothing was solved (max_iterations 0: it was null).
