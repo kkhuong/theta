@@ -292,6 +292,7 @@ mod tests {
     /// Every GPU kernel here (Metal, CubeCL, the CPU+GPU split) under t^3 and t^4: after two iterations the rows are the CPU's to
     /// rounding (relative to a decision's largest number; later an exact tie falls either way), and after 60 the answer is as good.
     /// A kernel that kept t^2 fails the first: its sums differ by a factor.
+    #[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-cubecl"))]
     #[test]
     #[cfg_attr(miri, ignore = "a GPU driver, which Miri cannot run")]
     fn gpu_kernels_use_the_weight() {
