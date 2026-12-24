@@ -90,7 +90,7 @@ fn bit_diff(x: &[u32], y: &[u32]) -> String {
 }
 
 /// The cut (one walk over 256 units at most, or tiers of any size) and the walk without recursion change no bit: every
-/// storage, reduced trees, locks and exact bunching, on a river and a turn.
+/// storage, reduced trees, locks, rake, tournament payouts and exact bunching, on a river and a turn.
 fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
     use crate::tree::CompactLevers;
     if !gpu_or_skip::<R>() {
@@ -113,6 +113,16 @@ fn cut_and_flat_keep_the_bits<R: Runtime<Device: Default>>() {
         makes.push((format!("{board} 16-bit"), Box::new(move || game16(board, 1.0))));
         makes.push((format!("{board} locked"), Box::new(move || locked(board))));
     }
+    makes.push(("raked turn".into(), Box::new(|| {
+        let mut g = game("Ks 7d 2c 5h", &[50.0], 2, false);
+        (g.rake_fraction, g.rake_cap) = (0.05, 4.0);
+        g
+    })));
+    makes.push(("tournament payouts, turn".into(), Box::new(|| {
+        let mut g = game("Ks 7d 2c 5h", &[50.0], 2, false);
+        g.set_icm([250.0, 250.0], &[180.0], &[50.0, 30.0, 20.0]).unwrap();
+        g
+    })));
     makes.push(("reduced turn".into(), Box::new(|| plan_bounds::iso("Kh 9h 5d 2d", false))));
     makes.push(("bunched river".into(), Box::new(|| plan_bounds::bunched("Ks 7d 2c 5h 9s", false))));
     if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {

@@ -1215,8 +1215,6 @@ fn visit(
             let mut acc = Array::<f32>::new(s.hpt);
             zero_row(&mut acc, s);
             let mut buf = Array::<f32>::new(s.amax * s.hpt);
-            // A 16-bit row's new strategy sums (`encode16`).
-            let mut sb = Array::<f32>::new(comptime!(if s.r16 { s.amax * s.hpt } else { 1 }));
             let mut ro2 = Array::<f32>::new(s.hpt);
             let mut rt2 = Array::<f32>::new(s.hpt);
             let mut st = Array::<f32>::new(s.hpt);
@@ -1341,101 +1339,7 @@ fn visit(
             } else if !travdec {
                 copy_row(&acc, out, s);
             } else {
-                // The traverser's decision: the node's value from the children's values, then the update.
-                let inv = 1.0f32 / f32::cast_from(na as u32);
-                // A locked decision: each hand's flag (0 learns, 1 frozen, 2 the locked row) at `lk`.
-                let mut lk = 0usize;
-                if comptime!(s.locks) {
-                    if (kp & LOCK) != 0 {
-                        lk = c.off_lk + nd(tab, c, wg, v, 7usize) as usize;
-                    }
-                }
-                #[unroll]
-                for q in 0..s.hpt {
-                    let h = c.lid + q * s.tg;
-                    let mut vv = 0.0f32;
-                    if h < np {
-                        let mut flag = 0.0f32;
-                        if comptime!(s.locks) {
-                            if lk != 0 {
-                                flag = f32::reinterpret(tab[lk + h]);
-                            }
-                        }
-                        for k in 0..na {
-                            let x = reg_of(regrets, &kk, roff, k, np, h, q, s);
-                            let mut sk = inv;
-                            if den[q] > 0.0 {
-                                sk = max(x, 0.0f32) / den[q];
-                            }
-                            if comptime!(s.locks) {
-                                if flag == 2.0 {
-                                    sk = f32::reinterpret(tab[lk + np + k * np + h]);
-                                }
-                            }
-                            if k == 0 {
-                                vv = buf[k * s.hpt + q] * sk;
-                            } else {
-                                vv = vv + buf[k * s.hpt + q] * sk;
-                            }
-                        }
-                        // A hand that does not learn (frozen, locked): regrets and sums stay (the CPU's mask).
-                        let mut learns = true;
-                        if comptime!(s.locks) {
-                            learns = flag == 0.0;
-                        }
-                        if comptime!((s.probe & probe::NO_UPDATE) != 0) {
-                            learns = false;
-                        }
-                        for k in 0..na {
-                            if !learns {
-                                break;
-                            }
-                            let e = roff + k * np + h;
-                            let x = reg_of(regrets, &kk, roff, k, np, h, q, s);
-                            let mut f = c.neg;
-                            if x > 0.0 {
-                                f = c.pos;
-                            }
-                            if comptime!(s.li) {
-                                let y = max(x * f + (buf[k * s.hpt + q] - vv), 0.0f32);
-                                if comptime!(s.r8) {
-                                    if kk.r8 {
-                                        // An 8-bit row: the new regret in place of the child's value (encoded below).
-                                        buf[k * s.hpt + q] = y;
-                                    } else {
-                                        regrets[e] = y;
-                                    }
-                                } else {
-                                    regrets[e] = y;
-                                }
-                            } else {
-                                let mut sk = inv;
-                                if den[q] > 0.0 {
-                                    sk = max(x, 0.0f32) / den[q];
-                                }
-                                if comptime!(s.r16) {
-                                    // A 16-bit row: the new regret in place of the child's value, the new sum beside it
-                                    // (encoded below).
-                                    let y = x * f + (buf[k * s.hpt + q] - vv);
-                                    sb[k * s.hpt + q] = dec16s(kk.codes[k * s.hpt + q], kk.sd) * c.gamma + sk * rt[q];
-                                    buf[k * s.hpt + q] = y;
-                                } else {
-                                    regrets[e] = x * f + (buf[k * s.hpt + q] - vv);
-                                    ssum[e] = ssum[e] * c.gamma + sk * rt[q];
-                                }
-                            }
-                        }
-                    }
-                    out[q] = vv;
-                }
-                if comptime!(s.r8) {
-                    if kk.r8 {
-                        encode8(fp8, sc8, c, wg, &kk, roff, aux8, na, &buf, s);
-                    }
-                }
-                if comptime!(s.r16) {
-                    encode16(fp8, sc8, c, wg, &kk, roff, aux8, na, &buf, &sb, s);
-                }
+                flat::close(tab, regrets, ssum, fp8, sc8, c, wg, kp, &kk, roff, aux8, na, &den, rt, &mut buf, 0usize, out, s);
             }
         }
     }
@@ -1588,7 +1492,8 @@ fn walk(
                 for f in 0..8 {
                     wg.tn[i * 8 + f] = tab[at + f];
                 }
-                if (tab[at] & 15) >= FOLD {
+                // (A leaf's word 7 is its ordinal, not a coefficient's index: `subtree_plan::UNIT_ROOT` in an upper walk.)
+                if (tab[at] & 15) >= FOLD && !(is_top && (tab[at] & 0x1000) != 0) {
                     let ci = c.off_coef + (tab[at + 7] as usize * 2 + ct as usize) * 4;
                     #[unroll]
                     for k in 0..4 {
@@ -2322,7 +2227,8 @@ impl CubeclSolver {
     /// with or without strategy sums, compact storage (last iterate) or 16-bit storage (without bunching or locks).
     /// Everything else is refused with the reason (`subtree_plan::prepare_full`).
     pub fn new(client: Client, game: &mut Game) -> Result<Self, String> {
-        Self::with_options(client, game, None)
+        // A runtime may panic on a buffer it cannot make: an error here, so that the CPU solves.
+        no_panic(|| Self::with_options(client, game, None))
     }
 
     /// `new` with an explicit unit target.
@@ -2443,7 +2349,8 @@ impl CubeclSolver {
         // CubeCL's CUDA runtime (LLVM) has no bounds checks in either launch (0.11.4: only its WGSL, SPIR-V and C++ compilers
         // insert them), so there a plan that fails is refused, as on native Metal. The split sums' lo halves lie a fixed
         // distance after the hi ones inside the sweep rows (`Shape::lo_at`, `sweep_floats`), so the proof holds for them too.
-        if client.name().starts_with("cuda") {
+        // (Debug builds check on every runtime, so the tests run the check on every plan they solve.)
+        if client.name().starts_with("cuda") || cfg!(debug_assertions) {
             check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len()))?;
         }
         let unchecked = want_unchecked && !shape.split && {

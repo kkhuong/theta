@@ -5,7 +5,8 @@
 //! state in registers across all the levels below it: 128 registers a thread on an RTX 4090 (the most a workgroup of 448
 //! threads may have), so one workgroup fills a multiprocessor. Here there is one copy of everything and only the current
 //! node is in registers. The arithmetic is `visit`'s, operation by operation, so the bits are the same (tests:
-//! `flat_keeps_the_bits`); a change to one belongs in both.
+//! `cut_and_flat_keep_the_bits`). Regret matching, locks, terminals and the update ([`close`]: discounts, averaging) are
+//! functions both walks call; what each has its own copy of is the order of the walk and the sums over cards.
 
 // `#[cube]` code in the kernel's own forms, as gpu_cubecl.rs's: every variable initialised before a branch assigns it, a
 // comptime `if` apart from the run-time one inside it, `x = x + y` as `visit` writes it.
@@ -235,7 +236,11 @@ pub(super) fn visit_flat(
                         den[q] = dens[d * s.hpt + q];
                         rt[q] = rts[d * s.hpt + q];
                     }
-                    close(tab, regrets, ssum, fp8, sc8, c, wg, u, kp, roffs[d] as usize, na, &den, &rt, &mut bufs, d * s.amax * s.hpt, &mut cv, s);
+                    let roff = roffs[d] as usize;
+                    let aux = nd(tab, c, wg, u, 7usize) as usize;
+                    let nt = c.nt;
+                    let kk = keep_of(tab, fp8, sc8, c, kp, roff, aux, na, nt, s);
+                    close(tab, regrets, ssum, fp8, sc8, c, wg, kp, &kk, roff, aux, na, &den, &rt, &mut bufs, d * s.amax * s.hpt, &mut cv, s);
                 } else {
                     let mut wgt = 1.0f32;
                     if chance {
@@ -306,11 +311,12 @@ pub(super) fn visit_flat(
     copy_row(&cv, out, s);
 }
 
-/// The traverser's decision `u` once its last child is valued: its value into `out` and its regrets and sums updated, as
-/// `visit`'s end. `bufs[at + a * hpt + q]` are the children's values.
+/// The traverser's decision once its last child is valued, for both walks (`visit` and `visit_flat`): its value into `out`
+/// and its regrets and sums updated. The one place of the update rule in this kernel (discounts, averaging, locks, the
+/// last iterate, the packed rows). `bufs[at + a * hpt + q]` are the children's values; `kk` is the row's `keep_of`.
 #[cube]
 #[allow(clippy::too_many_arguments)]
-fn close(
+pub(super) fn close(
     tab: &[u32],
     regrets: &mut [f32],
     ssum: &mut [f32],
@@ -318,9 +324,10 @@ fn close(
     sc8: &mut [f32],
     c: &mut Ctx,
     wg: &mut Wg,
-    u: u32,
     kp: u32,
+    kk: &Keep,
     roff: usize,
+    aux: usize,
     na: usize,
     den: &Array<f32>,
     rt: &Array<f32>,
@@ -331,11 +338,10 @@ fn close(
 ) {
     let np = c.nt;
     let inv = 1.0f32 / f32::cast_from(na as u32);
-    let aux = nd(tab, c, wg, u, 7usize) as usize;
-    let kk = keep_of(tab, fp8, sc8, c, kp, roff, aux, na, np, s);
     // A packed row's new regrets and (16-bit) sums, for its encoder.
     let mut buf = Array::<f32>::new(comptime!(if s.r8 || s.r16 { s.amax * s.hpt } else { 1 }));
     let mut sb = Array::<f32>::new(comptime!(if s.r16 { s.amax * s.hpt } else { 1 }));
+    // A locked decision: each hand's flag (0 learns, 1 frozen, 2 the locked row) at `lk`.
     let mut lk = 0usize;
     if comptime!(s.locks) {
         if (kp & LOCK) != 0 {
@@ -354,7 +360,7 @@ fn close(
                 }
             }
             for k in 0..na {
-                let x = reg_of(regrets, &kk, roff, k, np, h, q, s);
+                let x = reg_of(regrets, kk, roff, k, np, h, q, s);
                 let mut sk = inv;
                 if den[q] > 0.0 {
                     sk = max(x, 0.0f32) / den[q];
@@ -370,6 +376,7 @@ fn close(
                     vv = vv + bufs[at + k * s.hpt + q] * sk;
                 }
             }
+            // A hand that does not learn (frozen, locked): regrets and sums stay (the CPU's mask).
             let mut learns = true;
             if comptime!(s.locks) {
                 learns = flag == 0.0;
@@ -382,7 +389,7 @@ fn close(
                     break;
                 }
                 let e = roff + k * np + h;
-                let x = reg_of(regrets, &kk, roff, k, np, h, q, s);
+                let x = reg_of(regrets, kk, roff, k, np, h, q, s);
                 let cv = bufs[at + k * s.hpt + q];
                 let mut f = c.neg;
                 if x > 0.0 {
@@ -418,10 +425,10 @@ fn close(
     }
     if comptime!(s.r8) {
         if kk.r8 {
-            encode8(fp8, sc8, c, wg, &kk, roff, aux, na, &buf, s);
+            encode8(fp8, sc8, c, wg, kk, roff, aux, na, &buf, s);
         }
     }
     if comptime!(s.r16) {
-        encode16(fp8, sc8, c, wg, &kk, roff, aux, na, &buf, &sb, s);
+        encode16(fp8, sc8, c, wg, kk, roff, aux, na, &buf, &sb, s);
     }
 }
