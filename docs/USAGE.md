@@ -841,7 +841,8 @@ one call:
   (the CPU worker from the front of the list, the GPU worker from the back, and only while the CPU worker alone would
   take longer on what is left than the GPU on one flop); the CPU worker gets the cores less the GPU worker's
   (`THETA_BATCH_GPU_THREADS`, default 2: its host thread and its exploitability checks), and each worker's memory limit
-  leaves room for the other's tree. Only where it can: a GPU (Metal, or CubeCL off macOS), two flops or more, four
+  leaves room for the other's tree (`run_device.memory`: the GPU worker's is 1.5x the full tree, or, where a CubeCL
+  GPU has no memory of its own, 2x and 320 MB). Only where it can: a GPU (Metal, or CubeCL off macOS), two flops or more, four
   threads or more, f32 trees, both trees inside 90 % of the memory limit, no `villain_model` trusted below 1; else the
   CPU worker alone with the reason. A flop the GPU refuses, or fails on midway, goes back to the CPU worker, which
   takes the rest too. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
@@ -2661,7 +2662,7 @@ removes it.
 **Reports against a player model** (`postflop_report` `villain_model`): every flop is solved with the model on one
 player, optionally with trust. With `device` `both` the flops are shared between the CPU and the GPU like any report's
 (since 2026-12-24): both solves of a flop run on its worker's device, and the memory check counts the model's locks
-(`run_device.memory.model_locks_mb`). Each row's `villain_model.solved_again` says where the answer to the model ran
+(`run_device.memory.model_locks_mb`); the CPU worker's flops stay on the CPU, also where auto would pick the GPU. Each row's `villain_model.solved_again` says where the answer to the model ran
 (`device`, `iterations`, `exploitability_pct`, `note`); where the model fixes every decision of its player
 (`exact_best_response: true`) that answer is one walk on the CPU, whichever device solved the flop. Not shared: `trust`
 below 1 (no GPU kernel runs a partly trusted read). `auto` never shares these reports: they are not measured.

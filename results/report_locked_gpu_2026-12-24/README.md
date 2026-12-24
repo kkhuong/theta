@@ -111,7 +111,7 @@ report sizes, narrow ranges (`raw/memory/est.args.json`), 10 iterations a solve.
 The planned figures with a model are worked out for the constant as it is now: the runs were made with the first version (`raw/memory/est.json`: 557
 for the last row, 1,675 for the first), where the spare capacity of the lists that grow on the host was missing. Metal's figure is
 by reading the code, not measured. The plain GPU estimate (1.5x the full tree, Metal's factor) is low on CubeCL, which copies the rows:
-true before this change and left alone.
+fixed in the review below for `device: "both"`, so the "Planned" column above is the plan before that.
 
 ## Found, not changed
 
@@ -170,4 +170,58 @@ tests pass, and `report_model_device` on CubeCL. The full workspace suite was no
 
 ## Review
 
-Owed: an independent review of the branch.
+Independent review of 8c2bfe4d8 on 2026-12-24 by a session that did not write the branch: the code read, the tests run on lavapipe, new tests and
+planted bugs. Three things fixed, each with a test that failed before.
+
+1. **The CPU worker could solve on the GPU.** It was given no device, so its flops followed `auto`. Where `auto` had measured the GPU
+   faster for these flops, a report on `both` solved all four on the GPU, two at a time, against a plan that counts one CPU tree. Against a
+   model it is now told the CPU. Test: `the_cpu_worker_stays_on_the_cpu_where_auto_picks_the_gpu` (before: 0 flops on the CPU, 4 on the GPU).
+2. **Threads.** Putting the model's locks on, and the one-walk answer to a model that fixes everything, ran on all the cores
+   whatever the spot's `threads`, so beside the other worker's solve. They now run on the spot's threads. Test: `model_threads.rs` keeps the
+   process-wide pool busy; before, the call never came back.
+3. **Memory.** The GPU worker's share was planned too low where a CubeCL GPU uses the host's memory (lavapipe, integrated GPUs): 501 MB planned,
+   805 taken. Now 2x the full tree and 320 MB (988). Peak memory of one process, one flop on the GPU, against the full tree's estimate, in MB:
+
+   | Full tree | 88 | 121 | 203 | 282 | 377 |
+   |---|---|---|---|---|---|
+   | Peak | 403 | 482 | 572, 689 | 742 | 934, 1,067 |
+   | Planned before | 132 | 182 | 305 | 423 | 566 |
+   | Planned now | 496 | 562 | 726 | 884 | 1,074 |
+
+   Metal and GPUs with their own memory keep 1.5x (not measured here). So does a report where `auto` chose both. Test: `report_memory.rs`.
+
+**Answers.** The CPU, the GPU and both agree within the accuracy for either player as the model, chip EV, rake and ICM, a model that leaves
+decisions free and one that fixes them all (`every_seat_and_payoff_agrees_on_every_device`; largest gap 0.018 % of the pot). The model's bet
+frequency holds in the second solve. A report has no argument for the player's own nodelocks, so locks per class or per combo cannot reach it;
+the kernels' tests cover them. A bunching effect was not run with a model.
+
+**The 0.125 % gap** (AhJc5d) is the solver's own error, not the GPU's. OOP's EV in % of the pot, same spot, tighter targets:
+
+| Target | CPU | GPU | Gap |
+|---|---|---|---|
+| 0.3 % | 48.999 | 48.873 | 0.125 |
+| 0.1 % | 49.279 | 49.288 | 0.009 |
+| 0.03 % | 49.436 | 49.424 | 0.011 |
+| 0.005 % | 49.454 | not run | |
+
+At 0.3 % both are 0.45 to 0.58 from the tight answer, so the gap is inside the convergence error, the test of principle 8 for iterative solvers. Its
+cap of 1e-4 relative is for a code change on one device; this branch changes no kernel. Without the model OOP's EV is 45.05: the row is the answer to the
+model, not the equilibrium.
+
+**Cancel.** At every stage, on cpu, gpu and both, the rows that come back are the finished report's bit for bit
+(`a_cancel_at_any_stage_leaves_only_whole_rows`).
+
+**Planted bugs.** Caught: the GPU ignoring locks, the model on the wrong seat, a refused flop lost, the row's EVs left at the equilibrium (by the
+API golden). Missed at first, and caught since the tests were tightened: rows in reverse order, the locks left out of the memory plan.
+
+**Confirmed, not changed** (older than this branch):
+
+- Plain reports on `both` have fault 1 too. The same line fixes them, but `theta tune` measures `both` that way, so it can change
+  what `auto` picks: it needs a new measurement and the owner's go.
+- `auto` and a model's locks: run with a tuning table that prefers the GPU, all four solves against the model ran on the GPU. A player sees
+  the right answer, at a speed nobody measured; the time is also recorded as an unlocked solve's (by reading), which can tilt later choices of
+  `auto`. Smallest fix: `device::start` and the recording in `run_solver_loop` ask whether the game has any lock, not whether the user's list is empty.
+- 16-bit storage and a model: the report ends with "turn compression off before locking", after the first flop's whole solve (32 s in the test),
+  on every device; no row is returned. Compact storage takes a model. Smallest fix: with a `villain_model`, the automatic storage goes from f32 to compact,
+  and an explicit `16bit` is refused before anything is solved.
+- With two flops, the CPU worker may take both before the GPU worker starts.
