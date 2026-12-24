@@ -38,6 +38,11 @@ step() { # name, command...: its output in raw/, its exit code in steps.txt, nev
   return $rc
 }
 step build_tests cargo test --release --locked -p theta-postflop --features $F --lib --no-run || { pack; sleep 60; exit 1; }
+# --quick: only the 3-player bunching test.
+if [ "${THETA_BENCH_QUICK:-0}" = 1 ]; then
+  step test_3way cargo test --release --locked -p theta-postflop --features $F --lib -- gpu3_cubecl_matches_the_cpu_with_bunching --nocapture --test-threads 1
+  pack; sleep 120; exit 0
+fi
 step tests_cuda cargo test --release --locked -p theta-postflop --features $F --lib -- cuda_marginal_bunching gpu3_cubecl_matches_the_cpu_with_bunching gpu3_cubecl_matches_the_cpu gpu_kernel bunching_spots --nocapture --test-threads 1
 step build_api cargo build --release --locked -p theta-api --features $F --example bunching_default_check
 B=$CARGO_TARGET_DIR/release/examples/bunching_default_check

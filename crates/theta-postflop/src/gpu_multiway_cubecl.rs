@@ -2156,6 +2156,15 @@ mod tests {
                     let mut be = GpuMultiwayCubecl::with_options(c.clone(), &g, false).unwrap();
                     let (worst, n) = check_terminals(&g, &mut be, 77, 1e-4);
                     eprintln!("{name}: f32 sums, {n} terminals, worst {worst:.1e}");
+                    // The solve reads the weights too: two iterations within rounding of the CPU's (from the third on f32 sums
+                    // drift on the isomorphic turn, 0.002 % of the pot, without bunching as well).
+                    let (mut cpu, mut gpu) = (bunched(&spot, k), g);
+                    (0..2).for_each(|_| cpu.iterate());
+                    plan::solve_to(&mut be, &mut gpu, 2).unwrap();
+                    let d = cpu.exploitability().0.iter().zip(&gpu.exploitability().0).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+                    let pot = cpu.ctx.cfg.pot as f64 / crate::multiway::tree::UNIT as f64;
+                    eprintln!("{name}: f32 sums, EVs {:.6} % of the pot apart after 2 iterations", d / pot * 100.0);
+                    assert!(d / pot < 1e-5, "{name}: {d} of {pot}");
                 }
                 continue;
             }

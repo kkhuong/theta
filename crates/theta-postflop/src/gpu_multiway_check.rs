@@ -216,34 +216,38 @@ pub(crate) fn bunched(spot: &Spot, k: usize) -> Game {
     g
 }
 
-/// The 3-way bunching spots: (name, spot, folded players). Six on the river: two move its EVs by only 0.05 % of the pot,
-/// too little to tell from the solves' own gap (CUDA, 2026-12-24: 0.008 %); six move them by 0.2 %.
+/// The 3-way bunching spots: (name, spot, folded players). Six on the river: two move its EVs by only 0.05 % of the pot.
 pub(crate) fn bunching_spots() -> [(&'static str, Spot, usize); 3] {
     [("river", river_wide(), 6), ("turn", turn_small(), 5), ("isomorphic turn", turn_iso(), 5)]
 }
 
 /// Bunching on the 3-way kernels: every terminal of a river, a turn and an isomorphic turn within `tol` of the CPU's
-/// `bunching::eval`, then the solves, each at least ten times nearer to the CPU's than the CPU's solve without
-/// bunching is (a kernel that ignored the weights would fail). `solver` puts a game on the GPU.
+/// `bunching::eval`, then the solves; after two iterations each is at least a hundred times nearer to the CPU's than
+/// the CPU's without bunching is (a kernel that ignored the weights would fail). `solver` puts a game on the GPU.
 pub(crate) fn check_bunching(eval: &mut dyn FnMut(&Game) -> Box<dyn TermEval>, solve: &dyn Fn(&mut Game, u32) -> Result<(), String>) {
-    let iters = 100;
+    const EARLY: u32 = 2;
     for (name, spot, k) in bunching_spots() {
         let g = bunched(&spot, k);
         let mut be = eval(&g);
         assert!(!be.plan().mq.is_empty());
         let (worst, n) = check_terminals(&g, be.as_mut(), 77, 1e-6);
         eprintln!("{name}: {n} terminals, worst {worst:.1e}");
-        let gap = check_solve(name, &|| bunched(&spot, k), iters, false, solve, 0.2);
-        let (mut on, mut off) = (bunched(&spot, k), spot.game(false));
-        for _ in 0..iters {
+        check_solve(name, &|| bunched(&spot, k), 100, false, solve, 0.2);
+        // Did the solve use the weights: after a few iterations the two agree to rounding. After 100 they no longer tell: a
+        // 1e-6 change of the CPU's own starting weights moves its EVs by 0.04 % of the pot, bunching by 0.2 %
+        // (results/bunching_default_2026-12-24, raw/3way_divergence.txt).
+        let (mut on, mut off, mut gpu) = (bunched(&spot, k), spot.game(false), bunched(&spot, k));
+        for _ in 0..EARLY {
             on.iterate();
             off.iterate();
         }
+        solve(&mut gpu, EARLY).unwrap();
         let pot = on.ctx.cfg.pot as f64 / UNIT as f64;
-        let (a, b) = (on.exploitability().0, off.exploitability().0);
-        let far = a.iter().zip(&b).map(|(x, y)| (x - y).abs() / pot * 100.0).fold(0.0, f64::max);
-        eprintln!("{name}: GPU {gap:?}, no bunching {far:.3} % of the pot away");
-        assert!(far > 10.0 * gap.ev_pct, "{name}: the EVs do not tell bunching from none ({far} against {gap:?})");
+        let evs = on.exploitability().0;
+        let apart = |g: &Game| g.exploitability().0.iter().zip(&evs).map(|(x, y)| (x - y).abs() / pot * 100.0).fold(0.0, f64::max);
+        let (near, far) = (apart(&gpu), apart(&off));
+        eprintln!("{name}: after {EARLY} iterations the GPU is {near:.6} % of the pot away, no bunching {far:.3} %");
+        assert!(near < 1e-3 && far > 100.0 * near, "{name}: {near} % of the pot from the CPU, no bunching {far}");
     }
 }
 
