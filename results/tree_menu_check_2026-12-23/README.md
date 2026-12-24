@@ -101,6 +101,8 @@ Leaf-net data labels each flop spot with each player's range EV at the flop root
 
 A, B, C use `tree_study`'s flop raise (60 % + all-in), not `mixes.json`'s all-in-only raise, so that the only thing that
 differs between RICH, A, B, C is the bet menu; A0 is the literal recipe. (A vs A0: 0.07 % of the pot on tbp60_k72r.)
+**Added 2026-12-24:** that holds in 3-bet pots only. In single-raised pots at 25-40bb A0, the tree the data is really made with, is about 1.2 points further below RICH than A
+(`../tree_menu_flops_2026-12-24/README.md`), so the single-raised gaps of A in this file are too small for today's labels.
 
 - **Ranges**: `tree_study`'s fixed study ranges (BB vs BTN, BTN open, CO open, BTN flat vs CO, 3-bet and call ranges;
   written for that study). 25bb single-raised pots use the 40bb ranges (BTN open `BTN_OPEN_40`, BB `BB_VS_BTN_40`)
