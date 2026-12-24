@@ -17,7 +17,8 @@ verdict over the draft's whole range.
 section replaces its conclusions**, notably "no small menu is within 0.5 %"). Same trees, ranges and EV definition as below;
 release build; A, B, C to 0.05 % of the pot in 3-bet pots and 0.1 % in single-raised pots, RICH to 0.1 % (K72 rainbow 0.05 %).
 Two RICH solves stopped at their iteration cap: srp25 Kh7h2h 0.122 %, srp40 Ah8h3h 0.107 %. Gaps up to about 0.1 % are noise,
-and each EV can be off by up to that player's own best-response gain, at most twice the exploitability shown.
+and each EV can be too low by up to that player's own best-response gain and too high by up to the opponent's (the two gains sum to
+twice the exploitability shown).
 Drivers `run_flops.sh`; table: `node compare.mjs`. Very small flop bets (1.1bb, b15): `small_bets.md`. ChipEV, **no ante**.
 
 |EV minus RICH| in % of the pot, max / median (flops within 0.5 %):
