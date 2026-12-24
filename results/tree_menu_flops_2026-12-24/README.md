@@ -1,7 +1,143 @@
 # Bet-menu check on rainbow, two-tone and paired flops (2026-12-24)
 
-Follow-up to `../tree_menu_check_2026-12-23` (26 flops; all four single-raised ones monotone). **Flop list, weights and pass rule below were
-committed before any result of this folder.** Measurement only: no recipe, default, golden or data run is changed. ChipEV, **no ante**, no rake.
+Which small tree is good enough to label flop spots for the leaf net? Follow-up to `../tree_menu_check_2026-12-23`, whose four single-raised flops were
+all monotone. **ChipEV, no ante, no rake.** Measurement only: no recipe, default, golden or data run is changed; the choice is the owner's.
+**Not yet reviewed by an agent that did not write it** (HANDOFF.md asks for that before a merge).
+
+## Answer
+
+| pot | recommended tree | stop | BB's EV against converged RICH, % of the pot (mean / mean size of the error) | solve time against today's label |
+|---|---|---|---|---|
+| single-raised, 25bb | **C33**: flop b33, turn b75, **river b33** | 1 % instead of 2 %, no 60-iteration cap | -0.10 / 0.20 (today: -0.87 / 0.87) | about 3x |
+| single-raised, 40bb | C33 | 1 % | -0.04 / 0.26 (today, 7 flops: -0.87 / 0.87) | about 4-5x |
+| single-raised, 100bb (4 flops, direction only) | C33 | 1 % | -0.32 / 0.53 (today: -1.40 / 1.40) | about 6x (one flop timed) |
+| single-raised, 12bb (7 flops, direction only) | **A**, as today | 2 % | +0.09 / 0.42 (C33 at 1 %: +0.28 / 0.52) | 1x |
+| 3-bet, 60bb and 100bb | **A**, as today | 2 % | menu only: -0.01 / 0.31 and -0.10 / 0.26 | 1x |
+
+1. **The menu error is not a monotone problem.** In single-raised pots A is low for the BB on average at 25bb (-0.40 %, 18 flops, all classes), 40bb
+   (-0.61 %) and 100bb (-0.65 %). Rainbow flops are nearly as bad as monotone ones; paired flops are fine at 25bb.
+2. **The missing bet is the river b33, not the river b75.** C (river b75) passes the pass rule at 25bb and just fails at 40bb. C33 (river b33 in its place) passes
+   at both, with a smaller error, at about 0.9-1.5x C's solve time to the same stop. D (river b33 and b75) is about as good as C33 at 25-40bb and costs about 1.2-1.6x as much.
+3. **The early stop costs as much as the menu.** Labels are solved to 2 % or 60 iterations. At that point the BB's EV is still low by another 0.3-0.7 points at 25-40bb.
+   Changing the tree and keeping the stop leaves most of the error: C33 at today's stop is still -0.57 / 0.61 at 25bb. If only one thing can change,
+   a tighter stop does at least as much at 25bb: A to 0.5 % gives -0.47 / 0.48 for about 2x the time, C33 at today's stop -0.57 / 0.61 for about 1.6x. At 40bb it is the other way round (0.59 against 0.56, and -0.59 against -0.40 on average).
+4. **In 3-bet pots no extra river size helps** (all four trees: mean size of the error 0.20-0.34 %), and the early stop moves the EV by only 0.03-0.16 points there (measured on C33 and D).
+5. **Does the strategy suffer too, or only the EV?** Still being solved (nodelocked flop strategies, 12bb Kh7d2c and 25bb Kh7h2h).
+
+## Single-raised pots by flop type and stack
+
+BB's EV in the small tree minus RICH, % of the flop pot, all solved to 0.1 % (menu error only). BTN's error is the negative.
+
+**25bb** (4.5bb pot, 23bb behind; 18 flops, every class except trips; three-broadway flops counted with two broadway):
+
+| flops | share of all flops | A | C | C33 | D |
+|---|---|---|---|---|---|
+| rainbow (6) | 31 % | -0.58 | -0.23 | -0.05 | -0.01 |
+| two-tone (6) | 47 % | -0.37 | -0.13 | +0.09 | +0.10 |
+| paired rainbow (2) | 8.5 % | -0.10 | +0.08 | +0.26 | +0.26 |
+| paired two-tone (2) | 8.5 % | -0.01 | +0.17 | +0.38 | +0.36 |
+| monotone (2) | 5 % | -0.73 | -0.39 | -0.02 | -0.02 |
+| **all, weighted** | | **-0.40** | **-0.13** | **+0.08** | **+0.09** |
+| mean size of the error | | 0.42 | 0.22 | 0.15 | 0.15 |
+| worst flop | | -0.89 (8h4h2c) | -0.54 (7h6h5h) | +0.46 (KhKd4c) | +0.47 (KhKd4c) |
+| share of flops within 0.5 % | | 59 % | 97 % | 100 % | 100 % |
+| pass rule | | **fails** | passes | passes | passes |
+
+**By stack** (weighted mean / mean size / worst):
+
+| starting stack, behind | flops (share of all flops) | A | C | C33 | D |
+|---|---|---|---|---|---|
+| 12bb, 10bb | 7 (40 %) | +0.16 / 0.46 / -0.74 | +0.25 / 0.51 / +0.80 | +0.37 / 0.59 / +0.86 | +0.35 / 0.57 / +0.86 |
+| 25bb, 23bb | 18 (all classes) | -0.40 / 0.42 / -0.89 | -0.13 / 0.22 / -0.54 | +0.08 / 0.15 / +0.46 | +0.09 / 0.15 / +0.47 |
+| 40bb, 37.8bb | 9 (52 %) | -0.61 / 0.61 / -1.26 | -0.24 / 0.35 / -0.82 | +0.03 / 0.25 / -0.45 | +0.10 / 0.24 / +0.48 |
+| 100bb, 97.5bb | 4 (26 %) | -0.65 / 0.65 / -1.40 | -0.75 / 0.75 / -1.42 | -0.18 / 0.49 / -0.58 | -0.12 / 0.38 / -0.64 |
+
+- At 40bb only C33 and D pass; at 12bb and 100bb no tree does, but there are too few flops there for the rule to count.
+- **12bb is a different problem.** The small trees are *high* for the BB on six of seven flops, and more river sizes make it worse. Swapping or adding a flop b25 does not fix it (mean size 0.50 and 0.43).
+  A turn b33 helps on the three flops tried (x:33/33/33: KhKd4c +0.31, AhTh4c +0.07, 8h4h2c -0.76), which is a lead, not a recommendation.
+- Every flop, tree and size tried: `node analyse.mjs` (add `--bracket` for the convergence bracket of each gap).
+
+**Which RICH sizes carry the gap** (Kh7h2h 25bb and Qh8h5h 40bb, both monotone; C = -0.24 and -0.82):
+
+| change to C (flop b33, turn b75, river b75) | Kh7h2h 25bb | Qh8h5h 40bb |
+|---|---|---|
+| river b75 b125 | -0.24 | -0.81 |
+| turn b33 b75 | -0.24 | -0.50 |
+| flop with all five RICH sizes | -0.45 | -0.78 |
+| river b33 b75 (= D) | +0.16 | -0.34 |
+| river b33 b75 b125 | +0.18 | -0.29 |
+| turn and river with all three RICH sizes | +0.18 | +0.01 |
+
+## Early stop
+
+BB's EV when the solve stops there, minus **converged RICH** (menu and early stop together; weighted mean / mean size; median iterations). The solve is checked every 20 iterations, as in the data run.
+
+| stack | tree | today: 2 % or 60 | 1 % | 0.5 % | 0.1 % |
+|---|---|---|---|---|---|
+| 12bb | A | +0.09 / 0.42 (40) | +0.10 / 0.44 (60) | +0.13 / 0.44 (80) | +0.16 / 0.46 |
+| 12bb | C33 | +0.20 / 0.47 (40) | +0.28 / 0.52 (60) | +0.32 / 0.55 (80) | +0.37 / 0.59 |
+| 25bb | A | -0.87 / 0.87 (60) | -0.61 / 0.62 (80) | -0.47 / 0.48 (120) | -0.39 / 0.41 |
+| 25bb | C | -0.73 / 0.76 (60) | -0.30 / 0.34 (100) | -0.19 / 0.25 (140) | -0.12 / 0.21 |
+| 25bb | C33 | -0.57 / 0.61 (60) | **-0.10 / 0.20 (100)** | +0.01 / 0.16 (140) | +0.08 / 0.15 |
+| 25bb | D | -0.66 / 0.70 (60) | -0.13 / 0.23 (120) | +0.01 / 0.15 (160) | +0.09 / 0.15 |
+| 40bb | A | -0.87 / 0.87 (60) | -0.63 / 0.63 (100) | -0.59 / 0.59 (120) | -0.56 / 0.56 |
+| 40bb | C | -0.62 / 0.74 (60) | -0.27 / 0.43 (120) | -0.23 / 0.38 (160) | -0.20 / 0.32 |
+| 40bb | C33 | -0.40 / 0.56 (60) | **-0.04 / 0.26 (120)** | -0.00 / 0.24 (180) | +0.03 / 0.25 |
+| 100bb | A | -1.40 / 1.40 (60) | -0.78 / 0.78 (140) | -0.71 / 0.71 (190) | -0.65 / 0.65 |
+| 100bb | C33 | -1.21 / 1.21 (60) | -0.32 / 0.53 (200) | -0.23 / 0.52 (290) | -0.18 / 0.49 |
+
+(A and C: 16 flops at 25bb and 7 at 40bb, because the first round's rows have no EV per check. C33 and D: 18 and 9.)
+
+**Seen in the generator's own labels too** (`label_check.mjs`): 30 ICM spots of `../leafnet_teacher_2026-12-21`, same tree A and rounding, today's stop minus 0.3 % / 200 iterations: the OOP player -0.98 % ± 0.37
+of the pot's prize-money swing (24 of 30 spots below 0), the IP player -1.13 % ± 0.80 (25 of 30). Under ICM both can be low at once. That is an average over the
+range; per-hand errors were not looked at. The optional warm start would change this bias and was not measured.
+
+## Solve time and memory
+
+Alone on a 4-vCPU cloud machine, f32, faster engine; the multiple is against A at today's stop.
+
+| spot | A today | A 0.5 % | C 1 % | C33 today | C33 1 % | C33 0.5 % | D 1 % | memory A / C / C33 / D, GB |
+|---|---|---|---|---|---|---|---|---|
+| 12bb Kh7d2c | 10 s | 2.0x | 1.9x | 1.5x | 2.2x | 2.9x | 2.4x | 0.8 / 1.1 / 1.3 / 1.6 |
+| 25bb Kh7h2c | 14 s | 2.0x | 3.4x | 1.6x | 3.2x | 5.3x | 4.3x | 0.7 / 1.3 / 1.3 / 2.0 |
+| 25bb 8h4h2c | 14 s | 2.0x | 2.7x | 1.6x | 2.7x | 4.3x | 4.2x | 0.7 / 1.4 / 1.4 / 2.1 |
+| 40bb Kh7d2c | 21 s | 2.7x | 3.2x | 2.0x | 4.7x | 6.1x | 7.0x | 1.1 / 2.2 / 2.6 / 3.8 |
+| 40bb QhJh9c | 13 s | 2.0x | 3.1x | 1.9x | 3.8x | 5.0x | 4.6x | 0.6 / 1.3 / 1.5 / 2.2 |
+| 100bb 8h4h2c | 11 s | 3.0x | 5.5x | 1.9x | 6.4x | 9.6x | 9.0x | 0.5 / 1.3 / 1.3 / 2.1 |
+
+## 3-bet pots
+
+BB's EV minus RICH, plain averages (mean / mean size / worst / flops within 0.5 %). RICH, A, B and C are the first round's rows; C33 and D are new.
+
+| stack | flops | A | C | C33 | D | B |
+|---|---|---|---|---|---|---|
+| 60bb | 16 | -0.01 / 0.31 / 0.73 / 13 | +0.03 / 0.31 / 0.65 / 13 | +0.21 / 0.34 / 0.68 / 12 | +0.16 / 0.32 / 0.63 / 12 | +0.04 / 0.29 / 0.63 / 13 |
+| 100bb | 6 | -0.10 / 0.26 / 0.60 / 5 | -0.03 / 0.21 / 0.63 / 5 | +0.23 / 0.26 / 0.66 / 5 | +0.18 / 0.25 / 0.54 / 5 | -0.02 / 0.20 / 0.57 / 5 |
+
+A is a little low on dry king- and ace-high flops and a little high on low connected ones; the errors cancel on average. Three-bet pots at 12-40bb were not run.
+
+## What is unchecked
+
+- **Ranges:** 12, 25 and 40bb all use the study's 40bb ranges, 100bb its 100bb ranges. None is a solver export of exactly this spot; 12bb is furthest from a real one.
+- **One flop per class** (monotone two per depth), so no spread inside a class; differences between classes under about 0.3 points mean nothing. No trips.
+- **C33 and D were chosen after seeing two monotone flops** (Kh7h2h 25bb, Qh8h5h 40bb). Leaving those out does not change the picture (they are under 6 % of the weight), but the rule was not blind for them.
+  The 1 % stop was read off the same data it is judged on.
+- Only BTN against BB, equal stacks, ChipEV. The training data is ICM. No 60bb single-raised pots, no 3-bet pots under 60bb. 100bb 7h7d3h RICH stopped at its 1000-iteration cap at 0.204 %.
+- **Whether better labels give a better net was not tested**, nor per-hand label errors: everything above is the EV of the whole range.
+- No GPU was tried.
+
+## Checks on the method
+
+- **First round re-read:** all 122 flop rows are consistent (same ranges, pot, stacks, raises and all-in; only the menu differs), signs and scripts are right. One sentence on its error bounds was wrong and is corrected in its own commit.
+- **16-bit against f32:** Kh7h2c RICH -0.004 %, 7h6h5h RICH +0.001 %, Kh7h2h RICH -0.005 % of the pot. Agree well within the noise, so RICH ran in 16-bit; its accuracy is 0.10 % at 12 and 25bb, 0.15 % at 40 and 100bb.
+- **Faster CPU engine** (`theta-cpu-speed-1223`): same EVs, exploitability and iteration counts as this branch on A and C (Kh7h2h 25bb, f32 and 16-bit); about 1.45x as fast. **All new rows and times here are from that engine**, which is not merged on this branch.
+- **Nodelock test:** RICH's own strategy nodelocked into RICH loses 0.000003-0.000004 % of the pot (Kh7h2h, 60bb 3-bet pot).
+- **Rented machines:** two CPU pods, $1.45 + $1.43 = **$2.89** of the $5 (Runpod billing); both terminated, files checksummed (`raw/pod2/SHA256SUMS`), rows in `../gpu_cloud/ledger.tsv`.
+
+## Reproduce
+
+`node analyse.mjs`, `node analyse2.mjs`, `node label_check.mjs` rebuild every table from `raw/`. Solves: `cargo run --release -p theta-postflop --example tree_menu -- flop srp25@Kh7h2c <dir> --trees A,C,x:33/75/33,x:33/75/33+75 --accuracy 0.1 --max-iters 1000 --every 20`
+(`x:flop/turn/river` is a custom menu, `--compressed` is 16-bit storage). `pod.sh` and `queue.sh` ran the rented machines.
 
 ## Plan (fixed before the results)
 

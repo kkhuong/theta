@@ -34,10 +34,17 @@ for (const d of ["srp12", "srp25", "srp40", "srp100"]) for (const t of ["A", "C"
   console.log("| " + [d, t, spots.length, ...stops.map(([, acc, cap]) => { const v = spots.map(s => { const r = flopRows.find(r => r.spot === s && r.tree === t && r.trace?.length), c = r.trace.find(x => x[1] <= acc || x[0] >= cap); return [weight(s), (c ? c[2] : ev(r)) - ev(best(s, "RICH")), c ? c[0] : r.iterations]; }), W = sum(v.map(x => x[0]));
     return f2(sum(v.map(x => x[0] * x[1])) / W) + " / " + (sum(v.map(x => x[0] * Math.abs(x[1]))) / W).toFixed(2) + " (" + med(v.map(x => x[2])) + ")"; })].join(" | ") + " |"); }
 
-console.log("\n### Cost against A: same flop, same machine and threads, f32, both to the same target (median ratio)\n\n| depth | tree | flops | time per iteration / A | solve time / A | memory / A | A: median s |\n|---|---|---|---|---|---|---|");
-for (const d of ["srp12", "srp25", "srp40", "srp100", "tbp60", "tbp100"]) for (const t of ["C", "C33", "D", "B"]) {
+console.log("\n### Cost against A: same flop, same machine and threads, f32, both to the same target (median ratio). C33 and D are in the next table: these rows ran while other solves shared the CPU\n\n| depth | tree | flops | time per iteration / A | solve time / A | memory / A | A: median s |\n|---|---|---|---|---|---|---|");
+for (const d of ["srp12", "srp25", "srp40", "srp100", "tbp60", "tbp100"]) for (const t of ["C", "B"]) {
   const v = []; for (const r of flopRows.filter(r => r.spot.startsWith(d + "_") && r.tree === t && !r.compressed_16bit)) { const a = flopRows.find(a => a.spot === r.spot && a.tree === "A" && a.from === r.from && a.threads === r.threads && a.target_pct === r.target_pct && !a.compressed_16bit);
     if (a) v.push([r.solve_s / r.iterations / (a.solve_s / a.iterations), r.solve_s / a.solve_s, r.memory_bytes / a.memory_bytes, a.solve_s]); }
   if (v.length) console.log(`| ${d} | ${t} | ${v.length} | ${med(v.map(x => x[0])).toFixed(2)} | ${med(v.map(x => x[1])).toFixed(2)} | ${med(v.map(x => x[2])).toFixed(2)} | ${med(v.map(x => x[3])).toFixed(0)} |`); }
 
-if (fs.existsSync(here + "raw/loss")) for (const f of fs.readdirSync(here + "raw/loss").filter(f => /jsonl$/.test(f))) for (const l of fs.readFileSync(here + "raw/loss/" + f, "utf8").split("\n").filter(Boolean)) { const r = JSON.parse(l); if (r.nodelock) console.log(r.spot, name(r.tree), JSON.stringify(r.nodelock)); }
+const read = d => fs.existsSync(here + d) ? fs.readdirSync(here + d).filter(f => /jsonl$/.test(f)).flatMap(f => fs.readFileSync(here + d + f, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l))) : [];
+const T = read("raw/timing/"), at = (r, acc, cap = 1e9) => (r.trace.find(x => x[1] <= acc || x[0] >= cap) ?? [r.iterations])[0];
+console.log("\n### Clean timing (nothing else running, 4 threads, f32): seconds to a stop, and against A at today's stop (2 % or 60 iterations)\n\n| spot | tree | s per iteration | today's stop | 1 % | 0.5 % | memory GB |\n|---|---|---|---|---|---|---|");
+for (const r of T) { const a = T.find(a => a.spot === r.spot && a.tree === "A"), s = r.solve_s / r.iterations, base = a.solve_s / a.iterations * at(a, 2, 60), c = n => (s * n).toFixed(0) + " s (" + (s * n / base).toFixed(1) + "x)";
+  console.log(`| ${r.spot} | ${name(r.tree)} | ${s.toFixed(2)} | ${c(at(r, 2, 60))} | ${c(at(r, 1))} | ${c(at(r, 0.5))} | ${(r.memory_bytes / 1e9).toFixed(2)} |`); }
+
+const L = read("raw/loss/").filter(r => r.nodelock); if (L.length) console.log("\n### What a small tree's strategy loses when it is nodelocked into RICH (% of the pot, BB / BTN; the opponent best-responds)\n\n| spot | tree | flop decisions only (RICH solved on for 100 iterations) | the same minus SELF | every street |\n|---|---|---|---|---|");
+for (const r of L) { const s = L.find(x => x.spot === r.spot && x.tree === "SELF")?.nodelock.flop_only?.ev_loss_pct_pot, q = r.nodelock.flop_only?.ev_loss_pct_pot, p = v => v ? v.map(f2).join(" / ") : "-"; console.log(`| ${r.spot} | ${name(r.tree)} | ${p(q)} | ${p(q && s && q.map((x, i) => x - s[i]))} | ${p(r.nodelock.ev_loss_pct_pot)} |`); }
