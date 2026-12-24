@@ -50,6 +50,6 @@ chmod +x "$W/run.sh"
 known=$(sed 's/ *#.*//; /^ *$/d; s/.*/test(=&)/' scripts/wine-tests.known | paste -sd'|')
 profile=windows-first; crates=(); for c in update ledger runtime library save hrc history cli server api preflop pio; do crates+=(-p "theta-$c"); done
 [ $ALL = 0 ] || { profile=fast-test; crates=(--workspace --exclude theta-check); }
-export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER="$W/run.sh" CARGO_INCREMENTAL=0 THETA_COMPAT="${THETA_COMPAT:-hrc}"
+export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER="$W/run.sh" CARGO_INCREMENTAL=0 CARGO_PROFILE_FAST_TEST_STRIP=symbols THETA_COMPAT="${THETA_COMPAT:-hrc}"
 cargo nextest run --profile $profile --cargo-profile fast-test --locked "${crates[@]}" \
   --target x86_64-pc-windows-gnu --no-fail-fast ${known:+-E "not ($known)"} "$@"
