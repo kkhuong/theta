@@ -1,0 +1,11 @@
+  it 100: 1.310% pot, 6s
+  it 200: 0.452% pot, 12s
+srp_JsJd6s none: 280 it, 0.290% pot, 16.1s + checks 1.5s, prep 0.0s
+  it 100: 1.250% pot, 7s
+  it 200: 0.425% pot, 13s
+srp_JsJd6s marginal: 270 it, 0.297% pot, 17.9s + checks 3.7s, prep 0.5s
+  it 100: 1.235% pot, 30s
+  it 200: 0.419% pot, 58s
+srp_JsJd6s separable: 280 it, 0.291% pot, 81.2s + checks 37.6s, prep 0.5s
+  none's strategy in the separable game: OOP loses 0.570% pot, IP 0.608% pot
+  marginal's strategy in the separable game: OOP loses 0.021% pot, IP 0.008% pot

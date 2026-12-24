@@ -17,6 +17,11 @@
             "use": {
               "allin": 0.047,
               "b33": 0.287
+            },
+            "split": {
+              "allin": 0.047,
+              "b33": 0.287,
+              "check": 0.667
             }
           },
           {
@@ -28,6 +33,11 @@
             ],
             "use": {
               "allin": 0.149
+            },
+            "split": {
+              "allin": 0.149,
+              "call": 0.344,
+              "fold": 0.507
             }
           },
           {
@@ -41,6 +51,11 @@
             "use": {
               "allin": 0.051,
               "b75": 0.372
+            },
+            "split": {
+              "allin": 0.051,
+              "b75": 0.372,
+              "check": 0.578
             }
           },
           {
@@ -54,6 +69,12 @@
             "use": {
               "allin": 0.176,
               "r55": 0.045
+            },
+            "split": {
+              "allin": 0.176,
+              "r55": 0.045,
+              "call": 0.496,
+              "fold": 0.284
             }
           }
         ],
@@ -73,7 +94,81 @@
           "exploitability_pct": 0.258,
           "iterations": 62,
           "seconds": "<masked>",
-          "nodes": 27.0
+          "nodes": 27.0,
+          "decisions": [
+            {
+              "path": "r:0",
+              "player": "OOP",
+              "oop": {
+                "ev_bb": 10.008,
+                "ev_pct_pot": 50.039,
+                "eq": 0.518,
+                "eqr": 0.966
+              },
+              "ip": {
+                "ev_bb": 9.992,
+                "ev_pct_pot": 49.961,
+                "eq": 0.482,
+                "eqr": 1.0365
+              },
+              "actions": [
+                {
+                  "action": "check",
+                  "size": "check",
+                  "amount_bb": null,
+                  "frequency": 0.6665
+                },
+                {
+                  "action": "bet",
+                  "size": "b33",
+                  "amount_bb": 6.6,
+                  "frequency": 0.2869
+                },
+                {
+                  "action": "bet",
+                  "size": "allin",
+                  "amount_bb": 40.0,
+                  "frequency": 0.0466
+                }
+              ]
+            },
+            {
+              "path": "r:0:c",
+              "player": "IP",
+              "oop": {
+                "ev_bb": 8.262,
+                "ev_pct_pot": 41.312,
+                "eq": 0.4596,
+                "eqr": 0.8988
+              },
+              "ip": {
+                "ev_bb": 11.738,
+                "ev_pct_pot": 58.688,
+                "eq": 0.5404,
+                "eqr": 1.0861
+              },
+              "actions": [
+                {
+                  "action": "check",
+                  "size": "check",
+                  "amount_bb": null,
+                  "frequency": 0.5776
+                },
+                {
+                  "action": "bet",
+                  "size": "b75",
+                  "amount_bb": 15.0,
+                  "frequency": 0.3715
+                },
+                {
+                  "action": "bet",
+                  "size": "allin",
+                  "amount_bb": 40.0,
+                  "frequency": 0.0509
+                }
+              ]
+            }
+          ]
         },
         "rich": {
           "ev": {
@@ -85,7 +180,105 @@
           "exploitability_pct": 0.242,
           "iterations": 77,
           "seconds": "<masked>",
-          "nodes": 57.0
+          "nodes": 57.0,
+          "decisions": [
+            {
+              "path": "r:0",
+              "player": "OOP",
+              "oop": {
+                "ev_bb": 10.011,
+                "ev_pct_pot": 50.057,
+                "eq": 0.518,
+                "eqr": 0.9664
+              },
+              "ip": {
+                "ev_bb": 9.989,
+                "ev_pct_pot": 49.943,
+                "eq": 0.482,
+                "eqr": 1.0361
+              },
+              "actions": [
+                {
+                  "action": "check",
+                  "size": "check",
+                  "amount_bb": null,
+                  "frequency": 0.6617
+                },
+                {
+                  "action": "bet",
+                  "size": "b33",
+                  "amount_bb": 6.6,
+                  "frequency": 0.2215
+                },
+                {
+                  "action": "bet",
+                  "size": "b75",
+                  "amount_bb": 15.0,
+                  "frequency": 0.0937
+                },
+                {
+                  "action": "bet",
+                  "size": "b150",
+                  "amount_bb": 30.0,
+                  "frequency": 0.0143
+                },
+                {
+                  "action": "bet",
+                  "size": "allin",
+                  "amount_bb": 40.0,
+                  "frequency": 0.0088
+                }
+              ]
+            },
+            {
+              "path": "r:0:c",
+              "player": "IP",
+              "oop": {
+                "ev_bb": 8.372,
+                "ev_pct_pot": 41.859,
+                "eq": 0.4636,
+                "eqr": 0.9028
+              },
+              "ip": {
+                "ev_bb": 11.628,
+                "ev_pct_pot": 58.141,
+                "eq": 0.5364,
+                "eqr": 1.084
+              },
+              "actions": [
+                {
+                  "action": "check",
+                  "size": "check",
+                  "amount_bb": null,
+                  "frequency": 0.5619
+                },
+                {
+                  "action": "bet",
+                  "size": "b33",
+                  "amount_bb": 6.6,
+                  "frequency": 0.0441
+                },
+                {
+                  "action": "bet",
+                  "size": "b75",
+                  "amount_bb": 15.0,
+                  "frequency": 0.3179
+                },
+                {
+                  "action": "bet",
+                  "size": "b150",
+                  "amount_bb": 30.0,
+                  "frequency": 0.0499
+                },
+                {
+                  "action": "bet",
+                  "size": "allin",
+                  "amount_bb": 40.0,
+                  "frequency": 0.0262
+                }
+              ]
+            }
+          ]
         },
         "stages": [
           {
@@ -101,7 +294,105 @@
               "exploitability_pct": 0.242,
               "iterations": 77,
               "seconds": "<masked>",
-              "nodes": 57.0
+              "nodes": 57.0,
+              "decisions": [
+                {
+                  "path": "r:0",
+                  "player": "OOP",
+                  "oop": {
+                    "ev_bb": 10.011,
+                    "ev_pct_pot": 50.057,
+                    "eq": 0.518,
+                    "eqr": 0.9664
+                  },
+                  "ip": {
+                    "ev_bb": 9.989,
+                    "ev_pct_pot": 49.943,
+                    "eq": 0.482,
+                    "eqr": 1.0361
+                  },
+                  "actions": [
+                    {
+                      "action": "check",
+                      "size": "check",
+                      "amount_bb": null,
+                      "frequency": 0.6617
+                    },
+                    {
+                      "action": "bet",
+                      "size": "b33",
+                      "amount_bb": 6.6,
+                      "frequency": 0.2215
+                    },
+                    {
+                      "action": "bet",
+                      "size": "b75",
+                      "amount_bb": 15.0,
+                      "frequency": 0.0937
+                    },
+                    {
+                      "action": "bet",
+                      "size": "b150",
+                      "amount_bb": 30.0,
+                      "frequency": 0.0143
+                    },
+                    {
+                      "action": "bet",
+                      "size": "allin",
+                      "amount_bb": 40.0,
+                      "frequency": 0.0088
+                    }
+                  ]
+                },
+                {
+                  "path": "r:0:c",
+                  "player": "IP",
+                  "oop": {
+                    "ev_bb": 8.372,
+                    "ev_pct_pot": 41.859,
+                    "eq": 0.4636,
+                    "eqr": 0.9028
+                  },
+                  "ip": {
+                    "ev_bb": 11.628,
+                    "ev_pct_pot": 58.141,
+                    "eq": 0.5364,
+                    "eqr": 1.084
+                  },
+                  "actions": [
+                    {
+                      "action": "check",
+                      "size": "check",
+                      "amount_bb": null,
+                      "frequency": 0.5619
+                    },
+                    {
+                      "action": "bet",
+                      "size": "b33",
+                      "amount_bb": 6.6,
+                      "frequency": 0.0441
+                    },
+                    {
+                      "action": "bet",
+                      "size": "b75",
+                      "amount_bb": 15.0,
+                      "frequency": 0.3179
+                    },
+                    {
+                      "action": "bet",
+                      "size": "b150",
+                      "amount_bb": 30.0,
+                      "frequency": 0.0499
+                    },
+                    {
+                      "action": "bet",
+                      "size": "allin",
+                      "amount_bb": 40.0,
+                      "frequency": 0.0262
+                    }
+                  ]
+                }
+              ]
             },
             "ev_lost": {
               "oop_bb": 0.004,
@@ -122,7 +413,105 @@
                   "exploitability_pct": 0.242,
                   "iterations": 77,
                   "seconds": "<masked>",
-                  "nodes": 57.0
+                  "nodes": 57.0,
+                  "decisions": [
+                    {
+                      "path": "r:0",
+                      "player": "OOP",
+                      "oop": {
+                        "ev_bb": 10.011,
+                        "ev_pct_pot": 50.057,
+                        "eq": 0.518,
+                        "eqr": 0.9664
+                      },
+                      "ip": {
+                        "ev_bb": 9.989,
+                        "ev_pct_pot": 49.943,
+                        "eq": 0.482,
+                        "eqr": 1.0361
+                      },
+                      "actions": [
+                        {
+                          "action": "check",
+                          "size": "check",
+                          "amount_bb": null,
+                          "frequency": 0.6617
+                        },
+                        {
+                          "action": "bet",
+                          "size": "b33",
+                          "amount_bb": 6.6,
+                          "frequency": 0.2215
+                        },
+                        {
+                          "action": "bet",
+                          "size": "b75",
+                          "amount_bb": 15.0,
+                          "frequency": 0.0937
+                        },
+                        {
+                          "action": "bet",
+                          "size": "b150",
+                          "amount_bb": 30.0,
+                          "frequency": 0.0143
+                        },
+                        {
+                          "action": "bet",
+                          "size": "allin",
+                          "amount_bb": 40.0,
+                          "frequency": 0.0088
+                        }
+                      ]
+                    },
+                    {
+                      "path": "r:0:c",
+                      "player": "IP",
+                      "oop": {
+                        "ev_bb": 8.372,
+                        "ev_pct_pot": 41.859,
+                        "eq": 0.4636,
+                        "eqr": 0.9028
+                      },
+                      "ip": {
+                        "ev_bb": 11.628,
+                        "ev_pct_pot": 58.141,
+                        "eq": 0.5364,
+                        "eqr": 1.084
+                      },
+                      "actions": [
+                        {
+                          "action": "check",
+                          "size": "check",
+                          "amount_bb": null,
+                          "frequency": 0.5619
+                        },
+                        {
+                          "action": "bet",
+                          "size": "b33",
+                          "amount_bb": 6.6,
+                          "frequency": 0.0441
+                        },
+                        {
+                          "action": "bet",
+                          "size": "b75",
+                          "amount_bb": 15.0,
+                          "frequency": 0.3179
+                        },
+                        {
+                          "action": "bet",
+                          "size": "b150",
+                          "amount_bb": 30.0,
+                          "frequency": 0.0499
+                        },
+                        {
+                          "action": "bet",
+                          "size": "allin",
+                          "amount_bb": 40.0,
+                          "frequency": 0.0262
+                        }
+                      ]
+                    }
+                  ]
                 },
                 "slots": [
                   {
@@ -142,6 +531,13 @@
                       "b75": 0.094,
                       "b150": 0.014,
                       "allin": 0.009
+                    },
+                    "split": {
+                      "allin": 0.009,
+                      "b150": 0.014,
+                      "b75": 0.094,
+                      "b33": 0.221,
+                      "check": 0.662
                     },
                     "dropped": [
                       {
@@ -178,6 +574,13 @@
                       "b150": 0.05,
                       "allin": 0.026
                     },
+                    "split": {
+                      "allin": 0.026,
+                      "b150": 0.05,
+                      "b75": 0.318,
+                      "b33": 0.044,
+                      "check": 0.562
+                    },
                     "dropped": [
                       {
                         "size": "b150",
@@ -212,7 +615,81 @@
               "exploitability_pct": 0.258,
               "iterations": 62,
               "seconds": "<masked>",
-              "nodes": 27.0
+              "nodes": 27.0,
+              "decisions": [
+                {
+                  "path": "r:0",
+                  "player": "OOP",
+                  "oop": {
+                    "ev_bb": 10.008,
+                    "ev_pct_pot": 50.039,
+                    "eq": 0.518,
+                    "eqr": 0.966
+                  },
+                  "ip": {
+                    "ev_bb": 9.992,
+                    "ev_pct_pot": 49.961,
+                    "eq": 0.482,
+                    "eqr": 1.0365
+                  },
+                  "actions": [
+                    {
+                      "action": "check",
+                      "size": "check",
+                      "amount_bb": null,
+                      "frequency": 0.6665
+                    },
+                    {
+                      "action": "bet",
+                      "size": "b33",
+                      "amount_bb": 6.6,
+                      "frequency": 0.2869
+                    },
+                    {
+                      "action": "bet",
+                      "size": "allin",
+                      "amount_bb": 40.0,
+                      "frequency": 0.0466
+                    }
+                  ]
+                },
+                {
+                  "path": "r:0:c",
+                  "player": "IP",
+                  "oop": {
+                    "ev_bb": 8.262,
+                    "ev_pct_pot": 41.312,
+                    "eq": 0.4596,
+                    "eqr": 0.8988
+                  },
+                  "ip": {
+                    "ev_bb": 11.738,
+                    "ev_pct_pot": 58.688,
+                    "eq": 0.5404,
+                    "eqr": 1.0861
+                  },
+                  "actions": [
+                    {
+                      "action": "check",
+                      "size": "check",
+                      "amount_bb": null,
+                      "frequency": 0.5776
+                    },
+                    {
+                      "action": "bet",
+                      "size": "b75",
+                      "amount_bb": 15.0,
+                      "frequency": 0.3715
+                    },
+                    {
+                      "action": "bet",
+                      "size": "allin",
+                      "amount_bb": 40.0,
+                      "frequency": 0.0509
+                    }
+                  ]
+                }
+              ]
             },
             "ev_lost": {
               "oop_bb": 0.0,
@@ -233,7 +710,81 @@
                   "exploitability_pct": 0.258,
                   "iterations": 62,
                   "seconds": "<masked>",
-                  "nodes": 27.0
+                  "nodes": 27.0,
+                  "decisions": [
+                    {
+                      "path": "r:0",
+                      "player": "OOP",
+                      "oop": {
+                        "ev_bb": 10.008,
+                        "ev_pct_pot": 50.039,
+                        "eq": 0.518,
+                        "eqr": 0.966
+                      },
+                      "ip": {
+                        "ev_bb": 9.992,
+                        "ev_pct_pot": 49.961,
+                        "eq": 0.482,
+                        "eqr": 1.0365
+                      },
+                      "actions": [
+                        {
+                          "action": "check",
+                          "size": "check",
+                          "amount_bb": null,
+                          "frequency": 0.6665
+                        },
+                        {
+                          "action": "bet",
+                          "size": "b33",
+                          "amount_bb": 6.6,
+                          "frequency": 0.2869
+                        },
+                        {
+                          "action": "bet",
+                          "size": "allin",
+                          "amount_bb": 40.0,
+                          "frequency": 0.0466
+                        }
+                      ]
+                    },
+                    {
+                      "path": "r:0:c",
+                      "player": "IP",
+                      "oop": {
+                        "ev_bb": 8.262,
+                        "ev_pct_pot": 41.312,
+                        "eq": 0.4596,
+                        "eqr": 0.8988
+                      },
+                      "ip": {
+                        "ev_bb": 11.738,
+                        "ev_pct_pot": 58.688,
+                        "eq": 0.5404,
+                        "eqr": 1.0861
+                      },
+                      "actions": [
+                        {
+                          "action": "check",
+                          "size": "check",
+                          "amount_bb": null,
+                          "frequency": 0.5776
+                        },
+                        {
+                          "action": "bet",
+                          "size": "b75",
+                          "amount_bb": 15.0,
+                          "frequency": 0.3715
+                        },
+                        {
+                          "action": "bet",
+                          "size": "allin",
+                          "amount_bb": 40.0,
+                          "frequency": 0.0509
+                        }
+                      ]
+                    }
+                  ]
                 },
                 "slots": [
                   {
@@ -247,6 +798,11 @@
                     ],
                     "use": {
                       "allin": 0.149
+                    },
+                    "split": {
+                      "allin": 0.149,
+                      "call": 0.344,
+                      "fold": 0.507
                     },
                     "dropped": [],
                     "nodelocked_loss_bb": 0.0,
@@ -265,6 +821,12 @@
                     "use": {
                       "r55": 0.045,
                       "allin": 0.176
+                    },
+                    "split": {
+                      "allin": 0.176,
+                      "r55": 0.045,
+                      "call": 0.496,
+                      "fold": 0.284
                     },
                     "dropped": [],
                     "nodelocked_loss_bb": 0.0,

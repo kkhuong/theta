@@ -953,10 +953,42 @@ one call:
   other's lost sizes), `rich` / `simplified` (EV, exploitability % of the pot, iterations, seconds, nodes; the
   exploitabilities are the EV figures' error bars), `stages` (per street and stage the rich solve, the EV lost against
   it, and per round each slot's menu, use, the sizes dropped with the nodelocked EV loss of each), `seconds`, and a
-  short text table.
+  short text table. Two readings compare the menus (2026-12-23):
+  - `decisions`, in every solve (`rich`, `simplified`, each stage's `rich`, each round's `solve`): the root (`r:0`) and
+    IP's decision after a check (`r:0:c`), each with `player` (who acts), `oop` and `ip` (`ev_bb`, `ev_pct_pot`, `eq`,
+    `eqr`; EQ and EQR as 0 to 1) and `actions` (`action`, `size` by its menu name or `check`, `amount_bb`,
+    `frequency`). They are `postflop_node`'s values at that node of that solve. A player with no hands left at a
+    decision has nulls there. Further decisions: `postflop_node` on `handle`.
+  - `split`, beside `use` in `chosen` and in each round's slots: how all of the slot's decisions split, most aggressive
+    first (`allin`, sizes big to small, `call` or `check`, `fold`), adding up to 1. A slot nobody gets to has none (the
+    raises where every bet is all-in).
+  - With a live game's caps (`spot.caps`) a bet cut down or raised to a limit has the name of the menu size it came from;
+    when no size reaches the largest bet, `allin` is that bet (**Max bet** on the screen).
+
+  As a job its progress is each solve's own plus `auto_sizing` (`street`, `stage` `bets` / `raises` / `chosen`, `round`
+  of `rounds`, `part` `solve` / `measure`, `step` of at most `steps`, `fraction` of the whole run). A cancel ends it
+  with the error "stopped before there was a result": solves cut short have no sizes to compare.
 
     theta --json call postflop_auto_sizing '{"spot":{"board":"Ks7d2c","pot":5.5,"stack":97.5,"oop_range":"...","ip_range":"...",
       "bets":{"turn":{"bet":"75,a","raise":"a"},"river":{"bet":"75,a","raise":"a"}}},"max_bets":2,"max_raises":1}'
+
+- **Auto sizes screen** (web app, Sims > Postflop > Auto sizes; 2026-12-23): the front end of `postflop_auto_sizing`.
+  The spot is the Postflop page's saved form (chip EV; an ICM form is refused); the screen runs the operation as a job.
+  A one-line settings bar holds the preset (Theta, the GTOW libraries per pot type, Custom), the streets (default the
+  board's street) and Run / Stop, with the progress of the whole run (stage and round, exploitability, time). Blank
+  accuracy, iterations and threads on the form leave the operation's defaults. The left column has the size menu chips
+  (Theta shows its own list, another preset the menu of its last run and none before one; a click turns it into a
+  Custom menu sent as `bets` / `raises`, all-in always added), the max-sizes grid (`max_bets`, `max_raises`: one value each for every street, the operation has no per-street
+  value and no re-raise count, re-raises are all-in only; the Single switch per street is `single`) and the dropped sizes
+  (from the last round's `dropped`, by EV lost). The right column shows the spot before a run, then a stat strip
+  (exploitability of the full menu and the chosen sizes, tree nodes, time, Open solve for `handle`) and three tables:
+  **Chosen sizes** (per decision the actions most aggressive first, each with its share as "X% of the time" and as a range
+  bar, from `split`; EV lost and % of pot from the slot's `nodelocked_loss_bb` / `_pct_pot` of the last round; decisions
+  nobody gets to are left out), **First decisions** (`decisions`: how the range splits with the full menu and with the
+  chosen sizes, for OOP's first decision and IP's after a check) and **EV, EQ, EQR** (both players at those decisions,
+  full menu and chosen, and the EV lost at the root). On a phone the results come first and each table row is a small
+  card. Not on the screen: the ante (the operation takes the pot as given) and saving a preset. The model is
+  `web/app/js/autosizingmodel.js`, tested by `crates/theta-server/tests/auto_sizing_model.mjs`.
 
 - **Size conventions** (checked chip by chip in theta-postflop's `tests/sizing_rules.rs`, 2026-12-22): `bNN` puts in
   NN % of the pot before the bet: the spot's `pot` (dead money: blinds, antes, earlier streets) plus every chip put in
@@ -1099,12 +1131,14 @@ bounties) with per-player exploitability.
 **CFR variant and pruning** (theta-postflop `Game::set_cfr_variant` / `set_pruning` / `set_kernel_options`, then
 `iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr+` for
 the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
-theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
+theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-g3|dcfr-g4|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
 `postflop_solve` parameters `"cfr_variant"` (default `"dcfr"`) and `"prune"` (default false), algorithm `"theta"` only;
 a `"device": "gpu"` solve with either falls back to the CPU with `run.device_note`). The default stays DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
 measured across river, turn and flop spots when deep targets count. `dcfr-pf` (postflop-solver's schedule) needs
 8-12 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; `linear` and `dcfr+` are
-no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. Regret-based pruning (`prune`: skip
+no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. `dcfr-g3` / `dcfr-g4` (experimental: `dcfr`
+with averaging weights t^3 / t^4; accepted by name, not in the parameter's listed values) need a median 8 / 11 % fewer
+iterations to 0.1 % pot, less of it in time so far (`results/averaging_weight_2026-12-23`). Regret-based pruning (`prune`: skip
 actions no hand plays at the traverser's decisions, revisit everything every 10th iteration) saves 8-16 % of the
 work per iteration on a turn but slows convergence below 0.1 %; off by default. Exploitability is always measured
 by an exact, unpruned best response, so a reported target is met. Tables: `results/kernel_2026-12-14.md`.
@@ -1118,7 +1152,7 @@ real spot of the suite (river, turn, flop, ICM river and turn), and more memory 
 hand for the adaptive ones), so the default stays `dcfr`; they win only on tiny spots at very deep targets.
 `"low_memory": true` keeps no strategy sums: half the solver state, never allocated (the tree is built without
 them), and the answer is the last iterate (the regret match of the regrets), with `cfr_variant` `dcfr+` unless
-another variant that keeps regrets at or above zero is given (`dcfr`, `dcfr-pf`, `linear` are refused). Measured to
+another variant that keeps regrets at or above zero is given (`dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear` are refused). Measured to
 0.3 % pot: 1.15x DCFR's time on a one-size flop, 1.5x on turns, 1.7x on the K72 flop with two sizes, at 0.53-0.55x
 the peak memory of a flop: for trees that do not fit otherwise. On tiny polarised toys the last iterate may not
 converge (exploitability is measured on the answer, so a solve says so). A `.theta`
@@ -2003,8 +2037,28 @@ on to see how the other player adapted.
 - **Grid filters** (Hand categories tab): click rows to show only those combos (several rows: any of them),
   shift-click to leave a row out, hover to preview; suit buttons (♠ ♥ ♦ ♣: combos holding that suit). The pills above
   the tabs list the filters (× removes one, Clear all).
-- **Blockers** tab: for each card the player to act could hold, how much more or less often his combos with it bet or
-  raise than the whole range (red more, green less, in points) and the share of the other range it removes.
+- **Blockers** tab (Study this node; `web/app/js/blockersmodel.js`, all client side from `postflop_node` with `hands: true`
+  and the tab's `postflop_study` data, no new operation): the card grid is the main view. The **Action** selector (most
+  aggressive first) sets the grid's colours and the ranking; **Show** picks what a cell says: Frequency Δ (how many points
+  more or less often the combos holding the card take that action than the whole range; red more, green less), EV Δ (the
+  action's EV for those combos minus the range's, bb) or Blocks value (the share of the other range's value hands the card
+  removes). The small number in a cell is the share of the other range the card removes. Click a card (or a ranking row)
+  for its panel: EV / EQ / EQR of the combos holding it; every action's range share, share with the card, Δ points and
+  EV Δ in bb; and the other range by hand class (share of the range, share of the class removed) with the value and
+  bluffs removed. The classes are a fixed map: flush or better, straight, sets, two pair, overpair, top pair = value;
+  weaker pair = showdown; combo draw, flush draw, straight draw (flop and turn, hands with no pair) and air = bluffs.
+  The ranking lists the 8 best blockers (the card raises the action's frequency most) and the 8 best unblockers (lowers
+  it most) with Δ points, EV Δ, value and bluffs removed. Tests: `crates/theta-server/tests/study_views_model.mjs`.
+- **Fold** view (Sims, Insights panel: segments Bets and Fold, shown where the player faces a bet; `web/app/js/foldmodel.js`):
+  `postflop_why` with the fold as `base` and the call as `target` (default `aside`, flagged when the call is under 5 % of
+  the time), shown as what the call gains over the fold: **Ahead** (`value`), **Catches up** (`draw`), **Chops**
+  (`split`, shown only when nonzero somewhere), **Loses** (`pays`) and **Loses later** (`bloat`), which add to
+  Call − Fold = EV(call) − EV(fold) (the Parts check tile is the largest gap). Tiles: Call − Fold, pot odds, EQR needed
+  (pot odds over EQ), best action, parts check. EQR (call) is the call's own EQR, what it brings back over EQ times the pot
+  with the call in it, so it compares with EQR needed; under ICM both and the pot odds are left blank. Below: the selected class's parts with bars, the table by hand class
+  (its combos in small type, how often it calls, the five parts, Call − Fold, to one decimal; two and the fold share in the tooltips) and the 13 x 13 grid coloured by Call − Fold
+  (green: the call gains); click a cell to select the class. Chops needed no engine change: `postflop_why` already
+  splits the same-hand ties out as the `split` part (GTOpen 1.56.1's idea).
 - **Cell height** (`H`, toolbar): Weight (the hand's weight), Normalized (relative to the heaviest hand, for thin
   ranges) or Full.
 - **Combo columns** display (grid menu): each cell split into one vertical bar per combo (suits left to right), its

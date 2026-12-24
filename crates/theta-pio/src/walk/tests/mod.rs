@@ -33,12 +33,18 @@ pub(super) fn pio_game(game: Game) -> PioGame {
 
 /// The `v4_small` row of decision `id`, copied.
 pub(super) fn v4_of(nodes: &PioNodes, id: u32) -> Option<V4Small> {
-    nodes.get(id).as_ref().and_then(|p| p.v4.as_deref().cloned())
+    nodes
+        .get(id)
+        .as_ref()
+        .and_then(|p| p.v4.as_deref().cloned())
 }
 
 /// The `v4_large` planes of decision `id`, copied.
 pub(super) fn v4l_of(nodes: &PioNodes, id: u32) -> Option<V4Large> {
-    nodes.get(id).as_ref().and_then(|p| p.v4_large.as_deref().cloned())
+    nodes
+        .get(id)
+        .as_ref()
+        .and_then(|p| p.v4_large.as_deref().cloned())
 }
 
 pub(super) fn mean_row(strat: &[f32], action: usize, n_act: usize) -> f32 {
@@ -68,7 +74,10 @@ pub(super) fn assert_hand_filled(
 ) {
     for k in 0..n_act - 1 {
         assert_eq!(planes[k * n + h].to_bits(), share.to_bits());
-        assert_eq!(planes[(2 * n_act - 1 + k) * n + h].to_bits(), share.to_bits());
+        assert_eq!(
+            planes[(2 * n_act - 1 + k) * n + h].to_bits(),
+            share.to_bits()
+        );
     }
     for k in 0..n_act {
         assert_eq!(planes[(n_act - 1 + k) * n + h].to_bits(), 0);
@@ -93,7 +102,13 @@ pub(super) fn flop_game(bets: &[f64]) -> PioGame {
 
 /// The turn spot of theta-postflop's kernel tests (`fast.rs`).
 pub(super) fn turn_game() -> PioGame {
-    let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 1000.0, eff_stack: 2000.0, cap: 2, ..Default::default() };
+    let mut cfg = TreeConfig {
+        board: parse_board("Kh 7d 2c 5s").unwrap(),
+        pot: 1000.0,
+        eff_stack: 2000.0,
+        cap: 2,
+        ..Default::default()
+    };
     for p in 0..2 {
         for st in 1..3 {
             cfg.sizes[p][st].bet = vec![33.0, 75.0];
@@ -101,6 +116,7 @@ pub(super) fn turn_game() -> PioGame {
         }
     }
     let oop = Range::parse("99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o").unwrap();
-    let ip = Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo").unwrap();
+    let ip = Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo")
+        .unwrap();
     pio_game(Game::new(cfg, [&oop, &ip]).unwrap())
 }

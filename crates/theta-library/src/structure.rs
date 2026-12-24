@@ -15,10 +15,10 @@
 //! places; a last entry of 0 marks the first unpaid place.
 
 use crate::jfmt::{fixed, Gson};
-use theta_history::jtext;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use theta_history::jtext;
 
 /// `oM`. In JSON: `"NONE"`, `"KO"`, `"PKO"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,8 +79,13 @@ impl Default for TournamentStructure {
 fn gson_double(v: &Value, what: &str) -> Result<Option<f64>, String> {
     match v {
         Value::Null => Ok(None),
-        Value::Number(n) => n.as_f64().map(Some).ok_or_else(|| format!("{what}: not a number")),
-        Value::String(s) => jtext::parse_double(Some(s)).map(Some).map_err(|_| format!("{what}: \"{s}\" is not a number")),
+        Value::Number(n) => n
+            .as_f64()
+            .map(Some)
+            .ok_or_else(|| format!("{what}: not a number")),
+        Value::String(s) => jtext::parse_double(Some(s))
+            .map(Some)
+            .map_err(|_| format!("{what}: \"{s}\" is not a number")),
         _ => Err(format!("{what}: expected a number")),
     }
 }
@@ -118,10 +123,13 @@ impl TournamentStructure {
             s.chips = gson_double(x, "chips")?;
         }
         if let Some(x) = o.get("prizes") {
-            let p = x.as_object().ok_or("prizes: expected an object of place: prize")?;
+            let p = x
+                .as_object()
+                .ok_or("prizes: expected an object of place: prize")?;
             s.prizes.clear();
             for (k, v) in p {
-                let place = jtext::parse_int(Some(k)).map_err(|_| format!("prizes: \"{k}\" is not a place"))?;
+                let place = jtext::parse_int(Some(k))
+                    .map_err(|_| format!("prizes: \"{k}\" is not a place"))?;
                 let prize = gson_double(v, "prizes")?.ok_or("prizes: a prize is null")?;
                 if s.prizes.insert(place, prize).is_some() {
                     return Err(format!("prizes: duplicate place {place}"));
@@ -156,7 +164,11 @@ impl TournamentStructure {
         if let Some(c) = self.chips {
             o.push(("chips".to_string(), Gson::Double(c)));
         }
-        let prizes = self.prizes.iter().map(|(k, v)| (k.to_string(), Gson::Double(*v))).collect();
+        let prizes = self
+            .prizes
+            .iter()
+            .map(|(k, v)| (k.to_string(), Gson::Double(*v)))
+            .collect();
         o.push(("prizes".to_string(), Gson::Obj(prizes)));
         Gson::Obj(o)
     }
@@ -186,8 +198,12 @@ impl TournamentStructure {
     }
 
     /// Number of distinct prize steps (`getSteps`).
+    // Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     pub fn steps(&self) -> usize {
-        let Some((&k, &v)) = self.prizes.iter().next_back() else { return 0 };
+        let Some((&k, &v)) = self.prizes.iter().next_back() else {
+            return 0;
+        };
         if self.prizes.len() == 1 {
             return 1;
         }
@@ -224,7 +240,9 @@ impl TournamentStructure {
 /// `simplifyPrizes`: drops every entry but the last that repeats the prize
 /// of the entry before it.
 pub fn simplify_prizes(prizes: &mut BTreeMap<i32, f64>) {
-    let Some(&last) = prizes.keys().next_back() else { return };
+    let Some(&last) = prizes.keys().next_back() else {
+        return;
+    };
     let mut previous = f64::NAN;
     prizes.retain(|&k, v| {
         if k < last && *v == previous {
@@ -242,7 +260,10 @@ pub fn simplify_prizes(prizes: &mut BTreeMap<i32, f64>) {
 /// one or more `]` is dropped, together with them. Reproduced in HRC mode
 /// ([`theta_preflop::compat`]); fixed, every character outside the set is dropped.
 pub fn sanitize_name(name: &str) -> String {
-    let s = name.replace('$', "USD").replace('€', "EUR").replace('£', "GBP");
+    let s = name
+        .replace('$', "USD")
+        .replace('€', "EUR")
+        .replace('£', "GBP");
     let allowed = |c: char| c.is_ascii_alphanumeric() || "_+- ()[]&%;:".contains(c);
     if !theta_preflop::compat::hrc() {
         return s.chars().filter(|&c| allowed(c)).collect();
@@ -272,7 +293,9 @@ pub fn shown_name(name: &str) -> String {
     if theta_preflop::compat::hrc() {
         sanitize_name(name)
     } else {
-        name.replace('$', "USD").replace('€', "EUR").replace('£', "GBP")
+        name.replace('$', "USD")
+            .replace('€', "EUR")
+            .replace('£', "GBP")
     }
 }
 
@@ -305,8 +328,12 @@ impl Default for StructureEditor {
 /// last one is redundant.
 fn check_structure(prizes: &mut BTreeMap<i32, f64>, place: i32) {
     let Some(&v) = prizes.get(&place) else { return };
-    let before = place.checked_sub(1).and_then(|p| prizes.range(..=p).next_back().map(|(_, &b)| b));
-    let after = place.checked_add(1).is_some_and(|p| prizes.range(p..).next().is_some());
+    let before = place
+        .checked_sub(1)
+        .and_then(|p| prizes.range(..=p).next_back().map(|(_, &b)| b));
+    let after = place
+        .checked_add(1)
+        .is_some_and(|p| prizes.range(p..).next().is_some());
     if before == Some(v) && after {
         prizes.remove(&place);
     }
@@ -317,7 +344,10 @@ impl StructureEditor {
     /// that redundant steps disappear; a first place is added if missing.
     /// An error where HRC throws (a structure whose first entry is a prize of 0).
     pub fn from_structure(s: &TournamentStructure) -> Result<Self, String> {
-        let mut e = StructureEditor { prizes: BTreeMap::new(), ..Default::default() };
+        let mut e = StructureEditor {
+            prizes: BTreeMap::new(),
+            ..Default::default()
+        };
         for (&place, &prize) in &s.prizes {
             e.set_prize(place, prize)?;
         }
@@ -384,7 +414,9 @@ impl StructureEditor {
     /// where HRC throws: a place before the first entry.
     pub fn prize(&self, place: i32) -> Option<f64> {
         match self.prizes.keys().next_back() {
-            Some(&last) if last >= place => self.prizes.range(..=place).next_back().map(|(_, &v)| v),
+            Some(&last) if last >= place => {
+                self.prizes.range(..=place).next_back().map(|(_, &v)| v)
+            }
             _ => Some(0.0),
         }
     }
@@ -450,7 +482,9 @@ impl StructureEditor {
                 None => "\n\tKO, bounty not set".to_string(),
             },
             Some(BountyType::Pko) => {
-                let f = self.raw_progressive_factor.ok_or("the progressive factor is not set")?;
+                let f = self
+                    .raw_progressive_factor
+                    .ok_or("the progressive factor is not set")?;
                 format!("\n\tPKO bounties ({}%)", fixed(100.0 * f, 0, false))
             }
             None => return Err("the bounty type is not set".into()),
@@ -471,7 +505,11 @@ impl StructureEditor {
         }
         for i in 1..p.len() {
             if p[i] > p[i - 1] {
-                return Ok(Some(format!("Payout for place {} can't be larger than for place {}.", i + 1, i)));
+                return Ok(Some(format!(
+                    "Payout for place {} can't be larger than for place {}.",
+                    i + 1,
+                    i
+                )));
             }
         }
         Ok(None)
@@ -507,7 +545,10 @@ pub struct StructureFolder {
 
 impl StructureFolder {
     pub fn new(name: &str) -> Self {
-        StructureFolder { raw_name: Some(name.to_string()), ..Default::default() }
+        StructureFolder {
+            raw_name: Some(name.to_string()),
+            ..Default::default()
+        }
     }
 
     /// `getName`: through [`sanitize_name`] ([`shown_name`] in fixed mode).
@@ -516,7 +557,9 @@ impl StructureFolder {
     }
 
     pub fn from_json(v: &Value) -> Result<Self, String> {
-        let o = v.as_object().ok_or("a structure folder must be a JSON object")?;
+        let o = v
+            .as_object()
+            .ok_or("a structure folder must be a JSON object")?;
         let mut f = StructureFolder::default();
         if let Some(x) = o.get("name") {
             f.raw_name = gson_string(x, "name")?;
@@ -539,24 +582,43 @@ impl StructureFolder {
         if let Some(n) = &self.raw_name {
             o.push(("name".to_string(), Gson::Str(n.clone())));
         }
-        o.push(("folders".to_string(), Gson::Arr(self.folders.iter().map(|f| f.to_gson()).collect())));
-        o.push(("structures".to_string(), Gson::Arr(self.structures.iter().map(|s| s.to_gson()).collect())));
+        o.push((
+            "folders".to_string(),
+            Gson::Arr(self.folders.iter().map(|f| f.to_gson()).collect()),
+        ));
+        o.push((
+            "structures".to_string(),
+            Gson::Arr(self.structures.iter().map(|s| s.to_gson()).collect()),
+        ));
         Gson::Obj(o)
     }
 
     /// `getStructureCount`: structures in this folder and below.
     pub fn structure_count(&self) -> usize {
-        self.structures.len() + self.folders.iter().map(|f| f.structure_count()).sum::<usize>()
+        self.structures.len()
+            + self
+                .folders
+                .iter()
+                .map(|f| f.structure_count())
+                .sum::<usize>()
     }
 
     /// Every structure below this folder with its path, folder names joined by `/`.
     pub fn list(&self) -> Vec<(String, &TournamentStructure)> {
-        fn walk<'a>(f: &'a StructureFolder, prefix: &str, out: &mut Vec<(String, &'a TournamentStructure)>) {
+        fn walk<'a>(
+            f: &'a StructureFolder,
+            prefix: &str,
+            out: &mut Vec<(String, &'a TournamentStructure)>,
+        ) {
             for s in &f.structures {
                 out.push((format!("{prefix}{}", s.name().unwrap_or_default()), s));
             }
             for g in &f.folders {
-                walk(g, &format!("{prefix}{}/", g.name().unwrap_or_default()), out);
+                walk(
+                    g,
+                    &format!("{prefix}{}/", g.name().unwrap_or_default()),
+                    out,
+                );
             }
         }
         let mut out = Vec::new();
@@ -571,18 +633,27 @@ impl StructureFolder {
 /// that. A prize is taken without its bounty part, and any bounty part makes
 /// the structure a progressive knockout with factor 0.5.
 pub fn parse_sharkscope(v: &Value) -> Result<Option<TournamentStructure>, String> {
-    let Some(t) = v.get("CompletedTournament") else { return Ok(None) };
-    let t = t.as_object().ok_or("CompletedTournament: expected an object")?;
+    let Some(t) = v.get("CompletedTournament") else {
+        return Ok(None);
+    };
+    let t = t
+        .as_object()
+        .ok_or("CompletedTournament: expected an object")?;
     let name = match t.get("@name") {
         Some(n) => Some(as_string(n).ok_or("@name: expected a string")?),
         None => None,
     };
-    let entries = t.get("TournamentEntry").and_then(Value::as_array).ok_or("TournamentEntry: expected an array")?;
+    let entries = t
+        .get("TournamentEntry")
+        .and_then(Value::as_array)
+        .ok_or("TournamentEntry: expected an array")?;
     let mut editor = StructureEditor::default();
     let mut bounties = false;
     for e in entries {
         let e = e.as_object().ok_or("TournamentEntry: expected objects")?;
-        let Some(position) = e.get("@position") else { continue };
+        let Some(position) = e.get("@position") else {
+            continue;
+        };
         let position = as_int(position).ok_or("@position: expected an integer")?;
         let number = |key: &str| -> Result<f64, String> {
             match e.get(key) {
@@ -595,7 +666,10 @@ pub fn parse_sharkscope(v: &Value) -> Result<Option<TournamentStructure>, String
         if bounty > 0.0 {
             bounties = true;
         }
-        editor.set_prize(position, round_to_long(100.0 * (prize - bounty)) as f64 / 100.0)?;
+        editor.set_prize(
+            position,
+            round_to_long(100.0 * (prize - bounty)) as f64 / 100.0,
+        )?;
     }
     if bounties {
         editor.bounty_type = Some(BountyType::Pko);
@@ -640,7 +714,10 @@ fn as_double(v: &Value) -> Option<f64> {
 /// string must be one.
 fn as_int(v: &Value) -> Option<i32> {
     match v {
-        Value::Number(n) => n.as_i64().map(|i| i as i32).or_else(|| n.as_f64().map(|f| f.trunc() as i64 as i32)),
+        Value::Number(n) => n
+            .as_i64()
+            .map(|i| i as i32)
+            .or_else(|| n.as_f64().map(|f| f.trunc() as i64 as i32)),
         Value::String(s) => jtext::parse_int(Some(s)).ok(),
         _ => None,
     }
@@ -654,7 +731,11 @@ pub fn parse_structures(text: &str) -> Result<StructureFolder, String> {
         return Err("expected a JSON object".into());
     }
     if let Some(s) = parse_sharkscope(&v)? {
-        return Ok(StructureFolder { raw_name: Some("/".into()), folders: vec![], structures: vec![s] });
+        return Ok(StructureFolder {
+            raw_name: Some("/".into()),
+            folders: vec![],
+            structures: vec![s],
+        });
     }
     StructureFolder::from_json(&v)
 }
@@ -668,7 +749,10 @@ pub fn save_structures(folder: &StructureFolder) -> String {
 /// folders its name spells out (`"MTT/Sunday/180 Man"`, `/` or `\`; parts of
 /// fewer than two characters are skipped), creating them as needed, and
 /// leaves the last part as its name. An error where HRC throws (no part left).
-pub fn add_custom_structure(root: &mut StructureFolder, mut s: TournamentStructure) -> Result<(), String> {
+pub fn add_custom_structure(
+    root: &mut StructureFolder,
+    mut s: TournamentStructure,
+) -> Result<(), String> {
     let name = s.name().ok_or("the structure has no name")?;
     let parts = name_parts(&name);
     let Some((last, folders)) = parts.split_last() else {
@@ -678,11 +762,20 @@ pub fn add_custom_structure(root: &mut StructureFolder, mut s: TournamentStructu
     for part in folders {
         // HRC reads the name of every sub-folder, and of this folder if none
         // matches, and fails on one without a name.
-        let found = at.folders.iter().any(|f| f.name().as_deref() == Some(part.as_str()));
+        let found = at
+            .folders
+            .iter()
+            .any(|f| f.name().as_deref() == Some(part.as_str()));
         if at.folders.iter().any(|f| f.raw_name.is_none()) || (!found && at.raw_name.is_none()) {
             return Err("a folder of the library has no name".into());
         }
-        at = descend(at, part, |f| f.name(), |f| &mut f.folders, StructureFolder::new);
+        at = descend(
+            at,
+            part,
+            |f| f.name(),
+            |f| &mut f.folders,
+            StructureFolder::new,
+        );
     }
     s.set_name(last);
     at.structures.push(s);
@@ -699,7 +792,9 @@ pub(crate) fn descend<'a, F>(
     folders: impl Fn(&mut F) -> &mut Vec<F>,
     new: impl Fn(&str) -> F,
 ) -> &'a mut F {
-    let found = folders(at).iter().rposition(|f| name(f).as_deref() == Some(part));
+    let found = folders(at)
+        .iter()
+        .rposition(|f| name(f).as_deref() == Some(part));
     match found {
         Some(i) => &mut folders(at)[i],
         None if name(at).as_deref() == Some(part) => at,
@@ -719,7 +814,12 @@ pub(crate) fn name_parts(name: &str) -> Vec<String> {
     while parts.last() == Some(&"") && parts.len() > 1 {
         parts.pop();
     }
-    parts.into_iter().map(jtext::trim).filter(|p| jtext::utf16_len(p) > 1).map(str::to_string).collect()
+    parts
+        .into_iter()
+        .map(jtext::trim)
+        .filter(|p| jtext::utf16_len(p) > 1)
+        .map(str::to_string)
+        .collect()
 }
 
 /// The content of `lastused.json` for the structure in the editor
@@ -727,7 +827,11 @@ pub(crate) fn name_parts(name: &str) -> Vec<String> {
 pub fn last_used_text(editor: &StructureEditor) -> String {
     let mut s = editor.structure_data("Unnamed");
     s.set_name("LastUsed");
-    save_structures(&StructureFolder { raw_name: Some("saved".into()), folders: vec![], structures: vec![s] })
+    save_structures(&StructureFolder {
+        raw_name: Some("saved".into()),
+        folders: vec![],
+        structures: vec![s],
+    })
 }
 
 /// `loadLastUsedStructure` given the content of `lastused.json` (`None` if
@@ -775,19 +879,28 @@ mod tests {
 
     #[test]
     fn steps_and_payouts() {
-        let s = TournamentStructure::from_json(&json!({"name": "Fifty50", "prizes": {"1": 60, "2": 10, "5": 10}})).unwrap();
+        let s = TournamentStructure::from_json(
+            &json!({"name": "Fifty50", "prizes": {"1": 60, "2": 10, "5": 10}}),
+        )
+        .unwrap();
         assert_eq!(s.payouts().unwrap(), vec![60.0, 10.0, 10.0, 10.0, 10.0]);
         assert_eq!(s.paid_spots(), 5);
         assert_eq!(s.steps(), 2);
         let e = StructureEditor::from_structure(&s).unwrap();
         assert_eq!(e.payouts().unwrap(), vec![60.0, 10.0, 10.0, 10.0, 10.0]);
-        assert_eq!(e.description().unwrap(), "Structure:\n\t5 spots paid\n\t100.00$ total regular prizes ");
+        assert_eq!(
+            e.description().unwrap(),
+            "Structure:\n\t5 spots paid\n\t100.00$ total regular prizes "
+        );
         assert_eq!(e.verify().unwrap(), None);
     }
 
     #[test]
     fn names() {
         assert_eq!(sanitize_name("$10 <b> a.]]b"), "USD10 <b> ab");
-        assert_eq!(name_parts(" MTT / a /Sunday\\180 Man/"), vec!["MTT", "Sunday", "180 Man"]);
+        assert_eq!(
+            name_parts(" MTT / a /Sunday\\180 Man/"),
+            vec!["MTT", "Sunday", "180 Man"]
+        );
     }
 }

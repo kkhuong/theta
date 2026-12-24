@@ -14,7 +14,8 @@ use crate::units::position_names;
 
 /// The text HRC writes to the export file.
 pub fn to_json(spot: &Spot, players: usize, skip_sb: bool) -> Result<String, String> {
-    let names = position_names(players, skip_sb).ok_or("HRC has no seat names for this number of players")?;
+    let names = position_names(players, skip_sb)
+        .ok_or("HRC has no seat names for this number of players")?;
     let chips = |x: i64| Gson::Double(x as f64 / 100.0);
     let pair = |a: Gson, b: Gson| Gson::Arr(vec![a, b]);
     let seats = spot
@@ -22,7 +23,12 @@ pub fn to_json(spot: &Spot, players: usize, skip_sb: bool) -> Result<String, Str
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let range = p.range.iter().enumerate().map(|(class, &x)| (class_name(class), Gson::Double(x))).collect();
+            let range = p
+                .range
+                .iter()
+                .enumerate()
+                .map(|(class, &x)| (class_name(class), Gson::Double(x)))
+                .collect();
             Gson::Obj(vec![
                 ("index".into(), Gson::Int(i as i64)),
                 ("name".into(), Gson::Str(names[p.seat].to_string())),
@@ -38,7 +44,10 @@ pub fn to_json(spot: &Spot, players: usize, skip_sb: bool) -> Result<String, Str
         .map(|u| {
             Gson::Obj(vec![
                 ("s".into(), pair(chips(u.stacks[0]), chips(u.stacks[1]))),
-                ("u".into(), pair(Gson::Double(u.equity[0]), Gson::Double(u.equity[1]))),
+                (
+                    "u".into(),
+                    pair(Gson::Double(u.equity[0]), Gson::Double(u.equity[1])),
+                ),
             ])
         })
         .collect();

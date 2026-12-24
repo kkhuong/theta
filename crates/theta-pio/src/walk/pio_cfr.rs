@@ -147,7 +147,7 @@ pub fn pio_cfr_line_quotient(
         }
     }
     let mut sum = 0.0f32;
-    let mut bins = [0.0f32; NUM_CARDS as usize];
+    let mut bins = [0.0f32; NUM_CARDS];
     for i in 0..NUM_COMBOS {
         if !selected[i] {
             continue;
@@ -348,7 +348,8 @@ pub fn pio_cfr_set_strategy_hand(
 /// that unscaled source through `0x14014a630`. The played row is the
 /// expansion, and the last action is `max(0, 1 - sum)`.
 pub fn pio_cfr_set_equal_tree(
-    node: &mut Node, pio: &PioNodes,
+    node: &mut Node,
+    pio: &PioNodes,
     hands: &[Vec<(Card, Card)>; 2],
     small: bool,
 ) {
@@ -370,8 +371,11 @@ pub fn pio_cfr_set_equal_tree(
     }
 }
 
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn pio_cfr_equal_action(
-    a: &mut theta_postflop::tree::ActionNode, a_pio: &PioSlot,
+    a: &mut theta_postflop::tree::ActionNode,
+    a_pio: &PioSlot,
     hands: &[Vec<(Card, Card)>; 2],
     small: bool,
 ) {
@@ -432,7 +436,12 @@ pub(crate) fn pio_cfr_equal_action(
 
 /// Build fill for an unlocked all-zero `pio_cfr` row. `0x140029d90` loads
 /// the row, then `0x140141050` stores it. A locked row stays zero.
-pub(crate) fn pio_cfr_init(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2], small: bool) {
+pub(crate) fn pio_cfr_init(
+    node: &mut Node,
+    pio: &PioNodes,
+    hands: &[Vec<(Card, Card)>; 2],
+    small: bool,
+) {
     match node {
         Node::Action(a) => {
             let mut a_slot = pio.slot(a.id);
@@ -462,7 +471,14 @@ pub(crate) fn pio_cfr_init(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, 
 /// that lane is not `> 0`. The unscaled fronts are the strategy. A nonzero
 /// mask byte at the strength position keeps the stored row. A combo index
 /// past 1080 is still written.
-pub(crate) fn pio_cfr_river_mask(a: &mut theta_postflop::tree::ActionNode, a_pio: &PioSlot, hands: &[Vec<(Card, Card)>; 2], small: bool) {
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
+pub(crate) fn pio_cfr_river_mask(
+    a: &mut theta_postflop::tree::ActionNode,
+    a_pio: &PioSlot,
+    hands: &[Vec<(Card, Card)>; 2],
+    small: bool,
+) {
     let mine = &hands[a.player];
     let n_act = a.actions.len();
     let n = mine.len();
@@ -537,6 +553,10 @@ pub(crate) fn pio_cfr_newton_lane(width: usize, lane: usize) -> bool {
 /// The scalar tail divides each of those weights with `vdivss`. A NaN sum
 /// takes `1/n` only on that tail (`vcomiss` / `je`). The last action is
 /// `1 - sum` of the fronts on both tails.
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
+// Pio's compare as read, in the same form as `pack_prob`.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn pio_cfr_hand(
     old: &[f32],
     action_values: &[f32],
@@ -610,6 +630,8 @@ pub(crate) fn pio_cfr_hand(
 /// multiplies the opponent reach by the played strategy and sums the child
 /// values. One action is a pass-through. A locked node is played and not updated (the reading of Pio
 /// this was ported from updated it, so a nodelock drifted to the unlocked answer: audit 2026-12-22).
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn pio_cfr_walk(
     g: &Tables,
     node: &mut Node,
@@ -661,7 +683,9 @@ pub(crate) fn pio_cfr_walk(
             let child_par = par && ch.board.len() == 3;
             let one = |(child, &c): (&mut Node, &Card)| {
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                let mut v = pio_cfr_walk(g, child, dead, trav, &rt, &ro, t, rake, child_par, small, iso);
+                let mut v = pio_cfr_walk(
+                    g, child, dead, trav, &rt, &ro, t, rake, child_par, small, iso,
+                );
                 for &h in &g.card_hands[trav][c as usize] {
                     v[h as usize] = 0.0;
                 }
@@ -691,7 +715,17 @@ pub(crate) fn pio_cfr_walk(
                     return vec![0.0; g.hands[trav].len()];
                 }
                 return pio_cfr_walk(
-                    g, &mut a.children[0], dead, trav, reach_t, reach_o, t, rake, par, small, iso,
+                    g,
+                    &mut a.children[0],
+                    dead,
+                    trav,
+                    reach_t,
+                    reach_o,
+                    t,
+                    rake,
+                    par,
+                    small,
+                    iso,
                 );
             }
             let p = a.player;
@@ -706,7 +740,9 @@ pub(crate) fn pio_cfr_walk(
                     .children
                     .iter_mut()
                     .map(|child| {
-                        pio_cfr_walk(g, child, dead, trav, reach_t, reach_o, t, rake, par, small, iso)
+                        pio_cfr_walk(
+                            g, child, dead, trav, reach_t, reach_o, t, rake, par, small, iso,
+                        )
                     })
                     .collect();
                 let mut mass = fold_values(g, trav, reach_o, 1.0);

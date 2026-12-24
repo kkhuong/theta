@@ -19,10 +19,21 @@ const BTN_OPEN: &str = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+
 
 fn main() {
     let street = std::env::args().nth(1).unwrap_or_else(|| "turn".into());
-    let structure = Structure { stack: 20000, small_blind: 100, big_blind: 200, ante: 0, ante_type: AnteType::None };
+    let structure = Structure {
+        stack: 20000,
+        small_blind: 100,
+        big_blind: 200,
+        ante: 0,
+        ante_type: AnteType::None,
+    };
     let b = parse_board("Kh7d2c5s9h").unwrap();
     let h = parse_board("AsAdQcQd").unwrap();
-    let mut t = Table::new(structure, 0, [[h[0], h[1]], [h[2], h[3]]], [b[0], b[1], b[2], b[3], b[4]]);
+    let mut t = Table::new(
+        structure,
+        0,
+        [[h[0], h[1]], [h[2], h[3]]],
+        [b[0], b[1], b[2], b[3], b[4]],
+    );
     // Button (seat 0) opens to 2.5bb, the big blind calls; checks through to the street.
     let mut moves = vec![Move::RaiseTo(500), Move::Call, Move::Check, Move::Check];
     if street == "river" {
@@ -31,7 +42,10 @@ fn main() {
     for m in moves {
         t.apply(m).unwrap();
     }
-    let ranges = [Range::parse(BTN_OPEN).unwrap().0, Range::parse(BB_DEF).unwrap().0];
+    let ranges = [
+        Range::parse(BTN_OPEN).unwrap().0,
+        Range::parse(BB_DEF).unwrap().0,
+    ];
     let t0 = Instant::now();
     let mut e = ExactGame::build(&t, [&ranges[0], &ranges[1]], &[], false).unwrap();
     let build_s = t0.elapsed().as_secs_f64();

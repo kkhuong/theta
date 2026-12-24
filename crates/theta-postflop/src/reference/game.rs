@@ -1,0 +1,237 @@
+//! The reference's game: explicit nodes in a plain `Vec`, copied once from a built `Game` (the shared GAME DEFINITION:
+//! board, both ranges' hand lists and weights, the tree's menus as built (pots, stacks, caps, all-in rules), rake, and
+//! the node locks), and nothing else. Everything below this file is the reference's own code.
+
+use super::naive_showdown as eval;
+use crate::solver::Game;
+use crate::tree::Node;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+pub enum RNode {
+    /// A decision. `lock`: hands that must play a fixed row (a nodelock): `mask[h]`, and `row` action-major
+    /// (`actions x hands` of the player), rows normalised.
+    Act {
+        player: usize,
+        kids: Vec<usize>,
+        lock: Option<(Vec<bool>, Vec<f64>)>,
+    },
+    /// A deal: every card that can come, with its subtree.
+    Chance {
+        cards: Vec<(u8, usize)>,
+    },
+    Fold {
+        folder: usize,
+        pot: f64,
+        inv: [f64; 2],
+    },
+    Show {
+        pot: f64,
+        inv: [f64; 2],
+    },
+}
+
+pub struct RefGame {
+    pub board: Vec<u8>,
+    pub hands: [Vec<(u8, u8)>; 2],
+    pub weights: [Vec<f64>; 2],
+    pub nodes: Vec<RNode>,
+    /// The engine's path of every node (decisions: the key of its strategy in the engine); "" for the others.
+    pub paths: Vec<String>,
+    pub pot: f64,
+    pub rake_fraction: f64,
+    pub rake_cap: f64,
+    pub rake_folds: bool,
+    strength_cache: RefCell<HashMap<(u64, u8, u8), u32>>,
+}
+
+fn bit(c: u8) -> u64 {
+    1u64 << c
+}
+
+impl RefGame {
+    /// Copy the definition of a 2-player game (any build: isomorphic or full, any iteration count; the strategies
+    /// are not read here, see `Profile::from_game`).
+    pub fn from_game(g: &Game) -> Result<RefGame, String> {
+        let hands = [g.t.hands[0].clone(), g.t.hands[1].clone()];
+        let weights = [
+            g.t.weights[0].iter().map(|&w| w as f64).collect(),
+            g.t.weights[1].iter().map(|&w| w as f64).collect(),
+        ];
+        let locks: HashMap<String, (Vec<bool>, Vec<f32>)> = g
+            .strategy_locks()
+            .into_iter()
+            .map(|(p, l)| (p, (l.mask, l.strategy)))
+            .collect();
+        let mut rg = RefGame {
+            board: g.cfg.board.clone(),
+            hands,
+            weights,
+            nodes: vec![],
+            paths: vec![],
+            pot: g.cfg.pot,
+            rake_fraction: g.rake_fraction,
+            rake_cap: g.rake_cap,
+            rake_folds: g.rake_folds,
+            strength_cache: RefCell::new(HashMap::new()),
+        };
+        if g.payoff.is_some() {
+            return Err("the reference solves chip EV only".into());
+        }
+        rg.import(g, "r:0", &locks)?;
+        Ok(rg)
+    }
+
+    fn import(
+        &mut self,
+        g: &Game,
+        path: &str,
+        locks: &HashMap<String, (Vec<bool>, Vec<f32>)>,
+    ) -> Result<usize, String> {
+        let id = self.nodes.len();
+        self.paths.push(path.to_string());
+        // Placeholder, filled below (children are pushed after their parent: pre-order).
+        self.nodes.push(RNode::Show {
+            pot: 0.0,
+            inv: [0.0; 2],
+        });
+        let v = g.walk_path(path)?;
+        let node = match v.node {
+            Node::Fold {
+                folder,
+                pot,
+                invested,
+            } => RNode::Fold {
+                folder: *folder,
+                pot: *pot,
+                inv: *invested,
+            },
+            Node::Showdown { pot, invested, .. } => RNode::Show {
+                pot: *pot,
+                inv: *invested,
+            },
+            Node::Action(a) => {
+                let player = a.player;
+                let toks = g.children_at(path)?;
+                let mut kids = vec![];
+                for t in &toks {
+                    kids.push(self.import(g, &format!("{path}:{t}"), locks)?);
+                }
+                let n = self.hands[player].len();
+                let lock = locks.get(path).map(|(mask, strat)| {
+                    let k = toks.len();
+                    let mut row: Vec<f64> = strat.iter().map(|&x| x as f64).collect();
+                    for h in 0..n {
+                        let s: f64 = (0..k).map(|i| row[i * n + h]).sum();
+                        for i in 0..k {
+                            row[i * n + h] = if s > 0.0 {
+                                row[i * n + h] / s
+                            } else {
+                                1.0 / k as f64
+                            };
+                        }
+                    }
+                    (mask.clone(), row)
+                });
+                RNode::Act { player, kids, lock }
+            }
+            Node::Chance(_) => {
+                let toks = g.children_at(path)?;
+                let mut cards = vec![];
+                for t in &toks {
+                    let c = crate::cards::parse_card(t).ok_or_else(|| format!("bad card {t}"))?;
+                    cards.push((c as u8, self.import(g, &format!("{path}:{t}"), locks)?));
+                }
+                RNode::Chance { cards }
+            }
+        };
+        self.nodes[id] = node;
+        Ok(id)
+    }
+
+    /// Whether two hands (one of each player) share no card.
+    pub fn compatible(&self, h0: usize, h1: usize) -> bool {
+        let (a, b) = self.hands[0][h0];
+        let (c, d) = self.hands[1][h1];
+        a != c && a != d && b != c && b != d
+    }
+
+    /// Hand `(a, b)`'s score on a five-card board (the naive evaluator; memoised).
+    pub fn strength(&self, board: &[u8], hand: (u8, u8)) -> u32 {
+        assert_eq!(board.len(), 5, "a showdown has five board cards");
+        let mask = board.iter().fold(0u64, |m, &c| m | bit(c));
+        let key = (mask, hand.0, hand.1);
+        if let Some(&s) = self.strength_cache.borrow().get(&key) {
+            return s;
+        }
+        let mut seven = board.to_vec();
+        seven.push(hand.0);
+        seven.push(hand.1);
+        let s = eval::seven(&seven);
+        self.strength_cache.borrow_mut().insert(key, s);
+        s
+    }
+
+    /// The rake taken from a pot: `min((2 * min(invested) + pot) * fraction, cap)`.
+    pub fn rake(&self, pot: f64, inv: [f64; 2]) -> f64 {
+        ((2.0 * inv[0].min(inv[1]) + pot) * self.rake_fraction).min(self.rake_cap)
+    }
+
+    /// Payoff of player `p` at a terminal for hands `h` (chips won or lost against the start of the hand: the
+    /// winner takes the pot plus the loser's investment minus rake, the loser loses his investment, a tie splits).
+    pub fn payoff(&self, node: &RNode, board: &[u8], p: usize, h: [usize; 2]) -> f64 {
+        match *node {
+            RNode::Fold { folder, pot, inv } => {
+                if folder == p {
+                    -inv[p]
+                } else {
+                    let paid = if self.rake_folds {
+                        self.rake(pot, inv)
+                    } else {
+                        0.0
+                    };
+                    pot + inv[1 - p] - paid
+                }
+            }
+            RNode::Show { pot, inv } => {
+                assert!(inv[0] == inv[1], "a showdown has equal investments");
+                let pot_after = pot - self.rake(pot, inv);
+                let s0 = self.strength(board, self.hands[0][h[0]]);
+                let s1 = self.strength(board, self.hands[1][h[1]]);
+                let mine = if p == 0 { (s0, s1) } else { (s1, s0) };
+                if mine.0 > mine.1 {
+                    pot_after + inv[p]
+                } else if mine.0 < mine.1 {
+                    -inv[p]
+                } else {
+                    pot_after / 2.0
+                }
+            }
+            _ => unreachable!("not a terminal"),
+        }
+    }
+
+    /// Cards still in the deck for a fixed pair of hands at a deal on `board_len` cards: each of them comes with
+    /// probability 1 / this.
+    pub fn deck_after(&self, board_len: usize) -> f64 {
+        (52 - board_len - 4) as f64
+    }
+
+    /// Sum over compatible hand pairs of the product of the weights: what every value is divided by.
+    pub fn pair_weight(&self) -> f64 {
+        let mut z = 0.0;
+        for i in 0..self.hands[0].len() {
+            for j in 0..self.hands[1].len() {
+                if self.compatible(i, j) {
+                    z += self.weights[0][i] * self.weights[1][j];
+                }
+            }
+        }
+        z
+    }
+
+    pub fn card_in(&self, p: usize, h: usize, c: u8) -> bool {
+        let (a, b) = self.hands[p][h];
+        a == c || b == c
+    }
+}

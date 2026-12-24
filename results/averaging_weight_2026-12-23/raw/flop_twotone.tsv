@@ -1,0 +1,4 @@
+spot	config	it_0.5	s_0.5	it_0.3	s_0.3	pruned_share	terminals_per_it	reps
+flop_twotone	dcfr	90	107.1912	115	137.1689	0.000	0	1
+flop_twotone	dcfr-g3	80	100.0199	100	123.5195	0.000	0	1
+flop_twotone	dcfr-g4	75	93.2372	95	125.3388	0.000	0	1

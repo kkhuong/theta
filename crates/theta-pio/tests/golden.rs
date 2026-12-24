@@ -30,7 +30,11 @@ fn run(script: &str, alg: &str, tmp: &Path) -> String {
             Outcome::Reply(t) => {
                 for l in t.replace(&tmp_s, "{TMP}").split_inclusive('\n') {
                     // The process's own memory (resident / peak RSS) is not the tree's.
-                    out.push_str(if l.starts_with("process memory:") { "process memory: (not compared)\n" } else { l });
+                    out.push_str(if l.starts_with("process memory:") {
+                        "process memory: (not compared)\n"
+                    } else {
+                        l
+                    });
                 }
             }
             Outcome::Silent => {}
@@ -83,7 +87,10 @@ fn check(name: &str) {
                 got.lines().count(),
                 want.lines().count()
             ));
-            let _ = std::fs::write(std::env::temp_dir().join(format!("theta_golden_{name}_{alg}.got")), &got);
+            let _ = std::fs::write(
+                std::env::temp_dir().join(format!("theta_golden_{name}_{alg}.got")),
+                &got,
+            );
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
