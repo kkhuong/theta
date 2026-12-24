@@ -442,6 +442,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 10.57,
             "settle_warning": {
@@ -659,6 +660,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 8.38,
             "settle_warning": {
@@ -854,6 +856,9 @@
           "As8s3d"
         ],
         "flops_asked": 2,
+        "flops_by_storage": {
+          "f32": 2
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -2562,6 +2567,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 8.38,
             "settle_warning": {
@@ -2748,6 +2754,9 @@
           "As8s3d"
         ],
         "flops_asked": 1,
+        "flops_by_storage": {
+          "f32": 1
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -3296,6 +3305,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 31.05,
             "settle_warning": {
@@ -3561,6 +3571,7 @@
             "seconds": "<masked>",
             "villain_model": null,
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 34.56,
             "settle_warning": {
@@ -3781,6 +3792,9 @@
           "As8s3d"
         ],
         "flops_asked": 2,
+        "flops_by_storage": {
+          "f32": 2
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",
@@ -4225,6 +4239,7 @@
               }
             },
             "device": "cpu",
+            "storage": "f32",
             "settled": false,
             "root_movement_pp": 10.57,
             "settle_warning": {
@@ -4380,6 +4395,9 @@
           "Kh7d2c"
         ],
         "flops_asked": 1,
+        "flops_by_storage": {
+          "f32": 1
+        },
         "run_device": {
           "requested": "auto",
           "source": "default",

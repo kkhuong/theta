@@ -1116,10 +1116,16 @@ pub fn report(args: &Value) -> Result<Output, String> {
         s
     };
 
+    let model = a.villain_model.as_ref().filter(|v| !v.is_null());
+    if let Some(vm) = model {
+        check_model(vm, &spot)?;
+    }
+    let solve_spot = |args: &Value| crate::spots::with_storage_for(after_solve(model), || crate::spots::solve(args));
+
     if a.estimate_only {
         let mut s = solve_args(&flops[0].0, "study-report-estimate");
         s["estimate_only"] = json!(true);
-        let e = crate::spots::solve(&s)?.json;
+        let e = solve_spot(&s)?.json;
         let est = &e["estimate"];
         let per = est["est_seconds"].as_f64().unwrap_or(f64::NAN);
         // Monotone and paired flops differ; flops44 is mostly two-tone and rainbow: the first flop stands for all.
@@ -1164,7 +1170,6 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let max_it = spot["max_iterations"].as_f64().unwrap_or(300.0).max(1.0);
         let acc = spot["accuracy"].as_f64().unwrap_or(1.5);
         let elapsed0 = started.elapsed().as_secs_f64();
-        let model = a.villain_model.as_ref().filter(|v| !v.is_null());
         let with_model = model.is_some();
         // The control of the flop's solve (`again` false) and of the solve against the model after it: on the GPU
         // worker's thread nothing else carries the report's cancel. With a model each counts as half of the flop.
@@ -1199,7 +1204,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let args = worker_args(solve_args(flop, &handle), on_gpu);
         // The GPU worker's solves are on the GPU or refused: a refusal, or a GPU that fails midway, hands the flop to the
         // CPU worker (which solves it from the start) rather than solving it here on the GPU worker's few threads.
-        let r = control::under(inner(false), || if on_gpu { crate::spots::with_required_device(|| crate::spots::solve(&args)) } else { crate::spots::solve(&args) });
+        let r = control::under(inner(false), || if on_gpu { crate::spots::with_required_device(|| solve_spot(&args)) } else { solve_spot(&args) });
         let r = match r {
             Ok(o) => o.json,
             Err(e) => {
@@ -1307,9 +1312,12 @@ pub fn report(args: &Value) -> Result<Output, String> {
             "exploitability_pct": r["exploitability_pct"], "iterations": r["iterations"],
             "seconds": round(flop_started.elapsed().as_secs_f64(), 1),
             "villain_model": r.get("villain_model").cloned().unwrap_or(Value::Null),
-            "device": r["run"]["device"],
+            "device": r["run"]["device"], "storage": r["run"]["estimate"]["storage"],
         });
         let mut row = row;
+        if with_model && keeps_last_strategy(&r["run"]["estimate"]) {
+            row["villain_model"]["fitted_to"] = json!("last strategy");
+        }
         // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of
         // a flop the cap stopped unsettled (with a villain model, its solve again must have settled too).
         if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
@@ -1380,6 +1388,13 @@ pub fn report(args: &Value) -> Result<Output, String> {
         out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
     }
     out["flops_asked"] = json!(n);
+    let mut by_storage = std::collections::BTreeMap::<&str, usize>::new();
+    rows.iter().filter_map(|r| r["storage"].as_str()).for_each(|s| *by_storage.entry(s).or_default() += 1);
+    out["flops_by_storage"] = json!(by_storage);
+    let last = rows.iter().filter(|r| r["villain_model"]["fitted_to"] == "last strategy").count();
+    if last > 0 {
+        out["storage_note"] = json!(format!("{last} of {} flops keep the last strategy, not the average (storage compact or low_memory), and the model is fitted to it: it bets as often as told, but maybe other hands and sizes, so EVs can differ from an f32 report's by more than the solves' accuracy (a bet_size_pct in the model fixes the size)", rows.len()));
+    }
     out["run_device"] = run_device;
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
     out["cancelled"] = json!(cancelled);
@@ -1434,6 +1449,53 @@ fn model_refusal(vm: &Value, requested: &str) -> Option<String> {
     }
     // theta tune measures batch.device on a plain report.
     (requested == "auto-both").then(|| "not for reports with a villain_model, whose nodelocked solves are not measured (device both shares them)".into())
+}
+
+fn partly_trusted(vm: &Value) -> bool {
+    vm.get("trust").and_then(Value::as_f64).is_some_and(|t| t < 1.0)
+}
+
+/// Whether a solve (its `estimate`) keeps only the last strategy, no average: compact and low_memory, not compact_avg.
+fn keeps_last_strategy(estimate: &Value) -> bool {
+    estimate["storage"] == "compact" || (estimate["storage"] == "f32" && estimate["low_memory"] == true)
+}
+
+/// What a report does with a flop's solve, for its automatic storage.
+fn after_solve(model: Option<&Value>) -> crate::spots::After {
+    match model {
+        None => crate::spots::After::Any,
+        Some(vm) if partly_trusted(vm) => crate::spots::After::TrustedRead,
+        Some(vm) => crate::spots::After::Nodelocks(model_player(vm).unwrap_or(1)),
+    }
+}
+
+/// The model's player (0 OOP, 1 IP; IP by default).
+fn model_player(vm: &Value) -> Result<usize, String> {
+    crate::models::postflop::player_index(vm.get("player").and_then(Value::as_str).unwrap_or("ip"))
+}
+
+/// Refuses what a report against the player model `vm` cannot do with `spot`, before anything is solved: these came after
+/// the first flop's solve, as the model was put on it.
+fn check_model(vm: &Value, spot: &Value) -> Result<(), String> {
+    if spot["algorithm"].as_str().is_some_and(|x| x != "theta") {
+        return Err("villain_model: play as model needs theta's kernel (algorithm \"theta\", the default)".into());
+    }
+    model_player(vm).map_err(|e| format!("villain_model: {e}"))?;
+    if let Some(who) = vm.get("aggressor").and_then(Value::as_str).filter(|x| *x != "none") {
+        crate::models::postflop::player_index(who).map_err(|_| format!("villain_model: aggressor \"{who}\": oop, ip or none"))?;
+    }
+    model_storage_refusal(vm, spot).map_or(Ok(()), Err)
+}
+
+/// Why the storage `spot` asks for cannot hold a report against the player model `vm` (None: it can): said before anything is
+/// solved, not after the first flop's solve. The automatic storage follows [`after_solve`].
+fn model_storage_refusal(vm: &Value, spot: &Value) -> Option<String> {
+    let storage = spot["storage"].as_str().unwrap_or("auto");
+    if storage == "16bit" {
+        return Some("villain_model: storage 16bit cannot be nodelocked; leave storage out (f32, or compact where that does not fit) or raise memory_mb".into());
+    }
+    let sums = !(storage.starts_with("compact") || spot["low_memory"] == true);
+    (partly_trusted(vm) && !sums).then(|| "villain_model: trust below 1 needs the average strategies: storage f32 without low_memory".into())
 }
 
 /// The device of a report (`device`): cpu, gpu, both or auto (else `THETA_BATCH_DEVICE`, else the tuning file's
@@ -1506,7 +1568,7 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     let mut e = solve_args(&flops[0].0, "study-report-plan");
     e["estimate_only"] = json!(true);
     e["device"] = json!("cpu");
-    let est = crate::spots::solve(&e)?.json;
+    let est = crate::spots::with_storage_for(after_solve(model), || crate::spots::solve(&e))?.json;
     let est = &est["estimate"];
     if est["storage"] != "f32" || est["low_memory"] == true {
         return refuse(format!("the flops need storage {} (the GPU worker runs f32 trees)", est["storage"].as_str().unwrap_or("?")));
@@ -1519,7 +1581,7 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     // released before) with the lock list. The locks are kept on the nodes, which can build a reduced tree in full.
     let mut locks_mb = Value::Null;
     if let Some(vm) = model {
-        let player = crate::models::postflop::player_index(vm.get("player").and_then(Value::as_str).unwrap_or("ip"))?;
+        let player = model_player(vm)?;
         let locks = crate::spots::model_lock_bytes(&e, player)?;
         let gpu_locks = (locks.game + GPU_LOCK_LISTS * locks.gpu_list) as f64;
         cpu_need = full + locks.game as f64;
@@ -1711,6 +1773,13 @@ fn report_text(v: &Value) -> String {
     if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
         s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));
+    }
+    let kinds: Vec<String> = v["flops_by_storage"].as_object().into_iter().flatten().filter(|(k, _)| *k != "f32").map(|(k, n)| format!("{n} in {k}")).collect();
+    if !kinds.is_empty() {
+        s.push_str(&format!("  storage: {}\n", kinds.join(", ")));
+    }
+    if let Some(note) = v["storage_note"].as_str() {
+        s.push_str(&format!("  note: {note}\n"));
     }
     let line = |name: &str, x: &Value| -> String {
         let f = |k: &str, l: &[String]| -> String {

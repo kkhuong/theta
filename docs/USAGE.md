@@ -905,7 +905,7 @@ one call:
   CPU worker alone with the reason. A flop the GPU refuses, or fails on midway, goes back to the CPU worker, which
   takes the rest too. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
   faster (`batch.device`), else the CPU worker alone with each flop's device auto. `run_device` says what ran
-  (`requested`, `source`, `used`, `why`, `workers` with threads and memory, `flops_by_device`); every row has `device`.
+  (`requested`, `source`, `used`, `why`, `workers` with threads and memory, `flops_by_device`); every row has `device` and `storage`.
   The rows are in flop order whatever finished first; a flop's answer is that of a postflop_solve on its device (the
   CPU's the same bits at any thread count). The app's report and Sims screens (report_queue) use auto.
   `estimate_only` times the first flop and multiplies; as a job the progress has `status` ("flop 3/13 Kc9d5h"),
@@ -1401,7 +1401,7 @@ on the CPU, with the reason, until they are measured on the GPU. With device `gp
 ladders, `postflop_play_as_model`) re-solves on the GPU from the solve's regrets, as the CPU does (averages restarted,
 locked hands playing their rows exactly, per combo, class or range; a lock that breaks a suit symmetry expands the
 reduced tree on both). Locks still need f32 rows (16-bit refuses them; compact locks only the f32 rows before the
-river); device `both` refuses them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+river, except a player model's, which hold on the river too); device `both` refuses them, and the solve runs on the CPU with the reason. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
 **Tiny compatible ranges run on the CPU** (2026-12-21). The GPU kernels keep the showdown and fold sums in f32, where
 the CPU uses f64. A hand whose compatible opponent mass is a tiny remainder of large blocked masses loses that
 remainder to rounding. On such spots a GPU solve measured per-hand EVs up to 5 % of the pot (and strategies up to 0.16)
@@ -2796,6 +2796,13 @@ player, optionally with trust. With `device` `both` the flops are shared between
 (`device`, `iterations`, `exploitability_pct`, `note`); where the model fixes every decision of its player
 (`exact_best_response: true`) that answer is one walk on the CPU, whichever device solved the flop. Not shared: `trust`
 below 1 (no GPU kernel runs a partly trusted read). `auto` never shares these reports: they are not measured.
+Where the flops do not fit the memory limit in f32, a report against a model is solved in `compact`, not 16-bit (which takes no
+nodelocks), with room counted for the model's locks. `"storage": "16bit"`, `trust` below 1 without f32, Pio's algorithms and an unknown
+`player` or `aggressor` are refused before anything is solved. The model is fitted to the solved strategy, and compact keeps the last one
+instead of the average: the model bets as often, but other hands and sizes, so EVs differ from the f32 report's: usually by up to about 5 % of
+the pot, once by 19.3 % (22 cases, 25 hands a player; on a flop where the player almost never bets at equilibrium, so the fit scales up what little is there), and by at most 1.7 % with a
+`bet_size_pct` in the model, which fixes the size, not the hands. `low_memory` keeps the last strategy too. Every report names its storage: each row's
+`storage` (`f32`, `16bit`, `compact`) and `flops_by_storage`; `storage_note`, and `villain_model.fitted_to` in the row, say when a model was fitted to the last strategy.
 
     theta --json call postflop_report '{"spot": {...}, "flops": "quick", "villain_model": {"model": "station", "player": "ip", "aggressor": "ip"}}'
 
