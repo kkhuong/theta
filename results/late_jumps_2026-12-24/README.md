@@ -273,7 +273,7 @@ iteration, from iteration 100 on.
   and 38.1 % (t^4 `+h100`) of the common checks (`+h200` is identical up to iteration 200, and ties count as not lower). For t^4 the four spots still running at 600 iterations are all worse with
   it (median 1.06x), the two at 800 as well (1.12x). The same price as on turns.
 
-## Where the fix starts, on the 96 turns (14:30 UTC)
+## Where the fix starts, on the 96 turns (14:25 UTC)
 
 The 96 turns of the second round, t^2, to 1,200 iterations: the two other start rules (`raw/options.jsonl`) beside `+h100` (`raw/new.jsonl`), each
 against plain t^2. "Iterations" is the geometric mean at 0.5 / 0.3 / 0.1 / 0.05 %; the last two columns are paired (same spot, same iteration, from 100 on).
@@ -313,3 +313,25 @@ separated from each other statistically (0, 1 and 2 jumps left). If the option i
 | 97bb | 2 / 0 | 0.96x | 1.02x |
 
 The gain sits where solves jump; the board types without a jump pay up to 5 %.
+
+## Nodelocks (14:30 UTC)
+
+One lock form: the player in position, after a check, checks back half of every hand and splits the rest evenly over its bets. Nine turns (the first eight and Kh9h5d2d, so
+every board type but two-tone low and monotone low), 25 and 97bb, 600 iterations, t^2 average and the DCFR+ last iterate. Beside them the same eight turns without a lock.
+Averages and last iterates are separate rows on purpose. `node analyze.mjs --by mode,stack --list 20 raw/extras.jsonl` (rows with extra "lock").
+
+| solve | stack | with a late jump | checks inside a jump | worst |
+|---|---|---|---|---|
+| average, no lock | 25bb | 5 of 8 | 17.1 % | 0.064 to 0.317 % (As7s3s9d) |
+| average, nodelock | 25bb | **0 of 9** | 0 % | - |
+| average, no lock | 97bb | 0 of 8 | 0 % | - |
+| average, nodelock | 97bb | **0 of 9** | 0 % | - |
+| last iterate, no lock | 25bb | 6 of 8 | 13.7 % | 0.042 to 43.6 % (As7s3s9d) |
+| last iterate, nodelock | 25bb | 6 of 9 | 8.1 % | 0.025 to 0.277 % (11x, As7s3s9d) |
+| last iterate, no lock | 97bb | 8 of 8 | 40.8 % | 0.501 to 7.946 % (Ks7d2c5h) |
+| last iterate, nodelock | 97bb | 9 of 9 | 25.3 % | 0.125 to 4.345 % (Ks7d2c5h) |
+
+- With this lock the average did not jump. On the eight shared turns at 25bb: 5 without, 0 with (exact McNemar p = 0.063, 8 spots).
+- The last iterate jumps almost as often as without a lock, less far in the worst cases.
+- A lock makes another game, so this is no comparison of quality, only of whether jumps occur. Why the average is quiet here was not tested. A lock on a small, rarely
+  reached decision leaves nearly the whole game unlocked and should be expected to behave like the unlocked solve; that was not run.
