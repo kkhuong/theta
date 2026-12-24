@@ -388,7 +388,7 @@ compiled with fast math off. The f32 regret arena and the 8-bit word arena are w
 nodes (and the rows it holds copies of). A parked game (`park_last_iterate`) iterates on: parking moves rows, not
 numbers. Every update (DCFR and DCFR+) skips the traverser's decisions below a node no opponent hand reaches, as the
 CPU's walk returns there (`down` stamps the reached nodes each pass). Not supported (an error, the caller stays on
-the CPU): locks, separable / marginal bunching, 16-bit storage, other CFR variants, pruning. Memory beyond the game:
+the CPU): locks in 16-bit storage or on the compact storage's 8-bit rows (node locks run otherwise, 2026-12-21), separable / marginal bunching, 16-bit storage (the subtree kernel runs it), other CFR variants, pruning. Memory beyond the game:
 `estimate::gpu_working_bytes` (an upper bound, test `gpu_working_bytes_bound_the_solver`).
 An isomorphic game is expanded first. Memory: besides the game, the GPU keeps the current strategy (4 bytes per
 entry; 12 with copied regrets and sums), reaches and a value row per node: the small flop of `gpu_bench` peaks at

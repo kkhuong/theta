@@ -12,7 +12,7 @@
 //!
 //! Payoffs: chip EV (with rake) or a utility table (`Game::payoff`: ICM, bounties, any per-terminal
 //! win / lose / split values, which enter the terminal coefficients exactly as in fast.rs).
-//! Limits: no locks, no bunching, f32 storage, the
+//! Node locks run too (2026-12-21, `subtree_plan::lock_entry`). Limits: exact bunching only, no 16-bit storage, the
 //! full tree (an isomorphic game is expanded first). Unified memory: every buffer is shared
 //! (`StorageModeShared`). The regrets and strategy sums are not copied at all when the game's
 //! arenas allow it (`crate::arena`: one block each, page-aligned, the usual case after a build):
@@ -1468,7 +1468,7 @@ impl GpuSolver {
         MTLCreateSystemDefaultDevice().map(|d| d.name().to_string())
     }
 
-    /// Flatten `game` (chip EV, no locks) onto the GPU, starting from its current regrets and
+    /// Flatten `game` (node locks included) onto the GPU, starting from its current regrets and
     /// strategy sums and iteration count. A suit-isomorphic build stays reduced (its left-out cards are read through
     /// their twins, as the CPU does, `ChanceNode::mirrors`); with bunching it is expanded first.
     pub fn new(game: &mut Game) -> Result<GpuSolver, String> {

@@ -162,7 +162,9 @@ pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -
     let mut out = json!({"model": r["model"]});
     // The answer to the model: where it ran, how far it got, and why it is a CPU walk or a solve.
     let run = &r["run"];
-    out["solved_again"] = json!({"device": run["device"], "iterations": run["iterations"], "exploitability_pct": r["results"]["exploitability_pct"],
+    // Rounded: an exact answer leaves float noise there.
+    let pct = r["results"]["exploitability_pct"].as_f64().map(|x| (x * 1e4).round() / 1e4);
+    out["solved_again"] = json!({"device": run["device"], "iterations": run["iterations"], "exploitability_pct": pct,
                                  "exact_best_response": run["exact_best_response"]});
     out["solved_again"]["note"] = if run["exact_best_response"] == true {
         json!("the model fixes every decision of its player: the answer is one walk on the CPU, no iterations")

@@ -28,7 +28,7 @@
 //! the compact storage's 8-bit rows since 2026-12-19) and at least two units. With 8-bit rows, a row the CPU updates
 //! keeps its scale in its node and a GPU row in the GPU's scale buffer; a re-split moves them across
 //! (`SubtreeSolver::write_back_keeping`, `load_scales`). Refused with the reason (`split_refusal`, `SplitRun::new`): no Metal device, a tree the
-//! subtree kernel refuses (exact bunching, locks, 16-bit), one unit only. Where the GPU copied
+//! subtree kernel refuses (exact bunching), node locks and 16-bit storage (device gpu runs both), one unit only. Where the GPU copied
 //! rows (an arena under one 16 KB page), the top tree's rows go into its copies after each top walk, and every row at a
 //! re-split.
 

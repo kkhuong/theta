@@ -841,9 +841,10 @@ one call:
   (the CPU worker from the front of the list, the GPU worker from the back, and only while the CPU worker alone would
   take longer on what is left than the GPU on one flop); the CPU worker gets the cores less the GPU worker's
   (`THETA_BATCH_GPU_THREADS`, default 2: its host thread and its exploitability checks), and each worker's memory limit
-  leaves room for the other's tree. Only where it can: a GPU, no `villain_model`, two flops or more, four threads or
-  more, f32 trees, both trees inside 90 % of the memory limit; else the CPU worker alone with the reason. A flop the
-  GPU refuses goes back to the CPU worker. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
+  leaves room for the other's tree. Only where it can: a GPU (Metal, or CubeCL off macOS), two flops or more, four
+  threads or more, f32 trees, both trees inside 90 % of the memory limit, no `villain_model` trusted below 1; else the
+  CPU worker alone with the reason. A flop the GPU refuses, or fails on midway, goes back to the CPU worker, which
+  takes the rest too. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
   faster (`batch.device`), else the CPU worker alone with each flop's device auto. `run_device` says what ran
   (`requested`, `source`, `used`, `why`, `workers` with threads and memory, `flops_by_device`); every row has `device`.
   The rows are in flop order whatever finished first; a flop's answer is that of a postflop_solve on its device (the
@@ -2658,7 +2659,12 @@ removes it.
     theta --json call postflop_play_as_model '{"handle": "pf1", "off": true}'
 
 **Reports against a player model** (`postflop_report` `villain_model`): every flop is solved with the model on one
-player, optionally with trust.
+player, optionally with trust. With `device` `both` the flops are shared between the CPU and the GPU like any report's
+(since 2026-12-24): both solves of a flop run on its worker's device, and the memory check counts the model's locks
+(`run_device.memory.model_locks_mb`). Each row's `villain_model.solved_again` says where the answer to the model ran
+(`device`, `iterations`, `exploitability_pct`, `note`); where the model fixes every decision of its player
+(`exact_best_response: true`) that answer is one walk on the CPU, whichever device solved the flop. Not shared: `trust`
+below 1 (no GPU kernel runs a partly trusted read). `auto` never shares these reports: they are not measured.
 
     theta --json call postflop_report '{"spot": {...}, "flops": "quick", "villain_model": {"model": "station", "player": "ip", "aggressor": "ip"}}'
 

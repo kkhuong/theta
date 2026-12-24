@@ -615,10 +615,11 @@ section 9):
 
 - **Both: the CPU and the GPU together** (2026-12-19, `results/device_both_2026-12-19/README.md`). `device: "both"` on
   `postflop_solve` (one solve split between them: the split engine, pending) and on `postflop_report` (a GPU worker
-  solving whole flops beside the CPU worker; USAGE.md §9). `theta tune` measures cpu, gpu and both per class and
+  solving whole flops beside the CPU worker, against a player model too since 2026-12-24; on Metal and on CubeCL;
+  USAGE.md §9). `theta tune` measures cpu, gpu and both per class and
   writes both only where it measured fastest (tuning file format 2; a format-1 file is measured again); the batch
   device (`batch.device`) is measured on a 4-flop report. Without a GPU path, or off macOS until the cross-platform
-  kernel exists and was measured, both and gpu fall back to the CPU with the reason, and auto stays on the CPU.
+  kernel exists and was measured, `postflop_solve`'s both falls back to the CPU with the reason, and auto stays on the CPU.
 
 ### 3-player solves on the GPU (Metal, 2026-12-21)
 
@@ -758,7 +759,7 @@ agent; each item lands as its own small branch with the CPU bars, the differenti
 | 4 | Compact storage (8-bit rows) | `rows8` plans: the 8-bit decode in regret matching, the per-row scale, the left-out hands (`lt8`), the DCFR+ encoder with its seed and per-hand guard (`encode8`), byte writes through u32 words | 1.5-2 | **done** 2026-12-21 (branch theta-gpu-cubecl-storage): bit-identical to native Metal on every lever |
 | 5 | Flop trees | the plan already cuts flops; tests and a Mac A/B on gpu_bench's small flop (on Metal the subtree kernel's serial top walk lost to breadth-first, 0.63-0.67x: a parallel top walk or a CPU top walk) | 1-2 | 1 |
 | 6 | Exact bunching | on CubeCL as a direct loop per terminal over the opponent's hands and the board's weight matrix (`subtree_plan::bunching_tables`); the native Metal subtree kernel still refuses it (Metal runs it breadth-first) | 2-3 | **done on CubeCL** 2026-12-21 |
-| 7 | Batch mode (the batch report's GPU worker) | its gates (`report_with_a_gpu_worker`) opened to the portable family | 0.5 | — |
+| 7 | Batch mode (the batch report's GPU worker) | its gates (`report_with_a_gpu_worker`) opened to the portable family; `report_model_device` (reports against a player model) already runs on it | 0.5 | — |
 | 8 | Both (CPU+GPU split) | a split with copies: per pass the GPU's unit rows to the host and back, or the CPU's units' rows to the device; worth it only where PCIe is fast enough (measure) | 2-3 | NVIDIA measurements |
 | 9 | Trees larger than the card's memory: host-paged turn groups (GTOpen PR #255, below) | discrete NVIDIA / AMD cards only; see the next paragraph | 5-8 | 3-6, NVIDIA run |
 | 10 | Remove the WGSL kernel | everything it did on native Metal and CubeCL, tested against the CPU | 0.5 | **done** 2026-12-22 (the owner's decision: Metal and CubeCL only; branch theta-wgpu-retire) |

@@ -362,8 +362,11 @@ mod tests {
             match n {
                 Node::Action(a) => {
                     let own = a.strategy_lock().map_or((0, 0), |l| {
-                        let list = crate::subtree_plan::lock_entry(a, hands[a.player]).unwrap();
-                        ((4 * l.strategy.len() + l.mask.len() + std::mem::size_of::<crate::tree::NodeExtra>()) as u64, 4 * list.len() as u64)
+                        // `subtree_plan::lock_entry` (GPU builds only): a flag per hand, then the rows.
+                        let list = hands[a.player] + l.strategy.len();
+                        #[cfg(any(feature = "gpu", feature = "gpu-cubecl"))]
+                        assert_eq!(crate::subtree_plan::lock_entry(a, hands[a.player]).unwrap().len(), list);
+                        ((4 * l.strategy.len() + l.mask.len() + std::mem::size_of::<crate::tree::NodeExtra>()) as u64, 4 * list as u64)
                     });
                     a.children.iter().fold(own, |s, c| add(s, held(c, hands)))
                 }
