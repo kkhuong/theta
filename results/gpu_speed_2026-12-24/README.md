@@ -180,6 +180,11 @@ the small river were run again, 12 pairs ten and five times as long; those settl
   315 MB buffer, the adapter allows 128 MB), before this branch either; it passes on the 4090. The 3-way solver tests are
   skipped on Vulkan by design; the fused terminals' bit test runs there in f32.
 
+- **After the merge with main** (54de9114, 2026-12-24 evening; dead-card rivers on by default; `raw/pod7_merged_rtx4090`, RTX 4090, driver 595.112.13,
+  EPYC 7543P): 67 CUDA tests pass, 3 are ignored, 1 fails, the bunching one above, whose fix is on `theta-cuda-bunching-low-memory`. The speed held: turn 0.391,
+  turn_big 1.83, flop 8.18, small river 0.063 ms per iteration. The merge needed one change git did not show as a conflict: `flat.rs` steps over the hand
+  permutations by `PERM_ROWS`, 7 rows since dead-card rivers, not 6. With 6, `cut_and_flat_keep_the_bits` fails.
+
 ## CubeCL has no bounds checks on CUDA
 
 CubeCL 0.11.4 inserts index checks in its WGSL, SPIR-V and C++ compilers only; its LLVM compiler, which its CUDA runtime uses, does
