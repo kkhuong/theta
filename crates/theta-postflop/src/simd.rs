@@ -198,8 +198,9 @@ mod avx {
 mod tests {
     use super::*;
 
-    /// `v`'s operations (AVX registers in an x86-64-v3 or native build) against the plain arrays, bit for bit, on random
-    /// numbers of every size with zeros of both signs, infinities and subnormals, for 2 and 4 lanes.
+    /// `v`'s operations (AVX registers in an x86-64-v3 or native build) against the plain arrays, bit for bit, for every
+    /// lane count the kernels could take: random bit patterns (whole mantissas, so sums and products round; subnormals,
+    /// infinities and NaNs among them), numbers of like size (sums that cancel), zeros of both signs and the ends of the range.
     #[test]
     fn vector_lanes_match_the_arrays() {
         fn check<const K: usize>(next: &mut impl FnMut() -> u64) {
@@ -207,8 +208,11 @@ mod tests {
                 0 => 0.0,
                 1 => -0.0,
                 2 => f64::INFINITY,
-                3 => f64::from_bits(next() % 1000 + 1),
-                _ => f64::from_bits((next() << 40 >> 12) | (900 + next() % 250) << 52 | next() << 63),
+                3 => f64::NEG_INFINITY,
+                4 => f64::from_bits(next() >> 12 | next() << 63),
+                5 => [f64::MAX, f64::MIN_POSITIVE, f64::from_bits(1), -f64::MAX][next() as usize % 4],
+                6 => f64::from_bits(next()),
+                _ => f64::from_bits(next() >> 12 | (1003 + next() % 40) << 52 | next() << 63),
             };
             let (a, b): ([f64; K], [f64; K]) = (std::array::from_fn(|_| num()), std::array::from_fn(|_| num()));
             // Any NaN for a NaN (inf - inf, 0 x inf): its sign is the processor's choice.
@@ -216,20 +220,27 @@ mod tests {
             assert_eq!(bits(v::add(a, b)), bits(v::arrays::add(a, b)), "{a:?} + {b:?}");
             assert_eq!(bits(v::sub(a, b)), bits(v::arrays::sub(a, b)), "{a:?} - {b:?}");
             assert_eq!(bits(v::mul(a, b)), bits(v::arrays::mul(a, b)), "{a:?} x {b:?}");
-            let r = a.map(|x| x as f32);
+            let r: [f32; K] = std::array::from_fn(|_| match next() % 4 {
+                0 => f32::from_bits(next() as u32 & 0x807f_ffff), // subnormals and zeros
+                _ => f32::from_bits(next() as u32),
+            });
             assert_eq!(bits(v::wide(&r)), bits(v::arrays::wide(&r)), "{r:?}");
         }
+        // The high half of each state is the good half of this generator: two steps per number.
         let mut s = 0x51d_u64;
-        let mut next = move || {
+        let mut half = move || {
             s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            s >> 20
+            s >> 32
         };
+        let mut next = move || half() << 32 | half();
         for _ in 0..if cfg!(miri) { 50 } else { 20_000 } {
+            check::<1>(&mut next);
             check::<2>(&mut next);
+            check::<3>(&mut next);
             check::<4>(&mut next);
+            check::<8>(&mut next);
         }
     }
-
 
     fn data(len: usize, seed: u64) -> Vec<f32> {
         let mut s = seed;
