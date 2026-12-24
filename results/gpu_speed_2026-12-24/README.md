@@ -225,8 +225,9 @@ Reviewed: everything up to `b1b3360b`, then the Mac script `56b3e407`. Raw: `raw
    timings below are within a few per cent of the ones before it. The same-bits test also covers rake and tournament payouts.
 4. A cached leaf of an upper walk used its ordinal as a coefficient's index (CubeCL with the cache on, native Metal always): the
    value was never used, the read could pass the table. Guarded in both.
-5. Too little GPU memory was reported under thousands of lines of skipped launches. It is one line that names the cause now, and the
-   CPU solves (seen on software Vulkan, there at the first iteration; the CUDA run is owed).
+5. Too little GPU memory was reported at the first iteration, under thousands of lines of skipped launches. It is one line at set-up now, with the
+   cause and what the game needs, and the CPU solves. On CUDA and software Vulkan; smaller games after it in the same process solve
+   normally (`out/final/memory.txt`). It costs no measurable set-up time.
 6. The Mac script and `gpu_bench`: several boards and stacks, and an early exit of `awk` that could end the script.
 
 **Measured again, final kernels** (ms per iteration, median; five pairs, flop_real three, storages two, 3-way three and its flop two)
@@ -273,6 +274,23 @@ as the CPU's. Reduced trees, the default, keep them equal.
 
 **Memory**: the same before and after (flop_real 7,834 and 7,838 MB in use, the others equal).
 **CUDA tests**, first session: 46 pass, 1 fails (`gpu_cubecl_cuda_bunching_matches_the_cpu_kernel`, as on main), 2 ignored.
-**Software Vulkan** (lavapipe, 62 run, 2 ignored): 61 pass, 1 fails, `realize::tests::gpu_flop_solve_matches_the_cpu`: one buffer of
-315 MB, which the adapter cannot allocate; it passes on the 4090. The 3-way solver tests skip themselves there.
-**CPU workspace suite**: 1,748 pass, 33 skipped before merging main.
+
+**On the merge with main** (6b9cdc1f1, the merge train of 2026-12-24):
+
+| check | result |
+|---|---|
+| CPU workspace suite | 1,802 pass, 0 fail, 34 skipped |
+| CUDA (RTX 4090), the final kernels | 52 pass, 0 fail, 3 ignored; all six 3-way schedules, the refused broken plan, the bunching test as `theta-cuda-bunching-low-memory` 45dd4f7b has it |
+| software Vulkan | 66 pass, 1 fails: `gpu_flop_solve_matches_the_cpu` needs one 315 MB buffer, which lavapipe cannot make (passes on the 4090); 3-way solver tests skip themselves; the 25 that touch the last change again, the same one fails |
+| Metal (M3 Pro, 70ddbf3a, `theta-mac-checks-1224`) | 125 pass as shipped, 125 with the tiers on, 36 with the fused terminals on |
+| doctests, clippy (no warning on this branch's lines), check-arch, check-docs, secret-scan, path-scan | clean |
+
+Until `theta-cuda-bunching-low-memory` merges, its test's old form fails on CUDA here as on main.
+
+**Not checked**: timings on Metal (both new paths stay off there); AMD, Intel, Windows; flop types by stack for 3-way; `theta tune` with these kernels
+(its measurements are out of date after this); the bounds check of the 2-way kernel is required on CUDA only in release builds, so before CubeCL's
+Vulkan path moves to SPIR-V (`theta-no-wgsl`), which checks nothing either, it has to be required there too.
+
+**Cost of the review**: $1.16 of Runpod ($0.07, $0.45, $0.64), ledger estimates.
+
+**Verdict: READY.** Kernels at 1902f9ada; what follows it is text and results only.
