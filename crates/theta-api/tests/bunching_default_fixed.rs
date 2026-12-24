@@ -302,3 +302,75 @@ fn a_save_keeps_what_was_used() {
         assert_eq!(resolved(back.clone()).unwrap()["method"], if want == "8max" { "marginal" } else { "none" });
     }
 }
+
+/// Every operation that solves a `spot` follows its seats and says what it did, in the answer and in the text.
+#[test]
+fn every_operation_on_a_spot_follows_the_seats() {
+    compat::set(Compat::Fixed);
+    let spot = |seats: bool| {
+        let mut s = json!({"pot": 550, "stack": 600, "oop_range": "AA,KQs,98s,76s,A5s", "ip_range": "QQ,AK,T9s,65s", "accuracy": 0, "max_iterations": 3, "settle": false, "threads": 2,
+            "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}}});
+        if seats {
+            s["seats"] = json!({"oop": "BB", "ip": "CO", "players": 6, "big_blind": 100});
+        }
+        s
+    };
+    for seats in [true, false] {
+        let flops = json!(["Kh7d2c"]);
+        let mut river = spot(seats);
+        (river["board"], river["bets"]) = (json!("Kh7d2c5s9h"), json!({}));
+        for k in ["accuracy", "max_iterations", "settle"] {
+            river.as_object_mut().unwrap().remove(k);
+        }
+        for (op, args) in [
+            ("postflop_report", json!({"spot": spot(seats), "flops": flops})),
+            ("postflop_patterns", json!({"spot": spot(seats), "flops": flops})),
+            ("postflop_best_size", json!({"spot": spot(seats), "flops": flops, "sizes": [33, 75]})),
+            ("postflop_auto_sizing", json!({"spot": river, "bets": "75,a", "raises": "a", "rounds": 1, "max_iterations": 20})),
+        ] {
+            let out = theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}"));
+            let b = &out.json["bunching"];
+            if seats {
+                assert_eq!((&b["method"], &b["folded"]), (&json!("marginal"), &json!(["LJ", "HJ", "BTN", "SB"])), "{op}: {b}");
+            } else {
+                assert!(b["reason"].as_str().is_some_and(|r| r.contains("give seats")), "{op}: {b}");
+            }
+            if op != "postflop_auto_sizing" {
+                assert!(out.text.contains(if seats { "bunching: marginal, folded LJ HJ BTN SB" } else { "bunching: none" }), "{op}: {}", out.text);
+            }
+        }
+    }
+}
+
+/// The re-solve that follows a nodelock goes on in the same game: the value stays the one with bunching.
+#[test]
+fn a_resolve_keeps_the_folds() {
+    let solve = |b: Value| {
+        let mut a = seated(550.0, 1800.0, json!({"oop": "BB", "ip": "BTN", "big_blind": 100}));
+        (a["bunching"], a["accuracy"], a["hands"]) = (b, json!(0.02), json!(false));
+        call("postflop_solve", a)
+    };
+    let ev = |r: &Value| r["game_value"]["oop"].as_f64().unwrap();
+    let (on, off) = (solve(Value::Null), solve(json!("none")));
+    assert!((ev(&on) - ev(&off)).abs() > 2.0, "{} {}", ev(&on), ev(&off));
+    let again = call("postflop_resolve", json!({"handle": on["handle"], "max_iterations": 200, "accuracy": 0.02}))["results"].clone();
+    assert!((ev(&again) - ev(&on)).abs() < 0.3, "{} after the re-solve, {} before, {} without bunching", ev(&again), ev(&on), ev(&off));
+}
+
+/// The app sends the seats beside a pack's or a file's own folds: the same solve, the same cache entry; other folds another.
+#[test]
+fn seats_beside_the_folds_are_the_same_cached_solve() {
+    compat::set(Compat::Fixed);
+    let print = |b: Value, seats: Value| {
+        let mut a = river();
+        (a["bunching"], a["seats"]) = (b, seats);
+        call("spot_fingerprint", json!({"operation": "postflop_solve", "args": a}))["fingerprint"].clone()
+    };
+    let seats = json!({"oop": "BB", "ip": "BTN", "depth_bb": 20});
+    let charts = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20});
+    let pack = print(charts.clone(), Value::Null);
+    assert_eq!(print(charts, seats.clone()), pack);
+    assert_eq!(print(Value::Null, seats.clone()), pack);
+    assert_ne!(print(json!("none"), seats), pack);
+    assert_ne!(print(Value::Null, json!({"oop": "BB", "ip": "CO", "depth_bb": 20})), pack);
+}

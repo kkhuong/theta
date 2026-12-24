@@ -548,11 +548,14 @@ back, with the same numbers, the next time their handle is used.
   | Spot from | Without a `bunching` argument |
   |---|---|
   | `postflop_solve` (API, CLI, MCP), both ranges `{"gtow": {file, line, actor}}` from one file at the line that closes the betting | on: that line's folds |
-  | `postflop_solve` with typed ranges | off; `run.bunching` says who folded is not known |
+  | `postflop_solve` with typed ranges and `seats` (below) | on: Theta's 8-max charts by the seats |
+  | `postflop_solve` with typed ranges alone | off; `run.bunching` says who folded is not known and what to give |
+  | `postflop_report`, `report_queue`, `postflop_best_size`, `postflop_patterns`, `postflop_auto_sizing` | as `postflop_solve`, from their `spot`; the answer's `bunching` says what was used |
   | The app: a flop opened from a preflop line (Preflop, Sims) | on: the line's folds |
-  | The app: a spot typed into the form | off until the folded players are chosen |
-  | My Hands (`my_hands`) | on: theta's 8-max charts by seats and depth; off, with the reason, where they do not describe the hand (limped pots, a fold after putting chips in, heads-up); seats that folded to a 3-bet are left out |
-  | `postflop_solve_multiway` | off; the answer says so. Give `bunching` |
+  | The app: a spot typed into the form, a range taken with "From preflop…" | on: the charts by the form's two positions; the preflop line's own folds where the range came from one |
+  | My Hands (`my_hands`), Practice | on: the charts by the hand's line, 2 to 9 players. Off, with the reason in the spot, only when nobody folded or the charts know none of the folds |
+  | `postflop_solve_multiway` | on where every range is `{"gtow"}` at one closed line, or with `seats`; else off, with the reason |
+  | Play | nobody has folded: always two players |
   | Pio's algorithms, `theta-upi`, HRC mode | off (they promise another program's numbers) |
 
 
@@ -562,8 +565,21 @@ back, with the same numbers, the next time their handle is used.
       "bunching":{"from_gtow":{"file":"full_8max_20bb.json","line":"F-F-F-F-F-R2-F-C"},"method":"exact"}
       "bunching":{"from_preflop":{"file":"hand.hrcz","node":"3","action":1}}
 
+  `seats` says where the players of typed ranges sat, and the charts give the rest:
+
+      "seats":{"oop":"BB","ip":"BTN","big_blind":100}                      // the spot's chips per big blind (or "depth_bb":20)
+      "seats":{"oop":"CO","ip":"BTN","players":6,"depth_bb":40,"pot_type":"3bet"}
+      "seats":{"in_pot":["SB","BB","BTN"],"big_blind":100}                 // 3 players
+
+  The stacks before the flop (behind plus an even share of the pot) pick the chart. `players` is the pot's players and
+  `table.other_stacks` when those are given, else 8 (9 with U9 in the pot). `pot_type` `auto` reads the pot: up to 2bb a player
+  limped, from 5bb a 3-bet pot. `raiser`, `three_bettor`, `left_out` and `dead_sb` describe other lines. Seats no table has
+  are an error. `bunching` wins over `seats`: `"none"` stays off, a method alone uses the seats' folds.
+
   `default: "8max"` takes theta's table (GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb, 10-100bb):
-  seats before the opener (the first of `in_pot`) folded when folded to, seats after it folded facing the open.
+  seats before the first raiser (`raiser`, by default the first of `in_pot`) folded when folded to, seats after it folded facing
+  the open; in a limped pot (`limped`) every seat as when folded to. U9 of a nine-handed table uses U8's charts. Seats that
+  folded after putting chips in (`left_out`) keep random cards: the charts do not know what they held.
   In a 3-bet pot add `"three_bettor": "BTN"`: the seats behind the 3-bettor folded to two raises, nearly every hand, and
   are left out (with the charts' folds to an open there the strategy loses more than with no bunching at all).
   `from_gtow` reads every `F` of a saved GTO Wizard line with the range that folds there; `from_preflop` every fold on
@@ -573,8 +589,9 @@ back, with the same numbers, the next time their handle is used.
   within 0.002bb of separable in every solve measured), `separable` (about 5x the time per iteration, CPU only, error
   ~0.5% of the effect; the default before 2026-12-24, and what an older save without a method was solved with),
   `exact` (a weight per hand pair and board, river and turn roots; refused over 2 GB), `none` (off). `players`: with
-  `default`, a shorter table (6: LJ to BB). CLI: `--bunching none|marginal|separable|exact` or the JSON,
-  `--in-pot BTN,BB --depth-bb 20` for the charts. `counting`: `auto` (exact up to three folded
+  `default`, the table's size, 2 to 9 (6: LJ to BB). A spot whose bunching is off for a reason of its own holds
+  `{"method":"none","reason":"..."}`, so that a save opened again does not read as switched off by the user. CLI: `--bunching none|marginal|separable|exact` or the JSON,
+  `--in-pot BTN,BB --depth-bb 20 [--players 6]` for the seats. `counting`: `auto` (exact up to three folded
   players, beyond that sampled deals: 500,000 for `marginal`, 4 M for `separable` and in multiway solves), `exact` (groups of three), `{"groups": g}`, `{"samples": n}`. The estimate and
   the run report `bunching` (folded seats, method, counting, memory, build time). BTN vs BB at 20bb moves the BB's EV
   by about +0.04bb on a K-high river (`results/bunching_2026-12-14.md`). `postflop_solve_multiway` takes the same
@@ -1470,7 +1487,8 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
     theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c","pot":30,"players":[{"name":"A","stack":40,"range":"KK,QQ,AK,65s"},{"name":"B","stack":100,"range":"AA,KK,AK,KQ"},{"name":"C","stack":70,"range":"QQ,TT,AQ,KJ"}],"bets":{"bet":[50],"raise":[],"allin":true},"estimate_only":true}'
     cargo run --release -p theta-api --example multiway_bench_eval -- spot.json   # times the showdown evaluators
 
-`bunching` takes section 9's forms (e.g. `{"default":"8max","in_pot":["CO","BTN","BB"],"depth_bb":100}`); multiway
+A player's `range` is text or `{"gtow": {file, line, actor}}`. `bunching` and `seats` are section 9's (three `{"gtow"}` ranges at one
+closed line, or `"seats":{"in_pot":["CO","BTN","BB"],"big_blind":1}`, turn it on by themselves); multiway
 always uses the marginal model (each live hand weighted by the folded players' card removal; the interactions between
 the live hands' cards are left out, about 5-10 % of the effect), and the result reports `bunching`.
 
