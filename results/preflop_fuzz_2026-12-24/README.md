@@ -216,7 +216,7 @@ the enumerated engine has no four-way pot, and the message now names the Monte C
 
 1. **Raise trees with the bunching effect (the default) were given up**: "children outweigh the node". 18 of 240 random ordinary hands (3 to 6 players, 5 to 150bb,
    ante none, 0.125bb each or 1bb from the big blind, ChipEV and ICM, 30 iterations), on main too. The check allows a node's children half its weight more; at nodes reached about
-   once in 100,000 hands the folded hands move more than that. An absolute allowance was added: 0 of 240 now, no solved hand changed. The search missed it
+   once in 100,000 hands the folded hands move more than that. An absolute allowance was added: 0 of 240 now, no solved hand changed (replaced since: larger tables still failed, see the second review). The search missed it
    because it ran three iterations with bunching and its raise trees are seldom ordinary ones. The totals of a node's showdowns exceed the node by up to 0.05 of all hands in
    such trees; that is the bunching model, older than this branch, and the EVs still share out all the money. One such hand against the simulator: 0.02bb.
 2. **The merge did not compile**, without a conflict: `combine_totals` had a new argument, and `theta-mc-seed-merge` and `theta-fgs-gpu` add four calls of it. It has its
@@ -250,3 +250,63 @@ within 0.9 chips of the mean of two CPU runs, which are up to 0.7 chips apart; F
 warning; check-docs, check-arch, both scans clean. The 15 planted bugs were run again
 on the review's code: all caught.
 Owed: a reader for the review's commits, and on the Mac the `nash_gpu` line under "GPU twins".
+
+## Second review: the review's commits (2026-12-24, session_01NocKKNr1gTBFHvgxh4qsu5, of c0996e2fb..61a627ac6)
+
+By a session that wrote none of it. **The live warnings, the test of both engines, the smaller bad-input case and the docs are right. The allowance of
+e84ef33c was not enough and is replaced. That commit is unread.**
+
+**Is the excess only the folders' conditioning? Yes.** 99 random hands (90 with 3 to 6 players, 9 with 7 to 9; 5 to 150bb, 8 to 45bb with 7 or more; ante none, 0.1bb or 0.125bb each,
+or 1bb from the big blind; ChipEV and ICM; 30 iterations) were solved with the bunching effect, then got the plain tables back with their strategies untouched. Every node then
+adds up: the largest excess is 2e-15 per class and 2e-13 on totals, where HRC's strict check allows 1e-9 and 1e-5. A bookkeeping fault would still be there.
+
+**It grows with the folders**, because each one raises a weight by up to 1326 / 1128 = 1.18 times. Largest excess, as a share of the node's weight, 30 to 100 iterations:
+
+| folders | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| ceiling, 1.18 to the power of the folders, less 1 | 18 % | 38 % | 62 % | 91 % | 124 % | 164 % | 210 % |
+| measured | 9 % | 27 % | 43 % | 72 % | 33 % | 77 % | 101 % |
+
+How tight the folders fold matters less: the largest excesses came where the tightest folder folds 10 to 60 % of hands.
+
+**The fixed allowance still gave hands up.** One of ten larger tables: 36 / 29 / 11 / 21 / 9 / 24 / 11 / 29 / 8bb, big blind ante 1bb (blind first), ChipEV, `[F, F, F, F, F, F, F, R220, R700]` in
+iteration 22: 0.00086 against 0.00051. Now a node that fails the ordinary bound (half its weight, no absolute part) is measured against what its own tables can do
+(`Solver::conditioning`), which the conditioning cannot pass. 240 hands of 3 to 6 players (40 iterations) and 12 of 7 to 9 (60): none given up. Only a check changed, no number.
+
+**What the check still catches.** Eight planted faults, 7 hands each; hands stopped:
+
+| planted | half (before) | with the allowance | now | strict, plain tables (new test) |
+|---|---|---|---|---|
+| a class's child counted twice | 6 | 6 | 6 | 6 |
+| a total's child counted twice | 7 | 7 | 7 | 7 |
+| a rebuilt showdown keeps its old class weights | 7 | 7 | 7 | 7 |
+| a rebuilt showdown keeps its old total | stopped by another check while solving | | | |
+| every two-way showdown weighs 1.3 times too much (6 hands) | 6 | 2 | 2 | 6 |
+| every two-way showdown weighs 1.02 times too much | 1 | 0 | 0 | 7 |
+| the class weights are not divided by their norm | 5 | 1 | 0 | 0: no bookkeeping, the plain tables have no norm |
+| a showdown forgets the third player who folded | 1 | 0 | 0 | 0: the quick tests catch it (p8 above) |
+
+So a loose check cannot stand for the strict one. `the_excess_is_only_the_folders_conditioning` does: it solves a hand of nine and one of five and holds them to the strict check with the
+plain tables back in.
+
+### What the excess does to the values
+
+It is not only a matter of the check. A bunched call carries the conditioning and the fold beside it does not, so **the solve lets the last player fold too seldom**: with an excess, never.
+Compared with dealt cards (150,000 deals a node, every folder with cards of their own; 64 nodes where the last player faces a call, the two commonest of each of 32 hands, and the
+64 with the largest excess; 3 or more folders in nearly all; the hands above, 100 iterations):
+
+| | nodes | distance in the fold share: engine | call weight kept plain | distance in the raiser's value, in pots: engine | kept plain | noise |
+|---|---|---|---|---|---|---|
+| commonest, 4 to 6 players | 56 | 1.7 % | 1.1 % | 0.4 % (worst 1.1 %) | 0.2 % (worst 1.2 %) | 0.1 % |
+| commonest, 7 to 9 players | 8 | 6.4 % | 2.8 % | 1.6 % (worst 2.4 %) | 0.3 % (worst 0.6 %) | 0.1 % |
+| largest excess, 4 to 6 players | 56 | 2.0 % | 0.4 % | 1.0 % (worst 3.9 %) | 0.6 % (worst 2.1 %) | 0.1 % |
+| largest excess, 7 to 9 players | 8 | 0 | 0 | 1.2 % (worst 2.7 %) | 1.2 % (worst 2.7 %) | 0.1 % |
+
+Example, nine players, big blind ante 1bb: `[F, F, F, F, F, C100, F, R220, F, R900]`, a pot reached in 17 % of hands: the last player folds 29.8 % in the solve, 36.5 % dealt, 40.5 % without conditioning.
+
+**A question, nothing was changed:** should a class's weight at a bunched showdown be divided by its norm over the ranges that are there, not over all hands? Then each class reaches every end as
+often as with the plain tables, which is what solver.md says is meant, the folders still change whom it meets and the board, the strict check holds again, and the values above come
+closer to the dealt ones. It would change the numbers of every default solve with folders a little. The bias is older than this branch; Monte Carlo solves do not have it.
+
+**Checks:** all 126 test programs of theta-preflop and theta-api, 626 passed, 0 failed, 19 ignored.
+**Not checked:** the quotation of the TDA rule, and the first review's simulator.
