@@ -1,0 +1,60 @@
+# Timings and profiles of the CPU postflop walks on GitHub's arm64 runners (results/cpu_speed_arm64_2026-12-24). Only
+# on pushes to arm-speed/**, which start nothing else. PRIOR: earlier builds to compare with, "name:commit".
+name: arm-speed
+on:
+  push:
+    branches: ["arm-speed/**"]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+  PRIOR: "base:61deea219c917b3a80a30d0e16eedcc073154057 v0:57381432dfcfe07139766544a11ae7165ad9b602"
+jobs:
+  time:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Builds, plain release (fat LTO)
+        run: |
+          rustc -vV; mkdir -p bin; D=crates/theta-postflop/examples
+          build() { # DIR NAME [RUSTFLAGS]
+            (cd "$1" && RUSTFLAGS="${3:-}" CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_TARGET_DIR="$RUNNER_TEMP/t-$2" cargo build --release --locked -p theta-postflop --example cpu_speed 2>&1 | tail -1)
+            cp "$RUNNER_TEMP/t-$2/release/examples/cpu_speed" "bin/$2"; }
+          for p in $PRIOR; do
+            git worktree add --detach "../${p%%:*}" "${p#*:}"; cp $D/cpu_speed.rs "../${p%%:*}/$D/"
+            build "../${p%%:*}" "${p%%:*}" &
+          done
+          build . v4 & build . l8 "--cfg theta_lanes8" &
+          wait; ls -l bin
+      - name: Micro
+        run: cargo test --release --locked -p theta-postflop --lib terminal_speed -- --ignored --nocapture 2>&1 | grep -E 'trav|showdowns'
+      - name: Rotated runs
+        run: |
+          uptime; sleep 20
+          run() { node results/cpu_speed_arm64_2026-12-24/ab.mjs $1 $2 out.jsonl base=bin/base v0=THETA_RIVER_PHASES=1@bin/v0 v4=THETA_RIVER_PHASES=1@bin/v4 l8=THETA_RIVER_PHASES=1@bin/l8 -- $3; }
+          run 10 1 "hu:Kh7d2c5s:f32:30:20 hu:Kh7d2c5s:16bit:30:20 hu:Th9h6c2s:compact:30:20 3way:Ks8d4c7h:16bit:1:1 3icm:Ks8d4c7h:16bit:1:1"
+          run 6 1 "hu:Kh7d2c:16bit:2:1 3way:Ks8d4c:16bit:1:0"
+          run 6 $(getconf _NPROCESSORS_ONLN) "hu:Kh7d2c:f32:4:2 hu:Kh7d2c:16bit:4:2 3way:Ks8d4c:16bit:2:1"
+          uptime; echo "=== RAW"; cat out.jsonl
+      - name: Profile
+        env: { RAYON_NUM_THREADS: "1", THETA_RIVER_PHASES: "1" }
+        run: |
+          prof() {
+            echo "== $*"
+            if [ "$RUNNER_OS" = macOS ]; then
+              bin/v4 "$@" > /dev/null & sleep 0.7; sample $! 5 1 -mayDie -file s.txt > /dev/null 2>&1 || true; wait || true
+              sed -n '/Sort by top of stack/,/^Binary Images/p' s.txt | head -28
+            else
+              sudo -E env THETA_RIVER_PHASES=1 RAYON_NUM_THREADS=1 perf record -q -e cpu-clock -F 999 -o p.data bin/v4 "$@" > /dev/null 2>&1; sudo perf report -i p.data --stdio --no-children 2>/dev/null | grep -v '^#' | grep '%' | head -24
+            fi; }
+          if [ "$RUNNER_OS" = Linux ]; then command -v perf || sudo apt-get install -y -qq linux-tools-common "linux-tools-$(uname -r)" > /dev/null 2>&1 || true; fi
+          prof hu Kh7d2c5s f32 400 1; prof hu Kh7d2c5s 16bit 300 1; prof 3way Ks8d4c7h 16bit 16 1; prof 3icm Ks8d4c7h 16bit 10 1; prof hu Kh7d2c 16bit 15 1

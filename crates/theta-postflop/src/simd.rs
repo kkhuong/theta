@@ -66,6 +66,74 @@ pub fn strat_update_ref(s: &mut [f32], reach: &[f32], gamma: f32) {
         *x = *x * gamma + r;
     }
 }
+/// `K` f64 side by side (lanes), for the kernels that value several terminals in one sweep (`fast/lanes.rs`,
+/// `multiway/lanes.rs`): plain arrays, which LLVM puts in vector registers; each lane is its own scalar IEEE sum.
+pub(crate) mod v {
+    pub(crate) type V<const K: usize> = [f64; K];
+
+    #[inline(always)]
+    pub(crate) fn add<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
+        std::array::from_fn(|k| a[k] + b[k])
+    }
+
+    #[inline(always)]
+    pub(crate) fn sub<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
+        std::array::from_fn(|k| a[k] - b[k])
+    }
+
+    #[inline(always)]
+    pub(crate) fn mul<const K: usize>(a: V<K>, b: V<K>) -> V<K> {
+        std::array::from_fn(|k| a[k] * b[k])
+    }
+
+    #[inline(always)]
+    pub(crate) fn wide<const K: usize>(r: &[f32; K]) -> V<K> {
+        std::array::from_fn(|k| r[k] as f64)
+    }
+
+    /// `rows[k][h]` as `out[h][k]`.
+    #[inline(always)]
+    pub(crate) fn interleave<const K: usize>(rows: [&[f32]; K], out: &mut [[f32; K]]) {
+        let n = out.len();
+        let rows = rows.map(|r| &r[..n]);
+        for (h, o) in out.iter_mut().enumerate() {
+            *o = std::array::from_fn(|k| rows[k][h]);
+        }
+    }
+
+    /// The first lanes of `v` to the rows of `vals` that start at `at`, lane `k` to the `k`th (at most `K`, rows apart
+    /// from each other).
+    pub(crate) fn lanes_to<const K: usize>(v: &[[f32; K]], at: impl ExactSizeIterator<Item = usize> + Clone, vals: &mut [f32]) {
+        let n = v.len();
+        if K == 4 && at.len() == 4 {
+            let mut a = at.clone().map(|a| a..a + n);
+            let rows = std::array::from_fn(|_| a.next().expect("four rows"));
+            let [a, b, c, d] = vals.get_disjoint_mut::<_, 4>(rows).expect("rows apart from each other");
+            return split4(v.as_flattened().as_chunks::<4>().0, a, b, c, d);
+        }
+        for (k, a) in at.enumerate() {
+            lane(v, k, &mut vals[a..a + n]);
+        }
+    }
+
+    /// Four lanes in one pass. A function of its own: its rows are known to be apart, so it is a vector transpose
+    /// (`ld4` on arm64) where lane by lane is one scalar load and store per value.
+    #[inline(never)]
+    fn split4(v: &[[f32; 4]], a: &mut [f32], b: &mut [f32], c: &mut [f32], d: &mut [f32]) {
+        for ((((x, a), b), c), d) in v.iter().zip(a).zip(b).zip(c).zip(d) {
+            [*a, *b, *c, *d] = *x;
+        }
+    }
+
+    /// Lane `k` of `v` into `out`.
+    #[inline(always)]
+    pub(crate) fn lane<const K: usize>(v: &[[f32; K]], k: usize, out: &mut [f32]) {
+        for (o, x) in out.iter_mut().zip(v) {
+            *o = x[k];
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
