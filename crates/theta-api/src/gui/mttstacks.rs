@@ -118,6 +118,16 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
     if all.clone().any(|x| !x.is_finite() || *x <= 0.0) {
         return Err("stacks and bounties must be positive numbers".into());
     }
+    if all.clone().any(|&x| x >= theta_study::equity::MOST_CHIPS) || a.stacks.iter().any(|&s| units(s) == 0) {
+        return Err("stacks must be at least a hundredth of a chip and below 1e13 chips".into());
+    }
+    let given = [("big_blind", a.big_blind), ("structure_chips", a.structure_chips), ("total_chips", a.total_chips), ("average", a.average), ("other_bounty", a.other_bounty)];
+    for (name, value) in given {
+        let floor = if name == "other_bounty" { 0.0 } else { f64::MIN_POSITIVE };
+        if value.is_some_and(|x| !x.is_finite() || x < floor || x >= theta_study::equity::MOST_CHIPS) {
+            return Err(format!("{name} must be a positive number below 1e13"));
+        }
+    }
     let active: Vec<i64> = a.stacks.iter().map(|&s| units(s)).collect();
     let mut value = json!({});
     let others = match &a.other_stacks {

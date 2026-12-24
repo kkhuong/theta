@@ -96,10 +96,10 @@ pub fn parse_range(input: &str, compat: Compat) -> Option<Range> {
 
     let mut rest = cleaned.clone();
     for (whole, weight, body) in weighted_groups(&cleaned) {
-        apply_tokens(&mut range, &body, weight / 100.0);
+        apply_tokens(&mut range, &body, weight / 100.0, compat);
         rest = rest.replace(&whole, "");
     }
-    apply_tokens(&mut range, &rest, 1.0);
+    apply_tokens(&mut range, &rest, 1.0, compat);
     for v in range.iter_mut() {
         *v = v.clamp(0.0, 1.0);
     }
@@ -165,11 +165,11 @@ fn match_group(c: &[char], start: usize, is_num: &dyn Fn(char) -> bool) -> Optio
     Some((j + 1, weight, c[body_start..slash - 1].iter().collect()))
 }
 
-fn apply_tokens(range: &mut Range, text: &str, weight: f32) {
+fn apply_tokens(range: &mut Range, text: &str, weight: f32, compat: Compat) {
     for tok in text.split([',', ';', ' ']) {
         let tok = tok.trim();
         if tok.chars().count() >= 2 {
-            apply_token(range, tok, weight);
+            apply_token(range, tok, weight, compat);
         }
     }
 }
@@ -213,7 +213,7 @@ fn split_multiplier(tok: &str) -> Option<(&str, f32)> {
     }
 }
 
-pub(crate) fn apply_token(range: &mut Range, mut tok: &str, mut weight: f32) {
+pub(crate) fn apply_token(range: &mut Range, mut tok: &str, mut weight: f32, compat: Compat) {
     while let Some((head, mult)) = split_multiplier(tok) {
         weight *= mult;
         tok = head;
@@ -222,6 +222,10 @@ pub(crate) fn apply_token(range: &mut Range, mut tok: &str, mut weight: f32) {
     let n = t.len();
     let s = |a: usize, b: usize| -> String { t[a..b].iter().collect() };
 
+    // The same card twice (`AsAs`) is no hand; HRC reads it as a combo of the pair.
+    if !compat.is_hrc() && n >= 4 && is_combo(&t[..4]) && t[..2] == t[2..4] {
+        return;
+    }
     if is_class(&t) {
         if t[0] != t[1] && n < 3 {
             set_class(range, &format!("{tok}s"), weight);

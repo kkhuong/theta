@@ -436,6 +436,14 @@ HRC still hold, and each fix is tested in a file of its own that runs both modes
   equities, and agree with the Monte Carlo engine on the same tree (`fixed_enumerated.rs`).
   Hands with four players all-in from the antes still fail, in HRC too ("Unsupported end node
   configuration"; the port: "a hand ending with 4 players left .. is not supported").
+- **Free checks, short all-ins and check nodes `plain`** (enumerated engine; random search of 2026-12-24,
+  `results/preflop_fuzz_2026-12-24`, regression tests `fuzz_findings.rs`). HRC mode keeps the first three.
+  Three players all-in for a big blind or less fill a pot of three, and the big blind, who has nothing to pay, had to
+  fold: now the third short stack folds instead, as with calls that are not all-in. A straddler all-in for less than
+  the big blind was folded out of a pot that is checked down. Behind the button straddle of a short stack a "raise" below
+  the bet was offered. With `check_nodes` `plain`, where the check is the first action, a checked pot was valued against
+  every hand of the checker instead of the hands that check, and hands with equal blinds failed as below. A nodelock
+  on a closing check set before the first iteration counted its hands twice.
 - **Range sampler and percent field.** Commons RNG's guide-table sampler returns index 0
   (`2d2c`) when the generator gives exactly 0.0, whatever its weight; the port's sampler then
   gives the first index with a weight, using no other number, so every other draw is HRC's.

@@ -48,7 +48,10 @@ operation directly. Add `--json` for machine-readable output.
 ## 2. Conventions
 
 - **Amounts are in chips** (stacks, blinds, ante, sizes, ChipEV results). Under ICM, FGS and bounty models, EVs are in
-  the unit of the payouts (payouts 50/30/20 give EVs that add up to 100).
+  the unit of the payouts (payouts 50/30/20 give EVs that add up to 100). The preflop engines keep amounts in
+  hundredths of a chip: with `"big_blind": 1` an ante of 0.125 is played as 0.13, and the answer has a warning
+  (`amount_rounded`). Give such hands in chips (`"big_blind": 100, "ante": 12.5`), as the app does. Amounts from 1e13
+  chips, above 0 but under a hundredth of a chip, a small blind larger than the big blind and more than ten players are refused.
 - **Seats** are listed in action order ending with the blinds: `[..., CO, BTN, SB, BB]`; heads-up `[SB, BB]`. Stacks
   are before posting.
 - **Ranges:** `"22+, A2s+, KTo+"`, spans `"K8o-K2o"`, weights `"76s:0.5"`, single combos `"AsKd"`. See section 3.
@@ -319,7 +322,7 @@ its postflop EV minus its check-down EV as a share of the pot (its equity realiz
 the values are computed from its ranges, and it runs again, `rounds` times, then the final `iterations` deals. Works
 with a tree script too (its postflop functions are then not used).
 
-    theta --json call nash '{"stacks":[20,20,20,20,20,20,20,20],"big_blind":1,"small_blind":0.5,"ante":0.125,
+    theta --json call nash '{"stacks":[2000,2000,2000,2000,2000,2000,2000,2000],"big_blind":100,"small_blind":50,"ante":12.5,
       "tree":{"type":"script","source":"..."},"engine":"monte_carlo","iterations":100000000,
       "postflop":{"type":"realization","flops":8,"rounds":2,"round_iterations":50000000}}'
     theta nash --engine mc --tree-script octopi.js --postflop realization --postflop-settings '{"flops":8}' ...

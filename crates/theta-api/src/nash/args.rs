@@ -119,13 +119,14 @@ pub(super) fn start_actions(setup: &HandSetup, text: &str) -> Result<Vec<theta_p
                 Some(_) => break,
             }
         }
-        let (kind, amount) = token.split_at(1);
+        // By character: a token may start with anything.
+        let (kind, amount) = token.split_at(token.chars().next().map_or(0, char::len_utf8));
         pos = match kind.to_ascii_uppercase().as_str() {
             "F" => pos.fold(),
             "X" if pos.can_check() => pos.check(),
             "C" => pos.call(),
             "R" if pos.can_raise() => {
-                let chips: f64 = amount.parse().map_err(|_| format!("\"{token}\" needs the amount raised to"))?;
+                let chips: f64 = amount.parse().ok().filter(|x: &f64| x.is_finite() && *x > 0.0).ok_or_else(|| format!("\"{token}\" needs the amount raised to"))?;
                 pos.raise_to(units(chips))
             }
             _ => return Err(format!("\"{token}\" is not possible after [{}]", format_path(&pos.actions).trim_matches(['[', ']']))),

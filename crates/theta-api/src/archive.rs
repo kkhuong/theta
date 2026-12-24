@@ -96,12 +96,13 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
             if a.stacks.is_empty() {
                 return Err("missing field `stacks`: give stacks and equity, or the path of a saved hand".into());
             }
-            if a.stacks.len() < 2 || a.stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
-                return Err("stacks: at least two positive numbers (or give path)".into());
+            if !(2..=10).contains(&a.stacks.len()) {
+                return Err("stacks: two to ten positive numbers (or give path)".into());
             }
-            if [a.big_blind, a.small_blind, a.ante].iter().any(|x| !x.is_finite()) {
-                return Err("amounts must be finite numbers".into());
-            }
+            // The blinds are optional here: only the stacks count.
+            theta_study::equity::check_table(&a.stacks, 1.0, 0.0, a.ante, 0.0)?;
+            theta_study::equity::amount("big_blind", a.big_blind)?;
+            theta_study::equity::amount("small_blind", a.small_blind)?;
             let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante)).with_compat(theta_preflop::compat::mode());
             setup.skip_sb = a.skip_sb;
             setup.moving_button = a.moving_button;
