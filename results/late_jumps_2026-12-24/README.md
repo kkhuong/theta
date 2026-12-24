@@ -8,7 +8,7 @@ Two different answers, never mixed below:
 - **last iterate**: the strategy of the last iteration (`low_memory` and `compact`; DCFR+). What those two return.
 - (diagnostic only) **current strategy** of a normal solve: never returned to anyone.
 
-# Conclusions (17:00 UTC)
+# Conclusions (16:55 UTC)
 
 Late = a jump that starts from below 0.5 % of the pot. Average and last iterate are different answers and are never added together.
 
@@ -492,7 +492,7 @@ The same nine turns with the same folded ranges, exact method, 25bb only: a solv
 - Same reading as for marginal bunching: it neither causes nor removes jumps, it changes which spots have one. Eight spots of one stack do not rank the three.
   Other stacks with exact bunching: not run.
 
-## 3-way flops (17:00 UTC)
+## 3-way flops (16:50 UTC)
 
 Average t^2 only, eight flops, one stack each, the same small trees as the 3-way turns (one bet size, one bet per street), 250 iterations, a check every 5.
 The last iterate was not run (2 to 17 minutes a solve here). `node analyze.mjs --by mode --list 20 raw/three_flops.jsonl`; the figure is the largest gain of a player.
