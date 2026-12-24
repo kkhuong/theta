@@ -46,7 +46,8 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   third one"; a loop runs over the players, a constant 3 has a name; a fast path for 2 or 3 players sits beside a general
   one that gives the same answer, and says which counts it takes; what a count cannot do yet is refused with the reason,
   never answered as if there were fewer players; file formats hold 9. A new multiway feature is tested at 3 and 4 players, and its
-  payoffs and rules, which cost nothing, up to 9 against a brute-force count.
+  payoffs and rules, which cost nothing, up to 9 against a brute-force count. How 5 or more players will be solved is open (CPU, GPU, neural
+  networks, a mix): keep the game (rules, cards, payoffs, saves, API) apart from the method that solves it, so that another method can take its place.
 - **Safety layer first, then speed** (decided by the owner 2026-12-17; ARCHITECTURE principle 9): new engine code and speed changes
   start with a safe reference, differential tests and checked invariants; only then the fastest version (`unsafe`
   allowed where an A/B shows ~2 %+, in named modules with `SAFETY:` notes, debug assertions, Miri and sanitizers).
