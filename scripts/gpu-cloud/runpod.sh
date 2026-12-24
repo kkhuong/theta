@@ -275,7 +275,7 @@ utc_in() { # minutes from now, RFC 3339
 LAUNCHED=""
 # --code: the newest commit of this checkout's main (THETA_CODE_BASE, default origin/main) under HEAD whose theta/
 # tree is a commit of the public mirror (GitHub's API, read only, no key), and the patch from it to HEAD (committed
-# work only), credential-scanned first (scripts/secret-scan.sh BASE..HEAD). A patch over 256 KB is refused: push the
+# work only), credential-scanned first (scripts/secret-scan.sh BASE..HEAD). Raw measurements stay out of it. A patch over 130 KB (base64) is refused, Linux takes no longer argument or variable: push the
 # branch with scripts/ci-branch.sh and pass --commit instead.
 resolve_code() {
   local base_ref=${THETA_CODE_BASE:-origin/main} mb c tree map
@@ -296,10 +296,10 @@ resolve_code() {
   fi
   [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
   "$THETA/scripts/secret-scan.sh" "$c..HEAD" >&2 || die "--code: the credential scan refused $c..HEAD: nothing was sent"
-  PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' | gzip -9 | base64 | tr -d '\n')
-  if [ ${#PATCH_B64} -gt 262144 ]; then
+  PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' ':(exclude,glob)results/gpu_cloud_*/**' ':(exclude,glob)results/*/raw/**' | gzip -9 | base64 | tr -d '\n')
+  if [ ${#PATCH_B64} -gt 130000 ]; then
     # Too big for the pod's environment: an ssh box takes it over ssh once ready (`push_patch`); a script pod cannot.
-    [ "$SSH" = 1 ] || die "--code: the patch is ${#PATCH_B64} bytes base64 (over 256 KB): push the branch with ci-branch.sh and pass --commit"
+    [ "$SSH" = 1 ] || die "--code: the patch is ${#PATCH_B64} bytes base64 (over 130 KB): push the branch with ci-branch.sh and pass --commit"
     PATCH_FILE=$(mktemp); echo "$PATCH_B64" | base64 -d > "$PATCH_FILE"; PATCH_B64=""
     note "code: the patch goes over ssh once the box is ready ($(wc -c < "$PATCH_FILE") bytes gzip)"
   fi
