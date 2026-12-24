@@ -270,3 +270,31 @@ fn a_loaded_hand_starts_without_a_device() {
     assert_eq!(device.deals(), 0);
     assert!(out.get("run").is_none_or(|r| r["device"] == "cpu"), "{}", out["run"]);
 }
+
+/// FGS on the device: its depth automatic and the next hands played from the real seats, as on the CPU. The ends are valued once,
+/// before the first deal, and both devices sample the same game: the same EVs as with the depth named (to the bit, the same
+/// deals), and the CPU's within the sampling's own spread.
+#[test]
+fn fgs_at_the_automatic_depth_is_the_same_game_on_the_device() {
+    let device = Device::new();
+    let ev = |device: &str, depth: Option<u32>, seed: u64| {
+        let mut e = json!({"stacks": [1500, 700, 1100], "ante": 0, "ante_type": "regular", "device": device, "iterations": 60000, "seed": seed,
+            "equity": {"model": "fgs", "payouts": [50, 30, 20]}});
+        if let Some(d) = depth {
+            e["equity"]["depth"] = json!(d);
+        }
+        let out = nash(e).unwrap();
+        out["ev"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect::<Vec<f64>>()
+    };
+    let auto = ev("gpu_only", None, 1);
+    assert_eq!(device.deals(), 60000);
+    assert_eq!(auto, ev("gpu_only", Some(3), 1));
+    let icm = ev("gpu_only", Some(0), 1);
+    let gap = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+    let cpu: Vec<Vec<f64>> = (1..=4).map(|seed| ev("cpu", None, seed)).collect();
+    let spread = cpu[1..].iter().map(|x| gap(x, &cpu[0])).fold(0.0, f64::max);
+    let off = cpu.iter().map(|x| gap(x, &auto)).fold(f64::INFINITY, f64::min);
+    println!("device {auto:?}, CPU {cpu:?}: {off:.4} apart, the CPU's own seeds {spread:.4}, depth 0 {:.4}", gap(&auto, &icm));
+    assert!(off <= 2.0 * spread, "device {auto:?}, CPU {cpu:?}");
+    assert!(gap(&auto, &icm) > 4.0 * spread, "the depth makes no difference beside the sampling: {icm:?}");
+}
