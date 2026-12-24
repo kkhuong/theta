@@ -138,7 +138,7 @@ On the fixed engine, seeds in brackets; the refused hands are those where nobody
 | saved and read back; both engines | 1,200; 300 | 0 |
 | convergence, 2 players | 1,789 of 2,000 | 0 |
 
-The one mismatch (seed 26149, ante 2bb from the big blind): the big blind and a button straddler are all-in from antes, the small blind checks half a big blind,
+The one mismatch (seed 26149; its smallest hand has an ante of 2bb from every player): the big blind and a button straddler are all-in from antes, the small blind checks half a big blind,
 the next player completes to a whole one. The engine lets the small blind raise then; so does the reference now, as nobody has raised.
 Other mistakes of the reference on the way: card removal of a player still to act, the odd hundredth of a split pot, best responses that moved
 nodelocked hands (the engine keeps them, as documented).
