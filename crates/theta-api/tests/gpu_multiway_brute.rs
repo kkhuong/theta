@@ -462,7 +462,9 @@ fn check(
     let (mut worst, mut in_pots) = (0f64, 0f64);
     let mut done = std::collections::HashSet::new();
     let mut weights = std::collections::HashMap::new();
-    for at in host.term.iter().flat_map(|&(a, b)| a..b) {
+    // From the last: the boards of a flop with the highest numbers (their weights' places in the tables) come up.
+    let all: Vec<u32> = host.term.iter().flat_map(|&(a, b)| a..b).collect();
+    for at in all.into_iter().rev() {
         let (put, folded, board) = ends[host.list[at as usize] as usize].clone().unwrap();
         // One terminal per way to end; on a turn a few rivers of each.
         let river = *board.last().unwrap() % 13;
