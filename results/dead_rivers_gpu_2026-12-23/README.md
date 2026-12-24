@@ -1,7 +1,7 @@
 # Dead-card rivers on the GPU, and the case for a default (2026-12-23, branch theta-dead-rivers-gpu)
 
-**Nothing here changes a default.** `THETA_DEAD_RIVERS` stays off; this page is the case for turning it on, for the
-owner to decide.
+**On by default since** (2026-12-23, `results/dead_rivers_default_2026-12-23`). When this page was written
+`THETA_DEAD_RIVERS` was off and nothing here changed that; the page is the case for turning it on.
 
 Background: results/speed_exp_2026-12-22 (experiment 1). At a river deal, two cards of one rank in suits that cannot
 make a flush, held by no hand of either range, lead to river subtrees CFR computes identically. Theta builds one and

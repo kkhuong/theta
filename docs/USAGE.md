@@ -508,14 +508,18 @@ back, with the same numbers, the next time their handle is used.
   is not built; it is read through its twin with the suits swapped. Same results as the full tree (game values,
   exploitability, every node and hand, every card), less memory: a monotone flop about a third of the full tree, a
   two-tone flop about 60 %, a rainbow flop the same (peak RSS through `theta postflop solve`, 75 % + all-in, BB defend
-  vs BTN open: Ks7s2s 1.92 -> 0.36 GB, Ks7s2h 1.92 -> 0.74 GB, Kh7d2c 1.38 -> 1.19 GB; `results/iso_api_2026-12-14.md`). The tree stays reduced while you read nodes (`postflop_node`) and under a lock
+  vs BTN open: Ks7s2s 1.92 -> 0.36 GB, Ks7s2h 1.92 -> 0.74 GB, Kh7d2c 1.38 -> 1.19 GB; `results/iso_api_2026-12-14.md`). The same
+  setting builds rivers that differ only in a card nobody can hold once ("Dead-card rivers", section 9): on narrow
+  ranges that makes a rainbow board's tree smaller too. The tree stays reduced while you read nodes (`postflop_node`) and under a lock
   that treats suits alike (e.g. hand classes at a flop node). It is expanded to the full tree (the full tree's memory
   from then on) by a lock on one runout or one that treats suits differently (`AhKh` but not `AdKd`, or a frequency
   lock that splits a class), by `save` / `postflop_save` (the `.cfr` holds every card) and by a `upi` command that
   reads nodes in the spot's session. The estimate (`estimate_only`, the memory limit) counts the tree that is built:
   `memory_bytes` is the isomorphic tree's, `memory_bytes_full_tree` the full one's; the result's `isomorphic` (and
-  `tree.isomorphic`) says whether the spot's tree is still reduced. `isomorphic: false` builds the full tree from the
-  start (the Pio algorithms always do).
+  `tree.isomorphic`) says whether the spot's tree is still reduced, by either rule: it is `true` on a rainbow board
+  whose suits do not swap when only dead-card rivers are left out (before 2026-12-23 it was `false` there).
+  `false` means every turn and river card is built. (`run.estimate.isomorphic` is the setting, not the outcome.)
+  `isomorphic: false` builds the full tree from the start (the Pio algorithms always do).
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
   IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and

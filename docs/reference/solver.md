@@ -1438,4 +1438,8 @@ merged rivers differ build them one by one first (`Game::unmerge_dead_rivers`): 
 river, player models. The memory estimate (`estimate::estimate`) counts the merged tree exactly as the build walks
 it (`count_isomorphic`; `count_isomorphic_unmerged` is the tree without the merge, used for the compact storage and
 for bunching). Native saves record `"dead_rivers": true` in their meta and install only into a game built the same
-way; theta-study builds the game as saved. Details and measurements: results/dead_rivers_gpu_2026-12-23.
+way; theta-study builds the game as saved. `Game::is_isomorphic` is true for a tree reduced by this merge alone (a
+rainbow board). Code that walks two trees of one spot together (`Game::attach_from`, the warm starts of `warm.rs`)
+reads a left-out card through its mirror with `fast::twin_child`, so either tree may be merged; `attach_from` refuses
+another tree (board, ranges, pots, menus, cards) whichever side is merged. Details and measurements:
+results/dead_rivers_gpu_2026-12-23.

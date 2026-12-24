@@ -84,7 +84,7 @@ expansion and path code; anything attached to a decision (locks, incentives, pla
 such a tree (their hand-permutation tables have the six suit swaps only). The tree count (`count_street_end`) no
 longer takes its every-card-alike shortcut when the merge is on (the debug assertion "meta_bytes is exact" caught
 it). Tests: `tests/dead_rivers.rs` (off vs on: same exploitability and EVs after 150 iterations, the expanded tree
-too, 16-bit storage, a river lock expands, off by default; `merge_dead_rivers` keeps flush suits, live cards and
+too, 16-bit storage, a river lock expands, off by default at the time (on since 2026-12-23: `results/dead_rivers_default_2026-12-23`); `merge_dead_rivers` keeps flush suits, live cards and
 cards other mirrors stand on).
 
 **Should it become a default?** Yes, once the GPU kernels take it: it is exact, costs one pass over the hand lists at
