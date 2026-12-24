@@ -27,6 +27,9 @@ pub struct ModelNode<'a> {
     pub board_len: usize,
     /// The actions before it in the tree: (player, token, board length when taken).
     pub line: &'a [(usize, String, usize)],
+    /// The share of the runouts the deals before it stand for (1 before any deal; a card built for its suit twins counts for
+    /// them too).
+    pub runouts: f64,
 }
 
 /// The model's answer at one decision: the rows to lock (`actions x hands`, action-major; `None` leaves it free)
@@ -86,7 +89,7 @@ impl Game {
         let twins = (self.reduced && self.is_compact()).then(|| Twins::new(&self.t, player));
         let w = Walk { player, hands: &hands, skip, f, parallel, twins };
         let mut out = ModelLocks { locked: Vec::new(), notes: Vec::new() };
-        w.walk(&mut self.root, &weights, "r:0".to_string(), &mut Vec::new(), &mut out)?;
+        w.walk(&mut self.root, &weights, 1.0, "r:0".to_string(), &mut Vec::new(), &mut out)?;
         if !out.locked.is_empty() {
             self.t.fast_iso = false;
             self.expand_if_asymmetric();
@@ -193,8 +196,9 @@ impl<'a> Twins<'a> {
 }
 
 impl<T: Send> Walk<'_, '_, T> {
-    /// Walks `n` (at `path`, after `line`) with the player's reach `reach`, appending to `out` in walk order.
-    fn walk(&self, n: &mut Node, reach: &[f32], path: String, line: &mut Vec<(usize, String, usize)>, out: &mut ModelLocks<T>) -> Result<(), String> {
+    /// Walks `n` (at `path`, after `line`) with the player's reach `reach` on a share `runouts` of the runouts, appending to `out`
+    /// in walk order.
+    fn walk(&self, n: &mut Node, reach: &[f32], runouts: f64, path: String, line: &mut Vec<(usize, String, usize)>, out: &mut ModelLocks<T>) -> Result<(), String> {
         let player = self.player;
         match n {
             Node::Action(a) => {
@@ -218,7 +222,7 @@ impl<T: Send> Walk<'_, '_, T> {
                     // The player's reach, without hands the board blocks.
                     let hands = self.hands;
                     let r: Vec<f32> = (0..nh).map(|h| if a.board.contains(&hands[h].0) || a.board.contains(&hands[h].1) { 0.0 } else { reach[h] }).collect();
-                    let node = ModelNode { path: &path, player, tokens: &tokens, pot: a.pot, invested: a.invested, board_len: a.board.len(), line };
+                    let node = ModelNode { path: &path, player, tokens: &tokens, pot: a.pot, invested: a.invested, board_len: a.board.len(), line, runouts };
                     let (rows, note) = (self.f)(&node, &avg, &r);
                     out.notes.push(note);
                     if let Some(mut st) = rows {
@@ -255,22 +259,27 @@ impl<T: Send> Walk<'_, '_, T> {
                         reach
                     };
                     line.push((actor, tokens[i].clone(), board_len));
-                    let r = self.walk(c, down, format!("{path}:{}", tokens[i]), line, out);
+                    let r = self.walk(c, down, runouts, format!("{path}:{}", tokens[i]), line, out);
                     line.pop();
                     r?;
                 }
             }
             Node::Chance(c) => {
                 let cards = c.cards.clone();
+                // Each built card's share of the cards that can come, with the suit twins it stands for.
+                let mut share = vec![1.0f64; cards.len()];
+                c.mirrors.iter().for_each(|m| share[m.rep] += 1.0);
+                let all = (cards.len() + c.mirrors.len()) as f64;
+                share.iter_mut().for_each(|x| *x *= runouts / all);
                 let children = c.children_mut();
                 if self.parallel {
                     // Each deal's subtree on its own: its notes and paths, joined in card order afterwards.
                     let parts: Vec<Result<ModelLocks<T>, String>> = children
                         .par_iter_mut()
-                        .zip(cards.par_iter())
-                        .map(|(child, &card)| {
+                        .zip(cards.par_iter().zip(&share))
+                        .map(|(child, (&card, &runouts))| {
                             let mut part = ModelLocks { locked: Vec::new(), notes: Vec::new() };
-                            self.walk(child, reach, format!("{path}:{}", crate::cards::card_str(card)), &mut line.clone(), &mut part).map(|()| part)
+                            self.walk(child, reach, runouts, format!("{path}:{}", crate::cards::card_str(card)), &mut line.clone(), &mut part).map(|()| part)
                         })
                         .collect();
                     for part in parts {
@@ -279,8 +288,8 @@ impl<T: Send> Walk<'_, '_, T> {
                         out.notes.extend(part.notes);
                     }
                 } else {
-                    for (&card, child) in cards.iter().zip(children.iter_mut()) {
-                        self.walk(child, reach, format!("{path}:{}", crate::cards::card_str(card)), line, out)?;
+                    for ((&card, &runouts), child) in cards.iter().zip(&share).zip(children.iter_mut()) {
+                        self.walk(child, reach, runouts, format!("{path}:{}", crate::cards::card_str(card)), line, out)?;
                     }
                 }
             }
@@ -495,6 +504,18 @@ mod tests {
             assert_eq!(serial.0, parallel.0, "{board}: paths");
             assert_eq!(serial.1, parallel.1, "{board}: notes");
             assert!(serial.2 == parallel.2, "{board}: lock bits differ");
+        }
+    }
+
+    /// The runouts a decision stands for add up to all of them, on a reduced tree as on a full one.
+    #[test]
+    fn the_runouts_add_up() {
+        for iso in [false, true] {
+            let mut g = game("Ks9s5d", iso);
+            // IP's first decision after two checks, on every river of every turn: one line, all runouts.
+            let seen = |n: &ModelNode, _: &[f32], _: &[f32]| (None, if n.line.iter().map(|x| x.1.as_str()).eq(["c"; 5]) { n.runouts } else { 0.0 });
+            let sum: f64 = g.lock_player_with(1, &|_| false, &seen).unwrap().notes.iter().sum();
+            assert!((sum - 1.0).abs() < 1e-9, "iso {iso}: {sum}");
         }
     }
 

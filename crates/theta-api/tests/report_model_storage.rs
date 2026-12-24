@@ -331,3 +331,29 @@ fn sizes_scaled_up_from_noise_are_said() {
     }
     assert!(sized.json["size_warning"].is_null() && !sized.text.contains("noise"), "{}", sized.text);
 }
+
+/// Deep, the sizes of the streets after the spot's first matter as much: postflop_play_as_model says how much of the pot the
+/// fit puts in there with sizes the solve hardly takes, and at which line most of it. 100 behind in a pot of 5.5, no ante.
+#[test]
+fn sizes_from_noise_on_later_streets_are_said() {
+    let size = json!({"bet": "75", "raise": "a"});
+    let s = json!({"handle": "later", "board": "Kd8d4s2c", "pot": 5.5, "stack": 100, "oop_range": "TT+,AQs+,A5s-A4s,KQs,AKo", "ip_range": "QQ-88,AQs-AJs,KQs-KJs,QJs,JTs,T9s,AQo",
+        "bets": {"turn": size, "river": size}, "cap": 2, "accuracy": 0.3, "max_iterations": 1000, "threads": 2});
+    theta_api::call("postflop_solve", &s).unwrap();
+    let play = |size: Value| {
+        let mut any = json!({"stab": 0.6, "cbet": 0.6, "lead": 0.6});
+        if !size.is_null() {
+            any["bet_size_pct"] = size;
+        }
+        let a = json!({"handle": "later", "model": {"name": "bettor", "postflop": {"any": any}}, "player": "ip", "max_iterations": 0});
+        theta_api::call("postflop_play_as_model", &a).unwrap()
+    };
+    let o = play(Value::Null);
+    let later = &o.json["model"]["sizes_from_noise"]["later_streets"];
+    assert!(f(&later["pct_pot_in"]) >= 50.0 && f(&later["solved_pct"]) < 3.0 && f(&later["model_pct"]) > f(&later["solved_pct"]), "{}", o.json["model"]);
+    assert!(later["most_at"].as_str().unwrap().contains("river"), "{later}");
+    assert!(o.text.contains("warning: ") && o.text.contains("On later streets") && o.text.contains("bet_size_pct"), "{}", o.text);
+    let sized = play(json!(75));
+    assert!(sized.json["model"]["size_warning"].is_null() && !sized.text.contains("warning"), "{}", sized.text);
+    theta_api::call("postflop_close", &json!({"handle": "later"})).unwrap();
+}

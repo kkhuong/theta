@@ -1156,11 +1156,10 @@ regrets at or above zero, as with `low_memory` (the GPU: `dcfr+` only). A `.thet
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
 
-**`storage: "compact_avg"`** (a prototype, opt-in, never picked by `auto`; `results/storage_compare_2026-12-20`): the
+**`storage: "compact_avg"`** (`auto` picks it only for a report against a player model that does not fit in f32; `results/storage_compare_2026-12-20`): the
 compact storage without the levers plus strategy sums, u16 beside each 8-bit river row (2 bytes per river entry and a
 scale) and f32 before the river, so `dcfr+` runs with its average strategy instead of the last iterate (no spike
-guard needed). CPU only; not with `low_memory`; `run.estimate.storage` is `"compact_avg"` and its memory figure an
-approximation (sums on top of compact). theta-postflop: `Game::enable_compact_sums`, `tree::Packed::has_sums8`.
+guard needed). CPU only; not with `low_memory`; `run.estimate.storage` is `"compact_avg"`. theta-postflop: `Game::enable_compact_sums`, `tree::Packed::has_sums8`.
 
 **Storage auto** (`"storage": "auto"`, the default since 2026-12-18; theta-study `spots::storage`): the first of
 `f32`, `16bit` and `compact` whose estimate fits the memory limit (`memory_mb`, else `THETA_MEMORY_MB`, else the
@@ -1176,7 +1175,8 @@ estimate is the peak memory of the solve, calibrated on macOS (macOS arm64 and x
 it); on Linux it adds 21 MB plus 5 MB per solving thread on a tree that deals cards (the larger process and glibc's
 malloc), so the fit check is honest there too. `THETA_MEMORY_OVERHEAD=none` leaves that out (the tests and goldens set
 it, so recorded estimates are the same on every OS). `16bit` and `compact` solve on the CPU or the GPU (`device`; 16-bit on the GPU since 2026-12-21: the subtree kernels,
-native Metal and CubeCL, with the CPU's rounding; not with bunching nor on device both); node locks need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
+native Metal and CubeCL, with the CPU's rounding; not with bunching nor on device both); a 16-bit solve takes no nodelocks (the refusal names what does:
+`f32`, `low_memory`, or `compact_avg` for a player model). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
 
 **16-bit rounding** (2026-12-20, results/sr16_default_2026-12-20/README.md). The 16-bit storage rounds its strategy
 sums **stochastically** by default (up or down at random, without bias; the regrets to the nearest step): with sums
@@ -2666,13 +2666,22 @@ player, optionally with trust. With `device` `both` the flops are shared between
 (`device`, `iterations`, `exploitability_pct`, `note`); where the model fixes every decision of its player
 (`exact_best_response: true`) that answer is one walk on the CPU, whichever device solved the flop. Not shared: `trust`
 below 1 (no GPU kernel runs a partly trusted read). `auto` never shares these reports: they are not measured.
-Where the flops do not fit the memory limit in f32, a report against a model is solved in `compact`, not 16-bit (which takes no
-nodelocks), with room counted for the model's locks. `"storage": "16bit"`, `trust` below 1 without f32, Pio's algorithms and an unknown
-`player` or `aggressor` are refused before anything is solved. The model is fitted to the solved strategy, and compact keeps the last one
-instead of the average: the model bets as often, but other hands and sizes, so EVs differ from the f32 report's: usually by up to about 5 % of
-the pot, once by 19.3 % (22 cases, 25 hands a player; on a flop where the player almost never bets at equilibrium, so the fit scales up what little is there), and by at most 1.7 % with a
-`bet_size_pct` in the model, which fixes the size, not the hands. `low_memory` keeps the last strategy too. Every report names its storage: each row's
-`storage` (`f32`, `16bit`, `compact`) and `flops_by_storage`; `storage_note`, and `villain_model.fitted_to` in the row, say when a model was fitted to the last strategy.
+The model is fitted to the solved strategy, so these reports want a storage that keeps the average strategy: the automatic one is
+`f32`, else `compact_avg`, else `compact` (never 16-bit, which takes no nodelocks), the first that fits the memory limit with the
+model's nodelocks counted (`estimate.memory_parts.model_locks`; for a trusted read the free player's own rows too). A report that does
+not fit with them is refused before anything is solved, as are `"storage": "16bit"`, `trust` below 1 where f32 does not fit (that read
+needs f32 rows), Pio's algorithms and an unknown `player` or `aggressor`. `compact_avg` gives the model f32 gives, to what two f32
+algorithms differ by; it runs on the CPU only: with `device` `gpu` the flop is solved there and the row's `device_note` says so, and
+`both` leaves every flop to the CPU worker (`run_device.why`). `compact` keeps the last strategy instead of the average (as
+`low_memory` does): the model bets as often, but other hands and sizes. `storage_note`, and `villain_model.fitted_to` in the row, say
+so. Every row names its `storage`, the report counts them in `flops_by_storage` (measured: results/report_model_fit_2026-12-24).
+
+**Give the model a `bet_size_pct`.** A model that says how often a player bets but not how big takes the sizes from the solve, scaled up. A
+size the solve takes 0.05 % of the time is solver noise, and scaled up it can decide the EV (deep, an all-in of ten times the pot).
+`size_warning` in the report, in the row's `villain_model` and in `postflop_play_as_model`'s `model` says where: the decision, how often
+the solve and the model take the size, and the number to give (`bet_size_pct`, or `raise_size_pct` for raises); the figures are in
+`model.sizes_from_noise`. It is given where sizes taken under 3 % of the time put 5 % of the pot in at a decision of the spot's first
+street, or 50 % on the later streets together. The fit is not changed by it.
 
     theta --json call postflop_report '{"spot": {...}, "flops": "quick", "villain_model": {"model": "station", "player": "ip", "aggressor": "ip"}}'
 
