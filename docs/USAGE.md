@@ -573,7 +573,7 @@ back, with the same numbers, the next time their handle is used.
   `exact` (a weight per hand pair and board, river and turn roots; refused over 2 GB), `none` (off). `players`: with
   `default`, a shorter table (6: LJ to BB). CLI: `--bunching none|marginal|separable|exact` or the JSON,
   `--in-pot BTN,BB --depth-bb 20` for the charts. `counting`: `auto` (exact up to three folded
-  players, beyond that sampled deals: 500,000 for `marginal`, 4 M for `separable`), `exact` (groups of three), `{"groups": g}`, `{"samples": n}`. The estimate and
+  players, beyond that sampled deals: 500,000 for `marginal`, 4 M for `separable` and in multiway solves), `exact` (groups of three), `{"groups": g}`, `{"samples": n}`. The estimate and
   the run report `bunching` (folded seats, method, counting, memory, build time). BTN vs BB at 20bb moves the BB's EV
   by about +0.04bb on a K-high river (`results/bunching_2026-12-14.md`). `postflop_solve_multiway` takes the same
   `bunching` (always the marginal model). Details: [theta-postflop's README](../crates/theta-postflop/README.md#bunching).

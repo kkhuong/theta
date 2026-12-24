@@ -59,7 +59,7 @@ pub fn schema() -> Value {
                        ~1.13x the time per iteration, CPU and GPU, all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between \
                        the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, O(hands^2), river and turn roots, CPU and GPU; \
                        none: off. Multiway is always marginal."},
-            "counting": {"description": "\"auto\" (default: exact up to 3 folded players, sampled deals beyond: 500,000 for marginal, 4 M for separable), \"exact\" (exact groups of 3, \
+            "counting": {"description": "\"auto\" (default: exact up to 3 folded players, sampled deals beyond: 500,000 for marginal, 4 M for separable and multiway), \"exact\" (exact groups of 3, \
                          independent of each other), {\"groups\": 1..3} or {\"samples\": n}."}
         }
     })
@@ -173,7 +173,7 @@ pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> &'static str {
         Some(b) if !b.is_null() => "off (asked for)",
         _ if !theta_kernel => "Pio's algorithms do not model it",
         _ if theta_preflop::compat::hrc() => "HRC mode",
-        _ => "who folded before the flop is not known (only the two ranges are)",
+        _ => "who folded before the flop is not known (only the ranges in the pot are)",
     }
 }
 
@@ -373,6 +373,8 @@ pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<B
         Some(_) => return Err("bunching.counting: \"auto\", \"exact\", {\"groups\": g} or {\"samples\": n}".into()),
     };
     let cards = parse_board(board)?;
+    // Three players and more: the long solves keep the finer count (and the numbers of their older saves).
+    let counting = if multiway && counting == Counting::Auto && f.len() > 3 { Counting::Sampled(theta_postflop::bunching::DEFAULT_SAMPLES) } else { counting };
     let ranges: Vec<Range> = f.iter().map(|x| x.1.clone()).collect();
     let t0 = std::time::Instant::now();
     let k = key(&ranges, method, counting, &cards);
