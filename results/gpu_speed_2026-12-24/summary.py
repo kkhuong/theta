@@ -34,7 +34,7 @@ def profile():
 
 
 profile()
-NOTES = {"ab.jsonl": "", "ab_rivers_final.jsonl": ", rivers again on the last commit's kernel", "ab_vulkan.jsonl": ", Vulkan (CubeCL's wgpu runtime)"}
+NOTES = {"ab.jsonl": "", "ab_rivers_final.jsonl": ", rivers again on the last commit's kernel", "ab_small_rivers.jsonl": ", the two small rivers again, longer runs", "ab_vulkan.jsonl": ", Vulkan (CubeCL's wgpu runtime)"}
 files = [p.parent / n for p in sorted(HERE.glob("raw/*/raw/ab.jsonl")) for n in NOTES if (p.parent / n).exists()]
 for pod in files:
     print(f"## {pod.parent.parent.name}{NOTES[pod.name]}\n")

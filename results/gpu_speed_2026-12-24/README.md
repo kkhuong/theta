@@ -1,6 +1,6 @@
 # Faster GPU postflop solves on NVIDIA (2026-12-24)
 
-Branch `theta-gpu-speed-1224`. Heads-up first, then 3-way, on CubeCL's CUDA runtime.
+Branch `theta-gpu-speed-1224`. 2-way first, then 3-way, on CubeCL's CUDA runtime.
 
 **Ante structure**: none. Every spot starts postflop with the dead money in the pot (1000 chips; river_polar 100; the 3-way
 spots 9 to 12). Chip EV unless a row says otherwise.
@@ -19,6 +19,8 @@ spots 9 to 12). Chip EV unless a row says otherwise.
 | 3-way river (two trees) | 1.93, 3.40 | 0.54, 0.92 | **3.6x, 3.7x** |
 | 3-way turn (two trees) | 3.17, 7.67 | 1.97, 5.75 | **1.6x, 1.3x** |
 | 3-way flops | 138, 170 | 138, 170 | 1.0x |
+
+On a small card (RTX 2000 Ada) the same changes give 1.5 to 3.0x on 2-way flops and turns and 1.0 to 3.6x on 3-way: table below.
 
 Exploitability after the same number of iterations is the same to about four digits, or inside the CPU's own rounding spread
 where it differs (Accuracy, below). No spot measured on CUDA became slower by more than 0.4 %. No solver default changed.
@@ -107,7 +109,7 @@ again on the last (`ab_rivers_final.jsonl`).
 - **First solve of a shape** (kernel compile and first iteration): turns 1.1 to 1.8 s before, 0.5 after; flops 2.2 to 3.5 s before,
   0.6 to 0.8 after; rivers unchanged; river_polar 0.72 s before, 0.94 after (it is now one deeper unit).
 
-Whole heads-up solves, seconds, set-up to written back, kernels already compiled, a check every 25 iterations
+Whole 2-way solves, seconds, set-up to written back, kernels already compiled, a check every 25 iterations
 (different rented hosts, so the CPU's part is not comparable; `solve_*.txt`, pod 1's `hu_*.txt`):
 
 | spot | before: iterations, seconds | after: iterations, seconds |
@@ -120,7 +122,28 @@ Whole heads-up solves, seconds, set-up to written back, kernels already compiled
 
 On flop_real about 40 % of a solve is now the host: set-up, copies of the sums at each check, the CPU's checks.
 
-@@CARD2@@
+### A small card: RTX 2000 Ada (70 W, 22 multiprocessors)
+
+Driver 595.112.13, EPYC 7352 host (5 threads for the CPU's figures), same comparison (`raw/pod4_before_after_rtx2000ada`), ms per iteration:
+
+| spot | before | after | faster | this host's CPU |
+|---|---|---|---|---|
+| flop_real | 799 | 397 | **2.0x** | - |
+| flop | 71.8 | 47.2 | **1.5x** | 125 |
+| turn_big | 28.5 | 9.35 | **3.0x** | 28.5 |
+| turn_big, 16-bit | 32.2 | 11.9 | **2.7x** | - |
+| turn | 2.71 | 1.56 | **1.7x** | 5.37 |
+| river_big | 0.152 | 0.100 | **1.5x** | 0.385 |
+| river_wide | 0.160 | 0.155 | 1.03x (runs overlap) | - |
+| river, 12 longer pairs | 0.0641 | 0.0629 | 1.02x | 0.095 |
+| river_polar, 12 longer pairs | 0.0327 | 0.0294 | 1.11x | - |
+| 3-way river, river_big | 1.99, 4.22 | 0.558, 2.49 | **3.6x, 1.7x** | - |
+| 3-way turn_mid, turn | 9.43, 29.3 | 8.36, 27.8 | 1.13x, 1.05x | - |
+| 3-way flop, label | 751, 915 | 752, 919 | 1.00x | - |
+
+Nothing is slower than its run-to-run spread. The gains are smaller than on the 4090, most likely (not profiled here) because a card with fewer multiprocessors is
+filled sooner: it had less idle time to win back. The first five short pairs of river_polar read 0.94x with overlapping runs, so it and
+the small river were run again, 12 pairs ten and five times as long; those settle it. The CUDA tests were not run on this card.
 
 ## Accuracy
 
@@ -161,7 +184,7 @@ with the reason and the CPU solves. The 3-way kernels have no such proof; they r
   has never been compiled**. What to run: `MAC_CHECKS.md` in the monorepo, "GPU speed". The loop walk is not ported: Metal sends
   turns and flops to its breadth-first kernel.
 - **`auto` for 3-way** still starts at 10,000 decisions. The measured rivers (65 decisions and up) now beat the CPU per iteration;
-  lowering the minimum is a default, so it was left alone. Heads-up `auto` follows `theta tune`, which must be run again.
+  lowering the minimum is a default, so it was left alone. 2-way `auto` follows `theta tune`, which must be run again.
 - **AMD and Intel cards, Windows / DX12**: not run.
 - **Next, by the profile**: the terminal sweep (now most of every real tree); folds that skip the sorted row; a GPU best
   response, so that a check needs no copy of the sums; the 3-way terminal kernel's double-float work on flops. CubeCL can
@@ -172,4 +195,5 @@ with the reason and the CPU solves. The 3-way kernels have no such proof; they r
 `scripts/gpu-cloud/gpu_speed_session.sh` in a pod runs `gpu_speed_jobs.sh` (its header names the commits of the earlier job lists);
 `examples/gpu_profile.rs` has the profile, variants, whole solves and the rounding trace; `gpu_ptx_info.c` the registers.
 
-**Cost**: @@COST@@
+**Cost**: about $1.62 of Runpod by the ledger's estimates (rate x minutes): $0.170 for the profile, $0.12 for a host whose network was too slow to use, $0.489
+for the first changes, $0.727 for the before / after on the 4090, $0.116 for the RTX 2000 Ada.

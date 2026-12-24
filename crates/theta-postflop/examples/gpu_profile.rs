@@ -1,4 +1,4 @@
-//! Where a heads-up CubeCL solve spends its time (results/gpu_speed_2026-12-24): one spot per process.
+//! Where a 2-way CubeCL solve spends its time (results/gpu_speed_2026-12-24): one spot per process.
 //!
 //! `cargo run --release -p theta-postflop --features gpu-cubecl[,gpu-cubecl-cuda] --example gpu_profile -- SPOT MODE...`
 //! SPOT: river_polar | river | river_big | river_wide | river_huge | turn_tiny | turn_small | turn | turn_big | flop | flop_real. MODE, any of:

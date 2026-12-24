@@ -100,3 +100,59 @@ Milliseconds per iteration: median (least-most).
 | Vulkan | plain | f32 | turn_big | 31.58 (30.6-41.98) | 3.904 (3.887-4.084) | **8.09x** | 3 + 3 | 30.6 / 30.6 | 339 / 141 |
 | Vulkan | plain | f32 | flop | 23.6 (23.56-40.55) | 15 (15-15.01) | **1.57x** | 3 + 3 | 48.19 / 48.19 | 364 / 227 |
 
+## pod4_before_after_rtx2000ada
+
+    date_utc: 2026-12-24T03:48:34Z
+    mirror_commit: 61deea219c917b3a80a30d0e16eedcc073154057
+    launched_from: 13932ccab3ddef47253ec6a887cb70c135127505
+    gpu: NVIDIA RTX 2000 Ada Generation, 595.112.13, 70.00 W, 3105 MHz
+    cpus: 48, quota 
+    cpu_model: AMD EPYC 7352 24-Core Processor
+    rustc 1.100.1 (20ddd0171 2026-11-25)
+    build_seconds: 339
+
+Milliseconds per iteration: median (least-most).
+
+| runtime | payoff | storage | spot | before | after | before / after | runs | exploitability, % of the pot, before / after | first iteration (compile), ms |
+|---|---|---|---|---|---|---|---|---|---|
+| CUDA | plain | f32 | river_polar | 0.03203 (0.02739-0.03579) | 0.03391 (0.02926-0.03395) | **0.94x** | 5 + 5 | 0.008091 / 0.008091 | 798 / 1011 |
+| CUDA | plain | f32 | river | 0.06423 (0.06415-0.06975) | 0.06296 (0.06267-0.06299) | **1.02x** | 5 + 5 | 0.000172 / 0.000172 | 666 / 659 |
+| CUDA | plain | f32 | river_big | 0.1516 (0.1516-0.1682) | 0.1002 (0.1001-0.1003) | **1.51x** | 5 + 5 | 0.001295 / 0.001295 | 914 / 690 |
+| CUDA | plain | f32 | river_wide | 0.1597 (0.1597-0.1743) | 0.1552 (0.1551-0.1744) | **1.03x** | 5 + 5 | 0.001856 / 0.001856 | 1090 / 1081 |
+| CUDA | plain | f32 | turn | 2.708 (2.656-2.736) | 1.555 (1.555-1.556) | **1.74x** | 5 + 5 | 0.0305 / 0.03146 | 1176 / 511 |
+| CUDA | plain | f32 | turn_big | 28.46 (28.18-28.56) | 9.353 (9.351-9.731) | **3.04x** | 5 + 5 | 2.882 / 2.882 | 1946 / 547 |
+| CUDA | plain | f32 | flop | 71.83 (71.68-72.12) | 47.2 (47.05-47.53) | **1.52x** | 5 + 5 | 1.176 / 1.176 | 2375 / 660 |
+| CUDA | plain | f32 | flop_real | 799.4 (799.3-799.6) | 397.4 (397.3-397.4) | **2.01x** | 2 + 2 | 59.25 / 59.25 | 5737 / 1201 |
+| CUDA | plain | 16 | turn_big | 32.15 (31.98-32.32) | 11.9 (11.64-12.15) | **2.70x** | 2 + 2 | 5.15 / 5.15 | 4327 / 1151 |
+
+3-way (CUDA, double-float sums), milliseconds per iteration:
+
+| spot | before | after | before / after | runs | largest gain, chips |
+|---|---|---|---|---|---|
+| river | 1.986 (1.981-2.004) | 0.558 (0.557-0.576) | **3.56x** | 3 + 3 | 0.0017 / 0.0017 |
+| river_big | 4.217 (4.196-4.388) | 2.487 (2.403-2.56) | **1.70x** | 3 + 3 | 0.0387 / 0.0387 |
+| turn_mid | 9.431 (9.346-9.533) | 8.355 (8.333-8.508) | **1.13x** | 3 + 3 | 0.0029 / 0.0029 |
+| turn | 29.28 (29.25-29.33) | 27.8 (27.76-27.88) | **1.05x** | 3 + 3 | 0.0386 / 0.0386 |
+| flop | 751.2 (748.8-753.6) | 751.8 (751.8-751.9) | **1.00x** | 2 + 2 | 2.0770 / 2.0770 |
+| label | 915.4 (911.1-919.7) | 918.5 (917.5-919.5) | **1.00x** | 2 + 2 | 1.7470 / 1.7470 |
+
+This machine's CPU, for scale: river 0.0946 ms (5 threads), river_big 0.385 ms (5 threads), turn 5.37 ms (5 threads), turn_big 28.5 ms (5 threads), flop 125 ms (5 threads).
+
+## pod4_before_after_rtx2000ada, the two small rivers again, longer runs
+
+    date_utc: 2026-12-24T03:48:34Z
+    mirror_commit: 61deea219c917b3a80a30d0e16eedcc073154057
+    launched_from: 13932ccab3ddef47253ec6a887cb70c135127505
+    gpu: NVIDIA RTX 2000 Ada Generation, 595.112.13, 70.00 W, 3105 MHz
+    cpus: 48, quota 
+    cpu_model: AMD EPYC 7352 24-Core Processor
+    rustc 1.100.1 (20ddd0171 2026-11-25)
+    build_seconds: 339
+
+Milliseconds per iteration: median (least-most).
+
+| runtime | payoff | storage | spot | before | after | before / after | runs | exploitability, % of the pot, before / after | first iteration (compile), ms |
+|---|---|---|---|---|---|---|---|---|---|
+| CUDA | plain | f32 | river_polar | 0.0327 (0.03078-0.03515) | 0.02939 (0.02926-0.02943) | **1.11x** | 12 + 12 | 0.001289 / 0.001289 | 771 / 1024 |
+| CUDA | plain | f32 | river | 0.06412 (0.06407-0.06418) | 0.0629 (0.06283-0.06293) | **1.02x** | 12 + 12 | 1e-05 / 1e-05 | 721 / 715 |
+

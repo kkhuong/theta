@@ -1,0 +1,6 @@
+class flop: hands [128, 128, 85], 852621 decisions, 1119558 terminals, CPU state 1690 MB (f32)
+device: CubeCL cuda: NVIDIA RTX 2000 Ada Generation
+gpu: set-up 6.55 s, 4273 MB of buffers (1977833 nodes, 18 depths, 25594 terminal tables in flight)
+gpu: 0.751932 s per iteration (5 iterations, double-float true)
+gpu: 0.953440 s per iteration, one iteration a call
+gpu: exploitability check 3.316 s (largest gain 2.0770 chips)
