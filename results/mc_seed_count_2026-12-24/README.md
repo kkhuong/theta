@@ -24,4 +24,9 @@ and `every_load_deals_new_hands` (theta-api `mc_load_seed`: `nash` and three `lo
 
 **With `theta-preflop-mc-gpu-fixes`**: the two merge without a conflict in either order. The GPU path (`mc/gpu.rs`, `run_gpu_partial`) already counts by the rule `run_seed` has now, written out a second time;
 once both are in, that block can become `self.run_seed(seed)`, with the same values. The GPU never uses a call's generator, so `call_rng` does not touch it.
-MERGED
+On a trial merge of the two these pass: the seed tests, theta-api's `preflop_mc_gpu` and its `nash` unit tests (live sessions against the working file with them).
+It also merges, one at a time, with each of the eleven branches ready on 2026-12-24.
+
+**Checks run**: theta-preflop, theta-api (golden_api with it), theta-cli, theta-server, theta-study, theta-hrc, theta-save, theta-play, theta-library, theta-history, theta-script; after the last
+commit, which only moves a function, the seed and live-session tests again; `pre-ci.sh` with clippy; check-docs. `sigint_writes_the_hands_with_changes` fails only from a background shell
+and passes in the foreground. Not run: theta-pio, theta-postflop and the other crates that this does not reach, public CI, a Mac.
