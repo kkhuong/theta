@@ -65,6 +65,12 @@ pub(super) fn check(plan: &Plan, s: &Shape, bun: Option<&subtree_plan::BunchingT
     if s.sweep != sweep_floats(s.maxh, s.split) || s.nct != 52 * s.parts || s.wrows * s.maxh.max(1) > s.nb * s.sweep {
         return Err(format!("the CubeCL kernel's bounds: shape {s:?}"));
     }
+    // The split sums' second halves: `sweep_floats` gives them `lo_at` floats after the first ones' `lo_at`, and `t1`, `g`
+    // and `ctot` are doubled (`halves`), so a second half is in range where its first is. `split_unit` puts one float of
+    // each thread there.
+    if s.split && s.tg > s.lo_at() {
+        return Err(format!("the CubeCL kernel's bounds: {} threads in a second half of {} floats", s.tg, s.lo_at()));
+    }
     let l = bounds::Limits { tg: s.tg, hpt: s.hpt, maxh: s.maxh, amax: s.amax, dmax: s.dmax, levels: s.levels, li: s.li, r8: s.r8, r16: s.r16, bx: s.bx, locks: s.locks, metal_layout: false };
     bounds::check(plan, &l, bun, lens)
 }

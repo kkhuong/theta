@@ -2284,6 +2284,7 @@ impl CubeclSolver {
         // Every buffer index the kernel computes from this plan is in range, or the solve is refused with the reason, as on
         // native Metal. CubeCL's own checks are not relied on: its checked launch checks nothing on Vulkan's SPIR-V, where
         // a write past a buffer lands in the next one (results/no_wgsl_2026-12-24).
+        subtree_plan::index32("the plan's table", tab.len())?;
         check(&plan, &shape, bun.as_ref(), lens_of(&plan, fp8.len(), sc8.len(), mats.len()))?;
         let want_unchecked = variant.unchecked.unwrap_or_else(|| std::env::var("THETA_CUBECL_UNCHECKED").is_ok_and(|v| v == "1"));
         // `bounds::check` proves the f32 sweep's workgroup indices only: the split sums' lo halves are not covered, so

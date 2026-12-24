@@ -1,9 +1,8 @@
 //! The host-side proof that every index a subtree kernel computes from a plan is in range (audit 2026-12-22, E1), in
 //! the CubeCL kernel's encodings (`gpu_cubecl`; the native Metal kernel reads the same plan): the condition of CubeCL's
-//! unchecked launch (`walk::launch_unchecked`, `THETA_CUBECL_UNCHECKED=1`). CubeCL's checked
-//! launch clamps an out-of-range read to 0 and drops an out-of-range write, silently; the unchecked one reads and writes
-//! whatever is there. So the unchecked launch runs only for a plan that passes [`check`], once per plan (host time is
-//! linear in the tables, a few ms on a turn), and a plan that fails runs checked (a debug build panics instead).
+//! launches, checked and unchecked: 0.11.4 checks no index with either on SPIR-V and CUDA (measured,
+//! results/no_wgsl_2026-12-24). So every plan passes [`check`] first, once per plan (host time is linear in the tables, a
+//! few ms on a turn), and a plan that fails is refused.
 //!
 //! The WGSL kernel's `shader_bounds` (gpu_wgpu.rs, retired with that kernel) extended to what only CubeCL reads: the
 //! compact storage's 8-bit rows (`lo8` / `lt8`, the byte offsets), the 16-bit rows (one word per entry, both scales),
@@ -11,8 +10,7 @@
 //! `Shape::levels` would be worth 0 without any out-of-range index: checked too, as a wrong answer is the same harm),
 //! and a reduced tree's twin tables (`orb`, `perm`, `mir`; [`mirrors`], the WGSL kernel's `mirror_bounds`, 2026-12-22).
 //! The native Metal kernel (gpu_subtree) runs the same check (`Limits::metal_layout`) before it makes any buffer, for
-//! every plan, reduced trees included since 2026-12-22 (it had skipped plans with `orb` / `mir` entries); a plan that
-//! fails is not run there (Metal has no checked launch).
+//! every plan, reduced trees included since 2026-12-22 (it had skipped plans with `orb` / `mir` entries).
 //!
 //! What holds by the constants alone (`with_variant`): a thread's hands `lid + q * tg < tg * hpt`, workgroup arrays
 //! (`w` of `nb * sweep`, `t1` of `tg`, `g` of `ng`, `ctot` of `nct`, `flags` of 3, `red` of 4, `tn` / `cf` read only
@@ -74,6 +72,13 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
     if lens.vrow < plan.slots as usize * maxh || lens.ssum < if plan.li { 0 } else { plan.entries } || lens.regrets < plan.entries {
         return fail(format!("buffers {lens:?} for {} slots x {maxh}, {} entries", plan.slots, plan.entries));
     }
+    // CubeCL's kernel computes its indices in u32, an 8-bit row's in bytes: a product past 2^32 would wrap into range.
+    if !s.metal_layout {
+        let rows = if s.r8 { 4 * lens.fp8 } else { lens.fp8 };
+        for (what, end) in [("value rows", lens.vrow), ("packed rows", rows), ("bunching weights", lens.bmat)] {
+            super::index32(what, end)?;
+        }
+    }
     // A reduced (suit-isomorphic) tree's tables: `mirrors` below.
     mirrors(plan)?;
     if s.r8 && s.r16 {
@@ -109,6 +114,10 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
                 if g.vslot >= plan.slots {
                     return fail(format!("{}: value slot {} of {}", at(), g.vslot, plan.slots));
                 }
+                // The node cache copies a terminal's coefficients, a leaf's too (its `aux` is the ordinal).
+                if g.kp & 15 >= FOLD && 2 * g.aux as usize + 1 >= plan.coefs.len() {
+                    return fail(format!("{}: coefficients {} of {}", at(), g.aux, plan.coefs.len()));
+                }
                 continue;
             }
             let kind = g.kp & 15;
@@ -118,6 +127,10 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
                     if kind == ACTION {
                         decision(plan, s, g, na, n, lens).map_err(|e| format!("the subtree kernel's bounds: {}: {e}", at()))?;
                     }
+                    // `keep_of` reads a row's scale for the bit, whatever the node.
+                    if kind == CHANCE && g.kp & R8 != 0 {
+                        return fail(format!("{}: a chance node with an 8-bit row", at()));
+                    }
                     let end = v + g.size as usize;
                     let mut ch = v + 1;
                     for _ in 0..na {
@@ -125,6 +138,10 @@ pub(crate) fn check(plan: &Plan, s: &Limits, bun: Option<&BunchingTables>, lens:
                             return fail(format!("{}: a child at {ch} outside its subtree (end {end}, table {})", at(), t.len()));
                         }
                         ch += t[ch].size as usize;
+                    }
+                    // The node cache holds a unit's own records only.
+                    if ch > end {
+                        return fail(format!("{}: its children end at {ch}, after it ({end})", at()));
                     }
                 }
                 FOLD | SHOW => {
