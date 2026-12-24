@@ -52,6 +52,11 @@ fn a_turn_averages_with_t4_and_says_so() {
     let mut squared = narrow;
     squared["cfr_variant"] = json!("dcfr");
     assert_eq!(numbers(&flop), numbers(&solve("Ks7d2c", 10, squared)));
+    // Pruning keeps the weight (the general kernel) and reaches the same game value.
+    let (pruned, whole) = (solve("Ks7d2c5h", 200, json!({"prune": true})), solve("Ks7d2c5h", 200, json!({})));
+    assert_eq!(pruned["run"]["cfr_variant"], "dcfr-g4", "{}", pruned["run"]);
+    let bound = f(&pruned["exploitability"]) + f(&whole["exploitability"]);
+    assert!(bound < 1.0 && (f(&pruned["game_value"]["oop"]) - f(&whole["game_value"]["oop"])).abs() <= bound, "{pruned}");
     // Without averages: dcfr+, as before.
     for more in [json!({"low_memory": true}), json!({"storage": "compact"})] {
         let mut named = more.clone();

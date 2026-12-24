@@ -628,7 +628,8 @@ fn review(seed: u64) -> (String, Game) {
     let mut g = Game::with_options(cfg, [&a, &b], BuildOptions { compressed: sixteen, isomorphic: true }).unwrap();
     let rake = if r.unit() < 0.3 { 0.01 + 0.05 * r.unit() } else { 0.0 };
     (g.rake_fraction, g.rake_cap) = (rake, 100.0);
-    let lock = r.unit() < 0.15;
+    // (Locks are refused on the 16-bit storage.)
+    let lock = r.unit() < 0.15 && !sixteen;
     if lock {
         let (_, mut st) = g.strategy_at("r:0").unwrap();
         let n = g.t.hands[0].len();
@@ -642,17 +643,26 @@ fn review(seed: u64) -> (String, Game) {
     (format!("{seed}:{text}\t{ta} v {tb}\t{spr:.2}\t{bets:?}/{raises:?}\trake {:.1}% 16bit {sixteen} lock {lock}", 100.0 * rake), g)
 }
 
+/// How many regrets a tree holds.
+fn entries(n: &Node, hands: [usize; 2]) -> usize {
+    match n {
+        Node::Action(a) => a.actions.len() * hands[a.player] + a.children.iter().map(|c| entries(c, hands)).sum::<usize>(),
+        Node::Chance(c) => c.children().iter().map(|c| entries(c, hands)).sum(),
+        _ => 0,
+    }
+}
+
 /// t^2 against t^4 on [`review`]'s turns, each on its own clock (the order alternates): iterations and iterating seconds to
-/// 1, 0.5, 0.3 and 0.1 % of the pot (0: not within 2,000). `THETA_AB_SKIP=S` as in [`wide`].
+/// 1, 0.5, 0.3 and 0.1 % of the pot (0: not within 2,000). `THETA_AB_ENTRIES=N`: trees of more than N regrets
+/// are named on stderr and left out (the size decides, not the machine's load).
 fn review_run(from: u64, to: u64) {
     println!("spot\tranges\tspr\tmenu\ttwist\tweight\t{0}\t{1}", TARGETS[..4].iter().map(|t| format!("it_{t}")).collect::<Vec<_>>().join("\t"), TARGETS[..4].iter().map(|t| format!("s_{t}")).collect::<Vec<_>>().join("\t"));
-    let skip: f64 = std::env::var("THETA_AB_SKIP").map_or(f64::MAX, |v| v.parse().unwrap());
+    let most: usize = std::env::var("THETA_AB_ENTRIES").map_or(usize::MAX, |v| v.parse().unwrap());
     for seed in from..to {
-        let (text, mut g) = review(seed);
-        let t = Instant::now();
-        (0..5).for_each(|_| g.iterate());
-        if t.elapsed().as_secs_f64() > 5.0 * skip {
-            eprintln!("left out, {:.2} s an iteration: {text}", t.elapsed().as_secs_f64() / 5.0);
+        let (text, g) = review(seed);
+        let size = entries(&g.root, [g.t.hands[0].len(), g.t.hands[1].len()]);
+        if size > most {
+            eprintln!("left out, {size} regrets: {text}");
             continue;
         }
         let mut order = [CfrVariant::Dcfr, CfrVariant::DcfrG4];
