@@ -23,3 +23,185 @@ W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/In
 debconf: delaying package configuration, since apt-utils is not installed
 [bench 03:21:22] GPU: NVIDIA GeForce RTX 4090 -> /opt/theta/results/gpu_cloud_2026-12-24_preflop_fgs_nvidia_geforce_rtx_4090
 [bench 03:21:22] NVIDIA Vulkan (nvidia_vulkan.sh)
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+[vulkan diag] NVIDIA_DRIVER_CAPABILITIES=all
+[vulkan diag] NVIDIA_VISIBLE_DEVICES=void
+[vulkan diag] --- /proc/driver/nvidia/version
+[vulkan diag] NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  595.112.13  Release Build  (dvs-builder@U22-I3-B07-03-5)  Sat Nov 14 02:06:24 UTC 2026
+[vulkan diag] GCC version:  gcc version 12.3.0 (Ubuntu 12.3.0-1ubuntu1~22.04.3)
+[vulkan diag] --- /dev
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 254 Dec 16 15:17 /dev/nvidia-modeset
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 507,   0 Dec 16 15:17 /dev/nvidia-uvm
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 507,   1 Dec 16 15:17 /dev/nvidia-uvm-tools
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195,   1 Dec 16 15:17 /dev/nvidia1
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 255 Dec 16 15:17 /dev/nvidiactl
+[vulkan diag]
+[vulkan diag] /dev/dri:
+[vulkan diag] total 0
+[vulkan diag] drwxr-xr-x 2 root   root          80 Dec 24 03:18 by-path
+[vulkan diag] crw-rw---- 1 nobody nogroup 226,   3 Dec 16 15:17 card3
+[vulkan diag] crw-rw---- 1 nobody nogroup 226, 130 Dec 16 15:17 renderD130
+[vulkan diag]
+[vulkan diag] /dev/nvidia-caps:
+[vulkan diag] total 0
+[vulkan diag] --- /usr/lib/x86_64-linux-gnu/*nvidia*
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0 -> libEGL_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  1288448 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.1 -> libGLESv1_CM_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    80336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.2 -> libGLESv2_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   129488 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.0 -> libGLX_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  1211968 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.1 -> libnvidia-allocator.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   169064 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.1 -> libnvidia-cfg.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   391288 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1 -> libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    27064 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] lrwxrwxrwx 1 root   root          31 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland2.so.1 -> libnvidia-egl-wayland2.so.1.0.2
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    89592 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland2.so.1.0.2
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1 -> libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    80952 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1 -> libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    85080 Oct 16 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 37889264 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-eglcore.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          21 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so -> libnvidia-encode.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.1 -> libnvidia-encode.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   289560 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 39850376 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glcore.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   603016 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glsi.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 10362800 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 94079960 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-gpucomp.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1 -> libnvidia-ml.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  2621336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1 -> libnvidia-ngx.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  5427488 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          28 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.4 -> libnvidia-nvvm.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 78298472 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 24829456 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm70.so.4
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.1 -> libnvidia-opencl.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 87291536 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so -> libnvidia-opticalflow.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root          35 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.1 -> libnvidia-opticalflow.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    67720 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    14336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  6777704 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-present.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          38 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1 -> libnvidia-ptxjitcompiler.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 32826968 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 42109888 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-rtcore.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          36 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1 -> libnvidia-sandboxutils.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    79528 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 97276648 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-tileiras.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    18632 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-tls.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 03:18 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1 -> libnvidia-vksc-core.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 11144408 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.595.112.13
+[vulkan diag] --- ldconfig -p | grep -i nvidia
+[vulkan diag] 	libvdpau_nvidia.so.1 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so.1
+[vulkan diag] 	libvdpau_nvidia.so (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so
+[vulkan diag] 	libnvidia-vksc-core.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1
+[vulkan diag] 	libnvidia-tls.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tls.so.595.112.13
+[vulkan diag] 	libnvidia-tileiras.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tileiras.so.595.112.13
+[vulkan diag] 	libnvidia-sandboxutils.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1
+[vulkan diag] 	libnvidia-rtcore.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-rtcore.so.595.112.13
+[vulkan] host driver 595.112.13
+[vulkan] libGLX_nvidia.so.595.112.13 and libnvidia-glvkspirv.so.595.112.13 are mounted already
+[vulkan] ICD: { "file_format_version" : "1.0.1", "ICD": { "library_path": "libGLX_nvidia.so.0", "api_version" : "1.4.329" }}
+[vulkan] 	apiVersion         = 1.4.329
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+[vulkan] 	deviceName         = NVIDIA GeForce RTX 4090
+[vulkan] 	driverName         = NVIDIA
+[vulkan] 	driverInfo         = 595.112.13
+[vulkan] 	apiVersion         = 1.4.318
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_CPU
+[vulkan] 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+[vulkan] 	driverName         = llvmpipe
+[vulkan] 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[vulkan] OK: Vulkan sees the NVIDIA GPU
+  vulkan: 	deviceName         = NVIDIA GeForce RTX 4090
+  vulkan: 	driverInfo         = 595.112.13
+  vulkan: 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+  vulkan: 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[bench 03:21:25] Rust
+rustc 1.100.1 (20ddd0171 2026-11-25)
+[bench 03:21:32] the three-way table
+/opt/theta/crates/theta-preflop/data/3wh.tdat: OK
+[bench 03:21:33] build (--features gpu-cubecl,gpu-cubecl-cuda, slim)
+   Compiling cubecl-opt v0.11.4
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+    Finished `release` profile [optimized] target(s) in 2m 38s
+tables three-way 0.169s total 0.352s bytes 2wh 462147 3wh 85155720 fgs 92167192 mapped 3wh 85155720 fgs 91706160 checksum 2.957626244447e-7
+[bench 03:24:11] whole trees (CUDA: the hands per batch a real solve asks for, 64 per thread; all: every batch, half: half as many)
+cpu_ft3_3: ft3 3 mode=default threads=13 median 0.006s min 0.006s max 0.025s (n=9) checksum 2.603582159977e3 ends 7
+cuda_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_f64_ft3_3: ft3 3 mode=default threads=13 median 0.006s min 0.006s max 0.026s (n=9) checksum 2.603582159977e3 ends 7
+cuda_half_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_half_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_half_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_half_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_half_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_half_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_half_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_half_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_half_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+cuda_half_ft3_3: ft3 3 mode=default threads=13 median 0.006s min 0.006s max 0.028s (n=9) checksum 2.603582159977e3 ends 7
+cuda_all_ft3_3:   device: Stats { hands: 331, batches: 6, small: 0, seconds: 0.433512459, wall: 0.5931141000000001, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft3_3:   device: Stats { hands: 331, batches: 6, small: 0, seconds: 0.06695555900000001, wall: 0.06743395499999999, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft3_3:   device: Stats { hands: 331, batches: 6, small: 0, seconds: 0.065649325, wall: 0.066067081, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft3_3:   device: Stats { hands: 331, batches: 6, small: 0, seconds: 0.066921891, wall: 0.06730588500000001, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft3_3:   device: Stats { hands: 331, batches: 6, small: 0, seconds: 0.062732055, wall: 0.063159596, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft3_3:   device: Stats { hands: 331, batches: 6, small: 0, seconds: 0.062114144999999996, wall: 0.062629701, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft3_3:   device: Stats { hands: 331, batches: 6, small: 0, seconds: 0.063041403, wall: 0.063467963, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft3_3:   device: Stats { hands: 331, batches: 6, small: 0, seconds: 0.061948803000000004, wall: 0.062449713999999996, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft3_3:   device: Stats { hands: 331, batches: 6, small: 0, seconds: 0.06401775400000001, wall: 0.064444497, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft3_3: ft3 3 mode=default threads=13 median 0.067s min 0.064s max 0.614s (n=9) checksum 2.603582159977e3 ends 7
+vulkan_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+vulkan_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+vulkan_f64_ft3_3:   device: Stats { hands: 0, batches: 0, small: 331, seconds: 0.0, wall: 0.0, device: None, failed: None }
+vulkan_f64_ft3_3: ft3 3 mode=default threads=13 median 0.016s min 0.005s max 0.037s (n=3) checksum 2.603582159977e3 ends 7
+cpu_ft4_3: ft4 3 mode=default threads=13 median 0.079s min 0.062s max 0.124s (n=9) checksum 8.897217795580e3 ends 14
+cuda_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.310350168, wall: 0.431930569, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.04722218499999999, wall: 0.04894688, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.048643723, wall: 0.050389046, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.048119408, wall: 0.049889369, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.04793527200000001, wall: 0.049549071, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.047698149, wall: 0.049351059, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.04844003, wall: 0.050147474, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.046849485999999996, wall: 0.048454918, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.04822070999999999, wall: 0.050000217, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_f64_ft4_3: ft4 3 mode=default threads=13 median 0.064s min 0.062s max 0.469s (n=9) checksum 8.897217795580e3 ends 14
+cuda_half_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.309313242, wall: 0.440789761, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_half_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.047265967, wall: 0.048964564, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_half_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.04617973, wall: 0.047828683, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_half_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.044907752, wall: 0.046468742, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_half_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.045646929, wall: 0.04723576, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_half_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.047422531, wall: 0.049065804, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_half_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.04666591099999999, wall: 0.048281443, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_half_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.04660102, wall: 0.048351894, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_half_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.045540681000000006, wall: 0.047137797, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_half_ft4_3: ft4 3 mode=default threads=13 median 0.061s min 0.059s max 0.475s (n=9) checksum 8.897217795580e3 ends 14
+cuda_all_ft4_3:   device: Stats { hands: 2502, batches: 9, small: 0, seconds: 0.422937709, wall: 0.544737621, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft4_3:   device: Stats { hands: 2502, batches: 9, small: 0, seconds: 0.163923402, wall: 0.16443386999999998, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft4_3:   device: Stats { hands: 2502, batches: 9, small: 0, seconds: 0.16191243, wall: 0.162417477, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft4_3:   device: Stats { hands: 2502, batches: 9, small: 0, seconds: 0.16525772499999997, wall: 0.16570739, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft4_3:   device: Stats { hands: 2502, batches: 9, small: 0, seconds: 0.16143098700000003, wall: 0.161890588, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft4_3:   device: Stats { hands: 2502, batches: 9, small: 0, seconds: 0.163235474, wall: 0.163721944, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft4_3:   device: Stats { hands: 2502, batches: 9, small: 0, seconds: 0.16377148700000002, wall: 0.16426580400000002, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft4_3:   device: Stats { hands: 2502, batches: 9, small: 0, seconds: 0.16489544500000006, wall: 0.16542495899999998, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft4_3:   device: Stats { hands: 2502, batches: 9, small: 0, seconds: 0.16266297799999999, wall: 0.163197631, device: Some("CubeCL cuda: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+cuda_all_ft4_3: ft4 3 mode=default threads=13 median 0.168s min 0.166s max 0.569s (n=9) checksum 8.897217795580e3 ends 14
+vulkan_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.317506744, wall: 0.503246939, device: Some("CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+vulkan_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.072327736, wall: 0.076534649, device: Some("CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+vulkan_f64_ft4_3:   device: Stats { hands: 2062, batches: 2, small: 440, seconds: 0.073427219, wall: 0.076722502, device: Some("CubeCL wgpu-vulkan: NVIDIA GeForce RTX 4090 (F64)"), failed: None }
+vulkan_f64_ft4_3: ft4 3 mode=default threads=13 median 0.100s min 0.090s max 0.537s (n=3) checksum 8.897217795580e3 ends 14
+cpu_ft6_2: ft6 2 mode=default threads=13 median 0.197s min 0.194s max 0.217s (n=9) checksum 4.445171693548e4 ends 41

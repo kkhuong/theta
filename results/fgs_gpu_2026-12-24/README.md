@@ -14,9 +14,12 @@ knockouts of 4. ft8nl: 8 players, the next blind level (1250/2500, ante 2500) fr
 On an RTX 4090 against 10 cores of an EPYC 7K62 (whose CPU times are close to the M3 Pro's 11 cores: ft9 depth 2 16.4 s here, 16.75 s
 there; ft6 depth 3 9.5 s and 9.84 s, results/speed_fgs_icm_2026-12-16):
 
-- **CUDA wins from about a thousand future hands per depth on**: 3.0x on ft9 depth 2, 3.7x on ft6 depth 3, 2.9x on 8 players with a next blind
-  level, 1.5 to 1.6x on ft6 depth 2, with **the CPU's bits in every end equity**.
-- **Depth 1 is the CPU's.** Its batches (115 to 417 hands) are too small; they stay on the CPU, so asking for the GPU costs nothing there.
+- **At the depths automatic depth gives, the CPU is nearly always enough** (3 with 2 to 4 players, 2 with 5 to 7, 1 with more; the owner's
+  decision, 2026-12-24): 3 and 4 players take under 0.1 s on a CPU; 6 players 0.2 to 0.5 s, and the GPU gives between nothing and 1.5x; 7
+  players gain about 2x, half a second. 8 and 9 players at depth 1 gain nothing: batches of 115 to 417 hands are too small and stay
+  on the CPU. A process's first GPU solve also pays 0.4 to 0.8 s, more than any of these gains.
+- **Deeper than that, CUDA wins**: 3.0x on ft9 depth 2, 3.7x on ft6 depth 3, 2.9x on 8 players at depth 2 with a next blind level. **Every
+  end equity has the CPU's bits.**
 - **Vulkan on the same card** is 1.5 to 2.7x faster than the CPU on the three big trees and right to 1e-14 (f64) or 4e-13 (double-float).
 - **A Mac has not been measured** (section 6).
 - **The CPU stays the default**: `auto` takes the GPU only for a class `theta tune` measured faster on that machine.
@@ -37,6 +40,20 @@ kernels' compile); it is in the maximum, not the median.
 | ft9 depth 1 | 0.434 | 0.436 (all on the CPU) | none | 2.71 | 4.07 (3.13) |
 
 Against 15 cores of a faster CPU (EPYC 75F3, run 1, the first kernel): ft9 depth 2 7.73 to 5.49 s, ft6 depth 3 4.76 to 2.57 s (1.98 warm).
+
+**The depths automatic depth gives**, and the two big trees, on a fast desktop CPU (`raw/run5`: Ryzen 9 7950X, 13 threads; medians of 9 runs up to
+6 players, 5 for ft7, 3 for the big trees and Vulkan; batches from 832 hands on). ft3 and ft4: ft6's first stacks; ft7: 9.5-25bb.
+
+| tree | CPU | CUDA f64 | every batch on CUDA | Vulkan f64 |
+|---|---|---|---|---|
+| ft3 depth 3 | 0.006 | 0.006 (all on the CPU) | 0.067 | 0.016 (all on the CPU) |
+| ft4 depth 3 | 0.079 (0.062-0.124) | 0.064 | 0.168 | 0.100 |
+| ft6 depth 2 | 0.197 | 0.218 | 0.504 | 0.255 |
+| ft7 depth 2 | 1.17 (0.73-1.23) | 0.53 | 1.04 | 0.67 |
+| ft9 depth 2 | 6.93 (6.19-7.51) | 3.37 | 3.98 | 4.10 |
+| ft6 depth 3 | 4.04 (3.94-6.36) | 1.51 | 1.83 | 1.65 |
+
+A batch limit half as high gives the same times within the noise, no limit is slower everywhere: 64 hands per thread stays.
 
 ## 1. Where the CPU's time goes
 
@@ -150,5 +167,5 @@ double-float costs 10 to 20 operations each, and the memory is the CPU's own. `a
 
 ## Cost and raw data
 
-Two RTX 4090 pods, $0.25 and $0.62 (`results/gpu_cloud/ledger.tsv`; 9 of the second one's 42 minutes went to a slow package mirror). `raw/README.md` says
+Three RTX 4090 pods, $0.25, $0.62 and $0.13 (`results/gpu_cloud/ledger.tsv`; 9 of the second one's 42 minutes went to a slow package mirror). `raw/README.md` says
 which rows count. To repeat a session: `scripts/gpu-cloud/bench_fgs_gpu.sh` (its header has the commands).
