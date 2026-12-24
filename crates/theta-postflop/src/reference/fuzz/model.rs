@@ -157,7 +157,9 @@ impl Folded {
             for x in [h.0, h.1] {
                 for y in [g.0, g.1] {
                     let (x, y) = (1u64 << x, 1u64 << y);
-                    k += self.rho(b | x | y) * rb / (self.rho(b | x) * self.rho(b | y)) - 1.0;
+                    let alone = self.rho(b | x) * self.rho(b | y);
+                    // A card ruled out (sampled weights can leave 1e-8 of a hand that holds it).
+                    k += if alone > 0.0 { self.rho(b | x | y) * rb / alone } else { 0.0 } - 1.0;
                 }
             }
             w *= k;
