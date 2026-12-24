@@ -313,7 +313,16 @@ build time), and the model is theta-postflop's `Marginal`: per board `B` the wei
 `rho(B) q(h)` (time about 1.2x). The interactions between the cards of different live hands are left out:
 heads-up that moves per-hand EVs by about 5 % of the bunching effect, 3-way (test `tests/bunching.rs`: river
 check-down, one folded player) A's EV change is 0.0109 chips vs 0.0123 by the definition (pot 30). The JSON
-interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR refuses bunching.
+interface takes it through `solve_with(args, Some(&tables))` (theta-api). MCCFR refuses bunching.
+
+## Spots in which nothing can be dealt
+
+A spot whose players cannot all hold a hand of their range at once is refused before it is built (`theta_postflop::deals`,
+2-way and 3-way alike, since 2026-12-24; it ended in "the solve broke down: ... is NaN" before, or in numbers for a pot
+that cannot come). The error says "no three hands can be dealt together on this board" (2-way: "no pair of live hands
+can be dealt on this board") and why: a player's range with no hand left on the board, two players who always need the
+same card, or folded players (`bunching`) who always hold a card a player needs. It is decided by the cards: a search
+for one hand per player, folded players included, not a sum of weights.
 
 ## Assumptions and simplifications
 

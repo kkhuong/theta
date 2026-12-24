@@ -13,6 +13,7 @@ pub use arena_checked as arena;
 pub mod bunching;
 /// When a solve checks its exploitability (the plain spacing as a grid, checks before the predicted target left out).
 pub mod check_timing;
+pub mod deals;
 /// Convergence read from a solve's exploitability checks; the spike guard of the last-iterate modes.
 pub mod convergence;
 pub mod estimate;

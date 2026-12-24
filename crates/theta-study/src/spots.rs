@@ -1171,6 +1171,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     if let Some(b) = bunching {
         let (tables, mut info) = bunching::build(b, &a.board, false)?;
+        e.check_deals(Some(&tables))?;
         e.set_bunching(&tables)?;
         if let (Some(i), Some(m)) = (info.as_object_mut(), estimate["bunching"].as_object()) {
             for (k, v) in m {
