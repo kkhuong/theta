@@ -2627,3 +2627,5 @@ dd.im-v-mistake { color: var(--danger); }
   .adv-f select, .adv-f input, .adv-top input, .adv-top .btn, .po-seats .tbl input, .po-seats select, .po-seats .check { min-height: 44px; }
   .adv-back { height: 44px; padding: 0 10px; }
 }
+.mw-player { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line); }
+.mw-player:first-of-type { border-top: 0; }

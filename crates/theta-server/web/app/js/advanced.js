@@ -110,10 +110,10 @@ function settingField(s, form, set) {
     const off = reasonOff(s, f);
     const v = value();
     for (const i of inputs) {
-      i.disabled = !!off || !!(i.dataset.col && s.colOff?.[i.dataset.col]?.(f));
+      i.disabled = !!off || !!(i.dataset.col && (s.colOff?.[i.dataset.col]?.(f) || s.rowOff?.(i.dataset.row, f)));
       const now = i.dataset.row ? v?.[i.dataset.row]?.[i.dataset.col] ?? '' : v ?? '';
       if (document.activeElement !== i && String(i.value) !== String(now)) i.value = now;
-      if (i.dataset.col) i.title = s.colOff?.[i.dataset.col]?.(f) || '';
+      if (i.dataset.col) i.title = s.colOff?.[i.dataset.col]?.(f) || s.rowOff?.(i.dataset.row, f) || '';
     }
     if (s.kind === 'num') control.placeholder = s.defText?.(f) ?? '';
     let choice = '';

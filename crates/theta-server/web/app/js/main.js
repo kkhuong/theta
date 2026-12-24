@@ -16,6 +16,7 @@ const PAGES = {
   '': { title: 'Sims', section: 'sims', load: () => import('./home.js').then((m) => m.homePage()) },
   preflop: { title: 'Preflop', section: 'sims', key: 'p', load: () => import('./preflop.js').then((m) => m.preflopPage()) },
   postflop: { title: 'Postflop', section: 'sims', key: 'f', load: () => import('./postflop.js').then((m) => m.postflopPage()) },
+  multiway: { title: '3-way', section: 'sims', load: () => import('./multiway.js').then((m) => m.multiwayPage()) },
   autosizing: { title: 'Auto sizes', section: 'sims', load: () => import('./autosizing.js').then((m) => m.autoSizingPage()) },
   library: { title: 'Library', section: 'sims', key: 'l', load: () => import('./simslibrary.js').then((m) => m.libraryPage()) },
   play: { title: 'Play', section: 'play', key: 'g', load: () => import('./play.js').then((m) => m.playPage()) },

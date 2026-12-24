@@ -329,7 +329,7 @@ export const bus = {
 };
 
 /** Hand-offs between pages: a range sent to the editor, ranges sent to the postflop builder. */
-export const handoff = { editor: null, postflop: null, ranges: [], review: null };
+export const handoff = { editor: null, postflop: null, multiway: null, ranges: [], review: null };
 
 /**
  * kv(['Pot', '5.9bb'], ['Eff', '96.8bb'], 'Chip EV'): a row of label–value facts (.kv-row), spaced apart with no glyph between them.

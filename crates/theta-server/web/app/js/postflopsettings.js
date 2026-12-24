@@ -133,5 +133,5 @@ export function sizeText(x) {
   return x.some(Array.isArray) ? x.map((level) => [].concat(level).join(',')).join(' | ') : x.join(',');
 }
 
-/** Whether a form's bunching reaches the solver: Pio's algorithms do not take it. */
-export const bunchingOff = pio;
+/** Why a form's bunching does not reach the solver, or '': Pio's algorithms do not take it (the 3-way form has none of them). */
+export const bunchingOff = (f) => (f.live ? '' : pio(f));

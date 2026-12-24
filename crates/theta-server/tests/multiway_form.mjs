@@ -1,0 +1,113 @@
+// Run by tests/multiway_form.rs: the 3-way page's model (web/app/js/multiwaymodel.js, multiwaysettings.js) without a page.
+//
+//   node tests/multiway_form.mjs WEB_APP_JS_DIR             the checks
+//   node tests/multiway_form.mjs WEB_APP_JS_DIR --cases     JSON: what the form sends (multiway_form.rs solves it)
+//   node tests/multiway_form.mjs WEB_APP_JS_DIR --replay F  F: [{ ctx, nodes }] of solved spots: who acts and the pot, held to the solver's
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+
+const [jsDir, mode, file] = process.argv.slice(2);
+const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
+const M = await load('multiwaymodel.js');
+const S = await load('multiwaysettings.js');
+const A = await load('advancedmodel.js');
+const bad = [];
+const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
+const refuses = (name, run, arg, says) => { try { run(); bad.push(`${name}: not refused`); } catch (e) { if (e.arg !== arg || !e.message.includes(says)) bad.push(`${name}: ${e.arg}: ${e.message}`); } };
+const done = () => { if (bad.length) { console.error(bad.join('\n')); process.exit(1); } console.log('ok'); process.exit(0); };
+
+const PLAYERS = [{ pos: 'BB', stack: 20, range: 'AA,KQs,QJs,76s,99', put: '' }, { pos: 'CO', stack: 25, range: 'KK,AKs,JTs,A5s', put: '' }, { pos: 'BTN', stack: 30, range: '77,AQs,T9s,KJs', put: '' }];
+const BASE = { board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS, bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', '100'] }, cap: 2, iterations: 150, bunching: 'none' };
+const form = (x) => M.spotForm(null, { ...BASE, ...x });
+const TABLE = '12, 25, 30, 25.5, 20'; // HJ CO BTN SB BB
+const RIVER = { river: { bet: [75], raise: [100], allin: true } };
+const api = (x, seats = null) => ({
+  board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p, i) => ({ name: p.pos, stack: p.stack, range: p.range, ...(seats ? { invested: 3, seat: seats[i] } : {}) })), bets: RIVER, cap: 2, round_to: 0.01, iterations: 150, bunching: 'none', ...x,
+});
+const table = { table_stacks: [12, 25, 30, 25.5, 20] };
+const pays = { payouts: [50, 30, 20] };
+const MODELS = {
+  'chip EV': [{}, api({})],
+  'chip EV, rake and a cap': [{ rake: 5, rakeCap: 1, maxBet: 10 }, api({ rake: { fraction: 0.05, cap: 1 }, caps: { max_bet: 10 } })],
+  'bunching': [{ bunching: 'auto', folded: { default: '8max', in_pot: ['CO', 'BTN', 'BB'], depth_bb: 25 } }, api({ bunching: { default: '8max', in_pot: ['CO', 'BTN', 'BB'], depth_bb: 25 } })],
+  'ICM': [{ model: 'icm', payouts: '50, 30, 20', table: TABLE }, api({ equity: { model: 'icm', ...pays }, ...table }, [4, 1, 2])],
+  'tournament ICM': [{ model: 'icm', payouts: '50, 30, 20', table: TABLE, fieldStacks: '10, 33.5, 60' }, api({ equity: { model: 'mtt_icm', ...pays, other_stacks: [10, 33.5, 60] }, ...table }, [4, 1, 2])],
+  'progressive KO': [{ model: 'icm', payouts: '50, 30, 20', table: TABLE, bountyMode: 'pko', bounties: '1, 2, 3, 4, 5' }, api({ equity: { model: 'icm', ...pays, bounty: { type: 'progressive', bounties: [1, 2, 3, 4, 5], factor: 0.5 } }, ...table }, [4, 1, 2])],
+  'satellite': [{ model: 'satellite', satSeats: 2, table: TABLE }, api({ equity: { model: 'satellite', seats: 2, seat_value: 1 }, ...table }, [4, 1, 2])],
+  'FGS': [{ model: 'fgs', payouts: '50, 30, 20', table: TABLE, ante: 1, anteType: 'bb_blind_first', fgsDepth: 1 }, api({ equity: { model: 'fgs', ...pays, depth: 1 }, ...table, blinds: { big_blind: 1, small_blind: 0.5, ante: 1, ante_type: 'bb_blind_first' } }, [4, 1, 2])],
+};
+const LOCK = { line: 'x', player: 'CO', strategy: { x: 'AA-22,AK,JT,A5', 'b6.75': 'KK' } };
+
+if (mode === '--cases') {
+  const cases = Object.entries(MODELS).map(([name, [f, a]]) => ({ name, form: M.requestOf(form(f)), api: a }));
+  cases.push({ name: 'nodelock', form: M.requestOf(form({ locks: [LOCK] })), api: api({ locks: [LOCK] }) });
+  // Each setting alone, on a turn (a street to come) and a river; `forced` with the form's reasons ignored.
+  const VALUES = { allinThreshold: 300, maxBet: 5, maxBetTotal: 12, maxRaises: 0, increment: 2, minBet: 4, roundTo: 1, spikeGrace: 10, memoryMb: 4000, samples: 500 };
+  const values = (s) => (s.kind === 'select' ? s.options.map((o) => o[0]).filter((v) => String(v) !== String(s.def)) : s.kind === 'grid' ? [{ '0bet': { river: '50' }, '2raise': { river: '60' } }] : [VALUES[s.key]]);
+  const open = S.MULTIWAY_SETTINGS.map((s) => ({ ...s, off: null, colOff: {}, rowOff: null }));
+  const settings = [];
+  for (const [where, base] of [['river', {}], ['turn', { board: 'Kh7d2c5s', bets: { ...BASE.bets, turn: ['66', ''], river: ['66', ''] }, cap: 1, iterations: 50 }]]) {
+    settings.push({ name: where, args: M.requestOf(form(base)) });
+    for (const s of S.MULTIWAY_SETTINGS) for (const v of values(s)) {
+      const f = form({ ...base, [s.key]: v });
+      const why = A.reasonOff(s, f);
+      const args = M.requestOf(f);
+      settings.push({ name: `${where}: ${s.key}=${JSON.stringify(v)}`, args, ...(why ? { why, forced: A.sendSettings(open, M.settle(structuredClone(f)), structuredClone(args)) } : {}) });
+    }
+  }
+  writeFileSync(1, JSON.stringify({ cases, settings }));
+  process.exit(0);
+}
+if (mode === '--replay') {
+  let seen = 0;
+  for (const { ctx, nodes } of JSON.parse(readFileSync(file, 'utf8'))) {
+    for (const n of nodes) {
+      const s = M.replay(n.path, ctx);
+      seen += 1;
+      if (n.terminal) { eq(`${n.path}: over`, s.over || s.actor < 0, true); continue; }
+      if (n.cards) { eq(`${n.path}: a card comes`, s.chance, true); continue; }
+      eq(`${n.path}: who acts`, ctx.players[s.actor]?.pos, n.player);
+      if (Math.abs(s.pot - Number(n.pot)) > 0.011) bad.push(`${n.path}: pot ${s.pot}, the solver ${n.pot}`);
+    }
+  }
+  if (seen < 100) bad.push(`only ${seen} decisions`);
+  done();
+}
+
+for (const [name, [f, a]] of Object.entries(MODELS)) {
+  const sent = M.requestOf(form(f));
+  const { by_default: _, method: __, ...bunching } = typeof sent.bunching === 'object' ? sent.bunching : {};
+  eq(`${name}: sent`, { ...sent, bunching: typeof sent.bunching === 'object' ? bunching : sent.bunching }, a);
+  const again = M.requestFields(sent);
+  eq(`${name}: opened`, [again.note, M.requestOf(M.spotForm(null, again.fields))], [null, sent]);
+}
+// The order they act in after the flop, whatever order they were entered in; swapping positions keeps it.
+eq('order', M.settle(structuredClone({ ...M.DEFAULT_FORM, players: ['BTN', 'U7', 'SB', 'BB'].map((pos) => ({ pos, stack: 10, range: 'AA' })) })).live, ['SB', 'BB', 'U7', 'BTN']);
+eq('a fresh form knows the folds', M.freshForm().folded, { default: '8max', in_pot: ['CO', 'BTN', 'BB'], depth_bb: 25 });
+const P = await load('postflopform.js');
+eq('typed ranges: asked who folded, whatever the algorithm', ['dcfr', 'mccfr'].map((algorithm) => P.asksFolds(form({ bunching: 'auto', algorithm }))), [true, true]);
+refuses('one seat twice', () => M.requestOf(form({ players: [PLAYERS[0], PLAYERS[1], { ...PLAYERS[2], pos: 'CO' }] })), 'players', 'Two players are in the CO');
+refuses('levels', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['75', '50 | a'] } })), 'bets', 'without "|"');
+refuses('no size', () => M.requestOf(form({ bets: { ...BASE.bets, river: ['x', ''] } })), 'bets', 'no size');
+refuses('seats missing', () => M.requestOf(form({ model: 'icm', payouts: '50, 30', table: '12, 25' })), 'table.seats', 'no CO');
+
+// From a preflop line: chips at 100 a big blind, seats HJ CO BU SB BB, the CO opened, BU and BB called.
+const args = { big_blind: 100, small_blind: 50, ante: 100, ante_type: 'bb_blind_first', stacks: [1200, 2500, 3000, 2550, 2300], equity: { model: 'icm', payouts: [50, 30, 20] } };
+const st = { stacks: [1200, 2280, 2780, 2500, 1980] };
+const spot = M.flopSpot({ args, pot: 810, table: st.stacks, folded: null, players: M.livePlayers({ args, st, live: [4, 1, 2], seats: ['HJ', 'CO', 'BU', 'SB', 'BB'], range: () => 'AA,KK' }) });
+const handed = M.requestOf(M.spotForm(null, { ...spot.fields, board: 'Kh7d2c' }));
+eq('from preflop', [spot.note, handed.pot, handed.players, handed.table_stacks], [null, 8.1, [['BB', 19.8, 3.2, 4], ['CO', 22.8, 2.2, 1], ['BTN', 27.8, 2.2, 2]].map(([name, stack, invested, seat]) => ({ name, stack, range: 'AA,KK', invested, seat })), [12, 22.8, 27.8, 25, 19.8]]);
+
+// A decision as the Sims screen's node.
+const ctx = { board: 'Kh7d2c5s9h', pot: 9, players: [{ pos: 'BB', stack: 20 }, { pos: 'CO', stack: 25 }, { pos: 'BTN', stack: 30 }] };
+const n = M.multiwayNode({ path: 'x-b6.75-c', player: 'BB', pot: '22.5', actions: ['f', 'c', 'b20'], frequencies: [0.5, 0.3, 0.2], range_combos: [10, 5, 5], ev: [1, 2, 3], strategy: { AhAd: [0, 0.5, 0.5] }, hand_ev: { AhAd: 4 }, classes: { AA: { combos: 6, strategy: [0, 0.5, 0.5], ev: 4 } } }, ctx);
+eq('node', [n.type, n.actor, n.other, n.pot, n.potStart, n.toCall, n.behind, n.actions.map((a) => a.label)], ['decision', 'BB', 'CO, BTN', 22.5, 9, 6.75, { p0: 20, p1: 18.25, p2: 23.25 }, ['All-in 20bb', 'Call 6.75bb', 'Fold']]);
+eq('an all-in for less', (() => { const s = M.replay('x-x-b30-c', ctx); return [s.pot, s.behind, s.actor]; })(), [59, [0, 25, 0], 1]);
+const suited = M.strategyRanges({ actions: [{ token: 'x', index: 0 }], cells: { AKs: { cls: 'AKs', strategy: [0.5] }, AA: { cls: 'AA', strategy: [0.25] } }, hands: [['AhKh', 'AKs', 1], ['AsKs', 'AKs', 0], ['AhAs', 'AA', 0.25], ['AcAd', 'AA', 0.25]].map(([combo, cls, x]) => ({ combo, cls, strategy: [x] })) });
+eq('suits that play differently stay apart', suited, { x: 'AhKh,AA:0.25' });
+const plainFile = M.requestFields({ board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p) => ({ name: p.pos, stack: p.stack, range: p.range })), bets: { river: { bet: [75] } } }).fields;
+eq('a file by API: whole chips, no all-in unless it says so', [plainFile.roundTo, plainFile.bets.river], [1, ['75', '']]);
+eq('ranges to nodelock', M.strategyRanges(n), { b20: 'AA:0.5', c: 'AA:0.5', f: '' });
+done();

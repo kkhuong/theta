@@ -248,6 +248,16 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   "Sims screen" button comes back; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work on the Sims
   screen too. The form names the players by position (Out of position / In position: BB, SB,
   BTN ...; from a preflop line, its seats).
+- **3-way** (`#/multiway`, "3-way" in the Postflop page's head; 2026-12-24; `js/multiway.js`, model `js/multiwaymodel.js`, settings
+  `js/multiwaysettings.js`): a pot three or four players see. The form is the 2-way one's parts (`spotparts.js`: board, ranges; payouts,
+  bunching, Advanced) with a position, stack and range a player, sorted into the order they act in; tournament stacks are entered by
+  seat. Tree size and time are counted as the form changes. The result opens on the Sims screen: the strip with every player's decision,
+  the grid (EV and strategy: the 3-way solver gives no equity and no EV per action), the hand, and *Players* (what each has left, the
+  range that is here, EV, and what each could gain by changing alone). *Nodelock* on the current decision: a range per action, as
+  solved to begin with, and the whole spot is solved again. The server keeps no open 3-way spot: a solve writes its file into the work
+  folder and each decision is read from it by its line, so the page finds the last solve again after a reload. Save…, Open…, the files
+  page and the Sims home know the kind. A preflop line three or four players see the flop of hands over the same way as a 2-way one
+  (Study the flop; Flop after ...).
 - **Auto sizes** (`js/autosizing.js`, model `js/autosizingmodel.js` tested in node by
   `crates/theta-server/tests/auto_sizing_model.rs`; 2026-12-23; `#/autosizing`, from the Postflop page's Auto sizes
   button): settings bar, size menu and max sizes on the left; the stat strip, Chosen sizes, First decisions (full menu

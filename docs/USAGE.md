@@ -1983,8 +1983,8 @@ postflop tree) and, for `.theta`, the precision (Exact f32: everything, solves o
 the average strategies in 16 bits, several times smaller, for viewing). A bare file name is in the theta folder. A
 push/fold (enumerated) preflop solve is saved as its setup (`.json`), which solves again in seconds. Open takes
 `.theta`, `.hrcz`, `.hrcv` (HRC's viewer save) and `.cfr`, and a recent file from the list: a preflop hand opens on
-Preflop and a postflop tree on Postflop, whichever page you opened it from (a multiway `.theta` is refused with a
-pointer to `postflop_load_multiway`). The Sims home lists the recent files under Continue. The format and precision
+Preflop and a postflop tree on Postflop, and a multiway `.theta` on the 3-way page, whichever page
+you opened it from. The Sims home lists the recent files under Continue. The format and precision
 you chose are remembered in this browser. Both dialogs browse the theta folder (Up, New folder, Upload from this
 computer, all files or only openable ones); Save asks before replacing a file and can also download a copy.
 

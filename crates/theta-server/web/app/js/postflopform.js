@@ -9,7 +9,7 @@
 // Every amount in the form is in big blinds. Sources in chips or dollars are converted here (inBb) and nowhere else.
 
 import { cashGame, capField } from './cashgames.js';
-import { ANTES, POSITIONS, PAYOUT_DEFAULTS, inBb, seatOf, positionOf, equityArgs, equityFields, stacksOf } from './payouts.js';
+import { ANTES, POSITIONS, livePositions, PAYOUT_DEFAULTS, inBb, seatOf, positionOf, equityArgs, equityFields, stacksOf } from './payouts.js';
 import { bunchingOff, POSTFLOP_SETTINGS, sizeText } from './postflopsettings.js';
 import { defaultsOf, readSettings } from './advancedmodel.js';
 
@@ -59,15 +59,15 @@ const CHART_SEATS = ['U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
 export function chartFolds(f, depthBb = null, threeBet = false) {
   const players = f.folded?.players;
   const seats = players ? CHART_SEATS.slice(-players) : CHART_SEATS;
-  const at = [f.oopPos, f.ipPos].map((p) => seats.indexOf(p)).sort((a, b) => a - b);
-  if (at[0] < 0 || at[0] === at[1]) return null;
-  // The stacks before the flop: what is left and about half the pot.
-  const depth = depthBb ?? (Number(f.stack) + Number(f.pot) / 2);
+  const at = livePositions(f).map((p) => seats.indexOf(p)).sort((a, b) => a - b);
+  if (at[0] < 0 || new Set(at).size < at.length || (threeBet && at.length > 2)) return null;
+  // The stacks before the flop: what is left (3-way: the most any player has) and an equal share of the pot.
+  const depth = depthBb ?? ((f.players ? Math.max(...f.players.map((p) => Number(p.stack) || 0)) : Number(f.stack)) + Number(f.pot) / at.length);
   if (threeBet && at[1] === seats.length - 1) return null;
   return { default: '8max', ...(players ? { players } : {}), in_pot: at.map((i) => seats[i]), depth_bb: round(depth), ...(threeBet ? { three_bettor: seats[at[1]] } : {}) };
 }
 
-/** The charts' depth follows the pot and the effective stack until it is typed: `before` = { pot, stack } as they were. */
+/** The charts' depth follows the pot and the stacks until it is typed: `before` the fields that changed, as they were. */
 export function moveStacks(f, before) {
   if (!foldsFrom(f).startsWith('charts')) return;
   const was = chartFolds({ ...f, ...before }, null, !!f.folded.three_bettor)?.depth_bb;
@@ -108,13 +108,13 @@ export function lineFolds(players, where) {
 
 /**
  * The form's folds after one of its two positions changed: the charts follow them, a preflop line's folds are dropped once
- * a seat that folded on it (or, on a line without folds, any other seat) is one of the two in the pot.
+ * a seat that folded on it (or, on a line without folds, any other seat) is in the pot.
  */
 export function movePositions(f) {
   const from = foldsFrom(f);
   if (from.startsWith('charts')) f.folded = (from === 'charts3' && chartFolds(f, f.folded.depth_bb, true)) || chartFolds(f, f.folded.depth_bb);
   const line = f.lineFolded;
-  if (line && (line === NOBODY || (line.folded || []).some((x) => x.seat === f.oopPos || x.seat === f.ipPos))) {
+  if (line && (line === NOBODY || (line.folded || []).some((x) => livePositions(f).includes(x.seat)))) {
     if (foldsFrom(f) === 'line') f.folded = null;
     f.lineFolded = null;
   }

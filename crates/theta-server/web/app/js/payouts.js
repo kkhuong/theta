@@ -43,6 +43,9 @@ export const PAYOUT_DEFAULTS = {
   contPlayers: '', contSteps: '', contPot: '',
 };
 
+/** The positions of the players in the pot, first to act after the flop first: the 2-way form's two, or the 3-way form's `live`. */
+export const livePositions = (f) => f.live || [f.oopPos, f.ipPos];
+
 const fail = (arg, message) => { throw Object.assign(new Error(message), { arg }); };
 const blank = (x) => x == null || String(x).trim() === '';
 const numberIn = (x) => (blank(x) || !Number.isFinite(Number(x)) ? null : Number(x));
@@ -71,19 +74,19 @@ export const positionOf = (seat, n, deadSb = false) => POSITIONS.find((p) => (n 
 export const bySeat = (f) => isTournament(f) && (!!f.seated || playsOn(f));
 
 /** The players at this table, as the form has them. */
-export const tableSize = (f) => (bySeat(f) ? numbersIn(f.table).length : 2 + numbersIn(f.others).filter((x) => x > 0).length);
+export const tableSize = (f) => (bySeat(f) ? numbersIn(f.table).length : livePositions(f).length + numbersIn(f.others).filter((x) => x > 0).length);
 
 /** The players dealt in, as far as who folded says it: the charts' table, the preflop line's folds and the two. */
 export function dealtIn(f) {
   const b = f.folded;
   if (b?.default) return b.players || 8;
-  return b?.folded ? 2 + b.folded.length : 2;
+  return livePositions(f).length + (b?.folded?.length || 0);
 }
 
 /** Who the bounties belong to, in the order they are entered: the seats, or OOP, IP and the others. */
 export function bountySeats(f) {
   const n = tableSize(f);
-  return Array.from({ length: n }, (_, i) => (bySeat(f) ? positionOf(i, n, f.deadSb) || `Seat ${i + 1}` : [f.oopPos, f.ipPos][i] || `Player ${i + 1}`));
+  return Array.from({ length: n }, (_, i) => (bySeat(f) ? positionOf(i, n, f.deadSb) || `Seat ${i + 1}` : livePositions(f)[i] || `Player ${i + 1}`));
 }
 
 /** The table resized to `n` seats: the seats keep their stacks counted back from the big blind; new ones get `fill`. */
@@ -150,7 +153,8 @@ function coversBoth(arg, name, both, eff) {
 /** `table`: the stacks as a list or by seat, and what the next hands need. */
 function tableArgs(f) {
   const name = { fgs: 'FGS', continuation: 'Continuation', satellite: 'Satellite' }[f.model] || 'ICM';
-  const eff = Number(f.stack);
+  // The 3-way form has no effective stack: the stacks are the seats'.
+  const eff = f.live ? 0 : Number(f.stack);
   if (!bySeat(f)) {
     const behind = numbersIn(f.behind);
     if (behind.length && (behind.length !== 2 || behind.some((x) => !(x > 0)))) fail('table.stacks', `${name}: give both players' stacks, out of position first, or leave them blank.`);
@@ -163,12 +167,12 @@ function tableArgs(f) {
   const stacks = numbersIn(f.table);
   const n = stacks.length;
   if (n < 2 || n > 9 || stacks.some((x) => !(x > 0))) fail('table.table_stacks', `${name}: enter every player's stack behind, 2 to 9 players, each above 0.`);
-  const pos = [f.oopPos, f.ipPos];
+  const pos = livePositions(f);
   const seats = pos.map((p) => seatOf(p, n, f.deadSb));
   seats.forEach((s, i) => { if (s < 0) fail('table.seats', `${name}: there is no ${pos[i]} at a table of ${n}${f.deadSb ? ' with a dead small blind' : ''}.`); });
-  if (seats[0] === seats[1]) fail('table.seats', `${name}: the two players are in the same seat.`);
+  if (new Set(seats).size < seats.length) fail('table.seats', `${name}: ${pos.length === 2 ? 'the two players are' : 'two players are'} in the same seat.`);
   seats.forEach((s, i) => { if (stacks[s] < eff - 1e-9) fail('table.table_stacks', `${name}: the stack of the ${pos[i]} (${stacks[s]}) is smaller than the effective stack (${eff}).`); });
-  coversBoth('table.table_stacks', name, seats.map((s) => stacks[s]), eff);
+  if (!f.live) coversBoth('table.table_stacks', name, seats.map((s) => stacks[s]), eff);
   if (!playsOn(f)) return { table_stacks: stacks, seats };
   const [sb, ante] = [numberIn(f.sb) ?? 0.5, numberIn(f.ante) ?? 0];
   if (sb < 0 || sb > 1) fail('table.small_blind', `${name}: the small blind is 0 to 1 big blind.`);
