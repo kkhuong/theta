@@ -39,7 +39,6 @@ step() { # name, command...: its output in raw/, its exit code in steps.txt, nev
 }
 step build_tests cargo test --release --locked -p theta-postflop --features $F --lib --no-run || { pack; sleep 60; exit 1; }
 step tests_cuda cargo test --release --locked -p theta-postflop --features $F --lib -- cuda_marginal_bunching gpu3_cubecl_matches_the_cpu_with_bunching gpu3_cubecl_matches_the_cpu gpu_kernel bunching_spots --nocapture --test-threads 1
-pack
 step build_api cargo build --release --locked -p theta-api --features $F --example bunching_default_check
 B=$CARGO_TARGET_DIR/release/examples/bunching_default_check
 [ -x "$B" ] && {
