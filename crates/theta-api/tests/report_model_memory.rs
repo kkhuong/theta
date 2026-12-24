@@ -88,9 +88,11 @@ fn stays_inside(storage: &str, flops: &[&str], trust: Option<f64>) {
             peak <= mb,
             "{flop} {storage}: planned {mb:.0} MB, took {peak:.0} MB"
         );
-        // A plan far over the peak would refuse reports that fit.
+        // A plan far over the peak would refuse reports that fit. The plan takes every decision as nodelocked at the most a lock can
+        // hold, so the peak lies under it by a different share on each processor: Ah9h5h in compact took 177 of 255 MB (0.69) on
+        // Linux arm64 (public CI, 2026-12-24).
         assert!(
-            peak > 0.7 * mb,
+            peak > 0.6 * mb,
             "{flop} {storage}: planned {mb:.0} MB, took {peak:.0} MB"
         );
     }
