@@ -157,3 +157,5 @@ The review's open points, done after it:
 | 25 of 28 settings "Not used" on a push/fold hand | where most of a form's settings have no effect, one button shows them |
 | Auto sizes page test: 28.7% against 28.6% | the two screens round a 28.65 differently; the test allows 0.1 |
 | Bounties like 212.5 cut at 1100 px | the column is wider |
+
+In HRC mode a 3-way solve with bunching but no named method opened again without bunching, so its values changed (found by the whole suite after the merge of the exact-by-itself rule). A solved spot keeps its bunching now, in both modes. In HRC mode narrow folds give the warning and are not solved exactly by themselves.
