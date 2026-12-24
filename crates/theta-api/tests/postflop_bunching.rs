@@ -316,14 +316,14 @@ fn saves_keep_their_method() {
 fn arguments_resolved_twice_keep_the_folds() {
     assert!(theta_preflop::compat::hrc());
     let folds = json!({"folded": [{"seat": "HJ", "range": "KK"}]});
-    let spot = json!({"pot": 100, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "threads": 2, "max_iterations": 60, "accuracy": 0,
+    let spot = json!({"pot": 100, "stack": 150, "oop_range": "AK,88", "ip_range": "KQ,66", "threads": 2, "max_iterations": 60, "accuracy": 0, "device": "cpu",
         "bets": {"flop": {"bet": "a"}, "turn": {"bet": "a"}, "river": {"bet": "75", "raise": "a"}}, "bunching": folds});
     let on = |board: &str| {
         let mut a = spot.clone();
         a["board"] = json!(board);
         a
     };
-    let report = json!({"spot": spot, "flops": ["Kh7d2c"], "refresh": true, "lead_raise": ""});
+    let report = json!({"spot": spot, "flops": ["Kh7d2c"], "refresh": true, "lead_raise": "", "device": "cpu"});
     for (op, args) in [("postflop_solve", on("Kh7d2c")), ("postflop_solve", on("Kh7d2c5s9h")), ("postflop_report", report)] {
         let once = theta_study::inputs::resolve(op, &args).unwrap();
         assert_eq!(theta_study::inputs::resolve(op, &once).unwrap(), once, "{op}");
