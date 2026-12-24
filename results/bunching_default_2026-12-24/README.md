@@ -243,3 +243,6 @@ bet and facing one.
 **The median over five games does its job.** `raw/planted_faults.txt`: eleven faults in four games, `low_memory` and `compact`. All six wrong weights and rivers never updated are caught in every game, but for
 one: every board weighed as the root's, in `compact` (under one code; `low_memory` catches it). Not caught, in either: half the rivers' rows lost at iteration 50 (the solve recovers by 100), a stop at 90
 instead of 100, and on the two-tone turn one river's rows lost at the very end.
+
+**Run**: theta-cards, theta-pio, theta-study and theta-postflop (library and integration tests, without the GPU features), all bunching tests with CubeCL on Vulkan's software device (every spot, the flops
+included), theta-api's bunching, save and golden tests and theta-cli's goldens: all pass, no golden changed. No GPU kernel changed; the weights' table did, only where a card cannot be live. Not run: Metal, CUDA.
