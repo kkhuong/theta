@@ -256,6 +256,8 @@ fn nibble_walk_from(hand: u32, board: u32, start: u32) -> i32 {
     0
 }
 
+// Every category keeps the same `if` / `else` shape as the ones above.
+#[allow(clippy::collapsible_match)]
 fn classify(hand: u32, board: u32, ranks: u16, hi: Card, lo: Card) -> i32 {
     if hand == 0 {
         return -1;

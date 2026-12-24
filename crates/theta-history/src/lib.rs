@@ -272,7 +272,7 @@ pub fn import(text: &str) -> Result<Import, Abort> {
             if let Some(site) = current {
                 items = Some(parse_with(site, piece, &mut state)?);
             }
-            if items.as_ref().map_or(true, Vec::is_empty) {
+            if items.as_ref().is_none_or(Vec::is_empty) {
                 if let Some(site) = detect(piece) {
                     items = Some(parse_with(site, piece, &mut state)?);
                     current = Some(site);

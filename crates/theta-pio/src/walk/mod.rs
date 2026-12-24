@@ -123,9 +123,7 @@ impl PioGame {
         };
         let iso = suit_iso;
         for k in 0..count {
-            if game.iteration < u32::MAX {
-                game.iteration += 1;
-            }
+            game.iteration = game.iteration.saturating_add(1);
             let t = start.saturating_add(k).saturating_add(1) as f32;
             for trav in 0..2 {
                 let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
@@ -172,9 +170,7 @@ impl PioGame {
         };
         let iso = suit_iso;
         for k in 0..count {
-            if game.iteration < u32::MAX {
-                game.iteration += 1;
-            }
+            game.iteration = game.iteration.saturating_add(1);
             let t = start.saturating_add(k).saturating_add(1) as f32;
             for trav in 0..2 {
                 let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
@@ -199,12 +195,14 @@ impl PioGame {
 
     /// `count` steps of the `pio_cfr` walk at `steps`.
     ///
-    /// `0x140108160`'s bit 15 calls `0x1400af0f0` for player 0, then player
-    /// 1. Player 0's `t` is the counter. Player 1's `t` is `vcvttss2si` of
+    /// `0x140108160`'s bit 15 calls `0x1400af0f0` for player 0, then
+    /// player 1. Player 0's `t` is the counter. Player 1's `t` is `vcvttss2si` of
     /// the step divided by `0x14003e8b0`. That divisor is `1.0` while flag
     /// `0x1000` is clear, so `ip_t` is the truncated step. A non-type-4
     /// node stores 0 at `0x1403951c0`, and the suit average is skipped.
     /// `small` selects `0x1400976e0` (bit `0x2000`) over `0x14009f0c0`.
+    // The arguments are separate inputs of one routine; a struct would only rename them.
+    #[allow(clippy::too_many_arguments)]
     pub fn pio_cfr_partial_at(
         &mut self,
         steps: &[usize],
@@ -223,9 +221,7 @@ impl PioGame {
             cap: game.rake_cap,
         };
         for k in 0..count {
-            if game.iteration < u32::MAX {
-                game.iteration += 1;
-            }
+            game.iteration = game.iteration.saturating_add(1);
             let t_oop = start.saturating_add(k).saturating_add(1);
             for (trav, t) in [(0usize, t_oop), (1, ip_t)] {
                 let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
@@ -264,9 +260,7 @@ impl PioGame {
             cap: game.rake_cap,
         };
         for _ in 0..count {
-            if game.iteration < u32::MAX {
-                game.iteration += 1;
-            }
+            game.iteration = game.iteration.saturating_add(1);
             for trav in 0..2 {
                 let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
                     (reach_oop, reach_ip)
@@ -632,6 +626,8 @@ pub(crate) fn sse_maxss(cur: f32, src: f32) -> f32 {
 /// +0.0 or is a NaN. A zero front therefore gathers last-action `1` when
 /// the node has two actions, and a stored `0` when action 1 is a front.
 /// The mask index is the record's place in `river_published_order`.
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn river_mask_counters(
     a: &theta_postflop::tree::ActionNode,
     hands: &[Vec<(Card, Card)>; 2],
@@ -682,6 +678,8 @@ pub(crate) fn river_mask_counters(
 /// `acc[canon] = row[i]`; any other lane adds. Then
 /// `row[i] = acc[canon[i]] * scale[i]`, in f32. A combo missing from
 /// `hands` is a zero lane, and `scale` divides by the full class size.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn average_suit_class(row: &mut [f64], hands: &[(Card, Card)], iso: &SuitIso) {
     let mut lane = [0f32; NUM_COMBOS];
     for (h, &(a, b)) in hands.iter().enumerate() {

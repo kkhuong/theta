@@ -411,14 +411,18 @@ pub fn uniform(seed: u64, stream: u64, index: u64) -> f64 {
 
 /// The deck of hand `number`: hole cards of seat 0, of seat 1, then the board.
 pub fn deal(seed: u64, number: u64, duplicate: bool) -> ([[Card; 2]; 2], [Card; 5]) {
-    let deck_no = if duplicate { (number + 1) / 2 } else { number };
+    let deck_no = if duplicate {
+        number.div_ceil(2)
+    } else {
+        number
+    };
     let mut deck: Vec<Card> = (0..52).collect();
     for i in (1..52).rev() {
         let j = (uniform(seed, 1, deck_no * 64 + i as u64) * (i + 1) as f64) as usize;
         deck.swap(i, j);
     }
     let mut hole = [[deck[0], deck[1]], [deck[2], deck[3]]];
-    if duplicate && number % 2 == 0 {
+    if duplicate && number.is_multiple_of(2) {
         hole.swap(0, 1);
     }
     (hole, [deck[4], deck[5], deck[6], deck[7], deck[8]])
@@ -545,6 +549,8 @@ fn line_text(t: &Table) -> String {
 
 // ---------------------------------------------------------------- solves in memory
 
+// Few values live at once, each owning a tree far larger than the enum; a box would change the public type.
+#[allow(clippy::large_enum_variant)]
 pub enum Solved {
     Flop(FlopGame),
     Exact(ExactGame),
@@ -1356,6 +1362,8 @@ impl Session {
         let hole = t.hole[HUMAN];
         let combo = combo_of(hole);
         let bbf = t.structure.big_blind as f64;
+        // Destructured on the spot; an alias would name the shape without explaining it.
+        #[allow(clippy::type_complexity)]
         let (labels, freqs, evs, chosen, mapped, source, grid): (
             Vec<String>,
             Vec<f64>,
@@ -1682,7 +1690,7 @@ pub fn blinds_text(sb: i64, bb: i64, ante: i64, ante_type: AnteType) -> String {
         let d = x.abs().to_string();
         let mut out = String::new();
         for (i, c) in d.chars().enumerate() {
-            if i > 0 && (d.len() - i) % 3 == 0 {
+            if i > 0 && (d.len() - i).is_multiple_of(3) {
                 out.push(',');
             }
             out.push(c);

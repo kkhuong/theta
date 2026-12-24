@@ -225,7 +225,7 @@ fn parse_data(bytes: &[u8], nodes: &mut [SavedNode]) -> Result<(), String> {
     while !c.bytes.is_empty() {
         data_record(&mut c, |id| nodes.get_mut(id))?;
         records += 1;
-        if records % 1024 == 0 {
+        if records.is_multiple_of(1024) {
             theta_preflop::interrupt::check()?;
         }
     }
@@ -268,8 +268,11 @@ pub(crate) fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
     })
 }
 
+/// A file's three binary entries: tree, data and index.
+type Entries = (Vec<u8>, Vec<u8>, Vec<u8>);
+
 /// The three binary entries: tree, data and index.
-fn encode(save: &Save) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>), String> {
+fn encode(save: &Save) -> Result<Entries, String> {
     let count = i32::try_from(save.nodes.len()).map_err(|_| "too many nodes")?;
     let id = |value: Option<usize>| value.map_or(-1, |v| v as i32);
     let mut tree = count.to_le_bytes().to_vec();

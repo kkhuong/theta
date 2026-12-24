@@ -290,7 +290,7 @@ fn enumerate(deck: &Deck) -> Work {
                 }
             }
             let k = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-            if k % 500 == 0 || k == total {
+            if k.is_multiple_of(500) || k == total {
                 eprintln!(
                     "{k}/{total} chunks  {:.1}s",
                     started.elapsed().as_secs_f64()
@@ -463,7 +463,6 @@ fn main() {
             // AsAh vs KsKh. Published enumeration: 1,410,336 wins, 9,308 ties.
             let (wins, losses, ties) = spot((51, 50), (47, 46));
             eprintln!("AsAh vs KsKh wins {wins} losses {losses} ties {ties}");
-            return;
         }
         "check" => {
             if path.is_empty() {

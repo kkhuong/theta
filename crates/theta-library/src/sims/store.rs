@@ -325,7 +325,7 @@ impl Catalog {
 
     pub fn is_favourite(&self, id: &str) -> bool {
         let id = pack::normalise_id(id);
-        self.favourites.iter().any(|f| *f == id)
+        self.favourites.contains(&id)
     }
 
     /// The pack a reference entry comes from.

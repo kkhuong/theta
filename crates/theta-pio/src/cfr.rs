@@ -163,7 +163,7 @@ fn write_root(
     // that counter was not reduced, so the `0x3c` stays zero.
     write_range_plane(out, ranges[0])?;
     write_range_plane(out, ranges[1])?;
-    out.extend(std::iter::repeat(0).take(ROOT_PAY));
+    out.extend(std::iter::repeat_n(0, ROOT_PAY));
     write_node(
         out,
         game,
@@ -357,7 +357,7 @@ fn write_node(
                     },
                 );
                 let slot = out.len();
-                out.extend(std::iter::repeat(0).take(CHANCE_RAW));
+                out.extend(std::iter::repeat_n(0, CHANCE_RAW));
                 let after_blob = (HEADER + slot + CHANCE_RAW) as u64;
                 out[slot + CHANCE_CURSOR_AFTER..slot + CHANCE_CURSOR_AFTER + 8]
                     .copy_from_slice(&after_blob.to_le_bytes());
@@ -402,7 +402,7 @@ fn write_node(
             wrap[0x58..0x5a].copy_from_slice(&count.to_le_bytes());
             out.extend_from_slice(&wrap);
             append_raw_frame_header(out, CHANCE_SOURCE);
-            out.extend(std::iter::repeat(0).take(CHANCE_SOURCE));
+            out.extend(std::iter::repeat_n(0, CHANCE_SOURCE));
             let after_payload = (HEADER + out.len()) as u64;
             for (i, child) in c.children().iter().take(stored_children).enumerate() {
                 idx.push(i as u32);
@@ -624,6 +624,8 @@ fn chance_above_flags(live: u8) -> u64 {
     ((live & KEEP) | 0x2_0000_0000) & MASK_A & MASK_B
 }
 
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 fn write_record(
     out: &mut Vec<u8>,
     kind: u8,

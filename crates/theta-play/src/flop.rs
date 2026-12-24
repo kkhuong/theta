@@ -165,6 +165,8 @@ pub struct FlopGame {
 impl FlopGame {
     /// A safe re-solve (`theta_preflop::play_matrix::Gadget`): `alt` is the gadget player's alternative value per
     /// combo (1326, chips in this subgame's frame).
+    // The arguments are separate inputs of one routine; a struct would only rename them.
+    #[allow(clippy::too_many_arguments)]
     pub fn with_gadget(
         board: &[Card],
         ranges: [&[f32]; 2],
@@ -293,7 +295,7 @@ impl FlopGame {
         let mut ex = f64::INFINITY;
         while self.game.iteration < max_iter {
             self.game.iterate();
-            if self.game.iteration % every == 0 || self.game.iteration == max_iter {
+            if self.game.iteration.is_multiple_of(every) || self.game.iteration == max_iter {
                 ex = self.game.exploitability();
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {

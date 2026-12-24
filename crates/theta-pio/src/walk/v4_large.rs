@@ -64,6 +64,8 @@ pub(crate) fn v4l_write_ends(planes: &mut [f32], n_act: usize, n: usize, h: usiz
 /// `strat_sum` gets the source fronts and `1 - sum` with no floor. A lane
 /// at or past the width stores nothing and returns false. On a river the
 /// lane is the strength position. A missing row stores nothing.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub fn v4l_set_strategy_pack(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &mut PioSlot,
@@ -278,7 +280,7 @@ pub fn v4l_line_quotient(
             return Some(f64::from(f32::NAN));
         }
         let mut sum = 0.0f32;
-        let mut bins = [0.0f32; NUM_CARDS as usize];
+        let mut bins = [0.0f32; NUM_CARDS];
         let mut g0 = Vec::with_capacity(order.len());
         let mut g1 = Vec::with_capacity(order.len());
         for &combo in &order {
@@ -309,7 +311,7 @@ pub fn v4l_line_quotient(
         }
     }
     let mut sum = 0.0f32;
-    let mut bins = [0.0f32; NUM_CARDS as usize];
+    let mut bins = [0.0f32; NUM_CARDS];
     for i in 0..NUM_COMBOS {
         if !selected[i] {
             continue;
@@ -510,6 +512,8 @@ pub(crate) fn v4l_fresh(n: usize, n_act: usize) -> V4Large {
 /// reach it was given. A non-acting decision stores the sum of its
 /// children's planes (`0x14032ec10`, `0x14032f443`). A nonzero sixth
 /// leaves the caller's buffer alone, which is `want_matchup == false`.
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn v4l_walk(
     g: &Tables,
     node: &mut Node,
@@ -818,6 +822,10 @@ pub(crate) fn v4l_strategy(a_pio: &PioSlot, n_act: usize, n: usize, clamp_last: 
 /// bit-logged: the vector body has no `q > 0` test. The front is stored
 /// whenever the sum is finite and nonzero. Five through sixteen actions
 /// use `v4l_update_wide`.
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn v4l_update(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &mut PioSlot,
@@ -956,8 +964,8 @@ pub(crate) fn v4l_update(
 /// (`0x14018dbb4`, `0x1401915d7`), with no Newton step and no floor.
 /// The remaining hands are the remainder (`0x14018f137` when `t < 30`,
 /// `0x140192e68` when `t >= 30`). Each of those hands takes one Newton
-/// step on `vrsqrtps` of `x + 0.01`. `q` is `0.99 * max(w * inner, ~1e-6)
-/// + 0.01 * anchor`. `~1e-6` is `0x140361300`. Groups of eight actions,
+/// step on `vrsqrtps` of `x + 0.01`. `q` is
+/// `0.99 * max(w * inner, ~1e-6) + 0.01 * anchor`. `~1e-6` is `0x140361300`. Groups of eight actions,
 /// and the next four when `A & 7 > 3`, bit-log `vrcpps(q * A)` after one
 /// Newton step. The scalar actions bit-log the exact `1 / (q * A)` when
 /// `q` is ordered above `0x140361320`, and keep `q` otherwise. Either
@@ -975,6 +983,10 @@ pub(crate) fn v4l_update(
 /// strength position on a river and the combo index otherwise. Lanes
 /// below `width & !7` take the eight-wide body. Lanes from there up to
 /// the width take the remainder. A lane at or past the width is not stored.
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn v4l_update_wide(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &mut PioSlot,
@@ -1160,7 +1172,7 @@ pub(crate) fn v4l_over_computed(k: usize, n_act: usize) -> bool {
     if k < 16 {
         return true;
     }
-    if n_act % 8 == 0 {
+    if n_act.is_multiple_of(8) {
         return false;
     }
     k >= (n_act & !7)
@@ -1264,6 +1276,10 @@ pub(crate) fn bitlog_sep(q: f32, ratio: f32) -> f32 {
 /// (`0x1403325ce`). Three actions store fronts 0 and 1 through the
 /// remainder at `0x1403314d5`. Seventeen actions store `0..11` and leave
 /// `12..15`.
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn v4l_update_over(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &mut PioSlot,

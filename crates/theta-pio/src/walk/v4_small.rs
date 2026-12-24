@@ -29,6 +29,8 @@ pub(crate) const V4_SET_SCALE: f32 = f32::from_bits(0x477f_ff00);
 /// One action of `0x14017f350`. `p <= 0` or unordered stores 0. `p >= 0.5`
 /// stores 65535. Otherwise `trunc(sqrt(2p) * 65535 + 0.5)`. Exact `sqrt`
 /// stands in for `vrsqrtps` plus one Newton step.
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn v4_set_word(p: f32) -> u16 {
     if !(p > 0.0) {
         return 0;
@@ -94,6 +96,8 @@ pub fn v4_small_held(a_pio: &PioSlot) -> bool {
 /// A lane at or past the width stores nothing. On a river the lane is the
 /// strength position. `bf` and `g` stay. One child, a missing row, or a
 /// count outside 2..=16 stores nothing.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub fn v4_set_strategy_pack(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &mut PioSlot,
@@ -196,6 +200,8 @@ pub fn v4_install_build_payload(node: &mut Node, pio: &PioNodes, hands: &[Vec<(C
 /// wider row starts from that same full-width pack. A later update rewrites
 /// range hands only, and a hand drops out of the count when both of its
 /// first two actions are `+0`.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub fn v4_diff_lane_count(a: &theta_postflop::tree::ActionNode, a_pio: &PioSlot) -> Option<u32> {
     let n_act = a.actions.len();
     let width = hand_width(&a.board);
@@ -241,6 +247,8 @@ pub fn v4_diff_lane_count(a: &theta_postflop::tree::ActionNode, a_pio: &PioSlot)
 /// Each acting hand then overwrites its strength position. The gather
 /// reads those lanes by combo index, and a combo at or past the width
 /// contributes 0. An empty live order is `+0 / +0`.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub fn v4_river_line_quotient(
     a: &theta_postflop::tree::ActionNode,
     a_pio: &PioSlot,
@@ -324,7 +332,7 @@ pub fn v4_river_line_quotient(
         return Some(f64::from(f32::NAN));
     }
     let mut sum = 0.0f32;
-    let mut bins = [0.0f32; NUM_CARDS as usize];
+    let mut bins = [0.0f32; NUM_CARDS];
     let mut g0 = Vec::with_capacity(order.len());
     let mut g1 = Vec::with_capacity(order.len());
     for &combo in &order {
@@ -357,6 +365,8 @@ pub fn v4_river_line_quotient(
 /// scalar tail `0x140008cb9`). Street 4 loads that table for `board[3]`.
 /// The walker sum is +0, so this returns `+0 / dot`. An empty mask is
 /// `+0 / +0`.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub fn v4_flop_turn_line_quotient(
     a: &theta_postflop::tree::ActionNode,
     a_pio: &PioSlot,
@@ -437,7 +447,7 @@ pub fn v4_flop_turn_line_quotient(
         }
     }
     let mut sum = 0.0f32;
-    let mut bins = [0.0f32; NUM_CARDS as usize];
+    let mut bins = [0.0f32; NUM_CARDS];
     for i in 0..NUM_COMBOS {
         if !selected[i] {
             continue;
@@ -468,6 +478,8 @@ pub fn v4_flop_turn_line_quotient(
 /// equal-pack decode, then each acting hand overwrites its lane. Lanes at
 /// or past the width stay 0, which is the memset from the width through
 /// 1325. Seventeen or more actions, and a missing pack, return `None`.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub fn v4_action0_class_lanes(
     a: &theta_postflop::tree::ActionNode,
     a_pio: &PioSlot,
@@ -573,6 +585,8 @@ pub fn v4_set_equal_tree(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Ca
     }
 }
 
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn v4_equal_action(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &mut PioSlot,
@@ -648,6 +662,8 @@ pub(crate) fn v4_equal_action(
 /// runouts and multiplies by `1 / (48 - board_len)`. That is the type-2 scale
 /// at `0x14032364c` when the street byte is the number of cards already dealt
 /// (a flop chance node is street 3).
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn v4_walk(
     g: &Tables,
     node: &mut Node,
@@ -799,6 +815,8 @@ pub(crate) fn v4_walk(
     }
 }
 
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn v4_strategy(a_pio: &PioSlot, n_act: usize, n: usize) -> Vec<f32> {
     let mut s = vec![1.0 / n_act as f32; n_act * n];
     let Some(row) = a_pio.as_ref().and_then(|p| p.v4.as_ref()) else {
@@ -896,6 +914,8 @@ pub(crate) fn v4_hand_frozen(
     mask.get(i).is_some_and(|b| *b != 0)
 }
 
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn v4_update(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &mut PioSlot,
@@ -1076,6 +1096,10 @@ pub(crate) fn v4_update(
 /// otherwise, matching the three-action vector path and the four-action
 /// scalar tail. On a fresh row the two copies match, so the first iteration
 /// is the same either way.
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn v4_update_wide(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &mut PioSlot,
@@ -1430,6 +1454,8 @@ pub(crate) fn unpack_half(w: u16) -> f32 {
     f32::from_bits(u32::from(w) << 16)
 }
 
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn encode_pair(p0: f32, p1: f32) -> (u16, u8) {
     let byte = u8::from(p1 > p0);
     let m = p0.min(p1).max(0.0);
@@ -1459,6 +1485,8 @@ pub(crate) fn stored_prob(word: u16) -> f32 {
 }
 
 /// Sqrt-pack of one probability. `x <= 0` stores 0. `x >= 0.5` stores 65535.
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn pack_prob(x: f32) -> u16 {
     if !(x > 0.0) {
         return 0;
@@ -1496,6 +1524,8 @@ pub(crate) fn encode_wide(p: &[f32], words: &mut [u16]) -> u8 {
 
 /// Byte `0..n_act-1` names the large action. Any other byte is action 0.
 /// `comp = max(1 - sum(stored), 0)` fills that action. The words fill the rest.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn decode_wide(words: &[u16], byte: u8, out: &mut [f32]) {
     let n_act = out.len();
     let large = if (byte as usize) < n_act {
@@ -1565,7 +1595,6 @@ pub fn v4_lock_copy(
             || a_pio
                 .as_ref()
                 .and_then(|p| p.combo_lock.as_ref())
-                .as_deref()
                 .is_some_and(|mask| mask.get(lane).is_some_and(|b| *b != 0));
     }
     if large {
@@ -1575,6 +1604,8 @@ pub fn v4_lock_copy(
     }
 }
 
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn snap_v4_small(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &mut PioSlot,

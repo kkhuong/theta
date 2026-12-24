@@ -71,7 +71,7 @@ fn hrc_and_board_suit_classes_agree() {
             }
         }
     }
-    let mut x = 0x5DEE_CE66_Du64;
+    let mut x = 0x5_DEEC_E66D_u64;
     for _ in 0..50_000 {
         let mut board = Vec::new();
         while board.len() < 5 {

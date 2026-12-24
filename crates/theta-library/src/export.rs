@@ -115,8 +115,8 @@ impl RangeEv {
             for &(parent, child) in steps.iter().rev() {
                 if let NodeKind::Decision(p) = &solver.nodes[parent].kind {
                     if p.actor == d.actor {
-                        for h in 0..NUM_CLASSES {
-                            reach[h] *= p.strategy[child][h];
+                        for (h, r) in reach.iter_mut().enumerate() {
+                            *r *= p.strategy[child][h];
                         }
                     }
                 }
@@ -182,11 +182,11 @@ impl RangeEv {
             played: [0.0; NUM_CLASSES],
             ev: [0.0; NUM_CLASSES],
         };
-        for h in 0..NUM_CLASSES {
+        for (h, played) in out.played.iter_mut().enumerate() {
             let values = d
                 .action_values(h)
                 .ok_or("this decision keeps no EVs (HRC's export fails on it too)")?;
-            out.played[h] = (d.average(h)[action] * reach[h]) as f32;
+            *played = (d.average(h)[action] * reach[h]) as f32;
             out.ev[h] = values[action] as f32;
         }
         Ok(out)

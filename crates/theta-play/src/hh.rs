@@ -28,8 +28,8 @@ pub fn write(t: &Table, number: u64, session: u64, date: &str, ante: &str, level
         "Table '{session} 1' 2-max Seat #{} is the button",
         t.button + 1
     );
-    for p in 0..2 {
-        let _ = writeln!(o, "Seat {}: {} ({} in chips)", p + 1, NAMES[p], t.start[p]);
+    for (p, name) in NAMES.iter().enumerate() {
+        let _ = writeln!(o, "Seat {}: {} ({} in chips)", p + 1, name, t.start[p]);
     }
     let mut street = 0;
     let mut wrote_hole = false;
@@ -74,9 +74,9 @@ pub fn write(t: &Table, number: u64, session: u64, date: &str, ante: &str, level
             let _ = writeln!(o, "{}: shows [{}]", NAMES[p], cards(&t.hole[p]));
         }
     }
-    for p in 0..2 {
+    for (p, name) in NAMES.iter().enumerate() {
         if t.won[p] > 0 {
-            let _ = writeln!(o, "{} collected {} from pot", NAMES[p], t.won[p]);
+            let _ = writeln!(o, "{} collected {} from pot", name, t.won[p]);
         }
     }
     let _ = writeln!(o, "*** SUMMARY ***");
@@ -91,7 +91,7 @@ pub fn write(t: &Table, number: u64, session: u64, date: &str, ante: &str, level
     if shown > 0 {
         let _ = writeln!(o, "Board [{}]", cards(&t.runout[..shown]));
     }
-    for p in 0..2 {
+    for (p, name) in NAMES.iter().enumerate() {
         let pos = if p == t.button {
             " (button) (small blind)"
         } else {
@@ -119,7 +119,7 @@ pub fn write(t: &Table, number: u64, session: u64, date: &str, ante: &str, level
         } else {
             format!("collected ({})", t.won[p])
         };
-        let _ = writeln!(o, "Seat {}: {}{pos} {what}", p + 1, NAMES[p]);
+        let _ = writeln!(o, "Seat {}: {}{pos} {what}", p + 1, name);
     }
     o
 }
@@ -164,8 +164,8 @@ fn other_first(t: &Table) -> usize {
 
 fn hole(o: &mut String, t: &Table) {
     let _ = writeln!(o, "*** HOLE CARDS ***");
-    for p in 0..2 {
-        let _ = writeln!(o, "Dealt to {} [{}]", NAMES[p], cards(&t.hole[p]));
+    for (p, name) in NAMES.iter().enumerate() {
+        let _ = writeln!(o, "Dealt to {} [{}]", name, cards(&t.hole[p]));
     }
 }
 

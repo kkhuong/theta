@@ -98,6 +98,8 @@ fn pf_tree(tree: &str) -> pf::TreeConfig {
     }
 }
 
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 fn solve_pf(
     oop: &str,
     ip: &str,
@@ -178,6 +180,8 @@ fn solve_pf(
 }
 
 /// theta's engine (fast kernel, isomorphic build, 16-bit storage): tree a only (the referee tree).
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 fn solve_theta(
     oop: &str,
     ip: &str,

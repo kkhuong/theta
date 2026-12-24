@@ -838,6 +838,8 @@ fn v4_large_seventeen_stores_the_first_twelve_fronts() {
 /// A nonzero mask byte leaves that combo on the fresh row. Another
 /// combo in the same node moves. The node itself is not locked.
 #[test]
+// Indexed on purpose: the index also addresses the flat `action * hands + hand` rows.
+#[allow(clippy::needless_range_loop)]
 fn v4_large_partial_lock_keeps_the_frozen_combo() {
     let board = parse_board("Kc 7h 2d 9s").unwrap();
     let mut cfg = TreeConfig {
@@ -1064,6 +1066,8 @@ fn v4_large_raw_lane_uses_vrsqrtps() {
 /// Newton remainder. KsKh's combo index is past 1081 and its strength
 /// position is the remainder lane.
 #[test]
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn v4_large_wide_lane_splits_on_width() {
     let vals = [1.0f32, 2.0, 3.0, 4.0, 8.0];
     let scale = f32::from_bits(0x3e75c28f);

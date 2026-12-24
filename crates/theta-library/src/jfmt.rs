@@ -87,11 +87,11 @@ fn layout(sign: &str, d: &[u8], exp: i32) -> String {
     if (-2..=7).contains(&exp) {
         // 0.001 <= |x| < 10^7
         if exp <= 0 {
-            format!("{sign}0.{}{}", "0".repeat((-exp) as usize), text(&d))
+            format!("{sign}0.{}{}", "0".repeat((-exp) as usize), text(d))
         } else {
             let e = exp as usize;
             if d.len() <= e {
-                format!("{sign}{}{}.0", text(&d), "0".repeat(e - d.len()))
+                format!("{sign}{}{}.0", text(d), "0".repeat(e - d.len()))
             } else {
                 format!("{sign}{}.{}", text(&d[..e]), text(&d[e..]))
             }
@@ -355,6 +355,8 @@ mod tests {
     use super::*;
 
     #[test]
+    // The literal is the exact midpoint between two eight-digit forms, which is the case under test.
+    #[allow(clippy::excessive_precision)]
     fn doubles() {
         assert_eq!(double_to_string(60.0), "60.0");
         assert_eq!(double_to_string(37.04), "37.04");

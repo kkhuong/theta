@@ -19,7 +19,7 @@
 
 use super::sites::State;
 use super::{parser, Hand, Import, Site, Tournament};
-use theta_preflop::hands::{class_name, NUM_CLASSES};
+use theta_preflop::hands::class_name;
 use theta_preflop::range::Range;
 use theta_runtime::compat;
 
@@ -156,8 +156,8 @@ pub fn hem2_query(filter: &Filter, now: i64) -> String {
 /// The hand classes of a range as an SQL list (`C_pS_.m2185_a`).
 fn class_list(range: &Range) -> String {
     let mut out = String::from("(");
-    for class in 0..NUM_CLASSES {
-        if range[class] > 0.01 {
+    for (class, &weight) in range.iter().enumerate() {
+        if weight > 0.01 {
             out.push_str(&format!("'{}', ", class_name(class)));
         }
     }

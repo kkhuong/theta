@@ -13,7 +13,7 @@ pub fn write(path: &str, values: &[u32], columns: usize) -> Result<(), String> {
         "{{'descr': '<u4', 'fortran_order': False, 'shape': ({}, {columns}), }}",
         values.len() / columns
     );
-    while (MAGIC.len() + 2 + header.len() + 1) % 64 != 0 {
+    while !(MAGIC.len() + 2 + header.len() + 1).is_multiple_of(64) {
         header.push(' ');
     }
     header.push('\n');

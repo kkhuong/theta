@@ -315,6 +315,8 @@ fn pio_cfr_equal_tree_stores_uniform_on_flop() {
 /// Five actions make `1/5` miss the raw f32. Regrets stay the clear-arm
 /// numerator. An IP river packs the unscaled `1/(n-1)` fronts.
 #[test]
+// Indexed on purpose: the index also addresses the flat `action * hands + hand` rows.
+#[allow(clippy::needless_range_loop)]
 fn pio_cfr_equal_tree_small_strats_packs_the_front() {
     let board = parse_board("Kc Qd 7h").unwrap();
     let mut cfg = TreeConfig {
@@ -593,6 +595,8 @@ fn pio_cfr_vector_lane_takes_the_newton_step() {
 /// The first pass still sees the zero row, so the regrets match the
 /// full-precision pass and the stored rows are that result packed.
 #[test]
+// Indexed on purpose: the index also addresses the flat `action * hands + hand` rows.
+#[allow(clippy::needless_range_loop)]
 fn pio_cfr_small_strats_packs_the_stored_row() {
     let y = {
         let packed = (0.5f32 * f32::from_bits(0x477f_f000)).trunc() as i32 as u16;

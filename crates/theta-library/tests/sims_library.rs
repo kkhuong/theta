@@ -365,8 +365,9 @@ fn ranges_along_the_line_and_favourites() {
     // The BTN opened: its range is the share of R2 at its decision (seed 5), the SB folded, the BB
     // has its whole range (it has not acted).
     let btn = pack.range(5, &e.line).unwrap();
-    for k in 0..169 {
-        assert!((btn[k] as f64 - share(k, 5)).abs() < 1e-5);
+    assert_eq!(btn.len(), 169);
+    for (k, w) in btn.iter().enumerate() {
+        assert!((*w as f64 - share(k, 5)).abs() < 1e-5);
     }
     assert!(pack.range(7, &e.line).unwrap().iter().all(|x| *x == 1.0));
     assert!(

@@ -83,6 +83,8 @@ pub fn fold_class_mean(src: &[f32]) -> [f32; CLASSES] {
 }
 
 /// `second[i] = total + first[i] - (stack[a] + stack[b])`.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub fn card_removal(first: &[f32]) -> [f32; NUM_COMBOS] {
     let mut total = 0f32;
     let mut stack = [0f32; 52];
@@ -181,6 +183,8 @@ pub fn preflop_eq_rows(
 /// indexes `0..169`, and the gather reads `villain[class id]`. Both file
 /// planes are scaled by `c` (`0x3ea398982817714c`) before the dots.
 /// Returns `(S, T, source)`: `hero * (C - (A0+B))`, `hero * B`, `hero * C`.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub fn preflop_icm_rows(
     hero: &[f32],
     villain: &[f32],
@@ -297,6 +301,10 @@ pub fn acting_pot_term(oop: u16, ip: u16, add32: u16, add38: u16) -> f32 {
 /// above `0.01`, a nonzero gate byte, or no children leaves both buffers
 /// alone. A positive-part sum of 0 leaves the strategy alone after the
 /// regret store. The street-0 walk calls this through `stored_acting_rows`.
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub fn acting_lane(
     regrets: &mut [[f32; CLASSES]],
     strategy: &mut [f32],
@@ -361,6 +369,10 @@ pub fn acting_lane(
 /// `strategy[child][lane] * group1[lane]`, and `block2[lane]` sums the same
 /// product with `group2`. A length that is not a multiple of 169, or three
 /// lengths that differ, returns `None`. The street-0 walk calls this.
+// Destructured on the spot; an alias would name the shape without explaining it.
+#[allow(clippy::type_complexity)]
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub fn acting_child_sums(
     strategy: &[f32],
     group1: &[f32],
@@ -368,7 +380,7 @@ pub fn acting_child_sums(
 ) -> Option<(Vec<[f32; CLASSES]>, [f32; CLASSES], [f32; CLASSES])> {
     if strategy.len() != group1.len()
         || strategy.len() != group2.len()
-        || strategy.len() % CLASSES != 0
+        || !strategy.len().is_multiple_of(CLASSES)
     {
         return None;
     }
@@ -395,6 +407,8 @@ pub fn acting_child_sums(
 /// A count of at most 1 returns an empty buffer. The last expanded row
 /// is not part of the result. The street-0 walk calls this on an acting
 /// decision whose child count is above 1.
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 pub fn stored_acting_rows(
     strategy: &[f32],
     group1: &[f32],
@@ -444,6 +458,8 @@ pub fn stored_acting_rows(
 }
 
 /// `c` at `0x1403600c8`. Derived row is `(plane1 * 0.5 + plane0) * c`.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub fn derived_plane(raw: &[u8]) -> Option<Vec<[f64; CLASSES]>> {
     const N: usize = CLASSES * CLASSES;
     const BYTES: usize = N * 2 * 8;
@@ -1453,7 +1469,7 @@ mod tests {
             stored_acting_rows(&strategy, &group1, &group2, &gates, 1.0, 0.25, 1.0, 1.0).unwrap();
         let ratio = 1.0f32;
         let factor = (ratio / (ratio + 0.02)) * 1.02 * 0.1;
-        let add = ((-1.0f32) * factor).max(-0.001);
+        let add = (-factor).max(-0.001);
         let second = 0.375f32 + add;
         let expect = 0.625f32 / (0.625f32 + second);
         assert_eq!(shifted[0], expect);
@@ -1721,7 +1737,7 @@ mod tests {
     /// product. Source rows are packed at `width`. The last scratch row is
     /// `max(0, 1 - sum)` after every subtraction, not inside it.
     fn omitted_flag0_row(prefix: &[f32], width: usize) -> Vec<f32> {
-        assert!(width > 0 && prefix.len() % width == 0);
+        assert!(width > 0 && prefix.len().is_multiple_of(width));
         omitted_row(prefix, width)
     }
 
@@ -1779,6 +1795,8 @@ mod tests {
     /// forced-ratio row. Player 1 does not write the type-0 row. A 169-prefix
     /// of ones has class mean 0 on classes 0..79.
     #[test]
+    // Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     fn zero_tail_quotient_leaves_the_uniform_row_unchanged() {
         let mut prefix = vec![0f32; NUM_COMBOS];
         prefix[..CLASSES].fill(1.0);

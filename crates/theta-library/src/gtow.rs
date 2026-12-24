@@ -227,8 +227,8 @@ impl Tree {
                     "{} has no action {:?} at {prefix:?}",
                     spot.actor, codes[k]
                 ))?;
-            for c in 0..NUM_CLASSES {
-                out[c] *= act.by_class[c] / 100.0;
+            for (c, w) in out.iter_mut().enumerate() {
+                *w *= act.by_class[c] / 100.0;
             }
         }
         Ok(out)

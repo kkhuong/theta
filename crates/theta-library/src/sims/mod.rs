@@ -316,9 +316,9 @@ impl GridAction {
 pub fn grid_classes() -> Vec<String> {
     const R: &[u8; 13] = b"AKQJT98765432";
     let mut out = Vec::with_capacity(169);
-    for i in 0..13 {
-        for j in 0..13 {
-            let (a, b) = (R[i] as char, R[j] as char);
+    for (i, &row) in R.iter().enumerate() {
+        for (j, &col) in R.iter().enumerate() {
+            let (a, b) = (row as char, col as char);
             out.push(match i.cmp(&j) {
                 std::cmp::Ordering::Equal => format!("{a}{b}"),
                 std::cmp::Ordering::Less => format!("{a}{b}s"),

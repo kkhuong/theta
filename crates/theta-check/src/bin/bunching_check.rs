@@ -124,10 +124,10 @@ fn theta(board: &str, k: usize, method: Option<BunchingMethod>) -> Out {
     let secs = t0.elapsed().as_secs_f64();
     let ev = g.ev_fast();
     let mut hand_ev: [HashMap<String, (f64, f64)>; 2] = [HashMap::new(), HashMap::new()];
-    for p in 0..2 {
+    for (p, by_hand) in hand_ev.iter_mut().enumerate() {
         let evs = g.hand_evs_fast(p);
         for (i, &(a, b)) in g.t.hands[p].iter().enumerate() {
-            hand_ev[p].insert(
+            by_hand.insert(
                 canon(&(card_str(a) + &card_str(b))),
                 (evs[i], g.t.weights[p][i] as f64),
             );
@@ -232,7 +232,7 @@ fn postflop(board: &str, k: usize, bunching: bool) -> Out {
     g.cache_normalized_weights();
     let mut hand_ev: [HashMap<String, (f64, f64)>; 2] = [HashMap::new(), HashMap::new()];
     let mut value = 0.0;
-    for p in 0..2 {
+    for (p, by_hand) in hand_ev.iter_mut().enumerate() {
         let ev = g.expected_values(p);
         let w = g.normalized_weights(p);
         let names = pf::holes_to_strings(g.private_cards(p)).unwrap();
@@ -241,7 +241,7 @@ fn postflop(board: &str, k: usize, bunching: bool) -> Out {
         }
         let raw = g.weights(p);
         for (i, nm) in names.iter().enumerate() {
-            hand_ev[p].insert(canon(nm), (ev[i] as f64, raw[i] as f64));
+            by_hand.insert(canon(nm), (ev[i] as f64, raw[i] as f64));
         }
     }
     let acts = g.available_actions();

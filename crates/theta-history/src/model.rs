@@ -247,7 +247,7 @@ impl Hand {
                     && self
                         .preflop_actions_of(p)
                         .first()
-                        .map_or(true, |a| a.kind != ActionKind::Fold))
+                        .is_none_or(|a| a.kind != ActionKind::Fold))
         });
         match opponents.map(|p| stacks[p]).max() {
             Some(largest) => stacks[hero].min(largest),

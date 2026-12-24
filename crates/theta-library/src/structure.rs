@@ -198,6 +198,8 @@ impl TournamentStructure {
     }
 
     /// Number of distinct prize steps (`getSteps`).
+    // Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     pub fn steps(&self) -> usize {
         let Some((&k, &v)) = self.prizes.iter().next_back() else {
             return 0;

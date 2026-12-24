@@ -51,8 +51,8 @@ pub fn suit_iso(board: &[Card]) -> Option<SuitIso> {
 /// `1..=6` swap one pair of edge suits (`shdc`, ace at id 0).
 pub fn card_swap_row(selector: usize) -> [u8; 52] {
     let mut row = [0u8; 52];
-    for i in 0..52 {
-        row[i] = i as u8;
+    for (i, card) in row.iter_mut().enumerate() {
+        *card = i as u8;
     }
     let Some((s0, s1)) = edge_pair(selector) else {
         return row;
@@ -147,11 +147,11 @@ fn apply_lock_row(sel: i32, src: &[u8; NUM_COMBOS]) -> [u8; NUM_COMBOS] {
     }
     let row = card_swap_row(sel as usize);
     let mut dest = [0u8; NUM_COMBOS];
-    for i in 0..NUM_COMBOS {
+    for (i, &value) in src.iter().enumerate() {
         let (hi, lo) = combo_cards(i);
         let a = card_from_edge(row[edge_card(hi) as usize]);
         let b = card_from_edge(row[edge_card(lo) as usize]);
-        dest[combo_index(a, b)] = src[i];
+        dest[combo_index(a, b)] = value;
     }
     dest
 }
@@ -323,8 +323,8 @@ fn swap_suit(c: Card, s0: u8, s1: u8) -> Card {
 
 fn build(key: [i32; 4]) -> SuitIso {
     let mut parent = [0u16; NUM_COMBOS];
-    for i in 0..NUM_COMBOS {
-        parent[i] = i as u16;
+    for (i, p) in parent.iter_mut().enumerate() {
+        *p = i as u16;
     }
     let mut combos = [(0u8, 0u8); NUM_COMBOS];
     let mut n = 0;
@@ -343,8 +343,7 @@ fn build(key: [i32; 4]) -> SuitIso {
             let (e0, e1) = edge_pair(suit_selector(a as i32, b as i32) as usize).unwrap();
             let s0 = 3 - e0;
             let s1 = 3 - e1;
-            for i in 0..NUM_COMBOS {
-                let (h, l) = combos[i];
+            for (i, &(h, l)) in combos.iter().enumerate() {
                 let j = combo_index(swap_suit(h, s0, s1), swap_suit(l, s0, s1));
                 unite(&mut parent, i, j);
             }
@@ -352,9 +351,9 @@ fn build(key: [i32; 4]) -> SuitIso {
     }
     let mut count = [0u32; NUM_COMBOS];
     let mut canon = [0u16; NUM_COMBOS];
-    for i in 0..NUM_COMBOS {
+    for (i, c) in canon.iter_mut().enumerate() {
         let r = find(&mut parent, i);
-        canon[i] = r as u16;
+        *c = r as u16;
         count[r] += 1;
     }
     let mut scale = [0f32; NUM_COMBOS];

@@ -368,8 +368,8 @@ mod tests {
     fn river_partition_orders_equal_keys() {
         use theta_postflop::cards::NUM_COMBOS;
         let mut recs = [(1u32, 0u16); NUM_COMBOS];
-        for i in 0..NUM_COMBOS {
-            recs[i].1 = i as u16;
+        for (i, rec) in recs.iter_mut().enumerate() {
+            rec.1 = i as u16;
         }
         partition_1326(&mut recs);
         assert!(recs.iter().all(|rec| rec.0 == 1));

@@ -77,11 +77,15 @@ fn pt4_time_offset_once() {
     let shift = 2 * 3_600_000;
     let (fixed, hrc, plain) = {
         let _guard = mode(Compat::Fixed);
-        let fixed = convert_pt4(&[row.clone()], offset).unwrap();
-        let plain = convert_pt4(&[row.clone()], 0).unwrap();
+        let fixed = convert_pt4(std::slice::from_ref(&row), offset).unwrap();
+        let plain = convert_pt4(std::slice::from_ref(&row), 0).unwrap();
         drop(_guard);
         let _guard = mode(Compat::Hrc);
-        (fixed, convert_pt4(&[row.clone()], offset).unwrap(), plain)
+        (
+            fixed,
+            convert_pt4(std::slice::from_ref(&row), offset).unwrap(),
+            plain,
+        )
     };
     let t = fixed.hands[0].tournament.as_ref().unwrap();
     assert_eq!(

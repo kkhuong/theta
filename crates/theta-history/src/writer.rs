@@ -264,7 +264,7 @@ fn pots(
             if i == 0 || invested[p] - level > 0 {
                 pot += (invested[p] - level).min(order[i].1 - level);
                 contributors += 1;
-                let beaten = place[p].map_or(true, |q: usize| order[q].0 < order[i].0);
+                let beaten = place[p].is_none_or(|q: usize| order[q].0 < order[i].0);
                 if stacks[p] == 0 && invested[p] <= order[i].1 && beaten {
                     busted_by[p] = Some(winners.clone());
                 }
@@ -393,6 +393,8 @@ impl Writer {
 
     /// Writes one hand, with a blank line after it, as part of output file
     /// number `file` (1 for `1.txt`), and advances the hand number.
+    // Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     pub fn write_hand(
         &mut self,
         out: &mut String,
@@ -501,11 +503,11 @@ impl Writer {
         }
 
         out.push_str("*** HOLE CARDS ***\n");
-        for seat in 0..n {
+        for (seat, name) in names.iter().enumerate().take(n) {
             let _ = writeln!(
                 out,
                 "Dealt to {} [{}]",
-                names[seat],
+                name,
                 spaced(table.cards[hand.hands[seat]])
             );
         }
@@ -768,7 +770,7 @@ impl Writer {
                 .collect();
             let _ = writeln!(out, "Board [{}]", cards.join(" "));
         }
-        for p in 0..n {
+        for (p, name) in names.iter().enumerate().take(n) {
             let own: Vec<&Action> = actions.iter().filter(|a| a.player as usize == p).collect();
             let last = own.last().ok_or_else(|| {
                 format!("seat {} never acts in this hand; HRC fails on it (NoSuchElementException) and writes no archive", p + 1)
@@ -783,7 +785,7 @@ impl Writer {
                 },
                 if p == big_blind { "(big blind) " } else { "" }
             );
-            let (seat, name) = (p + 1, &names[p]);
+            let seat = p + 1;
             if pos.state.is_folded(p) {
                 let bet = own.iter().any(|a| a.kind != ActionKind::Fold)
                     || Some(p) == small_blind

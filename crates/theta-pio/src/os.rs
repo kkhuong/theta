@@ -23,6 +23,8 @@
 /// above the kernel's file-cache floor (`theta_runtime::sysinfo::mac_available`, since
 /// 2026-12-18; hiros read the "memory free percentage" `kern.memorystatus_level`,
 /// which counts inactive anonymous memory that the kernel would compress first).
+// One `cfg` block per platform: each returns, so none has to be the last expression.
+#[allow(clippy::needless_return)]
 pub(crate) fn host_memory() -> (u64, u64) {
     #[cfg(target_os = "windows")]
     {
@@ -85,6 +87,8 @@ pub(crate) fn host_memory() -> (u64, u64) {
 /// Linux is `VmRSS`, `VmHWM`, and `VmSwap` from `/proc/self/status`. macOS is
 /// `proc_pid_rusage`: resident size, lifetime peak footprint, and
 /// `max(0, footprint - resident)`.
+// One `cfg` block per platform: each returns, so none has to be the last expression.
+#[allow(clippy::needless_return)]
 pub(crate) fn process_memory() -> Option<(u64, u64, u64)> {
     #[cfg(target_os = "windows")]
     {
@@ -315,6 +319,8 @@ fn sysctl_uint(name: &std::ffi::CStr) -> Option<u64> {
     }
 }
 
+// One `cfg` block per platform: each returns, so none has to be the last expression.
+#[allow(clippy::needless_return)]
 pub(crate) fn cpu_cycles() -> u64 {
     // SAFETY: reading the virtual counter `cntvct_el0` is allowed at EL0 on every aarch64 OS theta builds for
     // (macOS, Linux, Windows); the instruction touches no memory and writes only the output register.
@@ -402,7 +408,7 @@ mod tests {
         if cfg!(unix) {
             assert_eq!(text, "No such file or directory");
         }
-        let other = std::io::Error::new(std::io::ErrorKind::Other, "not from the OS");
+        let other = std::io::Error::other("not from the OS");
         assert_eq!(c_strerror(&other), "not from the OS");
     }
 }

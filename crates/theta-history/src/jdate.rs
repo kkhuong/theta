@@ -446,8 +446,7 @@ fn match_name(text: &[char], at: usize, names: &[&str], short: bool) -> Option<(
     let mut best: Option<(usize, usize)> = None;
     for (i, name) in names.iter().enumerate() {
         let name = if short { &name[..3] } else { name };
-        if best.map_or(true, |(_, len)| name.len() > len) && starts_with_ignore_case(text, at, name)
-        {
+        if best.is_none_or(|(_, len)| name.len() > len) && starts_with_ignore_case(text, at, name) {
             best = Some((i, name.len()));
         }
     }

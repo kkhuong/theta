@@ -112,14 +112,13 @@ fn for_each_class(classes: &[usize], work: impl Fn(usize) + Sync) {
     let threads = theta_preflop::resources::threads();
     std::thread::scope(|scope| {
         for _ in 0..threads {
-            scope.spawn(|| loop {
+            scope.spawn(|| {
                 // Strong classes have the most opponents to cover; start with them.
-                let Some(&class) = classes.get(next.fetch_add(1, Ordering::Relaxed)) else {
-                    break;
-                };
-                work(class);
-                let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
-                eprint!("\r{finished}/{} classes", classes.len());
+                while let Some(&class) = classes.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    work(class);
+                    let finished = done.fetch_add(1, Ordering::Relaxed) + 1;
+                    eprint!("\r{finished}/{} classes", classes.len());
+                }
             });
         }
     });

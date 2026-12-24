@@ -306,7 +306,7 @@ fn card_pairs(text: &str) -> Thrown<Vec<(char, char)>> {
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
         .collect();
     // The loop counter is a Java byte: it wraps after 126 and substring throws.
-    if kept.len() % 2 != 0 || kept.len() > 126 {
+    if !kept.len().is_multiple_of(2) || kept.len() > 126 {
         return Err(format!("not a list of cards: \"{text}\""));
     }
     Ok(kept.chunks(2).map(|p| (p[0], p[1])).collect())

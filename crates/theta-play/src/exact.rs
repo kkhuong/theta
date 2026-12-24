@@ -255,7 +255,7 @@ impl ExactGame {
         let tracked = if settle.on() { self.tracked() } else { vec![] };
         while self.game.iteration < max_iter {
             self.game.iterate();
-            if self.game.iteration % 10 == 0 || self.game.iteration == max_iter {
+            if self.game.iteration.is_multiple_of(10) || self.game.iteration == max_iter {
                 ex = self.game.exploitability_fast().0 / pot * 100.0;
                 let it = self.game.iteration as u64;
                 if settle.on() && settle.due(it) {

@@ -61,7 +61,7 @@ pub fn original_pio_line_quotient(
         }
     }
     let mut sum = 0.0f32;
-    let mut bins = [0.0f32; NUM_CARDS as usize];
+    let mut bins = [0.0f32; NUM_CARDS];
     for i in 0..NUM_COMBOS {
         if !selected[i] {
             continue;
@@ -487,6 +487,8 @@ pub(crate) fn original_pio_chip_ratio(node: &Node) -> f32 {
     }
 }
 
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn original_pio_scale(step: f32, cards: usize, den: f32) -> f32 {
     if !(den > 0.0) {
         return 0.0;
@@ -817,6 +819,8 @@ pub(crate) fn original_pio_recip(x: f32, newton: bool) -> f32 {
 /// `sum_pos > 2e-5` and 0 otherwise. The last slot is the residual
 /// `max(1 - sum of those fronts, 0)`. `width` and `lane` are the strategy
 /// stride and the combo index.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn original_pio_hand(
     old: &[f32],
     action_values: &[f32],
@@ -903,6 +907,10 @@ pub(crate) fn original_pio_hand(
     strat[front] = (1.0 - stored).max(0.0);
 }
 
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn original_pio_walk(
     g: &Tables,
     node: &mut Node,

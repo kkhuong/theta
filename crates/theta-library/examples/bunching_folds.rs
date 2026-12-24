@@ -66,8 +66,8 @@ fn main() {
             };
             let fold = spot.actions.iter().find(|a| a.code == "F").expect("fold");
             let mut r = [0f32; NUM_CLASSES];
-            for c in 0..NUM_CLASSES {
-                r[c] = fold.by_class[c] / 100.0;
+            for (c, w) in r.iter_mut().enumerate() {
+                *w = fold.by_class[c] / 100.0;
             }
             text.push_str(&format!("first {} {}\n", OURS[i], row(&r)));
             opens[i] = spot
@@ -93,8 +93,8 @@ fn main() {
                 };
                 let fold = spot.actions.iter().find(|a| a.code == "F").expect("fold");
                 let mut r = [0f32; NUM_CLASSES];
-                for c in 0..NUM_CLASSES {
-                    r[c] = fold.by_class[c] / 100.0;
+                for (c, w) in r.iter_mut().enumerate() {
+                    *w = fold.by_class[c] / 100.0;
                 }
                 text.push_str(&format!("vs {} {} {}\n", OURS[i], OURS[j], row(&r)));
             }

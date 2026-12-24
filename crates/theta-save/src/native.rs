@@ -473,7 +473,9 @@ impl Save {
         if start < self.nodes.len() {
             groups.push((start, self.nodes.len()));
         }
-        let encoded: Vec<Result<(Vec<u8>, Vec<(u32, u32)>, u32), String>> = groups
+        // a chunk's bytes, its nodes' places and its raw length
+        type Chunk = (Vec<u8>, Vec<(u32, u32)>, u32);
+        let encoded: Vec<Result<Chunk, String>> = groups
             .par_iter()
             .map(|&(a, b)| {
                 let mut raw = Vec::new();

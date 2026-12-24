@@ -415,6 +415,8 @@ pub fn ranges_match_class(oop: &[f32], ip: &[f32]) -> bool {
     class_uniform(oop) && class_uniform(ip)
 }
 
+// Pio's ordered compare: a NaN counts as equal, which `x == s` would not do.
+#[allow(clippy::double_comparisons)]
 fn class_uniform(w: &[f32]) -> bool {
     let mut slot = [0f32; 169];
     for i in 0..NUM_COMBOS {

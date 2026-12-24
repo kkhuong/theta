@@ -293,7 +293,7 @@ impl Pack {
         let mut nodes = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for (name, g) in v["nodes"].as_object().into_iter().flatten() {
-            let preflop = g["street"].as_str().map_or(true, |s| s == "preflop");
+            let preflop = g["street"].as_str().is_none_or(|s| s == "preflop");
             if g["post"].as_bool() == Some(true)
                 || g["skipped"].as_bool() == Some(true)
                 || !preflop

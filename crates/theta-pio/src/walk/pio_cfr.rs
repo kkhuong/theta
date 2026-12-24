@@ -147,7 +147,7 @@ pub fn pio_cfr_line_quotient(
         }
     }
     let mut sum = 0.0f32;
-    let mut bins = [0.0f32; NUM_CARDS as usize];
+    let mut bins = [0.0f32; NUM_CARDS];
     for i in 0..NUM_COMBOS {
         if !selected[i] {
             continue;
@@ -371,6 +371,8 @@ pub fn pio_cfr_set_equal_tree(
     }
 }
 
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn pio_cfr_equal_action(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &PioSlot,
@@ -469,6 +471,8 @@ pub(crate) fn pio_cfr_init(
 /// that lane is not `> 0`. The unscaled fronts are the strategy. A nonzero
 /// mask byte at the strength position keeps the stored row. A combo index
 /// past 1080 is still written.
+// Indexed on purpose: Pio's kernel as read, whose index addresses several rows (often `k * n + h`) at once.
+#[allow(clippy::needless_range_loop)]
 pub(crate) fn pio_cfr_river_mask(
     a: &mut theta_postflop::tree::ActionNode,
     a_pio: &PioSlot,
@@ -549,6 +553,10 @@ pub(crate) fn pio_cfr_newton_lane(width: usize, lane: usize) -> bool {
 /// The scalar tail divides each of those weights with `vdivss`. A NaN sum
 /// takes `1/n` only on that tail (`vcomiss` / `je`). The last action is
 /// `1 - sum` of the fronts on both tails.
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
+// Negated on purpose: a NaN takes this branch too, which the turned-around comparison would not do.
+#[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn pio_cfr_hand(
     old: &[f32],
     action_values: &[f32],
@@ -622,6 +630,8 @@ pub(crate) fn pio_cfr_hand(
 /// multiplies the opponent reach by the played strategy and sums the child
 /// values. One action is a pass-through. A locked node is played and not updated (the reading of Pio
 /// this was ported from updated it, so a nodelock drifted to the unlocked answer: audit 2026-12-22).
+// The arguments are separate inputs of one routine; a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn pio_cfr_walk(
     g: &Tables,
     node: &mut Node,

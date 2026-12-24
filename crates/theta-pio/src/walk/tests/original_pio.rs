@@ -641,6 +641,8 @@ fn original_pio_river_init_is_uniform() {
 /// pack leaves it there. A root that already holds `0.3` is left by
 /// the tie, then the small walk packs that front.
 #[test]
+// Indexed on purpose: the index also addresses the flat `action * hands + hand` rows.
+#[allow(clippy::needless_range_loop)]
 fn original_pio_small_strats_packs_the_stored_row() {
     assert_eq!(original_pio_f16(0.0).to_bits(), 0.0f32.to_bits());
     assert_eq!(original_pio_f16(0.5).to_bits(), 0.5f32.to_bits());

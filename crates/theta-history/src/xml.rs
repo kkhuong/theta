@@ -88,12 +88,10 @@ impl Reader<'_, '_> {
     }
 
     fn looking_at(&self, s: &str) -> bool {
-        let mut i = self.pos;
-        for c in s.chars() {
+        for (i, c) in (self.pos..).zip(s.chars()) {
             if self.chars.get(i) != Some(&c) {
                 return false;
             }
-            i += 1;
         }
         true
     }

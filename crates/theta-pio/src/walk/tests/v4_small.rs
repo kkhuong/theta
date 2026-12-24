@@ -372,7 +372,6 @@ fn v4_lock_copy_snaps_the_anchor_onto_the_front() {
                 g: 0.0,
             })),
             v4_large: Some(Box::new(V4Large { planes })),
-            ..Default::default()
         }));
         (a, a_pio)
     };
@@ -560,6 +559,8 @@ fn v4_lock_copy_snaps_the_anchor_onto_the_front() {
 /// halfword row. A live combo past 1080 is still a lane. A locked
 /// node stays, a nonzero mask byte stays, and `bf` is not cleared.
 #[test]
+// Indexed on purpose: the index also addresses the flat `action * hands + hand` rows.
+#[allow(clippy::needless_range_loop)]
 fn v4_equal_tree_stores_the_even_row() {
     let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
     let mut cfg = TreeConfig {
@@ -765,6 +766,8 @@ fn v4_equal_tree_stores_the_even_row() {
 /// `1/3`. A one-child decision stays null. A live combo past 1080 is
 /// still a lane. `bf` stays 0.
 #[test]
+// Indexed on purpose: the index also addresses the flat `action * hands + hand` rows.
+#[allow(clippy::needless_range_loop)]
 fn v4_build_packs_the_even_row() {
     let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
     let mut cfg = TreeConfig {
