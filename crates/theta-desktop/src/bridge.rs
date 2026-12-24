@@ -52,7 +52,10 @@ pub const COMMANDS: [&str; 13] = [
 /// The capability that lets the page at `origin` (the server's address) call the bridge's
 /// commands, and nothing else.
 pub fn capability(origin: &tauri::Url) -> tauri::ipc::CapabilityBuilder {
-    let mut cap = tauri::ipc::CapabilityBuilder::new("bridge").local(false).window("main").remote(format!("{}*", origin.as_str()));
+    let mut cap = tauri::ipc::CapabilityBuilder::new("bridge")
+        .local(false)
+        .window("main")
+        .remote(format!("{}*", origin.as_str()));
     for command in COMMANDS {
         cap = cap.permission(format!("allow-{}", command.replace('_', "-")));
     }
@@ -78,7 +81,11 @@ impl Desktop {
         let sims = std::env::var_os("THETA_SIMS_DIR")
             .map(PathBuf::from)
             .or_else(|| kept.sims_dir.clone().map(PathBuf::from))
-            .unwrap_or_else(|| store::default_sims_dir(&documents.unwrap_or_else(|| theta_server::files::default_root())));
+            .unwrap_or_else(|| {
+                store::default_sims_dir(
+                    &documents.unwrap_or_else(theta_server::files::default_root),
+                )
+            });
         Desktop {
             kept: Mutex::new(kept),
             config_file,
@@ -99,7 +106,13 @@ impl Desktop {
     /// The Library's reference folders that still exist, let through to the server (read in place).
     pub fn reference_dirs(&self) -> Vec<String> {
         let dirs = self.kept.lock().unwrap().reference_dirs.clone();
-        dirs.into_iter().filter(|d| Path::new(d).is_absolute() && Path::new(d).is_dir() && theta_server::files::grant_dir(d).is_ok()).collect()
+        dirs.into_iter()
+            .filter(|d| {
+                Path::new(d).is_absolute()
+                    && Path::new(d).is_dir()
+                    && theta_server::files::grant_dir(d).is_ok()
+            })
+            .collect()
     }
 
     /// The recent files that still exist, let through to the server again: they were let through when they were
@@ -107,7 +120,14 @@ impl Desktop {
     /// restart the server refused the start page's recent files outside its root.
     pub fn recent(&self) -> Vec<RecentFile> {
         let recent = self.kept.lock().unwrap().existing_recent();
-        recent.into_iter().filter(|r| store::openable(Path::new(&r.path)).and_then(theta_server::files::grant_file).is_ok()).collect()
+        recent
+            .into_iter()
+            .filter(|r| {
+                store::openable(Path::new(&r.path))
+                    .and_then(theta_server::files::grant_file)
+                    .is_ok()
+            })
+            .collect()
     }
 
     fn save_kept(&self) {
@@ -119,13 +139,15 @@ impl Desktop {
 
 /// Sends the page an event (`theta-desktop`, the detail as given).
 pub fn send(window: &WebviewWindow, detail: Value) {
-    let _ = window.eval(format!("window.dispatchEvent(new CustomEvent('theta-desktop', {{ detail: {detail} }}))"));
+    let _ = window.eval(format!(
+        "window.dispatchEvent(new CustomEvent('theta-desktop', {{ detail: {detail} }}))"
+    ));
 }
 
 /// A file to open, from Finder, Explorer, the command line or a drop: checked, let through to
 /// the server, then handed to the page (or kept until it is ready).
 pub fn open_file(app: &AppHandle, path: &Path) {
-    let path = match store::openable(path).and_then(|p| theta_server::files::grant_file(p)) {
+    let path = match store::openable(path).and_then(theta_server::files::grant_file) {
         Ok(path) => path,
         Err(error) => {
             eprintln!("theta-desktop: {error}");
@@ -168,12 +190,22 @@ pub fn desktop_ready(state: tauri::State<'_, Desktop>) -> Result<Ready, String> 
     state.ready.store(true, Ordering::SeqCst);
     let pending = std::mem::take(&mut *state.pending.lock().unwrap());
     let recent = state.recent();
-    Ok(Ready { sims_dir, reference_dirs: state.reference_dirs(), platform: std::env::consts::OS, pending, recent })
+    Ok(Ready {
+        sims_dir,
+        reference_dirs: state.reference_dirs(),
+        platform: std::env::consts::OS,
+        pending,
+        recent,
+    })
 }
 
 /// The system's Open panel: a file theta opens, or null. The file is let through to the server.
 #[tauri::command]
-pub async fn desktop_open_panel(app: AppHandle, window: WebviewWindow, state: tauri::State<'_, Desktop>) -> Result<Option<PathBuf>, String> {
+pub async fn desktop_open_panel(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: tauri::State<'_, Desktop>,
+) -> Result<Option<PathBuf>, String> {
     let answer = state.answers.lock().unwrap().next();
     let picked = match answer {
         Some(answer) => answer,
@@ -191,7 +223,9 @@ pub async fn desktop_open_panel(app: AppHandle, window: WebviewWindow, state: ta
         }
     };
     let Some(path) = picked else { return Ok(None) };
-    Ok(Some(theta_server::files::grant_file(store::openable(&path)?)?))
+    Ok(Some(theta_server::files::grant_file(store::openable(
+        &path,
+    )?)?))
 }
 
 /// The system's Save panel for a file of `kind` in `format` (theta's own choice, made in the
@@ -214,7 +248,12 @@ pub async fn desktop_save_panel(
         Some(answer) => answer,
         None => {
             let start = state.sims_dir()?;
-            let title: String = title.unwrap_or_else(|| "Save".into()).chars().filter(|c| !c.is_control()).take(80).collect();
+            let title: String = title
+                .unwrap_or_else(|| "Save".into())
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(80)
+                .collect();
             panel_path(
                 app.dialog()
                     .file()
@@ -223,7 +262,10 @@ pub async fn desktop_save_panel(
                     .set_directory(start)
                     .set_file_name(format!("{name}.{format}"))
                     .set_can_create_directories(true)
-                    .add_filter(format!("{} (.{format})", store::format_label(format)), &[format])
+                    .add_filter(
+                        format!("{} (.{format})", store::format_label(format)),
+                        &[format],
+                    )
                     .blocking_save_file(),
             )
         }
@@ -232,12 +274,19 @@ pub async fn desktop_save_panel(
     if !path.is_absolute() || path.is_dir() {
         return Err(format!("{}: not a file", path.display()));
     }
-    Ok(Some(theta_server::files::grant_file(store::with_format(&path, format))?))
+    Ok(Some(theta_server::files::grant_file(store::with_format(
+        &path, format,
+    ))?))
 }
 
 /// Where a finished solve is saved on its own: a new file in the Sims folder (never over another).
 #[tauri::command(rename_all = "snake_case")]
-pub fn desktop_autosave_path(state: tauri::State<'_, Desktop>, name: String, format: String, kind: String) -> Result<PathBuf, String> {
+pub fn desktop_autosave_path(
+    state: tauri::State<'_, Desktop>,
+    name: String,
+    format: String,
+    kind: String,
+) -> Result<PathBuf, String> {
     let format = store::check_format(&kind, &format)?;
     let dir = state.sims_dir()?;
     Ok(store::unique_in(&dir, &name, format))
@@ -254,13 +303,38 @@ pub fn desktop_set_edited(window: WebviewWindow, edited: bool) -> Result<(), Str
 /// Adds a file the page saved or opened to the recent files (File > Open Recent, the Sims home).
 /// Only a file the server may use (in its root, the Sims folder, or let through by the user).
 #[tauri::command(rename_all = "snake_case")]
-pub fn desktop_note_recent(app: AppHandle, state: tauri::State<'_, Desktop>, path: String, kind: String, detail: Option<String>) -> Result<(), String> {
+pub fn desktop_note_recent(
+    app: AppHandle,
+    state: tauri::State<'_, Desktop>,
+    path: String,
+    kind: String,
+    detail: Option<String>,
+) -> Result<(), String> {
     let file = store::openable(Path::new(&path))?;
     theta_server::files::allowed(&file)?;
-    let kind = if matches!(kind.as_str(), "preflop" | "postflop" | "multiway" | "report" | "setup") { kind } else { String::new() };
-    let detail: String = detail.unwrap_or_default().chars().filter(|c| !c.is_control()).take(160).collect();
-    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    state.kept.lock().unwrap().add_recent(RecentFile { path: file.to_string_lossy().into_owned(), kind, detail, at });
+    let kind = if matches!(
+        kind.as_str(),
+        "preflop" | "postflop" | "multiway" | "report" | "setup"
+    ) {
+        kind
+    } else {
+        String::new()
+    };
+    let detail: String = detail
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(160)
+        .collect();
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    state.kept.lock().unwrap().add_recent(RecentFile {
+        path: file.to_string_lossy().into_owned(),
+        kind,
+        detail,
+        at,
+    });
     state.save_kept();
     crate::menu::set_recent(&app, &state.kept.lock().unwrap().existing_recent());
     Ok(())
@@ -282,8 +356,25 @@ pub fn desktop_forget_recent(app: AppHandle, state: tauri::State<'_, Desktop>, p
 
 /// Which File menu items apply on the page as it is (the others are greyed out).
 #[tauri::command(rename_all = "snake_case")]
-pub fn desktop_menu_state(app: AppHandle, save: bool, setup: bool, report: bool, export_hrcz: bool, export_cfr: bool) {
-    crate::menu::set_enabled(&app, &[("save", save), ("save-as", save), ("save-setup", setup), ("save-report", report), ("export-hrcz", export_hrcz), ("export-cfr", export_cfr)]);
+pub fn desktop_menu_state(
+    app: AppHandle,
+    save: bool,
+    setup: bool,
+    report: bool,
+    export_hrcz: bool,
+    export_cfr: bool,
+) {
+    crate::menu::set_enabled(
+        &app,
+        &[
+            ("save", save),
+            ("save-as", save),
+            ("save-setup", setup),
+            ("save-report", report),
+            ("export-hrcz", export_hrcz),
+            ("export-cfr", export_cfr),
+        ],
+    );
 }
 
 /// Shows the Sims folder in Finder / Explorer / the file manager.
@@ -295,13 +386,25 @@ pub fn desktop_show_sims_folder(state: tauri::State<'_, Desktop>) -> Result<(), 
 
 /// A folder panel to choose another Sims folder; kept for the next runs. Returns the folder, or null.
 #[tauri::command]
-pub async fn desktop_choose_sims_folder(app: AppHandle, window: WebviewWindow, state: tauri::State<'_, Desktop>) -> Result<Option<PathBuf>, String> {
+pub async fn desktop_choose_sims_folder(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: tauri::State<'_, Desktop>,
+) -> Result<Option<PathBuf>, String> {
     let answer = state.answers.lock().unwrap().next();
     let picked = match answer {
         Some(answer) => answer,
         None => {
             let start = state.sims_dir()?;
-            panel_path(app.dialog().file().set_parent(&window).set_title("Sims folder").set_directory(start).set_can_create_directories(true).blocking_pick_folder())
+            panel_path(
+                app.dialog()
+                    .file()
+                    .set_parent(&window)
+                    .set_title("Sims folder")
+                    .set_directory(start)
+                    .set_can_create_directories(true)
+                    .blocking_pick_folder(),
+            )
         }
     };
     let Some(dir) = picked else { return Ok(None) };
@@ -321,11 +424,21 @@ const MAX_REFERENCE_DIRS: usize = 16;
 /// A folder panel to add a Library reference folder; kept for the next runs and let through to the server.
 /// Returns the folder, or null.
 #[tauri::command]
-pub async fn desktop_choose_reference_folder(app: AppHandle, window: WebviewWindow, state: tauri::State<'_, Desktop>) -> Result<Option<PathBuf>, String> {
+pub async fn desktop_choose_reference_folder(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: tauri::State<'_, Desktop>,
+) -> Result<Option<PathBuf>, String> {
     let answer = state.answers.lock().unwrap().next();
     let picked = match answer {
         Some(answer) => answer,
-        None => panel_path(app.dialog().file().set_parent(&window).set_title("Reference folder").blocking_pick_folder()),
+        None => panel_path(
+            app.dialog()
+                .file()
+                .set_parent(&window)
+                .set_title("Reference folder")
+                .blocking_pick_folder(),
+        ),
     };
     let Some(dir) = picked else { return Ok(None) };
     if !dir.is_absolute() || !dir.is_dir() {
@@ -348,7 +461,10 @@ pub async fn desktop_choose_reference_folder(app: AppHandle, window: WebviewWind
 
 /// The reference folders the page keeps: only folders chosen in the panel before (the page can drop one, not add one).
 #[tauri::command]
-pub fn desktop_keep_reference_folders(state: tauri::State<'_, Desktop>, dirs: Vec<String>) -> Vec<String> {
+pub fn desktop_keep_reference_folders(
+    state: tauri::State<'_, Desktop>,
+    dirs: Vec<String>,
+) -> Vec<String> {
     {
         let mut kept = state.kept.lock().unwrap();
         kept.reference_dirs.retain(|d| dirs.contains(d));
@@ -365,15 +481,24 @@ mod tests {
     fn the_build_declares_the_same_commands() {
         let build = include_str!("../build.rs");
         for command in COMMANDS {
-            assert!(build.contains(&format!("\"{command}\"")), "build.rs does not declare {command}");
+            assert!(
+                build.contains(&format!("\"{command}\"")),
+                "build.rs does not declare {command}"
+            );
         }
-        assert_eq!(build.matches("\"desktop_").count(), COMMANDS.len(), "build.rs declares a command the bridge does not have");
+        assert_eq!(
+            build.matches("\"desktop_").count(),
+            COMMANDS.len(),
+            "build.rs declares a command the bridge does not have"
+        );
     }
 
     #[test]
     fn the_capability_is_for_the_server_only() {
         let origin: tauri::Url = "http://127.0.0.1:4321/".parse().unwrap();
-        let tauri::utils::acl::capability::CapabilityFile::Capability(cap) = tauri::ipc::RuntimeCapability::build(capability(&origin)) else {
+        let tauri::utils::acl::capability::CapabilityFile::Capability(cap) =
+            tauri::ipc::RuntimeCapability::build(capability(&origin))
+        else {
             panic!("one capability")
         };
         let text = format!("{cap:?}");
@@ -381,6 +506,9 @@ mod tests {
         assert!(text.contains("local: false"), "{text}");
         assert!(text.contains("allow-desktop-save-panel"), "{text}");
         assert!(!text.contains("core:"), "no core permissions: {text}");
-        assert!(!text.contains("dialog:"), "no dialog plugin permissions: {text}");
+        assert!(
+            !text.contains("dialog:"),
+            "no dialog plugin permissions: {text}"
+        );
     }
 }

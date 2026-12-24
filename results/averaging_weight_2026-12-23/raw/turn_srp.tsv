@@ -1,0 +1,4 @@
+spot	config	it_0.5	s_0.5	it_0.3	s_0.3	pruned_share	terminals_per_it	reps
+turn_srp	dcfr	90	1.7046	120	2.1671	0.000	0	1
+turn_srp	dcfr-g3	90	1.5812	115	1.9999	0.000	0	1
+turn_srp	dcfr-g4	90	1.6237	110	2.0330	0.000	0	1

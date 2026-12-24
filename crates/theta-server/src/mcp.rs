@@ -22,7 +22,9 @@ const INVALID_PARAMS: i64 = -32602;
 pub fn serve<R: BufRead, W: Write + Send>(input: R, output: W) -> io::Result<()> {
     let output = Mutex::new(output);
     let send = |message: &Value| -> io::Result<()> {
-        let mut out = output.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut out = output
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         writeln!(out, "{message}")?;
         out.flush()
     };
@@ -34,7 +36,11 @@ pub fn serve<R: BufRead, W: Write + Send>(input: R, output: W) -> io::Result<()>
                 continue;
             }
             match serde_json::from_slice::<Value>(&line) {
-                Err(e) => send(&error(Value::Null, PARSE_ERROR, format!("parse error: {e}")))?,
+                Err(e) => send(&error(
+                    Value::Null,
+                    PARSE_ERROR,
+                    format!("parse error: {e}"),
+                ))?,
                 // JSON-RPC batch (part of the 2025-03-26 revision only).
                 Ok(Value::Array(batch)) if !batch.is_empty() => {
                     let replies: Vec<Value> = batch.iter().filter_map(handle).collect();
@@ -72,7 +78,13 @@ fn handle(message: &Value) -> Option<Value> {
     let Some(method) = message.get("method").and_then(Value::as_str) else {
         // A response to a request of ours (we send none) is ignored; anything else is malformed.
         let is_response = message.get("result").is_some() || message.get("error").is_some();
-        return (!is_response).then(|| error(id.unwrap_or(Value::Null), INVALID_REQUEST, "not a JSON-RPC request"));
+        return (!is_response).then(|| {
+            error(
+                id.unwrap_or(Value::Null),
+                INVALID_REQUEST,
+                "not a JSON-RPC request",
+            )
+        });
     };
     let id = id?;
     let empty = json!({});
@@ -93,7 +105,10 @@ fn handle(message: &Value) -> Option<Value> {
 fn initialize(params: &Value) -> Value {
     // Answer with the client's revision when we speak it, otherwise with our newest.
     let requested = params.get("protocolVersion").and_then(Value::as_str);
-    let version = PROTOCOL_VERSIONS.iter().find(|v| Some(**v) == requested).unwrap_or(&PROTOCOL_VERSIONS[0]);
+    let version = PROTOCOL_VERSIONS
+        .iter()
+        .find(|v| Some(**v) == requested)
+        .unwrap_or(&PROTOCOL_VERSIONS[0]);
     json!({
         "protocolVersion": version,
         "capabilities": {"tools": {"listChanged": false}},
@@ -120,7 +135,10 @@ fn tools() -> Vec<Value> {
 }
 
 fn call_tool(params: &Value) -> Result<Value, (i64, String)> {
-    let name = params.get("name").and_then(Value::as_str).ok_or((INVALID_PARAMS, "missing tool name".to_string()))?;
+    let name = params
+        .get("name")
+        .and_then(Value::as_str)
+        .ok_or((INVALID_PARAMS, "missing tool name".to_string()))?;
     if !theta_api::operations().iter().any(|op| op.name == name) {
         return Err((INVALID_PARAMS, format!("unknown tool: {name}")));
     }
@@ -151,14 +169,17 @@ mod tests {
     fn exchange(input: &str) -> Vec<Value> {
         let mut output = Vec::new();
         serve(input.as_bytes(), &mut output).unwrap();
-        String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+        String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
     }
 
     #[test]
     fn negotiates_the_protocol_version() {
         let ask = |version: &str| {
-            let line =
-                json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": version}});
+            let line = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": version}});
             exchange(&line.to_string())[0]["result"]["protocolVersion"].clone()
         };
         assert_eq!(ask("2024-11-05"), "2024-11-05");
@@ -194,7 +215,11 @@ mod tests {
         let mut output = Vec::new();
         let input: &[u8] = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\xff\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\r\n";
         serve(input, &mut output).unwrap();
-        let replies: Vec<Value> = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        let replies: Vec<Value> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
         assert_eq!(replies.len(), 2);
         assert_eq!(replies[0]["error"]["code"], PARSE_ERROR);
         assert_eq!(replies[1]["id"], 2);
@@ -227,7 +252,10 @@ mod tests {
                     + "\n"
             })
             .collect();
-        let mut ids: Vec<i64> = exchange(&input).iter().map(|r| r["id"].as_i64().unwrap()).collect();
+        let mut ids: Vec<i64> = exchange(&input)
+            .iter()
+            .map(|r| r["id"].as_i64().unwrap())
+            .collect();
         ids.sort();
         assert_eq!(ids, (0..8).collect::<Vec<i64>>());
     }

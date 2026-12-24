@@ -335,7 +335,7 @@ pub fn run_walk(spot: &Spot, walk: Walk, target: f64, max_iters: u32) -> Outcome
         g.set_cfr_variant(v);
     }
     let pot = g.cfg.pot;
-    spot.apply_lock(&mut g);
+    let mut locked = spot.apply_lock(&mut g);
     let mut n = 0;
     loop {
         for _ in 0..20 {
@@ -344,7 +344,7 @@ pub fn run_walk(spot: &Spot, walk: Walk, target: f64, max_iters: u32) -> Outcome
                 _ => g.iterate(),
             }
             n += 1;
-            spot.apply_lock(&mut g);
+            locked |= spot.apply_lock(&mut g);
         }
         let e = if walk == Walk::F64Reference {
             g.exploitability().0
@@ -355,6 +355,13 @@ pub fn run_walk(spot: &Spot, walk: Walk, target: f64, max_iters: u32) -> Outcome
             break;
         }
     }
+    // A lock that was refused would leave an unlocked spot, which passes without checking what the family is for.
+    assert!(
+        locked || spot.lock == Lock::None,
+        "seed {}: the {:?} lock was not applied",
+        spot.seed,
+        spot.lock
+    );
     judge(&g, walk, n)
 }
 

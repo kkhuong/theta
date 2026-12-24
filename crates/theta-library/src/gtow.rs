@@ -15,9 +15,9 @@
 //!   decisions on the line, of how often each class took the action played.
 
 use serde_json::Value;
-use theta_preflop::hands::{class_index, class_name, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::cards::parse_card;
 use theta_preflop::hands::combo_index;
+use theta_preflop::hands::{class_index, class_name, NUM_CLASSES, NUM_COMBOS};
 use theta_preflop::range::{format_range, parse_range, Range};
 
 /// Per-combo weights (0..1) from GTO Wizard's range text: comma-separated items, each a combo
@@ -26,9 +26,18 @@ use theta_preflop::range::{format_range, parse_range, Range};
 pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
     let mut out = vec![0.0; NUM_COMBOS];
     let mut any = false;
-    for item in text.split([',', '\n', ' ']).map(str::trim).filter(|s| !s.is_empty()) {
+    for item in text
+        .split([',', '\n', ' '])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let (hand, weight) = match item.rsplit_once(':') {
-            Some((h, w)) => (h.trim(), w.trim().parse::<f64>().map_err(|_| format!("bad weight in {item:?}"))?),
+            Some((h, w)) => (
+                h.trim(),
+                w.trim()
+                    .parse::<f64>()
+                    .map_err(|_| format!("bad weight in {item:?}"))?,
+            ),
             None => (item, 1.0),
         };
         if !(0.0..=1.0).contains(&weight) {
@@ -43,7 +52,8 @@ pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
                 }
             }
         }
-        let classes = parse_range(hand, theta_preflop::compat::mode()).ok_or(format!("not a hand or range: {hand:?}"))?;
+        let classes = parse_range(hand, theta_preflop::compat::mode())
+            .ok_or(format!("not a hand or range: {hand:?}"))?;
         for (i, w) in combos_of(&classes).into_iter().enumerate() {
             if w > 0.0 {
                 out[i] = weight * w;
@@ -60,7 +70,10 @@ pub fn range_from_text(text: &str) -> Result<Vec<f64>, String> {
 /// Per-combo weights from a GTO Wizard per-combo array (its order is theta's).
 pub fn range_from_combos(values: &[f64]) -> Result<Vec<f64>, String> {
     if values.len() != NUM_COMBOS {
-        return Err(format!("a GTO Wizard combo array has {NUM_COMBOS} numbers, not {}", values.len()));
+        return Err(format!(
+            "a GTO Wizard combo array has {NUM_COMBOS} numbers, not {}",
+            values.len()
+        ));
     }
     if let Some(v) = values.iter().find(|v| !v.is_finite() || **v < 0.0) {
         return Err(format!("a range weight must be a number >= 0, not {v}"));
@@ -103,33 +116,58 @@ pub struct Tree {
 impl Tree {
     pub fn parse(text: &str) -> Result<Tree, String> {
         let v: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
-        let meta = v.get("meta").cloned().ok_or("no \"meta\": not a kk/1 tree")?;
+        let meta = v
+            .get("meta")
+            .cloned()
+            .ok_or("no \"meta\": not a kk/1 tree")?;
         let order: Vec<usize> = meta["order"]
             .as_array()
             .ok_or("meta has no \"order\" (the 169 class names)")?
             .iter()
-            .map(|n| n.as_str().and_then(class_index).ok_or(format!("bad class name {n}")))
+            .map(|n| {
+                n.as_str()
+                    .and_then(class_index)
+                    .ok_or(format!("bad class name {n}"))
+            })
             .collect::<Result<_, _>>()?;
         if order.len() != NUM_CLASSES {
-            return Err(format!("meta.order has {} names, not {NUM_CLASSES}", order.len()));
+            return Err(format!(
+                "meta.order has {} names, not {NUM_CLASSES}",
+                order.len()
+            ));
         }
-        let nodes = v.get("nodes").and_then(Value::as_object).ok_or("no \"nodes\" object")?;
+        let nodes = v
+            .get("nodes")
+            .and_then(Value::as_object)
+            .ok_or("no \"nodes\" object")?;
         let mut spots = Vec::with_capacity(nodes.len());
         for (name, n) in nodes {
-            let acts = n["actions"].as_array().ok_or(format!("{name}: no actions"))?;
+            let acts = n["actions"]
+                .as_array()
+                .ok_or(format!("{name}: no actions"))?;
             let f = n["f"].as_array().ok_or(format!("{name}: no \"f\""))?;
             if f.len() != acts.len() {
-                return Err(format!("{name}: {} actions but {} frequency rows", acts.len(), f.len()));
+                return Err(format!(
+                    "{name}: {} actions but {} frequency rows",
+                    acts.len(),
+                    f.len()
+                ));
             }
             let mut actions = Vec::with_capacity(acts.len());
             for (a, row) in acts.iter().zip(f) {
-                let row = row.as_array().ok_or(format!("{name}: a frequency row is not an array"))?;
+                let row = row
+                    .as_array()
+                    .ok_or(format!("{name}: a frequency row is not an array"))?;
                 if row.len() != NUM_CLASSES {
-                    return Err(format!("{name}: a row has {} numbers, not {NUM_CLASSES}", row.len()));
+                    return Err(format!(
+                        "{name}: a row has {} numbers, not {NUM_CLASSES}",
+                        row.len()
+                    ));
                 }
                 let mut by_class = [0f32; NUM_CLASSES];
                 for (k, x) in row.iter().enumerate() {
-                    by_class[order[k]] = x.as_f64().ok_or(format!("{name}: not a number: {x}"))? as f32;
+                    by_class[order[k]] =
+                        x.as_f64().ok_or(format!("{name}: not a number: {x}"))? as f32;
                 }
                 actions.push(Action {
                     code: a["code"].as_str().unwrap_or("").to_string(),
@@ -157,18 +195,27 @@ impl Tree {
     /// The spot at `line` (codes joined by `-`; "" is the first decision), or by its name.
     pub fn spot(&self, line_or_name: &str) -> Option<&Spot> {
         let key = line_or_name.trim();
-        self.spots.iter().find(|s| s.line == key).or_else(|| self.spots.iter().find(|s| s.name == key))
+        self.spots
+            .iter()
+            .find(|s| s.line == key)
+            .or_else(|| self.spots.iter().find(|s| s.name == key))
     }
 
     /// `actor`'s range (weight 0..1 per class) when the hand reaches `line`: every earlier
     /// decision of that actor on the line scales each class by how often it took the action
     /// played there. A decision missing from the file is an error (the range would be wrong).
     pub fn range(&self, line: &str, actor: &str) -> Result<Range, String> {
-        let codes: Vec<&str> = if line.trim().is_empty() { vec![] } else { line.trim().split('-').collect() };
+        let codes: Vec<&str> = if line.trim().is_empty() {
+            vec![]
+        } else {
+            line.trim().split('-').collect()
+        };
         let mut out = [1f32; NUM_CLASSES];
         for k in 0..codes.len() {
             let prefix = codes[..k].join("-");
-            let spot = self.spot_at(&prefix).ok_or(format!("the tree has no spot at {prefix:?} (line {line:?})"))?;
+            let spot = self.spot_at(&prefix).ok_or(format!(
+                "the tree has no spot at {prefix:?} (line {line:?})"
+            ))?;
             if spot.actor != actor {
                 continue;
             }
@@ -176,9 +223,12 @@ impl Tree {
                 .actions
                 .iter()
                 .find(|a| a.code == codes[k])
-                .ok_or(format!("{} has no action {:?} at {prefix:?}", spot.actor, codes[k]))?;
-            for c in 0..NUM_CLASSES {
-                out[c] *= act.by_class[c] / 100.0;
+                .ok_or(format!(
+                    "{} has no action {:?} at {prefix:?}",
+                    spot.actor, codes[k]
+                ))?;
+            for (c, w) in out.iter_mut().enumerate() {
+                *w *= act.by_class[c] / 100.0;
             }
         }
         Ok(out)
@@ -189,15 +239,24 @@ impl Tree {
     /// `F`), in the order they folded. For the bunching effect of a postflop spot reached by the
     /// line (e.g. `F-F-F-F-F-R2-F-C`: BTN opens, SB folds, BB calls).
     pub fn folded_on_line(&self, line: &str) -> Result<Vec<(String, Range)>, String> {
-        let codes: Vec<&str> = if line.trim().is_empty() { vec![] } else { line.trim().split('-').collect() };
+        let codes: Vec<&str> = if line.trim().is_empty() {
+            vec![]
+        } else {
+            line.trim().split('-').collect()
+        };
         let mut out = vec![];
         for k in 0..codes.len() {
             if codes[k] != "F" {
                 continue;
             }
             let prefix = codes[..k].join("-");
-            let spot = self.spot_at(&prefix).ok_or(format!("the tree has no spot at {prefix:?} (line {line:?})"))?;
-            out.push((spot.actor.clone(), self.range(&codes[..=k].join("-"), &spot.actor)?));
+            let spot = self.spot_at(&prefix).ok_or(format!(
+                "the tree has no spot at {prefix:?} (line {line:?})"
+            ))?;
+            out.push((
+                spot.actor.clone(),
+                self.range(&codes[..=k].join("-"), &spot.actor)?,
+            ));
         }
         Ok(out)
     }
@@ -238,12 +297,17 @@ mod tests {
     fn gtow_combo_order_is_thetas() {
         let ranks = "23456789TJQKA";
         let suits = "cdhs";
-        let cards: Vec<String> =
-            ranks.chars().flat_map(|r| suits.chars().map(move |s| format!("{r}{s}"))).collect();
+        let cards: Vec<String> = ranks
+            .chars()
+            .flat_map(|r| suits.chars().map(move |s| format!("{r}{s}")))
+            .collect();
         let mut k = 0;
         for i in 1..52 {
             for j in 0..i {
-                let (a, b) = (parse_card(&cards[i]).unwrap(), parse_card(&cards[j]).unwrap());
+                let (a, b) = (
+                    parse_card(&cards[i]).unwrap(),
+                    parse_card(&cards[j]).unwrap(),
+                );
                 assert_eq!(combo_index(a, b), k, "{}{}", cards[i], cards[j]);
                 k += 1;
             }
@@ -254,7 +318,8 @@ mod tests {
     #[test]
     fn text() {
         let r = range_from_text("AA:1,AKs:0.5,AsKd:0.25").unwrap();
-        let w = |s: &str| r[combo_index(parse_card(&s[..2]).unwrap(), parse_card(&s[2..]).unwrap())];
+        let w =
+            |s: &str| r[combo_index(parse_card(&s[..2]).unwrap(), parse_card(&s[2..]).unwrap())];
         assert_eq!(w("AsAh"), 1.0);
         assert_eq!(w("AhKh"), 0.5);
         assert_eq!(w("AsKd"), 0.25);
@@ -270,13 +335,27 @@ mod tests {
             for i in 0..13 {
                 for j in 0..13 {
                     let (a, b) = (r[i] as char, r[j] as char);
-                    v.push(if i == j { format!("{a}{b}") } else if i < j { format!("{a}{b}s") } else { format!("{b}{a}o") });
+                    v.push(if i == j {
+                        format!("{a}{b}")
+                    } else if i < j {
+                        format!("{a}{b}s")
+                    } else {
+                        format!("{b}{a}o")
+                    });
                 }
             }
             v
         };
         let row = |f: &dyn Fn(&str) -> f64| order.iter().map(|n| f(n)).collect::<Vec<_>>();
-        let open = row(&|n| if n == "AA" { 100.0 } else if n == "72o" { 0.0 } else { 50.0 });
+        let open = row(&|n| {
+            if n == "AA" {
+                100.0
+            } else if n == "72o" {
+                0.0
+            } else {
+                50.0
+            }
+        });
         let fold: Vec<f64> = open.iter().map(|x| 100.0 - x).collect();
         let call = row(&|n| if n == "AA" { 20.0 } else { 100.0 });
         let bbfold: Vec<f64> = call.iter().map(|x| 100.0 - x).collect();
@@ -326,7 +405,10 @@ mod tests {
 
     #[test]
     fn saved_poker_coach_tree_if_present() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../poker-coach/reports/charts/gtow/full_8max_20bb_2026-12-08.json");
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../poker-coach/reports/charts/gtow/full_8max_20bb_2026-12-08.json"
+        );
         let Ok(t) = Tree::load(path) else { return };
         let first = t.spot("").unwrap();
         // Frequencies of each class add to 100% across the actions.

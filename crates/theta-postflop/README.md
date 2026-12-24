@@ -60,6 +60,15 @@ use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every 
   until the final value (rounding the win / tie sums to f32 first lost the difference of nearly equal masses: GTOpen
   PR #219's cases, tests `fold_keeps_a_tiny_compatible_mass`, `showdown_keeps_tiny_and_balanced_masses`).
   Terminals were 67 % of the K72r solve's CPU time; these changes took it 15 % lower (`results/pf_perf_2026-12-15`).
+- River subtrees are walked in phases (`src/river.rs`, 2026-12-23): every decision's strategy and reaches on the way down,
+  then the subtree's terminals, then values and updates on the way up. A river has one showdown table, so its showdowns
+  (and its folds) are swept four at a time, one per SIMD lane (`src/lanes.rs`), each lane with the single sweep's sums in
+  its order: the same bits (`river::tests`). DCFR, the variants without predictions or pruning and the best responses
+  take it; bunching weights and `set_split_below(6)` go node by node, and so does a subtree of more than 256 action rows
+  until its children are smaller (the scratch stays at a few MB per thread). **Switch:** `kernel::phases`, on by default
+  except on arm64, where the walk stays node by node until it has been timed on a Mac; `THETA_RIVER_PHASES=1` / `0` (or
+  `kernel::set_phases`) turns the phases, heads-up and 3-way, on or off for the process. The answers do not depend on it
+  (`tests/river_phases.rs`). Measured in `results/cpu_speed_2026-12-23`.
 - Checks against an exact answer: `tests/oracle.rs` solves a polar river game as a matrix game by linear
   programming and checks every CFR variant's frequencies, per-hand EVs, value and exploitability against it;
   `tests/iso_paired.rs` pins the suit symmetries of paired and trips boards (GTOpen PR #213's question: theta already
@@ -90,8 +99,11 @@ whole solve (the predictive variants keep their predictions in it: one more f32 
 terminal tables, bunching, locks (a locked node is never pruned). Measured in `results/kernel_2026-12-14.md`
 (`examples/kernel_bench.rs`); theta-check takes `THETA_CHECK_VARIANT=<name>` and `THETA_CHECK_PRUNE=1`.
 
-- `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
+- `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
   - `dcfr` (default): alpha 1.5, negative regrets x 0.5, gamma 2.
+  - `dcfr-g3`, `dcfr-g4`: `dcfr` with gamma 3 / 4, i.e. averaging weights t^3 / t^4 (CPU only, in the general walk). Over
+    108 runs `dcfr-g4` needed a median 11 % fewer iterations to 0.1 % pot and never more (polarised rivers can need more); time saved less so far
+    (`results/averaging_weight_2026-12-23`).
   - `dcfr-pf`: postflop-solver's schedule (gamma 3, the strategy sum restarted at its iterations 1, 4, 16, 64, ...):
     8-12 % fewer iterations to 0.3 % pot on the river, turn and rainbow flop, but slower below ~0.1 % (turn to
     0.05 %: 375 vs 320 iterations) and it stalls on the polarised river toy (never 0.01 %). An option for quick

@@ -90,7 +90,9 @@ pub(crate) fn operations() -> Vec<Operation> {
                           per street, player and kind (bet, donk, raise; one size on the river by default, all-in always kept), ranked by use and by the EV lost when the size is removed (the slot nodelocked to the \
                           reduced strategy, the opponent best-responding), re-solve and repeat until stable. Returns the chosen sizes \
                           with how often each is used, the EV lost per player in bb and % of the pot against the rich tree, both \
-                          solves' exploitability and the time; the simplified solve stays open (handle). Chip EV. Run it as a job.",
+                          solves' exploitability and the time; for every menu solved, decisions: both players' EV, EQ and EQR and how often \
+                          each action (check, each size) is taken at the root and after a check; per slot, split: the shares of the sizes, \
+                          check, call and fold. The simplified solve stays open (handle). Chip EV. Run it as a job.",
             input_schema: theta_study::spots::auto_sizing::schema(),
         },
         Operation {

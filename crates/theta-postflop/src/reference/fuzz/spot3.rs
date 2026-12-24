@@ -121,12 +121,6 @@ impl Spec3 {
             0 => s.folded = Some((folded(r, &s.cfg.board, 3, 4), 1 + r.below(2))),
             1 => {
                 s.folded = Some((folded(r, &s.cfg.board, 4, 3), 0));
-                if !super::spot2::SAMPLED_TWINS_ALIKE {
-                    s.cfg.iso_swaps = [false; 6];
-                    if s.extra == Extra3::IsoTwin {
-                        s.extra = Extra3::Threads;
-                    }
-                }
             }
             2 => s.reboard(r, 3, 2),
             3 => {

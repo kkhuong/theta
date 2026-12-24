@@ -15,6 +15,8 @@ use rayon::prelude::*;
 #[path = "fast.rs"]
 mod fast;
 pub(crate) use fast::{twin_child, Frame};
+#[cfg(test)]
+pub(crate) use fast::no_reach as fast_no_reach;
 #[path = "rnr.rs"]
 mod rnr;
 pub use rnr::TrustReadout;

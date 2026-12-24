@@ -265,6 +265,9 @@ pub enum Variant {
     /// DCFR with alpha 1.5, beta 0 (negative regrets halve), gamma 2: the discounts the engine's default kernel
     /// documents (`fast`), written out again here.
     Dcfr,
+    /// DCFR with gamma 3 and 4.
+    DcfrG3,
+    DcfrG4,
     /// CFR+ as the 3-way solver keeps it: the same averages with the sums scaled down by `t` (`S (t-1)/t + reach sigma`).
     PlusScaled,
     /// Linear CFR: regrets and sums both discounted by a linear weight.
@@ -290,10 +293,14 @@ pub fn discounts(v: Variant, t: f64) -> (f64, f64, f64, bool) {
         Variant::Vanilla => (1.0, 1.0, 1.0, false),
         Variant::PlusLinear => (1.0, 1.0, 1.0, true),
         Variant::PlusScaled => (1.0, 1.0, prev / t, true),
-        Variant::Dcfr => (
+        Variant::Dcfr | Variant::DcfrG3 | Variant::DcfrG4 => (
             alpha(1.5),
             if prev > 0.0 { 0.5 } else { 0.0 },
-            (prev / t).powi(2),
+            (prev / t).powi(match v {
+                Variant::DcfrG3 => 3,
+                Variant::DcfrG4 => 4,
+                _ => 2,
+            }),
             false,
         ),
         Variant::Linear => (alpha(1.0), alpha(1.0), prev / t, false),

@@ -1,11 +1,12 @@
-test dead_rivers::tests::a_merged_game_reaches_metal_unmerged ... ok
-test gpu_check::tests::flops_and_reduced_trees_against_the_cpu ... gpu-vs-cpu reduced 7c 7d 7h on cubecl: exploitability CPU 0.18320 GPU 0.18364, EV gap 0.00002, frequencies 0.006 points (reference null)
-test gpu_check::tests::river_f32_and_16bit_against_the_cpu ... gpu-vs-cpu river-f32 on cubecl: exploitability CPU 0.03555 GPU 0.03555, EV gap 0.00000, frequencies 0.000 points (reference null)
-test gpu_check::tests::tiny_ranges_against_the_cpu ... gpu-vs-cpu tiny ranges on cubecl: exploitability CPU 0.10013 GPU 0.10011, EV gap 0.00001, frequencies 0.000 points (reference null)
-test gpu_check::tests::utility_tables_against_the_cpu ... gpu-vs-cpu icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.00093 GPU 0.00098, EV gap 0.00208, frequencies 0.228 points (reference null)
+test dead_rivers::tests::a_kernel_gets_the_tree_it_solves ... ok
+test dead_rivers::tests::unmerging_midway_keeps_the_numbers ... ok
+test gpu_check::tests::flops_and_reduced_trees_against_the_cpu ... gpu-vs-cpu reduced 7c 7d 7h on cubecl: exploitability CPU 0.18320 GPU 0.18364, EV gap 0.00002
+test gpu_check::tests::river_f32_and_16bit_against_the_cpu ... gpu-vs-cpu river-f32 on cubecl: exploitability CPU 0.03555 GPU 0.03555, EV gap 0.00000, frequenci
+test gpu_check::tests::tiny_ranges_against_the_cpu ... gpu-vs-cpu tiny ranges on cubecl: exploitability CPU 0.10013 GPU 0.10011, EV gap 0.00001, frequencies 0.0
+test gpu_check::tests::utility_tables_against_the_cpu ... gpu-vs-cpu icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.00093 GPU 0.00098, EV gap 0.00208, frequ
 test gpu_cubecl::tests::gpu_cubecl_wgsl_16bit_rounding_matches_the_cpu ... CubeCL runtime wgpu<wgsl>: 1024
 test gpu_cubecl::tests::gpu_cubecl_wgsl_encoder_matches_the_cpu ... CubeCL runtime wgpu<wgsl>: 1024
-test gpu_cubecl::tests::plan_bounds::a_plan_with_an_index_out_of_range_is_refused ... f32 row past the regrets: the subtree kernel's bounds: nodes node 0: row 4432 + 4 x 125 of 4432 entries (4432 sums)
+test gpu_cubecl::tests::plan_bounds::a_plan_with_an_index_out_of_range_is_refused ... f32 row past the regrets: the subtree kernel's bounds: nodes node 0: row 4
 test gpu_cubecl::tests::plan_bounds::every_plan_the_solver_builds_passes ... ok
 test gpu_cubecl::tests::readback::gpu_cubecl_wgsl_readbacks_agree ... CubeCL runtime wgpu<wgsl>: 1024
 test gpu_cubecl::tests::readback::gpu_cubecl_wgsl_unchecked_is_the_checked_bits ... CubeCL runtime wgpu<wgsl>: 1024
@@ -17,31 +18,26 @@ test gpu_cubecl::tests::solves::gpu_cubecl_wgsl_chunked_copies_keep_every_bit ..
 test gpu_cubecl::tests::solves::gpu_cubecl_wgsl_compact_matches_the_cpu_kernel ... CubeCL runtime wgpu<wgsl>: 1024
 test gpu_cubecl::tests::solves::gpu_cubecl_wgsl_matches_the_cpu_kernel ... CubeCL runtime wgpu<wgsl>: 1024
 test gpu_cubecl::tests::the_adapter_choice_follows_the_rule ... ok
-test gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel ... dead-rivers Ks 7d 2c 4h on cubecl: exploitability and EVs only, no frequency bar: f32 terminal sums: the device's compiler breaks double-float sums (1 + 0e0)
-test gpu_dead_rivers_tests::dead_river_trees_match_the_unmerged_tree_in_the_first_iterations ... cubecl, last iterate false: regrets above the rivers, merged vs unmerged: 1.6e-7
-cubecl, last iterate false: mirror 0 of 18325 (2h) misplaced: 2.1e-3
-cubecl, last iterate false: mirror 9162 of 18325 (8s) misplaced: 4.4e-4
-cubecl, last iterate false: mirror 18324 of 18325 (8s) misplaced: 3.4e-4
-cubecl, last iterate true: regrets above the rivers, merged vs unmerged: 1.4e-7
-cubecl, last iterate true: mirror 0 of 18325 (2h) misplaced: 1.1e-3
-cubecl, last iterate true: mirror 9162 of 18325 (8s) misplaced: 2.2e-4
-cubecl, last iterate true: mirror 18324 of 18325 (8s) misplaced: 3.4e-4
-test gpu_dead_rivers_tests::dead_river_trees_with_a_nodelock_match_the_unmerged_tree ... dead-rivers locked on cubecl, 5 iterations: merged vs unmerged: exploitability 0.0e0, EV 0.0e0 of the pot
-dead-rivers locked on cubecl: merged vs unmerged: exploitability 1.11709 vs 1.11709, EV [1494.2675573376641, 2905.7323988762455] vs [1494.2675573376641, 2905.7323988762455]
+test gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel ... dead-rivers Ks 7d 2c 4h on cubecl: exploitability and EVs only, no frequency bar:
+test gpu_dead_rivers_tests::dead_river_trees_match_the_unmerged_tree_in_the_first_iterations ... cubecl, last iterate false: regrets above the rivers, merged vs
+test gpu_dead_rivers_tests::dead_river_trees_with_a_nodelock_match_the_unmerged_tree ... dead-rivers locked on cubecl, 5 iterations: merged vs unmerged: exploit
 test gpu_fault_tests::a_failed_step_is_an_error_and_the_restart_is_a_fresh_solve ... CubeCL on CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits)
 test gpu_fault_tests::a_restart_keeps_the_nodelocks ... CubeCL on CubeCL wgpu-vulkan: llvmpipe (LLVM 20.1.2, 256 bits)
 test gpu_fault_tests::a_restart_on_the_cpu_is_a_fresh_solve ... ok
-test gpu_kernel::cubecl_tests::routes_to_the_cubecl_kernel ... theta gpu: Cubecl kernel, f32 terminal sums: the device's compiler breaks double-float sums (1 + 0e0)
+test gpu_kernel::cubecl_tests::routes_to_the_cubecl_kernel ... theta gpu: Cubecl kernel, f32 terminal sums: the device's compiler breaks double-float sums (1 + 
 test gpu_kernel::cubecl_tests::the_kernel_family_is_chosen_by_name ... ok
-test gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu ... cubecl, frozen: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU))
-test gpu_lock_tests::a_lock_after_a_solve_warm_starts_as_the_cpu ... river, lock after 60 iterations on cubecl: exploitability 0.03890 vs CPU 0.03890, EV [47.74670287539268, 52.2532978741198] vs [47.74670298922219, 52.25329787795608]
-test gpu_lock_tests::compact_turn_locks_match_the_cpu ... turn compact, lock at the turn root on cubecl: exploitability 0.04506 vs CPU 0.11705, EV [45.93606990202197, 54.06393224175951] vs [45.927968508219294, 54.07203437211021]
+test gpu_kernel::selection_tests::apple_never_defaults_to_cubecl ... ok
+test gpu_lock_tests::a_16_bit_lock_is_refused_as_on_the_cpu ... cubecl, frozen: refused (node locks need f32 storage (16-bit storage refuses them, as on the CPU
+test gpu_lock_tests::a_lock_after_a_solve_warm_starts_as_the_cpu ... river, lock after 60 iterations on cubecl: exploitability 0.03890 vs CPU 0.03890, EV [47.74
+test gpu_lock_tests::compact_turn_locks_match_the_cpu ... turn compact, lock at the turn root on cubecl: exploitability 0.04506 vs CPU 0.11705, EV [45.936069902
 test gpu_lock_tests::f32_sums_against_the_cpu_f64_sums ... ignored, measurement
-test gpu_lock_tests::frozen_hands_and_locked_nodes_match_the_cpu ... turn, frozen hands and a locked node on cubecl: exploitability 4.50613 vs CPU 4.50614, EV [71.13554304123969, 28.864459084220858] vs [71.13554332880881, 28.864459245630627]
+test gpu_lock_tests::frozen_hands_and_locked_nodes_match_the_cpu ... turn, frozen hands and a locked node on cubecl: exploitability 4.50613 vs CPU 4.50614, EV [
 test gpu_lock_tests::gpu_readouts_are_the_cpus_f64_evaluation ... cubecl, tiny 1e-5, player 0: readout vs f64 evaluation, largest relative gap 7.52e-7
-test gpu_lock_tests::isomorphic_trees_lock_as_the_cpu ... iso turn, symmetric root lock on cubecl: exploitability 0.16253 vs CPU 0.16287, EV [46.586811471267076, 53.41319214460997] vs [46.58702399859363, 53.412979178995286]
-test gpu_lock_tests::low_memory_locks_match_the_cpu ... turn low_memory, lock after a parked solve on cubecl: exploitability 0.04598 vs CPU 0.04604, EV [51.79307314315982, 48.20692867130862] vs [51.793139911145815, 48.206861476607145]
-test gpu_lock_tests::river_locks_match_the_cpu ... river, per-combo and range locks on cubecl: exploitability 0.00319 vs CPU 0.00319, EV [59.1029810590762, 40.897019228644524] vs [59.10298061454768, 40.897018979286564]
-test gpu_lock_tests::the_gpu_refuses_tiny_compatible_masses ... cubecl, tiny 1e-5: refused (a OOP hand (AdKd) keeps 1.6e-4 of the opponent's range compatible (under 1e-3): the GPU's f32 sums are not exact enough there, the CPU's f64 sums are)
+test gpu_lock_tests::isomorphic_trees_lock_as_the_cpu ... iso turn, symmetric root lock on cubecl: exploitability 0.16253 vs CPU 0.16287, EV [46.586811471267076
+test gpu_lock_tests::low_memory_locks_match_the_cpu ... turn low_memory, lock after a parked solve on cubecl: exploitability 0.04598 vs CPU 0.04604, EV [51.7930
+test gpu_lock_tests::river_locks_match_the_cpu ... river, per-combo and range locks on cubecl: exploitability 0.00319 vs CPU 0.00319, EV [59.1029810590762, 40.8
+test gpu_lock_tests::the_gpu_refuses_tiny_compatible_masses ... cubecl, tiny 1e-5: refused (a OOP hand (AdKd) keeps 1.6e-4 of the opponent's range compatible (u
+test reference::gpu_tests::every_3way_gpu_kernel_against_the_reference ... CubeCL wgpu: refused by the 3-way solver, skipped: the device's compiler breaks doubl
+test reference::gpu_tests::every_gpu_kernel_against_the_reference ... CubeCL device: wgpu-vulkan / llvmpipe (LLVM 20.1.2, 256 bits) (software: true)
 test subtree_plan::tests::cut_partitions_the_tree ... ok
-test result: ok. 37 passed; 0 failed; 1 ignored; 0 measured; 209 filtered out; finished in 570.12s
+test result: ok. 41 passed; 0 failed; 1 ignored; 0 measured; 242 filtered out; finished in 492.92s

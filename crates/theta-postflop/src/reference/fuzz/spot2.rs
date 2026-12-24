@@ -205,10 +205,6 @@ pub(super) fn listed(f: &[FoldedRange], board: &[u8], group: usize, method: Bunc
     }
 }
 
-/// Sampled folded hands on a tree reduced by suits: the sampled weights of suit twins differ until `theta-bunching-suit-twins`
-/// is merged (a known bug, its fix in review). Set to true then: the search solves reduced trees with them too.
-pub const SAMPLED_TWINS_ALIKE: bool = false;
-
 impl Spec2 {
     /// `random`, or from seed `gen::EDGE` on an edge case.
     pub fn random(seed: u64) -> Spec2 {
@@ -223,6 +219,10 @@ impl Spec2 {
         let mut s = Spec2::plain(seed);
         let mut r = gen::rng(seed, 40);
         let r = &mut r;
+        // The heavier averages, which the plain spots leave out (their seeds are older).
+        if s.variant == CfrVariant::Dcfr {
+            s.variant = *r.pick(&[CfrVariant::Dcfr, CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4]);
+        }
         let folded = |r: &mut Rng, board: &[u8], n: usize, classes: usize| -> Vec<FoldedRange> {
             (0..n).map(|_| { let k = 1 + r.below(classes); gen::folded_of(r, &board[..3], k) }).collect()
         };
@@ -236,12 +236,6 @@ impl Spec2 {
                 let n = 4 + r.below(4);
                 let method = *r.pick(&[Method::Separable, Method::Marginal]);
                 s.folded = Some((folded(r, &s.cfg.board, n, 6), method, 0));
-                if !SAMPLED_TWINS_ALIKE {
-                    (s.iso, s.fast_iso) = (false, false);
-                    if s.extra == Extra::IsoTwin {
-                        s.extra = Extra::Threads;
-                    }
-                }
             }
             2 => s.flop(r),
             3 => {
@@ -1310,6 +1304,8 @@ pub(super) fn judge(
 fn step_variant(v: CfrVariant) -> Option<Variant> {
     match v {
         CfrVariant::Dcfr => Some(Variant::Dcfr),
+        CfrVariant::DcfrG3 => Some(Variant::DcfrG3),
+        CfrVariant::DcfrG4 => Some(Variant::DcfrG4),
         CfrVariant::Linear => Some(Variant::Linear),
         CfrVariant::DcfrPlus => Some(Variant::DcfrPlus),
         _ => None,
