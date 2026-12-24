@@ -86,7 +86,8 @@ Checks (4 shared cores, `fast-test`, feature `gpu-cubecl`):
 
 - The three new tests in `tests/dead_rivers.rs` (`attach_from_refuses_another_tree_merged_or_not`, `attach_from_drops_the_receivers_own_attachments`,
   `head_starts_read_a_reduced_tree_through_its_mirrors`) fail with the old `problem.rs` and `warm.rs` and pass now. Whole files pass: `dead_rivers`,
-  `dead_rivers_default`, `iso_paired`, `runout_menus`, `symmetry`, `warm_start`, `warm_resolve`; theta-api `why_after_a_player_model_on_narrow_ranges`.
+  `dead_rivers_default`, `iso_paired`, `runout_menus`, `symmetry`, `warm_start`, `warm_resolve`; theta-api `exploit`, `head_start`, `golden_api`;
+  theta-cli `golden_cli` (its `ops_json` re-recorded: the one new `isomorphic` description).
 - lavapipe: `gpu_dead_rivers_tests` passes with every spot (with the `plan_bounds` and `subtree_plan` tests 707 s); 190 s under `medium`; all three skip under
   `small`. The nodelock test with every mirror planted wrong fails, as it should.
 - Type check for macOS with `gpu,gpu-cubecl,gpu-cubecl-metal` (tests too): no errors. `scripts/check-docs.sh`: passes.
