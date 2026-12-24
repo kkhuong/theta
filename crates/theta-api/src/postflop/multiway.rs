@@ -168,15 +168,19 @@ fn equity_model(v: Option<&Value>, players: usize) -> Result<(EquityModel, Optio
                 }),
                 None => None,
             };
+            let depth = match num(v, "depth")? {
+                Some(d) if d < 0.0 || d.fract() != 0.0 => return Err(format!("the FGS depth must be a whole number from 0 to 20, not {d}")),
+                d => d.map(|d| d as usize),
+            };
+            let rules = match v.get("depth_rules").filter(|r| !r.is_null()) {
+                Some(r) => Some(r.as_str().ok_or("'depth_rules' must be a text (\"auto\" or \"min players,max players,depth;..\")")?),
+                None => None,
+            };
             (
                 EquityModel::Fgs {
                     payouts: payouts()?,
                     bounty: bounty(v.get("bounty"))?,
-                    depth: theta_study::equity::fgs_depth(
-                        num(v, "depth")?.map(|d| d as usize),
-                        v.get("depth_rules").and_then(Value::as_str),
-                        players,
-                    )?,
+                    depth: theta_study::equity::fgs_depth(depth, rules, players)?,
                     depth_3way: num(v, "depth_3way")?.unwrap_or(1.0) as usize,
                     next_level,
                 },

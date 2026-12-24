@@ -197,6 +197,21 @@ fn three_way_files_keep_the_depth_they_were_solved_with() {
     }
 }
 
+/// The 3-way solver reads `equity` itself: a depth it cannot use was cut to a whole number (-1 solved ICM) and rules that
+/// are no text were passed over.
+#[test]
+fn three_way_refuses_what_is_no_depth() {
+    let solve = |k: &str, v: Value| {
+        let mut equity = json!({"model": "fgs", "payouts": [50, 30, 20]});
+        equity[k] = v;
+        theta_api::call("postflop_solve_multiway", &three_way(equity)).map(|_| ())
+    };
+    for (k, v) in [("depth", json!(-1)), ("depth", json!(1.5)), ("depth", json!(21)), ("depth_rules", json!(2)), ("depth_rules", json!("a,b,c"))] {
+        assert!(solve(k, v.clone()).is_err(), "{k} {v}");
+    }
+    assert_eq!(solve("depth", Value::Null), Ok(()));
+}
+
 /// A report file's request can be run again: at the depth the report was made with.
 #[test]
 fn report_files_keep_the_depth_they_were_made_with() {
