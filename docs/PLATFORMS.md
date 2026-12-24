@@ -672,7 +672,8 @@ error, `gpu` and `auto` solve on the CPU and say why. A Mac's tuning file from a
 would fall back to WGSL without a word on a driver that lacks what SPIR-V needs (the Vulkan memory model with device
 scope, buffer device addresses; Vulkan 1.2 or later has both), so Theta asks CubeCL for the device itself (`gpu_cubecl::wgpu_client_minimal`) and
 refuses such a driver with the reason: the solve runs on the CPU, or `gpu_only` is an error. DX12 still runs WGSL, the only
-compiler CubeCL has for it: Windows without a Vulkan driver, and CI's WARP. OpenGL adapters are refused. **3-way solves on Vulkan run on
+compiler CubeCL has for it: Windows without a Vulkan driver, and CI's WARP. OpenGL adapters are refused, and SwiftShader (Chromium's
+Vulkan driver in software), which runs the SPIR-V kernels and gives wrong values. **3-way solves on Vulkan run on
 the CPU** until their plan has a bounds check (below).
 
 **Routing** (`gpu_kernel`, 2026-12-20; branch theta-cubecl-router). `device: "gpu"` / `"both"` / `"auto"` (when auto
@@ -757,7 +758,8 @@ plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, 
 | wgpu on DX12 (WGSL through naga) | 1.04-7.9x with WGSL on Vulkan (RTX 4090: turn 9.04 vs 1.14 ms) | checked, and the plan proved as above | |
 
 Since 2026-12-24 a plan that fails `bounds::check` is refused on every CubeCL runtime, whatever the runtime's own checks do
-(`tests::which_checked_launches_check`, run by name, says which runtimes check). A kernel without a proof is refused on Vulkan
+(`tests::which_checked_launches_check`, run by name, says which runtimes check). The check also refuses a buffer whose indices pass 2^32
+(the kernel multiplies in 32 bits; an 8-bit row's index is in bytes, so compact storage's river rows may take 4 GB at most). A kernel without a proof is refused on Vulkan
 (`theta_runtime::device::unproven_refusal`): the 3-way kernel now, the preflop kernels when they merge; what their proofs must cover is
 in results/no_wgsl_2026-12-24.
 

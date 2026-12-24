@@ -150,7 +150,8 @@ fn broken_plans_are_refused<R: Runtime<Device: Default>>() {
         return;
     }
     let make = || game("Ks 7d 2c 5h", &[50.0], 2, false);
-    let cases: [(&str, fn(&mut Plan)); 3] = [
+    type Break = fn(&mut Plan);
+    let cases: [(&str, Break); 3] = [
         ("a row past the regrets", |p| {
             let v = p.nodes.iter().position(|n| n.kp & 15 == ACTION).unwrap();
             p.nodes[v].roff = p.entries as u32;
@@ -200,7 +201,7 @@ fn write_past(out: &mut [f32], shift: u32) {
 /// 8192 floats changed. 0: something kept the writes in (or the neighbours lie elsewhere: see the unchecked launch's count).
 fn neighbours_changed(client: &Client, checked: bool) -> usize {
     let n = 4096usize;
-    let full = |x: f32| client.create_from_slice(&bytes_f32(&[x; 4096]));
+    let full = |x: f32| client.create_from_slice(bytes_f32(&[x; 4096]));
     let (before, out, after) = (full(7.0), full(2.0), full(9.0));
     let (count, dim) = (CubeCount::Static(64, 1, 1), CubeDim::new_1d(64));
     // SAFETY: the buffer holds `n` floats. The kernel writes the next `n` on purpose; the neighbours are this test's own.
