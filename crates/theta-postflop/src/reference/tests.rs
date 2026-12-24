@@ -377,6 +377,11 @@ mod fuzzed {
         std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
     }
 
+    /// `run` without the seeds `slow`.
+    fn but(slow: &[u64], run: fn(u64) -> Report) -> impl Fn(u64) -> Report + Sync + '_ {
+        move |s| if slow.contains(&s) { Report::new(s) } else { run(s) }
+    }
+
     fn done(name: &str, at_least: u64, (t, bad): (super::super::fuzz::Tally, Vec<Report>), small: fn(&Report) -> String) {
         for (k, v) in &t.counts {
             eprintln!("  {k}: {v}");
@@ -398,13 +403,16 @@ mod fuzzed {
     #[test]
     #[cfg_attr(miri, ignore = "minutes of solving")]
     fn random_heads_up_spots() {
-        done("heads-up", 400, sweep(0..400, spot2::check, f64::MAX), small2);
+        // Eleven spots that take three quarters of the time: the long search has them (`--slow 400`).
+        const SLOW: [u64; 11] = [0, 18, 36, 60, 97, 130, 165, 167, 328, 346, 360];
+        done("heads-up", 389, sweep(0..400, but(&SLOW, spot2::check), f64::MAX), small2);
     }
 
     #[test]
     #[cfg_attr(miri, ignore = "minutes of solving")]
     fn random_multiway_spots() {
-        done("multiway", 400, sweep(0..400, spot3::check, f64::MAX), small3);
+        const SLOW: [u64; 8] = [61, 79, 102, 110, 130, 169, 265, 388];
+        done("multiway", 392, sweep(0..400, but(&SLOW, spot3::check), f64::MAX), small3);
     }
 
     /// The edge cases of `fuzz::gen::EDGE_NAMES`, a few of each kind.

@@ -42,7 +42,7 @@ fn main() {
             .collect();
         v.sort_by(|a, b| b.0.total_cmp(&a.0));
         println!("total {:.1} s", v.iter().map(|x| x.0).sum::<f64>());
-        for (t, s) in v.iter().take(8) {
+        for (t, s) in v.iter().take(14) {
             println!("{t:.2} s seed {s}");
         }
         return;
