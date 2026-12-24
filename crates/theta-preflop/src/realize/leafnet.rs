@@ -73,15 +73,27 @@ pub fn tournament_features(pot: f64, behind: [f64; 2], value: impl Fn(usize, f64
     })
 }
 
+/// The ICM values of the two players in a pot, for the features (which only read differences of one player's values): up
+/// to 10 players left the subset recursion's, above it DE-ICM's, counted from the prize next to a player's equity where
+/// the pot hardly moves it (`mtt_de::pot_worth`). Without prizes every value is 0; stacks or prizes that cannot be valued (not
+/// a number) give NaN.
+fn icm_values<'a>(pot: f64, behind: [f64; 2], others: &'a [f64], payouts: &'a [f64]) -> impl Fn(usize, [f64; 2]) -> f64 + 'a {
+    use theta_payout::mtt_de::{equities_less, pot_worth, SUBSETS_UP_TO};
+    let base = if 2 + others.len() <= SUBSETS_UP_TO { [0.0; 2] } else { pot_worth(payouts, behind, pot, others).map_or([0.0; 2], |w| w.map(|w| w.base)) };
+    move |p, stacks| {
+        if payouts.is_empty() {
+            return 0.0;
+        }
+        equities_less(payouts, &[stacks.to_vec()], others, base[p]).map_or(f64::NAN, |e| e[0][p])
+    }
+}
+
 /// [`tournament_features`] of an ICM table: `behind` the two players' stacks, `others` everyone
-/// else's, `payouts` the prizes (the ICM net's training spots carry these).
+/// else's still in the tournament (any number), `payouts` the prizes (the ICM net's training spots carry these).
 pub fn tournament_features_icm(pot: f64, behind: [f64; 2], others: &[f64], payouts: &[f64]) -> [[f64; 4]; 2] {
     let total = behind[0] + behind[1] + pot;
-    tournament_features(pot, behind, |p, s| {
-        let mut stacks = vec![s.max(0.0), (total - s).max(0.0)];
-        stacks.extend_from_slice(others);
-        crate::equity::icm_with_busted(&stacks, payouts)[p]
-    })
+    let value = icm_values(pot, behind, others, payouts);
+    tournament_features(pot, behind, |p, s| value(p, [s.max(0.0), (total - s).max(0.0)]))
 }
 
 /// How tournament payouts bend a heads-up flop's risks, per player (out of position first):
@@ -92,12 +104,12 @@ pub fn tournament_features_icm(pot: f64, behind: [f64; 2], others: &[f64], payou
 /// big blinds, `payouts` in prize units.
 pub fn icm_features(pot: f64, behind: [f64; 2], others: &[f64], payouts: &[f64]) -> [f64; 2] {
     let eff = behind[0].min(behind[1]);
+    let icm = icm_values(pot, behind, others, payouts);
     let value = |p: usize, winner: usize, extra: f64| {
-        let mut stacks = vec![behind[0], behind[1]];
+        let mut stacks = behind;
         stacks[winner] += pot + extra;
         stacks[1 - winner] -= extra;
-        stacks.extend_from_slice(others);
-        crate::equity::icm_with_busted(&stacks, payouts)[p]
+        icm(p, stacks)
     };
     [0, 1].map(|p| {
         let gain = value(p, p, eff) - value(p, p, 0.0);
@@ -706,6 +718,38 @@ mod tests {
         for p in 0..2 {
             assert!(bubble[p][1] > bubble[p][0], "losing costs more than winning adds: {bubble:?}");
             assert!(bubble[p].iter().all(|x| x.is_finite() && x.abs() <= 5.0));
+        }
+    }
+
+    /// The features of a whole field: a 180-player field is valued (until 2026-12-24 the subset recursion was asked for
+    /// 2^180 states and the process aborted), 11 to 14 players as the recursion does, and up to 10 the recursion's bits.
+    #[test]
+    fn features_of_a_field_of_any_size() {
+        let (pot, behind) = (6.0, [20.0, 32.0]);
+        for left in [2usize, 3, 6, 10, 11, 14, 180] {
+            let others: Vec<f64> = (0..left - 2).map(|k| 5.0 + (k * 37 % 60) as f64).collect();
+            let payouts: Vec<f64> = (0..(left * 3 / 20).max(2)).map(|k| 1.0 / (k + 3) as f64).collect();
+            let icm = super::icm_features(pot, behind, &others, &payouts);
+            let tour = super::tournament_features_icm(pot, behind, &others, &payouts);
+            assert!(icm.iter().chain(tour.iter().flatten()).all(|x| x.is_finite() && x.abs() < 5.0), "{left}: {icm:?} {tour:?}");
+            if left > 14 {
+                continue;
+            }
+            let subsets = |stacks: [f64; 2], p: usize| crate::equity::icm_with_busted(&[&stacks[..], &others[..]].concat(), &payouts)[p];
+            let old = super::tournament_features(pot, behind, |p, s| subsets([s.max(0.0), (behind[0] + behind[1] + pot - s).max(0.0)], p));
+            let value = |p: usize, winner: usize, extra: f64| {
+                let mut s = behind;
+                s[winner] += pot + extra;
+                s[1 - winner] -= extra;
+                subsets(s, p)
+            };
+            for p in 0..2 {
+                let ratio = (value(p, p, 20.0) - value(p, p, 0.0)) / (value(p, 1 - p, 0.0) - value(p, 1 - p, 20.0));
+                let want = libm::log(ratio).clamp(-5.0, 5.0);
+                let same = |x: f64, y: f64| if left <= 10 { x.to_bits() == y.to_bits() } else { (x - y).abs() < 1e-9 };
+                assert!(same(icm[p], want), "{left}: {} vs {want}", icm[p]);
+                assert!((0..4).all(|k| same(tour[p][k], old[p][k])), "{left}: {tour:?} vs {old:?}");
+            }
         }
     }
 

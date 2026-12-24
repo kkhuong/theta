@@ -1,0 +1,10 @@
+# 2026-12-24, on lavapipe. Exploitability (the larger best-response gain) and EV gap in % of what the pot is worth to the player.
+gpu-vs-cpu icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.01872 GPU 0.01669, EV gap 0.03102, frequencies 0.228 points (reference null)
+gpu-vs-cpu tournament icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.01724 GPU 0.01724, EV gap 0.00001, frequencies 0.000 points (reference null)
+gpu-vs-cpu satellite icm Ks 7d 2c 5h 9s on cubecl: exploitability CPU 0.02337 GPU 0.02028, EV gap 0.03163, frequencies 0.442 points (reference null)
+gpu-vs-cpu icm Ks 7d 2c 5h on cubecl: exploitability CPU 0.01749 GPU 0.01671, EV gap 0.02058, frequencies 0.181 points (reference null)
+gpu-vs-cpu tournament icm Ks 7d 2c 5h on cubecl: exploitability CPU 0.01491 GPU 0.01392, EV gap 0.00062, frequencies 0.027 points (reference null)
+gpu-vs-cpu satellite icm Ks 7d 2c 5h on cubecl: exploitability CPU 0.03425 GPU 0.03122, EV gap 0.01933, frequencies 0.050 points (reference null)
+gpu-vs-cpu tournament icm, split pots on cubecl: exploitability CPU 0.01179 GPU 0.01218, EV gap 0.00185, frequencies 0.051 points (reference null)
+gpu-vs-cpu bounty river on cubecl: exploitability CPU 0.01366 GPU 0.01366, EV gap 0.00000, frequencies 0.000 points (reference null)
+test gpu_check::tests::utility_tables_against_the_cpu ... ok
