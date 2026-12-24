@@ -120,14 +120,13 @@ jobs:
 
   # The same kernel in native Metal on GitHub's macOS arm64 runner (2026-12-23). Whether that runner has a Metal device (Apple's
   # paravirtual one) was not known when this job was written, and a cloud session without a Mac could not find out: the
-  # first run answers it. The tests are skipped, with "no Metal device" in the log, when there is none (THETA_GPU_TEST=0
-  # here; the Linux jobs' 1 would fail them); with a device they are the owner's Mac command (results/preflop_mc_gpu_2026-12-23).
+  # first run answers it. Without a device the job fails (THETA_GPU_TEST=1 above, as for the Linux jobs), so a green job always means
+  # that the kernel ran; with one the tests are the owner's Mac command (results/preflop_mc_gpu_2026-12-23). If the first
+  # run shows that the runner has none, remove the job rather than let it skip.
   preflop-mc-metal:
     name: gpu preflop mc (macos Metal)
     runs-on: macos-15
     timeout-minutes: 40
-    env:
-      THETA_GPU_TEST: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -136,8 +135,13 @@ jobs:
           shared-key: gpu-preflop-mc-metal
       - name: Is there a Metal device on this runner?
         run: system_profiler SPDisplaysDataType | head -30 || true
-      - name: The Metal Monte Carlo kernel against the twin and the CPU (skipped without a device)
-        run: cargo test --profile fast-test --locked -p theta-preflop --features gpu --lib -- mc_gpu --nocapture --test-threads 1 2>&1 | tee metal.log; grep -E "preflop mc kernel on|no Metal device" metal.log | sort | uniq -c
+      - name: The Metal Monte Carlo kernel against the twin and the CPU
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --profile fast-test --locked -p theta-preflop --features gpu --lib -- mc_gpu --nocapture --test-threads 1 2>&1 | tee metal.log
+          # Which device ran it; no such line is a failure too (grep's status).
+          grep "preflop mc kernel on" metal.log | sort | uniq -c
 
   # scripts/gpu-cloud/bench_gpu.sh end to end, exactly as a rented GPU pod runs it (the pod's start command: clone the
   # public mirror at this commit, build, the kernel's tests, the timings, the results tarball printed between markers),
