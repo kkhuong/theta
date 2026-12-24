@@ -9,9 +9,9 @@
         "terminals": 67,
         "nodes": 115,
         "rivers": 1,
-        "bytes": 66620,
-        "memory_mb": 0.063533783,
-        "memory_mb_compressed": 0.050994873,
+        "bytes": 67004,
+        "memory_mb": 0.0638999939,
+        "memory_mb_compressed": 0.051361084,
         "memory_limit_mb": 4096.0,
         "fits_in_memory": true,
         "compressed": true,
@@ -20,7 +20,7 @@
         "est_model": "<masked>",
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         }
       },
       "text": {
@@ -29,9 +29,9 @@
           "terminals": 67,
           "nodes": 115,
           "rivers": 1,
-          "bytes": 66620,
-          "memory_mb": 0.063533783,
-          "memory_mb_compressed": 0.050994873,
+          "bytes": 67004,
+          "memory_mb": 0.0638999939,
+          "memory_mb_compressed": 0.051361084,
           "memory_limit_mb": 4096.0,
           "fits_in_memory": true,
           "compressed": true,
@@ -40,7 +40,7 @@
           "est_model": "<masked>",
           "bunching": {
             "method": "none",
-            "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
           }
         }
       }
@@ -75,7 +75,7 @@
         "iterations": 100,
         "seconds": "<masked>",
         "build_seconds": "<masked>",
-        "memory_mb": 0.050994873,
+        "memory_mb": 0.051361084,
         "compressed": true,
         "action_nodes": 48,
         "terminals": 67,
@@ -1205,7 +1205,7 @@
         "lines": [],
         "bunching": {
           "method": "none",
-          "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
         }
       },
       "text": {
@@ -1237,7 +1237,7 @@
           "iterations": 100,
           "seconds": "<masked>",
           "build_seconds": "<masked>",
-          "memory_mb": 0.050994873,
+          "memory_mb": 0.051361084,
           "compressed": true,
           "action_nodes": 48,
           "terminals": 67,
@@ -2367,7 +2367,7 @@
           "lines": [],
           "bunching": {
             "method": "none",
-            "reason": "who folded before the flop is not known (only the ranges in the pot are)"
+            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
           }
         }
       }
@@ -2406,7 +2406,7 @@
         "iterations": 40,
         "seconds": "<masked>",
         "build_seconds": "<masked>",
-        "memory_mb": 0.0591926575,
+        "memory_mb": 0.059513092,
         "compressed": true,
         "action_nodes": 42,
         "terminals": 55,
@@ -3942,7 +3942,7 @@
           "format": "theta",
           "kind": "multiway",
           "precision": "f32",
-          "bytes": 26631,
+          "bytes": 26646,
           "ms": "<masked>"
         },
         "bunching": {
@@ -3992,7 +3992,7 @@
           "iterations": 40,
           "seconds": "<masked>",
           "build_seconds": "<masked>",
-          "memory_mb": 0.0591926575,
+          "memory_mb": 0.059513092,
           "compressed": true,
           "action_nodes": 42,
           "terminals": 55,
@@ -5528,7 +5528,7 @@
             "format": "theta",
             "kind": "multiway",
             "precision": "f32",
-            "bytes": 26631,
+            "bytes": 26646,
             "ms": "<masked>"
           },
           "bunching": {
@@ -5581,7 +5581,7 @@
         "iterations": 40,
         "seconds": "<masked>",
         "build_seconds": "<masked>",
-        "memory_mb": 0.0591926575,
+        "memory_mb": 0.059513092,
         "compressed": true,
         "action_nodes": 42,
         "terminals": 55,
@@ -7203,7 +7203,7 @@
           "iterations": 40,
           "seconds": "<masked>",
           "build_seconds": "<masked>",
-          "memory_mb": 0.0591926575,
+          "memory_mb": 0.059513092,
           "compressed": true,
           "action_nodes": 42,
           "terminals": 55,
@@ -8828,7 +8828,7 @@
         "iterations": 50,
         "seconds": "<masked>",
         "build_seconds": "<masked>",
-        "memory_mb": 0.0591926575,
+        "memory_mb": 0.059513092,
         "compressed": true,
         "action_nodes": 42,
         "terminals": 55,
@@ -10458,7 +10458,7 @@
           "iterations": 50,
           "seconds": "<masked>",
           "build_seconds": "<masked>",
-          "memory_mb": 0.0591926575,
+          "memory_mb": 0.059513092,
           "compressed": true,
           "action_nodes": 42,
           "terminals": 55,

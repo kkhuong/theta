@@ -302,6 +302,9 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
         "players": game.ctx.n, "isomorphic": game.ctx.cfg.iso_swaps.iter().any(|&s| s),
         "compressed": game.packed, "iteration": game.iterations,
         "algorithm": format!("{:?}", game.algorithm).to_lowercase(),
+        // Suit twins played alike during the solve (`tree::Twins`, since 2026-12-24). `install` refuses a file without
+        // it: a 3-way solve with suits reduced could be far from equilibrium and report a small gain.
+        "suit_twins": "equal",
         "writer": concat!("theta multiway ", env!("CARGO_PKG_VERSION")),
         "settings": settings,
     });
@@ -523,6 +526,9 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
 /// `"load"`): every decision's shape is checked. Returns the directory.
 pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, String> {
     let index = Index::read(r)?;
+    if index.meta["suit_twins"] != "equal" {
+        return Err("saved by a theta from before 2026-12-24, whose 3-way solves with suits reduced could be wrong: solve the spot again".into());
+    }
     let records = index.all(r)?;
     let paths: Vec<String> = decisions(&game.root).into_iter().map(|(p, _)| p).collect();
     if paths.len() != records.len() {
@@ -597,6 +603,8 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
             a.pred = pred;
         }
         a.lock = d.lock.map(Box::new);
+        // Rows re-encoded in 16 bits are dithered hand by hand.
+        a.tie();
         Ok(())
     })?;
     game.iterations = index.iteration();
@@ -607,4 +615,39 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
 pub fn install_file(game: &mut Game, path: &str) -> Result<Index, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
     install(game, &mut file).map_err(|e| format!("{path}: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `install` refuses a file that does not say its suit twins played alike (written before 2026-12-24).
+    #[test]
+    #[cfg_attr(miri, ignore = "zstd is foreign code")]
+    fn a_file_without_equal_suit_twins_is_refused() {
+        let mut g = crate::multiway::solver::zero_reach_tests::river();
+        (0..3).for_each(|_| g.iterate());
+        let mut file = std::io::Cursor::new(vec![]);
+        save(&g, &serde_json::json!({}), &mut file, Options::default()).unwrap();
+        let file = file.into_inner();
+        // The directory (the metadata first) is one zstd block at the end; the header holds where and how long.
+        let at = u64::from_le_bytes(file[16..24].try_into().unwrap()) as usize;
+        let dir = zstd::stream::decode_all(&file[at..]).unwrap();
+        let load = |from: &str, to: &str| {
+            assert_eq!(from.len(), to.len());
+            let k = dir.windows(from.len()).position(|w| w == from.as_bytes()).expect("the metadata says so");
+            let mut dir = dir.clone();
+            dir[k..k + to.len()].copy_from_slice(to.as_bytes());
+            let packed = zstd::bulk::compress(&dir, 9).unwrap();
+            let mut file = file[..at].to_vec();
+            file[24..32].copy_from_slice(&(packed.len() as u64).to_le_bytes());
+            file.extend(packed);
+            install(&mut crate::multiway::solver::zero_reach_tests::river(), &mut std::io::Cursor::new(file)).map(|_| ())
+        };
+        load("suit_twins", "suit_twins").unwrap();
+        for (from, to) in [("suit_twins", "other_name"), ("\"equal\"", "\"apart\"")] {
+            let e = load(from, to).unwrap_err();
+            assert!(e.contains("solve the spot again"), "{e}");
+        }
+    }
 }

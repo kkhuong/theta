@@ -327,14 +327,40 @@ weights in a table, one block per board and player (`gpu_multiway_plan`'s `mq`).
 - Suit isomorphism (`"isomorphism"`, on by default): at a chance node, a card that is the mirror of an earlier
   card under a swap of two suits that fixes the board and every range (e.g. clubs and hearts on Ks8s4s7d with
   suit-symmetric ranges) is not solved: its value is its representative's with the hands' suits swapped (as
-  postflop-solver). Exact: with and without it the values agree to 7 decimals for the first iterations, and to
-  1e-3 later (f32 rounding). Flop trees (the flop benchmark's tree): monotone Ks8s4s 3.5x fewer decisions and
+  postflop-solver). This is the real game only while hands that are each other's mirror (suit twins: AhKh and AcKc on
+  that board) play alike, so every update copies one twin's regrets and sums to the others (`tree::Twins`), in f32 and
+  16-bit storage and on the GPU: the gain a reduced tree reports is the gain on the full tree. With and without
+  isomorphism the values agree to 7 decimals for the first iterations, and to 1e-3 later (a full tree does not hold its
+  twins together, and f32 rounding moves them). Flop trees (the flop benchmark's tree): monotone Ks8s4s 3.5x fewer decisions and
   memory (850k -> 245k decisions), two-tone Ks8s4d 1.7x, rainbow Ks8d4c ~1x. Off with node
   locks and MCCFR; `lines` through a mirrored card name its representative.
 - Regrets and strategy sums are 16-bit by default (`compress`: i16 regrets and u16 strategy sums with one scale per
   decision, as postflop-solver; half the memory of the solver state, same speed; on the river benchmark it converged
   as well as f32: max gain 0.26% vs 0.29% of the pot after 250 iterations, EVs within 0.006 bb), or f32
   (`"compress": false`). MCCFR needs f32 (its default is `"auto"`).
+
+- Payoffs are net: under a tournament model each player's equity when they win nothing of the pot is taken off in f64
+  before the f32 payoff table is made (`PayoffModel::new`), as chip EV takes off the stack behind, and added back to
+  every EV `Game` returns. Reported EVs are whole equities, to about 1e-5 of the equity.
+
+### Solves from before 2026-12-24: solve these again
+
+Until 2026-12-24 (from the start of the 3-player mode, 2026-12-14) neither of the last two points held. A 3-way solve
+**under ICM, tournament ICM, satellite, bounty or FGS payoffs** that started **on the flop or turn** with **suits
+reduced** (`isomorphism`, the default) let suit twins drift apart and converged on a wrong answer: measured on 13 boards, 1 to 5 %
+of the pot's worth from equilibrium with stacks of about one pot, 2 to 9 % with two to six pots, 26 to 40 % with ten,
+while a small part of it was reported; more iterations made it worse. It affects boards where two suits can be swapped (two-tone, monotone, paired and trips flops; turns with two suits
+holding the same ranks) with ranges that treat those suits alike. Solve them again.
+
+Right as they were: rivers, boards with no two suits alike (Ks 8d 4c 7h), `"isomorphism": false`, solves with node locks
+or MCCFR, and 2-way postflop (`postflop_solve`) under any payoffs. 3-way **chip EV** drifted too, later and less: nothing seen on
+flops at 100 iterations, up to 0.06 % of the pot unreported at 300 iterations and 1.2 % at 1,000. A solve that stopped at
+the default target (0.3 %) early is right; long, precise ones on such boards are worth solving again.
+One more fault went with whole equities: with **bunching** under a tournament model, a solve from the flop or turn on any board was
+off by up to 0.16 % of the pot's worth (0.02 % reported; one turn, 1 to 5 folded players), because the bunching model does not keep a
+deal's weight from street to street, so the size of what is paid mattered. Net payoffs remove it.
+`postflop_load_multiway` and `load` refuse a file saved before the change. Measurements:
+`results/3way_icm_baseline_2026-12-24`.
 
 ## GPU
 
@@ -387,6 +413,9 @@ three. `cargo run --release -p theta-postflop --features gpu --example gpu3_benc
 - `lines` reports a turn decision after a dealt card; node EVs add up to the pot; the root's EVs equal the players';
 - 16-bit storage gives the same values as f32 to within 1% of the pot;
 - suit isomorphism (Ks8s4s7d) gives the same values and gains as the full tree, with fewer decisions;
+- a reduced tree's answer written out on the full tree has the gain it reported, and suit twins play the same to the bit
+  (`tests/multiway_iso_true_gain.rs`): two-tone, monotone, paired and trips flops and turns, stacks of 1 to 11 pots, every
+  payoff model, f32 and 16-bit; the EVs reported are whole equities and add up to the prizes;
 - `schema()` lists every top-level key.
 - the 2026-12-21 speed changes give the same bits as the code they replaced (`tests/multiway_speed.rs`, and
   `showdown::tests::sweep_u_embedded_rows_same_bits` on random rivers, ranges, reaches and payoffs): routed kernels vs
