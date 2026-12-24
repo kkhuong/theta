@@ -23,17 +23,16 @@ pub(super) fn plan_of(game: &Game, order: &[subtree_plan::Flat], units: Option<u
 #[allow(clippy::too_many_arguments)]
 pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, plane: bool, ncap: usize, poison: bool, split: bool, probe: u32, flat: bool) -> Shape {
     let maxh = plan.maxh;
-    // The sizes of `flat`'s arrays, in steps: trees a level or an action apart share a compiled kernel. `visit` is code per
-    // level: exact.
-    let step = |x: usize| if flat { x.next_multiple_of(4) } else { x };
+    // The levels and the actions exact, not rounded up to share kernels between trees: larger arrays cost `flat` 8 to 41 %
+    // on an RTX 4090 (results/gpu_speed_2026-12-24).
     let sweep = sweep_floats(maxh, split);
     let parts = (tg / 52).max(1);
     Shape {
         tg,
         hpt,
         maxh,
-        amax: step(plan.amax),
-        dmax: step(plan.depth + 2),
+        amax: plan.amax,
+        dmax: plan.depth + 2,
         nb,
         sweep,
         parts,
@@ -41,7 +40,7 @@ pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, 
         ng: tg.div_ceil(32),
         li: plan.li,
         // Levels below a walk's start (a unit root, or the top tree's root), as the native kernel's DREL.
-        levels: step(plan.drel),
+        levels: plan.drel,
         plane,
         nsg: tg / 32,
         ncb: 52usize.div_ceil((tg / 32).max(1)),

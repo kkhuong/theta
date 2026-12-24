@@ -13,11 +13,11 @@ OLD=/root/base-target/release/examples
 say() { echo "[jobs $(date -u +%H:%M:%S)] $*"; }
 
 say "the code before, and the tests"
-git -C "$THETA" worktree add -f /opt/base HEAD > /dev/null 2>&1
+[ -d /opt/base ] || git -C "$THETA" worktree add -f /opt/base HEAD > /dev/null 2>&1
 # The same bench on both sides: only the kernels differ.
 cp "$THETA"/crates/theta-postflop/examples/{cubecl_bench,gpu3_cubecl_bench}.rs /opt/base/crates/theta-postflop/examples/
 (cd /opt/base && CARGO_TARGET_DIR=/root/base-target cargo build --release --locked -p theta-postflop --features $FEATS --example cubecl_bench --example gpu3_cubecl_bench) > /root/build_base.log 2>&1 &
-(cd "$THETA" && cargo build --release --locked -p theta-postflop --features $FEATS --example cubecl_bench) > /root/build_bench.log 2>&1 &
+(cd "$THETA" && cargo build --release --locked -p theta-postflop --features $FEATS --example cubecl_bench --example gpu_profile --example gpu3_cubecl_bench) > /root/build_bench.log 2>&1 &
 [ "${THETA_SPEED_SHORT:-0}" = 1 ] || { (cd "$THETA" && CARGO_TARGET_DIR=/root/test-target cargo test --profile fast-test --locked -p theta-postflop --features $FEATS --lib --no-run) > /root/build_tests.log 2>&1 & }
 wait
 tail -qn 1 /root/build_base.log /root/build_bench.log /root/build_tests.log 2>/dev/null
@@ -32,7 +32,7 @@ ab() { # SPOT ITERS PAYOFF STORAGE PATH REPS
   done
 }
 say "before / after, CUDA"
-for s in "river_polar 4000" "river 3000" "river_big 2000" "river_wide 1500" "turn 400" "turn_big 60" "flop 60"; do ab $s plain f32 cc_cuda 5; done
+for s in "river_polar 4000" "river 3000" "river_big 2000" "river_wide 1500" "turn 400" "turn_big 60" "flop 40"; do ab $s plain f32 cc_cuda 5; done
 ab flop_real 6 plain f32 cc_cuda 2
 for st in li 16 compact; do for s in "river 2000" "turn 300" "turn_big 40"; do ab $s plain $st cc_cuda 3; done; done
 for s in "river 600" "turn 60"; do ab $s exact f32 cc_cuda 3; done
@@ -53,7 +53,7 @@ for s in river river_big turn turn_big flop; do timeout 100 "$NEW/gpu_profile" "
 
 say "tests on CUDA"
 T=$(ls -t /root/test-target/fast-test/deps/theta_postflop-* | grep -v '\.' | head -1)
-THETA_GPU_TEST=1 THETA_CUBECL_RUNTIME=cuda timeout 900 "$T" gpu_cubecl_cuda gpu3_ gpu_multiway gpu_fault gpu_lock gpu_unreached gpu_kernel df_acc --test-threads 1 --nocapture > "$OUT/tests_cuda.txt" 2>&1
+THETA_GPU_TEST=1 THETA_CUBECL_RUNTIME=cuda timeout 900 "$T" gpu_cubecl_cuda gpu3_ gpu_multiway gpu_fault gpu_lock gpu_unreached gpu_kernel df_acc realize::tests::gpu_flop --test-threads 1 --nocapture > "$OUT/tests_cuda.txt" 2>&1
 echo "tests exit $?" >> "$OUT/tests_cuda.txt"
 grep -E '^test .*(ok|FAILED|ignored)$|^test result|^tests exit' "$OUT/tests_cuda.txt" | tail -60
 

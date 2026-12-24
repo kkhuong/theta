@@ -3,7 +3,9 @@
 //! unchecked launch (`walk::launch_unchecked`, `THETA_CUBECL_UNCHECKED=1`). CubeCL's checked
 //! launch clamps an out-of-range read to 0 and drops an out-of-range write, silently; the unchecked one reads and writes
 //! whatever is there. So the unchecked launch runs only for a plan that passes [`check`], once per plan (host time is
-//! linear in the tables, a few ms on a turn), and a plan that fails runs checked (a debug build panics instead).
+//! linear in the tables, a few ms on a turn), and a plan that fails runs checked (a debug build panics instead). On
+//! CubeCL's CUDA runtime neither launch checks anything (0.11.4), so there every plan is checked and one that fails is
+//! refused (2026-12-24), as on native Metal.
 //!
 //! The WGSL kernel's `shader_bounds` (gpu_wgpu.rs, retired with that kernel) extended to what only CubeCL reads: the
 //! compact storage's 8-bit rows (`lo8` / `lt8`, the byte offsets), the 16-bit rows (one word per entry, both scales),

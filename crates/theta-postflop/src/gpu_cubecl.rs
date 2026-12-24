@@ -2491,6 +2491,18 @@ impl CubeclSolver {
         self.plan.li
     }
 
+    /// What keeps the kernel inside its buffers, for a run's note: CubeCL's checks in the kernel, or the plan's proof before
+    /// the first launch (`bounds::check`: on CUDA always, where CubeCL inserts none; with the unchecked launch elsewhere).
+    pub fn checks(&self) -> &'static str {
+        if self.client.name().starts_with("cuda") {
+            "plan-checked"
+        } else if self.unchecked {
+            "unchecked"
+        } else {
+            "bounds-checked"
+        }
+    }
+
     /// Whether the launches skip CubeCL's bounds checks.
     pub fn is_unchecked(&self) -> bool {
         self.unchecked
@@ -2568,7 +2580,8 @@ impl CubeclSolver {
                     // SAFETY: `from_raw_parts` states each buffer's element count: the handles are this solver's
                     // own, made in `with_options` from vectors of exactly those lengths (tab_len words, entries, the
                     // sums' and value rows' lengths), never resized (the value rows at `vrow_len`).
-                    // The default launch is CubeCL's checked one (bounds checks in the kernel); `launch_unchecked`
+                    // The default launch is CubeCL's checked one (bounds checks in the kernel, but none on CUDA, where
+                    // `with_variant` refuses a plan that fails `bounds::check`); `launch_unchecked`
                     // (THETA_CUBECL_UNCHECKED=1) runs only when `bounds::check` proved every index the kernel computes
                     // from this plan in range against these lengths (`with_variant`), with the checked = unchecked
                     // differential tests (tests::solves) as the second net.
