@@ -31,10 +31,11 @@ int main(int argc, char** argv) {
     // Four entries' room behind the log, marked: a write past the capacity is a write past the buffer on a device.
     const unsigned MARK = 0xDEADBEEFu;
     const size_t room = (size_t)p.capacity * p.stride;
-    std::vector<unsigned> evbits(p.deals * p.seats + 1), log(room + 4 * (size_t)p.stride, MARK);
+    std::vector<unsigned> evbits(p.deals * p.seats), log(room + 4 * (size_t)p.stride, MARK);
     std::vector<std::atomic<unsigned>> ctl(2);
     ctl[0] = 0; ctl[1] = 0;
-    for (unsigned deal = 0; deal < p.deals; deal++) {
+    // The threads a grid rounded up to 64 adds, and 64 more: they must touch nothing.
+    for (unsigned deal = 0; deal < (p.deals + 127) / 64 * 64; deal++) {
         mcwalk(a[0].data(), a[1].data(), a[2].data(), (const float*)a[3].data(), a[4].data(), a[5].data(), a[6].data(),
                (const float*)a[7].data(), (const float*)a[8].data(), (float*)evbits.data(), log.data(), ctl.data(), p, deal);
     }

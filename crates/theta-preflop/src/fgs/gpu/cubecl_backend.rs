@@ -6,6 +6,9 @@
 //! of one hand, `search * hands + hand`): [`choose`] lists the searches whose inputs moved, [`search`] does them (neighbours
 //! run the same search of different hands), [`settle`] averages the answers into the thresholds. [`values`] is the hands'
 //! final values.
+//!
+//! CubeCL checks no index on CUDA and SPIR-V: a batch needs the proof of `bounds`, on what is uploaded and on the buffers made; guard
+//! words behind what the kernels write are a second barrier.
 
 #![allow(
     clippy::assign_op_pattern,
@@ -14,7 +17,7 @@
     unused_assignments
 )]
 
-use super::{Batch, Precision, LANES, TAB_CUM, TAB_TRIPLE};
+use super::{bounds, Batch, Precision, LANES, TAB_CUM, TAB_TRIPLE};
 use cubecl::prelude::*;
 use theta_runtime::cubecl_device::{device, CubeBuf, DeviceInfo};
 
@@ -607,6 +610,8 @@ fn settle(
         if a - floor >= 0.5f32 {
             next += 1u32;
         }
+        // The next round indexes the tables with it (`bounds`): inside, whatever the device's f32 made of the average.
+        next = min(next, 168u32);
         let mut word = next | (was & 256u32);
         if next != (was & 255u32) {
             word = word | 512u32;
@@ -855,8 +860,16 @@ pub struct CubeclBackend {
     info: DeviceInfo,
     precision: Precision,
     tab: Option<(crate::betting::Compat, CubeBuf)>,
-    /// The results of the batches started, and how many numbers each has.
-    started: std::collections::VecDeque<(CubeBuf, usize)>,
+    started: std::collections::VecDeque<Started>,
+}
+
+/// A batch on the device.
+struct Started {
+    /// Its values will be here, this many numbers.
+    out: CubeBuf,
+    numbers: usize,
+    /// The other buffers its kernels write, for their guard words.
+    written: [(&'static str, CubeBuf); 5],
 }
 
 /// Why the device cannot run a precision (None: it can).
@@ -924,8 +937,8 @@ impl super::Backend for CubeclBackend {
                 ));
             }
             match self.precision {
-                Precision::F64 => self.launch::<f64>(batch, rounds),
-                Precision::DoubleFloat => self.launch::<f32>(batch, rounds),
+                Precision::F64 => self.launch::<f64>(tables, batch, rounds),
+                Precision::DoubleFloat => self.launch::<f32>(tables, batch, rounds),
             }
         })?;
         self.started.push_back(started);
@@ -933,8 +946,13 @@ impl super::Backend for CubeclBackend {
     }
 
     fn finish(&mut self) -> Result<Vec<f64>, String> {
-        let (out, numbers) = self.started.pop_front().ok_or("no FGS batch was started")?;
-        let words = no_panic(|| out.read_u32(&self.client, numbers * 2))?;
+        let s = self.started.pop_front().ok_or("no FGS batch was started")?;
+        let words = no_panic(|| {
+            let mut buffers = vec![("out", &s.out, s.numbers * 2)];
+            buffers.extend(s.written.iter().map(|(what, b)| (*what, b, 0)));
+            CubeBuf::read_guarded(&self.client, &buffers)
+        })?
+        .swap_remove(0);
         Ok(words
             .as_chunks::<2>()
             .0
@@ -945,6 +963,8 @@ impl super::Backend for CubeclBackend {
 
     fn clear(&mut self) {
         self.started.clear();
+        // A kernel that wrote past its buffer may have changed the tables: they are uploaded again.
+        self.tab = None;
     }
 
     /// WebGPU's default is 128 MB, half of [`super::BATCH_BYTES`].
@@ -954,12 +974,15 @@ impl super::Backend for CubeclBackend {
 }
 
 impl CubeclBackend {
-    /// Uploads the batch and queues its rounds: the buffer its values will be in, and how many.
+    /// Uploads the batch and queues its rounds.
     fn launch<F: Float + CubeElement>(
         &self,
+        tables: &super::Tables,
         batch: &Batch,
         rounds: &[super::Round],
-    ) -> Result<(CubeBuf, usize), String> {
+    ) -> Result<Started, String> {
+        let admitted = bounds::admit(tables, batch, rounds)?;
+        let need = admitted.need;
         let c = &self.client;
         let mode = self.mode();
         // Buffers of f64 count in eight-byte elements.
@@ -971,27 +994,39 @@ impl CubeclBackend {
         let eq = self.numbers(batch.groups.len() * group, |i| {
             batch.groups[i / group].eq[i % group]
         });
-        let elements = shape.searches * hands;
-        let thr = CubeBuf::from_words(c, elements, |i| batch.threshold(i / hands, i % hands));
-        let avg = CubeBuf::from_words(c, elements, |i| {
+        let elements = need.thr;
+        let thr = CubeBuf::guarded(c, elements, |i| batch.threshold(i / hands, i % hands));
+        let avg = CubeBuf::guarded(c, elements, |i| {
             ((batch.threshold(i / hands, i % hands) & 255) as f32).to_bits()
         });
         // A forced threshold is its own answer in every round.
-        let answer =
-            CubeBuf::from_words(c, elements, |i| batch.threshold(i / hands, i % hands) & 255);
-        let list = CubeBuf::empty(c, elements);
-        let counts = CubeBuf::from_words(c, (shape.searches * rounds.len()).max(1), |_| 0);
+        let answer = CubeBuf::guarded(c, elements, |i| batch.threshold(i / hands, i % hands) & 255);
+        let list = CubeBuf::empty_guarded(c, elements);
+        let counts = CubeBuf::guarded(c, need.count, |_| 0);
+        let out = CubeBuf::guarded(c, need.out, |_| f32::NAN.to_bits());
+        let go = admitted.fits(&bounds::Buffers {
+            ix: ix.len(),
+            tab: tab.len(),
+            eq: eq.len(),
+            thr: thr.len(),
+            avg: avg.len(),
+            answer: answer.len(),
+            list: list.len(),
+            count: counts.len(),
+            out: out.len(),
+        })?;
         let grid = |elements: usize| {
             let groups = elements.div_ceil(64) as u32;
             let y = groups.div_ceil(65_535);
             CubeCount::Static(groups.div_ceil(y), y, 1)
         };
-        let (n, pairs, size, searches) = (
-            shape.n as u32,
-            shape.pairs as u32,
-            shape.size as u32,
-            shape.searches as u32,
-        );
+        let bounds::Fits {
+            n,
+            pairs,
+            size,
+            searches,
+            hands: lanes,
+        } = go;
         let cube = CubeDim::new_1d(64);
         for (k, r) in rounds.iter().enumerate() {
             let first = (k * shape.searches) as u32;
@@ -1004,7 +1039,7 @@ impl CubeclBackend {
                 list.arg(),
                 counts.arg(),
                 n,
-                hands as u32,
+                lanes,
                 searches,
                 r.windows,
                 first,
@@ -1023,7 +1058,7 @@ impl CubeclBackend {
                 n,
                 pairs,
                 size,
-                hands as u32,
+                lanes,
                 searches,
                 r.windows,
                 first,
@@ -1043,7 +1078,6 @@ impl CubeclBackend {
                 0u32,
             );
         }
-        let out = CubeBuf::from_words(c, hands * shape.n * 2, |_| f32::NAN.to_bits());
         values::launch::<F>(
             c,
             grid(hands * shape.n),
@@ -1053,16 +1087,26 @@ impl CubeclBackend {
             num(&eq),
             thr.arg(),
             num(&out),
-            shape.n as u32,
-            shape.pairs as u32,
-            shape.size as u32,
-            hands as u32,
+            n,
+            pairs,
+            size,
+            lanes,
             0u32,
             mode,
         );
         // Off to the device now, not when the results are read.
         c.flush().map_err(|e| format!("CubeCL: {e:?}"))?;
-        Ok((out, hands * shape.n))
+        Ok(Started {
+            out,
+            numbers: hands * shape.n,
+            written: [
+                ("thr", thr),
+                ("avg", avg),
+                ("answer", answer),
+                ("list", list),
+                ("count", counts),
+            ],
+        })
     }
 }
 
@@ -1175,7 +1219,21 @@ impl CubeclBackend {
         states: &[f64],
         payouts: &[f64],
     ) -> Result<(Vec<f64>, f64, f64), String> {
-        let count = states.len() / n;
+        // Its indices: positions below `count` of `n` stacks each (doubled), subsets of `n` players, places below `n`.
+        let count = states.len() / n.max(1);
+        let words = states.len() as u64 * 2;
+        if !(1..=12).contains(&n)
+            || states.len() != count * n
+            || payouts.len() < n
+            || !(1..=65_535 * 64).contains(&count)
+            || words > u64::from(u32::MAX)
+        {
+            return Err(format!(
+                "{} stacks of {n} players, {} prizes: outside the ICM kernel",
+                states.len(),
+                payouts.len()
+            ));
+        }
         no_panic(|| {
             let start = std::time::Instant::now();
             let c = &self.client;

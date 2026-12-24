@@ -2,7 +2,8 @@
 //! shared-storage buffers (unified memory).
 //!
 //! One command buffer holds [`ROUNDS`] rounds, so that no single one keeps the GPU for long; each is waited for and its
-//! status checked (`metal_submit`).
+//! status checked (`metal_submit`). Metal checks no index: a batch needs the proof of `bounds`, on what is uploaded and on the buffers
+//! made; guard words behind what the kernels write are a second barrier.
 //!
 //! Written on a Linux box without Metal; first run on 2026-12-24 (Apple M3 Pro): the tests at the end pass (`THETA_GPU_TEST=1`). The
 //! shader is also checked as C++ on any machine (`the_metal_source_run_as_cpp_matches_the_cpu`). Not timed yet:
@@ -26,10 +27,12 @@ use objc2_metal::{
     MTLComputeCommandEncoder, MTLComputePipelineState, MTLCreateSystemDefaultDevice, MTLDevice,
     MTLLibrary, MTLResourceOptions, MTLSize,
 };
+use theta_runtime::gpu_fault::{guard_holds, GUARD, GUARD_WORD};
 use theta_runtime::metal_submit::{command_buffer, commit};
 
 use super::{
-    table_number, unwords, words, Backend, Batch, Precision, Round, Tables, LANES, TABLE_LEN,
+    bounds, table_number, unwords, words, Backend, Batch, Precision, Round, Tables, LANES,
+    TABLE_LEN,
 };
 use crate::betting::Compat;
 
@@ -130,6 +133,11 @@ impl MetalBackend {
         Ok(b)
     }
 
+    /// [`Self::fill`] for a buffer a kernel writes: guard words behind it.
+    fn guarded(&self, len: usize, f: impl Fn(usize) -> u32 + Sync) -> Result<Buffer, String> {
+        self.fill(len + GUARD, |i| if i < len { f(i) } else { GUARD_WORD })
+    }
+
     /// A buffer of numbers in double-float.
     fn numbers(&self, len: usize, f: impl Fn(usize) -> f64 + Sync) -> Result<Buffer, String> {
         self.fill(len * 2, |i| words(f(i / 2), Precision::DoubleFloat)[i % 2])
@@ -164,10 +172,18 @@ fn dispatch(enc: &ProtocolObject<dyn MTLComputeCommandEncoder>, pipe: &Pipeline,
     );
 }
 
+/// The `len` words of a [`MetalBackend::guarded`] buffer once the commands that wrote it are over; an error if one wrote past them.
+fn read_guarded<'b>(b: &'b mut Buffer, len: usize, what: &str) -> Result<&'b [u32], String> {
+    // SAFETY: called after every command that writes `b` was waited for and succeeded; no other command uses it.
+    let (words, guard) = unsafe { view(b, len + GUARD) }.split_at(len);
+    guard_holds(guard, what)?;
+    Ok(words)
+}
+
 /// Binds a buffer at `slot`.
 fn bind(enc: &ProtocolObject<dyn MTLComputeCommandEncoder>, b: &Buffer, slot: usize) {
-    // SAFETY: a live buffer of ours at offset 0. The kernels' indices stay inside the arrays: elements below
-    // `hands * searches`, the shape's table made by `Shape::new`, end equities below `size` per hand, thresholds below 169.
+    // SAFETY: a live buffer of ours at offset 0. `start` binds one only after `bounds` has proven that every index the kernels
+    // form from this batch is inside these buffers.
     unsafe { enc.setBuffer_offset_atIndex(Some(b), 0, slot) };
 }
 
@@ -178,6 +194,8 @@ impl Backend for MetalBackend {
 
     /// Solves the batch at once: with unified memory there is no upload to hide behind the work.
     fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String> {
+        let admitted = bounds::admit(tables, batch, rounds)?;
+        let need = admitted.need;
         if self.tab.as_ref().is_none_or(|t| t.0 != tables.compat) {
             self.tab = Some((
                 tables.compat,
@@ -186,20 +204,32 @@ impl Backend for MetalBackend {
         }
         let tab = &self.tab.as_ref().expect("made above").1;
         let (shape, hands) = (batch.shape, batch.hands());
-        let elements = shape.searches * hands;
+        let elements = need.thr;
         let group = shape.size * LANES as usize;
         let ix = self.fill(shape.ix.len(), |i| shape.ix[i])?;
         let eq = self.numbers(batch.groups.len() * group, |i| {
             batch.groups[i / group].eq[i % group]
         })?;
         let first = |i: usize| batch.threshold(i / hands, i % hands);
-        let thr = self.fill(elements, first)?;
-        let avg = self.fill(elements, |i| ((first(i) & 255) as f32).to_bits())?;
-        let answer = self.fill(elements, |i| first(i) & 255)?;
-        let list = self.buffer(elements)?;
-        let count = self.fill(shape.searches * rounds.len(), |_| 0)?;
-        let mut out = self.fill(hands * shape.n * 2, |_| f32::NAN.to_bits())?;
-        let params = [shape.n, shape.pairs, shape.size, hands, shape.searches].map(|x| x as u32);
+        let mut thr = self.guarded(elements, first)?;
+        let mut avg = self.guarded(elements, |i| ((first(i) & 255) as f32).to_bits())?;
+        let mut answer = self.guarded(elements, |i| first(i) & 255)?;
+        let mut list = self.guarded(elements, |_| 0)?;
+        let mut count = self.guarded(need.count, |_| 0)?;
+        let mut out = self.guarded(need.out, |_| f32::NAN.to_bits())?;
+        let words = |b: &Buffer| b.length() / 4;
+        let go = admitted.fits(&bounds::Buffers {
+            ix: words(&ix),
+            tab: words(tab),
+            eq: words(&eq),
+            thr: words(&thr) - GUARD,
+            avg: words(&avg) - GUARD,
+            answer: words(&answer) - GUARD,
+            list: words(&list) - GUARD,
+            count: words(&count) - GUARD,
+            out: words(&out) - GUARD,
+        })?;
+        let params = [go.n, go.pairs, go.size, go.hands, go.searches];
         for (part, some) in rounds.chunks(ROUNDS).enumerate() {
             let cb = command_buffer(&self.queue)?;
             // One serial encoder: each dispatch sees what the one before wrote.
@@ -244,8 +274,16 @@ impl Backend for MetalBackend {
         dispatch(&enc, &self.values, hands * shape.n);
         enc.endEncoding();
         commit(cb).wait()?;
-        // SAFETY: the command that wrote `out` was waited for and succeeded; no other command uses it.
-        let w = unsafe { view(&mut out, hands * shape.n * 2) };
+        for (b, len, what) in [
+            (&mut thr, elements, "thr"),
+            (&mut avg, elements, "avg"),
+            (&mut answer, elements, "answer"),
+            (&mut list, elements, "list"),
+            (&mut count, need.count, "count"),
+        ] {
+            read_guarded(b, len, what)?;
+        }
+        let w = read_guarded(&mut out, need.out, "out")?;
         self.done.push_back(
             w.as_chunks::<2>()
                 .0
@@ -264,6 +302,8 @@ impl Backend for MetalBackend {
 
     fn clear(&mut self) {
         self.done.clear();
+        // A kernel that wrote past its buffer may have changed the tables: they are made again.
+        self.tab = None;
     }
 
     fn largest(&self) -> usize {

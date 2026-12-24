@@ -316,7 +316,8 @@ kernel void fgs_settle(
     float a = fresh + old;
     avg[pos] = a;
     float f = floor(a);
-    uint next = uint(f) + (a - f >= 0.5f ? 1u : 0u);
+    // The next round indexes the tables with it (`bounds.rs`): inside, whatever the device's f32 made of the average.
+    uint next = min(uint(f) + (a - f >= 0.5f ? 1u : 0u), 168u);
     thr[pos] = next | (was & FIXED) | (next != (was & 255u) ? MOVED : 0u);
 }
 

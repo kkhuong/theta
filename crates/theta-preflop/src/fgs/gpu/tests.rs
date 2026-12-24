@@ -285,6 +285,8 @@ fn whole_trees_on_the_metal_source_as_cpp_match_the_cpu() {
 pub(super) struct CppShim {
     dir: theta_runtime::tempdir::TempDir,
     done: std::collections::VecDeque<Vec<f64>>,
+    /// Runs what it is given without the proof (`bounds`): to see what a refused batch would have done.
+    pub(super) unproven: bool,
 }
 
 impl CppShim {
@@ -325,6 +327,7 @@ impl CppShim {
         Some(CppShim {
             dir,
             done: Default::default(),
+            unproven: false,
         })
     }
 }
@@ -335,6 +338,9 @@ impl Backend for CppShim {
     }
 
     fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String> {
+        if !self.unproven {
+            bounds::admit(tables, batch, rounds)?;
+        }
         let (shape, hands) = (batch.shape, batch.hands());
         let mut w: Vec<u32> = [
             shape.n,
@@ -389,6 +395,12 @@ impl Backend for CppShim {
         let status = std::process::Command::new(self.dir.path().join("harness"))
             .arg(&input)
             .arg(&output)
+            // A refused input run all the same ends in a sanitizer's report: expected, and long.
+            .stderr(if self.unproven {
+                std::process::Stdio::null()
+            } else {
+                std::process::Stdio::inherit()
+            })
             .status()
             .map_err(|e| e.to_string())?;
         if !status.success() {
@@ -671,6 +683,8 @@ enum Fault {
     Short,
     /// The low parts are lost.
     Rounded,
+    /// The batch it uploads is broken: refused by its proof (`bounds`), never launched.
+    Index,
 }
 
 /// `inner` until `good` batches are done, then `fault`.
@@ -694,6 +708,19 @@ impl Backend for Broken {
         if batch.groups.iter().map(|g| g.eq.len() * 8).sum::<usize>() > self.most {
             return Err("the buffer is too big".into());
         }
+        if self.good == 0 && self.fault == Fault::Index {
+            let mut shape = batch.shape.clone();
+            shape.ix[0] = shape.searches as u32;
+            let groups = batch.groups;
+            return self.inner.start(
+                tables,
+                &Batch {
+                    shape: &shape,
+                    groups,
+                },
+                rounds,
+            );
+        }
         self.inner.start(tables, batch, rounds)
     }
 
@@ -705,7 +732,7 @@ impl Backend for Broken {
                 Fault::Unwritten => out.fill(f64::NAN),
                 Fault::Short => out.truncate(1),
                 Fault::Rounded => out.iter_mut().for_each(|x| *x = *x as f32 as f64),
-                Fault::Start => {}
+                Fault::Start | Fault::Index => {}
             }
         }
         self.good = self.good.saturating_sub(1);
@@ -736,6 +763,8 @@ fn a_failing_device_leaves_the_rest_to_the_cpu() {
         (0, Fault::Finish),
         (1, Fault::Unwritten),
         (1, Fault::Short),
+        (0, Fault::Index),
+        (1, Fault::Index),
         (100, Fault::Finish),
     ] {
         for strict in [false, true] {
@@ -765,6 +794,13 @@ fn a_failing_device_leaves_the_rest_to_the_cpu() {
             let breaks = good < 100;
             assert_eq!(stats.failed.is_some(), breaks, "{fault:?}");
             assert_eq!(!block["gpu_failure"].is_null(), breaks, "{block}");
+            if fault == Fault::Index {
+                let why = stats.failed.as_ref().unwrap();
+                assert!(
+                    why.starts_with("the FGS kernel's bounds: the call"),
+                    "{why}"
+                );
+            }
             assert_eq!(
                 block["device"],
                 if stats.hands > 0 { "gpu" } else { "cpu" },

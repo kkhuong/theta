@@ -4,6 +4,7 @@
 //! its driver starts, CubeCL's native Metal runtime where built, else its wgpu runtime on a device Theta requests itself, with
 //! the adapter rule [`pick_adapter`]), and [`CubeBuf`], a device buffer of four-byte words with its length.
 
+use crate::gpu_fault::{guard_holds, GUARD, GUARD_WORD};
 /// CubeCL 0.11 keeps its `Runtime` trait out of the prelude (launches take a type-erased `Client`); the runtimes'
 /// `client` constructor is that trait's.
 pub use cubecl::__private::Runtime;
@@ -227,14 +228,25 @@ impl DeviceInfo {
 pub struct CubeBuf {
     h: cubecl::server::Handle,
     len: usize,
+    /// Guard words behind the `len` elements: 0 or [`GUARD`].
+    guard: usize,
 }
 
 impl CubeBuf {
     /// Uploads the words `f(0) .. f(n - 1)` (one zero word for `n` = 0), written straight into the upload's bytes.
     pub fn from_words(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
+        Self::upload(client, n, 0, f)
+    }
+
+    /// [`Self::from_words`] with [`GUARD`] marked words behind them: for buffers a kernel writes.
+    pub fn guarded(client: &Client, n: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
+        Self::upload(client, n, GUARD, f)
+    }
+
+    fn upload(client: &Client, n: usize, guard: usize, f: impl Fn(usize) -> u32 + Sync) -> CubeBuf {
         use rayon::prelude::*;
         let len = n.max(1);
-        let mut bytes = vec![0u8; len * 4];
+        let mut bytes = vec![0u8; (len + guard) * 4];
         bytes[..n * 4]
             .par_chunks_mut(1 << 20)
             .enumerate()
@@ -243,9 +255,13 @@ impl CubeBuf {
                     *w = f((c << 18) + i).to_le_bytes();
                 }
             });
+        for w in bytes[len * 4..].as_chunks_mut::<4>().0 {
+            *w = GUARD_WORD.to_le_bytes();
+        }
         CubeBuf {
             h: client.create(cubecl::bytes::Bytes::from_bytes_vec(bytes)),
             len,
+            guard,
         }
     }
 
@@ -255,7 +271,63 @@ impl CubeBuf {
         CubeBuf {
             h: client.empty(4 * len),
             len,
+            guard: 0,
         }
+    }
+
+    /// [`Self::empty`] with [`GUARD`] marked words behind it (only they are uploaded).
+    pub fn empty_guarded(client: &Client, n: usize) -> CubeBuf {
+        let len = n.max(1);
+        let h = client.empty(4 * (len + GUARD));
+        let marks = GUARD_WORD.to_le_bytes().repeat(GUARD);
+        client.write(
+            &h.clone().offset_start(4 * len as u64),
+            cubecl::bytes::Bytes::from_bytes_vec(marks),
+        );
+        CubeBuf {
+            h,
+            len,
+            guard: GUARD,
+        }
+    }
+
+    /// The first `n` words of each buffer (0: none of them), in one read, and every guard: an error names the buffer a kernel
+    /// wrote past. A buffer without a guard is only read.
+    pub fn read_guarded(
+        client: &Client,
+        buffers: &[(&str, &CubeBuf, usize)],
+    ) -> Result<Vec<Vec<u32>>, String> {
+        let mut handles = Vec::new();
+        for (_, b, n) in buffers {
+            let (n, all) = ((*n).min(b.len), b.len + b.guard);
+            if n > 0 {
+                handles.push(b.h.clone().offset_end(4 * (all - n) as u64));
+            }
+            if b.guard > 0 {
+                handles.push(b.h.clone().offset_start(4 * b.len as u64));
+            }
+        }
+        let mut read = client
+            .read(handles)
+            .map_err(|e| format!("CubeCL: {e:?}"))?
+            .into_iter();
+        let mut words = |wanted: usize| -> Result<Vec<u32>, String> {
+            let bytes = read.next().ok_or("CubeCL: a buffer was not read back")?;
+            let w = bytes.as_chunks::<4>().0;
+            if w.len() != wanted {
+                return Err(format!("CubeCL: {} words read of {wanted}", w.len()));
+            }
+            Ok(w.iter().map(|&c| u32::from_le_bytes(c)).collect())
+        };
+        let mut out = Vec::with_capacity(buffers.len());
+        for (what, b, n) in buffers {
+            let n = (*n).min(b.len);
+            out.push(if n > 0 { words(n)? } else { Vec::new() });
+            if b.guard > 0 {
+                guard_holds(&words(b.guard)?, what)?;
+            }
+        }
+        Ok(out)
     }
 
     /// Elements (at least 1).
@@ -271,7 +343,7 @@ impl CubeBuf {
     /// The whole buffer, as f32.
     pub fn read_f32(&self, client: &Client) -> Result<Vec<f32>, String> {
         let bytes = client
-            .read_one(self.h.clone())
+            .read_one(self.h.clone().offset_end(4 * self.guard as u64))
             .map_err(|e| format!("CubeCL: {e:?}"))?;
         Ok(bytes
             .as_chunks::<4>()
@@ -287,7 +359,7 @@ impl CubeBuf {
             .read_one(
                 self.h
                     .clone()
-                    .offset_end(((self.len - n.min(self.len)) * 4) as u64),
+                    .offset_end(((self.len + self.guard - n.min(self.len)) * 4) as u64),
             )
             .map_err(|e| format!("CubeCL: {e:?}"))?;
         Ok(bytes
@@ -300,8 +372,8 @@ impl CubeBuf {
 
     /// The buffer as a launch argument.
     pub fn arg(&self) -> BufferArg {
-        // SAFETY: `from_words` made the handle from exactly `len` four-byte elements, nothing resizes it, and the
-        // fields are private.
+        // SAFETY: every constructor made the handle from `len` four-byte elements (and `guard` more behind them), nothing
+        // resizes it, and the fields are private.
         unsafe { BufferArg::from_raw_parts(self.h.clone(), self.len) }
     }
 
@@ -460,6 +532,44 @@ mod tests {
         assert_eq!(e.len(), 1);
         let z = CubeBuf::from_words(&c, 0, |_| 7);
         assert_eq!(z.len(), 1);
+    }
+
+    #[cube(launch)]
+    fn write_at(out: &mut [u32], at: u32, n: u32) {
+        let pos = ABSOLUTE_POS as u32;
+        if pos < n {
+            out[(at + pos) as usize] = 7u32;
+        }
+    }
+
+    /// The second barrier: a kernel that writes to the end of a guarded buffer passes, one that writes a word further is told apart, by
+    /// name; the guard is no part of what is read.
+    #[test]
+    fn a_write_past_a_guarded_buffer_is_seen() {
+        let Some(c) = dev() else { return };
+        let go = |b: &CubeBuf, at: usize, n: u32| {
+            let (one, dim) = (CubeCount::Static(1, 1, 1), CubeDim::new_1d(64));
+            write_at::launch(&c, one, dim, b.arg(), at as u32, n);
+        };
+        for n in [1, 100, 5000] {
+            let filled = CubeBuf::guarded(&c, n, |i| i as u32);
+            let empty = CubeBuf::empty_guarded(&c, n);
+            for (what, b) in [("filled", &filled), ("empty", &empty)] {
+                assert_eq!(b.len(), n);
+                go(b, n - 1, 1);
+                let got = CubeBuf::read_guarded(&c, &[(what, b, n), ("again", b, 0)]).unwrap();
+                assert_eq!((got[0].len(), got[0][n - 1], got[1].len()), (n, 7, 0));
+                assert_eq!(b.read_u32(&c, n).unwrap(), got[0]);
+                assert_eq!(b.read_f32(&c).unwrap().len(), n);
+                go(b, n + GUARD - 1, 1);
+                let e = CubeBuf::read_guarded(&c, &[(what, b, n)]).unwrap_err();
+                assert!(e.contains(&format!("`{what}`")), "{e}");
+            }
+            assert_eq!(
+                filled.read_u32(&c, n).unwrap()[..n - 1],
+                *(0..n as u32 - 1).collect::<Vec<_>>()
+            );
+        }
     }
 
     /// A driver that lists f64 and refuses it: the plain device postflop's kernels had before f64 was asked for.

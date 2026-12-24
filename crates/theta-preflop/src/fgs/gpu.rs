@@ -8,6 +8,9 @@
 //!
 //! **Precision.** With f64 on the device the kernel does the CPU's operations in the CPU's order with no contraction, so
 //! its values have the CPU's bits. Without f64 it works in double-float (pairs of f32, about 48 bits).
+//!
+//! **Bounds.** No device checks an index: `bounds` proves on the host, before every batch on every runtime, that none leaves its
+//! buffer. A batch that fails is not launched, and the CPU solves the rest (an error under gpu_only).
 
 // A build without a kernel decides (always the CPU) and packs nothing.
 #![cfg_attr(
@@ -22,6 +25,7 @@
 use super::*;
 use theta_runtime::device::{Class, Context, Decision, Refusals, RunDevice};
 
+mod bounds;
 #[cfg(feature = "gpu-cubecl")]
 pub mod cubecl_backend;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -455,7 +459,15 @@ pub fn decide(
 ) -> Result<Decision, String> {
     let warnings =
         !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
-    decide_on(requested, players, depth, refusal(compat), compat, warnings, ready)
+    decide_on(
+        requested,
+        players,
+        depth,
+        refusal(compat),
+        compat,
+        warnings,
+        ready,
+    )
 }
 
 /// [`decide`], given why this build or mode cannot (`never`) and how to look for the device. It is looked for once at most: one that

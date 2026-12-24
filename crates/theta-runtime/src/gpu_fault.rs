@@ -30,6 +30,22 @@ pub fn written(values: &[f32], what: &str) -> Result<(), String> {
     }
 }
 
+/// Words behind a buffer a kernel writes, filled with [`GUARD_WORD`]: a barrier behind the host's proof that no index leaves its
+/// buffer. No device checks one (CubeCL's "checked" launch checks nothing on CUDA and SPIR-V: results/no_wgsl_2026-12-24), so a
+/// kernel that writes a little past its buffer would change its neighbour in silence.
+pub const GUARD: usize = 64;
+pub const GUARD_WORD: u32 = 0x5AFE_C0DE;
+
+/// Checks the guard words behind the buffer `what` after a launch.
+pub fn guard_holds(guard: &[u32], what: &str) -> Result<(), String> {
+    if guard.len() == GUARD && guard.iter().all(|&w| w == GUARD_WORD) {
+        return Ok(());
+    }
+    Err(format!(
+        "the kernel wrote past the end of its buffer `{what}`"
+    ))
+}
+
 /// How an injected step fails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
