@@ -66,6 +66,44 @@ pub fn split_below() -> usize {
     SPLIT_BELOW.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether the CPU walks take river subtrees (and 3-way turns) in phases, their terminals in SIMD lanes (`river.rs`,
+/// `multiway/river.rs`), when nothing says otherwise. Off on arm64, where it has not been timed: NEON holds two f64 per
+/// register against AVX2's four, and an earlier form lost 15 % on an M3 (results/cpu_speed_2026-12-23). The node-by-node
+/// walk gives the same bits.
+pub const PHASES_DEFAULT: bool = cfg!(not(target_arch = "aarch64"));
+
+/// 0 off, 1 on, 255 not set yet (read `THETA_RIVER_PHASES`: `phases_from_env`).
+static PHASES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+
+/// `THETA_RIVER_PHASES`'s value: `1` / `on` / `true` or `0` / `off` / `false`; anything else, or unset, is
+/// [`PHASES_DEFAULT`].
+pub fn phases_from_env(v: Option<&str>) -> bool {
+    match v.map(str::trim) {
+        Some("1") | Some("on") | Some("true") => true,
+        Some("0") | Some("off") | Some("false") => false,
+        _ => PHASES_DEFAULT,
+    }
+}
+
+/// Whether the CPU walks take river subtrees in phases ([`PHASES_DEFAULT`], `THETA_RIVER_PHASES`, [`set_phases`]).
+/// Answer-neutral.
+#[inline]
+pub fn phases() -> bool {
+    match PHASES.load(std::sync::atomic::Ordering::Relaxed) {
+        255 => {
+            let on = phases_from_env(std::env::var("THETA_RIVER_PHASES").ok().as_deref());
+            PHASES.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+            on
+        }
+        m => m == 1,
+    }
+}
+
+/// Turn the phases on or off for the process.
+pub fn set_phases(on: bool) {
+    PHASES.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The regret / averaging rule of the fast kernel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CfrVariant {

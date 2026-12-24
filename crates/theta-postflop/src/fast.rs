@@ -292,10 +292,11 @@ pub(super) fn walk(
 }
 
 /// Whether a walk takes `node` as a whole river subtree (`river.rs`): a river decision, no bunching weights (they
-/// weigh pairs per board), and no split of river nodes across threads (`kernel::set_split_below(6)`).
+/// weigh pairs per board), no split of river nodes across threads (`kernel::set_split_below(6)`), and the phases on
+/// (`kernel::phases`: off by default on arm64).
 #[inline]
 fn river_in_phases(g: &Tables, node: &Node) -> bool {
-    matches!(node, Node::Action(a) if a.board.len() == 5) && g.bunching.is_none() && crate::kernel::split_below() <= 5
+    matches!(node, Node::Action(a) if a.board.len() == 5) && g.bunching.is_none() && crate::kernel::split_below() <= 5 && crate::kernel::phases()
 }
 
 /// `walk` node by node: every street but the river, and river nodes `river_in_phases` does not take.

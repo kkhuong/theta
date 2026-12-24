@@ -26,14 +26,14 @@ const LANES: usize = 4;
 const N: usize = 3;
 
 /// Whether `cfr` takes `node` as a whole subtree: a turn or river decision of a 3-player game without bunching weights
-/// (they scale reaches per terminal).
+/// (they scale reaches per terminal), with the phases on (`kernel::phases`: off by default on arm64).
 #[inline]
 pub(super) fn in_phases(ctx: &Ctx, node: &Node, board: u64) -> bool {
     #[cfg(test)]
     if OFF.get() {
         return false;
     }
-    matches!(node, Node::Action(_)) && ctx.n == N && matches!(board.count_ones(), 4 | 5) && ctx.bunching.is_none()
+    matches!(node, Node::Action(_)) && ctx.n == N && matches!(board.count_ones(), 4 | 5) && ctx.bunching.is_none() && crate::kernel::phases()
 }
 
 /// A terminal to value: its table, each player's reach (offsets into `Scratch::reach`), where its values go
