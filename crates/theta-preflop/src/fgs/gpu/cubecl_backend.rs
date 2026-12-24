@@ -7,7 +7,12 @@
 //! run the same search of different hands), [`settle`] averages the answers into the thresholds. [`values`] is the hands'
 //! final values.
 
-#![allow(clippy::assign_op_pattern, clippy::neg_cmp_op_on_partial_ord, clippy::too_many_arguments, unused_assignments)]
+#![allow(
+    clippy::assign_op_pattern,
+    clippy::neg_cmp_op_on_partial_ord,
+    clippy::too_many_arguments,
+    unused_assignments
+)]
 
 use super::{Batch, Precision, LANES, TAB_CUM, TAB_TRIPLE};
 use cubecl::prelude::*;
@@ -42,7 +47,10 @@ fn fixed<F: Float>(x: F, z: u32, #[comptime] mode: u32) -> F {
 #[cube]
 fn quick<F: Float>(a: F, b: F, z: u32, #[comptime] mode: u32) -> V<F> {
     let s = fixed::<F>(a + b, z, mode);
-    V::<F> { hi: s, lo: b - fixed::<F>(s - a, z, mode) }
+    V::<F> {
+        hi: s,
+        lo: b - fixed::<F>(s - a, z, mode),
+    }
 }
 
 #[cube]
@@ -54,7 +62,10 @@ fn add<F: Float>(a: V<F>, b: V<F>, z: u32, #[comptime] mode: u32) -> V<F> {
         let e = fixed::<F>(ea + fixed::<F>(b.hi - bb, z, mode), z, mode);
         quick::<F>(s, e + fixed::<F>(a.lo + b.lo, z, mode), z, mode)
     } else {
-        V::<F> { hi: a.hi + b.hi, lo: F::new(0.0f32) }
+        V::<F> {
+            hi: a.hi + b.hi,
+            lo: F::new(0.0f32),
+        }
     }
 }
 
@@ -69,7 +80,10 @@ fn high<F: Float>(a: F, z: u32, #[comptime] mode: u32) -> F {
 #[cube]
 fn mul<F: Float>(a: V<F>, b: V<F>, z: u32, #[comptime] mode: u32) -> V<F> {
     if mode == 0 {
-        V::<F> { hi: mul1::<F>(a.hi, b.hi), lo: F::new(0.0f32) }
+        V::<F> {
+            hi: mul1::<F>(a.hi, b.hi),
+            lo: F::new(0.0f32),
+        }
     } else if mode == 1 {
         let p = mul1::<F>(a.hi, b.hi);
         let e = fma(a.hi, b.hi, -p) + (mul1::<F>(a.hi, b.lo) + mul1::<F>(a.lo, b.hi));
@@ -84,7 +98,12 @@ fn mul<F: Float>(a: V<F>, b: V<F>, z: u32, #[comptime] mode: u32) -> V<F> {
         let e1 = fixed::<F>(e0 + fixed::<F>(ah * bl, z, mode), z, mode);
         let e2 = fixed::<F>(e1 + fixed::<F>(al * bh, z, mode), z, mode);
         let e3 = fixed::<F>(e2 + fixed::<F>(al * bl, z, mode), z, mode);
-        quick::<F>(p, e3 + fixed::<F>(a.hi * b.lo + a.lo * b.hi, z, mode), z, mode)
+        quick::<F>(
+            p,
+            e3 + fixed::<F>(a.hi * b.lo + a.lo * b.hi, z, mode),
+            z,
+            mode,
+        )
     }
 }
 
@@ -93,34 +112,83 @@ fn mul<F: Float>(a: V<F>, b: V<F>, z: u32, #[comptime] mode: u32) -> V<F> {
 fn div<F: Float>(a: V<F>, b: V<F>, z: u32, #[comptime] mode: u32) -> V<F> {
     if mode > 0 {
         let q1 = a.hi / b.hi;
-        let t = mul::<F>(b, V::<F> { hi: -q1, lo: F::new(0.0f32) }, z, mode);
+        let t = mul::<F>(
+            b,
+            V::<F> {
+                hi: -q1,
+                lo: F::new(0.0f32),
+            },
+            z,
+            mode,
+        );
         let r = add::<F>(a, t, z, mode);
         let q2 = r.hi / b.hi;
-        let t2 = mul::<F>(b, V::<F> { hi: -q2, lo: F::new(0.0f32) }, z, mode);
+        let t2 = mul::<F>(
+            b,
+            V::<F> {
+                hi: -q2,
+                lo: F::new(0.0f32),
+            },
+            z,
+            mode,
+        );
         let r2 = add::<F>(r, t2, z, mode);
         let q3 = r2.hi / b.hi;
         let q = quick::<F>(q1, q2, z, mode);
-        add::<F>(q, V::<F> { hi: q3, lo: F::new(0.0f32) }, z, mode)
+        add::<F>(
+            q,
+            V::<F> {
+                hi: q3,
+                lo: F::new(0.0f32),
+            },
+            z,
+            mode,
+        )
     } else {
-        V::<F> { hi: a.hi / b.hi, lo: F::new(0.0f32) }
+        V::<F> {
+            hi: a.hi / b.hi,
+            lo: F::new(0.0f32),
+        }
     }
 }
 
 /// `x * q + rest * (1 - q)`.
 #[cube]
 fn mix<F: Float>(x: V<F>, q: V<F>, rest: V<F>, z: u32, #[comptime] mode: u32) -> V<F> {
-    let one = V::<F> { hi: F::new(1.0f32), lo: F::new(0.0f32) };
-    let not = add::<F>(one, V::<F> { hi: -q.hi, lo: -q.lo }, z, mode);
-    add::<F>(mul::<F>(x, q, z, mode), mul::<F>(rest, not, z, mode), z, mode)
+    let one = V::<F> {
+        hi: F::new(1.0f32),
+        lo: F::new(0.0f32),
+    };
+    let not = add::<F>(
+        one,
+        V::<F> {
+            hi: -q.hi,
+            lo: -q.lo,
+        },
+        z,
+        mode,
+    );
+    add::<F>(
+        mul::<F>(x, q, z, mode),
+        mul::<F>(rest, not, z, mode),
+        z,
+        mode,
+    )
 }
 
 /// Number `i` of a buffer.
 #[cube]
 fn load<F: Float>(x: &[F], i: u32, #[comptime] mode: u32) -> V<F> {
     if mode > 0 {
-        V::<F> { hi: x[(i * 2u32) as usize], lo: x[(i * 2u32 + 1u32) as usize] }
+        V::<F> {
+            hi: x[(i * 2u32) as usize],
+            lo: x[(i * 2u32 + 1u32) as usize],
+        }
     } else {
-        V::<F> { hi: x[i as usize], lo: F::new(0.0f32) }
+        V::<F> {
+            hi: x[i as usize],
+            lo: F::new(0.0f32),
+        }
     }
 }
 
@@ -164,8 +232,19 @@ struct At {
 /// `after_call(player, i, i + jj + 1, skip)` at the thresholds `push`, `call`.
 #[cube]
 fn after_call<F: Float>(
-    ix: &[u32], tab: &[F], eq: &[F], thr: &[u32], at: At, player: u32, i: u32, jj: u32, skip: u32, push: u32, call: u32,
-    z: u32, #[comptime] mode: u32,
+    ix: &[u32],
+    tab: &[F],
+    eq: &[F],
+    thr: &[u32],
+    at: At,
+    player: u32,
+    i: u32,
+    jj: u32,
+    skip: u32,
+    push: u32,
+    call: u32,
+    z: u32,
+    #[comptime] mode: u32,
 ) -> V<F> {
     let n = at.n;
     let j = i + jj + 1u32;
@@ -179,9 +258,34 @@ fn after_call<F: Float>(
         k1 = 2u32;
         k2 = 1u32;
     }
-    let s0 = mul::<F>(load::<F>(tab, row, mode), end::<F>(eq, at.hand, at.size, e2, mode), z, mode);
-    let s1 = add::<F>(s0, mul::<F>(load::<F>(tab, row + k1, mode), end::<F>(eq, at.hand, at.size, e2 + 1u32, mode), z, mode), z, mode);
-    let s2 = add::<F>(s1, mul::<F>(load::<F>(tab, row + k2, mode), end::<F>(eq, at.hand, at.size, e2 + 2u32, mode), z, mode), z, mode);
+    let s0 = mul::<F>(
+        load::<F>(tab, row, mode),
+        end::<F>(eq, at.hand, at.size, e2, mode),
+        z,
+        mode,
+    );
+    let s1 = add::<F>(
+        s0,
+        mul::<F>(
+            load::<F>(tab, row + k1, mode),
+            end::<F>(eq, at.hand, at.size, e2 + 1u32, mode),
+            z,
+            mode,
+        ),
+        z,
+        mode,
+    );
+    let s2 = add::<F>(
+        s1,
+        mul::<F>(
+            load::<F>(tab, row + k2, mode),
+            end::<F>(eq, at.hand, at.size, e2 + 2u32, mode),
+            z,
+            mode,
+        ),
+        z,
+        mode,
+    );
     let both = load::<F>(tab, row + 3u32, mode);
     let start = div::<F>(s2, both, z, mode);
     let mut hi = start.hi;
@@ -191,7 +295,21 @@ fn after_call<F: Float>(
     while k > first {
         k -= 1u32;
         let over = ix[(n * n + i * n + jj) as usize] + (k - j - 1u32);
-        let v = three_way::<F>(ix, tab, eq, at, player, over, push, call, thr[(over * at.hands + at.hand) as usize] & 255u32, both, V::<F> { hi: hi, lo: lo }, z, mode);
+        let v = three_way::<F>(
+            ix,
+            tab,
+            eq,
+            at,
+            player,
+            over,
+            push,
+            call,
+            thr[(over * at.hands + at.hand) as usize] & 255u32,
+            both,
+            V::<F> { hi: hi, lo: lo },
+            z,
+            mode,
+        );
         hi = v.hi;
         lo = v.lo;
     }
@@ -202,8 +320,19 @@ fn after_call<F: Float>(
 /// else `rest`.
 #[cube]
 fn three_way<F: Float>(
-    ix: &[u32], tab: &[F], eq: &[F], at: At, player: u32, slot: u32, a: u32, b: u32, c: u32, both: V<F>, rest: V<F>,
-    z: u32, #[comptime] mode: u32,
+    ix: &[u32],
+    tab: &[F],
+    eq: &[F],
+    at: At,
+    player: u32,
+    slot: u32,
+    a: u32,
+    b: u32,
+    c: u32,
+    both: V<F>,
+    rest: V<F>,
+    z: u32,
+    #[comptime] mode: u32,
 ) -> V<F> {
     let n = at.n;
     // `preflop3::sorted_id`.
@@ -237,12 +366,23 @@ fn three_way<F: Float>(
         let mut sh = F::new(0.0f32);
         let mut sl = F::new(0.0f32);
         for m in 0..13u32 {
-            let t = mul::<F>(load::<F>(tab, row + ix[(map + m) as usize], mode), end::<F>(eq, at.hand, at.size, e + m, mode), z, mode);
+            let t = mul::<F>(
+                load::<F>(tab, row + ix[(map + m) as usize], mode),
+                end::<F>(eq, at.hand, at.size, e + m, mode),
+                z,
+                mode,
+            );
             let s = add::<F>(V::<F> { hi: sh, lo: sl }, t, z, mode);
             sh = s.hi;
             sl = s.lo;
         }
-        let v = mix::<F>(div::<F>(V::<F> { hi: sh, lo: sl }, total, z, mode), q, rest, z, mode);
+        let v = mix::<F>(
+            div::<F>(V::<F> { hi: sh, lo: sl }, total, z, mode),
+            q,
+            rest,
+            z,
+            mode,
+        );
         hi = v.hi;
         lo = v.lo;
     }
@@ -252,7 +392,17 @@ fn three_way<F: Float>(
 /// `after_push(player, i, skip)` at the push threshold `push`.
 #[cube]
 fn after_push<F: Float>(
-    ix: &[u32], tab: &[F], eq: &[F], thr: &[u32], at: At, player: u32, i: u32, skip: u32, push: u32, z: u32, #[comptime] mode: u32,
+    ix: &[u32],
+    tab: &[F],
+    eq: &[F],
+    thr: &[u32],
+    at: At,
+    player: u32,
+    i: u32,
+    skip: u32,
+    push: u32,
+    z: u32,
+    #[comptime] mode: u32,
 ) -> V<F> {
     let n = at.n;
     let start = end::<F>(eq, at.hand, at.size, i * n + player, mode);
@@ -263,9 +413,16 @@ fn after_push<F: Float>(
     while jj > skip {
         jj -= 1u32;
         let call = thr[(ix[(i * n + jj) as usize] * at.hands + at.hand) as usize] & 255u32;
-        let q = div::<F>(load::<F>(tab, pair_row(push, call) + 3u32, mode), pushed, z, mode);
+        let q = div::<F>(
+            load::<F>(tab, pair_row(push, call) + 3u32, mode),
+            pushed,
+            z,
+            mode,
+        );
         if q.hi > F::new(0.0f32) {
-            let x = after_call::<F>(ix, tab, eq, thr, at, player, i, jj, 0u32, push, call, z, mode);
+            let x = after_call::<F>(
+                ix, tab, eq, thr, at, player, i, jj, 0u32, push, call, z, mode,
+            );
             let v = mix::<F>(x, q, V::<F> { hi: hi, lo: lo }, z, mode);
             hi = v.hi;
             lo = v.lo;
@@ -276,7 +433,17 @@ fn after_push<F: Float>(
 
 /// `value(player, seat)`: everyone up to `seat` has folded.
 #[cube]
-fn value<F: Float>(ix: &[u32], tab: &[F], eq: &[F], thr: &[u32], at: At, player: u32, seat: u32, z: u32, #[comptime] mode: u32) -> V<F> {
+fn value<F: Float>(
+    ix: &[u32],
+    tab: &[F],
+    eq: &[F],
+    thr: &[u32],
+    at: At,
+    player: u32,
+    seat: u32,
+    z: u32,
+    #[comptime] mode: u32,
+) -> V<F> {
     let n = at.n;
     let start = end::<F>(eq, at.hand, at.size, (n - 1u32) * n + player, mode);
     let mut hi = start.hi;
@@ -286,7 +453,13 @@ fn value<F: Float>(ix: &[u32], tab: &[F], eq: &[F], thr: &[u32], at: At, player:
         s -= 1u32;
         let push = thr[(s * at.hands + at.hand) as usize] & 255u32;
         let x = after_push::<F>(ix, tab, eq, thr, at, player, s, 0u32, push, z, mode);
-        let v = mix::<F>(x, load::<F>(tab, TAB_CUM + push, mode), V::<F> { hi: hi, lo: lo }, z, mode);
+        let v = mix::<F>(
+            x,
+            load::<F>(tab, TAB_CUM + push, mode),
+            V::<F> { hi: hi, lo: lo },
+            z,
+            mode,
+        );
         hi = v.hi;
         lo = v.lo;
     }
@@ -296,8 +469,19 @@ fn value<F: Float>(ix: &[u32], tab: &[F], eq: &[F], thr: &[u32], at: At, player:
 /// The searching player's value with its threshold at `t` (`folded`: its value when it folds).
 #[cube]
 fn candidate<F: Float>(
-    ix: &[u32], tab: &[F], eq: &[F], thr: &[u32], at: At, kind: u32, i: u32, jj: u32, kk: u32, t: u32, folded: V<F>,
-    z: u32, #[comptime] mode: u32,
+    ix: &[u32],
+    tab: &[F],
+    eq: &[F],
+    thr: &[u32],
+    at: At,
+    kind: u32,
+    i: u32,
+    jj: u32,
+    kk: u32,
+    t: u32,
+    folded: V<F>,
+    z: u32,
+    #[comptime] mode: u32,
 ) -> V<F> {
     let n = at.n;
     let mut hi = folded.hi;
@@ -310,9 +494,28 @@ fn candidate<F: Float>(
     } else {
         let push = thr[(i * at.hands + at.hand) as usize] & 255u32;
         if kind == 1u32 {
-            let q = div::<F>(load::<F>(tab, pair_row(push, t) + 3u32, mode), load::<F>(tab, TAB_CUM + push, mode), z, mode);
+            let q = div::<F>(
+                load::<F>(tab, pair_row(push, t) + 3u32, mode),
+                load::<F>(tab, TAB_CUM + push, mode),
+                z,
+                mode,
+            );
             if q.hi > F::new(0.0f32) {
-                let x = after_call::<F>(ix, tab, eq, thr, at, i + jj + 1u32, i, jj, 0u32, push, t, z, mode);
+                let x = after_call::<F>(
+                    ix,
+                    tab,
+                    eq,
+                    thr,
+                    at,
+                    i + jj + 1u32,
+                    i,
+                    jj,
+                    0u32,
+                    push,
+                    t,
+                    z,
+                    mode,
+                );
                 let v = mix::<F>(x, q, folded, z, mode);
                 hi = v.hi;
                 lo = v.lo;
@@ -321,7 +524,21 @@ fn candidate<F: Float>(
             let call = thr[(ix[(i * n + jj) as usize] * at.hands + at.hand) as usize] & 255u32;
             let both = load::<F>(tab, pair_row(push, call) + 3u32, mode);
             let slot = ix[(n * n + i * n + jj) as usize] + kk;
-            let v = three_way::<F>(ix, tab, eq, at, i + jj + kk + 2u32, slot, push, call, t, both, folded, z, mode);
+            let v = three_way::<F>(
+                ix,
+                tab,
+                eq,
+                at,
+                i + jj + kk + 2u32,
+                slot,
+                push,
+                call,
+                t,
+                both,
+                folded,
+                z,
+                mode,
+            );
             hi = v.hi;
             lo = v.lo;
         }
@@ -367,7 +584,15 @@ fn moved(ix: &[u32], thr: &[u32], at: At, kind: u32, i: u32, jj: u32, kk: u32) -
 
 /// First pass of a round: the last round's answers go into the running averages and the thresholds.
 #[cube(launch)]
-fn settle(thr: &mut [u32], avg: &mut [f32], answer: &[u32], elements: u32, step: f32, keep: f32, z: u32) {
+fn settle(
+    thr: &mut [u32],
+    avg: &mut [f32],
+    answer: &[u32],
+    elements: u32,
+    step: f32,
+    keep: f32,
+    z: u32,
+) {
     let pos = ABSOLUTE_POS;
     if (pos as u32) < elements {
         let was = thr[pos];
@@ -394,17 +619,39 @@ fn settle(thr: &mut [u32], avg: &mut [f32], answer: &[u32], elements: u32, step:
 /// search whose window and thresholds are the last round's gives the last round's answer, so it is left out.
 #[cube(launch)]
 fn choose(
-    ix: &[u32], thr: &[u32], list: &mut [u32], count: &mut [Atomic<u32>], n: u32, hands: u32, searches: u32, windows: u32, first: u32,
+    ix: &[u32],
+    thr: &[u32],
+    list: &mut [u32],
+    count: &mut [Atomic<u32>],
+    n: u32,
+    hands: u32,
+    searches: u32,
+    windows: u32,
+    first: u32,
 ) {
     let pos = ABSOLUTE_POS as u32;
     if pos < hands * searches && (thr[pos as usize] & 256u32) == 0u32 {
         let s = pos / hands;
-        let at = At { hand: pos % hands, hands: hands, n: n, pairs: 0u32, size: 0u32 };
+        let at = At {
+            hand: pos % hands,
+            hands: hands,
+            n: n,
+            pairs: 0u32,
+            size: 0u32,
+        };
         let def = ix[(2u32 * n * n + 78u32 + s) as usize];
         let kind = def & 3u32;
         let mut need = ((windows >> (24u32 + kind)) & 1u32) == 0u32;
         if !need {
-            need = moved(ix, thr, at, kind, (def >> 2u32) & 15u32, (def >> 6u32) & 15u32, (def >> 10u32) & 15u32);
+            need = moved(
+                ix,
+                thr,
+                at,
+                kind,
+                (def >> 2u32) & 15u32,
+                (def >> 6u32) & 15u32,
+                (def >> 10u32) & 15u32,
+            );
         }
         if need {
             let k = count[(first + s) as usize].fetch_add(1u32);
@@ -416,13 +663,33 @@ fn choose(
 /// Third pass: the searches listed. Neighbours run the same search of different hands.
 #[cube(launch)]
 fn search<F: Float>(
-    ix: &[u32], tab: &[F], eq: &[F], thr: &[u32], list: &[u32], count: &[u32], answer: &mut [u32], n: u32, pairs: u32, size: u32,
-    hands: u32, searches: u32, windows: u32, first: u32, z: u32, #[comptime] mode: u32,
+    ix: &[u32],
+    tab: &[F],
+    eq: &[F],
+    thr: &[u32],
+    list: &[u32],
+    count: &[u32],
+    answer: &mut [u32],
+    n: u32,
+    pairs: u32,
+    size: u32,
+    hands: u32,
+    searches: u32,
+    windows: u32,
+    first: u32,
+    z: u32,
+    #[comptime] mode: u32,
 ) {
     let pos = ABSOLUTE_POS as u32;
     let s = pos / hands;
     if s < searches && pos % hands < count[(first + s) as usize] {
-        let at = At { hand: list[pos as usize], hands: hands, n: n, pairs: pairs, size: size };
+        let at = At {
+            hand: list[pos as usize],
+            hands: hands,
+            n: n,
+            pairs: pairs,
+            size: size,
+        };
         let element = (s * hands + at.hand) as usize;
         let original = thr[element] & 255u32;
         let mut best = original;
@@ -442,12 +709,38 @@ fn search<F: Float>(
         } else {
             let push = thr[(i * hands + at.hand) as usize] & 255u32;
             if kind == 1u32 {
-                let f = after_push::<F>(ix, tab, eq, thr, at, i + jj + 1u32, i, jj + 1u32, push, z, mode);
+                let f = after_push::<F>(
+                    ix,
+                    tab,
+                    eq,
+                    thr,
+                    at,
+                    i + jj + 1u32,
+                    i,
+                    jj + 1u32,
+                    push,
+                    z,
+                    mode,
+                );
                 fh = f.hi;
                 fl = f.lo;
             } else {
                 let call = thr[(ix[(i * n + jj) as usize] * hands + at.hand) as usize] & 255u32;
-                let f = after_call::<F>(ix, tab, eq, thr, at, i + jj + kk + 2u32, i, jj, kk + 1u32, push, call, z, mode);
+                let f = after_call::<F>(
+                    ix,
+                    tab,
+                    eq,
+                    thr,
+                    at,
+                    i + jj + kk + 2u32,
+                    i,
+                    jj,
+                    kk + 1u32,
+                    push,
+                    call,
+                    z,
+                    mode,
+                );
                 fh = f.hi;
                 fl = f.lo;
             }
@@ -460,7 +753,21 @@ fn search<F: Float>(
         let mut down = true;
         let mut going = true;
         while going {
-            let v = candidate::<F>(ix, tab, eq, thr, at, kind, i, jj, kk, t, V::<F> { hi: fh, lo: fl }, z, mode);
+            let v = candidate::<F>(
+                ix,
+                tab,
+                eq,
+                thr,
+                at,
+                kind,
+                i,
+                jj,
+                kk,
+                t,
+                V::<F> { hi: fh, lo: fl },
+                z,
+                mode,
+            );
             if greater::<F>(v, V::<F> { hi: bh, lo: bl }, mode) {
                 bh = v.hi;
                 bl = v.lo;
@@ -494,11 +801,27 @@ fn search<F: Float>(
 /// The value of every player of every hand before anyone acted: `out[hand * n + player]`.
 #[cube(launch)]
 fn values<F: Float>(
-    ix: &[u32], tab: &[F], eq: &[F], thr: &[u32], out: &mut [F], n: u32, pairs: u32, size: u32, hands: u32, z: u32, #[comptime] mode: u32,
+    ix: &[u32],
+    tab: &[F],
+    eq: &[F],
+    thr: &[u32],
+    out: &mut [F],
+    n: u32,
+    pairs: u32,
+    size: u32,
+    hands: u32,
+    z: u32,
+    #[comptime] mode: u32,
 ) {
     let pos = ABSOLUTE_POS as u32;
     if pos < hands * n {
-        let at = At { hand: pos % hands, hands: hands, n: n, pairs: pairs, size: size };
+        let at = At {
+            hand: pos % hands,
+            hands: hands,
+            n: n,
+            pairs: pairs,
+            size: size,
+        };
         let player = pos / hands;
         let v = value::<F>(ix, tab, eq, thr, at, player, 0u32, z, mode);
         let o = at.hand * n + player;
@@ -514,8 +837,15 @@ fn values<F: Float>(
 /// Runs a closure, a panic of the runtime (a launch or compile failure: CubeCL's `launch` returns nothing) as an error.
 fn no_panic<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| {
-        let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-        Err(format!("CubeCL: the runtime panicked ({})", msg.lines().next().unwrap_or("no message")))
+        let msg = p
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_default();
+        Err(format!(
+            "CubeCL: the runtime panicked ({})",
+            msg.lines().next().unwrap_or("no message")
+        ))
     })
 }
 
@@ -532,8 +862,10 @@ pub struct CubeclBackend {
 /// Why the device cannot run a precision (None: it can).
 fn refusal(client: &Client, precision: Precision) -> Option<String> {
     match precision {
-        Precision::F64 => (!client.properties().supports_type(cubecl::ir::ElemType::Float(cubecl::ir::FloatKind::F64)))
-            .then(|| "the device has no f64".to_string()),
+        Precision::F64 => (!client
+            .properties()
+            .supports_type(cubecl::ir::ElemType::Float(cubecl::ir::FloatKind::F64)))
+        .then(|| "the device has no f64".to_string()),
         Precision::DoubleFloat => None,
     }
 }
@@ -544,7 +876,13 @@ impl CubeclBackend {
         if let Some(why) = refusal(&client, precision) {
             return Err(why);
         }
-        Ok(CubeclBackend { client, info, precision, tab: None, started: Default::default() })
+        Ok(CubeclBackend {
+            client,
+            info,
+            precision,
+            tab: None,
+            started: Default::default(),
+        })
     }
 
     /// Whether the device's f64 operations round as IEEE says, divisions included: the CPU's bits. CUDA does; Vulkan allows a
@@ -571,7 +909,6 @@ impl CubeclBackend {
         let p = self.precision;
         CubeBuf::from_words(&self.client, n * 2, |i| super::words(f(i / 2), p)[i % 2])
     }
-
 }
 
 impl super::Backend for CubeclBackend {
@@ -579,10 +916,18 @@ impl super::Backend for CubeclBackend {
         self.label()
     }
 
-    fn start(&mut self, tables: &super::Tables, batch: &Batch, rounds: &[super::Round]) -> Result<(), String> {
+    fn start(
+        &mut self,
+        tables: &super::Tables,
+        batch: &Batch,
+        rounds: &[super::Round],
+    ) -> Result<(), String> {
         let started = no_panic(|| {
             if self.tab.as_ref().is_none_or(|t| t.0 != tables.compat) {
-                self.tab = Some((tables.compat, self.numbers(super::TABLE_LEN, |i| super::table_number(tables, i))));
+                self.tab = Some((
+                    tables.compat,
+                    self.numbers(super::TABLE_LEN, |i| super::table_number(tables, i)),
+                ));
             }
             match self.precision {
                 Precision::F64 => self.launch::<f64>(batch, rounds),
@@ -596,18 +941,26 @@ impl super::Backend for CubeclBackend {
     fn finish(&mut self) -> Result<Vec<f64>, String> {
         let (out, numbers) = self.started.pop_front().ok_or("no FGS batch was started")?;
         let words = no_panic(|| out.read_u32(&self.client, numbers * 2))?;
-        Ok(words.as_chunks::<2>().0.iter().map(|&w| super::unwords(w, self.precision)).collect())
+        Ok(words
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&w| super::unwords(w, self.precision))
+            .collect())
     }
 
     fn clear(&mut self) {
         self.started.clear();
     }
-
 }
 
 impl CubeclBackend {
     /// Uploads the batch and queues its rounds: the buffer its values will be in, and how many.
-    fn launch<F: Float + CubeElement>(&self, batch: &Batch, rounds: &[super::Round]) -> Result<(CubeBuf, usize), String> {
+    fn launch<F: Float + CubeElement>(
+        &self,
+        batch: &Batch,
+        rounds: &[super::Round],
+    ) -> Result<(CubeBuf, usize), String> {
         let c = &self.client;
         let mode = self.mode();
         // Buffers of f64 count in eight-byte elements.
@@ -616,37 +969,100 @@ impl CubeclBackend {
         let tab = &self.tab.as_ref().expect("uploaded").1;
         let ix = CubeBuf::from_words(c, shape.ix.len(), |i| shape.ix[i]);
         let group = shape.size * LANES as usize;
-        let eq = self.numbers(batch.groups.len() * group, |i| batch.groups[i / group].eq[i % group]);
+        let eq = CubeBuf::from_blocks(c, batch.groups.len(), group * 2, |g, out| {
+            for (x, w) in batch.groups[g].eq.iter().zip(out.as_chunks_mut::<8>().0) {
+                let [a, b] = super::words(*x, self.precision);
+                *w = (a as u64 | (b as u64) << 32).to_le_bytes();
+            }
+        });
         let elements = shape.searches * hands;
         let thr = CubeBuf::from_words(c, elements, |i| batch.threshold(i / hands, i % hands));
-        let avg = CubeBuf::from_words(c, elements, |i| ((batch.threshold(i / hands, i % hands) & 255) as f32).to_bits());
+        let avg = CubeBuf::from_words(c, elements, |i| {
+            ((batch.threshold(i / hands, i % hands) & 255) as f32).to_bits()
+        });
         // A forced threshold is its own answer in every round.
-        let answer = CubeBuf::from_words(c, elements, |i| batch.threshold(i / hands, i % hands) & 255);
+        let answer =
+            CubeBuf::from_words(c, elements, |i| batch.threshold(i / hands, i % hands) & 255);
         let list = CubeBuf::empty(c, elements);
-        let counts = CubeBuf::from_words(c, shape.searches * rounds.len(), |_| 0);
+        let counts = CubeBuf::from_words(c, (shape.searches * rounds.len()).max(1), |_| 0);
         let grid = |elements: usize| {
             let groups = elements.div_ceil(64) as u32;
             let y = groups.div_ceil(65_535);
             CubeCount::Static(groups.div_ceil(y), y, 1)
         };
-        let (n, pairs, size, searches) = (shape.n as u32, shape.pairs as u32, shape.size as u32, shape.searches as u32);
+        let (n, pairs, size, searches) = (
+            shape.n as u32,
+            shape.pairs as u32,
+            shape.size as u32,
+            shape.searches as u32,
+        );
         let cube = CubeDim::new_1d(64);
         for (k, r) in rounds.iter().enumerate() {
             let first = (k * shape.searches) as u32;
             choose::launch(
-                c, grid(elements), cube, ix.arg(), thr.arg(), list.arg(), counts.arg(), n, hands as u32, searches, r.windows, first,
+                c,
+                grid(elements),
+                cube,
+                ix.arg(),
+                thr.arg(),
+                list.arg(),
+                counts.arg(),
+                n,
+                hands as u32,
+                searches,
+                r.windows,
+                first,
             );
             search::launch::<F>(
-                c, grid(elements), cube, ix.arg(), num(tab), num(&eq), thr.arg(), list.arg(), counts.arg(), answer.arg(), n, pairs,
-                size, hands as u32, searches, r.windows, first, 0u32, mode,
+                c,
+                grid(elements),
+                cube,
+                ix.arg(),
+                num(tab),
+                num(&eq),
+                thr.arg(),
+                list.arg(),
+                counts.arg(),
+                answer.arg(),
+                n,
+                pairs,
+                size,
+                hands as u32,
+                searches,
+                r.windows,
+                first,
+                0u32,
+                mode,
             );
-            settle::launch(c, grid(elements), cube, thr.arg(), avg.arg(), answer.arg(), elements as u32, r.step, r.keep, 0u32);
+            settle::launch(
+                c,
+                grid(elements),
+                cube,
+                thr.arg(),
+                avg.arg(),
+                answer.arg(),
+                elements as u32,
+                r.step,
+                r.keep,
+                0u32,
+            );
         }
         let out = CubeBuf::from_words(c, hands * shape.n * 2, |_| f32::NAN.to_bits());
         values::launch::<F>(
-            c, grid(hands * shape.n), CubeDim::new_1d(64),
-            ix.arg(), num(tab), num(&eq), thr.arg(), num(&out),
-            shape.n as u32, shape.pairs as u32, shape.size as u32, hands as u32, 0u32, mode,
+            c,
+            grid(hands * shape.n),
+            CubeDim::new_1d(64),
+            ix.arg(),
+            num(tab),
+            num(&eq),
+            thr.arg(),
+            num(&out),
+            shape.n as u32,
+            shape.pairs as u32,
+            shape.size as u32,
+            hands as u32,
+            0u32,
+            mode,
         );
         // Off to the device now, not when the results are read.
         c.flush().map_err(|e| format!("CubeCL: {e:?}"))?;
@@ -657,7 +1073,16 @@ impl CubeclBackend {
 /// E20b's microbenchmark: ICM equities of many states of `n` stacks (`theta_payout::equity::icm`'s subset recursion, one
 /// state per thread), `x[state * n + player]` in, the same layout out.
 #[cube(launch)]
-fn icm_probe<F: Float>(x: &[F], pay: &[F], out: &mut [F], states: u32, z: u32, #[comptime] n: usize, #[comptime] sets: usize, #[comptime] mode: u32) {
+fn icm_probe<F: Float>(
+    x: &[F],
+    pay: &[F],
+    out: &mut [F],
+    states: u32,
+    z: u32,
+    #[comptime] n: usize,
+    #[comptime] sets: usize,
+    #[comptime] mode: u32,
+) {
     let pos = ABSOLUTE_POS as u32;
     if pos < states {
         let np = n as u32;
@@ -675,7 +1100,15 @@ fn icm_probe<F: Float>(x: &[F], pay: &[F], out: &mut [F], states: u32, z: u32, #
             let s = load::<F>(x, pos * np + i as u32, mode);
             let half = 1usize << i;
             for m in 0..half {
-                let r = add::<F>(V::<F> { hi: rh[m], lo: rl[m] }, s, z, mode);
+                let r = add::<F>(
+                    V::<F> {
+                        hi: rh[m],
+                        lo: rl[m],
+                    },
+                    s,
+                    z,
+                    mode,
+                );
                 rh[half + m] = r.hi;
                 rl[half + m] = r.lo;
             }
@@ -685,7 +1118,10 @@ fn icm_probe<F: Float>(x: &[F], pay: &[F], out: &mut [F], states: u32, z: u32, #
         for m in 1..sets {
             let mask = m as u32;
             let place = u32::count_ones(mask);
-            let rest = V::<F> { hi: rh[sets - 1 - m], lo: rl[sets - 1 - m] };
+            let rest = V::<F> {
+                hi: rh[sets - 1 - m],
+                lo: rl[sets - 1 - m],
+            };
             let prize = load::<F>(pay, place - 1u32, mode);
             let mut sh = F::new(0.0f32);
             let mut sl = F::new(0.0f32);
@@ -695,11 +1131,27 @@ fn icm_probe<F: Float>(x: &[F], pay: &[F], out: &mut [F], states: u32, z: u32, #
                     let s = load::<F>(x, pos * np + i as u32, mode);
                     let from = (mask ^ bit) as usize;
                     let share = div::<F>(s, add::<F>(s, rest, z, mode), z, mode);
-                    let p = mul::<F>(share, V::<F> { hi: th[from], lo: tl[from] }, z, mode);
+                    let p = mul::<F>(
+                        share,
+                        V::<F> {
+                            hi: th[from],
+                            lo: tl[from],
+                        },
+                        z,
+                        mode,
+                    );
                     let t = add::<F>(V::<F> { hi: sh, lo: sl }, p, z, mode);
                     sh = t.hi;
                     sl = t.lo;
-                    let e = add::<F>(V::<F> { hi: eh[i], lo: el[i] }, mul::<F>(p, prize, z, mode), z, mode);
+                    let e = add::<F>(
+                        V::<F> {
+                            hi: eh[i],
+                            lo: el[i],
+                        },
+                        mul::<F>(p, prize, z, mode),
+                        z,
+                        mode,
+                    );
                     eh[i] = e.hi;
                     el[i] = e.lo;
                 }
@@ -721,12 +1173,20 @@ fn icm_probe<F: Float>(x: &[F], pay: &[F], out: &mut [F], states: u32, z: u32, #
 
 impl CubeclBackend {
     /// [`icm_probe`] on `states` (each `n` stacks): the equities, and the seconds with and without the transfers.
-    pub fn icm_states(&self, n: usize, states: &[f64], payouts: &[f64]) -> Result<(Vec<f64>, f64, f64), String> {
+    pub fn icm_states(
+        &self,
+        n: usize,
+        states: &[f64],
+        payouts: &[f64],
+    ) -> Result<(Vec<f64>, f64, f64), String> {
         let count = states.len() / n;
         no_panic(|| {
             let start = std::time::Instant::now();
             let c = &self.client;
-            let (x, pay) = (self.numbers(states.len(), |i| states[i]), self.numbers(n, |i| payouts[i]));
+            let (x, pay) = (
+                self.numbers(states.len(), |i| states[i]),
+                self.numbers(n, |i| payouts[i]),
+            );
             let out = CubeBuf::empty(c, states.len() * 2);
             let mode = self.mode();
             let num = |b: &CubeBuf| if mode > 0 { b.arg() } else { b.arg_wide() };
@@ -735,8 +1195,32 @@ impl CubeclBackend {
                 let groups = CubeCount::Static(states.div_ceil(64), 1, 1);
                 let dim = CubeDim::new_1d(64);
                 match self.precision {
-                    Precision::F64 => icm_probe::launch::<f64>(c, groups, dim, num(&x), num(&pay), num(&out), states, 0u32, n, 1 << n, mode),
-                    Precision::DoubleFloat => icm_probe::launch::<f32>(c, groups, dim, num(&x), num(&pay), num(&out), states, 0u32, n, 1 << n, mode),
+                    Precision::F64 => icm_probe::launch::<f64>(
+                        c,
+                        groups,
+                        dim,
+                        num(&x),
+                        num(&pay),
+                        num(&out),
+                        states,
+                        0u32,
+                        n,
+                        1 << n,
+                        mode,
+                    ),
+                    Precision::DoubleFloat => icm_probe::launch::<f32>(
+                        c,
+                        groups,
+                        dim,
+                        num(&x),
+                        num(&pay),
+                        num(&out),
+                        states,
+                        0u32,
+                        n,
+                        1 << n,
+                        mode,
+                    ),
                 }
             };
             go(1);
@@ -747,7 +1231,16 @@ impl CubeclBackend {
             let kernel = t.elapsed().as_secs_f64();
             let words = out.read_u32(c, states.len() * 2)?;
             let all = start.elapsed().as_secs_f64();
-            Ok((words.as_chunks::<2>().0.iter().map(|&w| super::unwords(w, self.precision)).collect(), kernel, all))
+            Ok((
+                words
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&w| super::unwords(w, self.precision))
+                    .collect(),
+                kernel,
+                all,
+            ))
         })
     }
 

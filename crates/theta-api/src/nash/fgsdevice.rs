@@ -14,14 +14,22 @@ pub(super) struct FgsDevice(Option<Arc<Run>>);
 impl FgsDevice {
     /// `engine_refusal`: why the hand's engine cannot use the GPU in this build or mode at all. Under gpu_only the call then
     /// fails anyway, so it does before the simulation, which can take long.
-    pub(super) fn choose(model: &EquityModel, setup: &HandSetup, device: Option<&str>, engine_refusal: Option<String>) -> Result<FgsDevice, String> {
+    pub(super) fn choose(
+        model: &EquityModel,
+        setup: &HandSetup,
+        device: Option<&str>,
+        engine_refusal: Option<String>,
+    ) -> Result<FgsDevice, String> {
         let depth = match model {
             EquityModel::Fgs { depth, .. } if *depth > 0 => *depth,
             _ => return Ok(FgsDevice(None)),
         };
         let requested = theta_runtime::device::requested(device);
         if let ("gpu_only", Some(why)) = (requested.as_str(), engine_refusal) {
-            return Err(format!("{}gpu_only: {why}", theta_runtime::device::DEVICE_REFUSED));
+            return Err(format!(
+                "{}gpu_only: {why}",
+                theta_runtime::device::DEVICE_REFUSED
+            ));
         }
         let d = gpu::decide(&requested, setup.players(), depth, setup.compat)?;
         if let Some(w) = &d.warning {
@@ -29,7 +37,8 @@ impl FgsDevice {
             static ONCE: std::sync::Once = std::sync::Once::new();
             ONCE.call_once(|| eprintln!("theta: FGS: {w}"));
         }
-        let shown = requested != "auto" || d.choice.uses_gpu() || d.note.is_some() || d.warning.is_some();
+        let shown =
+            requested != "auto" || d.choice.uses_gpu() || d.note.is_some() || d.warning.is_some();
         Ok(FgsDevice(Some(Arc::new(Run::of(&d, shown)))))
     }
 

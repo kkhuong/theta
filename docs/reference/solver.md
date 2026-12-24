@@ -80,6 +80,20 @@ sums the stacks outside a subset by a recursion over subsets that adds them in s
 them. `THETA_FGS=classic`, `THETA_ICM=classic` and `THETA_ENDS=classic` select the previous order of work;
 `crates/theta-preflop/tests/fgs_batch.rs` checks both give the same bits (3 to 9 players, depths 1 to 3, knockout and
 progressive bounties, next level, dead small blind, moving button), and the HRC fixtures pass in HRC mode.
+**FGS on the GPU** (`theta_preflop::fgs::gpu`, class `preflop.fgs`, 2026-12-24; results/fgs_gpu_2026-12-24). The breadth-first
+batches are what a GPU needs. The CPU works out each hand's end equities as above; the device runs the 200 (depth 1) or 50 rounds of
+threshold searches for all hands of a batch with the same number of players. Within a round every search (a push per seat, a call
+per pair of seats, an overcall per triple: 128 with 9 players) reads the round's thresholds and changes none of them, so all are
+independent. A round is three launches: `choose` lists, per search, the hands for which a threshold it reads or its window
+changed since the last round (another search would give the same answer again), `search` does those (neighbouring threads run the
+same search of different hands, so they take the same path), `settle` averages the answers into the thresholds in f32. The
+candidates, their order, the moving window and the order of every sum are the CPU's. Three number formats, one source
+(`cubecl_backend.rs`): f64 with no operation contracted (the CPU's bits on CUDA); double-float with a fused multiply-add (CUDA
+without f64, and `fgs.metal`); and double-float for WGSL devices, whose compilers may turn `(a + b) - a` into `b`: there each
+intermediate goes through an exclusive-or with a zero the compiler cannot know, and products use Dekker's splitting instead of
+`fma`. The f32 averages are guarded the same way in every format, because a last-bit change of an average at a half moves a
+threshold. Two batches are on the device at a time, so one is uploaded while the other is solved.
+
 DE-ICM works out its field (the other tables) with 4 quadrature nodes side by side, and values the ends of a tree 4
 tables at a time (`mtt_de::equities_many`), again with each lane's operations in the original order.
 

@@ -14,6 +14,8 @@
 //! frequencies without card removal across them. The value of a hand at
 //! `depth` uses, for each of its end states, the value of the following hand
 //! at `depth + 1`; at the last depth plain ICM takes over.
+//!
+//! The future hands of a depth can be solved on a GPU, as one batch ([`gpu`]).
 
 use crate::betting::{all_in_state, end_states_of, BettingState, Compat, EndState, HandSetup};
 use crate::hands::{class_index, class_weight, NUM_CLASSES};

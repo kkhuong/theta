@@ -10,7 +10,10 @@
 //!
 //! Unsafe gate (safety/unsafe_sites.toml): the views of shared buffers (length-checked, `&mut` to the handle, used only
 //! while no command runs) and the encoder's bindings.
-#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
+#![deny(
+    clippy::undocumented_unsafe_blocks,
+    clippy::multiple_unsafe_ops_per_block
+)]
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -19,12 +22,15 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompileOptions, MTLComputeCommandEncoder,
-    MTLComputePipelineState, MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary, MTLResourceOptions, MTLSize,
+    MTLBuffer, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCompileOptions,
+    MTLComputeCommandEncoder, MTLComputePipelineState, MTLCreateSystemDefaultDevice, MTLDevice,
+    MTLLibrary, MTLResourceOptions, MTLSize,
 };
 use theta_runtime::metal_submit::{command_buffer, commit};
 
-use super::{table_number, unwords, words, Backend, Batch, Precision, Round, Tables, LANES, TABLE_LEN};
+use super::{
+    table_number, unwords, words, Backend, Batch, Precision, Round, Tables, LANES, TABLE_LEN,
+};
 use crate::betting::Compat;
 
 type Buffer = Retained<ProtocolObject<dyn MTLBuffer>>;
@@ -56,7 +62,10 @@ unsafe impl Send for MetalBackend {}
 /// No command buffer that uses `b` is running (`&mut` rules out a second view through this handle; the buffers are this
 /// module's own). The length is checked here.
 unsafe fn view(b: &mut Buffer, len: usize) -> &mut [u32] {
-    assert!(len.checked_mul(4).is_some_and(|n| n <= b.length()), "view past the Metal buffer");
+    assert!(
+        len.checked_mul(4).is_some_and(|n| n <= b.length()),
+        "view past the Metal buffer"
+    );
     // SAFETY: `len` words fit in the buffer (asserted); its contents are CPU-visible shared memory, page-aligned; the
     // caller guarantees exclusive access while no command runs.
     unsafe { std::slice::from_raw_parts_mut(b.contents().as_ptr() as *mut u32, len) }
@@ -74,20 +83,34 @@ impl MetalBackend {
             .newLibraryWithSource_options_error(&NSString::from_str(SHADER), Some(&opts))
             .map_err(|e| format!("Metal shader fgs: {}", e.localizedDescription()))?;
         let pipeline = |name: &str| -> Result<Pipeline, String> {
-            let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or_else(|| format!("Metal: no kernel {name}"))?;
+            let f = lib
+                .newFunctionWithName(&NSString::from_str(name))
+                .ok_or_else(|| format!("Metal: no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f)
                 .map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
         let (choose, search) = (pipeline("fgs_choose")?, pipeline("fgs_search")?);
         let (settle, values) = (pipeline("fgs_settle")?, pipeline("fgs_values")?);
-        Ok(MetalBackend { dev, queue, choose, search, settle, values, tab: None, done: Default::default() })
+        Ok(MetalBackend {
+            dev,
+            queue,
+            choose,
+            search,
+            settle,
+            values,
+            tab: None,
+            done: Default::default(),
+        })
     }
 
     /// A new shared buffer of `len` words.
     fn buffer(&self, len: usize) -> Result<Buffer, String> {
         let bytes = (len * 4).max(16);
         if bytes > self.dev.maxBufferLength() {
-            return Err(format!("Metal: a buffer of {bytes} bytes is past this GPU's largest ({})", self.dev.maxBufferLength()));
+            return Err(format!(
+                "Metal: a buffer of {bytes} bytes is past this GPU's largest ({})",
+                self.dev.maxBufferLength()
+            ));
         }
         self.dev
             .newBufferWithLength_options(bytes, MTLResourceOptions::StorageModeShared)
@@ -100,7 +123,10 @@ impl MetalBackend {
         let mut b = self.buffer(len)?;
         // SAFETY: a new buffer of ours that no command uses yet.
         let v = unsafe { view(&mut b, len) };
-        v.par_iter_mut().enumerate().with_min_len(1 << 16).for_each(|(i, w)| *w = f(i));
+        v.par_iter_mut()
+            .enumerate()
+            .with_min_len(1 << 16)
+            .for_each(|(i, w)| *w = f(i));
         Ok(b)
     }
 
@@ -120,10 +146,21 @@ fn set_words(enc: &ProtocolObject<dyn MTLComputeCommandEncoder>, x: &[u32], slot
 /// Runs `pipe` over `elements` threads.
 fn dispatch(enc: &ProtocolObject<dyn MTLComputeCommandEncoder>, pipe: &Pipeline, elements: usize) {
     enc.setComputePipelineState(pipe);
-    let width = pipe.threadExecutionWidth().max(1).min(pipe.maxTotalThreadsPerThreadgroup().max(1));
+    let width = pipe
+        .threadExecutionWidth()
+        .max(1)
+        .min(pipe.maxTotalThreadsPerThreadgroup().max(1));
     enc.dispatchThreads_threadsPerThreadgroup(
-        MTLSize { width: elements, height: 1, depth: 1 },
-        MTLSize { width, height: 1, depth: 1 },
+        MTLSize {
+            width: elements,
+            height: 1,
+            depth: 1,
+        },
+        MTLSize {
+            width,
+            height: 1,
+            depth: 1,
+        },
     );
 }
 
@@ -142,14 +179,19 @@ impl Backend for MetalBackend {
     /// Solves the batch at once: with unified memory there is no upload to hide behind the work.
     fn start(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<(), String> {
         if self.tab.as_ref().is_none_or(|t| t.0 != tables.compat) {
-            self.tab = Some((tables.compat, self.numbers(TABLE_LEN, |i| table_number(tables, i))?));
+            self.tab = Some((
+                tables.compat,
+                self.numbers(TABLE_LEN, |i| table_number(tables, i))?,
+            ));
         }
         let tab = &self.tab.as_ref().expect("made above").1;
         let (shape, hands) = (batch.shape, batch.hands());
         let elements = shape.searches * hands;
         let group = shape.size * LANES as usize;
         let ix = self.fill(shape.ix.len(), |i| shape.ix[i])?;
-        let eq = self.numbers(batch.groups.len() * group, |i| batch.groups[i / group].eq[i % group])?;
+        let eq = self.numbers(batch.groups.len() * group, |i| {
+            batch.groups[i / group].eq[i % group]
+        })?;
         let first = |i: usize| batch.threshold(i / hands, i % hands);
         let thr = self.fill(elements, first)?;
         let avg = self.fill(elements, |i| ((first(i) & 255) as f32).to_bits())?;
@@ -161,14 +203,27 @@ impl Backend for MetalBackend {
         for (part, some) in rounds.chunks(ROUNDS).enumerate() {
             let cb = command_buffer(&self.queue)?;
             // One serial encoder: each dispatch sees what the one before wrote.
-            let enc = cb.computeCommandEncoder().ok_or("Metal: no command encoder")?;
-            for (b, slot) in [(&ix, 0), (tab, 1), (&eq, 2), (&thr, 3), (&count, 5), (&answer, 6)] {
+            let enc = cb
+                .computeCommandEncoder()
+                .ok_or("Metal: no command encoder")?;
+            for (b, slot) in [
+                (&ix, 0),
+                (tab, 1),
+                (&eq, 2),
+                (&thr, 3),
+                (&count, 5),
+                (&answer, 6),
+            ] {
                 bind(&enc, b, slot);
             }
             set_words(&enc, &params, 8);
             for (k, r) in some.iter().enumerate() {
                 let at = ((part * ROUNDS + k) * shape.searches) as u32;
-                set_words(&enc, &[r.windows, at, r.step.to_bits(), r.keep.to_bits()], 9);
+                set_words(
+                    &enc,
+                    &[r.windows, at, r.step.to_bits(), r.keep.to_bits()],
+                    9,
+                );
                 bind(&enc, &list, 4);
                 dispatch(&enc, &self.choose, elements);
                 dispatch(&enc, &self.search, elements);
@@ -179,7 +234,9 @@ impl Backend for MetalBackend {
             commit(cb).wait()?;
         }
         let cb = command_buffer(&self.queue)?;
-        let enc = cb.computeCommandEncoder().ok_or("Metal: no command encoder")?;
+        let enc = cb
+            .computeCommandEncoder()
+            .ok_or("Metal: no command encoder")?;
         for (b, slot) in [(&ix, 0), (tab, 1), (&eq, 2), (&thr, 3), (&out, 7)] {
             bind(&enc, b, slot);
         }
@@ -189,12 +246,20 @@ impl Backend for MetalBackend {
         commit(cb).wait()?;
         // SAFETY: the command that wrote `out` was waited for and succeeded; no other command uses it.
         let w = unsafe { view(&mut out, hands * shape.n * 2) };
-        self.done.push_back(w.as_chunks::<2>().0.iter().map(|&v| unwords(v, Precision::DoubleFloat)).collect());
+        self.done.push_back(
+            w.as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&v| unwords(v, Precision::DoubleFloat))
+                .collect(),
+        );
         Ok(())
     }
 
     fn finish(&mut self) -> Result<Vec<f64>, String> {
-        self.done.pop_front().ok_or_else(|| "no FGS batch was started".into())
+        self.done
+            .pop_front()
+            .ok_or_else(|| "no FGS batch was started".into())
     }
 
     fn clear(&mut self) {
@@ -209,8 +274,12 @@ mod tests {
     #[test]
     fn metal_matches_the_cpu() {
         match MetalBackend::new() {
-            Ok(mut b) => super::super::tests::device_matches_the_cpu(&mut b, Precision::DoubleFloat, false),
-            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => panic!("THETA_GPU_TEST=1: {e}"),
+            Ok(mut b) => {
+                super::super::tests::device_matches_the_cpu(&mut b, Precision::DoubleFloat, false)
+            }
+            Err(e) if std::env::var("THETA_GPU_TEST").is_ok_and(|v| v == "1") => {
+                panic!("THETA_GPU_TEST=1: {e}")
+            }
             Err(e) => eprintln!("no Metal device ({e}); skipping"),
         }
     }
@@ -218,7 +287,10 @@ mod tests {
     #[test]
     fn metal_whole_trees_match_the_cpu() {
         if MetalBackend::new().is_ok() {
-            super::super::tests::trees_match_the_cpu(|| Box::new(MetalBackend::new().unwrap()), false);
+            super::super::tests::trees_match_the_cpu(
+                || Box::new(MetalBackend::new().unwrap()),
+                false,
+            );
         }
     }
 }

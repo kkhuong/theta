@@ -222,6 +222,28 @@ impl CubeBuf {
         }
     }
 
+    /// Uploads `blocks` blocks of `words` words each, block `b` written by `f(b, its bytes)` (little-endian; what `f` leaves
+    /// alone is 0), blocks in parallel: for big arrays already in memory. In pieces of about 16 MB, so that the host reuses a
+    /// small buffer instead of touching new memory for the whole array.
+    pub fn from_blocks(client: &Client, blocks: usize, words: usize, f: impl Fn(usize, &mut [u8]) + Sync) -> CubeBuf {
+        use rayon::prelude::*;
+        let buf = CubeBuf::empty(client, blocks * words);
+        if words == 0 {
+            return buf;
+        }
+        let block = words * 4;
+        let piece = ((16 << 20) / block).max(1);
+        for first in (0..blocks).step_by(piece) {
+            let n = piece.min(blocks - first);
+            let mut bytes = vec![0u8; n * block];
+            bytes.par_chunks_mut(block).enumerate().for_each(|(b, out)| f(first + b, out));
+            let (start, end) = (first * block, (first + n) * block);
+            let part = buf.h.clone().offset_start(start as u64).offset_end((buf.len * 4 - end) as u64);
+            client.write(&part, cubecl::bytes::Bytes::from_bytes_vec(bytes));
+        }
+        buf
+    }
+
     /// A buffer of `n` words (at least 1) whose contents are not set: for kernels that write what is read back.
     pub fn empty(client: &Client, n: usize) -> CubeBuf {
         let len = n.max(1);
@@ -428,6 +450,20 @@ mod tests {
         assert_eq!(e.len(), 1);
         let z = CubeBuf::from_words(&c, 0, |_| 7);
         assert_eq!(z.len(), 1);
+        let k = CubeBuf::from_blocks(&c, 10, 100, |b, out| {
+            for (i, w) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                *w = words[b * 100 + i].to_le_bytes();
+            }
+        });
+        assert_eq!((k.len(), k.read_u32(&c, 1000).unwrap()), (1000, words));
+        // More than one piece (8 MB blocks, two to a piece).
+        let big = CubeBuf::from_blocks(&c, 5, 2 << 20, |b, out| {
+            for (i, w) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                *w = ((b as u32) << 24 | i as u32).to_le_bytes();
+            }
+        });
+        let back = big.read_u32(&c, 5 * (2 << 20)).unwrap();
+        assert!(back.iter().enumerate().all(|(i, &w)| w == ((i >> 21) as u32) << 24 | (i as u32 & 0x1F_FFFF)));
     }
 
     /// The adapter rule: a named adapter wins, else the best kind (discrete, integrated, virtual, software), Vulkan first.

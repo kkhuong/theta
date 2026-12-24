@@ -30,23 +30,47 @@ fn has_device() -> bool {
 #[test]
 fn the_answer_says_where_the_future_hands_ran() {
     let cpu = call(&hand(2, "cpu")).unwrap();
-    assert_eq!(cpu["run"]["fgs"], json!({"device": "cpu"}), "{}", cpu["run"]);
+    assert_eq!(
+        cpu["run"]["fgs"],
+        json!({"device": "cpu"}),
+        "{}",
+        cpu["run"]
+    );
     let mut gpu = call(&hand(2, "gpu")).unwrap();
     let fgs = gpu["run"]["fgs"].take();
     if has_device() {
         // 4 players: a few hundred hands, under the batch the GPU needs on most machines, so either device is right; the
         // answer must account for them.
-        let (on_gpu, small) = (fgs["gpu_hands"].as_u64().unwrap(), fgs["cpu_small_batch_hands"].as_u64().unwrap());
+        let (on_gpu, small) = (
+            fgs["gpu_hands"].as_u64().unwrap(),
+            fgs["cpu_small_batch_hands"].as_u64().unwrap(),
+        );
         assert!(on_gpu + small > 100, "{fgs}");
         assert_eq!(fgs["device"], if on_gpu > 0 { "gpu" } else { "cpu" });
-        assert!(on_gpu > 0 || fgs["device_note"].as_str().unwrap().contains("future hands"), "{fgs}");
+        assert!(
+            on_gpu > 0
+                || fgs["device_note"]
+                    .as_str()
+                    .unwrap()
+                    .contains("future hands"),
+            "{fgs}"
+        );
     } else {
         assert_eq!(fgs["device"], "cpu");
-        assert!(fgs["device_note"].as_str().unwrap().contains("kernel"), "{fgs}");
+        assert!(
+            fgs["device_note"].as_str().unwrap().contains("kernel"),
+            "{fgs}"
+        );
     }
     for key in ["ev", "nodes", "start_equity"] {
-        let (a, b) = (serde_json::to_string(&cpu[key]).unwrap(), serde_json::to_string(&gpu[key]).unwrap());
-        assert!(a == b || has_device() && cfg!(target_os = "macos"), "{key} differs");
+        let (a, b) = (
+            serde_json::to_string(&cpu[key]).unwrap(),
+            serde_json::to_string(&gpu[key]).unwrap(),
+        );
+        assert!(
+            a == b || has_device() && cfg!(target_os = "macos"),
+            "{key} differs"
+        );
     }
 }
 
@@ -55,7 +79,10 @@ fn gpu_only_is_an_error_where_it_cannot_run() {
     let e = call(&hand(1, "gpu_only")).unwrap_err();
     // Without Metal the enumerated engine itself has no GPU: said before anything is simulated.
     if !cfg!(all(feature = "gpu", target_os = "macos")) {
-        assert!(e.contains("device refused") && e.contains("gpu_only"), "{e}");
+        assert!(
+            e.contains("device refused") && e.contains("gpu_only"),
+            "{e}"
+        );
     }
 }
 

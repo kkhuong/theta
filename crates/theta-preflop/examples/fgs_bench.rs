@@ -165,6 +165,8 @@ fn main() {
                     if std::env::var("THETA_FGS_DEVICE").as_deref() == Ok("gpu") {
                         let s = theta_preflop::fgs::gpu::with(&run, build);
                         println!("  device: {:?}", run.stats());
+                        // A device that failed left the work to the CPU: no timing of the device.
+                        assert_eq!(run.stats().failed, None, "the device failed: this would time the CPU");
                         s
                     } else {
                         build()

@@ -10,7 +10,14 @@
 //! its values have the CPU's bits. Without f64 it works in double-float (pairs of f32, about 48 bits).
 
 // A build without a kernel decides (always the CPU) and packs nothing.
-#![cfg_attr(not(any(test, feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos"))), allow(dead_code))]
+#![cfg_attr(
+    not(any(
+        test,
+        feature = "gpu-cubecl",
+        all(feature = "gpu", target_os = "macos")
+    )),
+    allow(dead_code)
+)]
 
 use super::*;
 use theta_runtime::device::{Class, Context, Decision, Refusals, RunDevice};
@@ -101,7 +108,13 @@ impl Shape {
             }
         }
         debug_assert_eq!((call, over), (n + pairs, searches));
-        Shape { n, pairs, searches, size: n * (n + 3 * pairs + 13 * triples), ix }
+        Shape {
+            n,
+            pairs,
+            searches,
+            size: n * (n + 3 * pairs + 13 * triples),
+            ix,
+        }
     }
 }
 
@@ -116,7 +129,11 @@ pub(super) struct Group {
 impl Group {
     pub(super) fn new(shape: &Shape) -> Group {
         let l = LANES as usize;
-        Group { eq: vec![0.0; shape.size * l], thr: vec![FIXED; shape.searches * l], lanes: 0 }
+        Group {
+            eq: vec![0.0; shape.size * l],
+            thr: vec![FIXED; shape.searches * l],
+            lanes: 0,
+        }
     }
 
     /// Adds the hand of a new solver.
@@ -141,8 +158,13 @@ impl Group {
                 put(n + 3 * two, s.end.two[i * n + jj], 3);
                 two += 1;
                 for kk in 0..n - i - jj - 2 {
-                    self.thr[(n + shape.pairs + three) * l + lane] = word(s.over[i][jj][kk], s.over_fixed[i][jj][kk]);
-                    put(n + 3 * shape.pairs + 13 * three, s.end.three[(i * n + jj) * n + kk], 13);
+                    self.thr[(n + shape.pairs + three) * l + lane] =
+                        word(s.over[i][jj][kk], s.over_fixed[i][jj][kk]);
+                    put(
+                        n + 3 * shape.pairs + 13 * three,
+                        s.end.three[(i * n + jj) * n + kk],
+                        13,
+                    );
                     three += 1;
                 }
             }
@@ -187,11 +209,22 @@ pub fn rounds(count: usize) -> Vec<Round> {
             damping = (damping as f64 + 0.11f32 as f64 * jmath::ln((it + 10) as f64)) as f32;
             let step = 1.0f32 / damping;
             let mut windows = 0;
-            for (kind, minimum) in [ThresholdSolver::PUSH_WINDOW, ThresholdSolver::CALL_WINDOW, ThresholdSolver::OVER_WINDOW].into_iter().enumerate() {
+            for (kind, minimum) in [
+                ThresholdSolver::PUSH_WINDOW,
+                ThresholdSolver::CALL_WINDOW,
+                ThresholdSolver::OVER_WINDOW,
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 let same = it > 0 && width(it, minimum) == width(it - 1, minimum);
                 windows |= width(it, minimum) << (8 * kind) | u32::from(same) << (24 + kind);
             }
-            Round { windows, step, keep: 1.0 - step }
+            Round {
+                windows,
+                step,
+                keep: 1.0 - step,
+            }
         })
         .collect()
 }
@@ -222,7 +255,12 @@ pub(super) trait Backend: Send {
     fn clear(&mut self);
 
     #[cfg(any(test, feature = "gpu-cubecl"))]
-    fn run(&mut self, tables: &Tables, batch: &Batch, rounds: &[Round]) -> Result<Vec<f64>, String> {
+    fn run(
+        &mut self,
+        tables: &Tables,
+        batch: &Batch,
+        rounds: &[Round],
+    ) -> Result<Vec<f64>, String> {
         self.start(tables, batch, rounds)?;
         self.finish()
     }
@@ -242,12 +280,17 @@ fn backend() -> Result<std::sync::MutexGuard<'static, Option<Box<dyn Backend>>>,
 #[allow(unreachable_code)]
 fn new_backend() -> Result<Box<dyn Backend>, String> {
     #[cfg(all(feature = "gpu", target_os = "macos"))]
-    if !cfg!(feature = "gpu-cubecl") || std::env::var("THETA_GPU_KERNEL").map_or(true, |k| !k.eq_ignore_ascii_case("cubecl")) {
+    if !cfg!(feature = "gpu-cubecl")
+        || std::env::var("THETA_GPU_KERNEL").map_or(true, |k| !k.eq_ignore_ascii_case("cubecl"))
+    {
         return Ok(Box::new(metal::MetalBackend::new()?));
     }
     #[cfg(feature = "gpu-cubecl")]
     return Ok(Box::new(cubecl_backend::CubeclBackend::best()?));
-    Err("this build has no FGS kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)".into())
+    Err(
+        "this build has no FGS kernel (Metal: feature gpu, macOS; CubeCL: feature gpu-cubecl)"
+            .into(),
+    )
 }
 
 /// Why this build or mode cannot run FGS on the GPU at all.
@@ -263,7 +306,10 @@ pub fn refusal(compat: Compat) -> Option<String> {
 
 /// Whether this build has a kernel.
 fn built() -> bool {
-    cfg!(any(feature = "gpu-cubecl", all(feature = "gpu", target_os = "macos")))
+    cfg!(any(
+        feature = "gpu-cubecl",
+        all(feature = "gpu", target_os = "macos")
+    ))
 }
 
 /// Whether this build and machine have a device for the kernel.
@@ -275,19 +321,32 @@ pub fn ready() -> Result<(), String> {
 /// The depth says how much work there is (each one has 15 to 60 times the hands of the one before), so the size is always
 /// `small`; depths past 3 count as 3. Bounties and blind levels change the numbers, not the work: the same class.
 pub fn class(players: usize, depth: usize) -> Class {
-    Class::preflop("preflop.fgs", players.min(255) as u8, 0, "icm").with_extra(&format!("depth={}", depth.min(3)))
+    Class::preflop("preflop.fgs", players.min(255) as u8, 0, "icm")
+        .with_extra(&format!("depth={}", depth.min(3)))
 }
 
 /// The device of the FGS valuation of a hand of `players` to `depth`: the shared decision with this kernel's refusals.
 /// `requested` as [`theta_runtime::device::requested`] gives it; `auto` takes the tuning file's measured pick, the CPU
 /// without one.
-pub fn decide(requested: &str, players: usize, depth: usize, compat: Compat) -> Result<Decision, String> {
+pub fn decide(
+    requested: &str,
+    players: usize,
+    depth: usize,
+    compat: Compat,
+) -> Result<Decision, String> {
     let class = class(players, depth);
-    let warnings = !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
+    let warnings =
+        !std::env::var("THETA_DEVICE_WARNINGS").is_ok_and(|v| v.eq_ignore_ascii_case("off"));
     let asked = requested != "cpu";
     // The device is looked for only when it matters: starting one takes time.
     let tuned = || theta_runtime::tuning::tuned(&class).is_some_and(|(c, _)| c.uses_gpu());
-    let why = refusal(compat).or_else(|| if asked && (requested != "auto" || tuned()) { ready().err() } else { None });
+    let why = refusal(compat).or_else(|| {
+        if asked && (requested != "auto" || tuned()) {
+            ready().err()
+        } else {
+            None
+        }
+    });
     let cx = Context {
         gpu_worth_telling: warnings && asked && requested != "auto" && ready().is_ok(),
         gpu_built: built(),
@@ -295,7 +354,15 @@ pub fn decide(requested: &str, players: usize, depth: usize, compat: Compat) -> 
         ..Context::default()
     };
     let split = "FGS has no CPU+GPU split (device gpu already works out the end states on the CPU)";
-    theta_runtime::device::decide(requested, &class, &Refusals { gpu: why, split: Some(split.into()) }, &cx)
+    theta_runtime::device::decide(
+        requested,
+        &class,
+        &Refusals {
+            gpu: why,
+            split: Some(split.into()),
+        },
+        &cx,
+    )
 }
 
 /// What the device did.
@@ -340,7 +407,12 @@ pub const MIN_HANDS_PER_THREAD: usize = 64;
 impl Run {
     /// The device for every batch of at least `min_hands` hands.
     pub fn new(min_hands: usize) -> Run {
-        Run { on_device: true, min_hands, batch_bytes: BATCH_BYTES, ..Run::default() }
+        Run {
+            on_device: true,
+            min_hands,
+            batch_bytes: BATCH_BYTES,
+            ..Run::default()
+        }
     }
 
     /// As decided; `shown`: the answer says so ([`Self::block`]).
@@ -367,7 +439,10 @@ impl Run {
     /// The error of a calculation that may not leave its device.
     pub(super) fn strict_failure(&self) -> Option<String> {
         let why = self.strict.then(|| self.lock().failed.clone()).flatten()?;
-        Some(format!("{}gpu_only: FGS on the GPU failed: {why}", theta_runtime::device::DEVICE_REFUSED))
+        Some(format!(
+            "{}gpu_only: FGS on the GPU failed: {why}",
+            theta_runtime::device::DEVICE_REFUSED
+        ))
     }
 
     /// The answer's `run.fgs`: the decision and what the device did, a failure included (the CPU valued the rest).
@@ -417,9 +492,13 @@ pub(super) fn current() -> Option<std::sync::Arc<Run>> {
 
 /// The threshold step alone, for measurements: `hands` future hands of `n` players (ICM after them), solved with 50
 /// rounds by the CPU on one thread (the default order of work) and by the device. Returns the CPU's seconds, the
-/// device's seconds (its second run), and the largest gap.
+/// device's seconds (its second run), those of the same batch without any round (its transfers), and the largest gap.
 #[cfg(feature = "gpu-cubecl")]
-pub fn threshold_probe(n: usize, hands: usize, precision: Precision) -> Result<(f64, f64, f64), String> {
+pub fn threshold_probe(
+    n: usize,
+    hands: usize,
+    precision: Precision,
+) -> Result<(f64, f64, f64, f64), String> {
     let mut device = cubecl_backend::CubeclBackend::new(precision)?;
     let bb = 200_000i64;
     let payouts: Vec<f64> = [50.0, 32.0, 22.0, 16.0, 12.5, 10.0, 8.0, 6.5, 5.0][..n].to_vec();
@@ -427,11 +506,17 @@ pub fn threshold_probe(n: usize, hands: usize, precision: Precision) -> Result<(
     let distinct = hands.min(256);
     let shape = Shape::new(n);
     let make = |h: usize| -> Result<ThresholdSolver<'static>, String> {
-        let stacks = (0..n).map(|i| bb * (6 + ((h * 7 + i * 5) % 20) as i64) + (h * 131 + i) as i64).collect();
+        let stacks = (0..n)
+            .map(|i| bb * (6 + ((h * 7 + i * 5) % 20) as i64) + (h * 131 + i) as i64)
+            .collect();
         let mut setup = HandSetup::new(stacks, bb, bb / 2, bb);
         setup.ante_type = crate::betting::AnteType::BigBlindAnteFirst;
         let calc = Calculator::new(&setup, payouts.clone(), 1, 1, None)?;
-        Ok(ThresholdSolver::new(&setup, calc.end_equities_batched(&setup, 1, None)?, table))
+        Ok(ThresholdSolver::new(
+            &setup,
+            calc.end_equities_batched(&setup, 1, None)?,
+            table,
+        ))
     };
     let (mut values, mut cpu) = (Vec::new(), 0.0);
     let mut groups: Vec<Group> = Vec::new();
@@ -453,16 +538,29 @@ pub fn threshold_probe(n: usize, hands: usize, precision: Precision) -> Result<(
     }
     while groups.len() * (LANES as usize) < hands {
         let k = groups.len() % (distinct / LANES as usize);
-        let again = Group { eq: groups[k].eq.clone(), thr: groups[k].thr.clone(), lanes: groups[k].lanes };
+        let again = Group {
+            eq: groups[k].eq.clone(),
+            thr: groups[k].thr.clone(),
+            lanes: groups[k].lanes,
+        };
         groups.push(again);
     }
-    let batch = Batch { shape: &shape, groups: &groups };
+    let batch = Batch {
+        shape: &shape,
+        groups: &groups,
+    };
     device.run(table, &batch, &rounds(50))?;
     let t = std::time::Instant::now();
     let out = device.run(table, &batch, &rounds(50))?;
     let seconds = t.elapsed().as_secs_f64();
-    let gap = values.iter().zip(&out).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
-    Ok((cpu * hands as f64, seconds, gap))
+    let gap = values
+        .iter()
+        .zip(&out)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f64::max);
+    let t = std::time::Instant::now();
+    device.run(table, &batch, &[])?;
+    Ok((cpu * hands as f64, seconds, t.elapsed().as_secs_f64(), gap))
 }
 
 /// [`Run::batch_bytes`] of a real solve. The host holds up to three batches: one being filled, one waiting, one uploading.
@@ -474,7 +572,8 @@ impl Calculator {
     /// under `min_hands`, everything after a failure) are not in the cache afterwards.
     pub(super) fn solve_on_device(&self, run: &Run, items: &[Item], depth: usize, threads: usize) {
         let start = std::time::Instant::now();
-        let mut by_players: std::collections::BTreeMap<usize, Vec<&Item>> = std::collections::BTreeMap::new();
+        let mut by_players: std::collections::BTreeMap<usize, Vec<&Item>> =
+            std::collections::BTreeMap::new();
         for item in items {
             by_players.entry(item.stacks.len()).or_default().push(item);
         }
@@ -492,7 +591,10 @@ impl Calculator {
             return;
         }
         let rounds = rounds(Self::iterations(depth));
-        let shapes: Vec<(Shape, Vec<&Item>)> = by_players.into_iter().map(|(n, v)| (Shape::new(n), v)).collect();
+        let shapes: Vec<(Shape, Vec<&Item>)> = by_players
+            .into_iter()
+            .map(|(n, v)| (Shape::new(n), v))
+            .collect();
         let fail = |why: String| {
             run.lock().failed.get_or_insert(why);
         };
@@ -510,7 +612,11 @@ impl Calculator {
                 #[cfg(test)]
                 let mut stand = run.test_device.0.lock().unwrap();
                 #[cfg(test)]
-                let own = if stand.is_some() { Ok(None) } else { backend().map(Some) };
+                let own = if stand.is_some() {
+                    Ok(None)
+                } else {
+                    backend().map(Some)
+                };
                 #[cfg(not(test))]
                 let own = backend().map(Some);
                 let mut own = match own {
@@ -523,12 +629,22 @@ impl Calculator {
                 let device = device.expect("made above");
                 let store = |out: Vec<f64>, n: usize, items: &[&Item]| -> Result<(), String> {
                     if out.len() != items.len() * n {
-                        return Err(format!("the FGS kernel gave {} values for {} hands", out.len(), items.len()));
+                        return Err(format!(
+                            "the FGS kernel gave {} values for {} hands",
+                            out.len(),
+                            items.len()
+                        ));
                     }
-                    let values: Vec<Vec<f64>> = out.chunks(n).map(|v| Self::checked(v.to_vec())).collect::<Result<_, _>>()?;
+                    let values: Vec<Vec<f64>> = out
+                        .chunks(n)
+                        .map(|v| Self::checked(v.to_vec()))
+                        .collect::<Result<_, _>>()?;
                     let mut cache = self.cache[depth].lock().unwrap();
                     for (item, v) in items.iter().zip(values) {
-                        cache.insert(Self::cache_key(&item.stacks, item.skip_sb, item.bounty.as_ref()), v);
+                        cache.insert(
+                            Self::cache_key(&item.stacks, item.skip_sb, item.bounty.as_ref()),
+                            v,
+                        );
                     }
                     let mut s = run.lock();
                     s.hands += items.len() as u64;
@@ -537,7 +653,8 @@ impl Calculator {
                 };
                 run.lock().device.get_or_insert_with(|| device.name());
                 // Up to two batches on the device.
-                let mut started: std::collections::VecDeque<(usize, &[&Item])> = std::collections::VecDeque::new();
+                let mut started: std::collections::VecDeque<(usize, &[&Item])> =
+                    std::collections::VecDeque::new();
                 let go = || -> Result<(), String> {
                     let mut left = receive.into_iter();
                     loop {
@@ -545,7 +662,14 @@ impl Calculator {
                         let last = next.is_none();
                         let t = std::time::Instant::now();
                         if let Some((shape, items, groups)) = next {
-                            device.start(table, &Batch { shape, groups: &groups }, rounds)?;
+                            device.start(
+                                table,
+                                &Batch {
+                                    shape,
+                                    groups: &groups,
+                                },
+                                rounds,
+                            )?;
                             started.push_back((shape.n, items));
                         }
                         while started.len() > usize::from(!last) {
@@ -575,14 +699,17 @@ impl Calculator {
                                 return Err(self.stopped.to_string());
                             }
                             let setup = self.setup_at(depth, &item.stacks, item.skip_sb);
-                            let end = self.end_equities_batched(&setup, depth, item.bounty.as_ref())?;
+                            let end =
+                                self.end_equities_batched(&setup, depth, item.bounty.as_ref())?;
                             g.push(shape, &ThresholdSolver::new(&setup, end, table));
                         }
                         Ok(g)
                     });
                     // A stop, or an end state that cannot be valued: the CPU's path meets it again and reports it. A
                     // closed channel: the device failed, which is noted.
-                    let Ok(groups) = groups.into_iter().collect::<Result<Vec<_>, String>>() else { return };
+                    let Ok(groups) = groups.into_iter().collect::<Result<Vec<_>, String>>() else {
+                        return;
+                    };
                     if send.send((shape, batch, groups)).is_err() {
                         return;
                     }

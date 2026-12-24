@@ -41,9 +41,27 @@ fn hand(players: usize, depth: usize) -> (HandSetup, EquityModel) {
     const BB: i64 = 200_000;
     let stacks = [18.0, 12.5, 25.0, 14.0, 21.0, 16.5, 9.5, 12.0, 23.0];
     let prizes = [50.0, 32.0, 22.0, 16.0, 12.5, 10.0, 8.0, 6.5, 5.0];
-    let mut setup = HandSetup::new(stacks[..players].iter().map(|s| (s * BB as f64) as i64).collect(), BB, BB / 2, BB).with_compat(Compat::Fixed);
+    let mut setup = HandSetup::new(
+        stacks[..players]
+            .iter()
+            .map(|s| (s * BB as f64) as i64)
+            .collect(),
+        BB,
+        BB / 2,
+        BB,
+    )
+    .with_compat(Compat::Fixed);
     setup.ante_type = AnteType::BigBlindAnteFirst;
-    (setup, EquityModel::Fgs { payouts: prizes[..players].to_vec(), bounty: None, depth, depth_3way: 1, next_level: None })
+    (
+        setup,
+        EquityModel::Fgs {
+            payouts: prizes[..players].to_vec(),
+            bounty: None,
+            depth,
+            depth_3way: 1,
+            next_level: None,
+        },
+    )
 }
 
 /// Seconds and every end equity of a tree built on the CPU or with the GPU, and the hands the GPU solved.
@@ -60,19 +78,32 @@ fn build(players: usize, depth: usize, on_gpu: bool) -> Result<(f64, Vec<f64>, u
     };
     let run = Arc::new(gpu::Run::of(&d, false));
     let t = std::time::Instant::now();
-    let s = gpu::with(&run, || Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay))?;
+    let s = gpu::with(&run, || {
+        Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay)
+    })?;
     let seconds = t.elapsed().as_secs_f64();
     let ends = s
         .nodes
         .iter()
-        .filter_map(|n| if let NodeKind::End(e) = &n.kind { Some(e.equity.iter().flatten().copied()) } else { None })
+        .filter_map(|n| {
+            if let NodeKind::End(e) = &n.kind {
+                Some(e.equity.iter().flatten().copied())
+            } else {
+                None
+            }
+        })
         .flatten()
         .collect();
     Ok((seconds, ends, run.stats().hands))
 }
 
 /// Adds the `preflop.fgs` classes to the device table (and costs and detail).
-pub(super) fn fgs_classes(s: &mut Session, table: &mut Map<String, Value>, costs: &mut Map<String, Value>, detail: &mut Map<String, Value>) -> Result<(), String> {
+pub(super) fn fgs_classes(
+    s: &mut Session,
+    table: &mut Map<String, Value>,
+    costs: &mut Map<String, Value>,
+    detail: &mut Map<String, Value>,
+) -> Result<(), String> {
     table.insert("preflop.fgs/*".into(), json!("cpu"));
     let skip = if s.profile == Profile::Quick {
         Some("not measured by the quick profile (theta tune measures it)".to_string())
@@ -80,15 +111,24 @@ pub(super) fn fgs_classes(s: &mut Session, table: &mut Map<String, Value>, costs
         gpu::refusal(Compat::Fixed).or_else(|| gpu::ready().err())
     };
     if let Some(why) = skip {
-        detail.insert("preflop.fgs/*".into(), json!({"choice": "cpu", "note": format!("preflop.fgs: {why}")}));
+        detail.insert(
+            "preflop.fgs/*".into(),
+            json!({"choice": "cpu", "note": format!("preflop.fgs: {why}")}),
+        );
         note(s, &format!("preflop.fgs classes: {why}: the CPU"));
         return Ok(());
     }
-    detail.insert("preflop.fgs/*".into(), json!({"choice": "cpu", "note": "classes not measured: the CPU"}));
+    detail.insert(
+        "preflop.fgs/*".into(),
+        json!({"choice": "cpu", "note": "classes not measured: the CPU"}),
+    );
     for &(players, depth) in spots(s.profile) {
         s.check()?;
         if s.over_budget() {
-            note(s, "preflop.fgs classes: not all measured, the calibration's time was used up");
+            note(
+                s,
+                "preflop.fgs classes: not all measured, the calibration's time was used up",
+            );
             break;
         }
         let class = gpu::class(players, depth).key();
@@ -120,7 +160,11 @@ pub(super) fn fgs_classes(s: &mut Session, table: &mut Map<String, Value>, costs
                 match build(players, depth, i == 1) {
                     Ok((t, ends, _)) => {
                         times[i].push(t);
-                        gap = want.iter().zip(&ends).map(|(a, b)| (a - b).abs()).fold(gap, f64::max);
+                        gap = want
+                            .iter()
+                            .zip(&ends)
+                            .map(|(a, b)| (a - b).abs())
+                            .fold(gap, f64::max);
                     }
                     Err(e) if i == 1 => {
                         failed = Some(e);
@@ -132,24 +176,40 @@ pub(super) fn fgs_classes(s: &mut Session, table: &mut Map<String, Value>, costs
         }
         if let Some(e) = failed {
             cpu_only(format!("the GPU failed: {e}"));
-            note(s, &format!("{class}: the GPU failed while timing, the CPU: {e}"));
+            note(
+                s,
+                &format!("{class}: the GPU failed while timing, the CPU: {e}"),
+            );
             continue;
         }
         let noise = |t: &[f64]| {
-            let (lo, hi) = t.iter().fold((f64::INFINITY, 0.0f64), |(l, h), &x| (l.min(x), h.max(x)));
+            let (lo, hi) = t
+                .iter()
+                .fold((f64::INFINITY, 0.0f64), |(l, h), &x| (l.min(x), h.max(x)));
             (hi - lo) / 2.0 / median(&mut t.to_vec())
         };
         let (c, g) = (median(&mut times[0].clone()), median(&mut times[1].clone()));
         let need = super::device::DEVICE_MARGIN.max(2.0 * noise(&times[0]).max(noise(&times[1])));
         let win = 1.0 - g / c;
         let (_, model) = hand(players, depth);
-        let pool: f64 = if let EquityModel::Fgs { payouts, .. } = &model { payouts.iter().sum() } else { 1.0 };
+        let pool: f64 = if let EquityModel::Fgs { payouts, .. } = &model {
+            payouts.iter().sum()
+        } else {
+            1.0
+        };
         let agrees = gap <= AGREEMENT * pool;
         let faster = agrees && win >= need;
         let choice = json!(if faster { "gpu" } else { "cpu" });
-        let ms = |t: &[f64]| t.iter().map(|x| (x * 1e4).round() / 10.0).collect::<Vec<_>>();
+        let ms = |t: &[f64]| {
+            t.iter()
+                .map(|x| (x * 1e4).round() / 10.0)
+                .collect::<Vec<_>>()
+        };
         table.insert(class.clone(), choice.clone());
-        costs.insert(class.clone(), json!({"cpu": (c * 1e6).round() / 1e6, "gpu": (g * 1e6).round() / 1e6}));
+        costs.insert(
+            class.clone(),
+            json!({"cpu": (c * 1e6).round() / 1e6, "gpu": (g * 1e6).round() / 1e6}),
+        );
         detail.insert(class, json!({
             "choice": choice, "players": players, "depth": depth, "ante": "BB ante 1bb, posted first, from the stack",
             "gpu_hands": hands, "cpu_runs_ms": ms(&times[0]), "gpu_runs_ms": ms(&times[1]), "win_vs_cpu": (win * 1e4).round() / 1e4,
@@ -168,9 +228,15 @@ mod tests {
     fn spots_are_what_the_notes_say() {
         for &(players, depth) in spots(Profile::Thorough) {
             let (setup, model) = hand(players, depth);
-            assert_eq!((setup.players(), setup.ante_type), (players, AnteType::BigBlindAnteFirst));
+            assert_eq!(
+                (setup.players(), setup.ante_type),
+                (players, AnteType::BigBlindAnteFirst)
+            );
             assert!(matches!(model, EquityModel::Fgs { depth: d, .. } if d == depth));
-            assert_eq!(gpu::class(players, depth).key(), format!("preflop.fgs/{players}/preflop/small/icm/none/f32+depth={depth}"));
+            assert_eq!(
+                gpu::class(players, depth).key(),
+                format!("preflop.fgs/{players}/preflop/small/icm/none/f32+depth={depth}")
+            );
         }
         let (seconds, ends, on_gpu) = build(6, 1, false).unwrap();
         assert!(seconds > 0.0 && ends.len() > 100 && on_gpu == 0);
