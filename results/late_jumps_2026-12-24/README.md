@@ -1,12 +1,77 @@
 # Late jumps: why a solve can suddenly get worse late on (2026-12-24)
 
 Branch `theta-late-jumps`. CPU only, on a shared 4-core x86 container: iterations are the measure, seconds only a hint.
-No default changes. **In progress.** This section was written and committed before any measurement.
+No default changes. This section was written and committed before any measurement.
 
 Two different answers, never mixed below:
 - **average**: the strategy averaged over the solve (f32 and 16-bit storage; DCFR). What a normal solve returns.
 - **last iterate**: the strategy of the last iteration (`low_memory` and `compact`; DCFR+). What those two return.
 - (diagnostic only) **current strategy** of a normal solve: never returned to anyone.
+
+# Conclusions (16:50 UTC)
+
+Late = a jump that starts from below 0.5 % of the pot. Average and last iterate are different answers and are never added together.
+
+**1. What a user can get.** The exploitability shown is that of the strategy returned, in every storage mode and for every stop (Play's three loops with a clock were
+the exception; fixed on this branch). A solve that reaches its target is never returned from a jump. A solve that ends at an iteration cap, a time limit or a cancel can be,
+and is then almost never told that it had been better earlier.
+
+**2. How often.** Averages: seldom and small. Last iterates: nearly always at some point, and large.
+
+| 2-way, no bunching, chip EV | average t^2: spots with a late jump | last iterate, `low_memory` | last iterate, compact |
+|---|---|---|---|
+| rivers, 32 spots | 0 | 11 | 31 |
+| turns, 32 spots, 600 iterations | 7 | 26 | 32 |
+| turns, 128 spots, 1,200 iterations | 13 | not run | not run |
+| flops, 16 spots, to 0.05 % | 2 | not run | not run |
+| highest late jump | 0.110 to 0.625 % (turn) | 0.042 to 43.6 % (turn) | 0.143 to 45.6 % (turn) |
+| turns, target 0.1 %, stopped at a cap / cancelled: share of stops in a jump | 1.1 / 1.1 % | 7.0 / 8.1 % | **12.2 / 13.4 %** |
+
+The average on the 128 turns, spots with a late jump, by board type and stack (4 spots a cell):
+
+| | 12bb | 25bb | 50bb | 97bb | all |
+|---|---|---|---|---|---|
+| rainbow high | 0 | 1 | 0 | 1 | 2 of 16 |
+| two-tone high | 0 | 0 | 1 | 1 | 2 of 16 |
+| monotone high | 1 | 1 | 0 | 0 | 2 of 16 |
+| paired high | 0 | 1 | 0 | 0 | 1 of 16 |
+| rainbow low | 0 | 1 | 0 | 0 | 1 of 16 |
+| two-tone middle | 2 | 0 | 0 | 0 | 2 of 16 |
+| monotone middle | 0 | 0 | 0 | 0 | 0 of 16 |
+| paired low | 0 | 2 | 1 | 0 | 3 of 16 |
+| all | 3 of 32 | 6 of 32 | 2 of 32 | 2 of 32 | **13 of 128** |
+
+No board type or stack stands out beyond what counts this small can show. Compact has a late jump in every one of its 32 turn cells.
+
+**3. Why.** A hand's step is about its instantaneous regret over the sum of its positive regrets. Once that sum has shrunk too far, the players' alternating updates overshoot, the
+current strategy runs away and the average follows. Shown by switching it off: regrets four times larger (smaller steps) stopped every jump on the 11 turns and 2 flops that had one; four times smaller
+made every spot tried jump. Precision, storage, bunching and locks change *which* spot jumps. Shown for DCFR averages; for the last iterate (DCFR+) the cause was not tested separately.
+
+**4. The fix candidate** (`+h100`: positive regrets no longer discounted from iteration 100; t^2; off by default, CPU only). On 96 turns not used to find it: late jumps 6 to 0 (p = 0.031),
+iterations to 0.5 / 0.3 / 0.1 / 0.05 % 0.99 / 0.98 / 0.99 / 1.00x, but over 10 % slower on 10 and 9 of 96 at the two tight targets, and a typical turn 4 to 9 % worse at a fixed iteration late on. 16 flops: 2 to 0, no
+cost at the targets. With t^4 it leaves 3 of 13. It did not help the last iterate on rivers, the mode where jumps matter most.
+
+**Recommendation**
+- **Do not make the fix a default, and do not port it to the GPU kernels now.** It insures the averages, which rarely need it, at a small price, and does nothing for `low_memory` and compact. Keep it as an option, off.
+- **Build the message first** ("was at X % at iteration N, ends at Y %"), for every mode and stop, cancel included. It is small, changes no solve and covers the case users meet.
+- **Then look at the last iterate itself**, compact first, since `storage: auto` picks it for big trees: its cause, and what a cancelled solve should return. Not studied here.
+- t^4 against t^2 is a separate choice: sooner at every target on turns, flops and ICM (0.85 to 0.96x), with more late jumps on turns (22 against 13 of 128).
+
+**Covered** (spots per mode; every board type unless stated)
+
+| | average | last iterate | not covered |
+|---|---|---|---|
+| 2-way rivers | 32: 12, 25, 50, 97bb | 32, both storages | |
+| 2-way turns | 128: all four stacks | 32, both storages | |
+| 2-way flops | 16: 7 / 3 / 3 / 3 at 12 / 25 / 50 / 97bb | none | most type x stack cells |
+| ICM turns | 32: all four stacks | 18: 9 at 25 and 97bb | compact; flops, rivers |
+| nodelock, turns | 9 at 25 and 97bb, one lock form | same | 12, 50bb; small locks |
+| marginal bunching, turns | 9 at all four stacks | same | flops, rivers |
+| exact bunching, turns | 9 at 25bb | same | other stacks, flops, rivers |
+| 3-way turns | 24: 12, 25, 50bb or deeper, small trees | same | larger trees |
+| 3-way flops | 6 of 8 done, one depth each | none | larger trees |
+| GPU | none | none | everything here ran on the CPU |
+
 
 ## Definitions, fixed before the runs
 
@@ -217,6 +282,9 @@ The change is made once, 60 iterations before that spot's own jump begins; the s
 Late jumps 7 (t^2), 8 (t^4). Same iteration: better on 32 of 32 at 100, 31 at 200, 29 at 300, 28 of 31 at 400, 23 of 25 at 600, 8 of 12 at 1,000 (median 0.82 to 0.95, worst 1.44). Of 11,959 common checks t^4 is lower at 88.1 %;
 clearly worse at 109 on 6 spots, t^2 at 1,228 on 23.
 
+ICM, last iterate (`low_memory`, nine turns at 25 and 97bb, 600 iterations; `raw/extras.jsonl`, added 16:45 UTC): all 18 jump, 17 late, 16 with a large jump; largest factor 327x (0.052 to 16.9 %, 7s7h2s4s 25bb).
+The t^2 average of the same 18: 3 late, none large, at most 1.4x. As without ICM.
+
 **The fix candidate, `+h100`** (96 new turns), against the same weight without it, same iteration:
 
 | | iteration | better / worse | median, geometric mean | clearly worse with it | clearly worse without it |
@@ -396,9 +464,9 @@ Six folded players' ranges, marginal method, nine turns (the first eight and Kh9
 - The known case Kh9h5d2d does not jump in the average at any of the four stacks; its last iterate does.
 - Stops of the last iterate in a jump at 0.1 %: 9.9 % (cap) and 10.7 % (cancel). Of the average: 0.2 %.
 
-## Exact bunching (17:00 UTC)
+## Exact bunching (16:45 UTC)
 
-The same nine turns with the same folded ranges, exact method, 25bb only: a solve takes 5 to 9 minutes on two threads here, about 15 to 40 times the solve without bunching.
+The same nine turns with the same folded ranges, exact method, 25bb only: a solve takes 5 to 9 minutes on two threads here (without bunching: 8 to 22 seconds, on another number of threads, so no exact ratio).
 600 iterations. The eight turns that all three have, side by side, late jumps only (from below 0.5 %):
 
 | turn, 25bb, average t^2 | no bunching | marginal | exact |
