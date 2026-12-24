@@ -62,7 +62,8 @@ export const POT_TYPES = [['auto', 'Auto'], ['raised', 'Raised'], ['3bet', '3-be
 /** The players dealt in as far as the form says it: chosen, or the tournament's table; null: the charts' (8, or 9 with a U9). */
 function dealtOf(f) {
   if (Number(f.dealt) > 0) return Number(f.dealt);
-  return isTournament(f) && tableSize(f) > livePositions(f).length ? Math.min(9, tableSize(f)) : null;
+  // Without a small blind there are names for eight; a ninth player's cards stay random.
+  return isTournament(f) && tableSize(f) > livePositions(f).length ? Math.min(deadSb(f) ? 8 : 9, tableSize(f)) : null;
 }
 /** Nobody sat in the small blind (a tournament's table, by its seats). */
 const deadSb = (f) => bySeat(f) && !!f.deadSb;
@@ -74,7 +75,7 @@ export function seatsAsk(f) {
   if (at.some((i) => i < 0)) return 'Choose every position';
   if (new Set(at).size < at.length) return 'Choose different positions';
   const n = Number(f.dealt);
-  if (n > 2 && Math.min(...at) < SEATS.length - n) return `Choose positions of a ${n}-handed table`;
+  if (n > 2 && Math.min(...at) < SEATS.length - n - (deadSb(f) ? 1 : 0)) return `Choose positions of a ${n}-handed table`;
   return null;
 }
 

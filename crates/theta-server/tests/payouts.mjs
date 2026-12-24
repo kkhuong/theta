@@ -168,6 +168,11 @@ eq('seats to a list', [Y.listTheSeats(listed), listed.behind, listed.others, lis
 const seatsOf = (bunching, table) => { const x = P.spotForm({}, P.solveSpotFields({ board: RIVER.board, pot: 6, stack: 20, bunching, ...(table ? { equity: { model: 'icm', payouts: [5, 3] }, table } : {}) }).fields); return [x.oopPos, x.ipPos, x.deadSb]; };
 eq('positions of an opened spot', [seatsOf({ ...CHARTS, in_pot: ['BTN', 'SB'] }), seatsOf({ ...CHARTS, in_pot: ['HJ', 'CO'] }), seatsOf({ ...CHARTS, in_pot: ['CO', 'BB'] }, { table_stacks: [12, 45, 30, 20], seats: [3, 1] }), seatsOf(CHARTS, { table_stacks: [12, 45, 30, 20], seats: [3, 1] })],
   [['SB', 'BTN', false], ['HJ', 'CO', false], ['BB', 'CO', true], ['BB', 'BTN', false]]);
+// After a dead small blind, without the button in the pot: opened and sent again it is the same seats.
+const deadSent = { ...P.limitArgs(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', seated: true, table: '12, 45, 30, 20', deadSb: true, ipPos: 'CO' })), seats: { oop: 'BB', ip: 'CO', big_blind: 1, players: 4, dead_sb: true } };
+const deadAgain = P.spotForm({}, P.solveSpotFields({ board: RIVER.board, pot: 6, stack: 20, ...deadSent }).fields);
+eq('a dead small blind opened', [deadAgain.ipPos, deadAgain.deadSb, P.limitArgs(deadAgain).table, P.seatsArg(deadAgain)], ['CO', true, deadSent.table, deadSent.seats]);
+eq('nine at the table, no small blind: eight have names', P.seatsArg(form({ ...RIVER, model: 'icm', seated: true, table: Array(9).fill(20).join(', '), deadSb: true })).players, 8);
 refuses('no file', () => P.bunchingArg(form({ folded: { from_preflop: { file: '' } } })), 'bunching.from_preflop.file', 'choose');
 
 // ---------- what the solve used ----------

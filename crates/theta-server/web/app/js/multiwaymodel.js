@@ -101,7 +101,7 @@ export function requestFields(a, bigBlind = a.blinds?.big_blind || 1) {
   const n = a.table_stacks?.length;
   const live = a.players.map((p) => p.seat);
   // The last to act after the flop sits right before the big blind only after a dead small blind.
-  const deadSb = n > 2 && live.at(-1) === n - 2;
+  const deadSb = n > 2 && (live.at(-1) === n - 2 || !!a.seats?.dead_sb);
   const names = a.players.map((p, i) => (POSITIONS.includes(p.name) ? p.name : p.name === 'BU' ? 'BTN' : n ? positionOf(live[i], n, deadSb) : null));
   const known = names.every(Boolean);
   const free = ['BB', 'CO', 'BTN', 'HJ'];

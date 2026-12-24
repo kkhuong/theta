@@ -132,3 +132,12 @@ Fixed there:
 3. A file made by API or CLI opened with other settings than it was solved with: bets rounded to 0.01 instead of whole chips, and an all-in nobody had.
 4. The charts' depth did not follow the pot and the stacks; chip EV to ICM took the table of an earlier spot over the players' stacks.
 5. "EV from here on" is the EV since the first decision (a fold after a bet of 6.75 shows about -6.75), as on the 2-way page.
+
+## Independent review of the preflop, report and smaller screens (at 9c4c4ebf, branch theta-app-parity-review-2)
+Fixed there:
+1. A saved ICM spot after a dead small blind, without the button in the pot (CO against BB), opened as BTN against BB and was solved with the button's stack: IP's value 34.36 as solved, 28.76 solved again. On the 3-way page such a spot could not be solved again. A regression of the merge.
+2. Auto sizes solved satellite, FGS and continuation spots as chip EV without a word (ICM was refused).
+3. Preflop: a look at FGS or Continuation, or a target stack typed and cleared, set players left to the table for good (120 to 9), so ICM went on without the field. It comes back now.
+4. Nine players and a dead small blind: the solver refused the seats ("seats.players: 2 to 8").
+5. The Continuation button stood 37 px outside the preflop pane at 1440 px; "Stack before the flop" outside the postflop pane at 1100 px.
+6. The page test of Auto sizes read the page before the run had started.

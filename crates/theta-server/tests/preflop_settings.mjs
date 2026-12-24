@@ -171,6 +171,12 @@ await refuses('GPU with bunching', () => tournament({ more: { device: 'gpu' } })
 await refuses('target stack', () => tournament({ model: 'satellite', satTarget: -1, satSeats: 1 }), 'equity.milestone.target', 'above 0');
 await refuses('continuation in a field', () => tournament({ model: 'continuation', left: 9 }), null, 'whole field');
 await refuses('continuation, players', () => tournament({ model: 'continuation', contPlayers: 7 }), 'equity.players', 'from 2 to 4');
+// A look at a model that holds only this table keeps the field's players left.
+const looked = { ...T.defaultForm(), players: 6, left: 120, model: 'icm' };
+const seen = ['fgs', 'continuation', 'icm'].map((m) => { T.changeModel(looked, () => { looked.model = m; }); return looked.left; });
+looked.model = 'satellite';
+for (const target of [60, '']) { T.changeModel(looked, () => { looked.satTarget = target; }); seen.push(looked.left); }
+eq('players left comes back', seen, [6, 6, 120, 6, 120]);
 await refuses('every seat won', () => tournament({ model: 'satellite', satSeats: 3 }), null, 'already has a seat');
 
 // ---------- the rest ----------

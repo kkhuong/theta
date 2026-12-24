@@ -85,6 +85,20 @@ export const isMilestone = (form) => form.model === 'satellite' && String(form.s
 /** The payout models that hold only this table: FGS and the continuation model play its next hands, a target stack ends its seats. */
 export const tableOnly = (form) => form.model === 'fgs' || form.model === 'continuation' || isMilestone(form) || (form.model === 'satellite' && !!form.satFgs);
 
+/** Changes a form's payout model (`edit`): one that holds only this table sets players left to it, and leaving it brings the
+ *  field's players left back. */
+export function changeModel(form, edit) {
+  const was = tableOnly(form);
+  edit();
+  if (tableOnly(form)) {
+    if (!was) form.leftInField = form.left;
+    form.left = form.players;
+  } else if (was && form.leftInField != null) {
+    form.left = Math.max(form.players, form.leftInField);
+    form.leftInField = null;
+  }
+}
+
 /** What the Advanced settings' reasons need to know of the form (preflopsettings.js contextOf, before there is a request). */
 export function contextOfForm(form) {
   const mc = engineOf(form) === 'monte_carlo';

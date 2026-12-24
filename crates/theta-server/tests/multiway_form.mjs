@@ -121,5 +121,8 @@ const suited = M.strategyRanges({ actions: [{ token: 'x', index: 0 }], cells: { 
 eq('suits that play differently stay apart', suited, { x: 'AhKh,AA:0.25' });
 const plainFile = M.requestFields({ board: 'Kh7d2c5s9h', pot: 9, players: PLAYERS.map((p) => ({ name: p.pos, stack: p.stack, range: p.range })), bets: { river: { bet: [75] } } }).fields;
 eq('a file by API: whole chips, no all-in unless it says so', [plainFile.roundTo, plainFile.bets.river], [1, ['75', '']]);
+const deadForm = M.spotForm(null, { ...BASE, players: [PLAYERS[0], { ...PLAYERS[1], pos: 'HJ' }, { ...PLAYERS[2], pos: 'CO' }], model: 'icm', payouts: '50, 30, 20', table: '20, 45, 30, 20', deadSb: true });
+const deadSent = M.requestOf(deadForm);
+eq('a dead small blind opened', M.requestOf(M.spotForm(null, M.requestFields(deadSent).fields)), deadSent);
 eq('ranges to nodelock', M.strategyRanges(n), { b20: 'AA:0.5', c: 'AA:0.5', f: '' });
 done();

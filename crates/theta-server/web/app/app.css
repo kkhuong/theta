@@ -2610,7 +2610,9 @@ dd.im-v-mistake { color: var(--danger); }
 .adv-grid td input { min-width: 44px; padding: 3px 5px; }
 .fld-h.err { color: var(--danger); }
 .warn-text { color: #8a5a00; }
-.bf-file > * { min-width: 0; }
+.bf-file > *, .pane-l .grid2 > *, .pane-l .grid3 > * { min-width: 0; }
+.pane-l .grid2 input, .pane-l .grid3 input { max-width: 100%; }
+.pane-l .seg { flex-wrap: wrap; }
 .bf-file input { width: 100%; }
 .bf-line { margin: 0; }
 .bf-ask { display: flex; flex-direction: column; gap: var(--s2); }

@@ -330,7 +330,8 @@ export function stacksOf(s) {
   if (t.table_stacks && t.seats) {
     const n = t.table_stacks.length;
     // The last seat but one in position on the flop: the button, after a dead small blind.
-    const deadSb = n > 2 && t.seats[1] === n - 2;
+    // Any other pair fits both seatings: the request's `seats` say which.
+    const deadSb = n > 2 && (t.seats[1] === n - 2 || !!s.seats?.dead_sb);
     return { table: { stacks: t.table_stacks, seats: t.seats, deadSb, ...blinds }, behind: t.seats.map((i) => t.table_stacks[i]), others: t.table_stacks.filter((_, i) => !t.seats.includes(i)) };
   }
   const others = t.other_stacks || [];

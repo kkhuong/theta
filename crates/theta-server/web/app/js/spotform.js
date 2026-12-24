@@ -18,7 +18,7 @@
 // Import page or a review) fills the form when it is created.
 
 import { run } from './api.js';
-import { PRESETS, defaultForm, applyPreset, spotOf, seatLabels, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
+import { PRESETS, defaultForm, applyPreset, spotOf, changeModel, seatLabels, formLabels, bubbleOf, capSettings, contextOfForm, isMilestone, tableOnly, typicalPayouts, payoutsOf, parseList, CHIPS, toBb } from './spot.js';
 import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf, contextOfForm as cashContext, ADVANCED_FIELDS } from './cash.js';
 import { capField } from './cashgames.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, toast, dialog, store, handoff, kv } from './ui.js';
@@ -415,7 +415,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     }));
     const players = playersSelect(f, 20, 'Players at the table');
     const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Everyone'], ['none', 'None']], f.anteMode, (v) => { f.anteMode = v; saveForms(); drawForm(); }, { small: true, label: 'Ante' });
-    const model = segmented(MODELS, f.model, (v) => { f.model = v; if (tableOnly(f)) f.left = f.players; saveForms(); drawForm(); }, { label: 'Payout model' });
+    const model = segmented(MODELS, f.model, (v) => { changeModel(f, () => { f.model = v; }); saveForms(); drawForm(); }, { label: 'Payout model' });
     const bubble = bubbleOf(f);
     const modelFields = [];
     const typed = f.mttMode === 'typed' && !tableOnly(f) && f.model !== 'chip';
@@ -438,9 +438,9 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         field('Seat value', num(f.satValue, { min: 0, label: 'Seat value', onInput: (v) => { f.satValue = v; saveForms(); } }))),
       h('div', { class: 'grid2' },
         argOf('equity.extra', field('Prizes after the seats', text(f.satExtra || '', { mono: true, label: 'Prizes after the seats', placeholder: 'none', onInput: (v) => { f.satExtra = v; saveForms(); } }), 'bubble cash, best first')),
-        argOf('equity.milestone.target equity.milestone', field('Target stack (bb)', num(f.satTarget ?? '', { min: 0, label: 'Target stack', onInput: (v) => { const had = isMilestone(f); f.satTarget = v ?? ''; if (isMilestone(f)) f.left = f.players; saveForms(); if (had !== isMilestone(f)) { drawForm(); formBody.querySelector('[aria-label="Target stack"]')?.focus(); } } }), 'reaching it wins a seat; blank: none'))),
+        argOf('equity.milestone.target equity.milestone', field('Target stack (bb)', num(f.satTarget ?? '', { min: 0, label: 'Target stack', onInput: (v) => { const had = isMilestone(f); changeModel(f, () => { f.satTarget = v ?? ''; }); saveForms(); if (had !== isMilestone(f)) { drawForm(); formBody.querySelector('[aria-label="Target stack"]')?.focus(); } } }), 'reaching it wins a seat; blank: none'))),
       milestone ? null : h('div', { class: 'grid2' },
-        field('Valued with', select([['icm', 'ICM'], ['fgs', 'FGS (whole field here)']], f.satFgs ? 'fgs' : 'icm', (v) => { f.satFgs = v === 'fgs'; if (f.satFgs) f.left = f.players; saveForms(); drawForm(); }, { label: 'Satellite valued with' })),
+        field('Valued with', select([['icm', 'ICM'], ['fgs', 'FGS (whole field here)']], f.satFgs ? 'fgs' : 'icm', (v) => { changeModel(f, () => { f.satFgs = v === 'fgs'; }); saveForms(); drawForm(); }, { label: 'Satellite valued with' })),
         !f.satFgs && !typed ? field('Field avg stack (bb)', num(f.avgStack, { min: 1, label: 'Field average stack', onInput: (v) => { f.avgStack = v; saveForms(); } })) : h('span')));
       if (f.satFgs && !milestone) modelFields.push(...fgsFields(f));
     }
