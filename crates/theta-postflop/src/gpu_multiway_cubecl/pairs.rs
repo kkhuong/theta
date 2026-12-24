@@ -451,7 +451,7 @@ pub fn pairs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gpu_multiway_check::{check_twins, TermEval};
+    use crate::gpu_multiway_check::{check_twins, state_bits, TermEval};
     use crate::gpu_multiway_pays::*;
 
     fn clients() -> Vec<(&'static str, Client)> {
@@ -502,6 +502,26 @@ mod tests {
     fn gpu3_cubecl_pairs_steps_match_the_cpu() {
         for (rt, c) in clients() {
             check_pair_steps(&format!("cubecl-{rt}"), if df_off() { 1e-3 } else { 1e-4 }, &move |g, it| solve_to(c.clone(), g, it));
+        }
+    }
+
+    /// A big tree's pair terminals take several launches (`pair_slots`): the same bits as in one.
+    #[test]
+    fn gpu3_cubecl_pairs_in_batches_give_the_same_bits() {
+        for (rt, c) in clients() {
+            let solve = |slots: Option<u32>| {
+                let mut g = turn_mtt().game(false);
+                let mut s = GpuMultiwayCubecl::with_options(c.clone(), &g, !df_off()).unwrap();
+                assert!(s.pair_slots > 7, "{rt}: {} tables", s.pair_slots);
+                s.pair_slots = slots.unwrap_or(s.pair_slots);
+                s.iterate(3).unwrap();
+                s.write_back(&mut g).unwrap();
+                state_bits(&g)
+            };
+            let whole = solve(None);
+            for slots in [1, 7] {
+                assert!(solve(Some(slots)) == whole, "{rt}: {slots} tables in flight change the answer");
+            }
         }
     }
 

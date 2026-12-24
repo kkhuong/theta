@@ -1028,6 +1028,67 @@ mod tests {
         }
     }
 
+    /// Writes down what `down_and_up` asks for: (kernel, first entry, count).
+    struct Calls {
+        slots: [u32; 2],
+        got: Vec<(&'static str, u32, u32)>,
+    }
+
+    impl Dispatch for Calls {
+        fn slots(&self) -> u32 {
+            self.slots[0]
+        }
+        fn pair_slots(&self) -> u32 {
+            self.slots[1]
+        }
+        fn rm(&mut self, _: &Params) {}
+        fn avg(&mut self, _: &Params) {}
+        fn down(&mut self, _: &Params) {}
+        fn term(&mut self, p: &Params) {
+            self.got.push(("term", p.lo, p.count));
+        }
+        fn pairs(&mut self, p: &Params) {
+            self.got.push(("pairs", p.lo, p.count));
+        }
+        fn up(&mut self, p: &Params) {
+            self.got.push(("up", p.lo, p.count));
+        }
+    }
+
+    /// However few tables are in flight, every pair terminal gets `pairs` exactly once a pass, after its own class
+    /// kernel (which overwrites the row) and before the values of its depth go up; no call asks for more than the tables.
+    #[test]
+    #[cfg_attr(miri, ignore = "builds a turn: too slow under Miri")]
+    fn pair_terminals_are_added_once_and_in_order_in_any_batches() {
+        let g = crate::gpu_multiway_pays::turn_mtt().game(false);
+        let plan = build(&g).unwrap();
+        assert!(plan.pair_terminals() > 7);
+        for slots in [[1, 1], [5, 3], [2, 7], [1 << 20, 1 << 20]] {
+            for trav in 0..3 {
+                let mut calls = Calls { slots, got: vec![] };
+                down_and_up(&plan, &mut calls, &plan.params(trav), None);
+                let (mut valued, mut added) = (std::collections::HashSet::new(), std::collections::HashSet::new());
+                for (what, lo, count) in calls.got {
+                    for &v in &plan.list[lo as usize..(lo + count) as usize] {
+                        match what {
+                            "term" => assert!(count <= slots[0] && valued.insert(v), "node {v} valued twice"),
+                            "pairs" => assert!(count <= slots[1] && valued.contains(&v) && added.insert(v), "node {v} added twice or too early"),
+                            _ => {
+                                // The children's rows are read now.
+                                for c in plan.fc[v as usize]..plan.fc[v as usize] + plan.nch[v as usize] {
+                                    let due = plan.pair_entry(c, trav).is_some();
+                                    assert!(plan.kind[c as usize] != TERM || (valued.contains(&c) && added.contains(&c) == due), "node {c} read unfinished");
+                                }
+                            }
+                        }
+                    }
+                }
+                let all: usize = plan.pair[trav as usize].iter().map(|r| (r.1 - r.0) as usize).sum();
+                assert_eq!(added.len(), all);
+            }
+        }
+    }
+
     fn solve(says: f64, stop: bool) -> Result<crate::multiway::run::Outcome, String> {
         let mut g = crate::gpu_multiway_check::river_growing().game(false);
         let guard = crate::convergence::GuardConfig::for_last_iterate(false);

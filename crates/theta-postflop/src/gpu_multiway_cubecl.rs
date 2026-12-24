@@ -1313,7 +1313,8 @@ use crate::multiway::solver::Game;
 
 /// Terminal tables in flight are capped at this many bytes (`slots`), as on Metal.
 const SCRATCH_BYTES: usize = 256 << 20;
-/// `pairs`' tables in flight: the storage binding size WebGPU guarantees, so the kernel launches on every adapter.
+/// `pairs`' tables in flight: the storage binding size WebGPU guarantees, so that `pairs` never makes `tab`, which it
+/// shares with the terminals (up to `SCRATCH_BYTES`), larger than that.
 const PAIR_BYTES: usize = 128 << 20;
 /// The largest grid dimension every runtime takes (CUDA's y and z, WebGPU's every dimension).
 const GRID_MAX: u32 = 65_535;
