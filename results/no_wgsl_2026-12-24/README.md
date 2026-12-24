@@ -31,8 +31,8 @@ one process, taking turns, medians of 5 runs. Pot 5.5bb, no ante, chip EV, 2-way
 ([raw](../gpu_cloud_2026-12-24_nvidia_l4_vulkan_spirv/raw/tests_vulkan.txt)); device choice, 3-way and double-float tests pass too (3-way solves are refused, below).
 An earlier run on an RTX A5000 had 30 passed and 1 failed: exact bunching on Ks7d2c5h, low_memory, iteration 10 (9.142 against the CPU's 9.260 % of the pot, bar 0.01). That is the
 comparison `theta-cuda-bunching-low-memory` (43027ea93) had already explained on CUDA and replaced: rounding decides a tie there. Its new test, merged here,
-compares single steps from the CPU's own state (bar 1e-5 of the largest regret) and converged solves, and passes with SPIR-V on the L4. **That test change is
-not from this branch and still owes its own review.**
+compares single steps from the CPU's own state (bar 1e-5 of the largest regret) and converged solves, and passes with SPIR-V on the L4. That test change is
+not from this branch; its own review (45dd4f7b, merged here too) found it catches more than the old one.
 
 ## What changed
 
