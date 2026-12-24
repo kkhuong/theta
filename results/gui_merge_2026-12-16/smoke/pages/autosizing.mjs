@@ -59,5 +59,9 @@ export default async function (t) {
   check('Stop', text(run()) === 'Stop');
   press(run());
   check('stopped: no result, no error', await until(() => text(run()) === 'Run', 30000) && !!$('.as-strip').closest('[hidden]') && $('.as-page .err').hidden, text('.as-page .err'));
+  // Stop before the job has its number (until 2026-12-24 the cancel was lost and the run went on to its end).
+  press(run());
+  press(run());
+  check('Stop at once', await until(() => text(run()) === 'Run', 30000) && $('.as-page .err').hidden, text('.as-bar'));
   await sleep(200);
 }
