@@ -199,8 +199,8 @@ fn measure() {
     println!("{row} {:.4} | {:.1} |", 100.0 * moved / worth, zero[0].max(zero[1]) / worth);
 }
 
-/// The GPU's 2-way kernels read the same table: a CubeCL solve under ICM with separable bunching agrees with the CPU's, and the
-/// constant changes nothing there either. Skipped without a device.
+/// The GPU's 2-way kernels read the same table: a CubeCL solve under ICM with exact bunching (the one method the GPU takes)
+/// agrees with the CPU's, and the constant changes nothing there either. Skipped without a device.
 #[cfg(feature = "gpu-cubecl")]
 #[test]
 fn the_gpu_counts_from_losing_too() {
@@ -210,7 +210,7 @@ fn the_gpu_counts_from_losing_too() {
         return;
     };
     for (board, stack, cover) in [("Ks8s4s7s", 100.0, 0.5), ("Qh9c5d2s", 25.0, 1.2)] {
-        let b = Bunching::new(&folds(5), &parse_board(board).unwrap(), BunchingMethod::Separable).unwrap();
+        let b = Bunching::new(&folds(5), &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
         let (_, worth) = losing(board, stack, "ICM", cover);
         let solve = |more: f64, gpu: bool| {
             let mut g = tree(board, stack, 32);
