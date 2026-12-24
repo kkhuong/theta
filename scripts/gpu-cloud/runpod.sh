@@ -297,6 +297,11 @@ resolve_code() {
   [ -n "$COMMIT" ] || die "--code: none of the last 200 commits of $base_ref under HEAD is on the mirror's main (push with ci-branch.sh, then --commit)"
   "$THETA/scripts/secret-scan.sh" "$c..HEAD" >&2 || die "--code: the credential scan refused $c..HEAD: nothing was sent"
   PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results/gpu_cloud' | gzip -9 | base64 | tr -d '\n')
+  if [ ${#PATCH_B64} -gt 262144 ] && [ "$SSH" != 1 ]; then
+    # Saved results (raw data, papers) are most of a study branch: a script pod builds without the new ones.
+    PATCH_B64=$(git -C "$THETA" diff --binary "$c" HEAD --relative=theta -- . ':(exclude)results' | gzip -9 | base64 | tr -d '\n')
+    note "code: the patch leaves out results/ (over 256 KB with it)"
+  fi
   if [ ${#PATCH_B64} -gt 262144 ]; then
     # Too big for the pod's environment: an ssh box takes it over ssh once ready (`push_patch`); a script pod cannot.
     [ "$SSH" = 1 ] || die "--code: the patch is ${#PATCH_B64} bytes base64 (over 256 KB): push the branch with ci-branch.sh and pass --commit"
