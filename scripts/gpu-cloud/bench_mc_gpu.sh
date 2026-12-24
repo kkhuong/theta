@@ -148,6 +148,9 @@ for rt in $RUNTIMES; do
 done
 
 RT=${RUNTIMES%% *}
+say "what auto may meet on CubeCL $RT: one runout, and the length theta tune times"
+THETA_CUBECL_RUNTIME=$RT "$BENCH" --spots small --no-accuracy --runouts 1 --time-deals 2000000 --repeat 3 > "$OUT/runouts1_$RT.md" 2>> "$OUT/raw/bench_$RT.err"
+THETA_CUBECL_RUNTIME=$RT "$BENCH" --spots small --no-accuracy --time-deals 400000 --repeat 3 > "$OUT/tune_length_$RT.md" 2>> "$OUT/raw/bench_$RT.err"
 say "a long run on CubeCL $RT: 100 million deals twice against three CPU runs of as many"
 THETA_CUBECL_RUNTIME=$RT "$BENCH" --only chip6_push_bba1 --deals 100000000 --seeds 3 --device-seeds 2 --no-timing > "$OUT/long_$RT.md" 2> "$OUT/raw/long_$RT.err"
 echo "long_exit: $?" >> "$OUT/machine.txt"

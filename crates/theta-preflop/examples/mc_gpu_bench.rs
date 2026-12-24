@@ -79,8 +79,8 @@ fn main() {
 
     if !flag("--no-timing") {
         println!("### Speed: {time_deals} deals per run, medians of {repeat} (first run of the device compiles the kernel and is not timed)\n");
-        println!("| spot | nodes | decisions | CPU 1 thread | CPU {threads} threads | device | device vs 1 thread | device vs {threads} threads | batches (entries) | seconds: snapshot / device / apply (of it the check and the sort) |");
-        println!("|---|---|---|---|---|---|---|---|---|---|");
+        println!("| spot | nodes | decisions | CPU 1 thread | CPU {threads} threads | device | device vs 1 thread | device vs {threads} threads | batches (entries) | seconds: snapshot / device / apply (of it the check and the sort) | first 4,096 deals (compile, upload) |");
+        println!("|---|---|---|---|---|---|---|---|---|---|---|");
         for spot in &spots {
             let rate = |secs: f64| time_deals as f64 / secs / 1e6;
             let mut one = spot.solver(1, runouts);
@@ -89,7 +89,9 @@ fn main() {
             let cpu1 = t.elapsed().as_secs_f64();
             let mut warm = spot.solver(1, runouts);
             let plan = warm.gpu_plan().unwrap_or_else(|e| panic!("{}: {e}", spot.name));
+            let t = Instant::now();
             warm.run_gpu(backend.as_mut(), &plan, 4096, 1).unwrap();
+            let first = t.elapsed().as_secs_f64();
             let mut times = [Vec::new(), Vec::new()];
             let mut runs = Vec::new();
             for i in 0..repeat {
@@ -106,7 +108,7 @@ fn main() {
             let [cpun, dev] = times.map(median);
             let run = &runs[0];
             println!(
-                "| {} | {} | {} | {:.3} Mdeals/s | {:.3} Mdeals/s | {:.3} Mdeals/s | {:.2}x | {:.2}x | {} ({}) | {:.2} / {:.2} / {:.2} ({:.2}) |",
+                "| {} | {} | {} | {:.3} Mdeals/s | {:.3} Mdeals/s | {:.3} Mdeals/s | {:.2}x | {:.2}x | {} ({}) | {:.2} / {:.2} / {:.2} ({:.2}) | {first:.2} s |",
                 spot.name,
                 plan.node_count(),
                 plan.decisions(),
