@@ -250,4 +250,25 @@ paired flop that do not jump by themselves, changed at iteration 200. No two-ton
 - Dropping the discount shortly before the jump does not stop it (0 of 2; turns 3 of 10). From iteration 100 on it does: the option `+h100` with t^2 on the 16 flops has no late jump (without it 2).
 - So the cause is the same on turns and flops, on every board type tried. Tested by hand on 11 turns and 5 flops, 2-way, chip EV.
 - `+h100` with t^2 on the flops costs nothing at the targets: iterations 0.99x / 1.00x / 0.96x / 0.92x at 0.5 / 0.3 / 0.1 / 0.05 %, over 10 % slower on none; at the same iteration never clearly worse, clearly better at 60 checks on the
-  two spots that jump, 2-8 % worse late (600 and 800 iterations, 4 and 2 spots left). The other starts and t^4 are still running.
+  two spots that jump, 2-8 % worse late (600 and 800 iterations, 4 and 2 spots left). The other starts and t^4: next section.
+
+## Where the fix starts, on flops (14:00 UTC)
+
+The same 16 flops to 0.05 %, three start rules with t^2 and `+h100` with t^4, each against the same weight without the
+option. "Iterations" is the geometric mean at 0.5 / 0.3 / 0.1 / 0.05 %. "Clearly worse" is paired: same spot, same
+iteration, from iteration 100 on.
+
+| option | late jumps, without / with | iterations with it | over 10 % slower, spots per target | checks clearly worse with it | without it |
+|---|---|---|---|---|---|
+| t^2 `+h100` | 2 / 0 | 0.99 / 1.00 / 0.96 / 0.92x | 0 / 0 / 0 / 0 | 0 | 60 on 2 spots |
+| t^2 `+h200` | 2 / 0 | 1.00 / 1.00 / 0.96 / 0.93x | 0 / 0 / 0 / 0 | 0 | 63 on 2 spots |
+| t^2 `+p1` | 2 / 0 | 1.00 / 1.00 / 0.97 / 0.92x | 0 / 1 / 1 / 0 | 0 | 62 on 2 spots |
+| t^4 `+h100` | 2 / 0 | 1.00 / 1.00 / 0.96 / 0.97x | 0 / 0 / 1 / 1 | 0 | 42 on 2 spots |
+
+- All four remove both late jumps, and these flops do not tell the start rules apart. Two jumps are too few to show an
+  effect by themselves (p = 0.5); the turns carry that evidence.
+- The mean gain at 0.1 and 0.05 % comes from very few spots: 12 to 15 of the 16 stop at the same check at each of these
+  targets, so the median is 1.00x everywhere.
+- Outside the jumps the option is about even or slightly worse: with it the figure is lower at 53.6 % (`+h100`), 36.8 % (`+h200`), 43.6 % (`+p1`)
+  and 38.1 % (t^4 `+h100`) of the common checks. For t^4 the four spots still running at 600 iterations are all worse with
+  it (median 1.06x), the two at 800 as well (1.12x). The same price as on turns.
