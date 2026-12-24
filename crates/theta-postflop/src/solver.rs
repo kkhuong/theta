@@ -14,6 +14,7 @@ use rayon::prelude::*;
 
 #[path = "fast.rs"]
 mod fast;
+pub(crate) use fast::{twin_child, Frame};
 #[path = "rnr.rs"]
 mod rnr;
 pub use rnr::TrustReadout;
@@ -93,8 +94,8 @@ pub struct BuildOptions {
     pub compressed: bool,
     /// Build only one turn / river card of each suit-isomorphic class (postflop-solver's suit
     /// isomorphism): a monotone flop needs about a third of the memory, a two-tone flop about
-    /// 60 %, a rainbow flop the same. Exact: the left-out cards' values are their twins' with the
-    /// suits swapped. The fast DCFR and every reader of `Game` handle it; the Pio walks and
+    /// 60 %, a rainbow flop the same (dead-card rivers, `Builder::dead_rivers`, come on top). Exact:
+    /// the left-out cards' values are their twins' with the suits swapped. The fast DCFR and every reader of `Game` handle it; the Pio walks and
     /// `lock_strategy` first call `expand_isomorphic` (the full tree, built on demand).
     pub isomorphic: bool,
 }
@@ -188,7 +189,12 @@ impl Game {
 
     /// `with_options` with the dead-card river merge (`tree::Builder::dead_rivers`) on or off whatever
     /// `THETA_DEAD_RIVERS` says (tests and measurements; only an isomorphic build merges).
-    pub fn with_dead_rivers(cfg: TreeConfig, ranges: [&Range; 2], opts: BuildOptions, dead: bool) -> Result<Game, String> {
+    pub fn with_dead_rivers(
+        cfg: TreeConfig,
+        ranges: [&Range; 2],
+        opts: BuildOptions,
+        dead: bool,
+    ) -> Result<Game, String> {
         Game::build(cfg, ranges, opts.compressed, opts.isomorphic, Some(dead))
     }
 
@@ -198,7 +204,13 @@ impl Game {
         Game::build(cfg, ranges, true, false, None)
     }
 
-    fn build(cfg: TreeConfig, ranges: [&Range; 2], compressed: bool, isomorphic: bool, dead: Option<bool>) -> Result<Game, String> {
+    fn build(
+        cfg: TreeConfig,
+        ranges: [&Range; 2],
+        compressed: bool,
+        isomorphic: bool,
+        dead: Option<bool>,
+    ) -> Result<Game, String> {
         if !(3..=5).contains(&cfg.board.len()) {
             return Err("board must have 3 to 5 cards".into());
         }
@@ -285,8 +297,6 @@ impl Game {
         })
     }
 
-    /// Whether the tree leaves suit-isomorphic cards out (`BuildOptions::isomorphic` on a board
-    /// with interchangeable suits, before `expand_isomorphic`).
     /// A number that names the tree `root` is: new for every build and for `expand_isomorphic`
     /// (which builds the full tree). State kept beside the tree, keyed by `ActionNode::id` (theta-pio's),
     /// belongs to one stamp.
@@ -294,6 +304,9 @@ impl Game {
         self.stamp
     }
 
+    /// Whether the tree is reduced: cards left out by suit isomorphism (`BuildOptions::isomorphic` on a board with
+    /// interchangeable suits) or as dead-card rivers (`Builder::dead_rivers`: on a rainbow board too), before
+    /// `expand_isomorphic` or `unmerge_dead_rivers` built them.
     pub fn is_isomorphic(&self) -> bool {
         self.reduced
     }
