@@ -1276,7 +1276,7 @@ fn a_deadline_between_checks_measures_the_answer() {
         let true_ex = g.game.exploitability_fast().0 / g.game.cfg.pot * 100.0;
         let it = g.game.iteration;
         assert_eq!(ex.to_bits(), true_ex.to_bits(), "exact: stopped at {it}");
-        exact += (it > 10 && it % 10 != 0) as u32;
+        exact += (it > 10 && !it.is_multiple_of(10)) as u32;
     }
     for ms in (5..4000).step_by(23) {
         if matrix == 3 {
@@ -1289,7 +1289,7 @@ fn a_deadline_between_checks_measures_the_answer() {
         let ex = g.solve_settled(0.0, 100_000, Some(end), 4, &mut off);
         let it = g.game.iteration;
         assert_eq!(ex.to_bits(), g.game.exploitability().to_bits(), "matrix: stopped at {it}");
-        matrix += (it > 4 && it % 4 != 0) as u32;
+        matrix += (it > 4 && !it.is_multiple_of(4)) as u32;
     }
     assert!(exact == 3 && matrix == 3, "too few stops between two checks: {exact}, {matrix}");
 }

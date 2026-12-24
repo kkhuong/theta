@@ -638,7 +638,7 @@ mod tests {
         for us in 1..400 {
             let mut g = toy();
             let ex = g.solve(0.0, 100_000, Some(std::time::Instant::now() + std::time::Duration::from_micros(us)), 50);
-            between += (g.iteration > 50 && g.iteration % 50 != 0) as u32;
+            between += (g.iteration > 50 && !g.iteration.is_multiple_of(50)) as u32;
             assert_eq!(ex.to_bits(), g.exploitability().to_bits(), "stopped at {}", g.iteration);
         }
         assert!(between > 0, "no stop fell between two checks");
