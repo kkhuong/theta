@@ -133,13 +133,14 @@ pub fn no_decision() -> Fault {
     .field("stacks")
 }
 
-pub fn blinds() -> Fault {
+/// `field`: "big_blind", "small_blind" or "ante", as the operation names it.
+pub fn blinds(field: &str) -> Fault {
     say(
         Code::Blinds,
         "The blinds or the ante cannot be used.",
         "The big blind has to be above 0, the small blind and the ante 0 or more.",
     )
-    .field("blinds")
+    .field(field)
 }
 
 pub fn icm_stacks_short() -> Fault {
@@ -151,13 +152,14 @@ pub fn icm_stacks_short() -> Fault {
     .field("table.stacks")
 }
 
-pub fn other_stacks() -> Fault {
+/// `field`: "table.other_stacks" (a postflop spot) or "equity.other_stacks" (a hand).
+pub fn other_stacks(field: &str) -> Fault {
     say(
         Code::Stacks,
         "A stack of the other players cannot be used.",
         "Enter every other stack as a number of 0 or more, with commas between them.",
     )
-    .field("table.other_stacks")
+    .field(field)
 }
 
 /// `place`: whose size on which street ("OOP's bet on the river").
@@ -190,13 +192,14 @@ pub fn rake() -> Fault {
 
 // ---------------------------------------------------------------- tournaments
 
-pub fn payouts() -> Fault {
+/// `field`: "equity.payouts", or "payouts" where an operation takes them bare.
+pub fn payouts(field: &str) -> Fault {
     say(
         Code::Payouts,
         "The payouts are missing or cannot be used.",
         "Enter the prizes, first place first, each 0 or more, with commas between them.",
     )
-    .field("payouts")
+    .field(field)
 }
 
 /// The app has no place for the seating in a postflop spot: what can be done there comes with it.
@@ -215,7 +218,7 @@ pub fn fgs_depth() -> Fault {
         "FGS can look 0 to 20 hands ahead.",
         "Set the FGS depth to a whole number from 1 to 20, or to Auto.",
     )
-    .field("fgs_depth")
+    .field("equity.depth")
 }
 
 // ---------------------------------------------------------------- bunching
@@ -472,13 +475,13 @@ mod tests {
             seat_stacks(),
             players(),
             no_decision(),
-            blinds(),
+            blinds("ante"),
             icm_stacks_short(),
-            other_stacks(),
+            other_stacks("table.other_stacks"),
             bet_size("abc", "OOP's bet on the river", "bets.river.bet"),
             preflop_size("abc"),
             rake(),
-            payouts(),
+            payouts("equity.payouts"),
             seating(),
             fgs_depth(),
             folded_range("CO"),

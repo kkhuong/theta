@@ -1101,9 +1101,11 @@ pub fn report(args: &Value) -> Result<Output, String> {
     // The files the spot names are read once, for every flop and for the key below.
     let a: ReportArgs = crate::parse(&crate::inputs::resolve("postflop_report", args)?)?;
     let spot = report_spot(&a)?;
-    let flops = flop_list(&a)?;
-    crate::spots::faults::check_flops(&spot, &flops)?;
-    let key = serde_json::to_string(&json!({"spot": spot, "flops": flops, "why": a.why, "villain_model": a.villain_model})).unwrap_or_default();
+    let asked = flop_list(&a)?;
+    let n_asked = asked.len();
+    let key = serde_json::to_string(&json!({"spot": spot, "flops": asked, "why": a.why, "villain_model": a.villain_model})).unwrap_or_default();
+    // Before anything is solved: the flops no hands can be dealt on are left out, and listed.
+    let crate::spots::faults::Dealable { flops, skipped } = crate::spots::faults::dealable(&spot, asked)?;
     let threads = a.threads.unwrap_or(0);
     let solve_args = |flop: &str, handle: &str| -> Value {
         let mut s = spot.clone();
@@ -1123,10 +1125,14 @@ pub fn report(args: &Value) -> Result<Output, String> {
         let per = est["est_seconds"].as_f64().unwrap_or(f64::NAN);
         // Monotone and paired flops differ; flops44 is mostly two-tone and rainbow: the first flop stands for all.
         let total = per * flops.len() as f64;
-        let out = json!({"estimate_only": true, "flops": flops.len(), "per_flop_seconds": round(per, 1),
+        let mut out = json!({"estimate_only": true, "flops": flops.len(), "per_flop_seconds": round(per, 1),
             "total_seconds": round(total, 0), "memory_bytes": est["memory_bytes"], "fits_in_memory": est["fits_in_memory"],
             "threads": est["threads"], "cached": cache().contains(key.as_str()), "estimate": est});
-        let text = format!("{} flops, about {:.0} s each: {:.0} min in all; {:.0} MB per tree (one at a time)", flops.len(), per, total / 60.0, est["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6);
+        let mut text = format!("{} flops, about {:.0} s each: {:.0} min in all; {:.0} MB per tree (one at a time)", flops.len(), per, total / 60.0, est["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6);
+        if !skipped.is_empty() {
+            out["skipped_flops"] = json!(skipped);
+            text.push_str(&crate::spots::faults::skipped_text(&out).map_or(String::new(), |t| format!("\n{t}")));
+        }
         return Ok(Output { json: out, text });
     }
     if !a.refresh {
@@ -1363,7 +1369,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
         out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
     }
     out["bunching"] = crate::spots::bunching::used_by(&a.spot);
-    out["flops_asked"] = json!(n);
+    out["flops_asked"] = json!(n_asked);
+    if !skipped.is_empty() {
+        out["skipped_flops"] = json!(skipped);
+    }
     out["run_device"] = run_device;
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
     out["cancelled"] = json!(cancelled);
@@ -1646,6 +1655,9 @@ fn report_text(v: &Value) -> String {
     if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
         s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));
+    }
+    if let Some(t) = crate::spots::faults::skipped_text(v) {
+        s.push_str(&format!("  {t}\n"));
     }
     let line = |name: &str, x: &Value| -> String {
         let f = |k: &str, l: &[String]| -> String {

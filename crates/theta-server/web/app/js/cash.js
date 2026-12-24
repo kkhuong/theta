@@ -29,7 +29,7 @@ function applyCashPreset(id) {
 
 export async function argsOf(form, caps) {
   const n = form.players;
-  if (!(form.bb > 0) || !(form.sb >= 0)) throw new Problem('The big blind has to be above 0 and the small blind 0 or more.', { fix: 'Enter the blinds.', field: 'blinds' });
+  if (!(form.bb > 0) || !(form.sb >= 0)) throw new Problem('The big blind has to be above 0 and the small blind 0 or more.', { fix: 'Enter the blinds.', field: form.bb > 0 ? 'small_blind' : 'big_blind' });
   form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Problem(`${seatLabels(n)[i]} needs a stack above 0.`, { fix: 'Enter it, or remove the seat.', field: `stacks.${i}` }); });
   if (form.thirdBlind && n < 4) throw new Error('A third blind needs at least 4 players.');
   const args = {

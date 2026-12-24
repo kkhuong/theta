@@ -565,7 +565,7 @@ fn icm_op(a: IcmArgs) -> Result<Output, String> {
         return Err(theta_runtime::fault::said::seat_stacks().text("stacks must be positive numbers below 1e15"));
     }
     if a.payouts.is_empty() || a.payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
-        return Err(theta_runtime::fault::said::payouts().text("payouts must be non-negative numbers"));
+        return Err(theta_runtime::fault::said::payouts("payouts").text("payouts must be non-negative numbers"));
     }
     let e = equity::icm(&a.stacks, &a.payouts);
     let text = e.iter().zip(&a.stacks).map(|(e, s)| format!("{s:>12} -> {e:.4}")).collect::<Vec<_>>().join("\n");

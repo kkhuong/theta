@@ -216,8 +216,8 @@ export function limitArgs(f) {
   if (Object.keys(caps).length) out.caps = caps;
   if (f.model === 'icm') {
     const payouts = numbersIn(f.payouts);
-    if (!payouts.length || payouts.some((x) => !(x >= 0))) throw new Problem('ICM needs the payouts.', { fix: 'Enter the prizes as numbers, first place first, with commas between them.', field: 'payouts' });
-    if (!payouts.some((x) => x > 0)) throw new Problem('Every payout is 0, so no result is worth more than another.', { fix: 'Enter the prizes, first place first, or choose Chip EV.', field: 'payouts' });
+    if (!payouts.length || payouts.some((x) => !(x >= 0))) throw new Problem('ICM needs the payouts.', { fix: 'Enter the prizes as numbers, first place first, with commas between them.', field: 'equity.payouts' });
+    if (!payouts.some((x) => x > 0)) throw new Problem('Every payout is 0, so no result is worth more than another.', { fix: 'Enter the prizes, first place first, or choose Chip EV.', field: 'equity.payouts' });
     const behind = numbersIn(f.behind);
     if (behind.length && (behind.length !== 2 || behind.some((x) => !(x > 0)))) throw new Problem('ICM needs both players\' stacks, or neither.', { fix: 'Enter two numbers, out of position first, or leave the field blank.', field: 'table.stacks' });
     if (behind.length && Math.min(...behind) < Number(f.stack) - 1e-9) throw new Problem('One player\'s stack is smaller than the effective stack.', { fix: 'The effective stack is the shorter of the two: lower it, or raise that player\'s stack.', field: 'table.stacks' });

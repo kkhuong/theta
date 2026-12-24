@@ -845,6 +845,10 @@ one call:
   it keeps solving while they still move, so `max_iterations` (default 6000) and `time_limit` (default 3600 s a flop)
   are only a safety cap; a flop stopped there has `settled: false` and `settle_warning`, and `unsettled_flops` lists
   them (the text answer names them). Every row has `settled`, `root_movement_pp`, `iterations` and `seconds`.
+  Flops on which the players (and the folded players of `bunching`) cannot all hold a hand of their range (KK against KK
+  on Kh7d2c) are left out before anything is solved: `skipped_flops` lists them, `{flop, weight, why}`, here, in
+  `estimate_only` (whose time goes by the first flop left) and in `postflop_patterns`, the text answer names them, and
+  the averages are over the other flops. It is an error only when no flop is left (2026-12-24).
   `lead_raise` (default "55"): where the spot's IP flop raises have no sized raise (only all-in, or none, as in the
   standard sizes), IP gets this raise against OOP's lead (% of the pot after calling; later raises all-in), as GTO
   Wizard's library trees have (33 % and 55 %): a lead that can only be answered all-in is a block bet the tree cannot

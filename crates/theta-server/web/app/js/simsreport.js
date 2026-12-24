@@ -335,7 +335,7 @@ export function createReports(o) {
     const sub = doc ? [side === 'reply' ? `${pos.ip} after ${pos.oop} checks` : `${pos.oop} first to act`, `${pos.ip} vs ${pos.oop}`, doc.behind != null ? bb(doc.behind) : null, model === 'icm' ? 'ICM' : 'cEV', `${n} ${unit}`,
       doc.kind === 'flop' && doc.accuracy != null ? `${doc.accuracy}% of the pot` : doc.accuracy != null ? `${(Math.round(doc.accuracy * 100) / 100)}% of the pot` : null].filter(Boolean).join(', ') : '';
     return h('div', { class: 'sr-head' },
-      h('div', { class: 'sr-title' }, h('h2', null, title, ...badges.map((b) => [' ', b])), sub ? h('span', { class: 'sr-sub' }, sub) : null),
+      h('div', { class: 'sr-title' }, h('h2', null, title, ...badges.map((b) => [' ', b])), sub ? h('span', { class: 'sr-sub' }, sub) : null, doc?.skipped ? h('span', { class: 'sr-sub' }, doc.skipped) : null),
       h('div', { class: 'sr-head-r' },
         doc ? seg([['ev', 'EV'], ['eq', 'EQ'], ['eqr', 'EQR']], v.metric, (m) => { v.metric = m; keep.set('metric', m); draw(); }, 'Number shown') : null,
         h('button', { type: 'button', class: 'sr-close', title: 'Close the report (Esc)', 'aria-label': 'Close the report', onclick: () => close() }, '×')));

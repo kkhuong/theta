@@ -15,11 +15,12 @@ of 3) is NaN". Every such spot is refused now before its tree is solved, 2-way a
 | 2-way or 3-way, marginal bunching, CO folds KK, AK against KQ on Kh7d2c5s9h (one king is left) | **solved, with EVs** of a pot that cannot come: the model weighs each hand alone | refused |
 | 3-way on KsKhKd7c2c, two players have only kings, the third plays everything | "NaN": the search gave up after a million deals | refused |
 | A range of only 77 on 7h7d7c5s9h | "player 0's range is empty on this board" | SB's range has no hands left on this board: every hand in it uses a card of the board |
-| A flop report with such a flop | ended when its turn came (49 s into a 13-flop report) | before the first flop is solved, naming the flop |
+| A flop report with such a flop | ended when its turn came (49 s into a 13-flop report) | the flop is left out and listed with the reason (`skipped_flops`; in the text answer and in the app too), the averages are over the others; an error only when no flop is left. The estimate goes by the first flop left. `postflop_patterns` alike |
+| Three folded players on AA; six players on QQ+,AQ+,KQ with an ace and a king on the board | blamed on a player in the pot; solved | the folded players' ranges cannot all be dealt on it; refused |
 
 It is decided by the cards: a search for one hand per player, folded players included, checked against every deal on 20,000 random small
-cases. It gives up after 100,000 steps and then solves the spot (never seen; ranges written as hand classes take tens of steps). A
-second look refuses a spot whose hands are possible but came in none of the deals the folded cards were counted from.
+cases, and by the reviewer on 1.5 million. It counts the cards left and remembers positions that failed; after 100,000 steps it gives up and
+solves the spot (not seen since). The check comes before the tree is built, in `estimate_only` too. A second look, once the folded cards are counted, refuses a spot whose hands are possible but came in none of the deals the folded cards were counted from (folded weights of 1e-14: a report does not leave such a flop out, it ends there).
 Tests: `theta-api/tests/no_deal.rs` (six of its first seven failed before: 2-way, 3-way, f32 and 16 bits, low memory, ICM, a nodelock, a saved spot).
 
 ## 2. How an error travels
@@ -36,7 +37,8 @@ server now gives `code` (stable, 28 of them), `plain` (what is wrong), `fix` (wh
   running side by side cannot mix them up. A fault that is gone, or an error without one, is answered as before. The alternative, an
   error type through every signature, would touch thousands of lines in every engine that other branches are changing now.
 - **The app:** `js/problem.js` (no DOM, tested in node) and `showProblem` / `problemEl` / `toast` in `js/ui.js`: the sentence, what to do, the field
-  outlined, scrolled into view and unmarked at the next edit, the text behind "Details". No screen looks into an error's text any
+  outlined, scrolled into view and unmarked at the next edit, the text behind "Details". A control has its argument's API name as `data-arg`
+  (`named()`; agreed with `theta-app-parity`), and `field` is that name; a closed section around it opens. No screen looks into an error's text any
   more; `tests/problems.rs` fails when one does. The memory line of the Postflop form read its number out of an
   error's text: it asks for an estimate now.
 
@@ -104,14 +106,17 @@ stays light. Settings: river Kh7d2c5s9h, pot 6bb, 97bb behind, AK,QQ,88 against 
 
 ## Tests
 
-- New: `theta-api/tests/no_deal.rs` (9), `theta-cards` `deal` (2), `theta-runtime` `fault` (5), `theta-server/tests/problems.rs` (4: 32 refusals over HTTP with
+- New: `theta-api/tests/no_deal.rs` (15), `theta-cards` `deal` (2), `theta-runtime` `fault` (5), `theta-server/tests/problems.rs` (4: 32 refusals over HTTP with
   their code, field and unchanged text; a job, a live session and a 16-bit nodelock; the app's model in node; every code documented; no screen matching texts).
 - The whole CPU workspace (nextest, `fast-test`): 1,847 tests, 1,846 passed, 34 skipped. The one failure was a test of Auto sizes that expected a failed job's text "stopped"
   where the app now says "Stopped."; updated, and theta-server and theta-runtime passed again after the last edits (145 of 145).
+- After the reviewer's commits, the reports that leave flops out and `data-arg`: 1,853 tests, 1,852 passed, 34 skipped. The one failure expected the
+  older text ("cannot come") for two folded players on AA with an ace on the board, which now says that the folded ranges cannot all be dealt; updated, it passes.
+  The page smoke then: 16 failed checks on 6 pages, each an old wording the check looks for; `hands` passes.
 - `golden_*`: no recorded answer or error text changed by items 1 to 3. The merge of main re-recorded three goldens in its own commit.
 - The page smoke (`results/gui_merge_2026-12-16/smoke`): the same 22 failed checks on 8 pages with and without this branch (old wordings such as "Lock as is", and `hands`,
   which finds no hands here); the other pages pass.
 - The GPU build off the Mac compiles (`cargo check -p theta-api --features gpu-cubecl --tests`). Doctests pass. pre-ci, check-docs, check-arch and both scans pass.
 - Not run: Metal builds and GPU tests (no kernel changed), the desktop app, public CI.
 
-An independent review is owed.
+Item 1 was reviewed (c0b56829, 1bd0b93f, both in this branch). A review of items 2 and 3 and of the reports is owed.

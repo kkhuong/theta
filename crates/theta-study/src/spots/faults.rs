@@ -62,11 +62,23 @@ pub(super) fn board(text: &str, error: &str) -> String {
     said::board(&problem).text(format!("board \"{text}\": {error}"))
 }
 
-/// Refuses a report's `spot` when one of its flops cannot be dealt, before the first is solved: such a flop ended the
-/// report when its turn came, with every flop before it solved for nothing (2026-12-24).
-pub(crate) fn check_flops(spot: &Value, flops: &[(String, f64)]) -> Result<(), String> {
+/// The flops of a report that can be dealt, and the others.
+pub(crate) struct Dealable {
+    pub flops: Vec<(String, f64)>,
+    /// Each flop left out: `{flop, weight, why}`, why as a sentence.
+    pub skipped: Vec<Value>,
+}
+
+/// Sorts out a report's `flops` before the first is solved: one on which the players of `spot` cannot all hold a hand has
+/// no answer and is left out (it ended the report when its turn came, every flop before it solved for nothing, until
+/// 2026-12-24). An error when none is left.
+pub(crate) fn dealable(spot: &Value, flops: Vec<(String, f64)>) -> Result<Dealable, String> {
+    let mut out = Dealable {
+        flops: vec![],
+        skipped: vec![],
+    };
     let Some((first, _)) = flops.first() else {
-        return Ok(());
+        return Ok(out);
     };
     let mut s = spot.clone();
     s["board"] = json!(first);
@@ -74,10 +86,53 @@ pub(crate) fn check_flops(spot: &Value, flops: &[(String, f64)]) -> Result<(), S
     let mut e = Engine::new();
     set_range(&mut e, "OOP", &a.oop_range)?;
     set_range(&mut e, "IP", &a.ip_range)?;
-    for (flop, _) in flops {
-        let board = theta_postflop::cards::parse_board(flop)?;
-        e.check_deals_on(&board, None)
-            .map_err(|m| within(flop, &m))?;
+    let folded = super::bunching::folded_hands(a.bunching.as_ref())?;
+    let n = flops.len();
+    let mut refused = None;
+    for (flop, weight) in flops {
+        let board = theta_postflop::cards::parse_board(&flop)?;
+        match e.check_deals_on(&board, &folded) {
+            Ok(()) => out.flops.push((flop, weight)),
+            Err(why) => {
+                let plain = theta_runtime::fault::of(&why).map_or(why.clone(), |f| f.plain);
+                out.skipped
+                    .push(json!({"flop": flop, "weight": weight, "why": plain}));
+                refused.get_or_insert((flop, why));
+            }
+        }
     }
-    Ok(())
+    match refused {
+        Some((flop, why)) if out.flops.is_empty() => Err(within(
+            &if n == 1 {
+                flop
+            } else {
+                format!("None of the {n} flops can be dealt. {flop}")
+            },
+            &why,
+        )),
+        _ => Ok(out),
+    }
+}
+
+/// "2 flops left out, no hands can be dealt on them: Kh7d2c, KsKd2c", from a report's `skipped_flops`.
+pub(crate) fn skipped_text(v: &Value) -> Option<String> {
+    let names: Vec<&str> = v["skipped_flops"]
+        .as_array()?
+        .iter()
+        .filter_map(|f| f["flop"].as_str())
+        .collect();
+    let first = v["skipped_flops"][0]["why"].as_str()?;
+    let (few, more) = names.split_at(names.len().min(12));
+    Some(format!(
+        "{} flop{} left out, no hands can be dealt there: {}{} ({}: {first})",
+        names.len(),
+        if names.len() == 1 { "" } else { "s" },
+        few.join(", "),
+        if more.is_empty() {
+            String::new()
+        } else {
+            format!(" and {} more", more.len())
+        },
+        few[0]
+    ))
 }

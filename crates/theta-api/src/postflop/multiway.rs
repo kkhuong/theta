@@ -97,7 +97,7 @@ fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), 
     let payouts = || -> Result<Vec<f64>, String> {
         let p = nums(v, "payouts")?;
         if p.is_empty() || p.iter().any(|x| !x.is_finite() || *x < 0.0) {
-            return Err(theta_runtime::fault::said::payouts().text("payouts must be a non-empty list of prizes"));
+            return Err(theta_runtime::fault::said::payouts("equity.payouts").text("payouts must be a non-empty list of prizes"));
         }
         Ok(p)
     };
@@ -309,7 +309,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let sb = units(num(&blinds, "small_blind")?.unwrap_or(bb as f64 / 2.0 / UNIT as f64));
     let ante = units(num(&blinds, "ante")?.unwrap_or(0.0));
     if bb <= 0 || sb < 0 || ante < 0 {
-        return Err(theta_runtime::fault::said::blinds().text("blinds: a big blind above 0, a small blind and an ante of at least 0"));
+        return Err(theta_runtime::fault::said::blinds("blinds").text("blinds: a big blind above 0, a small blind and an ante of at least 0"));
     }
     let setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode());
     let valuation = Valuation::new(model, &setup)?;

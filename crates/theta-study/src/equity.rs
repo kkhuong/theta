@@ -233,7 +233,7 @@ pub enum RakeKind {
 /// Payouts as the equity models take them: at least one, none negative.
 pub fn check_payouts(payouts: &[f64]) -> Result<(), String> {
     if payouts.is_empty() || payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
-        return Err(theta_runtime::fault::said::payouts().text("payouts must be non-negative numbers"));
+        return Err(theta_runtime::fault::said::payouts("equity.payouts").text("payouts must be non-negative numbers"));
     }
     Ok(())
 }

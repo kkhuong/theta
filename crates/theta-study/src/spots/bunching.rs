@@ -363,6 +363,23 @@ pub fn used_text(used: &Value) -> Option<String> {
     }
 }
 
+/// The hands each folded player of a resolved `bunching` may hold (none without one): what a check of the cards needs,
+/// without the tables [`build`] counts.
+pub(super) fn folded_hands(v: Option<&Value>) -> Result<Vec<Vec<u64>>, String> {
+    let Some(v) = v.filter(|v| !matches!(method(v), Ok(None))) else {
+        return Ok(vec![]);
+    };
+    let ranges: Vec<Range> = folded(v)?.0.into_iter().map(|(_, r)| r).collect();
+    if ranges.len() > Bunching::MAX_FOLDED {
+        return Err(format!("at most {} folded players", Bunching::MAX_FOLDED));
+    }
+    let hands = theta_postflop::bunching::hand_masks(&ranges);
+    match hands.iter().position(Vec::is_empty) {
+        Some(i) => Err(format!("folded range {} is empty", i + 1)),
+        None => Ok(hands),
+    }
+}
+
 /// What bunching will cost (`estimate`), from the folded players' count and the method.
 pub fn estimate(v: &Value, hands: [usize; 2], board_len: usize) -> Result<Value, String> {
     let (f, _) = folded(v)?;

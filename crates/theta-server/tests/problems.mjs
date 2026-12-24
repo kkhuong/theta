@@ -35,8 +35,15 @@ eq('stopped is a note', [P.isStop({ code: 'stopped' }), P.isStop(told)], [true, 
 
 // The field's names, the exact one first.
 eq('field names', P.fieldNames('bets.river.bet'), ['bets.river.bet', 'bets.river', 'bets']);
-eq('field names: both ranges', P.fieldNames('ranges'), ['oop_range', 'ip_range']);
 eq('field names: none', P.fieldNames(null), []);
+const form = ['board', 'oop_range', 'ip_range', 'bets.flop.bet', 'bets.river.bet', 'equity.other_stacks.left equity.other_stacks', 'equity.other_stacks.average equity.other_stacks', 'equity.payouts'].map((arg) => ({ dataset: { arg } }));
+const marked = (field) => P.controlsOf(field, form).map((x) => x.dataset.arg.split(' ')[0]);
+eq('control: its own', marked('bets.river.bet'), ['bets.river.bet']);
+eq('control: the nearest', marked('bets.river.raise'), ['bets.river.bet']);
+eq('control: a group', marked('bets'), ['bets.flop.bet']);
+eq('control: both ranges', marked('ranges'), ['oop_range', 'ip_range']);
+eq('control: one of several names', [marked('equity.other_stacks'), marked('equity.other_stacks.average')], [['equity.other_stacks.left'], ['equity.other_stacks.average']]);
+eq('control: none', [marked('device'), marked(null)], [[], []]);
 
 // A solve ended by a person or a limit says how good it is.
 eq('stopped', P.stopText({ exploitability_pct: 14.2, run: { cancelled: true } }), 'Stopped. The strategy so far is accurate to 14 % of the pot.');
@@ -46,13 +53,19 @@ eq('stopped before a check', P.stopText({ exploitability_pct: null, run: { cance
 eq('reached', P.stopText({ exploitability_pct: 0.3, run: { converged: true, stopped_by: 'target' } }), null);
 eq('settled', P.stopText({ exploitability_pct: 0.3, run: { converged: false, stopped_by: 'settled' } }), null);
 
+// A report's flops nobody can be dealt on.
+const out = (n) => ({ skipped_flops: Array.from({ length: n }, (_, i) => ({ flop: `K${i}`, weight: 1, why: 'The two players can never both have a hand here.' })) });
+eq('no flop left out', [P.skippedText({ flops: [] }), P.skippedText(null)], [null, null]);
+eq('one flop left out', P.skippedText(out(1)), '1 flop left out: K0. On K0: The two players can never both have a hand here.');
+eq('many left out', P.skippedText(out(14)).startsWith('14 flops left out: K0, K1, K2, K3, K4, K5, K6, K7, K8, K9, K10, K11 and 2 more.'), true);
+
 // The forms: the field and what to do, before anything is sent.
 const caught = (f) => { try { f(); return null; } catch (e) { return [e instanceof P.Problem, e.field, !!e.fix]; } };
 const icm = { ...F.DEFAULT_FORM, model: 'icm', stack: 97, payouts: '50, 30, 20' };
 eq('icm: fine', caught(() => F.limitArgs(icm)), null);
-eq('icm: no payouts', caught(() => F.limitArgs({ ...icm, payouts: '' })), [true, 'payouts', true]);
-eq('icm: a word', caught(() => F.limitArgs({ ...icm, payouts: '50, x' })), [true, 'payouts', true]);
-eq('icm: all 0', caught(() => F.limitArgs({ ...icm, payouts: '0, 0' })), [true, 'payouts', true]);
+eq('icm: no payouts', caught(() => F.limitArgs({ ...icm, payouts: '' })), [true, 'equity.payouts', true]);
+eq('icm: a word', caught(() => F.limitArgs({ ...icm, payouts: '50, x' })), [true, 'equity.payouts', true]);
+eq('icm: all 0', caught(() => F.limitArgs({ ...icm, payouts: '0, 0' })), [true, 'equity.payouts', true]);
 eq('icm: others a word', caught(() => F.limitArgs({ ...icm, others: '40, abc' })), [true, 'table.other_stacks', true]);
 eq('icm: others negative', caught(() => F.limitArgs({ ...icm, others: '-40' })), [true, 'table.other_stacks', true]);
 eq('icm: short', caught(() => F.limitArgs({ ...icm, behind: '20, 97' })), [true, 'table.stacks', true]);
@@ -60,7 +73,7 @@ const later = (f) => f().then(() => null, (e) => [e instanceof P.Problem, e.fiel
 const quick = { ...T.defaultQuick(), payouts: [50, 30, 20] };
 quick.stacks = quick.stacks.map((s, i) => (i === 1 ? 0 : s));
 eq('quick: a seat without a stack', await later(() => T.requestOf(quick, null)), [true, 'stacks.1', true]);
-eq('quick: no big blind', await later(() => T.requestOf({ ...quick, bb: 0 }, null)), [true, 'blinds.bb', true]);
+eq('quick: no big blind', await later(() => T.requestOf({ ...quick, bb: 0 }, null)), [true, 'big_blind', true]);
 
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 console.log('ok');

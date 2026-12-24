@@ -28,7 +28,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **A problem says what is wrong and what to do** (2026-12-24, `js/problem.js`, `showProblem`, `problemEl` and `toast` in
   `js/ui.js`): one plain sentence in the danger colour, one on what to do, in poker words (ranges, board, stacks, nodelock);
   no code names, no JSON, no "NaN", no bare status number. The technical text is behind "Details". The form's field is
-  outlined and scrolled into view until it is edited (`named(argument, control)` gives a control its argument's name).
+  outlined and scrolled into view until it is edited (`named(argument, control)` gives a control its argument's API name, `data-arg`: `equity.payouts`, `bets.river.bet`; a closed
+  section it is in opens; for a field that is not drawn the document gets the event `theta:show-arg` with `detail.name`).
+  A flop report names the flops it left out because no hands can be dealt on them.
   An error toast stays 10 s, can be closed, and stays while its details are open; with a dialog open it is shown in the dialog.
   A solve a person or a limit ended is no error: the note says how accurate its strategy is ("Stopped. The strategy so
   far is accurate to 1.8 % of the pot."). Screens act on an error's `code`, never on its text; a new check in a form throws

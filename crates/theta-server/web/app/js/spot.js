@@ -112,7 +112,7 @@ export function fgsDepthOf(form) {
     else out.depth = Math.max(1, Math.round(Number(settings.get('fgsDepth')) || 1));
   } else {
     const d = Math.round(Number(form.fgsDepth));
-    if (!(d >= 1 && d <= 19)) throw new Problem('The FGS depth has to be a whole number from 1 to 19.', { fix: 'Change it, or set the depth to Auto.', field: 'fgs_depth' });
+    if (!(d >= 1 && d <= 19)) throw new Problem('The FGS depth has to be a whole number from 1 to 19.', { fix: 'Change it, or set the depth to Auto.', field: 'equity.depth' });
     out.depth = d;
   }
   const d3 = String(form.fgsDepth3 ?? '').trim() !== '' ? Number(form.fgsDepth3) : Number(settings.get('fgsDepth3way'));
@@ -143,15 +143,15 @@ export async function argsOf(form) {
   if (form.movingButton) args.moving_button = true;
   const others = typedOthers(form);
   const left = others ? n + others.length : Math.round(form.left);
-  if (form.model !== 'chip' && left < n) throw new Problem(`Players left is ${left || 'blank'}, but ${n} sit at this table.`, { fix: `Set players left to ${n} or more.`, field: 'left' });
+  if (form.model !== 'chip' && left < n) throw new Problem(`Players left is ${left || 'blank'}, but ${n} sit at this table.`, { fix: `Set players left to ${n} or more.`, field: 'equity.other_stacks.left' });
   let equity;
   if (form.model === 'chip') {
     equity = { model: 'chip_ev' };
   } else {
     let payouts = payoutsOf(form);
-    if (!payouts.length) throw new Problem('The payouts are missing.', { fix: 'Enter the prizes, first place first, or load a structure.', field: 'payouts' });
-    if (form.bountyMode === 'none' && !payouts.some((p) => p > 0)) throw new Problem('Every payout is 0, so no result is worth more than another.', { fix: 'Enter the prizes, first place first, or choose Chip EV.', field: 'payouts' });
-    if (form.model === 'satellite' && payouts.length >= left) throw new Problem(`With ${payouts.length} seats and ${left} players left, everyone already has a seat.`, { fix: 'Lower the seats or raise players left.', field: 'left' });
+    if (!payouts.length) throw new Problem('The payouts are missing.', { fix: 'Enter the prizes, first place first, or load a structure.', field: 'equity.payouts' });
+    if (form.bountyMode === 'none' && !payouts.some((p) => p > 0)) throw new Problem('Every payout is 0, so no result is worth more than another.', { fix: 'Enter the prizes, first place first, or choose Chip EV.', field: 'equity.payouts' });
+    if (form.model === 'satellite' && payouts.length >= left) throw new Problem(`With ${payouts.length} seats and ${left} players left, everyone already has a seat.`, { fix: 'Lower the seats or raise players left.', field: 'equity.other_stacks.left' });
     let bounty = null;
     if (form.bountyMode === 'pko') {
       const b = form.bounties.slice(0, n);
@@ -170,7 +170,7 @@ export async function argsOf(form) {
       bounty = { type: 'knockout', amount: pool / envelopes };
     }
     if (form.model === 'fgs' || (form.model === 'satellite' && form.satFgs)) {
-      if (left !== n) throw new Problem('FGS plays the next hands at this table, so everyone left has to sit here.', { fix: `Set players left to ${n}, or choose ICM.`, field: 'left' });
+      if (left !== n) throw new Problem('FGS plays the next hands at this table, so everyone left has to sit here.', { fix: `Set players left to ${n}, or choose ICM.`, field: 'equity.other_stacks.left' });
       equity = { model: 'fgs', payouts: payouts.slice(0, n), ...fgsDepthOf(form) };
     } else if (left === n) {
       equity = { model: 'icm', payouts: payouts.slice(0, n) };
@@ -178,7 +178,7 @@ export async function argsOf(form) {
       let other;
       if (others) other = others.map((x) => Math.round(x * CHIPS));
       else {
-        if (!(form.avgStack > 0)) throw new Problem('The average stack of the field is missing.', { fix: 'Enter it in big blinds.', field: 'average' });
+        if (!(form.avgStack > 0)) throw new Problem('The average stack of the field is missing.', { fix: 'Enter it in big blinds.', field: 'equity.other_stacks.average' });
         const gen = await run('mtt_stacks', { stacks, big_blind: CHIPS, players: left, average: form.avgStack * CHIPS });
         other = gen.other_stacks.map((x) => Math.round(x));
       }

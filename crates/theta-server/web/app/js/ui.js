@@ -2,7 +2,7 @@
 // Plain ES module, no dependencies outside web/.
 
 import { jobs } from './api.js';
-import { asProblem, fieldNames, isStop, problemOf } from './problem.js';
+import { asProblem, controlsOf, isStop, problemOf } from './problem.js';
 
 /** h('div', {class, onclick, ...}, ...children): an element. Never innerHTML. */
 export function h(tag, attrs = {}, ...children) {
@@ -205,9 +205,10 @@ export function clearProblem(el, scope = null) {
 }
 
 /**
- * Shows an error in `el` (a form's own line) and marks its field: the element of `scope` whose data-field is the error's
- * `field` (or the part of it the form has: "bets.river.bet", else "bets.river", else "bets"). The mark goes at the next
- * edit in it, and the field scrolls into view when it is out of sight.
+ * Shows an error in `el` (a form's own line) and marks its field: the element of `scope` whose data-arg has the
+ * error's `field` (or the part of it the form has: "bets.river.bet", else "bets.river", else "bets"). A closed section it
+ * is in opens, and it scrolls into view. The mark goes at the next edit in it. A form that draws a field only when it is
+ * asked for hears of it by the document's event "theta:show-arg" (detail.name) and gets a second look.
  */
 export function showProblem(el, e, scope = null) {
   const p = asProblem(e);
@@ -217,16 +218,14 @@ export function showProblem(el, e, scope = null) {
   el.classList.add('pr');
   el.hidden = false;
   if (!scope) return;
-  const all = [...scope.querySelectorAll('[data-field]')];
-  const names = fieldNames(p.field);
-  const both = p.field === 'ranges';
-  let hit = [];
-  for (const n of names) {
-    const found = all.filter((x) => x.dataset.field === n || (!both && x.dataset.field.startsWith(`${n}.`))).slice(0, 1);
-    hit = both ? [...hit, ...found] : found;
-    if (!both && hit.length) break;
+  const look = () => controlsOf(p.field, [...scope.querySelectorAll('[data-arg]')]);
+  let hit = look();
+  if (p.field && !hit.length) {
+    document.dispatchEvent(new CustomEvent('theta:show-arg', { detail: { name: p.field } }));
+    hit = look();
   }
   for (const x of hit) {
+    for (let d = x.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
     x.dataset.problem = '1';
     x.setAttribute('aria-invalid', 'true');
     const off = () => { delete x.dataset.problem; x.removeAttribute('aria-invalid'); };
@@ -235,8 +234,8 @@ export function showProblem(el, e, scope = null) {
   hit[0]?.scrollIntoView?.({ block: 'center' }); // (nearest would leave it under the form's sticky Solve bar)
 }
 
-/** Names a control for showProblem: the server's name of the argument it fills. */
-export function named(name, el) { el.dataset.field = name; return el; }
+/** Names a control for showProblem: the API's name of the argument it fills (several with spaces between them). */
+export function named(name, el) { el.dataset.arg = name; return el; }
 
 // ---------- dialog ----------
 

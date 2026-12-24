@@ -193,7 +193,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             "postflop_solve",
             with("equity", json!({"model": "icm", "payouts": []})),
             "payouts",
-            "payouts",
+            "equity.payouts",
             "non-negative numbers",
         ),
         (
@@ -288,7 +288,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             "nash",
             nash(json!({"ante": -5})),
             "blinds",
-            "blinds",
+            "ante",
             "blinds must be positive",
         ),
         (
@@ -302,7 +302,7 @@ fn answers_say_what_is_wrong_beside_the_text() {
             "nash",
             nash(json!({"equity": {"model": "fgs", "payouts": [50, 30], "depth": 99}})),
             "fgs_depth",
-            "fgs_depth",
+            "equity.depth",
             "FGS depth",
         ),
         (

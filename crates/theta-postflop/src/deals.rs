@@ -25,6 +25,29 @@ pub fn check(
     board: &[Card],
     bunching: Option<&Bunching>,
 ) -> Result<(), String> {
+    let folded = bunching.map_or(&[][..], |b| b.folded_hands());
+    check_with(names, ranges, board, folded, bunching)
+}
+
+/// [`check`] by the cards alone, before the folded players' tables are built: `folded` holds the hands of each of them
+/// (`bunching::hand_masks`). What it lets through and [`check`] refuses are folded players who almost always hold a card a
+/// player needs.
+pub fn check_cards(
+    names: &[&str],
+    ranges: &[&[f32]],
+    board: &[Card],
+    folded: &[Vec<u64>],
+) -> Result<(), String> {
+    check_with(names, ranges, board, folded, None)
+}
+
+fn check_with(
+    names: &[&str],
+    ranges: &[&[f32]],
+    board: &[Card],
+    folded: &[Vec<u64>],
+    tables: Option<&Bunching>,
+) -> Result<(), String> {
     let dead = board.iter().fold(0u64, |m, &c| m | 1 << c);
     let mask = |i: usize| {
         let (a, b) = combo_cards(i);
@@ -69,10 +92,10 @@ pub fn check(
         };
         return Err(said::no_deal(n, &why).text(format!("{nothing}: {why}")));
     }
-    let Some(b) = bunching.filter(|b| b.folded() > 0) else {
+    if folded.is_empty() {
         return Ok(());
-    };
-    let folded: Vec<&[u64]> = b.folded_hands().iter().map(Vec::as_slice).collect();
+    }
+    let folded: Vec<&[u64]> = folded.iter().map(Vec::as_slice).collect();
     let with_folded = |live: &[usize]| {
         let mut l = lists(live);
         l.extend(&folded);
@@ -89,6 +112,9 @@ pub fn check(
             None => "the folded players always hold a card the players in the pot need".into(),
         }
     } else {
+        let Some(b) = tables else {
+            return Ok(());
+        };
         // Possible, but in none of the deals the folded cards were counted from: nothing to weight a solve with.
         let weighed: Vec<Vec<u64>> = hands
             .iter()

@@ -83,7 +83,7 @@ impl Payoffs {
         let model: EquityModel = args.into_model()?;
         let behind = table.stacks.unwrap_or([stack, stack]);
         if behind.iter().chain(&table.other_stacks).any(|s| !(s.is_finite() && *s >= 0.0)) {
-            return Err(theta_runtime::fault::said::other_stacks().text("table: stacks must be at least 0"));
+            return Err(theta_runtime::fault::said::other_stacks("table.other_stacks").text("table: stacks must be at least 0"));
         }
         if behind[0].min(behind[1]) + 1e-9 < stack {
             return Err(theta_runtime::fault::said::icm_stacks_short().text(format!("table.stacks {behind:?} are smaller than the effective stack {stack}")));

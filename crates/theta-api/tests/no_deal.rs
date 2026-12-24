@@ -106,8 +106,12 @@ fn too_few_cards_for_everybody() {
 #[test]
 fn almost_never_is_refused() {
     let nearly = "AA,72o:0.00000000000001";
-    let folded = json!({"folded": [{"seat": "CO", "range": nearly}, {"seat": "HJ", "range": nearly}]});
-    let e = refused("postflop_solve_multiway", &three("Kh7d2c5s9h", ["AK", "88", "QQ"], Some(folded.clone())));
+    let folded =
+        json!({"folded": [{"seat": "CO", "range": nearly}, {"seat": "HJ", "range": nearly}]});
+    let e = refused(
+        "postflop_solve_multiway",
+        &three("Kh7d2c5s9h", ["AK", "88", "QQ"], Some(folded.clone())),
+    );
     assert!(e.contains("almost always hold a card SB needs"), "{e}");
     let mut a = two("Kh7d2c5s9h", "AK", "88");
     a["bunching"] = folded;
@@ -281,31 +285,112 @@ fn a_saved_spot_and_a_nodelock() {
     assert!(refused("postflop_solve_multiway", &a).contains("no three hands"));
 }
 
-/// A flop report names the flop that cannot be dealt before it solves any.
+/// A report's arguments: `oop` against `ip` on `flops`, small and quick.
+fn report(oop: &str, ip: &str, flops: Value) -> Value {
+    let mut spot = two("", oop, ip);
+    spot.as_object_mut().unwrap().remove("board");
+    spot["settle"] = json!(false);
+    spot["max_iterations"] = json!(5);
+    spot["bets"] = json!({"flop": {"bet": "50"}, "turn": {"bet": "50"}, "river": {"bet": "50"}});
+    json!({"spot": spot, "flops": flops})
+}
+
+/// A report leaves out the flops no hands can be dealt on and lists them; the others are solved, and so are the
+/// patterns over them. Its estimate goes by the first flop that can be dealt.
 #[test]
-fn a_report_with_a_flop_that_cannot_be_dealt() {
-    let mut a = two("", "KK", "KK");
-    a.as_object_mut().unwrap().remove("board");
-    let a = json!({"spot": a, "flops": ["Qh7d2c", "Kh7d2c"]});
-    // The flop that cannot be dealt is the last: nothing is solved before it is found (a report took 49 s to get there).
-    let watch = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let seen = watch.clone();
-    let control = theta_api::control::Control {
-        cancel: Default::default(),
-        progress: Some(std::sync::Arc::new(move |_: &Value| {
-            seen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        })),
+fn a_report_leaves_out_the_flops_that_cannot_be_dealt() {
+    let a = report("KK", "KK", json!([["Kh7d2c", 3], "Qh7d2c", "KsKd2c"]));
+    let left_out = |v: &Value| {
+        let l = v["skipped_flops"].as_array().unwrap();
+        assert_eq!(l.len(), 2, "{v}");
+        assert_eq!(l[0]["flop"], "Kh7d2c");
+        assert_eq!(l[0]["weight"], 3.0);
+        let why = l[0]["why"].as_str().unwrap();
+        assert!(
+            why.contains("every hand of OOP shares a card with every hand of IP"),
+            "{why}"
+        );
+        assert_eq!(l[1]["flop"], "KsKd2c");
     };
-    let e = theta_api::control::call_with("postflop_report", &a, control)
-        .map(|o| o.json.to_string())
-        .unwrap_err();
+    let mut e = a.clone();
+    e["estimate_only"] = json!(true);
+    let e = theta_api::call("postflop_report", &e).unwrap();
+    assert_eq!(e.json["flops"], 1);
+    left_out(&e.json);
+    assert!(e.text.contains("2 flops left out"), "{}", e.text);
+
+    let r = theta_api::call("postflop_report", &a).unwrap();
+    let solved = r.json["flops"].as_array().unwrap();
+    assert_eq!((solved.len(), &solved[0]["flop"]), (1, &json!("Qh7d2c")));
+    assert_eq!(r.json["flops_asked"], 3);
+    left_out(&r.json);
     assert!(
-        e.starts_with("Kh7d2c: no pair of live hands can be dealt on this board"),
-        "{e}"
+        r.text.contains("2 flops left out") && r.text.contains("Kh7d2c, KsKd2c"),
+        "{}",
+        r.text
     );
-    assert_eq!(
-        watch.load(std::sync::atomic::Ordering::Relaxed),
-        0,
-        "a flop was solved first"
-    );
+    // The same from the cache, and the numbers of a report that never asked for them.
+    let again = theta_api::call("postflop_report", &a).unwrap().json;
+    assert_eq!(again["cached"], true);
+    left_out(&again);
+    let alone = theta_api::call("postflop_report", &report("KK", "KK", json!(["Qh7d2c"])))
+        .unwrap()
+        .json;
+    assert!(alone.get("skipped_flops").is_none());
+    assert_eq!(alone["overall"], r.json["overall"]);
+
+    for level in ["flop", "turn"] {
+        let mut p = a.clone();
+        p["level"] = json!(level);
+        if level == "turn" {
+            p["flop_class"] = json!("Q-high");
+        }
+        let p = theta_api::call("postflop_patterns", &p).unwrap();
+        assert_eq!(p.json["flops"], 1, "{level}");
+        left_out(&p.json);
+        assert!(p.text.contains("2 flops left out"), "{}", p.text);
+    }
+}
+
+/// The folded players' cards count in a report too: on a flop with a king CO, who folded kings only, leaves none for AK.
+#[test]
+fn a_report_with_folded_players() {
+    let mut a = report("AK", "QQ", json!(["Kh7d2c", "8h7d2c", "KsKd2c"]));
+    a["spot"]["bunching"] = json!({"folded": [{"seat": "CO", "range": "KK"}]});
+    a["estimate_only"] = json!(true);
+    let v = theta_api::call("postflop_report", &a).unwrap().json;
+    // Kh: three kings left, two of them CO's, one for AK. KsKd: two left, both CO's.
+    assert_eq!(v["flops"], 2, "{v}");
+    assert_eq!(v["skipped_flops"][0]["flop"], "KsKd2c");
+    let why = v["skipped_flops"][0]["why"].as_str().unwrap();
+    assert!(why.contains("folded players"), "{why}");
+}
+
+/// Nothing to solve: refused, in a report and its estimate.
+#[test]
+fn a_report_without_a_flop_that_can_be_dealt() {
+    for estimate in [false, true] {
+        let mut a = report("KK", "KK", json!(["Kh7d2c", "KsKd2c"]));
+        a["estimate_only"] = json!(estimate);
+        let e = refused("postflop_report", &a);
+        assert!(
+            e.starts_with(
+                "None of the 2 flops can be dealt. Kh7d2c: no pair of live hands can be dealt on this board"
+            ),
+            "{e}"
+        );
+        a["flops"] = json!(["Kh7d2c"]);
+        let e = refused("postflop_report", &a);
+        assert!(e.starts_with("Kh7d2c: no pair of live hands"), "{e}");
+    }
+}
+
+/// An estimate refuses what the solve does, the folded players' cards included.
+#[test]
+fn an_estimate_refuses_with_folded_players() {
+    let mut a = two("Kh7d2c5s9h", "AK", "KQ");
+    a["bunching"] = json!({"folded": [{"seat": "CO", "range": "KK"}]});
+    let solve = refused("postflop_solve", &a);
+    a["estimate_only"] = json!(true);
+    assert_eq!(refused("postflop_solve", &a), solve);
 }

@@ -57,12 +57,32 @@ export function about(what, e) {
   return new Problem(`${what}: ${p.plain}`, p);
 }
 
-/** The names of a form's fields a server field stands for, the exact one first: "bets.river.bet", "bets.river", "bets". */
+/** The names a form may have a server field under, the exact one first: "bets.river.bet", "bets.river", "bets". */
 export function fieldNames(field) {
   if (!field) return [];
-  if (field === 'ranges') return ['oop_range', 'ip_range'];
   const parts = String(field).split('.');
   return parts.map((_, i) => parts.slice(0, parts.length - i).join('.'));
+}
+
+/** Which of a form's named controls (elements with data-arg: argument names, spaces between them) an error's field means:
+ *  the one of that name, else of the nearest part of it, or the first control of a group ("bets"). "ranges" is both. */
+export function controlsOf(field, controls) {
+  if (field === 'ranges') return ['oop_range', 'ip_range'].flatMap((n) => controlsOf(n, controls));
+  const args = (x) => x.dataset.arg.split(' ');
+  const shown = (list) => list.find((x) => !x.closest?.('[hidden]')) || list[0];
+  for (const n of fieldNames(field)) {
+    const hit = shown(controls.filter((x) => args(x).includes(n))) || shown(controls.filter((x) => args(x).some((a) => a.startsWith(`${n}.`))));
+    if (hit) return [hit];
+  }
+  return [];
+}
+
+/** The flops a report left out because no hands can be dealt on them (`skipped_flops`): a note, null without any. */
+export function skippedText(r) {
+  const l = r?.skipped_flops || [];
+  if (!l.length) return null;
+  const names = l.slice(0, 12).map((x) => x.flop).join(', ') + (l.length > 12 ? ` and ${l.length - 12} more` : '');
+  return `${l.length} ${l.length === 1 ? 'flop' : 'flops'} left out: ${names}. On ${l[0].flop}: ${l[0].why}`;
 }
 
 /**

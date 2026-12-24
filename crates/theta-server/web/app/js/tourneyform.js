@@ -93,7 +93,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     standText);
 
   // ---------- the field ----------
-  const leftIn = named('left', num(f.left, { min: 2, step: 1, label: 'Players left', onInput: (v) => { f.left = v; save(); } }));
+  const leftIn = named('equity.other_stacks.left equity.other_stacks', num(f.left, { min: 2, step: 1, label: 'Players left', onInput: (v) => { f.left = v; save(); } }));
   leftIn.classList.add('qt-big');
   const entriesIn = num(f.entries, { min: 2, step: 1, label: f.flight ? 'Flight entries' : 'Total entries', onInput: (v) => { f.entries = v; save(); ladderSoon(); } });
   const poolIn = num(f.prizePool, { min: 0, label: f.flight ? 'Flight prize pool' : 'Prize pool', onInput: (v) => { f.prizePool = v; save(); if (f.flight || f.payoutMode !== 'pasted') ladderSoon(); } });
@@ -147,7 +147,7 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
     } catch (e) { fieldInfo.textContent = e.message; fieldInfo.classList.add('err'); }
   }
   const fieldSeg = segmented([['average', 'Average stack'], ['list', 'Field\'s stacks']], f.fieldMode, (v) => { f.fieldMode = v; onChange(); redraw(); }, { small: true, label: 'Field' });
-  const avgIn = named('average', num(f.avg, { min: 0, label: `Average stack (${unit})`, onInput: (v) => { f.avg = v; onChange(); } }));
+  const avgIn = named('equity.other_stacks.average equity.other_stacks', num(f.avg, { min: 0, label: `Average stack (${unit})`, onInput: (v) => { f.avg = v; onChange(); } }));
   const fieldArea = h('textarea', { class: 'mono qt-field', rows: 3, spellcheck: 'false', 'aria-label': 'Stacks of the field', placeholder: `The other tables' stacks in ${unit}, one per line or separated by commas` }, f.fieldText || '');
   fieldArea.addEventListener('input', () => {
     f.fieldText = fieldArea.value;
@@ -235,9 +235,9 @@ export function quickParts({ form: f, onChange, redraw, toFull }) {
   showStanding(); showLadder(); showField(); showModel();
   if (!(f.payouts || []).length) ladderSoon();
 
-  const sbIn = named('blinds.sb', num(f.sb, { min: 0, label: 'Small blind (chips)', onInput: (v) => { f.sb = v; onChange(); } }));
-  const bbIn = named('blinds.bb', num(f.bb, { min: 0, label: 'Big blind (chips)', onInput: (v) => { f.bb = v; onChange(); } }));
-  const anteIn = named('blinds.ante', num(f.ante, { min: 0, label: 'Ante (chips)', onInput: (v) => { f.ante = v; onChange(); } }));
+  const sbIn = named('small_blind', num(f.sb, { min: 0, label: 'Small blind (chips)', onInput: (v) => { f.sb = v; onChange(); } }));
+  const bbIn = named('big_blind', num(f.bb, { min: 0, label: 'Big blind (chips)', onInput: (v) => { f.bb = v; onChange(); } }));
+  const anteIn = named('ante', num(f.ante, { min: 0, label: 'Ante (chips)', onInput: (v) => { f.ante = v; onChange(); } }));
   const orderSeg = f.anteKind === 'bb' ? segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbOrder || 'blind_first', (v) => { f.bbOrder = v; onChange(); redraw(); }, { small: true, label: 'Big blind ante order' }) : null;
   /** Players left from a button (the stepper, a stage): the field kept, the rest recomputed. */
   const setLeft = (v) => { f.left = Math.max(f.players, Math.round(v)); leftIn.value = f.left; save(); };
