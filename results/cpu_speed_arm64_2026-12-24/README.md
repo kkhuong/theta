@@ -241,8 +241,9 @@ The noise is as large as most of these differences; the instructions (callgrind,
 
 ## Owed on the Mac (M3 Pro)
 
-The default there waits for this. On a quiet Mac, from `theta/` of this branch (or of main once merged); `node` only, no Python. Each of the first two runs takes at most about 20 minutes
-(18 on the 3-core M1 runner), the third about as long.
+The default there waits for this. **A first answer in under 20 minutes: `MAC_CHECKS.md` at the root of the private repository, item "CPU speed on Apple silicon"** (short runs, four flop textures, 0.5 to 8 pots
+behind). The long form is below, for a result near the limit. On a quiet Mac, from `theta/` of this branch (or of main once merged); `node` only, no Python. Each of the first two runs takes at most about
+20 minutes (18 on the 3-core M1 runner), the third about as long.
 
     git worktree add --detach ../../code-wt-cpu-base 2359bb3fa
     cp crates/theta-postflop/examples/cpu_speed.rs ../../code-wt-cpu-base/theta/crates/theta-postflop/examples/
@@ -282,12 +283,16 @@ engine crate, `ab.mjs` and the workflow.
 | `t6_*` | the final engine; `four` = t5's `on` | dc77882fc |
 | `x86_v3_tip_vs_new` | `base` = 67bbcbfaa, `on` = final (`RUSTFLAGS="-C target-cpu=x86-64-v3"`) | dc77882fc |
 
-Runs t3 and t4 were cancelled (superseded, or no macOS runner within 15 minutes) and are not used.
+Runs t3 and t4 were cancelled (superseded, or no macOS runner within 15 minutes) and are not used. In run t6 two macOS jobs (flops and 3-way turns, part 1 of 2) never got a runner,
+so on the M1 those rows come from one machine and 8 to 10 rounds. The bits run on arm64 Linux was a run of its own (t7, no raw file: 4 jobs of 200 seeds).
 
 ## Merge notes
 
 - Touches `multiway/lanes.rs`, `multiway/river.rs`, `lanes.rs`, `river.rs`, `simd.rs`; not `multiway/solver.rs`. It contains `theta-cpu-speed-1223` and merges after it.
-- `theta-cpu-micro` (fac16a4b1) conflicts in `examples/cpu_speed.rs` and `docs/PLATFORMS.md` (trial merge). It puts the same kernels' lane arithmetic in one AVX register: time 3-way and ICM on
-  x86 again with both.
+- **With `theta-cpu-micro`** (trial merge of 6cdb18891, after its last review commits): one conflict, `docs/PLATFORMS.md`. Keep this branch's sentence on arm64 ("on by default except on Apple silicon"), drop
+  the other side's "Off by default on arm64", and keep its new item "Lanes in AVX registers" after it. `examples/cpu_speed.rs` merges by itself (its `first_s`, this branch's `BOARD@X`).
+  `src/simd.rs` and `multiway/river.rs` merge by themselves, and rightly: its AVX form takes `K == 4` only, x86-64 never runs eight lanes, and arm64 has no AVX, so eight lanes always use
+  the plain arrays. Its gains for the ICM kernels were measured on the old kernels: time 3-way and ICM on x86 again with both. Its huge pages also apply to arm64 Linux.
+  After any merge of the two run `phase_grid` against the base (`REVIEW.md`); the bits must stay.
 - The CPU / GPU crossovers of `auto` move further on x86 and arm64 for 3-way; not changed here.
-- Owes an independent review.
+- Independent review: `REVIEW.md`.
