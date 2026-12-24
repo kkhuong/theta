@@ -95,7 +95,7 @@ pub(super) fn visit_flat(
                 }
                 cv[q] = x;
             }
-        } else if c.top && (kp & LEAVES) != 0 {
+        } else if comptime!(s.cards) && c.top && (kp & LEAVES) != 0 {
             card_leaves(tab, vrow, c, wg, v, (kp >> 16) as usize, &mut cv, s);
         } else if kind >= FOLD {
             let lc = nd(tab, c, wg, v, 5usize);

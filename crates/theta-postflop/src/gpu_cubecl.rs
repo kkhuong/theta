@@ -98,6 +98,9 @@ pub struct Shape {
     pub probe: u32,
     /// The walk without recursion (`flat`); else `visit`. The bits are the same.
     pub flat: bool,
+    /// Some upper walk has a card over leaves (`subtree_plan::LEAVES`): `card_leaves` is compiled in. A river has none, and
+    /// `visit` would hold a copy a level.
+    pub cards: bool,
 }
 
 /// The profile's ablations (`Variant::probe`, bits): each leaves one part of the walk out, so that part's time is a
@@ -1181,7 +1184,7 @@ fn visit(
                 }
                 out[q] = x;
             }
-        } else if c.top && (kp & LEAVES) != 0 {
+        } else if comptime!(s.cards) && c.top && (kp & LEAVES) != 0 {
             card_leaves(tab, vrow, c, wg, v, (kp >> 16) as usize, out, s);
         } else if kind >= FOLD {
             let lc = nd(tab, c, wg, v, 5usize);
@@ -1972,6 +1975,10 @@ pub struct CubeclSolver {
     chunk: usize,
 }
 
+/// Floats from which the device writes the marks and the zeros itself (`put_tiles`); fewer are copied from the host, which
+/// spares a small tree the compile of one more kernel.
+const TILES: usize = 1 << 18;
+
 /// Puts `src` (`m` floats), repeated, on the `n` floats of `dst` (`len` in all) from `at`.
 fn put_tiles(client: &Client, src: &Handle, m: usize, dst: &Handle, len: usize, at: usize, n: usize) {
     assert!(at + n <= len && len <= u32::MAX as usize && m > 0, "tiles {at} + {n} of {len}, {m} floats each");
@@ -2004,7 +2011,7 @@ fn upload_rows(client: &Client, plan: &Plan, game: &mut Game, bufs: [&Handle; 2]
                     overlap(*off, row.len(), lo, n).map(|(a, b, m)| (b, &row[a..a + m]))
                 })
                 .collect();
-            if parts.par_iter().all(|(_, x)| x.iter().all(|x| x.to_bits() == 0)) {
+            if n >= TILES && parts.par_iter().all(|(_, x)| x.iter().all(|x| x.to_bits() == 0)) {
                 put_tiles(client, &zero, 4, h, entries, lo, n);
             } else {
                 let mut v = vec![0f32; n];
@@ -2529,7 +2536,11 @@ impl CubeclSolver {
         let fault = next();
         no_panic(|| {
             // The value rows are rewritten by every pass: marked before the step, checked after it.
-            put_tiles(&self.client, &self.marks, self.shape.maxh.max(1), &self.vrow, self.vrow_len, 0, self.vrow_len);
+            if self.vrow_len >= TILES {
+                put_tiles(&self.client, &self.marks, self.shape.maxh.max(1), &self.vrow, self.vrow_len, 0, self.vrow_len);
+            } else {
+                self.client.write(&self.vrow, cubecl::bytes::Bytes::from_elems(vec![crate::gpu_fault::UNWRITTEN; self.vrow_len]));
+            }
             if !matches!(fault, Some(Fault::Error | Fault::Silent)) {
                 self.launch(count);
             }

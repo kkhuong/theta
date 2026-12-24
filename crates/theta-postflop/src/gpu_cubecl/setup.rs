@@ -56,6 +56,7 @@ pub(super) fn shape_of(plan: &Plan, bx: bool, tg: usize, hpt: usize, nb: usize, 
         split,
         probe,
         flat,
+        cards: plan.topt.iter().any(|g| g.kp & LEAVES != 0),
     }
 }
 
