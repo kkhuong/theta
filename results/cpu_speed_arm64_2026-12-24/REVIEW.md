@@ -23,7 +23,7 @@ No wrong answer found; no solver code changed by the review. Read: every changed
 - **Order of additions:** unchanged in every kernel. `folded_showdown` and `semi` work a term out once instead of for every row entry, with the same operations.
 - **Batches:** more than four jobs always means six to eight, so the lane count and the buffer agree. `lanes_to` checks that its rows are apart. Spare lanes repeat the last job and are not copied out.
 - **x86-64** keeps four lanes and the old batches.
-- **Memory:** a second set of 3-way buffers (eight lanes) per thread on arm64, about 2 MB, not in any estimate. On x86 (four lanes, 4 threads) the phases raise a 3-way turn's peak from 30 to 37 MB, with ICM from 33 to 42 MB.
+- **Memory:** a second set of 3-way buffers (eight lanes) per thread on arm64, about 2 MB, not in any estimate. Peak of a 3-way turn, 4 threads, phases off and on: arm64 Linux 31 and 44 MB, ICM 34 and 47 MB; x86 30 and 37 MB, 33 and 42 MB. A 2-way turn: 16 and 17 MB. About 3 MB per thread, fixed, whatever the tree.
 
 ## Bit identity
 
@@ -47,7 +47,10 @@ bunching weights; full and reduced suit trees. No ante is modelled: the pot is d
 
 ## Tests
 
-- Full CPU workspace suite (fast-test): 1,757 of 1,758 passed, 33 ignored. The other, `api_golden_0`, needs the `sqlite3` program, which the machine lacked; it passes with it. Doctests pass.
+- **On the merge with main (6b9cdc1f1): the full CPU workspace suite, 1,804 of 1,804 passed**, 34 skipped (x86-64). `check-docs` and `check-arch --strict` pass on it.
+- **Native arm64 on that merge** (GitHub run 51558282565, `review-arm.yml`): Linux, all of theta-postflop, with the phases on and off; Windows (`aarch64-pc-windows-msvc`), build, library tests and `river_phases`. All passed.
+
+- Before the merge, the full CPU workspace suite (fast-test): 1,757 of 1,758 passed, 33 ignored. The other, `api_golden_0`, needs the `sqlite3` program, which the machine lacked; it passes with it. Doctests pass.
 - Miri, x86-64 and arm64: `batches`, regret matching, the f16 rounding, the unchecked showdown sweep, the no-reach scan pass. The lane tests did not finish in 25 minutes and were not run to the end.
 - Clippy: no warning the base does not have. `check-arch --strict`: 0 violations. `check-docs`, `path-scan`: pass. rustfmt: the new files and the lane files are clean; `simd.rs`, `kernel.rs` and the other old engine files were not clean
   before this branch and wait for the planned clean-up.
@@ -56,9 +59,17 @@ bunching weights; full and reduced suit trees. No ante is modelled: the pot is d
 
 - All 100 rows of the four t6 tables were recomputed from `raw/`: every median, quartile, range and count matches. So do the ranges claimed: iterations 0.45-0.93, checks 0.38-0.83 of the base's time.
 - **Noise of the M1, not said before:** checks of the base against its own copy (t1) gave medians of 0.96-1.02 on one thread and 0.90-1.28 on three. The gains are larger than that.
-- **One stack depth per kind of spot.** `cpu_speed` now takes `BOARD@X` (X pots behind). A first look on x86 (shared 4-vCPU VM, portable build, 4 threads, 3 rounds, `raw/review_x86_quick.jsonl`): 2-way turns at 0.5, 1.5, 4 and 8 pots
-  0.68-0.79, checks 0.67-0.80; 3-way turns at 1 and 4 pots 0.66-0.71, checks 0.46-0.49.
+- **Stack depth.** The author's runs had one depth per kind of spot. `cpu_speed` now takes `BOARD@X` (X pots behind). Native arm64 Linux (Neoverse N2, release builds, 16-bit, 1 and 4 threads, 5 rounds, turns on a rainbow, a two-tone, a
+  monotone and a paired flop, `raw/review_linux_depth.jsonl`), phases on against the base, lowest-highest median over the flops and threads; faster in all 960 comparisons:
 
+  | pots behind | 2-way: iterations | checks | 3-way chip EV: iterations | checks | 3-way ICM: iterations | checks |
+  |---|---|---|---|---|---|---|
+  | 0.5 | 0.76-0.79 | 0.82-0.86 | 0.68-0.77 | 0.54-0.58 | 0.84-0.93 | 0.68-0.72 |
+  | 1.5 | 0.71-0.75 | 0.78-0.80 | 0.60-0.68 | 0.47-0.49 | 0.62-0.68 | 0.53-0.56 |
+  | 4 | 0.69-0.73 | 0.73-0.75 | 0.53-0.59 | 0.43-0.45 | 0.53-0.56 | 0.44-0.46 |
+  | 8 | 0.67-0.71 | 0.72-0.75 | 0.52-0.58 | 0.42-0.45 | 0.51-0.57 | 0.43-0.47 |
+
+  Short stacks gain less (small trees, small batches); the flop texture makes little difference. Not covered: depths on flops and rivers, and on Apple silicon. x86 (shared VM, 3 rounds, `raw/review_x86_quick.jsonl`) shows the same direction.
 - **M3 Pro** (the Mac session's run at 901ad62bf): recomputed from the 819 raw rows; its figures are right (README, "Owed on the Mac"). It meets the rule for turning the phases on.
 - **The CPU speed paper** (`apple.tex` on `theta-cpu-speed-paper`, f7187c859): every cell of its table stands. Two additions: its noise figures are of iterations only (checks on the M1: 96-102 % on one thread, 90-128 % on three), and
   the M3 Pro run is now there.
