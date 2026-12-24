@@ -15,7 +15,7 @@
 # opened for reading (5), writing a mapped file (1224), deleting or replacing a file held without sharing (5, 32), a
 # missing folder (3), `.exe` in names, `\` in paths.
 # Not shown: set_len on an append handle, reads under another handle's lock, `a:b` as a hidden stream, short names
-# (RUNNER~1), line-end settings, Git Bash, WARP, the speed of a runner. scripts/check-windows.sh finds the first.
+# (RUNNER~1), Git's hooks and Git Bash (their `sh` hangs in every pipe), WARP, the speed of a runner. scripts/check-windows.sh finds the first.
 # Fails only here: scripts/wine-tests.known (Wine's own differences, one test a line with the reason).
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT" || exit 2
@@ -36,14 +36,16 @@ tool git-2.47.1 50b04b55425b5c465d076cdb184f63a0cd0f86f6ec8bb4d5860114a713d2c29a
 tool sqlite-3.47.2 8c7fffbf4eec1f43e63153cca6deb018e4360d4d6b0d99bbdd2a541c53b7fa1c \
   https://www.sqlite.org/2024/sqlite-tools-win-x64-3470200.zip
 W=$(mktemp -d "${TMPDIR:-/tmp}/theta-wine.XXXXXX")
-# Wine's server of this prefix ends before its folder goes.
-trap 'WINEPREFIX="$W/prefix" wineserver -k 2> /dev/null; rm -rf "$W"' EXIT
 export WINEPREFIX="${THETA_WINEPREFIX:-$W/prefix}"; mkdir -p "$WINEPREFIX"
-# The runner: a clean environment (Ubuntu's Wine 9 aborts on a large one) with what the tests read.
+# Wine's server of this prefix, and every program left in it, ends before its folder goes (a clean environment here too).
+trap 'env -i HOME="$HOME" PATH=/usr/bin:/bin WINEPREFIX="$WINEPREFIX" wineserver -k 2> /dev/null; rm -rf "$W"' EXIT
+trap 'exit 130' INT TERM
+# The runner: a clean environment (Ubuntu's Wine 9 aborts on a large one) with what the tests read, and an end for a test that
+# hangs in Wine (THETA_WINE_LIMIT seconds, default 600; it then fails with exit code 124).
 cat > "$W/run.sh" <<RUN
 #!/bin/bash
 keep=(); for v in \$(compgen -e | grep -E '^(THETA_|CARGO|NEXTEST|RUST_|GOLDEN|RAYON|LEDGER)'); do keep+=("\$v=\${!v}"); done
-exec env -i HOME="\$HOME" PATH=/usr/bin:/bin WINEPREFIX="$WINEPREFIX" WINEDEBUG=-all WINEPATH="Z:$TOOLS/git-2.47.1/cmd;Z:$TOOLS/sqlite-3.47.2" "\${keep[@]}" "$WINE" "\$@"
+exec timeout -k 10 "\${THETA_WINE_LIMIT:-600}" env -i HOME="\$HOME" PATH=/usr/bin:/bin WINEPREFIX="$WINEPREFIX" WINEDEBUG=-all WINEPATH="Z:$TOOLS/git-2.47.1/cmd;Z:$TOOLS/sqlite-3.47.2" "\${keep[@]}" "$WINE" "\$@"
 RUN
 chmod +x "$W/run.sh"
 "$W/run.sh" wineboot -i > /dev/null 2>&1 || { echo "wine-tests.sh: Wine does not start" >&2; exit 2; }
