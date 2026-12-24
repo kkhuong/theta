@@ -553,3 +553,1105 @@ spot	texture	ranges	spr	menu	twist	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0
 1112:8h7d5c2s	low connected	wide v narrow	15	50, raise 60	plain	dcfr-g4	145	210	285	690	1160	0	0.014732
 1113:8h7d5c3c	low connected	capped v wide	8	33 75	16bit	dcfr	140	195	245	440	660	0	0.016912
 1113:8h7d5c3c	low connected	capped v wide	8	33 75	16bit	dcfr-g3	80	180	225	420	630	0	0.017066
+1113:8h7d5c3c	low connected	capped v wide	8	33 75	16bit	dcfr-g4	80	175	220	420	645	0	0.017104
+1114:7h7d7cQc	trips	3bet pot	15	50, donk 33	plain	dcfr	165	250	310	550	795	1240	0.001364
+1114:7h7d7cQc	trips	3bet pot	15	50, donk 33	plain	dcfr-g3	160	240	290	510	735	1160	0.001349
+1114:7h7d7cQc	trips	3bet pot	15	50, donk 33	plain	dcfr-g4	160	235	285	510	720	1185	0.001358
+1115:9d7s4h6c	nine high	narrow	15	75	icm	dcfr	130	220	375	870	1270	0	0.001583
+1115:9d7s4h6c	nine high	narrow	15	75	icm	dcfr-g3	130	215	370	795	1240	0	0.001585
+1115:9d7s4h6c	nine high	narrow	15	75	icm	dcfr-g4	130	220	370	765	1240	0	0.001584
+1116:KhKd6c6s	paired	condensed v polar	1	75	plain	dcfr	45	60	75	130	195	285	0.000334
+1116:KhKd6c6s	paired	condensed v polar	1	75	plain	dcfr-g3	40	55	65	115	180	250	0.000335
+1116:KhKd6c6s	paired	condensed v polar	1	75	plain	dcfr-g4	40	50	60	115	175	245	0.000335
+1117:6h5d4c9d	low connected	polar v condensed	8	50, raise 60	plain	dcfr	110	150	195	345	510	0	0.002346
+1117:6h5d4c9d	low connected	polar v condensed	8	50, raise 60	plain	dcfr-g3	110	145	185	335	500	0	0.002349
+1117:6h5d4c9d	low connected	polar v condensed	8	50, raise 60	plain	dcfr-g4	110	145	190	335	510	0	0.002351
+1118:9c5d3h4s	nine high	4bet pot	4	50, donk 33	plain	dcfr	50	95	125	205	290	530	0.000989
+1118:9c5d3h4s	nine high	4bet pot	4	50, donk 33	plain	dcfr-g3	50	95	125	195	290	500	0.000992
+1118:9c5d3h4s	nine high	4bet pot	4	50, donk 33	plain	dcfr-g4	50	100	125	195	300	470	0.000996
+1119:Ac5d3h4s	ace high	wide v wide	2	33 75	nodelock	dcfr	40	55	75	135	200	0	0.012106
+1119:Ac5d3h4s	ace high	wide v wide	2	33 75	nodelock	dcfr-g3	35	55	70	125	190	0	0.012258
+1119:Ac5d3h4s	ace high	wide v wide	2	33 75	nodelock	dcfr-g4	35	50	65	125	190	0	0.012561
+1120:Jh6d2c9d	dry high	4bet pot	4	33 75	plain	dcfr	70	110	140	260	380	0	0.002591
+1120:Jh6d2c9d	dry high	4bet pot	4	33 75	plain	dcfr-g3	70	105	135	240	365	0	0.002600
+1120:Jh6d2c9d	dry high	4bet pot	4	33 75	plain	dcfr-g4	70	105	140	240	370	0	0.002603
+1121:Kd8s3hQc	dry high	4bet pot	4	50, raise 60	plain	dcfr	70	105	135	235	350	570	0.001749
+1121:Kd8s3hQc	dry high	4bet pot	4	50, raise 60	plain	dcfr-g3	65	100	130	235	350	550	0.001749
+1121:Kd8s3hQc	dry high	4bet pot	4	50, raise 60	plain	dcfr-g4	65	100	130	240	350	615	0.001741
+1122:QhJdTc2s	broadway	condensed v polar	0.5	75	plain	dcfr	25	35	45	65	85	125	0.000182
+1122:QhJdTc2s	broadway	condensed v polar	0.5	75	plain	dcfr-g3	25	35	40	55	70	105	0.000182
+1122:QhJdTc2s	broadway	condensed v polar	0.5	75	plain	dcfr-g4	25	35	40	55	65	100	0.000182
+1123:Kh7d2c3c	dry high	condensed v polar	15	33 75 150, raise 60	plain	dcfr	180	260	320	540	830	0	0.008453
+1123:Kh7d2c3c	dry high	condensed v polar	15	33 75 150, raise 60	plain	dcfr-g3	155	235	290	510	795	0	0.008450
+1123:Kh7d2c3c	dry high	condensed v polar	15	33 75 150, raise 60	plain	dcfr-g4	155	230	280	520	810	0	0.008466
+1124:Ac5d3h5c	ace high	polar v condensed	2	75	plain	dcfr	40	55	70	150	225	420	0.000638
+1124:Ac5d3h5c	ace high	polar v condensed	2	75	plain	dcfr-g3	35	55	70	165	255	420	0.000637
+1124:Ac5d3h5c	ace high	polar v condensed	2	75	plain	dcfr-g4	35	60	80	170	260	420	0.000637
+1125:JhJdJsTd	trips	4bet pot	2	33 75	bounty	dcfr	55	80	105	220	295	440	0.001794
+1125:JhJdJsTd	trips	4bet pot	2	33 75	bounty	dcfr-g3	50	75	100	210	275	420	0.001676
+1125:JhJdJsTd	trips	4bet pot	2	33 75	bounty	dcfr-g4	50	75	100	205	280	430	0.001671
+1126:Ad6d4sAs	two tone	polar v condensed	8	50, donk 33	icm	dcfr	100	145	190	330	490	830	0.000772
+1126:Ad6d4sAs	two tone	polar v condensed	8	50, donk 33	icm	dcfr-g3	95	140	185	315	510	850	0.000765
+1126:Ad6d4sAs	two tone	polar v condensed	8	50, donk 33	icm	dcfr-g4	100	140	185	325	530	890	0.000771
+1127:Ad9s4h4d	ace high	4bet pot	4	50, donk 33	rake	dcfr	45	65	80	140	205	340	0.000986
+1127:Ad9s4h4d	ace high	4bet pot	4	50, donk 33	rake	dcfr-g3	40	60	75	135	195	325	0.000977
+1127:Ad9s4h4d	ace high	4bet pot	4	50, donk 33	rake	dcfr-g4	40	60	75	135	190	325	0.000977
+1128:KhQdTc4h	broadway	capped v wide	2	33 75	plain	dcfr	45	65	85	155	220	0	0.005900
+1128:KhQdTc4h	broadway	capped v wide	2	33 75	plain	dcfr-g3	45	65	80	145	205	0	0.005909
+1128:KhQdTc4h	broadway	capped v wide	2	33 75	plain	dcfr-g4	45	60	80	145	210	0	0.005920
+1129:QsTs9hTc	wet two tone	wide v narrow	2	33 75 150, raise 60	plain	dcfr	45	70	90	145	205	0	0.012425
+1129:QsTs9hTc	wet two tone	wide v narrow	2	33 75 150, raise 60	plain	dcfr-g3	45	70	85	135	180	0	0.012432
+1129:QsTs9hTc	wet two tone	wide v narrow	2	33 75 150, raise 60	plain	dcfr-g4	45	70	85	125	170	0	0.012453
+1130:Qh7d2c9h	dry high	4bet pot	4	33 75	plain	dcfr	70	125	170	365	480	0	0.002248
+1130:Qh7d2c9h	dry high	4bet pot	4	33 75	plain	dcfr-g3	70	120	155	360	470	0	0.002249
+1130:Qh7d2c9h	dry high	4bet pot	4	33 75	plain	dcfr-g4	75	125	155	370	480	0	0.002248
+1131:7h6d5c5h	low connected	4bet pot	1	50, raise 60	plain	dcfr	30	40	55	95	150	230	0.000732
+1131:7h6d5c5h	low connected	4bet pot	1	50, raise 60	plain	dcfr-g3	30	40	50	95	140	210	0.000733
+1131:7h6d5c5h	low connected	4bet pot	1	50, raise 60	plain	dcfr-g4	30	40	50	95	140	205	0.000734
+1132:KsJhTd9s	broadway	narrow	4	50, raise 60	bounty	dcfr	50	65	75	120	155	0	0.002733
+1132:KsJhTd9s	broadway	narrow	4	50, raise 60	bounty	dcfr-g3	45	55	65	95	120	0	0.002762
+1132:KsJhTd9s	broadway	narrow	4	50, raise 60	bounty	dcfr-g4	40	50	60	90	115	0	0.002771
+1133:Kd8s3hQc	dry high	wide v wide	2	33 75 150, raise 60	nodelock	dcfr	50	80	110	185	265	0	0.018730
+1133:Kd8s3hQc	dry high	wide v wide	2	33 75 150, raise 60	nodelock	dcfr-g3	45	65	105	175	245	0	0.018335
+1133:Kd8s3hQc	dry high	wide v wide	2	33 75 150, raise 60	nodelock	dcfr-g4	40	60	105	175	245	0	0.018315
+1134:Ad7d4d2h	monotone	3bet pot	2	33 75 150, raise 60	nodelock	dcfr	50	95	120	210	305	0	0.003272
+1134:Ad7d4d2h	monotone	3bet pot	2	33 75 150, raise 60	nodelock	dcfr-g3	50	95	115	200	290	0	0.003284
+1134:Ad7d4d2h	monotone	3bet pot	2	33 75 150, raise 60	nodelock	dcfr-g4	50	90	110	205	295	0	0.003283
+1135:Kd8s3h3d	dry high	wide v narrow	8	33 75	nodelock	dcfr	125	175	220	370	520	0	0.011420
+1135:Kd8s3h3d	dry high	wide v narrow	8	33 75	nodelock	dcfr-g3	115	155	195	335	480	0	0.011447
+1135:Kd8s3h3d	dry high	wide v narrow	8	33 75	nodelock	dcfr-g4	110	145	190	330	480	0	0.011468
+1136:9h6d2cQh	nine high	condensed v polar	1	75	plain	dcfr	40	60	75	125	175	270	0.000672
+1136:9h6d2cQh	nine high	condensed v polar	1	75	plain	dcfr-g3	40	55	70	110	155	235	0.000674
+1136:9h6d2cQh	nine high	condensed v polar	1	75	plain	dcfr-g4	40	55	65	105	150	220	0.000679
+1137:9h6d2c5h	nine high	narrow	0.5	75	nodelock	dcfr	15	20	25	45	75	135	0.000306
+1137:9h6d2c5h	nine high	narrow	0.5	75	nodelock	dcfr-g3	15	20	25	45	75	130	0.000306
+1137:9h6d2c5h	nine high	narrow	0.5	75	nodelock	dcfr-g4	15	20	30	50	75	130	0.000307
+1138:7h7d7c4s	trips	capped v wide	1	50, raise 60	rake	dcfr	30	45	55	95	135	210	0.001081
+1138:7h7d7c4s	trips	capped v wide	1	50, raise 60	rake	dcfr-g3	30	40	50	85	125	195	0.001076
+1138:7h7d7c4s	trips	capped v wide	1	50, raise 60	rake	dcfr-g4	30	40	50	85	125	190	0.001084
+1139:9d7s4hTh	nine high	condensed v polar	8	75	icm	dcfr	125	160	205	325	540	990	0.000997
+1139:9d7s4hTh	nine high	condensed v polar	8	75	icm	dcfr-g3	115	145	185	290	500	930	0.000991
+1139:9d7s4hTh	nine high	condensed v polar	8	75	icm	dcfr-g4	115	145	175	285	510	950	0.000994
+1140:Kd8s3h3d	dry high	condensed v polar	2	50, donk 33	plain	dcfr	50	60	75	110	140	195	0.000943
+1140:Kd8s3h3d	dry high	condensed v polar	2	50, donk 33	plain	dcfr-g3	45	55	65	100	115	150	0.000945
+1140:Kd8s3h3d	dry high	condensed v polar	2	50, donk 33	plain	dcfr-g4	40	50	60	100	115	140	0.001185
+1141:AhTd5cQc	ace high	capped v wide	8	50, raise 60	plain	dcfr	80	115	145	270	460	0	0.006594
+1141:AhTd5cQc	ace high	capped v wide	8	50, raise 60	plain	dcfr-g3	80	110	135	255	460	0	0.006403
+1141:AhTd5cQc	ace high	capped v wide	8	50, raise 60	plain	dcfr-g4	80	105	135	255	460	0	0.006379
+1142:9d7s4hAc	nine high	wide v wide	4	50, raise 60	plain	dcfr	75	100	135	255	390	0	0.012737
+1142:9d7s4hAc	nine high	wide v wide	4	50, raise 60	plain	dcfr-g3	70	90	125	250	385	0	0.012728
+1142:9d7s4hAc	nine high	wide v wide	4	50, raise 60	plain	dcfr-g4	65	90	130	250	390	0	0.012726
+1143:Ac5d3h8s	ace high	wide v narrow	1	33 75	plain	dcfr	35	50	65	110	150	0	0.006275
+1143:Ac5d3h8s	ace high	wide v narrow	1	33 75	plain	dcfr-g3	35	45	55	100	140	0	0.006255
+1143:Ac5d3h8s	ace high	wide v narrow	1	33 75	plain	dcfr-g4	35	45	55	100	135	0	0.006262
+1144:9d7s4hTh	nine high	capped v wide	15	33 75	bounty	dcfr	160	235	310	580	830	0	0.007310
+1144:9d7s4hTh	nine high	capped v wide	15	33 75	bounty	dcfr-g3	155	225	300	590	830	0	0.007240
+1144:9d7s4hTh	nine high	capped v wide	15	33 75	bounty	dcfr-g4	155	220	310	600	850	0	0.007182
+1145:9h8d3c9c	nine high	wide v wide	1	75	bounty	dcfr	25	35	45	80	105	0	0.004632
+1145:9h8d3c9c	nine high	wide v wide	1	75	bounty	dcfr-g3	25	35	40	70	95	0	0.004678
+1145:9h8d3c9c	nine high	wide v wide	1	75	bounty	dcfr-g4	25	35	40	70	95	0	0.004637
+1146:9d7s4h3h	nine high	narrow	4	33 75 150, raise 60	plain	dcfr	115	175	220	385	540	0	0.007893
+1146:9d7s4h3h	nine high	narrow	4	33 75 150, raise 60	plain	dcfr-g3	110	145	210	360	510	0	0.007929
+1146:9d7s4h3h	nine high	narrow	4	33 75 150, raise 60	plain	dcfr-g4	105	140	205	355	500	0	0.007954
+1147:Ad9s4hTh	ace high	3bet pot	15	75	bunching	dcfr	135	200	260	440	615	0	0.006505
+1147:Ad9s4hTh	ace high	3bet pot	15	75	bunching	dcfr-g3	130	185	235	390	550	0	0.006549
+1147:Ad9s4hTh	ace high	3bet pot	15	75	bunching	dcfr-g4	125	180	230	375	540	0	0.006559
+1148:7h6d5c7c	low connected	4bet pot	0.5	75	bunching	dcfr	10	20	20	30	35	60	0.001101
+1148:7h6d5c7c	low connected	4bet pot	0.5	75	bunching	dcfr-g3	15	15	20	25	30	55	0.001109
+1148:7h6d5c7c	low connected	4bet pot	0.5	75	bunching	dcfr-g4	15	15	20	25	30	55	0.001105
+1149:Kh8h3hAh	monotone	4bet pot	15	50, donk 33	bounty	dcfr	200	300	390	590	830	0	0.000429
+1149:Kh8h3hAh	monotone	4bet pot	15	50, donk 33	bounty	dcfr-g3	195	285	370	540	750	0	0.000428
+1149:Kh8h3hAh	monotone	4bet pot	15	50, donk 33	bounty	dcfr-g4	195	270	365	530	735	0	0.000431
+1150:Ac5d3hTd	ace high	polar v condensed	2	50, raise 60	plain	dcfr	40	60	75	140	205	340	0.001303
+1150:Ac5d3hTd	ace high	polar v condensed	2	50, raise 60	plain	dcfr-g3	40	55	70	140	200	325	0.001306
+1150:Ac5d3hTd	ace high	polar v condensed	2	50, raise 60	plain	dcfr-g4	40	55	70	140	200	345	0.001305
+1151:5h4d3cJc	low connected	condensed v polar	15	33 75	plain	dcfr	130	210	310	690	950	0	0.002156
+1151:5h4d3cJc	low connected	condensed v polar	15	33 75	plain	dcfr-g3	120	190	300	615	890	0	0.002159
+1151:5h4d3cJc	low connected	condensed v polar	15	33 75	plain	dcfr-g4	120	190	300	600	930	0	0.002157
+1152:Ad9s4hJd	ace high	narrow	1	50, donk 33	nodelock	dcfr	25	40	50	95	135	215	0.001033
+1152:Ad9s4hJd	ace high	narrow	1	50, donk 33	nodelock	dcfr-g3	25	40	50	90	125	205	0.001032
+1152:Ad9s4hJd	ace high	narrow	1	50, donk 33	nodelock	dcfr-g4	25	40	50	85	120	205	0.001031
+1153:Js9s5s4s	monotone	capped v wide	8	75	bunching	dcfr	85	125	160	305	440	0	0.005899
+1153:Js9s5s4s	monotone	capped v wide	8	75	bunching	dcfr-g3	80	110	145	285	420	0	0.005914
+1153:Js9s5s4s	monotone	capped v wide	8	75	bunching	dcfr-g4	75	105	140	290	420	0	0.005917
+1154:Js9s5sKh	monotone	condensed v polar	0.5	50, raise 60	plain	dcfr	20	30	35	55	80	120	0.000155
+1154:Js9s5sKh	monotone	condensed v polar	0.5	50, raise 60	plain	dcfr-g3	20	25	30	50	70	115	0.000153
+1154:Js9s5sKh	monotone	condensed v polar	0.5	50, raise 60	plain	dcfr-g4	20	25	30	50	70	115	0.000154
+1155:Ad7d4d6c	monotone	wide v narrow	0.5	75	nodelock	dcfr	15	20	25	40	50	80	0.000683
+1155:Ad7d4d6c	monotone	wide v narrow	0.5	75	nodelock	dcfr-g3	15	20	25	35	45	70	0.000682
+1155:Ad7d4d6c	monotone	wide v narrow	0.5	75	nodelock	dcfr-g4	15	20	25	35	45	70	0.000681
+1156:Js9s5sKs	monotone	3bet pot	15	33 75	plain	dcfr	115	175	235	500	765	1270	0.001660
+1156:Js9s5sKs	monotone	3bet pot	15	33 75	plain	dcfr-g3	115	165	225	500	735	1210	0.001659
+1156:Js9s5sKs	monotone	3bet pot	15	33 75	plain	dcfr-g4	115	165	220	510	735	1210	0.001658
+1157:Ks8s3d5c	two tone	polar v condensed	15	33 75 150, raise 60	16bit	dcfr	180	270	340	570	830	0	0.016060
+1157:Ks8s3d5c	two tone	polar v condensed	15	33 75 150, raise 60	16bit	dcfr-g3	170	255	320	520	765	0	0.015942
+1157:Ks8s3d5c	two tone	polar v condensed	15	33 75 150, raise 60	16bit	dcfr-g4	170	255	315	510	780	0	0.015895
+1158:9s7s2h5h	two tone	3bet pot	1	50, donk 33	plain	dcfr	25	35	45	75	105	165	0.000908
+1158:9s7s2h5h	two tone	3bet pot	1	50, donk 33	plain	dcfr-g3	25	35	40	70	95	155	0.000908
+1158:9s7s2h5h	two tone	3bet pot	1	50, donk 33	plain	dcfr-g4	25	35	40	65	95	155	0.000908
+1159:5h4d3c2d	low connected	narrow	2	75	plain	dcfr	45	55	65	115	170	255	0.001139
+1159:5h4d3c2d	low connected	narrow	2	75	plain	dcfr-g3	40	50	60	100	160	230	0.001143
+1159:5h4d3c2d	low connected	narrow	2	75	plain	dcfr-g4	40	50	60	100	160	240	0.001144
+1160:Js9s5s5h	monotone	wide v wide	15	75	plain	dcfr	105	145	190	340	520	0	0.005071
+1160:Js9s5s5h	monotone	wide v wide	15	75	plain	dcfr-g3	100	135	180	320	500	0	0.005131
+1160:Js9s5s5h	monotone	wide v wide	15	75	plain	dcfr-g4	95	135	175	320	500	0	0.005165
+1161:QsJdJc3c	paired	wide v wide	0.5	33 75	plain	dcfr	20	25	30	50	75	0	0.004697
+1161:QsJdJc3c	paired	wide v wide	0.5	33 75	plain	dcfr-g3	20	25	30	45	65	0	0.004695
+1161:QsJdJc3c	paired	wide v wide	0.5	33 75	plain	dcfr-g4	20	25	30	45	65	0	0.004703
+1162:Kd8s3hAd	dry high	4bet pot	15	33 75 150, raise 60	plain	dcfr	140	220	315	735	1210	0	0.006468
+1162:Kd8s3hAd	dry high	4bet pot	15	33 75 150, raise 60	plain	dcfr-g3	130	205	310	690	1160	0	0.006507
+1162:Kd8s3hAd	dry high	4bet pot	15	33 75 150, raise 60	plain	dcfr-g4	125	205	310	690	1135	0	0.006481
+1163:7h7d7cJs	trips	polar v condensed	2	50, donk 33	bunching	dcfr	45	60	75	120	175	0	0.002075
+1163:7h7d7cJs	trips	polar v condensed	2	50, donk 33	bunching	dcfr-g3	45	55	65	100	160	0	0.002079
+1163:7h7d7cJs	trips	polar v condensed	2	50, donk 33	bunching	dcfr-g4	40	55	65	100	160	0	0.002096
+1164:5h4d3c6s	low connected	4bet pot	4	33 75	plain	dcfr	65	90	120	195	325	0	0.002206
+1164:5h4d3c6s	low connected	4bet pot	4	33 75	plain	dcfr-g3	60	90	110	175	320	0	0.002204
+1164:5h4d3c6s	low connected	4bet pot	4	33 75	plain	dcfr-g4	60	90	110	175	325	0	0.002207
+1165:Qh7d2cTs	dry high	wide v wide	8	33 75 150, raise 60	plain	dcfr	90	130	210	375	540	0	0.050005
+1165:Qh7d2cTs	dry high	wide v wide	8	33 75 150, raise 60	plain	dcfr-g3	85	120	210	355	520	0	0.051046
+1165:Qh7d2cTs	dry high	wide v wide	8	33 75 150, raise 60	plain	dcfr-g4	85	115	215	350	530	0	0.050013
+1166:KhKd6cKc	paired	wide v wide	4	50, raise 60	plain	dcfr	60	85	115	210	330	0	0.009329
+1166:KhKd6cKc	paired	wide v wide	4	50, raise 60	plain	dcfr-g3	55	80	105	195	320	0	0.009336
+1166:KhKd6cKc	paired	wide v wide	4	50, raise 60	plain	dcfr-g4	55	75	100	195	325	0	0.009337
+1167:Ks8s3d4d	two tone	capped v wide	4	33 75	bounty	dcfr	65	95	135	280	470	0	0.005621
+1167:Ks8s3d4d	two tone	capped v wide	4	33 75	bounty	dcfr-g3	60	90	130	270	450	0	0.005627
+1167:Ks8s3d4d	two tone	capped v wide	4	33 75	bounty	dcfr-g4	60	90	130	275	450	0	0.005625
+1168:7h6d5cJd	low connected	3bet pot	4	33 75	rake	dcfr	65	95	130	245	355	0	0.003793
+1168:7h6d5cJd	low connected	3bet pot	4	33 75	rake	dcfr-g3	60	85	120	235	345	0	0.003800
+1168:7h6d5cJd	low connected	3bet pot	4	33 75	rake	dcfr-g4	60	85	120	235	355	0	0.003801
+1169:8c6c5cAc	monotone	3bet pot	2	33 75	plain	dcfr	50	70	90	160	235	375	0.001468
+1169:8c6c5cAc	monotone	3bet pot	2	33 75	plain	dcfr-g3	45	65	85	150	225	370	0.001485
+1169:8c6c5cAc	monotone	3bet pot	2	33 75	plain	dcfr-g4	45	60	80	155	225	385	0.001469
+1170:QsTs9h6s	wet two tone	wide v narrow	2	75	bunching	dcfr	40	60	75	130	195	0	0.011162
+1170:QsTs9h6s	wet two tone	wide v narrow	2	75	bunching	dcfr-g3	40	55	70	120	180	0	0.011184
+1170:QsTs9h6s	wet two tone	wide v narrow	2	75	bunching	dcfr-g4	40	55	70	115	180	0	0.011178
+1171:QhJh6c8c	two tone	4bet pot	8	33 75 150, raise 60	plain	dcfr	120	195	265	450	630	0	0.005480
+1171:QhJh6c8c	two tone	4bet pot	8	33 75 150, raise 60	plain	dcfr-g3	110	185	250	410	570	0	0.005504
+1171:QhJh6c8c	two tone	4bet pot	8	33 75 150, raise 60	plain	dcfr-g4	105	180	245	390	560	0	0.005524
+1172:KsJhTd8s	broadway	3bet pot	0.5	50, donk 33	bounty	dcfr	15	20	25	35	50	85	0.000312
+1172:KsJhTd8s	broadway	3bet pot	0.5	50, donk 33	bounty	dcfr-g3	15	20	20	35	45	75	0.000311
+1172:KsJhTd8s	broadway	3bet pot	0.5	50, donk 33	bounty	dcfr-g4	15	20	20	35	45	75	0.000311
+1173:5h5dAcQs	paired	polar v condensed	0.5	33 75 150, raise 60	icm	dcfr	30	40	50	100	135	230	0.000485
+1173:5h5dAcQs	paired	polar v condensed	0.5	33 75 150, raise 60	icm	dcfr-g3	30	40	50	100	140	235	0.000484
+1173:5h5dAcQs	paired	polar v condensed	0.5	33 75 150, raise 60	icm	dcfr-g4	30	40	50	105	145	245	0.000483
+1174:JsTs8dTh	wet two tone	wide v wide	2	33 75	icm	dcfr	60	85	110	205	300	0	0.013238
+1174:JsTs8dTh	wet two tone	wide v wide	2	33 75	icm	dcfr-g3	60	80	100	190	280	0	0.013257
+1174:JsTs8dTh	wet two tone	wide v wide	2	33 75	icm	dcfr-g4	55	75	95	185	275	0	0.013420
+1175:Ad6d4s7c	two tone	wide v wide	0.5	50, raise 60	bounty	dcfr	15	20	25	35	50	80	0.001320
+1175:Ad6d4s7c	two tone	wide v wide	0.5	50, raise 60	bounty	dcfr-g3	15	20	25	35	45	75	0.001316
+1175:Ad6d4s7c	two tone	wide v wide	0.5	50, raise 60	bounty	dcfr-g4	15	20	25	35	40	75	0.001314
+1176:QsTs9h9s	wet two tone	3bet pot	8	33 75 150, raise 60	nodelock	dcfr	90	130	175	360	540	0	0.007761
+1176:QsTs9h9s	wet two tone	3bet pot	8	33 75 150, raise 60	nodelock	dcfr-g3	80	125	165	350	520	0	0.007801
+1176:QsTs9h9s	wet two tone	3bet pot	8	33 75 150, raise 60	nodelock	dcfr-g4	80	125	165	350	520	0	0.007767
+1177:7h6d5c4d	low connected	polar v condensed	1	75	plain	dcfr	25	35	45	85	120	200	0.000646
+1177:7h6d5c4d	low connected	polar v condensed	1	75	plain	dcfr-g3	25	30	40	85	110	185	0.000645
+1177:7h6d5c4d	low connected	polar v condensed	1	75	plain	dcfr-g4	25	35	40	85	110	185	0.000646
+1178:Ad6d4s5s	two tone	capped v wide	1	75	plain	dcfr	25	35	45	75	110	175	0.001615
+1178:Ad6d4s5s	two tone	capped v wide	1	75	plain	dcfr-g3	25	30	40	70	100	165	0.001613
+1178:Ad6d4s5s	two tone	capped v wide	1	75	plain	dcfr-g4	25	30	40	65	95	165	0.001615
+1179:Js9s5sJh	monotone	wide v narrow	8	50, raise 60	nodelock	dcfr	100	140	175	300	430	0	0.011286
+1179:Js9s5sJh	monotone	wide v narrow	8	50, raise 60	nodelock	dcfr-g3	95	130	160	275	390	0	0.011305
+1179:Js9s5sJh	monotone	wide v narrow	8	50, raise 60	nodelock	dcfr-g4	95	125	155	270	385	0	0.011311
+1180:KhKd6c9h	paired	narrow	4	33 75 150, raise 60	plain	dcfr	90	130	225	335	440	0	0.006608
+1180:KhKd6c9h	paired	narrow	4	33 75 150, raise 60	plain	dcfr-g3	80	120	150	310	390	0	0.006655
+1180:KhKd6c9h	paired	narrow	4	33 75 150, raise 60	plain	dcfr-g4	75	115	150	305	370	0	0.006685
+1181:JhJdJs2d	trips	3bet pot	4	33 75	bunching	dcfr	65	100	130	250	540	0	0.013171
+1181:JhJdJs2d	trips	3bet pot	4	33 75	bunching	dcfr-g3	60	95	120	385	510	0	0.013283
+1181:JhJdJs2d	trips	3bet pot	4	33 75	bunching	dcfr-g4	60	95	120	385	500	0	0.013381
+1182:8h8d3c2s	paired	wide v wide	1	50, donk 33	bounty	dcfr	30	45	60	100	140	0	0.003515
+1182:8h8d3c2s	paired	wide v wide	1	50, donk 33	bounty	dcfr-g3	30	40	55	90	125	0	0.003528
+1182:8h8d3c2s	paired	wide v wide	1	50, donk 33	bounty	dcfr-g4	30	40	55	85	125	0	0.003522
+1183:KhKdKc9c	trips	capped v wide	15	50, donk 33	plain	dcfr	140	220	365	615	850	0	0.002187
+1183:KhKdKc9c	trips	capped v wide	15	50, donk 33	plain	dcfr-g3	130	205	350	570	795	0	0.002187
+1183:KhKdKc9c	trips	capped v wide	15	50, donk 33	plain	dcfr-g4	130	195	350	550	780	0	0.002192
+1184:9c5d3hAd	nine high	polar v condensed	0.5	33 75	rake	dcfr	20	30	40	65	85	120	0.000626
+1184:9c5d3hAd	nine high	polar v condensed	0.5	33 75	rake	dcfr-g3	25	30	40	60	80	110	0.000625
+1184:9c5d3hAd	nine high	polar v condensed	0.5	33 75	rake	dcfr-g4	25	30	40	60	80	110	0.000626
+1185:3h3d3cKh	trips	3bet pot	0.5	50, donk 33	nodelock	dcfr	10	15	20	30	45	70	0.000320
+1185:3h3d3cKh	trips	3bet pot	0.5	50, donk 33	nodelock	dcfr-g3	10	15	20	30	40	65	0.000321
+1185:3h3d3cKh	trips	3bet pot	0.5	50, donk 33	nodelock	dcfr-g4	15	15	20	30	40	65	0.000322
+1186:9h8h7c4h	wet two tone	wide v narrow	4	50, raise 60	nodelock	dcfr	65	95	125	250	355	0	0.010218
+1186:9h8h7c4h	wet two tone	wide v narrow	4	50, raise 60	nodelock	dcfr-g3	60	90	115	240	335	0	0.010175
+1186:9h8h7c4h	wet two tone	wide v narrow	4	50, raise 60	nodelock	dcfr-g4	60	90	115	240	335	0	0.010164
+1187:Kd8s3h9h	dry high	capped v wide	15	33 75	bunching	dcfr	120	200	315	690	950	0	0.031448
+1187:Kd8s3h9h	dry high	capped v wide	15	33 75	bunching	dcfr-g3	115	190	305	660	890	0	0.031693
+1187:Kd8s3h9h	dry high	capped v wide	15	33 75	bunching	dcfr-g4	115	190	310	645	890	0	0.031475
+1188:8c6c5c5h	monotone	4bet pot	4	50, donk 33	rake	dcfr	55	75	105	190	285	440	0.000837
+1188:8c6c5c5h	monotone	4bet pot	4	50, donk 33	rake	dcfr-g3	55	70	100	180	270	430	0.000834
+1188:8c6c5c5h	monotone	4bet pot	4	50, donk 33	rake	dcfr-g4	55	70	100	180	270	440	0.000838
+1189:7h6d5c7s	low connected	wide v wide	2	50, donk 33	plain	dcfr	40	55	75	140	210	0	0.005397
+1189:7h6d5c7s	low connected	wide v wide	2	50, donk 33	plain	dcfr-g3	40	50	70	135	205	0	0.005413
+1189:7h6d5c7s	low connected	wide v wide	2	50, donk 33	plain	dcfr-g4	35	50	65	135	210	0	0.005411
+1190:QhJdTcJh	broadway	narrow	2	33 75	bounty	dcfr	40	60	70	110	150	0	0.002840
+1190:QhJdTcJh	broadway	narrow	2	33 75	bounty	dcfr-g3	40	55	65	90	130	0	0.002858
+1190:QhJdTcJh	broadway	narrow	2	33 75	bounty	dcfr-g4	40	55	60	85	120	0	0.002871
+1191:Qh7d2c6c	dry high	wide v wide	2	33 75 150, raise 60	plain	dcfr	55	80	110	205	310	0	0.019457
+1191:Qh7d2c6c	dry high	wide v wide	2	33 75 150, raise 60	plain	dcfr-g3	50	75	100	195	300	0	0.019584
+1191:Qh7d2c6c	dry high	wide v wide	2	33 75 150, raise 60	plain	dcfr-g4	50	75	100	195	305	0	0.019562
+1192:Qh7d2cAh	dry high	3bet pot	1	33 75	icm	dcfr	45	65	85	165	250	0	0.002397
+1192:Qh7d2cAh	dry high	3bet pot	1	33 75	icm	dcfr-g3	40	65	80	145	240	0	0.002444
+1192:Qh7d2cAh	dry high	3bet pot	1	33 75	icm	dcfr-g4	40	65	80	145	245	0	0.002402
+1193:7d6d4cAs	wet two tone	4bet pot	0.5	50, raise 60	nodelock	dcfr	15	25	30	45	55	80	0.000188
+1193:7d6d4cAs	wet two tone	4bet pot	0.5	50, raise 60	nodelock	dcfr-g3	20	25	30	40	50	70	0.000189
+1193:7d6d4cAs	wet two tone	4bet pot	0.5	50, raise 60	nodelock	dcfr-g4	20	25	25	40	50	70	0.000189
+1194:Qh7d2c7c	dry high	wide v wide	8	33 75	plain	dcfr	100	155	230	560	830	0	0.015810
+1194:Qh7d2c7c	dry high	wide v wide	8	33 75	plain	dcfr-g3	95	145	215	540	780	0	0.015812
+1194:Qh7d2c7c	dry high	wide v wide	8	33 75	plain	dcfr-g4	95	145	215	530	765	0	0.015823
+1195:Qh7d2c8c	dry high	3bet pot	0.5	50, donk 33	plain	dcfr	15	20	25	40	55	90	0.000341
+1195:Qh7d2c8c	dry high	3bet pot	0.5	50, donk 33	plain	dcfr-g3	15	20	25	40	50	85	0.000340
+1195:Qh7d2c8c	dry high	3bet pot	0.5	50, donk 33	plain	dcfr-g4	15	20	25	40	50	80	0.000338
+1196:7d6d4c5c	wet two tone	4bet pot	15	33 75	plain	dcfr	115	185	265	580	1010	0	0.001875
+1196:7d6d4c5c	wet two tone	4bet pot	15	33 75	plain	dcfr-g3	115	195	270	580	1010	0	0.001874
+1196:7d6d4c5c	wet two tone	4bet pot	15	33 75	plain	dcfr-g4	120	195	275	600	1035	0	0.001873
+1197:8h7d5cAs	low connected	4bet pot	1	50, raise 60	nodelock	dcfr	25	35	50	85	115	175	0.000640
+1197:8h7d5cAs	low connected	4bet pot	1	50, raise 60	nodelock	dcfr-g3	25	35	45	80	105	160	0.000643
+1197:8h7d5cAs	low connected	4bet pot	1	50, raise 60	nodelock	dcfr-g4	25	35	45	80	105	155	0.000643
+1198:AhTd5c9s	ace high	wide v narrow	15	50, donk 33	plain	dcfr	125	210	295	520	675	0	0.004810
+1198:AhTd5c9s	ace high	wide v narrow	15	50, donk 33	plain	dcfr-g3	115	190	275	500	615	0	0.004788
+1198:AhTd5c9s	ace high	wide v narrow	15	50, donk 33	plain	dcfr-g4	115	190	270	490	590	0	0.004742
+1199:QsJdJc4c	paired	wide v narrow	0.5	33 75	plain	dcfr	20	25	30	50	70	0	0.003090
+1199:QsJdJc4c	paired	wide v narrow	0.5	33 75	plain	dcfr-g3	15	25	30	45	65	0	0.003073
+1199:QsJdJc4c	paired	wide v narrow	0.5	33 75	plain	dcfr-g4	15	25	30	45	60	0	0.003081
+1200:Jh6d2c3s	dry high	3bet pot	1	33 75 150, raise 60	plain	dcfr	45	60	85	150	210	0	0.002419
+1200:Jh6d2c3s	dry high	3bet pot	1	33 75 150, raise 60	plain	dcfr-g3	45	55	70	135	200	0	0.002416
+1200:Jh6d2c3s	dry high	3bet pot	1	33 75 150, raise 60	plain	dcfr-g4	40	55	70	135	200	0	0.002417
+1201:8c6c5cQs	monotone	polar v condensed	1	33 75	bounty	dcfr	35	50	65	105	135	205	0.001043
+1201:8c6c5cQs	monotone	polar v condensed	1	33 75	bounty	dcfr-g3	35	45	55	95	125	190	0.001044
+1201:8c6c5cQs	monotone	polar v condensed	1	33 75	bounty	dcfr-g4	35	45	55	95	130	195	0.001040
+1202:9h8h7c8d	wet two tone	narrow	8	33 75	plain	dcfr	110	155	195	330	460	0	0.003445
+1202:9h8h7c8d	wet two tone	narrow	8	33 75	plain	dcfr-g3	110	145	185	305	420	0	0.003471
+1202:9h8h7c8d	wet two tone	narrow	8	33 75	plain	dcfr-g4	110	140	180	295	420	0	0.003464
+1203:Ac5d3hJs	ace high	4bet pot	4	33 75	bunching	dcfr	55	90	120	190	265	0	0.009881
+1203:Ac5d3hJs	ace high	4bet pot	4	33 75	bunching	dcfr-g3	50	85	115	175	245	0	0.009874
+1203:Ac5d3hJs	ace high	4bet pot	4	33 75	bunching	dcfr-g4	50	90	115	175	255	0	0.009838
+1204:Ah7d2c9d	ace high	condensed v polar	0.5	75	rake	dcfr	20	25	30	50	75	105	0.000197
+1204:Ah7d2c9d	ace high	condensed v polar	0.5	75	rake	dcfr-g3	15	20	30	50	65	100	0.000195
+1204:Ah7d2c9d	ace high	condensed v polar	0.5	75	rake	dcfr-g4	15	20	25	50	65	100	0.000195
+1205:9h8h7c6c	wet two tone	wide v narrow	2	50, donk 33	nodelock	dcfr	40	55	70	130	195	0	0.003637
+1205:9h8h7c6c	wet two tone	wide v narrow	2	50, donk 33	nodelock	dcfr-g3	35	50	70	125	190	0	0.003688
+1205:9h8h7c6c	wet two tone	wide v narrow	2	50, donk 33	nodelock	dcfr-g4	35	50	65	130	190	0	0.003755
+1206:Ad7d4d4s	monotone	3bet pot	2	50, donk 33	rake	dcfr	40	55	70	130	185	290	0.001350
+1206:Ad7d4d4s	monotone	3bet pot	2	50, donk 33	rake	dcfr-g3	35	50	65	125	170	275	0.001343
+1206:Ad7d4d4s	monotone	3bet pot	2	50, donk 33	rake	dcfr-g4	35	50	60	125	170	275	0.001343
+1207:KsJhTd5d	broadway	capped v wide	2	33 75 150, raise 60	16bit	dcfr	45	70	90	155	220	0	0.017731
+1207:KsJhTd5d	broadway	capped v wide	2	33 75 150, raise 60	16bit	dcfr-g3	45	65	80	140	205	0	0.017861
+1207:KsJhTd5d	broadway	capped v wide	2	33 75 150, raise 60	16bit	dcfr-g4	40	65	80	135	205	0	0.017813
+1208:QhJdTc5h	broadway	condensed v polar	4	50, donk 33	rake	dcfr	60	80	100	160	225	345	0.000926
+1208:QhJdTc5h	broadway	condensed v polar	4	50, donk 33	rake	dcfr-g3	55	70	90	140	215	325	0.000927
+1208:QhJdTc5h	broadway	condensed v polar	4	50, donk 33	rake	dcfr-g4	50	70	90	140	215	335	0.000928
+1209:Qh7d2c7h	dry high	polar v condensed	15	33 75 150, raise 60	rake	dcfr	145	225	295	490	660	0	0.007801
+1209:Qh7d2c7h	dry high	polar v condensed	15	33 75 150, raise 60	rake	dcfr-g3	130	220	285	430	580	0	0.007884
+1209:Qh7d2c7h	dry high	polar v condensed	15	33 75 150, raise 60	rake	dcfr-g4	130	220	295	420	560	0	0.007847
+1210:QsJdJc7s	paired	capped v wide	8	33 75 150, raise 60	plain	dcfr	120	170	290	470	660	0	0.016955
+1210:QsJdJc7s	paired	capped v wide	8	33 75 150, raise 60	plain	dcfr-g3	110	155	205	440	615	0	0.017063
+1210:QsJdJc7s	paired	capped v wide	8	33 75 150, raise 60	plain	dcfr-g4	110	155	200	430	615	0	0.016924
+1211:Ad6d4s4h	two tone	wide v wide	2	33 75 150, raise 60	nodelock	dcfr	45	65	85	165	250	0	0.013024
+1211:Ad6d4s4h	two tone	wide v wide	2	33 75 150, raise 60	nodelock	dcfr-g3	40	60	80	160	235	0	0.013064
+1211:Ad6d4s4h	two tone	wide v wide	2	33 75 150, raise 60	nodelock	dcfr-g4	40	60	75	155	235	0	0.013219
+1212:QsTs9h7d	wet two tone	wide v wide	8	50, raise 60	rake	dcfr	75	110	165	280	400	0	0.015484
+1212:QsTs9h7d	wet two tone	wide v wide	8	50, raise 60	rake	dcfr-g3	70	100	160	260	380	0	0.015483
+1212:QsTs9h7d	wet two tone	wide v wide	8	50, raise 60	rake	dcfr-g4	70	100	160	255	380	0	0.015565
+1213:AhTd5cTc	ace high	narrow	1	50, raise 60	plain	dcfr	40	65	85	150	215	360	0.001061
+1213:AhTd5cTc	ace high	narrow	1	50, raise 60	plain	dcfr-g3	40	65	80	135	195	340	0.001061
+1213:AhTd5cTc	ace high	narrow	1	50, raise 60	plain	dcfr-g4	40	65	80	130	190	340	0.001057
+1214:5h5dAc3h	paired	wide v narrow	4	75	nodelock	dcfr	60	85	120	190	265	0	0.004718
+1214:5h5dAc3h	paired	wide v narrow	4	75	nodelock	dcfr-g3	60	80	100	180	250	0	0.004707
+1214:5h5dAc3h	paired	wide v narrow	4	75	nodelock	dcfr-g4	60	80	100	175	250	0	0.004722
+1215:Ad9s4hTd	ace high	narrow	2	50, raise 60	rake	dcfr	65	90	110	195	270	0	0.002248
+1215:Ad9s4hTd	ace high	narrow	2	50, raise 60	rake	dcfr-g3	60	80	100	180	250	0	0.002252
+1215:Ad9s4hTd	ace high	narrow	2	50, raise 60	rake	dcfr-g4	60	80	95	180	250	0	0.002248
+1216:Kd8s3hJd	dry high	wide v narrow	15	75	nodelock	dcfr	80	105	135	235	340	0	0.004283
+1216:Kd8s3hJd	dry high	wide v narrow	15	75	nodelock	dcfr-g3	70	95	120	230	330	0	0.004298
+1216:Kd8s3hJd	dry high	wide v narrow	15	75	nodelock	dcfr-g4	70	90	115	235	340	0	0.004285
+1217:5h4d3c7h	low connected	narrow	8	50, raise 60	plain	dcfr	90	125	160	325	470	0	0.003564
+1217:5h4d3c7h	low connected	narrow	8	50, raise 60	plain	dcfr-g3	90	115	150	280	470	0	0.003574
+1217:5h4d3c7h	low connected	narrow	8	50, raise 60	plain	dcfr-g4	90	115	150	335	480	0	0.003579
+1218:5h5dAcKc	paired	wide v narrow	2	33 75	plain	dcfr	45	60	80	145	220	0	0.007062
+1218:5h5dAcKc	paired	wide v narrow	2	33 75	plain	dcfr-g3	45	55	75	135	210	0	0.007037
+1218:5h5dAcKc	paired	wide v narrow	2	33 75	plain	dcfr-g4	40	55	70	135	210	0	0.007029
+1219:AhTd5cKh	ace high	wide v wide	4	50, donk 33	plain	dcfr	50	70	95	170	255	0	0.006666
+1219:AhTd5cKh	ace high	wide v wide	4	50, donk 33	plain	dcfr-g3	45	65	90	160	245	0	0.006667
+1219:AhTd5cKh	ace high	wide v wide	4	50, donk 33	plain	dcfr-g4	45	65	90	160	250	0	0.006666
+1220:7d6d4c7s	wet two tone	polar v condensed	1	33 75	plain	dcfr	45	65	80	130	175	265	0.001325
+1220:7d6d4c7s	wet two tone	polar v condensed	1	33 75	plain	dcfr-g3	40	60	70	115	160	240	0.001332
+1220:7d6d4c7s	wet two tone	polar v condensed	1	33 75	plain	dcfr-g4	40	60	70	115	160	240	0.001334
+1221:8h8d3cTc	paired	wide v narrow	0.5	33 75	16bit	dcfr	20	30	40	65	90	0	0.005434
+1221:8h8d3cTc	paired	wide v narrow	0.5	33 75	16bit	dcfr-g3	20	25	35	60	85	0	0.005467
+1221:8h8d3cTc	paired	wide v narrow	0.5	33 75	16bit	dcfr-g4	20	25	35	55	85	0	0.005485
+1222:Ad7d4d2h	monotone	condensed v polar	8	33 75	plain	dcfr	90	145	225	395	780	990	0.001624
+1222:Ad7d4d2h	monotone	condensed v polar	8	33 75	plain	dcfr-g3	85	135	220	385	765	930	0.001630
+1222:Ad7d4d2h	monotone	condensed v polar	8	33 75	plain	dcfr-g4	80	135	225	395	780	910	0.001633
+1223:KsJhTdJc	broadway	narrow	4	75	plain	dcfr	60	95	110	180	225	300	0.000963
+1223:KsJhTdJc	broadway	narrow	4	75	plain	dcfr-g3	60	90	105	165	200	250	0.000978
+1223:KsJhTdJc	broadway	narrow	4	75	plain	dcfr-g4	55	85	100	160	185	230	0.000979
+1224:9s7s2h7c	two tone	wide v wide	0.5	33 75 150, raise 60	16bit	dcfr	15	25	30	50	70	0	0.009850
+1224:9s7s2h7c	two tone	wide v wide	0.5	33 75 150, raise 60	16bit	dcfr-g3	15	20	30	45	65	0	0.010004
+1224:9s7s2h7c	two tone	wide v wide	0.5	33 75 150, raise 60	16bit	dcfr-g4	15	20	30	45	65	0	0.010028
+1225:9h8d3c6c	nine high	4bet pot	8	33 75	plain	dcfr	105	150	190	315	440	0	0.002355
+1225:9h8d3c6c	nine high	4bet pot	8	33 75	plain	dcfr-g3	100	140	170	295	400	0	0.002358
+1225:9h8d3c6c	nine high	4bet pot	8	33 75	plain	dcfr-g4	100	135	165	295	395	0	0.002360
+1226:QhJdTcTd	broadway	4bet pot	0.5	33 75	nodelock	dcfr	20	30	35	60	90	155	0.000627
+1226:QhJdTcTd	broadway	4bet pot	0.5	33 75	nodelock	dcfr-g3	20	25	35	55	85	155	0.000626
+1226:QhJdTcTd	broadway	4bet pot	0.5	33 75	nodelock	dcfr-g4	20	25	35	55	90	160	0.000626
+1227:QhJdTc7h	broadway	narrow	15	33 75 150, raise 60	rake	dcfr	85	115	150	235	325	0	0.012303
+1227:QhJdTc7h	broadway	narrow	15	33 75 150, raise 60	rake	dcfr-g3	75	105	140	210	280	0	0.012271
+1227:QhJdTc7h	broadway	narrow	15	33 75 150, raise 60	rake	dcfr-g4	75	105	135	200	270	0	0.012266
+1228:Ah7d2cKd	ace high	polar v condensed	4	33 75 150, raise 60	nodelock	dcfr	65	90	115	185	260	0	0.003738
+1228:Ah7d2cKd	ace high	polar v condensed	4	33 75 150, raise 60	nodelock	dcfr-g3	55	75	100	165	230	0	0.003742
+1228:Ah7d2cKd	ace high	polar v condensed	4	33 75 150, raise 60	nodelock	dcfr-g4	55	75	95	160	225	0	0.003756
+1229:9h8h7c2s	wet two tone	3bet pot	4	33 75	nodelock	dcfr	55	80	105	190	275	0	0.003754
+1229:9h8h7c2s	wet two tone	3bet pot	4	33 75	nodelock	dcfr-g3	55	75	95	180	275	0	0.003689
+1229:9h8h7c2s	wet two tone	3bet pot	4	33 75	nodelock	dcfr-g4	55	75	95	185	280	0	0.003694
+1230:Jh6d2c3c	dry high	wide v narrow	8	50, donk 33	plain	dcfr	105	170	245	470	630	0	0.005550
+1230:Jh6d2c3c	dry high	wide v narrow	8	50, donk 33	plain	dcfr-g3	95	155	230	440	580	0	0.005555
+1230:Jh6d2c3c	dry high	wide v narrow	8	50, donk 33	plain	dcfr-g4	90	155	220	430	560	0	0.005586
+1231:9s7s2h5h	two tone	capped v wide	1	50, donk 33	bunching	dcfr	25	35	45	80	115	0	0.008016
+1231:9s7s2h5h	two tone	capped v wide	1	50, donk 33	bunching	dcfr-g3	25	35	45	75	105	0	0.008065
+1231:9s7s2h5h	two tone	capped v wide	1	50, donk 33	bunching	dcfr-g4	25	35	45	75	105	0	0.008044
+1232:Kh8h3hAc	monotone	condensed v polar	15	50, donk 33	16bit	dcfr	150	205	250	410	540	830	0.001462
+1232:Kh8h3hAc	monotone	condensed v polar	15	50, donk 33	16bit	dcfr-g3	135	180	225	365	480	750	0.001462
+1232:Kh8h3hAc	monotone	condensed v polar	15	50, donk 33	16bit	dcfr-g4	130	175	215	365	470	735	0.001466
+1233:JhJdJsKs	trips	wide v wide	15	50, donk 33	bounty	dcfr	115	185	365	720	1035	0	0.004971
+1233:JhJdJsKs	trips	wide v wide	15	50, donk 33	bounty	dcfr-g3	100	165	350	660	970	0	0.004974
+1233:JhJdJsKs	trips	wide v wide	15	50, donk 33	bounty	dcfr-g4	95	160	345	645	950	0	0.004945
+1234:Ad6d4s9h	two tone	3bet pot	15	75	plain	dcfr	130	190	250	460	675	1085	0.001531
+1234:Ad6d4s9h	two tone	3bet pot	15	75	plain	dcfr-g3	120	170	230	420	630	1010	0.001568
+1234:Ad6d4s9h	two tone	3bet pot	15	75	plain	dcfr-g4	120	165	220	420	615	1010	0.001542
+1235:9h6d2cTs	nine high	wide v narrow	2	75	rake	dcfr	40	55	70	130	190	0	0.003254
+1235:9h6d2cTs	nine high	wide v narrow	2	75	rake	dcfr-g3	35	50	65	125	175	0	0.003253
+1235:9h6d2cTs	nine high	wide v narrow	2	75	rake	dcfr-g4	35	50	65	120	175	0	0.003254
+1236:Kd8s3h9c	dry high	3bet pot	2	75	plain	dcfr	40	60	75	145	200	335	0.001135
+1236:Kd8s3h9c	dry high	3bet pot	2	75	plain	dcfr-g3	40	55	75	135	190	325	0.001113
+1236:Kd8s3h9c	dry high	3bet pot	2	75	plain	dcfr-g4	40	55	70	130	185	330	0.001115
+1237:7d6d4cKs	wet two tone	condensed v polar	15	33 75	plain	dcfr	140	185	235	440	645	0	0.002235
+1237:7d6d4cKs	wet two tone	condensed v polar	15	33 75	plain	dcfr-g3	125	160	215	410	615	0	0.002243
+1237:7d6d4cKs	wet two tone	condensed v polar	15	33 75	plain	dcfr-g4	120	155	220	410	630	0	0.002243
+1238:JhJdJs5h	trips	wide v narrow	2	75	plain	dcfr	40	60	75	125	190	0	0.002443
+1238:JhJdJs5h	trips	wide v narrow	2	75	plain	dcfr-g3	40	55	70	115	180	0	0.002443
+1238:JhJdJs5h	trips	wide v narrow	2	75	plain	dcfr-g4	40	55	70	115	180	0	0.002446
+1239:9s7s2h7c	two tone	narrow	0.5	33 75 150, raise 60	rake	dcfr	20	30	35	60	85	145	0.001162
+1239:9s7s2h7c	two tone	narrow	0.5	33 75 150, raise 60	rake	dcfr-g3	20	30	35	60	80	140	0.001168
+1239:9s7s2h7c	two tone	narrow	0.5	33 75 150, raise 60	rake	dcfr-g4	20	30	35	55	80	140	0.001165
+1240:Qh7d2c9h	dry high	4bet pot	1	50, raise 60	icm	dcfr	40	55	70	135	230	340	0.000736
+1240:Qh7d2c9h	dry high	4bet pot	1	50, raise 60	icm	dcfr-g3	35	55	65	130	235	340	0.000735
+1240:Qh7d2c9h	dry high	4bet pot	1	50, raise 60	icm	dcfr-g4	40	55	65	130	240	345	0.000734
+1241:5h5dAc2h	paired	wide v narrow	15	33 75 150, raise 60	16bit	dcfr	155	220	285	530	795	0	0.103900
+1241:5h5dAc2h	paired	wide v narrow	15	33 75 150, raise 60	16bit	dcfr-g3	140	205	265	490	735	0	0.102748
+1241:5h5dAc2h	paired	wide v narrow	15	33 75 150, raise 60	16bit	dcfr-g4	135	200	260	480	720	0	0.102085
+1242:Kh7d2cJc	dry high	narrow	8	50, raise 60	bounty	dcfr	125	180	240	410	615	0	0.003745
+1242:Kh7d2cJc	dry high	narrow	8	50, raise 60	bounty	dcfr-g3	115	170	220	380	550	0	0.003745
+1242:Kh7d2cJc	dry high	narrow	8	50, raise 60	bounty	dcfr-g4	115	165	205	375	530	0	0.003746
+1243:KhKdKc4s	trips	4bet pot	0.5	50, raise 60	16bit	dcfr	20	25	35	50	60	85	0.000123
+1243:KhKdKc4s	trips	4bet pot	0.5	50, raise 60	16bit	dcfr-g3	20	25	30	40	50	65	0.000122
+1243:KhKdKc4s	trips	4bet pot	0.5	50, raise 60	16bit	dcfr-g4	25	30	30	40	45	65	0.000122
+1244:9h6d2cAh	nine high	capped v wide	0.5	33 75 150, raise 60	bounty	dcfr	30	35	45	80	110	165	0.001949
+1244:9h6d2cAh	nine high	capped v wide	0.5	33 75 150, raise 60	bounty	dcfr-g3	30	35	45	70	100	150	0.001953
+1244:9h6d2cAh	nine high	capped v wide	0.5	33 75 150, raise 60	bounty	dcfr-g4	30	35	40	65	95	145	0.001962
+1245:6h5d4cKs	low connected	condensed v polar	8	50, donk 33	bounty	dcfr	95	130	180	370	500	690	0.001042
+1245:6h5d4cKs	low connected	condensed v polar	8	50, donk 33	bounty	dcfr-g3	85	115	170	360	460	660	0.001151
+1245:6h5d4cKs	low connected	condensed v polar	8	50, donk 33	bounty	dcfr-g4	75	115	170	360	460	645	0.001051
+1246:QhJdTc2c	broadway	capped v wide	1	75	plain	dcfr	30	40	50	90	135	0	0.002024
+1246:QhJdTc2c	broadway	capped v wide	1	75	plain	dcfr-g3	25	35	45	85	130	0	0.002001
+1246:QhJdTc2c	broadway	capped v wide	1	75	plain	dcfr-g4	25	35	45	80	130	0	0.002001
+1247:9h8d3c8s	nine high	narrow	15	50, donk 33	nodelock	dcfr	180	265	335	615	870	1455	0.001724
+1247:9h8d3c8s	nine high	narrow	15	50, donk 33	nodelock	dcfr-g3	165	245	315	560	830	1390	0.001714
+1247:9h8d3c8s	nine high	narrow	15	50, donk 33	nodelock	dcfr-g4	165	240	310	560	830	1390	0.001790
+1248:9s7s2hKh	two tone	wide v wide	2	50, donk 33	icm	dcfr	50	70	90	165	240	0	0.005677
+1248:9s7s2hKh	two tone	wide v wide	2	50, donk 33	icm	dcfr-g3	45	65	85	150	225	0	0.005747
+1248:9s7s2hKh	two tone	wide v wide	2	50, donk 33	icm	dcfr-g4	45	60	80	145	225	0	0.005757
+1249:KhKdKc2d	trips	3bet pot	0.5	33 75	plain	dcfr	25	35	45	70	100	160	0.000810
+1249:KhKdKc2d	trips	3bet pot	0.5	33 75	plain	dcfr-g3	25	35	40	65	90	150	0.000813
+1249:KhKdKc2d	trips	3bet pot	0.5	33 75	plain	dcfr-g4	25	35	40	60	85	150	0.000810
+1250:QhJdTc6d	broadway	polar v condensed	15	50, donk 33	icm	dcfr	150	245	375	870	0	0	0.000976
+1250:QhJdTc6d	broadway	polar v condensed	15	50, donk 33	icm	dcfr-g3	140	225	350	850	0	0	0.000978
+1250:QhJdTc6d	broadway	polar v condensed	15	50, donk 33	icm	dcfr-g4	135	220	350	870	0	0	0.000977
+1251:7h7d7cQh	trips	polar v condensed	1	33 75 150, raise 60	plain	dcfr	45	60	70	115	160	260	0.001013
+1251:7h7d7cQh	trips	polar v condensed	1	33 75 150, raise 60	plain	dcfr-g3	40	55	65	105	150	235	0.001018
+1251:7h7d7cQh	trips	polar v condensed	1	33 75 150, raise 60	plain	dcfr-g4	40	50	65	105	150	240	0.001014
+1252:QsTs9hJs	wet two tone	3bet pot	8	50, raise 60	16bit	dcfr	75	105	135	220	310	0	0.005456
+1252:QsTs9hJs	wet two tone	3bet pot	8	50, raise 60	16bit	dcfr-g3	70	100	130	205	285	0	0.005507
+1252:QsTs9hJs	wet two tone	3bet pot	8	50, raise 60	16bit	dcfr-g4	70	100	130	205	285	0	0.005544
+1253:5h5dAcQd	paired	wide v narrow	8	50, donk 33	nodelock	dcfr	80	120	150	265	400	0	0.004731
+1253:5h5dAcQd	paired	wide v narrow	8	50, donk 33	nodelock	dcfr-g3	80	110	140	250	365	0	0.004731
+1253:5h5dAcQd	paired	wide v narrow	8	50, donk 33	nodelock	dcfr-g4	80	110	135	245	360	0	0.004733
+1254:Ks8s3d9h	two tone	4bet pot	15	75	rake	dcfr	105	150	195	460	735	1240	0.000861
+1254:Ks8s3d9h	two tone	4bet pot	15	75	rake	dcfr-g3	100	140	190	440	690	1085	0.000866
+1254:Ks8s3d9h	two tone	4bet pot	15	75	rake	dcfr-g4	100	140	190	440	690	1060	0.000862
+1255:5h5dAc4d	paired	3bet pot	2	50, donk 33	bounty	dcfr	35	50	60	110	170	285	0.001746
+1255:5h5dAc4d	paired	3bet pot	2	50, donk 33	bounty	dcfr-g3	35	45	55	105	170	290	0.001744
+1255:5h5dAc4d	paired	3bet pot	2	50, donk 33	bounty	dcfr-g4	35	45	60	105	180	325	0.001744
+1256:8h7d5cAs	low connected	narrow	2	50, donk 33	plain	dcfr	45	65	90	155	290	430	0.001537
+1256:8h7d5cAs	low connected	narrow	2	50, donk 33	plain	dcfr-g3	45	60	80	145	280	395	0.001530
+1256:8h7d5cAs	low connected	narrow	2	50, donk 33	plain	dcfr-g4	45	60	80	145	280	385	0.001530
+1257:Kd8s3h2h	dry high	condensed v polar	4	50, donk 33	plain	dcfr	60	85	110	195	270	540	0.001018
+1257:Kd8s3h2h	dry high	condensed v polar	4	50, donk 33	plain	dcfr-g3	55	80	100	180	245	540	0.001021
+1257:Kd8s3h2h	dry high	condensed v polar	4	50, donk 33	plain	dcfr-g4	55	80	100	180	245	560	0.001020
+1258:9h8h7cTc	wet two tone	3bet pot	0.5	33 75	plain	dcfr	20	25	30	50	70	110	0.000879
+1258:9h8h7cTc	wet two tone	3bet pot	0.5	33 75	plain	dcfr-g3	20	25	30	45	65	100	0.000875
+1258:9h8h7cTc	wet two tone	3bet pot	0.5	33 75	plain	dcfr-g4	20	20	30	45	60	95	0.000874
+1259:9h8h7cTd	wet two tone	condensed v polar	8	75	plain	dcfr	45	55	65	100	130	190	0.000789
+1259:9h8h7cTd	wet two tone	condensed v polar	8	75	plain	dcfr-g3	40	50	55	85	105	145	0.000794
+1259:9h8h7cTd	wet two tone	condensed v polar	8	75	plain	dcfr-g4	35	45	55	80	100	140	0.000794
+1260:QhJh6c8d	two tone	narrow	4	75	nodelock	dcfr	70	95	120	215	300	490	0.001542
+1260:QhJh6c8d	two tone	narrow	4	75	nodelock	dcfr-g3	65	85	110	195	285	470	0.001538
+1260:QhJh6c8d	two tone	narrow	4	75	nodelock	dcfr-g4	65	85	110	195	285	470	0.001555
+1261:5h4d3c7s	low connected	wide v narrow	15	50, raise 60	nodelock	dcfr	105	155	200	360	580	0	0.013163
+1261:5h4d3c7s	low connected	wide v narrow	15	50, raise 60	nodelock	dcfr-g3	105	150	190	335	540	0	0.013052
+1261:5h4d3c7s	low connected	wide v narrow	15	50, raise 60	nodelock	dcfr-g4	105	150	190	335	550	0	0.013001
+1262:9h8h7cKs	wet two tone	polar v condensed	2	33 75 150, raise 60	plain	dcfr	60	85	115	210	305	0	0.002555
+1262:9h8h7cKs	wet two tone	polar v condensed	2	33 75 150, raise 60	plain	dcfr-g3	55	75	110	195	280	0	0.002563
+1262:9h8h7cKs	wet two tone	polar v condensed	2	33 75 150, raise 60	plain	dcfr-g4	55	75	105	190	280	0	0.002558
+1263:7h6d5c3d	low connected	condensed v polar	2	50, raise 60	bunching	dcfr	40	55	65	100	130	0	0.005437
+1263:7h6d5c3d	low connected	condensed v polar	2	50, raise 60	bunching	dcfr-g3	35	45	55	80	110	0	0.005483
+1263:7h6d5c3d	low connected	condensed v polar	2	50, raise 60	bunching	dcfr-g4	35	45	55	75	100	0	0.005512
+1264:Jh6d2c3c	dry high	narrow	4	33 75	rake	dcfr	85	145	200	380	530	0	0.003771
+1264:Jh6d2c3c	dry high	narrow	4	33 75	rake	dcfr-g3	80	135	190	355	480	0	0.003775
+1264:Jh6d2c3c	dry high	narrow	4	33 75	rake	dcfr-g4	75	135	185	345	460	0	0.003772
+1265:QhJh6c8h	two tone	wide v wide	4	75	plain	dcfr	50	70	90	165	250	0	0.005053
+1265:QhJh6c8h	two tone	wide v wide	4	75	plain	dcfr-g3	45	65	85	160	240	0	0.005039
+1265:QhJh6c8h	two tone	wide v wide	4	75	plain	dcfr-g4	45	60	80	160	240	0	0.005056
+1266:6h5d4c6c	low connected	polar v condensed	4	33 75	plain	dcfr	50	70	90	150	205	305	0.001614
+1266:6h5d4c6c	low connected	polar v condensed	4	33 75	plain	dcfr-g3	50	60	80	130	180	265	0.001625
+1266:6h5d4c6c	low connected	polar v condensed	4	33 75	plain	dcfr-g4	45	60	75	120	170	255	0.001626
+1267:6h5d4c5s	low connected	4bet pot	8	75	icm	dcfr	80	110	135	210	315	830	0.000633
+1267:6h5d4c5s	low connected	4bet pot	8	75	icm	dcfr-g3	70	90	120	225	345	830	0.000631
+1267:6h5d4c5s	low connected	4bet pot	8	75	icm	dcfr-g4	70	90	115	235	355	830	0.000630
+1268:AhTd5cKs	ace high	wide v wide	4	50, raise 60	plain	dcfr	55	80	110	205	305	0	0.013366
+1268:AhTd5cKs	ace high	wide v wide	4	50, raise 60	plain	dcfr-g3	50	70	105	195	300	0	0.012058
+1268:AhTd5cKs	ace high	wide v wide	4	50, raise 60	plain	dcfr-g4	50	70	105	200	310	0	0.012032
+1269:5h4d3c6c	low connected	wide v narrow	8	50, donk 33	plain	dcfr	65	85	105	190	265	0	0.004895
+1269:5h4d3c6c	low connected	wide v narrow	8	50, donk 33	plain	dcfr-g3	55	80	95	175	250	0	0.004912
+1269:5h4d3c6c	low connected	wide v narrow	8	50, donk 33	plain	dcfr-g4	55	80	95	170	245	0	0.004925
+1270:Kd8s3hJh	dry high	wide v wide	8	33 75 150, raise 60	plain	dcfr	95	135	215	370	520	0	0.054736
+1270:Kd8s3hJh	dry high	wide v wide	8	33 75 150, raise 60	plain	dcfr-g3	85	125	165	345	490	0	0.055005
+1270:Kd8s3hJh	dry high	wide v wide	8	33 75 150, raise 60	plain	dcfr-g4	85	125	160	340	480	0	0.054665
+1271:JhJdJs8d	trips	polar v condensed	4	75	plain	dcfr	60	95	125	240	360	615	0.000607
+1271:JhJdJs8d	trips	polar v condensed	4	75	plain	dcfr-g3	60	90	145	245	385	590	0.000609
+1271:JhJdJs8d	trips	polar v condensed	4	75	plain	dcfr-g4	60	90	155	245	395	580	0.000608
+1272:Ah7d2c4h	ace high	polar v condensed	4	50, raise 60	16bit	dcfr	80	110	145	335	550	0	0.003765
+1272:Ah7d2c4h	ace high	polar v condensed	4	50, raise 60	16bit	dcfr-g3	75	105	140	320	540	0	0.003772
+1272:Ah7d2c4h	ace high	polar v condensed	4	50, raise 60	16bit	dcfr-g4	80	105	135	320	550	0	0.003764
+1273:5h5dAcKh	paired	4bet pot	1	75	plain	dcfr	35	50	65	105	155	245	0.000564
+1273:5h5dAcKh	paired	4bet pot	1	75	plain	dcfr-g3	30	50	55	95	135	230	0.000563
+1273:5h5dAcKh	paired	4bet pot	1	75	plain	dcfr-g4	30	50	55	90	125	225	0.000564
+1274:Kh8h3hQs	monotone	condensed v polar	1	75	rake	dcfr	40	50	65	120	160	245	0.000607
+1274:Kh8h3hQs	monotone	condensed v polar	1	75	rake	dcfr-g3	35	45	55	105	150	230	0.000609
+1274:Kh8h3hQs	monotone	condensed v polar	1	75	rake	dcfr-g4	30	40	55	105	145	235	0.000497
+1275:5h5dAc2s	paired	polar v condensed	1	50, raise 60	plain	dcfr	35	50	60	120	170	300	0.000469
+1275:5h5dAc2s	paired	polar v condensed	1	50, raise 60	plain	dcfr-g3	30	45	60	115	165	310	0.000469
+1275:5h5dAc2s	paired	polar v condensed	1	50, raise 60	plain	dcfr-g4	30	45	65	120	170	315	0.000467
+1276:8h8d3c4d	paired	wide v wide	1	33 75	plain	dcfr	35	45	60	105	155	0	0.009877
+1276:8h8d3c4d	paired	wide v wide	1	33 75	plain	dcfr-g3	30	45	55	95	145	0	0.009868
+1276:8h8d3c4d	paired	wide v wide	1	33 75	plain	dcfr-g4	30	45	55	95	145	0	0.009870
+1277:Kh8h3h8c	monotone	wide v narrow	1	33 75 150, raise 60	plain	dcfr	40	60	80	140	240	0	0.005020
+1277:Kh8h3h8c	monotone	wide v narrow	1	33 75 150, raise 60	plain	dcfr-g3	40	60	75	125	235	0	0.005021
+1277:Kh8h3h8c	monotone	wide v narrow	1	33 75 150, raise 60	plain	dcfr-g4	40	55	75	125	235	0	0.005029
+1278:Kd8s3h2c	dry high	wide v wide	1	33 75	rake	dcfr	35	50	60	110	265	0	0.009193
+1278:Kd8s3h2c	dry high	wide v wide	1	33 75	rake	dcfr-g3	35	45	55	100	255	0	0.009188
+1278:Kd8s3h2c	dry high	wide v wide	1	33 75	rake	dcfr-g4	35	45	55	100	255	0	0.009181
+1279:Ad9s4h6d	ace high	wide v narrow	1	33 75	plain	dcfr	35	45	60	105	155	0	0.006435
+1279:Ad9s4h6d	ace high	wide v narrow	1	33 75	plain	dcfr-g3	30	40	55	95	145	0	0.006431
+1279:Ad9s4h6d	ace high	wide v narrow	1	33 75	plain	dcfr-g4	30	40	50	90	145	0	0.006447
+1280:Jh6d2c8s	dry high	wide v narrow	2	50, donk 33	plain	dcfr	45	60	75	130	200	0	0.004791
+1280:Jh6d2c8s	dry high	wide v narrow	2	50, donk 33	plain	dcfr-g3	40	55	65	120	195	0	0.004798
+1280:Jh6d2c8s	dry high	wide v narrow	2	50, donk 33	plain	dcfr-g4	40	50	65	120	205	0	0.004797
+1281:JhJdJsAs	trips	wide v narrow	0.5	50, donk 33	bounty	dcfr	15	20	25	45	65	100	0.000632
+1281:JhJdJsAs	trips	wide v narrow	0.5	50, donk 33	bounty	dcfr-g3	15	20	25	40	60	90	0.000631
+1281:JhJdJsAs	trips	wide v narrow	0.5	50, donk 33	bounty	dcfr-g4	15	20	25	45	60	90	0.000631
+1282:KhKd6c2s	paired	3bet pot	2	50, raise 60	bunching	dcfr	40	55	70	115	165	0	0.007401
+1282:KhKd6c2s	paired	3bet pot	2	50, raise 60	bunching	dcfr-g3	40	55	65	110	160	0	0.007383
+1282:KhKd6c2s	paired	3bet pot	2	50, raise 60	bunching	dcfr-g4	40	55	65	105	160	0	0.007374
+1283:9d7s4hTc	nine high	wide v wide	2	50, raise 60	plain	dcfr	45	70	90	185	270	0	0.009654
+1283:9d7s4hTc	nine high	wide v wide	2	50, raise 60	plain	dcfr-g3	45	65	85	180	255	0	0.009634
+1283:9d7s4hTc	nine high	wide v wide	2	50, raise 60	plain	dcfr-g4	40	65	80	180	255	0	0.009765
+1284:Ac5d3h5s	ace high	narrow	4	50, raise 60	nodelock	dcfr	55	90	160	300	410	0	0.003125
+1284:Ac5d3h5s	ace high	narrow	4	50, raise 60	nodelock	dcfr-g3	55	90	165	290	385	0	0.003110
+1284:Ac5d3h5s	ace high	narrow	4	50, raise 60	nodelock	dcfr-g4	55	105	170	290	370	0	0.003107
+1285:8h7d5c3s	low connected	capped v wide	1	33 75 150, raise 60	rake	dcfr	35	55	70	125	175	0	0.004597
+1285:8h7d5c3s	low connected	capped v wide	1	33 75 150, raise 60	rake	dcfr-g3	35	50	70	120	165	0	0.004578
+1285:8h7d5c3s	low connected	capped v wide	1	33 75 150, raise 60	rake	dcfr-g4	35	50	70	120	165	0	0.004585
+1286:9s7s2hKs	two tone	polar v condensed	2	50, raise 60	nodelock	dcfr	45	70	90	155	215	355	0.000966
+1286:9s7s2hKs	two tone	polar v condensed	2	50, raise 60	nodelock	dcfr-g3	45	65	85	145	205	345	0.000906
+1286:9s7s2hKs	two tone	polar v condensed	2	50, raise 60	nodelock	dcfr-g4	45	65	85	145	205	355	0.000915
+1287:Ad6d4sKd	two tone	narrow	2	75	rake	dcfr	45	60	80	225	300	440	0.000767
+1287:Ad6d4sKd	two tone	narrow	2	75	rake	dcfr-g3	40	55	70	215	275	395	0.000776
+1287:Ad6d4sKd	two tone	narrow	2	75	rake	dcfr-g4	40	55	70	215	265	380	0.000771
+1288:Jh6d2c9d	dry high	3bet pot	2	50, donk 33	bunching	dcfr	45	65	80	145	215	0	0.008784
+1288:Jh6d2c9d	dry high	3bet pot	2	50, donk 33	bunching	dcfr-g3	45	60	75	135	210	0	0.008801
+1288:Jh6d2c9d	dry high	3bet pot	2	50, donk 33	bunching	dcfr-g4	45	60	75	140	215	0	0.008826
+1289:6h5d4c6c	low connected	wide v narrow	8	50, raise 60	nodelock	dcfr	100	140	175	320	490	0	0.011743
+1289:6h5d4c6c	low connected	wide v narrow	8	50, raise 60	nodelock	dcfr-g3	95	130	160	300	470	0	0.011779
+1289:6h5d4c6c	low connected	wide v narrow	8	50, raise 60	nodelock	dcfr-g4	95	125	160	305	480	0	0.011805
+1290:QsJdJcKd	paired	condensed v polar	8	50, raise 60	plain	dcfr	75	130	165	295	430	0	0.002048
+1290:QsJdJcKd	paired	condensed v polar	8	50, raise 60	plain	dcfr-g3	60	125	155	280	400	0	0.002039
+1290:QsJdJcKd	paired	condensed v polar	8	50, raise 60	plain	dcfr-g4	60	125	150	280	395	0	0.002040
+1291:Kd8s3hKc	dry high	3bet pot	15	33 75 150, raise 60	plain	dcfr	175	250	335	615	1160	0	0.010053
+1291:Kd8s3hKc	dry high	3bet pot	15	33 75 150, raise 60	plain	dcfr-g3	170	245	320	590	1270	0	0.010359
+1291:Kd8s3hKc	dry high	3bet pot	15	33 75 150, raise 60	plain	dcfr-g4	170	250	320	615	1360	0	0.010055
+1292:KsJhTd4c	broadway	4bet pot	2	50, donk 33	plain	dcfr	45	70	85	125	195	275	0.000855
+1292:KsJhTd4c	broadway	4bet pot	2	50, donk 33	plain	dcfr-g3	45	65	80	120	205	280	0.000861
+1292:KsJhTd4c	broadway	4bet pot	2	50, donk 33	plain	dcfr-g4	45	65	75	120	220	325	0.000846
+1293:8c6c5c3s	monotone	4bet pot	1	50, donk 33	icm	dcfr	35	55	80	145	200	290	0.000593
+1293:8c6c5c3s	monotone	4bet pot	1	50, donk 33	icm	dcfr-g3	35	50	75	140	180	270	0.000594
+1293:8c6c5c3s	monotone	4bet pot	1	50, donk 33	icm	dcfr-g4	35	50	75	135	180	270	0.000596
+1294:3h3d3c5c	trips	3bet pot	1	75	plain	dcfr	40	55	70	115	165	270	0.000867
+1294:3h3d3c5c	trips	3bet pot	1	75	plain	dcfr-g3	40	50	65	105	155	245	0.000839
+1294:3h3d3c5c	trips	3bet pot	1	75	plain	dcfr-g4	40	50	60	105	155	245	0.000843
+1295:6h5d4c4s	low connected	wide v wide	8	50, raise 60	plain	dcfr	105	145	190	350	530	0	0.012298
+1295:6h5d4c4s	low connected	wide v wide	8	50, raise 60	plain	dcfr-g3	100	140	180	340	520	0	0.012257
+1295:6h5d4c4s	low connected	wide v wide	8	50, raise 60	plain	dcfr-g4	95	135	175	345	530	0	0.012266
+1296:9d7s4hKd	nine high	wide v narrow	15	33 75 150, raise 60	plain	dcfr	220	320	460	765	1060	0	0.042136
+1296:9d7s4hKd	nine high	wide v narrow	15	33 75 150, raise 60	plain	dcfr-g3	210	295	430	690	950	0	0.043294
+1296:9d7s4hKd	nine high	wide v narrow	15	33 75 150, raise 60	plain	dcfr-g4	205	290	430	675	930	0	0.043534
+1297:9d7s4h7h	nine high	capped v wide	1	33 75	bounty	dcfr	35	45	55	90	125	0	0.004524
+1297:9d7s4h7h	nine high	capped v wide	1	33 75	bounty	dcfr-g3	30	40	50	80	110	0	0.004529
+1297:9d7s4h7h	nine high	capped v wide	1	33 75	bounty	dcfr-g4	30	40	45	75	110	0	0.004527
+1298:Js9s5s4d	monotone	polar v condensed	0.5	33 75	icm	dcfr	30	40	55	100	145	245	0.000525
+1298:Js9s5s4d	monotone	polar v condensed	0.5	33 75	icm	dcfr-g3	30	40	55	95	145	250	0.000525
+1298:Js9s5s4d	monotone	polar v condensed	0.5	33 75	icm	dcfr-g4	30	40	60	100	155	255	0.000524
+1299:9c5d3hJh	nine high	wide v narrow	15	75	rake	dcfr	115	185	270	560	870	0	0.004885
+1299:9c5d3hJh	nine high	wide v narrow	15	75	rake	dcfr-g3	110	170	250	510	810	0	0.004888
+1299:9c5d3hJh	nine high	wide v narrow	15	75	rake	dcfr-g4	110	170	245	500	795	0	0.004951
+1300:Js9s5s2s	monotone	polar v condensed	1	50, donk 33	bounty	dcfr	35	45	55	90	130	210	0.000335
+1300:Js9s5s2s	monotone	polar v condensed	1	50, donk 33	bounty	dcfr-g3	30	40	45	85	120	205	0.000336
+1300:Js9s5s2s	monotone	polar v condensed	1	50, donk 33	bounty	dcfr-g4	30	40	45	80	120	210	0.000334
+1301:8c6c5c9s	monotone	condensed v polar	0.5	75	rake	dcfr	15	25	30	50	70	115	0.000152
+1301:8c6c5c9s	monotone	condensed v polar	0.5	75	rake	dcfr-g3	15	25	30	50	65	105	0.000152
+1301:8c6c5c9s	monotone	condensed v polar	0.5	75	rake	dcfr-g4	20	25	30	45	65	105	0.000152
+1302:8h8d3cQc	paired	capped v wide	15	33 75 150, raise 60	plain	dcfr	195	290	390	750	1035	0	0.022050
+1302:8h8d3cQc	paired	capped v wide	15	33 75 150, raise 60	plain	dcfr-g3	185	275	365	705	990	0	0.021498
+1302:8h8d3cQc	paired	capped v wide	15	33 75 150, raise 60	plain	dcfr-g4	185	270	360	690	970	0	0.021438
+1303:8h7d5c7s	low connected	3bet pot	2	50, raise 60	plain	dcfr	40	60	75	135	200	355	0.001811
+1303:8h7d5c7s	low connected	3bet pot	2	50, raise 60	plain	dcfr-g3	40	55	70	125	180	345	0.001820
+1303:8h7d5c7s	low connected	3bet pot	2	50, raise 60	plain	dcfr-g4	35	55	70	125	180	350	0.001825
+1304:Ac5d3hTd	ace high	wide v narrow	15	50, donk 33	rake	dcfr	115	180	300	675	1185	0	0.005118
+1304:Ac5d3hTd	ace high	wide v narrow	15	50, donk 33	rake	dcfr-g3	105	165	285	645	1135	0	0.005206
+1304:Ac5d3hTd	ace high	wide v narrow	15	50, donk 33	rake	dcfr-g4	105	165	300	630	1085	0	0.005134
+1305:7h6d5cAc	low connected	4bet pot	8	33 75	nodelock	dcfr	65	95	125	215	300	0	0.002142
+1305:7h6d5cAc	low connected	4bet pot	8	33 75	nodelock	dcfr-g3	65	90	115	195	280	0	0.002150
+1305:7h6d5cAc	low connected	4bet pot	8	33 75	nodelock	dcfr-g4	60	90	115	200	285	0	0.002151
+1306:KhQdTcTs	broadway	polar v condensed	1	75	plain	dcfr	30	45	60	95	130	220	0.000446
+1306:KhQdTcTs	broadway	polar v condensed	1	75	plain	dcfr-g3	30	40	50	85	120	220	0.000445
+1306:KhQdTcTs	broadway	polar v condensed	1	75	plain	dcfr-g4	30	45	60	85	130	220	0.000445
+1307:JsTs8d6d	wet two tone	narrow	15	75	bunching	dcfr	125	170	225	420	615	0	0.005400
+1307:JsTs8d6d	wet two tone	narrow	15	75	bunching	dcfr-g3	120	160	210	400	600	0	0.005401
+1307:JsTs8d6d	wet two tone	narrow	15	75	bunching	dcfr-g4	125	160	210	410	615	0	0.005396
+1308:9h8h7c9s	wet two tone	polar v condensed	4	50, raise 60	bunching	dcfr	60	90	115	260	360	0	0.008085
+1308:9h8h7c9s	wet two tone	polar v condensed	4	50, raise 60	bunching	dcfr-g3	55	85	105	250	330	0	0.008088
+1308:9h8h7c9s	wet two tone	polar v condensed	4	50, raise 60	bunching	dcfr-g4	55	85	105	250	325	0	0.008071
+1309:5h4d3cJs	low connected	polar v condensed	8	75	16bit	dcfr	70	100	125	205	305	460	0.001611
+1309:5h4d3cJs	low connected	polar v condensed	8	75	16bit	dcfr-g3	60	95	115	200	275	440	0.001613
+1309:5h4d3cJs	low connected	polar v condensed	8	75	16bit	dcfr-g4	60	95	115	200	295	440	0.001608
+1310:7h7d7c8d	trips	capped v wide	4	50, donk 33	icm	dcfr	80	115	145	235	320	0	0.002445
+1310:7h7d7c8d	trips	capped v wide	4	50, donk 33	icm	dcfr-g3	75	110	130	205	280	0	0.002452
+1310:7h7d7c8d	trips	capped v wide	4	50, donk 33	icm	dcfr-g4	75	105	125	200	275	0	0.002448
+1311:Ah7d2cJd	ace high	narrow	2	75	plain	dcfr	45	65	85	135	190	295	0.001010
+1311:Ah7d2cJd	ace high	narrow	2	75	plain	dcfr-g3	45	65	80	120	170	265	0.001011
+1311:Ah7d2cJd	ace high	narrow	2	75	plain	dcfr-g4	45	65	80	120	165	270	0.001012
+1312:QhJdTcQd	broadway	wide v narrow	15	33 75 150, raise 60	plain	dcfr	115	180	220	395	750	0	0.042614
+1312:QhJdTcQd	broadway	wide v narrow	15	33 75 150, raise 60	plain	dcfr-g3	110	170	205	350	615	0	0.042053
+1312:QhJdTcQd	broadway	wide v narrow	15	33 75 150, raise 60	plain	dcfr-g4	105	170	195	325	600	0	0.043958
+1313:8c6c5c4c	monotone	3bet pot	0.5	33 75	plain	dcfr	20	35	45	70	90	135	0.000535
+1313:8c6c5c4c	monotone	3bet pot	0.5	33 75	plain	dcfr-g3	20	35	40	60	80	120	0.000537
+1313:8c6c5c4c	monotone	3bet pot	0.5	33 75	plain	dcfr-g4	20	35	40	60	80	115	0.000537
+1314:KsJhTd5s	broadway	capped v wide	15	75	plain	dcfr	95	135	170	285	400	0	0.002747
+1314:KsJhTd5s	broadway	capped v wide	15	75	plain	dcfr-g3	90	120	155	260	365	0	0.002762
+1314:KsJhTd5s	broadway	capped v wide	15	75	plain	dcfr-g4	85	120	150	250	355	0	0.002776
+1315:QhJh6c9h	two tone	polar v condensed	2	33 75 150, raise 60	16bit	dcfr	65	95	120	215	305	0	0.003874
+1315:QhJh6c9h	two tone	polar v condensed	2	33 75 150, raise 60	16bit	dcfr-g3	60	85	110	200	275	0	0.003910
+1315:QhJh6c9h	two tone	polar v condensed	2	33 75 150, raise 60	16bit	dcfr-g4	60	85	105	195	265	0	0.003920
+1316:7h7d7c8d	trips	wide v narrow	8	33 75	icm	dcfr	140	190	250	530	850	0	0.008306
+1316:7h7d7c8d	trips	wide v narrow	8	33 75	icm	dcfr-g3	140	185	250	590	890	0	0.008300
+1316:7h7d7c8d	trips	wide v narrow	8	33 75	icm	dcfr-g4	140	185	255	615	930	0	0.008187
+1317:6h5d4c3d	low connected	condensed v polar	8	33 75	plain	dcfr	90	125	155	370	520	0	0.002320
+1317:6h5d4c3d	low connected	condensed v polar	8	33 75	plain	dcfr-g3	80	115	145	370	490	0	0.002297
+1317:6h5d4c3d	low connected	condensed v polar	8	33 75	plain	dcfr-g4	75	115	145	380	490	0	0.002301
+1318:3h3d3c6s	trips	condensed v polar	15	33 75 150, raise 60	16bit	dcfr	90	120	145	245	315	0	0.008982
+1318:3h3d3c6s	trips	condensed v polar	15	33 75 150, raise 60	16bit	dcfr-g3	75	100	125	205	285	0	0.009009
+1318:3h3d3c6s	trips	condensed v polar	15	33 75 150, raise 60	16bit	dcfr-g4	70	95	120	195	275	0	0.009012
+1319:QsTs9hJh	wet two tone	wide v wide	0.5	50, raise 60	bunching	dcfr	15	20	20	35	45	0	0.005038
+1319:QsTs9hJh	wet two tone	wide v wide	0.5	50, raise 60	bunching	dcfr-g3	15	20	20	30	40	0	0.005042
+1319:QsTs9hJh	wet two tone	wide v wide	0.5	50, raise 60	bunching	dcfr-g4	15	20	20	30	40	0	0.005055
+1320:Js9s5s5h	monotone	3bet pot	0.5	75	rake	dcfr	15	20	25	40	60	90	0.000249
+1320:Js9s5s5h	monotone	3bet pot	0.5	75	rake	dcfr-g3	15	20	25	40	55	85	0.000247
+1320:Js9s5s5h	monotone	3bet pot	0.5	75	rake	dcfr-g4	15	20	25	40	55	85	0.000247
+1321:KhKdKcQd	trips	wide v narrow	1	75	plain	dcfr	25	40	55	100	145	0	0.002235
+1321:KhKdKcQd	trips	wide v narrow	1	75	plain	dcfr-g3	25	35	50	95	135	0	0.002234
+1321:KhKdKcQd	trips	wide v narrow	1	75	plain	dcfr-g4	25	40	50	95	135	0	0.002231
+1322:6h5d4cKh	low connected	4bet pot	2	50, raise 60	bounty	dcfr	35	55	75	125	170	255	0.001403
+1322:6h5d4cKh	low connected	4bet pot	2	50, raise 60	bounty	dcfr-g3	30	50	70	115	160	245	0.001386
+1322:6h5d4cKh	low connected	4bet pot	2	50, raise 60	bounty	dcfr-g4	30	50	70	115	165	245	0.001389
+1323:QhJdTc2h	broadway	condensed v polar	1	50, donk 33	bounty	dcfr	30	40	45	70	90	140	0.000656
+1323:QhJdTc2h	broadway	condensed v polar	1	50, donk 33	bounty	dcfr-g3	30	35	40	60	80	115	0.000658
+1323:QhJdTc2h	broadway	condensed v polar	1	50, donk 33	bounty	dcfr-g4	25	35	40	60	75	115	0.000658
+1324:9d7s4h8h	nine high	4bet pot	0.5	75	nodelock	dcfr	20	25	35	55	90	130	0.000201
+1324:9d7s4h8h	nine high	4bet pot	0.5	75	nodelock	dcfr-g3	20	25	30	50	85	125	0.000201
+1324:9d7s4h8h	nine high	4bet pot	0.5	75	nodelock	dcfr-g4	20	25	30	55	90	120	0.000201
+1325:9s7s2h8s	two tone	4bet pot	0.5	50, raise 60	plain	dcfr	20	25	30	45	60	90	0.000162
+1325:9s7s2h8s	two tone	4bet pot	0.5	50, raise 60	plain	dcfr-g3	20	25	30	40	55	80	0.000162
+1325:9s7s2h8s	two tone	4bet pot	0.5	50, raise 60	plain	dcfr-g4	20	25	25	40	55	80	0.000162
+1326:9d7s4h9c	nine high	3bet pot	0.5	75	plain	dcfr	10	15	25	35	50	80	0.000240
+1326:9d7s4h9c	nine high	3bet pot	0.5	75	plain	dcfr-g3	10	15	25	35	45	70	0.000239
+1326:9d7s4h9c	nine high	3bet pot	0.5	75	plain	dcfr-g4	10	15	25	30	45	70	0.000239
+1327:KhKdKc5s	trips	4bet pot	2	50, donk 33	plain	dcfr	65	90	125	220	290	420	0.000359
+1327:KhKdKc5s	trips	4bet pot	2	50, donk 33	plain	dcfr-g3	60	85	125	215	285	410	0.000358
+1327:KhKdKc5s	trips	4bet pot	2	50, donk 33	plain	dcfr-g4	60	85	135	210	290	420	0.000358
+1328:JsTs8d4c	wet two tone	condensed v polar	4	33 75 150, raise 60	16bit	dcfr	80	140	175	280	380	0	0.009064
+1328:JsTs8d4c	wet two tone	condensed v polar	4	33 75 150, raise 60	16bit	dcfr-g3	75	140	165	255	340	0	0.009088
+1328:JsTs8d4c	wet two tone	condensed v polar	4	33 75 150, raise 60	16bit	dcfr-g4	70	140	165	245	335	0	0.009098
+1329:7d6d4c8d	wet two tone	wide v wide	2	50, raise 60	bounty	dcfr	45	65	80	145	205	0	0.007502
+1329:7d6d4c8d	wet two tone	wide v wide	2	50, raise 60	bounty	dcfr-g3	45	60	75	130	185	0	0.007426
+1329:7d6d4c8d	wet two tone	wide v wide	2	50, raise 60	bounty	dcfr-g4	45	55	70	125	185	0	0.007422
+1330:Kh7d2c8h	dry high	narrow	8	33 75	plain	dcfr	125	230	330	735	1060	0	0.003603
+1330:Kh7d2c8h	dry high	narrow	8	33 75	plain	dcfr-g3	115	215	310	705	990	0	0.003601
+1330:Kh7d2c8h	dry high	narrow	8	33 75	plain	dcfr-g4	110	210	310	690	990	0	0.003703
+1331:Qh7d2cJs	dry high	polar v condensed	0.5	33 75 150, raise 60	plain	dcfr	25	35	40	65	90	140	0.000576
+1331:Qh7d2cJs	dry high	polar v condensed	0.5	33 75 150, raise 60	plain	dcfr-g3	25	30	40	60	80	125	0.000576
+1331:Qh7d2cJs	dry high	polar v condensed	0.5	33 75 150, raise 60	plain	dcfr-g4	25	30	40	60	80	125	0.000574
+1332:9h8d3cAs	nine high	3bet pot	8	50, donk 33	rake	dcfr	90	140	180	335	500	810	0.001655
+1332:9h8d3cAs	nine high	3bet pot	8	50, donk 33	rake	dcfr-g3	85	130	170	315	470	765	0.001649
+1332:9h8d3cAs	nine high	3bet pot	8	50, donk 33	rake	dcfr-g4	80	130	170	315	470	765	0.001651
+1333:JsTs8d5c	wet two tone	4bet pot	1	33 75 150, raise 60	nodelock	dcfr	30	45	55	100	165	270	0.001604
+1333:JsTs8d5c	wet two tone	4bet pot	1	33 75 150, raise 60	nodelock	dcfr-g3	30	40	55	95	145	265	0.001595
+1333:JsTs8d5c	wet two tone	4bet pot	1	33 75 150, raise 60	nodelock	dcfr-g4	30	40	55	95	145	275	0.001606
+1334:Kd8s3hQs	dry high	4bet pot	15	33 75 150, raise 60	bounty	dcfr	150	220	290	630	890	0	0.007691
+1334:Kd8s3hQs	dry high	4bet pot	15	33 75 150, raise 60	bounty	dcfr-g3	135	200	270	600	850	0	0.007694
+1334:Kd8s3hQs	dry high	4bet pot	15	33 75 150, raise 60	bounty	dcfr-g4	130	200	265	600	810	0	0.007853
+1335:QsTs9h8s	wet two tone	condensed v polar	0.5	50, donk 33	plain	dcfr	15	15	20	35	45	70	0.000145
+1335:QsTs9h8s	wet two tone	condensed v polar	0.5	50, donk 33	plain	dcfr-g3	15	15	20	35	40	65	0.000144
+1335:QsTs9h8s	wet two tone	condensed v polar	0.5	50, donk 33	plain	dcfr-g4	15	15	20	35	40	65	0.000144
+1336:Ad6d4sJh	two tone	wide v narrow	2	50, donk 33	plain	dcfr	45	60	70	120	170	0	0.005068
+1336:Ad6d4sJh	two tone	wide v narrow	2	50, donk 33	plain	dcfr-g3	40	55	65	105	160	0	0.005082
+1336:Ad6d4sJh	two tone	wide v narrow	2	50, donk 33	plain	dcfr-g4	40	50	60	105	155	0	0.005079
+1337:5h4d3c8h	low connected	4bet pot	1	33 75 150, raise 60	rake	dcfr	35	65	90	150	220	330	0.001562
+1337:5h4d3c8h	low connected	4bet pot	1	33 75 150, raise 60	rake	dcfr-g3	35	55	85	130	205	300	0.001580
+1337:5h4d3c8h	low connected	4bet pot	1	33 75 150, raise 60	rake	dcfr-g4	35	55	85	125	200	280	0.001572
+1338:7h7d7cAd	trips	3bet pot	4	33 75	plain	dcfr	40	55	70	120	160	0	0.002576
+1338:7h7d7cAd	trips	3bet pot	4	33 75	plain	dcfr-g3	40	55	65	110	145	0	0.002588
+1338:7h7d7cAd	trips	3bet pot	4	33 75	plain	dcfr-g4	40	50	65	110	140	0	0.002583
+1339:9h6d2cTd	nine high	4bet pot	15	50, donk 33	bounty	dcfr	195	300	410	830	1185	0	0.001241
+1339:9h6d2cTd	nine high	4bet pot	15	50, donk 33	bounty	dcfr-g3	185	285	395	795	1135	0	0.001242
+1339:9h6d2cTd	nine high	4bet pot	15	50, donk 33	bounty	dcfr-g4	185	285	410	780	1110	0	0.001241
+1340:KhKd6cAs	paired	4bet pot	8	75	icm	dcfr	65	85	110	210	285	440	0.000531
+1340:KhKd6cAs	paired	4bet pot	8	75	icm	dcfr-g3	60	75	95	210	285	355	0.000533
+1340:KhKd6cAs	paired	4bet pot	8	75	icm	dcfr-g4	55	70	95	240	300	355	0.000533
+1341:KsJhTd8s	broadway	capped v wide	2	33 75	bounty	dcfr	45	60	75	230	315	0	0.005762
+1341:KsJhTd8s	broadway	capped v wide	2	33 75	bounty	dcfr-g3	40	55	70	215	290	0	0.005796
+1341:KsJhTd8s	broadway	capped v wide	2	33 75	bounty	dcfr-g4	40	55	70	210	285	0	0.005819
+1342:9s7s2h7h	two tone	narrow	0.5	50, donk 33	16bit	dcfr	10	20	25	45	60	90	0.000454
+1342:9s7s2h7h	two tone	narrow	0.5	50, donk 33	16bit	dcfr-g3	10	25	30	45	55	80	0.000460
+1342:9s7s2h7h	two tone	narrow	0.5	50, donk 33	16bit	dcfr-g4	10	25	30	45	55	80	0.000459
+1343:9h8d3cQd	nine high	wide v narrow	2	33 75 150, raise 60	nodelock	dcfr	45	65	90	170	250	0	0.013348
+1343:9h8d3cQd	nine high	wide v narrow	2	33 75 150, raise 60	nodelock	dcfr-g3	40	60	80	155	235	0	0.013527
+1343:9h8d3cQd	nine high	wide v narrow	2	33 75 150, raise 60	nodelock	dcfr-g4	40	60	80	155	235	0	0.013400
+1344:8c6c5c8s	monotone	3bet pot	2	75	rake	dcfr	35	50	65	125	180	285	0.000919
+1344:8c6c5c8s	monotone	3bet pot	2	75	rake	dcfr-g3	35	50	60	120	170	270	0.000918
+1344:8c6c5c8s	monotone	3bet pot	2	75	rake	dcfr-g4	30	45	60	120	170	270	0.000918
+1345:9d7s4hQs	nine high	3bet pot	0.5	33 75	nodelock	dcfr	20	25	35	55	70	105	0.001106
+1345:9d7s4hQs	nine high	3bet pot	0.5	33 75	nodelock	dcfr-g3	20	25	30	50	65	95	0.001109
+1345:9d7s4hQs	nine high	3bet pot	0.5	33 75	nodelock	dcfr-g4	20	25	30	45	60	90	0.001116
+1346:QsTs9h6h	wet two tone	wide v narrow	0.5	33 75	16bit	dcfr	20	25	25	40	55	0	0.005288
+1346:QsTs9h6h	wet two tone	wide v narrow	0.5	33 75	16bit	dcfr-g3	15	25	25	40	45	0	0.005284
+1346:QsTs9h6h	wet two tone	wide v narrow	0.5	33 75	16bit	dcfr-g4	20	25	25	40	45	0	0.005282
+1347:Kh8h3hJc	monotone	capped v wide	4	33 75 150, raise 60	nodelock	dcfr	60	90	125	240	380	0	0.009794
+1347:Kh8h3hJc	monotone	capped v wide	4	33 75 150, raise 60	nodelock	dcfr-g3	55	85	115	235	370	0	0.009921
+1347:Kh8h3hJc	monotone	capped v wide	4	33 75 150, raise 60	nodelock	dcfr-g4	55	85	115	235	375	0	0.009830
+1348:KsJhTd5s	broadway	4bet pot	8	33 75	bounty	dcfr	100	135	175	275	360	530	0.001928
+1348:KsJhTd5s	broadway	4bet pot	8	33 75	bounty	dcfr-g3	95	125	160	250	305	0	0.002013
+1348:KsJhTd5s	broadway	4bet pot	8	33 75	bounty	dcfr-g4	95	125	155	235	300	0	0.002017
+1349:QhJh6c7s	two tone	condensed v polar	1	33 75	bunching	dcfr	55	70	85	135	190	0	0.006126
+1349:QhJh6c7s	two tone	condensed v polar	1	33 75	bunching	dcfr-g3	50	60	75	115	160	0	0.006214
+1349:QhJh6c7s	two tone	condensed v polar	1	33 75	bunching	dcfr-g4	50	60	70	105	155	0	0.006196
+1350:3h3d3cQs	trips	wide v wide	4	75	plain	dcfr	55	80	100	185	290	0	0.003245
+1350:3h3d3cQs	trips	wide v wide	4	75	plain	dcfr-g3	50	70	90	175	285	0	0.003902
+1350:3h3d3cQs	trips	wide v wide	4	75	plain	dcfr-g4	50	70	90	175	295	0	0.003215
+1351:6h5d4c2s	low connected	4bet pot	15	50, donk 33	bunching	dcfr	120	200	315	690	930	0	0.005398
+1351:6h5d4c2s	low connected	4bet pot	15	50, donk 33	bunching	dcfr-g3	120	200	295	645	850	0	0.005457
+1351:6h5d4c2s	low connected	4bet pot	15	50, donk 33	bunching	dcfr-g4	120	200	290	645	810	0	0.005496
+1352:8c6c5cAd	monotone	narrow	2	50, raise 60	bounty	dcfr	55	75	95	155	215	375	0.001666
+1352:8c6c5cAd	monotone	narrow	2	50, raise 60	bounty	dcfr-g3	55	75	90	135	190	360	0.001667
+1352:8c6c5cAd	monotone	narrow	2	50, raise 60	bounty	dcfr-g4	50	70	85	135	190	365	0.001665
+1353:KhKd6c9s	paired	wide v wide	15	50, donk 33	plain	dcfr	165	240	315	550	780	0	0.005104
+1353:KhKd6c9s	paired	wide v wide	15	50, donk 33	plain	dcfr-g3	160	230	295	510	735	0	0.005090
+1353:KhKd6c9s	paired	wide v wide	15	50, donk 33	plain	dcfr-g4	155	225	290	500	720	0	0.005095
+1354:KsJhTd3c	broadway	4bet pot	4	33 75 150, raise 60	bunching	dcfr	90	120	150	220	280	0	0.016602
+1354:KsJhTd3c	broadway	4bet pot	4	33 75 150, raise 60	bunching	dcfr-g3	90	115	140	190	230	0	0.016910
+1354:KsJhTd3c	broadway	4bet pot	4	33 75 150, raise 60	bunching	dcfr-g4	90	110	130	180	220	0	0.016858
+1355:Jh6d2c8s	dry high	condensed v polar	15	33 75	nodelock	dcfr	145	215	305	615	950	0	0.002020
+1355:Jh6d2c8s	dry high	condensed v polar	15	33 75	nodelock	dcfr-g3	135	195	280	600	910	0	0.002017
+1355:Jh6d2c8s	dry high	condensed v polar	15	33 75	nodelock	dcfr-g4	130	190	270	600	890	0	0.002021
+1356:KsJhTdKh	broadway	wide v narrow	0.5	50, raise 60	nodelock	dcfr	10	15	15	25	35	50	0.000874
+1356:KsJhTdKh	broadway	wide v narrow	0.5	50, raise 60	nodelock	dcfr-g3	10	15	15	25	35	40	0.000866
+1356:KsJhTdKh	broadway	wide v narrow	0.5	50, raise 60	nodelock	dcfr-g4	10	10	15	25	35	40	0.000865
+1357:3h3d3cTh	trips	capped v wide	15	33 75 150, raise 60	plain	dcfr	175	245	310	590	930	0	0.019962
+1357:3h3d3cTh	trips	capped v wide	15	33 75 150, raise 60	plain	dcfr-g3	160	225	280	540	910	0	0.019840
+1357:3h3d3cTh	trips	capped v wide	15	33 75 150, raise 60	plain	dcfr-g4	160	215	270	530	930	0	0.019938
+1358:KsJhTdTs	broadway	4bet pot	1	75	plain	dcfr	30	40	50	80	120	235	0.000540
+1358:KsJhTdTs	broadway	4bet pot	1	75	plain	dcfr-g3	30	40	45	70	120	215	0.000541
+1358:KsJhTdTs	broadway	4bet pot	1	75	plain	dcfr-g4	30	35	45	70	135	215	0.000544
+1359:KhKdKcAd	trips	narrow	4	75	nodelock	dcfr	55	80	110	215	310	520	0.000961
+1359:KhKdKcAd	trips	narrow	4	75	nodelock	dcfr-g3	50	75	105	200	285	500	0.000956
+1359:KhKdKcAd	trips	narrow	4	75	nodelock	dcfr-g4	50	75	100	190	275	500	0.000956
+1360:KhKd6cTh	paired	condensed v polar	4	33 75	plain	dcfr	70	100	135	230	305	0	0.002249
+1360:KhKd6cTh	paired	condensed v polar	4	33 75	plain	dcfr-g3	65	95	130	220	295	0	0.002253
+1360:KhKd6cTh	paired	condensed v polar	4	33 75	plain	dcfr-g4	65	95	135	220	295	0	0.002251
+1361:Ks8s3d2d	two tone	polar v condensed	0.5	33 75	bounty	dcfr	15	25	25	40	55	90	0.000519
+1361:Ks8s3d2d	two tone	polar v condensed	0.5	33 75	bounty	dcfr-g3	15	25	25	40	50	85	0.000519
+1361:Ks8s3d2d	two tone	polar v condensed	0.5	33 75	bounty	dcfr-g4	15	25	25	40	50	85	0.000518
+1362:9h6d2c6c	nine high	condensed v polar	1	33 75 150, raise 60	plain	dcfr	45	55	70	105	145	225	0.001418
+1362:9h6d2c6c	nine high	condensed v polar	1	33 75 150, raise 60	plain	dcfr-g3	40	50	60	90	120	200	0.001423
+1362:9h6d2c6c	nine high	condensed v polar	1	33 75 150, raise 60	plain	dcfr-g4	40	50	55	85	120	190	0.001422
+1363:Ad7d4dAs	monotone	wide v wide	2	33 75 150, raise 60	bunching	dcfr	55	80	105	395	520	0	0.058296
+1363:Ad7d4dAs	monotone	wide v wide	2	33 75 150, raise 60	bunching	dcfr-g3	55	75	95	170	460	0	0.058355
+1363:Ad7d4dAs	monotone	wide v wide	2	33 75 150, raise 60	bunching	dcfr-g4	50	70	90	165	440	0	0.057500
+1364:7h6d5c6s	low connected	4bet pot	15	50, raise 60	plain	dcfr	140	195	255	570	780	0	0.002178
+1364:7h6d5c6s	low connected	4bet pot	15	50, raise 60	plain	dcfr-g3	135	195	255	570	780	0	0.002179
+1364:7h6d5c6s	low connected	4bet pot	15	50, raise 60	plain	dcfr-g4	135	195	270	590	830	0	0.002181
+1365:Ks8s3dKd	two tone	wide v narrow	2	33 75	icm	dcfr	60	80	100	205	400	0	0.006922
+1365:Ks8s3dKd	two tone	wide v narrow	2	33 75	icm	dcfr-g3	55	75	90	190	390	0	0.006914
+1365:Ks8s3dKd	two tone	wide v narrow	2	33 75	icm	dcfr-g4	55	75	90	195	385	0	0.006950
+1366:8c6c5c2h	monotone	4bet pot	4	50, donk 33	plain	dcfr	50	80	105	185	245	430	0.000840
+1366:8c6c5c2h	monotone	4bet pot	4	50, donk 33	plain	dcfr-g3	50	75	100	180	235	410	0.000844
+1366:8c6c5c2h	monotone	4bet pot	4	50, donk 33	plain	dcfr-g4	50	75	100	180	235	420	0.000842
+1367:Ad7d4d5c	monotone	4bet pot	8	33 75 150, raise 60	16bit	dcfr	85	135	190	335	510	0	0.011465
+1367:Ad7d4d5c	monotone	4bet pot	8	33 75 150, raise 60	16bit	dcfr-g3	80	125	180	310	480	0	0.011370
+1367:Ad7d4d5c	monotone	4bet pot	8	33 75 150, raise 60	16bit	dcfr-g4	80	125	180	300	470	0	0.011289
+1368:7h6d5cAh	low connected	4bet pot	0.5	75	icm	dcfr	20	30	35	60	75	120	0.000198
+1368:7h6d5cAh	low connected	4bet pot	0.5	75	icm	dcfr-g3	20	30	35	55	75	110	0.000204
+1368:7h6d5cAh	low connected	4bet pot	0.5	75	icm	dcfr-g4	20	30	35	50	65	110	0.000201
+1369:Ah7d2c8d	ace high	wide v narrow	2	50, raise 60	nodelock	dcfr	50	70	90	165	235	0	0.006561
+1369:Ah7d2c8d	ace high	wide v narrow	2	50, raise 60	nodelock	dcfr-g3	50	65	85	155	230	0	0.006769
+1369:Ah7d2c8d	ace high	wide v narrow	2	50, raise 60	nodelock	dcfr-g4	50	65	80	150	245	0	0.006563
+1370:Kh8h3h9h	monotone	polar v condensed	1	50, donk 33	plain	dcfr	30	45	55	95	130	210	0.000293
+1370:Kh8h3h9h	monotone	polar v condensed	1	50, donk 33	plain	dcfr-g3	30	40	50	80	120	200	0.000293
+1370:Kh8h3h9h	monotone	polar v condensed	1	50, donk 33	plain	dcfr-g4	30	40	50	80	125	200	0.000293
+1371:7h6d5c5s	low connected	capped v wide	8	50, raise 60	bunching	dcfr	110	155	200	390	645	0	0.024472
+1371:7h6d5c5s	low connected	capped v wide	8	50, raise 60	bunching	dcfr-g3	105	145	190	380	630	0	0.024443
+1371:7h6d5c5s	low connected	capped v wide	8	50, raise 60	bunching	dcfr-g4	105	145	190	380	645	0	0.024308
+1372:3h3d3cKh	trips	condensed v polar	4	33 75 150, raise 60	plain	dcfr	55	70	85	135	200	0	0.003241
+1372:3h3d3cKh	trips	condensed v polar	4	33 75 150, raise 60	plain	dcfr-g3	50	60	70	115	160	0	0.003204
+1372:3h3d3cKh	trips	condensed v polar	4	33 75 150, raise 60	plain	dcfr-g4	45	55	65	115	150	0	0.003198
+1373:KhQdTc2h	broadway	narrow	15	33 75	plain	dcfr	160	220	275	540	765	0	0.003514
+1373:KhQdTc2h	broadway	narrow	15	33 75	plain	dcfr-g3	140	195	245	510	735	0	0.003563
+1373:KhQdTc2h	broadway	narrow	15	33 75	plain	dcfr-g4	130	185	240	520	735	0	0.003484
+1374:9h6d2cAc	nine high	narrow	0.5	33 75	nodelock	dcfr	15	20	25	55	80	130	0.000996
+1374:9h6d2cAc	nine high	narrow	0.5	33 75	nodelock	dcfr-g3	15	20	25	55	80	120	0.000998
+1374:9h6d2cAc	nine high	narrow	0.5	33 75	nodelock	dcfr-g4	15	25	25	55	80	115	0.000995
+1375:QhJh6cJc	two tone	wide v wide	4	33 75 150, raise 60	bunching	dcfr	65	90	115	200	320	0	0.096066
+1375:QhJh6cJc	two tone	wide v wide	4	33 75 150, raise 60	bunching	dcfr-g3	60	80	105	185	305	0	0.096598
+1375:QhJh6cJc	two tone	wide v wide	4	33 75 150, raise 60	bunching	dcfr-g4	55	75	100	180	305	0	0.096409
+1376:AhKdJcTs	broadway	4bet pot	1	33 75	icm	dcfr	45	65	75	120	160	570	0.001192
+1376:AhKdJcTs	broadway	4bet pot	1	33 75	icm	dcfr-g3	45	60	70	110	140	570	0.001193
+1376:AhKdJcTs	broadway	4bet pot	1	33 75	icm	dcfr-g4	45	60	70	105	140	570	0.001193
+1377:QhJh6cQs	two tone	polar v condensed	15	33 75 150, raise 60	icm	dcfr	180	265	330	615	950	0	0.007519
+1377:QhJh6cQs	two tone	polar v condensed	15	33 75 150, raise 60	icm	dcfr-g3	170	250	305	590	890	0	0.007522
+1377:QhJh6cQs	two tone	polar v condensed	15	33 75 150, raise 60	icm	dcfr-g4	165	250	300	600	910	0	0.007508
+1378:JsTs8d9c	wet two tone	wide v wide	15	33 75	16bit	dcfr	90	130	170	305	450	0	0.032869
+1378:JsTs8d9c	wet two tone	wide v wide	15	33 75	16bit	dcfr-g3	80	115	160	280	430	0	0.032877
+1378:JsTs8d9c	wet two tone	wide v wide	15	33 75	16bit	dcfr-g4	80	110	155	275	420	0	0.032864
+1379:8c6c5cJh	monotone	condensed v polar	8	33 75 150, raise 60	16bit	dcfr	120	185	235	380	520	0	0.011683
+1379:8c6c5cJh	monotone	condensed v polar	8	33 75 150, raise 60	16bit	dcfr-g3	115	170	215	335	470	0	0.011825
+1379:8c6c5cJh	monotone	condensed v polar	8	33 75 150, raise 60	16bit	dcfr-g4	110	165	210	320	450	0	0.011861
+1380:Js9s5sKs	monotone	polar v condensed	1	50, donk 33	plain	dcfr	30	45	55	90	125	190	0.000302
+1380:Js9s5sKs	monotone	polar v condensed	1	50, donk 33	plain	dcfr-g3	30	40	50	80	110	180	0.000302
+1380:Js9s5sKs	monotone	polar v condensed	1	50, donk 33	plain	dcfr-g4	30	40	50	80	105	180	0.000303
+1381:Kd8s3h8c	dry high	capped v wide	0.5	50, donk 33	plain	dcfr	20	25	30	45	65	110	0.000435
+1381:Kd8s3h8c	dry high	capped v wide	0.5	50, donk 33	plain	dcfr-g3	20	25	30	40	60	105	0.000434
+1381:Kd8s3h8c	dry high	capped v wide	0.5	50, donk 33	plain	dcfr-g4	20	20	30	40	65	105	0.000433
+1382:Ad7d4d9c	monotone	wide v wide	2	75	16bit	dcfr	35	55	70	125	180	0	0.007342
+1382:Ad7d4d9c	monotone	wide v wide	2	75	16bit	dcfr-g3	35	50	65	115	165	0	0.007478
+1382:Ad7d4d9c	monotone	wide v wide	2	75	16bit	dcfr-g4	35	45	60	115	165	0	0.007538
+1383:7h6d5c8d	low connected	capped v wide	8	50, raise 60	rake	dcfr	80	115	150	260	365	0	0.007307
+1383:7h6d5c8d	low connected	capped v wide	8	50, raise 60	rake	dcfr-g3	75	110	140	245	350	0	0.007303
+1383:7h6d5c8d	low connected	capped v wide	8	50, raise 60	rake	dcfr-g4	75	110	140	245	355	0	0.007354
+1384:Jh6d2c6c	dry high	4bet pot	4	50, donk 33	bunching	dcfr	70	100	140	260	375	0	0.006077
+1384:Jh6d2c6c	dry high	4bet pot	4	50, donk 33	bunching	dcfr-g3	65	95	130	250	350	0	0.006089
+1384:Jh6d2c6c	dry high	4bet pot	4	50, donk 33	bunching	dcfr-g4	65	95	130	245	350	0	0.006088
+1385:Ks8s3dJs	two tone	wide v wide	4	50, raise 60	icm	dcfr	70	100	125	240	360	0	0.010807
+1385:Ks8s3dJs	two tone	wide v wide	4	50, raise 60	icm	dcfr-g3	70	90	115	225	340	0	0.010772
+1385:Ks8s3dJs	two tone	wide v wide	4	50, raise 60	icm	dcfr-g4	65	90	115	225	345	0	0.010511
+1386:Ad9s4hTd	ace high	narrow	0.5	33 75 150, raise 60	plain	dcfr	15	25	30	50	75	125	0.001022
+1386:Ad9s4hTd	ace high	narrow	0.5	33 75 150, raise 60	plain	dcfr-g3	15	25	30	50	70	120	0.001017
+1386:Ad9s4hTd	ace high	narrow	0.5	33 75 150, raise 60	plain	dcfr-g4	15	25	30	45	70	115	0.001020
+1387:9d7s4h5s	nine high	condensed v polar	2	33 75 150, raise 60	nodelock	dcfr	55	85	120	255	345	0	0.002486
+1387:9d7s4h5s	nine high	condensed v polar	2	33 75 150, raise 60	nodelock	dcfr-g3	50	75	115	240	335	0	0.002485
+1387:9d7s4h5s	nine high	condensed v polar	2	33 75 150, raise 60	nodelock	dcfr-g4	50	75	115	230	350	0	0.002485
+1388:Js9s5s5h	monotone	wide v narrow	1	33 75	plain	dcfr	35	45	55	100	140	0	0.005305
+1388:Js9s5s5h	monotone	wide v narrow	1	33 75	plain	dcfr-g3	30	40	50	90	130	0	0.005300
+1388:Js9s5s5h	monotone	wide v narrow	1	33 75	plain	dcfr-g4	30	40	50	85	125	0	0.005319
+1389:QhJh6c9c	two tone	wide v narrow	1	50, raise 60	rake	dcfr	20	30	40	65	100	0	0.002508
+1389:QhJh6c9c	two tone	wide v narrow	1	50, raise 60	rake	dcfr-g3	20	30	35	60	90	0	0.002507
+1389:QhJh6c9c	two tone	wide v narrow	1	50, raise 60	rake	dcfr-g4	20	30	35	60	85	0	0.002500
+1390:9s7s2h5d	two tone	3bet pot	8	33 75 150, raise 60	bounty	dcfr	140	195	265	560	765	0	0.014015
+1390:9s7s2h5d	two tone	3bet pot	8	33 75 150, raise 60	bounty	dcfr-g3	130	175	250	550	735	0	0.013517
+1390:9s7s2h5d	two tone	3bet pot	8	33 75 150, raise 60	bounty	dcfr-g4	130	170	240	550	735	0	0.013034
+1391:7h6d5cAc	low connected	wide v narrow	2	50, donk 33	plain	dcfr	45	65	85	155	230	0	0.005088
+1391:7h6d5cAc	low connected	wide v narrow	2	50, donk 33	plain	dcfr-g3	45	60	80	145	230	0	0.005089
+1391:7h6d5cAc	low connected	wide v narrow	2	50, donk 33	plain	dcfr-g4	40	55	80	145	240	0	0.005088
+1392:Kh8h3h7d	monotone	polar v condensed	15	33 75 150, raise 60	nodelock	dcfr	130	185	250	490	795	0	0.007540
+1392:Kh8h3h7d	monotone	polar v condensed	15	33 75 150, raise 60	nodelock	dcfr-g3	120	170	225	450	780	0	0.007551
+1392:Kh8h3h7d	monotone	polar v condensed	15	33 75 150, raise 60	nodelock	dcfr-g4	120	170	220	450	795	0	0.007514
+1393:8h7d5c3d	low connected	capped v wide	4	50, donk 33	icm	dcfr	80	115	145	275	400	0	0.003550
+1393:8h7d5c3d	low connected	capped v wide	4	50, donk 33	icm	dcfr-g3	75	105	135	265	390	0	0.003547
+1393:8h7d5c3d	low connected	capped v wide	4	50, donk 33	icm	dcfr-g4	75	100	135	265	395	0	0.003538
+1394:6h5d4c8d	low connected	3bet pot	15	33 75 150, raise 60	plain	dcfr	235	345	450	750	1060	0	0.014239
+1394:6h5d4c8d	low connected	3bet pot	15	33 75 150, raise 60	plain	dcfr-g3	225	325	410	690	970	0	0.014168
+1394:6h5d4c8d	low connected	3bet pot	15	33 75 150, raise 60	plain	dcfr-g4	225	315	395	675	970	0	0.014313
+1395:AhTd5c2h	ace high	condensed v polar	8	50, raise 60	plain	dcfr	115	155	195	325	510	0	0.002354
+1395:AhTd5c2h	ace high	condensed v polar	8	50, raise 60	plain	dcfr-g3	105	140	175	300	490	0	0.002359
+1395:AhTd5c2h	ace high	condensed v polar	8	50, raise 60	plain	dcfr-g4	100	130	165	305	490	0	0.002358
+1396:8h7d5cQc	low connected	3bet pot	1	50, donk 33	nodelock	dcfr	25	35	45	80	110	185	0.001093
+1396:8h7d5cQc	low connected	3bet pot	1	50, donk 33	nodelock	dcfr-g3	25	35	40	70	105	175	0.001096
+1396:8h7d5cQc	low connected	3bet pot	1	50, donk 33	nodelock	dcfr-g4	25	35	40	70	105	175	0.001095
+1397:3h3d3c5c	trips	condensed v polar	2	75	plain	dcfr	40	55	65	100	155	230	0.000494
+1397:3h3d3c5c	trips	condensed v polar	2	75	plain	dcfr-g3	40	45	60	85	150	215	0.000496
+1397:3h3d3c5c	trips	condensed v polar	2	75	plain	dcfr-g4	35	45	55	85	160	225	0.000496
+1398:Kd8s3h9c	dry high	capped v wide	2	75	plain	dcfr	40	60	75	140	205	0	0.002013
+1398:Kd8s3h9c	dry high	capped v wide	2	75	plain	dcfr-g3	40	55	70	135	200	0	0.002005
+1398:Kd8s3h9c	dry high	capped v wide	2	75	plain	dcfr-g4	40	50	65	135	200	0	0.002013
+1399:Kh7d2cJs	dry high	narrow	8	50, raise 60	plain	dcfr	110	155	195	350	500	0	0.003338
+1399:Kh7d2cJs	dry high	narrow	8	50, raise 60	plain	dcfr-g3	105	145	175	325	460	0	0.003339
+1399:Kh7d2cJs	dry high	narrow	8	50, raise 60	plain	dcfr-g4	100	140	170	320	460	0	0.003341
+1400:6h5d4c6s	low connected	4bet pot	15	50, raise 60	plain	dcfr	145	205	285	520	720	0	0.002108
+1400:6h5d4c6s	low connected	4bet pot	15	50, raise 60	plain	dcfr-g3	145	190	260	480	690	0	0.002112
+1400:6h5d4c6s	low connected	4bet pot	15	50, raise 60	plain	dcfr-g4	145	200	270	480	795	0	0.002109
+1401:5h4d3cJh	low connected	wide v wide	0.5	50, donk 33	icm	dcfr	15	25	30	50	75	130	0.001435
+1401:5h4d3cJh	low connected	wide v wide	0.5	50, donk 33	icm	dcfr-g3	15	25	30	45	70	115	0.001429
+1401:5h4d3cJh	low connected	wide v wide	0.5	50, donk 33	icm	dcfr-g4	20	25	30	45	65	115	0.001430
+1402:3h3d3cKc	trips	3bet pot	8	75	plain	dcfr	50	75	100	160	215	320	0.001089
+1402:3h3d3cKc	trips	3bet pot	8	75	plain	dcfr-g3	45	70	95	145	190	290	0.001093
+1402:3h3d3cKc	trips	3bet pot	8	75	plain	dcfr-g4	45	70	90	140	185	290	0.001094
+1403:9c5d3h9d	nine high	wide v wide	15	50, raise 60	plain	dcfr	135	200	270	520	795	0	0.022304
+1403:9c5d3h9d	nine high	wide v wide	15	50, raise 60	plain	dcfr-g3	130	195	255	500	780	0	0.022061
+1403:9c5d3h9d	nine high	wide v wide	15	50, raise 60	plain	dcfr-g4	125	190	255	500	795	0	0.023242
+1404:7d6d4cTc	wet two tone	capped v wide	2	75	plain	dcfr	40	60	75	135	190	305	0.001841
+1404:7d6d4cTc	wet two tone	capped v wide	2	75	plain	dcfr-g3	40	55	70	125	180	290	0.001836
+1404:7d6d4cTc	wet two tone	capped v wide	2	75	plain	dcfr-g4	40	50	65	120	180	295	0.001843
+1405:9h8h7c5s	wet two tone	3bet pot	15	50, donk 33	icm	dcfr	120	170	235	450	690	1110	0.001713
+1405:9h8h7c5s	wet two tone	3bet pot	15	50, donk 33	icm	dcfr-g3	115	155	210	430	645	1085	0.001724
+1405:9h8h7c5s	wet two tone	3bet pot	15	50, donk 33	icm	dcfr-g4	110	150	205	430	645	1085	0.001715
+1406:6h5d4c9c	low connected	wide v narrow	4	50, donk 33	nodelock	dcfr	60	90	115	200	285	0	0.005421
+1406:6h5d4c9c	low connected	wide v narrow	4	50, donk 33	nodelock	dcfr-g3	55	85	105	190	270	0	0.005641
+1406:6h5d4c9c	low connected	wide v narrow	4	50, donk 33	nodelock	dcfr-g4	55	80	105	190	280	0	0.005149
+1407:Kd8s3h9h	dry high	polar v condensed	0.5	75	plain	dcfr	15	20	30	55	70	110	0.000177
+1407:Kd8s3h9h	dry high	polar v condensed	0.5	75	plain	dcfr-g3	20	20	30	50	65	100	0.000176
+1407:Kd8s3h9h	dry high	polar v condensed	0.5	75	plain	dcfr-g4	20	20	30	50	65	100	0.000175
+1408:Jh6d2cQd	dry high	polar v condensed	15	33 75	bounty	dcfr	175	270	340	590	795	0	0.002036
+1408:Jh6d2cQd	dry high	polar v condensed	15	33 75	bounty	dcfr-g3	165	250	310	530	690	0	0.002057
+1408:Jh6d2cQd	dry high	polar v condensed	15	33 75	bounty	dcfr-g4	155	245	300	510	660	0	0.002063
+1409:9h6d2cKc	nine high	narrow	2	33 75 150, raise 60	16bit	dcfr	55	70	165	265	340	0	0.009423
+1409:9h6d2cKc	nine high	narrow	2	33 75 150, raise 60	16bit	dcfr-g3	50	65	80	240	320	0	0.009471
+1409:9h6d2cKc	nine high	narrow	2	33 75 150, raise 60	16bit	dcfr-g4	50	60	80	240	325	0	0.009525
+1410:Ad7d4d3d	monotone	wide v narrow	15	50, raise 60	plain	dcfr	130	185	255	570	990	0	0.006804
+1410:Ad7d4d3d	monotone	wide v narrow	15	50, raise 60	plain	dcfr-g3	120	165	235	530	950	0	0.006826
+1410:Ad7d4d3d	monotone	wide v narrow	15	50, raise 60	plain	dcfr-g4	115	160	235	520	930	0	0.006841
+1411:Ah7d2cKc	ace high	narrow	0.5	50, raise 60	nodelock	dcfr	15	20	25	40	55	85	0.000284
+1411:Ah7d2cKc	ace high	narrow	0.5	50, raise 60	nodelock	dcfr-g3	15	20	25	40	50	75	0.000285
+1411:Ah7d2cKc	ace high	narrow	0.5	50, raise 60	nodelock	dcfr-g4	15	20	25	40	50	70	0.000284
+1412:Ac5d3hKh	ace high	condensed v polar	2	50, donk 33	plain	dcfr	35	50	60	110	155	230	0.000967
+1412:Ac5d3hKh	ace high	condensed v polar	2	50, donk 33	plain	dcfr-g3	35	45	55	105	145	225	0.000966
+1412:Ac5d3hKh	ace high	condensed v polar	2	50, donk 33	plain	dcfr-g4	35	45	55	100	140	230	0.000967
+1413:JhJdJs3h	trips	wide v wide	2	75	nodelock	dcfr	35	45	60	110	155	0	0.004670
+1413:JhJdJs3h	trips	wide v wide	2	75	nodelock	dcfr-g3	30	45	55	100	145	0	0.004665
+1413:JhJdJs3h	trips	wide v wide	2	75	nodelock	dcfr-g4	30	40	55	100	145	0	0.004657
+1414:KhQdTc9h	broadway	polar v condensed	8	50, raise 60	icm	dcfr	45	55	65	115	205	0	0.002022
+1414:KhQdTc9h	broadway	polar v condensed	8	50, raise 60	icm	dcfr-g3	40	50	55	90	180	0	0.002030
+1414:KhQdTc9h	broadway	polar v condensed	8	50, raise 60	icm	dcfr-g4	40	50	55	85	175	0	0.002033
+1415:5h5dAcJd	paired	wide v narrow	1	33 75 150, raise 60	bounty	dcfr	40	55	70	110	150	0	0.006934
+1415:5h5dAcJd	paired	wide v narrow	1	33 75 150, raise 60	bounty	dcfr-g3	40	55	65	95	130	0	0.006851
+1415:5h5dAcJd	paired	wide v narrow	1	33 75 150, raise 60	bounty	dcfr-g4	40	50	60	90	125	0	0.006735
+1416:9d7s4h4c	nine high	4bet pot	8	33 75 150, raise 60	rake	dcfr	140	235	330	720	1035	0	0.005597
+1416:9d7s4h4c	nine high	4bet pot	8	33 75 150, raise 60	rake	dcfr-g3	140	235	320	720	1010	0	0.005595
+1416:9d7s4h4c	nine high	4bet pot	8	33 75 150, raise 60	rake	dcfr-g4	140	235	325	720	1035	0	0.005596
+1417:KsJhTd5c	broadway	polar v condensed	15	50, donk 33	plain	dcfr	135	180	255	470	720	1135	0.000888
+1417:KsJhTd5c	broadway	polar v condensed	15	50, donk 33	plain	dcfr-g3	125	170	235	430	675	1060	0.000887
+1417:KsJhTd5c	broadway	polar v condensed	15	50, donk 33	plain	dcfr-g4	125	165	240	430	705	1060	0.000887
+1418:9c5d3h2h	nine high	3bet pot	1	50, raise 60	plain	dcfr	30	45	55	85	120	180	0.001219
+1418:9c5d3h2h	nine high	3bet pot	1	50, raise 60	plain	dcfr-g3	30	40	50	75	110	170	0.001226
+1418:9c5d3h2h	nine high	3bet pot	1	50, raise 60	plain	dcfr-g4	30	40	50	75	110	170	0.001215
+1419:7d6d4c5c	wet two tone	capped v wide	1	75	plain	dcfr	30	40	50	85	125	210	0.001733
+1419:7d6d4c5c	wet two tone	capped v wide	1	75	plain	dcfr-g3	30	40	45	75	120	200	0.001729
+1419:7d6d4c5c	wet two tone	capped v wide	1	75	plain	dcfr-g4	30	35	45	75	120	200	0.001729
+1420:Kh7d2c5s	dry high	3bet pot	15	75	bounty	dcfr	110	185	240	380	500	750	0.001498
+1420:Kh7d2c5s	dry high	3bet pot	15	75	bounty	dcfr-g3	120	190	245	365	470	675	0.001511
+1420:Kh7d2c5s	dry high	3bet pot	15	75	bounty	dcfr-g4	140	210	250	365	450	675	0.001513
+1421:AhTd5cJd	ace high	wide v wide	2	33 75	plain	dcfr	40	55	70	115	165	0	0.012854
+1421:AhTd5cJd	ace high	wide v wide	2	33 75	plain	dcfr-g3	40	50	60	105	155	0	0.012869
+1421:AhTd5cJd	ace high	wide v wide	2	33 75	plain	dcfr-g4	35	45	60	105	155	0	0.012770
+1422:KhQdTc4c	broadway	3bet pot	1	75	nodelock	dcfr	25	35	50	90	135	230	0.000972
+1422:KhQdTc4c	broadway	3bet pot	1	75	nodelock	dcfr-g3	25	35	45	80	125	220	0.000977
+1422:KhQdTc4c	broadway	3bet pot	1	75	nodelock	dcfr-g4	25	35	45	80	125	230	0.000975
+1423:7h7d7cAh	trips	polar v condensed	1	33 75 150, raise 60	nodelock	dcfr	30	45	60	95	130	225	0.000905
+1423:7h7d7cAh	trips	polar v condensed	1	33 75 150, raise 60	nodelock	dcfr-g3	30	45	55	85	120	210	0.000908
+1423:7h7d7cAh	trips	polar v condensed	1	33 75 150, raise 60	nodelock	dcfr-g4	30	45	55	80	115	215	0.000908
+1424:Ah7d2c7h	ace high	condensed v polar	4	75	rake	dcfr	55	75	95	170	240	385	0.000912
+1424:Ah7d2c7h	ace high	condensed v polar	4	75	rake	dcfr-g3	50	65	85	155	220	350	0.000911
+1424:Ah7d2c7h	ace high	condensed v polar	4	75	rake	dcfr-g4	50	65	80	155	210	345	0.000913
+1425:AhKdJc3c	broadway	wide v narrow	4	33 75	plain	dcfr	40	55	70	125	270	0	0.010075
+1425:AhKdJc3c	broadway	wide v narrow	4	33 75	plain	dcfr-g3	40	50	65	115	255	0	0.010005
+1425:AhKdJc3c	broadway	wide v narrow	4	33 75	plain	dcfr-g4	40	50	65	115	255	0	0.010015
+1426:9d7s4hKd	nine high	3bet pot	15	50, raise 60	rake	dcfr	140	200	260	480	705	0	0.004695
+1426:9d7s4hKd	nine high	3bet pot	15	50, raise 60	rake	dcfr-g3	130	185	245	460	675	0	0.004687
+1426:9d7s4hKd	nine high	3bet pot	15	50, raise 60	rake	dcfr-g4	130	180	245	470	705	0	0.004681
+1427:KhQdTcQs	broadway	wide v wide	8	33 75 150, raise 60	plain	dcfr	85	115	145	235	330	0	0.038166
+1427:KhQdTcQs	broadway	wide v wide	8	33 75 150, raise 60	plain	dcfr-g3	75	105	125	215	305	0	0.036942
+1427:KhQdTcQs	broadway	wide v wide	8	33 75 150, raise 60	plain	dcfr-g4	75	100	120	215	305	0	0.040101
+1428:8h7d5c5s	low connected	3bet pot	2	33 75 150, raise 60	rake	dcfr	45	65	85	210	300	0	0.003675
+1428:8h7d5c5s	low connected	3bet pot	2	33 75 150, raise 60	rake	dcfr-g3	45	60	80	215	285	0	0.003695
+1428:8h7d5c5s	low connected	3bet pot	2	33 75 150, raise 60	rake	dcfr-g4	40	60	80	215	280	0	0.003673
+1429:Ad9s4h8d	ace high	wide v wide	1	50, raise 60	16bit	dcfr	30	45	55	105	155	0	0.010143
+1429:Ad9s4h8d	ace high	wide v wide	1	50, raise 60	16bit	dcfr-g3	30	40	55	95	145	0	0.009609
+1429:Ad9s4h8d	ace high	wide v wide	1	50, raise 60	16bit	dcfr-g4	30	40	50	95	145	0	0.009674
+1430:QsJdJc3h	paired	wide v wide	0.5	50, donk 33	rake	dcfr	15	20	25	35	50	85	0.000969
+1430:QsJdJc3h	paired	wide v wide	0.5	50, donk 33	rake	dcfr-g3	15	20	20	35	50	75	0.000963
+1430:QsJdJc3h	paired	wide v wide	0.5	50, donk 33	rake	dcfr-g4	15	20	20	35	45	70	0.000963
+1431:KhKd6cTc	paired	capped v wide	4	50, raise 60	16bit	dcfr	75	105	140	250	370	0	0.009856
+1431:KhKd6cTc	paired	capped v wide	4	50, raise 60	16bit	dcfr-g3	65	100	130	240	360	0	0.009948
+1431:KhKd6cTc	paired	capped v wide	4	50, raise 60	16bit	dcfr-g4	65	100	125	240	365	0	0.009929
+1432:3h3d3cQd	trips	wide v wide	2	33 75	plain	dcfr	50	65	80	130	185	0	0.010207
+1432:3h3d3cQd	trips	wide v wide	2	33 75	plain	dcfr-g3	45	60	75	115	165	0	0.010298
+1432:3h3d3cQd	trips	wide v wide	2	33 75	plain	dcfr-g4	45	60	70	110	160	0	0.010290
+1433:KhQdTc9d	broadway	wide v wide	4	50, raise 60	nodelock	dcfr	50	75	95	170	250	0	0.012911
+1433:KhQdTc9d	broadway	wide v wide	4	50, raise 60	nodelock	dcfr-g3	45	70	90	155	240	0	0.012899
+1433:KhQdTc9d	broadway	wide v wide	4	50, raise 60	nodelock	dcfr-g4	45	65	85	155	240	0	0.012818
+1434:KhKdKcTc	trips	narrow	8	33 75 150, raise 60	bounty	dcfr	135	185	250	580	1010	0	0.008138
+1434:KhKdKcTc	trips	narrow	8	33 75 150, raise 60	bounty	dcfr-g3	135	175	225	540	970	0	0.008169
+1434:KhKdKcTc	trips	narrow	8	33 75 150, raise 60	bounty	dcfr-g4	130	170	220	530	950	0	0.008286
+1435:7h7d7cJc	trips	capped v wide	8	33 75	plain	dcfr	85	120	160	295	420	0	0.005063
+1435:7h7d7cJc	trips	capped v wide	8	33 75	plain	dcfr-g3	80	110	155	290	410	0	0.005061
+1435:7h7d7cJc	trips	capped v wide	8	33 75	plain	dcfr-g4	80	105	160	290	410	0	0.005071
+1436:8h8d3cJd	paired	wide v narrow	1	33 75 150, raise 60	16bit	dcfr	35	50	65	115	170	0	0.015674
+1436:8h8d3cJd	paired	wide v narrow	1	33 75 150, raise 60	16bit	dcfr-g3	35	50	60	110	160	0	0.015740
+1436:8h8d3cJd	paired	wide v narrow	1	33 75 150, raise 60	16bit	dcfr-g4	35	45	60	110	160	0	0.015763
+1437:Js9s5sKc	monotone	4bet pot	8	50, raise 60	nodelock	dcfr	70	100	130	235	335	0	0.002341
+1437:Js9s5sKc	monotone	4bet pot	8	50, raise 60	nodelock	dcfr-g3	65	90	125	220	315	0	0.002351
+1437:Js9s5sKc	monotone	4bet pot	8	50, raise 60	nodelock	dcfr-g4	60	90	125	220	310	0	0.002348
+1438:QhJh6c3c	two tone	condensed v polar	4	75	rake	dcfr	55	70	90	155	230	370	0.000721
+1438:QhJh6c3c	two tone	condensed v polar	4	75	rake	dcfr-g3	50	60	75	150	225	365	0.000725
+1438:QhJh6c3c	two tone	condensed v polar	4	75	rake	dcfr-g4	45	60	75	150	225	380	0.000722
+1439:9h8d3cAh	nine high	capped v wide	4	33 75 150, raise 60	plain	dcfr	80	115	155	280	420	0	0.014370
+1439:9h8d3cAh	nine high	capped v wide	4	33 75 150, raise 60	plain	dcfr-g3	75	105	140	270	410	0	0.014503
+1439:9h8d3cAh	nine high	capped v wide	4	33 75 150, raise 60	plain	dcfr-g4	75	105	140	275	410	0	0.014371
+1440:QhJdTc5h	broadway	wide v wide	15	50, donk 33	nodelock	dcfr	75	110	170	365	530	0	0.006676
+1440:QhJdTc5h	broadway	wide v wide	15	50, donk 33	nodelock	dcfr-g3	70	100	165	345	520	0	0.006658
+1440:QhJdTc5h	broadway	wide v wide	15	50, donk 33	nodelock	dcfr-g4	70	100	170	340	530	0	0.006660
+1441:KhKd6c2c	paired	4bet pot	15	75	plain	dcfr	90	125	190	330	470	720	0.000604
+1441:KhKd6c2c	paired	4bet pot	15	75	plain	dcfr-g3	85	115	185	305	430	645	0.000605
+1441:KhKd6c2c	paired	4bet pot	15	75	plain	dcfr-g4	85	110	180	300	420	630	0.000606
+1442:Jh6d2cTc	dry high	4bet pot	0.5	33 75 150, raise 60	bunching	dcfr	15	20	25	50	70	0	0.003727
+1442:Jh6d2cTc	dry high	4bet pot	0.5	33 75 150, raise 60	bunching	dcfr-g3	15	20	25	50	65	0	0.003716
+1442:Jh6d2cTc	dry high	4bet pot	0.5	33 75 150, raise 60	bunching	dcfr-g4	15	20	20	50	65	0	0.003721
+1443:KhKdKc6c	trips	capped v wide	1	50, raise 60	16bit	dcfr	30	45	55	95	140	0	0.003100
+1443:KhKdKc6c	trips	capped v wide	1	50, raise 60	16bit	dcfr-g3	30	40	50	90	130	0	0.003117
+1443:KhKdKc6c	trips	capped v wide	1	50, raise 60	16bit	dcfr-g4	30	40	50	90	125	0	0.003142
+1444:7h7d7c5h	trips	wide v narrow	4	75	plain	dcfr	60	75	95	165	270	0	0.003680
+1444:7h7d7c5h	trips	wide v narrow	4	75	plain	dcfr-g3	50	65	85	150	260	0	0.003634
+1444:7h7d7c5h	trips	wide v narrow	4	75	plain	dcfr-g4	50	65	80	155	260	0	0.003640
+1445:Kh8h3h7c	monotone	3bet pot	4	75	plain	dcfr	60	85	115	205	300	490	0.001239
+1445:Kh8h3h7c	monotone	3bet pot	4	75	plain	dcfr-g3	55	80	110	185	285	470	0.001247
+1445:Kh8h3h7c	monotone	3bet pot	4	75	plain	dcfr-g4	55	80	110	185	285	470	0.001238
+1446:KhQdTc2h	broadway	3bet pot	8	33 75	rake	dcfr	80	120	155	310	460	0	0.003714
+1446:KhQdTc2h	broadway	3bet pot	8	33 75	rake	dcfr-g3	75	115	150	315	450	0	0.003730
+1446:KhQdTc2h	broadway	3bet pot	8	33 75	rake	dcfr-g4	75	115	155	325	450	0	0.003717
+1447:QhJh6c6s	two tone	polar v condensed	8	50, donk 33	icm	dcfr	95	140	180	345	520	1010	0.000733
+1447:QhJh6c6s	two tone	polar v condensed	8	50, donk 33	icm	dcfr-g3	90	135	170	370	540	1010	0.000734
+1447:QhJh6c6s	two tone	polar v condensed	8	50, donk 33	icm	dcfr-g4	90	135	170	400	550	1060	0.000733
+1448:AhTd5cKs	ace high	capped v wide	15	75	icm	dcfr	95	140	200	345	600	0	0.002340
+1448:AhTd5cKs	ace high	capped v wide	15	75	icm	dcfr-g3	90	130	185	315	570	0	0.002358
+1448:AhTd5cKs	ace high	capped v wide	15	75	icm	dcfr-g4	85	130	185	310	570	0	0.002365
+1449:AhKdJc3d	broadway	4bet pot	4	50, donk 33	nodelock	dcfr	50	75	90	145	195	290	0.000773
+1449:AhKdJc3d	broadway	4bet pot	4	50, donk 33	nodelock	dcfr-g3	45	70	85	140	175	265	0.000762
+1449:AhKdJc3d	broadway	4bet pot	4	50, donk 33	nodelock	dcfr-g4	45	70	80	130	180	290	0.000758
+1450:QhJh6c5c	two tone	3bet pot	2	33 75	icm	dcfr	65	95	130	275	400	0	0.002788
+1450:QhJh6c5c	two tone	3bet pot	2	33 75	icm	dcfr-g3	60	85	115	260	385	0	0.002776
+1450:QhJh6c5c	two tone	3bet pot	2	33 75	icm	dcfr-g4	60	85	110	255	390	0	0.002772
+1451:5h5dAc9d	paired	condensed v polar	15	50, raise 60	plain	dcfr	135	265	370	795	1135	0	0.002701
+1451:5h5dAc9d	paired	condensed v polar	15	50, raise 60	plain	dcfr-g3	125	260	355	590	1035	0	0.002709
+1451:5h5dAc9d	paired	condensed v polar	15	50, raise 60	plain	dcfr-g4	120	255	350	560	1035	0	0.002709
+1452:KsJhTd6h	broadway	wide v narrow	0.5	75	plain	dcfr	10	15	20	25	35	40	0.000848
+1452:KsJhTd6h	broadway	wide v narrow	0.5	75	plain	dcfr-g3	10	15	20	25	30	35	0.000860
+1452:KsJhTd6h	broadway	wide v narrow	0.5	75	plain	dcfr-g4	10	10	20	25	30	35	0.000860
+1453:9c5d3h9d	nine high	narrow	0.5	50, raise 60	bounty	dcfr	15	20	25	45	80	135	0.000340
+1453:9c5d3h9d	nine high	narrow	0.5	50, raise 60	bounty	dcfr-g3	15	20	25	45	80	130	0.000339
+1453:9c5d3h9d	nine high	narrow	0.5	50, raise 60	bounty	dcfr-g4	15	20	25	45	80	130	0.000340
+1454:3h3d3c7h	trips	3bet pot	1	50, raise 60	plain	dcfr	25	35	50	85	135	240	0.000952
+1454:3h3d3c7h	trips	3bet pot	1	50, raise 60	plain	dcfr-g3	25	35	45	80	125	230	0.000951
+1454:3h3d3c7h	trips	3bet pot	1	50, raise 60	plain	dcfr-g4	25	35	45	85	125	235	0.000950
+1455:9d7s4hAh	nine high	wide v wide	0.5	50, raise 60	nodelock	dcfr	15	20	25	65	90	145	0.001264
+1455:9d7s4hAh	nine high	wide v wide	0.5	50, raise 60	nodelock	dcfr-g3	15	20	25	60	80	130	0.001263
+1455:9d7s4hAh	nine high	wide v wide	0.5	50, raise 60	nodelock	dcfr-g4	15	20	25	55	75	130	0.001258
+1456:Kh8h3h4c	monotone	4bet pot	1	50, raise 60	plain	dcfr	25	40	45	80	110	155	0.000485
+1456:Kh8h3h4c	monotone	4bet pot	1	50, raise 60	plain	dcfr-g3	25	35	45	70	95	150	0.000485
+1456:Kh8h3h4c	monotone	4bet pot	1	50, raise 60	plain	dcfr-g4	25	35	45	70	95	150	0.000484
+1457:Jh6d2c4h	dry high	wide v narrow	0.5	50, raise 60	plain	dcfr	10	20	25	40	55	90	0.000985
+1457:Jh6d2c4h	dry high	wide v narrow	0.5	50, raise 60	plain	dcfr-g3	15	20	25	40	55	85	0.000983
+1457:Jh6d2c4h	dry high	wide v narrow	0.5	50, raise 60	plain	dcfr-g4	15	20	30	40	55	85	0.000981
+1458:JhJdJsJc	trips	wide v wide	2	50, raise 60	nodelock	dcfr	35	45	60	120	190	0	0.002156
+1458:JhJdJsJc	trips	wide v wide	2	50, raise 60	nodelock	dcfr-g3	30	40	55	110	190	0	0.002152
+1458:JhJdJsJc	trips	wide v wide	2	50, raise 60	nodelock	dcfr-g4	30	40	50	110	200	0	0.002156
+1459:JsTs8d9d	wet two tone	capped v wide	1	50, raise 60	nodelock	dcfr	25	35	50	85	120	195	0.001464
+1459:JsTs8d9d	wet two tone	capped v wide	1	50, raise 60	nodelock	dcfr-g3	25	35	45	75	115	185	0.001462
+1459:JsTs8d9d	wet two tone	capped v wide	1	50, raise 60	nodelock	dcfr-g4	25	35	45	75	115	185	0.001465
+1460:KsJhTd5c	broadway	narrow	0.5	75	plain	dcfr	15	15	20	30	40	55	0.000252
+1460:KsJhTd5c	broadway	narrow	0.5	75	plain	dcfr-g3	10	15	20	30	35	40	0.000260
+1460:KsJhTd5c	broadway	narrow	0.5	75	plain	dcfr-g4	10	15	20	25	30	35	0.000265
+1461:KhKdKcAs	trips	polar v condensed	15	75	plain	dcfr	100	165	250	500	660	1060	0.000377
+1461:KhKdKcAs	trips	polar v condensed	15	75	plain	dcfr-g3	110	160	265	460	600	910	0.000380
+1461:KhKdKcAs	trips	polar v condensed	15	75	plain	dcfr-g4	115	160	290	450	580	870	0.000381
+1462:Qh7d2cTs	dry high	4bet pot	0.5	33 75 150, raise 60	nodelock	dcfr	15	25	30	55	110	150	0.000605
+1462:Qh7d2cTs	dry high	4bet pot	0.5	33 75 150, raise 60	nodelock	dcfr-g3	15	25	30	55	110	145	0.000606
+1462:Qh7d2cTs	dry high	4bet pot	0.5	33 75 150, raise 60	nodelock	dcfr-g4	15	25	30	55	110	140	0.000606
+1463:9h8d3c8h	nine high	polar v condensed	8	33 75	16bit	dcfr	125	200	270	440	600	0	0.004042
+1463:9h8d3c8h	nine high	polar v condensed	8	33 75	16bit	dcfr-g3	120	195	260	420	550	0	0.004070
+1463:9h8d3c8h	nine high	polar v condensed	8	33 75	16bit	dcfr-g4	120	195	255	430	530	0	0.004074
+1464:KhQdTcJh	broadway	polar v condensed	0.5	50, donk 33	plain	dcfr	15	20	25	40	50	95	0.000162
+1464:KhQdTcJh	broadway	polar v condensed	0.5	50, donk 33	plain	dcfr-g3	15	20	25	40	50	95	0.000162
+1464:KhQdTcJh	broadway	polar v condensed	0.5	50, donk 33	plain	dcfr-g4	15	20	25	40	55	95	0.000161
+1465:AhKdJc2s	broadway	wide v narrow	15	75	rake	dcfr	105	145	185	320	450	0	0.004199
+1465:AhKdJc2s	broadway	wide v narrow	15	75	rake	dcfr-g3	90	120	165	295	410	0	0.004203
+1465:AhKdJc2s	broadway	wide v narrow	15	75	rake	dcfr-g4	85	110	165	290	410	0	0.004193
+1466:9s7s2hKd	two tone	wide v narrow	15	33 75 150, raise 60	plain	dcfr	190	290	370	630	1300	0	0.045997
+1466:9s7s2hKd	two tone	wide v narrow	15	33 75 150, raise 60	plain	dcfr-g3	180	270	340	580	830	0	0.046687
+1466:9s7s2hKd	two tone	wide v narrow	15	33 75 150, raise 60	plain	dcfr-g4	175	270	330	580	830	0	0.045716
+1467:8h8d3c9c	paired	capped v wide	8	75	bounty	dcfr	95	135	185	365	540	0	0.002360
+1467:8h8d3c9c	paired	capped v wide	8	75	bounty	dcfr-g3	85	125	175	350	520	0	0.002365
+1467:8h8d3c9c	paired	capped v wide	8	75	bounty	dcfr-g4	85	125	170	350	520	0	0.002358
+1468:9s7s2hAd	two tone	wide v wide	1	50, donk 33	rake	dcfr	30	45	55	100	155	0	0.004684
+1468:9s7s2hAd	two tone	wide v wide	1	50, donk 33	rake	dcfr-g3	30	40	55	95	145	0	0.004668
+1468:9s7s2hAd	two tone	wide v wide	1	50, donk 33	rake	dcfr-g4	30	40	50	90	140	0	0.004684
+1469:QhJh6c4c	two tone	capped v wide	0.5	33 75	rake	dcfr	15	20	25	45	60	100	0.001698
+1469:QhJh6c4c	two tone	capped v wide	0.5	33 75	rake	dcfr-g3	15	20	25	40	55	95	0.001704
+1469:QhJh6c4c	two tone	capped v wide	0.5	33 75	rake	dcfr-g4	15	20	25	45	55	95	0.001697
+1470:Ac5d3h4c	ace high	wide v wide	2	50, raise 60	icm	dcfr	55	75	95	175	255	0	0.009928
+1470:Ac5d3h4c	ace high	wide v wide	2	50, raise 60	icm	dcfr-g3	50	70	85	160	240	0	0.009962
+1470:Ac5d3h4c	ace high	wide v wide	2	50, raise 60	icm	dcfr-g4	50	65	85	160	240	0	0.009905
+1471:7d6d4cKs	wet two tone	capped v wide	2	33 75	16bit	dcfr	45	65	85	220	305	0	0.014040
+1471:7d6d4cKs	wet two tone	capped v wide	2	33 75	16bit	dcfr-g3	40	60	80	210	290	0	0.014237
+1471:7d6d4cKs	wet two tone	capped v wide	2	33 75	16bit	dcfr-g4	40	60	80	210	285	0	0.014300
+1472:Kh7d2cJd	dry high	wide v narrow	0.5	50, donk 33	plain	dcfr	10	15	20	35	45	80	0.000937
+1472:Kh7d2cJd	dry high	wide v narrow	0.5	50, donk 33	plain	dcfr-g3	10	15	20	30	45	75	0.000935
+1472:Kh7d2cJd	dry high	wide v narrow	0.5	50, donk 33	plain	dcfr-g4	10	15	20	35	45	75	0.000933
+1473:Ad9s4h7h	ace high	4bet pot	0.5	50, raise 60	16bit	dcfr	20	30	35	50	65	95	0.000324
+1473:Ad9s4h7h	ace high	4bet pot	0.5	50, raise 60	16bit	dcfr-g3	20	25	35	45	55	80	0.000324
+1473:Ad9s4h7h	ace high	4bet pot	0.5	50, raise 60	16bit	dcfr-g4	25	25	30	45	55	75	0.000325
+1474:9h6d2c8h	nine high	capped v wide	4	75	plain	dcfr	55	75	100	175	260	0	0.003109
+1474:9h6d2c8h	nine high	capped v wide	4	75	plain	dcfr-g3	50	70	90	160	255	0	0.003100
+1474:9h6d2c8h	nine high	capped v wide	4	75	plain	dcfr-g4	50	70	85	165	255	0	0.003100
+1475:8h8d3cQd	paired	condensed v polar	2	33 75 150, raise 60	nodelock	dcfr	65	85	105	175	245	0	0.002516
+1475:8h8d3cQd	paired	condensed v polar	2	33 75 150, raise 60	nodelock	dcfr-g3	60	75	90	160	225	0	0.002520
+1475:8h8d3cQd	paired	condensed v polar	2	33 75 150, raise 60	nodelock	dcfr-g4	55	70	85	160	225	0	0.002534
+1476:QsTs9h3s	wet two tone	narrow	4	33 75 150, raise 60	plain	dcfr	90	120	155	260	370	0	0.004931
+1476:QsTs9h3s	wet two tone	narrow	4	33 75 150, raise 60	plain	dcfr-g3	80	110	135	230	325	0	0.005015
+1476:QsTs9h3s	wet two tone	narrow	4	33 75 150, raise 60	plain	dcfr-g4	80	105	130	220	315	0	0.004988
+1477:QsJdJc9c	paired	capped v wide	0.5	75	bunching	dcfr	15	20	25	35	45	0	0.003107
+1477:QsJdJc9c	paired	capped v wide	0.5	75	bunching	dcfr-g3	15	20	25	35	45	0	0.003110
+1477:QsJdJc9c	paired	capped v wide	0.5	75	bunching	dcfr-g4	15	20	25	35	40	0	0.003124
+1478:8h7d5c4h	low connected	capped v wide	1	50, donk 33	plain	dcfr	25	40	50	80	120	0	0.002235
+1478:8h7d5c4h	low connected	capped v wide	1	50, donk 33	plain	dcfr-g3	25	35	45	80	115	0	0.002236
+1478:8h7d5c4h	low connected	capped v wide	1	50, donk 33	plain	dcfr-g4	25	35	45	80	115	0	0.002242
+1479:Kh7d2cQc	dry high	4bet pot	4	50, raise 60	plain	dcfr	75	105	130	235	345	645	0.001742
+1479:Kh7d2cQc	dry high	4bet pot	4	50, raise 60	plain	dcfr-g3	70	100	125	225	345	675	0.001733
+1479:Kh7d2cQc	dry high	4bet pot	4	50, raise 60	plain	dcfr-g4	70	95	125	225	355	690	0.001735
+1480:QsJdJc7c	paired	wide v wide	1	75	nodelock	dcfr	30	40	50	85	125	0	0.004671
+1480:QsJdJc7c	paired	wide v wide	1	75	nodelock	dcfr-g3	30	35	45	80	115	0	0.004661
+1480:QsJdJc7c	paired	wide v wide	1	75	nodelock	dcfr-g4	30	35	45	75	115	0	0.004660
