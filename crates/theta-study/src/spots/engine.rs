@@ -229,6 +229,13 @@ impl Engine {
         self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
     }
 
+    /// Refuses the configured spot when no two hands of its ranges can be dealt on its board (theta-postflop `deals`).
+    pub fn check_deals(&mut self, bunching: Option<&tp::bunching::Bunching>) -> Result<(), String> {
+        let board = self.session.tree_config_mut().board.clone();
+        let r = self.session.ranges();
+        tp::deals::check(&["OOP", "IP"], &[&r[0].0, &r[1].0], &board, bunching)
+    }
+
     /// Memory and time of the tree the current settings would build, without building it.
     pub fn estimate(&mut self, threads: usize, target_pct: f64) -> Result<Estimate, String> {
         let cfg = self.session.tree_config_mut().clone();

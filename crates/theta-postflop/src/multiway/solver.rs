@@ -170,7 +170,7 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
     let cc = combo_cards_table();
     let mut hands = vec![];
     let mut init = vec![];
-    for (p, r) in ranges.iter().enumerate() {
+    for r in ranges {
         let mut h = vec![];
         let mut w = vec![];
         for (c, &x) in r.iter().enumerate() {
@@ -180,27 +180,14 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
                 w.push(x);
             }
         }
-        if h.is_empty() {
-            return Err(format!("player {p}'s range is empty on this board"));
-        }
         hands.push(h);
         init.push(w);
     }
     // At least one deal without shared cards (else every value is 0 / 0 and MCCFR finds no deal to sample).
-    fn deal(hands: &[Vec<u16>], used: u64, steps: &mut u32) -> bool {
-        let Some((first, rest)) = hands.split_first() else { return true };
-        let cc = combo_cards_table();
-        first.iter().any(|&c| {
-            *steps += 1;
-            let (a, b) = cc[c as usize];
-            let m = 1u64 << a | 1u64 << b;
-            // Past a million steps: taken as dealable (only ranges of a few combos each can have no deal).
-            *steps > 1_000_000 || (used & m == 0 && deal(rest, used | m, steps))
-        })
-    }
-    if !deal(&hands, board_mask, &mut 0) {
-        return Err("no deal: the players' ranges share all their cards (no hands for every player at once)".into());
-    }
+    let names: Vec<String> = (0..n).map(|p| format!("player {p}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let weights: Vec<&[f32]> = ranges.iter().map(Vec::as_slice).collect();
+    crate::deals::check(&names, &weights, &cfg.board, None)?;
     let mut cfg = cfg.clone();
     cfg.iso_swaps = range_swaps(&cfg, ranges);
     let built = build(&cfg, 50_000_000)?;

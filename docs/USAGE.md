@@ -1472,7 +1472,9 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
 
 `bunching` takes section 9's forms (e.g. `{"default":"8max","in_pot":["CO","BTN","BB"],"depth_bb":100}`); multiway
 always uses the marginal model (each live hand weighted by the folded players' card removal; the interactions between
-the live hands' cards are left out, about 5-10 % of the effect), and the result reports `bunching`.
+the live hands' cards are left out, about 5-10 % of the effect), and the result reports `bunching`. A spot in which
+the ranges, the board and the folded players' cards leave no hand for every player at once is refused before solving,
+and the error names the player or the cards that are the reason.
 
 **GPU for 3-way solves** (`device`, 2026-12-21; macOS, a theta built with `--features gpu`): `"device": "gpu"` solves a
 3-player spot on the native Metal kernel: chip EV (rake, side pots and unequal stacks included), any betting menu, every

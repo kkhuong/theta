@@ -15,6 +15,7 @@ pub mod bunching;
 mod bunching_spots;
 /// When a solve checks its exploitability (the plain spacing as a grid, checks before the predicted target left out).
 pub mod check_timing;
+pub mod deals;
 /// Convergence read from a solve's exploitability checks; the spike guard of the last-iterate modes.
 pub mod convergence;
 pub mod estimate;

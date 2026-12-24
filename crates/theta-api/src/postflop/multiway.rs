@@ -6,6 +6,7 @@
 
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
+use theta_postflop::bunching::Bunching;
 use theta_postflop::cards::{combo_cards, combo_str, parse_board};
 use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
 use theta_postflop::gpu_multiway_route as route;
@@ -364,14 +365,13 @@ pub fn solve(args: Value) -> Result<Value, String> {
     solve_with(args, None)
 }
 
-/// A step run on the built game before solving (e.g. `Game::set_bunching` from theta-api, which
-/// builds the folded players' weights with theta-postflop).
-pub type Setup<'a> = &'a (dyn Fn(&mut Game) -> Result<(), String> + Sync);
-
-/// `solve` with `setup` applied to the game after it is built (and before locks and solving).
-pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
+/// `solve` with the folded players' cards (`bunching`) out of the deck.
+pub fn solve_with(args: Value, bunching: Option<&Bunching>) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
     let parsed = parse(&args)?;
+    let names: Vec<&str> = parsed.names.iter().map(String::as_str).collect();
+    let ranges: Vec<&[f32]> = parsed.ranges.iter().map(Vec::as_slice).collect();
+    theta_postflop::deals::check(&names, &ranges, &parsed.cfg.board, bunching)?;
     let kind = match args.get("evaluator").and_then(Value::as_str).unwrap_or("fast") {
         "fast" => Kind::Fast,
         "general" => Kind::General,
@@ -447,8 +447,8 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             }
             g.set_last_iterate();
         }
-        if let Some(f) = setup {
-            f(&mut g)?;
+        if let Some(b) = bunching {
+            g.set_bunching(b.folded(), &|m| b.rho_mask(m));
         }
         let mut unlock_at: Vec<(u32, String)> = vec![];
         for l in locks(&args, &parsed.names)? {

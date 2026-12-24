@@ -928,6 +928,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     apply_caps(&mut e, a);
     runout::apply(&mut e, a)?;
+    e.check_deals(None)?;
     // Estimate first, from the settings alone: nothing is allocated yet.
     let est = e.estimate(threads, accuracy.max(0.01))?;
     let available_mb = available_memory_mb(&mut e);
@@ -1172,6 +1173,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     if let Some(b) = bunching {
         let (tables, mut info) = bunching::build(b, &a.board, false)?;
+        e.check_deals(Some(&tables))?;
         e.set_bunching(&tables)?;
         if let (Some(i), Some(m)) = (info.as_object_mut(), estimate["bunching"].as_object()) {
             for (k, v) in m {
