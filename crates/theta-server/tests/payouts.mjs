@@ -1,0 +1,157 @@
+// Run by tests/payouts.rs: the Postflop form's payout models, seats and Advanced settings (web/app/js/payouts.js,
+// advancedmodel.js, postflopsettings.js, postflopform.js, usedmodel.js) without a page. Exits 1 and prints the failures.
+//
+//   node tests/payouts.mjs WEB_APP_JS_DIR            the checks
+//   node tests/payouts.mjs WEB_APP_JS_DIR --cases    JSON for the server: what the form sends (payouts.rs solves it)
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+
+const [jsDir, mode] = process.argv.slice(2);
+const load = (f) => import(pathToFileURL(path.join(jsDir, f)).href);
+const P = await load('postflopform.js');
+const Y = await load('payouts.js');
+const M = await load('advancedmodel.js');
+const S = await load('postflopsettings.js');
+const U = await load('usedmodel.js');
+const bad = [];
+const eq = (name, got, want) => { if (!isDeepStrictEqual(got, want)) bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
+const refuses = (name, run, arg, says) => { try { run(); bad.push(`${name}: not refused`); } catch (e) { if (e.arg !== arg || !e.message.includes(says)) bad.push(`${name}: ${e.arg}: ${e.message}`); } };
+const form = (x) => ({ ...structuredClone(P.DEFAULT_FORM), ...x });
+
+// A river of BB against BTN, 6-handed, 20bb behind: both seats' stacks and the others'.
+const RIVER = { board: 'Kh7d2c5s9h', pot: 6, stack: 20, oop: 'AA,KQs,QJs,76s,99:0.5', ip: 'KK,AKs,JTs,A5s,T9s', oopPos: 'BB', ipPos: 'BTN', bets: { flop: ['33', 'a'], turn: ['66', 'a'], river: ['75,a', 'a'] }, cap: 2 };
+const SEATS = { seated: true, table: '12, 45, 8, 30, 25.5, 20' }; // LJ HJ CO BTN SB BB
+const LIST = { behind: '20, 30', others: '12, 45, 8, 25.5' };
+/** What the page sends (postflop.js argsOf). */
+const request = (f) => {
+  const args = { board: f.board, pot: f.pot, stack: f.stack, oop_range: f.oop, ip_range: f.ip, bets: Object.fromEntries(['flop', 'turn', 'river'].slice(f.board.length / 2 - 3).map((s) => [s, { bet: f.bets[s][0], raise: f.bets[s][1] }])), cap: f.cap, settle: 'early', accuracy: 0.5, max_iterations: 200, mode: 'default' };
+  const b = P.bunchingArg(f);
+  if (b !== undefined) args.bunching = b;
+  if (f.treePreset) { delete args.bets; delete args.cap; }
+  return M.sendSettings(S.POSTFLOP_SETTINGS, f, Object.assign(args, P.limitArgs(f)));
+};
+
+/** Every payout model from the form, and the same question written by hand as an API call. */
+const table = { table_stacks: [12, 45, 8, 30, 25.5, 20], seats: [5, 3] };
+const next = { big_blind: 1, small_blind: 0.5, ante: 1, ante_type: 'bb_blind_first' };
+const pays = { payouts: [50, 30, 20] };
+const MODELS = {
+  'chip EV': [{}, {}],
+  'ICM, a list': [{ model: 'icm', payouts: '50, 30, 20', ...LIST }, { equity: { model: 'icm', ...pays }, table: { stacks: [20, 30], other_stacks: [12, 45, 8, 25.5] } }],
+  'ICM, by seat': [{ model: 'icm', payouts: '50, 30, 20', ...SEATS }, { equity: { model: 'icm', ...pays }, table }],
+  'tournament ICM': [{ model: 'icm', payouts: '50, 30, 20', ...SEATS, fieldStacks: '10, 33.5, 60' }, { equity: { model: 'mtt_icm', ...pays, other_stacks: [10, 33.5, 60] }, table }],
+  'tournament ICM, HRC': [{ model: 'icm', payouts: '50, 30, 20', ...SEATS, fieldStacks: '10, 33.5, 60', mttMethod: 'hrc' }, { equity: { model: 'mtt_icm', ...pays, other_stacks: [10, 33.5, 60], method: 'hrc' }, table }],
+  'knockout': [{ model: 'icm', payouts: '50, 30, 20', ...SEATS, bountyMode: 'ko', koAmount: 5 }, { equity: { model: 'icm', ...pays, bounty: { type: 'knockout', amount: 5 } }, table }],
+  'mystery': [{ model: 'icm', payouts: '50, 30, 20', ...SEATS, bountyMode: 'mystery', mysteryPool: 100, mysteryEnvelopes: 8 }, { equity: { model: 'icm', ...pays, bounty: { type: 'knockout', amount: 12.5 } }, table }],
+  'progressive KO, by seat': [{ model: 'icm', payouts: '50, 30, 20', ...SEATS, bountyMode: 'pko', bounties: '1, 2, 3, 4, 5, 6' }, { equity: { model: 'icm', ...pays, bounty: { type: 'progressive', bounties: [1, 2, 3, 4, 5, 6], factor: 0.5 } }, table }],
+  'progressive KO, a list': [{ model: 'icm', payouts: '50, 30, 20', ...LIST, bountyMode: 'pko', bounties: '6, 4, 1, 2, 3, 5' }, { equity: { model: 'icm', ...pays, bounty: { type: 'progressive', bounties: [6, 4, 1, 2, 3, 5], factor: 0.5 } }, table: { stacks: [20, 30], other_stacks: [12, 45, 8, 25.5] } }],
+  'progressive KO in a field': [{ model: 'icm', payouts: '50, 30, 20', ...SEATS, fieldStacks: '10, 33.5', bountyMode: 'pko', bounties: '1, 2, 3, 4, 5, 6', pkoFactor: 25, otherBounty: 3 }, { equity: { model: 'mtt_icm', ...pays, other_stacks: [10, 33.5], bounty: { type: 'progressive', bounties: [1, 2, 3, 4, 5, 6], factor: 0.25 }, other_bounty: 3 }, table }],
+  'satellite': [{ model: 'satellite', satSeats: 2, satValue: 215, satExtra: '100, 50', ...SEATS }, { equity: { model: 'satellite', seats: 2, seat_value: 215, extra: [100, 50] }, table }],
+  'satellite in a field': [{ model: 'satellite', satSeats: 7, satValue: 1, ...SEATS, fieldStacks: '10, 33.5, 60' }, { equity: { model: 'satellite', seats: 7, seat_value: 1, other_stacks: [10, 33.5, 60] }, table }],
+  'target stack': [{ model: 'satellite', satSeats: 2, satTarget: 60, ...SEATS }, { equity: { model: 'satellite', seats: 2, seat_value: 1, milestone: { target: 60 } }, table }],
+  'FGS': [{ model: 'fgs', payouts: '50, 30, 20', ...SEATS, ante: 1, anteType: 'bb_blind_first', fgsDepth: 1 }, { equity: { model: 'fgs', ...pays, depth: 1 }, table: { ...table, ...next } }],
+  'FGS, knockout, blinds up': [{ model: 'fgs', payouts: '50, 30, 20', ...SEATS, ante: 1, anteType: 'bb_blind_first', fgsDepth: 2, fgsDepth3: 0, nextAt: 1, nextSb: 1, nextBb: 2, nextAnte: 2, movingButton: true, bountyMode: 'ko', koAmount: 5 }, { equity: { model: 'fgs', ...pays, depth: 2, depth_3way: 0, next_level: { at_depth: 1, big_blind: 2, small_blind: 1, ante: 2 }, bounty: { type: 'knockout', amount: 5 } }, table: { ...table, ...next, moving_button: true } }],
+  'continuation': [{ model: 'continuation', payouts: '50, 30, 20', seated: false, table: '20, 30, 20', contSteps: 12, contPot: 2, contPlayers: 3 }, { equity: { model: 'continuation', ...pays, steps: 12, max_active: 2, players: 3 }, table: { table_stacks: [20, 30, 20], seats: [2, 0], big_blind: 1, small_blind: 0.5, ante: 0 } }],
+};
+const HANDS = { board: RIVER.board, pot: 6, stack: 20, oop_range: RIVER.oop, ip_range: RIVER.ip, bets: { river: { bet: '75,a', raise: 'a' } }, cap: 2, settle: 'early', accuracy: 0.5, max_iterations: 200, mode: 'default' };
+const CHARTS = { default: '8max', in_pot: ['BTN', 'BB'], depth_bb: 23 };
+
+if (mode === '--cases') {
+  const cases = Object.entries(MODELS).map(([name, [f, api]]) => ({ name, form: request(form({ ...RIVER, ...f, folded: CHARTS })), api: { ...HANDS, ...api, bunching: { ...CHARTS, method: 'marginal' } } }));
+  // Every pair of changed settings: what the form lets through, and what it stops (with why).
+  const values = (s) => (s.kind === 'select' ? s.options.map((o) => o[0]).filter((v) => String(v) !== String(s.def)) : s.kind === 'grid' ? [{ donk: { river: '50' }, ipRaise: { river: '60' } }] : s.kind === 'json' ? ['[{"street":"river","oop":{"bet":"33"}}]'] : [VALUES[s.key]]);
+  const VALUES = { allinThreshold: 300, commitFlop: 65, commitTurn: 15, commitRiver: 15, maxBetTotal: 12, chipUnit: 0.05, timeLimit: 30, settleBand: 3, settleFloor: 0.4, settleMin: 20, spikeGrace: 10, memoryMb: 4000, gpuShare: 40 };
+  const all = S.POSTFLOP_SETTINGS.flatMap((s) => values(s).map((v) => ({ s, v })));
+  // The form's own rules, not the solver's: a whole tree has no sizes beside it, and a threshold would turn a check that
+  // is off on again.
+  const formRule = (k, f) => (k === 'ownSizes' && f.treePreset) || (/^settle./.test(k) && f.settle === 'off') || (k === 'settleFloor' && f.settle === 'on');
+  const open = S.POSTFLOP_SETTINGS.map((s) => ({ ...s, off: (f) => (formRule(s.key, f) ? 'the form\'s rule' : ''), colOff: {}, options: s.options?.map((o) => o.slice(0, 3)) }));
+  const one = (name, f) => {
+    const why = M.idleOf(S.POSTFLOP_SETTINGS, f).map((x) => `${x[0].key}: ${x[1]}`);
+    // `forced`: the same with every reason of the form ignored.
+    const force = () => {
+      const { bets: _, cap: __, ...plain } = request({ ...form({ board: f.board, pot: f.pot, stack: f.stack, oop: f.oop, ip: f.ip, bets: f.bets, cap: f.cap }), bunching: 'none' });
+      return M.sendSettings(open, f, { ...plain, ...(f.treePreset ? {} : { bets: _, cap: __ }) });
+    };
+    try { return { name, args: request(f), ...(why.length ? { why, forced: force() } : {}) }; } catch (e) { return { name, stopped: e.message, forced: force() }; }
+  };
+  const base = form({ ...RIVER, bunching: 'none' });
+  const pairs = [];
+  all.forEach((a, i) => all.slice(i).forEach((b, j) => {
+    if (j && a.s.key === b.s.key) return;
+    const [x, y] = [a, b].map((z) => `${z.s.key}=${JSON.stringify(z.v)}`);
+    pairs.push(one(j ? `${x} + ${y}` : x, { ...base, [a.s.key]: a.v, [b.s.key]: b.v }));
+  }));
+  // Each alone on a turn, where a street is still to come.
+  const turn = form({ ...base, board: 'Kh7d2c5s', bets: { ...RIVER.bets, river: ['75', 'a'] } });
+  const turns = all.map((a) => one(`turn: ${a.s.key}=${JSON.stringify(a.v)}`, { ...turn, [a.s.key]: a.v }));
+  writeFileSync(1, JSON.stringify({ cases, pairs, turns, plain: { river: request(base), turn: request(turn) } }));
+  process.exit(0);
+}
+
+// ---------- the payout models: sent as by hand, and back into the form ----------
+for (const [name, [f, api]] of Object.entries(MODELS)) {
+  const F = form({ ...RIVER, ...f });
+  const sent = P.limitArgs(F);
+  eq(`${name}: sent`, sent, api);
+  const again = P.spotForm({}, P.solveSpotFields({ board: F.board, pot: F.pot, stack: F.stack, ...sent }).fields);
+  eq(`${name}: opened and sent again`, P.limitArgs({ ...again, bets: F.bets }), api);
+}
+// In chips at 100 a big blind: stacks, target and levels are divided, prizes and bounties are not.
+const chips = P.solveSpotFields({ board: RIVER.board, pot: 600, stack: 2000, equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [1000, 3350], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [1200, 3000, 2550, 2000], seats: [3, 1] } }, 100).fields;
+eq('chips to big blinds', P.limitArgs(P.spotForm({}, chips)), { equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [10, 33.5], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [12, 30, 25.5, 20], seats: [3, 1] } });
+eq('pasted ladder', Y.numbersIn('1,234,567; 800000\n400,000'), [1234567, 800000, 400000]);
+eq('standing', Y.standing(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', ...SEATS, fieldStacks: '10, 33' })), '8 left, 3 paid');
+eq('dealt in', [Y.dealtIn(form({ folded: CHARTS })), Y.dealtIn(form({ folded: { ...CHARTS, players: 6 } })), Y.dealtIn(form({ folded: { folded: [{ seat: 'CO', range: 'AA' }] } })), Y.dealtIn(form({}))], [8, 6, 3, 2]);
+
+// ---------- what is refused, and the field it is about ----------
+const icm = { ...RIVER, model: 'icm', payouts: '50, 30, 20', ...SEATS };
+const L = (x) => () => P.limitArgs(form({ ...icm, ...x }));
+refuses('no payouts', L({ payouts: '' }), 'equity.payouts', 'enter the payouts');
+refuses('payouts upside down', L({ payouts: '20, 30, 50' }), 'equity.payouts', 'First place comes first');
+refuses('payouts not numbers', L({ payouts: '50, x' }), 'equity.payouts', 'numbers');
+refuses('no such seat', L({ ipPos: 'U8' }), 'table.seats', 'no U8');
+refuses('short seat', L({ table: '12, 45, 8, 15, 25.5, 20' }), 'table.table_stacks', 'BTN (15)');
+refuses('bounties missing', L({ bountyMode: 'pko', bounties: '1, 2' }), 'equity.bounty.bounties', '6 bounties');
+refuses('no knockout amount', L({ bountyMode: 'ko' }), 'equity.bounty.amount', 'above 0');
+refuses('everyone has a seat', L({ model: 'satellite', satSeats: 6 }), 'equity.seats', 'everyone has one');
+refuses('half a level', L({ model: 'fgs', nextAt: 1 }), 'equity.next_level', 'big blind');
+refuses('depth', L({ model: 'fgs', fgsDepth: 'x' }), 'equity.depth', 'whole number');
+refuses('other tables', L({ fieldStacks: '10, 0' }), 'equity.other_stacks', 'above 0');
+
+// ---------- Advanced: nothing changed sends nothing; a changed one is counted, sent, read back ----------
+const plain = request(form(RIVER));
+eq('defaults send only the early stop', Object.keys(plain).filter((k) => S.POSTFLOP_SETTINGS.some((s) => s.arg.split('.')[0] === k && !['bets', 'caps'].includes(k))), ['settle']);
+eq('nothing changed', M.changedOf(S.POSTFLOP_SETTINGS, form(RIVER)).length, 0);
+const turned = form({ ...RIVER, storage: '16bit', timeLimit: 30, commitRiver: 65, settle: 'on', settleBand: 3, ownSizes: { donk: { river: '50' }, ipBet: { flop: '20', river: '' } }, maxBetTotal: 12 });
+eq('changed', M.changedOf(S.POSTFLOP_SETTINGS, turned).map((s) => s.key), ['ownSizes', 'commitRiver', 'maxBetTotal', 'timeLimit', 'settle', 'settleBand', 'storage']);
+const sentAll = request(turned);
+eq('sent', [sentAll.storage, sentAll.time_limit, sentAll.allin_commit, sentAll.settle, sentAll.bets, sentAll.caps], ['16bit', 30, { river: 0.65 }, { band_pp: 3 }, { river: { bet: '75,a', raise: 'a' }, oop: { river: { donk: '50' } } }, { max_bet_total: 12 }]);
+eq('read back', M.sendSettings(S.POSTFLOP_SETTINGS, { ...form(RIVER), ...M.readSettings(S.POSTFLOP_SETTINGS, sentAll) }, { settle: 'early', bets: { river: { bet: '75,a', raise: 'a' } } }), { settle: { band_pp: 3 }, bets: sentAll.bets, storage: '16bit', time_limit: 30, allin_commit: { river: 0.65 }, caps: { max_bet_total: 12 } });
+eq('early with its own floor', request(form({ ...RIVER, settleFloor: 0.3 })).settle, { early: true, floor_pct: 0.3 });
+eq('off', request(form({ ...RIVER, settle: 'off' })).settle, false);
+eq('without effect: not sent, said', [request(form({ ...RIVER, gpuShare: 40 })).gpu_share, M.idleOf(S.POSTFLOP_SETTINGS, form({ ...RIVER, gpuShare: 40 })).map((x) => x[1])], [undefined, ['only with CPU and GPU']]);
+refuses('out of range', () => request(form({ ...RIVER, timeLimit: -5 })), 'time_limit', 'at least 1');
+refuses('storage against low memory', () => request(form({ ...RIVER, storage: '16bit', lowMemory: 'on' })), 'storage', 'low memory is on');
+// Another spot: how to solve stays, what to solve does not. An opened one brings its own.
+const handed = P.spotForm(turned, { board: 'Kh7d2c' });
+eq('a new spot', [handed.storage, handed.timeLimit, handed.commitRiver, handed.ownSizes], ['16bit', 30, '', {}]);
+const opened = P.spotForm(turned, P.solveSpotFields({ board: RIVER.board, pot: 6, stack: 20, device: 'cpu', settle: 'early' }).fields);
+eq('an opened spot', [opened.storage, opened.device, opened.timeLimit], ['auto', 'cpu', '']);
+
+// ---------- bunching: on, said in one line, asked when not known ----------
+eq('a fresh form knows', [P.asksFolds(P.freshForm()), P.foldsText(P.freshForm())], [false, 'Folded: U8 U7 LJ HJ CO SB. 8-max charts, 100bb']);
+eq('typed ranges: asked', [P.asksFolds(form({})), P.asksFolds(form({ bunching: 'none' })), P.asksFolds(form({ algorithm: 'pio_cfr' }))], [true, false, false]);
+eq('6-handed', P.foldsText(form({ folded: { ...CHARTS, players: 6 } })), 'Folded: LJ HJ CO SB. 6-handed charts, 23bb');
+eq('Pio\'s algorithms', P.bunchingArg(form({ folded: CHARTS, algorithm: 'pio_cfr' })), 'none');
+eq('deals', P.bunchingArg(form({ folded: CHARTS, bunchCount: '200000' })).counting, { samples: 200000 });
+refuses('no file', () => P.bunchingArg(form({ folded: { from_preflop: { file: '' } } })), 'bunching.from_preflop.file', 'choose');
+
+// ---------- what the solve used ----------
+const rows = Object.fromEntries(U.usedRows({ run: { device: 'cpu', device_note: 'CPU: measured', total_iterations: 96, stopped_by: 'target', estimate: { storage: 'f32', memory_bytes: 35e6 }, bunching: { method: 'marginal', folded: ['CO', 'SB'], source: 'default', depth_bb: 25 } }, accuracy: { text: 'accurate to 0.09 % of the pot' } }, request(form({ ...icm, fieldStacks: '10, 33', timeLimit: 30 }))).map(([k, v]) => [k, v]));
+eq('used', rows, { Accuracy: 'accurate to 0.09 % of the pot, 96 iterations', Payouts: 'Tournament ICM, 8 left, 3 paid', Bunching: 'On, marginal', 'Solved on': 'CPU', Storage: '32-bit, 35 MB', 'Also changed': 'Time limit' });
+
+if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
+console.log('ok');

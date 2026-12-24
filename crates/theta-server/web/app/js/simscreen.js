@@ -15,7 +15,7 @@
 //   spot() -> { title, sub, sub2, tag, tagTip, tagEl?, stop? }   the spot card (tagEl: a node shown instead of the
 //                                                     tag, e.g. the preflop page's cEV | ICM | Both switch; stop: how
 //                                                     the solve stopped, { label, tip } of simsmodel.js stopLabel;
-//                                                     bunching: { label, tip } of postflopform.js bunchingLabel)
+//                                                     bunching: { label, tip } of postflopform.js bunchingLabel; used() shows what the solve used)
 //   root() -> path; child(path, token) -> path
 //   node(path) -> Promise<node>                       simsmodel.js postflopNode's shape
 //   edit()                                            the spot's setup ("Change")
@@ -155,7 +155,7 @@ export function createSimScreen(adapter) {
       h('span', { class: 'sm-spot-t' }, sp.title),
       sp.sub ? h('span', { class: 'sm-sub' }, Array.isArray(sp.sub) ? kv(...sp.sub) : sp.sub) : null,
       sp.sub2 ? h('span', { class: 'sm-sub' }, sp.sub2) : null,
-      h('span', { class: 'sm-spot-f' }, sp.tagEl || h('span', { class: 'sm-tag', title: sp.tagTip || '' }, sp.tag), sp.stop ? h('span', { class: `sm-tag sm-tag-s sm-stop sm-stop-${sp.stop.kind}`, title: sp.stop.tip }, sp.stop.label) : null, sp.bunching ? h('span', { class: 'sm-tag sm-tag-s', title: sp.bunching.tip }, sp.bunching.label) : null, h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Edit the spot and solve again', onclick: () => adapter.edit() }, 'Change')));
+      h('span', { class: 'sm-spot-f' }, sp.tagEl || h('span', { class: 'sm-tag', title: sp.tagTip || '' }, sp.tag), sp.stop ? h('span', { class: `sm-tag sm-tag-s sm-stop sm-stop-${sp.stop.kind}`, title: sp.stop.tip }, sp.stop.label) : null, sp.bunching ? h('span', { class: 'sm-tag sm-tag-s', title: sp.bunching.tip }, sp.bunching.label) : null, h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Edit the spot and solve again', onclick: () => adapter.edit() }, 'Change'), sp.used ? h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Accuracy, payouts, bunching, device, storage', onclick: sp.used }, 'Solved with') : null));
     const out = [backCard, spotCard];
     for (const c of cards) out.push(stripCard(c));
     clear(stripEl, out);

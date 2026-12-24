@@ -1,7 +1,7 @@
 // Postflop (#/postflop): a river spot: solve, walk, Home, lock as is with before/after; a turn
 // spot: chance node, deck, ← →, Backspace.
 export function before() {
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 200, threads: 2, accuracy: 0.5 }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 200, threads: 2, accuracy: 0.5 }));
   localStorage.setItem('theta.postflop.handle', 'null');
   // The full browser (the Sims screen has its own page, sims.mjs).
   localStorage.setItem('theta.postflop.simView', 'false');
@@ -41,7 +41,7 @@ export default async function (t) {
   check('lock before/after', await until(() => /Before/.test(text('.pane-r')), 60000), text('.pane-r').slice(0, 100));
 
   // A turn spot: the chance node and the deck.
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s', pot: 10, stack: 20, preset: null, bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['a', 'a'] }, cap: 2, oop: 'AA-99,AKs-ATs', ip: 'QQ-88,AQs-ATs', maxIterations: 100, threads: 2, accuracy: 1 }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c5s', pot: 10, stack: 20, preset: null, bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['a', 'a'] }, cap: 2, oop: 'AA-99,AKs-ATs', ip: 'QQ-88,AQs-ATs', maxIterations: 100, threads: 2, accuracy: 1 }));
   localStorage.setItem('theta.postflop.handle', 'null');
   await go('#/');
   await go('#/postflop');
@@ -67,7 +67,7 @@ export default async function (t) {
   check('backspace', text('.line') !== river, text('.line'));
 
   // ICM: EV in $, EQR from chip EV (shown beside it in bb).
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 150, threads: 2, accuracy: 0.5, model: 'icm', payouts: '50,30,20', others: '30' }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 150, threads: 2, accuracy: 0.5, model: 'icm', payouts: '50,30,20', others: '30' }));
   localStorage.setItem('theta.postflop.handle', 'null');
   await go('#/');
   await go('#/postflop');

@@ -1,0 +1,152 @@
+// theta app: the "Advanced" section of a form: settings described as data (advancedmodel.js) drawn as fields, in groups,
+// closed at first. The heading says how many are changed; a setting without effect here, or refused with another one, is
+// disabled with the reason in place of its line; "Default" beside a changed one, and one button for all, go back.
+//
+//   advancedSection({ settings, groups, form, onChange, extra })  -> { el, refresh(), show(arg) }
+//     form()      the form's fields (read at every refresh); onChange(key, value) stores one
+//     extra       nodes above the groups (what is no setting of the list)
+//   showArg(arg)  opens and focuses the field of an API argument in any form on the page (every field here has it as
+//                 data-arg); true when there is one. Errors use it.
+import { h, select, button } from './ui.js';
+import { changedOf, defaultsOf, idleOf, isChanged, problemOf, reasonOff } from './advancedmodel.js';
+
+/** Sections opened on this page visit stay open when a form is drawn again. */
+const opened = new Set();
+
+export function advancedSection({ id = 'advanced', title = 'Advanced', settings, groups, form, onChange, extra = null }) {
+  const fields = settings.map((s) => settingField(s, form, (v) => { onChange(s.key, v); refresh(); }));
+  const count = h('span', { class: 'pill accent', hidden: true });
+  const idle = h('span', { class: 'pill warn', hidden: true });
+  const search = h('input', { type: 'search', placeholder: 'Find a setting', 'aria-label': `${title}: find a setting` });
+  const none = h('p', { class: 'small faint', hidden: true }, 'No setting of that name.');
+  const reset = button('Back to defaults', () => { for (const [k, v] of Object.entries(defaultsOf(settings))) onChange(k, v); refresh(); }, { kind: 'sm' });
+  const parts = groups.map(([g, name]) => {
+    const list = fields.filter((x) => x.s.group === g);
+    return { list, el: h('fieldset', { class: 'adv-g' }, h('legend', null, name), list.map((x) => x.el)) };
+  });
+  const el = h('details', { class: 'sec-more adv', open: opened.has(id) || null, 'data-advanced': id },
+    h('summary', null, title, ' ', count, ' ', idle),
+    h('div', { class: 'sec-more-b' }, extra, h('div', { class: 'adv-top' }, search, reset), none, parts.map((p) => p.el)));
+  el.addEventListener('toggle', () => { if (el.open) opened.add(id); else opened.delete(id); });
+  search.addEventListener('input', find);
+  // Escape in the search clears it, and does not reach the page (which stops a solve with it).
+  search.addEventListener('keydown', (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); search.value = ''; find(); } });
+
+  function find() {
+    const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let any = false;
+    for (const p of parts) {
+      let here = false;
+      for (const x of p.list) { const on = words.every((w) => x.words.includes(w)); x.el.hidden = !on; here ||= on; }
+      p.el.hidden = !here;
+      any ||= here;
+    }
+    none.hidden = any;
+  }
+  function refresh() {
+    const f = form();
+    for (const x of fields) x.refresh(f);
+    const n = changedOf(settings, f).length;
+    const off = idleOf(settings, f);
+    count.hidden = !n;
+    count.textContent = `${n} changed`;
+    count.title = changedOf(settings, f).map((s) => s.label).join('\n');
+    idle.hidden = !off.length;
+    idle.textContent = `${off.length} without effect`;
+    idle.title = off.map(([s, why]) => `${s.label}: ${why}`).join('\n');
+    reset.disabled = !n && !off.length;
+  }
+  function show(arg) {
+    const x = fields.find((y) => y.s.arg === arg);
+    if (!x) return false;
+    el.open = true;
+    search.value = '';
+    find();
+    focusField(x.el);
+    return true;
+  }
+  refresh();
+  return { el, refresh, show };
+}
+
+let serial = 0;
+
+/** One setting: its label, control and line. */
+function settingField(s, form, set) {
+  const id = `adv-${++serial}`;
+  const line = h('small', { class: 'fld-h', id: `${id}-h` });
+  const err = h('small', { class: 'fld-h err', role: 'alert', hidden: true });
+  const back = h('button', { type: 'button', class: 'btn ghost sm adv-back', title: `${s.label}: back to the default`, 'aria-label': `${s.label}: back to the default` }, 'Default');
+  const value = () => { const v = form()[s.key]; return v === undefined ? defaultsOf([s])[s.key] : v; };
+  let control;
+  let inputs;
+  if (s.kind === 'select') {
+    control = select(s.options.map(([v, l]) => [v, l]), value(), (v) => set(v), { label: s.label });
+    inputs = [control];
+  } else if (s.kind === 'grid') {
+    const cell = (r, c, rl, cl) => {
+      const i = h('input', { type: 'text', class: 'mono', 'aria-label': `${rl}, ${cl}`, 'data-row': r, 'data-col': c, value: value()?.[r]?.[c] ?? '' });
+      i.addEventListener('input', () => { const v = structuredClone(value() || {}); (v[r] ??= {})[c] = i.value; set(v); });
+      return i;
+    };
+    const rows = s.rows.map(([r, rl]) => h('tr', null, h('th', { scope: 'row' }, rl), s.cols.map(([c, cl]) => h('td', null, cell(r, c, rl, cl)))));
+    control = h('div', { class: 'adv-grid' }, h('table', null, h('thead', null, h('tr', null, h('td'), s.cols.map(([, cl]) => h('th', { scope: 'col' }, cl)))), h('tbody', null, rows)));
+    inputs = [...control.querySelectorAll('input')];
+  } else if (s.kind === 'json') {
+    control = h('textarea', { class: 'mono', rows: 3, spellcheck: 'false', placeholder: s.placeholder || '', 'aria-label': s.label, value: value() ?? '' });
+    control.addEventListener('input', () => set(control.value));
+    inputs = [control];
+  } else {
+    control = h('input', { type: 'number', inputmode: 'decimal', step: s.int ? 1 : 'any', min: s.min, max: s.max, 'aria-label': `${s.label}${s.unit ? ` (${s.unit})` : ''}`, value: value() ?? '' });
+    control.addEventListener('input', () => set(control.value === '' ? '' : Number(control.value)));
+    inputs = [control];
+  }
+  for (const i of inputs) i.setAttribute('aria-describedby', line.id);
+  const el = h('div', { class: `fld adv-f${s.kind === 'grid' || s.kind === 'json' ? ' wide' : ''}`, 'data-arg': s.arg },
+    h('div', { class: 'adv-l' }, h('span', { class: 'fld-l' }, s.label, s.unit ? h('span', { class: 'faint' }, ` (${s.unit})`) : null), back), control, line, err);
+  back.addEventListener('click', () => { set(defaultsOf([s])[s.key]); inputs[0].focus(); });
+
+  function refresh(f) {
+    const off = reasonOff(s, f);
+    const v = value();
+    for (const i of inputs) {
+      i.disabled = !!off || !!(i.dataset.col && s.colOff?.[i.dataset.col]?.(f));
+      const now = i.dataset.row ? v?.[i.dataset.row]?.[i.dataset.col] ?? '' : v ?? '';
+      if (document.activeElement !== i && String(i.value) !== String(now)) i.value = now;
+      if (i.dataset.col) i.title = s.colOff?.[i.dataset.col]?.(f) || '';
+    }
+    if (s.kind === 'num') control.placeholder = s.defText?.(f) ?? '';
+    let choice = '';
+    if (s.kind === 'select') {
+      s.options.forEach(([, l, , no], i) => { const why = no?.(f) || ''; const o = control.options[i]; o.disabled = !!why; o.textContent = why ? `${l} (${why})` : l; });
+      const o = s.options.find((x) => String(x[0]) === String(v));
+      choice = o?.[2] || '';
+    }
+    const def = s.kind === 'select' ? s.options.find((x) => String(x[0]) === String(s.def))?.[1] : s.defText?.(f);
+    // Unchanged, the field itself shows the default (the choice, or the placeholder).
+    line.textContent = off ? `Not used: ${off}` : `${choice && isChanged(s, f) ? choice : s.help}${def && isChanged(s, f) ? `. Default: ${def}` : ''}`;
+    el.classList.toggle('off', !!off);
+    el.classList.toggle('changed', isChanged(s, f));
+    back.hidden = !isChanged(s, f);
+    const wrong = problemOf(s, f);
+    err.hidden = !wrong;
+    err.textContent = wrong;
+    for (const i of inputs) if (wrong) i.setAttribute('aria-invalid', 'true'); else i.removeAttribute('aria-invalid');
+  }
+  return { s, el, refresh, words: `${s.label} ${s.help} ${s.arg} ${(s.options || []).map((o) => o[1]).join(' ')} ${(s.cols || []).map((c) => c[1]).join(' ')}`.toLowerCase() };
+}
+
+function focusField(el) {
+  for (let d = el.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
+  el.scrollIntoView?.({ block: 'center' });
+  el.querySelector('input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button')?.focus();
+}
+
+/** Opens and focuses the field of an API argument ("equity.payouts"; else the one of its parent), in the form on screen. */
+export function showArg(arg) {
+  for (let at = String(arg || ''); at; at = at.includes('.') ? at.slice(0, at.lastIndexOf('.')) : '') {
+    const el = [...document.querySelectorAll('[data-arg]')].find((x) => x.dataset.arg.split(' ').includes(at));
+    if (el) { focusField(el); return true; }
+  }
+  return false;
+}

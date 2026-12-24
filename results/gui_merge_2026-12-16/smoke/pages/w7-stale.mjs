@@ -4,7 +4,7 @@
 // current (it is not the spot). Preflop: a final-table push/fold solve, then the Cash form: stale.
 export function before() {
   localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
-  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-TT,AKs-ATs,AKo', ip: 'QQ-88,AQs-ATs,KQs', maxIterations: 200, threads: 2, accuracy: 1 }));
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ bunching: 'none', board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-TT,AKs-ATs,AKo', ip: 'QQ-88,AQs-ATs,KQs', maxIterations: 200, threads: 2, accuracy: 1 }));
   localStorage.setItem('theta.postflop.handle', 'null');
 }
 export default async function (t) {

@@ -12,7 +12,7 @@ equity.third	app	equitytool.js
 equity.by_hand	app	equitytool.js
 icm	app	autosizingmodel.js#icm
 icm.stacks	app	postflopform.js
-icm.payouts	app	postflopform.js
+icm.payouts	app	icm.js
 eval	out	hand strength as a number: the hand categories and the equity tool show it
 eval.*	out	hand strength as a number: the hand categories and the equity tool show it
 nash	app	preflop.js#nash
@@ -474,33 +474,30 @@ postflop_solve.bets	app	postflop.js
 postflop_solve.bets.flop	app	postflop.js
 postflop_solve.bets.flop.bet	app	postflop.js
 postflop_solve.bets.flop.raise	app	postflop.js
-postflop_solve.bets.flop.donk	todo	donk (lead) sizes of their own per street
+postflop_solve.bets.flop.donk	out	the lead goes to OOP alone (bets.oop): IP never leads
 postflop_solve.bets.turn	app	postflop.js
 postflop_solve.bets.turn.bet	app	postflop.js
 postflop_solve.bets.turn.raise	app	postflop.js
-postflop_solve.bets.turn.donk	todo	donk (lead) sizes of their own per street
+postflop_solve.bets.turn.donk	out	the lead goes to OOP alone (bets.oop): IP never leads
 postflop_solve.bets.river	app	postflop.js
 postflop_solve.bets.river.bet	app	postflop.js
 postflop_solve.bets.river.raise	app	postflop.js
-postflop_solve.bets.river.donk	todo	donk (lead) sizes of their own per street
-postflop_solve.bets.oop	todo	sizes of their own for one player
-postflop_solve.bets.oop.*	todo	sizes of their own for one player
-postflop_solve.bets.ip	todo	sizes of their own for one player
-postflop_solve.bets.ip.*	todo	sizes of their own for one player
+postflop_solve.bets.river.donk	out	the lead goes to OOP alone (bets.oop): IP never leads
+postflop_solve.bets.oop	app	postflopsettings.js#oop
+postflop_solve.bets.ip	app	postflopsettings.js#ip
 postflop_solve.cap	app	postflop.js
-postflop_solve.allin_threshold	todo	all-in rules: when a bet becomes all-in
-postflop_solve.allin_commit	todo	all-in rules: when a bet becomes all-in
-postflop_solve.allin_commit.*	todo	all-in rules: when a bet becomes all-in
-postflop_solve.tree_preset	todo	GTO Wizard's library tree as a size preset
-postflop_solve.chip_unit	todo	the step bet totals are rounded to
-postflop_solve.runout_bets	todo	sizes that change with the runout
+postflop_solve.allin_threshold	app	postflopsettings.js
+postflop_solve.allin_commit	app	postflopsettings.js#allin_commit
+postflop_solve.tree_preset	app	postflopsettings.js
+postflop_solve.chip_unit	app	postflopsettings.js
+postflop_solve.runout_bets	app	postflopsettings.js
 postflop_solve.rake	app	postflopform.js
 postflop_solve.rake.fraction	app	postflopform.js
 postflop_solve.rake.cap	app	postflopform.js
-postflop_solve.rake.type	todo	rake rule (every pot, no flop no drop, GG)
+postflop_solve.rake.type	out	every kind of rake takes from a pot that saw a flop: no difference here
 postflop_solve.caps	app	postflopform.js
 postflop_solve.caps.max_bet	app	postflopform.js
-postflop_solve.caps.max_bet_total	todo	most a player may put in on a street (live caps)
+postflop_solve.caps.max_bet_total	app	postflopsettings.js#max_bet_total
 postflop_solve.caps.max_raises_per_street	app	postflopform.js
 postflop_solve.caps.bet_increment	app	postflopform.js
 postflop_solve.caps.min_bet	app	postflopform.js
@@ -509,78 +506,118 @@ postflop_solve.bunching.folded	app	postflopform.js
 postflop_solve.bunching.folded[].seat	app	postflopform.js#lineFolds
 postflop_solve.bunching.folded[].range	app	postflopform.js#lineFolds
 postflop_solve.bunching.default	app	postflopform.js
-postflop_solve.bunching.players	todo	bunching: fewer players dealt in, 6-max
+postflop_solve.bunching.players	app	bunchingform.js
 postflop_solve.bunching.three_bettor	app	postflopform.js
 postflop_solve.bunching.in_pot	app	postflopform.js
 postflop_solve.bunching.depth_bb	app	postflopform.js
-postflop_solve.bunching.from_gtow	todo	bunching: folds from a saved GTO Wizard tree at a line
-postflop_solve.bunching.from_gtow.*	todo	bunching: folds from a saved GTO Wizard tree at a line
-postflop_solve.bunching.from_preflop	todo	bunching: folds from a saved preflop solve at a line
-postflop_solve.bunching.from_preflop.*	todo	bunching: folds from a saved preflop solve at a line
+postflop_solve.bunching.from_gtow	app	bunchingform.js
+postflop_solve.bunching.from_preflop	app	bunchingform.js
 postflop_solve.bunching.by_default	app	postflopform.js
 postflop_solve.bunching.read_from	app	postflopform.js
 postflop_solve.bunching.method	app	postflopform.js
-postflop_solve.bunching.counting	todo	bunching: how the deals are counted
-postflop_solve.device	todo	CPU, GPU or both
-postflop_solve.gpu_share	todo	CPU, GPU or both
+postflop_solve.bunching.counting	app	postflopform.js
+postflop_solve.device	app	postflopsettings.js
+postflop_solve.gpu_share	app	postflopsettings.js
 postflop_solve.cash	app	postflopform.js#cashGame
 postflop_solve.accuracy	app	postflop.js
 postflop_solve.max_iterations	app	postflop.js
 postflop_solve.check_every	out	the check interval changes only the speed of the solve; the server picks it
 postflop_solve.check_timing	out	the check interval changes only the speed of the solve; the server picks it
 postflop_solve.threads	app	postflop.js
-postflop_solve.memory_mb	part	postflop.js#memory_mb | only to ask for the size of the tree: no limit to set
+postflop_solve.memory_mb	app	postflopsettings.js
 postflop_solve.estimate_only	app	postflop.js
-postflop_solve.low_memory	todo	storage and low memory
-postflop_solve.storage	todo	storage and low memory
-postflop_solve.cfr_variant	todo	algorithm and averaging
-postflop_solve.prune	todo	algorithm and averaging
-postflop_solve.algorithm	todo	algorithm and averaging
-postflop_solve.isomorphic	todo	suit isomorphism on or off
+postflop_solve.low_memory	app	postflopsettings.js
+postflop_solve.storage	app	postflopsettings.js
+postflop_solve.cfr_variant	app	postflopsettings.js
+postflop_solve.prune	app	postflopsettings.js
+postflop_solve.algorithm	app	postflopsettings.js
+postflop_solve.isomorphic	app	postflopsettings.js
 postflop_solve.save	out	Save writes the file, with its precision (postflop_save)
 postflop_solve.handle	app	postflop.js
 postflop_solve.hands	out	the grid asks postflop_node for the hands
-postflop_solve.equity	part	postflopform.js | chip EV and ICM only: no tournament ICM, satellite, FGS or continuation
-postflop_solve.equity.model	part	postflopform.js | chip EV and ICM only: no tournament ICM, satellite, FGS or continuation
+postflop_solve.equity	app	payouts.js
+postflop_solve.equity.model	app	payouts.js
 postflop_solve.equity.rake	out	the rake fields send the same as rake
 postflop_solve.equity.rake.*	out	the rake fields send the same as rake
-postflop_solve.equity.seats	todo	the payout model of a postflop solve
-postflop_solve.equity.seat_value	todo	the payout model of a postflop solve
-postflop_solve.equity.extra	todo	the payout model of a postflop solve
-postflop_solve.equity.other_stacks	todo	the payout model of a postflop solve
-postflop_solve.equity.bounty	todo	the payout model of a postflop solve
-postflop_solve.equity.bounty.*	todo	the payout model of a postflop solve
-postflop_solve.equity.other_bounty	todo	the payout model of a postflop solve
-postflop_solve.equity.milestone	todo	the payout model of a postflop solve
-postflop_solve.equity.milestone.*	todo	the payout model of a postflop solve
-postflop_solve.equity.payouts	app	postflopform.js
-postflop_solve.equity.method	todo	the payout model of a postflop solve
-postflop_solve.equity.players	todo	the payout model of a postflop solve
-postflop_solve.equity.steps	todo	the payout model of a postflop solve
-postflop_solve.equity.max_active	todo	the payout model of a postflop solve
-postflop_solve.equity.depth	app	postflopform.js
-postflop_solve.equity.depth_3way	todo	the payout model of a postflop solve
-postflop_solve.equity.depth_rules	app	postflopform.js
-postflop_solve.equity.next_level	todo	the payout model of a postflop solve
-postflop_solve.equity.next_level.*	todo	the payout model of a postflop solve
-postflop_solve.table	app	postflopform.js
-postflop_solve.table.stacks	app	postflopform.js
-postflop_solve.table.other_stacks	app	postflopform.js
-postflop_solve.table.table_stacks	app	postflopform.js
-postflop_solve.table.seats	app	postflopform.js
-postflop_solve.table.ante_type	app	postflopform.js
-postflop_solve.table.moving_button	app	postflopform.js
-postflop_solve.table.big_blind	app	postflopform.js
-postflop_solve.table.small_blind	app	postflopform.js
-postflop_solve.table.ante	app	postflopform.js
+postflop_solve.equity.seats	app	payouts.js
+postflop_solve.equity.seat_value	app	payouts.js
+postflop_solve.equity.extra	app	payouts.js
+postflop_solve.equity.other_stacks	app	payouts.js
+postflop_solve.equity.bounty	app	payouts.js
+postflop_solve.equity.other_bounty	app	payouts.js
+postflop_solve.equity.milestone	app	payouts.js
+postflop_solve.equity.payouts	app	payouts.js
+postflop_solve.equity.method	app	payouts.js
+postflop_solve.equity.players	app	payouts.js
+postflop_solve.equity.steps	app	payouts.js
+postflop_solve.equity.max_active	app	payouts.js
+postflop_solve.equity.depth	app	payouts.js
+postflop_solve.equity.depth_3way	app	payouts.js
+postflop_solve.equity.depth_rules	app	payouts.js
+postflop_solve.equity.next_level	app	payouts.js
+postflop_solve.table	app	payouts.js
+postflop_solve.table.stacks	app	payouts.js
+postflop_solve.table.other_stacks	app	payouts.js
+postflop_solve.table.table_stacks	app	payouts.js
+postflop_solve.table.seats	app	payouts.js
+postflop_solve.table.ante_type	app	payouts.js
+postflop_solve.table.moving_button	app	payouts.js
+postflop_solve.table.big_blind	app	payouts.js
+postflop_solve.table.small_blind	app	payouts.js
+postflop_solve.table.ante	app	payouts.js
 postflop_solve.mode	app	postflop.js
-postflop_solve.time_limit	todo	when to stop: time limit, spike guard
+postflop_solve.time_limit	app	postflopsettings.js
 postflop_solve.save_precision	out	Save writes the file, with its precision (postflop_save)
-postflop_solve.spike_guard	todo	when to stop: time limit, spike guard
-postflop_solve.spike_grace	todo	when to stop: time limit, spike guard
-postflop_solve.settle	part	postflop.js | always "early": no way to turn it off or set the band
-postflop_solve.settle.*	todo	the band, floor and checks of the settled-root check
-postflop_solve.cache	todo	answer from the solve cache, or solve again
+postflop_solve.spike_guard	app	postflopsettings.js
+postflop_solve.spike_grace	app	postflopsettings.js
+postflop_solve.settle	app	postflopsettings.js
+postflop_solve.settle.*	out	the window of the check, for experiments: the band, the floor and the first iteration are there
+postflop_solve.cache	app	postflopsettings.js
+postflop_solve.allin_commit.flop	app	postflopsettings.js#allin_commit
+postflop_solve.allin_commit.turn	app	postflopsettings.js#allin_commit
+postflop_solve.allin_commit.river	app	postflopsettings.js#allin_commit
+postflop_solve.settle.band_pp	app	postflopsettings.js#band_pp
+postflop_solve.settle.floor_pct	app	postflopsettings.js#floor_pct
+postflop_solve.settle.min_iterations	app	postflopsettings.js#min_iterations
+postflop_solve.settle.early	app	postflopsettings.js#early
+postflop_solve.bets.oop.flop	app	postflopsettings.js#flop
+postflop_solve.bets.oop.flop.bet	app	postflopsettings.js#bet
+postflop_solve.bets.oop.flop.raise	app	postflopsettings.js#raise
+postflop_solve.bets.oop.flop.donk	app	postflopsettings.js#donk
+postflop_solve.bets.oop.turn	app	postflopsettings.js#turn
+postflop_solve.bets.oop.turn.bet	app	postflopsettings.js#bet
+postflop_solve.bets.oop.turn.raise	app	postflopsettings.js#raise
+postflop_solve.bets.oop.turn.donk	app	postflopsettings.js#donk
+postflop_solve.bets.oop.river	app	postflopsettings.js#river
+postflop_solve.bets.oop.river.bet	app	postflopsettings.js#bet
+postflop_solve.bets.oop.river.raise	app	postflopsettings.js#raise
+postflop_solve.bets.oop.river.donk	app	postflopsettings.js#donk
+postflop_solve.bets.ip.flop	app	postflopsettings.js#flop
+postflop_solve.bets.ip.flop.bet	app	postflopsettings.js#bet
+postflop_solve.bets.ip.flop.raise	app	postflopsettings.js#raise
+postflop_solve.bets.ip.turn	app	postflopsettings.js#turn
+postflop_solve.bets.ip.turn.bet	app	postflopsettings.js#bet
+postflop_solve.bets.ip.turn.raise	app	postflopsettings.js#raise
+postflop_solve.bets.ip.river	app	postflopsettings.js#river
+postflop_solve.bets.ip.river.bet	app	postflopsettings.js#bet
+postflop_solve.bets.ip.river.raise	app	postflopsettings.js#raise
+postflop_solve.bets.ip.flop.donk	out	IP never leads into OOP
+postflop_solve.bets.ip.turn.donk	out	IP never leads into OOP
+postflop_solve.bets.ip.river.donk	out	IP never leads into OOP
+postflop_solve.equity.bounty.type	app	payouts.js
+postflop_solve.equity.bounty.amount	app	payouts.js
+postflop_solve.equity.bounty.bounties	app	payouts.js
+postflop_solve.equity.bounty.factor	app	payouts.js
+postflop_solve.equity.milestone.target	app	payouts.js
+postflop_solve.equity.next_level.at_depth	app	payouts.js
+postflop_solve.equity.next_level.big_blind	app	payouts.js
+postflop_solve.equity.next_level.small_blind	app	payouts.js
+postflop_solve.equity.next_level.ante	app	payouts.js
+postflop_solve.bunching.from_gtow.file	app	bunchingform.js
+postflop_solve.bunching.from_gtow.line	app	bunchingform.js
+postflop_solve.bunching.from_preflop.file	app	bunchingform.js
+postflop_solve.bunching.from_preflop.node	app	bunchingform.js
+postflop_solve.bunching.from_preflop.action	app	bunchingform.js
 postflop_node	app	simsreport.js#postflop_node
 postflop_node.handle	app	simsreport.js
 postflop_node.file	out	a file is opened first

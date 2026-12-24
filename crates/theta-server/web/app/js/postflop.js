@@ -38,7 +38,14 @@ import { openNodelock } from './nodelock.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
-import { ANTES, DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs, BUNCHING, bunchingArg, bunchingLabel, chartFolds, foldsFrom, movePositions, NOBODY } from './postflopform.js';
+import { DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, bunchingArg, bunchingLabel, movePositions } from './postflopform.js';
+import { payoutSection } from './payoutform.js';
+import { isTournament } from './payouts.js';
+import { askFolds, bunchingSection } from './bunchingform.js';
+import { advancedSection, showArg } from './advanced.js';
+import { sendSettings } from './advancedmodel.js';
+import { GROUPS, POSTFLOP_SETTINGS } from './postflopsettings.js';
+import { showUsed, usedSettings } from './usedsettings.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -57,7 +64,7 @@ const SIZE_PRESETS = {
 };
 
 export function postflopPage() {
-  const savedForm = store.get('postflop.form', {});
+  const savedForm = store.get('postflop.form', null) || freshForm();
   // Accuracy blank: the street's default (defaultAccuracyPct: 0.05 % on a flop, 0.5 % on a turn or river). A form
   // saved before 2026-12-20 holds 0.5, the one default then: it becomes blank once (accuracyV 2).
   if (savedForm.accuracyV == null && Number(savedForm.accuracy) === 0.5) savedForm.accuracy = '';
@@ -79,7 +86,7 @@ export function postflopPage() {
   // The iteration cap a solve asks for: the form's, else the street's default.
   const maxItersOf = () => Math.round(f.maxIterations) || defaultMaxIterations(f.board);
   let accIn = null, itersIn = null;
-  const save = () => { store.set('postflop.form', f); memoryCheck(); if (accIn) accIn.placeholder = String(defaultAccuracyPct(f.board)); if (itersIn) itersIn.placeholder = String(defaultMaxIterations(f.board)); };
+  const save = () => { store.set('postflop.form', f); memoryCheck(); advanced?.refresh(); if (accIn) accIn.placeholder = String(defaultAccuracyPct(f.board)); if (itersIn) itersIn.placeholder = String(defaultMaxIterations(f.board)); };
 
   // ---------- spot builder ----------
   const formBody = h('div', { class: 'pane-body' });
@@ -208,10 +215,10 @@ export function postflopPage() {
     const rows = [h('span'), h('span', { class: 'hdr' }, 'Bet % pot'), h('span', { class: 'hdr' }, 'Raise % pot')];
     for (const st of ['flop', 'turn', 'river']) {
       rows.push(h('span', { class: 'fld-l' }, st[0].toUpperCase() + st.slice(1)));
-      for (const i of [0, 1]) rows.push(text(f.bets[st][i], { mono: true, label: `${st} ${i ? 'raise' : 'bet'} sizes`, onInput: (v) => { f.bets[st][i] = v; f.preset = null; save(); } }));
+      for (const i of [0, 1]) rows.push(text(f.bets[st][i], { mono: true, label: `${st} ${i ? 'raise' : 'bet'} sizes`, disabled: !!f.treePreset, onInput: (v) => { f.bets[st][i] = v; f.preset = null; save(); } }));
     }
-    return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), presets, h('div', { class: 'sizes' }, rows),
-      h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, onInput: (v) => { f.cap = v; save(); } })),
+    return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), f.treePreset ? h('p', { class: 'small muted' }, 'GTO Wizard\'s library tree has its own sizes (Advanced, Whole tree).') : presets, h('div', { class: 'sizes' }, rows),
+      h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, disabled: !!f.treePreset, onInput: (v) => { f.cap = v; save(); } })),
         field('Max bet (bb)', num(f.maxBet, { min: 0, step: 1, onInput: (v) => { f.maxBet = v ?? ''; save(); } }), 'live cap; blank: none'),
         field('Bet step (bb)', num(f.increment, { min: 0, step: 0.5, onInput: (v) => { f.increment = v ?? ''; save(); } }), 'blank: any size'),
         field('Min bet (bb)', num(f.minBet, { min: 0, step: 1, onInput: (v) => { f.minBet = v ?? ''; save(); } }), 'blank: none'),
@@ -222,40 +229,28 @@ export function postflopPage() {
   /** The folds follow the two positions (postflopform.js). */
   function movePos() { movePositions(f); save(); drawForm(); }
 
-  /** Bunching effect: the method, who folded (the preflop line's folds, or the 8-max charts), the charts' depth. */
-  function bunchingSection() {
-    const from = foldsFrom(f);
-    const seats = f.folded === NOBODY ? 'nobody folded' : (f.folded?.folded || []).map((x) => x.seat).join(' ');
-    const sources = [['', 'Not known'], ...(f.lineFolded ? [['line', 'Preflop line']] : []), ...(chartFolds(f) ? [['charts', '8-max charts']] : []), ...(chartFolds(f, null, true) ? [['charts3', '3-bet pot charts']] : [])];
-    const pick = (v) => { f.folded = v === 'line' ? f.lineFolded : v === 'charts' || v === 'charts3' ? chartFolds(f, null, v === 'charts3') : null; save(); drawForm(); };
-    return h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards' }, 'Bunching effect'),
-      segmented(BUNCHING, f.bunching || 'auto', (v) => { f.bunching = v; save(); drawForm(); }, { label: 'Bunching effect', small: true }),
-      f.bunching === 'none' ? null : h('div', { class: 'grid2' },
-        field('Folded players', select(sources, from, pick, { label: 'Folded players' }), from === 'line' ? seats : from === '' ? 'solved without' : null),
-        from.startsWith('charts') ? field('Depth (bb)', num(f.folded.depth_bb, { min: 1, step: 1, title: 'Effective stack before the flop: the nearest of 10 15 20 25 30 40 50 60 80 100', onInput: (v) => { if (v > 0) { f.folded = { ...f.folded, depth_bb: v }; save(); } } })) : null));
+  /** A mistake in the form: its text by the Solve button, and the field it is about opened (advanced.js showArg). */
+  function formError(e) {
+    formErr.textContent = e.message;
+    formErr.hidden = false;
+    if (e.arg) showArg(e.arg);
   }
 
-  /** FGS: the payouts, the table as it is seated and the blinds of the next hands. */
-  function fgsFields() {
-    const check = (label, k, title) => h('label', { class: 'check', title }, h('input', { type: 'checkbox', checked: !!f[k], onchange: (e) => { f[k] = e.target.checked; save(); } }), label);
-    const set = (k) => (v) => { f[k] = v ?? ''; save(); };
-    const more = [f.fgsMore?.depth_3way != null ? `3-way pots while depth < ${f.fgsMore.depth_3way}` : null, f.fgsMore?.next_level ? `blinds up at depth ${f.fgsMore.next_level.at_depth}` : null].filter(Boolean).join(', ');
-    return [
-      field('Payouts, 1st first', text(f.payouts, { mono: true, label: 'FGS payouts', onInput: set('payouts') })),
-      field('Every stack behind (bb)', text(f.table, { mono: true, label: 'FGS table stacks', placeholder: 'preflop order, BB last', onInput: set('table') }), 'preflop order, BB last; the two players too'),
-      h('div', { class: 'grid3' },
-        field('Small blind (bb)', num(f.sb, { min: 0, step: 0.1, label: 'FGS small blind', onInput: set('sb') })),
-        field('Ante (bb)', num(f.ante, { min: 0, step: 0.125, label: 'FGS ante', onInput: set('ante') })),
-        field('Hands ahead', text(f.fgsDepth, { mono: true, label: 'FGS depth', placeholder: 'auto', onInput: set('fgsDepth') }), 'blank: automatic')),
-      field('Ante from', select(ANTES, f.anteType || 'regular', set('anteType'), { label: 'FGS ante type' })),
-      check('Moving button', 'movingButton', 'After a bust-out the button moves to a player still in; off: the dead button rule'),
-      check('Dead small blind', 'deadSb', 'Nobody posted the small blind this hand: the table is .., BTN, BB'),
-      more ? h('p', { class: 'small faint' }, more) : null,
-    ];
+  /** Who folded, asked where bunching is on and nothing says it (bunchingform.js); false: not now. */
+  async function foldsKnown() {
+    const before = JSON.stringify([f.folded, f.bunching]);
+    if (!await askFolds(f)) return false;
+    if (JSON.stringify([f.folded, f.bunching]) !== before) { save(); drawForm(); }
+    return true;
   }
+
+  // One section for the page's life: it stays open, and keeps its search, when the form is drawn again.
+  const advanced = advancedSection({
+    id: 'postflop', settings: POSTFLOP_SETTINGS, groups: GROUPS, form: () => ({ ...f, fast: studyMode() === 'fast' }),
+    onChange: (k, v) => { f[k] = v; save(); if (k === 'treePreset' || k === 'algorithm') drawForm(); },
+  });
 
   function drawForm() {
-    const model = segmented([['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS']], f.model, (v) => { f.model = v; save(); drawForm(); }, { label: 'Model' });
     clear(formBody,
       boardPicker(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Positions'),
@@ -266,19 +261,20 @@ export function postflopPage() {
         h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => { f.pot = v; save(); } })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => { f.stack = v; save(); } }))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput('oop'), rangeInput('ip')),
-      bunchingSection(),
+      bunchingSection({ f, save, redraw: drawForm }),
       sizesSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
         h('div', { class: 'grid2' }, field('Rake (%)', num(f.rake, { min: 0, onInput: (v) => { f.rake = v ?? ''; save(); } })), field('Rake cap (bb)', num(f.rakeCap, { min: 0, onInput: (v) => { f.rakeCap = v ?? ''; save(); } }))),
-        model,
-        f.model === 'icm' ? [field('Both players\' stacks (bb)', text(f.behind, { mono: true, placeholder: 'the effective stack each', onInput: (v) => { f.behind = v; save(); } }), 'out of position first'), field('Payouts, 1st first', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } })), field('Other stacks (bb)', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } }))] : f.model === 'fgs' ? fgsFields() : null),
+        payoutSection({ f, save, redraw: drawForm })),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
         field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
         h('div', { class: 'grid3' }, studyMode() === 'fast'
           ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Default accuracy.' }, 'Fast: ≈1.5 %'))
           : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${FLOP_ACCURACY_PCT} % on a flop, ${HOME_ACCURACY_PCT} % on a turn or river`, onInput: (v) => { f.accuracy = v ?? ''; save(); } })),
-        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${FLOP_MAX_ITERATIONS} on a flop, ${HOME_MAX_ITERATIONS} on a turn or river`, onInput: (v) => { f.maxIterations = v ?? ''; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))));
+        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${FLOP_MAX_ITERATIONS} on a flop, ${HOME_MAX_ITERATIONS} on a turn or river`, onInput: (v) => { f.maxIterations = v ?? ''; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))),
+      advanced.el);
+    advanced.refresh();
   }
 
   function argsOf({ noBoard = false } = {}) {
@@ -296,8 +292,10 @@ export function postflopPage() {
     if (f.threads > 0) args.threads = Math.round(f.threads);
     const bunching = bunchingArg(f);
     if (bunching !== undefined) args.bunching = bunching;
+    // GTO Wizard's whole tree: its own sizes and cap (a call's win).
+    if (f.treePreset) { delete args.bets; delete args.cap; }
     // Rake, bet limits and ICM or FGS, all in big blinds (a cash game's dollars converted; postflopform.js).
-    return Object.assign(args, limitArgs(f));
+    return sendSettings(POSTFLOP_SETTINGS, f, Object.assign(args, limitArgs(f)));
   }
 
   // ---------- memory: shown live, asked before a big tree ----------
@@ -311,7 +309,7 @@ export function postflopPage() {
         stale.form(args);
         memInfo = await treeMemory(args);
         memEl.className = `small ${memInfo.mb > memInfo.availableMb * 0.7 ? 'err' : 'muted'}`;
-        memEl.textContent = `Tree ≈ ${fmtMb(memInfo.mb)}${memInfo.availableMb ? `, ${fmtMb(memInfo.availableMb)} free on this machine` : ''}`;
+        memEl.textContent = `Tree ≈ ${fmtMb(memInfo.mb)}${memInfo.availableMb ? `, ${fmtMb(memInfo.availableMb)} ${args.memory_mb ? 'allowed' : 'free on this machine'}` : ''}`;
       } catch (e) { memInfo = null; memEl.textContent = ''; }
     }, 500);
   }
@@ -319,7 +317,7 @@ export function postflopPage() {
   /** postflop_solve estimate_only (where the server has it): builds the tree and times a few iterations. */
   async function estimateTime() {
     let args;
-    try { args = argsOf(); } catch (e) { formErr.textContent = e.message; formErr.hidden = false; return; }
+    try { args = argsOf(); } catch (e) { formError(e); return; }
     if (memInfo && memInfo.availableMb && memInfo.mb > memInfo.availableMb * 0.85) { toast('The tree does not fit in memory: no estimate.', 'error'); return; }
     estEl.hidden = false;
     estEl.textContent = 'Building the tree and timing a few iterations…';
@@ -359,7 +357,9 @@ export function postflopPage() {
     if (job) return;
     formErr.hidden = true;
     let args;
-    try { args = argsOf(); } catch (e) { formErr.textContent = e.message; formErr.hidden = false; return; }
+    try { args = argsOf(); } catch (e) { formError(e); return; }
+    if (!await foldsKnown() || job) return;
+    args = argsOf();
     // Ask before a big tree.
     try {
       memInfo = await treeMemory(args);
@@ -398,7 +398,7 @@ export function postflopPage() {
       solveInfo = r;
       store.set('postflop.handle', handle);
       store.set('postflop.solvedArgs', args);
-      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: f.model === 'chip' ? 'chip' : 'icm', pot: Number(f.pot), stack: Number(f.stack), board: f.board });
+      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: isTournament(f) ? 'icm' : 'chip', pot: Number(f.pot), stack: Number(f.stack), board: f.board });
       stale.solved(args, formNow());
       locks.refresh();
       treeFile = null;
@@ -423,7 +423,7 @@ export function postflopPage() {
     if (!a) { accEl.hidden = true; return; }
     const tag = r.mode === 'fast' ? 'Fast' : 'Default';
     const from = a.default_from_cache ? ' (exact, from the fast pack / cache)' : r.cached ? ' (from the cache)' : '';
-    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), bunchingBadge(r), unstableBadge(r), unsettledBadge(r), deviceBadge(r),
+    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), bunchingBadge(r), unstableBadge(r), unsettledBadge(r), deviceBadge(r), usedSettings(r, args),
       a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null);
     accEl.hidden = false;
   }
@@ -643,6 +643,7 @@ export function postflopPage() {
         riverReport: (c) => { const q = at(c); if (q) reports.river(q); },
         stop: () => stopLabel(solveInfo),
         bunching: () => bunchingLabel(solveInfo),
+        used: () => showUsed(solveInfo, solveInfo?.spot || store.get('postflop.solvedArgs', null)),
       });
       reports = reportsFor(sims, { pos, info, model });
       sims.solveTick = solveTick;
@@ -1422,7 +1423,13 @@ export function postflopPage() {
       treeFile = /\.theta$/i.test(path) ? path : null;
       treeAuto = null;
       markTree(false);
-      if (r.spot) { f = spotForm(f, solveSpotFields(r.spot).fields); store.set('postflop.form', f); drawForm(); }
+      if (r.spot) {
+        const { fields, note } = solveSpotFields(r.spot);
+        f = spotForm(f, fields);
+        store.set('postflop.form', f);
+        drawForm();
+        if (note) toast(`The form was set up in ${note}.`);
+      }
       history.length = 0;
       await go('r:0');
       if (simOn) showSims('r:0');
@@ -1449,7 +1456,8 @@ export function postflopPage() {
   }
   /** The flop report: on the Sims screen of the solved spot, else on its own page; `classic` opens the report dialog
    *  (settings, best size, compare, CSV, Insights). */
-  function flopReport(classic = false) {
+  async function flopReport(classic = false) {
+    if (!await foldsKnown()) return;
     let spot;
     try { spot = reportSpot(); } catch (e) { toast(e.message, 'error'); return; }
     if (classic) { showReport(spot, null); return; }
@@ -1755,8 +1763,11 @@ function drawMini(canvas, w) {
 }
 
 /** The tree's memory without building it: postflop_solve with a tiny memory_mb says what it needs. */
-export async function treeMemory(args) {
+export async function treeMemory(request) {
   let mb = null;
+  // The size does not depend on the payouts, and the models that play the next hands are slow to set up.
+  const { memory_mb: limitMb, ...args } = request;
+  if (['fgs', 'continuation'].includes(args.equity?.model)) { delete args.equity; delete args.table; }
   try {
     // A tree under the limit's rounding is built (tiny): read its size and free it.
     const r = await run('postflop_solve', { ...args, memory_mb: 0.000001, max_iterations: 0, handle: 'gui-memory-check' });
@@ -1773,11 +1784,12 @@ export async function treeMemory(args) {
     const s = await fetch(new URL('../../api/server', import.meta.url)).then((r) => r.json());
     availableMb = (s?.memory?.available || 0) / 1e6;
   } catch { /* unknown */ }
+  if (limitMb) availableMb = availableMb ? Math.min(availableMb, limitMb) : limitMb;
   // A big tree: the storage the solve will use (storage auto: f32, else 16bit, else compact by the memory limit).
   let storage = 'f32', storageMb = mb;
   if (mb > 1000 || (availableMb && mb > availableMb * 0.5)) {
     try {
-      const e = (await run('postflop_solve', { ...args, estimate_only: true })).estimate;
+      const e = (await run('postflop_solve', { ...args, ...(limitMb ? { memory_mb: limitMb } : {}), estimate_only: true })).estimate;
       if (e?.storage && e.storage !== 'f32' && e.fits_in_memory) { storage = e.storage; storageMb = e.memory_bytes / 1e6; }
     } catch { /* f32 */ }
   }

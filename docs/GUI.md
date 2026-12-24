@@ -324,12 +324,31 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   default, 0.05 on a flop and 0.5 on a turn or river, shown as the placeholder, the rule in its tooltip; a form saved
   with the old 0.5 becomes blank once; "Max iterations" likewise blank: 2000 on a flop, 1200 on a turn or river, a form
   saved with the old 1000 becomes blank once).
-  **Bunching effect** (2026-12-24, `postflopform.js`): On (marginal) / Off / Separable / Exact, and who folded: *Not known* (typed
-  ranges: solved without), *Preflop line* (the folds of the line the spot was opened from: Preflop, Sims › Study the flop; the seats
-  listed) or *8-max charts* (by the two positions, with the depth in bb; they follow the positions; *3-bet pot charts* leave out the
-  seats behind the 3-bettor). Changing a position to a seat that folded on the preflop line drops that line's folds. A pill beside the
-  accuracy and on the Sims spot card names what the solve used (Bunching, Bunching separable, No bunching), the folded
-  seats and the source, or the reason, in its tooltip. A file or pack spot opens with the setting it was solved with.
+  **Bunching effect** (2026-12-24, `bunchingform.js`, data in `postflopform.js`): On (marginal) / Off / Separable / Exact (from the turn
+  on), for every payout model, and one line that says who folded and where that comes from ("Folded: U8 U7 LJ HJ CO SB. 8-max charts,
+  100bb"). *Who folded*: *Preflop line* (the folds of the line the spot was opened from), *8-max charts* (by the two positions, with the
+  stacks before the flop; they follow the positions), *3-bet charts* (without the seats behind the 3-bettor), *Preflop file* and *GTOW
+  file* (a line of a saved solve or tree); folded away: the players dealt in and how the deals are counted. A fresh form is BTN against
+  BB, so its folds are known. Where nothing says who folded (typed ranges, a file without it) Solve and the flop report ask for the two
+  positions first: *Solve with these folds* or *Solve without bunching*; the form never leaves bunching out by itself. Changing a
+  position to a seat that folded on the preflop line drops that line's folds. A pill beside the accuracy and on the Sims spot card names
+  what the solve used (Bunching, Bunching separable, No bunching). A file or pack spot opens with the setting it was solved with.
+  **Payout model** (2026-12-24, `payoutform.js` on `payouts.js`): Chip EV, ICM, Satellite, FGS, Continuation. ICM and satellites take
+  the *other tables* too (their stacks typed, pasted, or generated from players left and the average): the whole field's ICM. Satellite:
+  seats, what one is worth, bubble cash, or a target stack that wins a seat. Bounties: knockout, mystery (the average envelope),
+  progressive (one a player, the share paid at once, the average elsewhere). Stacks *as a list* (the two players', the others') or *by
+  seat* (a table of every seat, the two players marked, a bounty beside each stack); FGS and Continuation play the next hands, so they
+  are by seat, with the blinds, the ante and the button's rule. A line under the model says where the table stands ("40 left, 18 paid").
+  Everything carries over from preflop and comes back from a saved spot; only a straddle under FGS and seats without a name do not, and
+  the form says so.
+  **Advanced** (2026-12-24, `advanced.js`; a page's settings are data: `postflopsettings.js`, `advancedmodel.js`): one section, closed at
+  first, in groups (Betting tree, When the solve stops, Memory, Where it runs, Algorithm) with a search. The heading counts what is
+  changed ("2 changed"); a changed setting has *Default* beside it, the section *Back to defaults*. Each has one line: what it does, what
+  it costs; the field shows its default. A setting without effect here, or refused with another one, is disabled and its line says why
+  ("Not used: tournament payouts need Theta's algorithm"). Every field has the API's name as `data-arg`; `showArg("equity.payouts")`
+  opens and focuses it, which a mistake in the form does. A new setting is one entry in the list.
+  **Solved with** (`usedsettings.js` on `usedmodel.js`), under the accuracy line and on the Sims spot card: accuracy and iterations,
+  payouts, bunching, device, storage, algorithm, and the other settings changed.
   Under Solve the accuracy line: "Fast · accurate to 1.4 % of the pot" (or Default), the simpler tree when Fast used
   one, and **Exact** after a Fast answer (the same spot in Default mode on the same handle: the server continues the
   Fast solve when it kept the tree, so the answer is Default's). An **Unstable** badge (amber) follows the accuracy
@@ -541,6 +560,13 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   range (ranked by EV when the editor was given EVs, with Filter by edge ⌘E and an EV view of the grid), range
   warnings, and Manage… for the saved-ranges library (categories, rename, copy / cut / paste, move, import, export,
   another library file).
+
+## What the app covers (2026-12-24)
+
+Every operation and argument of the API has a line in `crates/theta-server/tests/data/app_coverage.tsv`: the module of the app that
+sends it, or the reason why the app does not have it. `crates/theta-server/tests/app_coverage.rs` fails when one is added without a
+line, when a line names a module that does not send it, and when a name is gone. The list to read:
+`node tests/app_coverage.mjs OPS_JSON web/app/js tests/data/app_coverage.tsv --markdown` (OPS_JSON from `theta ops --json`).
 
 ## Borrowed ideas (ideas only; no images, logos or CSS were copied)
 
