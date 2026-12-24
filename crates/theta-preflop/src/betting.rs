@@ -429,7 +429,10 @@ impl<'a> Position<'a> {
             let max_bet = state.max_bet();
             let cap = state.max_opponent_total(a);
             max_raise = total.min(cap);
-            if total > max_bet && max_bet != cap && state.live_players() != 1 {
+            // Somebody must be able to call more than the largest bet. HRC only asks that their whole stack is not that
+            // bet, and offers a "raise" below it into opponents who are all shorter (behind a straddle).
+            let callable = if state.compat.is_hrc() { max_bet != cap } else { cap > max_bet };
+            if total > max_bet && callable && state.live_players() != 1 {
                 // Walk the raises to find the last full one and the next legal size.
                 let blind = setup.top_blind();
                 let (mut next, mut level) = if state.street == 0 { (2 * blind, blind) } else { (blind, 0) };
@@ -750,7 +753,9 @@ pub fn end_state(final_state: &BettingState, ranks: &[i32], rake: Option<&Rake>,
     for list in busted_by.iter_mut().flatten() {
         list.sort_unstable();
     }
-    debug_assert!((0..n).all(|p| busted_by[p].is_some() == (stacks[p] == 0)));
+    // A pot of less than a hundredth of a chip per winner (after rake, or split) can leave a winner with nothing.
+    debug_assert!((0..n).all(|p| busted_by[p].is_none() || stacks[p] == 0));
+    debug_assert!(split || raked > 0 || (0..n).all(|p| busted_by[p].is_some() == (stacks[p] == 0)));
     debug_assert_eq!(
         stacks.iter().sum::<i64>() + raked,
         final_state.dead + invested.iter().sum::<i64>() + final_stacks.iter().sum::<i64>()

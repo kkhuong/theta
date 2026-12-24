@@ -20,11 +20,11 @@ fn loose_check_is_bounded() {
     let large = evs(1.6);
     let negative = evs(-0.1);
     let loose = Outweigh::of(Bunching::Folded);
-    assert!(combine_for_other_player(&[&node, &small], Outweigh::Strict, "t").is_err());
-    assert!(combine_for_other_player(&[&node, &small], loose, "t").is_ok());
-    assert!(combine_for_other_player(&[&node, &large], loose, "t").is_err());
-    assert!(combine_for_other_player(&[&negative, &small], loose, "t").is_err());
-    assert!(combine_for_other_player(&[&node, &large], Outweigh::Off, "t").is_ok());
+    assert!(combine_for_other_player(&[&node, &small], true, Outweigh::Strict, "t").is_err());
+    assert!(combine_for_other_player(&[&node, &small], true, loose, "t").is_ok());
+    assert!(combine_for_other_player(&[&node, &large], true, loose, "t").is_err());
+    assert!(combine_for_other_player(&[&negative, &small], true, loose, "t").is_err());
+    assert!(combine_for_other_player(&[&node, &large], true, Outweigh::Off, "t").is_ok());
     assert_eq!(Outweigh::of(Bunching::None), Outweigh::Strict);
 }
 

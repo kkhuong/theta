@@ -131,7 +131,7 @@ impl Solver {
         if d.actor == of {
             Ok(own_evs(d, &refs))
         } else {
-            combine_for_other_player(&refs, Outweigh::of(self.bunching), &node.path_string())
+            combine_for_other_player(&refs, d.rest_first, Outweigh::of(self.bunching), &node.path_string())
         }
     }
 
@@ -168,15 +168,15 @@ impl Solver {
             let mut locked_share = 0.0;
             for i in 0..shown.len() {
                 if !d.locked[i] {
-                    if best == usize::MAX || own[i].ev[h] > own[best].ev[h] {
+                    if best == usize::MAX || super::better(own[i].ev[h], own[best].ev[h]) {
                         best = i;
                     }
-                } else {
+                } else if d.strategy[i][h] != 0.0 {
                     locked_share += d.strategy[i][h];
                     ev[h] += d.strategy[i][h] * shown[i].ev[h];
                 }
             }
-            if best != usize::MAX {
+            if best != usize::MAX && locked_share < 1.0 {
                 ev[h] += (1.0 - locked_share) * shown[best].ev[h];
             }
         }
@@ -222,15 +222,13 @@ impl Solver {
             return Err(format!("node {node} has {} actions", children.len()));
         }
         let reach = self.reach_classes(node, actor)[class];
-        for i in 1..children.len() {
-            let current = self.nodes[node].decision().unwrap().strategy[i][class];
-            let mut delta = vec![0.0; N];
-            delta[class] = reach * (strategy[i] - current);
-            self.push_reach(children[i], actor, &delta)?;
-        }
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
-        for (i, &value) in strategy.iter().enumerate() {
-            d.strategy[i][class] = value;
+        let moved = d.first_moved();
+        let before: Vec<f64> = d.strategy.iter_mut().zip(strategy).map(|(row, &value)| std::mem::replace(&mut row[class], value)).collect();
+        for i in moved..children.len() {
+            let mut delta = vec![0.0; N];
+            delta[class] = reach * (strategy[i] - before[i]);
+            self.push_reach(children[i], actor, &delta)?;
         }
         Ok(())
     }
