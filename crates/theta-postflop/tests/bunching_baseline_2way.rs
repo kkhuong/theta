@@ -21,7 +21,13 @@ const FOLDS: [&str; 3] = [
 
 /// `bits`: 32, 16, 8 (compact storage) or 0 (low memory: 32 without the strategy sums).
 fn tree(board: &str, stack: f64, bits: u32) -> Game {
-    let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 10.0, eff_stack: stack, cap: 2, ..Default::default() };
+    let mut cfg = TreeConfig {
+        board: parse_board(board).unwrap(),
+        pot: 10.0,
+        eff_stack: stack,
+        cap: 2,
+        ..Default::default()
+    };
     let flop = cfg.board.len() == 3;
     for p in 0..2 {
         for st in 0..3 {
@@ -31,7 +37,17 @@ fn tree(board: &str, stack: f64, bits: u32) -> Game {
         }
     }
     let (o, i) = (Range::parse(OOP).unwrap(), Range::parse(IP).unwrap());
-    let build = || Game::with_options(cfg, [&o, &i], BuildOptions { compressed: bits == 16, isomorphic: true }).unwrap();
+    let build = || {
+        Game::with_options(
+            cfg,
+            [&o, &i],
+            BuildOptions {
+                compressed: bits == 16,
+                isomorphic: true,
+            },
+        )
+        .unwrap()
+    };
     match bits {
         8 => build_compact_with(CompactLevers::ON, build),
         0 => build_without_sums(build),
@@ -42,9 +58,21 @@ fn tree(board: &str, stack: f64, bits: u32) -> Game {
 /// Pay `g` the model's equities less `less`: OOP `stack` behind, IP `cover` times as much; no ante, the pot is 10.
 fn pay(g: &mut Game, model: &str, cover: f64, less: [f64; 2]) {
     let stack = g.cfg.eff_stack;
-    let start = if cover >= 1.0 { [stack, cover * stack] } else { [stack / cover, stack] };
-    let pays: &[f64] = if model == "satellite" { &[100.0; 4] } else { &[40.0, 25.0, 15.0, 10.0, 6.0, 4.0] };
-    let bounty = if model == "bounty" { [12.0, 4.0] } else { [0.0; 2] };
+    let start = if cover >= 1.0 {
+        [stack, cover * stack]
+    } else {
+        [stack / cover, stack]
+    };
+    let pays: &[f64] = if model == "satellite" {
+        &[100.0; 4]
+    } else {
+        &[40.0, 25.0, 15.0, 10.0, 6.0, 4.0]
+    };
+    let bounty = if model == "bounty" {
+        [12.0, 4.0]
+    } else {
+        [0.0; 2]
+    };
     g.set_terminal_values(start, |t| {
         [0, 1].map(|p| {
             [0, 1, 2].map(|o| {
@@ -64,7 +92,10 @@ fn losing(board: &str, stack: f64, model: &str, cover: f64) -> ([f64; 2], f64) {
     pay(&mut g, model, cover, [0.0; 2]);
     let t = g.payoff.clone().unwrap();
     let v = [0, 1].map(|p| t.showdown(p, 10.0, [0.0; 2]));
-    ([v[0][1], v[1][1]], (v[0][0] - v[0][1]).max(v[1][0] - v[1][1]))
+    (
+        [v[0][1], v[1][1]],
+        (v[0][0] - v[0][1]).max(v[1][0] - v[1][1]),
+    )
 }
 
 fn gain(g: &Game) -> f64 {
@@ -73,7 +104,9 @@ fn gain(g: &Game) -> f64 {
 }
 
 fn folds(n: usize) -> Vec<Range> {
-    (0..n).map(|i| Range::parse(FOLDS[i % 3]).unwrap()).collect()
+    (0..n)
+        .map(|i| Range::parse(FOLDS[i % 3]).unwrap())
+        .collect()
 }
 
 /// A prize everyone has already won is no reason to play differently: the same payoffs with 100 $ more for both give the
@@ -83,16 +116,116 @@ fn folds(n: usize) -> Vec<Range> {
 #[test]
 fn a_constant_in_the_payoffs_changes_nothing() {
     let spots = [
-        ("Ks8s4d7d", 50.0, 1.2, "ICM", BunchingMethod::Separable, 5, 32, false, 40),
-        ("Qh9c5d2s", 100.0, 0.5, "satellite", BunchingMethod::Exact, 5, 32, false, 40),
-        ("8s6s5s2s", 12.0, 3.0, "bounty", BunchingMethod::Separable, 3, 32, false, 40),
-        ("KsKh4d7c", 25.0, 1.2, "ICM", BunchingMethod::Separable, 5, 16, false, 40),
-        ("9s6s5d2d", 12.0, 1.2, "satellite", BunchingMethod::Separable, 4, 32, true, 40),
-        ("As9s4s", 50.0, 1.2, "ICM", BunchingMethod::Separable, 5, 32, false, 8),
-        ("Js8s4s7d", 100.0, 0.4, "ICM", BunchingMethod::Separable, 5, 8, true, 40),
-        ("AsTs6d3d", 25.0, 1.2, "bounty", BunchingMethod::Exact, 5, 0, true, 40),
-        ("QsQh3d", 12.0, 3.0, "ICM", BunchingMethod::Separable, 5, 8, true, 8),
-        ("Ks8s4d7d2c", 50.0, 1.2, "ICM", BunchingMethod::Exact, 5, 32, false, 100),
+        (
+            "Ks8s4d7d",
+            50.0,
+            1.2,
+            "ICM",
+            BunchingMethod::Separable,
+            5,
+            32,
+            false,
+            40,
+        ),
+        (
+            "Qh9c5d2s",
+            100.0,
+            0.5,
+            "satellite",
+            BunchingMethod::Exact,
+            5,
+            32,
+            false,
+            40,
+        ),
+        (
+            "8s6s5s2s",
+            12.0,
+            3.0,
+            "bounty",
+            BunchingMethod::Separable,
+            3,
+            32,
+            false,
+            40,
+        ),
+        (
+            "KsKh4d7c",
+            25.0,
+            1.2,
+            "ICM",
+            BunchingMethod::Separable,
+            5,
+            16,
+            false,
+            40,
+        ),
+        (
+            "9s6s5d2d",
+            12.0,
+            1.2,
+            "satellite",
+            BunchingMethod::Separable,
+            4,
+            32,
+            true,
+            40,
+        ),
+        (
+            "As9s4s",
+            50.0,
+            1.2,
+            "ICM",
+            BunchingMethod::Separable,
+            5,
+            32,
+            false,
+            8,
+        ),
+        (
+            "Js8s4s7d",
+            100.0,
+            0.4,
+            "ICM",
+            BunchingMethod::Separable,
+            5,
+            8,
+            true,
+            40,
+        ),
+        (
+            "AsTs6d3d",
+            25.0,
+            1.2,
+            "bounty",
+            BunchingMethod::Exact,
+            5,
+            0,
+            true,
+            40,
+        ),
+        (
+            "QsQh3d",
+            12.0,
+            3.0,
+            "ICM",
+            BunchingMethod::Separable,
+            5,
+            8,
+            true,
+            8,
+        ),
+        (
+            "Ks8s4d7d2c",
+            50.0,
+            1.2,
+            "ICM",
+            BunchingMethod::Exact,
+            5,
+            32,
+            false,
+            100,
+        ),
     ];
     for (board, stack, cover, model, method, folded, bits, last, iters) in spots {
         let b = Bunching::new(&folds(folded), &parse_board(board).unwrap(), method).unwrap();
@@ -107,7 +240,10 @@ fn a_constant_in_the_payoffs_changes_nothing() {
                 g.set_bunching(&b).unwrap();
             }
             if last {
-                g.set_kernel_options(KernelOptions { last_iterate: true, ..Default::default() });
+                g.set_kernel_options(KernelOptions {
+                    last_iterate: true,
+                    ..Default::default()
+                });
             }
             (0..iters).for_each(|_| g.iterate());
             g
@@ -116,7 +252,12 @@ fn a_constant_in_the_payoffs_changes_nothing() {
         for (more, first) in [(0.0, true), (100.0, false), (100.0, true)] {
             let c = solve(more, first);
             let what = format!("{board} {model} {method:?}, {more} $ more, weights first {first}");
-            let near = |x: f64, y: f64, of: &str| assert!((x - y).abs() < 2e-5 * worth.max(1.0) || x.is_nan() && y.is_nan(), "{what}, {of}: {x} against {y}");
+            let near = |x: f64, y: f64, of: &str| {
+                assert!(
+                    (x - y).abs() < 2e-5 * worth.max(1.0) || x.is_nan() && y.is_nan(),
+                    "{what}, {of}: {x} against {y}"
+                )
+            };
             let (ga, gc) = (a.exploitability_per_player(), c.exploitability_per_player());
             let ((_, bc), evs) = c.exploitability_fast_evs();
             for p in 0..2 {
@@ -129,11 +270,21 @@ fn a_constant_in_the_payoffs_changes_nothing() {
                     assert_eq!(*x, evs.as_ref().unwrap()[p][h], "{what}");
                 }
                 // At the root the node reader is the root's; below it, shifted alike.
-                let (na, nc) = (a.node_hand_evs("r:0:c", p).unwrap().0, c.node_hand_evs("r:0:c", p).unwrap().0);
+                let (na, nc) = (
+                    a.node_hand_evs("r:0:c", p).unwrap().0,
+                    c.node_hand_evs("r:0:c", p).unwrap().0,
+                );
                 for (x, y) in nc.iter().zip(&na) {
                     near(*x, y + more, "a node's hand EV");
                 }
-                for (x, y) in c.node_hand_evs("r:0", p).unwrap().0.iter().zip(&hc).filter(|(x, _)| !x.is_nan()) {
+                for (x, y) in c
+                    .node_hand_evs("r:0", p)
+                    .unwrap()
+                    .0
+                    .iter()
+                    .zip(&hc)
+                    .filter(|(x, _)| !x.is_nan())
+                {
                     near(*x, *y, "the root as a node");
                 }
             }
@@ -145,13 +296,28 @@ fn a_constant_in_the_payoffs_changes_nothing() {
 #[test]
 #[ignore = "a measuring run"]
 fn chip_ev_sums() {
-    for (board, stack) in [("Ks8s4d7d", 50.0), ("AsTs6d3d", 100.0), ("8s6s5s2s", 12.0), ("Ks8s4s7s", 100.0), ("Qh9c5d2s", 25.0), ("9s7s5d", 12.0), ("As9s4s", 100.0), ("8s8h8d", 25.0)] {
+    for (board, stack) in [
+        ("Ks8s4d7d", 50.0),
+        ("AsTs6d3d", 100.0),
+        ("8s6s5s2s", 12.0),
+        ("Ks8s4s7s", 100.0),
+        ("Qh9c5d2s", 25.0),
+        ("9s7s5d", 12.0),
+        ("As9s4s", 100.0),
+        ("8s8h8d", 25.0),
+    ] {
         for method in [BunchingMethod::Separable, BunchingMethod::Exact] {
             let mut g = tree(board, stack, 32);
-            g.set_bunching(&Bunching::new(&folds(6), &parse_board(board).unwrap(), method).unwrap()).unwrap();
+            g.set_bunching(
+                &Bunching::new(&folds(6), &parse_board(board).unwrap(), method).unwrap(),
+            )
+            .unwrap();
             (0..if board.len() == 6 { 40 } else { 100 }).for_each(|_| g.iterate());
             let e = g.ev_fast();
-            println!("| {board} | {stack} | {method:?} | {:.3} |", 100.0 * (e[0] + e[1]) / 10.0);
+            println!(
+                "| {board} | {stack} | {method:?} | {:.3} |",
+                100.0 * (e[0] + e[1]) / 10.0
+            );
         }
     }
 }
@@ -163,16 +329,29 @@ fn chip_ev_sums() {
 fn measure() {
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or(d.into());
     let num = |k: &str, d: &str| env(k, d).parse::<f64>().unwrap();
-    let (board, model, method) = (env("BOARD", "Ks8s4d7d"), env("MODEL", "ICM"), env("METHOD", "separable"));
-    let (stack, cover, folded, bits) = (num("STACK", "50"), num("COVER", "1.2"), num("FOLDED", "6") as usize, num("BITS", "32") as u32);
+    let (board, model, method) = (
+        env("BOARD", "Ks8s4d7d"),
+        env("MODEL", "ICM"),
+        env("METHOD", "separable"),
+    );
+    let (stack, cover, folded, bits) = (
+        num("STACK", "50"),
+        num("COVER", "1.2"),
+        num("FOLDED", "6") as usize,
+        num("BITS", "32") as u32,
+    );
     let m = match &method[..] {
         "separable" => BunchingMethod::Separable,
         "exact" | "none" => BunchingMethod::Exact,
         x => panic!("method {x}"),
     };
-    let b = (method != "none").then(|| Bunching::new(&folds(folded), &parse_board(&board).unwrap(), m).unwrap());
+    let b = (method != "none")
+        .then(|| Bunching::new(&folds(folded), &parse_board(&board).unwrap(), m).unwrap());
     let (zero, worth) = losing(&board, stack, &model, cover);
-    let mut row = format!("| {board} | {stack} x{cover} | {model} | {method} {folded} | {bits}{} |", if env("LAST", "0") == "1" { " last" } else { "" });
+    let mut row = format!(
+        "| {board} | {stack} x{cover} | {model} | {method} {folded} | {bits}{} |",
+        if env("LAST", "0") == "1" { " last" } else { "" }
+    );
     let mut evs = vec![];
     for less in [[0.0; 2], zero] {
         let mut g = tree(&board, stack, bits);
@@ -181,7 +360,10 @@ fn measure() {
             g.set_bunching(b).unwrap();
         }
         if env("LAST", "0") == "1" {
-            g.set_kernel_options(KernelOptions { last_iterate: true, ..Default::default() });
+            g.set_kernel_options(KernelOptions {
+                last_iterate: true,
+                ..Default::default()
+            });
         }
         for _ in 0..num("AT", "300") as u32 {
             g.iterate();
@@ -191,12 +373,20 @@ fn measure() {
         pay(&mut g, &model, cover, zero);
         let (truly, ev2) = (gain(&g), g.ev_fast());
         let pct = |x: f64| 100.0 * x / worth;
-        let off = (0..2).map(|p| (ev[p] + less[p] - ev2[p] - zero[p]).abs()).fold(0.0, f64::max);
+        let off = (0..2)
+            .map(|p| (ev[p] + less[p] - ev2[p] - zero[p]).abs())
+            .fold(0.0, f64::max);
         row += &format!(" {:.4} | {:.4} | {:.4} |", pct(said), pct(truly), pct(off));
         evs.push(ev2);
     }
-    let moved = (0..2).map(|p| (evs[0][p] - evs[1][p]).abs()).fold(0.0, f64::max);
-    println!("{row} {:.4} | {:.1} |", 100.0 * moved / worth, zero[0].max(zero[1]) / worth);
+    let moved = (0..2)
+        .map(|p| (evs[0][p] - evs[1][p]).abs())
+        .fold(0.0, f64::max);
+    println!(
+        "{row} {:.4} | {:.1} |",
+        100.0 * moved / worth,
+        zero[0].max(zero[1]) / worth
+    );
 }
 
 /// The GPU's 2-way kernels read the same table: a CubeCL solve under ICM with exact bunching (the one method the GPU takes)
@@ -210,7 +400,12 @@ fn the_gpu_counts_from_losing_too() {
         return;
     };
     for (board, stack, cover) in [("Ks8s4s7s", 100.0, 0.5), ("Qh9c5d2s", 25.0, 1.2)] {
-        let b = Bunching::new(&folds(5), &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
+        let b = Bunching::new(
+            &folds(5),
+            &parse_board(board).unwrap(),
+            BunchingMethod::Exact,
+        )
+        .unwrap();
         let (_, worth) = losing(board, stack, "ICM", cover);
         let solve = |more: f64, gpu: bool| {
             let mut g = tree(board, stack, 32);
@@ -227,13 +422,23 @@ fn the_gpu_counts_from_losing_too() {
         };
         let (cpu, plain, more) = (solve(0.0, false), solve(0.0, true), solve(100.0, true));
         for p in 0..2 {
-            let off = |x: &([f64; 2], [f64; 2]), y: &([f64; 2], [f64; 2]), less: f64| (100.0 * (x.0[p] - less - y.0[p]).abs() / worth, 100.0 * (x.1[p] - y.1[p]).abs() / worth);
+            let off = |x: &([f64; 2], [f64; 2]), y: &([f64; 2], [f64; 2]), less: f64| {
+                (
+                    100.0 * (x.0[p] - less - y.0[p]).abs() / worth,
+                    100.0 * (x.1[p] - y.1[p]).abs() / worth,
+                )
+            };
             let (c, g) = (off(&plain, &cpu, 0.0), off(&more, &plain, 100.0));
             eprintln!("{board}, player {p}: EV {:.4} % of the pot's worth from the CPU's, gain {:.4}; with 100 $ more {:.4}, {:.4} from without", c.0, c.1, g.0, g.1);
             assert!(g.0 < 1e-3 && g.1 < 1e-3, "{board}, player {p}: 100 $ more moves the GPU's EV by {:.4} %, its gain by {:.4} %", g.0, g.1);
             // At 40 iterations the gains are 4 to 6 % (100 deep, monotone) and 0.8 %: f32 rounding moves them by this much; at 200
             // iterations the two are within 0.02 and 0.03 %.
-            assert!(c.0 < 0.3 && c.1 < 0.5, "{board}, player {p}: EV {:.4} %, gain {:.4} % from the CPU's", c.0, c.1);
+            assert!(
+                c.0 < 0.3 && c.1 < 0.5,
+                "{board}, player {p}: EV {:.4} %, gain {:.4} % from the CPU's",
+                c.0,
+                c.1
+            );
         }
     }
 }
