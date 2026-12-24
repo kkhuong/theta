@@ -38,7 +38,7 @@ import { openNodelock } from './nodelock.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
-import { ANTES, DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs } from './postflopform.js';
+import { ANTES, AVERAGING, averagingLabel, DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs } from './postflopform.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -261,7 +261,8 @@ export function postflopPage() {
         h('div', { class: 'grid3' }, studyMode() === 'fast'
           ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Default accuracy.' }, 'Fast: ≈1.5 %'))
           : field('% of pot', accIn = num(f.accuracy, { min: 0.01, step: 0.1, placeholder: String(defaultAccuracyPct(f.board)), title: `Blank: ${FLOP_ACCURACY_PCT} % on a flop, ${HOME_ACCURACY_PCT} % on a turn or river`, onInput: (v) => { f.accuracy = v ?? ''; save(); } })),
-        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${FLOP_MAX_ITERATIONS} on a flop, ${HOME_MAX_ITERATIONS} on a turn or river`, onInput: (v) => { f.maxIterations = v ?? ''; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))));
+        field('Max iterations', itersIn = num(f.maxIterations, { min: 1, step: 50, placeholder: String(defaultMaxIterations(f.board)), title: `Blank: ${FLOP_MAX_ITERATIONS} on a flop, ${HOME_MAX_ITERATIONS} on a turn or river`, onInput: (v) => { f.maxIterations = v ?? ''; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all')),
+        field('Averaging', h('span', { title: 'How much late iterations count in the average strategy. Automatic: t⁴ for a solve that starts on the turn, t² on the flop and the river. A higher power usually takes fewer iterations to the same accuracy, but more on some polar rivers. A choice other than Automatic needs storage with averages: trees that only fit in the compact storage are refused.' }, select(AVERAGING, f.averaging, (v) => { f.averaging = v; save(); }, { label: 'Averaging' })))));
   }
 
   function argsOf({ noBoard = false } = {}) {
@@ -277,6 +278,7 @@ export function postflopPage() {
     // Fast: the server picks the accuracy (and says what it reached).
     if (args.mode === 'fast') delete args.accuracy;
     if (f.threads > 0) args.threads = Math.round(f.threads);
+    if (f.averaging) args.cfr_variant = f.averaging;
     // Rake, bet limits and ICM or FGS, all in big blinds (a cash game's dollars converted; postflopform.js).
     return Object.assign(args, limitArgs(f));
   }
@@ -404,7 +406,7 @@ export function postflopPage() {
     if (!a) { accEl.hidden = true; return; }
     const tag = r.mode === 'fast' ? 'Fast' : 'Default';
     const from = a.default_from_cache ? ' (exact, from the fast pack / cache)' : r.cached ? ' (from the cache)' : '';
-    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), unstableBadge(r), unsettledBadge(r), deviceBadge(r),
+    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), unstableBadge(r), unsettledBadge(r), averagingBadge(r), deviceBadge(r),
       a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null);
     accEl.hidden = false;
   }
@@ -445,6 +447,12 @@ export function postflopPage() {
     if (note.startsWith('CPU while the GPU is being measured')) return h('span', { class: 'pill', title: note }, 'CPU, GPU being measured');
     if (note.startsWith('CPU: measured')) return h('span', { class: 'pill', title: note }, 'CPU');
     return null;
+  }
+
+  /** The averaging the solve used, where the run names it (a choice, or Automatic on a turn). */
+  function averagingBadge(r) {
+    const used = averagingLabel(r?.run);
+    return used ? h('span', { class: 'pill', title: `Averaging: iteration t counts ${used} in the average strategy` }, used) : null;
   }
 
   /** Exact after a Fast answer: the same spot in Default mode on the same handle (continued by the server where it can). */

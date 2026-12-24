@@ -317,6 +317,10 @@ pub(super) struct Disc {
 pub enum Algorithm {
     /// Discounted CFR (alpha 1.5, beta 0, gamma 2): the HU engine's choice.
     Dcfr,
+    /// `Dcfr` with the averages weighted by t^3 / t^4 in place of t^2 (off unless asked; the heads-up `CfrVariant`s of the
+    /// same names, results/averaging_weight_2026-12-23).
+    DcfrG3,
+    DcfrG4,
     /// postflop-solver's DCFR schedule: alpha 1.5, beta 0.5, gamma 3 counted from the last power
     /// of 4 (the strategy sums restart at iterations 4, 16, 64, 256, ...), so early strategies
     /// leave the average sooner.
@@ -348,6 +352,8 @@ impl Algorithm {
     pub fn parse(s: &str) -> Result<Algorithm, String> {
         Ok(match s {
             "dcfr" => Algorithm::Dcfr,
+            "dcfr-g3" => Algorithm::DcfrG3,
+            "dcfr-g4" => Algorithm::DcfrG4,
             "dcfr-pf" | "dcfr_pf" => Algorithm::DcfrPf,
             "cfr+" | "cfr_plus" => Algorithm::CfrPlus,
             "linear" => Algorithm::Linear,
@@ -358,12 +364,12 @@ impl Algorithm {
             "sapcfr+" | "sapcfr_plus" => Algorithm::SapcfrPlus,
             "apcfr+" | "apcfr_plus" => Algorithm::ApcfrPlus,
             "apdcfr+" | "apdcfr_plus" => Algorithm::ApdcfrPlus,
-            a => return Err(format!("unknown algorithm '{a}' (dcfr, dcfr-pf, cfr+, dcfr+, pcfr+, sapcfr+, apcfr+, apdcfr+, linear, vanilla, mccfr)")),
+            a => return Err(format!("unknown algorithm '{a}' (dcfr, dcfr-g3, dcfr-g4, dcfr-pf, cfr+, dcfr+, pcfr+, sapcfr+, apcfr+, apdcfr+, linear, vanilla, mccfr)")),
         })
     }
 
     /// The API's names.
-    pub const NAMES: [&'static str; 11] = ["dcfr", "dcfr-pf", "cfr+", "dcfr+", "pcfr+", "sapcfr+", "apcfr+", "apdcfr+", "linear", "vanilla", "mccfr"];
+    pub const NAMES: [&'static str; 13] = ["dcfr", "dcfr-g3", "dcfr-g4", "dcfr-pf", "cfr+", "dcfr+", "pcfr+", "sapcfr+", "apcfr+", "apdcfr+", "linear", "vanilla", "mccfr"];
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -708,6 +714,8 @@ impl Game {
         let base = Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false, pred: false, hat: 1.0, pred_step: 1.0, adaptive: None, inst: 1.0, sums: !self.last_iterate };
         let d = match self.algorithm {
             Algorithm::Dcfr => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin, ..base },
+            Algorithm::DcfrG3 => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin * lin, ..base },
+            Algorithm::DcfrG4 => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin * lin * lin, ..base },
             Algorithm::DcfrPf => {
                 // Iteration t (1-based) as postflop-solver's 0-based count c = t - 1.
                 let c = self.iterations - 1;

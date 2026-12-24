@@ -92,7 +92,7 @@ prune })`, read back with `kernel_options()`) make `iterate()` use them; `kernel
 `kernel::Kernel`; `Game::solve_with(opts, target_pct, every, max_iters) -> SolveReport` iterates until the exploitability
 (exact best response, never pruned) is at most `target_pct` % of the pot. `KernelOptions::default()` (DCFR, no
 pruning) is the plain DCFR kernel, same bits (tests `generic_walk_with_dcfr_is_iterate`,
-`game_options_drive_iterate`). The GPU (`gpu`) runs the default options and DCFR+ for the last iterate (below) and
+`game_options_drive_iterate`). The GPU (`gpu`) runs the default options, `dcfr-g3` / `dcfr-g4` and DCFR+ for the last iterate (below) and
 refuses the others; the Pio walks run their own algorithms and ignore these options. Keep one `Kernel` per game for the
 whole solve (the predictive variants keep their predictions in it: one more f32 per regret entry,
 `Kernel::extra_bytes`). Everything else works with every option: isomorphic trees, 16-bit storage, rake, ICM and
@@ -101,9 +101,10 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
 
 - `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-g3`, `dcfr-g4`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
   - `dcfr` (default): alpha 1.5, negative regrets x 0.5, gamma 2.
-  - `dcfr-g3`, `dcfr-g4`: `dcfr` with gamma 3 / 4, i.e. averaging weights t^3 / t^4 (CPU only, in the general walk). Over
-    108 runs `dcfr-g4` needed a median 11 % fewer iterations to 0.1 % pot and never more (polarised rivers can need more); time saved less so far
-    (`results/averaging_weight_2026-12-23`).
+  - `dcfr-g3`, `dcfr-g4` (`results/averaging_weight_fast_2026-12-24`): `dcfr` with gamma 3 or 4, in the
+    same loop. `CfrVariant::automatic` is what `postflop_solve` runs when the call names none: `dcfr-g4` for a start on
+    the turn, else `dcfr`. A `Game` built directly (Play, the leaf-net data, theta-check) runs `dcfr` unless told. `Game::averaging` is the exponent the strategy sums were built with (also in a save): sums never go on
+    under another one, the averages start again instead (`averaging.rs`).
   - `dcfr-pf`: postflop-solver's schedule (gamma 3, the strategy sum restarted at its iterations 1, 4, 16, 64, ...):
     8-12 % fewer iterations to 0.3 % pot on the river, turn and rainbow flop, but slower below ~0.1 % (turn to
     0.05 %: 375 vs 320 iterations) and it stalls on the polarised river toy (never 0.01 %). An option for quick

@@ -1,0 +1,22 @@
+spot	weight	it_1	it_0.5	it_0.3	it_0.1	it_0.05	it_0.02	it_0.01
+11000:5s6s7s srp spr 2 menu 0	dcfr	40	60	75	125	180	0	0
+11000:5s6s7s srp spr 2 menu 0	dcfr-g3	40	50	65	115	165	0	0
+11000:5s6s7s srp spr 2 menu 0	dcfr-g4	35	50	65	110	165	0	0
+11001:KcAdAh srp spr 2 menu 0	dcfr	55	80	100	180	265	0	0
+11001:KcAdAh srp spr 2 menu 0	dcfr-g3	50	70	90	165	250	0	0
+11001:KcAdAh srp spr 2 menu 0	dcfr-g4	50	70	90	160	245	0	0
+11002:5c5h8h condensed spr 3 menu 0	dcfr	65	85	100	165	200	0	0
+11002:5c5h8h condensed spr 3 menu 0	dcfr-g3	60	80	100	160	200	0	0
+11002:5c5h8h condensed spr 3 menu 0	dcfr-g4	60	75	105	160	200	0	0
+11003:9dKh4c srp spr 2 menu 0	dcfr	45	65	80	145	215	0	0
+11003:9dKh4c srp spr 2 menu 0	dcfr-g3	40	60	75	135	200	0	0
+11003:9dKh4c srp spr 2 menu 0	dcfr-g4	40	55	70	135	200	0	0
+11004:Qh9d2c polar spr 1.5 menu 2	dcfr	60	80	100	165	230	0	0
+11004:Qh9d2c polar spr 1.5 menu 2	dcfr-g3	55	70	90	150	215	0	0
+11004:Qh9d2c polar spr 1.5 menu 2	dcfr-g4	50	70	90	150	220	0	0
+11005:5d4dAh 4bet spr 0.6 menu 1	dcfr	30	45	60	95	135	0	0
+11005:5d4dAh 4bet spr 0.6 menu 1	dcfr-g3	30	40	55	85	120	0	0
+11005:5d4dAh 4bet spr 0.6 menu 1	dcfr-g4	30	40	55	80	120	0	0
+11006:Td7c2c 4bet spr 0.6 menu 2	dcfr	25	35	40	70	100	0	0
+11006:Td7c2c 4bet spr 0.6 menu 2	dcfr-g3	25	30	35	65	95	0	0
+11006:Td7c2c 4bet spr 0.6 menu 2	dcfr-g4	25	30	35	65	90	0	0

@@ -677,6 +677,22 @@ mod metal {
         }
     }
 
+    /// The averages weighted by t^3 and t^4 (`Algorithm::DcfrG3`, `DcfrG4`).
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
+    fn gpu3_matches_the_cpu_river_under_other_averaging_weights() {
+        for a in [crate::multiway::solver::Algorithm::DcfrG3, crate::multiway::solver::Algorithm::DcfrG4] {
+            let make = || {
+                let mut g = river_wide().game(false);
+                g.algorithm = a;
+                g
+            };
+            if gpu() {
+                check_solve(&format!("river_wide {a:?}"), &make, 60, false, &solve_to, 0.2);
+            }
+        }
+    }
+
     #[test]
     #[cfg_attr(miri, ignore = "Metal cannot run under Miri")]
     fn gpu3_matches_the_cpu_turn() {

@@ -529,6 +529,11 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     if index.meta["suit_twins"] != "equal" {
         return Err("saved by a theta from before 2026-12-24, whose 3-way solves with suits reduced could be wrong: solve the spot again".into());
     }
+    // Sums averaged with t^3 or t^4 go on under that weight only (and none of the others' under those).
+    let (file, here) = (index.meta["algorithm"].as_str().unwrap_or("dcfr"), format!("{:?}", game.algorithm).to_lowercase());
+    if file != here && [file, here.as_str()].iter().any(|a| ["dcfrg3", "dcfrg4"].contains(a)) {
+        return Err(format!("the file was solved with algorithm {file}, this game uses {here}: averages of two weights do not mix"));
+    }
     let records = index.all(r)?;
     let paths: Vec<String> = decisions(&game.root, game.ctx.cfg.chip).into_iter().map(|(p, _)| p).collect();
     if paths.len() != records.len() {

@@ -21,7 +21,7 @@ export const DEFAULT_FORM = {
   oop: 'AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo',
   ip: 'QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo',
   bets: SRP_SIZES.bets, cap: SRP_SIZES.cap, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '', behind: '',
-  accuracy: '', maxIterations: '', threads: 0, maxBet: '', maxRaises: '', increment: '', minBet: '',
+  accuracy: '', maxIterations: '', averaging: '', threads: 0, maxBet: '', maxRaises: '', increment: '', minBet: '',
   oopPos: 'BB', ipPos: 'BTN',
   // FGS (payouts as ICM): every seat's stack in preflop order, the big blind last; the players' places in it are their positions.
   table: '', sb: 0.5, ante: '', anteType: 'regular', movingButton: false, deadSb: false,
@@ -33,7 +33,14 @@ export const DEFAULT_FORM = {
 export const ANTES = [['regular', 'Every player'], ['bb_blind_first', 'Big blind (blind first)'], ['bb_ante_first', 'Big blind (ante first)']];
 
 /** What a new spot leaves as it was: how to solve, not what. */
-const KEPT = ['accuracy', 'accuracyV', 'maxIterations', 'threads'];
+const KEPT = ['accuracy', 'accuracyV', 'maxIterations', 'averaging', 'threads'];
+
+/** How much late iterations count in the average strategy: `cfr_variant` ('' leaves it to the solver). */
+export const AVERAGING = [['', 'Automatic'], ['dcfr', 't²'], ['dcfr-g3', 't³'], ['dcfr-g4', 't⁴']];
+
+/** The averaging a solve used (`run.cfr_variant`), as in AVERAGING; null: not one of them, or the run does not name it. */
+export const averagingLabel = (run) => AVERAGING.find(([v]) => v && v === run?.cfr_variant)?.[1] ?? null;
+
 const FIELDS = Object.keys(DEFAULT_FORM);
 
 const round = (x) => Math.round(x * 1e4) / 1e4;

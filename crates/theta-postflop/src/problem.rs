@@ -55,7 +55,7 @@ impl Game {
             // How the tree is held, not what it is.
             reduced: _, stamp: _, parked: _,
             // `state_fingerprint`.
-            iteration: _, restarts: _, restart_pending: _,
+            iteration: _, restarts: _, restart_pending: _, averaging: _,
         } = self;
         format!("{cfg:?}").hash(h);
         for p in 0..2 {
@@ -83,7 +83,7 @@ impl Game {
     pub fn state_fingerprint(&self) -> u64 {
         let mut h = DefaultHasher::new();
         self.hash_problem(&mut h);
-        (self.iteration, self.restarts, self.restart_pending).hash(&mut h);
+        (self.iteration, self.restarts, self.restart_pending, self.averaging).hash(&mut h);
         h.finish()
     }
 

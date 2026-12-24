@@ -7,6 +7,7 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use rayon::prelude::*;
 
+use super::super::averaging::DEFAULT;
 use super::super::{Discount, Game, Rake, Tables};
 use super::{chance_sum, deal, fold_terminal, iso_reps, no_reach, regret_match_into, river, river_in_phases, showdown_terminal, Buf, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, SolveReport, Step};
@@ -40,8 +41,13 @@ impl Game {
             self.set_last_iterate(li);
         }
         self.unpark_last_iterate();
+        self.settle_averaging(opts.variant);
         if opts == KernelOptions::default() {
-            return self.iterate_dcfr();
+            return self.iterate_dcfr(DEFAULT);
+        }
+        // The other averaging weights differ in the sums' factor only: the same loop (`averaging.rs`).
+        if let (Some(g), None, false) = (opts.variant.averaging(), opts.prune, self.last_iterate) {
+            return self.iterate_dcfr(g);
         }
         self.iteration += 1;
         let t = self.iteration;
@@ -81,7 +87,8 @@ impl Game {
 
 impl Game {
     /// The CFR variant `iterate` uses from now on (`crate::kernel::CfrVariant`; default DCFR).
-    /// Changing it mid-solve keeps the regrets and sums; the iteration count continues.
+    /// Changing it mid-solve keeps the regrets and sums and the iteration count continues, except between the DCFR
+    /// averaging weights (`dcfr`, `dcfr-g3`, `dcfr-g4`): the averages then start again (`averaging.rs`).
     pub fn set_cfr_variant(&mut self, v: crate::kernel::CfrVariant) {
         self.kernel.opts.variant = v;
     }
@@ -1051,6 +1058,8 @@ impl Game {
         let mut k = Kernel::new(opts);
         let (mut ti, mut tm) = (0.0, 0.0);
         let mut e = f64::MAX;
+        // Before the count starts: a restart moves the clock back.
+        self.settle_averaging(opts.variant);
         let start = self.iteration;
         let mut g = Guard::new(guard, target_pct);
         let mut cap = max_iters as u64;

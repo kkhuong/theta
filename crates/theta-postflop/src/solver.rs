@@ -31,6 +31,8 @@ mod simultaneous;
 
 #[path = "problem.rs"]
 mod problem;
+#[path = "averaging.rs"]
+pub(crate) mod averaging;
 
 #[path = "model_lock.rs"]
 pub mod model_lock;
@@ -81,6 +83,8 @@ pub struct Game {
     /// How often the averages started again (`restart_averaging`), so that a solve stopped at the same iteration
     /// number after a change is told from an untouched one (`state_fingerprint`).
     restarts: u32,
+    /// The averaging weight's exponent the strategy sums were built with (`averaging.rs`).
+    averaging: u8,
 }
 
 /// A new `Game::tree_stamp`.
@@ -290,6 +294,7 @@ impl Game {
             trust: None,
             restart_pending: false,
             restarts: 0,
+            averaging: averaging::DEFAULT,
         })
     }
 
@@ -377,10 +382,11 @@ impl Game {
         Ok(())
     }
 
-    /// Advance `iteration` and return its DCFR discounts.
-    fn next_discount(&mut self) -> Discount {
+    /// Advance `iteration` and return its DCFR discounts, the averages weighted by `t^averaging`.
+    fn next_discount(&mut self, averaging: u8) -> Discount {
         self.iteration += 1;
-        Discount::at(self.iteration)
+        self.averaging = averaging;
+        Discount::weighted(self.iteration, averaging)
     }
 
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
@@ -397,10 +403,11 @@ impl Game {
             self.kernel = k;
             return;
         }
-        self.iterate_dcfr();
+        self.iterate_dcfr(averaging::DEFAULT);
     }
 
-    /// Apply a restart of the averages a lock change left pending (`restart_pending`); `iterate`
+    /// Apply a restart of the averages a lock change left pending (`restart_pending`), or another averaging weight
+    /// needs (`averaging.rs`); `iterate`
     /// does it first, other solvers (the GPU) call it before they take the game's sums.
     pub fn settle(&mut self) {
         if self.restart_pending {
@@ -408,6 +415,7 @@ impl Game {
             self.restart_averaging(10);
             self.clear_trust_sums();
         }
+        self.settle_averaging(self.kernel.opts.variant);
     }
 
     /// Forget everything solved and start again at iteration 0: every regret and strategy sum 0, whatever the rows held
@@ -467,9 +475,9 @@ impl Game {
         Ok(())
     }
 
-    /// The plain DCFR iteration (`KernelOptions::default()`).
-    pub(crate) fn iterate_dcfr(&mut self) {
-        let d = self.next_discount();
+    /// The plain DCFR iteration (`KernelOptions::default()`, or its averaging weight `t^averaging`).
+    pub(crate) fn iterate_dcfr(&mut self, averaging: u8) {
+        let d = self.next_discount(averaging);
         let rake = Rake {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
@@ -500,7 +508,7 @@ impl Game {
     /// reference the fast kernel is checked against.
     pub fn iterate_reference(&mut self) {
         self.expand_isomorphic();
-        let d = self.next_discount();
+        let d = self.next_discount(self.wanted_averaging());
         let rake = Rake {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
@@ -1829,6 +1837,7 @@ pub(crate) struct UnitWalker {
     rake_folds: bool,
     /// `Some`: the last-iterate mode's kernel (its options).
     li: Option<crate::kernel::Kernel>,
+    averaging: u8,
 }
 
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
@@ -1841,6 +1850,7 @@ impl UnitWalker {
             rake: Rake { fraction: game.rake_fraction, cap: game.rake_cap },
             rake_folds: game.rake_folds,
             li: li.then(|| crate::kernel::Kernel::new(game.kernel_options())),
+            averaging: game.wanted_averaging(),
         }
     }
 
@@ -1854,7 +1864,7 @@ impl UnitWalker {
         };
         let pay = fast::Pay::new(kind, board);
         match &self.li {
-            None => fast::walk(tables, node, trav, rt, ro, Discount::at(t), pay, out),
+            None => fast::walk(tables, node, trav, rt, ro, Discount::weighted(t, self.averaging), pay, out),
             Some(k) => fast::variants::walk_last_iterate(tables, node, k, t, trav, rt, ro, pay, out),
         }
     }
@@ -1871,8 +1881,8 @@ struct Discount {
 /// walk, `crate::gpu_split`, applies them as `fast::walk` does).
 // Used only by the GPU split (`crate::gpu_split`, feature gpu on macOS).
 #[cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
-pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
-    let d = Discount::at(t);
+pub(crate) fn dcfr_discounts(t: u32, averaging: u8) -> (f32, f32, f32) {
+    let d = Discount::weighted(t, averaging);
     (d.pos, d.neg, d.strat)
 }
 

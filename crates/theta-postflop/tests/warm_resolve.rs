@@ -175,6 +175,20 @@ fn edit_refusal_follows_the_measured_cases() {
     // A size edit and a 10 % stack edit are near.
     assert_eq!(edit_refusal(&old, &build(&cfg("Kh7d2c5s9h", 1000.0, 2000.0, &[33.0, 75.0]))), None);
     assert_eq!(edit_refusal(&old, &build(&cfg("Kh7d2c5s9h", 1000.0, 2200.0, &[50.0]))), None);
+    // Any averaging weight on either side (a turn's default is t^4); another kernel is refused.
+    use theta_postflop::kernel::{CfrVariant, KernelOptions, Pruning};
+    let with = |variant, prune| {
+        let mut g = build(&c);
+        g.set_kernel_options(KernelOptions { variant, prune, last_iterate: false });
+        g
+    };
+    for v in [CfrVariant::Dcfr, CfrVariant::DcfrG3, CfrVariant::DcfrG4] {
+        assert_eq!(edit_refusal(&old, &with(v, None)), None, "{}", v.name());
+        assert!(edit_refusal(&old, &with(v, Some(Pruning::default()))).is_some(), "{} pruned", v.name());
+    }
+    for v in [CfrVariant::DcfrPf, CfrVariant::DcfrPlus, CfrVariant::Linear] {
+        assert!(edit_refusal(&old, &with(v, None)).is_some(), "{}", v.name());
+    }
     // Stack-to-pot ratio: at most twice and at least two thirds of the old one.
     assert_eq!(edit_refusal(&old, &build(&cfg("Kh7d2c5s9h", 1000.0, 4000.0, &[50.0]))), None);
     assert!(edit_refusal(&old, &build(&cfg("Kh7d2c5s9h", 1000.0, 4100.0, &[50.0]))).is_some());

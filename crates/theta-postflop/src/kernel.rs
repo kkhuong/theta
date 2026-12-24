@@ -5,7 +5,7 @@
 //! Variants (all with alternating updates and the strategy sum weighted by the player's own
 //! reach, like `Game::iterate`):
 //! - `Dcfr`: Brown & Sandholm 2019, alpha 1.5, beta 0 (negative regrets x 0.5), gamma 2. Default.
-//! - `DcfrG3`, `DcfrG4`: `Dcfr` with gamma 3 / 4 (results/averaging_weight_2026-12-23).
+//! - `DcfrG3`, `DcfrG4`: `Dcfr` with gamma 3 or 4 (the averages weighted by t^3 / t^4), in the same loop.
 //! - `DcfrPf`: postflop-solver's schedule: DCFR alpha 1.5, beta 0, gamma 3, with the strategy
 //!   sum restarted at iterations 1, 4, 16, 64, ... (counted from 0, as postflop-solver does).
 //! - `Linear`: linear CFR (DCFR alpha 1, beta 1, gamma 1).
@@ -222,6 +222,27 @@ impl CfrVariant {
                 | CfrVariant::IroPrmPlus
                 | CfrVariant::IregPrmPlus
         )
+    }
+
+    /// What a 2-way solve with no choice of variant runs, by the cards on the board it starts from (3: a flop, 5: a river).
+    /// The one place that decides it. A start on the turn averages with t^4 (551 turns: about 9 % less time, 1.6 % of them over
+    /// 10 % slower); rivers keep t^2 (polar ones have a slow tail with t^4) and so do flops, which narrowly missed the same
+    /// test (results/averaging_weight_fast_2026-12-24).
+    pub fn automatic(board_cards: usize) -> CfrVariant {
+        match board_cards {
+            4 => CfrVariant::DcfrG4,
+            _ => CfrVariant::Dcfr,
+        }
+    }
+
+    /// The exponent of the averaging weight, for plain DCFR and its two other weights (`crate::solver`'s `averaging.rs`).
+    pub fn averaging(self) -> Option<u8> {
+        match self {
+            CfrVariant::Dcfr => Some(2),
+            CfrVariant::DcfrG3 => Some(3),
+            CfrVariant::DcfrG4 => Some(4),
+            _ => None,
+        }
     }
 
     /// Whether the variant keeps every regret at or above 0 (what a last-iterate solve needs: `low_memory`, compact).
