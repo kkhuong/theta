@@ -335,14 +335,16 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     const partsTbl = v ? h('table', { class: 'sm-tbl sm-fold-parts' }, h('tbody', null,
       m.parts.map((p) => h('tr', null, h('td', { title: p.tip }, p.label), h('td', { class: 'sm-fold-bar' }, barOf(v.parts[p.key], maxPart)), h('td', { class: tone(v.parts[p.key]) }, num(v.parts[p.key])))),
       h('tr', { class: 'sm-why-gain' }, h('td', null, 'Call − Fold'), h('td', { class: 'sm-fold-bar' }, barOf(v.gain, maxPart)), h('td', { class: tone(v.gain) }, num(v.gain))))) : null;
-    // By kind of hand: one decimal and only the call share, so the columns fit the panel (the rest is in the tooltips).
+    // By kind of hand: the name on a line of its own over its numbers, one decimal, so they fit the panel at every width (two
+    // decimals and the full words are in the tooltips).
     const one = (x) => signed(x, 1).replace('bb', '');
-    const part = (label, x) => h('td', { class: tone(x), title: `${label} ${signed(x)}` }, one(x));
+    const part = (label, x) => h('td', { class: tone(x), title: `${label}: ${signed(x)}` }, one(x));
     const kindTbl = h('table', { class: 'sm-tbl sm-fold-kinds' },
-      h('thead', null, h('tr', null, h('th', null, 'Hand class'), h('th', { title: 'How often the class calls' }, 'Call'), m.parts.map((p) => h('th', { title: p.tip }, p.label)), h('th', null, 'Call − Fold'))),
-      h('tbody', null, m.kinds.map((k) => h('tr', null,
-        h('td', { title: `${Math.round(k.combos * 10) / 10} combos` }, k.kind, ' ', h('small', null, (Math.round(k.combos * 10) / 10).toString())), h('td', { title: `Folds ${pct(k.fold)} of the time, calls ${pct(k.call)} of the time` }, pct(k.call, 0)),
-        m.parts.map((p) => part(p.label, k.parts[p.key])), part('Call − Fold', k.gain)))));
+      h('thead', null, h('tr', null, h('th', { title: 'How often the class calls' }, 'Call'), m.parts.map((p) => h('th', { title: `${p.label}: ${p.tip}` }, p.head)), h('th', null, 'Call − Fold'))),
+      h('tbody', null, m.kinds.flatMap((k) => { const combos = (Math.round(k.combos * 10) / 10).toString(); return [
+        h('tr', { class: 'sm-fold-kind' }, h('td', { colspan: String(m.parts.length + 2) }, k.kind, ' ', h('small', { title: `${combos} combos` }, combos))),
+        h('tr', null, h('td', { title: `Folds ${pct(k.fold)} of the time, calls ${pct(k.call)} of the time` }, pct(k.call, 0)),
+          m.parts.map((p) => part(p.label, k.parts[p.key])), part('Call − Fold', k.gain))]; })));
     // The grid, coloured by Call - Fold.
     const grid = h('div', { class: 'sm-fold-grid', role: 'group', 'aria-label': 'Call minus fold by hand class' }, CLASS_NAMES.map((name) => {
       const x = m.classes.get(name);

@@ -2018,12 +2018,13 @@ on to see how the other player adapted.
   it most) with Δ points, EV Δ, value and bluffs removed. Tests: `crates/theta-server/tests/study_views_model.mjs`.
 - **Fold** view (Sims, Insights panel: segments Bets and Fold, shown where the player faces a bet; `web/app/js/foldmodel.js`):
   `postflop_why` with the fold as `base` and the call as `target` (default `aside`, flagged when the call is under 5 % of
-  the time), shown as what the call gains over the fold: **Ahead** (`value`), **Catches up** (`draw`), **Chops**
-  (`split`, shown only when nonzero somewhere), **Loses** (`pays`) and **Loses later** (`bloat`), which add to
+  the time), shown as what the call gains over the fold: **Favourite** (`value`), **Underdog, gains** (`draw`),
+  **Chops** (`split`, shown only when nonzero somewhere), **Underdog, loses** (`pays`) and **Favourite, loses** (`bloat`): the
+  words of My Hands (`whymodel.js`), favourite = more than half the all-in equity. They add to
   Call − Fold = EV(call) − EV(fold) (the Parts check tile is the largest gap). Tiles: Call − Fold, pot odds, EQR needed
   (pot odds over EQ), best action, parts check. EQR (call) is the call's own EQR, what it brings back over EQ times the pot
   with the call in it, so it compares with EQR needed; under ICM both and the pot odds are left blank. Below: the selected class's parts with bars, the table by hand class
-  (its combos in small type, how often it calls, the five parts, Call − Fold, to one decimal; two and the fold share in the tooltips) and the 13 x 13 grid coloured by Call − Fold
+  (each class with its combos over a line of numbers: how often it calls, the five parts, Call − Fold, to one decimal; two, the full words and the fold share in the tooltips) and the 13 x 13 grid coloured by Call − Fold
   (green: the call gains); click a cell to select the class. Chops needed no engine change: `postflop_why` already
   splits the same-hand ties out as the `split` part (GTOpen 1.56.1's idea).
 - **Cell height** (`H`, toolbar): Weight (the hand's weight), Normalized (relative to the heaviest hand, for thin

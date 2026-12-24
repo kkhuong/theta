@@ -2515,8 +2515,8 @@ dd.im-v-mistake { color: var(--danger); }
 .sm-fold-kinds { margin-top: 4px; table-layout: fixed; }
 .sm-fold-kinds th, .sm-fold-kinds td { font-size: 11px; padding-left: 3px; overflow-wrap: anywhere; }
 .sm-fold-kinds th { font-size: 10px; line-height: 1.15; white-space: normal; vertical-align: bottom; overflow-wrap: normal; }
-.sm-fold-kinds td:first-child { white-space: normal; line-height: 1.2; }
-.sm-fold-kinds th:first-child { width: 25%; }
+.sm-fold-kinds tr.sm-fold-kind td { padding-bottom: 0; }
+.sm-fold-kinds tr:not(.sm-fold-kind) td { padding-top: 1px; border-top: 0; }
 .sm-fold-kinds small { color: #767676; font-size: 10px; }
 .st-bk-tbl th.num { text-align: right; }
 .sm-fold-grid { display: grid; grid-template-columns: repeat(13, 1fr); gap: 1px; margin-top: 8px; }
