@@ -320,11 +320,10 @@ fn the_resolved_arguments_name_the_method() {
         }
         b
     };
-    // The program's choice says so (narrow folds may turn it into exact), a named method does not.
-    let mut chosen = r(of(Some("marginal")));
-    assert_eq!(chosen.get("by_default"), None);
-    chosen["by_default"] = json!(true);
-    assert_eq!(r(of(None)), chosen);
+    // In theta's own mode the program's choice says so (tests/bunching_default_fixed.rs); not in HRC mode, which would turn
+    // bunching off when the resolved arguments are sent again.
+    assert_eq!(r(of(None)), r(of(Some("marginal"))));
+    assert_eq!(r(r(of(None))), r(of(None)));
     assert_ne!(r(of(None)), r(of(Some("separable"))));
     assert_eq!(r(of(Some("none"))), json!("none"));
     // A calling program's own default gives way to HRC mode (cargo test's).

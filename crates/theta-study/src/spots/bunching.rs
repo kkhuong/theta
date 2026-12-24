@@ -208,9 +208,17 @@ pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> &str {
     }
 }
 
+/// A saved spot was solved with its bunching: HRC mode, where a caller's default is off, does not take that back.
+pub fn keep_solved(spot: &mut Value) {
+    if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut).filter(|_| theta_preflop::compat::hrc()) {
+        b.shift_remove("by_default");
+    }
+}
+
 /// The settings of a saved spot, as it was solved: a save names its method since 2026-12-24; one from before without a
 /// method was solved with the default of then, `separable`.
 pub fn of_a_save(spot: &mut Value) {
+    keep_solved(spot);
     if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut) {
         b.entry("method").or_insert(json!("separable"));
         // Marginal counted 4 M deals then, 500,000 now: a save names its counting since ([`resolve`]).
@@ -246,7 +254,8 @@ pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
         return Ok(());
     }
     v["method"] = json!(method_name(m));
-    if own {
+    // Not in HRC mode, where the mark turns bunching off when these settings are read again (a save opened).
+    if own && !theta_preflop::compat::hrc() {
         v["by_default"] = json!(true);
     }
     if m == BunchingMethod::Marginal && v.get("counting").is_none() {
