@@ -498,6 +498,19 @@ fn only_payoffs_that_need_pairs_get_them() {
     }
 }
 
+/// Bunching and a payoff that needs `pairs`: refused with the reason (each alone runs).
+#[test]
+#[cfg_attr(miri, ignore = "counts folded hands: too slow under Miri")]
+fn bunching_with_tournament_payoffs_is_refused() {
+    assert_eq!(plan::unsupported(&bunched(&river_wide(), 2)), None);
+    assert_eq!(plan::unsupported(&river_icm().game(false)), None);
+    for spot in [river_icm, river_pko] {
+        let g = bunched(&spot(), 2);
+        assert!(plan::unsupported(&g).unwrap().contains("bunching with ICM"));
+        assert!(plan::build(&g).is_err());
+    }
+}
+
 /// The solve loop's check of the backend's largest gain against the CPU's (`agree`) is in the payoff's unit: a barely
 /// solved river is refused when the backend calls it solved, in $ as in chips, and passes with its own gain.
 #[test]

@@ -265,6 +265,9 @@ pub fn unsupported(game: &Game) -> Option<String> {
     if ctx.kind != crate::multiway::showdown::Kind::Fast {
         return Some(format!("evaluator {:?} runs on the CPU", ctx.kind));
     }
+    if ctx.bunching.is_some() && any_pairs(game) {
+        return Some("bunching with ICM, bounties or FGS runs on the CPU (the 3-way GPU kernel `pairs` does not weight its hands yet)".into());
+    }
     match game.algorithm {
         Algorithm::Dcfr | Algorithm::DcfrPf | Algorithm::CfrPlus | Algorithm::Linear | Algorithm::Vanilla | Algorithm::DcfrPlus => {}
         a => return Some(format!("algorithm {a:?} runs on the CPU (the 3-way GPU kernel has the non-predictive schedules)")),
