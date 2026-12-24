@@ -633,6 +633,9 @@ struct SolveArgs {
     algorithm: Option<String>,
     #[serde(default)]
     isomorphic: Option<bool>,
+    /// Not an input: a native save's dead-card river setting, forced on the rebuilt tree (`load_native`).
+    #[serde(skip)]
+    dead_rivers: Option<bool>,
     #[serde(default)]
     save: Option<String>,
     #[serde(default)]
@@ -827,7 +830,7 @@ pub fn solve_schema() -> Value {
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
                           "description": "theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes."},
             "isomorphic": {"type": "boolean", "default": true,
-                           "description": "With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start."},
+                           "description": "With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Also rivers that differ only in a card neither range can hold are built once (dead-card rivers, less memory on narrow ranges, rainbow boards too). The result's isomorphic: whether the tree is reduced by either rule. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start."},
             "save": {"type": "string", "description": "Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json)."},
             "handle": {"type": "string", "description": "Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced."},
             "hands": {"type": "boolean", "default": false, "description": "Include every hand's strategy and EV at the root."},
@@ -914,6 +917,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // theta's kernel builds the suit-isomorphic tree (the Pio algorithms need the full one).
     let isomorphic = fast && a.isomorphic.unwrap_or(true);
     e.set_isomorphic_build(isomorphic);
+    // Dead-card rivers: as the device asked for allows, or as the save being opened has them (its rows only fit that
+    // tree; a kernel that does not take them builds them out when it starts, so the estimate below counts that tree).
+    let requested = device::requested_device(a.device.as_deref());
+    let merges = device::merges_dead_rivers(&requested);
+    e.set_dead_rivers(Some(a.dead_rivers.unwrap_or(merges)));
     e.set_defer_v4_payload(fast);
     // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
     let exact_sizes = !rounding_warnings(a)?.is_empty();
@@ -923,6 +931,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     apply_caps(&mut e, a);
     runout::apply(&mut e, a)?;
     // Estimate first, from the settings alone: nothing is allocated yet.
+    e.set_unmerged_estimate(bunching.is_some() || !merges);
     let est = e.estimate(threads, accuracy.max(0.01))?;
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
@@ -1014,7 +1023,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             _ if low_memory => S::F32NoSums,
             _ => S::F32,
         };
-        let count = if isomorphic { &est.count_isomorphic } else { &est.count };
+        let count = match (isomorphic, kind) {
+            (true, S::Compact(_)) => &est.count_isomorphic_unmerged,
+            (true, _) => &est.count_isomorphic,
+            _ => &est.count,
+        };
         let board_len = board.split_whitespace().collect::<String>().len() / 2;
         let m = theta_postflop::estimate::memory(count, est.hands, board_len, est.threads, kind);
         estimate["memory_parts"] = json!({"rows": m.rows, "metadata": m.metadata, "tables": m.tables, "scratch": m.scratch, "base": m.base});
@@ -1064,7 +1077,6 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
     // with bunching, on device both (the CPU+GPU split) and in the 16-bit storage, which expand it (CubeCL too since
     // 2026-12-22).
-    let requested = device::requested_device(a.device.as_deref());
     let gpu_reduced = isomorphic && device::gpu_solves_reduced(bunching.is_some(), &requested, sixteen, device::keeps_reduced_trees());
     let last_iterate_on = |reduced: bool| {
         // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
@@ -1076,7 +1088,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             (false, true) => est.bytes_isomorphic_low_memory,
             (false, false) => est.bytes_low_memory,
         };
-        let count = if reduced { &est.count_isomorphic } else { &est.count };
+        let count = if reduced && !compact { &est.count_isomorphic } else if reduced { &est.count_isomorphic_unmerged } else { &est.count };
         (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(count, est.hands, board_cards))
     };
     let last_iterate = low_memory.then(|| last_iterate_on(gpu_reduced));
@@ -1404,6 +1416,8 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     }
     apply_caps(&mut e, a);
     runout::apply(&mut e, a)?;
+    let merges = device::merges_dead_rivers(&device::requested_device(a.device.as_deref()));
+    e.set_unmerged_estimate(!merges || a.bunching.as_ref().is_some_and(|b| !b.is_null()));
     let est = e.estimate(a.threads.unwrap_or(0) as usize, accuracy.max(0.01))?;
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
@@ -2698,6 +2712,8 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let mut a: SolveArgs = crate::parse(&spec)?;
     a.build_only = true;
     a.isomorphic = Some(index.meta["isomorphic"].as_bool().unwrap_or(true));
+    // Built as it was saved (a file from before dead-card rivers, or saved without them, has none).
+    a.dead_rivers = Some(index.dead_rivers());
     let (mut spot, _) = build_and_solve(&a, None)?;
     spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);

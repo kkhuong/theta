@@ -50,6 +50,7 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-22T16:32:17Z	st9me7lqiiwybt	CPU cpu3c x16	secure	0.48	50	0.400	estimate (rate x minutes)	-	
 2026-12-22T17:11:29Z	17xdgpc0abi63h	CPU cpu3c x16	secure	0.48	37	0.296	estimate (rate x minutes)	-	
 2026-12-22T20:16:31Z	wpr6nx73qgltsn	CPU cpu3c x16	secure	0.48	42	0.336	estimate (rate x minutes)	-	
+2026-12-24T04:25:44Z	tgzqibh0yfjhsd	NVIDIA A40	secure	0.59	8	0.079	estimate (rate x minutes)	61deea219c917b3a80a30d0e16eedcc073154057	run
 2026-12-23T16:49:55Z	ugj9wn1h74uqly	NVIDIA L4	secure	0.69	14	0.161	estimate (rate x minutes)	459aee498f3667c12657f3c2210e55bbc67ce1b8	
 2026-12-23T17:03:57Z	a2nwkru87orpd5	NVIDIA L4	secure	0.69	13	0.149	estimate (rate x minutes)	459aee498f3667c12657f3c2210e55bbc67ce1b8	
 2026-12-23T16:37:10Z	8jyhdwau2bx1vn	NVIDIA A40	secure	0.59	16	0.157	estimate (rate x minutes)	459aee498f3667c12657f3c2210e55bbc67ce1b8	health check read no log (runpod.sh logs bug, fixed: the pod itself was fine); terminated at 16 min

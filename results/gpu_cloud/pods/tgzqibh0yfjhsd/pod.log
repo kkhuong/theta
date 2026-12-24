@@ -1,0 +1,163 @@
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+GPU 0: NVIDIA A40 (UUID: GPU-4e65de01-972e-93cf-b077-181a5378972a)
+gpu probe: ok (context and 1 MiB on device 0)
+THETA-GPU-OK
+THETA-MACHINE:date_utc: 2026-12-24T04:18:40Z
+THETA-MACHINE:pod: tgzqibh0yfjhsd
+THETA-MACHINE:commit: 61deea219c917b3a80a30d0e16eedcc073154057
+THETA-MACHINE:patch_sha256: 5ee6a35a16a5e5ee1e24b73ece1ff429cb718664b4602d8ead56aeccfb46e31d
+THETA-MACHINE:launched_from: 64fa92ce108526b033b9403fcbe5b1068876dc0a (uncommitted changes)
+THETA-MACHINE:cpu_model: Intel(R) Xeon(R) Gold 6342 CPU @ 2.80GHz
+THETA-MACHINE:cpu_threads: 96
+THETA-MACHINE:cpu_quota: 765000 100000
+THETA-MACHINE:memory_kb: 527972324
+THETA-MACHINE:gpu: NVIDIA A40, 595.112.13, 49140 MiB;
+THETA-MACHINE:os: Ubuntu 24.04.1 LTS, kernel 6.8.0-149-generic
+THETA-MACHINE:cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+THETA-NET OK 15.5 MB/s for 350184 KB
+THETA-POD-READY
+[bench 04:19:03] theta CubeCL benchmark: hard limit 45 min for the work, then 10 min idle
+[bench 04:19:03] packages
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+[bench 04:19:26] GPU: NVIDIA A40 -> /opt/theta/results/gpu_twins_cloud_2026-12-24_nvidia_a40
+[bench 04:19:26] NVIDIA Vulkan (nvidia_vulkan.sh)
+W: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/InRelease: Key is stored in legacy trusted.gpg keyring (/etc/apt/trusted.gpg), see the DEPRECATION section in apt-key(8) for details.
+debconf: delaying package configuration, since apt-utils is not installed
+[vulkan diag] NVIDIA_DRIVER_CAPABILITIES=all
+[vulkan diag] NVIDIA_VISIBLE_DEVICES=void
+[vulkan diag] --- /proc/driver/nvidia/version
+[vulkan diag] NVRM version: NVIDIA UNIX Open Kernel Module for x86_64  595.112.13  Release Build  (dvs-builder@U22-I3-B07-03-5)  Sat Nov 14 02:06:24 UTC 2026
+[vulkan diag] GCC version:  gcc version 13.3.0 (Ubuntu 13.3.0-6ubuntu2~24.04.1)
+[vulkan diag] --- /dev
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 254 Dec  9 22:16 /dev/nvidia-modeset
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 505,   0 Dec  9 22:16 /dev/nvidia-uvm
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 505,   1 Dec  9 22:16 /dev/nvidia-uvm-tools
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195,   0 Dec  9 22:16 /dev/nvidia0
+[vulkan diag] crw-rw-rw- 1 nobody nogroup 195, 255 Dec  9 22:16 /dev/nvidiactl
+[vulkan diag]
+[vulkan diag] /dev/dri:
+[vulkan diag] total 0
+[vulkan diag] drwxr-xr-x 2 root   root          80 Dec 24 04:18 by-path
+[vulkan diag] crw-rw---- 1 nobody nogroup 226,   1 Dec  9 22:16 card1
+[vulkan diag] crw-rw---- 1 nobody nogroup 226, 128 Dec  9 22:16 renderD128
+[vulkan diag]
+[vulkan diag] /dev/nvidia-caps:
+[vulkan diag] total 0
+[vulkan diag] --- /usr/lib/x86_64-linux-gnu/*nvidia*
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0 -> libEGL_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  1288448 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.1 -> libGLESv1_CM_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    80336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLESv1_CM_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.2 -> libGLESv2_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   129488 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLESv2_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.0 -> libGLX_nvidia.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  1211968 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libGLX_nvidia.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.1 -> libnvidia-allocator.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   169064 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-allocator.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.1 -> libnvidia-cfg.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   391288 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-cfg.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1 -> libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    27040 Sep  8 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-gbm.so.1.1.4
+[vulkan diag] lrwxrwxrwx 1 root   root          31 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland2.so.1 -> libnvidia-egl-wayland2.so.1.0.2
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    89560 Sep  4 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-wayland2.so.1.0.2
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1 -> libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    76840 Sep  4 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xcb.so.1.0.6
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1 -> libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    80968 Sep  4 08:00 /usr/lib/x86_64-linux-gnu/libnvidia-egl-xlib.so.1.0.6
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 37889264 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-eglcore.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          21 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so -> libnvidia-encode.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.1 -> libnvidia-encode.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   289560 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-encode.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 39850376 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glcore.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup   603016 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glsi.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 10362800 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-glvkspirv.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 94079960 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-gpucomp.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1 -> libnvidia-ml.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  2621336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          27 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.1 -> libnvidia-ngx.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  5427488 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ngx.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          28 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.4 -> libnvidia-nvvm.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 78298472 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 24829456 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-nvvm70.so.4
+[vulkan diag] lrwxrwxrwx 1 root   root          30 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.1 -> libnvidia-opencl.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 87291536 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-opencl.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          26 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so -> libnvidia-opticalflow.so.1
+[vulkan diag] lrwxrwxrwx 1 root   root          35 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.1 -> libnvidia-opticalflow.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    67720 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-opticalflow.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    14336 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-pkcs11-openssl3.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup  6777704 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-present.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          38 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1 -> libnvidia-ptxjitcompiler.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 32826968 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 42109888 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-rtcore.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          36 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1 -> libnvidia-sandboxutils.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    79528 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 97276648 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-tileiras.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup    18632 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-tls.so.595.112.13
+[vulkan diag] lrwxrwxrwx 1 root   root          33 Dec 24 04:18 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1 -> libnvidia-vksc-core.so.595.112.13
+[vulkan diag] -rw-r--r-- 1 nobody nogroup 11144408 Nov 14 06:39 /usr/lib/x86_64-linux-gnu/libnvidia-vksc-core.so.595.112.13
+[vulkan diag] --- ldconfig -p | grep -i nvidia
+[vulkan diag] 	libvdpau_nvidia.so.1 (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so.1
+[vulkan diag] 	libvdpau_nvidia.so (libc6,x86-64) => /usr/lib/x86_64-linux-gnu/vdpau/libvdpau_nvidia.so
+[vulkan diag] 	libnvidia-vksc-core.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-vksc-core.so.1
+[vulkan diag] 	libnvidia-tls.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tls.so.595.112.13
+[vulkan diag] 	libnvidia-tileiras.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-tileiras.so.595.112.13
+[vulkan diag] 	libnvidia-sandboxutils.so.1 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-sandboxutils.so.1
+[vulkan diag] 	libnvidia-rtcore.so.595.112.13 (libc6,x86-64) => /lib/x86_64-linux-gnu/libnvidia-rtcore.so.595.112.13
+[vulkan] host driver 595.112.13
+[vulkan] libGLX_nvidia.so.595.112.13 and libnvidia-glvkspirv.so.595.112.13 are mounted already
+[vulkan] ICD: { "file_format_version" : "1.0.1", "ICD": { "library_path": "libGLX_nvidia.so.0", "api_version" : "1.4.329" }}
+[vulkan] 	apiVersion         = 1.4.329
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+[vulkan] 	deviceName         = NVIDIA A40
+[vulkan] 	driverName         = NVIDIA
+[vulkan] 	driverInfo         = 595.112.13
+[vulkan] 	apiVersion         = 1.4.318
+[vulkan] 	deviceType         = PHYSICAL_DEVICE_TYPE_CPU
+[vulkan] 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+[vulkan] 	driverName         = llvmpipe
+[vulkan] 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[vulkan] OK: Vulkan sees the NVIDIA GPU
+  vulkan: 	deviceName         = NVIDIA A40
+  vulkan: 	driverInfo         = 595.112.13
+  vulkan: 	deviceName         = llvmpipe (LLVM 20.1.2, 256 bits)
+  vulkan: 	driverInfo         = Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2)
+[bench 04:19:32] Rust
+rustc 1.100.1 (20ddd0171 2026-11-25)
+[bench 04:19:43] build the lib tests (--features gpu-cubecl,gpu-cubecl-cuda)
+warning: `theta-postflop` (lib test) generated 12 warnings (run `cargo fix --lib -p theta-postflop --tests` to apply 1 suggestion)
+    Finished `fast-test` profile [optimized] target(s) in 2m 05s
+  Executable unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/cc001cf382bde304/out/theta_postflop-cc001cf382bde304)
+[bench 04:21:49] tests on the CubeCL cuda runtime
+== runtime cuda: exit 0
+test gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel ... gpu-vs-cpu dead-rivers Ks 7d 2c 4h on cubecl: exploitability CPU 3.48819 GPU 3.10870, EV gap 0.00558, frequencies 0.226 points (reference null)
+gpu-vs-cpu dead-rivers Ks 7d 2c on cubecl: exploitability CPU 8.90657 GPU 8.94758, EV gap 0.01038, frequencies 0.010 points (reference null)
+test gpu_dead_rivers_tests::dead_river_trees_match_the_unmerged_tree_in_the_first_iterations ... cubecl, last iterate false: regrets above the rivers, merged vs unmerged: 1.1e-7
+test gpu_dead_rivers_tests::dead_river_trees_with_a_nodelock_match_the_unmerged_tree ... dead-rivers locked on cubecl, 5 iterations: merged vs unmerged: exploitability 0.0e0, EV 0.0e0 of the pot
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_failed_steps_are_errors ... CubeCL cuda: failed steps are errors
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... gpu3-vs-cpu turn_small_low_memory cubecl-cuda: Gap3 { ev_pct: 0.007387430778194037, gain_pct: 0.08181542785672773, freq: 0.05136765034012836 }
+gpu-vs-cpu 3way-turn_small_low_memory cubecl-cuda on cubecl: exploitability CPU 0.08071 GPU 0.07089, EV gap 0.00089, frequencies 0.051 points (reference null)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... low-memory step 0: regrets within 2.24e-7 of the decision's largest, 0 of 44862 change sign
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left ... river_zero_reach cubecl-cuda: 6 decisions below lines an opponent left at iteration 100
+gpu-vs-cpu 3way-river_zero_reach cubecl-cuda on cubecl: exploitability CPU 0.01407 GPU 0.01407, EV gap 0.00000, frequencies 0.000 points (reference null)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... gpu3-vs-cpu flop_label_small cubecl-cuda: Gap3 { ev_pct: 0.0011629300991522484, gain_pct: 0.004535652115325028, freq: 0.017046620725186257 }
+gpu-vs-cpu 3way-flop_label_small cubecl-cuda on cubecl: exploitability CPU 1.71196 GPU 1.71150, EV gap 0.00012, frequencies 0.017 points (reference null)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... gpu3-vs-cpu river_wide cubecl-cuda: Gap3 { ev_pct: 0.00453757945276677, gain_pct: 0.008151650005351464, freq: 0.08093544531894148 }
+gpu-vs-cpu 3way-river_wide cubecl-cuda on cubecl: exploitability CPU 0.12273 GPU 0.12270, EV gap 0.00041, frequencies 0.081 points (reference null)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL cuda: terminals 267 checked, worst 1.35e-9 of the largest value
+gpu-vs-cpu 3way-river_growing cubecl-cuda on cubecl: exploitability CPU 0.12973 GPU 0.13038, EV gap 0.00006, frequencies 0.075 points (reference null)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... gpu3-vs-cpu river_stress cubecl-cuda: Gap3 { ev_pct: 0.02234973687577524, gain_pct: 0.011542019309944695, freq: 0.27877792217247954 }
+gpu-vs-cpu 3way-river_stress cubecl-cuda on cubecl: exploitability CPU 0.05217 GPU 0.05127, EV gap 0.00223, frequencies 0.279 points (reference null)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... gpu3-vs-cpu turn_small cubecl-cuda: Gap3 { ev_pct: 0.0013358951096738754, gain_pct: 0.003057996827182663, freq: 0.018963533954527434 }
+gpu-vs-cpu 3way-turn_small cubecl-cuda on cubecl: exploitability CPU 0.13564 GPU 0.13531, EV gap 0.00016, frequencies 0.019 points (reference null)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... gpu3-vs-cpu turn_iso cubecl-cuda: Gap3 { ev_pct: 0.0015334243541209602, gain_pct: 0.008690267285951236, freq: 0.08461128484162916 }
+gpu-vs-cpu 3way-turn_iso cubecl-cuda on cubecl: exploitability CPU 0.19079 GPU 0.19040, EV gap 0.00015, frequencies 0.085 points (reference null)
+test gpu_multiway_cubecl::tests::gpu3_cubecl_suit_twins_keep_one_strategy ... twins turn_iso cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.237e-6, CPU 1.132e-6
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL cuda: terminals 267 checked, worst 1.58e-11 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL cuda: terminals 177 checked, worst 4.14e-8 of the largest value
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL cuda: terminals 22338 checked, worst 7.97e-10 of the largest value
+test gpu_unreached_tests::pruned_lines_keep_their_strategy_sums_on_every_kernel ... gpu-vs-cpu nodelock unreached on cubecl: exploitability CPU 0.06493 GPU 0.06685, EV gap 0.00040, frequencies 0.006 points (reference null)
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 233 filtered out; finished in 101.21s
+[bench 04:24:04] tests on the CubeCL wgpu runtime

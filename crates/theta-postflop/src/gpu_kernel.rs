@@ -414,7 +414,10 @@ impl GpuRun {
     fn start_family(game: &mut Game, family: Family) -> Result<GpuRun, String> {
         match family {
             #[cfg(all(feature = "gpu", target_os = "macos"))]
-            Family::Metal => Self::start_metal(game),
+            Family::Metal => {
+                game.unmerge_dead_rivers_for_gpu(true);
+                Self::start_metal(game)
+            }
             #[cfg(feature = "gpu-cubecl")]
             Family::Cubecl => {
                 let (client, info) = crate::gpu_cubecl::device()?;

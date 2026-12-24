@@ -14,6 +14,7 @@ use rayon::prelude::*;
 
 #[path = "fast.rs"]
 mod fast;
+pub(crate) use fast::{twin_child, Frame};
 #[cfg(test)]
 pub(crate) use fast::no_reach as fast_no_reach;
 #[path = "rnr.rs"]
@@ -95,8 +96,8 @@ pub struct BuildOptions {
     pub compressed: bool,
     /// Build only one turn / river card of each suit-isomorphic class (postflop-solver's suit
     /// isomorphism): a monotone flop needs about a third of the memory, a two-tone flop about
-    /// 60 %, a rainbow flop the same. Exact: the left-out cards' values are their twins' with the
-    /// suits swapped. The fast DCFR and every reader of `Game` handle it; the Pio walks and
+    /// 60 %, a rainbow flop the same (dead-card rivers, `Builder::dead_rivers`, come on top). Exact:
+    /// the left-out cards' values are their twins' with the suits swapped. The fast DCFR and every reader of `Game` handle it; the Pio walks and
     /// `lock_strategy` first call `expand_isomorphic` (the full tree, built on demand).
     pub isomorphic: bool,
 }
@@ -174,21 +175,38 @@ impl Game {
     /// The full tree (every turn and river card), f32 storage: what theta-pio (UPI, the Pio walks)
     /// use. `with_options(cfg, ranges, BuildOptions::default())` is the smaller isomorphic build.
     pub fn new(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
-        Game::build(cfg, ranges, false, false)
+        Game::build(cfg, ranges, false, false, None)
     }
 
     /// Build with `opts` (`BuildOptions::default()`: suit-isomorphic, f32 storage).
     pub fn with_options(cfg: TreeConfig, ranges: [&Range; 2], opts: BuildOptions) -> Result<Game, String> {
-        Game::build(cfg, ranges, opts.compressed, opts.isomorphic)
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, None)
+    }
+
+    /// `with_options` with the dead-card river merge (`tree::Builder::dead_rivers`) on or off whatever
+    /// `THETA_DEAD_RIVERS` says (tests and measurements; only an isomorphic build merges).
+    pub fn with_dead_rivers(
+        cfg: TreeConfig,
+        ranges: [&Range; 2],
+        opts: BuildOptions,
+        dead: bool,
+    ) -> Result<Game, String> {
+        Game::build(cfg, ranges, opts.compressed, opts.isomorphic, Some(dead))
     }
 
     /// `new` with 16-bit storage from the start (`set_compression(true)` without ever
     /// allocating the f32 vectors): about half the memory of `new`.
     pub fn new_compressed(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
-        Game::build(cfg, ranges, true, false)
+        Game::build(cfg, ranges, true, false, None)
     }
 
-    fn build(cfg: TreeConfig, ranges: [&Range; 2], compressed: bool, isomorphic: bool) -> Result<Game, String> {
+    fn build(
+        cfg: TreeConfig,
+        ranges: [&Range; 2],
+        compressed: bool,
+        isomorphic: bool,
+        dead: Option<bool>,
+    ) -> Result<Game, String> {
         if !(3..=5).contains(&cfg.board.len()) {
             return Err("board must have 3 to 5 cards".into());
         }
@@ -238,9 +256,10 @@ impl Game {
         let sym = Builder::new(&cfg, &hands).problem_pairs(sym);
         let iso = (isomorphic && cfg.board.len() < 5).then_some(sym);
         let root_cards = cfg.board.len();
-        // Dead-card rivers: an experiment, off unless THETA_DEAD_RIVERS=1 (`Builder::dead_rivers`,
-        // results/speed_exp_2026-12-22). Only with an isomorphic build, whose readers know mirrors.
-        let dead = isomorphic && cfg.board.len() < 5 && std::env::var("THETA_DEAD_RIVERS").is_ok_and(|v| v == "1");
+        // Dead-card rivers: on by default since 2026-12-23, `THETA_DEAD_RIVERS=0` turns them off (`Builder::dead_rivers`,
+        // results/speed_exp_2026-12-22, results/dead_rivers_default_2026-12-23). Only with an isomorphic build, whose
+        // readers know mirrors.
+        let dead = isomorphic && cfg.board.len() < 5 && dead.unwrap_or_else(crate::dead_rivers::on_cpu);
         let root = Builder::new(&cfg, &hands).compressed(compressed).isomorphic(iso).dead_rivers(dead).build();
         let reduced = has_mirrors(&root);
         Ok(Game {
@@ -274,8 +293,6 @@ impl Game {
         })
     }
 
-    /// Whether the tree leaves suit-isomorphic cards out (`BuildOptions::isomorphic` on a board
-    /// with interchangeable suits, before `expand_isomorphic`).
     /// A number that names the tree `root` is: new for every build and for `expand_isomorphic`
     /// (which builds the full tree). State kept beside the tree, keyed by `ActionNode::id` (theta-pio's),
     /// belongs to one stamp.
@@ -283,6 +300,9 @@ impl Game {
         self.stamp
     }
 
+    /// Whether the tree is reduced: cards left out by suit isomorphism (`BuildOptions::isomorphic` on a board with
+    /// interchangeable suits) or as dead-card rivers (`Builder::dead_rivers`: on a rainbow board too), before
+    /// `expand_isomorphic` or `unmerge_dead_rivers` built them.
     pub fn is_isomorphic(&self) -> bool {
         self.reduced
     }
@@ -292,39 +312,9 @@ impl Game {
     /// regrets and strategy: same results, the full tree's memory. Called by the Pio walks,
     /// `install_exploitative` and `lock_strategy`; a no-op on a full tree.
     pub fn expand_isomorphic(&mut self) {
-        if !self.reduced {
-            return;
+        if self.reduced {
+            self.rebuild_from_reduced(None);
         }
-        let compressed = self.is_compressed();
-        let compact = self.is_compact();
-        // The game's own river rows (with or without the blocked hands) on the full tree too.
-        let trim = self.compact_levers().trim;
-        // Expansion copies subtrees node by node: the compact storage's shared river subtrees are built for good on
-        // both sides (`crate::rivers`).
-        self.unshare_rivers();
-        // A last-iterate game parked between chunks keeps its regrets in `strat_sum` (`park_last_iterate`): the rows
-        // are copied unparked, each where the full tree keeps it, and parked again after.
-        let parked = self.parked;
-        self.unpark_last_iterate();
-        // A game built without strategy sums (low_memory) gets a full tree without them too: sums rows of zeros would
-        // double the memory and read as the answer while the game is unparked.
-        let no_sums = !compressed && !compact && first_f32_row(&self.root).is_some_and(|a| a.strat_sum.is_empty());
-        let build = || {
-            Builder::new(&self.cfg, &self.t.hands)
-                .compressed(compressed)
-                .compact(compact)
-                .levers(crate::tree::CompactLevers { trim, share: false })
-                .build()
-        };
-        let mut full = if no_sums { crate::tree::build_without_sums(build) } else { build() };
-        fast::expand(&self.t, &mut self.root, &mut full);
-        self.root = full;
-        self.stamp = next_stamp();
-        self.reduced = false;
-        if parked {
-            self.park_last_iterate();
-        }
-        self.rebuild_trust();
     }
 
     /// Build every shared river subtree for good (the compact storage's `crate::rivers`: each card's subtree with its
@@ -503,6 +493,7 @@ impl Game {
                 &mut out,
             );
         }
+        self.tie_suit_twins();
     }
 
     /// The DCFR of `iterate` on the original f64 walk (`cfr`): same algorithm, kept as the
@@ -777,6 +768,8 @@ impl Game {
                 ));
             }
         }
+        // Dead-card rivers are alike only without it (`unmerge_dead_rivers`).
+        self.unmerge_dead_rivers();
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
         self.t.bunching = Some(std::sync::Arc::new(gb));
         if self.iteration > 0 {

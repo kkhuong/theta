@@ -1,0 +1,149 @@
+    Blocking waiting for file lock on package cache
+warning: value assigned to `c` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:363:17
+    |
+363 |     let mut c = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+382 |         c = round_away(u);
+    |         ----------------- `c` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:502:17
+    |
+502 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+506 |         x = tab[c.tbase + v as usize * 8 + f];
+    |         ------------------------------------- `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:594:17
+    |
+594 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+600 |         x = tab[ohb + j * 2 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:608:17
+    |
+608 |     let mut x = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+614 |         x = tab[thb + h * 5 + k];
+    |         ------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `a` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:622:17
+    |
+622 |     let mut a = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+631 |         a = tab[sgb + seg];
+    |         ------------------ `a` is overwritten here before the previous value is read
+
+warning: value assigned to `b` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:623:17
+    |
+623 |     let mut b = 0u32;
+    |                 ^^^^ this value is reassigned later and never used
+...
+632 |         b = tab[sgb + seg + 1];
+    |         ---------------------- `b` is overwritten here before the previous value is read
+
+warning: value assigned to `x` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:784:17
+    |
+784 |     let mut x = 0.0f32;
+    |                 ^^^^^^ this value is reassigned later and never used
+...
+792 |         x = regrets[roff + k * np + h];
+    |         ------------------------------ `x` is overwritten here before the previous value is read
+
+warning: value assigned to `cf0` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:951:19
+    |
+951 |     let mut cf0 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+963 |         cf0 = f32::reinterpret(tab[ci]);
+    |         ------------------------------- `cf0` is overwritten here before the previous value is read
+
+warning: value assigned to `cf1` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:952:19
+    |
+952 |     let mut cf1 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+964 |         cf1 = f32::reinterpret(tab[ci + 1]);
+    |         ----------------------------------- `cf1` is overwritten here before the previous value is read
+
+warning: value assigned to `cf2` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:953:19
+    |
+953 |     let mut cf2 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+965 |         cf2 = f32::reinterpret(tab[ci + 2]);
+    |         ----------------------------------- `cf2` is overwritten here before the previous value is read
+
+warning: value assigned to `cf3` is never read
+   --> crates/theta-postflop/src/gpu_cubecl.rs:954:19
+    |
+954 |     let mut cf3 = 0.0f32;
+    |                   ^^^^^^ this value is reassigned later and never used
+...
+966 |         cf3 = f32::reinterpret(tab[ci + 3]);
+    |         ----------------------------------- `cf3` is overwritten here before the previous value is read
+
+warning: `theta-postflop` (lib) generated 11 warnings
+    Finished `fast-test` profile [optimized] target(s) in 0.25s
+     Running tests/suit_twins_2way.rs (target/fast-test/deps/suit_twins_2way-6dfeb2d122913623)
+
+running 1 test
+CASE	Ks7s2c4c	f32	chips	Gpu	1	60	0.149764	0.149763
+CASE	Ks7s2c4c	low_memory	icm	Gpu	4	60	0.090146	0.090146
+CASE	Ks7s2c4c	compact	nodelock	Gpu	2	60	0.325312	0.325312
+CASE	Ks7s2c4c	compact trim	rake	Gpu	9	60	18.409703	18.409702
+CASE	Ks7s2s4d	f32	rake	Gpu	0.5	60	0.041494	0.041493
+CASE	Ks7s2s4d	low_memory	chips	Gpu	2	60	0.384445	0.384444
+CASE	Ks7s2s4d	compact	chips	Gpu	2	60	3.738702	3.738702
+CASE	Ks7s2s4d	compact trim	icm	Gpu	4	60	0.040638	0.040638
+CASE	Ks7s2s4s	f32	icm	Gpu	1	60	0.018090	0.018089
+CASE	Ks7s2s4s	low_memory	nodelock	Gpu	0.5	60	0.016310	0.016310
+CASE	Ks7s2s4s	compact	rake	Gpu	0.5	60	0.148969	0.148968
+CASE	Ks7s2s4s	compact trim	chips	Gpu	4	60	3.619786	3.619787
+CASE	KsKd2c4h	f32	chips	Gpu	0.5	60	0.081007	0.081008
+CASE	KsKd2c4h	low_memory	chips	Gpu	9	60	25.555287	25.555288
+CASE	KsKd2c4h	compact	icm	Gpu	1	60	0.160887	0.160887
+test gpu_turns_report_what_their_answer_gives_up has been running for over 60 seconds
+CASE	KsKd2c4h	compact trim	nodelock	Gpu	1	60	0.564842	0.564842
+CASE	7s7d2c2h	f32	nodelock	Gpu	2	60	0.360003	0.360003
+CASE	7s7d2c2h	low_memory	rake	Gpu	2	60	1.834731	1.834730
+CASE	7s7d2c2h	compact	chips	Gpu	0.5	60	0.034684	0.034684
+CASE	7s7d2c2h	compact trim	chips	Gpu	2	60	8.193939	8.193940
+CASE	Ts9s8d4d	f32	chips	Gpu	4	60	0.815288	0.815288
+CASE	Ts9s8d4d	low_memory	icm	Gpu	9	60	0.073068	0.073068
+CASE	Ts9s8d4d	compact	nodelock	Gpu	2	60	0.684894	0.684894
+CASE	Ts9s8d4d	compact trim	rake	Gpu	9	60	22.555902	22.555903
+CASE	Ah9h4c4s	f32	rake	Gpu	2	60	0.265316	0.265315
+CASE	Ah9h4c4s	low_memory	chips	Gpu	4	60	6.816580	6.816580
+CASE	Ah9h4c4s	compact	chips	Gpu	2	60	1.353540	1.353541
+CASE	Ah9h4c4s	compact trim	icm	Gpu	1	60	0.087647	0.087647
+CASE	6s5s2d2c	f32	icm	Gpu	4	60	0.064980	0.064979
+CASE	6s5s2d2c	low_memory	nodelock	Gpu	4	60	0.450598	0.450598
+CASE	6s5s2d2c	compact	rake	Gpu	9	60	4.197965	4.197965
+CASE	6s5s2d2c	compact trim	chips	Gpu	0.5	60	0.167142	0.167142
+worst gap 1.79e-6 % of the pot: KsKd2c4h	f32	chips	Gpu	0.5	60	0.081007	0.081008
+test gpu_turns_report_what_their_answer_gives_up ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 144.41s
+
+
+real	2m24.795s
+user	2m47.718s
+sys	0m3.515s
