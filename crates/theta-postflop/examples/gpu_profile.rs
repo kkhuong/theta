@@ -270,7 +270,10 @@ fn main() {
         add("f32", Variant { f32_sums: true, ..base });
         add("f32_unchecked", Variant { f32_sums: true, unchecked: Some(true), ..base });
         add("f32_plane_cache", Variant { f32_sums: true, plane: Some(true), cache: Some(true), ..base });
+        add("flat", Variant { flat: Some(true), ..base });
+        add("flat_plane", Variant { flat: Some(true), plane: Some(true), ..base });
         for (n, tg) in [("tg256", 256), ("tg128", 128)] {
+            add(&format!("flat_{n}"), Variant { threads: Some(tg), flat: Some(true), ..base });
             add(n, Variant { threads: Some(tg), ..base });
             add(&format!("plane_{n}"), Variant { threads: Some(tg), plane: Some(true), ..base });
         }

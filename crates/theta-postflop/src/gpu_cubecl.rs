@@ -96,6 +96,8 @@ pub struct Shape {
     /// The profile's ablations (`probe`; `examples/gpu_profile.rs`, results/gpu_speed_2026-12-24). 0, every solve's value:
     /// nothing of them is compiled in.
     pub probe: u32,
+    /// The walk without recursion (`flat`); else `visit`. The bits are the same.
+    pub flat: bool,
 }
 
 /// The profile's ablations (`Variant::probe`, bits): each leaves one part of the walk out, so that part's time is a
@@ -128,6 +130,8 @@ impl Shape {
 
 /// The terminal sweep.
 mod sweep;
+/// `visit` as one loop.
+mod flat;
 use sweep::sweep as terminal_sweep;
 
 /// An 8-bit row's left-out hand (`Plan::lt8`) and a row that keeps every hand (`Plan::lo8`).
@@ -1706,7 +1710,11 @@ fn walk(
     }
     let mut val = Array::<f32>::new(s.hpt);
     zero_row(&mut val, s);
-    if !cut {
+    if comptime!(s.flat) {
+        if !cut {
+            flat::visit_flat(tab, regrets, ssum, vrow, fp8, sc8, bmat, &mut c, &mut wg, &lays, &ro, &rt, &mut val, s);
+        }
+    } else if !cut {
         visit(tab, regrets, ssum, vrow, fp8, sc8, bmat, &mut c, &mut wg, &lays, s0, &ro, &rt, &mut val, 0usize, s);
     }
     #[unroll]
@@ -1836,6 +1844,8 @@ pub struct Variant {
     pub tier: Option<(usize, usize)>,
     /// Most threads of a workgroup (tuning; None: `THETA_CUBECL_TG`, else the device's): fewer threads take more hands each.
     pub threads: Option<usize>,
+    /// The walk without recursion (`Shape::flat`; None: `THETA_CUBECL_FLAT=1`).
+    pub flat: Option<bool>,
 }
 
 /// Most workgroups of one launch (WebGPU's limit in a dimension).
@@ -2332,7 +2342,8 @@ impl CubeclSolver {
         let cap = if ncap > 0 { ncap } else { usize::MAX };
         let (plan, bun) = plan_of(game, &order, units, cap, li, Some(parallel(&client)), variant.tier)?;
         debug_assert_eq!(plan.maxh, maxh);
-        let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe);
+        let flat = variant.flat.unwrap_or_else(|| std::env::var("THETA_CUBECL_FLAT").is_ok_and(|v| v == "1"));
+        let shape = shape_of(&plan, bun.is_some(), tg, hpt, nb, plane, ncap, variant.poison, split, variant.probe, flat);
         let tab = table(&plan, bun.as_ref().map_or(&[][..], |b| &b.strength));
         // The 8-bit rows: their 16-bit words two to a u32 word (little-endian, so byte e of a row is the same byte).
         let w16 = if shape.r16 { vec![] } else { plan.gather_fp8(&order) };
