@@ -320,6 +320,16 @@ pub fn portable_identity() -> Option<(String, bool)> {
     }
 }
 
+/// Whether a run's copies of the rows take the host's memory: CubeCL on a software or an integrated GPU. False on Metal
+/// (the rows are shared, not copied), on a GPU with its own memory and without a GPU.
+pub fn copies_in_host_memory() -> bool {
+    match family() {
+        #[cfg(feature = "gpu-cubecl")]
+        Ok(Family::Cubecl) => crate::gpu_cubecl::device().is_ok_and(|(_, i)| i.host_memory),
+        _ => false,
+    }
+}
+
 impl GpuRun {
     /// Whether this machine has a GPU for the run: a device of [`family`]'s kernel (a Metal device; a CubeCL runtime's
     /// device). False when `THETA_GPU_KERNEL` names a kernel this build lacks ([`unavailable_reason`]).

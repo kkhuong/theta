@@ -1403,6 +1403,14 @@ fn in_order(rows: &[(usize, Value)]) -> Vec<Value> {
 /// (results/report_locked_gpu_2026-12-24).
 const GPU_LOCK_LISTS: u64 = if cfg!(all(feature = "gpu", target_os = "macos")) { 3 } else { 6 };
 
+/// The GPU worker's memory beyond the model's locks, bytes, for a full tree of `full` bytes. Metal shares the game's rows:
+/// 1.5x the tree. CubeCL copies them; where the copies take the host's memory (`copied`: a software or an integrated
+/// GPU) that is 2x the tree and 320 MB for the driver and its compiled kernels, whatever the tree. Measured on lavapipe,
+/// one flop: 403 MB for a tree of 88, 572 to 689 for 203, 934 to 1,067 for 377 (results/report_locked_gpu_2026-12-24).
+fn gpu_worker_bytes(full: f64, copied: bool) -> f64 {
+    if copied { 2.0 * full + 320e6 } else { 1.5 * full }
+}
+
 /// How a report's flops are solved ([`batch_plan`]).
 struct BatchPlan {
     /// A GPU worker beside the CPU worker.
@@ -1430,7 +1438,7 @@ fn model_refusal(vm: &Value, requested: &str) -> Option<String> {
 /// `batch.device` for flops, else the CPU worker alone). Both runs a GPU worker beside the CPU worker, each taking
 /// whole flops (postflop_solve with device gpu, required: a flop the GPU cannot take goes back to the CPU worker):
 /// - only where it can: a GPU here (Metal, or CubeCL off macOS), two flops or more, four cores or more, and the first
-///   flop's estimate in f32 storage with both trees (the CPU's, and the GPU's full tree at 1.5x) inside 90 % of the
+///   flop's estimate in f32 storage with both trees (the CPU's, and the GPU's: [`gpu_worker_bytes`]) inside 90 % of the
 ///   memory limit;
 /// - with a villain_model ([`model_refusal`] says which are not shared) both solves of a flop run on its worker's
 ///   device, and the memory counts the model's locks and the GPU's copies of them;
@@ -1503,7 +1511,8 @@ fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args:
     }
     let full = est["memory_bytes_full_tree"].as_f64().unwrap_or(f64::INFINITY);
     let mut cpu_need = est["memory_bytes"].as_f64().unwrap_or(f64::INFINITY);
-    let mut gpu_need = full * 1.5;
+    // Where auto chose both, the plan it was measured with stays.
+    let mut gpu_need = gpu_worker_bytes(full, requested == "both" && crate::spots::gpu_copies_in_host_memory());
     // Against a model: its locks in each worker's game, and the solve again's own GPU buffers (the first solve's are
     // released before) with the lock list. The locks are kept on the nodes, which can build a reduced tree in full.
     let mut locks_mb = Value::Null;
