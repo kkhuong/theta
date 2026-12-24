@@ -247,6 +247,22 @@ fn main() {
             println!("{{\"spot\":\"{spot}\",\"mode\":\"solve\",\"rep\":{rep},\"iterations\":{},\"exploitability_pct\":{e:.5},\"setup_ms\":{set:.2},\"iterate_ms\":{it:.2},\"sync_ms\":{sy:.2},\"check_ms\":{ch:.2},\"finish_ms\":{:.2},\"total_ms\":{:.2}}}", h.iteration, ms(t), ms(t0));
         }
     }
+    if has("cpusolve") {
+        // The CPU's whole solve to the same target, with the same checks.
+        let target: f64 = env("TARGET", 0.3);
+        for rep in 0..env("SOLVES", 2) {
+            let mut h = game(spot);
+            let t0 = Instant::now();
+            let (mut ch, mut e) = (0.0, f64::MAX);
+            while e > target && h.iteration < 2000 {
+                (0..25).for_each(|_| h.iterate());
+                let t = Instant::now();
+                e = h.exploitability_fast().0 / h.cfg.pot * 100.0;
+                ch += ms(t);
+            }
+            println!("{{\"spot\":\"{spot}\",\"mode\":\"cpusolve\",\"rep\":{rep},\"threads\":{},\"iterations\":{},\"exploitability_pct\":{e:.5},\"check_ms\":{ch:.2},\"total_ms\":{:.2}}}", rayon::current_num_threads(), h.iteration, ms(t0));
+        }
+    }
     if has("trace") {
         // Exploitability every 25 iterations to `MAXIT` (300), on the device and on the CPU, each as it is and with the root
         // weights of every other hand one f32 step up (`NUDGE` of them, 3): how far rounding alone moves it.
