@@ -38,7 +38,7 @@ import { openNodelock } from './nodelock.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
-import { DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs, BUNCHING, bunchingArg, bunchingLabel, chartFolds, foldsFrom } from './postflopform.js';
+import { DEFAULT_FORM, POSITIONS, SRP_SIZES, spotForm, solveSpotFields, limitArgs, BUNCHING, bunchingArg, bunchingLabel, chartFolds, foldsFrom, movePositions, NOBODY } from './postflopform.js';
 import { postflopSims } from './simspost.js';
 import { stopLabel, defaultAccuracyPct, FLOP_ACCURACY_PCT, HOME_ACCURACY_PCT, defaultMaxIterations, FLOP_MAX_ITERATIONS, HOME_MAX_ITERATIONS } from './simsmodel.js';
 import { createReports } from './simsreport.js';
@@ -218,15 +218,13 @@ export function postflopPage() {
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Raises by level with "|": 33,55 | a raises 33 or 55% first, then re-raises only all-in (the last level repeats). Every size multiplies the tree.'));
   }
 
-  /** The charts' folds follow the two positions (none: the charts have no such pot). */
-  function moveCharts() {
-    if (foldsFrom(f) === 'charts') { f.folded = chartFolds(f, f.folded.depth_bb); drawForm(); }
-  }
+  /** The folds follow the two positions (postflopform.js). */
+  function movePos() { movePositions(f); save(); drawForm(); }
 
   /** Bunching effect: the method, who folded (the preflop line's folds, or the 8-max charts), the charts' depth. */
   function bunchingSection() {
     const from = foldsFrom(f);
-    const seats = (f.folded?.folded || []).map((x) => x.seat).join(' ');
+    const seats = f.folded === NOBODY ? 'nobody folded' : (f.folded?.folded || []).map((x) => x.seat).join(' ');
     const sources = [['', 'Not known'], ...(f.lineFolded ? [['line', 'Preflop line']] : []), ...(chartFolds(f) ? [['charts', '8-max charts']] : [])];
     const pick = (v) => { f.folded = v === 'line' ? f.lineFolded : v === 'charts' ? chartFolds(f) : null; save(); drawForm(); };
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t', title: 'Players who folded before the flop held weaker cards than random, so the deck is a little richer in high cards' }, 'Bunching effect'),
@@ -242,8 +240,8 @@ export function postflopPage() {
       boardPicker(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Positions'),
         h('div', { class: 'grid2' },
-          field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; moveCharts(); save(); }, { label: 'Out of position' })),
-          field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; moveCharts(); save(); }, { label: 'In position' })))),
+          field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
+          field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
         h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => { f.pot = v; save(); } })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => { f.stack = v; save(); } }))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),

@@ -60,22 +60,42 @@ export function chartFolds(f, depthBb = null) {
 /** Where the form's folds come from: '' (not known), 'line' (given, a preflop line's) or 'charts'. */
 export const foldsFrom = (f) => (!f.folded ? '' : f.folded.default ? 'charts' : 'line');
 
-/** The folded seats of a preflop line as a postflop_solve source: `players` [{ seat, range (text) }], `where` the line. */
+/** The folds of a line on which nobody folded (heads-up), as postflop_solve takes it: off, with that reason. */
+export const NOBODY = 'nobody folded';
+
+/** The folded seats of a preflop line as a postflop_solve source: `players` [{ seat, range (text; null: still in) }],
+ *  `where` the line. */
 export function lineFolds(players, where) {
+  if (players.every((p) => p.range == null)) return NOBODY;
   const folded = players.filter((p) => p.range);
   return folded.length ? { folded, read_from: { source: 'preflop line', line: where } } : null;
+}
+
+/**
+ * The form's folds after one of its two positions changed: the charts follow them, a preflop line's folds are dropped once
+ * a seat that folded on it (or, on a line without folds, any other seat) is one of the two in the pot.
+ */
+export function movePositions(f) {
+  if (foldsFrom(f) === 'charts') f.folded = chartFolds(f, f.folded.depth_bb);
+  const line = f.lineFolded;
+  if (line && (line === NOBODY || (line.folded || []).some((x) => x.seat === f.oopPos || x.seat === f.ipPos))) {
+    if (foldsFrom(f) === 'line') f.folded = null;
+    f.lineFolded = null;
+  }
 }
 
 /** The form's bunching as postflop_solve takes it; undefined: nothing known, the server solves without and says so. */
 export function bunchingArg(f) {
   if (f.bunching === 'none') return 'none';
   if (!f.folded) return undefined;
+  if (f.folded === NOBODY) return NOBODY;
   return f.bunching && f.bunching !== 'auto' ? { ...f.folded, method: f.bunching } : { ...f.folded, method: 'marginal', by_default: true };
 }
 
 /** A solve's `bunching` as form fields (the reverse). */
 function bunchingFields(b) {
   if (b === 'none' || b?.method === 'none') return { bunching: 'none' };
+  if (b === NOBODY) return { bunching: 'auto', folded: NOBODY, lineFolded: NOBODY };
   if (!b || typeof b !== 'object') return {};
   const { method, by_default: _, ...folded } = b;
   return { bunching: !method || method === 'marginal' ? 'auto' : method, folded, lineFolded: folded.default ? null : folded };

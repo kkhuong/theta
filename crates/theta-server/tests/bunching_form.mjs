@@ -20,13 +20,21 @@ eq('off', P.bunchingArg(form({ bunching: 'none' })), 'none');
 // The folds of a preflop line: only the seats that folded, on by default with the marginal method.
 const folds = P.lineFolds([{ seat: 'CO', range: '72o' }, { seat: 'BTN', range: null }, { seat: 'SB', range: '83o' }, { seat: 'BB', range: null }], 'BTN raise, BB call');
 eq('line folds', folds.folded.map((x) => x.seat), ['CO', 'SB']);
-eq('nobody folded', P.lineFolds([{ seat: 'SB', range: null }, { seat: 'BB', range: null }], ''), null);
+eq('nobody folded', P.lineFolds([{ seat: 'SB', range: null }, { seat: 'BB', range: null }], ''), 'nobody folded');
+eq('nobody folded: sent', P.bunchingArg(form({ folded: P.NOBODY, bunching: 'separable' })), 'nobody folded');
 const spot = P.spotForm(null, P.flopSpotFields({ args: { big_blind: 100, equity: { model: 'chip_ev' } }, pot: 550, behind: [1800, 1800], oop: 'AA', ip: 'KK', oopSeat: 'BB', ipSeat: 'BTN', folded: folds }).fields);
 eq('line: source', P.foldsFrom(spot), 'line');
 eq('line: sent', P.bunchingArg(spot), { ...folds, method: 'marginal', by_default: true });
 eq('line: separable', P.bunchingArg({ ...spot, bunching: 'separable' }), { ...folds, method: 'separable' });
 eq('line: off', P.bunchingArg({ ...spot, bunching: 'none' }), 'none');
 eq('a new typed spot forgets the folds', P.bunchingArg(P.spotForm(spot, { board: 'Kh7d2c' })), undefined);
+
+// A position changed: a seat that folded on the line cannot be in the pot, so the line's folds go; the charts follow.
+const moved = (x) => { const f = structuredClone({ ...spot, ...x }); P.movePositions(f); return [f.folded, f.lineFolded]; };
+eq('moved: a folded seat in the pot', moved({ ipPos: 'CO' }), [null, null]);
+eq('moved: the two swapped', moved({ oopPos: 'BTN', ipPos: 'BB' }), [folds, folds]);
+eq('moved: charts chosen, the line gone', moved({ ipPos: 'CO', folded: { default: '8max', in_pot: ['BTN', 'BB'], depth_bb: 20 } }), [{ default: '8max', in_pot: ['CO', 'BB'], depth_bb: 20 }, null]);
+eq('moved: nobody had folded', moved({ ipPos: 'CO', folded: P.NOBODY, lineFolded: P.NOBODY }), [null, null]);
 
 // The charts, by the two positions in the order they act.
 const charts = P.chartFolds(form({ oopPos: 'BB', ipPos: 'BTN', pot: 5, stack: 17.5 }));
@@ -43,6 +51,7 @@ const back = (bunching) => {
 eq('back: marginal', back({ ...folds, method: 'marginal' }), { ...folds, method: 'marginal', by_default: true });
 eq('back: separable', back({ ...folds, method: 'separable' }), { ...folds, method: 'separable' });
 eq('back: off', back('none'), 'none');
+eq('back: nobody folded', back('nobody folded'), 'nobody folded');
 eq('back: absent', back(undefined), undefined);
 
 // The badge names what the solve used.
