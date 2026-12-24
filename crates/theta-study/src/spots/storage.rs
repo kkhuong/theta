@@ -45,7 +45,7 @@ impl Storage {
 pub struct Options {
     pub bytes: [u64; 3],
     /// 16-bit and compact need theta's kernel; 16-bit is not offered with `low_memory`, compact not with a CFR
-    /// variant that lets regrets go below 0 (`cfr_variant` dcfr, dcfr-pf, linear given).
+    /// variant that lets regrets go below 0 (`cfr_variant` dcfr, dcfr-g3, dcfr-g4, dcfr-pf, linear given).
     pub sixteen_ok: bool,
     pub compact_ok: bool,
 }

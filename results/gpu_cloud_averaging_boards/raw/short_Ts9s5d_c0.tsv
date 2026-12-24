@@ -1,0 +1,4 @@
+spot	config	it_0.3	s_0.3	it_0.1	s_0.1	pruned_share	terminals_per_it	reps
+short:Ts9s5d	dcfr	40	0.8723	65	1.4058	0.000	0	1
+short:Ts9s5d	dcfr-g3	35	0.8124	60	1.3826	0.000	0	1
+short:Ts9s5d	dcfr-g4	35	0.8227	55	1.2797	0.000	0	1

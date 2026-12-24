@@ -60,9 +60,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use theta_server::http::HttpServer;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
 use tauri::{DragDropEvent, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use theta_server::http::HttpServer;
 
 mod bridge;
 mod edited;
@@ -82,7 +82,9 @@ fn open_in_browser(url: &str) {
     #[cfg(target_os = "macos")]
     let started = std::process::Command::new("open").arg(url).spawn();
     #[cfg(target_os = "windows")]
-    let started = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
+    let started = std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .spawn();
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let started = std::process::Command::new("xdg-open").arg(url).spawn();
     if let Err(error) = started {
@@ -105,8 +107,13 @@ pub(crate) fn reveal(dir: &std::path::Path) {
 
 /// A menu item: the page's items go to the page, Open Recent and Show Sims Folder are the shell's.
 fn on_menu(app: &tauri::AppHandle, id: &str) {
-    let Some(window) = app.get_webview_window("main") else { return };
-    if let Some(n) = id.strip_prefix("recent:").and_then(|n| n.parse::<usize>().ok()) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if let Some(n) = id
+        .strip_prefix("recent:")
+        .and_then(|n| n.parse::<usize>().ok())
+    {
         if let Some(path) = menu::recent_path(app, n) {
             bridge::open_file(app, std::path::Path::new(&path));
         }
@@ -115,7 +122,14 @@ fn on_menu(app: &tauri::AppHandle, id: &str) {
     match id {
         "recent-clear" => {
             let state = app.state::<bridge::Desktop>();
-            let paths: Vec<String> = state.kept.lock().unwrap().recent.iter().map(|e| e.path.clone()).collect();
+            let paths: Vec<String> = state
+                .kept
+                .lock()
+                .unwrap()
+                .recent
+                .iter()
+                .map(|e| e.path.clone())
+                .collect();
             for path in paths {
                 state.kept.lock().unwrap().forget_recent(&path);
             }
@@ -125,28 +139,37 @@ fn on_menu(app: &tauri::AppHandle, id: &str) {
         }
         "show-sims" => match app.state::<bridge::Desktop>().sims_dir() {
             Ok(dir) => reveal(&dir),
-            Err(error) => bridge::send(&window, serde_json::json!({"type": "error", "message": error})),
+            Err(error) => bridge::send(
+                &window,
+                serde_json::json!({"type": "error", "message": error}),
+            ),
         },
         // Quit asks the page as closing the window does.
         "quit" => {
             let _ = window.close();
         }
         "open" => bridge::send(&window, serde_json::json!({"type": "menu", "id": "open"})),
-        id if menu::PAGE_ITEMS.contains(&id) => bridge::send(&window, serde_json::json!({"type": "menu", "id": id})),
+        id if menu::PAGE_ITEMS.contains(&id) => {
+            bridge::send(&window, serde_json::json!({"type": "menu", "id": id}))
+        }
         _ => {}
     }
 }
 
 /// The address of the window before an update, once the program that held it is gone.
 fn bind_again(addr: &str, log_requests: bool) -> Option<HttpServer> {
-    let loopback = addr.parse::<std::net::SocketAddr>().is_ok_and(|addr| addr.ip().is_loopback());
+    let loopback = addr
+        .parse::<std::net::SocketAddr>()
+        .is_ok_and(|addr| addr.ip().is_loopback());
     for _ in 0..50 {
         if !loopback {
             break;
         }
         match HttpServer::bind(addr, log_requests) {
             Ok(server) => return Some(server),
-            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => std::thread::sleep(Duration::from_millis(100)),
+            Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
+                std::thread::sleep(Duration::from_millis(100))
+            }
             Err(_) => break,
         }
     }
@@ -165,14 +188,19 @@ fn updates(exe: Option<PathBuf>, server: &HttpServer) {
     let Ok(root) = theta_server::update::also_build("crates/theta-desktop/Cargo.toml") else {
         return;
     };
-    let built_here = |exe: &PathBuf| match (exe.canonicalize(), root.join("crates/theta-desktop/target").canonicalize()) {
+    let built_here = |exe: &PathBuf| match (
+        exe.canonicalize(),
+        root.join("crates/theta-desktop/target").canonicalize(),
+    ) {
         (Ok(exe), Ok(target)) => exe.starts_with(target),
         _ => false,
     };
     if let Some(exe) = exe.filter(built_here) {
         let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
         let addr = server.addr().to_string();
-        theta_server::update::configure(Box::new(move || theta_server::update::reexec(&exe, &args, &[("THETA_DESKTOP_ADDR", addr.clone())])));
+        theta_server::update::configure(Box::new(move || {
+            theta_server::update::reexec(&exe, &args, &[("THETA_DESKTOP_ADDR", addr.clone())])
+        }));
     }
     theta_server::update::start_checking();
 }
@@ -180,13 +208,19 @@ fn updates(exe: Option<PathBuf>, server: &HttpServer) {
 fn main() {
     let log_requests = std::env::var_os("THETA_DESKTOP_LOG").is_some();
     // Every file in one directory, as for theta-website: ~/pie, or THETA_DESKTOP_WORKSPACE.
-    let root = std::env::var_os("THETA_DESKTOP_WORKSPACE").map_or_else(theta_server::files::default_root, PathBuf::from);
+    let root = std::env::var_os("THETA_DESKTOP_WORKSPACE")
+        .map_or_else(theta_server::files::default_root, PathBuf::from);
     if let Err(message) = theta_server::files::confine_to(root) {
         eprintln!("theta-desktop: {message}");
         std::process::exit(1);
     }
     let script = std::env::var_os("THETA_DESKTOP_SCRIPT").map(|file| {
-        std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("THETA_DESKTOP_SCRIPT {}: {error}", PathBuf::from(&file).display()))
+        std::fs::read_to_string(&file).unwrap_or_else(|error| {
+            panic!(
+                "THETA_DESKTOP_SCRIPT {}: {error}",
+                PathBuf::from(&file).display()
+            )
+        })
     });
     // Asked for before anything else: an update replaces the file, and its path could then no longer be asked for.
     let exe = theta_server::update::own_exe();
@@ -196,16 +230,26 @@ fn main() {
     let server = std::env::var("THETA_DESKTOP_ADDR")
         .ok()
         .and_then(|addr| bind_again(&addr, log_requests))
-        .unwrap_or_else(|| HttpServer::bind("127.0.0.1:0", log_requests).expect("no free port on 127.0.0.1"));
+        .unwrap_or_else(|| {
+            HttpServer::bind("127.0.0.1:0", log_requests).expect("no free port on 127.0.0.1")
+        });
     updates(exe, &server);
     // Ctrl+C in the terminal, SIGTERM, SIGHUP: the same, then the process ends.
     theta_server::shutdown::on_signals(None);
     let origin = server.url();
     let url: tauri::Url = origin.parse().expect("the server's own address is a URL");
-    let answers = store::PanelAnswers::from_file(std::env::var_os("THETA_DESKTOP_PANEL_ANSWERS").map(PathBuf::from).as_deref())
-        .unwrap_or_else(|error| panic!("THETA_DESKTOP_PANEL_ANSWERS {error}"));
+    let answers = store::PanelAnswers::from_file(
+        std::env::var_os("THETA_DESKTOP_PANEL_ANSWERS")
+            .map(PathBuf::from)
+            .as_deref(),
+    )
+    .unwrap_or_else(|error| panic!("THETA_DESKTOP_PANEL_ANSWERS {error}"));
     // Files named on the command line (Windows and Linux pass a double-clicked file this way).
-    let arguments: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).filter(|p| !p.to_string_lossy().starts_with('-')).collect();
+    let arguments: Vec<PathBuf> = std::env::args_os()
+        .skip(1)
+        .map(PathBuf::from)
+        .filter(|p| !p.to_string_lossy().starts_with('-'))
+        .collect();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

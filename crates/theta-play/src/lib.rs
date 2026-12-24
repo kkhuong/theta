@@ -38,11 +38,17 @@ pub struct Output {
 }
 
 fn sessions_dir() -> Result<std::path::PathBuf, String> {
-    preflop::dir().map(|d| d.join("sessions")).ok_or_else(|| "no directory for sessions (set THETA_PLAY_DIR)".into())
+    preflop::dir()
+        .map(|d| d.join("sessions"))
+        .ok_or_else(|| "no directory for sessions (set THETA_PLAY_DIR)".into())
 }
 
 fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 fn load(id: &str) -> Result<Session, String> {
@@ -59,7 +65,8 @@ fn save(s: &Session) -> Result<(), String> {
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     let f = d.join(format!("{}.json", s.id));
     let tmp = f.with_extension("tmp");
-    std::fs::write(&tmp, serde_json::to_vec(s).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, serde_json::to_vec(s).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &f).map_err(|e| e.to_string())
 }
 
@@ -72,7 +79,15 @@ fn locks() -> &'static Locks {
     static R: OnceLock<&'static Locks> = OnceLock::new();
     R.get_or_init(|| {
         let idle = std::time::Duration::from_secs(registry::setting("PLAY_LOCK_IDLE_S", 600));
-        Registry::new("play.locks", Limits { idle: Some(idle), ..Default::default() }).in_use(|l| Arc::strong_count(l) > 1).global()
+        Registry::new(
+            "play.locks",
+            Limits {
+                idle: Some(idle),
+                ..Default::default()
+            },
+        )
+        .in_use(|l| Arc::strong_count(l) > 1)
+        .global()
     })
 }
 
@@ -82,9 +97,13 @@ fn lock_for(id: &str) -> Arc<Mutex<()>> {
 }
 
 /// Run `f` on the session named by `session` or given as `state`, and store the result.
-fn with_session(args: &Value, f: impl FnOnce(&mut Session) -> Result<(), String>) -> Result<(Session, bool), String> {
+fn with_session(
+    args: &Value,
+    f: impl FnOnce(&mut Session) -> Result<(), String>,
+) -> Result<(Session, bool), String> {
     if let Some(state) = args.get("state").filter(|v| !v.is_null()) {
-        let mut s: Session = serde_json::from_value(state.clone()).map_err(|e| format!("invalid state: {e}"))?;
+        let mut s: Session =
+            serde_json::from_value(state.clone()).map_err(|e| format!("invalid state: {e}"))?;
         let l = lock_for(&s.id);
         let _g = l.lock().unwrap();
         f(&mut s)?;
@@ -101,9 +120,19 @@ fn with_session(args: &Value, f: impl FnOnce(&mut Session) -> Result<(), String>
 
 fn parse_move(s: &Session, args: &Value) -> Result<Move, String> {
     let h = s.current.as_ref().ok_or("no hand in progress")?;
-    let l = h.table.legal().ok_or("the hand is over: deal the next one")?;
-    let action = args.get("action").and_then(Value::as_str).ok_or("action is required")?.to_ascii_lowercase();
-    let to = match (args.get("to").and_then(Value::as_f64), args.get("to_bb").and_then(Value::as_f64)) {
+    let l = h
+        .table
+        .legal()
+        .ok_or("the hand is over: deal the next one")?;
+    let action = args
+        .get("action")
+        .and_then(Value::as_str)
+        .ok_or("action is required")?
+        .to_ascii_lowercase();
+    let to = match (
+        args.get("to").and_then(Value::as_f64),
+        args.get("to_bb").and_then(Value::as_f64),
+    ) {
         (Some(c), _) => Some(c.round() as i64),
         (None, Some(b)) => Some((b * h.table.structure.big_blind as f64).round() as i64),
         _ => None,
@@ -113,21 +142,31 @@ fn parse_move(s: &Session, args: &Value) -> Result<Move, String> {
         "check" | "x" => Move::Check,
         "call" | "c" => Move::Call,
         "allin" | "all-in" | "a" => Move::RaiseTo(l.raise.ok_or("you cannot raise here")?.1),
-        "bet" | "raise" | "b" | "r" => Move::RaiseTo(to.ok_or("bet and raise need to (chips) or to_bb: the total for the street")?),
-        _ => return Err(format!("unknown action \"{action}\": fold, check, call, bet, raise, allin or deal")),
+        "bet" | "raise" | "b" | "r" => Move::RaiseTo(
+            to.ok_or("bet and raise need to (chips) or to_bb: the total for the street")?,
+        ),
+        _ => {
+            return Err(format!(
+                "unknown action \"{action}\": fold, check, call, bet, raise, allin or deal"
+            ))
+        }
     })
 }
 
 // ---------------------------------------------------------------- views
 
 fn cards(c: &[u8]) -> Vec<String> {
-    c.iter().map(|&x| theta_postflop::cards::card_str(x)).collect()
+    c.iter()
+        .map(|&x| theta_postflop::cards::card_str(x))
+        .collect()
 }
 
 /// Bet / raise presets for the human: fractions of the pot (bets) or of the pot after calling.
 fn presets(t: &rules::Table) -> Vec<Value> {
     let Some(l) = t.legal() else { return vec![] };
-    let Some((lo, hi)) = l.raise else { return vec![] };
+    let Some((lo, hi)) = l.raise else {
+        return vec![];
+    };
     let pot = t.pot() as f64;
     let facing = (t.max_bet() - t.street_bet[l.seat]) as f64;
     let mut out: Vec<(String, i64)> = vec![];
@@ -149,7 +188,11 @@ fn presets(t: &rules::Table) -> Vec<Value> {
         }
     } else {
         for (name, f) in [("Min", 0.0), ("Pot", 1.0)] {
-            let to = if f == 0.0 { lo } else { t.max_bet() + ((pot + facing) * f).round() as i64 };
+            let to = if f == 0.0 {
+                lo
+            } else {
+                t.max_bet() + ((pot + facing) * f).round() as i64
+            };
             out.push((name.into(), to));
         }
     }
@@ -190,7 +233,11 @@ fn hand_view(s: &Session, h: &session::Hand) -> Value {
         .iter()
         .map(|a| json!({"who": who(a.seat), "street": streets[a.street], "kind": a.kind, "amount_bb": bb(a.amount), "to_bb": bb(a.to), "allin": a.allin}))
         .collect();
-    let thinking: Vec<Value> = h.bot.iter().map(|b| json!({"street": streets[b.street], "action": b.chosen, "ms": b.ms})).collect();
+    let thinking: Vec<Value> = h
+        .bot
+        .iter()
+        .map(|b| json!({"street": streets[b.street], "action": b.chosen, "ms": b.ms}))
+        .collect();
     json!({
         "number": h.number,
         "button": who(t.button),
@@ -239,26 +286,64 @@ fn percentile(v: &mut [u64], p: f64) -> u64 {
 /// Session totals: results with 95% intervals, luck-adjusted results, the human's EV loss and
 /// biggest mistakes, theta's thinking times.
 pub fn stats(s: &Session) -> Value {
-    let done: Vec<&session::Hand> = s.hands.iter().chain(s.current.iter()).filter(|h| h.finished).collect();
-    let net: Vec<f64> = done.iter().filter_map(|h| h.result.as_ref().map(|r| r.net_bb)).collect();
-    let aiev: Vec<f64> = done.iter().filter_map(|h| h.result.as_ref().map(|r| r.allin_ev_bb)).collect();
+    let done: Vec<&session::Hand> = s
+        .hands
+        .iter()
+        .chain(s.current.iter())
+        .filter(|h| h.finished)
+        .collect();
+    let net: Vec<f64> = done
+        .iter()
+        .filter_map(|h| h.result.as_ref().map(|r| r.net_bb))
+        .collect();
+    let aiev: Vec<f64> = done
+        .iter()
+        .filter_map(|h| h.result.as_ref().map(|r| r.allin_ev_bb))
+        .collect();
     let (m, ci) = mean_ci(&net);
     let (ma, cia) = mean_ci(&aiev);
     let all: Vec<&session::Hand> = s.hands.iter().chain(s.current.iter()).collect();
     let decisions: Vec<&session::Decision> = all.iter().flat_map(|h| h.human.iter()).collect();
     let loss: f64 = decisions.iter().map(|d| d.counted_loss_bb).sum();
     // `+ 0.0`: a sum of nothing (or of -0.0 terms) is -0.0, which JSON would show as "-0.0".
-    let loss_chips: f64 = all.iter().map(|h| h.human.iter().map(|d| d.counted_loss_bb).sum::<f64>() * h.big_blind() as f64).sum::<f64>() + 0.0;
-    let mut worst: Vec<&&session::Decision> = decisions.iter().filter(|d| d.counted_loss_bb > 0.0).collect();
+    let loss_chips: f64 = all
+        .iter()
+        .map(|h| h.human.iter().map(|d| d.counted_loss_bb).sum::<f64>() * h.big_blind() as f64)
+        .sum::<f64>()
+        + 0.0;
+    let mut worst: Vec<&&session::Decision> = decisions
+        .iter()
+        .filter(|d| d.counted_loss_bb > 0.0)
+        .collect();
     worst.sort_by(|a, b| b.counted_loss_bb.total_cmp(&a.counted_loss_bb));
     // theta's thinking: per street, every re-solve (the time a decision waits when a solve is
     // needed) and every answer to a move of the human (re-solves, theta's own moves, dealing).
     let mut lat = json!({});
     for (i, name) in ["preflop", "flop", "turn", "river"].iter().enumerate() {
-        let mut v: Vec<u64> = all.iter().flat_map(|h| h.solve_ms.iter()).filter(|x| x.0 == i).map(|x| x.1).collect();
-        let mut w: Vec<u64> = all.iter().flat_map(|h| h.wait_ms.iter()).filter(|x| x.0 == i).map(|x| x.1).collect();
-        let mut it: Vec<u64> = all.iter().flat_map(|h| h.solve_ms.iter()).filter(|x| x.0 == i).map(|x| x.2 as u64).collect();
-        let mut ex: Vec<u64> = all.iter().flat_map(|h| h.solve_ms.iter()).filter(|x| x.0 == i).map(|x| (x.3 * 100.0) as u64).collect();
+        let mut v: Vec<u64> = all
+            .iter()
+            .flat_map(|h| h.solve_ms.iter())
+            .filter(|x| x.0 == i)
+            .map(|x| x.1)
+            .collect();
+        let mut w: Vec<u64> = all
+            .iter()
+            .flat_map(|h| h.wait_ms.iter())
+            .filter(|x| x.0 == i)
+            .map(|x| x.1)
+            .collect();
+        let mut it: Vec<u64> = all
+            .iter()
+            .flat_map(|h| h.solve_ms.iter())
+            .filter(|x| x.0 == i)
+            .map(|x| x.2 as u64)
+            .collect();
+        let mut ex: Vec<u64> = all
+            .iter()
+            .flat_map(|h| h.solve_ms.iter())
+            .filter(|x| x.0 == i)
+            .map(|x| (x.3 * 100.0) as u64)
+            .collect();
         let (n, m) = (v.len(), w.len());
         lat[*name] = json!({"solves": n, "median_ms": percentile(&mut v, 0.5), "p95_ms": percentile(&mut v, 0.95),
             "median_iterations": percentile(&mut it, 0.5), "median_exploitability_pct": percentile(&mut ex, 0.5) as f64 / 100.0,
@@ -292,7 +377,9 @@ pub fn stats(s: &Session) -> Value {
 
 /// A tournament's state for the table: level, blinds, ante, what is left of the level, stacks.
 fn tournament_view(s: &Session) -> Value {
-    let Some(m) = &s.tournament else { return Value::Null };
+    let Some(m) = &s.tournament else {
+        return Value::Null;
+    };
     let mut m = m.clone();
     if !m.paused && m.winner.is_none() {
         m.tick(s.now_ms());
@@ -302,7 +389,10 @@ fn tournament_view(s: &Session) -> Value {
     next.advance();
     let l = m.structure.level(next.level);
     let (hands, ms) = next.to_next();
-    let cur_bb = s.current.as_ref().map_or(l.bb, |h| h.table.structure.big_blind) as f64;
+    let cur_bb = s
+        .current
+        .as_ref()
+        .map_or(l.bb, |h| h.table.structure.big_blind) as f64;
     json!({
         "name": m.structure.name,
         "level": next.level + 1,
@@ -334,7 +424,12 @@ fn tournament_stats(s: &Session) -> Value {
     if s.tournament.is_none() {
         return Value::Null;
     }
-    let done: Vec<&session::Hand> = s.hands.iter().chain(s.current.iter()).filter(|h| h.finished && h.result.is_some()).collect();
+    let done: Vec<&session::Hand> = s
+        .hands
+        .iter()
+        .chain(s.current.iter())
+        .filter(|h| h.finished && h.result.is_some())
+        .collect();
     let row = |hs: &[&&session::Hand]| {
         let net_chips: i64 = hs.iter().map(|h| h.table.net[HUMAN]).sum();
         json!({
@@ -356,12 +451,25 @@ fn tournament_stats(s: &Session) -> Value {
         let mut r = row(&hs);
         r["level"] = json!(l + 1);
         r["blinds"] = json!(session::level_text(t));
-        r["level_blinds"] = json!(session::blinds_text(t.small_blind, t.big_blind, t.ante, t.ante_type));
+        r["level_blinds"] = json!(session::blinds_text(
+            t.small_blind,
+            t.big_blind,
+            t.ante,
+            t.ante_type
+        ));
         levels.push(r);
     }
     let mut depths = vec![];
-    for (lo, hi, name) in [(0.0, 10.0, "under 10bb"), (10.0, 20.0, "10-20bb"), (20.0, 40.0, "20-40bb"), (40.0, f64::INFINITY, "40bb and more")] {
-        let hs: Vec<&&session::Hand> = done.iter().filter(|h| h.eff_bb >= lo && h.eff_bb < hi).collect();
+    for (lo, hi, name) in [
+        (0.0, 10.0, "under 10bb"),
+        (10.0, 20.0, "10-20bb"),
+        (20.0, 40.0, "20-40bb"),
+        (40.0, f64::INFINITY, "40bb and more"),
+    ] {
+        let hs: Vec<&&session::Hand> = done
+            .iter()
+            .filter(|h| h.eff_bb >= lo && h.eff_bb < hi)
+            .collect();
         if hs.is_empty() {
             continue;
         }
@@ -402,14 +510,29 @@ pub fn text(v: &Value) -> String {
     let Some(h) = v.get("hand").filter(|h| !h.is_null()) else {
         return format!("session {}", v["session"].as_str().unwrap_or(""));
     };
-    let j = |x: &Value| x.as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+    let j = |x: &Value| {
+        x.as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .unwrap_or_default()
+    };
     let mut o = String::new();
     o.push_str(&format!(
         "Hand {} ({} on the button), {}  pot {}bb\n",
-        h["number"], h["button"].as_str().unwrap_or(""), h["street"].as_str().unwrap_or(""), h["pot_bb"]
+        h["number"],
+        h["button"].as_str().unwrap_or(""),
+        h["street"].as_str().unwrap_or(""),
+        h["pot_bb"]
     ));
     if let Some(t) = v.get("tournament").filter(|t| !t.is_null()) {
-        let next = match (t["hands_to_next_level"].as_u64(), t["ms_to_next_level"].as_u64()) {
+        let next = match (
+            t["hands_to_next_level"].as_u64(),
+            t["ms_to_next_level"].as_u64(),
+        ) {
             (Some(n), _) => format!("next level in {n} hands"),
             (None, Some(ms)) => format!("next level in {}:{:02}", ms / 60_000, ms / 1000 % 60),
             _ => "last level".into(),
@@ -424,18 +547,40 @@ pub fn text(v: &Value) -> String {
             t["stacks_bb"]["you"].as_f64().unwrap_or(0.0),
             t["stacks"]["theta"],
             t["stacks_bb"]["theta"].as_f64().unwrap_or(0.0),
-            if t["paused"].as_bool() == Some(true) { " · PAUSED (u to resume)" } else { "" },
-            t["winner"].as_str().map_or(String::new(), |w| format!(" · MATCH OVER: {} won", if w == "you" { "you" } else { "theta" })),
+            if t["paused"].as_bool() == Some(true) {
+                " · PAUSED (u to resume)"
+            } else {
+                ""
+            },
+            t["winner"].as_str().map_or(String::new(), |w| format!(
+                " · MATCH OVER: {} won",
+                if w == "you" { "you" } else { "theta" }
+            )),
         ));
     }
-    o.push_str(&format!("Starting pot {}bb ({})\n", h["start_pot_bb"], h["ante"].as_str().unwrap_or("")));
-    o.push_str(&format!("Board: {}\n", if j(&h["board"]).is_empty() { "-".into() } else { j(&h["board"]) }));
+    o.push_str(&format!(
+        "Starting pot {}bb ({})\n",
+        h["start_pot_bb"],
+        h["ante"].as_str().unwrap_or("")
+    ));
+    o.push_str(&format!(
+        "Board: {}\n",
+        if j(&h["board"]).is_empty() {
+            "-".into()
+        } else {
+            j(&h["board"])
+        }
+    ));
     o.push_str(&format!(
         "You: {}  stack {}bb  in {}bb   theta: {}  stack {}bb  in {}bb\n",
         j(&h["your_cards"]),
         h["stacks_bb"]["you"],
         h["bets_bb"]["you"],
-        if h["theta_cards"].is_null() { "?? ??".into() } else { j(&h["theta_cards"]) },
+        if h["theta_cards"].is_null() {
+            "?? ??".into()
+        } else {
+            j(&h["theta_cards"])
+        },
         h["stacks_bb"]["theta"],
         h["bets_bb"]["theta"]
     ));
@@ -443,7 +588,11 @@ pub fn text(v: &Value) -> String {
         let _ = d;
     }
     if let Some(r) = h.get("result").filter(|r| !r.is_null()) {
-        o.push_str(&format!("Hand over: you {:+.2}bb (all-in EV {:+.2}bb)\n", r["net_bb"].as_f64().unwrap_or(0.0), r["allin_ev_bb"].as_f64().unwrap_or(0.0)));
+        o.push_str(&format!(
+            "Hand over: you {:+.2}bb (all-in EV {:+.2}bb)\n",
+            r["net_bb"].as_f64().unwrap_or(0.0),
+            r["allin_ev_bb"].as_f64().unwrap_or(0.0)
+        ));
     } else if let Some(l) = h.get("legal").filter(|l| !l.is_null()) {
         let mut opts = vec![];
         if l["fold"].as_bool() == Some(true) {
@@ -456,7 +605,16 @@ pub fn text(v: &Value) -> String {
             opts.push(format!("c (call {c}bb)"));
         }
         if let Some(r) = l.get("raise").filter(|r| !r.is_null()) {
-            opts.push(format!("b <bb> ({} {}-{}bb)", if r["is_bet"].as_bool() == Some(true) { "bet" } else { "raise to" }, r["min_bb"], r["max_bb"]));
+            opts.push(format!(
+                "b <bb> ({} {}-{}bb)",
+                if r["is_bet"].as_bool() == Some(true) {
+                    "bet"
+                } else {
+                    "raise to"
+                },
+                r["min_bb"],
+                r["max_bb"]
+            ));
             opts.push("a (all-in)".into());
         }
         o.push_str(&format!("Your move: {}\n", opts.join(", ")));
@@ -478,19 +636,31 @@ pub fn play_new(args: &Value) -> Result<Output, String> {
     if !a.contains_key("stack_bb") && !a.contains_key("tournament") {
         return Err("invalid arguments: missing field `stack_bb` (big blinds, 10 to 200; or `tournament` for a match)".into());
     }
-    let seed = a.remove("seed").and_then(|v| v.as_u64()).unwrap_or_else(|| {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64)
-    });
-    let stateless = a.remove("stateless").and_then(|v| v.as_bool()).unwrap_or(false);
+    let seed = a
+        .remove("seed")
+        .and_then(|v| v.as_u64())
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(1, |d| d.as_nanos() as u64)
+        });
+    let stateless = a
+        .remove("stateless")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     a.remove("threads");
-    let settings: Settings = serde_json::from_value(Value::Object(a)).map_err(|e| format!("invalid arguments: {e}"))?;
+    let settings: Settings =
+        serde_json::from_value(Value::Object(a)).map_err(|e| format!("invalid arguments: {e}"))?;
     let mut s = Session::new(settings, seed)?;
     s.deal()?;
     if !stateless {
         save(&s)?;
     }
     let v = view(&s, stateless);
-    Ok(Output { text: text(&v), json: v })
+    Ok(Output {
+        text: text(&v),
+        json: v,
+    })
 }
 
 /// The human's move by a test policy.
@@ -510,10 +680,20 @@ pub fn auto_move(s: &mut Session, policy: &str) -> Result<Move, String> {
         // Off-tree sizes: bet 52% of the pot (no menu has it) whenever nobody has bet, else call.
         "odd_size" => Ok(match l.raise {
             Some((lo, hi)) if t.max_bet() == 0 || t.street == 0 => {
-                let to = if t.street == 0 { t.max_bet() * 27 / 10 } else { (t.pot() as f64 * 0.52).round() as i64 };
+                let to = if t.street == 0 {
+                    t.max_bet() * 27 / 10
+                } else {
+                    (t.pot() as f64 * 0.52).round() as i64
+                };
                 Move::RaiseTo(to.clamp(lo, hi))
             }
-            _ => if l.check { Move::Check } else { Move::Call },
+            _ => {
+                if l.check {
+                    Move::Check
+                } else {
+                    Move::Call
+                }
+            }
         }),
         "theta" => {
             let probe = if l.check { Move::Check } else { Move::Call };
@@ -553,20 +733,29 @@ pub fn play_act(args: &Value) -> Result<Output, String> {
         s.act(mv)
     })?;
     let v = view(&s, stateless);
-    Ok(Output { text: text(&v), json: v })
+    Ok(Output {
+        text: text(&v),
+        json: v,
+    })
 }
 
 pub fn play_state(args: &Value) -> Result<Output, String> {
     let (s, stateless) = with_session(args, |_| Ok(()))?;
     let v = view(&s, stateless);
-    Ok(Output { text: text(&v), json: v })
+    Ok(Output {
+        text: text(&v),
+        json: v,
+    })
 }
 
 pub fn play_review(args: &Value) -> Result<Output, String> {
     let (s, _) = with_session(args, |_| Ok(()))?;
     let all: Vec<&session::Hand> = s.hands.iter().chain(s.current.iter()).collect();
     if let Some(n) = args.get("hand").and_then(Value::as_u64) {
-        let h = all.iter().find(|h| h.number == n).ok_or(format!("no hand {n}"))?;
+        let h = all
+            .iter()
+            .find(|h| h.number == n)
+            .ok_or(format!("no hand {n}"))?;
         let r = h.result.as_ref();
         let v = json!({
             "session": s.id,
@@ -591,22 +780,41 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
         });
         let mut t = format!("Hand {n} ({})\n", s.settings.ante_text());
         for d in &h.human {
-            let grade = if d.settled { format!("{}; EV loss {:.2}bb", d.verdict, d.counted_loss_bb) } else { "unsettled solve: not graded".to_string() };
+            let grade = if d.settled {
+                format!("{}; EV loss {:.2}bb", d.verdict, d.counted_loss_bb)
+            } else {
+                "unsettled solve: not graded".to_string()
+            };
             t.push_str(&format!(
                 "  {} {} [{}]: you {} ({grade})\n",
-                ["preflop", "flop", "turn", "river"][d.street], d.combo, d.line, d.chosen_label
+                ["preflop", "flop", "turn", "river"][d.street],
+                d.combo,
+                d.line,
+                d.chosen_label
             ));
             for a in &d.actions {
-                t.push_str(&format!("      {:<18} theta {:>5.1}%  EV {:+.2}bb\n", a.action, a.frequency * 100.0, a.ev_bb));
+                t.push_str(&format!(
+                    "      {:<18} theta {:>5.1}%  EV {:+.2}bb\n",
+                    a.action,
+                    a.frequency * 100.0,
+                    a.ev_bb
+                ));
             }
         }
         if let Some(r) = r {
-            t.push_str(&format!("  result {:+.2}bb, all-in EV {:+.2}bb\n\n{}", r.net_bb, r.allin_ev_bb, r.history));
+            t.push_str(&format!(
+                "  result {:+.2}bb, all-in EV {:+.2}bb\n\n{}",
+                r.net_bb, r.allin_ev_bb, r.history
+            ));
         }
         return Ok(Output { text: t, json: v });
     }
     let st = stats(&s);
-    let hist: String = all.iter().filter_map(|h| h.result.as_ref().map(|r| r.history.clone())).collect::<Vec<_>>().join("\n");
+    let hist: String = all
+        .iter()
+        .filter_map(|h| h.result.as_ref().map(|r| r.history.clone()))
+        .collect::<Vec<_>>()
+        .join("\n");
     let ante = match &s.tournament {
         Some(m) => format!("tournament: {}", m.structure.name),
         None => s.settings.ante_text(),
@@ -640,11 +848,22 @@ pub fn play_structures(_args: &Value) -> Result<Output, String> {
         .collect();
     let text = presets
         .iter()
-        .map(|p| format!("{}: {} ({} chips, {} levels, {}-minute levels)", p["id"].as_str().unwrap_or(""), p["name"].as_str().unwrap_or(""),
-            p["starting_stack"], p["levels"].as_array().map_or(0, Vec::len), p["level_minutes"]))
+        .map(|p| {
+            format!(
+                "{}: {} ({} chips, {} levels, {}-minute levels)",
+                p["id"].as_str().unwrap_or(""),
+                p["name"].as_str().unwrap_or(""),
+                p["starting_stack"],
+                p["levels"].as_array().map_or(0, Vec::len),
+                p["level_minutes"]
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n");
-    Ok(Output { json: json!({"presets": presets, "max_starting_stack": 32_767}), text })
+    Ok(Output {
+        json: json!({"presets": presets, "max_starting_stack": 32_767}),
+        text,
+    })
 }
 
 pub fn play_end(args: &Value) -> Result<Output, String> {
@@ -658,5 +877,8 @@ pub fn play_end(args: &Value) -> Result<Output, String> {
         let _ = std::fs::remove_file(sessions_dir()?.join(format!("{}.json", s.id)));
     }
     let v = json!({"session": s.id, "ended": true, "stats": stats(&s), "deleted": delete && !stateless});
-    Ok(Output { text: serde_json::to_string_pretty(&v["stats"]).unwrap(), json: v })
+    Ok(Output {
+        text: serde_json::to_string_pretty(&v["stats"]).unwrap(),
+        json: v,
+    })
 }

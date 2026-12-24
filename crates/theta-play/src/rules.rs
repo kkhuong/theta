@@ -136,13 +136,24 @@ pub fn other(seat: usize) -> usize {
 
 impl Table {
     /// Post antes and blinds and deal: `hole[seat]` and the five board cards to come.
-    pub fn new(structure: Structure, button: usize, hole: [[Card; 2]; 2], runout: [Card; 5]) -> Table {
+    pub fn new(
+        structure: Structure,
+        button: usize,
+        hole: [[Card; 2]; 2],
+        runout: [Card; 5],
+    ) -> Table {
         let s = structure.stack;
         Table::with_stacks(structure, button, hole, runout, [s, s])
     }
 
     /// The same with each seat's own stack (a tournament between hands).
-    pub fn with_stacks(structure: Structure, button: usize, hole: [[Card; 2]; 2], runout: [Card; 5], stacks: [i64; 2]) -> Table {
+    pub fn with_stacks(
+        structure: Structure,
+        button: usize,
+        hole: [[Card; 2]; 2],
+        runout: [Card; 5],
+        stacks: [i64; 2],
+    ) -> Table {
         let mut t = Table {
             structure: structure.clone(),
             button,
@@ -175,12 +186,23 @@ impl Table {
             AnteType::Bb => (vec![], vec![bb]),
         };
         t.post_antes(&antes_first);
-        for (p, blind, kind) in [(button, structure.small_blind, Kind::SmallBlind), (bb, structure.big_blind, Kind::BigBlind)] {
+        for (p, blind, kind) in [
+            (button, structure.small_blind, Kind::SmallBlind),
+            (bb, structure.big_blind, Kind::BigBlind),
+        ] {
             let a = blind.min(t.stacks[p]);
             t.stacks[p] -= a;
             t.street_bet[p] = a;
             t.committed[p] = a;
-            t.log.push(Act { seat: p, street: 0, kind, amount: a, to: a, over: 0, allin: t.stacks[p] == 0 });
+            t.log.push(Act {
+                seat: p,
+                street: 0,
+                kind,
+                amount: a,
+                to: a,
+                over: 0,
+                allin: t.stacks[p] == 0,
+            });
         }
         t.post_antes(&antes_after);
         t.to_act = Some(button);
@@ -201,7 +223,15 @@ impl Table {
             let a = self.structure.ante.min(self.stacks[p]);
             self.stacks[p] -= a;
             self.dead += a;
-            self.log.push(Act { seat: p, street: 0, kind: Kind::Ante, amount: a, to: 0, over: 0, allin: self.stacks[p] == 0 });
+            self.log.push(Act {
+                seat: p,
+                street: 0,
+                kind: Kind::Ante,
+                amount: a,
+                to: 0,
+                over: 0,
+                allin: self.stacks[p] == 0,
+            });
         }
     }
 
@@ -236,7 +266,14 @@ impl Table {
         // A bet beyond what the opponent can call is capped there (the rest would come back
         // uncalled): the bigger stack's "all-in" is the effective stack.
         let all_in_to = (self.street_bet[p] + stack).min(self.street_bet[o] + self.stacks[o]);
-        let mut l = Legal { seat: p, fold: facing > 0, check: facing <= 0, call: None, raise: None, is_bet: false };
+        let mut l = Legal {
+            seat: p,
+            fold: facing > 0,
+            check: facing <= 0,
+            call: None,
+            raise: None,
+            is_bet: false,
+        };
         if facing > 0 {
             l.call = Some(facing.min(stack));
         }
@@ -262,7 +299,15 @@ impl Table {
                 if !l.fold {
                     return Err("nothing to fold to: check instead".into());
                 }
-                self.log.push(Act { seat: p, street: self.street, kind: Kind::Fold, amount: 0, to: self.street_bet[p], over: 0, allin: false });
+                self.log.push(Act {
+                    seat: p,
+                    street: self.street,
+                    kind: Kind::Fold,
+                    amount: 0,
+                    to: self.street_bet[p],
+                    over: 0,
+                    allin: false,
+                });
                 self.folded = Some(p);
                 self.acted[p] = true;
                 self.to_act = None;
@@ -273,22 +318,47 @@ impl Table {
                 if !l.check {
                     return Err("facing a bet: call, raise or fold".into());
                 }
-                self.log.push(Act { seat: p, street: self.street, kind: Kind::Check, amount: 0, to: self.street_bet[p], over: 0, allin: false });
+                self.log.push(Act {
+                    seat: p,
+                    street: self.street,
+                    kind: Kind::Check,
+                    amount: 0,
+                    to: self.street_bet[p],
+                    over: 0,
+                    allin: false,
+                });
                 self.acted[p] = true;
             }
             Move::Call => {
-                let Some(c) = l.call else { return Err("nothing to call: check instead".into()) };
+                let Some(c) = l.call else {
+                    return Err("nothing to call: check instead".into());
+                };
                 self.put(p, c);
-                self.log.push(Act { seat: p, street: self.street, kind: Kind::Call, amount: c, to: self.street_bet[p], over: 0, allin: self.stacks[p] == 0 });
+                self.log.push(Act {
+                    seat: p,
+                    street: self.street,
+                    kind: Kind::Call,
+                    amount: c,
+                    to: self.street_bet[p],
+                    over: 0,
+                    allin: self.stacks[p] == 0,
+                });
                 self.acted[p] = true;
             }
             Move::RaiseTo(to) => {
-                let Some((min_to, max_to)) = l.raise else { return Err("raising is not allowed here".into()) };
+                let Some((min_to, max_to)) = l.raise else {
+                    return Err("raising is not allowed here".into());
+                };
                 if to > max_to {
-                    return Err(format!("{to} is more than the stack allows (at most {max_to})"));
+                    return Err(format!(
+                        "{to} is more than the stack allows (at most {max_to})"
+                    ));
                 }
                 if to < min_to {
-                    return Err(format!("the smallest {} is to {min_to}", if l.is_bet { "bet" } else { "raise" }));
+                    return Err(format!(
+                        "the smallest {} is to {min_to}",
+                        if l.is_bet { "bet" } else { "raise" }
+                    ));
                 }
                 let add = to - self.street_bet[p];
                 self.put(p, add);
@@ -299,7 +369,15 @@ impl Table {
                     self.acted = [false, false];
                 }
                 let kind = if before == 0 { Kind::Bet } else { Kind::Raise };
-                self.log.push(Act { seat: p, street: self.street, kind, amount: add, to, over: before, allin: self.stacks[p] == 0 });
+                self.log.push(Act {
+                    seat: p,
+                    street: self.street,
+                    kind,
+                    amount: add,
+                    to,
+                    over: before,
+                    allin: self.stacks[p] == 0,
+                });
                 self.acted[p] = true;
                 let _ = o;
             }
@@ -318,7 +396,8 @@ impl Table {
     fn advance(&mut self, p: usize) {
         let o = other(p);
         let matched = self.street_bet[0] == self.street_bet[1];
-        let short_allin = (0..2).any(|q| self.stacks[q] == 0 && self.street_bet[q] < self.max_bet());
+        let short_allin =
+            (0..2).any(|q| self.stacks[q] == 0 && self.street_bet[q] < self.max_bet());
         let round_over = (matched && self.acted[0] && self.acted[1])
             || (short_allin && self.street_bet[p] <= self.street_bet[o] && self.acted[p])
             || (matched && self.stacks[o] == 0 && self.acted[p]);
@@ -418,7 +497,11 @@ impl Table {
 
     /// Antes `p` posted (the log's ante lines).
     fn ante_posted(&self, p: usize) -> i64 {
-        self.log.iter().filter(|a| a.seat == p && a.kind == Kind::Ante).map(|a| a.amount).sum()
+        self.log
+            .iter()
+            .filter(|a| a.seat == p && a.kind == Kind::Ante)
+            .map(|a| a.amount)
+            .sum()
     }
 
     /// The part of `p`'s ante that the other player, all-in from a shorter regular ante, cannot win: it goes back
@@ -432,7 +515,12 @@ impl Table {
 
     /// The ante `p` paid in the end: what was posted less what came back ([`Table::ante_returned`]).
     pub fn ante_paid(&self, p: usize) -> i64 {
-        self.ante_posted(p) - if self.finished { self.ante_returned(p) } else { 0 }
+        self.ante_posted(p)
+            - if self.finished {
+                self.ante_returned(p)
+            } else {
+                0
+            }
     }
 
     /// Seven-card strength of a seat with the whole board.
@@ -448,7 +536,11 @@ impl Table {
         if self.folded.is_some() {
             return None;
         }
-        let last = self.log.iter().rev().find(|a| !matches!(a.kind, Kind::Ante))?;
+        let last = self
+            .log
+            .iter()
+            .rev()
+            .find(|a| !matches!(a.kind, Kind::Ante))?;
         let street = last.street;
         if (self.log.iter().any(|a| a.allin)) && street < 3 {
             Some(street)
@@ -461,7 +553,10 @@ impl Table {
     pub fn actions_on(&self, street: usize) -> Vec<Act> {
         self.log
             .iter()
-            .filter(|a| a.street == street && !matches!(a.kind, Kind::Ante | Kind::SmallBlind | Kind::BigBlind))
+            .filter(|a| {
+                a.street == street
+                    && !matches!(a.kind, Kind::Ante | Kind::SmallBlind | Kind::BigBlind)
+            })
             .copied()
             .collect()
     }
@@ -477,8 +572,19 @@ mod tests {
     }
 
     fn table(stack: i64, ante: i64, ante_type: AnteType, button: usize) -> Table {
-        let s = Structure { stack, small_blind: 50, big_blind: 100, ante, ante_type };
-        Table::new(s, button, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")])
+        let s = Structure {
+            stack,
+            small_blind: 50,
+            big_blind: 100,
+            ante,
+            ante_type,
+        };
+        Table::new(
+            s,
+            button,
+            [[c("As"), c("Ks")], [c("Qh"), c("Qd")]],
+            [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")],
+        )
     }
 
     #[test]
@@ -518,17 +624,31 @@ mod tests {
 
     #[test]
     fn all_in_for_less_does_not_reopen() {
-        let s = Structure { stack: 10000, small_blind: 50, big_blind: 100, ante: 0, ante_type: AnteType::None };
-        let mut t = Table::new(s, 0, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")]);
+        let s = Structure {
+            stack: 10000,
+            small_blind: 50,
+            big_blind: 100,
+            ante: 0,
+            ante_type: AnteType::None,
+        };
+        let mut t = Table::new(
+            s,
+            0,
+            [[c("As"), c("Ks")], [c("Qh"), c("Qd")]],
+            [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")],
+        );
         t.stacks[1] = 700; // the big blind has 700 behind after posting
         t.start[1] = 800;
         t.apply(Move::RaiseTo(600)).unwrap(); // SB raises to 600 (inc 500)
-        // BB all-in to 800: inc 200 < 500, incomplete.
+                                              // BB all-in to 800: inc 200 < 500, incomplete.
         t.apply(Move::RaiseTo(800)).unwrap();
         let l = t.legal().unwrap();
         assert_eq!(l.seat, 0);
         assert_eq!(l.call, Some(200));
-        assert_eq!(l.raise, None, "an incomplete raise does not reopen the betting");
+        assert_eq!(
+            l.raise, None,
+            "an incomplete raise does not reopen the betting"
+        );
         t.apply(Move::Call).unwrap();
         assert!(t.finished);
         assert!(t.showdown);
@@ -561,8 +681,19 @@ mod tests {
         assert_eq!(kinds(&t), [Kind::SmallBlind, Kind::BigBlind, Kind::Ante]);
         assert_eq!(kinds(&a), [Kind::Ante, Kind::SmallBlind, Kind::BigBlind]);
         // A BB ante that takes more than the stack, posted ante first: the whole ante, half the blind.
-        let s = Structure { stack: 150, small_blind: 50, big_blind: 100, ante: 100, ante_type: AnteType::BbAnteFirst };
-        let t = Table::new(s, 0, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")]);
+        let s = Structure {
+            stack: 150,
+            small_blind: 50,
+            big_blind: 100,
+            ante: 100,
+            ante_type: AnteType::BbAnteFirst,
+        };
+        let t = Table::new(
+            s,
+            0,
+            [[c("As"), c("Ks")], [c("Qh"), c("Qd")]],
+            [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")],
+        );
         assert_eq!(t.committed[1], 50);
         assert_eq!(t.pot(), 200);
         // QQ wins the 200: +50 for the big blind.
@@ -577,12 +708,26 @@ mod tests {
     #[test]
     fn short_big_blind_blind_first_by_default() {
         let short = |ante_type| {
-            let s = Structure { stack: 300, small_blind: 100, big_blind: 200, ante: 200, ante_type };
-            Table::new(s, 0, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")])
+            let s = Structure {
+                stack: 300,
+                small_blind: 100,
+                big_blind: 200,
+                ante: 200,
+                ante_type,
+            };
+            Table::new(
+                s,
+                0,
+                [[c("As"), c("Ks")], [c("Qh"), c("Qd")]],
+                [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")],
+            )
         };
         // Blind first: a live big blind of 1bb, 0.5bb dead; the small blind decides (call 0.5bb or fold).
         let t = short(AnteType::Bb);
-        assert_eq!((t.committed[1], t.street_bet[1], t.dead, t.stacks[1]), (200, 200, 100, 0));
+        assert_eq!(
+            (t.committed[1], t.street_bet[1], t.dead, t.stacks[1]),
+            (200, 200, 100, 0)
+        );
         assert_eq!(t.pot(), 400);
         assert!(!t.finished);
         let l = t.legal().unwrap();
@@ -594,18 +739,42 @@ mod tests {
         assert_eq!((t.committed[1], t.dead), (100, 200));
         assert!(t.finished);
         // "bb" (the default, also the live preset) and "bb_blind_first" both read as blind first.
-        assert_eq!(serde_json::from_str::<AnteType>("\"bb\"").unwrap(), AnteType::Bb);
-        assert_eq!(serde_json::from_str::<AnteType>("\"bb_blind_first\"").unwrap(), AnteType::Bb);
-        assert_eq!(serde_json::from_str::<AnteType>("\"bb_ante_first\"").unwrap(), AnteType::BbAnteFirst);
+        assert_eq!(
+            serde_json::from_str::<AnteType>("\"bb\"").unwrap(),
+            AnteType::Bb
+        );
+        assert_eq!(
+            serde_json::from_str::<AnteType>("\"bb_blind_first\"").unwrap(),
+            AnteType::Bb
+        );
+        assert_eq!(
+            serde_json::from_str::<AnteType>("\"bb_ante_first\"").unwrap(),
+            AnteType::BbAnteFirst
+        );
     }
 
     #[test]
     fn stack_below_ante_wins_only_the_ante_it_matched() {
         // Only the stack-below-the-ante case (the full-ante case is full_ante_all_in_for_less_keeps_every_ante). The button has 50 chips at a 100 ante: all-in from the ante, nothing for the blind. It can win 50 of the
         // big blind's ante, not 100; the big blind's blind and the other 50 come back.
-        let s = Structure { stack: 10000, small_blind: 50, big_blind: 100, ante: 100, ante_type: AnteType::Regular };
-        for (hole, button_wins) in [([[c("As"), c("Ah")], [c("7c"), c("2d")]], true), ([[c("7c"), c("2d")], [c("As"), c("Ah")]], false)] {
-            let t = Table::with_stacks(s.clone(), 0, hole, [c("Kc"), c("Qd"), c("9h"), c("5s"), c("3c")], [50, 10000]);
+        let s = Structure {
+            stack: 10000,
+            small_blind: 50,
+            big_blind: 100,
+            ante: 100,
+            ante_type: AnteType::Regular,
+        };
+        for (hole, button_wins) in [
+            ([[c("As"), c("Ah")], [c("7c"), c("2d")]], true),
+            ([[c("7c"), c("2d")], [c("As"), c("Ah")]], false),
+        ] {
+            let t = Table::with_stacks(
+                s.clone(),
+                0,
+                hole,
+                [c("Kc"), c("Qd"), c("9h"), c("5s"), c("3c")],
+                [50, 10000],
+            );
             assert!(t.finished);
             assert_eq!(t.pot(), 100);
             assert_eq!(t.net, if button_wins { [50, -50] } else { [-50, 50] });
@@ -613,7 +782,10 @@ mod tests {
             assert_eq!((t.ante_paid(0), t.ante_paid(1)), (50, 50));
             // The hand history says what came back (the blind and 50 of the ante), so its chips add up on import.
             let hh = crate::hh::write(&t, 1, 1, "2026/12/22 01:00:00 UTC", "ante 100 each", 1);
-            assert!(hh.contains("Uncalled bet (150) returned to theta\n"), "{hh}");
+            assert!(
+                hh.contains("Uncalled bet (150) returned to theta\n"),
+                "{hh}"
+            );
         }
     }
 
@@ -621,10 +793,26 @@ mod tests {
     /// every ante (dead money of the main pot); only the unmatched part of the bet comes back.
     #[test]
     fn full_ante_all_in_for_less_keeps_every_ante() {
-        for (ante_type, antes) in [(AnteType::Regular, 200), (AnteType::Bb, 100), (AnteType::BbAnteFirst, 100)] {
-            let s = Structure { stack: 10000, small_blind: 50, big_blind: 100, ante: 100, ante_type };
+        for (ante_type, antes) in [
+            (AnteType::Regular, 200),
+            (AnteType::Bb, 100),
+            (AnteType::BbAnteFirst, 100),
+        ] {
+            let s = Structure {
+                stack: 10000,
+                small_blind: 50,
+                big_blind: 100,
+                ante: 100,
+                ante_type,
+            };
             // The button (small blind) has 450: after its ante (regular) 350 or 450 behind its blind.
-            let mut t = Table::with_stacks(s, 0, [[c("As"), c("Ah")], [c("7c"), c("2d")]], [c("Kc"), c("Qd"), c("9h"), c("5s"), c("3c")], [450, 10000]);
+            let mut t = Table::with_stacks(
+                s,
+                0,
+                [[c("As"), c("Ah")], [c("7c"), c("2d")]],
+                [c("Kc"), c("Qd"), c("9h"), c("5s"), c("3c")],
+                [450, 10000],
+            );
             t.apply(Move::Call).unwrap();
             // A bet above what the button can call is capped at its stack in heads-up (the rest would come back).
             let max = t.legal().unwrap().raise.unwrap().1;
@@ -632,9 +820,20 @@ mod tests {
             t.apply(Move::Call).unwrap();
             assert!(t.finished, "{ante_type:?}");
             let matched = t.committed[0];
-            assert_eq!(t.committed[1], matched, "{ante_type:?}: the unmatched raise came back");
-            assert_eq!(t.pot(), antes + 2 * matched, "{ante_type:?}: every ante stays in the pot");
-            assert_eq!((t.ante_returned(0), t.ante_returned(1)), (0, 0), "{ante_type:?}");
+            assert_eq!(
+                t.committed[1], matched,
+                "{ante_type:?}: the unmatched raise came back"
+            );
+            assert_eq!(
+                t.pot(),
+                antes + 2 * matched,
+                "{ante_type:?}: every ante stays in the pot"
+            );
+            assert_eq!(
+                (t.ante_returned(0), t.ante_returned(1)),
+                (0, 0),
+                "{ante_type:?}"
+            );
             assert_eq!(t.won[0], t.pot(), "{ante_type:?}: aces win all of it");
             assert_eq!(t.stacks[0] + t.stacks[1], 10450, "{ante_type:?}");
         }
@@ -642,9 +841,20 @@ mod tests {
 
     #[test]
     fn split_pot_odd_chip_to_big_blind() {
-        let s = Structure { stack: 10000, small_blind: 50, big_blind: 100, ante: 5, ante_type: AnteType::Bb };
+        let s = Structure {
+            stack: 10000,
+            small_blind: 50,
+            big_blind: 100,
+            ante: 5,
+            ante_type: AnteType::Bb,
+        };
         // Both play the board: a straight on the board.
-        let mut t = Table::new(s, 0, [[c("2c"), c("3d")], [c("2h"), c("3s")]], [c("9c"), c("Td"), c("Jh"), c("Qc"), c("Ks")]);
+        let mut t = Table::new(
+            s,
+            0,
+            [[c("2c"), c("3d")], [c("2h"), c("3s")]],
+            [c("9c"), c("Td"), c("Jh"), c("Qc"), c("Ks")],
+        );
         t.apply(Move::Call).unwrap();
         t.apply(Move::Check).unwrap();
         for _ in 0..3 {
@@ -659,8 +869,20 @@ mod tests {
 
     #[test]
     fn bets_are_capped_at_what_the_opponent_can_call() {
-        let s = Structure { stack: 1000, small_blind: 50, big_blind: 100, ante: 0, ante_type: AnteType::None };
-        let mut t = Table::with_stacks(s, 0, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")], [3000, 800]);
+        let s = Structure {
+            stack: 1000,
+            small_blind: 50,
+            big_blind: 100,
+            ante: 0,
+            ante_type: AnteType::None,
+        };
+        let mut t = Table::with_stacks(
+            s,
+            0,
+            [[c("As"), c("Ks")], [c("Qh"), c("Qd")]],
+            [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")],
+            [3000, 800],
+        );
         // The button (3000) can raise to the big blind's 800 at most.
         assert_eq!(t.legal().unwrap().raise, Some((200, 800)));
         t.apply(Move::RaiseTo(800)).unwrap();
@@ -680,6 +902,9 @@ mod tests {
         t.apply(Move::Call).unwrap();
         assert_eq!(t.street, 2);
         assert_eq!(t.pot(), 400);
-        assert!(t.apply(Move::RaiseTo(50)).is_err(), "a bet below the big blind");
+        assert!(
+            t.apply(Move::RaiseTo(50)).is_err(),
+            "a bet below the big blind"
+        );
     }
 }

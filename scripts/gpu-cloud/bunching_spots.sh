@@ -32,6 +32,7 @@ B=$CARGO_TARGET_DIR/release/examples/bunching_value
 run() { # spot, flags: one at a time (the timings need the whole machine)
   local left=$((END - $(date +%s))); [ "$left" -gt 60 ] || { say "no time left for $1"; echo "$1 skipped: time" >> "$OUT/skipped.txt"; return; }
   timeout "$left" "$B" methods "$@" > "$OUT/raw/$1.txt" 2>&1; local rc=$?
+  rm -f "$D"/.*.theta # a run cut short leaves its strategy snapshots (large), which pack would print
   [ $rc = 0 ] || echo "$1 exit $rc" >> "$OUT/skipped.txt"
   say "$1: exit $rc"; tail -4 "$OUT/raw/$1.txt"
 }

@@ -1,0 +1,79 @@
+   Compiling tracel-llvm-bundler v23.1.0-4
+   Compiling cubecl-llvm v0.11.4
+   Compiling cubecl-cuda v0.11.4
+   Compiling cubecl v0.11.4
+   Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
+    Finished `fast-test` profile [optimized] target(s) in 31.93s
+     Running unittests src/lib.rs (/root/theta-target/fast-test/build/theta-postflop/cc001cf382bde304/out/theta_postflop-cc001cf382bde304)
+
+running 19 tests
+test gpu_dead_rivers_tests::dead_river_trees_match_the_cpu_on_every_kernel ... gpu-vs-cpu dead-rivers Ks 7d 2c 4h on cubecl: exploitability CPU 3.48819 GPU 3.10870, EV gap 0.00558, frequencies 0.226 points (reference null)
+dead-rivers Ks 7d 2c 4h on cubecl: GPU merged 3.10870 vs CPU full 3.48819, EV gap 0.00558 (vs CPU merged 3.48819)
+gpu-vs-cpu dead-rivers Ks 7d 2c 4h li on cubecl: exploitability CPU 10.93210 GPU 6.21321, EV gap 0.23060, frequencies 0.467 points (reference null)
+dead-rivers Ks 7d 2c 4h li on cubecl: GPU merged 6.21321 vs CPU full 10.93210, EV gap 0.23060 (vs CPU merged 10.93210)
+gpu-vs-cpu dead-rivers Ks 7d 2c on cubecl: exploitability CPU 8.90657 GPU 8.94758, EV gap 0.01038, frequencies 0.010 points (reference null)
+dead-rivers Ks 7d 2c on cubecl: GPU merged 8.94758 vs CPU full 8.90657, EV gap 0.01038 (vs CPU merged 8.90657)
+gpu-vs-cpu dead-rivers Ks 7d 2c li on cubecl: exploitability CPU 3.23847 GPU 3.40001, EV gap 0.03339, frequencies 0.044 points (reference null)
+dead-rivers Ks 7d 2c li on cubecl: GPU merged 3.40001 vs CPU full 3.23847, EV gap 0.03339 (vs CPU merged 3.23847)
+ok
+test gpu_dead_rivers_tests::dead_river_trees_match_the_unmerged_tree_in_the_first_iterations ... cubecl, 1 iterations: merged 869.439037 unmerged 869.439037, EV [1245.380633279857, 744.6193962108139] vs [1245.380633279857, 744.6193962108139]
+cubecl, 2 iterations: merged 800.687672 unmerged 800.687675, EV [741.0048177925923, 1248.9951545423498] vs [741.0048201799324, 1248.9951545423498]
+ok
+test gpu_dead_rivers_tests::dead_river_trees_with_a_nodelock_match_the_unmerged_tree ... dead-rivers locked on cubecl: merged vs unmerged: exploitability 1.18618 vs 1.18618, EV [1494.2682207632756, 2905.731783217278] vs [1494.2682207632756, 2905.731783217278]
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_exploitability_matches_the_cpus ... ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_failed_steps_are_errors ... CubeCL cuda: failed steps are errors
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_matches_the_cpu ... gpu3-vs-cpu turn_small_low_memory cubecl-cuda: Gap3 { ev_pct: 0.007387430778194037, gain_pct: 0.08181542785672773, freq: 0.05136765034012836 }
+gpu-vs-cpu 3way-turn_small_low_memory cubecl-cuda on cubecl: exploitability CPU 0.08071 GPU 0.07089, EV gap 0.00089, frequencies 0.051 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_low_memory_steps_match_the_cpu ... low-memory step 0: regrets within 2.24e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 1: regrets within 1.51e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 5: regrets within 1.78e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 20: regrets within 1.17e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 45: regrets within 1.11e-7 of the decision's largest, 0 of 44862 change sign
+low-memory step 59: regrets within 1.16e-7 of the decision's largest, 0 of 44862 change sign
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_below_lines_an_opponent_left ... river_zero_reach cubecl-cuda: 6 decisions below lines an opponent left at iteration 100
+gpu3-vs-cpu river_zero_reach cubecl-cuda: Gap3 { ev_pct: 4.8718131027136735e-5, gain_pct: 5.32176097234327e-5, freq: 0.00044710532800043556 }
+gpu-vs-cpu 3way-river_zero_reach cubecl-cuda on cubecl: exploitability CPU 0.01407 GPU 0.01407, EV gap 0.00000, frequencies 0.000 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_flop_label_tree ... gpu3-vs-cpu flop_label_small cubecl-cuda: Gap3 { ev_pct: 0.0011629300991522484, gain_pct: 0.004535652115325028, freq: 0.017046620725186257 }
+gpu-vs-cpu 3way-flop_label_small cubecl-cuda on cubecl: exploitability CPU 1.71196 GPU 1.71150, EV gap 0.00012, frequencies 0.017 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_river ... gpu3-vs-cpu river_wide cubecl-cuda: Gap3 { ev_pct: 0.00453757945276677, gain_pct: 0.008151650005351464, freq: 0.08093544531894148 }
+gpu-vs-cpu 3way-river_wide cubecl-cuda on cubecl: exploitability CPU 0.12273 GPU 0.12270, EV gap 0.00041, frequencies 0.081 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_second_opponent_wider ... CubeCL cuda: terminals 267 checked, worst 1.35e-9 of the largest value
+gpu3-vs-cpu river_growing cubecl-cuda: Gap3 { ev_pct: 0.0006520033623225174, gain_pct: 0.0071817479886505785, freq: 0.07521190478264606 }
+gpu-vs-cpu 3way-river_growing cubecl-cuda on cubecl: exploitability CPU 0.12973 GPU 0.13038, EV gap 0.00006, frequencies 0.075 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_stress ... gpu3-vs-cpu river_stress cubecl-cuda: Gap3 { ev_pct: 0.02234973687577524, gain_pct: 0.011542019309944695, freq: 0.27877792217247954 }
+gpu-vs-cpu 3way-river_stress cubecl-cuda on cubecl: exploitability CPU 0.05217 GPU 0.05127, EV gap 0.00223, frequencies 0.279 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn ... gpu3-vs-cpu turn_small cubecl-cuda: Gap3 { ev_pct: 0.0013358951096738754, gain_pct: 0.003057996827182663, freq: 0.018963533954527434 }
+gpu-vs-cpu 3way-turn_small cubecl-cuda on cubecl: exploitability CPU 0.13564 GPU 0.13531, EV gap 0.00016, frequencies 0.019 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_matches_the_cpu_turn_isomorphic ... gpu3-vs-cpu turn_iso cubecl-cuda: Gap3 { ev_pct: 0.0015334243541209602, gain_pct: 0.008690267285951236, freq: 0.08461128484162916 }
+gpu-vs-cpu 3way-turn_iso cubecl-cuda on cubecl: exploitability CPU 0.19079 GPU 0.19040, EV gap 0.00015, frequencies 0.085 points (reference null)
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_suit_twins_keep_one_strategy ... twins turn_iso cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.237e-6, CPU 1.132e-6
+twins turn_iso cubecl-cuda: reduced vs CPU full tree: EV 0.0040 % gain 0.0310 % of the pot
+twins turn_iso cubecl-cuda: reduced vs backend full tree: EV 0.0023 % gain 0.0295 % of the pot
+twins turn_iso_low_memory cubecl-cuda: 1358 twin pairs; largest strategy difference backend 1.028e-6, CPU 1.609e-6
+twins turn_iso_low_memory cubecl-cuda: reduced vs CPU full tree: EV 0.0259 % gain 0.1017 % of the pot
+twins turn_iso_low_memory cubecl-cuda: reduced vs backend full tree: EV 0.2329 % gain 0.7024 % of the pot
+twins turn_iso_low_memory cubecl-cuda: backend vs CPU full tree: EV 0.2070 % gain 0.6376 %; the CPU's band under 1e-6 moves EV 0.1627 % gain 0.5625 % of the pot
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_river ... CubeCL cuda: terminals 267 checked, worst 1.58e-11 of the largest value
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_stress ... CubeCL cuda: terminals 177 checked, worst 4.14e-8 of the largest value
+ok
+test gpu_multiway_cubecl::tests::gpu3_cubecl_terminals_match_the_cpu_turn ... CubeCL cuda: terminals 22338 checked, worst 7.97e-10 of the largest value
+ok
+test gpu_unreached_tests::pruned_lines_keep_their_strategy_sums_on_every_kernel ... gpu-vs-cpu nodelock unreached on cubecl: exploitability CPU 0.06493 GPU 0.06685, EV gap 0.00040, frequencies 0.006 points (reference null)
+cubecl: r:0:b2904:c:2d max distance from uniform 0.5 (CPU 0.5)
+ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 233 filtered out; finished in 77.99s
+

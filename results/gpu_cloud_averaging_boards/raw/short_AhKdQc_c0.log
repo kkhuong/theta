@@ -1,0 +1,5 @@
+load at start 
+short:AhKdQc dcfr: 0.5% at 55 it 1.74s, 0.3% at 100 it 3.07s (last 0.093%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:AhKdQc dcfr-g3: 0.5% at 50 it 1.72s, 0.3% at 90 it 3.01s (last 0.091%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+short:AhKdQc dcfr-g4: 0.5% at 50 it 1.72s, 0.3% at 85 it 2.84s (last 0.094%), pruned 0.0% of traverser actions, 0 terminal sweeps per iteration
+load at end 

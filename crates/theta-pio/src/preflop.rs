@@ -179,7 +179,12 @@ fn insert_at(node: &mut PfNode, chips: &[i32], index: usize, stack_word: u16) ->
                 .iter()
                 .position(|c| i32::from(c.pot[actor]) == chip);
             if let Some(hit) = hit {
-                return insert_at(&mut node.kids.as_mut().unwrap()[hit], chips, index + 1, stack_word);
+                return insert_at(
+                    &mut node.kids.as_mut().unwrap()[hit],
+                    chips,
+                    index + 1,
+                    stack_word,
+                );
             }
             if node.nchild > 15 {
                 return 2;
@@ -410,6 +415,8 @@ pub fn ranges_match_class(oop: &[f32], ip: &[f32]) -> bool {
     class_uniform(oop) && class_uniform(ip)
 }
 
+// Pio's ordered compare: a NaN counts as equal, which `x == s` would not do.
+#[allow(clippy::double_comparisons)]
 fn class_uniform(w: &[f32]) -> bool {
     let mut slot = [0f32; 169];
     for i in 0..NUM_COMBOS {
@@ -463,10 +470,7 @@ mod tests {
     use theta_postflop::cards::{combo_index, parse_card};
 
     fn hand(s: &str) -> usize {
-        combo_index(
-            parse_card(&s[..2]).unwrap(),
-            parse_card(&s[2..]).unwrap(),
-        )
+        combo_index(parse_card(&s[..2]).unwrap(), parse_card(&s[2..]).unwrap())
     }
 
     #[test]

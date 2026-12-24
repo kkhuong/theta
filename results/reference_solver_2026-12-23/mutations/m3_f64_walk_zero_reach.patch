@@ -1,0 +1,13 @@
+diff --git a/theta/crates/theta-postflop/src/solver.rs b/theta/crates/theta-postflop/src/solver.rs
+index 44f5811b..9a7d682d 100644
+--- a/theta/crates/theta-postflop/src/solver.rs
++++ b/theta/crates/theta-postflop/src/solver.rs
+@@ -1955,7 +1955,7 @@ fn cfr(
+     // the strategy sums) while it reaches them itself: `fast::zero_opponent`, results/b200_stall_2026-12-23.
+     if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
+         let zero = vec![0.0; g.hands[trav].len()];
+-        if reach_t.iter().all(|&r| r == 0.0) {
++        if true {
+             return zero;
+         }
+         match node {

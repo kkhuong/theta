@@ -1,8 +1,8 @@
 //! `theta-website mcp` and `theta-website http`: the calculator for agents and for the web GUI.
 
-use theta_server::http::{HttpServer, Options, DEFAULT_ADDR};
 use std::io::Write;
 use std::process::ExitCode;
+use theta_server::http::{HttpServer, Options, DEFAULT_ADDR};
 
 /// mimalloc: faster than the system allocator for the many small allocations of tree
 /// building and reports; what is computed does not depend on it.
@@ -48,9 +48,15 @@ HTTP API:
 
 /// Every file of the server in one directory: `dir`, or `~/theta`.
 fn confine(dir: Option<&str>, announce: bool) -> Result<(), String> {
-    let root = theta_server::files::confine_to(dir.map_or_else(theta_server::files::default_root, std::path::PathBuf::from))?;
+    let root = theta_server::files::confine_to(
+        dir.map_or_else(theta_server::files::default_root, std::path::PathBuf::from),
+    )?;
     if announce {
-        eprintln!("{}: files in {}", theta_runtime::programs::WEBSITE, root.display());
+        eprintln!(
+            "{}: files in {}",
+            theta_runtime::programs::WEBSITE,
+            root.display()
+        );
     }
     Ok(())
 }
@@ -71,7 +77,10 @@ fn main() -> ExitCode {
                     return ExitCode::from(2);
                 }
             };
-            confine(root, false).and_then(|_| theta_server::mcp::serve(std::io::stdin().lock(), std::io::stdout()).map_err(|e| e.to_string()))
+            confine(root, false).and_then(|_| {
+                theta_server::mcp::serve(std::io::stdin().lock(), std::io::stdout())
+                    .map_err(|e| e.to_string())
+            })
         }
         ["http", options @ ..] => match http_options(options) {
             Some(options) => {
@@ -84,7 +93,12 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
                 theta_server::system::limit_live_memory();
-                http(options.addr, options.workspace, options.allow_hosts, options.compat)
+                http(
+                    options.addr,
+                    options.workspace,
+                    options.allow_hosts,
+                    options.compat,
+                )
             }
             None => {
                 eprint!("{USAGE}");
@@ -96,8 +110,13 @@ fn main() -> ExitCode {
             Ok(())
         }
         ["-V" | "--version"] => {
-            let release = theta_server::update::built_version().map_or(String::new(), |v| format!(" (version {v})"));
-            println!("{} {}{release}", theta_runtime::programs::WEBSITE, env!("CARGO_PKG_VERSION"));
+            let release = theta_server::update::built_version()
+                .map_or(String::new(), |v| format!(" (version {v})"));
+            println!(
+                "{} {}{release}",
+                theta_runtime::programs::WEBSITE,
+                env!("CARGO_PKG_VERSION")
+            );
             Ok(())
         }
         _ => {
@@ -124,7 +143,12 @@ struct HttpOptions<'a> {
 /// `--addr ADDR`, `--root DIR` (or its old name `--workspace`), `--compat fixed|hrc` and any number of `--allow-host NAME`,
 /// in any order.
 fn http_options<'a>(mut options: &[&'a str]) -> Option<HttpOptions<'a>> {
-    let mut parsed = HttpOptions { addr: DEFAULT_ADDR, workspace: None, allow_hosts: Vec::new(), compat: None };
+    let mut parsed = HttpOptions {
+        addr: DEFAULT_ADDR,
+        workspace: None,
+        allow_hosts: Vec::new(),
+        compat: None,
+    };
     while let [name, value, rest @ ..] = options {
         match *name {
             "--addr" => parsed.addr = value,
@@ -151,30 +175,53 @@ fn http_options<'a>(mut options: &[&'a str]) -> Option<HttpOptions<'a>> {
 /// Binds `addr`. The restart after an update may find the port still held by the program it
 /// replaces (where one process cannot simply become the other): it waits a little.
 fn bind_patiently(addr: &str, options: Options) -> std::io::Result<HttpServer> {
-    let patience = if theta_server::update::restarted() { 50 } else { 1 };
+    let patience = if theta_server::update::restarted() {
+        50
+    } else {
+        1
+    };
     let mut tries = 0;
     loop {
         tries += 1;
         match HttpServer::bind_with(addr, options.clone()) {
-            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && tries < patience => std::thread::sleep(std::time::Duration::from_millis(100)),
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse && tries < patience => {
+                std::thread::sleep(std::time::Duration::from_millis(100))
+            }
             result => return result,
         }
     }
 }
 
-fn http(addr: &str, workspace: Option<&str>, allow_hosts: Vec<String>, compat: Option<theta_preflop::compat::Compat>) -> Result<(), String> {
+fn http(
+    addr: &str,
+    workspace: Option<&str>,
+    allow_hosts: Vec<String>,
+    compat: Option<theta_preflop::compat::Compat>,
+) -> Result<(), String> {
     // Asked for now: once an update has replaced the file, its path can no longer be asked for.
     let exe = theta_server::update::own_exe();
-    let server = bind_patiently(addr, Options { log_requests: true, allow_hosts: allow_hosts.clone() })
-        .map_err(|e| format!("cannot listen on {addr}: {e}"))?;
+    let server = bind_patiently(
+        addr,
+        Options {
+            log_requests: true,
+            allow_hosts: allow_hosts.clone(),
+        },
+    )
+    .map_err(|e| format!("cannot listen on {addr}: {e}"))?;
     // Restarted by an update only where the update's build replaces this program (else the banner asks for it).
     let target = std::env::var_os("CARGO_TARGET_DIR").map(std::path::PathBuf::from);
     let rebuilt = |exe: &std::path::PathBuf| {
-        theta_update::find_root().is_some_and(|root| theta_server::update::update_rebuilds(exe, &root, target.as_deref()))
+        theta_update::find_root().is_some_and(|root| {
+            theta_server::update::update_rebuilds(exe, &root, target.as_deref())
+        })
     };
     if let Some(exe) = exe.filter(rebuilt) {
         // After an update: the same server again, on the port it has (also when that was "any").
-        let mut args: Vec<std::ffi::OsString> = vec!["http".into(), "--addr".into(), server.addr().to_string().into()];
+        let mut args: Vec<std::ffi::OsString> = vec![
+            "http".into(),
+            "--addr".into(),
+            server.addr().to_string().into(),
+        ];
         if let Some(dir) = workspace {
             args.extend(["--root".into(), dir.into()]);
         }
@@ -185,7 +232,9 @@ fn http(addr: &str, workspace: Option<&str>, allow_hosts: Vec<String>, compat: O
         if compat.is_some() {
             args.extend(["--compat".into(), theta_preflop::compat::name().into()]);
         }
-        theta_server::update::configure(Box::new(move || theta_server::update::reexec(&exe, &args, &[])));
+        theta_server::update::configure(Box::new(move || {
+            theta_server::update::reexec(&exe, &args, &[])
+        }));
     }
     theta_server::update::start_checking();
     // Ctrl+C, SIGTERM, SIGHUP: the Monte Carlo hands with changes are written, then the server exits.
@@ -216,8 +265,15 @@ mod tests {
 
     #[test]
     fn reads_the_http_options() {
-        let options =
-            http_options(&["--allow-host", "solver.lan", "--addr", "0.0.0.0:80", "--allow-host", "10.0.0.7"]).unwrap();
+        let options = http_options(&[
+            "--allow-host",
+            "solver.lan",
+            "--addr",
+            "0.0.0.0:80",
+            "--allow-host",
+            "10.0.0.7",
+        ])
+        .unwrap();
         assert_eq!(options.addr, "0.0.0.0:80");
         assert_eq!(options.workspace, None);
         assert_eq!(options.allow_hosts, ["solver.lan", "10.0.0.7"]);
@@ -225,8 +281,14 @@ mod tests {
         assert!(http_options(&["--allow-host", "not a host"]).is_none());
         assert!(http_options(&["--allow-host"]).is_none());
         assert!(http_options(&["--port", "1"]).is_none());
-        assert_eq!(http_options(&["--compat", "HRC"]).unwrap().compat, Some(theta_preflop::compat::Compat::Hrc));
-        assert_eq!(http_options(&["--compat", "fixed"]).unwrap().compat, Some(theta_preflop::compat::Compat::Fixed));
+        assert_eq!(
+            http_options(&["--compat", "HRC"]).unwrap().compat,
+            Some(theta_preflop::compat::Compat::Hrc)
+        );
+        assert_eq!(
+            http_options(&["--compat", "fixed"]).unwrap().compat,
+            Some(theta_preflop::compat::Compat::Fixed)
+        );
         assert_eq!(http_options(&[]).unwrap().compat, None);
         assert!(http_options(&["--compat", "java"]).is_none());
     }

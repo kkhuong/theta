@@ -40,7 +40,10 @@ fn string(v: &Value, what: &str) -> Result<Option<String>, String> {
 impl SavedRange {
     /// `getNewCustomRangesData`: an unset range called "New Custom".
     pub fn new_custom() -> Self {
-        SavedRange { name: Some("New Custom".into()), range: None }
+        SavedRange {
+            name: Some("New Custom".into()),
+            range: None,
+        }
     }
 
     pub fn from_json(v: &Value) -> Result<Self, String> {
@@ -69,11 +72,16 @@ impl SavedRange {
 
 impl RangeFolder {
     pub fn new(name: &str) -> Self {
-        RangeFolder { name: Some(name.to_string()), ..Default::default() }
+        RangeFolder {
+            name: Some(name.to_string()),
+            ..Default::default()
+        }
     }
 
     pub fn from_json(v: &Value) -> Result<Self, String> {
-        let o = v.as_object().ok_or("a range folder must be a JSON object")?;
+        let o = v
+            .as_object()
+            .ok_or("a range folder must be a JSON object")?;
         let mut f = RangeFolder::default();
         if let Some(x) = o.get("name") {
             f.name = string(x, "name")?;
@@ -96,8 +104,14 @@ impl RangeFolder {
         if let Some(n) = &self.name {
             o.push(("name".to_string(), Gson::Str(n.clone())));
         }
-        o.push(("folders".to_string(), Gson::Arr(self.folders.iter().map(|f| f.to_gson()).collect())));
-        o.push(("ranges".to_string(), Gson::Arr(self.ranges.iter().map(|r| r.to_gson()).collect())));
+        o.push((
+            "folders".to_string(),
+            Gson::Arr(self.folders.iter().map(|f| f.to_gson()).collect()),
+        ));
+        o.push((
+            "ranges".to_string(),
+            Gson::Arr(self.ranges.iter().map(|r| r.to_gson()).collect()),
+        ));
         Gson::Obj(o)
     }
 
@@ -106,8 +120,17 @@ impl RangeFolder {
     pub fn copy_without_empty(&self) -> Self {
         RangeFolder {
             name: self.name.clone(),
-            folders: self.folders.iter().map(|f| f.copy_without_empty()).collect(),
-            ranges: self.ranges.iter().filter(|r| r.range.as_deref().is_some_and(|t| !t.is_empty())).cloned().collect(),
+            folders: self
+                .folders
+                .iter()
+                .map(|f| f.copy_without_empty())
+                .collect(),
+            ranges: self
+                .ranges
+                .iter()
+                .filter(|r| r.range.as_deref().is_some_and(|t| !t.is_empty()))
+                .cloned()
+                .collect(),
         }
     }
 
@@ -123,7 +146,11 @@ impl RangeFolder {
                 out.push((format!("{prefix}{}", r.name.clone().unwrap_or_default()), r));
             }
             for g in &f.folders {
-                walk(g, &format!("{prefix}{}/", g.name.clone().unwrap_or_default()), out);
+                walk(
+                    g,
+                    &format!("{prefix}{}/", g.name.clone().unwrap_or_default()),
+                    out,
+                );
             }
         }
         let mut out = Vec::new();
@@ -134,7 +161,9 @@ impl RangeFolder {
 
 /// `parseRanges`: the content of a ranges file.
 pub fn parse_ranges(text: &str) -> Result<RangeFolder, String> {
-    RangeFolder::from_json(&serde_json::from_str::<Value>(text).map_err(|e| format!("not JSON: {e}"))?)
+    RangeFolder::from_json(
+        &serde_json::from_str::<Value>(text).map_err(|e| format!("not JSON: {e}"))?,
+    )
 }
 
 /// `saveRanges`: the text of a ranges file.
@@ -154,7 +183,13 @@ pub fn add_custom_range(root: &mut RangeFolder, mut r: SavedRange) -> Result<(),
     };
     let mut at = root;
     for part in folders {
-        at = descend(at, part, |f| f.name.clone(), |f| &mut f.folders, RangeFolder::new);
+        at = descend(
+            at,
+            part,
+            |f| f.name.clone(),
+            |f| &mut f.folders,
+            RangeFolder::new,
+        );
     }
     r.name = Some(last.clone());
     at.ranges.push(r);
@@ -162,8 +197,16 @@ pub fn add_custom_range(root: &mut RangeFolder, mut r: SavedRange) -> Result<(),
 }
 
 /// The folder HRC's export writes (`writeRanges(file, selection, name)`).
-pub fn export_folder(name: &str, ranges: Vec<SavedRange>, folders: Vec<RangeFolder>) -> RangeFolder {
-    RangeFolder { name: Some(name.to_string()), folders, ranges }
+pub fn export_folder(
+    name: &str,
+    ranges: Vec<SavedRange>,
+    folders: Vec<RangeFolder>,
+) -> RangeFolder {
+    RangeFolder {
+        name: Some(name.to_string()),
+        folders,
+        ranges,
+    }
 }
 
 /// Reads a ranges file; a missing file is an empty folder `Custom`, as in HRC.

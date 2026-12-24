@@ -1,0 +1,13 @@
+diff --git a/theta/crates/theta-postflop/src/fast.rs b/theta/crates/theta-postflop/src/fast.rs
+index 98576fa7..e38c994e 100644
+--- a/theta/crates/theta-postflop/src/fast.rs
++++ b/theta/crates/theta-postflop/src/fast.rs
+@@ -1151,7 +1151,7 @@ fn fold_into(g: &Tables, trav: usize, reach_o: &[f32], u: f64, out: &mut [f32])
+     assert!(g.same[trav].len() == out.len() && g.hands[trav].len() == out.len());
+     for ((o, &(a, b)), &s) in out.iter_mut().zip(&g.hands[trav]).zip(&g.same[trav]) {
+         let back = match reach_o.get(s as usize) {
+-            Some(&r) if s >= 0 => r as f64,
++            Some(&_r) if s >= 0 => 0.0,
+             _ => 0.0,
+         };
+         *o = (u * (total - per_card[a as usize & 63] - per_card[b as usize & 63] + back)) as f32;
