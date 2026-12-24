@@ -283,8 +283,14 @@ fn every_buffer_and_product_is_compared() {
     let few = rounds(2);
     let make = || admit(table(), &batch, &few).unwrap();
     let need = make().need;
-    make().fits(&need).unwrap();
-    let short: [(&str, fn(&mut Buffers)); 9] = [
+    // What passes launches with the batch's numbers.
+    let go = make().fits(&need).unwrap();
+    assert_eq!(
+        (go.n, go.pairs, go.size, go.searches, go.hands),
+        (9, 36, shape.size as u32, 129, 40)
+    );
+    type Edit = fn(&mut Buffers);
+    let short: [(&str, Edit); 9] = [
         ("ix", |b| b.ix -= 1),
         ("tab", |b| b.tab -= 1),
         ("eq", |b| b.eq -= 1),

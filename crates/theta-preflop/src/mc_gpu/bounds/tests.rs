@@ -158,8 +158,15 @@ fn a_short_buffer_is_refused() {
     let proven = Proven::of(&plan).unwrap();
     let admit = || proven.admit(&plan, &snap, &LAUNCH).unwrap();
     let need = admit().need;
-    admit().fits(&need).unwrap();
-    let short: [(&str, fn(&mut Buffers)); 12] = [
+    // What passes launches with the plan's numbers.
+    let go = admit().fits(&need).unwrap();
+    assert_eq!(go.sizes, Sizes::of(&plan));
+    assert_eq!(
+        (go.key, go.deals, go.capacity, go.stride as usize),
+        (LAUNCH.key, LAUNCH.deals, LAUNCH.capacity, plan.stride())
+    );
+    type Edit = fn(&mut Buffers);
+    let short: [(&str, Edit); 12] = [
         ("nodes", |b| b.nodes -= 1),
         ("kids", |b| b.kids -= 1),
         ("ends", |b| b.ends -= 1),
@@ -326,9 +333,9 @@ fn the_proof_costs() {
             t[50]
         };
         let proven = Proven::of(&plan).unwrap();
-        let of = us(&|| drop(Proven::of(&plan).unwrap()));
+        let of = us(&|| assert!(Proven::of(&plan).is_ok()));
         let old_plan = us(&|| plan.check().unwrap());
-        let admit = us(&|| drop(proven.admit(&plan, &snap, &launch).unwrap()));
+        let admit = us(&|| assert!(proven.admit(&plan, &snap, &launch).is_ok()));
         let old_snap = us(&|| snap.check(&plan).unwrap());
         eprintln!(
             "{}: {} nodes; per upload {of:.0} us (Plan::check alone {old_plan:.0}); per launch {admit:.1} us (Snapshot::check alone {old_snap:.1})",
