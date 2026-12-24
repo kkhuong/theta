@@ -112,7 +112,7 @@ Memory: 8 bytes more per decision.
 | `postflop_report` and the other reports, theta-pio | 2-way engine; theta-pio has chip EV only |
 | theta-hrc | file formats, no solver |
 | preflop solvers | by reading: no tree is reduced by suit; one strategy per hand class or per bucket, so twins cannot part |
-| bunching | folded ranges must be suit-symmetric (checked), and `theta-bunching-suit-twins` makes the weights of twins equal to the bit with more than three folded players. 3-way with bunching was not measured here |
+| bunching | folded ranges must be suit-symmetric (checked), and `theta-bunching-suit-twins` makes the weights of twins equal to the bit with more than three folded players. 3-way with bunching: measured by the review, below |
 
 What else could part twins in the 3-way engine: node locks and ranges that treat suits differently turn the reduction off (locks: always; ranges:
 for that swap), so no hand is tied over a real difference (test `suits_that_differ_are_not_tied`; rake is the same for every suit); averaging and the predictive variants play from tied rows, and their predictions are tied where they are used.
@@ -170,8 +170,61 @@ f32 is not a mode Theta uses; the double-float run is the CUDA check below.
 
       cargo test --release -p theta-postflop --features gpu --lib -- gpu3_ gpu_multiway --nocapture
       cargo clippy -p theta-postflop --features gpu --all-targets
-      for c in river turn label; do cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- $c; done
+      for c in river turn_iso label; do cargo run --release -p theta-postflop --features gpu --example gpu3_bench -- $c; done
 
-  `gpu3_suit_twins_are_tied_on_the_device` must run, not skip; a `turn` with reduced suits should cost no more than on main.
-- **CUDA**: the same tests with `--features gpu-cubecl-cuda` (`gpu3_cubecl_suit_twins`, `gpu3_cubecl_matches_the_cpu_turn_isomorphic`).
-- GPU time of the `tie` launches; 3-way with bunching; the full workspace suite and public CI (the merge's gates).
+  `gpu3_suit_twins_are_tied_on_the_device` must run, not skip; `turn_iso` (the only bench class with suit twins, added by the review:
+  the others' ranges are random by combo, so nothing in them is reduced) should cost no more than on main
+  with this branch's `examples/gpu3_common` copied in.
+- Public CI (the merge's gate). CUDA, 3-way with bunching, flop timings and the full workspace suite: done by the review, below.
+
+## Review (2026-12-24, by a session that did not write the branch; commit reviewed 8bfbfdce)
+
+**The fix holds.** Read in full (engine, both GPU twins, plan, saves, tests, docs) and run. The review's own changes are listed last; nobody else has read them.
+
+**The fault and the fix, by an independent check** (`crates/theta-api/tests/review_suit_twins.rs`: its own suit maps, its own walk of the full tree, its own baseline; it
+builds on main too). 24 spots (8 turn boards, 6 flops, 2 rivers; stacks 9 to 100, equal and unequal; ICM, satellite, progressive bounties, chip EV; f32, 16-bit, low memory; `raw/review_true_gain.txt`), % of the pot's worth:
+
+| | main: reported | main: true | branch: reported = true |
+|---|---|---|---|
+| 7s 7h 7d 2c, 20 / 30 / 25, ICM, 16-bit, 1,000 iterations | 2.39 | **9.0** | 0.011 |
+| 9d 6d 4d 2d, 100 each, satellite, 16-bit, 1,000 | 13.9 | **33** | 0.003 |
+| Ah 9h 7c 5c, 100 each, ICM, 16-bit, 1,000 | 6.1 | **32** | 0.010 |
+| 4c 4d 4h, 100 / 60 / 80, ICM, 16-bit, flop, 300 | 1.9 | **9.0** | 0.38 |
+| Td 6d 5h 2h, 14 / 9 / 21, ICM, low memory, 1,000 | 0.07 | **2.7** | 0.043 |
+| 9d 6d 4d 2d, 12 / 10 / 12, chip EV, f32, 1,000 | 0.012 | **0.12** | 0.004 |
+
+On the branch the two agree to 4 decimals in every row, whichever of the suit maps the answer is read through; on main the true gain depends on the map.
+Boards with nothing to reduce and rivers read the same on both. Deep trips converge slowly (0.38 % at 300 iterations), but what is reported is true.
+
+**What tying could hide:** nothing found. Ranges that treat two suits differently (one player's, on trips and monotone boards), nodelocks (they turn the reduction off, timed ones
+too) and pcfr+, apcfr+, apdcfr+, cfr+, dcfr-pf all report the true gain (`raw/review_odd_cases.txt`). A folded range that is not suit-symmetric is refused.
+
+**3-way with bunching:** reported = true with 1 and 3 folded players (counted exactly); with 5 (sampled weights, not equal for twins) at most 0.0016 % of the pot's worth apart, 0 on the trial merge, which has
+`theta-bunching-suit-twins` (four spots).
+**A second fault, on main, that this branch removes:** the bunching model does not keep a deal's weight from street to street, so whole equities biased every tournament solve with bunching from the flop or turn,
+on any board: Ts 8h 4c 3d under ICM, 60 / 50 / 70, 5 folded: 0.019 reported, 0.16 true; the branch 0.021 and 0.021. 2-way pays whole equities still: every prize 100 $ larger moves its EVs by up to 0.22 % of the pot's worth with 6
+folded players (it should be 0), so by some 0.04 % at usual equities. Small, not fixed here.
+
+**The two misses on software Vulkan are rounding.** Compensated f32 leaves the CPU at once (0.0135 % by iteration 5); the same kernel in double-float on CUDA is within 0.00001 % there and 0.01 % at 40, and passes both checks
+(ICM 0.047 / 0.071 against 0.2; low memory 0.019 / 0.064 against 0.21 / 0.71). One GPU step from the CPU's state is right to 1e-4 of a decision's largest regret at worst, 1e-6 rms, on reduced and full trees
+alike. Noise of that size in the CPU's own regrets parts two low-memory CPU solves by up to 1.27 % in gain (GPU: 0.92), and two ICM ones by up to 0.12 % in EV and 0.21 in gain in 24 runs (GPU: 0.20 and 0.16).
+In the merge: with `THETA_GPU3_DF=0` only, 0.4 for the ICM check, and 1e-5 instead of 1e-6 for the moves that make the low-memory band. The double-float bars stay as they are.
+(`raw/review_f32_band.txt`, `raw/review_f32_noise.txt`, `raw/review_cuda/tests_band.txt`)
+
+**CUDA** (RTX 2000 Ada, $0.09; this branch and `theta-3way-icm-gpu` 82733e9d merged on main): 33 of 33 3-way tests, the operation's payoff tests, the sum from the rules. Chip EV: same state hash as before without twins; `turn_iso`
+18.4 ms an iteration before, 18.9 after (three runs each, 18.4 to 19.2).
+
+**Time on flops**: seven rounds in turn, 4 threads, Xeon: -0.8, -0.7, -0.2, +0.5 % on four flops, -0.3 % on a turn (`raw/review_times.txt`). No cost to see.
+
+**Planted errors:** 12 of 15 were caught. Not caught: the predictive variants' own `tie`, a baseline taken off after rounding to f32, and a loader that takes a file without `suit_twins` (the text said a test covered it).
+Tests added for the three; each fails on its error. One more, a single pass in `Twins::new`, changes nothing on these boards.
+
+**Trial merge** with `theta-merge-train-20261224` (6b9cdc1f) and `theta-3way-icm-gpu` 82733e9d: conflicts and fixes as listed under Merging; golden `postflop_multiway`: only memory and sizes move.
+`multiway_iso_true_gain` (20) and `review_suit_twins` pass there, with cpu-speed's river walk.
+
+**Checks:** whole CPU workspace suite at 8bfbfdce 1,769 passed, 0 failed; macOS (default and `gpu`) and Windows (default and `gpu-cubecl`) type-check with tests; no warning or clippy finding on changed lines.
+
+**Changed by the review (unread by anyone else):** the three tests above and `review_suit_twins.rs`; bench class `turn_iso`, because no class had suit twins and the Mac timing asked for above would have measured
+nothing; the bunching note in `docs/reference/multiway.md`; this README. No engine code changed.
+
+`run.sh` as written no longer builds "before": the test file now uses functions main lacks. `review_suit_twins.rs` does build there (`measure`, `time`).

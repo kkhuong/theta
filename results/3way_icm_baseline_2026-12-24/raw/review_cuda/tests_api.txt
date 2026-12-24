@@ -1,0 +1,192 @@
+ Downloading crates ...
+  Downloaded alloc-no-stdlib v3.0.0
+  Downloaded alloc-stdlib v0.3.0
+  Downloaded proc-macro-crate v3.5.0
+  Downloaded zeroize_derive v1.5.0
+  Downloaded mimalloc v0.1.52
+  Downloaded constant_time_eq v0.6.2
+  Downloaded simd-adler32 v0.3.10
+  Downloaded convert_case v0.12.0
+  Downloaded memmap2 v0.9.11
+  Downloaded rquickjs v0.14.0
+  Downloaded crc32fast v1.5.6
+  Downloaded relative-path v2.1.0
+  Downloaded rquickjs-macro v0.14.0
+  Downloaded zopfli v0.8.4
+  Downloaded toml_edit v0.25.21+spec-1.1.0
+  Downloaded flate2 v1.1.11
+  Downloaded typed-path v0.13.0
+  Downloaded rquickjs-core v0.14.0
+  Downloaded itertools v0.13.0
+  Downloaded bindgen v0.72.1
+  Downloaded zlib-rs v0.6.9
+  Downloaded brotli-decompressor v6.4.2
+  Downloaded zip v9.9.0
+  Downloaded libmimalloc-sys v0.1.49
+  Downloaded rquickjs-sys v0.14.0
+   Compiling memchr v2.8.4
+   Compiling indexmap v2.15.0
+   Compiling serde_json v1.0.157
+   Compiling generic-array v0.14.7
+   Compiling typenum v1.20.1
+   Compiling crc32fast v1.5.6
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling rustversion v1.0.23
+   Compiling alloc-stdlib v0.3.0
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+   Compiling cpufeatures v0.2.17
+   Compiling brotli-decompressor v6.4.2
+   Compiling memmap2 v0.9.11
+   Compiling aho-corasick v1.1.5
+   Compiling object v0.40.0
+   Compiling nom v8.0.0
+   Compiling combine v4.6.10
+   Compiling naga-types v30.0.2
+   Compiling regex-automata v0.4.19
+   Compiling tynm v0.2.0
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling regex v1.13.2
+   Compiling wgpu-types v30.0.2
+   Compiling pliron v0.19.0
+   Compiling naga v30.0.2
+   Compiling backtrace v0.3.77
+   Compiling cubecl-environment v0.11.4
+   Compiling cubecl-common v0.11.4
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling sanitize-filename v0.6.0
+   Compiling digest v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling constant_time_eq v0.6.2
+   Compiling rquickjs-sys v0.14.0
+   Compiling libmimalloc-sys v0.1.49
+   Compiling zeroize_derive v1.5.0
+   Compiling zlib-rs v0.6.9
+   Compiling simd-adler32 v0.3.10
+   Compiling zopfli v0.8.4
+   Compiling cubecl-ir v0.11.4
+   Compiling wgpu-naga-bridge v30.0.2
+   Compiling wgpu-hal v30.0.2
+   Compiling pliron-llvm v0.19.0
+   Compiling flate2 v1.1.11
+   Compiling zeroize v1.9.2
+   Compiling wgpu-core-deps-windows-linux-android v30.0.2
+   Compiling wgpu-core v30.0.2
+   Compiling wgpu v30.0.2
+   Compiling typed-path v0.13.0
+   Compiling zip v9.9.0
+   Compiling cubecl-monitoring v0.11.4
+   Compiling cubecl-runtime v0.11.4
+   Compiling theta-save v0.1.0 (/opt/theta/crates/theta-save)
+   Compiling theta-hrc v0.1.0 (/opt/theta/crates/theta-hrc)
+   Compiling mimalloc v0.1.52
+   Compiling theta-history v0.1.0 (/opt/theta/crates/theta-history)
+   Compiling cubecl-core v0.11.4
+   Compiling cubecl-opt v0.11.4
+   Compiling cubecl-server v0.11.4
+   Compiling cubecl-llvm v0.11.4
+   Compiling cubecl-cpp v0.11.4
+   Compiling cubecl-wgpu v0.11.4
+   Compiling theta-library v0.1.0 (/opt/theta/crates/theta-library)
+   Compiling theta-ledger v0.1.0 (/opt/theta/crates/theta-ledger)
+   Compiling cubecl-cuda v0.11.4
+   Compiling cubecl v0.11.4
+   Compiling theta-postflop v0.1.0 (/opt/theta/crates/theta-postflop)
+   Compiling rquickjs-core v0.14.0
+   Compiling rquickjs v0.14.0
+   Compiling theta-script v0.1.0 (/opt/theta/crates/theta-script)
+   Compiling theta-pio v0.1.0 (/opt/theta/crates/theta-pio)
+   Compiling theta-play v0.1.0 (/opt/theta/crates/theta-play)
+   Compiling theta-study v0.1.0 (/opt/theta/crates/theta-study)
+   Compiling theta-api v0.1.0 (/opt/theta/crates/theta-api)
+    Finished `fast-test` profile [optimized] target(s) in 1m 46s
+     Running tests/gpu_multiway_brute.rs (/root/theta-target/fast-test/build/theta-api/7b29e564aa648c07/out/gpu_multiway_brute-7b29e564aa648c07)
+
+running 1 test
+test gpu3_terminals_match_the_rules_written_out ... icm x1 spot 0 Ks8d4c7h2s: 5.77e-6 of the largest value, 3.64e-7 of the pot's worth (double-float true)
+icm x1 spot 1 Ks8d4c7h2s: 7.06e-7 of the largest value, 3.44e-7 of the pot's worth (double-float true)
+icm x1 spot 2 AhKdQsJc3d: 1.03e-7 of the largest value, 1.09e-7 of the pot's worth (double-float true)
+icm x1 spot 3 AsKsQsJsTs: 4.47e-6 of the largest value, 5.17e-8 of the pot's worth (double-float true)
+icm x1 spot 4 Kh8d4c7h: 6.82e-7 of the largest value, 3.71e-7 of the pot's worth (double-float true)
+pko x1 spot 0 Ks8d4c7h2s: 3.98e-6 of the largest value, 4.12e-7 of the pot's worth (double-float true)
+pko x1 spot 1 Ks8d4c7h2s: 8.82e-7 of the largest value, 3.54e-7 of the pot's worth (double-float true)
+pko x1 spot 2 AhKdQsJc3d: 7.76e-8 of the largest value, 1.31e-7 of the pot's worth (double-float true)
+pko x1 spot 3 AsKsQsJsTs: 3.23e-6 of the largest value, 4.77e-8 of the pot's worth (double-float true)
+pko x1 spot 4 Kh8d4c7h: 8.79e-7 of the largest value, 3.91e-7 of the pot's worth (double-float true)
+ko x1 spot 0 Ks8d4c7h2s: 4.22e-6 of the largest value, 3.90e-7 of the pot's worth (double-float true)
+ko x1 spot 1 Ks8d4c7h2s: 1.72e-7 of the largest value, 4.52e-7 of the pot's worth (double-float true)
+ko x1 spot 2 AhKdQsJc3d: 1.10e-7 of the largest value, 1.25e-7 of the pot's worth (double-float true)
+ko x1 spot 3 AsKsQsJsTs: 3.36e-6 of the largest value, 8.59e-8 of the pot's worth (double-float true)
+ko x1 spot 4 Kh8d4c7h: 2.79e-7 of the largest value, 3.68e-7 of the pot's worth (double-float true)
+satellite x1 spot 0 Ks8d4c7h2s: 1.55e-6 of the largest value, 3.18e-7 of the pot's worth (double-float true)
+satellite x1 spot 1 Ks8d4c7h2s: 2.32e-7 of the largest value, 3.23e-7 of the pot's worth (double-float true)
+satellite x1 spot 2 AhKdQsJc3d: 9.64e-8 of the largest value, 1.29e-7 of the pot's worth (double-float true)
+satellite x1 spot 3 AsKsQsJsTs: 7.82e-7 of the largest value, 5.60e-8 of the pot's worth (double-float true)
+satellite x1 spot 4 Kh8d4c7h: 6.64e-7 of the largest value, 2.97e-7 of the pot's worth (double-float true)
+mtt x1 spot 0 Ks8d4c7h2s: 5.64e-6 of the largest value, 3.88e-7 of the pot's worth (double-float true)
+mtt x1 spot 1 Ks8d4c7h2s: 1.32e-6 of the largest value, 3.45e-7 of the pot's worth (double-float true)
+mtt x1 spot 2 AhKdQsJc3d: 1.24e-7 of the largest value, 1.17e-7 of the pot's worth (double-float true)
+mtt x1 spot 3 AsKsQsJsTs: 4.14e-6 of the largest value, 8.22e-8 of the pot's worth (double-float true)
+mtt x1 spot 4 Kh8d4c7h: 5.14e-7 of the largest value, 2.50e-7 of the pot's worth (double-float true)
+pko x100000 spot 0 Ks8d4c7h2s: 2.50e-6 of the largest value, 3.12e-7 of the pot's worth (double-float true)
+pko x100000 spot 1 Ks8d4c7h2s: 3.03e-6 of the largest value, 5.24e-7 of the pot's worth (double-float true)
+pko x100000 spot 2 AhKdQsJc3d: 1.24e-7 of the largest value, 1.25e-7 of the pot's worth (double-float true)
+pko x100000 spot 3 AsKsQsJsTs: 2.31e-6 of the largest value, 6.58e-8 of the pot's worth (double-float true)
+pko x100000 spot 4 Kh8d4c7h: 4.03e-6 of the largest value, 3.18e-7 of the pot's worth (double-float true)
+satellite x100000 spot 0 Ks8d4c7h2s: 4.84e-7 of the largest value, 3.19e-7 of the pot's worth (double-float true)
+satellite x100000 spot 1 Ks8d4c7h2s: 4.53e-7 of the largest value, 3.46e-7 of the pot's worth (double-float true)
+satellite x100000 spot 2 AhKdQsJc3d: 9.99e-8 of the largest value, 1.22e-7 of the pot's worth (double-float true)
+satellite x100000 spot 3 AsKsQsJsTs: 1.54e-6 of the largest value, 6.90e-8 of the pot's worth (double-float true)
+satellite x100000 spot 4 Kh8d4c7h: 8.71e-7 of the largest value, 2.89e-7 of the pot's worth (double-float true)
+Shapes { two_bust: 817887, two_bust_same_stack: 416724, split: 5097218, three_way_tie: 879347, folded_put_in: 66685738 }
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 54.50s
+
+     Running tests/gpu_multiway_payoffs.rs (/root/theta-target/fast-test/build/theta-api/8d4643c764a0bae8/out/gpu_multiway_payoffs-8d4643c764a0bae8)
+
+running 3 tests
+test auto_keeps_a_large_icm_tree_on_the_cpu ... auto, 10410 decisions: chip EV {"device":"gpu","device_note":null,"gpu_kernel":"cubecl-cuda"}, ICM {"device":"cpu","device_note":"auto: 3-way solves under ICM, bounties or FGS are not taken to the GPU by auto (device gpu runs them there)"}
+ok
+test every_valuation_steps_as_on_the_cpu ... icm step 0: regrets within 1.03e-7 of the largest (double-float true)
+icm step 1: regrets within 7.07e-8 of the largest (double-float true)
+icm step 10: regrets within 8.51e-8 of the largest (double-float true)
+icm step 100: regrets within 8.21e-8 of the largest (double-float true)
+pko step 0: regrets within 1.30e-7 of the largest (double-float true)
+pko step 1: regrets within 6.68e-8 of the largest (double-float true)
+pko step 10: regrets within 1.65e-7 of the largest (double-float true)
+pko step 100: regrets within 4.02e-8 of the largest (double-float true)
+knockout step 0: regrets within 1.79e-7 of the largest (double-float true)
+knockout step 1: regrets within 1.30e-7 of the largest (double-float true)
+knockout step 10: regrets within 1.12e-7 of the largest (double-float true)
+knockout step 100: regrets within 9.06e-8 of the largest (double-float true)
+satellite step 0: regrets within 2.10e-7 of the largest (double-float true)
+satellite step 1: regrets within 6.78e-8 of the largest (double-float true)
+satellite step 10: regrets within 1.06e-7 of the largest (double-float true)
+satellite step 100: regrets within 6.39e-8 of the largest (double-float true)
+mtt_icm step 0: regrets within 1.58e-7 of the largest (double-float true)
+mtt_icm step 1: regrets within 1.05e-7 of the largest (double-float true)
+mtt_icm step 10: regrets within 8.45e-8 of the largest (double-float true)
+mtt_icm step 100: regrets within 9.05e-8 of the largest (double-float true)
+fgs step 0: regrets within 2.07e-7 of the largest (double-float true)
+fgs step 1: regrets within 7.12e-8 of the largest (double-float true)
+fgs step 10: regrets within 1.15e-7 of the largest (double-float true)
+fgs step 100: regrets within 7.25e-8 of the largest (double-float true)
+fgs_pko step 0: regrets within 2.65e-7 of the largest (double-float true)
+fgs_pko step 1: regrets within 1.33e-7 of the largest (double-float true)
+fgs_pko step 10: regrets within 1.13e-7 of the largest (double-float true)
+fgs_pko step 100: regrets within 7.64e-8 of the largest (double-float true)
+ok
+test the_operation_runs_tournament_payoffs_on_the_gpu ... icm: "cubecl-cuda" EVs as the CPU's
+pko: "cubecl-cuda" EVs as the CPU's
+knockout: "cubecl-cuda" EVs as the CPU's
+satellite: "cubecl-cuda" EVs as the CPU's
+mtt_icm: "cubecl-cuda" EVs as the CPU's
+fgs: "cubecl-cuda" EVs as the CPU's
+fgs_pko: "cubecl-cuda" EVs as the CPU's
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.99s
+

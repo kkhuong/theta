@@ -1,0 +1,25 @@
+# Review: bunching (FOLDED players), suit-dependent ranges (ODD), other algorithms (ALG), the branch 8bfbfdce. Columns as review_true_gain.txt.
+FOLDED=3 | 4c4d4hAs | 25,18,40 | chip | 16 | 6 suit maps | 100 | 0.0513 | 0.0519 | 0.0519 | 0.0519 |
+FOLDED=3 | 4c4d4hAs | 25,18,40 | chip | 16 | 6 suit maps | 600 | 0.0054 | 0.0058 | 0.0058 | 0.0058 |
+FOLDED=5 | 9d6d4d2d | 30,30,30 | icm | 32 | 6 suit maps | 100 | 0.2238 | 0.2232 | 0.2232 | 0.2232 |
+FOLDED=5 | 9d6d4d2d | 30,30,30 | icm | 32 | 6 suit maps | 600 | 0.0059 | 0.0060 | 0.0060 | 0.0060 |
+FOLDED=1 | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 100 | 0.2014 | 0.2017 | 0.2017 | 0.2017 |
+FOLDED=1 | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 600 | 0.0069 | 0.0072 | 0.0072 | 0.0072 |
+FOLDED=5 | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 100 | 0.1316 | 0.1328 | 0.1328 | 0.1328 |
+FOLDED=5 | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 600 | 0.0082 | 0.0107 | 0.0107 | 0.0107 |
+ODD=0:AdKd:0.5 | 9d6d4d2d | 30,30,30 | icm | 16 | 6 suit maps | 100 | 0.1826 | 0.1826 | 0.1826 | 0.1826 |
+ODD=0:AdKd:0.5 | 9d6d4d2d | 30,30,30 | icm | 16 | 6 suit maps | 600 | 0.0066 | 0.0066 | 0.0066 | 0.0066 |
+ODD=1:Ah5h:0.5 | 4c4d4hAs | 25,18,40 | icm | 16 | 2 suit maps | 100 | 0.0331 | 0.0331 | 0.0331 | 0.0331 |
+ODD=1:Ah5h:0.5 | 4c4d4hAs | 25,18,40 | icm | 16 | 2 suit maps | 600 | 0.0064 | 0.0064 | 0.0064 | 0.0064 |
+ODD=2:QsJs | 9d6d4d2d | 12,10,12 | ko | 32 | 2 suit maps | 100 | 0.2037 | 0.2037 | 0.2037 | 0.2037 |
+ODD=2:QsJs | 9d6d4d2d | 12,10,12 | ko | 32 | 2 suit maps | 600 | 0.0098 | 0.0098 | 0.0098 | 0.0098 |
+ALG=pcfr+ | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 100 | 0.3671 | 0.3671 | 0.3671 | 0.3671 |
+ALG=pcfr+ | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 600 | 0.0304 | 0.0304 | 0.0304 | 0.0304 |
+ALG=apcfr+ | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 100 | 0.3157 | 0.3157 | 0.3157 | 0.3157 |
+ALG=apcfr+ | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 600 | 0.0212 | 0.0212 | 0.0212 | 0.0212 |
+ALG=apdcfr+ | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 100 | 0.4844 | 0.4844 | 0.4844 | 0.4844 |
+ALG=apdcfr+ | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 600 | 0.0083 | 0.0083 | 0.0083 | 0.0083 |
+ALG=cfr+ | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 100 | 0.2825 | 0.2825 | 0.2825 | 0.2825 |
+ALG=cfr+ | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 600 | 0.0277 | 0.0277 | 0.0277 | 0.0277 |
+ALG=dcfr-pf | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 100 | 0.1494 | 0.1494 | 0.1494 | 0.1494 |
+ALG=dcfr-pf | Td6d5h2h | 14,9,21 | icm | 16 | 2 suit maps | 600 | 0.0068 | 0.0068 | 0.0068 | 0.0068 |

@@ -346,6 +346,9 @@ Right as they were: rivers, boards with no two suits alike (Ks 8d 4c 7h), `"isom
 or MCCFR, and 2-way postflop (`postflop_solve`) under any payoffs. 3-way **chip EV** drifted too, later and less: nothing seen on
 flops at 100 iterations, up to 0.06 % of the pot unreported at 300 iterations and 1.2 % at 1,000. A solve that stopped at
 the default target (0.3 %) early is right; long, precise ones on such boards are worth solving again.
+One more fault went with whole equities: with **bunching** under a tournament model, a solve from the flop or turn on any board was
+off by up to 0.16 % of the pot's worth (0.02 % reported; one turn, 1 to 5 folded players), because the bunching model does not keep a
+deal's weight from street to street, so the size of what is paid mattered. Net payoffs remove it.
 `postflop_load_multiway` and `load` refuse a file saved before the change. Measurements:
 `results/3way_icm_baseline_2026-12-24`.
 
