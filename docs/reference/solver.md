@@ -1357,6 +1357,8 @@ played out, solved, instead of the Malmuth-Harville formula:
   spec (payouts, chips in play, blinds, ante, options) for the process.
 - **Postflop:** `postflop_solve` takes the same `equity`. The model depends on the seats as FGS does: with three or more
   players at the table it needs `table.table_stacks` and `table.seats`, with two IP is the small blind and OOP the big blind.
+- **Seats in later hands:** the solved table always uses the dead button rule (`moving_button` counts for the hand being solved only), and a dead small
+  blind after the big blind busts is played as a posted one. In one three-handed hand that was 0.1 of a 100 prize pool.
 - **Measured** (E1): reproduces the paper's 3-player experiment (ICM's mean value error $8,924 vs their $9,036 on a
   $1M pool; jam/call frequencies change 15.9 % vs 14.1 %). On 3-handed final-table spots, evaluated in the full
   model, the continuation policy loses less than ICM's and FGS's (tables in the results).

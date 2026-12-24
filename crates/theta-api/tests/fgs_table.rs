@@ -257,3 +257,109 @@ fn three_way_ends_are_worth_the_next_hand_from_the_chairs() {
     assert!(two_bust >= 4, "{two_bust} hands in which two players bust");
     assert!(worst.0 < 0.1, "{:.3}: {}", worst.0, worst.1);
 }
+
+/// The continuation model in 2-way pots, who sits where: the end of a hand is worth the next hand from the chairs, solved
+/// by `nash` with the ends of that hand paid by the same model. Without a seating two players sit right by themselves.
+/// Its grid of stacks is coarse here (40 steps for two players, 45 for three; at 15 three-handed ends are 0.33 off, at 45 0.07), so the bar is wider than FGS's; with the seats
+/// it took before 2026-12-24, OOP, IP and then the others, the ends are further off.
+#[test]
+fn the_continuation_model_is_worth_the_next_hand_from_the_chairs() {
+    compat::set(Compat::Fixed);
+    let tables: [(&[f64], usize); 5] = [
+        (&[900.0, 300.0], 40),
+        (&[300.0, 900.0], 40),
+        (&[1500.0, 2500.0], 40),
+        (&[6000.0, 4000.0], 40),
+        (&[1200.0, 700.0, 2100.0], 45),
+    ];
+    for (behind, steps) in tables {
+        let n = behind.len();
+        let payouts = if n == 2 {
+            vec![60.0, 40.0]
+        } else {
+            PAYOUTS.to_vec()
+        };
+        let equity = json!({"model": "continuation", "payouts": payouts, "steps": steps});
+        let turn: Vec<usize> = if n == 2 {
+            vec![1, 0]
+        } else {
+            (0..n).map(|k| (n - 2 + k) % n).collect()
+        };
+        let (mut right, mut wrong) = (0.0f64, 0.0f64);
+        for a in 0..n {
+            for b in a + 1..n {
+                let [oop, ip] = [turn[a], turn[b]];
+                let blinds = TableArgs {
+                    big_blind: Some(100.0),
+                    small_blind: Some(50.0),
+                    ante: Some(12.0),
+                    ..Default::default()
+                };
+                let seated = TableArgs {
+                    table_stacks: Some(behind.to_vec()),
+                    seats: Some([oop, ip]),
+                    ..blinds.clone()
+                };
+                let stack = behind[oop].min(behind[ip]);
+                let payoffs = Payoffs::new(&equity, &seated, POT, stack).unwrap();
+                let others: Vec<f64> = (0..n)
+                    .filter(|c| *c != oop && *c != ip)
+                    .map(|c| behind[c])
+                    .collect();
+                let loose = Payoffs::new(
+                    &equity,
+                    &TableArgs {
+                        stacks: Some([behind[oop], behind[ip]]),
+                        other_stacks: others,
+                        ..blinds
+                    },
+                    POT,
+                    stack,
+                );
+                assert_eq!(
+                    loose.is_ok(),
+                    n == 2,
+                    "{behind:?}: a seating is needed for three players, and only then"
+                );
+                for fin in [
+                    [behind[oop] + POT, behind[ip]],
+                    [behind[oop], behind[ip] + POT],
+                ] {
+                    let got = payoffs.final_stacks(fin, false, true).unwrap();
+                    if let Ok(loose) = &loose {
+                        assert_eq!(loose.final_stacks(fin, false, true).unwrap(), got);
+                    }
+                    let mut chips = behind.to_vec();
+                    (chips[oop], chips[ip]) = (fin[0], fin[1]);
+                    let next = |order: &[usize]| {
+                        let r = theta_api::call(
+                            "nash",
+                            &json!({"stacks": order.iter().map(|&c| chips[c]).collect::<Vec<_>>(), "big_blind": 100, "small_blind": 50, "ante": 12, "iterations": 60, "equity": equity}),
+                        )
+                        .unwrap()
+                        .json;
+                        [oop, ip].map(|c| {
+                            r["ev"][order.iter().position(|&o| o == c).unwrap()]
+                                .as_f64()
+                                .unwrap()
+                        })
+                    };
+                    let gap = |v: [f64; 2]| (v[0] - got[0]).abs().max((v[1] - got[1]).abs());
+                    right = right.max(gap(next(&next_hand(&chips, false).0)));
+                    // OOP, IP, others as this hand's preflop order, moved on by one.
+                    let mut old: Vec<usize> = [oop, ip]
+                        .into_iter()
+                        .chain((0..n).filter(|c| *c != oop && *c != ip))
+                        .collect();
+                    old.rotate_left(1);
+                    wrong = wrong.max(gap(next(&old)));
+                }
+            }
+        }
+        println!("{behind:?}: gap {right:.3}, with the old seats {wrong:.3}");
+        assert!(
+            right < 0.1 && wrong > 1.5 * right,
+            "{behind:?}: {right:.3}, with the old seats {wrong:.3}"
+        );
+    }
+}
