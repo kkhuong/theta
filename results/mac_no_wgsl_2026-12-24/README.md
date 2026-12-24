@@ -17,7 +17,8 @@ Why: on an M3 Pro the route missed three of the CPU's bars on the turn Ks7d2c5h 
   of it is lost. A cargo feature cannot depend on the system but a dependency can: theta-postflop's `Cargo.toml` names
   CubeCL twice, with `wgpu` off macOS and `metal-native` on macOS. The code of the route is compiled off macOS only.
 - **Features.** `gpu-cubecl` on a Mac now builds CubeCL's Metal runtime (before: wgpu, unless `gpu-cubecl-metal` was given too).
-  `gpu-cubecl-metal` still works and means the same. `gpu-cubecl-msl` (wgpu's MSL on Metal) is gone; `gpu-cubecl-spirv` on a Mac is a compile error.
+  `gpu-cubecl-metal` still works and means the same. `gpu-cubecl-msl` (wgpu's MSL on Metal) is gone; `gpu-cubecl-spirv` on a Mac does not build: with a
+  Vulkan SDK installed Theta's own error says why; without one CubeCL's build script stops first and asks for the SDK, which would not help.
 - **Asking for it is refused, never swapped.** `THETA_CUBECL_RUNTIME=wgpu` and `THETA_GPU_KERNEL=wgpu` (or `wgsl`) on a Mac give a reason that
   names both routes, on every path and whichever kernel would have run: the shared device decision
   (`theta_runtime::device::decide`: solves, reports, preflop) and the postflop kernels' own choice (`gpu_kernel::family`,
@@ -105,7 +106,7 @@ THETA_CUBECL_RUNTIME=wgpu target/fast-test/theta --json call postflop_solve "$A"
 
 ## Merging with branches in work
 
-- `theta-preflop-mc-gpu-fixes` and `theta-fgs-gpu` move the device choice to `theta-runtime/src/cubecl_device.rs` and turn on
+- **Resolved and tried by the review: `merge/resolve.mjs`** (see "Review"). `theta-preflop-mc-gpu-fixes` and `theta-fgs-gpu` move the device choice to `theta-runtime/src/cubecl_device.rs` and turn on
   `cubecl/wgpu` in three crates' features (theta-runtime, theta-postflop, theta-preflop). Whichever merges second gives all three the two target tables of
   theta-postflop's `Cargo.toml` and carries the `cfg(target_os = "macos")` lines of `gpu_cubecl.rs` over. Their preflop paths go through `decide`, so the refusal holds
   there too. `scripts/check-mac-gpu.sh` fails until this is done.
@@ -114,3 +115,54 @@ THETA_CUBECL_RUNTIME=wgpu target/fast-test/theta --json call postflop_solve "$A"
 - Commands in older notes with `gpu,gpu-cubecl,gpu-cubecl-metal` keep working.
 
 `docs/guide/theta_solver.tex` and older results describe the measurements of their day and are unchanged.
+
+## Review (2026-12-24)
+
+By a session that did not write the work, at 996335c2. No Mac and no rented machine.
+
+**Does a path still reach or name wgpu on a Mac? No.** Every place that picks a kernel was followed: 2-way and 3-way solves, reports, realization's
+flops, the leaf-net labels and preflop Nash go through `theta_runtime::device::decide` or `gpu_kernel::family`; `theta tune` uses `gpu_ready`,
+which asks `family`. The app has no list of devices: its badge shows the answer's own `run`, and nothing in it names wgpu. FGS and the Monte Carlo engine have no GPU path on main. No setup or packaging script and no CI job builds a
+Mac with CubeCL. What still names it is history (the README's findings, comments) and the adapter messages of Linux and Windows.
+
+**Linux and Windows: the same build.** Packages, versions and features resolved by cargo, before and after, are equal for x86_64 and arm64 Linux and for Windows, with no GPU
+feature, `gpu-cubecl`, `gpu-cubecl-cuda` and `gpu-cubecl-spirv`, build and dev dependencies included (24 comparisons). `Cargo.lock` loses two macOS-only entries
+of `cubecl-wgpu` (its MSL compiler's). The runtimes and their order are the same; one message differs (the retired kernel's no longer offers Metal through wgpu).
+
+**The twins.** Each `gpu_cubecl_metal_*` test calls the generic suite of its WGSL test, so it cannot have other bars. The new native test has
+the suite's boards, ranges, iterations and bars; it runs the breadth-first Metal kernel, the one a user gets there (the subtree kernel refuses bunching).
+
+**The 3-way solves skipped on software Vulkan** are covered on Linux by the kernel being the same: its state after 21, 6 and 4 iterations on river, river_big and
+turn_mid hashes to the same bits before (5b176dfe8) and after, in compensated f32 (`THETA_GPU3_DF=0`, which needs no probe) on lavapipe. In double-float the last evidence is the CUDA
+runs of the same kernel (`theta-gpu-twins-1223`, `3way_icm_gpu_2026-12-24`). On a Mac only the Mac's own run covers them.
+
+**Fixed:** `check-mac-gpu.sh` reported "wgpu runtime is missing" when cargo itself failed for Linux or Windows (a download, say): the failure was lost
+inside `case`. It now stops with cargo's error (tried with a cargo that fails). Two statements above on `gpu-cubecl-spirv` were wrong without a Vulkan SDK.
+The check fails as it should on `cubecl/wgpu` put into theta-preflop's feature, and on a version that cannot be resolved it stops with cargo's words.
+
+**Merging, tried:**
+
+| with | conflicts | resolution |
+|---|---|---|
+| `theta-preflop-mc-gpu-fixes` 02ab38040, `theta-fgs-gpu` 47e53401 | `Cargo.toml` of theta-api and theta-postflop, `gpu_cubecl.rs`; then `cubecl_device.rs` if this branch and the first are merged before the second | `node results/mac_no_wgsl_2026-12-24/merge/resolve.mjs` in `theta/` after each conflicted merge |
+| `theta-3way-icm-gpu` 82733e9d | `gpu_multiway_cubecl.rs`, one comment | keep `df_off` from that branch and this branch's comment on `test_clients` |
+| `theta-gpu-build-goldens` 10bdd334 | none | |
+
+What the script does, by file:
+
+- `theta-runtime`, `theta-preflop` `Cargo.toml`: `cubecl` leaves `[dependencies]` for the two target tables (`["std", "wgpu"]` off macOS, `["std", "metal-native"]` on it);
+  `cubecl/wgpu` and `cubecl/metal-native` leave the features; `cubecl-metal` and `gpu-cubecl-metal` become names for `cubecl` and `gpu-cubecl`.
+- `theta-postflop` `Cargo.toml`: this branch's side, plus `theta-runtime/cubecl` and `theta-runtime/cubecl-cuda`. `theta-api`: this branch's comment, their feature lines.
+- `gpu_cubecl.rs`: their re-export, with `wgpu_client_minimal` off macOS only.
+- `cubecl_device.rs`: every wgpu item, FGS's f64 probe and its test among them, is `cfg(not(target_os = "macos"))`; `runtimes` is `metal` alone on a Mac; `wgpu_refusal` answers for the name.
+
+Merged in both orders the result is the same tree. It links no wgpu for either Mac target, type-checks for macOS arm64
+with its tests, and on software Vulkan its device, Monte Carlo and FGS kernel tests pass (theta-preflop 42, theta-runtime 12, none failed).
+The merge with `theta-3way-icm-gpu` type-checks for macOS too.
+
+**Run on this branch** (Linux, lavapipe, CI's `medium` spots): the CubeCL suite, router, locks, plan and failed steps 24 passed; 3-way and device tests passed, its
+solves skipped as above; the device tests of theta-api, the new one among them, pass but for `a_gpu_left_unused_is_loud`, which fails the same way on
+main with only a software adapter (fixed on `theta-gpu-build-tests`). Type-checked with tests: macOS arm64 with `gpu`, with `gpu-cubecl` and with both; Windows with
+`gpu-cubecl`. The CPU workspace suite was not run again.
+
+**Not checked:** anything on Metal; whether FGS's kernel is accepted by CubeCL's Metal runtime (it asks for f64, which Apple GPUs lack, so a refusal with the reason is expected).
