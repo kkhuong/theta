@@ -1,0 +1,45 @@
+name: arm-speed
+on:
+  push:
+    branches: ["arm-speed/**"]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+  THETA_COMPAT: hrc
+  BASE: 61deea219c917b3a80a30d0e16eedcc073154057
+jobs:
+  bits:
+    name: bits ${{ matrix.first }}
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [6001, 6201, 6401, 6601]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Random spots, three programs
+        run: |
+          mkdir bin; git worktree add --detach ../base "$BASE"
+          cp crates/theta-postflop/examples/phase_bits.rs ../base/crates/theta-postflop/examples/
+          export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=4
+          (cd ../base && CARGO_TARGET_DIR=$RUNNER_TEMP/b cargo build --release --locked -p theta-postflop --example phase_bits)
+          CARGO_TARGET_DIR=$RUNNER_TEMP/n cargo build --release --locked -p theta-postflop --example phase_bits
+          F=${{ matrix.first }}; L=$((F + 199))
+          $RUNNER_TEMP/b/release/examples/phase_bits $F $L > base.txt &
+          THETA_RIVER_PHASES=1 $RUNNER_TEMP/n/release/examples/phase_bits $F $L > on.txt &
+          THETA_RIVER_PHASES=0 $RUNNER_TEMP/n/release/examples/phase_bits $F $L > off.txt &
+          wait
+          wc -l base.txt on.txt off.txt; cut -d' ' -f1,2 base.txt | sha256sum; cat base.txt | cut -c1-60 | tail -3
+          node -e '
+            const rd=(f)=>new Map(require("fs").readFileSync(f,"utf8").split("\n").filter(Boolean).map(l=>[l.split(" ")[0],l.split(" ")[1]]));
+            const [b,on,off]=["base.txt","on.txt","off.txt"].map(rd); let same=0,diff=[],skip=0;
+            for(const [s,h] of b){const v=[h,on.get(s),off.get(s)]; if(v.some(x=>!/^[0-9a-f]{16}$/.test(x||"")))skip++; else if(new Set(v).size===1)same++; else diff.push(s);}
+            console.log("RESULT same",same,"different",diff.length,diff.join(","),"skipped",skip); process.exit(diff.length?1:0)'
+      - name: Unit and whole-solve tests, native
+        if: matrix.first == 6001
+        run: cargo test --profile fast-test --locked -p theta-postflop --lib --test river_phases 2>&1 | grep -E 'test result|FAILED|panicked'

@@ -66,6 +66,66 @@ pub fn split_below() -> usize {
     SPLIT_BELOW.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether the CPU walks take river subtrees (and 3-way turns) in phases, their terminals in SIMD lanes (`river.rs`,
+/// `multiway/river.rs`), when nothing says otherwise. Off on Apple silicon until an M3 Pro has been timed: a virtual M1 is faster with them on every spot
+/// measured, but its runs are noisy and it has no efficiency cores (results/cpu_speed_arm64_2026-12-24). The
+/// node-by-node walk gives the same bits.
+pub const PHASES_DEFAULT: bool = cfg!(not(all(target_arch = "aarch64", target_vendor = "apple")));
+
+/// 0 off, 1 on, 255 not set yet (read `THETA_RIVER_PHASES`: `phases_from_env`).
+static PHASES: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+
+/// `THETA_RIVER_PHASES`'s value: `1` / `on` / `true` or `0` / `off` / `false`; anything else, or unset, is
+/// [`PHASES_DEFAULT`].
+pub fn phases_from_env(v: Option<&str>) -> bool {
+    match v.map(str::trim) {
+        Some("1") | Some("on") | Some("true") => true,
+        Some("0") | Some("off") | Some("false") => false,
+        _ => PHASES_DEFAULT,
+    }
+}
+
+/// Whether the CPU walks take river subtrees in phases ([`PHASES_DEFAULT`], `THETA_RIVER_PHASES`, [`set_phases`]).
+/// Answer-neutral.
+#[inline]
+pub fn phases() -> bool {
+    match PHASES.load(std::sync::atomic::Ordering::Relaxed) {
+        255 => {
+            let on = phases_from_env(std::env::var("THETA_RIVER_PHASES").ok().as_deref());
+            // `set_phases` on another thread meanwhile stands.
+            use std::sync::atomic::Ordering::Relaxed;
+            PHASES.compare_exchange(255, on as u8, Relaxed, Relaxed).map_or_else(|set| set == 1, |_| on)
+        }
+        m => m == 1,
+    }
+}
+
+/// Turn the phases on or off for the process.
+pub fn set_phases(on: bool) {
+    PHASES.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Most action rows (a decision has one per action) of a subtree walked in phases; a larger one goes node by node until its
+/// children fit. A walk's scratch holds 2 to 4 f32 per row and hand of the player (reach and value; the traverser's
+/// strategy and, in 16 bits, its decoded regrets): at 1,000 hands at most about 4 MB per thread. Without a bound a large
+/// river menu took several times its tree's memory (1,220 decisions in 16 bits: 35 MB against 9), and left the
+/// processor's caches (results/cpu_speed_2026-12-23/REVIEW.md).
+pub const PHASE_ROWS: usize = 256;
+
+static PHASE_ROWS_NOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(PHASE_ROWS);
+
+/// The bound in force ([`PHASE_ROWS`]).
+#[inline]
+pub(crate) fn phase_rows() -> usize {
+    PHASE_ROWS_NOW.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Another bound for the process: the tests cut small trees into parts with it. Answer-neutral.
+#[doc(hidden)]
+pub fn set_phase_rows(rows: usize) {
+    PHASE_ROWS_NOW.store(rows, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The regret / averaging rule of the fast kernel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CfrVariant {

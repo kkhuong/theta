@@ -10,6 +10,8 @@
 //! - `payoff`: side pots, rake and the hand-end valuation.
 //! - `showdown`: terminal values with exact card removal (O(n * 52) chip-EV path, O(n^2) general path,
 //!   brute force for tests and 4-way); sums in f64.
+//! - `lanes`: `showdown`'s 3-player kernels for several terminals of one river at once, one per SIMD lane.
+//! - `river`: the solver's walk over a river subtree in phases, so that its terminals can be valued in lanes.
 //! - `solver`: Discounted CFR and the other CFR variants with vectors over hands; per-player best-response
 //!   gain; locks; MCCFR for comparison.
 //! - `bunching`: the folded players' card removal (weights from `crate::bunching`).
@@ -17,7 +19,9 @@
 //! - `run`: the solve loop (iterations, exploitability checks, timed unlocks, MCCFR samples).
 
 pub mod bunching;
+mod lanes;
 pub mod payoff;
+mod river;
 pub mod run;
 pub mod save;
 mod scratch;
