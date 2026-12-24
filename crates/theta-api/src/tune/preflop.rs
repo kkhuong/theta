@@ -197,10 +197,11 @@ pub(super) fn preflop_classes(s: &mut Session) -> Result<(), String> {
     // The Monte Carlo classes: measured, CPU or GPU (the nash classes below return early when they cannot be measured).
     super::preflop_mc::mc_classes(s, &mut table, &mut costs, &mut detail)?;
     // The path without a kernel: the CPU, not measured.
-    for path in ["preflop.fgs"] {
-        table.insert(format!("{path}/*"), json!("cpu"));
-        detail.insert(format!("{path}/*"), json!({"choice": "cpu", "note": format!("not measured: {}", theta_runtime::device::PREFLOP_NO_KERNEL)}));
-    }
+    table.insert("preflop.fgs/*".into(), json!("cpu"));
+    detail.insert(
+        "preflop.fgs/*".into(),
+        json!({"choice": "cpu", "note": format!("not measured: {}", theta_runtime::device::PREFLOP_NO_KERNEL)}),
+    );
     // preflop.nash: the CPU for every class not measured below.
     table.insert("preflop.nash/*".into(), json!("cpu"));
     let skip = if s.profile == Profile::Quick {
