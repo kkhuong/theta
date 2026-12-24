@@ -1361,6 +1361,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
     if rows.iter().any(|r| r.get("settled").is_some()) {
         out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
     }
+    out["bunching"] = crate::spots::bunching::used_by(&a.spot);
     out["flops_asked"] = json!(n);
     out["run_device"] = run_device;
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
@@ -1632,6 +1633,9 @@ fn report_text(v: &Value) -> String {
     let labels = |k: &str| -> Vec<String> { v[k].as_array().into_iter().flatten().map(|a| a["label"].as_str().unwrap_or("").to_string()).collect() };
     let (lo, li) = (labels("oop_actions"), labels("ip_actions"));
     s.push_str(&format!("{} flops{}{}\n", v["flops"].as_array().map_or(0, |f| f.len()), if v["cached"] == true { " (cached)" } else { "" }, if v["cancelled"] == true { " (stopped)" } else { "" }));
+    if let Some(b) = crate::spots::bunching::used_text(&v["bunching"]) {
+        s.push_str(&format!("  {b}\n"));
+    }
     if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
         let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
         s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));

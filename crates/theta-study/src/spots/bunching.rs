@@ -317,6 +317,20 @@ pub fn used(info: &Value, on: bool, why: &str) -> Value {
     out
 }
 
+/// [`used`] for a set of solves from one resolved spot (a flop report), whose own runs are not kept.
+pub fn used_by(spot: &Value) -> Value {
+    let theta = matches!(spot["algorithm"].as_str(), None | Some("theta"));
+    match folded(&spot["bunching"]) {
+        Ok((f, mut info)) if method(&spot["bunching"]).is_ok_and(|m| m.is_some()) => {
+            info["method"] = spot["bunching"]["method"].clone();
+            info["counting"] = spot["bunching"]["counting"].clone();
+            info["folded"] = json!(f.iter().map(|x| x.0.clone()).collect::<Vec<_>>());
+            used(&info, true, "")
+        }
+        _ => used(&Value::Null, false, why_none(spot.get("bunching"), theta)),
+    }
+}
+
 /// [`used`] as one line of a text answer.
 pub fn used_text(used: &Value) -> Option<String> {
     let seats: Vec<&str> = used["folded"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
