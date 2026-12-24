@@ -383,8 +383,11 @@ static inline void walk_one_deal(uint deal, thread const Tables& t, constant Par
         me[i] = 0u;
     }
     uint key = mix(p.key0 ^ mix(deal ^ p.key1));
+    uint ctr = mix(p.key1 ^ mix(deal ^ p.key0 ^ 0xA511E9B3u));
     me[RNG] = key;
+    me[RNG + 1] = ctr;
     me[RNG + 2] = mix(key ^ 0xC2B2AE35u);
+    me[RNG + 3] = mix(ctr ^ 0x27D4EB2Fu);
     for (uint i = 0; i < 10u; i++) {
         me[MAIN + i] = NONE;
     }

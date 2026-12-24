@@ -20,7 +20,8 @@ pub fn mix(mut x: u32) -> u32 {
     x ^ (x >> 16)
 }
 
-/// The stream of one deal: `key` and a counter.
+/// The stream of one deal: `key` and a counter, which starts anywhere: 64 bits say which deal it is. (Until 2026-12-24 the
+/// counter started at 0, so there were 2^32 deals in all and a run of 100 million repeated about 1.2 million of them.)
 #[derive(Clone, Copy, Debug)]
 pub struct Stream {
     pub key: u32,
@@ -33,16 +34,16 @@ impl Stream {
     pub fn of_deal(key: [u32; 2], deal: u32) -> Stream {
         Stream {
             key: mix(key[0] ^ mix(deal ^ key[1])),
-            ctr: 0,
+            ctr: mix(key[1] ^ mix(deal ^ key[0] ^ 0xA511_E9B3)),
         }
     }
 
-    /// The deal's second stream (the extra runouts' boards).
+    /// The deal's second stream (the extra runouts' boards), from the first one's start.
     #[inline]
     pub fn second(self) -> Stream {
         Stream {
             key: mix(self.key ^ 0xC2B2_AE35),
-            ctr: 0,
+            ctr: mix(self.ctr ^ 0x27D4_EB2F),
         }
     }
 
