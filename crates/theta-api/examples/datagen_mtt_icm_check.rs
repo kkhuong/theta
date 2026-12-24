@@ -156,7 +156,7 @@ fn moved(base: &Inputs, left: usize, prizes: Vec<f64>, behind: [f64; 2]) -> Inpu
     c.players_left = left as u64;
     c.seats_taken = seats as u64;
     c.table_centi = stacks[..seats].iter().map(|x| (x * 100.0).round() as u64).collect();
-    (c.stage, c.field_size, c.recipe) = ("invented".into(), left as u64, "invented".into());
+    (c.stage, c.field_size, c.recipe, c.share_left_bp) = ("invented".into(), left as u64, "invented".into(), 10_000);
     i.behind_bb = behind.to_vec();
     (i.payoff.stacks_bb, i.payoff.players_left, i.payoff.ladder) = (Some(stacks), Some(left as u32), Some(prizes));
     let w = i.flop_icm().expect("stacks").expect("ICM").worth(i.pot_bb).expect("numbers");
