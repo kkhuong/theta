@@ -136,3 +136,15 @@ step of the check grid later. It does not help the last iterate on rivers.
 - **ICM** turns: the 32 cells of the first table, t^2 and t^4, cap 1,200. Six left, the two players' stacks equal, the others 0.5x, 1x, 1.5x and 3x theirs, payouts 40 / 25 / 15 / 10 / 6 / 4.
 - **The option's start**: `+h100` (as before), `+h200`, and `+p1`: from the first check at or below 1 % of the pot. That one follows the solve's own progress, so a large tree that
   needs more iterations keeps the discount longer (late jumps start below 0.5 %). On turns: the 96 new spots again, plus the flops above. Judged on late jumps and iterations to 0.5 / 0.3 / 0.1 (flops also 0.05) %.
+
+## The message "was at X % at iteration N, ends at Y %": what it would cost (no code yet)
+
+Small: one function, no extra measurement, no change to any solve.
+- **Where:** `convergence.rs`, `Guard::finish`. Every loop records its checks there with the guard on or off (`Guard::record`) and ends with it: `run_solver_loop` (2-way: CPU, GPU, both;
+  cap, time, cancel), `multiway/run.rs` and `gpu_multiway_plan.rs` (3-way), `Game::solve_guarded`. Today it warns only after an extension that did not recover. It would also
+  compare the last check with the lowest one, by the rule used here (at least 1.25x and 0.02 % of the pot), as a second `kind` of `AccuracyWarning`.
+- **What carries it already:** `accuracy_warning` in the answer (`spots.rs`, `multiway.rs`), the line in the text answer (`spike_guard.rs`, `run_text`: needs a second wording), the app's
+  badge (`postflop.js`, `unstableBadge`).
+- **Not covered by that one place:** a cancel or clock stop between two checks: `run_solver_loop` measures again after the loop (`stale`) without recording it; one `guard.record` more.
+- **Limits:** it knows only the checks the solve made; the check timing skips some, so a dip between two checks stays unseen. Under ICM in 3-way the 0.02 % rule needs the pot's worth, as the guard's own.
+- **Tests:** the warning's unit tests, one per stop path, and any golden that stops at a cap inside a jump.
