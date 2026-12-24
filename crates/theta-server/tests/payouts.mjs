@@ -103,6 +103,7 @@ for (const [name, [f, api]] of Object.entries(MODELS)) {
 const chips = P.solveSpotFields({ board: RIVER.board, pot: 600, stack: 2000, equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [1000, 3350], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [1200, 3000, 2550, 2000], seats: [3, 1] } }, 100).fields;
 eq('chips to big blinds', P.limitArgs(P.spotForm({}, chips)), { equity: { model: 'mtt_icm', payouts: [500, 300], other_stacks: [10, 33.5], bounty: { type: 'knockout', amount: 25 } }, table: { table_stacks: [12, 30, 25.5, 20], seats: [3, 1] } });
 eq('pasted ladder', Y.numbersIn('1,234,567; 800000\n400,000'), [1234567, 800000, 400000]);
+eq('a ladder without spaces', [Y.numbersIn('500,300,200'), Y.numbersIn('12,45,100'), Y.numbersIn('10,000'), Y.numbersIn('1,000, 500')], [[500, 300, 200], [12, 45, 100], [10000], [1000, 500]]);
 eq('standing', Y.standing(form({ ...RIVER, model: 'icm', payouts: '50, 30, 20', ...SEATS, fieldStacks: '10, 33' })), '8 left, 3 paid');
 eq('dealt in', [Y.dealtIn(form({ folded: CHARTS })), Y.dealtIn(form({ folded: { ...CHARTS, players: 6 } })), Y.dealtIn(form({ folded: { folded: [{ seat: 'CO', range: 'AA' }] } })), Y.dealtIn(form({}))], [8, 6, 3, 2]);
 
@@ -114,6 +115,8 @@ refuses('payouts upside down', L({ payouts: '20, 30, 50' }), 'equity.payouts', '
 refuses('payouts not numbers', L({ payouts: '50, x' }), 'equity.payouts', 'numbers');
 refuses('no such seat', L({ ipPos: 'U8' }), 'table.seats', 'no U8');
 refuses('short seat', L({ table: '12, 45, 8, 15, 25.5, 20' }), 'table.table_stacks', 'BTN (15)');
+refuses('nobody could bust, by seat', () => P.limitArgs(form({ ...icm, stack: 10 })), 'table.table_stacks', 'at least 20');
+refuses('nobody could bust, a list', () => P.limitArgs(form({ ...icm, seated: false, ...LIST, stack: 10 })), 'table.stacks', 'at least 20');
 refuses('bounties missing', L({ bountyMode: 'pko', bounties: '1, 2' }), 'equity.bounty.bounties', '6 bounties');
 refuses('no knockout amount', L({ bountyMode: 'ko' }), 'equity.bounty.amount', 'above 0');
 refuses('everyone has a seat', L({ model: 'satellite', satSeats: 6 }), 'equity.seats', 'everyone has one');
@@ -147,6 +150,17 @@ eq('typed ranges: asked', [P.asksFolds(form({})), P.asksFolds(form({ bunching: '
 eq('6-handed', P.foldsText(form({ folded: { ...CHARTS, players: 6 } })), 'Folded: LJ HJ CO SB. 6-handed charts, 23bb');
 eq('Pio\'s algorithms', P.bunchingArg(form({ folded: CHARTS, algorithm: 'pio_cfr' })), 'none');
 eq('deals', P.bunchingArg(form({ folded: CHARTS, bunchCount: '200000' })).counting, { samples: 200000 });
+// The charts' depth follows the pot and the stack until it is typed.
+const moved = (folded) => { const f = form({ pot: 6, stack: 97, folded }); f.stack = 20; P.moveStacks(f, { pot: 6, stack: 97 }); return f.folded.depth_bb; };
+eq('the depth follows the stack', [moved(P.chartFolds(form({ pot: 6, stack: 97 }))), moved({ ...CHARTS, depth_bb: 40 })], [23, 40]);
+// What does not count under a model is said; a list made from the seats keeps every stack and bounty with its player.
+eq('not used', [Y.unusedText(form({ ...icm, model: 'fgs', fieldStacks: '10' })), Y.unusedText(form({ ...icm, model: 'continuation', fieldStacks: '10', bountyMode: 'ko' })), Y.unusedText(form(icm))], ['Not used with FGS: the other tables', 'Not used with the continuation model: the other tables and the bounties', '']);
+const listed = form({ ...icm, bountyMode: 'pko', bounties: '1, 2, 3, 4, 5, 6' });
+eq('seats to a list', [Y.listTheSeats(listed), listed.behind, listed.others, listed.bounties], [true, '20, 30', '12, 45, 8, 25.5', '6, 4, 1, 2, 3, 5']);
+// An opened spot has the positions its folds name, a dead small blind too.
+const seatsOf = (bunching, table) => { const x = P.spotForm({}, P.solveSpotFields({ board: RIVER.board, pot: 6, stack: 20, bunching, ...(table ? { equity: { model: 'icm', payouts: [5, 3] }, table } : {}) }).fields); return [x.oopPos, x.ipPos, x.deadSb]; };
+eq('positions of an opened spot', [seatsOf({ ...CHARTS, in_pot: ['BTN', 'SB'] }), seatsOf({ ...CHARTS, in_pot: ['HJ', 'CO'] }), seatsOf({ ...CHARTS, in_pot: ['CO', 'BB'] }, { table_stacks: [12, 45, 30, 20], seats: [3, 1] }), seatsOf(CHARTS, { table_stacks: [12, 45, 30, 20], seats: [3, 1] })],
+  [['SB', 'BTN', false], ['HJ', 'CO', false], ['BB', 'CO', true], ['BB', 'BTN', false]]);
 refuses('no file', () => P.bunchingArg(form({ folded: { from_preflop: { file: '' } } })), 'bunching.from_preflop.file', 'choose');
 
 // ---------- what the solve used ----------

@@ -2610,6 +2610,8 @@ dd.im-v-mistake { color: var(--danger); }
 .adv-grid td input { min-width: 44px; padding: 3px 5px; }
 .fld-h.err { color: var(--danger); }
 .warn-text { color: #8a5a00; }
+.bf-file > * { min-width: 0; }
+.bf-file input { width: 100%; }
 .bf-line { margin: 0; }
 .bf-ask { display: flex; flex-direction: column; gap: var(--s2); }
 .po-seats { display: flex; flex-direction: column; gap: var(--s2); }

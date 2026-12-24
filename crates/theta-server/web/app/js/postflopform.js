@@ -67,6 +67,14 @@ export function chartFolds(f, depthBb = null, threeBet = false) {
   return { default: '8max', ...(players ? { players } : {}), in_pot: at.map((i) => seats[i]), depth_bb: round(depth), ...(threeBet ? { three_bettor: seats[at[1]] } : {}) };
 }
 
+/** The charts' depth follows the pot and the effective stack until it is typed: `before` = { pot, stack } as they were. */
+export function moveStacks(f, before) {
+  if (!foldsFrom(f).startsWith('charts')) return;
+  const was = chartFolds({ ...f, ...before }, null, !!f.folded.three_bettor)?.depth_bb;
+  const now = chartFolds(f, null, !!f.folded.three_bettor)?.depth_bb;
+  if (f.folded.depth_bb === was && now > 0) f.folded = { ...f.folded, depth_bb: now };
+}
+
 /** Where the form's folds come from: '' (not known), 'line' (given, a preflop line's), 'charts' or 'charts3' (a 3-bet pot's),
  *  'file' (a line of a saved preflop solve) or 'gtow' (of a saved GTO Wizard tree). */
 export const foldsFrom = (f) => (!f.folded ? '' : f.folded.from_preflop ? 'file' : f.folded.from_gtow ? 'gtow' : !f.folded.default ? 'line' : f.folded.three_bettor ? 'charts3' : 'charts');
@@ -192,6 +200,18 @@ export function flopSpotFields({ args, pot, behind, others = [], table = null, s
   };
 }
 
+/** The two seats of a request that names them for its folds (`bunching.in_pot`): positions as form fields, {} for none. A table
+ *  by seat has them already, but for a dead small blind: that seating fits two pairs of names, and the folds say which. */
+function potSeats(b, table) {
+  const after = (p) => ['SB', 'BB'].indexOf(p) + 1 || 3 + CHART_SEATS.indexOf(p);
+  const two = [...(b?.in_pot || [])].sort((x, y) => after(x) - after(y));
+  if (two.length !== 2 || !two.every((p) => POSITIONS.includes(p))) return {};
+  const [oopPos, ipPos] = two;
+  if (!table?.table_stacks) return { oopPos, ipPos };
+  const fits = (dead) => two.every((p, i) => seatOf(p, table.table_stacks.length, dead) === table.seats?.[i]);
+  return !fits(false) && fits(true) ? { oopPos, ipPos, deadSb: true } : {};
+}
+
 /** A postflop_solve request (a saved tree's, a pack's, a review's; its chips at `bigBlind` a big blind) as form fields. */
 export function solveSpotFields(s, bigBlind = 1) {
   // The next hands' blinds make the big blind, and the form's is 1: such a request is in its own big blinds (default a
@@ -206,7 +226,7 @@ export function solveSpotFields(s, bigBlind = 1) {
       bets: s.bets ? Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [sizeText(s.bets[st]?.bet), sizeText(s.bets[st]?.raise)]])) : null,
       // Every setting as the spot has it: the default where it says nothing (the form's own are not left over).
       ...readSettings(POSTFLOP_SETTINGS, s, bigBlind),
-      ...bunchingFields(s.bunching), cap: s.cap, ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model,
+      ...bunchingFields(s.bunching), cap: s.cap, ...rakeFields(s.rake || s.equity?.rake, bigBlind), ...limitFields(s.caps, bigBlind), ...model, ...potSeats(s.bunching, s.table),
     },
   };
 }

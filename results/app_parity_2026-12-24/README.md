@@ -29,3 +29,16 @@ the source of folds, flops and turns under every payout model.
 
 Older page tests that fail the same way, with the same numbers, on the base version: `postflop` 5 checks, `sims` 2, `sims-reports` 1,
 `exploit` 5, `simspre` 2 (they look for texts that were renamed since).
+
+## Independent review of the 2-way screen (at b83d8764, branch theta-app-parity-review)
+Fixed there:
+1. The eight new page modules were not in the server's embedded file list (`http.rs`): an installed app answers 404 and Postflop does not open. Two server tests failed for it.
+2. `500,300,200` without spaces was read as one number (one prize of 500,300,200). The same for stacks and bounties.
+3. The 8-max charts kept the old depth when the pot or the effective stack changed: 20bb behind was solved with the 100bb folds.
+4. Both players' stacks larger than the effective stack went through: an all-in then busts nobody. Now an error at the field.
+5. The answer to "Who folded?" could name a seat that the table does not have: Solve then did nothing, without a word.
+6. List / by seat: stacks were lost and bounties went to other players. FGS to ICM went back to the old list.
+7. Other tables and bounties that FGS, the continuation model or a target stack do not use: now said.
+8. Practice kept the last spot's payouts, positions and settings; My Hands dropped the note on what the form cannot hold.
+9. An opened file set "Equal suits once" to Off for every later spot; its positions fell back to BB and BTN (also after a dead small blind).
+10. Continuation offered 4 players in a pot (the solver takes 3); "Action taken there" stuck out of the pane.

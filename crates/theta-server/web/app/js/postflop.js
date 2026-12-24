@@ -38,7 +38,7 @@ import { openNodelock } from './nodelock.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
-import { DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, bunchingArg, bunchingLabel, movePositions } from './postflopform.js';
+import { DEFAULT_FORM, POSITIONS, SRP_SIZES, freshForm, spotForm, solveSpotFields, limitArgs, bunchingArg, bunchingLabel, movePositions, moveStacks } from './postflopform.js';
 import { payoutSection } from './payoutform.js';
 import { isTournament } from './payouts.js';
 import { askFolds, bunchingSection } from './bunchingform.js';
@@ -229,6 +229,23 @@ export function postflopPage() {
   /** The folds follow the two positions (postflopform.js). */
   function movePos() { movePositions(f); save(); drawForm(); }
 
+  /** The pot or the effective stack: the charts' depth goes along (postflopform.js). */
+  function putStacks(part) {
+    const before = { pot: f.pot, stack: f.stack };
+    Object.assign(f, part);
+    moveStacks(f, before);
+    save();
+    drawBunching();
+  }
+  // Drawn again on its own, so the field being typed in keeps the focus.
+  let bunchEl = null;
+  function drawBunching() {
+    const next = bunchingSection({ f, save, redraw: drawForm });
+    if (bunchEl?.isConnected) bunchEl.replaceWith(next);
+    bunchEl = next;
+    return next;
+  }
+
   /** A mistake in the form: its text by the Solve button, and the field it is about opened (advanced.js showArg). */
   function formError(e) {
     formErr.textContent = e.message;
@@ -258,10 +275,10 @@ export function postflopPage() {
           field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; movePos(); }, { label: 'Out of position' })),
           field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; movePos(); }, { label: 'In position' })))),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
-        h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => { f.pot = v; save(); } })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => { f.stack = v; save(); } }))),
+        h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => putStacks({ pot: v }) })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => putStacks({ stack: v }) }))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges'), rangeInput('oop'), rangeInput('ip')),
-      bunchingSection({ f, save, redraw: drawForm }),
+      drawBunching(),
       sizesSection(),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Rake and model'),
         field('Cash game preset', select([['', 'None'], ['wa-1-3', 'Washington $1-$3'], ['wa-3-5-10', 'Washington $3-$5-$10']], f.cash, (v) => { f.cash = v; save(); })),
@@ -359,7 +376,8 @@ export function postflopPage() {
     let args;
     try { args = argsOf(); } catch (e) { formError(e); return; }
     if (!await foldsKnown() || job) return;
-    args = argsOf();
+    // The positions may have changed with the answer: a seat the payout model's table does not have is said here.
+    try { args = argsOf(); } catch (e) { formError(e); return; }
     // Ask before a big tree.
     try {
       memInfo = await treeMemory(args);
@@ -1424,6 +1442,8 @@ export function postflopPage() {
       treeAuto = null;
       markTree(false);
       if (r.spot) {
+        // How the tree was built (also off where no two suits are alike), not a setting: it would stay for the next spots.
+        delete r.spot.isomorphic;
         const { fields, note } = solveSpotFields(r.spot);
         f = spotForm(f, fields);
         store.set('postflop.form', f);

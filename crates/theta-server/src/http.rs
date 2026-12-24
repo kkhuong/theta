@@ -68,6 +68,8 @@ static ASSETS: &[Asset] = &[
     asset!("app/app.css", "text/css; charset=utf-8"),
     asset!("app/js/about.js", "text/javascript; charset=utf-8"),
     asset!("app/js/actions.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/advanced.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/advancedmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/api.js", "text/javascript; charset=utf-8"),
     asset!("app/js/autosizing.js", "text/javascript; charset=utf-8"),
     asset!(
@@ -81,6 +83,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/branches.js", "text/javascript; charset=utf-8"),
     asset!("app/js/brand.js", "text/javascript; charset=utf-8"),
     asset!("app/js/bubble.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/bunchingform.js", "text/javascript; charset=utf-8"),
     asset!("app/js/cash.js", "text/javascript; charset=utf-8"),
     asset!("app/js/cashgames.js", "text/javascript; charset=utf-8"),
     asset!("app/js/desktop.js", "text/javascript; charset=utf-8"),
@@ -114,6 +117,8 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/mttstacks.js", "text/javascript; charset=utf-8"),
     asset!("app/js/myhands.js", "text/javascript; charset=utf-8"),
     asset!("app/js/nodecmds.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/payoutform.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/payouts.js", "text/javascript; charset=utf-8"),
     asset!("app/js/pftree.js", "text/javascript; charset=utf-8"),
     asset!("app/js/play.js", "text/javascript; charset=utf-8"),
     asset!("app/js/playmodel.js", "text/javascript; charset=utf-8"),
@@ -121,6 +126,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/postflop.js", "text/javascript; charset=utf-8"),
     asset!("app/js/postflopform.js", "text/javascript; charset=utf-8"),
     asset!("app/js/postflopcalc.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/postflopsettings.js", "text/javascript; charset=utf-8"),
     asset!("app/js/practice.js", "text/javascript; charset=utf-8"),
     asset!("app/js/practicemodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/preflop.js", "text/javascript; charset=utf-8"),
@@ -159,6 +165,8 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/turncards.js", "text/javascript; charset=utf-8"),
     asset!("app/js/ui.js", "text/javascript; charset=utf-8"),
     asset!("app/js/update.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/usedmodel.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/usedsettings.js", "text/javascript; charset=utf-8"),
 ];
 
 /// How a server is started.
