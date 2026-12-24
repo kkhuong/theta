@@ -1400,8 +1400,8 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `folded` | array of object |  |  | Each folded player: {seat (a name, for the report), range}. range: range text ("22-55,A2o-A8o", weights as "AKo:0.5"), {"combos": [1326 weights]}, {"classes": [169 weights, grid order AA AKs .. 22]} or {"gtow": {..}}. Ranges must be suit-symmetric (the same weight for every combo of a class). |
 | `default` | "8max" |  |  | theta's default folding ranges (with in_pot and depth_bb): seats before the opener (the first seat in in_pot) folded when folded to; seats after it not in the pot folded facing its open. |
 | `players` | integer |  |  | With default: players dealt in (default 8, or 9 with U9 in the pot). Fewer: only their seats, counted back from the BB (6: LJ HJ CO BTN SB BB). U9 plays as the charts' U8. |
-| `raiser` | string |  |  | With default: the seat that raised first (default: the first seat in in_pot; with limped: nobody). Seats behind it folded facing its open, the others as if folded to. |
-| `limped` | boolean |  |  | With default: somebody limped in before any raise. |
+| `raiser` | string |  |  | With default: the seat that raised first (default: the first seat in in_pot; with limped: nobody). Seats behind it folded facing its open, the others as if folded to (behind a limper: as facing that seat's open). |
+| `limped` | boolean |  |  | With default: somebody limped in before any raise. The charts have no limped pots: the seats behind the limper fold as they do to its open. |
 | `three_bettor` | string |  |  | With default, a 3-bet pot: the seat that 3-bet. The seats behind it folded to two raises, nearly every hand, not the charts' folds to an open: they are left out. |
 | `left_out` | array of string |  |  | With default: seats that folded after putting chips in (an opener that folded to a 3-bet): the charts do not know their hands, so their cards stay random. |
 | `dead_sb` | boolean |  |  | With default: nobody sits in the small blind (players counts the others). |

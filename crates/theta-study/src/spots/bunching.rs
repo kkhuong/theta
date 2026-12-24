@@ -44,8 +44,8 @@ pub fn schema() -> Value {
             "default": {"type": "string", "enum": ["8max"], "description": "theta's default folding ranges (with in_pot and depth_bb): seats before the \
                         opener (the first seat in in_pot) folded when folded to; seats after it not in the pot folded facing its open."},
             "players": {"type": "integer", "minimum": 2, "maximum": 9, "description": "With default: players dealt in (default 8, or 9 with U9 in the pot). Fewer: only their seats, counted back from the BB (6: LJ HJ CO BTN SB BB). U9 plays as the charts' U8."},
-            "raiser": {"type": "string", "description": "With default: the seat that raised first (default: the first seat in in_pot; with limped: nobody). Seats behind it folded facing its open, the others as if folded to."},
-            "limped": {"type": "boolean", "description": "With default: somebody limped in before any raise."},
+            "raiser": {"type": "string", "description": "With default: the seat that raised first (default: the first seat in in_pot; with limped: nobody). Seats behind it folded facing its open, the others as if folded to (behind a limper: as facing that seat's open)."},
+            "limped": {"type": "boolean", "description": "With default: somebody limped in before any raise. The charts have no limped pots: the seats behind the limper fold as they do to its open."},
             "three_bettor": {"type": "string", "description": "With default, a 3-bet pot: the seat that 3-bet. The seats behind it folded to two raises, nearly every hand, not the charts' folds to an open: they are left out."},
             "left_out": {"type": "array", "items": {"type": "string"}, "description": "With default: seats that folded after putting chips in (an opener that folded to a 3-bet): the charts do not know their hands, so their cards stay random."},
             "dead_sb": {"type": "boolean", "description": "With default: nobody sits in the small blind (players counts the others)."},
@@ -278,6 +278,8 @@ struct Line {
     in_pot: Vec<usize>,
     raiser: Option<usize>,
     three_bettor: Option<usize>,
+    /// The first seat that limped in, where somebody did before any raise.
+    limper: Option<usize>,
     left_out: Vec<usize>,
 }
 
@@ -326,7 +328,9 @@ impl Line {
         if three_bettor.is_some_and(|t| raiser.is_none_or(|r| r == t)) {
             return Err("bunching.three_bettor: a seat other than the first raiser's".into());
         }
-        Ok(Line { dealt, in_pot: pot, raiser, three_bettor, left_out })
+        // (The BB does not limp. One that limped and folded later is among `left_out`.)
+        let limper = pot.iter().chain(&left_out).copied().filter(|&s| s != 8 && flag("limped")).min();
+        Ok(Line { dealt, in_pot: pot, raiser, three_bettor, limper, left_out })
     }
 
     /// Whether the charts have the range a folded seat folded: not one that put chips in first, and none behind a 3-bettor
@@ -345,9 +349,12 @@ impl Line {
         self.dealt.iter().copied().filter(|s| !self.in_pot.contains(s))
     }
 
-    /// The folded seats the charts know, each with the raise it faced (None: folded to; a limp counts as that).
+    /// The folded seats the charts know, each with the seat whose open it faced (None: folded to). Behind a limper: as facing
+    /// that seat's open. The charts have no limped pots, and with the folds of an unopened pot there a strategy can lose more
+    /// than with no bunching at all (results/bunching_everywhere_2026-12-24, "Limped pots").
     fn known(&self) -> Vec<(&'static str, Option<&'static str>)> {
-        self.folded().filter(|&s| self.charted(s)).map(|s| (SEATS_9MAX[s], self.raiser.filter(|&r| r < s).map(|r| SEATS_9MAX[r]))).collect()
+        let faced = |s: usize| self.raiser.filter(|&r| r < s).or(self.limper.filter(|&l| l < s));
+        self.folded().filter(|&s| self.charted(s)).map(|s| (SEATS_9MAX[s], faced(s).map(|r| SEATS_9MAX[r]))).collect()
     }
 
     /// The folded seats they do not know, whose cards stay random.

@@ -636,7 +636,8 @@ back, with the same numbers, the next time their handle is used.
 
   `default: "8max"` takes theta's table (GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb, 10-100bb):
   seats before the first raiser (`raiser`, by default the first of `in_pot`) folded when folded to, seats after it folded facing
-  the open; in a limped pot (`limped`) every seat as when folded to. U9 of a nine-handed table uses U8's charts. Seats that
+  the open; in a limped pot (`limped`) seats behind the limper as if it had opened (the charts have no limped pots; with the
+  folds of an unopened pot the strategy could lose more than with no bunching at all). U9 of a nine-handed table uses U8's charts. Seats that
   folded after putting chips in (`left_out`) keep random cards: the charts do not know what they held.
   In a 3-bet pot add `"three_bettor": "BTN"`: the seats behind the 3-bettor folded to two raises, nearly every hand, and
   are left out (with the charts' folds to an open there the strategy loses more than with no bunching at all).

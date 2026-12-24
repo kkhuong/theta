@@ -7,7 +7,8 @@
 //!
 //!   cargo run --release -p theta-api --example bunching_folds_check -- SPOTS.json [spot filter]
 //!
-//! SPOTS.json: [{"name", "game" (nash's JSON answer), "line" (["F", "R2", ..]), "board", "bb", "ante", "guesses": {name: bunching or seats}}].
+//! SPOTS.json: [{"name", "game" (nash's JSON answer), "line" (["F", "R2", ..]), "board", "bb", "ante", "guesses": {name: bunching or seats},
+//! "payouts" (a tournament: the prizes from first place down; else chip EV), "elsewhere" (the stacks at its other tables, bb)}].
 
 use serde_json::{json, Value};
 use std::time::Instant;
@@ -55,12 +56,12 @@ fn walk(game: &Value, line: &[String]) -> Line {
     Line { players }
 }
 
-/// The mean gain of the two players' best responses, % of the pot.
-fn gain(g: &Game, pot: f64) -> f64 {
-    g.exploitability_per_player().iter().sum::<f64>() / 2.0 / pot * 100.0
+/// The mean gain of the two players' best responses, % of what the pot is worth to each (chips: the pot).
+fn gain(g: &Game, worth: [f64; 2]) -> f64 {
+    g.exploitability_per_player().iter().zip(worth).map(|(x, w)| x / w).sum::<f64>() / 2.0 * 100.0
 }
 
-fn solve(g: &mut Game, pot: f64) -> u32 {
+fn solve(g: &mut Game, pot: [f64; 2]) -> u32 {
     let mut n = 0;
     while n < CAP {
         (0..20).for_each(|_| g.iterate());
@@ -101,7 +102,12 @@ fn main() {
             let cfg = TreeConfig { board: cards.clone(), pot: pot_bb * 100.0, eff_stack: stack_bb * 100.0, sizes: [player(), player()], cap: 2, ..Default::default() };
             Game::with_options(cfg, [&l.players[oop].1, &l.players[ip].1], BuildOptions { compressed: false, isomorphic: true }).unwrap()
         };
-        let pot = pot_bb * 100.0;
+        // A tournament: every other player's stack once the hand is over, at this table and elsewhere.
+        let floats = |k: &str| -> Vec<f64> { s[k].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap()).collect() };
+        let payouts = floats("payouts");
+        let start = [behind(oop) * 100.0, behind(ip) * 100.0];
+        let others: Vec<f64> = (0..n).filter(|i| !live.contains(i)).map(behind).chain(floats("elsewhere")).map(|x| x * 100.0).collect();
+        let pot = if payouts.is_empty() { [pot_bb * 100.0; 2] } else { theta_payout::mtt_de::pot_worth(&payouts, start, pot_bb * 100.0, &others).unwrap().map(|w| w.swing) };
         let live_combos = [oop, ip].map(|i| l.players[i].1.combos());
         eprintln!("{name}: {live_combos:?} combos in the pot");
         let folded: Vec<Range> = l.players.iter().filter(|p| !p.3).map(|p| p.1.clone()).collect();
@@ -121,6 +127,9 @@ fn main() {
         for (way, tables, text) in ways {
             let t = Instant::now();
             let mut g = build();
+            if !payouts.is_empty() {
+                g.set_icm(start, &others, &payouts).unwrap();
+            }
             if let Some(b) = &tables {
                 g.set_bunching(b).unwrap();
             }

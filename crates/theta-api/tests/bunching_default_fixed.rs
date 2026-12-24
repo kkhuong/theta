@@ -219,7 +219,7 @@ fn seats_of_every_table_and_pot() {
     assert_eq!(folded(1700.0, 3200.0, json!({"oop": "CO", "ip": "BTN"})), (json!(["U8", "U7", "LJ", "HJ"]), json!(["SB", "BB"]), Value::Null));
     assert_eq!(folded(1700.0, 3200.0, json!({"oop": "CO", "ip": "BTN", "pot_type": "raised"})).0.as_array().unwrap().len(), 6);
     assert_eq!(folded(750.0, 3200.0, json!({"oop": "CO", "ip": "BTN"})).1, Value::Null);
-    // Limped: nobody faced a raise, the same as folded to.
+    // Limped: the seats before the limper fold as when folded to, the seats behind it as facing its open.
     let spot = |pot: f64, extra: Value| {
         let mut s = json!({"oop": "BB", "ip": "CO", "big_blind": 100});
         s.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
@@ -228,6 +228,23 @@ fn seats_of_every_table_and_pot() {
     compat::set(Compat::Fixed);
     assert_eq!(spot(350.0, json!({}))["limped"], true);
     assert!(spot(550.0, json!({})).get("limped").is_none());
+    let weights = |b: Value| {
+        let built = theta_study::spots::bunching::build(&b, "Kh7d2c", false).unwrap().0;
+        built.folded_hands().to_vec()
+    };
+    let (mut limp, mut open) = (spot(350.0, json!({})), spot(550.0, json!({})));
+    for b in [&mut limp, &mut open] {
+        b["depth_bb"] = json!(40);
+    }
+    assert_eq!(weights(limp.clone()), weights(open), "the same folds as behind an open");
+    // A limper that folded later is the one the seats behind it faced.
+    limp["left_out"] = json!(["LJ"]);
+    let seen = |b: &Value, seat: &str| weights(b.clone())[["U8", "U7", "HJ", "BTN", "SB"].iter().position(|s| *s == seat).unwrap()].clone();
+    let facing = |raiser: &str, seat: &str| -> usize {
+        let (r, _) = theta_postflop::bunching::chart_fold("8max", 40.0, Some(raiser), seat).unwrap();
+        r.0.iter().filter(|w| **w > 0.0).count()
+    };
+    assert_eq!(seen(&limp, "HJ").len(), facing("LJ", "HJ"));
     // Nobody folds the BB to a limp: in such a pot without it, its cards stay random (it was an error, "no 'first BB'").
     assert_eq!(folded(300.0, 1800.0, json!({"oop": "SB", "ip": "BTN", "players": 4})), (json!(["CO"]), json!(["BB"]), Value::Null));
     // A seat with chips in that folded, a dead small blind.

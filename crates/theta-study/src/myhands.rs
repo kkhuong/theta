@@ -1531,7 +1531,7 @@ mod tests {
             let v = folds(3, &line).unwrap();
             assert_eq!((&v["in_pot"], &known(&v)["folded"]), (&json!(["SB", "BB"]), &json!(["BTN"])));
         }
-        // A limped pot: the seats behind the limper folded with no raise in front of them.
+        // A limped pot: nobody raised.
         let limp = folds(6, &[(0, f, 0.0), (1, f, 0.0), (2, c, 100.0), (3, f, 0.0), (4, f, 0.0), (5, "check", 0.0)]).unwrap();
         assert_eq!((&limp["limped"], limp.get("raiser"), &known(&limp)["folded"]), (&json!(true), None, &json!(["LJ", "HJ", "BTN", "SB"])), "{limp}");
         // The opener folds to a squeeze: that seat stays random, the others are known.
