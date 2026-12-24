@@ -52,7 +52,7 @@ Read from the kernels themselves; the two sources of each kernel (CubeCL, Metal)
 
 ## Broken plans
 
-One per kind of index, each refused with its reason: 25 Monte Carlo plans, 14 changed launches or stale plans and 12 short buffers; 21 FGS batches, 5 sets of round weights and 9 short buffers. Two checks that this is no
+One per kind of index, each refused with its reason: 25 Monte Carlo plans, 15 changed launches or stale plans and 12 short buffers; 21 FGS batches, 5 sets of round weights and 9 short buffers. Two checks that this is no
 formality:
 
 - **The refused ones really go outside.** The Metal sources, compiled as C++ with the address sanitizer and buffers of exactly the proven length, were run on the broken plans without the
