@@ -175,4 +175,22 @@ The last passed until the count started from a flop's last boards. Not caught: t
 - **ICM, six folded, a nodelock and reduced suits together** on that tree: steps within 7.5e-7 of the CPU's, after 100 iterations EVs 0.021 % of the pot apart and gains 0.007 %; without the lock the CPU's EVs move 4.2 %, with two folded instead of six 1.2 %.
 - The goldens were not recorded again.
 
-Metal: the shader as C++ passes (2.5e-7 in double-float, 4.3e-7 in f32). Not run: a Mac, an NVIDIA card, public CI.
+### On cards
+
+ba9718ab1 passes on an RTX 4090 (CUDA, double-float: theta-postflop 36 passed, theta-api 7; `theta-gpu-speed-1224`, `results/gpu_speed_2026-12-24/raw/pod6_review_rtx4090/out/icm`) and on an M3 Pro (Metal: 36 and 20; `theta-mac-checks-1224`).
+None failed or was skipped. The one test ignored on CUDA is `gpu3_dump_for_the_metal_twin`, a tool that writes a file, not a check. This review changed no kernel; its new tests (the count, the bunching steps, 16 bits) have run on software Vulkan only.
+The shader as C++ passes (2.5e-7 in double-float, 4.3e-7 in f32). Public CI has not run.
+
+### With `theta-gpu-speed-1224`: what its plan proof must add
+
+`gpu_multiway_cubecl/bounds.rs` (297a005a2) refuses a plan with an index out of range. It does not know `pairs` or the weights, and nothing fails without them: the merged tree would launch `pairs` unproved. From reading, not built:
+
+- **The lists.** Every range of `p.pair` (traverser by depth) has entries of its own in `list`, which the loop over `term` and `fused` does not see: each a `TERM` node, `tctx < nctx`, `(tpay * 3 + 3) * PAIR_WORDS <= ptab.len()`.
+- **The table.** `tab >= pair_slots * pairs::slot_values(tabg, maxn) * words()`, that is `4 * (tabg + 53) + 4 * maxn` values a slot, and `tab` under 2^32. `Own` gets the buffer's real length (`tab_floats`, the larger of the two kernels' needs), not `slots * table_floats`.
+- **The weights**, when `mq` is not empty: `mq.len()` a multiple of `mq_block()` (hands of all three + 1); `tbd.len() >= list.len()`; `tbd < mq.len() / mq_block()` for every entry of `term`, `fused` **and** `pair`; blocks and `nctx` at most 65,535 (both go into one word);
+  `utab.len() + mq.len()` and `ptab.len() + mq.len()` under 2^32; and `utab` not empty (`mq0 != 0` is what turns the weights on). `tctx` is checked before it is packed.
+- **Already proved for `term` and enough for `pairs`:** strengths, groups, hands, card segments, rank rows (it reads them for hands of either opponent, and they are sized for any player's group), combos and their cards.
+- **By the constants alone:** `ab` 212 totals and `cs` 2 x 32 chunks, two floats each (424 and 128); a launch has at most `pair_slots` cubes; a hand of NO16 is never read.
+
+`gpu_multiway_plan.rs` merges without a conflict, and rightly: with all terminals valued at once (`fused`) `pairs` still runs after them and before its depth's `up`, on rows of their own.
+`gpu3_cubecl_fused_terminals_keep_the_bits` has chip EV only: add a tournament payoff with bunching. In `gpu_multiway_cubecl.rs` both sides stay (`tctx`'s packing and `wide`; `pair_slots` and `wide`).
