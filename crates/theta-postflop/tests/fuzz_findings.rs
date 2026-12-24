@@ -213,3 +213,20 @@ fn mccfr_refuses_storage_it_cannot_sample() {
     g.set_last_iterate();
     assert!(g.mccfr(1, &mut 1).unwrap_err().contains("sums"));
 }
+
+/// Seed 51902: `iro-prm+`'s walk skipped the subtrees the opponent had stopped entering, so our strategy sums there stood
+/// still, the opponent's best response went there, and the solve stayed at 3.6 % of the pot however long it ran (the
+/// zero-reach bug of results/b200_stall_2026-12-23, in the one walk that fix had left out).
+#[test]
+fn iro_prm_plus_learns_below_lines_the_opponent_left() {
+    let mut cfg = config("5c5d3h6s", 4400.0, 3000.0, 1);
+    cfg.sizes[1][1].bet = vec![50.0];
+    cfg.sizes[1][2].bet = vec![100.0];
+    let mut g = Game::with_options(cfg, [&combos("Ad7s"), &combos("AhQs")], BuildOptions::default()).unwrap();
+    g.set_kernel_options(KernelOptions { variant: CfrVariant::IroPrmPlus, ..Default::default() });
+    for _ in 0..1000 {
+        g.iterate();
+    }
+    let pct = 100.0 * g.exploitability_fast().0 / 4400.0;
+    assert!(pct < 0.05, "{pct:.3} % of the pot after 1000 iterations");
+}

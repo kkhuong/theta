@@ -49,6 +49,11 @@ fn main() {
         prune(from..to);
         return;
     }
+    if get("--family", "") == "variants" {
+        // How far every CFR variant gets on small turns and rivers.
+        variants(from..to, &get("--variant", ""));
+        return;
+    }
     if let Ok(seed) = get("--one", "").parse::<u64>() {
         let (text, r) = if players == "3" {
             (spot3::Spec3::random(seed).text(), spot3::check(seed))
@@ -139,6 +144,46 @@ fn prune(seeds: std::ops::Range<u64>) {
             }
             over.sort_by(|a, b| b.0.total_cmp(&a.0));
             println!("{} prune {}: {} of {n} rivers over 0.3 % of the pot after 3000 iterations, worst {:?}", variant.name(), prune.is_some(), over.len(), &over[..over.len().min(4)]);
+        }
+    }
+}
+
+/// Chip EV, no rake, f32, no nodelocks: the exploitability after 1000, 4000 and 16000 iterations.
+fn variants(seeds: std::ops::Range<u64>, only: &str) {
+    use rayon::prelude::*;
+    use theta_postflop::kernel::{CfrVariant, KernelOptions};
+    use theta_postflop::reference::fuzz::spot2::{Extra, Money, Spec2, Storage};
+    for cards in [5, 4] {
+        for variant in CfrVariant::ALL {
+            if !only.is_empty() && !only.split(',').any(|v| v == variant.name()) {
+                continue;
+            }
+            let runs: Vec<(u64, [f64; 3])> = seeds
+                .clone()
+                .into_par_iter()
+                .filter_map(|seed| {
+                    let mut s = Spec2::random(seed);
+                    if s.cfg.board.len() != cards {
+                        return None;
+                    }
+                    (s.rake, s.money, s.folded, s.locks) = (None, Money::Chips, None, vec![]);
+                    (s.storage, s.fast_iso, s.extra) = (Storage::F32, false, Extra::None);
+                    let mut g = s.game(true).ok()?;
+                    g.set_kernel_options(KernelOptions { variant, prune: None, last_iterate: false });
+                    let mut done = 0;
+                    let at = [1000, 4000, 16000].map(|n| {
+                        while done < n {
+                            g.iterate();
+                            done += 1;
+                        }
+                        100.0 * g.exploitability_fast().0 / s.cfg.pot
+                    });
+                    Some((seed, at))
+                })
+                .collect();
+            let over = |k: usize| runs.iter().filter(|r| r.1[k] > 0.3).count();
+            let worst = runs.iter().max_by(|a, b| a.1[2].total_cmp(&b.1[2]));
+            println!("{cards} cards, {}: {} spots, over 0.3 % of the pot after 1000 / 4000 / 16000 iterations: {} / {} / {}, worst at the end {worst:?}", variant.name(), runs.len(), over(0), over(1), over(2));
         }
     }
 }

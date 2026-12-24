@@ -992,8 +992,9 @@ pub(super) fn judge(
     let all: f64 = rg.weights.iter().map(|w| w.iter().sum::<f64>()).product();
     // A reduced tree's readers value a left-out card as its twin with the suits swapped, which takes suit twins to have
     // come there alike. Rounding (8-bit and 16-bit rows round by a dither that differs from hand to hand) leaves twins a
-    // little apart, and the reading is off by as much (seed 11208: 8-bit rivers, twins 3e-4 apart, 5e-5 of the pot).
-    let apart = if g.is_isomorphic() {
+    // little apart, and the reading is off by as much (seed 11208: 8-bit rivers, twins 3e-4 apart, 5e-5 of the pot). Fast
+    // isomorphism values the runouts it skips the same way (seed 51269).
+    let apart = if g.is_isomorphic() || g.t.fast_iso {
         twins_apart(g, rg, &prof)
     } else {
         0.0
@@ -1364,6 +1365,8 @@ fn extra(
                 Ok(b) => b,
                 Err(e) => return r.fail("save", e),
             };
+            // A nodelock turned fast isomorphism off (`Game::attach_at`).
+            b.set_fast_isomorphism(g.t.fast_iso);
             buf.set_position(0);
             if let Err(e) = crate::save::install(&mut b, &mut buf) {
                 r.fail("save", e);

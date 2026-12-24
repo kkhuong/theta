@@ -780,13 +780,37 @@ fn walk_si(
 ) {
     use crate::kernel::Si;
     let own = matches!(node, Node::Action(a) if a.player == trav);
-    let zero = |r: &[f32]| r.iter().fold(0.0f32, |m, &x| m.max(x)) == 0.0;
-    if !own && zero(reach_o) && tl.as_ref().is_none_or(|t| zero(t.reach)) {
+    let mut tl = tl;
+    if !own && no_reach(reach_o) && tl.as_ref().is_none_or(|t| no_reach(t.reach)) {
+        // As `walk_k`: worth 0, but our decisions below still learn while we reach them.
         out.fill(0.0);
-        if let Some(t) = tl {
+        if let Some(t) = tl.as_mut() {
             t.out.fill(0.0);
         }
-        return;
+        if no_reach(reach_t) {
+            return;
+        }
+        match node {
+            Node::Fold { .. } | Node::Showdown { .. } => return,
+            Node::Chance(_) => {}
+            Node::Action(a) => {
+                let nt = out.len();
+                let zeros = tl.as_ref().map(|t| t.reach);
+                let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
+                let ax = kids(aux, a.children.len());
+                let one = |(child, mut x): (&mut Node, Option<&mut Aux>)| {
+                    let (mut row, mut row2) = (Buf::new(nt), Buf::new(nt));
+                    let t = zeros.map(|reach| Tilde { reach, out: &mut row2 });
+                    walk_si(g, child, x.as_deref_mut(), trav, reach_t, reach_o, ctx, si, pay, &mut row, t);
+                };
+                if par {
+                    a.children.par_iter_mut().zip(ax.into_par_iter()).for_each(one);
+                } else {
+                    a.children.iter_mut().zip(ax).for_each(one);
+                }
+                return;
+            }
+        }
     }
     match node {
         Node::Fold { folder, pot, invested, .. } => {
