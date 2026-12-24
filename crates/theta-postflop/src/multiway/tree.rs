@@ -207,9 +207,7 @@ impl Packed {
         if mode == 1 {
             crate::tree::sr_fill_i16(&mut self.regrets[..], regrets, inv, crate::tree::dither_seed(rmax, regrets), exact);
         } else {
-            for (o, &x) in self.regrets.iter_mut().zip(regrets) {
-                *o = (x * inv).round() as i16;
-            }
+            crate::tree::near_fill_i16(&mut self.regrets[..], regrets, inv);
         }
         let smax = strat.iter().fold(0f32, |m, &x| m.max(x));
         self.sscale = smax / 65535.0;

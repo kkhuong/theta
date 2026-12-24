@@ -1072,9 +1072,7 @@ impl Packed {
         if stochastic_rounding() {
             sr_fill_i16(&mut self.regrets[..], src, enc, dither_seed(scale, src), exact_dither());
         } else {
-            for (d, &x) in self.regrets.iter_mut().zip(src) {
-                *d = (x * enc).round() as i16;
-            }
+            near_fill_i16(&mut self.regrets[..], src, enc);
         }
         self.regret_scale = scale;
     }
@@ -1259,34 +1257,56 @@ pub fn sr16_exact(x: f32, f: f32, u: f32) -> f32 {
     fl + ((d >= -e) as u8 as f32) - ((fr == 0.0 && u < -e) as u8 as f32)
 }
 
+/// The whole number `y` clamped to [`lo`, `hi`] (within i17: -65536..=65535), as a saturating cast gives it (NaN: 0), in
+/// the low 16 bits: adding 1.5 x 2^23 puts it at the bottom of the f32's mantissa. A cast from f32 to an integer is
+/// compiled to one conversion per entry (its saturation); this is a vector loop.
+#[inline(always)]
+fn whole(y: f32, lo: f32, hi: f32) -> u32 {
+    let y = if y.is_nan() { 0.0 } else { y };
+    let y = if y > hi { hi } else { y };
+    let y = if y < lo { lo } else { y };
+    (y + 12_582_912.0).to_bits()
+}
+
+/// The dithers of entries 0, 1, 2, ... of a row: `dither(seed, i)`, the hash's product `(seed + i G) D` taken as the
+/// running sum `seed D + i (G D)`.
+#[inline(always)]
+fn dithers(seed: u64) -> impl Iterator<Item = f32> {
+    let mut z = seed.wrapping_mul(DITHER_MIX);
+    std::iter::repeat_with(move || {
+        let u = dither_of(z);
+        z = z.wrapping_add(DITHER_STEP.wrapping_mul(DITHER_MIX));
+        u
+    })
+}
+
+/// A row of i16 codes rounded to nearest: `(x enc).round() as i16`.
+pub(crate) fn near_fill_i16(dst: &mut [i16], src: &[f32], enc: f32) {
+    for (d, &x) in dst.iter_mut().zip(src) {
+        *d = whole((x * enc).round(), i16::MIN as f32, i16::MAX as f32) as i16;
+    }
+}
+
 /// A row of i16 codes rounded stochastically: `floor(x enc + dither(seed, i))` (the default, in f32) or `sr16_exact`
 /// (`exact`), clamped as Rust's saturating cast. Also the 3-player 16-bit rows (`multiway::tree::Packed::store`).
 pub(crate) fn sr_fill_i16(dst: &mut [i16], src: &[f32], enc: f32, seed: u64, exact: bool) {
     let (lo, hi) = (i16::MIN as f32, i16::MAX as f32);
+    let rows = dst.iter_mut().zip(src).zip(dithers(seed));
     if exact {
-        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
-            *d = sr16_exact(x, enc, dither(seed, i)).clamp(lo, hi) as i16;
-        }
+        rows.for_each(|((d, &x), u)| *d = whole(sr16_exact(x, enc, u), lo, hi) as i16);
     } else {
-        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
-            let y = x * enc;
-            *d = (y + dither(seed, i)).floor().clamp(lo, hi) as i16;
-        }
+        rows.for_each(|((d, &x), u)| *d = whole((x * enc + u).floor(), lo, hi) as i16);
     }
 }
 
 /// As `sr_fill_i16` for a row of u16 codes (strategy sums), clamped to [0, 65535].
 pub(crate) fn sr_fill_u16(dst: &mut [u16], src: &[f32], enc: f32, seed: u64, exact: bool) {
     let hi = u16::MAX as f32;
+    let rows = dst.iter_mut().zip(src).zip(dithers(seed));
     if exact {
-        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
-            *d = sr16_exact(x, enc, dither(seed, i)).clamp(0.0, hi) as u16;
-        }
+        rows.for_each(|((d, &x), u)| *d = whole(sr16_exact(x, enc, u), 0.0, hi) as u16);
     } else {
-        for (i, (d, &x)) in dst.iter_mut().zip(src).enumerate() {
-            let y = x * enc;
-            *d = (y + dither(seed, i)).floor().clamp(0.0, hi) as u16;
-        }
+        rows.for_each(|((d, &x), u)| *d = whole((x * enc + u).floor(), 0.0, hi) as u16);
     }
 }
 
@@ -1301,11 +1321,20 @@ pub(crate) fn dither_seed(scale: f32, src: &[f32]) -> u64 {
     z ^ (z >> 27)
 }
 
-/// A uniform number in [0, 1) for entry `i` of a row (one multiply: Weyl sequence + mix).
-#[inline]
+const DITHER_STEP: u64 = 0x9E37_79B9_7F4A_7C15;
+const DITHER_MIX: u64 = 0xD1B5_4A32_D192_ED03;
+
+/// A uniform number in [0, 1) for entry `i` of a row (one multiply: Weyl sequence + mix): `dithers`' entry `i`, for the
+/// tests of the GPU encoders.
+#[cfg(test)]
 pub(crate) fn dither(seed: u64, i: usize) -> f32 {
-    let z = seed.wrapping_add((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xD1B5_4A32_D192_ED03);
-    (z >> 40) as f32 * (1.0 / (1u64 << 24) as f32)
+    dither_of(seed.wrapping_add((i as u64).wrapping_mul(DITHER_STEP)).wrapping_mul(DITHER_MIX))
+}
+
+/// The hash's top 24 bits as a fraction (exact as an i32: x86 has no vector conversion from u64 below AVX-512).
+#[inline(always)]
+fn dither_of(z: u64) -> f32 {
+    (z >> 40) as i32 as f32 * (1.0 / (1u64 << 24) as f32)
 }
 
 pub struct ChanceNode {
@@ -2852,5 +2881,8 @@ mod fp8_row_bench {
 #[cfg(test)]
 mod stochastic_mode_tests;
 
+#[cfg(test)]
+#[path = "tree/row_fill_tests.rs"]
+mod row_fill_tests;
 #[cfg(test)]
 mod exact_dither_tests;

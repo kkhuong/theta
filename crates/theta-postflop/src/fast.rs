@@ -225,10 +225,11 @@ impl<'a> Pay<'a> {
     }
 }
 
-/// No hand has reach (reach is never negative, so the max is a branch-free test).
+/// No hand has reach (reach is never negative; NaN does not count, as in the `f32::max` fold this was). Blocks of
+/// comparisons: a float maximum is one serial chain of the whole row, and most rows show a reach in the first block.
 #[inline]
-pub(super) fn no_reach(reach: &[f32]) -> bool {
-    reach.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0
+pub(crate) fn no_reach(reach: &[f32]) -> bool {
+    !reach.chunks(32).any(|c| c.iter().fold(false, |m, &r| m | (r > 0.0)))
 }
 
 /// `walk` at a node that is not `trav`'s decision and that the opponent does not reach (`reach_o` all 0; the
@@ -311,7 +312,7 @@ fn walk_nodes(
 ) {
     // Anything but our own decision is worth 0 without opponent reach. Our decisions below it still
     // learn: DCFR discounts their regrets and adds our own reach to their strategy sums whatever the
-    // opponent's reach (`zero_opponent`). Reach is never negative, so the max is a branch-free test.
+    // opponent's reach (`zero_opponent`).
     let pruned = !matches!(node, Node::Action(a) if a.player == trav);
     if pruned && no_reach(reach_o) {
         out.fill(0.0);
@@ -588,9 +589,9 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
 /// `br_walk` node by node (as `walk_nodes`).
 fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>, avg: bool, out: &mut [f32]) {
     // Anything but our own decision is worth 0 without opponent reach (our decisions still
-    // discount their regrets). Reach is never negative, so the max is a branch-free test.
+    // discount their regrets).
     let pruned = !matches!(node, Node::Action(a) if a.player == trav);
-    if pruned && reach_o.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+    if pruned && no_reach(reach_o) {
         out.fill(0.0);
         return;
     }
@@ -625,7 +626,7 @@ fn br_nodes(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay: Pay<'_>,
                 for &h in &g.card_hands[1 - trav][c as usize] {
                     ro[h as usize] = 0.0;
                 }
-                if child.first_player() != Some(trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+                if child.first_player() != Some(trav) && no_reach(&ro) {
                     row.fill(0.0);
                 } else {
                     child.with(|child| br_walk(g, child, trav, &ro, pay.deal(c), avg, row));
