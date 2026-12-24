@@ -751,18 +751,20 @@ plan checker `shader_bounds` merges, which the CubeCL kernel shares: same plan, 
 
 | Runtime | CubeCL's checked launch costs | Default | Why |
 |---|---|---|---|
-| CUDA | about 6-8 %, not yet a same-host A/B (RTX 4090, driver 595: checked on pod 3 0.0659 / 0.886 ms on river / turn, unchecked on pod 4 0.0621 / 0.820) | **checked**, until the NVIDIA session's same-host A/B (Theta's rule: unchecked where an A/B shows ~2 %+) | the measured CUDA wins (0.50-1.02x the WGSL kernel) used it |
-| native Metal (MSL) | nothing measurable (M3 Pro, every spot) | **checked** | free safety |
+| CUDA | nothing: **the checked launch checks nothing** (measured 2026-12-24 on an NVIDIA L4: a write past a buffer lands in the next one; the 6-8 % seen between two pods was not a check) | as Vulkan below for 2-way; 3-way has no proof until `gpu_multiway_cubecl::bounds` lands | CubeCL's CUDA compiler has no such pass |
+| CubeCL's native Metal (MSL) | nothing measurable (M3 Pro, every spot) | checked, and the plan proved as above | whether it really checks is **not measured** (`which_checked_launches_check` on a Mac) |
 | wgpu on Vulkan (SPIR-V) | nothing: **the checked launch checks nothing** (measured 2026-12-24: a write past a buffer lands in the next one, which WGSL kept out) | every plan must pass `bounds::check` before its first launch, else the solve is refused with the reason | the kernel has no other protection: buffers are raw device addresses |
 | wgpu on DX12 (WGSL through naga) | 1.04-7.9x with WGSL on Vulkan (RTX 4090: turn 9.04 vs 1.14 ms) | checked, and the plan proved as above | |
 
 Since 2026-12-24 a plan that fails `bounds::check` is refused on every CubeCL runtime, whatever the runtime's own checks do
-(`tests::which_checked_launches_check`, run by name, says which runtimes check).
+(`tests::which_checked_launches_check`, run by name, says which runtimes check). A kernel without a proof is refused on Vulkan
+(`theta_runtime::device::unproven_refusal`): the 3-way kernel now, the preflop kernels when they merge; what their proofs must cover is
+in results/no_wgsl_2026-12-24.
 
 The unchecked launch is `unsafe` (`CubeclSolver::iterate`, listed in safety/unsafe_sites.toml). Its SAFETY argument is
 the host-side plan's bounds: the plan must pass `shader_bounds` (every index the kernel computes from the tables is in
 range: node rows inside `entries`, layouts inside their tables, value slots inside `vrow`, card places inside the
-sweep rows) before an unchecked launch; a plan that fails runs checked (a debug build panics). The checked path stays
+sweep rows) before any launch, checked or not; a plan that fails is refused. The checked path stays
 in the tests: each CubeCL suite runs checked and unchecked and compares the bits (`THETA_CUBECL_CHECKED=1` forces
 checked anywhere, `THETA_CUBECL_UNCHECKED=1` unchecked anywhere, for A/Bs).
 The native Metal subtree kernel (gpu_subtree) has no checked launch: it runs the same check (`subtree_plan::bounds`,

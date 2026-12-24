@@ -255,9 +255,9 @@ asan = ["metal_16bit_rounding_is_the_cpus_bits"]
 
 [[site]]
 file = "crates/theta-postflop/src/gpu_cubecl/tests/mod.rs"
-item = ["cubecl_encode", "encoder16_bits", "checked_launch_checks"]
+item = ["cubecl_encode", "encoder16_bits", "neighbours_changed"]
 sites = 3
-safety = "Test launches: `BufferArg::from_raw_parts` states each handle's element count, and every handle is made in the same function from a vector of exactly that length (the rows, their descriptors, the output words, the scales), which the test kernels index within. `checked_launch_checks` writes one buffer's length past its end on purpose, to measure whether a runtime's checked launch stops it: an ignored test, run by name, whose neighbouring buffers are its own."
+safety = "Test launches: `BufferArg::from_raw_parts` states each handle's element count, and every handle is made in the same function from a vector of exactly that length (the rows, their descriptors, the output words, the scales), which the test kernels index within. `neighbours_changed` writes one buffer's length past its end on purpose, to measure whether a runtime's checked launch stops it: an ignored test, run by name, whose neighbouring buffers are its own."
 safe_variant = "none: a GPU buffer's contents have no safe view; `fp8::encode_words` and `Packed::store_regrets` / `store_strat` (the CPU) are the references the tests compare with"
 diff_test = ["gpu_cubecl_wgpu_encoder_matches_the_cpu", "gpu_cubecl_wgpu_16bit_rounding_matches_the_cpu", "gpu_cubecl_metal_encoder_matches_the_cpu", "gpu_cubecl_metal_16bit_rounding_matches_the_cpu"]
 miri = "none: CubeCL calls into the GPU driver, which Miri cannot run; the tests are marked ignore with that reason"

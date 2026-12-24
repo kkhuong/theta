@@ -200,7 +200,7 @@ fn write_past(out: &mut [f32], shift: u32) {
 /// 8192 floats changed. 0: something kept the writes in (or the neighbours lie elsewhere: see the unchecked launch's count).
 fn neighbours_changed(client: &Client, checked: bool) -> usize {
     let n = 4096usize;
-    let full = |x: f32| client.create_from_slice(&bytes_f32(&vec![x; n]));
+    let full = |x: f32| client.create_from_slice(&bytes_f32(&[x; 4096]));
     let (before, out, after) = (full(7.0), full(2.0), full(9.0));
     let (count, dim) = (CubeCount::Static(64, 1, 1), CubeDim::new_1d(64));
     // SAFETY: the buffer holds `n` floats. The kernel writes the next `n` on purpose; the neighbours are this test's own.

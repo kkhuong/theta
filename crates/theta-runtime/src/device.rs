@@ -757,6 +757,16 @@ mod tests {
         });
     }
 
+    /// A kernel without a bounds proof is refused on Vulkan, by name and with the reason; CUDA, Metal and DX12 are not asked here.
+    #[test]
+    fn a_kernel_without_a_bounds_proof_is_refused_on_vulkan() {
+        let why = unproven_refusal("FGS", "wgpu-vulkan-spirv").unwrap();
+        assert!(why.contains("FGS") && why.contains("bounds proof"), "{why}");
+        for other in ["cuda", "metal", "wgpu-dx12"] {
+            assert_eq!(unproven_refusal("FGS", other), None);
+        }
+    }
+
     /// CubeCL's WGSL route on a Mac: refused by the variable that names it, with both routes that exist in the reason;
     /// Linux and Windows keep it, and nothing else is refused.
     #[test]
