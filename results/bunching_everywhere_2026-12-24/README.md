@@ -52,6 +52,59 @@ counts as limped, from 5bb a player as 3-bet, unless `pot_type` says otherwise.
 
 RESULTS
 
+## Where the cheap method itself goes wrong: narrow folds
+
+`marginal` weighs each live hand alone. Folds that hold cards both live players need make pairs of hands impossible that it still counts: Kh7d2c5s9h, AK,88
+against KQ,66, KK folded, 1.5 pots behind: OOP's EV 78.3 of 100 shown, 67.8 true (found by the review of `theta-clear-errors`).
+
+**The measure** (`theta_cards::bunching::misdealt_share`): over the pairs of live hands, how often each comes by the marginal weights against how often with the
+cards the two take from each other; half the sum of the differences is the share of all deals on the wrong pairs. About 1 ms from tables the method has already
+counted. 3 players: the sum over the three pairs.
+
+**Against the truth** (`raw/narrow_random.csv`, 15,285 random spots: 14,055 2-way rivers and some turns, solved with `marginal` and read in the `exact` game, 8,632 of them rivers under
+tournament ICM; 1,230 3-way rivers read with every live hand weighed together, `three_way_random.rs`; 0.5, 1.5, 4 and 8 pots behind; % of the pot, or of what the pot is worth):
+
+| Share | 2-way: spots | EV off, median / 95 % / worst | Hidden gain, 95 % / worst | 3-way: spots | EV off, median / 95 % / worst |
+|---|---|---|---|---|---|
+| 0-0.2 % | 5,379 | 0.01 / 0.05 / 0.3 | 0.02 / 1.0 | 132 | 0.02 / 0.11 / 0.2 |
+| 0.2-0.5 % | 3,041 | 0.05 / 0.24 / 1.5 | 0.17 / 1.6 | 208 | 0.07 / 0.23 / 0.6 |
+| 0.5-1 % | 2,176 | 0.13 / 0.52 / 2.8 | 0.49 / 9.1 | 153 | 0.14 / 0.69 / 2.3 |
+| 1-2 % | 1,753 | 0.25 / 1.08 / 7.1 | 1.10 / 21.3 | 197 | 0.32 / 1.13 / 2.7 |
+| 2-5 % | 1,313 | 0.51 / 2.39 / 14.7 | 3.57 / 47.3 | 318 | 0.69 / 2.55 / 12.0 |
+| 5-10 % | 298 | 1.23 / 6.39 / 22.6 | 12.44 / 65.6 | 136 | 1.88 / 6.56 / 13.3 |
+| 10-100 % | 95 | 2.51 / 18.74 / 28.0 | 42.26 / 76.7 | 86 | 3.58 / 18.24 / 40.5 |
+
+The EV error is about the share itself in 95 spots of 100, whatever the payouts. What a perfect opponent gains beyond the figure shown is usually smaller and at times many times larger.
+
+**Real lines** (`raw/narrow_real_lines.csv`): 495 lines that reach a flop with two players in the saved 8-max chart trees at 10, 15, 20, 25, 40, 60 and 100bb (BB ante 1bb), raised,
+3-bet, 4-bet and limped, a random flop and river each, with the line's own folds, Theta's charts, and the charts 6-handed: 2,610 measurements.
+
+| Folds | Measurements | Median share | 95 % | Largest |
+|---|---|---|---|---|
+| the line's own | 990 | 0.27 % | 0.33 % | 0.52 % |
+| Theta's charts, 8-handed | 986 | 0.26 % | 0.33 % | 0.37 % |
+| Theta's charts, 6-handed | 634 | 0.18 % | 0.24 % | 0.27 % |
+
+**What Theta does**: over 0.5 % for each pair of players in the pot (1.5 % 3-way) the answer, the text, reports, My Hands and the app say that the cheap method can be off by about that much,
+and that the exploitability is against the approximate model. With the folds Theta gives by itself this never happened; it takes folds typed by hand or read from a file. One
+place decides (`ON_NARROW` in `spots/bunching.rs`): set to `Exact`, 2-way turns and rivers over the limit are solved with `exact` and flops and 3-way pots still warn.
+Tested, off: a default for the owner.
+
+**What `exact` costs** (`bunching_exact_time.rs`, 4-core x86, six folded seats, time per iteration against no bunching; counting first takes about 2 s):
+
+| Hands of each player | River | Turn | Flop |
+|---|---|---|---|
+| about 60 | 6-7x | 4-5x | 2-3x (19 MB) |
+| about 155 | 19-20x | 13-16x | 7-9x (113 MB) |
+| about 300 | 38-45x | 31x (18 MB) | |
+| about 700 | 113-126x | 60-79x (92 MB) | |
+
+The old estimate (0.4 x the smaller number of hands) was 2 to 8 times too high; it is now fitted by street.
+
+**`marginal` costs more than 1.1x on x86 CPUs now.** `../cpu_speed_2026-12-23` gave solves without bunching a faster river walk that solves with weights do not take. Against
+it `marginal` is 1.35x on flops, 1.8x on turns, 2.2x on rivers per iteration; with that walk off it is 0.98-1.17x (`raw/exact_time_old_river_walk.csv`). On Apple silicon that
+walk is off by default. Teaching the river walk the marginal weights (one factor a hand at each terminal) would bring it back; not done here.
+
 ## What it would take inside preflop solves
 
 Not built; from reading the code.

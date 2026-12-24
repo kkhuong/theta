@@ -222,8 +222,7 @@ pub struct GameBunchingEstimate {
     pub tables: BunchingEstimate,
     /// Per-board weights kept by the game (`Game::set_bunching`).
     pub weight_bytes: u64,
-    /// Time per iteration relative to the same solve without bunching (measured on the M3 Pro,
-    /// results/bunching_2026-12-14.md).
+    /// Time per iteration relative to the same solve without bunching (`estimate_game`).
     pub time_factor: f64,
     /// `Exact` weights over `exact_limit_bytes`: `Game::set_bunching` refuses.
     pub refused: Option<String>,
@@ -244,11 +243,17 @@ pub fn estimate_game(folded: usize, method: BunchingMethod, hands: [usize; 2], b
         Bunching::estimate(folded, method, 3)
     };
     let boards = boards_count(board_len);
+    // Time per iteration against no bunching, by street (river, turn, flop), on a 4-core x86 machine (results/bunching_everywhere_2026-12-24,
+    // `bunching_exact_time`). Where solves without weights have the faster river walk (`kernel::phases`), which none of the methods
+    // has, the same work weighs more against them.
+    let fast = crate::kernel::phases();
+    let street = |by: [f64; 3]| by[5 - board_len.clamp(3, 5)];
+    let marginal = if fast { street([2.2, 1.8, 1.35]) } else { 1.13 };
+    let exact = if fast { street([0.15, 0.1, 0.05]) } else { street([0.07, 0.055, 0.03]) };
     let (weight_bytes, time_factor) = match method {
         BunchingMethod::Separable => (boards * ((hands[0] + hands[1]) as u64 * 4 + 52 * 52 * 8), 5.0),
-        // 35 flops on x86 (results/bunching_more_spots_2026-12-23): 1.13x.
-        BunchingMethod::Marginal => (boards * (hands[0] + hands[1]) as u64 * 4, 1.13),
-        BunchingMethod::Exact => (GameBunching::exact_bytes(hands, board_len), 0.4 * hands[0].min(hands[1]) as f64),
+        BunchingMethod::Marginal => (boards * (hands[0] + hands[1]) as u64 * 4, marginal),
+        BunchingMethod::Exact => (GameBunching::exact_bytes(hands, board_len), (exact * hands[0].min(hands[1]) as f64).max(marginal)),
     };
     let refused = (method == BunchingMethod::Exact && weight_bytes > exact_limit_bytes()).then(|| {
         format!("exact weights need {:.1} GB (limit {:.1} GB): use the marginal or the separable model", weight_bytes as f64 / 1e9, exact_limit_bytes() as f64 / 1e9)

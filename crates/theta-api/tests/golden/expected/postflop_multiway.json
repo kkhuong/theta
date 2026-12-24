@@ -3960,7 +3960,8 @@
           "method": "marginal",
           "counting": "sampled (4000000 deals)",
           "tables_bytes": 1852208,
-          "build_seconds": "<masked>"
+          "build_seconds": "<masked>",
+          "misdealt_share": 0.00645
         }
       },
       "text": {
@@ -5546,7 +5547,8 @@
             "method": "marginal",
             "counting": "sampled (4000000 deals)",
             "tables_bytes": 1852208,
-            "build_seconds": "<masked>"
+            "build_seconds": "<masked>",
+            "misdealt_share": 0.00645
           }
         }
       }
@@ -7124,7 +7126,8 @@
           "method": "marginal",
           "counting": "sampled (4000000 deals)",
           "tables_bytes": 1852208,
-          "build_seconds": "<masked>"
+          "build_seconds": "<masked>",
+          "misdealt_share": 0.00645
         },
         "file": "{TMP}/three.theta",
         "spot": {
@@ -8746,7 +8749,8 @@
             "method": "marginal",
             "counting": "sampled (4000000 deals)",
             "tables_bytes": 1852208,
-            "build_seconds": "<masked>"
+            "build_seconds": "<masked>",
+            "misdealt_share": 0.00645
           },
           "file": "{TMP}/three.theta",
           "spot": {
@@ -10379,7 +10383,8 @@
           "method": "marginal",
           "counting": "sampled (4000000 deals)",
           "tables_bytes": 1852208,
-          "build_seconds": "<masked>"
+          "build_seconds": "<masked>",
+          "misdealt_share": 0.00645
         },
         "file": "{TMP}/three.theta",
         "spot": {
@@ -12009,7 +12014,8 @@
             "method": "marginal",
             "counting": "sampled (4000000 deals)",
             "tables_bytes": 1852208,
-            "build_seconds": "<masked>"
+            "build_seconds": "<masked>",
+            "misdealt_share": 0.00645
           },
           "file": "{TMP}/three.theta",
           "spot": {

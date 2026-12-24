@@ -270,7 +270,7 @@ pub enum BunchingMethod {
     Exact,
     /// The separable model without the cross terms between the two hands (`K = 0`): each hand's
     /// weight `rho(B + h) / rho(B)` and the board's `rho(B)`. The ordinary terminal sweep on
-    /// reweighted reaches (about 1.13x the time of no bunching); what multiway uses.
+    /// reweighted reaches (1.13x the time of no bunching with the same walk); what multiway uses.
     #[default]
     Marginal,
 }
@@ -723,6 +723,91 @@ pub fn range_from_classes(w: &[f64]) -> Result<Range, String> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// How far the marginal model can be trusted.
+
+/// A player's hands in the pot: the two cards and the weight of each.
+pub type LiveHands<'a> = &'a [((Card, Card), f32)];
+
+/// The share of the deals (0 to 1) that the marginal model gives to the wrong hands of the players in the pot, on `board`.
+///
+/// `Marginal` weighs each live hand by itself, so two hands that need the same cards beside the folded players' still count
+/// as often as each does alone: AK against KQ on a king with KK folded, which can never come. This compares, over the pairs of live
+/// hands that share no card, how often each pair comes by the marginal weights with how often it comes with the cards the
+/// two hands take from each other (the card-pair terms of `Separable`, no less than 0), both as shares of all deals; half
+/// the sum of the differences is the share of deals on the wrong pairs. No EV of the model is further from the true one than
+/// this share of what the hand can win or lose. Three players and more: the sum over the pairs of players (each pair's share counts once).
+///
+/// Needs counts of up to four cards beside the flop, which every method has: about 1 ms for two ranges of 400 hands.
+pub fn misdealt_share(b: &Bunching, board: &[Card], live: &[LiveHands]) -> f64 {
+    let flop = flop_mask(b.flop());
+    let bm = board.iter().fold(0u64, |m, &c| m | 1 << c);
+    let dead = bm & !flop;
+    let rb = b.rho_mask(dead);
+    if rb <= 0.0 {
+        return 0.0;
+    }
+    let mut s = [0.0f64; NUM_CARDS];
+    for (x, sx) in s.iter_mut().enumerate().filter(|(x, _)| bm & 1 << x == 0) {
+        *sx = b.rho_mask(dead | 1 << x) / rb;
+    }
+    // k[x][y]: how much likelier the two cards are together than each alone says, less 1 (-1: never together).
+    let mut k = vec![0.0f64; NUM_CARDS * NUM_CARDS];
+    for x in 0..NUM_CARDS {
+        for y in (0..x).filter(|&y| s[x] * s[y] > 0.0) {
+            let v = b.rho_mask(dead | 1 << x | 1 << y) / (rb * (s[x] * s[y])) - 1.0;
+            (k[x * NUM_CARDS + y], k[y * NUM_CARDS + x]) = (v, v);
+        }
+    }
+    let weighed: Vec<Vec<(usize, usize, f64)>> = live
+        .iter()
+        .map(|hands| {
+            hands
+                .iter()
+                .filter(|((a, c), w)| *w > 0.0 && bm & (1 << a | 1 << c) == 0)
+                .map(|&((a, c), w)| (a as usize, c as usize, w as f64 * s[a as usize] * s[c as usize] * (1.0 + k[a as usize * NUM_CARDS + c as usize])))
+                .filter(|h| h.2 > 0.0)
+                .collect()
+        })
+        .collect();
+    let pair = |one: &[(usize, usize, f64)], two: &[(usize, usize, f64)]| -> f64 {
+        // Two cards that are never live together make the pair impossible, whatever the other cards add.
+        let factor = |a: usize, c: usize, x: usize, y: usize| {
+            let f = [k[a * NUM_CARDS + x], k[a * NUM_CARDS + y], k[c * NUM_CARDS + x], k[c * NUM_CARDS + y]];
+            if f.iter().any(|&v| v < 1e-9 - 1.0) { 0.0 } else { (1.0 + f.iter().sum::<f64>()).max(0.0) }
+        };
+        let each = |f: &mut dyn FnMut(f64, f64)| {
+            for &(a, c, w) in one {
+                for &(x, y, v) in two.iter().filter(|h| h.0 != a && h.0 != c && h.1 != a && h.1 != c) {
+                    f(w * v, factor(a, c, x, y));
+                }
+            }
+        };
+        let (mut model, mut truth) = (0.0, 0.0);
+        each(&mut |w, f| {
+            model += w;
+            truth += w * f;
+        });
+        if model <= 0.0 {
+            return 0.0;
+        }
+        // (Rounding can leave a little where nothing can come.)
+        if truth <= 1e-9 * model {
+            return 1.0;
+        }
+        let mut off = 0.0;
+        each(&mut |w, f| off += (w / model - w * f / truth).abs());
+        off / 2.0
+    };
+    let mut sum = 0.0;
+    for i in 0..weighed.len() {
+        for j in 0..i {
+            sum += pair(&weighed[i], &weighed[j]);
+        }
+    }
+    sum.min(1.0)
+}
+
+// ---------------------------------------------------------------------------------------------
 // Default folding ranges.
 
 /// The default table (`data/bunching_8max.txt`): GTO Wizard custom trees saved by poker-coach,
@@ -821,6 +906,28 @@ pub mod panel;
 mod tests {
     use super::*;
     use crate::cards::parse_board;
+
+    /// Hands that can never come together, counted by hand; none wrong without a folded player's cards in the way.
+    #[test]
+    fn the_share_of_deals_on_the_wrong_hands() {
+        let board = parse_board("Kh7d2c5s9h").unwrap();
+        let live = |t: &str| -> Vec<((Card, Card), f32)> {
+            let r = Range::parse(t).unwrap();
+            (0..52u8).flat_map(|a| (0..a).map(move |b| (a, b))).map(|(a, b)| ((a, b), r.0[combo_index(a, b)])).filter(|x| x.1 > 0.0).collect()
+        };
+        let share = |folded: &str, a: &str, c: &str| {
+            let b = Bunching::new(&[Range::parse(folded).unwrap()], &board, BunchingMethod::Marginal).unwrap();
+            misdealt_share(&b, &board, &[&live(a), &live(c)])
+        };
+        // KK folded leaves one of the three kings, so AK and KQ never meet. Pairs of hands by how often each hand comes alone (one in
+        // three with a king): AK and KQ with two kings 96 / 9, AK and 66 24, 88 and KQ 24, 88 and 66 36. Card pairs miss the last 0.0004.
+        let x = share("KK", "AK,88", "KQ,66");
+        assert!((x - 96.0 / 9.0 / (96.0 / 9.0 + 24.0 + 24.0 + 36.0)).abs() < 1e-3, "{x}");
+        assert!(share("44", "AK,88", "KQ,66") < 1e-3);
+        assert_eq!(share("KK", "AK", "KQ"), 1.0);
+        // Random folded cards weigh nothing.
+        assert!(share("22+,A2+,K2+,Q2+,J2+,T2+,92+,82+,72+,62+,52+,42+,32", "AK,88,QJ", "KQ,66") < 1e-9);
+    }
 
     /// One seat's row is the pot table's; a ninth seat reads its neighbour's.
     #[test]

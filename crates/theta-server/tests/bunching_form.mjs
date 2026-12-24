@@ -81,6 +81,7 @@ eq('back: a hand, the blinds first', [backForm({ ...hand, in_pot: ['HJ', 'SB'] }
 eq('badge: none', P.bunchingLabel({ run: { bunching: { method: 'none', reason: 'HRC mode' } } }), { label: 'No bunching', tip: 'Folded cards random: HRC mode' });
 eq('badge: marginal', P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['CO', 'SB'], line: 'F-F' } } }), { label: 'Bunching', tip: 'Folded CO SB\nF-F' });
 eq('badge: positions missing', P.bunchingLabel({ run: { bunching: { method: 'none', reason: 'who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching' } } }).tip, 'Folded cards random: who folded before the flop is not known: choose the positions');
+{ const b = P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['HJ'], warning: 'the cheap method can be off' } } }); eq('badge: narrow folds', [b.label, b.warning, b.tip.split('\n')[0]], ['Bunching, unsure', 'the cheap method can be off', 'the cheap method can be off']); }
 eq('badge: a seat left out', P.bunchingLabel({ run: { bunching: { method: 'marginal', folded: ['LJ'], left_out: ['HJ'], source: 'default', depth_bb: 40 } } }).tip, 'Folded LJ\nRandom cards HJ\n8-max charts, 40bb');
 eq('badge: separable', P.bunchingLabel({ run: { bunching: { method: 'separable', folded: ['SB'] } } }).label, 'Bunching, separable');
 

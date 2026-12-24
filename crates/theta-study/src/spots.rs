@@ -849,6 +849,13 @@ pub fn solve_schema() -> Value {
     })
 }
 
+/// A player's range as the engine has it (1326 weights, theta's combo order), before the tree is built.
+fn live_range(e: &mut Engine, who: &str) -> Result<Vec<f32>, String> {
+    let text = e.cmd(&format!("show_range {who}"))?;
+    let w: Vec<f32> = text.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+    if w.len() == NUM_COMBOS { Ok(w) } else { Err(format!("the {who} range: {} weights", w.len())) }
+}
+
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
 fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     // Pio's walks run on UPI's threads; theta's kernel on its own pool (engine.rs), each with the
@@ -1060,6 +1067,14 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             if compact { format!("; compact levers {levers_reason}") } else { String::new() }
         ));
     }
+    // Folds too narrow for the cheap bunching method: `bunching::narrow` says so, and decides what to solve with instead (today: a warning).
+    let narrow = match bunching {
+        Some(b) => bunching::narrow(b, &a.board, &[live_range(&mut e, "OOP")?, live_range(&mut e, "IP")?])?,
+        None => None,
+    };
+    if let Some(instead) = narrow.as_ref().zip(bunching).and_then(|(n, b)| n.instead(b)) {
+        return build_and_solve(&SolveArgs { bunching: Some(instead), ..a.clone() }, handle_hint);
+    }
     let mut kernel = kernel_options(a, compact)?;
     if compact_avg {
         // DCFR+ (or the regret-clipping variant asked) with its average: the sums are kept.
@@ -1229,7 +1244,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let head_start = head_start::head_start(&spot, handle_hint);
     let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, check_timing: a.check_timing.clone(), time_limit, start_at: 0, spike_guard: a.spike_guard, spike_grace: a.spike_grace, settle: a.settle.clone() };
-    let used = bunching::used(&estimate["bunching"], bunching.is_some(), bunching::why_none(a.bunching.as_ref(), fast));
+    let mut used = bunching::used(&estimate["bunching"], bunching.is_some(), bunching::why_none(a.bunching.as_ref(), fast));
+    if let Some(n) = &narrow {
+        n.report(&mut used);
+    }
     let mut run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
     run["bunching"] = used;
     if !head_start.is_null() {
@@ -1897,6 +1915,9 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     if let Some(w) = info["run"]["device_warning"].as_str() {
         warnings.push(json!(w));
     }
+    if let Some(w) = info["run"]["bunching"]["warning"].as_str() {
+        warnings.push(json!(w));
+    }
     if !warnings.is_empty() {
         m.insert("warnings".into(), Value::Array(warnings));
     }
@@ -1920,6 +1941,9 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     }
     if let Some(line) = bunching::used_text(&info["run"]["bunching"]) {
         text.push_str(&format!("\n{line}"));
+    }
+    if let Some(w) = info["run"]["bunching"]["warning"].as_str() {
+        text.push_str(&format!("\nwarning: {w}"));
     }
     if let Some(line) = crate::spike_guard::run_text(&info["run"]) {
         text.push_str(&format!("\n{line}"));

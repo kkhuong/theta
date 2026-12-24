@@ -214,7 +214,10 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
         }
         Some(b) => {
             let board = a["board"].as_str().ok_or("board: a string")?.to_string();
-            let (tables, info) = crate::postflop_bunching::build(&b, &board, true)?;
+            let (tables, mut info) = crate::postflop_bunching::build(&b, &board, true)?;
+            if let Some(n) = crate::postflop_bunching::narrow(&b, &board, &multiway::ranges(&a)?)? {
+                n.report(&mut info);
+            }
             let k = tables.folded();
             let setup = move |g: &mut theta_postflop::multiway::Game| -> Result<(), String> {
                 g.set_bunching(k, &|m| tables.rho_mask(m));

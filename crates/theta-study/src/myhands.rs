@@ -677,6 +677,9 @@ fn postflop_review(
         }
         other => other?,
     };
+    if let Some(w) = solved.json["run"]["bunching"]["warning"].as_str() {
+        said.push(w.to_string());
+    }
     let handle = solved.json["handle"].as_str().ok_or("no handle")?.to_string();
     // The spot to open in Postflop, without the handle of this private solve.
     if let Some(o) = spot.as_object_mut() {

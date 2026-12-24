@@ -613,7 +613,7 @@ back, with the same numbers, the next time their handle is used.
   `from_gtow` reads every `F` of a saved GTO Wizard line with the range that folds there; `from_preflop` every fold on
   the line of a solved preflop hand (`nash`'s save or a viewer save, `node` / `action` as the `bunching` operation),
   each folding range the product of that player's strategies along the line. `method`: `marginal`
-  (default; about 1.1x the time per iteration, on the CPU and every GPU kernel, ~5% of the effect on the weights,
+  (default; about 1.1x the time per iteration on GPUs and Apple silicon, on other CPUs 1.35x on flops, 1.8x on turns and 2.2x on rivers, where solves without it have a faster river walk; ~5% of the effect on the weights,
   within 0.002bb of separable in every solve measured), `separable` (about 5x the time per iteration, CPU only, error
   ~0.5% of the effect; the default before 2026-12-24, and what an older save without a method was solved with),
   `exact` (a weight per hand pair and board, river and turn roots; refused over 2 GB), `none` (off). `players`: with
@@ -621,7 +621,12 @@ back, with the same numbers, the next time their handle is used.
   `{"method":"none","reason":"..."}`, so that a save opened again does not read as switched off by the user. CLI: `--bunching none|marginal|separable|exact` or the JSON,
   `--in-pot BTN,BB --depth-bb 20 [--players 6]` for the seats. `counting`: `auto` (exact up to three folded
   players, beyond that sampled deals: 500,000 for `marginal`, 4 M for `separable` and in multiway solves), `exact` (groups of three), `{"groups": g}`, `{"samples": n}`. The estimate and
-  the run report `bunching` (folded seats, method, counting, memory, build time). BTN vs BB at 20bb moves the BB's EV
+  the run report `bunching` (folded seats, method, counting, memory, build time).
+  **Narrow folds**: `marginal` weighs each live hand alone, so it goes wrong where the folded players hold cards that the players in the pot
+  need (KK folded, AK against KQ on a king: a pair that can never come). `run.bunching.misdealt_share` is the share of deals it gives to
+  the wrong hands; over 0.005 for each pair of players the answer carries `run.bunching.warning` (also in `warnings` and the text), with the
+  size of the error, and says that the exploitability is against the approximate model. A report lists such flops in `narrow_fold_flops`. Lines of ordinary charts stay
+  under it at every depth; ask for `exact` where it warns (`results/bunching_everywhere_2026-12-24`). BTN vs BB at 20bb moves the BB's EV
   by about +0.04bb on a K-high river (`results/bunching_2026-12-14.md`). `postflop_solve_multiway` takes the same
   `bunching` (always the marginal model). Details: [theta-postflop's README](../crates/theta-postflop/README.md#bunching).
 

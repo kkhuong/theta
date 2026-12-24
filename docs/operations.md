@@ -1411,7 +1411,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `reason` | string |  |  | With method none: why it is off, when that was not the user's choice (kept in the spot and shown in the answer). |
 | `by_default` | boolean |  |  | The calling program's default, not the user's choice: off in HRC mode (which promises HRC's numbers). |
 | `read_from` | object |  |  | In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept). |
-| `method` | "marginal" \| "separable" \| "exact" \| "none" |  |  | marginal (default): each hand's own weight, ~1.13x the time per iteration, CPU and GPU, all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, O(hands^2), river and turn roots, CPU and GPU; none: off. Multiway is always marginal. |
+| `method` | "marginal" \| "separable" \| "exact" \| "none" |  |  | marginal (default): each hand's own weight, ~1.1x the time per iteration on GPUs and on Apple silicon; on other CPUs 1.35x on flops, 1.8x on turns and 2.2x on rivers (solves without have a faster river walk there), all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, right whatever the folds, 10-100x the time (more with wider ranges), CPU and GPU; none: off. Multiway is always marginal. |
 | `counting` | any |  |  | "auto" (default: exact up to 3 folded players, sampled deals beyond: 500,000 for marginal, 4 M for separable and multiway), "exact" (exact groups of 3, independent of each other), {"groups": 1..3} or {"samples": n}. |
 
 #### `seats`: fields
