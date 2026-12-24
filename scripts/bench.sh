@@ -334,7 +334,12 @@ fingerprint() {
 
 # stats TAG -> "wall cpu rss footprint" (bytes; GNU time reports kB and no footprint, bash's time no memory)
 stats() {
-  awk '/ real /{w=$1; u=$3+$5} /maximum resident set size/{m=$1} /peak memory footprint/{p=$1}
+  # sec: bash's `time` carries a rounded digit no further than its own place and writes 3.000 s as "2.:00" (Windows CI,
+  # 2026-12-24): the ":" (the character after 9) is a ten in that place.
+  awk 'function sec(x,  i, c, v, k) {if (x !~ /:/) return x + 0; k = index(x, "."); v = 0
+         for (i = 1; i <= length(x); i++) {c = substr(x, i, 1); if (c != ".") v = v * 10 + (c == ":" ? 10 : c)}
+         return k ? v / 10 ^ (length(x) - k) : v}
+       / real /{w=($1 ~ /:/ ? sprintf("%.3f", sec($1)) : $1); u=sec($3)+sec($5)} /maximum resident set size/{m=$1} /peak memory footprint/{p=$1}
        /Elapsed \(wall clock\) time/{n=split($NF, a, ":"); w=0; for (i = 1; i <= n; i++) w = w * 60 + a[i]}
        /User time \(seconds\)/{u+=$NF} /System time \(seconds\)/{u+=$NF} /Maximum resident set size \(kbytes\)/{m=$NF*1024}
        END{printf "%s\t%.2f\t%d\t%d", w, u, m, p}' "$W/$1.time"
