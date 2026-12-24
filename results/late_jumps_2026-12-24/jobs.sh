@@ -3,7 +3,11 @@
 stacks="12 25 50 97"
 rivers="Ks7d2c5hJc QsTs8h3c3d As7s3s9dKs JsJh5d8s2c 6s5h4dKc6h 9s6s5h9d2s Td8d4d2c7h 7s7h2s4sAd"
 turns="Ks7d2c5h QsTs8h3c As7s3s9d JsJh5d8s 6s5h4dKc 9s6s5h9d Td8d4d2c 7s7h2s4s"
+new="Ah9d4c2s KdQh8c5s QcJh3d7s AdTd5c8h KsJs4d2c Qh6h2s9c KhTh6h2c QdJd5d8s Jc8c3cAd AsAh7d4c KcKd9s3h QhQs6cJs
+8h6c3dQs 7d5s2c9h 8c7h5dAs Th9h6c3d 9d7d3sKh Ts5s4cTd 9h7h3hAh Ts8s6sKd 9c6c2cJh 8s8d3cKh 5c5h4dTs 6h6c2dQs"
 case $1 in
+  new) for b in $new; do for s in $stacks; do for m in avg g4 avg+h100 g4+h100; do echo "2way $b $s $m none 1200 2"; done; done; done ;;
+  turns1200) for m in avg g4; do for b in $turns; do for s in $stacks; do echo "2way $b $s $m none 1200 2"; done; done; done ;;
   rivers) for b in $rivers; do for s in $stacks; do for m in avg g4 16bit low compact; do echo "2way $b $s $m none 600 2"; done; done; done ;;
   turns) for m in avg low g4 16bit compact; do for b in $turns; do for s in $stacks; do echo "2way $b $s $m none 600 2"; done; done; done ;;
   extras) for x in marginal exact lock icm; do for m in avg low; do for b in $turns Kh9h5d2d; do for s in $stacks; do echo "2way $b $s $m $x 600 2"; done; done; done; done ;;

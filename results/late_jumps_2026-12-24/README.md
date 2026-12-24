@@ -44,3 +44,15 @@ Turn Kh9h5d2d is added for the known bunching case.
 
 `patches/`: the code (the Play fix; the tracers and the off-by-default option), made on the merge train's tip 6b9cdc1f. They become commits
 on this branch once the train has landed on main and main is merged in.
+
+## New turns, fixed before they were run (07:55 UTC)
+
+24 turns not used so far, three per type, at the same four stacks (96 spots), 1,200 iterations (the solver's cap on turns), four modes: t^2, t^4,
+and each with the late discount off from iteration 100 (`+h100`, chosen on the first 32 turns). They serve two questions:
+1. t^2 against t^4: spots with a late jump (from below 0.5 % of the pot), paired by spot, exact McNemar test on the spots where only one of them jumps; and
+   where a real solve stops (the solver's own check schedule, `real_stops`) at 0.5, 0.3, 0.1 and 0.05 %.
+2. The option, on spots it was not chosen on: late jumps, and iterations to 0.5 / 0.3 / 0.1 %.
+
+Rainbow high Ah9d4c2s KdQh8c5s QcJh3d7s; two-tone high AdTd5c8h KsJs4d2c Qh6h2s9c; monotone high KhTh6h2c QdJd5d8s Jc8c3cAd; paired high AsAh7d4c
+KcKd9s3h QhQs6cJs; rainbow low 8h6c3dQs 7d5s2c9h 8c7h5dAs; two-tone middle Th9h6c3d 9d7d3sKh Ts5s4cTd; monotone middle 9h7h3hAh Ts8s6sKd 9c6c2cJh;
+paired low 8s8d3cKh 5c5h4dTs 6h6c2dQs.
