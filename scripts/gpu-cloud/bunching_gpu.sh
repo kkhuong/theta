@@ -10,7 +10,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); THETA=$(cd "$HERE/../.." && pwd)
 STATE=/root/theta-bench; mkdir -p "$STATE"
 MINUTES=${THETA_BENCH_MINUTES:-60}; IDLE=${THETA_IDLE_MINUTES:-5}
-OUT="$THETA/results/gpu_cloud_bunching_marginal"; mkdir -p "$OUT/raw"
+OUT="$THETA/results/gpu_cloud_bunching_marginal"; [ "${THETA_BENCH_QUICK:-0}" = 1 ] && OUT="${OUT}_3way"; mkdir -p "$OUT/raw"
 END=$(( $(date +%s) + (MINUTES - 4) * 60 ))
 say() { echo "[bunching $(date -u +%H:%M:%S)] $*"; }
 pack() {
