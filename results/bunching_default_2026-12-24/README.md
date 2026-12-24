@@ -126,6 +126,8 @@ reviewer's own work and needs another reader.
 - **Suit twins**: reduced answers written out on the full tree gain there what was reported: 2 players on ten boards (two-tone, monotone, paired, trips, rainbow, turns
   they make) in f32, 16-bit, low memory and compact; 3 players in chip EV on four boards in three storages, 150 iterations. Longer 3-player solves
   drift on main for another reason (`HANDOFF.md`).
+- **Long solves on a reduced tree**: Qh7h5h2h, Qh7h5h2c, Kh9h5d2d at 2,000 and 5,000 iterations, `marginal` and `separable`: the gain on the full tree is the one reported,
+  to five decimals of 100 chips (0.0001 to 0.0011). `separable` without the last-bit fix (6) as well: it does not drift for two players.
 - **500,000 deals**: at most 0.003 % of the pot on four other spots against 16 million. The same bits on 1, 3 and 7 threads.
 - **Goldens**: every change but My Hands' and the 3-way bunching steps only adds the `bunching` line. **My Hands' changed top action came from bug 2**
   (the SB 3-bet, the BB folded to it); main's is back. That golden is a 15-iteration solve: solved out, every setting checks 72o 98 % of the
@@ -141,6 +143,50 @@ reviewer's own work and needs another reader.
   overflows.
 - **Suites** (Linux, CPU): the whole workspace 1,769 of 1,769, doctests, check-arch, check-docs, secret-scan, path-scan. Clippy: the files the review added have no warning; the rest is `theta-warnings-zero-1`'s.
 
+### By flop type and by stack
+
+`raw/review_variety.csv` (`bunching_variety.rs`): BTN vs BB, single-raised pot of 5.5bb, chip EV, no ante postflop, six folded seats from the 8-max charts (BB ante
+1bb), one bet size and the all-in, to 0.3 % of the pot, a quiet 4-core x86 machine. Both answers are then put into the finer game (`separable`, 4 million deals);
+"lost" is what perfect opponents gain there, the mean of the two players, % of the pot (0.2-0.3 of it is the solve's own gap).
+
+| | Cells | Time per iteration | Whole solves | Lost without bunching | Lost with `marginal` | Of it over its own gap, at most |
+|---|---|---|---|---|---|---|
+| rainbow | 4 | 1.15-1.26x | 1.10x | 1.02-4.28 | 0.25-0.31 | 0.015 |
+| two-tone | 4 | 1.13-1.28x | 1.18x | 0.52-2.42 | 0.26-0.31 | 0.017 |
+| monotone | 4 | 1.04-1.23x | 1.17x | 0.45-1.82 | 0.25-0.31 | 0.016 |
+| paired | 4 | 1.11-1.16x | 1.13x | 0.60-2.23 | 0.28-0.30 | 0.012 |
+| trips | 2 | 1.02-1.12x | 1.03x | 0.77-1.45 | 0.24-0.29 | 0.016 |
+| 10bb | 5 | 1.12-1.26x | 1.23x | 0.45-1.02 | 0.24-0.29 | 0.016 |
+| 25bb | 4 | 1.04-1.25x | 1.17x | 0.81-1.65 | 0.28-0.30 | 0.006 |
+| 50bb | 5 | 1.02-1.28x | 1.13x | 0.95-1.45 | 0.29-0.31 | 0.015 |
+| 100bb | 4 | 1.11-1.17x | 1.09x | 1.82-4.28 | 0.30-0.31 | 0.017 |
+
+**No flop type or stack where the default is a bad choice**: 1.13x the time over all 18, the same iterations on 7, more on 4, fewer on 7. Ignoring the folds costs more the deeper the stacks.
+Covered: high and low flops of each type (Ah8d3c, 7h6d4c; QhJh7c, 8h4h2c; Kh8h4h, 7h6h3h; KhKd5c, 9h9d4c; 5h5d5c), each flop at two or three of the four stacks. Not covered: every flop at every
+stack; 3-bet pots, other positions and ICM by type and stack; turns and rivers beyond the 13 spots above; the GPU's time by type and stack. The ranges
+are two sets (under and over 40bb), not one per stack; `separable` is the judge, itself a model.
+
+### The last iterate's spikes (`low_memory`, `compact`)
+
+The Mac's one new failure, `split_matches_the_cpu_with_marginal_bunching`, was such a spike at the test's only stop. Its first fix, the median over five stops, **could hide a real
+fault**: a kernel that loses half the rivers' rows once, at iteration 90 or at one stop, passed it (the old test caught both). The test now keeps stop 100 and takes the
+median over five games whose weights differ by 0 to 8 x 2^-23: a spike goes, a fault stays. Of twelve faults planted in `low_memory` eleven are caught, and in either storage every one the old test caught. What none of the three versions
+sees: half the rivers stuck after iteration 60, and in `compact` wrong weights on part of the rivers (the same spots in `low_memory` catch those). On the Mac's own logs every Metal route passes at stop 100 (medians at most 1.28, limit 1.39); a run there is owed. CubeCL on software Vulkan passes on all spots, the two
+flops included; one of its five two-tone games spiked (1.63 against the CPU's 0.44) and the median held.
+
+**Can a user get a spike?** Only when a solve stops at its iteration or time limit in these two storages, and then the spike guard goes on. CPU, six turns, four
+nudges each, a check every 10 iterations, every limit from 60 to 500 (1,080 per row; "in a spike": over 3 times the best check so far and 0.5 % of the pot above it):
+
+| | Limit hits a spike | Worst there, % of the pot | After the guard | Worst | Not flagged |
+|---|---|---|---|---|---|
+| `low_memory`, bunching | 4.2 % | 16.9 | 0.4 % | 2.0 | 0 |
+| `low_memory`, without | 2.4 % | 20.0 | 0.3 % | 3.3 | 0 |
+| `compact`, bunching | 5.0 % | 14.5 | 0.5 % | 2.1 | 0 |
+| `compact`, without | 3.5 % | 15.5 | 0.3 % | 3.7 | 0 |
+
+What is left is flagged (`accuracy_warning`). A solve that reaches its target never ends in one, and the usual f32 storage answers with the average strategy, which falls steadily. With bunching they are about one and a
+half times as frequent on these turns; why is open.
+
 ### Open
 
 - **The CPU speed work does not reach bunched solves**: `theta-cpu-speed-1223`'s river walk (turns 25-41 % less time) and dead-card rivers both step aside when a solve has
@@ -149,7 +195,9 @@ reviewer's own work and needs another reader.
 - Settings kept for older saves (`bunching::of_a_save`, 4 million deals): Theta is unreleased, so they can go.
 - 9 and 10 players: the seats before U8 are left out, not modelled.
 - Merging: see "Merging" below.
-- Metal checks owed: item 10 of `MAC_CHECKS.md`, unchanged.
+- Metal checks owed: item 10 of `MAC_CHECKS.md`: run at 0a1edcb7, all pass but the test above and a WGSL case that Macs no longer use; `marginal_bunching` once more with the new
+  comparison.
+- Noted, not studied: why bunching makes the last iterate's spikes likelier.
 
 ### Merging (trial, 2026-12-24)
 
