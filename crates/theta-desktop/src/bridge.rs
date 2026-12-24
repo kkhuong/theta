@@ -83,7 +83,7 @@ impl Desktop {
             .or_else(|| kept.sims_dir.clone().map(PathBuf::from))
             .unwrap_or_else(|| {
                 store::default_sims_dir(
-                    &documents.unwrap_or_else(|| theta_server::files::default_root()),
+                    &documents.unwrap_or_else(theta_server::files::default_root),
                 )
             });
         Desktop {
@@ -147,7 +147,7 @@ pub fn send(window: &WebviewWindow, detail: Value) {
 /// A file to open, from Finder, Explorer, the command line or a drop: checked, let through to
 /// the server, then handed to the page (or kept until it is ready).
 pub fn open_file(app: &AppHandle, path: &Path) {
-    let path = match store::openable(path).and_then(|p| theta_server::files::grant_file(p)) {
+    let path = match store::openable(path).and_then(theta_server::files::grant_file) {
         Ok(path) => path,
         Err(error) => {
             eprintln!("theta-desktop: {error}");
