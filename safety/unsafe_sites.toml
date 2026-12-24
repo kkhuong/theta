@@ -138,14 +138,28 @@ validation = "mapped::check before any value is read: file size and mapping leng
 
 [[site]]
 file = "crates/theta-postflop/src/arena.rs"
-item = ["os_map", "os_unmap", "Block::zeroed", "Block::from_slice", "<Block as Drop>::drop", "<Block as Send>", "<Block as Sync>", "Chunk::new", "<Chunk as Drop>::drop", "<Chunk as Send>", "<Chunk as Sync>"]
-sites = 17
-safety = "A block / chunk is one allocation (an anonymous private mapping from 1 MiB, the global allocator below, and always the allocator under ASan and Kani) with a non-zero size, owned by an Arc that every row or handle into it holds; it is freed once, where it came from, when the last handle drops. Blocks hold `Zeroable` numbers (sealed: f32, f64, the integers), whose all-zero bit pattern is a valid value; chunks hold bytes only (each value is owned and dropped by its handle). Send / Sync as for Box<[T]>."
+item = ["os_map", "ask_huge_pages", "os_unmap", "Block::zeroed", "Block::from_slice", "<Block as Drop>::drop", "<Block as Send>", "<Block as Sync>", "Chunk::new", "<Chunk as Drop>::drop", "<Chunk as Send>", "<Chunk as Sync>"]
+sites = 18
+safety = "A block / chunk is one allocation (an anonymous private mapping from 1 MiB, the global allocator below, and always the allocator under ASan and Kani) with a non-zero size, owned by an Arc that every row or handle into it holds; it is freed once, where it came from, when the last handle drops. Blocks hold `Zeroable` numbers (sealed: f32, f64, the integers), whose all-zero bit pattern is a valid value; chunks hold bytes only (each value is owned and dropped by its handle). Send / Sync as for Box<[T]>. On Linux a new mapping of 2 MiB or more is advised to use huge pages (`madvise(MADV_HUGEPAGE)` over exactly that mapping: advice, no change of contents or protection; compiled out under Miri, which has no madvise)."
 safe_variant = "crate::arena_checked (feature checked-kernels makes it crate::arena): every row, body and list in a Vec / Box of its own, the same API and accounting, no unsafe"
-diff_test = ["arenas_match_on_random_operations", "checked_handles_have_the_arena_sizes", "rows_are_disjoint_contiguous_and_outlive_the_arena", "node_lists_and_boxes_own_their_values"]
+diff_test = ["a_big_arena_asks_for_huge_pages", "arenas_match_on_random_operations", "checked_handles_have_the_arena_sizes", "rows_are_disjoint_contiguous_and_outlive_the_arena", "node_lists_and_boxes_own_their_values"]
 miri = ["arenas_match_on_random_operations", "rows_are_disjoint_contiguous_and_outlive_the_arena", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena"]
 kani = ["arena_row_stays_in_its_block", "arena_rows_do_not_overlap", "arena_spill_block_holds_its_row", "node_boxes_are_aligned_and_in_their_chunk", "node_seq_is_aligned_and_in_its_chunk_0", "node_seq_is_aligned_and_in_its_chunk_1", "node_seq_is_aligned_and_in_its_chunk_2", "node_seq_is_aligned_and_in_its_chunk_3"]
 asan = ["arenas_match_on_random_operations", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits", "a_small_river_tree_is_one_arena"]
+
+# ------------------------------------------------------------------------------------------------------------------
+# theta-postflop: the lane kernels' four f64 in one AVX register (2026-12-24, results/cpu_micro_2026-12-23: ICM 8-15 %).
+
+[[site]]
+file = "crates/theta-postflop/src/simd.rs"
+item = ["avx::reg", "avx::arr", "avx::add", "avx::sub", "avx::mul", "avx::wide"]
+sites = 7
+safety = "The module exists only in builds whose target has AVX for the whole program (`cfg(target_feature = \"avx\")`: x86-64-v3, native), so its instructions are always available. The conversions copy between types of the same size whose every bit pattern is a value ([f64; 4] and __m256d, [f32; 4] and __m128), after asserting K == 4; no pointers, no memory reads beyond the argument."
+safe_variant = "simd::v::arrays (feature checked-kernels selects it, and every target without AVX runs it): the same IEEE operation per lane on plain arrays"
+diff_test = ["vector_lanes_match_the_arrays", "lanes_give_the_single_bits", "river_phases_give_the_recursive_bits"]
+miri = "none: Miri runs the portable build, where the module is compiled out and the arrays run; there is no pointer in it"
+kani = "none: nothing to bound (no index, no pointer); the size of each conversion is asserted"
+asan = ["vector_lanes_match_the_arrays", "lanes_give_the_single_bits"]
 
 [[site]]
 file = "crates/theta-postflop/src/arena.rs"

@@ -207,7 +207,7 @@ operations only and never re-implements solver rules; every API call it makes is
   (target 0). How to add a site: [agents.md](agents.md) §9. OS calls, file mapping, inline assembly and the GPU
   cannot run under Miri and are marked `#[cfg_attr(miri, ignore = "...")]` with the reason. The modules:
   - `theta-postflop`: `arena.rs`, `simd.rs`, `avx_*.rs`, `gpu.rs`, `gpu_subtree.rs`, `gpu_cubecl.rs` (the solver's memory, SIMD kernels, GPU;
-    `simd.rs` has no `unsafe` since the gate's burn-down removed the unused intrinsics)
+    `simd.rs`: four f64 lanes in one AVX register, in builds for processors that have it, since 2026-12-24)
     and `sweep.rs`, the fast kernel's showdown sweep: a sanctioned exception for speed (decided 2026-12-17). Its reads
     are unchecked as in postflop-solver because the bounds-checked version, with the same bits, cost K72r 2.9 % CPU
     (6.7 % wall); each read has a `SAFETY` note and a `debug_assert!` bounds check, which runs in every test run
