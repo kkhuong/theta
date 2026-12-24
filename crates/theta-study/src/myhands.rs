@@ -76,6 +76,9 @@ struct Args {
     postflop_icm: Option<bool>,
     #[serde(default)]
     why: Option<bool>,
+    /// "none": the postflop solves leave the folded players' cards random.
+    #[serde(default)]
+    bunching: Option<String>,
 }
 
 pub fn schema() -> Value {
@@ -92,6 +95,7 @@ pub fn schema() -> Value {
             "max_iterations": {"type": "integer", "default": 200, "description": "Postflop solves: iterations at most (the time budget)."},
             "ranges": {"type": "object", "description": "Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35. A player's last preflop action decides the role (an opener who calls a 3-bet has call_three_bet). Roles without a default, whose pots are graded only when you give the range: check_bb (big blind of a limped pot), raise_limpers, limp_call, limp_raise, call_four_bet, five_bet, call_five_bet."},
             "threads": {"type": "integer"},
+            "bunching": {"type": "string", "enum": ["none"], "description": "none: solve the flops as if the folded players' cards were random. Left out: the hand says who folded, so their folds (theta's 8-max charts at the nearest depth: GTO Wizard ChipEV, BB ante 1bb) weight the solve (postflop_solve's bunching, method marginal), except where the charts have no such line: a limped pot (SB limp to the BB aside), a player who folded after putting chips in, a dead small blind, an opener with more than 7 players behind. postflop_bunching counts both."},
             "why": {"type": "boolean", "default": true, "description": "At each graded postflop decision but a fold, explain the bet (postflop_why on the hand's solve, for the hero's own combo): what the bet or raise gains over the check or call (value, bluff, equity denial, draw) and what it costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes from. The hero's bet or raise is explained; after a check or call, the bet or raise the solve makes most there. Adds about one best-response walk per decision."},
             "postflop_icm": {"type": "boolean", "description": "Tournament hands: grade the postflop decisions under ICM too. Default: true when payouts (two prizes or more) are given, else false (true without payouts is refused); false grades postflop in chip EV. Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot)."},
         }
@@ -238,6 +242,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let text = theta_history::view::source(a.text.clone(), a.path.as_deref())?;
     let imported = crate::host::call("import_hands", &json!({"text": text, "include_text": true}))?.json;
     let mut hands: Vec<Value> = imported["hands"].as_array().cloned().unwrap_or_default();
+    // Graded postflop hands solved with the folded players' cards (""), and without, by reason.
+    let mut bunched: BTreeMap<&'static str, usize> = BTreeMap::new();
     if hands.is_empty() {
         return Err("no hand could be read from the text (import_hands reads most sites)".into());
     }
@@ -347,6 +353,12 @@ pub fn run(args: &Value) -> Result<Output, String> {
         if post_ok[k] {
             match postflop_review(&a, h, hero, &pf, &mut stats, &mut solve_stats) {
                 Ok((list, said)) => {
+                    let why = match heads_up_flop(h).map(|two| folded_charts(h, &pf, two)) {
+                        _ if a.bunching.is_some() => "asked for",
+                        Some(Err(why)) => why,
+                        _ => "",
+                    };
+                    *bunched.entry(why).or_default() += 1;
                     hand_decisions.extend(list.into_iter().map(|mut d| {
                         d["hand"] = json!(id);
                         d["date"] = json!(date);
@@ -441,6 +453,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         json: json!({"hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
                      "loss_per_100": r3(per_100(total_loss, &replays)), "decisions": decisions, "mistakes": mistakes,
                      "leaks": leaks, "stats": stat_rows, "trend": trend, "replays": replays, "notes": notes,
+                     "postflop_bunching": {"marginal": bunched.get("").copied().unwrap_or(0), "none": bunched.iter().filter(|(k, _)| !k.is_empty()).map(|(k, v)| (k.to_string(), json!(v))).collect::<Map<_, _>>()},
                      "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"}),
         text,
     })
@@ -507,6 +520,38 @@ fn flop_roles(a: &Args, h: &Value) -> Result<(&'static str, &'static str), Strin
     Ok((role(oop)?, role(ip)?))
 }
 
+/// The folded players of a hand that saw the flop heads-up, as postflop_solve's `bunching`: theta's 8-max charts for the
+/// two seats left, at the depth of the shorter of them. An error says why the charts do not have the line.
+fn folded_charts(h: &Value, pf: &Preflop, (oop, ip): (usize, usize)) -> Result<Value, &'static str> {
+    let n = pf.folded.len();
+    if theta_preflop::compat::hrc() {
+        return Err("HRC mode");
+    }
+    if n == 2 {
+        return Err("nobody folded");
+    }
+    if dead_sb(h) {
+        return Err("a dead small blind");
+    }
+    let (first, last) = (oop.min(ip), oop.max(ip));
+    // Counted back from the BB, as the charts' seats.
+    let seat = |i: usize| (n - 1 - i < 8).then(|| theta_postflop::bunching::SEATS_8MAX[7 - (n - 1 - i)]);
+    let Some((a, b)) = seat(first).zip(seat(last)) else {
+        return Err("an opener before the charts' first seat");
+    };
+    if (0..n).any(|i| pf.folded[i] && pf.vpip[i]) {
+        return Err("a player folded after putting chips in");
+    }
+    // The charts know folds to an unopened pot and to the first player's open.
+    match first_raiser(h) {
+        Some(r) if r != first => return Err("a limped pot"),
+        None if (a, b) != ("SB", "BB") => return Err("a limped pot"),
+        _ => {}
+    }
+    let stack = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0) / h["big_blind"].as_f64().unwrap_or(1.0);
+    Ok(json!({"default": "8max", "players": n.min(8), "in_pot": [a, b], "depth_bb": r3(stack(oop).min(stack(ip))), "method": "marginal"}))
+}
+
 /// The first player to raise before the flop.
 fn first_raiser(h: &Value) -> Option<usize> {
     h["actions"].as_array()?.iter().find(|a| a["street"] == 0 && matches!(a["action"].as_str(), Some("raise" | "bet")))?["player"].as_u64().map(|i| i as usize)
@@ -567,6 +612,7 @@ fn postflop_review(
         "bets": {"flop": {"bet": "50", "raise": "a"}, "turn": {"bet": "70", "raise": "a"}, "river": {"bet": "70", "raise": "a"}},
         "cap": 2, "accuracy": a.accuracy.unwrap_or(1.5), "max_iterations": a.max_iterations.unwrap_or(200),
     });
+    spot["bunching"] = if a.bunching.as_deref() == Some("none") { json!("none") } else { folded_charts(h, pf, (oop, ip)).unwrap_or(json!("none")) };
     // Under ICM (`postflop_icm`): the payouts and the table as the flop starts: the two players'
     // chips behind, everyone else's stack less what they put in (antes, blinds).
     let icm = a.postflop_icm.unwrap_or(true) && a.payouts.as_ref().is_some_and(|p| p.len() > 1);

@@ -6,8 +6,16 @@
 //! "bunching": {"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20} // default table
 //! "bunching": {"from_gtow": {"file": "full_8max_20bb.json", "line": "F-F-F-F-F-R2-F-C"}}
 //! ```
-//! plus `"method"` (`separable` default, `marginal`, `exact`) and `"counting"` (`"auto"`,
-//! `"exact"` = groups of three, `{"groups": g}`, `{"samples": n}`).
+//! plus `"method"` (`marginal` default, `separable`, `exact`) and `"counting"` (`"auto"`,
+//! `"exact"` = groups of three, `{"groups": g}`, `{"samples": n}`). `"bunching": "none"` (or `method: "none"`): off.
+//!
+//! **Left out** (the owner 2026-12-24: on by default): a solve that knows who folded, and with what ranges, models it with
+//! the marginal method; otherwise it solves without and says so ([`why_none`]). What a solve can know by itself is the
+//! preflop line of its two ranges ([`from_ranges`]: both read from one saved GTO Wizard tree at the line that closes the
+//! betting). Whoever builds a spot from a preflop line (the app's flop after a preflop line, My Hands) gives the folded
+//! ranges. Never seats guessed from two typed ranges.
+//! [`resolve`] writes the method into the arguments, so the solve cache's key and a save's settings hold it; a save of
+//! before, without one, was solved with `separable` ([`of_a_save`]).
 //!
 //! Moved from theta-api in refactor phase 6 with the postflop sessions. `from_preflop` reads the line of a saved or
 //! live Monte Carlo hand, which are theta-api's sessions: it goes through the host ([`crate::host::preflop_line`]).
@@ -19,8 +27,10 @@ use theta_postflop::range::Range;
 
 pub fn schema() -> Value {
     json!({
-        "type": "object", "additionalProperties": false,
-        "description": "The bunching effect: the cards of the players who folded before the flop are not random. Give the folded players' \
+        "type": ["object", "string"], "additionalProperties": false,
+        "description": "The bunching effect: the cards of the players who folded before the flop are not random. \"none\": off. Left out: on \
+                        (method marginal) when both ranges come from one saved GTO Wizard tree at the line that closes the betting \
+                        ({\"gtow\": {file, line, actor}}: the line says who folded), else off, and the answer's bunching says why. Otherwise give the folded players' \
                         folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, \
                         10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' \
                         chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line.",
@@ -32,6 +42,7 @@ pub fn schema() -> Value {
                                  "properties": {"seat": {"type": "string"}, "range": {}}}},
             "default": {"type": "string", "enum": ["8max"], "description": "theta's default folding ranges (with in_pot and depth_bb): seats before the \
                         opener (the first seat in in_pot) folded when folded to; seats after it not in the pot folded facing its open."},
+            "players": {"type": "integer", "minimum": 2, "maximum": 8, "description": "With default: players dealt in (default 8). Fewer: only their seats, counted back from the BB (6: LJ HJ CO BTN SB BB)."},
             "in_pot": {"type": "array", "items": {"type": "string"}, "description": "With default: the seats that saw the flop, our names (U8 U7 LJ HJ CO BTN SB BB)."},
             "depth_bb": {"type": "number", "description": "With default: effective stack in big blinds (the nearest table: 10 15 20 25 30 40 50 60 80 100)."},
             "from_gtow": {"type": "object", "additionalProperties": false, "required": ["file", "line"],
@@ -42,10 +53,12 @@ pub fn schema() -> Value {
                                             "node": {"description": "The decision (number or line, as the bunching operation's --node)."},
                                             "action": {"type": "integer", "description": "One of its actions (the node below it), as the bunching operation's --action."}},
                              "description": "The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line)."},
+            "by_default": {"type": "boolean", "description": "The calling program's default, not the user's choice: off in HRC mode (which promises HRC's numbers)."},
             "read_from": {"type": "object", "description": "In a save's settings: the file the folded ranges were read from (theta fills it in; the ranges themselves are kept)."},
-            "method": {"type": "string", "enum": ["separable", "marginal", "exact"], "description": "separable (default): pairwise card model, \
-                       about 5x the time per iteration, error ~0.5% of the effect; marginal: no cross terms between the live hands, ~1.3x the time, \
-                       ~5% of the effect (multiway always uses it); exact: a weight per hand pair and board, O(hands^2), river and turn roots."},
+            "method": {"type": "string", "enum": ["marginal", "separable", "exact", "none"], "description": "marginal (default): each hand's own weight, \
+                       ~1.13x the time per iteration, CPU and GPU, all but ~1% of what ignoring bunching loses; separable: also the pairs of cards between \
+                       the two hands, ~5x the time, CPU only; exact: a weight per hand pair and board, O(hands^2), river and turn roots, CPU and GPU; \
+                       none: off. Multiway is always marginal."},
             "counting": {"description": "\"auto\" (default: exact up to 3 folded players, 4 M sampled deals beyond), \"exact\" (exact groups of 3, \
                          independent of each other), {\"groups\": 1..3} or {\"samples\": n}."}
         }
@@ -86,9 +99,104 @@ fn range(v: &Value) -> Result<Range, String> {
     Ok(Range(w.iter().map(|&x| x as f32).collect()))
 }
 
+/// The method a `bunching` argument asks for (None: off); `marginal` when it names none.
+pub fn method(v: &Value) -> Result<Option<BunchingMethod>, String> {
+    match v {
+        Value::Null => Ok(None),
+        Value::String(s) if matches!(s.as_str(), "none" | "off") => Ok(None),
+        Value::Object(m) => match m.get("method") {
+            None | Some(Value::Null) => Ok(Some(BunchingMethod::default())),
+            Some(Value::String(s)) if s == "none" => Ok(None),
+            Some(Value::String(s)) => BunchingMethod::parse(s).map(Some),
+            Some(_) => Err("bunching.method: marginal, separable, exact or none".into()),
+        },
+        _ => Err("bunching: \"none\", or an object naming the folded players (folded, default, from_gtow or from_preflop)".into()),
+    }
+}
+
+/// The ways to name the folded players.
+const SOURCES: [&str; 4] = ["folded", "default", "from_gtow", "from_preflop"];
+
+/// Whether a `bunching` object is on but names no folded players (a method alone).
+pub(crate) fn names_nobody(v: &Value) -> bool {
+    v.as_object().is_some_and(|m| !SOURCES.iter().any(|k| m.contains_key(*k))) && !matches!(method(v), Ok(None))
+}
+
+/// Whether a `bunching` argument asks for bunching with method `m` (an argument that does not parse asks for none: the
+/// solve gives its error).
+pub fn is(v: Option<&Value>, m: BunchingMethod) -> bool {
+    v.is_some_and(|v| method(v) == Ok(Some(m)))
+}
+
+fn method_name(m: BunchingMethod) -> String {
+    format!("{m:?}").to_lowercase()
+}
+
+/// The `bunching` a spot without one is solved with, from its unresolved arguments: both ranges read from one saved GTO
+/// Wizard tree at one line, which ends the preflop betting with only these two left, so the line's folds are the folded
+/// players. None: who folded is not known. HRC mode and the Pio algorithms promise other programs' numbers: never.
+pub(crate) fn from_ranges(spot: &Value) -> Option<Value> {
+    if theta_preflop::compat::hrc() || !matches!(spot["algorithm"].as_str(), None | Some("theta")) {
+        return None;
+    }
+    let source = |who: &str| -> Option<(String, String, String)> {
+        let g = &spot[who]["gtow"];
+        let text = |k: &str| g[k].as_str().map(|s| s.trim().to_string());
+        Some((text("file")?, text("line").filter(|l| !l.is_empty())?, text("actor")?))
+    };
+    let ((file, line, oop), (f2, l2, ip)) = (source("oop_range")?, source("ip_range")?);
+    if file != f2 || line != l2 || oop == ip {
+        return None;
+    }
+    // The file's own errors are the ranges' to give.
+    let tree = theta_library::gtow::Tree::load(&file).ok()?;
+    // The betting is over (nobody acts at the line), and everyone who acted on it but these two folded.
+    if tree.spots.iter().any(|s| s.line == line) {
+        return None;
+    }
+    let folded: Vec<String> = tree.folded_on_line(&line).ok()?.into_iter().map(|f| f.0).collect();
+    let codes: Vec<&str> = line.split('-').collect();
+    let mut left: Vec<&str> = (0..codes.len())
+        .filter_map(|k| tree.spots.iter().find(|s| s.line == codes[..k].join("-")).map(|s| s.actor.as_str()))
+        .filter(|a| !folded.iter().any(|f| f == a))
+        .collect();
+    left.sort_unstable();
+    left.dedup();
+    let mut two = [oop.as_str(), ip.as_str()];
+    two.sort_unstable();
+    (left == two && !folded.is_empty()).then(|| json!({"from_gtow": {"file": file, "line": line}}))
+}
+
+/// Why a solve runs without bunching (`run.bunching`'s reason), from its resolved arguments.
+pub fn why_none(bunching: Option<&Value>, theta_kernel: bool) -> &'static str {
+    match bunching {
+        Some(b) if !b.is_null() => "off (asked for)",
+        _ if !theta_kernel => "Pio's algorithms do not model it",
+        _ if theta_preflop::compat::hrc() => "HRC mode",
+        _ => "who folded before the flop is not known (only the two ranges are)",
+    }
+}
+
+/// The settings of a saved spot, as it was solved: a save names its method since 2026-12-24; one from before without a
+/// method was solved with the default of then, `separable`.
+pub fn of_a_save(spot: &mut Value) {
+    if let Some(b) = spot.get_mut("bunching").and_then(Value::as_object_mut) {
+        b.entry("method").or_insert(json!("separable"));
+    }
+}
+
 /// Replaces the files a `bunching` argument names (`from_gtow`, `from_preflop`, a folded range from a GTO Wizard file)
-/// by the folded ranges they give, as `folded` with `read_from` for the note ([`crate::inputs`]).
+/// by the folded ranges they give, as `folded` with `read_from` for the note ([`crate::inputs`]), and writes the method.
 pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
+    let Some(m) = method(v)? else {
+        *v = json!("none");
+        return Ok(());
+    };
+    if v.as_object_mut().and_then(|o| o.shift_remove("by_default")) == Some(json!(true)) && theta_preflop::compat::hrc() {
+        *v = json!("none");
+        return Ok(());
+    }
+    v["method"] = json!(method_name(m));
     if let Some(list) = v.get_mut("folded").and_then(Value::as_array_mut) {
         for f in list.iter_mut().filter(|f| f.get("range").is_some()) {
             crate::inputs::resolve_range(&mut f["range"]).map_err(|e| format!("bunching.folded: {e}"))?;
@@ -111,7 +219,10 @@ pub(crate) fn resolve(v: &mut Value) -> Result<(), String> {
 /// The folded players `(seat, range)` and a note on where they came from.
 fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
     let m = v.as_object().ok_or("bunching: an object")?;
-    let ways = ["folded", "default", "from_gtow", "from_preflop"].iter().filter(|k| m.contains_key(**k)).count();
+    let ways = SOURCES.iter().filter(|k| m.contains_key(**k)).count();
+    if ways == 0 {
+        return Err("bunching: who folded is not known from the two ranges; name the folded players: exactly one of folded, default, from_gtow, from_preflop".into());
+    }
     if ways != 1 {
         return Err("bunching: give exactly one of folded, default, from_gtow, from_preflop".into());
     }
@@ -158,7 +269,17 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
             .map_err(|e| format!("bunching.in_pot: {e}"))?;
         let depth = m.get("depth_bb").and_then(Value::as_f64).ok_or("bunching.default needs depth_bb")?;
         let refs: Vec<&str> = in_pot.iter().map(String::as_str).collect();
-        let (f, d) = default_folded(table, &refs, depth)?;
+        let (mut f, d) = default_folded(table, &refs, depth)?;
+        // A shorter table: the seats dealt in, counted back from the BB (the table's are 8-max).
+        let n = m.get("players").and_then(Value::as_u64).unwrap_or(8) as usize;
+        if !(2..=8).contains(&n) {
+            return Err("bunching.players: 2 to 8".into());
+        }
+        let seats = &theta_postflop::bunching::SEATS_8MAX[8 - n..];
+        if let Some(s) = in_pot.iter().find(|s| !seats.iter().any(|x| x.eq_ignore_ascii_case(s))) {
+            return Err(format!("bunching: {s} is no seat of a {n}-handed table ({})", seats.join(" ")));
+        }
+        f.retain(|(s, _)| seats.contains(&s.as_str()));
         return Ok((f, json!({"source": "default", "table": table, "depth_bb": d,
                              "note": "GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb"})));
     }
@@ -174,17 +295,37 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
     Ok((out, json!({"source": "from_gtow", "file": file, "line": line})))
 }
 
+/// The run report's `bunching`: what was used (`info` = the estimate's, which [`build`] filled), or none and why.
+pub fn used(info: &Value, on: bool, why: &str) -> Value {
+    if !on {
+        return json!({"method": "none", "reason": why});
+    }
+    let mut out = json!({"method": info["method"], "folded": info["folded"], "source": info["source"], "counting": info["counting"]});
+    for k in ["file", "line", "depth_bb"] {
+        if let Some(x) = info.get(k) {
+            out[k] = x.clone();
+        }
+    }
+    out
+}
+
+/// [`used`] as one line of a text answer.
+pub fn used_text(used: &Value) -> Option<String> {
+    let seats: Vec<&str> = used["folded"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    match used["method"].as_str()? {
+        "none" => Some(format!("bunching: none, {}", used["reason"].as_str().unwrap_or(""))),
+        m => Some(format!("bunching: {m}, folded {}", seats.join(" "))),
+    }
+}
+
 /// What bunching will cost (`estimate`), from the folded players' count and the method.
 pub fn estimate(v: &Value, hands: [usize; 2], board_len: usize) -> Result<Value, String> {
     let (f, _) = folded(v)?;
-    let method = match v.get("method").and_then(Value::as_str) {
-        None => BunchingMethod::Separable,
-        Some(s) => BunchingMethod::parse(s)?,
-    };
+    let method = method(v)?.ok_or("bunching is off")?;
     let e = theta_postflop::bunching::estimate_game(f.len(), method, hands, board_len);
     let seats: Vec<Value> = f.iter().map(|(s, r)| json!({"seat": s, "combos": (r.combos() * 10.0).round() / 10.0})).collect();
     Ok(json!({
-        "folded": f.len(), "seats": seats, "method": format!("{method:?}").to_lowercase(),
+        "folded": f.len(), "seats": seats, "method": method_name(method),
         "tables_bytes_peak": e.tables.peak_bytes, "tables_seconds": e.tables.seconds,
         "weights_bytes": e.weight_bytes, "time_factor": e.time_factor, "refused": e.refused,
     }))
@@ -213,10 +354,7 @@ fn key(ranges: &[Range], method: BunchingMethod, counting: Counting, flop: &[u8]
 /// Build the tables for a spot on `board`; `multiway` forces the marginal model.
 pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<Bunching>, Value), String> {
     let (f, mut info) = folded(v)?;
-    let method = match v.get("method").and_then(Value::as_str) {
-        None => BunchingMethod::Separable,
-        Some(s) => BunchingMethod::parse(s)?,
-    };
+    let method = method(v)?.ok_or("bunching is off")?;
     let method = if multiway { BunchingMethod::Marginal } else { method };
     let counting = match v.get("counting") {
         None | Some(Value::Null) => Counting::Auto,
@@ -245,7 +383,7 @@ pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<B
     };
     let o = info.as_object_mut().unwrap();
     o.insert("folded".into(), json!(f.iter().map(|x| x.0.clone()).collect::<Vec<_>>()));
-    o.insert("method".into(), json!(format!("{method:?}").to_lowercase()));
+    o.insert("method".into(), json!(method_name(method)));
     o.insert("counting".into(), json!(match b.counting() {
         Counting::Sampled(n) => format!("sampled ({n} deals)"),
         Counting::Groups(_) if b.is_exact_count() => "exact".to_string(),

@@ -671,6 +671,17 @@ enum PostflopAction {
         /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'.
         #[arg(long)]
         table: Option<String>,
+        /// The bunching effect (the players who folded before the flop held weaker cards than random): marginal (the
+        /// default where the folded players are known: ranges from one saved GTO Wizard line, --in-pot, or JSON here),
+        /// separable (~5x the time, CPU), exact (turns and rivers), none, or postflop_solve's bunching as JSON.
+        #[arg(long)]
+        bunching: Option<String>,
+        /// The two seats in the pot, e.g. BTN,BB: the others folded as in theta's 8-max charts (with --depth-bb).
+        #[arg(long, requires = "depth_bb")]
+        in_pot: Option<String>,
+        /// With --in-pot: the effective stack before the flop, in big blinds (the nearest chart: 10 to 100).
+        #[arg(long, requires = "in_pot")]
+        depth_bb: Option<f64>,
         /// Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5).
         #[arg(long)]
         accuracy: Option<f64>,
@@ -1881,7 +1892,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
     match action {
         PostflopAction::Solve {
             board, pot, stack, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
-            equity, table, accuracy, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
+            equity, table, bunching, in_pot, depth_bb, accuracy, max_iterations, mode, time_limit, threads, device, memory_mb, save, hands, estimate_only, progress,
         } => {
             let mut b = match bets {
                 Some(t) => serde_json::from_str::<Value>(t).map_err(|e| format!("--bets is not JSON: {e}"))?,
@@ -1930,6 +1941,20 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
                 if let Some(t) = text {
                     args[key] = serde_json::from_str::<Value>(t).map_err(|e| format!("--{key} is not JSON: {e}"))?;
                 }
+            }
+            let mut folds = match bunching.as_deref().map(str::trim) {
+                None => json!({}),
+                Some("none") => json!("none"),
+                Some(t) if t.starts_with('{') => serde_json::from_str::<Value>(t).map_err(|e| format!("--bunching is not JSON: {e}"))?,
+                Some(m) => json!({"method": m}),
+            };
+            if let (Some(seats), Some(depth), Some(m)) = (in_pot, depth_bb, folds.as_object_mut()) {
+                m.insert("default".into(), json!("8max"));
+                m.insert("in_pot".into(), json!(seats.split([',', ' ']).filter(|s| !s.is_empty()).collect::<Vec<_>>()));
+                m.insert("depth_bb".into(), json!(depth));
+            }
+            if folds.as_object().is_none_or(|m| !m.is_empty()) {
+                args["bunching"] = folds;
             }
             for (k, v) in [("cap", json!(cap)), ("allin_threshold", json!(allin_threshold)), ("cash", json!(cash)),
                            ("memory_mb", json!(memory_mb)), ("save", json!(save)), ("mode", json!(mode)), ("time_limit", json!(time_limit)),

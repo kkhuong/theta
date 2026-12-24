@@ -29,11 +29,15 @@
 //!   `1 / (cards left)` and every terminal's opponent reach is weighted by `rho` of its dead
 //!   cards: the street-by-street sums are then the exact joint probability (for one exact group).
 //!
-//! Two ways to use the weights in the solver (`BunchingMethod`):
+//! Three ways to use the weights in the solver (`BunchingMethod`):
 //! - `Exact`: a weight per (OOP hand, IP hand) pair per board, from the 4-, 5- and 6-card
 //!   tables: terminal evaluation is `O(hands^2)` and the matrices take `4 * n_oop * n_ip` bytes
 //!   per board (every turn and river card of a flop: about 1,200 boards). River and turn roots.
-//! - `Separable` (default): `rho(B + h + g) ~ rho(B + h) rho(B + g) / rho(B) * (1 + sum over
+//! - `Marginal` (default, the owner 2026-12-24): each hand's own weight `rho(B + h) / rho(B)` and the board's `rho(B)`,
+//!   no interaction between the two hands: the ordinary terminal sweep on reweighted reaches, on every GPU kernel too.
+//!   Leaves 0.017 % of the pot of the 1.40 % that ignoring bunching loses (35 flops,
+//!   `results/bunching_more_spots_2026-12-23`).
+//! - `Separable`: `rho(B + h + g) ~ rho(B + h) rho(B + g) / rho(B) * (1 + sum over
 //!   x in h, y in g of K_xy)` with `K_xy = rho(B + x + y) rho(B) / (rho(B + x) rho(B + y)) - 1`
 //!   (exact for each hand's own two cards and every pair of cards; drops the interactions of
 //!   three or more cards, linear in `K`). Terminal evaluation stays a sweep over the opponent's
@@ -259,25 +263,25 @@ impl Group {
 /// How the bunching weights enter the solver (module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum BunchingMethod {
-    /// Pairwise card model: `O(hands x 52)` per terminal, small tables (default).
-    #[default]
+    /// Pairwise card model: `O(hands x 52)` per terminal, small tables (the default until 2026-12-24). CPU only.
     Separable,
     /// A weight per hand pair and board: `O(hands^2)` per terminal, `4 * n_oop * n_ip` bytes per
     /// board.
     Exact,
     /// The separable model without the cross terms between the two hands (`K = 0`): each hand's
     /// weight `rho(B + h) / rho(B)` and the board's `rho(B)`. The ordinary terminal sweep on
-    /// reweighted reaches (about 1.2x the time of no bunching); what theta-multiway uses.
+    /// reweighted reaches (about 1.13x the time of no bunching); what multiway uses.
+    #[default]
     Marginal,
 }
 
 impl BunchingMethod {
     pub fn parse(s: &str) -> Result<BunchingMethod, String> {
         match s {
-            "separable" | "fast" | "default" => Ok(BunchingMethod::Separable),
+            "separable" | "fast" => Ok(BunchingMethod::Separable),
             "exact" => Ok(BunchingMethod::Exact),
-            "marginal" => Ok(BunchingMethod::Marginal),
-            _ => Err(format!("unknown bunching method '{s}' (separable, marginal or exact)")),
+            "marginal" | "default" => Ok(BunchingMethod::Marginal),
+            _ => Err(format!("unknown bunching method '{s}' (marginal, separable, exact or none)")),
         }
     }
 }

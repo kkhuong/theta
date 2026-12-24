@@ -899,7 +899,12 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if payoffs.is_some() && !fast {
         return Err("tournament payoffs (icm, mtt_icm, fgs, bounties, satellites) need algorithm \"theta\" (the default)".into());
     }
-    let bunching = a.bunching.as_ref().filter(|b| !b.is_null());
+    // On (`Some`): the folded players and the method (`inputs::resolve` put them there); off, or not known: None.
+    let bunching = match &a.bunching {
+        Some(b) if bunching::method(b)?.is_some() => Some(b),
+        _ => None,
+    };
+    let exact_bunching = bunching::is(bunching, theta_postflop::bunching::BunchingMethod::Exact);
     if bunching.is_some() && !fast {
         return Err("bunching needs algorithm \"theta\" (the default): the Pio walks do not model it".into());
     }
@@ -1062,10 +1067,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // The GPU runs DCFR with sums (f32), or DCFR+ for the last iterate without them (low_memory, compact; no pruning).
     let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
     // The GPU kernels solve the suit-isomorphic tree as it is (2026-12-20, results/gtopen_port_2026-12-20), except
-    // with bunching, on device both (the CPU+GPU split) and in the 16-bit storage, which expand it (CubeCL too since
+    // with exact bunching, on device both (the CPU+GPU split) and in the 16-bit storage, which expand it (CubeCL too since
     // 2026-12-22).
     let requested = device::requested_device(a.device.as_deref());
-    let gpu_reduced = isomorphic && device::gpu_solves_reduced(bunching.is_some(), &requested, sixteen, device::keeps_reduced_trees());
+    let gpu_reduced = isomorphic && device::gpu_solves_reduced(exact_bunching, &requested, sixteen, device::keeps_reduced_trees());
     let last_iterate_on = |reduced: bool| {
         // The tree in its storage and the GPU's working rows. (The GPU builds the river subtrees for good: the trim
         // lever only.)
@@ -1083,7 +1088,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let gpu_tree_bytes = device::gpu_tree_bytes(&est, gpu_reduced);
     // The 16-bit storage on the GPU (2026-12-21: the subtree kernels, native Metal and CubeCL; the full tree): its class
     // is "-16bit", its bytes the 16-bit tree and the working rows; where the GPU cannot take it, the CPU with the reason.
-    let sixteen_why = sixteen.then(|| device::sixteen_refusal(bunching.is_some(), requested == "both")).flatten();
+    let sixteen_why = sixteen.then(|| device::sixteen_refusal(exact_bunching, requested == "both")).flatten();
     let sixteen_gpu = sixteen.then(|| ("16bit", est.bytes_compressed as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards)));
     // The storages no GPU takes here: the CPU with the reason (an error under gpu_only).
     let cpu_why = sixteen_why.or_else(|| compact_avg.then(|| "storage compact_avg runs on the CPU only".to_string()));
@@ -1125,7 +1130,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
     }
     if device.gpu && (!gpu_reduced || device.both.is_some()) {
-        // A GPU run that needs the full tree (bunching, device both): build it so, rather than build the reduced one
+        // A GPU run that needs the full tree (exact bunching, device both): build it so, rather than build the reduced one
         // and expand it.
         e.set_isomorphic_build(false);
         estimate["isomorphic"] = json!(false);
@@ -1219,7 +1224,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let head_start = head_start(&spot, handle_hint);
     let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, check_timing: a.check_timing.clone(), time_limit, start_at: 0, spike_guard: a.spike_guard, spike_grace: a.spike_grace, settle: a.settle.clone() };
+    let used = bunching::used(&estimate["bunching"], bunching.is_some(), bunching::why_none(a.bunching.as_ref(), fast));
     let mut run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
+    run["bunching"] = used;
     if !head_start.is_null() {
         run["head_start"] = head_start;
     }
@@ -1895,6 +1902,9 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     let est = &info["run"]["estimate"];
     if let Some(st) = est["storage"].as_str().filter(|st| *st != "f32") {
         text.push_str(&format!("\nstorage {st}: {}", est["storage_reason"].as_str().unwrap_or("")));
+    }
+    if let Some(line) = bunching::used_text(&info["run"]["bunching"]) {
+        text.push_str(&format!("\n{line}"));
     }
     if let Some(line) = crate::spike_guard::run_text(&info["run"]) {
         text.push_str(&format!("\n{line}"));
@@ -2689,6 +2699,7 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let index = theta_pio::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let meta = index.settings().clone();
     let mut spec = meta["spot"].clone();
+    bunching::of_a_save(&mut spec);
     if resolve_again {
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
@@ -2720,6 +2731,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     if resolve_again {
         let meta = meta.ok_or_else(|| format!("{} is missing: only a tree saved by theta can be solved again", sidecar(path)))?;
         let mut spec = meta["spot"].clone();
+        bunching::of_a_save(&mut spec);
         spec["max_iterations"] = meta["iterations"].clone();
         spec["accuracy"] = json!(0);
         let a: SolveArgs = crate::parse(&spec)?;
@@ -2731,7 +2743,9 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     // has the same shape, then reads the strategies: the settings come first.
     // The payout model of the saved spot (its equity and table), for the ICM EV units of postflop_node.
     let mut payoffs = None;
-    if let Some(spec) = meta.as_ref().map(|m| m["spot"].clone()).filter(|s| s.is_object()) {
+    let mut weights = None;
+    if let Some(mut spec) = meta.as_ref().map(|m| m["spot"].clone()).filter(|s| s.is_object()) {
+        bunching::of_a_save(&mut spec);
         let a: SolveArgs = crate::parse(&spec)?;
         configure(&mut e, &a)?;
         payoffs = match &a.equity {
@@ -2747,6 +2761,9 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
         }
         apply_caps(&mut e, &a);
         runout::apply(&mut e, &a)?;
+        if let Some(b) = a.bunching.as_ref().filter(|b| !matches!(bunching::method(b), Ok(None))) {
+            weights = Some(bunching::build(b, &a.board, false)?.0);
+        }
     }
     e.cmd(&format!("load_tree {path}")).map_err(|m| {
         if meta.is_none() {
@@ -2766,6 +2783,10 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
         }
         None => pot,
     };
+    // A spot solved with bunching: its terminals are weighted again (until 2026-12-24 a loaded .cfr read its EVs without).
+    if let Some(w) = &weights {
+        e.restore_bunching(w)?;
+    }
     let classes = hands.iter().map(|h| class_of(h)).collect();
     let results = e.results()?;
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
@@ -2773,7 +2794,14 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let ladders = meta.as_ref().and_then(|m| serde_json::from_value(m["ladders"].clone()).ok()).unwrap_or_default();
     let held = meta.as_ref().and_then(|m| serde_json::from_value(m["held"].clone()).ok()).unwrap_or_default();
     let nodelocks = lock::Book::with_held(held);
-    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None, payoffs })
+    let mut spec = meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null);
+    bunching::of_a_save(&mut spec);
+    let mut spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec, results, iterations, locked, ladders, fast: true, threads: 0, general, gaps: [0.0; 2], scale, device: Device::default(), spilled: None, upi_touched: false, nodelocks, fast_run: None, payoffs };
+    if weights.is_some() {
+        // Pio's `calc_results` knows no weights: the fast walk does.
+        spot.results = spot_results(&mut spot)?;
+    }
+    Ok(spot)
 }
 
 #[derive(Deserialize)]

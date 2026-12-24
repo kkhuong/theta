@@ -40,6 +40,16 @@ impl GameBunching {
         self.boards.get(&board).expect("bunching weights for every board of the game")
     }
 
+    /// Whether two games weigh every hand alike with the `Marginal` model (one spot edited in its stacks or sizes, the same
+    /// players folded): what a head start between them needs (`warm::edit_refusal`).
+    pub fn same_marginals(&self, o: &GameBunching) -> bool {
+        self.boards.len() == o.boards.len()
+            && self.boards.iter().all(|(m, a)| match (a, o.boards.get(m)) {
+                (BoardWeights::Marginal { rb, q }, Some(BoardWeights::Marginal { rb: r2, q: q2 })) => rb == r2 && q == q2,
+                _ => false,
+            })
+    }
+
     /// Bytes held by the per-board weights.
     pub fn memory_bytes(&self) -> u64 {
         self.boards
@@ -217,11 +227,12 @@ pub fn estimate_game(folded: usize, method: BunchingMethod, hands: [usize; 2], b
     let boards = boards_count(board_len);
     let (weight_bytes, time_factor) = match method {
         BunchingMethod::Separable => (boards * ((hands[0] + hands[1]) as u64 * 4 + 52 * 52 * 8), 5.0),
-        BunchingMethod::Marginal => (boards * (hands[0] + hands[1]) as u64 * 4, 1.3),
+        // 35 flops on x86 (results/bunching_more_spots_2026-12-23): 1.13x.
+        BunchingMethod::Marginal => (boards * (hands[0] + hands[1]) as u64 * 4, 1.13),
         BunchingMethod::Exact => (GameBunching::exact_bytes(hands, board_len), 0.4 * hands[0].min(hands[1]) as f64),
     };
     let refused = (method == BunchingMethod::Exact && weight_bytes > exact_limit_bytes()).then(|| {
-        format!("exact weights need {:.1} GB (limit {:.1} GB): use the separable model", weight_bytes as f64 / 1e9, exact_limit_bytes() as f64 / 1e9)
+        format!("exact weights need {:.1} GB (limit {:.1} GB): use the marginal or the separable model", weight_bytes as f64 / 1e9, exact_limit_bytes() as f64 / 1e9)
     });
     GameBunchingEstimate { tables, weight_bytes, time_factor: if folded == 0 { 1.0 } else { time_factor }, refused }
 }

@@ -753,6 +753,15 @@ impl Game {
     /// answer on the fast walk) use it; the Pio walks and `iterate_reference` ignore it.
     /// Keep calling `iterate` (a solve started without bunching restarts its averaging).
     pub fn set_bunching(&mut self, b: &crate::bunching::Bunching) -> Result<(), String> {
+        self.restore_bunching(b)?;
+        if self.t.bunching.is_some() && self.iteration > 0 {
+            self.restart_averaging(10);
+        }
+        Ok(())
+    }
+
+    /// `set_bunching` on a game whose numbers were solved with these weights (a loaded save): the averages stay.
+    pub fn restore_bunching(&mut self, b: &crate::bunching::Bunching) -> Result<(), String> {
         let mut flop = [self.cfg.board[0], self.cfg.board[1], self.cfg.board[2]];
         flop.sort_unstable();
         if flop != b.flop() {
@@ -767,7 +776,7 @@ impl Game {
             let limit = crate::bunching::exact_limit_bytes();
             if need > limit {
                 return Err(format!(
-                    "exact bunching weights need {:.1} GB ({} x {} hands on every board), over the {:.1} GB limit (THETA_BUNCHING_EXACT_MB); use the separable model",
+                    "exact bunching weights need {:.1} GB ({} x {} hands on every board), over the {:.1} GB limit (THETA_BUNCHING_EXACT_MB); use the marginal or the separable model",
                     need as f64 / 1e9,
                     self.t.hands[0].len(),
                     self.t.hands[1].len(),
@@ -777,9 +786,6 @@ impl Game {
         }
         let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
         self.t.bunching = Some(std::sync::Arc::new(gb));
-        if self.iteration > 0 {
-            self.restart_averaging(10);
-        }
         Ok(())
     }
 

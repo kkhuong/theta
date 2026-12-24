@@ -351,6 +351,11 @@ impl Engine {
         self.game(|g| g.set_bunching(b))?
     }
 
+    /// The weights a loaded save was solved with (`Game::restore_bunching`: its averages stay).
+    pub fn restore_bunching(&self, b: &tp::bunching::Bunching) -> Result<(), String> {
+        self.game(|g| g.restore_bunching(b))?
+    }
+
     /// Locks the decision at `path` for the fast kernel: `rows` are the action-major strategy
     /// rows in Pio's 1326-hand order (`show_strategy`), `mask` the hands to lock (all if None).
     pub fn fast_lock(&self, path: &str, rows: &[Vec<f64>], mask: Option<&[bool]>) -> Result<(), String> {

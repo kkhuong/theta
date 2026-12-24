@@ -806,9 +806,11 @@ struct Figures {
     nodes: f64,
 }
 
+/// A solve, its figures and what bunching it used (`run.bunching`).
 struct Solved {
     spot: Spot,
     fig: Figures,
+    bunching: Value,
 }
 
 fn solve(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Result<Solved, String> {
@@ -824,7 +826,7 @@ fn solve(base: &Value, menus: &BTreeMap<Slot, Vec<Size>>) -> Result<Solved, Stri
         seconds: t.elapsed().as_secs_f64(),
         nodes: info["tree"]["nodes"].as_f64().unwrap_or(0.0),
     };
-    Ok(Solved { spot, fig })
+    Ok(Solved { spot, fig, bunching: info["run"]["bunching"].clone() })
 }
 
 /// The kept sizes and their neighbours in `menu`.
@@ -844,9 +846,11 @@ fn with_neighbours(kept: &[Size], menu: &[Size]) -> Vec<Size> {
 pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     let started = Instant::now();
-    let mut base = with_presets(&a.spot)?;
+    let mut spot = a.spot.clone();
+    crate::inputs::resolve_spot(&mut spot)?;
+    let mut base = with_presets(&spot)?;
     let m = base.as_object_mut().ok_or("spot: an object")?;
-    for k in ["equity", "table", "bunching"] {
+    for k in ["equity", "table"] {
         if m.get(k).is_some_and(|v| !v.is_null()) {
             return Err(format!(
                 "postflop_auto_sizing measures chip EV: spot.{k} is not supported yet"
@@ -1150,6 +1154,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         "rich": solved_json(first_rich, pot, bb),
         "stages": stage_json,
         "handle": handle,
+        "bunching": simple.bunching,
         "seconds": r3(total_s),
         "settings": {"preset": preset_name, "pot_type": pot_type,
                      "menus": streets.iter().map(|&s| json!({"street": STREET_NAMES[s],
