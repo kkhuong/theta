@@ -17,7 +17,11 @@
         "compressed": true,
         "est_cpu_seconds_per_iteration": "<masked>",
         "est_seconds": "<masked>",
-        "est_model": "<masked>"
+        "est_model": "<masked>",
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        }
       },
       "text": {
         "$json_text": {
@@ -33,7 +37,11 @@
           "compressed": true,
           "est_cpu_seconds_per_iteration": "<masked>",
           "est_seconds": "<masked>",
-          "est_model": "<masked>"
+          "est_model": "<masked>",
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          }
         }
       }
     },
@@ -1194,7 +1202,11 @@
             ]
           }
         ],
-        "lines": []
+        "lines": [],
+        "bunching": {
+          "method": "none",
+          "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+        }
       },
       "text": {
         "$json_text": {
@@ -2352,7 +2364,11 @@
               ]
             }
           ],
-          "lines": []
+          "lines": [],
+          "bunching": {
+            "method": "none",
+            "reason": "who folded before the flop is not known: give seats (oop, ip, big_blind) or bunching"
+          }
         }
       }
     },
@@ -3926,7 +3942,7 @@
           "format": "theta",
           "kind": "multiway",
           "precision": "f32",
-          "bytes": 26624,
+          "bytes": 26651,
           "ms": "<masked>"
         },
         "bunching": {
@@ -3944,7 +3960,8 @@
           "method": "marginal",
           "counting": "sampled (4000000 deals)",
           "tables_bytes": 1852208,
-          "build_seconds": "<masked>"
+          "build_seconds": "<masked>",
+          "misdealt_share": 0.00645
         }
       },
       "text": {
@@ -5512,7 +5529,7 @@
             "format": "theta",
             "kind": "multiway",
             "precision": "f32",
-            "bytes": 26624,
+            "bytes": 26651,
             "ms": "<masked>"
           },
           "bunching": {
@@ -5530,7 +5547,8 @@
             "method": "marginal",
             "counting": "sampled (4000000 deals)",
             "tables_bytes": 1852208,
-            "build_seconds": "<masked>"
+            "build_seconds": "<masked>",
+            "misdealt_share": 0.00645
           }
         }
       }
@@ -7108,7 +7126,8 @@
           "method": "marginal",
           "counting": "sampled (4000000 deals)",
           "tables_bytes": 1852208,
-          "build_seconds": "<masked>"
+          "build_seconds": "<masked>",
+          "misdealt_share": 0.00645
         },
         "file": "{TMP}/three.theta",
         "spot": {
@@ -7152,7 +7171,10 @@
               "BTN",
               "BB"
             ],
-            "depth_bb": 40
+            "depth_bb": 40,
+            "method": "marginal",
+            "by_default": true,
+            "counting": "auto"
           }
         }
       },
@@ -8728,7 +8750,8 @@
             "method": "marginal",
             "counting": "sampled (4000000 deals)",
             "tables_bytes": 1852208,
-            "build_seconds": "<masked>"
+            "build_seconds": "<masked>",
+            "misdealt_share": 0.00645
           },
           "file": "{TMP}/three.theta",
           "spot": {
@@ -8772,7 +8795,10 @@
                 "BTN",
                 "BB"
               ],
-              "depth_bb": 40
+              "depth_bb": 40,
+              "method": "marginal",
+              "by_default": true,
+              "counting": "auto"
             }
           }
         }
@@ -10359,7 +10385,8 @@
           "method": "marginal",
           "counting": "sampled (4000000 deals)",
           "tables_bytes": 1852208,
-          "build_seconds": "<masked>"
+          "build_seconds": "<masked>",
+          "misdealt_share": 0.00645
         },
         "file": "{TMP}/three.theta",
         "spot": {
@@ -10403,7 +10430,10 @@
               "BTN",
               "BB"
             ],
-            "depth_bb": 40
+            "depth_bb": 40,
+            "method": "marginal",
+            "by_default": true,
+            "counting": "auto"
           }
         }
       },
@@ -11987,7 +12017,8 @@
             "method": "marginal",
             "counting": "sampled (4000000 deals)",
             "tables_bytes": 1852208,
-            "build_seconds": "<masked>"
+            "build_seconds": "<masked>",
+            "misdealt_share": 0.00645
           },
           "file": "{TMP}/three.theta",
           "spot": {
@@ -12031,7 +12062,10 @@
                 "BTN",
                 "BB"
               ],
-              "depth_bb": 40
+              "depth_bb": 40,
+              "method": "marginal",
+              "by_default": true,
+              "counting": "auto"
             }
           }
         }
