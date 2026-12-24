@@ -20,20 +20,46 @@ use theta_preflop::mc_gpu::{reference::Reference, Backend};
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let flag = |name: &str| args.iter().any(|a| a == name);
-    let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+    let value = |name: &str| {
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+    };
     let small = value("--spots").is_none_or(|s| s == "small");
     let seeds: u64 = value("--seeds").and_then(|s| s.parse().ok()).unwrap_or(6);
-    let time_deals: u64 = value("--time-deals").and_then(|s| s.parse().ok()).unwrap_or(1_000_000);
+    let time_deals: u64 = value("--time-deals")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1_000_000);
     let runouts: u32 = value("--runouts").and_then(|s| s.parse().ok()).unwrap_or(8);
     let accuracy_deals: Option<u64> = value("--deals").and_then(|s| s.parse().ok());
-    let device_seeds: u64 = value("--device-seeds").and_then(|s| s.parse().ok()).unwrap_or(1).max(1);
-    let repeat: usize = value("--repeat").and_then(|s| s.parse().ok()).unwrap_or(3).max(1);
-    let chunk: Option<u64> = value("--chunk").and_then(|s| s.parse().ok()).filter(|&c| c > 0);
+    let device_seeds: u64 = value("--device-seeds")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1)
+        .max(1);
+    let repeat: usize = value("--repeat")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(3)
+        .max(1);
+    let chunk: Option<u64> = value("--chunk")
+        .and_then(|s| s.parse().ok())
+        .filter(|&c| c > 0);
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let mut backend: Box<dyn Backend> = if flag("--twin") { Box::new(Reference) } else { theta_preflop::mc_gpu::backend().unwrap_or_else(|e| panic!("{e}")) };
-    println!("device: {}; CPU threads: {threads}; runouts {runouts}; spots: {}\n", backend.name(), if small { "small" } else { "all" });
+    let mut backend: Box<dyn Backend> = if flag("--twin") {
+        Box::new(Reference)
+    } else {
+        theta_preflop::mc_gpu::backend().unwrap_or_else(|e| panic!("{e}"))
+    };
+    println!(
+        "device: {}; CPU threads: {threads}; runouts {runouts}; spots: {}\n",
+        backend.name(),
+        if small { "small" } else { "all" }
+    );
     let only = value("--only");
-    let spots: Vec<_> = accuracy::spots(small).into_iter().filter(|s| only.as_deref().is_none_or(|o| s.name.contains(o))).collect();
+    let spots: Vec<_> = accuracy::spots(small)
+        .into_iter()
+        .filter(|s| only.as_deref().is_none_or(|o| s.name.contains(o)))
+        .collect();
 
     if !flag("--no-accuracy") {
         println!("### Accuracy: the device's gap to {seeds} CPU runs against the CPU's run-to-run spread\n");
@@ -45,7 +71,8 @@ fn main() {
         }
         for spot in &spots {
             let deals = accuracy_deals.unwrap_or(spot.deals);
-            let mut cpu: Vec<McSolver> = (0..seeds).map(|i| spot.solver(100 + i, runouts)).collect();
+            let mut cpu: Vec<McSolver> =
+                (0..seeds).map(|i| spot.solver(100 + i, runouts)).collect();
             for (i, s) in cpu.iter_mut().enumerate() {
                 s.run_parallel(deals, threads, 1000 + i as u64);
             }
@@ -53,11 +80,15 @@ fn main() {
             let mut gaps = Vec::new();
             for seed in 0..device_seeds {
                 let mut gpu = spot.solver(1, runouts);
-                let plan = gpu.gpu_plan().unwrap_or_else(|e| panic!("{}: {e}", spot.name));
-                gpu.run_gpu(backend.as_mut(), &plan, deals, 77 + seed).unwrap_or_else(|e| panic!("{}: {e}", spot.name));
+                let plan = gpu
+                    .gpu_plan()
+                    .unwrap_or_else(|e| panic!("{}: {e}", spot.name));
+                gpu.run_gpu(backend.as_mut(), &plan, deals, 77 + seed)
+                    .unwrap_or_else(|e| panic!("{}: {e}", spot.name));
                 gaps.extend(cpu.iter().map(|c| gap(&gpu, c)));
             }
-            let m = |f: fn(&accuracy::Gap) -> f64| gaps.iter().map(f).sum::<f64>() / gaps.len() as f64;
+            let m =
+                |f: fn(&accuracy::Gap) -> f64| gaps.iter().map(f).sum::<f64>() / gaps.len() as f64;
             let (gev, gst) = (m(|g| g.ev), m(|g| g.strategy));
             let ok = gev <= worst.ev && gst <= worst.strategy;
             println!(
@@ -88,7 +119,9 @@ fn main() {
             one.run_parallel(time_deals, 1, 5);
             let cpu1 = t.elapsed().as_secs_f64();
             let mut warm = spot.solver(1, runouts);
-            let plan = warm.gpu_plan().unwrap_or_else(|e| panic!("{}: {e}", spot.name));
+            let plan = warm
+                .gpu_plan()
+                .unwrap_or_else(|e| panic!("{}: {e}", spot.name));
             let t = Instant::now();
             warm.run_gpu(backend.as_mut(), &plan, 4096, 1).unwrap();
             let first = t.elapsed().as_secs_f64();
@@ -101,7 +134,9 @@ fn main() {
                 times[0].push(t.elapsed().as_secs_f64());
                 let mut gpu = spot.solver(1, runouts);
                 let t = Instant::now();
-                let run = gpu.run_gpu(backend.as_mut(), &plan, time_deals, 5 + i as u64).unwrap();
+                let run = gpu
+                    .run_gpu(backend.as_mut(), &plan, time_deals, 5 + i as u64)
+                    .unwrap();
                 times[1].push(t.elapsed().as_secs_f64());
                 runs.push(run);
             }
@@ -142,7 +177,8 @@ fn main() {
                     let mut done = 0;
                     while done < time_deals {
                         let deals = chunk.min(time_deals - done);
-                        s.sample_deals(deals, Some(threads), 5 + i as u64 + done).unwrap_or_else(|e| panic!("{}: {e}", spot.name));
+                        s.sample_deals(deals, Some(threads), 5 + i as u64 + done)
+                            .unwrap_or_else(|e| panic!("{}: {e}", spot.name));
                         done += deals;
                     }
                     // The first round warms up.
@@ -153,7 +189,13 @@ fn main() {
             }
             let [cpu, dev] = times.map(median);
             let rate = |secs: f64| time_deals as f64 / secs / 1e6;
-            println!("| {} | {:.3} Mdeals/s | {:.3} Mdeals/s | {:.2}x |", spot.name, rate(cpu), rate(dev), cpu / dev);
+            println!(
+                "| {} | {:.3} Mdeals/s | {:.3} Mdeals/s | {:.2}x |",
+                spot.name,
+                rate(cpu),
+                rate(dev),
+                cpu / dev
+            );
         }
     }
 }
