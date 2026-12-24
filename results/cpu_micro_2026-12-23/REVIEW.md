@@ -115,6 +115,7 @@ fingerprint differs.
 - **Trial merge** of main 78287e6b, the nine READY branches in their order and the merged tip: no conflicts. Full workspace suite (portable, fast-test
   profile, no doctests): **1,801 passed, 34 skipped**. `path-scan`, `secret-scan`, `check-docs` and `pre-ci.sh --no-clippy` pass on it.
 - **Merged tip, v3 build:** the six crates of CI's v3 job 980 passed, 13 skipped; the whole of theta-api 386 passed, 14 skipped.
+- **`checked-kernels`** (safe arenas and plain arrays; v3 build): theta-postflop's library tests and `river_phases` 187 passed, 8 skipped.
 - Miri: the arena, simd and sweep tests, and the AVX lanes with `+avx`. AddressSanitizer: the same, and both engines' river tests with `+avx`. Kani 0.68.0: the eight arena proofs, `reach` 0 problems.
 - Clippy on theta-postflop, all targets, portable and v3, with and without `checked-kernels`: the same 117 warnings as stage 1's tip, none new.
 - `cross-check.sh --all-targets`: Windows (msvc, gnu), Linux arm64, macOS (arm64, x86-64): no errors, no warnings.
