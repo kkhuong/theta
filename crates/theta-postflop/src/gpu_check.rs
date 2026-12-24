@@ -48,9 +48,19 @@ pub(crate) struct Gap {
     pub ref_freq: Option<f64>,
 }
 
-/// `THETA_GPU_TEST_SPOTS=small` (CI's WARP, which compiles a deep tree's kernel for many minutes): rivers only.
+/// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,
+/// `medium` (lavapipe) one board per chance class, else all.
+pub(crate) fn spots() -> &'static str {
+    match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
+        Ok("small") => "small",
+        Ok("medium") => "medium",
+        _ => "all",
+    }
+}
+
+/// `spots()` is `small`: rivers only.
 pub(crate) fn small_spots() -> bool {
-    std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small")
+    spots() == "small"
 }
 
 /// Every GPU kernel this build has and this machine runs (none: the checks are skipped with a note; with
@@ -100,9 +110,15 @@ pub(crate) fn f32_sums(name: &str, game: &mut Game) -> Option<String> {
     #[cfg(feature = "gpu-cubecl")]
     if name == "cubecl" {
         let (client, info) = crate::gpu_cubecl::device().ok()?;
-        let note = crate::gpu_cubecl::CubeclSolver::new(client, game).ok()?.sums_note().map(str::to_string);
+        let note = crate::gpu_cubecl::CubeclSolver::new(client, game)
+            .ok()?
+            .sums_note()
+            .map(str::to_string);
         // CUDA keeps the split sums: f32 there is a fault to report, not a reason for the looser bar.
-        assert!(note.is_none() || !info.runtime.contains("cuda"), "CubeCL on CUDA fell back to f32 terminal sums: {note:?}");
+        assert!(
+            note.is_none() || !info.runtime.contains("cuda"),
+            "CubeCL on CUDA fell back to f32 terminal sums: {note:?}"
+        );
         return note;
     }
     None
@@ -304,16 +320,6 @@ mod tests {
     fn river_f32_and_16bit_against_the_cpu() {
         all_kernels("river-f32", &|| river(false, false), 200, Bar::F32, &[]);
         all_kernels("river-16bit", &|| river(true, false), 200, Bar::Reference(&|| river(true, true)), &[("metal breadth-first", "16-bit"), ("cubecl", "CubeCL on WARP")]);
-    }
-
-    /// `THETA_GPU_TEST_SPOTS`: `small` (CI's WARP: a chance node's kernel compiles for many minutes) runs rivers only,
-    /// `medium` (lavapipe) one board per chance class.
-    fn spots() -> &'static str {
-        match std::env::var("THETA_GPU_TEST_SPOTS").as_deref() {
-            Ok("small") => "small",
-            Ok("medium") => "medium",
-            _ => "all",
-        }
     }
 
     /// The WGSL kernel's test spots (retired 2026-12-22), on every kernel: a river or turn with one 50 % bet, a 100 %

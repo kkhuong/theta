@@ -82,6 +82,16 @@ pub(crate) fn identity_mirrors(n: &Node) -> usize {
     }
 }
 
+/// Whether a test is left out: a dead-card river is a river deal, so every test here needs a turn or a flop, and
+/// `THETA_GPU_TEST_SPOTS=small` runs rivers only.
+fn skip_chance_nodes() -> bool {
+    let skip = gpu_check::small_spots();
+    if skip {
+        eprintln!("skipped: THETA_GPU_TEST_SPOTS=small (dead-card rivers need a river deal)");
+    }
+    skip
+}
+
 /// The last iterate against the CPU's, on average over five stops (280 to 320 iterations). One stop is a coin toss: the
 /// last iterate's exploitability swings with one bit of rounding (on the turn, 290 iterations, the CPU gives 4.8 and
 /// the CPU with IP's weights moved by 2^-22 gives 11.5), so `Bar::LastIterate`'s limits (1.5x the CPU's + 0.02 % of the
@@ -100,7 +110,10 @@ fn last_iterate_on_average(class: &str, make: &dyn Fn() -> Game, (name, run): gp
         }
         run(&mut g, stop - done).unwrap_or_else(|e| panic!("{class} on {name}: refused: {e}"));
         done = stop;
-        assert!(identity_mirrors(&g.root) > 0, "{class} on {name}: the GPU expanded the merged tree");
+        assert!(
+            identity_mirrors(&g.root) > 0,
+            "{class} on {name}: the GPU expanded the merged tree"
+        );
         g.unpark_last_iterate();
         assert_eq!(g.iteration, cpu.iteration, "{class} on {name}: iterations");
         let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
@@ -108,11 +121,25 @@ fn last_iterate_on_average(class: &str, make: &dyn Fn() -> Game, (name, run): gp
         let ev = (0..2).map(|p| (vc[p] - vg[p]).abs()).fold(0.0, f64::max);
         let freq = gpu_check::freq_gap(&cpu, &g);
         eprintln!("{class} on {name}, {stop} iterations: exploitability CPU {ec:.5} GPU {eg:.5}, EV gap {ev:.5}, frequencies {freq:.3} points");
-        assert!(ev < 5e-3 * pot && freq <= 5.0, "{class} on {name}, {stop} iterations: EV gap {ev}, frequencies {freq} points");
-        sum = (sum.0 + ec / stops.len() as f64, sum.1 + eg / stops.len() as f64);
+        assert!(
+            ev < 5e-3 * pot && freq <= 5.0,
+            "{class} on {name}, {stop} iterations: EV gap {ev}, frequencies {freq} points"
+        );
+        sum = (
+            sum.0 + ec / stops.len() as f64,
+            sum.1 + eg / stops.len() as f64,
+        );
     }
-    eprintln!("{class} on {name}: mean exploitability CPU {:.5} GPU {:.5}", sum.0, sum.1);
-    assert!(sum.1 <= 1.5 * sum.0 + 2e-4 * pot, "{class} on {name}: mean exploitability CPU {} GPU {}", sum.0, sum.1);
+    eprintln!(
+        "{class} on {name}: mean exploitability CPU {:.5} GPU {:.5}",
+        sum.0, sum.1
+    );
+    assert!(
+        sum.1 <= 1.5 * sum.0 + 2e-4 * pot,
+        "{class} on {name}: mean exploitability CPU {} GPU {}",
+        sum.0,
+        sum.1
+    );
 }
 
 /// For a kernel with f32 terminal sums, where the frequency bar does not hold: its solve is as good as the CPU's, not
@@ -133,16 +160,23 @@ fn equally_good_later(class: &str, make: &dyn Fn() -> Game, (name, run): gpu_che
     let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
     let ev = (0..2).map(|p| (vc[p] - vg[p]).abs()).fold(0.0, f64::max);
     eprintln!("{class} on {name}, {ITERS} iterations: exploitability CPU {ec:.5} GPU {eg:.5}, EV gap {ev:.5}, frequencies {:.3} points", gpu_check::freq_gap(&cpu, &g));
-    assert!(eg <= 1.5 * ec + 5e-5 * pot && ev < 5e-5 * pot, "{class} on {name}, {ITERS} iterations: exploitability CPU {ec} GPU {eg}, EV gap {ev}");
+    assert!(
+        eg <= 1.5 * ec + 5e-5 * pot && ev < 5e-5 * pot,
+        "{class} on {name}, {ITERS} iterations: exploitability CPU {ec} GPU {eg}, EV gap {ev}"
+    );
 }
 
 /// Every kernel on the merged tree, a turn and a flop, f32 with sums and the last iterate: within the bar of the CPU's
 /// solve of the same merged tree (`gpu_check::gpu_vs_cpu`) and of the CPU's solve of the full build, and the tree is
-/// still merged after the GPU solve (solved as it is, not expanded).
+/// still merged after the GPU solve (solved as it is, not expanded). `medium` (lavapipe in CI): the turn only, the flop
+/// takes about nine minutes there.
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn dead_river_trees_match_the_cpu_on_every_kernel() {
-    let boards: &[&str] = if gpu_check::small_spots() {
+    if skip_chance_nodes() {
+        return;
+    }
+    let boards: &[&str] = if gpu_check::spots() == "medium" {
         &["Ks 7d 2c 4h"]
     } else {
         &["Ks 7d 2c 4h", "Ks 7d 2c"]
@@ -182,7 +216,10 @@ fn dead_river_trees_match_the_cpu_on_every_kernel() {
                 let note = gpu_check::f32_sums(k.0, &mut make_on());
                 let bar = match (&note, bar) {
                     (Some(why), Bar::F32) => {
-                        eprintln!("{class} on {}: exploitability and EVs only, no frequency bar: {why}", k.0);
+                        eprintln!(
+                            "{class} on {}: exploitability and EVs only, no frequency bar: {why}",
+                            k.0
+                        );
                         equally_good_later(&class, &make_on, k);
                         Bar::F32Sums
                     }
@@ -220,13 +257,18 @@ fn dead_river_trees_match_the_cpu_on_every_kernel() {
 
 /// A nodelock above the rivers keeps the merge (`Game::attach_at`): the turn's first decision locked to a mixed row per
 /// hand. The CPU's merged and unmerged locked solves agree, and each kernel's merged solve agrees with the same kernel's
-/// unmerged solve (exploitability and EVs within 0.2 % of the pot, the locked rows untouched). Each kernel against its
-/// own unmerged solve, not against the CPU: on this locked spot the Metal breadth-first kernel ends far less exploitable
+/// unmerged solve, the locked rows untouched: after 5 iterations exploitability and EVs within 1e-5 of the pot, after 60
+/// within 0.2 %. The early bar is the one that sees a wrong mirror (lavapipe, shares of the pot: every mirror reading the
+/// wrong river 2.6e-3 and 2.0e-3, weights nudged by 2^-23 to 2^-19 on the unmerged tree at most 3.0e-8 and 2.5e-8; after
+/// 60 iterations that defect is down to 1.2e-3 and 2.0e-4, inside 0.2 %). Each kernel against its own unmerged solve, not against the CPU: on this locked spot the Metal breadth-first kernel ends far less exploitable
 /// than the CPU, the Metal subtree and CubeCL kernels, merged or not (a pre-existing gap, reported in
 /// results/dead_rivers_gpu_2026-12-23/README.md).
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn dead_river_trees_with_a_nodelock_match_the_unmerged_tree() {
+    if skip_chance_nodes() {
+        return;
+    }
     let locked = |dead: bool| {
         let mut g = dead_game("Ks 7d 2c 4h", false, dead);
         let (p, st) = g.strategy_at("r:0").unwrap();
@@ -254,12 +296,12 @@ fn dead_river_trees_with_a_nodelock_match_the_unmerged_tree() {
         "locked: CPU merged {a} vs unmerged {b}"
     );
     for (name, run) in gpu_check::kernels() {
-        let solve = |dead: bool| {
+        let solve = |dead: bool, iters: u32| {
             let mut g = locked(dead);
             g.unpark_last_iterate();
             g.settle();
             let before = gpu_check::frozen_rows(&g);
-            run(&mut g, 60).unwrap_or_else(|e| panic!("{name}: {e}"));
+            run(&mut g, iters).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(
                 before,
                 gpu_check::frozen_rows(&g),
@@ -272,7 +314,16 @@ fn dead_river_trees_with_a_nodelock_match_the_unmerged_tree() {
             );
             g
         };
-        let (gm, gu) = (solve(true), solve(false));
+        let (gm, gu) = (solve(true, 5), solve(false, 5));
+        let exploit = (gm.exploitability_fast().0 - gu.exploitability_fast().0).abs() / pot;
+        let (vm, vu) = (gm.ev_fast(), gu.ev_fast());
+        let ev = (0..2).map(|p| (vm[p] - vu[p]).abs()).fold(0.0, f64::max) / pot;
+        eprintln!("dead-rivers locked on {name}, 5 iterations: merged vs unmerged: exploitability {exploit:.1e}, EV {ev:.1e} of the pot");
+        assert!(
+            exploit < 1e-5 && ev < 1e-5,
+            "dead-rivers locked on {name}, 5 iterations: merged vs unmerged: exploitability {exploit:.1e}, EV {ev:.1e} of the pot"
+        );
+        let (gm, gu) = (solve(true, 60), solve(false, 60));
         match crate::gpu_answer_agrees(&gm, &gu) {
             Ok(w) => eprintln!("dead-rivers locked on {name}: merged vs unmerged: {w}"),
             Err(w) => panic!("dead-rivers locked on {name}: merged vs unmerged: {w}"),
@@ -284,10 +335,15 @@ fn dead_river_trees_with_a_nodelock_match_the_unmerged_tree() {
 /// vs 99+, AJ+, KQ), flop bets, merged and unmerged, after 1 and 2 iterations on each kernel: exploitability and EVs
 /// within 1e-6 of the pot of each other (measured: equal after 1, about 1e-8 of the pot after 2). Later the f32 runs
 /// drift apart chaotically, merged or not, as each drifts from the CPU (results/dead_rivers_gpu_2026-12-23). The last
-/// iterate too (its own shader on Metal), where the bar on a finished solve is too wide to see one wrong mirror.
+/// iterate too (its own shader on Metal), where the bar on a finished solve is wide; after 2 iterations by its EVs alone.
+/// What it sees is a rule applied wrongly throughout (every mirror at the wrong river, hands shifted); exactly one wrong
+/// mirror in the whole flop tree moves the EVs by 8e-8 of the pot, inside rounding, and is not caught.
 #[test]
 #[cfg_attr(miri, ignore = "GPU driver")]
 fn dead_river_trees_match_the_unmerged_tree_in_the_first_iterations() {
+    if skip_chance_nodes() {
+        return;
+    }
     let mk = |dead: bool, li: bool| {
         let mut cfg = TreeConfig {
             board: parse_board("Ah9d4c").unwrap(),
@@ -323,7 +379,11 @@ fn dead_river_trees_match_the_unmerged_tree_in_the_first_iterations() {
     };
     for (name, run) in gpu_check::kernels() {
         for (n, li) in [(1u32, false), (2, false), (1, true), (2, true)] {
-            let name = if li { format!("{name} last iterate") } else { name.to_string() };
+            let name = if li {
+                format!("{name} last iterate")
+            } else {
+                name.to_string()
+            };
             let (mut x, mut y) = (mk(true, li), mk(false, li));
             for g in [&mut x, &mut y] {
                 g.unpark_last_iterate();
@@ -337,14 +397,15 @@ fn dead_river_trees_match_the_unmerged_tree_in_the_first_iterations() {
             eprintln!(
                 "{name}, {n} iterations: merged {ex:.6} unmerged {ey:.6}, EV {vx:?} vs {vy:?}"
             );
-            // The last iterate's best response jumps with one bit of rounding: after 2 iterations, weights nudged by 2^-22
-            // to 2^-20 on the unmerged tree move it by 2.7e-5 to 1.5e-4 of the pot (EVs 1.5e-7), one wrong mirror by 3.3e-4
-            // (EVs 4.5e-5); so its bar is 2e-4 there and the EVs keep 1e-6.
-            let exploit_tol = if li && n == 2 { 2e-4 * x.cfg.pot } else { tol };
-            assert!(
-                (ex - ey).abs() < exploit_tol,
-                "{name}, {n} iterations: exploitability merged {ex} vs unmerged {ey}"
-            );
+            // The last iterate's best response jumps with one bit of rounding: after 2 iterations, weights nudged by 2^-23
+            // to 2^-19 on the unmerged tree move its exploitability by up to 2.8e-4 of the pot, as much as a planted defect
+            // (3.3e-4), so no bar there. The EVs tell them apart: 1.5e-7 against 4.5e-5.
+            if !(li && n == 2) {
+                assert!(
+                    (ex - ey).abs() < tol,
+                    "{name}, {n} iterations: exploitability merged {ex} vs unmerged {ey}"
+                );
+            }
             assert!(
                 (0..2).all(|p| (vx[p] - vy[p]).abs() < tol),
                 "{name}, {n} iterations: EV {vx:?} vs {vy:?}"
