@@ -197,3 +197,19 @@ fn ranges_and_ignored_fields_are_normalised() {
     unseeded.as_object_mut().unwrap().remove("seed");
     assert_eq!(cache.key("nash", &mc(1)), cache.key("nash", &unseeded), "the default seed is 1");
 }
+
+/// The default FGS depth changed from 1 to automatic: an answer kept for a request without a depth, under the old
+/// meaning, must not be found by the same request now. Automatic said either way is one question.
+#[test]
+fn fgs_without_a_depth_is_keyed_as_automatic() {
+    let key = |equity: serde_json::Value| {
+        canonical("nash", &serde_json::json!({"stacks": [10, 10, 10], "equity": equity}))["equity"].clone()
+    };
+    let bare = key(serde_json::json!({"model": "fgs", "payouts": [50, 30, 20]}));
+    assert_eq!(bare["depth_rules"], "auto");
+    assert_eq!(bare, key(serde_json::json!({"model": "fgs", "payouts": [50, 30, 20], "depth_rules": "auto"})));
+    assert_eq!(bare, key(serde_json::json!({"model": "fgs", "payouts": [50, 30, 20], "depth": null})));
+    let one = key(serde_json::json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}));
+    assert!(one.get("depth_rules").is_none() && one != bare, "{one}");
+    assert!(key(serde_json::json!({"model": "icm", "payouts": [50, 30, 20]})).get("depth_rules").is_none());
+}

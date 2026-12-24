@@ -268,9 +268,9 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `payouts` | array of number | yes |  | Prizes from first place down. |
-| `depth` | integer |  | `1` | Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
+| `depth` | integer |  |  | Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
 | `depth_3way` | integer |  | `1` | Three-way pots are followed up only while the depth is below this. |
-| `depth_rules` | string |  |  | HRC's "Auto Depth": take the depth from depth rules and the number of players instead of depth. "auto" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
+| `depth_rules` | string |  |  | Your own rules for the automatic depth, used instead of depth. "auto" (the same as giving neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
 | `next_level` | object |  |  | Blinds go up for the simulated hands from this depth on. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 
@@ -1226,9 +1226,9 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `payouts` | array of number | yes |  | Prizes from first place down. |
-| `depth` | integer |  | `1` | Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
+| `depth` | integer |  |  | Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
 | `depth_3way` | integer |  | `1` | Three-way pots are followed up only while the depth is below this. |
-| `depth_rules` | string |  |  | HRC's "Auto Depth": take the depth from depth rules and the number of players instead of depth. "auto" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
+| `depth_rules` | string |  |  | Your own rules for the automatic depth, used instead of depth. "auto" (the same as giving neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
 | `next_level` | object |  |  | Blinds go up for the simulated hands from this depth on. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 
@@ -1457,9 +1457,9 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `payouts` | array of number | yes |  | Prizes from first place down. |
-| `depth` | integer |  | `1` | Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
+| `depth` | integer |  |  | Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
 | `depth_3way` | integer |  | `1` | Three-way pots are followed up only while the depth is below this. |
-| `depth_rules` | string |  |  | HRC's "Auto Depth": take the depth from depth rules and the number of players instead of depth. "auto" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
+| `depth_rules` | string |  |  | Your own rules for the automatic depth, used instead of depth. "auto" (the same as giving neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
 | `next_level` | object |  |  | Blinds go up for the simulated hands from this depth on. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 
@@ -1847,9 +1847,9 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `payouts` | array of number | yes |  | Prizes from first place down. |
-| `depth` | integer |  | `1` | Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
+| `depth` | integer |  |  | Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled. |
 | `depth_3way` | integer |  | `1` | Three-way pots are followed up only while the depth is below this. |
-| `depth_rules` | string |  |  | HRC's "Auto Depth": take the depth from depth rules and the number of players instead of depth. "auto" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
+| `depth_rules` | string |  |  | Your own rules for the automatic depth, used instead of depth. "auto" (the same as giving neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, otherwise 1); or give rules as "min players,max players,depth;..", the first that matches counts (see the fgs_depth operation). |
 | `next_level` | object |  |  | Blinds go up for the simulated hands from this depth on. |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 

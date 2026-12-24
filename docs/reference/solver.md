@@ -50,7 +50,8 @@ Two HRC behaviours the port reproduces on purpose, and one it fixes:
 - A caller always pays up to a full big blind even when the big blind is all-in for less.
 - FGS reports as "start equity" the value of the stacks one hand later.
 
-**FGS depth** is 0 to 20, as HRC's depth rules allow (its wizard's field takes 1 to 19). At
+**FGS depth** is 0 to 20, as HRC's depth rules allow (its wizard's field takes 1 to 19); without one, HRC's
+rules choose it by the players at the table (2 to 4: 3, 5 to 7: 2, more: 1). At
 depth 0 nothing is simulated: the end states are valued by ICM, as in HRC (`FgsCalculator`
 applies ICM below its depth), so the result is that of the ICM model. Compared with HRC through
 `re/harness/compare.py` (the `fgs` equity model), identical to the last bit: three players at

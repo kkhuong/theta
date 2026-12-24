@@ -54,7 +54,7 @@ terminal of one walk per traverser after some iterations, by kind, against the r
   //  {"model": "icm", "payouts": [...], "bounty": {"type": "progressive", "bounties": [...], "factor": 0.5}}
   //  {"model": "mtt_icm", "payouts": [...], "other_stacks": [...], "method": "auto"}
   //  {"model": "satellite", "seats": 3, "seat_value": 100, "extra": [...], "other_stacks": [...]}
-  //  {"model": "fgs", "payouts": [...], "depth": 1}
+  //  {"model": "fgs", "payouts": [...]}   (depth automatic by the seats at the table; "depth": 1 fixes it)
   "others": [40, 25],                     // stacks of the other seats (ICM): table = players, then others
   "table_stacks": null,                   // or: every seat's stack, with "seat" on each player
   "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 0},   // FGS only (next hands)

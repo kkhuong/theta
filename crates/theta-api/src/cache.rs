@@ -767,6 +767,14 @@ pub fn canonical(name: &str, args: &Value) -> Value {
             }
         }
     }
+    // FGS without a depth: the automatic one since 2026-12-24, depth 1 before. Named in the key, so an answer kept from
+    // before is not given for it, and `"depth_rules": "auto"` is the same question.
+    if let Some(equity) = obj.get_mut("equity").and_then(Value::as_object_mut) {
+        let missing = |k: &str| equity.get(k).is_none_or(Value::is_null);
+        if equity.get("model").and_then(Value::as_str) == Some("fgs") && missing("depth") && missing("depth_rules") {
+            equity.insert("depth_rules".into(), json!("auto"));
+        }
+    }
     normalise(&Value::Object(obj), "")
 }
 

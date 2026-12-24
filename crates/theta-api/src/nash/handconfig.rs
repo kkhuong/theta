@@ -636,9 +636,7 @@ pub(crate) fn settings_of(arguments: &Value) -> Result<Value, String> {
     let a: NashArgs = NashArgs::deserialize(arguments).map_err(|e| format!("invalid nash arguments: {e}"))?;
     let setup = hand_of_arguments(&a)?;
     let players = setup.players();
-    let auto_depth = super::fgsdepth::of_arguments(&a.equity, players)?;
-    let mut model = a.equity.into_model()?;
-    super::fgsdepth::apply(&mut model, auto_depth);
+    let model = a.equity.into_model(players)?;
     let monte_carlo = a.engine == super::EngineArg::MonteCarlo;
     let (rules, postflop) = if matches!(a.tree, super::TreeArgs::Script { .. }) {
         // Only that a script built the tree is kept (HRC keeps the script's path in memory, not in the file).

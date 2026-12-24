@@ -4565,6 +4565,7 @@ dependencies = [
  "serde",
  "serde_json",
  "theta-history",
+ "theta-hrc",
  "theta-library",
  "theta-pio",
  "theta-postflop",

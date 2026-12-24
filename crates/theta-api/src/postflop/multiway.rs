@@ -89,8 +89,8 @@ fn bounty(v: Option<&Value>) -> Result<Option<Bounty>, String> {
     }
 }
 
-/// The `equity` object of the `nash` operation (theta-api), plus the postflop rake.
-fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), String> {
+/// The `equity` object of the `nash` operation (theta-api) at a table of `players`, plus the postflop rake.
+fn equity_model(v: Option<&Value>, players: usize) -> Result<(EquityModel, Option<(f64, f64)>), String> {
     let default = json!({"model": "chip_ev"});
     let v = v.filter(|v| !v.is_null()).unwrap_or(&default);
     let payouts = || -> Result<Vec<f64>, String> {
@@ -172,7 +172,11 @@ fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), 
                 EquityModel::Fgs {
                     payouts: payouts()?,
                     bounty: bounty(v.get("bounty"))?,
-                    depth: num(v, "depth")?.unwrap_or(1.0) as usize,
+                    depth: theta_study::equity::fgs_depth(
+                        num(v, "depth")?.map(|d| d as usize),
+                        v.get("depth_rules").and_then(Value::as_str),
+                        players,
+                    )?,
                     depth_3way: num(v, "depth_3way")?.unwrap_or(1.0) as usize,
                     next_level,
                 },
@@ -287,7 +291,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     if start.iter().any(|&s| s <= 0) {
         return Err("every seat needs chips at the start of the hand (give 'invested' for a player all-in preflop)".into());
     }
-    let (model, eq_rake) = equity_model(args.get("equity"))?;
+    let (model, eq_rake) = equity_model(args.get("equity"), start.len())?;
     let chip_ev = matches!(model, EquityModel::ChipEv { .. });
     let rake = match args.get("rake").filter(|r| !r.is_null()) {
         Some(r) => Some((num(r, "fraction")?.unwrap_or(0.0), num(r, "cap")?.unwrap_or(f64::INFINITY))),

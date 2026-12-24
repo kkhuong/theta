@@ -7,8 +7,10 @@ use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+/// The three-way table as the solver finds it (a file, or the one built into the program). Looking for the file `3wh.dat`
+/// skipped every test here in each checkout without HRC's copy of it.
 fn have_tables() -> bool {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../theta-preflop/data/3wh.dat").exists()
+    theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_ok()
 }
 
 fn nash(stacks: &[i64], equity: Value) -> Result<Value, String> {
@@ -19,7 +21,7 @@ fn nash(stacks: &[i64], equity: Value) -> Result<Value, String> {
 #[test]
 fn depths_from_0_to_20() {
     if !have_tables() {
-        eprintln!("3wh.dat not available; skipping");
+        eprintln!("the three-way table is not available; skipping");
         return;
     }
     let stacks = [1500, 1200, 490];
@@ -41,12 +43,39 @@ fn depths_from_0_to_20() {
     assert_eq!(ruled["ev"], icm["ev"]);
 }
 
+/// Without a depth, FGS looks ahead as HRC's rules say for the players at the table: 2 to 4 players 3 hands, 5 to 7
+/// players 2, more players 1. A depth or rules of your own replace that.
+#[test]
+fn the_depth_is_automatic_unless_given() {
+    if !have_tables() {
+        eprintln!("the three-way table is not available; skipping");
+        return;
+    }
+    let all = [1500, 1200, 490, 900, 1100, 700, 1300, 800];
+    // The solve's EVs (bubble factors would not do: under FGS they are plain ICM's, whatever the depth).
+    let ev = |players: usize, depth: Value| {
+        let mut equity = json!({"model": "fgs", "payouts": [50, 30, 20]});
+        for (k, v) in depth.as_object().unwrap() {
+            equity[k] = v.clone();
+        }
+        nash(&all[..players], equity).unwrap()["ev"].clone()
+    };
+    for (players, auto) in [(3, 3), (4, 3), (5, 2), (8, 1)] {
+        let given = ev(players, json!({"depth": auto}));
+        assert_eq!(ev(players, json!({})), given, "{players} players");
+        assert_eq!(ev(players, json!({"depth_rules": "auto"})), given, "{players} players");
+        assert_ne!(ev(players, json!({"depth": auto - 1})), given, "{players} players: the depth makes no difference");
+    }
+    // Rules of your own.
+    assert_eq!(ev(4, json!({"depth_rules": "2,10,2"})), ev(4, json!({"depth": 2})));
+}
+
 /// A deep simulation with many players runs for minutes; a cancel ends it within moments,
 /// also while the next hands are being valued on other threads.
 #[test]
 fn a_deep_simulation_can_be_stopped() {
     if !have_tables() {
-        eprintln!("3wh.dat not available; skipping");
+        eprintln!("the three-way table is not available; skipping");
         return;
     }
     let control = Control::default();

@@ -332,9 +332,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     check_straddle(&setup)?;
     setup.splash = units(a.splash);
     setup.caps = caps::of_arguments(&a.tree, &a.postflop)?;
-    let auto_depth = fgsdepth::of_arguments(&a.equity, a.stacks.len())?;
-    let mut model = a.equity.into_model()?;
-    fgsdepth::apply(&mut model, auto_depth);
+    let model = a.equity.into_model(a.stacks.len())?;
     let algorithm = match a.algorithm {
         AlgorithmArg::FictitiousPlay => AlgorithmKind::FictitiousPlay,
         AlgorithmArg::CfrPlus => AlgorithmKind::CfrPlus { seed: a.seed },

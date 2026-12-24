@@ -47,15 +47,16 @@ pub enum EquityArgs {
     },
     Fgs {
         payouts: Vec<f64>,
-        #[serde(default = "default_depth")]
-        depth: usize,
-        #[serde(default = "default_depth")]
+        /// Hands simulated; none: the depth rules by the number of players (`fgs_depth`).
+        #[serde(default)]
+        depth: Option<usize>,
+        #[serde(default = "default_depth_3way")]
         depth_3way: usize,
         #[serde(default)]
         next_level: Option<NextLevelArgs>,
         #[serde(default)]
         bounty: Option<BountyArgs>,
-        /// HRC's "Auto Depth": the depth comes from these rules and the number of players (`fgsdepth`).
+        /// HRC's "Auto Depth" with other rules than its own; they win over `depth`.
         #[serde(default)]
         depth_rules: Option<String>,
     },
@@ -81,8 +82,19 @@ pub enum MttMethodArg {
     De,
 }
 
-pub fn default_depth() -> usize {
+pub fn default_depth_3way() -> usize {
     1
+}
+
+/// The FGS depth of an `equity` argument at a table of `players`: `depth_rules` if given, else `depth`, else HRC's
+/// default rules ("Auto Depth": 2 to 4 players 3 hands ahead, 5 to 7 players 2, more players 1).
+pub fn fgs_depth(depth: Option<usize>, rules: Option<&str>, players: usize) -> Result<usize, String> {
+    let rules = match (rules, depth) {
+        (None, Some(depth)) => return Ok(depth),
+        (rules, _) => theta_hrc::fgsdepth::rules_of(rules.unwrap_or("auto"))?,
+    };
+    let (depth, _) = theta_hrc::fgsdepth::depth_for(&rules, players);
+    usize::try_from(depth).map_err(|_| format!("the depth rules give a depth of {depth}"))
 }
 
 #[derive(Deserialize)]
@@ -114,7 +126,7 @@ pub fn default_factor() -> f64 {
 
 impl EquityArgs {
     /// The engine's equity model for these arguments (amounts in chips become hundredths).
-    pub fn into_model(self) -> Result<EquityModel, String> {
+    pub fn into_model(self, players: usize) -> Result<EquityModel, String> {
         Ok(match self {
             EquityArgs::Icm { payouts, bounty } => {
                 check_payouts(&payouts)?;
@@ -163,8 +175,9 @@ impl EquityArgs {
                     None => EquityModel::Icm { payouts, bounty: bounty.map(Into::into) },
                 }
             }
-            EquityArgs::Fgs { payouts, depth, depth_3way, next_level, bounty, depth_rules: _ } => {
+            EquityArgs::Fgs { payouts, depth, depth_3way, next_level, bounty, depth_rules } => {
                 check_payouts(&payouts)?;
+                let depth = fgs_depth(depth, depth_rules.as_deref(), players)?;
                 let next_level = next_level.map(|l| theta_preflop::fgs::NextLevel {
                     at_depth: l.at_depth,
                     big_blind: units(l.big_blind),
@@ -348,12 +361,12 @@ pub fn schema() -> Value {
                 "properties": {
                     "model": {"const": "fgs"},
                     "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
-                    "depth": {"type": "integer", "default": 1, "minimum": 0, "maximum": 20, "description": "Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled."},
+                    "depth": {"type": "integer", "minimum": 0, "maximum": 20, "description": "Number of future hands simulated, 0 to 20 (0: ICM on the end states). Left out: automatic by the number of players at the table, as in HRC (2 to 4 players: 3, 5 to 7: 2, more: 1). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled."},
                     "depth_3way": {"type": "integer", "default": 1, "description": "Three-way pots are followed up only while the depth is below this."},
                     "depth_rules": {
                         "type": "string",
-                        "description": "HRC's \"Auto Depth\": take the depth from depth rules and the number of players \
-                                        instead of depth. \"auto\" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, \
+                        "description": "Your own rules for the automatic depth, used instead of depth. \"auto\" (the same as giving \
+                                        neither) uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, \
                                         otherwise 1); or give rules as \"min players,max players,depth;..\", the first \
                                         that matches counts (see the fgs_depth operation)."
                     },
