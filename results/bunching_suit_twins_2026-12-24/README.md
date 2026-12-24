@@ -19,7 +19,7 @@ So default solves on main were a little off, never badly. It matters for tight t
 **The fix.** `rho_mask` (`theta-cards/src/bunching.rs`) reads one table entry for a dead set and all its twins: of the suit
 renamings of flop + dead cards that still hold the flop, the smallest mask. The separable method's card pairs had one more
 split, in the last bits (the order of a product): `theta-postflop/src/bunching.rs`. After both, every twin has the same bits, and
-the reduced and the full tree give the same gain and EV to every printed digit.
+the reduced and the full tree give the same gain and EV (heads-up to every printed digit, 3-way within 0.00001 % of the pot).
 
 ## Measured
 
@@ -71,7 +71,7 @@ An independent session reviewed commit 3ddf6865f (`rho_mask`).
   `twin_boards_have_the_same_weights`.
 
 **Ran** (Linux x86, 4 cores, profile fast-test): the full suites of theta-cards, theta-postflop (183 library tests and every
-integration test) and theta-study; theta-cli `golden_cli`; theta-api (all 386 tests, goldens included); check-arch,
+integration test) and theta-study; theta-cli `golden_cli`; theta-api (386 tests, goldens included; 14 marked ignored did not run); check-arch,
 path-scan, secret-scan; clippy (nothing on the added lines). rustfmt: the new example is clean; the two `bunching.rs` files were not formatted as a whole on main
 and stay so.
 
