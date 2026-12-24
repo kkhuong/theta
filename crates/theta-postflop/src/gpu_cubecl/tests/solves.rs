@@ -335,6 +335,21 @@ fn bunching_suite<R: Runtime<Device: Default>>() {
             let at = [0, 1, 2, 4, 9, 39];
             let n = steps_agree::<R>(&format!("bunching {board} li {li}"), game, &at, 1e-5);
             assert!(n * 2 > at.len(), "{board} li {li}: the second player compared at {n} of {} states only", at.len());
+            // What a solver carries from one iteration to the next (the count, the discounts, its rows): five iterations of one
+            // solver are five solvers of one iteration each, bit for bit, so agreement step by step is agreement of the path.
+            let path = |steps: &[u32]| {
+                let mut g = game();
+                for &n in steps {
+                    let mut s = CubeclSolver::new(client::<R>(), &mut g).unwrap();
+                    s.iterate(n).unwrap();
+                    s.finish(&mut g).unwrap();
+                }
+                let mut b = vec![];
+                bits(&g.root, &mut b);
+                b
+            };
+            let (whole, steps) = (path(&[5]), path(&[1; 5]));
+            assert!(whole == steps, "{board} li {li}: five iterations at once are not five of one: {}", bit_diff(&whole, &steps));
             // Then whole solves. The turn's last iterate has exact ties that rounding decides: which path it takes is no
             // error (at 80 iterations the CPU alone ends anywhere from 0.24 to 0.88 when its input moves by f32 steps, at
             // 320 from 0.04 to 0.07; results/cuda_bunching_2026-12-24), so it is compared where it has converged.

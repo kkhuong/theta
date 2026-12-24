@@ -13,7 +13,8 @@ structure**: none, postflop with the dead money in the pot. Machine: RTX 2000 Ad
 
 1. CubeCL's CUDA compiler fuses `a * b + c` into one rounding (`cubecl-llvm`, `fma_contraction`). The CPU and lavapipe round twice (Metal: not looked at).
 2. In this spot some actions are worth **exactly** the same. After a check and a 50 % bet some of OOP's hands have a Call regret of
-   exactly 0 at iteration 2 on the CPU; on CUDA 0.0004 is left, beside 287 for the all-in (`raw/seeds_fma.txt`).
+   exactly 0 at iteration 2 on the CPU; on CUDA 0.0004 is left, beside 287 for the all-in. For other hands it is the other way
+   round, 0 on CUDA and 0.0001 left on the CPU (`raw/dump_fma.txt`).
 3. Regret matching makes that a call about once in a million. The nodes behind the call are then reached: on the CPU nobody arrives
    there and the hands keep mixing evenly, on CUDA they learn an answer to that one hand in a million (285 rows at iteration 2).
 4. Two iterations later the hand really calls, against opponents that already play otherwise, and the paths part for good.
@@ -61,3 +62,23 @@ form; the other tests that compare a turn's last iterate at a fixed iteration ma
 
 `scripts/gpu-cloud/cuda_bunching_session.sh` in a pod (its second half builds with the fusing off); the ignored tests `bunching_trace_cuda` and
 `bunching_trace_wgsl` (`BUN`, `STORAGES`, `AT`, `NUDGES`, `FROM`, `DUMP`). Cost: $0.064 of Runpod (16 minutes at $0.24/h, ledger estimate).
+
+## Review (2026-12-24, independent: the reviewer of `theta-gpu-speed-1224`; commit 43027ea9)
+
+- **Is the cause shown?** Yes. One change (no fused multiply-add, same card, same code) moves iteration 10 from 8.935 to 9.259 against the
+  CPU's 9.260 and the old test passes; from one state both devices agree to 1.3e-6 with the fusing on.
+- **Does the new test lose anything?** No, it catches more. Weight errors only the GPU sees, on the turn's tree (software Vulkan):
+
+  | planted error | old test | new test |
+  |---|---|---|
+  | none | passes | passes |
+  | every weight 0.01 % off | passes | **fails** |
+  | one river card's weights 1 %, 0.1 % off | fails, fails | **fails, fails** |
+  | one opponent hand on one river 10 %, 1 % off | fails, passes | **fails, fails** |
+  | one pair of hands on one river 50 %, 10 %, 1 % off | passes, passes, passes | **fails, fails, fails** |
+
+  The smallest of these are 6.5e-5 of the largest regret, six times the bar; the healthy kernels stay under 1.6e-6.
+- **Added**: `steps_agree` takes a new solver for every step, so what one solver carries between iterations was held only by the looser whole
+  solves. Five iterations of one solver must now be five solvers of one iteration each, bit for bit.
+- **Corrected**: the tie does not always favour CUDA ("What happens", 2).
+- **Together with `theta-gpu-speed-1224`** (70ddbf3a): merges without conflicts and builds; the runs with that kernel are below.
