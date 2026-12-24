@@ -1226,112 +1226,6 @@ fn fold_into(g: &Tables, trav: usize, reach_o: &[f32], u: f64, out: &mut [f32]) 
     }
 }
 
-/// `K` showdowns of one board in one sweep (`showdown_into` per terminal, the same f64 sums in
-/// the same order per terminal, zero reach added instead of skipped). Measured, not used: 40 %
-/// faster per showdown in the microbenchmark, but walking river subtrees in phases to batch them
-/// made the K72r solve 15 % slower (results/pf_perf_2026-12-15). Kept for `terminal_speed`.
-#[cfg(test)]
-#[inline(never)]
-fn showdown_batch<const K: usize>(g: &Tables, t: &Showdown, trav: usize, reach: [&[f32]; K], coef: [(f64, f64, f64); K], out: &mut [(&mut [f32], Option<(f64, &mut [f32])>); K]) {
-    let opp = 1 - trav;
-    let (mine, theirs) = (&t.items[trav], &t.items[opp]);
-    let same = &g.same[trav];
-    for k in 0..K {
-        assert!(reach[k].len() == g.hands[opp].len() && out[k].0.len() == g.hands[trav].len());
-        assert!(out[k].1.as_ref().is_none_or(|f| f.1.len() == g.hands[trav].len()));
-    }
-    assert!(same.len() == g.hands[trav].len() && mine.len() >= 2 && theirs.len() >= 2);
-    assert!(theirs[0].strength == 0 && theirs[theirs.len() - 1].strength == u32::MAX);
-    let valid = &mine[1..mine.len() - 1];
-    let last = theirs.len() - 1;
-    let nv = valid.len();
-    let mut wu = Buf64::new(2 * K * nv);
-    let mut cum = [0.0f64; K];
-    let mut card = [[0.0f64; K]; 64];
-    #[inline(always)]
-    fn add<const K: usize>(reach: &[&[f32]; K], it: &crate::tree::ShowItem, cum: &mut [f64; K], card: &mut [[f64; K]; 64]) {
-        let (i, a, b) = (it.index as usize, it.cards[0] as usize & 63, it.cards[1] as usize & 63);
-        let mut r = [0.0f64; K];
-        for k in 0..K {
-            r[k] = reach[k][i] as f64;
-        }
-        for k in 0..K {
-            cum[k] += r[k];
-            card[a][k] += r[k];
-            card[b][k] += r[k];
-        }
-    }
-    let mut j = 1;
-    let mut i = 0;
-    while i < nv {
-        let s = valid[i].strength;
-        let mut e = i + 1;
-        while e < nv && valid[e].strength == s {
-            e += 1;
-        }
-        while theirs[j].strength < s {
-            add(&reach, &theirs[j], &mut cum, &mut card);
-            j += 1;
-        }
-        for x in i..e {
-            let it = &valid[x];
-            let (a, b) = (it.cards[0] as usize & 63, it.cards[1] as usize & 63);
-            for k in 0..K {
-                wu[(2 * x) * K + k] = cum[k] - card[a][k] - card[b][k];
-            }
-        }
-        while theirs[j].strength == s {
-            add(&reach, &theirs[j], &mut cum, &mut card);
-            j += 1;
-        }
-        for x in i..e {
-            let it = &valid[x];
-            let (a, b) = (it.cards[0] as usize & 63, it.cards[1] as usize & 63);
-            for k in 0..K {
-                wu[(2 * x + 1) * K + k] = cum[k] - card[a][k] - card[b][k];
-            }
-        }
-        i = e;
-    }
-    for it in &theirs[j..last] {
-        add(&reach, it, &mut cum, &mut card);
-    }
-    for k in 0..K {
-        out[k].0.fill(0.0);
-        // The traverser folding instead (`fold_call`): `fold_into`'s values from this sweep,
-        // as `showdown_into` gives them.
-        if let Some((u, f)) = out[k].1.as_mut() {
-            if cum[k] == 0.0 {
-                f.fill(0.0);
-            } else {
-                for ((o, &(a, b)), &s) in f.iter_mut().zip(&g.hands[trav]).zip(same) {
-                    let back = match reach[k].get(s as usize) {
-                        Some(&r) if s >= 0 => r as f64,
-                        _ => 0.0,
-                    };
-                    *o = (*u * (cum[k] - card[a as usize & 63][k] - card[b as usize & 63][k] + back)) as f32;
-                }
-            }
-        }
-    }
-    for (x, it) in valid.iter().enumerate() {
-        let h = it.index as usize;
-        let (a, b) = (it.cards[0] as usize & 63, it.cards[1] as usize & 63);
-        let sm = same[h];
-        for k in 0..K {
-            if cum[k] == 0.0 {
-                continue;
-            }
-            let back = if sm >= 0 { reach[k][sm as usize] as f64 } else { 0.0 };
-            let matched = cum[k] - card[a][k] - card[b][k] + back;
-            let w = wu[(2 * x) * K + k];
-            let upto = wu[(2 * x + 1) * K + k] + back;
-            let (cw, cl, cm) = coef[k];
-            out[k].0[h] = (cw * w + cl * (matched - upto) + cm * matched) as f32;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::{fold_values, showdown_values, Game};
@@ -2222,7 +2116,7 @@ mod tests {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             seed
         };
-        let reps = 4000;
+        let reps = 20000;
         let time = |f: &mut dyn FnMut()| {
             let mut best = f64::MAX;
             for _ in 0..7 {
@@ -2242,7 +2136,7 @@ mod tests {
             let t_show = time(&mut || showdown_into(&g.t, table, trav, std::hint::black_box(&reach), cw, cl, cm, &mut a, None));
             let t_fold = time(&mut || fold_into(&g.t, trav, std::hint::black_box(&reach), 123.0, &mut b));
             println!("trav {trav} ({n} vs {} hands): showdown {t_show:.0} ns, fold {t_fold:.0} ns", reach.len());
-            // Batches of 4 and 8 different reaches.
+            // Eight different reaches: one by one and in lanes.
             let rs: Vec<Vec<f32>> = (0..8).map(|_| g.t.weights[1 - trav].iter().map(|&w| if rnd() >> 62 == 0 { 0.0 } else { w * ((rnd() >> 40) as f32 / (1u64 << 24) as f32) }).collect()).collect();
             let mut outs: Vec<Vec<f32>> = vec![vec![0.0; n]; 8];
             let t_sep = time(&mut || {
@@ -2251,36 +2145,20 @@ mod tests {
                 }
             });
             let want = outs.clone();
-            let coef = [(cw, cl, cm); 8];
-            let t_b4 = time(&mut || {
-                for h in 0..2 {
-                    let (o, _) = outs.split_at_mut(4 * h + 4);
-                    let o = &mut o[4 * h..];
-                    let [a, b, c, d] = o else { unreachable!() };
-                    showdown_batch::<4>(&g.t, table, trav, std::array::from_fn(|k| &rs[4 * h + k][..]), [coef[0]; 4], &mut [(&mut a[..], None), (&mut b[..], None), (&mut c[..], None), (&mut d[..], None)]);
-                }
-            });
-            assert_eq!(outs, want, "batch of 4 = separate sweeps, bit for bit");
-            let t_b8 = time(&mut || {
-                let mut it = outs.iter_mut();
-                let mut o: [(&mut [f32], Option<(f64, &mut [f32])>); 8] = std::array::from_fn(|_| (&mut it.next().unwrap()[..], None));
-                showdown_batch::<8>(&g.t, table, trav, std::array::from_fn(|k| &rs[k][..]), coef, &mut o);
-            });
-            assert_eq!(outs, want, "batch of 8 = separate sweeps, bit for bit");
+            let coef = [(cw, cl, cm); 4];
             let t_l4 = time(&mut || {
                 for h in 0..2 {
                     let (mut r, mut v) = (Buf::new(4 * reach.len()), Buf::new(4 * n));
                     let (r, v) = (r.as_chunks_mut::<4>().0, v.as_chunks_mut::<4>().0);
                     crate::simd::v::interleave::<4>(std::array::from_fn(|k| &rs[4 * h + k][..]), r);
-                    lanes::showdowns::<4>(&g.t, table, trav, std::hint::black_box(r), [coef[0]; 4], v);
+                    lanes::showdowns::<4>(&g.t, table, trav, std::hint::black_box(r), coef, v);
                     for k in 0..4 {
                         crate::simd::v::lane(v, k, &mut outs[4 * h + k]);
                     }
                 }
             });
             assert_eq!(outs, want, "4 lanes = separate sweeps, bit for bit");
-            println!("  lanes of 4: {t_l4:.0} ns");
-            println!("  8 showdowns: separate {t_sep:.0} ns, batches of 4 {t_b4:.0} ns, one batch of 8 {t_b8:.0} ns");
+            println!("  8 showdowns: separate {t_sep:.0} ns, 4 lanes twice {t_l4:.0} ns");
         }
     }
 

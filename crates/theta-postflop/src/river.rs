@@ -523,7 +523,7 @@ mod tests {
         fn check<const K: usize>(g: &Game, t: &Showdown, trav: usize, next: &mut impl FnMut() -> u64) {
             let (nt, no) = (g.t.hands[trav].len(), g.t.hands[1 - trav].len());
             let empty = (next() % (2 * K as u64)) as usize;
-            let reach: [Vec<f32>; K] = std::array::from_fn(|k| (0..no).map(|_| if k == empty || next() % 4 == 0 { 0.0 } else { (next() % 1000) as f32 / 997.0 }).collect());
+            let reach: [Vec<f32>; K] = std::array::from_fn(|k| (0..no).map(|_| if k == empty || next().is_multiple_of(4) { 0.0 } else { (next() % 1000) as f32 / 997.0 }).collect());
             let coef: [(f64, f64, f64); K] = std::array::from_fn(|_| (next() as f64 % 300.0 - 150.0, next() as f64 % 300.0 - 150.0, next() as f64 % 90.0 - 45.0));
             let u: [f64; K] = std::array::from_fn(|_| next() as f64 % 200.0 - 100.0);
             let mut r = vec![[0.0f32; K]; no];

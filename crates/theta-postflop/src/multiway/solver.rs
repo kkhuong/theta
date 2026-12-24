@@ -1039,7 +1039,7 @@ fn deal(ctx: &Ctx, reach: &[Vec<f32>], card: Card) -> Vec<Vec<f32>> {
     r
 }
 
-fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
+pub(super) fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
     1.0 / (52 - board.count_ones() as usize - 2 * ctx.n) as f32
 }
 
@@ -1590,7 +1590,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, reach:
 }
 
 /// `chance_sum` of rows in one buffer (row i = child i).
-fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
+pub(super) fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
     let nt = out.len();
     out.copy_from_slice(&rows[..nt]);
     for v in rows[nt..].chunks_exact(nt) {
@@ -1699,23 +1699,32 @@ pub(crate) mod zero_reach_tests {
     /// A 3-way river (Ks 7d 2c 9h 4s, pot 10, 40 behind each, chip EV): one bet of 75 % or all-in, cap 1, so after
     /// player 0 bets, players 1 and 2 each fold or call. Ranges of a few dozen combos each.
     pub(crate) fn river() -> Game {
+        spot("Ks7d2c9h4s", 40.0, [false; 6])
+    }
+
+    /// `river`'s turn, 25 behind, reduced by the swaps the ranges allow (its lines' all-ins run out).
+    pub(crate) fn turn() -> Game {
+        spot("Ks7d2c9h", 25.0, [true; 6])
+    }
+
+    fn spot(board: &str, behind: f64, iso_swaps: [bool; 6]) -> Game {
         let u = |x: f64| (x * UNIT as f64).round() as i64;
         let m = StreetMenu { bet: vec![75.0], raise: vec![], allin: true };
         let cfg = TreeConfig {
-            board: crate::cards::parse_board("Ks7d2c9h4s").unwrap(),
+            board: crate::cards::parse_board(board).unwrap(),
             pot: u(10.0),
-            stacks: vec![u(40.0); 3],
+            stacks: vec![u(behind); 3],
             menus: vec![[m.clone(), m.clone(), m]; 3],
             cap: 1,
             allin_threshold: 0.0,
             caps: Caps::default(),
             round_to: UNIT,
             sit_out: vec![false; 3],
-            iso_swaps: [false; 6],
+            iso_swaps,
         };
         let texts = ["KQs,KJs,K9s,A7s,77,99,QJs,JTs,T8s,65s,A5s,QTo", "AK,KT,98s,97s,88,TT,JJ,Q9s,A2s,76s", "AA,K8s,KJo,A9s,T9s,22,44,QQ,J9s,53s"];
         let ranges: Vec<Vec<f32>> = texts.iter().map(|t| theta_cards::combo_range::ComboRange::parse(t).unwrap().0).collect();
-        let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(40.0); 3], pot: u(10.0), rake: None, baseline: vec![40.0; 3] };
+        let pay = PayoffModel { value: Arc::new(ChipEv), seat: vec![0, 1, 2], behind: vec![u(behind); 3], pot: u(10.0), rake: None, baseline: vec![behind; 3] };
         Game::new_with(cfg, &ranges, &pay, Kind::Fast, 1 << 30, Some(false)).unwrap()
     }
 
