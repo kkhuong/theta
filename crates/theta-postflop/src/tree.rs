@@ -1258,14 +1258,27 @@ pub fn sr16_exact(x: f32, f: f32, u: f32) -> f32 {
 }
 
 /// The whole number `y` clamped to [`lo`, `hi`] (within i17: -65536..=65535), as a saturating cast gives it (NaN: 0), in
-/// the low 16 bits: adding 1.5 x 2^23 puts it at the bottom of the f32's mantissa. A cast from f32 to an integer is
-/// compiled to one conversion per entry (its saturation); this is a vector loop.
+/// the low 16 bits: adding 1.5 x 2^23 puts it at the bottom of the f32's mantissa. On x86 a cast from f32 to an integer
+/// is compiled to one conversion per entry (its saturation); this is a vector loop.
 #[inline(always)]
 fn whole(y: f32, lo: f32, hi: f32) -> u32 {
     let y = if y.is_nan() { 0.0 } else { y };
     let y = if y > hi { hi } else { y };
     let y = if y < lo { lo } else { y };
     (y + 12_582_912.0).to_bits()
+}
+
+/// The whole number `y` as an i16, saturating (NaN: 0): `y as i16`. NEON has that conversion for vectors (`fcvtzs`,
+/// `sqxtn`), so arm64 keeps the cast: `whole` there is about 2.7 times the cycles (llvm-mca, apple-m1).
+#[inline(always)]
+fn code_i16(y: f32) -> i16 {
+    if cfg!(target_arch = "aarch64") { y as i16 } else { whole(y, i16::MIN as f32, i16::MAX as f32) as i16 }
+}
+
+/// As `code_i16`, a u16.
+#[inline(always)]
+fn code_u16(y: f32) -> u16 {
+    if cfg!(target_arch = "aarch64") { y as u16 } else { whole(y, 0.0, u16::MAX as f32) as u16 }
 }
 
 /// The dithers of entries 0, 1, 2, ... of a row: `dither(seed, i)`, the hash's product `(seed + i G) D` taken as the
@@ -1283,30 +1296,28 @@ fn dithers(seed: u64) -> impl Iterator<Item = f32> {
 /// A row of i16 codes rounded to nearest: `(x enc).round() as i16`.
 pub(crate) fn near_fill_i16(dst: &mut [i16], src: &[f32], enc: f32) {
     for (d, &x) in dst.iter_mut().zip(src) {
-        *d = whole((x * enc).round(), i16::MIN as f32, i16::MAX as f32) as i16;
+        *d = code_i16((x * enc).round());
     }
 }
 
 /// A row of i16 codes rounded stochastically: `floor(x enc + dither(seed, i))` (the default, in f32) or `sr16_exact`
 /// (`exact`), clamped as Rust's saturating cast. Also the 3-player 16-bit rows (`multiway::tree::Packed::store`).
 pub(crate) fn sr_fill_i16(dst: &mut [i16], src: &[f32], enc: f32, seed: u64, exact: bool) {
-    let (lo, hi) = (i16::MIN as f32, i16::MAX as f32);
     let rows = dst.iter_mut().zip(src).zip(dithers(seed));
     if exact {
-        rows.for_each(|((d, &x), u)| *d = whole(sr16_exact(x, enc, u), lo, hi) as i16);
+        rows.for_each(|((d, &x), u)| *d = code_i16(sr16_exact(x, enc, u)));
     } else {
-        rows.for_each(|((d, &x), u)| *d = whole((x * enc + u).floor(), lo, hi) as i16);
+        rows.for_each(|((d, &x), u)| *d = code_i16((x * enc + u).floor()));
     }
 }
 
 /// As `sr_fill_i16` for a row of u16 codes (strategy sums), clamped to [0, 65535].
 pub(crate) fn sr_fill_u16(dst: &mut [u16], src: &[f32], enc: f32, seed: u64, exact: bool) {
-    let hi = u16::MAX as f32;
     let rows = dst.iter_mut().zip(src).zip(dithers(seed));
     if exact {
-        rows.for_each(|((d, &x), u)| *d = whole(sr16_exact(x, enc, u), 0.0, hi) as u16);
+        rows.for_each(|((d, &x), u)| *d = code_u16(sr16_exact(x, enc, u)));
     } else {
-        rows.for_each(|((d, &x), u)| *d = whole((x * enc + u).floor(), 0.0, hi) as u16);
+        rows.for_each(|((d, &x), u)| *d = code_u16((x * enc + u).floor()));
     }
 }
 
