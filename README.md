@@ -56,7 +56,7 @@ CPU-only programs ([docs/PLATFORMS.md](docs/PLATFORMS.md), "Setup").
 
 ## CPU or GPU: what runs where, and which is faster
 
-Every solve works on the CPU. The GPU is Metal on a Mac, CUDA on NVIDIA cards, Vulkan or DirectX 12 on others. `device: auto` takes the
+Every solve works on the CPU. The GPU is Metal on a Mac, CUDA on NVIDIA cards, Vulkan on others. `device: auto` takes the
 one `theta tune` timed faster **on your machine** and says so; what was not timed goes by a stated default, mostly the CPU, and
 the answer says that too. `device: gpu` runs on the GPU what it can, the rest on the CPU with the reason.
 
